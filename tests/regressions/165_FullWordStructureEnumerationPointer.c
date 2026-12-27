@@ -21,7 +21,7 @@ void test_regression_165_full_word_structure_enumeration_pointer(void) {
         "import std::ffi from std as ffi\n"
         "import std::typing from std as typing\n"
         "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic value: T\n"
+        "\tpublic field value: T\n"
         "end\n"
         "private generic enumeration Maybe where T: typing::AnyType:\n"
         "\tSome(T)\n"
@@ -54,7 +54,7 @@ void test_regression_165_full_word_structure_enumeration_pointer(void) {
 
     expect_rejected_plain(
         "private struct Point:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n");
     expect_rejected_plain(
         "private enum Shape:\n"

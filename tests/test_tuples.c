@@ -59,7 +59,7 @@ static void test_tuple_mutation_and_equality(void) {
 static void test_tuple_in_containers(void) {
     RunResult result = run_source(
         "import std::typing from std as typing\n" "private structure Entry:\n"
-        "\tpublic key: (string, integer)\n"
+        "\tpublic field key: (string, integer)\n"
         "end\n"
         "private generic function identity(value: T) where T: typing::AnyType returns T:\n"
         "\treturn value\n"
@@ -143,7 +143,7 @@ static void test_tuple_type_mismatch(void) {
 static void test_struct_tuple_self_containment(void) {
     RunResult result = run_source(
         "private structure Node:\n"
-        "\tpublic pair: (Node, integer)\n"
+        "\tpublic field pair: (Node, integer)\n"
         "end\n"
         "private function main() returns void:\n"
         "\tprint(1)\n"

@@ -12,8 +12,8 @@ private trait Show:
 end
 
 private structure Vec:
-	public x: integer
-	public y: integer
+	public field x: integer
+	public field y: integer
 end
 
 implement Show for Vec:
@@ -44,7 +44,7 @@ implement Ord for Vec:
 end
 
 private structure Countdown:
-	public current: integer
+	public field current: integer
 end
 
 implement Iterator<integer> for Countdown:

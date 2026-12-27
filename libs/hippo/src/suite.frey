@@ -9,8 +9,8 @@
 import hippo::assert from hippo as assert
 
 public structure TestCase:
-	public name: string
-	public run: Function() returns assert::Outcome
+	public field name: string
+	public field run: Function() returns assert::Outcome
 end
 
 public function test_case(name: string, run: Function() returns assert::Outcome) returns TestCase:
@@ -18,14 +18,14 @@ public function test_case(name: string, run: Function() returns assert::Outcome)
 end
 
 public structure Suite:
-	public name: string
+	public field name: string
 	// Setup returns the empty string on success or the
 	// failure message; teardown always runs after setup
 	// was attempted, so fixtures release what they took
 	// even when a test or the setup itself failed.
-	public setup: Function() returns string
-	public teardown: Function() returns void
-	public tests: TestCase[]
+	public field setup: Function() returns string
+	public field teardown: Function() returns void
+	public field tests: TestCase[]
 end
 
 private function no_setup() returns string:

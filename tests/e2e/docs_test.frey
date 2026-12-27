@@ -43,19 +43,19 @@ private constant PIN_ANCHORS: integer = 44
 private constant PIN_TOTAL: integer = 970
 
 private class Docs:
-	private h: harness::Harness
-	private root: string
-	private docs_pages: string[]
-	private page_rels: string[]
-	private page_texts: string[]
-	private links_checked: integer
-	private anchors_checked: integer
-	private cache_paths: string[]
-	private cache_anchors: string[][]
+	private field h: harness::Harness
+	private field root: string
+	private field docs_pages: string[]
+	private field page_rels: string[]
+	private field page_texts: string[]
+	private field links_checked: integer
+	private field anchors_checked: integer
+	private field cache_paths: string[]
+	private field cache_anchors: string[][]
 	// Extracted and executed example counts by mode:
 	// run, check, compile-error, runtime-error, test, file.
-	private extracted: integer[]
-	private executed: integer[]
+	private field extracted: integer[]
+	private field executed: integer[]
 	public constructor(h: harness::Harness, root: string):
 		self.h = h
 		self.root = root

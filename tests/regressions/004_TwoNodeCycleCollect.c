@@ -11,8 +11,8 @@ void test_regression_004_two_node_cycle_collect(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult result = run_source(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable a: Node[] = [new Node(items: [], value: 1)]\n"

@@ -22,8 +22,8 @@ private trait Show:
 end
 
 private structure Vec:
-    public x: integer
-    public y: integer
+    public field x: integer
+    public field y: integer
 end
 
 implement Show for Vec:
@@ -97,7 +97,7 @@ private trait Named: Show:
 end
 
 private structure Tag:
-    public text: string
+    public field text: string
 end
 
 implement Show for Tag:
@@ -168,11 +168,11 @@ private trait Show:
 end
 
 private structure Tag:
-    public text: string
+    public field text: string
 end
 
 private structure Counter:
-    public n: integer
+    public field n: integer
 end
 
 implement Show for Tag:
@@ -228,8 +228,8 @@ methods are callable directly: `5.add(2)`, `5.cmp(3)`.
 
 ```freya run
 private structure Vec:
-    public x: integer
-    public y: integer
+    public field x: integer
+    public field y: integer
 end
 
 implement Ord for Vec:

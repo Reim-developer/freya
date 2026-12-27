@@ -23,7 +23,7 @@ void test_regression_053_map_index_assignment(void) {
 
     result = run_source(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable m: Map<string, Point> = "

@@ -33,7 +33,7 @@ static void test_literal_braces(void) {
 static void test_nested_and_braced_expressions(void) {
     RunResult result = run_source(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable n: integer = 42\n"

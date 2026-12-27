@@ -6,8 +6,8 @@
 // framework replaces.
 
 public structure Outcome:
-	public checks: integer
-	public failures: string[]
+	public field checks: integer
+	public field failures: string[]
 end
 
 public function outcome_new() returns Outcome:
@@ -29,7 +29,7 @@ implement Outcome:
 end
 
 public class Context:
-	private recorded: Outcome
+	private field recorded: Outcome
 	public constructor():
 		self.recorded = outcome_new()
 	end

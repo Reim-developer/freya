@@ -12,11 +12,11 @@
 import hippo::assert from hippo as assert
 
 private structure Selection:
-	private list_only: boolean
-	private filter: string
-	private shard_index: integer
-	private shard_count: integer
-	private error: string
+	private field list_only: boolean
+	private field filter: string
+	private field shard_index: integer
+	private field shard_count: integer
+	private field error: string
 end
 
 private function parse_args(args: string[]) returns Selection:

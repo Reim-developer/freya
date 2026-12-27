@@ -17,7 +17,7 @@ static void expect_no_leak(const char *source, const char *expected) {
 
 static const char *NATURALS =
     "private structure Naturals:\n"
-    "\tpublic current: integer\n"
+    "\tpublic field current: integer\n"
     "end\n"
     "implement Iterator<integer> for Naturals:\n"
     "\tpublic function next(mutable variable self: Naturals) returns Option<integer>:\n"

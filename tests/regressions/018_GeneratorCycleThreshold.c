@@ -13,8 +13,8 @@
 void test_regression_018_generator_cycle_threshold(void) {
     const char *source =
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private generator function live_cycle() returns Iterator<integer>:\n"
         "\tmutable variable nodes: Node[] = [new Node(items: [], value: 7)]\n"

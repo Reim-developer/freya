@@ -7,7 +7,7 @@
 void test_regression_011_function_field_call(void) {
     RunResult result = run_source(
         "private structure Holder:\n"
-        "\tpublic callback: Function(integer) returns integer\n"
+        "\tpublic field callback: Function(integer) returns integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable fns: (Function(integer) returns integer)[] = "

@@ -59,8 +59,8 @@ structure types, at most 16 bytes in total:
 
 ```freya run
 private repr(c) structure DivResult:
-    public quot: i32
-    public rem: i32
+    public field quot: i32
+    public field rem: i32
 end
 
 private unsafe foreign function c_div(numer: i32, denom: i32) returns DivResult from library "c" symbol "div"

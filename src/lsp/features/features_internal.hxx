@@ -44,8 +44,8 @@ inline const std::vector<std::string> &keywords() {
     static const std::vector<std::string> words = {
         "and", "annotation", "annotations", "as", "asynchronous",
         "await", "break", "class",
-        "constant", "continue", "defer", "else if", "else", "end",
-        "enumeration", "false", "foreign", "for", "function",
+        "constant", "continue", "defer", "else", "end",
+        "enumeration", "false", "field", "foreign", "for", "function",
         "generator", "generic", "if", "implement", "import",
         "in",
         "constructor", "macro", "match", "mutable", "new", "not",

@@ -2,8 +2,8 @@ import std::typing from std as typing
 
 import math from math
 public generic structure Pair where A: typing::AnyType, B: typing::AnyType:
-	public first: A
-	public second: B
+	public field first: A
+	public field second: B
 end
 private function main() returns void:
 	variable p: math::Box<integer> = new math::Box<integer>(value: math::add(1, 2))

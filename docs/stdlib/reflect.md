@@ -119,8 +119,8 @@ import std::json from std as json
 import std::reflect from std as reflect
 
 private structure Config:
-    public host: string
-    public port: integer
+    public field host: string
+    public field port: integer
 end
 
 private function main() returns void:

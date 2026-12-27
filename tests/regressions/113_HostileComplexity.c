@@ -70,11 +70,11 @@ void test_regression_113_hostile_complexity(void) {
        Depth 32 is 2^32 paths for a re-walking cycle check. */
     memset(&source, 0, sizeof source);
     source_add(&source,
-               "private structure S0:\n\tpublic x: integer\nend\n");
+               "private structure S0:\n\tpublic field x: integer\nend\n");
     for (i = 1; i <= 32; i++) {
         source_addf(&source,
                     "private structure S%d:\n"
-                    "\tpublic a: S%d\n\tpublic b: S%d\nend\n",
+                    "\tpublic field a: S%d\n\tpublic field b: S%d\nend\n",
                     i, i - 1, i - 1);
     }
     source_add(&source,

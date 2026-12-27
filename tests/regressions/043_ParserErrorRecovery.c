@@ -21,9 +21,9 @@ static int count_occurrences(const char *text, const char *needle) {
 void test_regression_043_parser_error_recovery(void) {
     RunResult result = run_source(
         "private structure S:\n"
-        "\ta integer\n"
-        "\tpublic b: integer\n"
-        "\tc boolean\n"
+        "\tpublic field a integer\n"
+        "\tpublic field b: integer\n"
+        "\tpublic field c boolean\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable x: integer = * 1\n"

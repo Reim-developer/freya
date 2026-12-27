@@ -319,8 +319,8 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
                 freya_parser_parse_visibility(parser, &field_pub);
             freya_parser_require_visibility(
                 parser, written, field_span, "structure field",
-                "write 'public name: type' or "
-                "'private name: type'");
+                "write 'public field name: type' or "
+                "'private field name: type'");
             if (!written) {
                 field_pub = 1;
             }
@@ -334,8 +334,8 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
                 parser, peek(parser)->span,
                 FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "static fields do not exist",
-                "declare an instance field, as in 'public name: "
-                "type' or 'public reference name: type'",
+                "declare an instance field, as in 'public field name: "
+                "type' or 'public reference field name: type'",
                 "Freya has no static fields; 'reference' does not "
                 "add one");
             advance(parser); /* static */

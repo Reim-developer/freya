@@ -22,7 +22,7 @@ void test_regression_141_function_overloading(void) {
         "\tpublic function show(self: Self) returns string\n"
         "end\n"
         "private structure Vec:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "implement Show for Vec:\n"
         "\tpublic function show(self: Vec) returns string:\n"
@@ -48,7 +48,7 @@ void test_regression_141_function_overloading(void) {
         "\treturn \"array\"\n"
         "end\n"
         "private class Counter:\n"
-        "\tprivate n: integer\n"
+        "\tprivate field n: integer\n"
         "\tpublic constructor(n: integer):\n"
         "\t\tself.n = n\n"
         "\tend\n"
@@ -193,7 +193,7 @@ void test_regression_141_function_overloading(void) {
         "cannot declare variadic parameter");
     expect_error(
         "private class C:\n"
-        "\tprivate n: integer\n"
+        "\tprivate field n: integer\n"
         "\tpublic overload constructor(n: integer):\n"
         "\t\tself.n = n\n"
         "\tend\n"
@@ -219,7 +219,7 @@ void test_regression_141_function_overloading(void) {
         "\tpublic function show(self: Self) returns string\n"
         "end\n"
         "private structure S:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "implement Show for S:\n"
         "\tpublic overload function show(self: S) returns string:\n"
@@ -267,7 +267,7 @@ void test_regression_141_function_overloading(void) {
         "\tpublic function b(self: Self) returns string\n"
         "end\n"
         "private structure S:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "implement A for S:\n"
         "\tpublic function a(self: S) returns string:\n"
@@ -304,7 +304,7 @@ void test_regression_141_function_overloading(void) {
         "no overload of 'f' has type");
     expect_error(
         "private structure S:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "implement S:\n"
         "\tpublic overload function get(self: S, key: integer) returns integer:\n"
@@ -318,7 +318,7 @@ void test_regression_141_function_overloading(void) {
         "has no partner");
     expect_error(
         "import std::typing from std as typing\n" "private generic class Box where T: typing::AnyType:\n"
-        "\tprivate value: T\n"
+        "\tprivate field value: T\n"
         "\tpublic constructor(value: T)\n"
         "\tpublic overload function get(self: Self, key: integer) returns integer:\n"
         "\t\treturn key\n"

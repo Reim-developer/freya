@@ -6,8 +6,8 @@ private type IntegerFunction = Function(integer) returns integer
 private type Transform = IntegerFunction
 
 private structure Point:
-	public x: integer
-	public y: integer
+	public field x: integer
+	public field y: integer
 end
 
 private type Location = Point

@@ -11,8 +11,8 @@ private trait Show:
 end
 
 private class Counter:
-	private n: integer
-	public name: string
+	private field n: integer
+	public field name: string
 	public constructor(name: string):
 		self.n = 10
 	end
@@ -39,7 +39,7 @@ implement Show for Counter:
 end
 
 private generic class Box where T: typing::AnyType:
-	private value: T
+	private field value: T
 	public constructor(value: T)
 	public function get(self: Self) returns T:
 		return self.value

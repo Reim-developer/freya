@@ -131,7 +131,7 @@ static void test_unhashable_keys_rejected(void) {
                  "\tvariable m: Map<integer[], integer> = Map<integer[], integer> {}\n"
                  "end\n",
                  "not hashable");
-    expect_error("private structure Point:\n\tpublic x: integer\nend\n"
+    expect_error("private structure Point:\n\tpublic field x: integer\nend\n"
                  "private function main() returns void:\n"
                  "\tvariable m: Map<Point, integer> = Map<Point, integer> {}\n"
                  "end\n",
@@ -146,7 +146,7 @@ static void test_unhashable_keys_rejected(void) {
         "private function main() returns void:\n\tprint(1)\nend\n",
         "not hashable");
     expect_error(
-        "private structure Point:\n\tpublic x: integer\nend\n"
+        "private structure Point:\n\tpublic field x: integer\nend\n"
         "implement Hash for Point:\n"
         "\tpublic function hash(self: Point) returns u64:\n"
         "\t\treturn 0u64\n\tend\nend\n"
@@ -170,7 +170,7 @@ static void test_map_cycle_churn_collected(void) {
     size_t collected_before = freya_gc_cycle_objects_collected();
     RunResult result = run_source(
         "private structure Node:\n"
-        "\tpublic kids: Map<string, Node>\n"
+        "\tpublic field kids: Map<string, Node>\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable i: integer = 0\n"

@@ -109,7 +109,7 @@ end
 
 @Route(path = "/api")
 private class Server:
-    public port: integer
+    public field port: integer
     public constructor(port: integer):
         self.port = port
     end
@@ -166,7 +166,7 @@ option in a declaration.
 ```freya compile-error
 @must_use
 private structure Point:
-    public x: integer
+    public field x: integer
 end
 
 private function main() returns void:

@@ -8,7 +8,7 @@ import std::fs from std as fs
 import hippo::assert from hippo as assert
 
 public class TempDir:
-	public path: string
+	public field path: string
 	public constructor(path: string):
 		self.path = path
 	end

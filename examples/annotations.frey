@@ -29,7 +29,7 @@ end
 
 @annotations[Route(path = "/api"), Internal]
 private class Server:
-	public port: integer
+	public field port: integer
 	public constructor(port: integer):
 		self.port = port
 	end

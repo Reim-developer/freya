@@ -37,22 +37,22 @@
 // directory inside the repository, "" for its root),
 // constraint for "registry".
 public structure Dependency:
-	public name: string
-	public kind: string
-	public constraint: string
-	public path: string
-	public git: string
-	public rev: string
-	public subdir: string
+	public field name: string
+	public field kind: string
+	public field constraint: string
+	public field path: string
+	public field git: string
+	public field rev: string
+	public field subdir: string
 end
 
 // The declarative manifest a deps file returns: the
 // package identity plus every dependency it declares, in
 // declaration order.
 public structure Manifest:
-	public name: string
-	public version: string
-	public dependencies: Dependency[]
+	public field name: string
+	public field version: string
+	public field dependencies: Dependency[]
 end
 
 // The declarator the host hands to manifest(). It records
@@ -65,8 +65,8 @@ public class Deps:
 	// until package() declares them. The array is shared
 	// state the methods write through, like the build
 	// builder's settings.
-	private identity: string[]
-	private declared: Map<string, integer>
+	private field identity: string[]
+	private field declared: Map<string, integer>
 	private constructor():
 		self.identity = ["", ""]
 		self.declared = Map<string, integer> {}

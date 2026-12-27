@@ -14,8 +14,8 @@
 void test_regression_159_reference_binding_edges(void) {
     expect_output(
         "private structure Node:\n"
-        "\tpublic value: integer\n"
-        "\tpublic mutable reference next: Option<Node>\n"
+        "\tpublic field value: integer\n"
+        "\tpublic mutable reference field next: Option<Node>\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable x: Node = new Node(value: 9)\n"
@@ -33,7 +33,7 @@ void test_regression_159_reference_binding_edges(void) {
         "fresh\n");
     expect_error(
         "private structure Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "implement Counter:\n"
         "\tpublic function bump(mutable reference self: Counter) "
@@ -48,7 +48,7 @@ void test_regression_159_reference_binding_edges(void) {
         "mutable reference self");
     expect_error(
         "private structure Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable pair: (Counter, integer) = "

@@ -283,8 +283,8 @@ static void test_value_trees_and_typed_native(void) {
         freya_embed_load_source(
             vm, "t.frey",
             "private structure Point:\n"
-            "\tpublic x: integer\n"
-            "\tpublic y: integer\n"
+            "\tpublic field x: integer\n"
+            "\tpublic field y: integer\n"
             "end\n"
             "private function make(xs: integer[]) returns Point:\n"
             "\treturn new Point(x: host_sum(xs), y: len(xs))\n"
@@ -429,8 +429,8 @@ static void test_imported_declared_host_function(void) {
     lib = fopen(lib_path, "wb");
     TEST_ASSERT_NOT_NULL(lib);
     fputs("public structure Point:\n"
-          "\tpublic x: integer\n"
-          "\tpublic y: integer\n"
+          "\tpublic field x: integer\n"
+          "\tpublic field y: integer\n"
           "end\n"
           "\n"
           "public native function host_shift(p: Point) returns Point\n"
@@ -968,8 +968,8 @@ static void test_embed_value_tree_kinds(void) {
         freya_embed_load_source(
             vm, "t.frey",
             "private structure Point:\n"
-            "\tpublic x: integer\n"
-            "\tpublic y: integer\n"
+            "\tpublic field x: integer\n"
+            "\tpublic field y: integer\n"
             "end\n"
             "private function sum(p: Point) returns integer:\n"
             "\treturn p.x + p.y\n"

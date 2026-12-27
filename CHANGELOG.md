@@ -24,6 +24,13 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Storage members of a structure or class carry the
+  `field` keyword, in modifier order visibility, mutable,
+  reference, field: `public field x: integer`, `public
+  mutable reference field previous: Option<Counter>`.
+  Enumeration variant payloads and property getters are not
+  fields. A missing `field` keyword is a plain error.
+
 - The declaration keywords are spelled in full:
   `structure` and `enumeration` replace the abbreviated
   spellings, conditional chains use `else if`, and the FFI

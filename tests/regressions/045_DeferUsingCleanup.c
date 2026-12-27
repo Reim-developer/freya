@@ -11,7 +11,7 @@
    error propagation, panic unwind, and async cancellation. */
 static const char *cleanup_source =
     "private structure Res:\n"
-    "\tpublic name: string\n"
+    "\tpublic field name: string\n"
     "end\n"
     "implement Res:\n"
     "\tpublic function close(mutable variable self: Res) returns void:\n"

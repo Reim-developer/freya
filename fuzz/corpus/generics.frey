@@ -1,7 +1,7 @@
 import std::typing from std as typing
 
 private generic structure Box where T: typing::AnyType:
-	public value: T
+	public field value: T
 end
 private generic function identity(value: T) where T: typing::AnyType returns T:
 	return value

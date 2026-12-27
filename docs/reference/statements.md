@@ -293,7 +293,7 @@ and calls `name.close()` when the block exits; a type without a
 
 ```freya run
 private structure Connection:
-    public name: string
+    public field name: string
 end
 
 implement Connection:

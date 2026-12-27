@@ -7,7 +7,7 @@
 void test_regression_007_nested_generic_shift_token(void) {
     RunResult result = run_source(
         "import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic value: T\n"
+        "\tpublic field value: T\n"
         "end\n"
         "private generic function wrap(value: T) where T: typing::AnyType returns Box<T>:\n"
         "\treturn new Box<T>(value: value)\n"

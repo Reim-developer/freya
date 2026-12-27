@@ -33,7 +33,7 @@ being written out:
 `reference` is not a type and never appears in type position:
 it is a binding property written before the binding name, as
 in `reference variable alias: Counter = counter` or
-`public reference next: Option<Node>`. There is no
+`public reference field next: Option<Node>`. There is no
 `Reference<T>` and no `Option<reference Node>`. See
 [Memory and sharing](memory.md#reference-binding).
 

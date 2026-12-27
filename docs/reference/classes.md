@@ -12,8 +12,8 @@ whose values alias like arrays.
 
 ```freya run
 private class Counter:
-    private n: integer
-    public name: string
+    private field n: integer
+    public field name: string
     public constructor(name: string):
         self.n = 10
     end
@@ -110,7 +110,7 @@ them outside the class body.
 
 ```freya compile-error
 private class Point:
-    private x: integer
+    private field x: integer
     public constructor(x: integer)
 end
 

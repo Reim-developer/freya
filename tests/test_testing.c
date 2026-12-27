@@ -300,8 +300,8 @@ static void test_exit_in_test_is_isolated(void) {
 static void test_assert_eq_structural_values(void) {
     RunResult result = run_source(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable nested: integer[][] = [[1], [2, 3]]\n"
@@ -324,8 +324,8 @@ static void test_assert_eq_structural_values(void) {
 static void test_assert_eq_failure_message_formats_values(void) {
     RunResult result = run_source(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tassert_eq(new Point(x: 1, y: 2), new Point(x: 1, y: 3),\n"

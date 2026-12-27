@@ -46,11 +46,11 @@ end
 // timed out. stdout and stderr are empty when the streams
 // were inherited instead of captured.
 public structure Output:
-	public status: integer
-	public signal: integer
-	public stdout: string
-	public stderr: string
-	public timed_out: boolean
+	public field status: integer
+	public field signal: integer
+	public field stdout: string
+	public field stderr: string
+	public field timed_out: boolean
 end
 
 // One incremental pipe read from read_stdout or read_stderr.
@@ -60,9 +60,9 @@ end
 // may split a multi-byte UTF-8 sequence; frame by length or
 // accumulate before decoding.
 public structure PipeRead:
-	public data: string
-	public eof: boolean
-	public timed_out: boolean
+	public field data: string
+	public field eof: boolean
+	public field timed_out: boolean
 end
 
 private function pipe_read_from(raw: (string, boolean, boolean)) returns PipeRead:
@@ -77,15 +77,15 @@ end
 // with output, status, or spawn. A Command may be run more
 // than once; each run spawns a fresh child.
 public class Command:
-	private program: string
-	private arguments: string[]
-	private stdin_text: string
-	private stdin_piped: boolean
-	private env_pairs: string[]
-	private env_removals: string[]
-	private env_cleared: boolean
-	private working_dir: string
-	private timeout: integer
+	private field program: string
+	private field arguments: string[]
+	private field stdin_text: string
+	private field stdin_piped: boolean
+	private field env_pairs: string[]
+	private field env_removals: string[]
+	private field env_cleared: boolean
+	private field working_dir: string
+	private field timeout: integer
 	public constructor(program: string):
 		self.program = program
 		self.arguments = []
@@ -309,7 +309,7 @@ end
 // Values copy like other class values, so a copy names the
 // same child; waiting twice is a Failure, never a crash.
 public class Child:
-	private handle: integer
+	private field handle: integer
 	// The handle is opaque: obtain children from spawn.
 	private constructor(handle: integer)
 	// The operating-system process id, or 0 once waited on.

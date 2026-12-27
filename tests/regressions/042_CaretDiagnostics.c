@@ -27,7 +27,7 @@ void test_regression_042_caret_diagnostics(void) {
     /* Unknown types and std functions suggest too. */
     result = run_source(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable q: Ponit = new Point(x: 1)\n"

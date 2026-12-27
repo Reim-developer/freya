@@ -22,7 +22,7 @@ void test_regression_162_asynchronous_keyword(void) {
         "\treturn value\n"
         "end\n"
         "private structure Counter:\n"
-        "\tpublic n: integer\n"
+        "\tpublic field n: integer\n"
         "end\n"
         "implement Counter:\n"
         "\tpublic asynchronous function doubled(self: Counter)"

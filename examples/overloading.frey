@@ -10,7 +10,7 @@ private trait Show:
 end
 
 private structure Vec:
-	public x: integer
+	public field x: integer
 end
 
 implement Show for Vec:
@@ -36,7 +36,7 @@ private overload function describe(value: dynamic Show) returns string:
 end
 
 private class Counter:
-	private n: integer
+	private field n: integer
 	public constructor(n: integer):
 		self.n = n
 	end

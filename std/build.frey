@@ -30,14 +30,14 @@
 // the host validates; construct targets through Builder
 // methods, not literals.
 public structure Target:
-	public name: string
-	public entry: string
+	public field name: string
+	public field entry: string
 end
 
 // The declarative graph a build file returns: every test
 // target and the declared module tree.
 public structure Graph:
-	public targets: Target[]
+	public field targets: Target[]
 	// The module tree, one entry per declared crate or
 	// module: "public\t<path>\t<file>..." for a public
 	// node, "mod\t<path>\t<file>..." for a private one,
@@ -45,7 +45,7 @@ public structure Graph:
 	// Paths are crate-qualified (core::net::http); files
 	// are root-relative. A file no entry names is not
 	// part of any crate, however it is laid out on disk.
-	public modules: string[]
+	public field modules: string[]
 end
 
 // The builder the host hands to targets(). It records
@@ -54,12 +54,12 @@ end
 // a construction surface: a build file receives a
 // Builder, it does not make one.
 public class Builder:
-	private declared: Map<string, integer>
+	private field declared: Map<string, integer>
 	// Declared tree entries by module path, in declaration
 	// order: a map is a shared mutable reference, so
 	// declaring a module records it through the immutable
 	// builder handle a build file receives.
-	private module_entries: Map<string, string>
+	private field module_entries: Map<string, string>
 	private constructor():
 		self.declared = Map<string, integer> {}
 		self.module_entries = Map<string, string> {}

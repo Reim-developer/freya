@@ -28,8 +28,8 @@ static void test_nested_variant_and_guard(void) {
 static void test_tuple_and_struct_patterns(void) {
     expect_output(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable pair: (integer, string) = (42, \"freya\")\n"
@@ -81,8 +81,8 @@ static void test_binding_and_at_patterns(void) {
 static void test_match_statement_guard_and_return(void) {
     expect_output(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function describe(point: Point) returns string:\n"
         "\tmatch point:\n"
@@ -189,8 +189,8 @@ static void test_guard_type_error(void) {
 static void test_pattern_errors(void) {
     expect_error(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable point: Point = new Point(x: 1, y: 2)\n"
@@ -199,7 +199,7 @@ static void test_pattern_errors(void) {
         "does not match field 'y'");
     expect_error(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
+        "\tpublic field x: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable point: Point = new Point(x: 1)\n"

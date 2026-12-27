@@ -9,11 +9,11 @@
 void test_regression_087_explicit_constructors_and_mutability(void) {
     RunResult result = run_source(
         "import std::typing from std as typing\n" "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private class Counter:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "\tpublic constructor(start: integer):\n"
         "\t\tself.value = start\n"
         "\tend\n"
@@ -22,7 +22,7 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
         "\tend\n"
         "end\n"
         "private generic class Box where T: typing::AnyType:\n"
-        "\tprivate value: T\n"
+        "\tprivate field value: T\n"
         "\tpublic constructor(value: T)\n"
         "\tpublic function get(self: Self) returns T:\n"
         "\t\treturn self.value\n"
@@ -41,8 +41,8 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
 
     result = run_source(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private type Location = Point\n"
         "private function main() returns void:\n"
@@ -63,8 +63,8 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
 
     result = run_source(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tvariable p: Point = Point::new(1, 2)\n"

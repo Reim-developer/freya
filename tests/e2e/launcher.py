@@ -142,8 +142,8 @@ def host_side_checks(freya, work):
 
     churn("cycle churn",
           "private structure Node:\n"
-          "\tpublic items: Node[]\n"
-          "\tpublic value: integer\n"
+          "\tpublic field items: Node[]\n"
+          "\tpublic field value: integer\n"
           "end\n"
           "private function main() returns void:\n"
           "\tmutable variable total: integer = 0\n"
@@ -156,8 +156,8 @@ def host_side_checks(freya, work):
           "\tprint(total)\n"
           "end\n")
     churn("generic cycle churn",
-          "import std::typing from std as typing\nprivate generic structure Box where T: typing::AnyType:\n\tpublic value: T\nend\n"
-          "private structure Node:\n\tpublic items: Box<Node>[]\n\tpublic value: integer\nend\n"
+          "import std::typing from std as typing\nprivate generic structure Box where T: typing::AnyType:\n\tpublic field value: T\nend\n"
+          "private structure Node:\n\tpublic field items: Box<Node>[]\n\tpublic field value: integer\nend\n"
           "private function main() returns void:\n"
           "\tmutable variable total: integer = 0\n"
           "\tfor i: integer in 0..%d:\n"

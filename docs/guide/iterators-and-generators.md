@@ -9,7 +9,7 @@ make a type iterable; the trait implement is the explicit opt-in.
 
 ```freya run
 private structure Countdown:
-    public current: integer
+    public field current: integer
 end
 
 implement Iterator<integer> for Countdown:

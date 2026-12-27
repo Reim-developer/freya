@@ -12,7 +12,7 @@ of the `containers` crate:
 import std::typing from std as typing
 
 public generic structure Box where T: typing::AnyType:
-    public value: T
+    public field value: T
 end
 
 public generic function identity(value: T) where T: typing::AnyType returns T:

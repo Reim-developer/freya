@@ -1,5 +1,5 @@
 private class Box:
-	private value: integer
+	private field value: integer
 	private init(value: integer)
 end
 private function main() returns void:

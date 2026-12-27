@@ -72,8 +72,8 @@ static void test_array_reference_semantics(void) {
 static void test_struct_value_semantics(void) {
     expect_output(
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable a: Point = new Point(x: 1, y: 2)\n"
@@ -236,11 +236,11 @@ static void test_nested_loops_break_continue(void) {
 static void test_assignment_paths(void) {
     expect_output(
         "private structure Inner:\n"
-        "\tpublic value: integer\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private structure Outer:\n"
-        "\tpublic items: Inner[]\n"
-        "\tpublic name: string\n"
+        "\tpublic field items: Inner[]\n"
+        "\tpublic field name: string\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable outer: Outer = new Outer( items: [new Inner(value: 1),"
@@ -261,8 +261,8 @@ static void test_evaluation_order_preserved(void) {
        construction fields in source order. */
     expect_output(
         "private structure Duo:\n"
-        "\tpublic a: integer\n"
-        "\tpublic b: integer\n"
+        "\tpublic field a: integer\n"
+        "\tpublic field b: integer\n"
         "end\n"
         "private function trace(n: integer) returns integer:\n"
         "\tprint(n)\n"
@@ -355,8 +355,8 @@ static void test_gc_aggressive_collection_under_vm(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult result = run_source(
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function total(nodes: Node[]) returns integer:\n"
         "\treturn nodes[0].value + nodes[0].items[0].value\n"

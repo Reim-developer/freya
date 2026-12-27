@@ -78,7 +78,7 @@ static void test_propagation_in_lambda_and_generic(void) {
 static void test_propagation_method_writeback(void) {
     RunResult result = run_source(
         "private structure Counter:\n"
-        "\tpublic current: integer\n"
+        "\tpublic field current: integer\n"
         "end\n"
         "implement Counter:\n"
         "\tpublic function take(mutable variable self: Counter) returns Option<integer>:\n"

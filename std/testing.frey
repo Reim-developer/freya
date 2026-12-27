@@ -30,8 +30,8 @@ end
 // failures; summary prints the totals and returns the exit code
 // main should return (0 when everything passed).
 public structure Harness:
-	public passed: integer
-	public failed: integer
+	public field passed: integer
+	public field failed: integer
 end
 
 public function harness_new() returns Harness:

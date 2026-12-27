@@ -190,11 +190,11 @@ end
 // request_full returns this; request returns the body
 // alone.
 public structure HttpResponse:
-	public status: integer
-	public headers: string[]
-	public body: string
-	public cookies: string[]
-	public version: string
+	public field status: integer
+	public field headers: string[]
+	public field body: string
+	public field cookies: string[]
+	public field version: string
 end
 
 // One request with the same explicit policy arguments as
@@ -290,23 +290,23 @@ end
 // on the session are sent on every request; per-request
 // headers are appended after them.
 public structure Session:
-	public headers: string[]
-	public cookies: string[]
-	public max_redirects: integer
-	public allow_https_downgrade: boolean
-	public ca_pem: string
-	public proxy_url: string
-	public proxy_username: string
-	public proxy_password: string
-	public use_env_proxy: boolean
-	public connect_timeout_ms: integer
-	public read_timeout_ms: integer
-	public total_timeout_ms: integer
-	public http_version: string
-	public accept_encoding: string
-	public client_cert_pem: string
-	public client_key_pem: string
-	public allow_ntlm_proxy_auth: boolean
+	public field headers: string[]
+	public field cookies: string[]
+	public field max_redirects: integer
+	public field allow_https_downgrade: boolean
+	public field ca_pem: string
+	public field proxy_url: string
+	public field proxy_username: string
+	public field proxy_password: string
+	public field use_env_proxy: boolean
+	public field connect_timeout_ms: integer
+	public field read_timeout_ms: integer
+	public field total_timeout_ms: integer
+	public field http_version: string
+	public field accept_encoding: string
+	public field client_cert_pem: string
+	public field client_key_pem: string
+	public field allow_ntlm_proxy_auth: boolean
 end
 
 // A session with the same explicit defaults as request:

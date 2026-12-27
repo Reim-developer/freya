@@ -36,8 +36,8 @@ void test_regression_057_ir_lowering_verifier(void) {
     const char *source =
         "import std::math from std as math\n"
         "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "\tpublic y: integer\n"
+        "\tpublic field x: integer\n"
+        "\tpublic field y: integer\n"
         "end\n"
         "private enumeration Shape:\n"
         "\tCircle(float)\n"

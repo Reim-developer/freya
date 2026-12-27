@@ -8,8 +8,8 @@ private enumeration Shape:
 end
 
 private structure Counter:
-	public current: integer
-	public limit: integer
+	public field current: integer
+	public field limit: integer
 end
 
 implement Iterator<integer> for Counter:

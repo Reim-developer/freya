@@ -14,9 +14,9 @@
 void test_regression_019_overwrite_cycle_edge(void) {
     const char *source =
         "private structure Node:\n"
-        "\tpublic items: Node[]\n"
-        "\tpublic table: Map<string, Node[]>\n"
-        "\tpublic value: integer\n"
+        "\tpublic field items: Node[]\n"
+        "\tpublic field table: Map<string, Node[]>\n"
+        "\tpublic field value: integer\n"
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable nodes: Node[] = [new Node( items: [], "

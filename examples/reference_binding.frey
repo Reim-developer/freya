@@ -12,12 +12,12 @@
 // 99
 
 private structure Counter:
-	public value: integer
+	public field value: integer
 end
 
 private structure Node:
-	public value: integer
-	public mutable reference next: Option<Node>
+	public field value: integer
+	public mutable reference field next: Option<Node>
 end
 
 private function bump(reference counter: Counter) returns void:

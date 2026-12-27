@@ -6,7 +6,7 @@ void tearDown(void) {}
 
 static void test_identity_and_box(void) {
     expect_output("import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-                  "\tpublic value: T\n"
+                  "\tpublic field value: T\n"
                   "end\n"
                   "private generic function identity(value: T) where T: typing::AnyType returns T:\n"
                   "\treturn value\n"
@@ -21,8 +21,8 @@ static void test_identity_and_box(void) {
 
 static void test_multiple_type_parameters(void) {
     expect_output("import std::typing from std as typing\n" "private generic structure Duo where A: typing::AnyType, B: typing::AnyType:\n"
-                  "\tpublic first: A\n"
-                  "\tpublic second: B\n"
+                  "\tpublic field first: A\n"
+                  "\tpublic field second: B\n"
                   "end\n"
                   "private generic function swap(pair: Duo<A, B>) where A: typing::AnyType, B: typing::AnyType returns Duo<B, A>:\n"
                   "\treturn new Duo<B, A>( first: pair.second, "
@@ -40,7 +40,7 @@ static void test_multiple_type_parameters(void) {
 
 static void test_nested_generics_and_arrays(void) {
     expect_output("import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-                  "\tpublic value: T\n"
+                  "\tpublic field value: T\n"
                   "end\n"
                   "private generic function wrap(value: T) where T: typing::AnyType returns Box<T>:\n"
                   "\treturn new Box<T>(value: value)\n"
@@ -82,7 +82,7 @@ static void test_explicit_type_arguments_required(void) {
                  "end\n",
                  "requires 1 explicit type argument");
     expect_error("import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-                 "\tpublic value: T\n"
+                 "\tpublic field value: T\n"
                  "end\n"
                  "private function main() returns void:\n"
                  "\tvariable b: Box = new Box(value: 1)\n"
@@ -151,7 +151,7 @@ static void test_duplicate_and_shadowing_type_parameter(void) {
                  "end\n",
                  "declared twice");
     expect_error("import std::typing from std as typing\n" "private structure Box:\n"
-                 "\tpublic value: integer\n"
+                 "\tpublic field value: integer\n"
                  "end\n"
                  "private generic function f(value: Box) where Box: typing::AnyType returns Box:\n"
                  "\treturn value\n"
@@ -174,7 +174,7 @@ static void test_non_generic_with_type_arguments(void) {
 
 static void test_instantiation_explosion_is_bounded(void) {
     expect_error("import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-                 "\tpublic value: T\n"
+                 "\tpublic field value: T\n"
                  "end\n"
                  "private generic function f(value: T) where T: typing::AnyType returns integer:\n"
                  "\tvariable b: Box<T> = new Box<T>(value: value)\n"
@@ -188,11 +188,11 @@ static void test_instantiation_explosion_is_bounded(void) {
 
 static void test_generic_container_cycle(void) {
     expect_output("import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-                  "\tpublic value: T\n"
+                  "\tpublic field value: T\n"
                   "end\n"
                   "private structure Node:\n"
-                  "\tpublic items: Box<Node>[]\n"
-                  "\tpublic value: integer\n"
+                  "\tpublic field items: Box<Node>[]\n"
+                  "\tpublic field value: integer\n"
                   "end\n"
                   "private function main() returns void:\n"
                   "\tmutable variable total: integer = 0\n"
