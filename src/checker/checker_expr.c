@@ -157,13 +157,16 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             break;
         }
         {
-            size_t i;
+            size_t block_index;
             int found = 0;
-            for (i = 0; i < checker->program->implement_blocks.count;
-                 i++) {
+            for (block_index = 0;
+                 block_index <
+                     checker->program->implement_blocks.count;
+                 block_index++) {
                 const FreyaImplementDecl *implement =
                     (const FreyaImplementDecl *)freya_vec_get(
-                        &checker->program->implement_blocks, i);
+                        &checker->program->implement_blocks,
+                        block_index);
                 const char *trait = implement->trait_name;
                 size_t trait_length;
                 if (trait == NULL ||
