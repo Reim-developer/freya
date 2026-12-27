@@ -605,7 +605,7 @@ void test_regression_155_async_tcp_reactor(void) {
             strstr(result.output, "connect timeout exceeded") !=
                     NULL ||
                 strstr(result.output, "connected") != NULL ||
-                strstr(result.output, "tcp connect") != NULL,
+                strstr(result.output, "connect to") != NULL,
             result.output);
     }
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 10000);
