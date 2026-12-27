@@ -684,7 +684,8 @@ static int same_package(const FreyaChecker *checker,
     if (package_root == NULL || checker->current_package == NULL) {
         return 1;
     }
-    return strcmp(package_root, checker->current_package) == 0;
+    return freya_path_equal(package_root,
+                            checker->current_package);
 }
 
 int freya_checker_member_accessible(const FreyaChecker *checker,
@@ -705,7 +706,7 @@ static int same_module(const char *a, const char *b) {
     if (a == NULL || b == NULL) {
         return a == b;
     }
-    return strcmp(a, b) == 0;
+    return freya_path_equal(a, b);
 }
 
 int freya_checker_field_accessible(const FreyaChecker *checker,

@@ -12,6 +12,71 @@
 
 #include "core/alloc.h"
 
+static int path_char_equal(char left, char right) {
+    if ((left == '/' || left == '\\') &&
+        (right == '/' || right == '\\')) {
+        return 1;
+    }
+#if defined(_WIN32)
+    if (left >= 'A' && left <= 'Z') {
+        left = (char)(left - 'A' + 'a');
+    }
+    if (right >= 'A' && right <= 'Z') {
+        right = (char)(right - 'A' + 'a');
+    }
+#endif
+    return left == right;
+}
+
+static size_t path_trimmed_length(const char *path) {
+    size_t length = strlen(path);
+    while (length > 1 &&
+           (path[length - 1] == '/' || path[length - 1] == '\\')) {
+        length--;
+    }
+    return length;
+}
+
+int freya_path_equal(const char *left, const char *right) {
+    size_t left_length;
+    size_t right_length;
+    size_t i;
+    if (left == NULL || right == NULL) {
+        return left == right;
+    }
+    left_length = path_trimmed_length(left);
+    right_length = path_trimmed_length(right);
+    if (left_length != right_length) {
+        return 0;
+    }
+    for (i = 0; i < left_length; i++) {
+        if (!path_char_equal(left[i], right[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int freya_path_has_prefix(const char *path, const char *prefix) {
+    size_t prefix_length;
+    size_t i;
+    if (path == NULL || prefix == NULL) {
+        return 0;
+    }
+    prefix_length = path_trimmed_length(prefix);
+    if (strlen(path) < prefix_length) {
+        return 0;
+    }
+    for (i = 0; i < prefix_length; i++) {
+        if (!path_char_equal(path[i], prefix[i])) {
+            return 0;
+        }
+    }
+    return path[prefix_length] == '\0' ||
+           path[prefix_length] == '/' ||
+           path[prefix_length] == '\\';
+}
+
 char *freya_join_path(const char *left, const char *right) {
     size_t left_length = strlen(left);
     size_t right_length = strlen(right);

@@ -1160,9 +1160,8 @@ static int load_from_graph(Loader *loader, CrateGraph *graph,
         }
         if (decl->is_pub == 1 && !inside_crate &&
             loader->project_dir != NULL &&
-            strcmp(graph->dir, loader->project_dir) != 0 &&
-            strncmp(importer_path, graph->dir,
-                    strlen(graph->dir)) != 0) {
+            !freya_path_equal(graph->dir, loader->project_dir) &&
+            !freya_path_has_prefix(importer_path, graph->dir)) {
             snprintf(message, sizeof message,
                      "module '%s' is public to its project: "
                      "build.frey declares it with "

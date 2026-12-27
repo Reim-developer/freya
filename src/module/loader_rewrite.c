@@ -1,5 +1,7 @@
 #include "module/loader_internal.h"
 
+#include "core/util.h"
+
 /* Declaration resolution through use chains and rewriting
    references to internal qualified names. */
 
@@ -256,8 +258,8 @@ static int crosses_package(const Module *importer,
                 (module->package_root == NULL)) &&
                module->is_stdlib;
     }
-    return strcmp(importer->package_root,
-                  module->package_root) != 0;
+    return !freya_path_equal(importer->package_root,
+                             module->package_root);
 }
 
 ResolvedDecl freya_loader_resolve_decl(Loader *loader,
