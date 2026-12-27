@@ -282,6 +282,8 @@ const char *freya_loader_find_last_separator(const char *text);
 /* Crate graph resolution (loader_crate.c). */
 void freya_loader_init_packages(Loader *loader,
                                 const char *entry_path);
+const char *freya_loader_entry_package_root(
+    Loader *loader, const char *entry_path);
 int freya_loader_entry_module_files(
     Loader *loader, const char *entry_path,
     const char ***paths_out, size_t *path_count_out,

@@ -689,6 +689,19 @@ static int load_declared_module(Loader *loader,
    names exactly as an importer of the module does. Returns
    1 and fills the file lists in declaration order, or 0
    when the entry is not such a file. */
+/* The entry module's package: the nearest build.frey
+   tree governing it, so PUBLIC access to that tree's
+   declared modules is inside the package. With no tree,
+   the consumer project directory, or NULL. */
+const char *freya_loader_entry_package_root(
+    Loader *loader, const char *entry_path) {
+    CrateGraph *graph = find_crate_graph(loader, entry_path);
+    if (graph != NULL && !graph->failed) {
+        return graph->dir;
+    }
+    return loader->project_dir;
+}
+
 int freya_loader_entry_module_files(
     Loader *loader, const char *entry_path,
     const char ***paths_out, size_t *path_count_out,
