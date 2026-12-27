@@ -1,18 +1,18 @@
 // std/time tests. Run with:
 //   freya test tests/freya/time_test.frey
 // or the whole suite: freya test tests/freya
-import std::time from std as time
+IMPORT std::time FROM std AS time
 
-test "format_duration":
+TEST "format_duration":
 	assert_eq(time::format_duration_ms(3723000), "1h 02m 03s")
-end
+END
 
-test "format_duration short":
+TEST "format_duration short":
 	assert_eq(time::format_duration_ms(7000), "7s")
-end
+END
 
-test "time now and sleep":
-	variable start: float = time::now()
+TEST "time now and sleep":
+	VARIABLE start: float = time::now()
 	time::sleep_ms(1)
-	assert_true(time::elapsed_ms(start) >= 0)
-end
+	assert_true(time::elapsed_ms(start) GREATER THAN OR EQUAL 0)
+END

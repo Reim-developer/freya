@@ -91,7 +91,7 @@ msiexec /i freya-windows-x86_64.msi /qn ^
 - No properties: per-user install to the default folder,
   PATH updated.
 - `ALLUSERS=1`: all-users install (elevated shell required).
-  `MSIINSTALLPERUSER=1 ALLUSERS=2` spells out the per-user
+  `ALLUSERS=2 MSIINSTALLPERUSER=1` spells out the per-user
   default explicitly.
 - `INSTALLFOLDER=<path>`: install folder, in either scope.
 - `FREYA_ADDTOPATH=0`: leave PATH unchanged. The default,

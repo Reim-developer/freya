@@ -1,6 +1,6 @@
 exit: 1
-constructor_enum.frey:5:29: error[E0801]: 'Shape' is an enumeration and has no constructor; expected a structure or class after 'new', found an enumeration
+constructor_enum.frey:5:26: error[E0801]: 'Shape' is an enumeration and has no constructor; expected a structure or class after 'NEW', found an enumeration
   |
-5 |     variable s: Shape = new Shape(1.0)
+5 |     VARIABLE s: Shape = NEW Shape(1.0)
   |                             ^^^^^ enumeration has no constructor
   = help: construct a variant instead, as in 'Shape::Circle(...)'

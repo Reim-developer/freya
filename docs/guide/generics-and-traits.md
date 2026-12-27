@@ -3,32 +3,32 @@
 ## Generic functions and structures
 
 A function, structure, class, enumeration, implement, method, or trait
-declares type parameters with the `generic` keyword and a `where`
+declares type parameters with the `GENERIC` keyword and a `WHERE`
 clause giving every parameter an explicit bound. The
 unconstrained bound is `typing::AnyType` from `std/typing`. Type
 arguments are always explicit at call, construction, and
 annotation sites; there is no inference to guess what was meant.
 
 ```freya run
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-private generic structure Box where T: typing::AnyType:
-    public field value: T
-end
+PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
+    PUBLIC FIELD value: T
+END
 
-private generic function identity(value: T) where T: typing::AnyType returns T:
-    return value
-end
+PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+    RETURN value
+END
 
-private generic function wrap(value: T) where T: typing::AnyType returns Box<T>:
-    return new Box<T>(value: value)
-end
+PRIVATE GENERIC FUNCTION wrap(value: T) WHERE T: typing::AnyType RETURNS Box OF T:
+    RETURN NEW Box OF T(value: value)
+END
 
-private function main() returns void:
-    variable boxed: Box<Box<integer>> = wrap<Box<integer>>(new Box<integer>(value: 42))
-    print(identity<integer>(boxed.value.value))
-    print(identity<string>("freya"))
-end
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE boxed: Box OF Box OF integer = wrap OF Box OF integer(NEW Box OF integer(value: 42))
+    print(identity OF integer(boxed.value.value))
+    print(identity OF string("freya"))
+END
 // output:
 // 42
 // freya
@@ -46,57 +46,57 @@ field access, and `print` on a bare `T` are type errors unless a
 trait bound grants the operation.
 
 ```freya compile-error
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-private generic function show(value: T) where T: typing::AnyType returns void:
+PRIVATE GENERIC FUNCTION show(value: T) WHERE T: typing::AnyType RETURNS void:
     print(value)
-end
+END
 // error: print
 ```
 
 ## Traits
 
 A trait declares method signatures, required or with a default
-body. An `implement Trait for Type` block provides the required
-methods. Bounds are written in the `where` clause, `where T: Show`,
-combined with `and`, or with `or` for a closed set of concrete
-types (`where T: integer or string`); mixing `and` and `or`
+body. An `IMPLEMENT Trait FOR Type` block provides the required
+methods. Bounds are written in the `WHERE` clause, `WHERE T: Show`,
+combined with `AND`, or with `OR` for a closed set of concrete
+types (`WHERE T: integer OR string`); mixing `AND` and `OR`
 requires explicit parentheses.
 Dispatch on a bounded `T` is static: a method call resolves at
 monomorphization to the concrete implement. Dynamic dispatch is also
-available through an explicit trait object type, `dynamic Show`; a
+available through an explicit trait object type, `DYNAMIC Show`; a
 trait name alone is not a type. See
 [Trait objects](../reference/traits.md#trait-objects-dynamic-trait).
 Classes are sugar over a structure and its inherent implement, and class
-values coerce to `dynamic Trait` like structure values; see
+values coerce to `DYNAMIC Trait` like structure values; see
 [Classes](../reference/classes.md).
 
 ```freya run
-private trait Show:
-    public function show(self: Self) returns string
-    public function label(self: Self) returns string:
-        return "[" + self.show() + "]"
-    end
-end
+PRIVATE TRAIT Show:
+    PUBLIC FUNCTION show(SELF: SELF) RETURNS string
+    PUBLIC FUNCTION label(SELF: SELF) RETURNS string:
+        RETURN "[" + SELF.show() + "]"
+    END
+END
 
-private structure Vec:
-    public field x: integer
-    public field y: integer
-end
+PRIVATE STRUCTURE Vec:
+    PUBLIC FIELD x: integer
+    PUBLIC FIELD y: integer
+END
 
-implement Show for Vec:
-    public function show(self: Vec) returns string:
-        return "vec"
-    end
-end
+IMPLEMENT Show FOR Vec:
+    PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
+        RETURN "vec"
+    END
+END
 
-private generic function describe(value: T) where T: Show returns string:
-    return value.label()
-end
+PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: Show RETURNS string:
+    RETURN value.label()
+END
 
-private function main() returns void:
-    print(describe<Vec>(new Vec(x: 1, y: 2)))
-end
+PRIVATE FUNCTION main() RETURNS void:
+    print(describe OF Vec(NEW Vec(x: 1, y: 2)))
+END
 // output:
 // [vec]
 ```
@@ -104,7 +104,7 @@ end
 A bound is checked at every instantiation site. Instantiating with
 a type that does not implement the trait is a bound-violation error
 naming the type and the bound. A trait may declare supertraits,
-as in `trait Named: Show + Eq:`; a bound on `Named` then implies
+as in `TRAIT Named: Show + Eq:`; a bound on `Named` then implies
 each supertrait, and implementing `Named` requires implementing
 every supertrait for the same receiver. See
 [Supertraits](../reference/traits.md#supertraits). There is at most
@@ -115,81 +115,81 @@ and no orphan rule.
 
 The builtin traits `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`,
 and `Ord` overload operators for structure and enumeration receivers.
-`Iterator<Item>` is the iteration protocol and `Hash` bounds map
+`Iterator OF Item` is the iteration protocol and `Hash` bounds map
 keys and set elements. Primitive types already implement the
 builtin traits, so generic code works over `integer` and `string` too.
 
 ```freya run
-private structure Vec:
-    public field x: integer
-    public field y: integer
-end
+PRIVATE STRUCTURE Vec:
+    PUBLIC FIELD x: integer
+    PUBLIC FIELD y: integer
+END
 
-implement Add for Vec:
-    public function add(self: Vec, other: Vec) returns Vec:
-        return new Vec(x: self.x + other.x, y: self.y + other.y)
-    end
-end
+IMPLEMENT Add FOR Vec:
+    PUBLIC FUNCTION add(SELF: Vec, other: Vec) RETURNS Vec:
+        RETURN NEW Vec(x: SELF.x + other.x, y: SELF.y + other.y)
+    END
+END
 
-implement Eq for Vec:
-    public function eq(self: Vec, other: Vec) returns boolean:
-        return self.x == other.x and self.y == other.y
-    end
-end
+IMPLEMENT Eq FOR Vec:
+    PUBLIC FUNCTION eq(SELF: Vec, other: Vec) RETURNS boolean:
+        RETURN SELF.x EQUAL other.x AND SELF.y EQUAL other.y
+    END
+END
 
-private generic function total(a: T, b: T) where T: Add returns T:
-    return a + b
-end
+PRIVATE GENERIC FUNCTION total(a: T, b: T) WHERE T: Add RETURNS T:
+    RETURN a + b
+END
 
-private function main() returns void:
-    variable a: Vec = new Vec(x: 1, y: 2)
-    variable b: Vec = new Vec(x: 3, y: 4)
-    print(total<Vec>(a, b).x)
-    print(total<integer>(2, 3))
-    print(a == new Vec(x: 1, y: 2))
-end
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
+    VARIABLE b: Vec = NEW Vec(x: 3, y: 4)
+    print(total OF Vec(a, b).x)
+    print(total OF integer(2, 3))
+    print(a EQUAL NEW Vec(x: 1, y: 2))
+END
 // output:
 // 4
 // 5
 // true
 ```
 
-`Ord` provides `<`, `<=`, `>`, and `>=` through a `cmp` method
-returning negative, zero, or positive. Compound assignments
-`+=`, `-=`, `*=`, `/=`, and `%=` follow the same implement blocks. `++` and
-`--` are not overloaded.
+`Ord` provides `LESS THAN`, `LESS THAN OR EQUAL`, `GREATER THAN`,
+and `GREATER THAN OR EQUAL` through a `cmp` method returning
+negative, zero, or positive. There are no compound assignment
+operators: `BIND count + 1 TO count` states the update in full.
 
 ## Generic methods
 
-Methods may declare their own type parameters with `generic` and a
-`where` clause; type arguments are written after the method name
+Methods may declare their own type parameters with `GENERIC` and a
+`WHERE` clause; type arguments are written after the method name
 at the call site. Implement parameters come first:
 
 ```freya run
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-private structure Repeat:
-    public field value: integer
-end
+PRIVATE STRUCTURE Repeat:
+    PUBLIC FIELD value: integer
+END
 
-implement Repeat:
-    public generic function peek(self: Repeat, fallback: T) where T: typing::AnyType returns T:
-        return fallback
-    end
-end
+IMPLEMENT Repeat:
+    PUBLIC GENERIC FUNCTION peek(SELF: Repeat, fallback: T) WHERE T: typing::AnyType RETURNS T:
+        RETURN fallback
+    END
+END
 
-private function main() returns void:
-    variable repeat: Repeat = new Repeat(value: 1)
-    print(repeat.peek<string>("fallback"))
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE repeat: Repeat = NEW Repeat(value: 1)
+    print(repeat.peek OF string("fallback"))
     print(repeat.value)
-end
+END
 // output:
 // fallback
 // 1
 ```
 
 Standard library containers use this form throughout: a heap is
-pushed with `heap.push<integer>(3)`, never `heap.push(3)`.
+pushed with `heap.push OF integer(3)`, never `heap.push(3)`.
 
 ---
 

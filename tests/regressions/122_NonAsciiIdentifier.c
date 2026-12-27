@@ -50,7 +50,7 @@ void test_regression_122_non_ascii_identifier(void) {
 
     /* Mixed ASCII/non-ASCII run: one diagnostic spanning the
        whole identifier (13 bytes from offset 9). */
-    expect_one_lex_diag("variable số_lượng: integer = 3\n", message,
+    expect_one_lex_diag("VARIABLE số_lượng: integer = 3\n", message,
                         sizeof message, &span);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(message, "identifiers are ASCII-only"), message);
@@ -61,7 +61,7 @@ void test_regression_122_non_ascii_identifier(void) {
     TEST_ASSERT_EQUAL_UINT(10, (unsigned)span.column);
 
     /* A purely non-ASCII (CJK) name is one run too. */
-    expect_one_lex_diag("variable 变量: integer = 3\n", message,
+    expect_one_lex_diag("VARIABLE 变量: integer = 3\n", message,
                         sizeof message, &span);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(message, "identifiers are ASCII-only"), message);
@@ -71,20 +71,20 @@ void test_regression_122_non_ascii_identifier(void) {
 
     /* Used twice: two diagnostics total, no parser cascade. */
     result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable số_lượng: integer = 3\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE số_lượng: integer = 3\n"
         "\tprint(số_lượng)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_UINT(
         2, (unsigned)count_occurrences(result.diagnostics,
                                        "error["));
 
     result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable 变量: integer = 3\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE 变量: integer = 3\n"
         "\tprint(变量)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_UINT(
         2, (unsigned)count_occurrences(result.diagnostics,
@@ -93,17 +93,16 @@ void test_regression_122_non_ascii_identifier(void) {
     /* UTF-8 in strings and comments is ordinary text. */
     result = run_source(
         "// số lượng\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"số lượng\")\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("số lượng\n", result.output);
 
     /* Invalid UTF-8 is the single E0105, with no per-byte
        E0101 cascade after it. */
-    expect_one_lex_diag("variable \xff"
-                        "x: integer = 3\n",
+    expect_one_lex_diag("VARIABLE \xffx: integer = 3\n",
                         message, sizeof message, &span);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(message, "invalid UTF-8"), message);

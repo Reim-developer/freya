@@ -367,14 +367,14 @@ JsonBuilder::Value Features::completion(
     if (before >= 1 && text[before - 1] == '@') {
         annotationContext = true;
     } else {
-        /* Inside @annotations[ ... ] on the same line, before
-           any closing bracket or declaration keyword line. */
+        /* Inside @ANNOTATIONS ARRAY ... END on the same line,
+           before the closing END. */
         std::size_t lineStart = text.rfind('\n', before);
         lineStart = lineStart == std::string::npos ? 0 : lineStart + 1;
         std::string line = text.substr(lineStart, before - lineStart);
-        std::size_t open = line.find("@annotations[");
+        std::size_t open = line.find("@ANNOTATIONS ARRAY");
         if (open != std::string::npos &&
-            line.find(']', open) == std::string::npos) {
+            line.find(" END", open) == std::string::npos) {
             annotationContext = true;
         }
     }

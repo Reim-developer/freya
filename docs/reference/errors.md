@@ -150,11 +150,11 @@ parse or type error in an imported module, are reported with that
 file's path and location.
 
 ```freya compile-error
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print("before")
-    variable count: integer = "three"
+    VARIABLE count: integer = "three"
     print(count)
-end
+END
 // error: expected integer, found string
 ```
 
@@ -191,9 +191,9 @@ machine. The conditions are:
 - A numeric conversion out of range, or of NaN or an infinity to an
   integer target. `character(n)` where `n` is not a Unicode scalar.
 - `sqrt` of a negative value. A failed assertion, at the assertion
-  location. `panic(value)`, carrying the value. An `otherwise
-  error` panic boundary in a `void`-returning function, carrying
-  the `Failure` error value, and an `otherwise absent` boundary on
+  location. `panic(value)`, carrying the value. An `OTHERWISE
+  ERROR` panic boundary in a `void`-returning function, carrying
+  the `Failure` error value, and an `OTHERWISE ABSENT` boundary on
   `None`.
 - Exceeding 256 nested calls. Generator nesting counts toward the
   same limit.
@@ -203,10 +203,10 @@ machine. The conditions are:
   deeper than 128.
 
 ```freya runtime-error
-private function main() returns void:
-    variable biggest: integer = 9223372036854775807
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE biggest: integer = 9223372036854775807
     print(biggest + 1)
-end
+END
 // error: overflow
 ```
 
@@ -227,13 +227,13 @@ File and JSON failures are values, not runtime errors:
 `json::parse` returns `Failure` with a byte offset. Parsing strings
 to numbers returns `Result`. Absence from a map, an empty array
 pop, and an absent environment variable are `Option` values.
-Propagation with `?` turns those values into early returns without
+Propagation with `OTHERWISE ERROR` turns those values into early returns without
 changing the error. See [std/fs](../stdlib/fs.md) and
 [std/json](../stdlib/json.md).
 
 ## Dynamic dispatch, classes, and tools
 
-Trait objects (`dynamic Trait`) and supertraits are part of the
+Trait objects (`DYNAMIC Trait`) and supertraits are part of the
 language; see [Traits](traits.md). Classes are syntax sugar over a
 structure and its inherent implement, with no class inheritance; see
 [Classes](classes.md). The formatter, REPL, and debugger ship as
@@ -243,9 +243,9 @@ the `freya fmt`, `freya repl`, and `freya debug` commands; see the
 ## Deliberately absent
 
 - There is no class inheritance,
-  exceptions, or null: `Option` and `Result` with `match` and
+  exceptions, or null: `Option` and `Result` with `MATCH` and
   `?` are the explicit forms.
-- Generators take no sent-back value and have no `yield`
+- Generators take no sent-back value and have no `YIELD`
   delegation syntax or generator methods; asynchronous functions are
   the readiness-driven suspension mechanism.
 

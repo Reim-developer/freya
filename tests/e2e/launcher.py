@@ -141,43 +141,43 @@ def host_side_checks(freya, work):
               f"1M={rss_large} KiB")
 
     churn("cycle churn",
-          "private structure Node:\n"
-          "\tpublic field items: Node[]\n"
-          "\tpublic field value: integer\n"
-          "end\n"
-          "private function main() returns void:\n"
-          "\tmutable variable total: integer = 0\n"
-          "\tfor i: integer in 0..%d:\n"
-          "\t\tmutable variable nodes: Node[] = "
-          "[new Node(items: [], value: i)]\n"
-          "\t\tnodes[0].items = nodes\n"
-          "\t\ttotal = total + nodes[0].items[0].value\n"
-          "\tend\n"
+          "PRIVATE STRUCTURE Node:\n"
+          "\tPUBLIC FIELD items: ARRAY OF Node\n"
+          "\tPUBLIC FIELD value: integer\n"
+          "END\n"
+          "PRIVATE FUNCTION main() RETURNS void:\n"
+          "\tMUTABLE VARIABLE total: integer = 0\n"
+          "\tFOR i: integer IN 0..%d:\n"
+          "\t\tMUTABLE VARIABLE nodes: ARRAY OF Node = "
+          "ARRAY NEW Node(items: ARRAY END, value: i) END\n"
+          "\t\tBIND nodes TO nodes AT (0).items\n"
+          "\t\tBIND total + nodes AT (0).items AT (0).value TO total\n"
+          "\tEND\n"
           "\tprint(total)\n"
-          "end\n")
+          "END\n")
     churn("generic cycle churn",
-          "import std::typing from std as typing\nprivate generic structure Box where T: typing::AnyType:\n\tpublic field value: T\nend\n"
-          "private structure Node:\n\tpublic field items: Box<Node>[]\n\tpublic field value: integer\nend\n"
-          "private function main() returns void:\n"
-          "\tmutable variable total: integer = 0\n"
-          "\tfor i: integer in 0..%d:\n"
-          "\t\tmutable variable nodes: Node[] = "
-          "[new Node(items: [], value: i)]\n"
-          "\t\tnodes[0].items = [new Box<Node>(value: nodes[0])]\n"
-          "\t\ttotal = total + nodes[0].items[0].value.value\n"
-          "\tend\n"
-          "\tprint(total)\nend\n")
+          "IMPORT std::typing FROM std AS typing\nPRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n\tPUBLIC FIELD value: T\nEND\n"
+          "PRIVATE STRUCTURE Node:\n\tPUBLIC FIELD items: ARRAY OF Box OF Node\n\tPUBLIC FIELD value: integer\nEND\n"
+          "PRIVATE FUNCTION main() RETURNS void:\n"
+          "\tMUTABLE VARIABLE total: integer = 0\n"
+          "\tFOR i: integer IN 0..%d:\n"
+          "\t\tMUTABLE VARIABLE nodes: ARRAY OF Node = "
+          "ARRAY NEW Node(items: ARRAY END, value: i) END\n"
+          "\t\tBIND ARRAY NEW Box OF Node(value: nodes AT 0) END TO nodes AT (0).items\n"
+          "\t\tBIND total + nodes AT (0).items AT (0).value.value TO total\n"
+          "\tEND\n"
+          "\tprint(total)\nEND\n")
 
     # Invalid UTF-8 file content is a Failure, never lossy.
     bad_data = work / "bad.bin"
     bad_data.write_bytes(b"hello \xff\xfe")
     program = work / "read-invalid.frey"
     program.write_text(
-        "import std::fs from std as fs\n"
-        "private function main() returns void:\n"
+        "IMPORT std::fs FROM std AS fs\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         f"\tprint(fs::read({freya_string_literal(str(bad_data))})"
         ".is_failure())\n"
-        "end\n", encoding="utf-8")
+        "END\n", encoding="utf-8")
     result = subprocess.run([freya, "run", str(program)],
                             capture_output=True, text=True,
                             encoding="utf-8", errors="replace",
@@ -190,7 +190,7 @@ def host_side_checks(freya, work):
     # Hostile source through the real binary.
     hostile = work / "hostile.frey"
     hostile.write_bytes(
-        b"private function main() returns void:\n\tprint(1)\nend\n\x00\xff")
+        b"PRIVATE FUNCTION main() RETURNS void:\n\tprint(1)\nEND\n\x00\xff")
     result = subprocess.run([freya, "run", str(hostile)],
                             capture_output=True, text=True,
                             encoding="utf-8", errors="replace",

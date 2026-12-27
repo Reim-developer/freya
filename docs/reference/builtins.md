@@ -7,17 +7,17 @@ arguments are not accepted for builtins; pass positionally.
 
 | Builtin | Type | Semantics |
 | --- | --- | --- |
-| `print(value)` | `void` | One numeric, `boolean`, `character`, or `string` value, written followed by one LF byte. No newline translation happens on any platform: a string containing CRLF prints those exact bytes, and the line terminator is LF even on Windows. `boolean` prints as `true` or `false`; `float` prints with 15 significant digits, so `3.0` prints as `3`; `f32` prints with 9. |
+| `print(value)` | `void` | One numeric, `boolean`, `character`, or `string` value, written followed by one LF byte. No newline translation happens on any platform: a string containing CRLF prints those exact bytes, and the line terminator is LF even on Windows. `boolean` prints as `TRUE` or `FALSE`; `float` prints with 15 significant digits, so `3.0` prints as `3`; `f32` prints with 9. |
 | `len(value)` | `integer` | Codepoint count of a string, element count of an array, map, or set, or element count of a range (zero for an empty range, saturating at the maximum `integer`). |
 
 ```freya run
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(3.0)
-    print(true)
+    print(TRUE)
     print(len("freya"))
-    print(len([1, 2, 3]))
+    print(len(ARRAY 1, 2, 3 END))
     print(len(0..10))
-end
+END
 // output:
 // 3
 // true
@@ -46,7 +46,7 @@ float values. `sqrt` of a negative value is a runtime error, and
 arithmetic. Integer power remains the `**` operator.
 
 ```freya run
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(abs(-7))
     print(min(3, 9))
     print(max(3.5, 9.5))
@@ -54,7 +54,7 @@ private function main() returns void:
     print(floor(2.7))
     print(ceil(2.1))
     print(pow(2.0, 10.0))
-end
+END
 // output:
 // 7
 // 3
@@ -79,10 +79,10 @@ Assertions are builtins, usable in any code, not only in tests:
 
 `assert_eq` and `assert_ne` compare structurally: scalars,
 strings, characters, ranges, and arrays, tuples, enumerations, structures, maps,
-and sets built from them. This is wider than `==`, which has no
+and sets built from them. This is wider than `EQUAL`, which has no
 array or structure form; the assertion is the explicit structural
 comparison, and map and set comparison is order-insensitive like
-collection `==`. Function values, iterators, `void`, and bare type
+collection `EQUAL`. Function values, iterators, `void`, and bare type
 parameters have no structural equality and are type errors.
 Comparison and display are depth-capped, so cyclic values terminate
 instead of recursing forever; values past the cap compare unequal
@@ -91,13 +91,13 @@ and display as `...`.
 A failure is a runtime error at the assertion's location, so an
 assertion inside a helper function reports the helper's line.
 Values display as Freya literals: strings quoted and escaped,
-arrays as `[1, 2]`, structures as `new Point(x: 1, y: 2)`, enumerations as
+arrays as `ARRAY 1, 2 END`, structures as `NEW Point(x: 1, y: 2)`, enumerations as
 `Some(1)`, maps as `{"a": 1}`. Long values are truncated.
 
 ```freya runtime-error
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     assert_eq(42, 43)
-end
+END
 // error: assert_eq failed: expected 43, got 42
 ```
 
@@ -111,18 +111,18 @@ library module by its bound module name, `alias::name(...)` or
 
 | Builtin | Type | Semantics |
 | --- | --- | --- |
-| `args()` | `string[]` | The program arguments after the script name. |
-| `env(name)` | `Option<string>` | The environment variable `name`, or `None` when unset. |
+| `args()` | `ARRAY OF string` | The program arguments after the script name. |
+| `env(name)` | `Option OF string` | The environment variable `name`, or `None` when unset. |
 | `exit(code)` | diverges | Ends the process with `code` after flushing output. |
-| `block_on(future)` | `T` | Runs a `Future<T>` or `Task<T>` to completion on the current thread. |
-| `spawn(future)` | `Task<T>` | Schedules a `Future<T>` on the current thread's scheduler. |
-| `thread_spawn(closure)` | `JoinHandle<T>` | Runs a `Function() returns T` closure on a new thread with deep-copied captures. A literal closure capturing a `mutable variable` is an error; capture a snapshot or use a channel. |
+| `block_on(future)` | `T` | Runs a `Future OF T` or `Task OF T` to completion on the current thread. |
+| `spawn(future)` | `Task OF T` | Schedules a `Future OF T` on the current thread's scheduler. |
+| `thread_spawn(closure)` | `JoinHandle OF T` | Runs a `Function() RETURNS T` closure on a new thread with deep-copied captures. A literal closure capturing a `MUTABLE VARIABLE` is an error; capture a snapshot or use a channel. |
 
 ```freya run
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(env("FREYA_BUILTINS_EXAMPLE_UNSET").is_none())
     print(len(args()))
-end
+END
 // output:
 // true
 // 0

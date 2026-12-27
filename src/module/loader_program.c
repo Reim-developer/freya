@@ -19,8 +19,7 @@ static const char *macro_resolver(void *context, const char *alias,
         if (target == NULL) {
             freya_loader_diag(loader, module->path, span,
                             FREYA_DIAG_MODULE_NOT_FOUND,
-                        "macro invocation refers to unknown module "
-                        "alias");
+                        "macro invocation refers to unknown module alias");
             return NULL;
         }
         resolved = freya_loader_resolve_decl(loader, target, name, 1, 0);
@@ -223,8 +222,8 @@ static int load_program_common(FreyaArena *arena,
                             "declaration '%s' is private in "
                             "module '%s'; %s cannot %s it",
                             use->name, use->module_alias,
-                            use->is_pub ? "public use"
-                                        : "private use",
+                            use->is_pub ? "PUBLIC USE"
+                                        : "PRIVATE USE",
                             use->is_pub ? "re-export" : "import");
                     }
                     loader.failed = 1;
@@ -288,8 +287,7 @@ static int load_program_common(FreyaArena *arena,
                         sizeof NAME_COLLISIONS[0])) {
                 freya_loader_diag(&loader, module->path, decl->span,
                     FREYA_DIAG_MODULE_AMBIGUOUS,
-                            "macro name collides with another "
-                            "declaration in this module");
+                            "macro name collides with another declaration in this module");
             }
             {
                 size_t earlier_count = 0;
@@ -302,8 +300,7 @@ static int load_program_common(FreyaArena *arena,
                     earlier_count--;
                     freya_loader_diag(&loader, module->path, decl->span,
                         FREYA_DIAG_MODULE_NOT_FOUND,
-                                "macro is declared twice in this "
-                                "module");
+                                "macro is declared twice in this module");
                 }
             }
             {
@@ -607,8 +604,7 @@ static int load_program_common(FreyaArena *arena,
                 freya_loader_diag(
                     &loader, module->path, decl->span,
                     FREYA_DIAG_NAME_DUPLICATE,
-                    "annotation name collides with another "
-                    "declaration in this module");
+                    "annotation name collides with another declaration in this module");
             }
             decl->name = freya_loader_qualified_name(&loader, module,
                                                      decl->name);

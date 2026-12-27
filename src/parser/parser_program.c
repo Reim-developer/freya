@@ -22,8 +22,10 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.error_count = 0;
     parser.depth = 0;
     parser.block_depth = 0;
-    parser.pending_gt = 0;
     parser.no_range = 0;
+    parser.suppress_at = 0;
+    parser.suppress_dot = 0;
+    parser.allow_otherwise = 0;
     parser.test_count = 0;
     freya_vec_init(&parser.pending_annotations,
                    sizeof(FreyaAnnotation));
@@ -43,7 +45,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     freya_vec_init(&result.program.annotation_decls,
                    sizeof(FreyaAnnotationDecl));
     {
-        /* Builtin Option<T>: Some(T) | None. Declared here so every
+        /* Builtin Option OF T: Some(T) | None. Declared here so every
            module sees the same generic enum; the loader keeps one
            copy when merging modules. */
         FreyaEnumDecl option;
@@ -123,7 +125,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     {
         /* Builtin JsonValue for json::parse/json::stringify:
            Null | Boolean(boolean) | Number(float) | String(string) |
-           Array(JsonValue[]) | Object(Map<string, JsonValue>).
+           Array(JsonValue[]) | Object(Map OF string AND JsonValue).
            Non-generic and recursive through heap payloads. */
         FreyaEnumDecl json;
         static const char *const names[6] = {
@@ -187,7 +189,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
            special only before a declaration that can declare
            type parameters, so generic stays an ordinary
            identifier everywhere else. */
-        if (at_word(&parser, 0, "generic") &&
+        if (at_word(&parser, 0, "GENERIC") &&
             (peek_at(&parser, 1)->kind == FREYA_TOK_FUNCTION ||
              peek_at(&parser, 1)->kind == FREYA_TOK_ASYNC ||
              peek_at(&parser, 1)->kind == FREYA_TOK_GENERATOR ||
@@ -197,11 +199,11 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
              peek_at(&parser, 1)->kind == FREYA_TOK_TRAIT ||
              peek_at(&parser, 1)->kind == FREYA_TOK_IMPLEMENT ||
              (peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
-              (strcmp(peek_at(&parser, 1)->text, "overload") == 0 ||
-               (strcmp(peek_at(&parser, 1)->text, "native") == 0 ||
-                strcmp(peek_at(&parser, 1)->text, "foreign") == 0) ||
-               strcmp(peek_at(&parser, 1)->text, "class") == 0 ||
-               strcmp(peek_at(&parser, 1)->text, "repr") == 0)))) {
+              (strcmp(peek_at(&parser, 1)->text, "OVERLOAD") == 0 ||
+               (strcmp(peek_at(&parser, 1)->text, "NATIVE") == 0 ||
+                strcmp(peek_at(&parser, 1)->text, "FOREIGN") == 0) ||
+               strcmp(peek_at(&parser, 1)->text, "CLASS") == 0 ||
+               strcmp(peek_at(&parser, 1)->text, "REPR") == 0)))) {
             advance(&parser); /* generic */
             is_generic = 1;
         }
@@ -213,30 +215,30 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 check(&parser, FREYA_TOK_ASYNC) ||
                 check(&parser, FREYA_TOK_UNSAFE) ||
                 (check(&parser, FREYA_TOK_IDENT) &&
-                 strcmp(peek(&parser)->text, "overload") == 0 &&
+                 strcmp(peek(&parser)->text, "OVERLOAD") == 0 &&
                  (peek_at(&parser, 1)->kind == FREYA_TOK_FUNCTION ||
                   peek_at(&parser, 1)->kind == FREYA_TOK_ASYNC ||
                   peek_at(&parser, 1)->kind ==
                       FREYA_TOK_GENERATOR ||
                   peek_at(&parser, 1)->kind == FREYA_TOK_UNSAFE ||
                   (peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
-                   (strcmp(peek_at(&parser, 1)->text, "native") == 0 ||
-                strcmp(peek_at(&parser, 1)->text, "foreign") == 0)))) ||
+                   (strcmp(peek_at(&parser, 1)->text, "NATIVE") == 0 ||
+                strcmp(peek_at(&parser, 1)->text, "FOREIGN") == 0)))) ||
                 (check(&parser, FREYA_TOK_IDENT) &&
-                 (((strcmp(peek(&parser)->text, "native") == 0 ||
-                   strcmp(peek(&parser)->text, "foreign") == 0) &&
+                 (((strcmp(peek(&parser)->text, "NATIVE") == 0 ||
+                   strcmp(peek(&parser)->text, "FOREIGN") == 0) &&
                    peek_at(&parser, 1)->kind ==
                        FREYA_TOK_FUNCTION) ||
-                  (strcmp(peek(&parser)->text, "comptime") == 0 &&
+                  (strcmp(peek(&parser)->text, "COMPTIME") == 0 &&
                    peek_at(&parser, 1)->kind ==
                        FREYA_TOK_FUNCTION)))) {
                 what = "function declaration";
             } else if (check(&parser, FREYA_TOK_STRUCT) ||
                        (check(&parser, FREYA_TOK_IDENT) &&
-                        strcmp(peek(&parser)->text, "repr") == 0)) {
+                        strcmp(peek(&parser)->text, "REPR") == 0)) {
                 what = "structure declaration";
             } else if (check(&parser, FREYA_TOK_IDENT) &&
-                       strcmp(peek(&parser)->text, "class") == 0) {
+                       strcmp(peek(&parser)->text, "CLASS") == 0) {
                 what = "class declaration";
             } else if (check(&parser, FREYA_TOK_ENUM)) {
                 what = "enumeration declaration";
@@ -244,32 +246,32 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 what = "trait declaration";
             } else if (check(&parser, FREYA_TOK_TYPE)) {
                 what = "type alias";
-            } else if (at_word(&parser, 0, "constant") &&
+            } else if (at_word(&parser, 0, "CONSTANT") &&
                        peek_at(&parser, 1)->kind == FREYA_TOK_IDENT) {
                 what = "constant declaration";
             } else if (check(&parser, FREYA_TOK_USE)) {
                 what = "use binding";
             } else if (check(&parser, FREYA_TOK_IDENT) &&
                        strcmp(peek(&parser)->text,
-                              "annotation") == 0 &&
+                              "ANNOTATION") == 0 &&
                        peek_at(&parser, 1)->kind ==
                            FREYA_TOK_IDENT) {
                 what = "annotation declaration";
             } else if (check(&parser, FREYA_TOK_IDENT) &&
                        (strcmp(peek(&parser)->text,
-                               "macro_rules") == 0 ||
-                        strcmp(peek(&parser)->text, "template") == 0 ||
-                        strcmp(peek(&parser)->text, "macro") == 0)) {
+                               "MACRO_RULES") == 0 ||
+                        strcmp(peek(&parser)->text, "TEMPLATE") == 0 ||
+                        strcmp(peek(&parser)->text, "MACRO") == 0)) {
                 what = "macro declaration";
             } else if (check(&parser, FREYA_TOK_IMPLEMENT)) {
                 no_visibility =
                     "an implement block declares no visibility; its "
-                    "methods declare 'public' or 'private'";
+                    "methods declare 'PUBLIC' or 'PRIVATE'";
             } else if (check(&parser, FREYA_TOK_IMPORT)) {
                 no_visibility =
                     "an import declares no visibility; write "
-                    "'private use' to bind a name locally or "
-                    "'public use' to re-export it";
+                    "'PRIVATE USE' to bind a name locally or "
+                    "'PUBLIC USE' to re-export it";
             } else if (freya_parser_at_uses(&parser)) {
                 no_visibility =
                     "a uses binding declares no visibility";
@@ -288,8 +290,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 freya_parser_require_visibility(
                     &parser, visibility_written,
                     peek(&parser)->span, what,
-                    "write 'public' for a public declaration, "
-                    "or 'private' for a private one");
+                    "write 'PUBLIC' for a public declaration, "
+                    "or 'PRIVATE' for a private one");
             } else if (no_visibility != NULL &&
                        visibility_written) {
                 freya_parser_error_ex_recoverable(
@@ -306,14 +308,14 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                returns string: */
             int is_overload = 0;
             if (check(&parser, FREYA_TOK_IDENT) &&
-                strcmp(peek(&parser)->text, "overload") == 0 &&
+                strcmp(peek(&parser)->text, "OVERLOAD") == 0 &&
                 (peek_at(&parser, 1)->kind == FREYA_TOK_FUNCTION ||
                  peek_at(&parser, 1)->kind == FREYA_TOK_ASYNC ||
                  peek_at(&parser, 1)->kind == FREYA_TOK_GENERATOR ||
                  peek_at(&parser, 1)->kind == FREYA_TOK_UNSAFE ||
                  (peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
-                  (strcmp(peek_at(&parser, 1)->text, "native") == 0 ||
-                strcmp(peek_at(&parser, 1)->text, "foreign") == 0) &&
+                  (strcmp(peek_at(&parser, 1)->text, "NATIVE") == 0 ||
+                strcmp(peek_at(&parser, 1)->text, "FOREIGN") == 0) &&
                   peek_at(&parser, 2)->kind ==
                       FREYA_TOK_FUNCTION))) {
                 advance(&parser); /* overload */
@@ -324,7 +326,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
                 freya_parser_error_at(&parser, peek(&parser)->span,
                     FREYA_DIAG_PARSE_EXPECTED,
-                         "'function' after 'generator' in a generator "
+                         "'FUNCTION' after 'GENERATOR' in a generator "
                          "function declaration");
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
@@ -338,22 +340,22 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
                 freya_parser_error_at(&parser, peek(&parser)->span,
                     FREYA_DIAG_PARSE_EXPECTED,
-                         "'function' after 'asynchronous' in an asynchronous "
+                         "'FUNCTION' after 'asynchronous' in an asynchronous "
                          "function declaration");
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
                                 is_pub, 0, 0, 1, is_unsafe, is_overload, is_generic);
         } else if ((check(&parser, FREYA_TOK_UNSAFE) &&
-                    at_word(&parser, 1, "foreign") &&
+                    at_word(&parser, 1, "FOREIGN") &&
                     peek_at(&parser, 2)->kind ==
                         FREYA_TOK_FUNCTION) ||
-                   (at_word(&parser, 0, "foreign") &&
+                   (at_word(&parser, 0, "FOREIGN") &&
                     peek_at(&parser, 1)->kind ==
                         FREYA_TOK_FUNCTION)) {
             freya_parser_parse_bodyless_function(&parser, &result.program,
                                     is_pub, 0, is_overload,
                                     is_generic);
-        } else if (at_word(&parser, 0, "native") &&
+        } else if (at_word(&parser, 0, "NATIVE") &&
                    peek_at(&parser, 1)->kind ==
                        FREYA_TOK_FUNCTION) {
             freya_parser_parse_bodyless_function(&parser, &result.program,
@@ -368,8 +370,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             if (!check(&parser, FREYA_TOK_FUNCTION)) {
                 freya_parser_error_at(&parser, peek(&parser)->span,
                     FREYA_DIAG_PARSE_UNEXPECTED,
-                         "'function' or 'foreign function' after "
-                         "'unsafe' in a function declaration");
+                         "'FUNCTION' or 'FOREIGN FUNCTION' after "
+                         "'UNSAFE' in a function declaration");
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
                                 is_pub, 0, 0, is_async, 1, is_overload, is_generic);
@@ -379,7 +381,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         } else if (check(&parser, FREYA_TOK_STRUCT)) {
             freya_parser_parse_struct(&parser, &result.program, is_pub, is_generic);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "repr") == 0 &&
+                   strcmp(peek(&parser)->text, "REPR") == 0 &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_LPAREN &&
                    peek_at(&parser, 2)->kind == FREYA_TOK_IDENT &&
                    strcmp(peek_at(&parser, 2)->text, "c") == 0 &&
@@ -391,7 +393,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             advance(&parser); /* ) */
             freya_parser_parse_struct_repr(&parser, &result.program, is_pub, 1, is_generic);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "class") == 0) {
+                   strcmp(peek(&parser)->text, "CLASS") == 0) {
             freya_parser_parse_class(&parser, &result.program, is_pub, is_generic);
         } else if (check(&parser, FREYA_TOK_ENUM)) {
             freya_parser_parse_enum(&parser, &result.program, is_pub, is_generic);
@@ -401,7 +403,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_trait(&parser, &result.program, is_pub, is_generic);
         } else if (check(&parser, FREYA_TOK_TYPE)) {
             freya_parser_parse_alias(&parser, &result.program, is_pub);
-        } else if (at_word(&parser, 0, "constant") &&
+        } else if (at_word(&parser, 0, "CONSTANT") &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_IDENT) {
             freya_parser_parse_constant(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_IMPORT)) {
@@ -413,7 +415,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         } else if (check(&parser, FREYA_TOK_USE)) {
             freya_parser_parse_use(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "annotation") == 0 &&
+                   strcmp(peek(&parser)->text, "ANNOTATION") == 0 &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_IDENT) {
             freya_parser_reject_pending_annotations(
                 &parser, "an annotation declaration");
@@ -421,20 +423,20 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                                                &result.program,
                                                is_pub);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "macro_rules") == 0) {
+                   strcmp(peek(&parser)->text, "MACRO_RULES") == 0) {
             freya_parser_parse_macro_decl(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "template") == 0 &&
+                   strcmp(peek(&parser)->text, "TEMPLATE") == 0 &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
                    peek_at(&parser, 2)->kind == FREYA_TOK_LPAREN) {
             freya_parser_parse_template_decl(&parser, &result.program, is_pub, 0);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "macro") == 0 &&
+                   strcmp(peek(&parser)->text, "MACRO") == 0 &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
                    peek_at(&parser, 2)->kind == FREYA_TOK_LPAREN) {
             freya_parser_parse_template_decl(&parser, &result.program, is_pub, 1);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "comptime") == 0 &&
+                   strcmp(peek(&parser)->text, "COMPTIME") == 0 &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_FUNCTION) {
             freya_parser_parse_comptime_decl(&parser, &result.program, is_pub);
         } else if (freya_parser_at_macro_invocation(&parser)) {
@@ -450,7 +452,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "module-level variables do not exist",
                 "declare the binding inside a function, or a "
-                "'constant' for a compile-time literal",
+                "'CONSTANT' for a compile-time literal",
                 "a reference binding cannot live at module level; "
                 "Freya has no module-level variables");
             while (!check(&parser, FREYA_TOK_NEWLINE) &&

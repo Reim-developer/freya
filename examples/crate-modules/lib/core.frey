@@ -1,9 +1,9 @@
 // The core crate root, declared in ../build.frey. The
 // private helper module is importable only inside core.
-import core::helper from core as helper
+IMPORT core::helper FROM core AS helper
 
-public constant ANSWER: integer = 42
+PUBLIC CONSTANT ANSWER: integer = 42
 
-public function answer() returns integer:
-	return ANSWER + helper::bonus() - 1
-end
+PUBLIC FUNCTION answer() RETURNS integer:
+	RETURN ANSWER + helper::bonus() - 1
+END

@@ -2,16 +2,16 @@
 // only inside an unsafe expression.
 // Run with: freya run examples/ffi.frey
 
-import std::ffi from std as ffi
+IMPORT std::ffi FROM std AS ffi
 
-private unsafe foreign function labs(x: integer) returns integer from library "c" symbol "labs"
-private unsafe foreign function c_strlen(s: string) returns u64 from library "c" symbol "strlen"
+PRIVATE UNSAFE FOREIGN FUNCTION labs(x: integer) RETURNS integer FROM LIBRARY "c" SYMBOL "labs"
+PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(s: string) RETURNS u64 FROM LIBRARY "c" SYMBOL "strlen"
 
-private function main() returns void:
-	print(unsafe labs(-42))
-	print(unsafe c_strlen("hello"))
-	variable p: pointer = unsafe ffi::alloc(8)
-	unsafe ffi::write_integer(p, 1234)
-	print(unsafe ffi::read_integer(p))
-	unsafe ffi::free(p)
-end
+PRIVATE FUNCTION main() RETURNS void:
+	print(UNSAFE labs(-42))
+	print(UNSAFE c_strlen("hello"))
+	VARIABLE p: pointer = UNSAFE ffi::alloc(8)
+	UNSAFE ffi::write_integer(p, 1234)
+	print(UNSAFE ffi::read_integer(p))
+	UNSAFE ffi::free(p)
+END

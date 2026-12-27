@@ -166,7 +166,9 @@ typedef enum {
     FREYA_OP_FLOOR_DIV,
     FREYA_OP_IN,
     FREYA_OP_NOT_IN,
-    FREYA_OP_POS
+    FREYA_OP_POS,
+    FREYA_OP_IDENTICAL,
+    FREYA_OP_NOT_IDENTICAL
 } FreyaOp;
 
 /* Native primitives, called as builtin::name(...) only from

@@ -1,6 +1,6 @@
 // The typing module: names for bounds that state a type
 // parameter constraint explicitly.
-// Import with: import std::typing from std as typing
+// Import with: IMPORT std::typing FROM std AS typing
 //
 // AnyType is the explicitly unconstrained bound: every type
 // satisfies it and it guarantees no capability. A generic
@@ -9,5 +9,5 @@
 // where T: typing::AnyType returns T:
 // AnyType cannot be implemented by hand.
 
-public trait AnyType:
-end
+PUBLIC TRAIT AnyType:
+END

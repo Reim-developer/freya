@@ -22,11 +22,11 @@ static void run_debugger(const char *commands, char *buffer,
     FILE *err = tmpfile();
     size_t got;
     TEST_ASSERT_NOT_NULL(fixture);
-    fputs("private function main() returns void:\n"
-          "\tmutable variable total: integer = 40\n"
-          "\tmutable variable answer: integer = total + 2\n"
-          "\tprint(answer)\n"
-          "end\n",
+    fputs("PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tMUTABLE VARIABLE total: integer = 40\n"
+    	"\tMUTABLE VARIABLE answer: integer = total + 2\n"
+    	"\tprint(answer)\n"
+    	"END\n",
           fixture);
     fclose(fixture);
     TEST_ASSERT_NOT_NULL(in);
@@ -58,14 +58,14 @@ static size_t count_occurrences(const char *text, const char *needle) {
 void test_regression_071_debugger_command_whitespace(void) {
     char buffer[8192];
     run_debugger("  break 4 \t\r\n"
-                 "c \r\n"
-                 "locals\r\n"
-                 "local\r\n"
-                 "l \t\r\n"
-                 "print answer\r\n"
-                 "p total \r\n"
-                 "bogus\r\n"
-                 "quit\r\n",
+    	"c \r\n"
+    	"locals\r\n"
+    	"local\r\n"
+    	"l \t\r\n"
+    	"print answer\r\n"
+    	"p total \r\n"
+    	"bogus\r\n"
+    	"quit\r\n",
                  buffer, sizeof buffer);
     TEST_ASSERT_NOT_NULL(strstr(buffer, "breakpoint at line 4"));
     /* locals, its local alias, and l each list both locals. */

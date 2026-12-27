@@ -1,25 +1,28 @@
 // std/option tests. Run with:
 //   freya test tests/freya/option_test.frey
 // or the whole suite: freya test tests/freya
-import std::option from std as option
+IMPORT std::option FROM std AS option
 
-test "option zip":
-	assert_eq(option::zip<integer, integer>(Some(2), Some(3))
-		.map(anonymous function (pair: (integer, integer)) returns integer => pair.0 * pair.1).value_or(0), 6)
-end
+TEST "option zip":
+	assert_eq(option::zip OF integer AND integer(Some(2), Some(3))
+		.map(ANONYMOUS FUNCTION (pair: (integer, integer)) RETURNS integer THEN pair.0 * pair.1)
+		.value_or(0), 6)
+END
 
-test "option flatten":
-	assert_eq(option::flatten<integer>(Some(Some(7))).value_or(0), 7)
-end
+TEST "option flatten":
+	assert_eq(option::flatten OF integer(Some(Some(7))).value_or(0), 7)
+END
 
-test "option filter":
-	assert_true(option::filter<integer>(Some(3), anonymous function (n: integer) returns boolean => n > 5).is_none())
-end
+TEST "option filter":
+	assert_true(option::filter OF integer(Some(3),
+		ANONYMOUS FUNCTION (n: integer) RETURNS boolean THEN n GREATER THAN 5).is_none())
+END
 
-test "option or_else":
-	assert_eq(option::or_else<integer>(None, anonymous function () returns Option<integer> => Some(9)).value_or(0), 9)
-end
+TEST "option or_else":
+	assert_eq(option::or_else OF integer(None,
+		ANONYMOUS FUNCTION () RETURNS Option OF integer THEN Some(9)).value_or(0), 9)
+END
 
-test "option transpose err":
-	assert_true(option::transpose<integer, string>(Some(Failure("bad"))).is_failure())
-end
+TEST "option transpose err":
+	assert_true(option::transpose OF integer AND string(Some(Failure("bad"))).is_failure())
+END

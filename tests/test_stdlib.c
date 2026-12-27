@@ -16,33 +16,33 @@ static void test_env_and_args(void) {
     setenv("FREYA_TEST_ENV", "yes", 1);
 #endif
     result = run_source(
-        "private function main() returns void:\n"
-        "\tmatch env(\"FREYA_TEST_ENV\"):\n"
-        "\t\tcase Some(value):\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMATCH env(\"FREYA_TEST_ENV\"):\n"
+        "\t\tCASE Some(value):\n"
         "\t\t\tprint(value)\n"
-        "\t\tend\n"
-        "\t\tcase None:\n"
+        "\t\tEND\n"
+        "\t\tCASE None:\n"
         "\t\t\tprint(\"missing\")\n"
-        "\t\tend\n"
-        "\tend\n"
-        "\tmatch env(\"FREYA_TEST_ENV_ABSENT\"):\n"
-        "\t\tcase Some(value):\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "\tMATCH env(\"FREYA_TEST_ENV_ABSENT\"):\n"
+        "\t\tCASE Some(value):\n"
         "\t\t\tprint(value)\n"
-        "\t\tend\n"
-        "\t\tcase None:\n"
+        "\t\tEND\n"
+        "\t\tCASE None:\n"
         "\t\t\tprint(\"missing\")\n"
-        "\t\tend\n"
-        "\tend\n"
+        "\t\tEND\n"
+        "\tEND\n"
         "\tprint(len(args()))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("yes\nmissing\n0\n", result.output);
 }
 
 static void test_random_deterministic(void) {
     RunResult result = run_source(
-        "import std::random from std as random\n"
-        "private function main() returns void:\n"
+        "IMPORT std::random FROM std AS random\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\trandom::seed(42)\n"
         "\tprint(random::integer(1, 100))\n"
         "\tprint(random::integer(1, 100))\n"
@@ -50,7 +50,7 @@ static void test_random_deterministic(void) {
         "\tprint(random::integer(1, 100))\n"
         "\tprint(random::integer(1, 100))\n"
         "\tprint(random::integer(7, 7))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     /* Same seed, same sequence; exact values pin the algorithm. */
     TEST_ASSERT_EQUAL_STRING("1\n99\n1\n99\n7\n", result.output);
@@ -58,30 +58,30 @@ static void test_random_deterministic(void) {
 
 static void test_time_and_sleep(void) {
     RunResult result = run_source(
-        "import std::time from std as time\n"
-        "private function main() returns void:\n"
-        "\tvariable start: float = time::now()\n"
+        "IMPORT std::time FROM std AS time\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE start: float = time::now()\n"
         "\ttime::sleep_ms(1)\n"
-        "\tprint(time::now() >= start)\n"
-        "\tprint(start > 1000000000.0)\n"
-        "end\n");
+        "\tprint(time::now() GREATER THAN OR EQUAL start)\n"
+        "\tprint(start GREATER THAN 1000000000.0)\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("true\ntrue\n", result.output);
 }
 
 static void test_file_error_is_result(void) {
     RunResult result = run_source(
-        "import std::fs from std as fs\n"
-        "private function main() returns void:\n"
-        "\tmatch fs::read(\"/nonexistent/freya-test-file\"):\n"
-        "\t\tcase Success(content):\n"
+        "IMPORT std::fs FROM std AS fs\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMATCH fs::read(\"/nonexistent/freya-test-file\"):\n"
+        "\t\tCASE Success(content):\n"
         "\t\t\tprint(content)\n"
-        "\t\tend\n"
-        "\t\tcase Failure(message):\n"
+        "\t\tEND\n"
+        "\t\tCASE Failure(message):\n"
         "\t\t\tprint(message)\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n");
+        "\t\tEND\n"
+        "\tEND\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.output, "/nonexistent/freya-test-file: "));
@@ -89,16 +89,16 @@ static void test_file_error_is_result(void) {
 
 static void test_exit_code_and_divergence(void) {
     RunResult result = run_source(
-        "private function pick(flag: boolean) returns integer:\n"
-        "\tif flag:\n"
+        "PRIVATE FUNCTION pick(flag: boolean) RETURNS integer:\n"
+        "\tIF flag:\n"
         "\t\texit(3)\n"
-        "\tend\n"
-        "\treturn 1\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(pick(true))\n"
+        "\tEND\n"
+        "\tRETURN 1\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(pick(TRUE))\n"
         "\tprint(\"unreachable\")\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(3, result.status);
     TEST_ASSERT_EQUAL_STRING("", result.output);
     TEST_ASSERT_EQUAL_STRING("", result.diagnostics);
@@ -106,18 +106,18 @@ static void test_exit_code_and_divergence(void) {
 
 static void test_unknown_std_function(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(std.nope())\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "module access uses"));
 }
 
 static void test_std_wrong_arguments(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(env(1))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "mismatch"));
 }
@@ -127,22 +127,22 @@ static void test_text_file_functions_jit_and_vm_agree(void) {
        on the new std ids and their Result shapes. The paths do not
        exist, so every call is a Failure on every platform. */
     const char *source =
-        "import std::fs from std as fs\n"
-        "private function probe() returns integer:\n"
-        "\tmutable variable total: integer = 0\n"
-        "\tfor i: integer in 0..200:\n"
-        "\t\tif fs::read_text(\"/nonexistent/freya-text\").is_failure():\n"
-        "\t\t\ttotal += 1\n"
-        "\t\tend\n"
-        "\t\tif fs::write_text(\"/nonexistent/freya-text\", \"x\\n\").is_failure():\n"
-        "\t\t\ttotal += 1\n"
-        "\t\tend\n"
-        "\tend\n"
-        "\treturn total\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "IMPORT std::fs FROM std AS fs\n"
+        "PRIVATE FUNCTION probe() RETURNS integer:\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tFOR i: integer IN 0..200:\n"
+        "\t\tIF fs::read_text(\"/nonexistent/freya-text\").is_failure():\n"
+        "\t\t\tBIND total + 1 TO total\n"
+        "\t\tEND\n"
+        "\t\tIF fs::write_text(\"/nonexistent/freya-text\", \"x\\n\").is_failure():\n"
+        "\t\t\tBIND total + 1 TO total\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "\tRETURN total\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(probe())\n"
-        "end\n";
+        "END\n";
     RunResult jit = run_source_options(source, 1, 1);
     RunResult vm = run_source_options(source, 0, 1);
     TEST_ASSERT_EQUAL_INT(0, jit.status);

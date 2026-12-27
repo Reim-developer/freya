@@ -1,5 +1,5 @@
-private function main() returns void:
-    variable x: integer = 1
-    x = 2
-    print(x)
-end
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE x: integer = 1
+	BIND 2 TO x
+	print(x)
+END

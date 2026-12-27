@@ -17,16 +17,16 @@
 void test_regression_050_jit_fused_error_depth(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult result = run_source_options(
-        "private generator function bad() returns Iterator<integer>:\n"
-        "\tyield 1\n"
-        "\tmutable variable big: integer = 9223372036854775807\n"
-        "\tyield big + 1\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tfor x: integer in bad():\n"
+        "PRIVATE GENERATOR FUNCTION bad() RETURNS Iterator OF integer:\n"
+        "\tYIELD 1\n"
+        "\tMUTABLE VARIABLE big: integer = 9223372036854775807\n"
+        "\tYIELD big + 1\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tFOR x: integer IN bad():\n"
         "\t\tprint(x)\n"
-        "\tend\n"
-        "end\n",
+        "\tEND\n"
+        "END\n",
         1, 1);
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("1\n", result.output);
@@ -42,16 +42,16 @@ void test_regression_050_jit_fused_error_depth(void) {
        operand slot. */
     baseline = freya_runtime_live_objects();
     result = run_source_options(
-        "private function boom() returns integer:\n"
-        "\tvariable held: string = \"x\" + \"y\"\n"
-        "\tmutable variable big: integer = 9223372036854775807\n"
+        "PRIVATE FUNCTION boom() RETURNS integer:\n"
+        "\tVARIABLE held: string = \"x\" + \"y\"\n"
+        "\tMUTABLE VARIABLE big: integer = 9223372036854775807\n"
         "\tprint(len(held))\n"
-        "\tbig += 1\n"
-        "\treturn big\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "\tBIND big + 1 TO big\n"
+        "\tRETURN big\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(boom())\n"
-        "end\n",
+        "END\n",
         1, 1);
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("2\n", result.output);

@@ -27,26 +27,52 @@ static int token_opens_block(const FreyaToken *tokens, size_t count,
     case FREYA_TOK_MATCH:
     case FREYA_TOK_GENERATOR:
         return 1;
+    case FREYA_TOK_ARRAY:
+        return !(i + 1 < count &&
+                 tokens[i + 1].kind == FREYA_TOK_OF);
     default:
         break;
     }
     if (token->kind == FREYA_TOK_IDENT) {
         /* A select header and each case/default arm open a
            block closed by its own end. */
-        if ((ident_is(token, "select") ||
-             ident_is(token, "default")) &&
+        if ((ident_is(token, "SELECT") ||
+             ident_is(token, "DEFAULT")) &&
             i + 1 < count &&
             tokens[i + 1].kind == FREYA_TOK_COLON) {
             return 1;
         }
-        if (ident_is(token, "case") &&
+        if (ident_is(token, "CASE") &&
             (i == 0 || tokens[i - 1].kind == FREYA_TOK_NEWLINE ||
-             tokens[i - 1].kind == FREYA_TOK_COLON)) {
-            return 1;
+             tokens[i - 1].kind == FREYA_TOK_COLON ||
+             tokens[i - 1].kind == FREYA_TOK_LBRACE)) {
+            size_t ahead;
+            int nested = 0;
+            for (ahead = i + 1; ahead < count; ahead++) {
+                FreyaTokenKind ahead_kind = tokens[ahead].kind;
+                if (ahead_kind == FREYA_TOK_LPAREN ||
+                    ahead_kind == FREYA_TOK_LBRACE) {
+                    nested++;
+                } else if (ahead_kind == FREYA_TOK_RPAREN ||
+                           ahead_kind == FREYA_TOK_RBRACE) {
+                    nested--;
+                } else if (nested == 0 &&
+                           ahead_kind == FREYA_TOK_THEN) {
+                    return 0;
+                } else if (nested == 0 &&
+                           ahead_kind == FREYA_TOK_COLON) {
+                    return 1;
+                } else if (nested == 0 &&
+                           (ahead_kind == FREYA_TOK_NEWLINE ||
+                            ahead_kind == FREYA_TOK_EOF)) {
+                    return 0;
+                }
+            }
+            return 0;
         }
         static const char *const openers[] = {
-            "class", "template", "macro", "comptime", "quote_block",
-            "quote_item", "test", "setup", "teardown",
+            "CLASS", "TEMPLATE", "MACRO", "COMPTIME", "quote_block",
+            "quote_item", "TEST", "SETUP", "TEARDOWN",
         };
         size_t k;
         for (k = 0; k < sizeof openers / sizeof openers[0]; k++) {

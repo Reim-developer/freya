@@ -357,11 +357,11 @@ static void eval_chunk(FreyaReplSession *session, const char *chunk, FILE *in,
         return;
     }
     if (is_declaration_start(first) ||
-        chunk_starts_word(chunk, "native", FREYA_TOK_FUNCTION) ||
-        chunk_starts_word(chunk, "foreign", FREYA_TOK_FUNCTION) ||
-        chunk_starts_word(chunk, "constant", FREYA_TOK_IDENT) ||
+        chunk_starts_word(chunk, "NATIVE", FREYA_TOK_FUNCTION) ||
+        chunk_starts_word(chunk, "FOREIGN", FREYA_TOK_FUNCTION) ||
+        chunk_starts_word(chunk, "CONSTANT", FREYA_TOK_IDENT) ||
         (first == FREYA_TOK_IDENT &&
-         strncmp(chunk, "class", 5) == 0)) {
+         strncmp(chunk, "CLASS", 5) == 0)) {
         status = freya_repl_compile_attempt(session, chunk, NULL, &attempt);
         if (status == 0) {
             freya_repl_merge_attempt(session, &attempt, 0);

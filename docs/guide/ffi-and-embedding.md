@@ -2,24 +2,24 @@
 
 ## Calling C from Freya
 
-A `foreign` declaration names a C function with an explicit
+A `FOREIGN` declaration names a C function with an explicit
 Freya signature and a mandatory library clause:
-`private foreign function sqrt(value: float) returns float from library "m"`.
+`PRIVATE FOREIGN FUNCTION sqrt(value: float) RETURNS float FROM LIBRARY "m"`.
 The symbol is the function name unless an explicit
-`symbol "c_name"` clause after the library clause renames it.
-It has no body, and every call site must be inside an `unsafe`
+`SYMBOL "c_name"` clause after the library clause renames it.
+It has no body, and every call site must be inside an `UNSAFE`
 expression: the unsafe trust boundary is named, never implied,
 and the declared signature is trusted, never verified against
 the C library.
 
 ```freya run
-private unsafe foreign function labs(x: integer) returns integer from library "c" symbol "labs"
-private unsafe foreign function c_strlen(s: string) returns u64 from library "c" symbol "strlen"
+PRIVATE UNSAFE FOREIGN FUNCTION labs(x: integer) RETURNS integer FROM LIBRARY "c" SYMBOL "labs"
+PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(s: string) RETURNS u64 FROM LIBRARY "c" SYMBOL "strlen"
 
-private function main() returns void:
-    print(unsafe labs(-42))
-    print(unsafe c_strlen("hello"))
-end
+PRIVATE FUNCTION main() RETURNS void:
+    print(UNSAFE labs(-42))
+    print(UNSAFE c_strlen("hello"))
+END
 // output:
 // 42
 // 5
@@ -34,7 +34,7 @@ the first call; a missing library or symbol is a runtime
 error at that call, not a crash.
 The declared signature is trusted, never verified against the
 real function: a wrong declaration is undefined behavior, as in
-C. That is what `unsafe` marks.
+C. That is what `UNSAFE` marks.
 
 The type mapping is exact, with no implicit conversions:
 
@@ -53,23 +53,23 @@ The type mapping is exact, with no implicit conversions:
 At most 12 parameters, at most 8 of them `float`/`f32`, and no
 array or enumeration parameters; the checker rejects those
 declarations. A structure passes by value only when it is
-declared `repr(c)`, which fixes its field layout to C rules
-and restricts fields to scalar, `pointer`, and nested `repr(c)`
+declared `REPR(c)`, which fixes its field layout to C rules
+and restricts fields to scalar, `pointer`, and nested `REPR(c)`
 structure types, at most 16 bytes in total:
 
 ```freya run
-private repr(c) structure DivResult:
-    public field quot: i32
-    public field rem: i32
-end
+PRIVATE REPR(c) STRUCTURE DivResult:
+    PUBLIC FIELD quot: i32
+    PUBLIC FIELD rem: i32
+END
 
-private unsafe foreign function c_div(numer: i32, denom: i32) returns DivResult from library "c" symbol "div"
+PRIVATE UNSAFE FOREIGN FUNCTION c_div(numer: i32, denom: i32) RETURNS DivResult FROM LIBRARY "c" SYMBOL "div"
 
-private function main() returns void:
-    variable d: DivResult = unsafe c_div(i32(17), i32(5))
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE d: DivResult = UNSAFE c_div(i32(17), i32(5))
     print(d.quot)
     print(d.rem)
-end
+END
 // output:
 // 3
 // 2
@@ -83,16 +83,16 @@ differs by platform. A variadic C function ends its parameter list
 with `...`:
 
 ```freya check
-import std::ffi from std as ffi
+IMPORT std::ffi FROM std AS ffi
 
-private unsafe foreign function sprintf(buf: pointer, fmt: string, ...) returns i32 from library "c" symbol "sprintf"
+PRIVATE UNSAFE FOREIGN FUNCTION sprintf(buf: pointer, fmt: string, ...) RETURNS i32 FROM LIBRARY "c" SYMBOL "sprintf"
 
-private function main() returns void:
-    variable buf: pointer = unsafe ffi::alloc(128)
-    variable written: i32 = unsafe sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE buf: pointer = UNSAFE ffi::alloc(128)
+    VARIABLE written: i32 = UNSAFE sprintf(buf, "%d %s %.2f", i32(42), "freya", 1.5)
     print(written)
-    unsafe ffi::free(buf)
-end
+    UNSAFE ffi::free(buf)
+END
 ```
 
 On Windows the C runtime inlines `sprintf`, so declare an
@@ -111,37 +111,37 @@ null return is a runtime error.
 
 ### Callbacks: C calling Freya
 
-A parameter of function type `Function(...) returns T` passes a Freya
+A parameter of function type `Function(...) RETURNS T` passes a Freya
 closure as a C function pointer, so C code can call back during
 the foreign call:
 
 ```freya run
-import std::ffi from std as ffi
+IMPORT std::ffi FROM std AS ffi
 
-private unsafe foreign function c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) returns integer) returns void from library "c" symbol "qsort"
+PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) RETURNS integer) RETURNS void FROM LIBRARY "c" SYMBOL "qsort"
 
-private function main() returns void:
-    variable p: pointer = unsafe ffi::alloc(40)
-    mutable variable values: integer[] = [5, 2, 9, 1, 7]
-    for i: integer in 0..5:
-        unsafe ffi::write_integer(unsafe ffi::pointer_add(p, i * 8), values[i])
-    end
-    unsafe c_qsort(p, u64(5), u64(8), anonymous function (a: pointer, b: pointer) returns integer:
-        variable x: integer = unsafe ffi::read_integer(a)
-        variable y: integer = unsafe ffi::read_integer(b)
-        if x < y:
-            return -1
-        end
-        if x > y:
-            return 1
-        end
-        return 0
-    end)
-    for i: integer in 0..5:
-        print(unsafe ffi::read_integer(unsafe ffi::pointer_add(p, i * 8)))
-    end
-    unsafe ffi::free(p)
-end
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE p: pointer = UNSAFE ffi::alloc(40)
+    MUTABLE VARIABLE values: ARRAY OF integer = ARRAY 5, 2, 9, 1, 7 END
+    FOR i: integer IN 0..5:
+        UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
+    END
+    UNSAFE c_qsort(p, u64(5), u64(8), ANONYMOUS FUNCTION (a: pointer, b: pointer) RETURNS integer:
+        VARIABLE x: integer = UNSAFE ffi::read_integer(a)
+        VARIABLE y: integer = UNSAFE ffi::read_integer(b)
+        IF x LESS THAN y:
+            RETURN -1
+        END
+        IF x GREATER THAN y:
+            RETURN 1
+        END
+        RETURN 0
+    END)
+    FOR i: integer IN 0..5:
+        print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
+    END
+    UNSAFE ffi::free(p)
+END
 // output:
 // 1
 // 2
@@ -162,35 +162,35 @@ For a callback C keeps beyond one call - an `atexit` handler,
 a comparator stored by a library - create an explicit handle:
 
 ```freya run
-import std::ffi from std as ffi
+IMPORT std::ffi FROM std AS ffi
 
-private unsafe foreign function c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) returns integer) returns void from library "c" symbol "qsort"
+PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) RETURNS integer) RETURNS void FROM LIBRARY "c" SYMBOL "qsort"
 
-private function main() returns void:
-    variable cmp: Callback<Function(pointer, pointer) returns integer> = unsafe ffi::callback<Function(pointer, pointer) returns integer>(anonymous function (a: pointer, b: pointer) returns integer:
-        variable x: integer = unsafe ffi::read_integer(a)
-        variable y: integer = unsafe ffi::read_integer(b)
-        if x < y:
-            return -1
-        end
-        if x > y:
-            return 1
-        end
-        return 0
-    end)
-    variable p: pointer = unsafe ffi::alloc(24)
-    mutable variable values: integer[] = [3, 1, 2]
-    for i: integer in 0..3:
-        unsafe ffi::write_integer(unsafe ffi::pointer_add(p, i * 8), values[i])
-    end
-    unsafe c_qsort(p, u64(3), u64(8), cmp)
-    for i: integer in 0..3:
-        print(unsafe ffi::read_integer(unsafe ffi::pointer_add(p, i * 8)))
-    end
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE cmp: Callback OF Function(pointer, pointer) RETURNS integer = UNSAFE ffi::callback OF Function(pointer, pointer) RETURNS integer(ANONYMOUS FUNCTION (a: pointer, b: pointer) RETURNS integer:
+        VARIABLE x: integer = UNSAFE ffi::read_integer(a)
+        VARIABLE y: integer = UNSAFE ffi::read_integer(b)
+        IF x LESS THAN y:
+            RETURN -1
+        END
+        IF x GREATER THAN y:
+            RETURN 1
+        END
+        RETURN 0
+    END)
+    VARIABLE p: pointer = UNSAFE ffi::alloc(24)
+    MUTABLE VARIABLE values: ARRAY OF integer = ARRAY 3, 1, 2 END
+    FOR i: integer IN 0..3:
+        UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
+    END
+    UNSAFE c_qsort(p, u64(3), u64(8), cmp)
+    FOR i: integer IN 0..3:
+        print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
+    END
     print(cmp.release())
     print(cmp.is_released())
-    unsafe ffi::free(p)
-end
+    UNSAFE ffi::free(p)
+END
 // output:
 // 1
 // 2
@@ -204,11 +204,11 @@ handle does not release it, because C may still hold the
 pointer. A handle fills an foreign callback parameter
 directly, as above; it is not a Freya function value and
 cannot be assigned to, passed as, or returned as an
-`Function(...) returns T`. `release()` returns whether this call
+`Function(...) RETURNS T`. `release()` returns whether this call
 released it, and a released or wrong-thread invocation
 returns the default value to C instead of touching a dead
 heap. Passing a released handle to an foreign call is a
-runtime error. `unsafe cmp.pointer()` exposes the raw C
+runtime error. `UNSAFE cmp.pointer()` exposes the raw C
 function pointer for APIs that take `pointer`, and returns a
 null pointer after release. At most 32 callbacks are in
 flight at once.
@@ -221,38 +221,38 @@ and must release with `ffi::free`; sizes outside
 `ffi::read_integer` / `ffi::write_integer`,
 `ffi::read_float` / `ffi::write_float`, and
 `ffi::read_byte` / `ffi::write_byte` operate on `pointer`
-values; every one requires `unsafe`, and a null dereference is
+values; every one requires `UNSAFE`, and a null dereference is
 a runtime error, never a crash. `ffi::null()` and
 `ffi::is_null(p)` need no unsafe block. A wild non-null
 pointer remains the program's responsibility.
 
 ## Declaring native functions in source
 
-A `native function` declaration names a function the embedding
+A `NATIVE FUNCTION` declaration names a function the embedding
 program supplies, with an explicit Freya signature and no
-body. It is the safe counterpart of `unsafe foreign`: values
-cross as checked embedding trees, so calls need no `unsafe`,
+body. It is the safe counterpart of `UNSAFE FOREIGN`: values
+cross as checked embedding trees, so calls need no `UNSAFE`,
 and the signature is verified against the registration
 instead of trusted.
 
 ```freya check
-private native function native_add(x: integer, y: integer) returns integer
+PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer
 
-private function compute(x: integer) returns integer:
-    return native_add(x, 22)
-end
+PRIVATE FUNCTION compute(x: integer) RETURNS integer:
+    RETURN native_add(x, 22)
+END
 ```
 
 The declaration type-checks like any function, including as a value:
-`variable add: Function(integer, integer) returns integer = native_add` binds
-the native function itself. It may be `public` and imported like any other
+`VARIABLE add: Function(integer, integer) RETURNS integer = native_add` binds
+the native function itself. It may be `PUBLIC` and imported like any other
 declaration, so a module declares its native boundary once and importers
 call it as `lib::native_add(...)`. The registration name is the declared
 name and is global across modules: declaring the same native name in two
 modules is an error, because both would compete for one native callback.
 Declare it in one module and import it. A native function cannot be
-generic and its parameters cannot be variadic, defaulted, or `mutable
-variable`, because the native callback receives exactly the declared
+generic and its parameters cannot be variadic, defaulted, or `MUTABLE
+VARIABLE`, because the native callback receives exactly the declared
 parameters; `main` cannot be a native function.
 
 Who supplies the implementation depends on how the program
@@ -263,12 +263,12 @@ runs:
   the call site, never an unknown-name diagnostic:
 
 ```freya runtime-error
-private native function native_add(x: integer, y: integer) returns integer
+PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(native_add(20, 22))
-end
-// error: native function is not registered
+END
+// error: native function 'native_add' is not registered
 ```
 
 - Under the embedding API, registering a native of the same
@@ -276,7 +276,7 @@ end
   A declaration whose signature differs from the
   registration is an error when the source loads, and a
   declaration nobody registered loads and
-  type-checks, then reports `native function is not
+  type-checks, then reports `native function 'name' is not
   registered` when called, exactly as under the CLI.
 
 ## Embedding Freya in a C program
@@ -288,7 +288,7 @@ source tree are not installed and may change without notice.
 An embedder creates a VM,
 registers native functions Freya code calls by name, loads
 source, and calls functions. Source may declare the same
-boundary with `native function`, as above; a registration of
+boundary with `NATIVE FUNCTION`, as above; a registration of
 the declared name and signature satisfies the declaration.
 Every failure is a status value plus a message from
 `freya_embed_last_error`; the embedding layer never exits the
@@ -376,7 +376,7 @@ native callback receives borrowed arguments and transfers
 ownership of its result tree to the VM. Scalar registration
 covers scalar signatures; `freya_embed_register_native_typed`
 takes a full signature such as
-`"Function(integer[], Map<string, integer>) returns Point"` for tree types.
+`"Function(ARRAY OF integer, Map OF string TO integer) RETURNS Point"` for tree types.
 `freya_embed_eval` evaluates one expression against the
 loaded program, and `freya_embed_version` reports the library
 version. A VM is used from one thread at a time; distinct VMs

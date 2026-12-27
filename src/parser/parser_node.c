@@ -354,7 +354,7 @@ static const NamedType BUILTIN_TYPES[] = {
     {"character", FREYA_TYPE_CHARACTER},     {"pointer", FREYA_TYPE_PTR},
 };
 
-/* Generic wrappers carrying one element type: Iterator<T>
+/* Generic wrappers carrying one element type: Iterator OF T
    and its async and callback kin. */
 static const NamedType ELEM_TYPES[] = {
     {"Iterator", FREYA_TYPE_ITERATOR},

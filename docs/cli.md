@@ -49,7 +49,7 @@ summary to stderr.
 
 The entry file extension is not enforced; any readable file is
 accepted. Imports name a crate and a module in its declared tree
-(`import std::strings from std`);
+(`IMPORT std::strings FROM std`);
 see [Modules](reference/modules.md#import-rules). `run`, `check`, and
 `disasm` all operate on the whole multi-file program. Diagnostics
 have the form `file:line:column: error[E0401]: message`, followed
@@ -98,7 +98,7 @@ itself: `standard library: ok (<root>)` when module
 resolution finds it, or `standard library: not found
 (searched N roots)` with the reinstall-or-`FREYA_STD` fix,
 which fails doctor with exit status 1 - an install whose
-`import std::fs from std` would fail never reports ready.
+`IMPORT std::fs FROM std` would fail never reports ready.
 The report is on stdout and ends with `doctor: ready`, or
 `doctor: N required check(s) failed` when the check
 failed. `doctor` takes no arguments.
@@ -227,7 +227,7 @@ freya test --nocapture
 freya test --no-jit
 ```
 
-Discovers and runs native `test "...":` blocks. A directory
+Discovers and runs native `TEST "...":` blocks. A directory
 argument is searched recursively for files whose name ends in
 `_test.frey`; hidden directories are skipped and symlinked
 directories are not followed. An explicit `.frey` file argument is
@@ -375,7 +375,7 @@ An interactive session in the shape of the Python REPL.
 Declarations (functions, structures, imports, and the rest) and
 bindings persist across inputs, a bare expression prints its
 value, and a multiline block continues with the `...` prompt
-until its `end`. Prompts appear only on a terminal; piped input
+until its `END`. Prompts appear only on a terminal; piped input
 runs without them.
 
 Each input is checked against everything committed so far, so
@@ -386,7 +386,7 @@ happen once: writing a file appends once, and `io::read_line()`
 consumes one line from the session input. An anonymous
 function captures a session variable by naming it in its
 capture list, as in an ordinary program; a captured
-`mutable variable` session binding shares its cell, so the
+`MUTABLE VARIABLE` session binding shares its cell, so the
 closure observes later assignments. An
 input that fails to check is reported and not committed. An
 input that fails while running is reported, its bindings do not
@@ -472,7 +472,7 @@ An install contains `bin/freya` and `bin/freya-lsp`, the
 static libraries under `lib/`, the public headers under
 `include/freya/`, and the Freya standard library under
 `share/freya/std/`. No configuration is needed for the
-standard library: `import std::<name> from std` searches
+standard library: `IMPORT std::<name> FROM std` searches
 `$FREYA_STD` when set, then the executable directory and its
 ancestors for `std/` and `share/freya/std/`, then `./std`;
 see [Standard library overview](stdlib/index.md#resolution).

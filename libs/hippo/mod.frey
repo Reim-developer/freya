@@ -23,12 +23,12 @@
 // or import one module directly, for example
 // `import hippo::assert from hippo as assert`.
 
-import hippo::assert from hippo as assert_module
-import hippo::suite from hippo as suite_module
-import hippo::process from hippo as process_module
-import hippo::fixture from hippo as fixture_module
+IMPORT hippo::assert FROM hippo AS assert_module
+IMPORT hippo::suite FROM hippo AS suite_module
+IMPORT hippo::process FROM hippo AS process_module
+IMPORT hippo::fixture FROM hippo AS fixture_module
 
-public use assert_module::*
-public use suite_module::*
-public use process_module::*
-public use fixture_module::*
+PUBLIC USE assert_module::*
+PUBLIC USE suite_module::*
+PUBLIC USE process_module::*
+PUBLIC USE fixture_module::*

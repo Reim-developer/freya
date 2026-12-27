@@ -124,7 +124,7 @@ enum ExprKind {
 typedef struct Expr {
     int kind;
     int64_t literal;
-    char op[4]; /* "+", "-", "*", "/", "%", "div", "**" */
+    char op[4]; /* "+", "-", "*", "/", "%", "DIV", "**" */
     struct Expr *left;
     struct Expr *right;
 } Expr;
@@ -164,7 +164,7 @@ static int64_t gen_literal(Rng *rng) {
 }
 
 static Expr *gen_expr(Rng *rng, int depth) {
-    static const char *ops[] = {"+", "-", "*", "/", "%", "div", "**"};
+    static const char *ops[] = {"+", "-", "*", "/", "%", "DIV", "**"};
     uint32_t choice;
     if (depth <= 0) {
         return expr_literal(gen_literal(rng));
@@ -303,7 +303,9 @@ static int expr_case_passes(Expr *expr) {
     rendered[0] = '\0';
     render_expr(expr, rendered, sizeof rendered, &used);
     snprintf(source, sizeof source,
-             "private function main() returns void:\n\tprint(%s)\nend\n",
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tprint(%s)\n"
+             "END\n",
              rendered);
     for (mode = 0; mode < 2; mode++) {
         RunResult result = run_source_options(
@@ -496,15 +498,15 @@ static void test_generated_strings(void) {
         b_points = codepoints(b);
         slice_end = a_points / 2;
         snprintf(source, sizeof source,
-                 "private function main() returns void:\n"
-                 "\tvariable a: string = \"%s\"\n"
-                 "\tvariable b: string = \"%s\"\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tVARIABLE a: string = \"%s\"\n"
+                 "\tVARIABLE b: string = \"%s\"\n"
                  "\tprint(len(a))\n"
                  "\tprint(len(a + b))\n"
                  "\tprint(len(a * 3))\n"
-                 "\tprint(len(a[0..%zu]))\n"
-                 "\tprint(a + b == b + a)\n"
-                 "end\n",
+                 "\tprint(len(a AT 0..(%zu)))\n"
+                 "\tprint(a + b EQUAL b + a)\n"
+                 "END\n",
                  a, b, slice_end);
         snprintf(expected, sizeof expected, "%zu\n%zu\n%zu\n%zu\n%s\n",
                  a_points, a_points + b_points, a_points * 3,
@@ -550,14 +552,14 @@ static void test_generated_arrays_sort_and_sum(void) {
         }
         qsort(values, count, sizeof values[0], compare_int64);
         snprintf(source, sizeof source,
-                 "private function main() returns void:\n"
-                 "\tmutable variable xs: integer[] = [%s]\n"
-                 "\tvariable sorted: integer[] = xs.sort()\n"
-                 "\tprint(sorted[0])\n"
-                 "\tprint(sorted[%zu])\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tMUTABLE VARIABLE xs: ARRAY OF integer = ARRAY %s END\n"
+                 "\tVARIABLE sorted: ARRAY OF integer = xs.sort()\n"
+                 "\tprint(sorted AT 0)\n"
+                 "\tprint(sorted AT (%zu))\n"
                  "\tprint(xs.sum())\n"
                  "\tprint(sorted.sum())\n"
-                 "end\n",
+                 "END\n",
                  literal, count - 1);
         snprintf(expected, sizeof expected,
                  "%" PRId64 "\n%" PRId64 "\n%" PRId64 "\n%" PRId64
@@ -606,13 +608,11 @@ static void test_generated_maps(void) {
                 if (keys[j] == 0) last = (int)j;
             }
             snprintf(source, sizeof source,
-                     "private function main() returns void:\n"
-                     "\tmutable variable m: Map<string, integer> = "
-                     "Map<string, integer> {}\n"
-                     "%s"
-                     "\tprint(len(m))\n"
+                     "PRIVATE FUNCTION main() RETURNS void:\n"
+                     "\tMUTABLE VARIABLE m: Map OF string TO integer = Map OF string TO integer {}\n"
+                     "%s\tprint(len(m))\n"
                      "\tprint(m.get(\"k0\").value_or(-1))\n"
-                     "end\n",
+                     "END\n",
                      body);
             snprintf(expected, sizeof expected, "%zu\n%d\n",
                      distinct, last);
@@ -634,21 +634,20 @@ static void test_random_integer_uniform_chi_square(void) {
        Chi-square with 9 degrees of freedom exceeds 27.877
        with probability 0.001 under uniformity. */
     RunResult result = run_source(
-        "import std::random from std as random\n"
-        "private function main() returns void:\n"
+        "IMPORT std::random FROM std AS random\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\trandom::seed(20261223)\n"
-        "\tmutable variable counts: integer[] = "
-        "[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]\n"
-        "\tmutable variable i: integer = 0\n"
-        "\twhile i < 20000:\n"
-        "\t\tvariable draw: integer = random::integer(0, 9)\n"
-        "\t\tcounts[draw] = counts[draw] + 1\n"
-        "\t\ti += 1\n"
-        "\tend\n"
-        "\tfor count: integer in counts:\n"
+        "\tMUTABLE VARIABLE counts: ARRAY OF integer = ARRAY 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 END\n"
+        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tWHILE i LESS THAN 20000:\n"
+        "\t\tVARIABLE draw: integer = random::integer(0, 9)\n"
+        "\t\tBIND counts AT draw + 1 TO counts AT draw\n"
+        "\t\tBIND i + 1 TO i\n"
+        "\tEND\n"
+        "\tFOR count: integer IN counts:\n"
         "\t\tprint(count)\n"
-        "\tend\n"
-        "end\n");
+        "\tEND\n"
+        "END\n");
     double chi_square = 0.0;
     const char *cursor;
     int bucket;
@@ -669,19 +668,19 @@ static void test_random_boolean_fair(void) {
        250; a fair generator lands outside with probability
        below 1e-6 over seed choice. */
     RunResult result = run_source(
-        "import std::random from std as random\n"
-        "private function main() returns void:\n"
+        "IMPORT std::random FROM std AS random\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\trandom::seed(987654321)\n"
-        "\tmutable variable heads: integer = 0\n"
-        "\tmutable variable i: integer = 0\n"
-        "\twhile i < 10000:\n"
-        "\t\tif random::boolean():\n"
-        "\t\t\theads += 1\n"
-        "\t\tend\n"
-        "\t\ti += 1\n"
-        "\tend\n"
+        "\tMUTABLE VARIABLE heads: integer = 0\n"
+        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tWHILE i LESS THAN 10000:\n"
+        "\t\tIF random::boolean():\n"
+        "\t\t\tBIND heads + 1 TO heads\n"
+        "\t\tEND\n"
+        "\t\tBIND i + 1 TO i\n"
+        "\tEND\n"
         "\tprint(heads)\n"
-        "end\n");
+        "END\n");
     long heads;
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
@@ -697,42 +696,42 @@ static void test_random_shuffle_is_permutation(void) {
        degrees of freedom exceeds 88.4 with probability
        0.001 under uniformity. */
     RunResult result = run_source(
-        "import std::random from std as random\n"
-        "private function main() returns void:\n"
+        "IMPORT std::random FROM std AS random\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\trandom::seed(424242)\n"
-        "\tmutable variable positions: integer[] = []\n"
-        "\tmutable variable p: integer = 0\n"
-        "\twhile p < 52:\n"
+        "\tMUTABLE VARIABLE positions: ARRAY OF integer = ARRAY END\n"
+        "\tMUTABLE VARIABLE p: integer = 0\n"
+        "\tWHILE p LESS THAN 52:\n"
         "\t\tpositions.push(0)\n"
-        "\t\tp += 1\n"
-        "\tend\n"
-        "\tmutable variable round: integer = 0\n"
-        "\twhile round < 5200:\n"
-        "\t\tmutable variable deck: integer[] = []\n"
-        "\t\tmutable variable card: integer = 0\n"
-        "\t\twhile card < 52:\n"
+        "\t\tBIND p + 1 TO p\n"
+        "\tEND\n"
+        "\tMUTABLE VARIABLE round: integer = 0\n"
+        "\tWHILE round LESS THAN 5200:\n"
+        "\t\tMUTABLE VARIABLE deck: ARRAY OF integer = ARRAY END\n"
+        "\t\tMUTABLE VARIABLE card: integer = 0\n"
+        "\t\tWHILE card LESS THAN 52:\n"
         "\t\t\tdeck.push(card)\n"
-        "\t\t\tcard += 1\n"
-        "\t\tend\n"
-        "\t\trandom::shuffle<integer>(deck)\n"
-        "\t\tvariable sum: integer = deck.sum()\n"
-        "\t\tmutable variable squares: integer = 0\n"
-        "\t\tmutable variable index: integer = 0\n"
-        "\t\tfor value: integer in deck:\n"
-        "\t\t\tsquares += value * value\n"
-        "\t\t\tif value == 0:\n"
-        "\t\t\t\tpositions[index] = positions[index] + 1\n"
-        "\t\t\tend\n"
-        "\t\t\tindex += 1\n"
-        "\t\tend\n"
+        "\t\t\tBIND card + 1 TO card\n"
+        "\t\tEND\n"
+        "\t\trandom::shuffle OF integer(deck)\n"
+        "\t\tVARIABLE sum: integer = deck.sum()\n"
+        "\t\tMUTABLE VARIABLE squares: integer = 0\n"
+        "\t\tMUTABLE VARIABLE index: integer = 0\n"
+        "\t\tFOR value: integer IN deck:\n"
+        "\t\t\tBIND squares + (value * value) TO squares\n"
+        "\t\t\tIF value EQUAL 0:\n"
+        "\t\t\t\tBIND positions AT index + 1 TO positions AT index\n"
+        "\t\t\tEND\n"
+        "\t\t\tBIND index + 1 TO index\n"
+        "\t\tEND\n"
         "\t\tassert_eq(sum, 1326)\n"
         "\t\tassert_eq(squares, 45526)\n"
-        "\t\tround += 1\n"
-        "\tend\n"
-        "\tfor count: integer in positions:\n"
+        "\t\tBIND round + 1 TO round\n"
+        "\tEND\n"
+        "\tFOR count: integer IN positions:\n"
         "\t\tprint(count)\n"
-        "\tend\n"
-        "end\n");
+        "\tEND\n"
+        "END\n");
     double chi_square = 0.0;
     const char *cursor;
     int bucket;
@@ -774,22 +773,21 @@ static void test_generated_macro_sums(void) {
                 j == 0 ? "" : ", ", value);
         }
         snprintf(source, sizeof source,
-                 "private macro_rules! sum:\n"
-                 "\t() => { 0 }\n"
-                 "\t($first:expr $(, $rest:expr)*) => "
-                 "{ $first + sum!($($rest),*) }\n"
-                 "end\n"
-                 "private macro fold(items: ast...) returns ast:\n"
-                 "\tmutable variable total: Ast = ast_integer(0)\n"
-                 "\tfor item: Ast in items:\n"
-                 "\t\ttotal = ast_binary(\"+\", total, item)\n"
-                 "\tend\n"
-                 "\treturn total\n"
-                 "end\n"
-                 "private function main() returns void:\n"
+                 "PRIVATE MACRO_RULES! sum:\n"
+                 "\t() THEN { 0 }\n"
+                 "\t($first:EXPR $(, $rest:EXPR)*) THEN { $first + sum!($($rest),*) }\n"
+                 "END\n"
+                 "PRIVATE MACRO fold(items: AST...) RETURNS AST:\n"
+                 "\tMUTABLE VARIABLE total: Ast = ast_integer(0)\n"
+                 "\tFOR item: Ast IN items:\n"
+                 "\t\tBIND ast_binary(\"+\", total, item) TO total\n"
+                 "\tEND\n"
+                 "\tRETURN total\n"
+                 "END\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
                  "\tprint(sum!(%s))\n"
                  "\tprint(fold!(%s))\n"
-                 "end\n",
+                 "END\n",
                  args, args);
         snprintf(expected, sizeof expected,
                  "%" PRId64 "\n%" PRId64 "\n", sum, sum);
@@ -907,17 +905,17 @@ static void test_generated_json_round_trip(void) {
         }
         escape_for_freya(json, escaped, sizeof escaped);
         snprintf(source, sizeof source,
-                 "import std::json from std as json\n"
-                 "private function main() returns void:\n"
-                 "\tmatch json::parse(\"%s\"):\n"
-                 "\t\tcase Success(value):\n"
+                 "IMPORT std::json FROM std AS json\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tMATCH json::parse(\"%s\"):\n"
+                 "\t\tCASE Success(value):\n"
                  "\t\t\tprint(json::stringify(value))\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
                  "\t\t\tprint(message)\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END\n",
                  escaped);
         snprintf(expected, sizeof expected, "%s\n", json);
         result = run_source(source);
@@ -941,10 +939,10 @@ static void test_generated_json_round_trip(void) {
             prefix[cut] = '\0';
             escape_for_freya(prefix, escaped, sizeof escaped);
             snprintf(source, sizeof source,
-                     "import std::json from std as json\n"
-                     "private function main() returns void:\n"
+                     "IMPORT std::json FROM std AS json\n"
+                     "PRIVATE FUNCTION main() RETURNS void:\n"
                      "\tprint(json::parse(\"%s\").is_failure())\n"
-                     "end\n",
+                     "END\n",
                      escaped);
             result = run_source(source);
             TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -976,15 +974,15 @@ static void test_generated_format_fixed_point(void) {
         RunResult before;
         RunResult after;
         snprintf(source, sizeof source,
-                 "private function main( )returns void:\n"
-                 "mutable variable total:integer=%" PRId64 " +  %" PRId64
+                 "PRIVATE FUNCTION main( )RETURNS void:\n"
+                 "MUTABLE VARIABLE total:integer=%" PRId64 " +  %" PRId64
                  " *%" PRId64 "\n"
-                 "if total>0:\n"
-                 "print( total )\n"
-                 "else:\n"
-                 "print(0-total)\n"
-                 "end\n"
-                 "end\n",
+                 	"IF total GREATER THAN 0:\n"
+                 	"print( total )\n"
+                 	"ELSE:\n"
+                 	"print(0-total)\n"
+                 	"END\n"
+                 	"END\n",
                  a, b, c);
         freya_diag_init(&diags);
         once = freya_format_source(arena, source,

@@ -141,7 +141,7 @@ void freya_compiler_compile_iterable(Compiler *compiler, FreyaIrExpr *expr,
         return;
     }
     if (type->kind == FREYA_TYPE_DYNAMIC) {
-        /* dynamic Iterator<T>: the iterator state pulls next through
+        /* dynamic Iterator OF T: the iterator state pulls next through
            the vtable slot the checker recorded. */
         freya_compiler_compile_expr(compiler, expr);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_ITERATOR, expr->span);
@@ -643,7 +643,7 @@ static void compile_expr_inner(Compiler *compiler,
             freya_compiler_compile_expr(compiler, expr->right);
             freya_compiler_emit_op(
                 compiler,
-                expr->op == FREYA_OP_EQ ? FREYA_OPCODE_EQ_IDENTITY
+                expr->op == FREYA_OP_IDENTICAL ? FREYA_OPCODE_EQ_IDENTITY
                                         : FREYA_OPCODE_NE_IDENTITY,
                 expr->span);
             break;
@@ -1019,7 +1019,7 @@ static void compile_expr_inner(Compiler *compiler,
         if (index < 0) {
             freya_compiler_error(compiler, expr->span, FREYA_DIAG_GENERIC_LIMIT,
                           "unknown Option/Result instantiation for "
-                          "'otherwise'");
+                          "'OTHERWISE'");
             index = 0;
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_ENUM, expr->span);
@@ -1053,7 +1053,7 @@ static void compile_expr_inner(Compiler *compiler,
                     *(FreyaIrType **)freya_vec_get(
                         &expr->type->type_args, 0),
                     elem, sizeof elem);
-                snprintf(concrete, sizeof concrete, "Iterator<%s>",
+                snprintf(concrete, sizeof concrete, "Iterator OF %s",
                          elem);
             } else {
                 freya_ir_type_mangled_name(expr->left->type, concrete,
@@ -1223,7 +1223,7 @@ static void compile_expr_inner(Compiler *compiler,
                                  ? FREYA_OP_SUB
                              : strcmp(expr->text, "mul") == 0
                                  ? FREYA_OP_MUL
-                             : strcmp(expr->text, "div") == 0
+                             : strcmp(expr->text, "DIV") == 0
                                  ? FREYA_OP_DIV
                              : strcmp(expr->text, "mod") == 0
                                  ? FREYA_OP_MOD

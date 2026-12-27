@@ -2,43 +2,43 @@
 // Run the program:  freya run examples/testing.frey
 // Run the tests:    freya test examples/testing.frey
 
-import std::random from std as random
+IMPORT std::random FROM std AS random
 
-private function clamp(value: integer, low: integer, high: integer) returns integer:
-	if value < low:
-		return low
-	end
-	if value > high:
-		return high
-	end
-	return value
-end
+PRIVATE FUNCTION clamp(value: integer, low: integer, high: integer) RETURNS integer:
+	IF value LESS THAN low:
+		RETURN low
+	END
+	IF value GREATER THAN high:
+		RETURN high
+	END
+	RETURN value
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(clamp(42, 0, 10))
-end
+END
 
-setup:
+SETUP:
 	random::seed(42)
-end
+END
 
-test "clamp inside range":
+TEST "clamp inside range":
 	assert_eq(clamp(5, 0, 10), 5)
-end
+END
 
-test "clamp below range":
+TEST "clamp below range":
 	assert_eq(clamp(-1, 0, 10), 0)
-end
+END
 
-test "clamp above range":
+TEST "clamp above range":
 	assert_eq(clamp(42, 0, 10), 10)
 	assert_ne(clamp(42, 0, 10), 42)
-end
+END
 
-test "seeded random is reproducible":
-	assert_true(random::integer(0, 1000000) >= 0)
-end
+TEST "seeded random is reproducible":
+	assert_true(random::integer(0, 1000000) GREATER THAN OR EQUAL 0)
+END
 
-test "not yet" skip:
+TEST "not yet" skip:
 	assert_eq(clamp(1, 0, 10), 2)
-end
+END

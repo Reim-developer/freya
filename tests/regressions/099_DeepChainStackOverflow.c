@@ -37,25 +37,31 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     char *source;
 
     /* Inside the bound a long chain still evaluates. */
-    source = repeat_join("private function main() returns void:\n\tprint(1",
-                         " + 1", 400, ")\nend\n");
+    source = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1",
+                         " + 1", 400, ")\n"
+                         	"END\n");
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("401\n", result.output);
     free(source);
 
     /* Past the bound it is a refusal, not a segfault. */
-    source = repeat_join("private function main() returns void:\n\tprint(1",
-                         " + 1", 5000, ")\nend\n");
+    source = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1",
+                         " + 1", 5000, ")\n"
+                         	"END\n");
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT(1, result.status);
     free(source);
 
     /* Postfix chains build the same left spine. */
     source = repeat_join(
-        "private function main() returns void:\n"
-        "\tvariable xs: integer[][] = [[1]]\n\tprint(xs",
-        "[0]", 5000, ")\nend\n");
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE xs: ARRAY OF ARRAY OF integer = ARRAY ARRAY 1 END END\n"
+        "\tprint(xs",
+        "[0]", 5000, ")\n"
+        	"END\n");
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT(1, result.status);
     free(source);
@@ -63,10 +69,10 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     /* Nested blocks inside the bound run; past it they are
        refused instead of overflowing the parser stack. */
     {
-        char *open = repeat_join("private function main() returns void:\n",
-                                 "\tif true:\n", 100,
+        char *open = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n",
+                                 "\tIF TRUE:\n", 100,
                                  "\tprint(7)\n");
-        char *close = repeat_join("", "\tend\n", 100, "end\n");
+        char *close = repeat_join("", "\tEND\n", 100, "END\n");
         source = (char *)malloc(strlen(open) + strlen(close) + 1);
         TEST_ASSERT_NOT_NULL(source);
         strcpy(source, open);
@@ -79,10 +85,10 @@ void test_regression_099_deep_chain_stack_overflow(void) {
         free(source);
     }
     {
-        char *open = repeat_join("private function main() returns void:\n",
-                                 "\tif true:\n", 5000,
+        char *open = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n",
+                                 "\tIF TRUE:\n", 5000,
                                  "\tprint(7)\n");
-        char *close = repeat_join("", "\tend\n", 5000, "end\n");
+        char *close = repeat_join("", "\tEND\n", 5000, "END\n");
         source = (char *)malloc(strlen(open) + strlen(close) + 1);
         TEST_ASSERT_NOT_NULL(source);
         strcpy(source, open);

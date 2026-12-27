@@ -564,12 +564,11 @@ int freya_loader_load_module_files(
                             ? "remove one of the duplicate "
                               "imports"
                             : "give one import a different "
-                              "alias with 'as', or remove one "
+                              "alias with 'AS', or remove one "
                               "of them",
                         same_path
                             ? "module '%s' is imported twice"
-                            : "import alias '%s' names two "
-                              "different modules",
+                            : "import alias '%s' names two different modules",
                         import->alias);
                     loader->diags->current_file = NULL;
                     loader->failed = 1;
@@ -593,11 +592,7 @@ int freya_loader_load_module_files(
             freya_diag_add(
                 loader->arena, loader->diags, import->span,
                     FREYA_DIAG_BUILD_SANDBOX,
-                "import '%s' is not allowed in a %s file: "
-                "analysis may import only '%s'; file, "
-                "environment, process, and network access "
-                "are not available while the declaration "
-                "is analyzed",
+                "import '%s' is not allowed in a %s file: analysis may import only '%s'; file, environment, process, and network access are not available while the declaration is analyzed",
                 import->path,
                 loader->policy->file_kind == NULL
                     ? "build"

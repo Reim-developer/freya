@@ -1,38 +1,39 @@
 // Asynchronous TCP: an echo server and client on one event loop.
 // Run with: freya run examples/tcp_asynchronous.frey
 
-import std::tcp from std as tcp
+IMPORT std::tcp FROM std AS tcp
 
-private asynchronous function echo_server(listener: tcp::TcpListener) returns Future<Result<void, string>>:
-	variable stream: tcp::TcpStream = await listener.accept_asynchronous() otherwise error
-	variable text: string = await stream.read_asynchronous(64) otherwise error
-	variable sent: integer = await stream.write_asynchronous(text + "!") otherwise error
+PRIVATE ASYNCHRONOUS FUNCTION echo_server(listener: tcp::TcpListener) RETURNS Future OF Result OF void AND
+	string:
+	VARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR
+	VARIABLE text: string = AWAIT stream.read_asynchronous(64) OTHERWISE ERROR
+	VARIABLE sent: integer = AWAIT stream.write_asynchronous(text + "!") OTHERWISE ERROR
 	print(sent)
 	stream.close()
-	return Success()
-end
+	RETURN Success()
+END
 
-private asynchronous function client(port: integer) returns Future<Result<string, string>>:
-	variable stream: tcp::TcpStream =
-		await tcp::TcpStream::connect_asynchronous("127.0.0.1", port) otherwise error
-	variable sent: integer = await stream.write_asynchronous("ping") otherwise error
+PRIVATE ASYNCHRONOUS FUNCTION client(port: integer) RETURNS Future OF Result OF string AND string:
+	VARIABLE stream: tcp::TcpStream =
+		AWAIT tcp::TcpStream::connect_asynchronous("127.0.0.1", port) OTHERWISE ERROR
+	VARIABLE sent: integer = AWAIT stream.write_asynchronous("ping") OTHERWISE ERROR
 	print(sent)
-	variable reply: string = await stream.read_asynchronous(64) otherwise error
+	VARIABLE reply: string = AWAIT stream.read_asynchronous(64) OTHERWISE ERROR
 	stream.close()
-	return Success(reply)
-end
+	RETURN Success(reply)
+END
 
-private asynchronous function run() returns Future<Result<string, string>>:
-	variable listener: tcp::TcpListener = tcp::TcpListener::bind(0) otherwise error
-	variable port: integer = listener.local_port() otherwise error
-	variable server: Task<Result<void, string>> = spawn(echo_server(listener))
-	variable reply: string = await client(port) otherwise error
-	variable served: Result<void, string> = await server
+PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF Result OF string AND string:
+	VARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR
+	VARIABLE port: integer = listener.local_port() OTHERWISE ERROR
+	VARIABLE server: Task OF Result OF void AND string = spawn(echo_server(listener))
+	VARIABLE reply: string = AWAIT client(port) OTHERWISE ERROR
+	VARIABLE served: Result OF void AND string = AWAIT server
 	print(served.is_success())
 	listener.close()
-	return Success(reply)
-end
+	RETURN Success(reply)
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(block_on(run()).value_or("failed"))
-end
+END

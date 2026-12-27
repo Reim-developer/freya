@@ -171,7 +171,7 @@ static void print_stmt(FILE *out, const FreyaIrStmt *stmt, int depth) {
                 &stmt->select_arms, i);
         size_t j;
         print_indent(out, depth + 1);
-        fprintf(out, "case %d\n", (int)arm->kind);
+        fprintf(out, "CASE %d\n", (int)arm->kind);
         print_expr(out, arm->channel, depth + 2);
         print_expr(out, arm->value, depth + 2);
         for (j = 0; j < arm->body.count; j++) {
@@ -187,15 +187,15 @@ static void print_function(FILE *out,
                            const FreyaIrFunction *function) {
     char type_buffer[256];
     size_t i;
-    fprintf(out, "function %s(", function->name);
+    fprintf(out, "FUNCTION %s(", function->name);
     for (i = 0; i < function->params.count; i++) {
         const FreyaIrParam *param =
             (const FreyaIrParam *)freya_vec_get(&function->params,
                                                i);
         fprintf(out, "%s%s%s%s", i > 0 ? ", " : "",
                 param->is_reference
-                    ? (param->is_mutable ? "mutable reference "
-                                         : "reference ")
+                    ? (param->is_mutable ? "MUTABLE REFERENCE "
+                                         : "REFERENCE ")
                     : "",
                 param->name,
                 param->type != NULL ? ": " : "");
@@ -207,8 +207,8 @@ static void print_function(FILE *out,
     }
     fputc(')', out);
     if (function->return_type != NULL) {
-        fprintf(out, " returns %s%s",
-                function->return_is_reference ? "reference " : "",
+        fprintf(out, " RETURNS %s%s",
+                function->return_is_reference ? "REFERENCE " : "",
                 freya_ir_type_name(function->return_type, type_buffer,
                                    sizeof type_buffer));
     }
@@ -227,14 +227,14 @@ void freya_ir_print(const FreyaIrProgram *program, FILE *out) {
         const FreyaIrStructDecl *decl =
             (const FreyaIrStructDecl *)freya_vec_get(
                 &program->structs, i);
-        fprintf(out, "structure %s fields=%zu\n", decl->name,
+        fprintf(out, "STRUCTURE %s fields=%zu\n", decl->name,
                 decl->fields.count);
     }
     for (i = 0; i < program->enums.count; i++) {
         const FreyaIrEnumDecl *decl =
             (const FreyaIrEnumDecl *)freya_vec_get(&program->enums,
                                                    i);
-        fprintf(out, "enumeration %s variants=%zu\n", decl->name,
+        fprintf(out, "ENUMERATION %s variants=%zu\n", decl->name,
                 decl->variants.count);
     }
     for (i = 0; i < program->functions.count; i++) {

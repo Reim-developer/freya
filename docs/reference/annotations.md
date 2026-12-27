@@ -13,27 +13,27 @@ retention, and repeatability.
 One annotation is `@name` or `@name(arguments)`. Several
 annotations may be written one per line, on the declaration
 line, or grouped in one block. Annotations may precede or
-follow `public` or `private`.
+follow `PUBLIC` or `PRIVATE`.
 
 ```freya check
 @must_use
 @inline
-private function answer() returns integer:
-    return 42
-end
+PRIVATE FUNCTION answer() RETURNS integer:
+    RETURN 42
+END
 
-@annotations[inline, must_use(reason = "use the value")]
-private function other() returns integer:
-    return 1
-end
+@ANNOTATIONS ARRAY inline, must_use(reason = "use the value") END
+PRIVATE FUNCTION other() RETURNS integer:
+    RETURN 1
+END
 ```
 
 Annotations attach to functions and methods, structures, classes,
 enumerations, traits, type aliases, constants, fields, enumeration variants,
 and parameters. An annotation before anything else (an import,
-a `use`, an `implement`, a test block) is a syntax error. A
+a `USE`, an `IMPLEMENT`, a test block) is a syntax error. A
 parameter annotation precedes the parameter:
-`function f(@tag mutable variable value: integer) returns void:`.
+`FUNCTION f(@tag MUTABLE VARIABLE value: integer) RETURNS void:`.
 
 ## Builtin annotations
 
@@ -49,17 +49,17 @@ function calling itself does not warn.
 
 ```freya run
 @deprecated::warning(since = "0.2.0", reason = "use greet", replacement = "greet")
-private function old_greet() returns string:
-    return "hi"
-end
+PRIVATE FUNCTION old_greet() RETURNS string:
+    RETURN "hi"
+END
 
-private function greet() returns string:
-    return "hello"
-end
+PRIVATE FUNCTION greet() RETURNS string:
+    RETURN "hello"
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(greet())
-end
+END
 // output:
 // hello
 ```
@@ -80,7 +80,7 @@ Hints for a function or method, with no arguments. They are
 hints, not guarantees, and applying both is an error.
 `@inline` raises the JIT small-callee inlining budgets;
 `@noinline` forbids JIT inlining of the callee. `@inline`
-on a `foreign`, `native`, generator, or `asynchronous` function is
+on a `FOREIGN`, `NATIVE`, `GENERATOR`, or `ASYNCHRONOUS` function is
 diagnosed, because the JIT cannot honor it there.
 
 ### Reserved names
@@ -100,55 +100,55 @@ required, explicit options and typed constant parameters.
 Parameters without a default are required at every use site.
 
 ```freya run
-import std::reflect from std as reflect
+IMPORT std::reflect FROM std AS reflect
 
-public annotation Route(target = [type, method], retention = runtime, repeatable = true):
+PUBLIC ANNOTATION Route(target = ARRAY TYPE, METHOD END, retention = runtime, repeatable = TRUE):
     path: string
     priority: integer = 0
-end
+END
 
 @Route(path = "/api")
-private class Server:
-    public field port: integer
-    public constructor(port: integer):
-        self.port = port
-    end
-end
+PRIVATE CLASS Server:
+    PUBLIC FIELD port: integer
+    PUBLIC CONSTRUCTOR(port: integer):
+        BIND port TO SELF.port
+    END
+END
 
-private function main() returns void:
-    match reflect::type_info("Server"):
-        case Some(info):
+PRIVATE FUNCTION main() RETURNS void:
+    MATCH reflect::type_info("Server"):
+        CASE Some(info):
             print(len(info.annotations))
-            print(info.annotations[0].name)
-        end
-        case None:
+            print(info.annotations AT 0.name)
+        END
+        CASE None:
             print("missing")
-        end
-    end
-end
+        END
+    END
+END
 // output:
 // 1
 // Route
 ```
 
 - `target` (or `targets`) is one target name or a list of
-  them: `function`, `method`, `type` (structure, class, enumeration,
-  trait, or alias), `field`, `parameter`, `variant`, and
-  `constant`.
+  them: `FUNCTION`, `METHOD`, `TYPE` (structure, class, enumeration,
+  trait, or alias), `FIELD`, `PARAMETER`, `VARIANT`, and
+  `CONSTANT`.
 - `retention` is `source` or `runtime`. Source-retention
   annotations exist for the compiler and the language server
   only. Runtime-retention annotations also enter the
   reflection registry (below).
-- `repeatable` is `true` or `false`. A non-repeatable
+- `repeatable` is `TRUE` or `FALSE`. A non-repeatable
   annotation applied twice to one declaration is an error.
 - Parameter types are `string`, `integer`, `float`, `boolean`, and
   `name` (a bare enumeration-like name). An `integer` constant is
   accepted for a `float` parameter.
 
-A `public` annotation may be used from another module as
+A `PUBLIC` annotation may be used from another module as
 `@alias::Name(...)` or `@crate::module::Name(...)`, or bound into
-scope with `uses Name from crate::module` or
-`private use alias::Name`. A private annotation used from
+scope with `USES Name from crate::module` or
+`PRIVATE USE alias::Name`. A private annotation used from
 another module is an error.
 Redeclaring a builtin or reserved name as a custom annotation
 is an error.
@@ -165,13 +165,13 @@ option in a declaration.
 
 ```freya compile-error
 @must_use
-private structure Point:
-    public field x: integer
-end
+PRIVATE STRUCTURE Point:
+    PUBLIC FIELD x: integer
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(1)
-end
+END
 // error: annotation '@must_use' cannot be applied to a type
 ```
 
@@ -180,7 +180,7 @@ end
 Runtime-retention custom annotations appear in
 [std/reflect](../stdlib/reflect.md) metadata: `TypeInfo`,
 `MethodInfo`, `FieldInfo`, and `VariantInfo` each carry
-`annotations: AnnotationInfo[]`, where `AnnotationInfo` has a
+`annotations: ARRAY OF AnnotationInfo`, where `AnnotationInfo` has a
 `name` and an `arguments` map from argument name to
 `JsonValue`. Declared defaults are materialized for omitted
 arguments. Source-retention and builtin annotations never

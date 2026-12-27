@@ -82,7 +82,7 @@ static FreyaValue expr_ast_value(FreyaArena *arena,
                          (int64_t)expr->span.column, 0);
     case FREYA_EXPR_BOOLEAN:
         return ast_value(decl, "boolean",
-                         expr->boolean_value ? "true" : "false",
+                         expr->boolean_value ? "TRUE" : "FALSE",
                          expr->boolean_value ? 4 : 5,
                          freya_value_array(0),
                          (int64_t)expr->span.line,
@@ -134,7 +134,7 @@ static FreyaValue expr_ast_value(FreyaArena *arena,
         case FREYA_EXPR_TERNARY: kind = "ternary"; break;
         case FREYA_EXPR_OTHERWISE:
             kind = "otherwise";
-            text = expr->otherwise_absent ? "absent" : "error";
+            text = expr->otherwise_absent ? "ABSENT" : "ERROR";
             break;
         case FREYA_EXPR_AWAIT: kind = "await"; break;
         case FREYA_EXPR_UNSAFE: kind = "unsafe"; break;
@@ -290,8 +290,7 @@ void freya_macro_emit_ast_value(AstEmit *emit, TokenVec *out,
     if (depth > FREYA_MACRO_MAX_NODE_DEPTH ||
         ++emit->nodes > FREYA_MACRO_MAX_NODES) {
         ast_emit_fail(emit,
-                      "macro returned an Ast that is too large "
-                      "or too deep");
+                      "macro returned an Ast that is too large or too deep");
         return;
     }
     if (value->kind != FREYA_TYPE_STRUCT ||
@@ -412,7 +411,7 @@ void freya_macro_emit_ast_value(AstEmit *emit, TokenVec *out,
         freya_macro_tv_push(out, token);
     } else if (string_is(kind, kind_length, "boolean")) {
         freya_macro_tv_kind(out,
-                string_is(text, text_length, "true")
+                string_is(text, text_length, "TRUE")
                     ? FREYA_TOK_TRUE
                     : FREYA_TOK_FALSE,
                 span);
@@ -444,11 +443,40 @@ void freya_macro_emit_ast_value(AstEmit *emit, TokenVec *out,
         freya_macro_tv_kind(out, FREYA_TOK_LPAREN, span);
         freya_macro_emit_ast_value(emit, out, &children->array->items[0],
                        depth + 1);
-        if (string_is(text, text_length, "div")) {
-            freya_macro_tv_ident(out, "div", span);
-        } else if (string_is(text, text_length, "not in")) {
+        if (string_is(text, text_length, "DIV")) {
+            freya_macro_tv_ident(out, "DIV", span);
+        } else if (string_is(text, text_length, "NOT IN")) {
             freya_macro_tv_kind(out, FREYA_TOK_NOT, span);
             freya_macro_tv_kind(out, FREYA_TOK_IN, span);
+        } else if (string_is(text, text_length, "NOT EQUAL")) {
+            freya_macro_tv_kind(out, FREYA_TOK_NOT, span);
+            freya_macro_tv_kind(out, FREYA_TOK_EQUAL, span);
+        } else if (string_is(text, text_length, "LESS THAN")) {
+            freya_macro_tv_kind(out, FREYA_TOK_LESS, span);
+            freya_macro_tv_kind(out, FREYA_TOK_THAN, span);
+        } else if (string_is(text, text_length,
+                             "LESS THAN OR EQUAL")) {
+            freya_macro_tv_kind(out, FREYA_TOK_LESS, span);
+            freya_macro_tv_kind(out, FREYA_TOK_THAN, span);
+            freya_macro_tv_kind(out, FREYA_TOK_OR, span);
+            freya_macro_tv_kind(out, FREYA_TOK_EQUAL, span);
+        } else if (string_is(text, text_length, "GREATER THAN")) {
+            freya_macro_tv_kind(out, FREYA_TOK_GREATER, span);
+            freya_macro_tv_kind(out, FREYA_TOK_THAN, span);
+        } else if (string_is(text, text_length,
+                             "GREATER THAN OR EQUAL")) {
+            freya_macro_tv_kind(out, FREYA_TOK_GREATER, span);
+            freya_macro_tv_kind(out, FREYA_TOK_THAN, span);
+            freya_macro_tv_kind(out, FREYA_TOK_OR, span);
+            freya_macro_tv_kind(out, FREYA_TOK_EQUAL, span);
+        } else if (string_is(text, text_length, "IDENTICAL TO")) {
+            freya_macro_tv_kind(out, FREYA_TOK_IDENTICAL, span);
+            freya_macro_tv_kind(out, FREYA_TOK_TO, span);
+        } else if (string_is(text, text_length,
+                             "NOT IDENTICAL TO")) {
+            freya_macro_tv_kind(out, FREYA_TOK_NOT, span);
+            freya_macro_tv_kind(out, FREYA_TOK_IDENTICAL, span);
+            freya_macro_tv_kind(out, FREYA_TOK_TO, span);
         } else {
             /* Lex the operator spelling as one token. */
             FreyaDiagList scratch;
@@ -474,7 +502,7 @@ void freya_macro_emit_ast_value(AstEmit *emit, TokenVec *out,
     } else if (string_is(kind, kind_length, "unary")) {
         NEED(1);
         freya_macro_tv_kind(out, FREYA_TOK_LPAREN, span);
-        if (string_is(text, text_length, "not")) {
+        if (string_is(text, text_length, "NOT")) {
             freya_macro_tv_kind(out, FREYA_TOK_NOT, span);
         } else if (string_is(text, text_length, "-")) {
             freya_macro_tv_kind(out, FREYA_TOK_MINUS, span);
@@ -544,14 +572,15 @@ void freya_macro_emit_ast_value(AstEmit *emit, TokenVec *out,
         NEED(2);
         freya_macro_emit_ast_value(emit, out, &children->array->items[0],
                        depth + 1);
-        freya_macro_tv_kind(out, FREYA_TOK_LBRACKET, span);
+        freya_macro_tv_kind(out, FREYA_TOK_AT_KW, span);
+        freya_macro_tv_kind(out, FREYA_TOK_LPAREN, span);
         freya_macro_emit_ast_value(emit, out, &children->array->items[1],
                        depth + 1);
-        freya_macro_tv_kind(out, FREYA_TOK_RBRACKET, span);
+        freya_macro_tv_kind(out, FREYA_TOK_RPAREN, span);
     } else if (string_is(kind, kind_length, "array")) {
-        freya_macro_tv_kind(out, FREYA_TOK_LBRACKET, span);
+        freya_macro_tv_kind(out, FREYA_TOK_ARRAY, span);
         emit_children(emit, out, children, depth, 1);
-        freya_macro_tv_kind(out, FREYA_TOK_RBRACKET, span);
+        freya_macro_tv_kind(out, FREYA_TOK_END, span);
     } else if (string_is(kind, kind_length, "tuple")) {
         freya_macro_tv_kind(out, FREYA_TOK_LPAREN, span);
         emit_children(emit, out, children, depth, 1);
@@ -592,11 +621,11 @@ void freya_macro_emit_ast_value(AstEmit *emit, TokenVec *out,
         NEED(1);
         freya_macro_emit_ast_value(emit, out, &children->array->items[0],
                        depth + 1);
-        freya_macro_tv_ident(out, "otherwise", span);
+        freya_macro_tv_ident(out, "OTHERWISE", span);
         freya_macro_tv_ident(
             out,
-            string_is(text, text_length, "absent") ? "absent"
-                                                   : "error",
+            string_is(text, text_length, "ABSENT") ? "ABSENT"
+                                                   : "ERROR",
             span);
     } else if (string_is(kind, kind_length, "await")) {
         NEED(1);

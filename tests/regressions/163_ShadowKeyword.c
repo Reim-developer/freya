@@ -12,92 +12,90 @@
 
 void test_regression_163_shadow_keyword(void) {
     expect_output(
-        "private structure Counter:\n"
-        "\tpublic field n: integer\n"
-        "end\n"
-        "private function pair() returns (integer, integer):\n"
-        "\treturn (3, 4)\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable count: integer = 1\n"
-        "\tif count > 0:\n"
-        "\t\tshadow variable count: integer = count + 1\n"
+        "PRIVATE STRUCTURE Counter:\n"
+        "\tPUBLIC FIELD n: integer\n"
+        "END\n"
+        "PRIVATE FUNCTION pair() RETURNS (integer, integer):\n"
+        "\tRETURN (3, 4)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE count: integer = 1\n"
+        "\tIF count GREATER THAN 0:\n"
+        "\t\tSHADOW VARIABLE count: integer = count + 1\n"
         "\t\tprint(count)\n"
-        "\tend\n"
+        "\tEND\n"
         "\tprint(count)\n"
-        "\tmutable variable total: integer = 10\n"
-        "\tif total > 0:\n"
-        "\t\tmutable shadow variable total: integer = total + 5\n"
-        "\t\ttotal += 1\n"
+        "\tMUTABLE VARIABLE total: integer = 10\n"
+        "\tIF total GREATER THAN 0:\n"
+        "\t\tMUTABLE SHADOW VARIABLE total: integer = total + 5\n"
+        "\t\tBIND total + 1 TO total\n"
         "\t\tprint(total)\n"
-        "\tend\n"
+        "\tEND\n"
         "\tprint(total)\n"
-        "\tvariable item: integer = 99\n"
-        "\tfor shadow item: integer in [1, 2]:\n"
+        "\tVARIABLE item: integer = 99\n"
+        "\tFOR SHADOW item: integer IN ARRAY 1, 2 END:\n"
         "\t\tprint(item)\n"
-        "\tend\n"
+        "\tEND\n"
         "\tprint(item)\n"
-        "\tvariable value: integer = 7\n"
-        "\tvariable outcome: Result<integer, string> = Success(8)\n"
-        "\tmatch outcome:\n"
-        "\t\tcase Success(shadow value):\n"
+        "\tVARIABLE value: integer = 7\n"
+        "\tVARIABLE outcome: Result OF integer AND string = Success(8)\n"
+        "\tMATCH outcome:\n"
+        "\t\tCASE Success(SHADOW value):\n"
         "\t\t\tprint(value)\n"
-        "\t\tend\n"
-        "\t\tcase Failure(message):\n"
+        "\t\tEND\n"
+        "\t\tCASE Failure(message):\n"
         "\t\t\tprint(message)\n"
-        "\t\tend\n"
-        "\tend\n"
+        "\t\tEND\n"
+        "\tEND\n"
         "\tprint(value)\n"
-        "\tvariable q: integer = 0\n"
-        "\tif q == 0:\n"
-        "\t\tvariable (shadow q: integer, r: integer) = pair()\n"
+        "\tVARIABLE q: integer = 0\n"
+        "\tIF q EQUAL 0:\n"
+        "\t\tVARIABLE (SHADOW q: integer, r: integer) = pair()\n"
         "\t\tprint(q + r)\n"
-        "\tend\n"
-        "\tmutable variable counter: Counter = new Counter(n: 5)\n"
-        "\tif counter.n > 0:\n"
-        "\t\tshadow reference variable counter: Counter = counter\n"
-        "\t\tcounter.n = 6\n"
+        "\tEND\n"
+        "\tMUTABLE VARIABLE counter: Counter = NEW Counter(n: 5)\n"
+        "\tIF counter.n GREATER THAN 0:\n"
+        "\t\tSHADOW REFERENCE VARIABLE counter: Counter = counter\n"
+        "\t\tBIND 6 TO counter.n\n"
         "\t\tprint(counter.n)\n"
-        "\tend\n"
+        "\tEND\n"
         "\tprint(counter.n)\n"
-        "\tvariable width: integer = 2\n"
-        "\tvariable render: Function(integer) returns integer ="
-        " anonymous function (shadow width: integer)"
-        " returns integer:\n"
-        "\t\treturn width * 10\n"
-        "\tend\n"
+        "\tVARIABLE width: integer = 2\n"
+        "\tVARIABLE render: Function(integer) RETURNS integer = ANONYMOUS FUNCTION (SHADOW width: integer) RETURNS integer:\n"
+        "\t\tRETURN width * 10\n"
+        "\tEND\n"
         "\tprint(render(3))\n"
         "\tprint(width)\n"
-        "end\n",
+        "END\n",
         "2\n1\n16\n10\n1\n2\n99\n8\n7\n7\n6\n6\n30\n2\n");
 
     /* Macro-generated bindings are exempt: the writer did
        not type them. */
     expect_output(
-        "private template bump():\n"
-        "\tvariable total: integer = 100\n"
+        "PRIVATE TEMPLATE bump():\n"
+        "\tVARIABLE total: integer = 100\n"
         "\tprint(total)\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable total: integer = 1\n"
-        "\tif total > 0:\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE total: integer = 1\n"
+        "\tIF total GREATER THAN 0:\n"
         "\t\tbump!()\n"
-        "\tend\n"
+        "\tEND\n"
         "\tprint(total)\n"
-        "end\n",
+        "END\n",
         "100\n1\n");
 
     {
         /* Shadowing without shadow names the binding and the
            original declaration position. */
         RunResult result = run_source(
-            "private function main() returns void:\n"
-            "\tvariable count: integer = 1\n"
-            "\tif count > 0:\n"
-            "\t\tvariable count: integer = 2\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tVARIABLE count: integer = 1\n"
+            "\tIF count GREATER THAN 0:\n"
+            "\t\tVARIABLE count: integer = 2\n"
             "\t\tprint(count)\n"
-            "\tend\n"
-            "end\n");
+            "\tEND\n"
+            "END\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -112,10 +110,10 @@ void test_regression_163_shadow_keyword(void) {
     {
         /* Shadow without shadowing anything is an error. */
         RunResult result = run_source(
-            "private function main() returns void:\n"
-            "\tshadow variable count: integer = 1\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tSHADOW VARIABLE count: integer = 1\n"
             "\tprint(count)\n"
-            "end\n");
+            "END\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -126,11 +124,11 @@ void test_regression_163_shadow_keyword(void) {
         /* Same-scope redeclaration is a duplicate even with
            shadow. */
         RunResult result = run_source(
-            "private function main() returns void:\n"
-            "\tvariable count: integer = 1\n"
-            "\tshadow variable count: integer = 2\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tVARIABLE count: integer = 1\n"
+            "\tSHADOW VARIABLE count: integer = 2\n"
             "\tprint(count)\n"
-            "end\n");
+            "END\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -141,12 +139,12 @@ void test_regression_163_shadow_keyword(void) {
         /* A loop variable and a pattern binding shadow only
            with the keyword. */
         RunResult result = run_source(
-            "private function main() returns void:\n"
-            "\tvariable item: integer = 1\n"
-            "\tfor item: integer in [1]:\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tVARIABLE item: integer = 1\n"
+            "\tFOR item: integer IN ARRAY 1 END:\n"
             "\t\tprint(item)\n"
-            "\tend\n"
-            "end\n");
+            "\tEND\n"
+            "END\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -155,19 +153,18 @@ void test_regression_163_shadow_keyword(void) {
     }
     {
         RunResult result = run_source(
-            "private function main() returns void:\n"
-            "\tvariable value: integer = 1\n"
-            "\tvariable outcome: Result<integer, string> ="
-            " Success(2)\n"
-            "\tmatch outcome:\n"
-            "\t\tcase Success(value):\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tVARIABLE value: integer = 1\n"
+            "\tVARIABLE outcome: Result OF integer AND string = Success(2)\n"
+            "\tMATCH outcome:\n"
+            "\t\tCASE Success(value):\n"
             "\t\t\tprint(value)\n"
-            "\t\tend\n"
-            "\t\tcase Failure(message):\n"
+            "\t\tEND\n"
+            "\t\tCASE Failure(message):\n"
             "\t\t\tprint(message)\n"
-            "\t\tend\n"
-            "\tend\n"
-            "end\n");
+            "\t\tEND\n"
+            "\tEND\n"
+            "END\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(

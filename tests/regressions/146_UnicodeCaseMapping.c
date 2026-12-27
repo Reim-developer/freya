@@ -20,12 +20,12 @@ void test_regression_146_unicode_case_mapping(void) {
     /* Length-changing and context-sensitive mapping through
        the language surface. */
     expect_output(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"stra\\u{DF}e\".upper())\n"
         "\tprint(\"\\u{130}\".lower())\n"
         "\tprint(\"\\u{39F}\\u{3A3}\".lower())\n"
         "\tprint(len(\"\\u{85}x\\u{85}\".trim()))\n"
-        "end\n",
+        "END\n",
         "STRASSE\n"
         "i\xcc\x87\n"
         "\xce\xbf\xcf\x82\n"
@@ -37,11 +37,10 @@ void test_regression_146_unicode_case_mapping(void) {
        in the string literal count eight, so the caret lands
        under the n of nosuch instead of four columns early. */
     result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable s: string = \"\xe4\xb8\xad\xe6\x96\x87"
-        "\xe4\xb8\xad\xe6\x96\x87\" + nosuch\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+	        "\tVARIABLE s: string = \"\xe4\xb8\xad\xe6\x96\x87\xe4\xb8\xad\xe6\x96\x87\" + nosuch\n"
         "\tprint(s)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(result.diagnostics,
@@ -52,10 +51,10 @@ void test_regression_146_unicode_case_mapping(void) {
     /* Combining marks count zero columns: e plus U+0301
        before the span shifts the caret by one, not two. */
     result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable s: string = \"e\xcc\x81\" + nosuch\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+	        "\tVARIABLE s: string = \"e\xcc\x81\" + nosuch\n"
         "\tprint(s)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(result.diagnostics,

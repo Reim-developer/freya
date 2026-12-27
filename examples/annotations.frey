@@ -4,62 +4,62 @@
 // runtime-retention custom annotation is visible through
 // std/reflect. Run with: freya run examples/annotations.frey
 
-import std::json from std as json
+IMPORT std::json FROM std AS json
 
-import std::reflect from std as reflect
+IMPORT std::reflect FROM std AS reflect
 
-public annotation Route(target = [type, method], retention = runtime, repeatable = true):
+PUBLIC ANNOTATION Route(target = ARRAY TYPE, METHOD END, retention = runtime, repeatable = TRUE):
 	path: string
 	priority: integer = 0
-end
+END
 
-public annotation Internal(target = type, retention = source, repeatable = false):
-end
+PUBLIC ANNOTATION Internal(target = TYPE, retention = source, repeatable = FALSE):
+END
 
 @must_use(reason = "the greeting is the point")
 @inline
-private function greet(name: string) returns string:
-	return "hello, " + name
-end
+PRIVATE FUNCTION greet(name: string) RETURNS string:
+	RETURN "hello, " + name
+END
 
 @noinline
-private function health() returns integer:
-	return 200
-end
+PRIVATE FUNCTION health() RETURNS integer:
+	RETURN 200
+END
 
-@annotations[Route(path = "/api"), Internal]
-private class Server:
-	public field port: integer
-	public constructor(port: integer):
-		self.port = port
-	end
+@ANNOTATIONS ARRAY Route(path = "/api"), Internal END
+PRIVATE CLASS Server:
+	PUBLIC FIELD port: integer
+	PUBLIC CONSTRUCTOR(port: integer):
+		BIND port TO SELF.port
+	END
 	@Route(path = "/health", priority = 1)
 	@Route(path = "/ready")
-	public function status(self: Self) returns integer:
-		return health()
-	end
-end
+	PUBLIC FUNCTION status(SELF: SELF) RETURNS integer:
+		RETURN health()
+	END
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(greet("freya"))
-	variable server: Server = new Server(8080)
+	VARIABLE server: Server = NEW Server(8080)
 	print(server.status())
-	match reflect::type_info("Server"):
-		case Some(info):
+	MATCH reflect::type_info("Server"):
+		CASE Some(info):
 			print(len(info.annotations))
-			print(info.annotations[0].name)
-			print(json::stringify(info.annotations[0].arguments.get("path")
+			print(info.annotations AT 0.name)
+			print(json::stringify(info.annotations AT 0.arguments.get("path")
 				.value_or(JsonValue::Null)))
-			print(json::stringify(info.annotations[0].arguments.get("priority")
+			print(json::stringify(info.annotations AT 0.arguments.get("priority")
 				.value_or(JsonValue::Null)))
-			for m: reflect::MethodInfo in info.methods:
-				if m.name == "status":
+			FOR m: reflect::MethodInfo IN info.methods:
+				IF m.name EQUAL "status":
 					print(len(m.annotations))
-				end
-			end
-		end
-		case None:
+				END
+			END
+		END
+		CASE None:
 			print("missing")
-		end
-	end
-end
+		END
+	END
+END

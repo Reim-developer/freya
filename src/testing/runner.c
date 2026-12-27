@@ -297,7 +297,7 @@ static void run_file(const char *path, const FreyaTestOptions *options,
             continue;
         }
         if (test->skip) {
-            printf("test %s::%s ... skipped\n", path, test->name);
+            printf("TEST %s::%s ... skipped\n", path, test->name);
             fflush(stdout);
             totals->skipped++;
             continue;
@@ -323,10 +323,10 @@ static void run_file(const char *path, const FreyaTestOptions *options,
                                        &test_diags, capture,
                                        vm_options);
             if (result == 0) {
-                printf("test %s::%s ... ok\n", path, test->name);
+                printf("TEST %s::%s ... ok\n", path, test->name);
                 totals->passed++;
             } else {
-                printf("test %s::%s ... FAILED\n", path, test->name);
+                printf("TEST %s::%s ... FAILED\n", path, test->name);
                 totals->failed++;
                 if (!options->nocapture && capture != stdout) {
                     print_captured(capture);

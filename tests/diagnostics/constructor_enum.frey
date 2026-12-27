@@ -1,7 +1,7 @@
-private enumeration Shape:
-    Circle(float)
-end
-private function main() returns void:
-    variable s: Shape = new Shape(1.0)
-    print(1)
-end
+PRIVATE ENUMERATION Shape:
+	Circle(float)
+END
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE s: Shape = NEW Shape(1.0)
+	print(1)
+END

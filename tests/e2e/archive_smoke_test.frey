@@ -20,165 +20,152 @@
 // build.frey imports std/build. This is the class of
 // failure unit tests cannot see: the loader was correct for
 // every layout except the one the installer produces.
-import e2e from e2e as harness
-import std::fs from std as fs
-import std::path from std as path
-import std::process from std as process
+IMPORT e2e FROM e2e AS harness
+IMPORT std::fs FROM std AS fs
+IMPORT std::path FROM std AS path
+IMPORT std::process FROM std AS process
 
-private function main() returns integer:
-	mutable variable h: harness::Harness = harness::harness_new()
-	variable exe_name: string = h.is_windows() ? "freya.exe" : "freya"
-	variable lsp_name: string = h.is_windows() ? "freya-lsp.exe" : "freya-lsp"
-	variable first: (harness::Harness, integer, string, string) =
+PRIVATE FUNCTION main() RETURNS integer:
+	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
+	VARIABLE exe_name: string = h.is_windows() ? "freya.exe" : "freya"
+	VARIABLE lsp_name: string = h.is_windows() ? "freya-lsp.exe" : "freya-lsp"
+	VARIABLE first: (harness::Harness, integer, string, string) =
 		extract_archive(h, "archive-extract")
-	h = first.0
-	variable root: string = first.2
-	variable archive_exe: string = root == "" ? "" :
-		path::join(root, "bin/{exe_name}")
-	mutable variable shape: boolean = first.1 == 0 and root != "" and
-		h.exists(archive_exe) and
-		h.exists(path::join(root, "bin/{lsp_name}")) and
-		h.is_dir(path::join(root, "share/freya/std"))
-	if h.exists(archive_exe):
-		shape = shape and make_executable(h, archive_exe)
-	end
-	variable shape_detail: string =
-		"tar rc={first.1} err={first.3} root={root}"
+	BIND first.0 TO h
+	VARIABLE root: string = first.2
+	VARIABLE archive_exe: string = root EQUAL "" ? "" : path::join(root, "bin/{exe_name}")
+	MUTABLE VARIABLE shape: boolean = first.1 EQUAL 0 AND root NOT EQUAL "" AND h
+		.exists(archive_exe) AND h.exists(path::join(root, "bin/{lsp_name}")) AND h
+		.is_dir(path::join(root, "share/freya/std"))
+	IF h.exists(archive_exe):
+		BIND shape AND make_executable(h, archive_exe) TO shape
+	END
+	VARIABLE shape_detail: string = "tar rc={first.1} err={first.3} root={root}"
 	h.check("archive layout shape", shape, shape_detail)
-	if h.exists(archive_exe):
-		h = smoke_layout(h, "archive", archive_exe)
-	else:
-		h = skipped_layout(h, "archive", shape_detail)
-	end
+	IF h.exists(archive_exe):
+		BIND smoke_layout(h, "archive", archive_exe) TO h
+	ELSE:
+		BIND skipped_layout(h, "archive", shape_detail) TO h
+	END
 	// MSI layout: executable at the install root, std under
 	// share/freya/std, DLL beside the executable. Assembled
 	// from a second extraction by renaming, never by byte
 	// copy: the sanitizer executable exceeds the fs
 	// byte-array size cap, and rename keeps the execute bit
 	// tar preserved.
-	variable second: (harness::Harness, integer, string, string) =
-		extract_archive(h, "msi-extract")
-	h = second.0
-	variable staging: string = second.2
-	variable msi_root: string = h.temp_dir("msi-layout")
-	variable msi_exe: string = path::join(msi_root, exe_name)
-	mutable variable assembled: boolean = staging != "" and
-		rename_ok(path::join(staging, "bin/{exe_name}"), msi_exe) and
-		rename_ok(path::join(staging, "share"),
-			path::join(msi_root, "share"))
-	variable dll: string = staging == "" ? "" :
-		path::join(staging, "bin/libfreya.dll")
-	if assembled and h.exists(dll):
-		assembled = rename_ok(dll, path::join(msi_root, "libfreya.dll"))
-	end
-	if assembled:
-		assembled = make_executable(h, msi_exe)
-	end
-	if assembled:
-		h = smoke_layout(h, "msi", msi_exe)
-	else:
-		h = skipped_layout(h, "msi",
-			"tar rc={second.1} err={second.3} staging={staging}")
-	end
-	return h.finish("archive_smoke", 13)
-end
+	VARIABLE second: (harness::Harness, integer, string, string) = extract_archive(h, "msi-extract")
+	BIND second.0 TO h
+	VARIABLE staging: string = second.2
+	VARIABLE msi_root: string = h.temp_dir("msi-layout")
+	VARIABLE msi_exe: string = path::join(msi_root, exe_name)
+	MUTABLE VARIABLE assembled: boolean = staging NOT EQUAL "" AND
+		rename_ok(path::join(staging, "bin/{exe_name}"), msi_exe) AND
+		rename_ok(path::join(staging, "share"), path::join(msi_root, "share"))
+	VARIABLE dll: string = staging EQUAL "" ? "" : path::join(staging, "bin/libfreya.dll")
+	IF assembled AND h.exists(dll):
+		BIND rename_ok(dll, path::join(msi_root, "libfreya.dll")) TO assembled
+	END
+	IF assembled:
+		BIND make_executable(h, msi_exe) TO assembled
+	END
+	IF assembled:
+		BIND smoke_layout(h, "msi", msi_exe) TO h
+	ELSE:
+		BIND skipped_layout(h, "msi", "tar rc={second.1} err={second.3} staging={staging}") TO h
+	END
+	RETURN h.finish("archive_smoke", 13)
+END
 
 // Extracts the subject archive into a fresh directory and
 // returns the tar status, the single extracted root (""
 // when the archive does not hold exactly one), and tar's
 // stderr for the failure detail.
-private function extract_archive(mutable variable h: harness::Harness,
-	label: string) returns (harness::Harness, integer, string, string):
-	variable extract: string = h.temp_dir(label)
-	variable extracted: process::Output = h.run_program_full(tar_program(h),
-		["-xzf", h.subject, "-C", extract], [], [], "", 180000)
-	mutable variable roots: string[] = []
-	for name: string in h.list_dir(extract):
-		if h.is_dir(path::join(extract, name)):
+PRIVATE FUNCTION extract_archive(MUTABLE VARIABLE h: harness::Harness,
+	label: string) RETURNS(harness::Harness, integer, string, string):
+	VARIABLE extract: string = h.temp_dir(label)
+	VARIABLE extracted: process::Output =
+		h.run_program_full(tar_program(h), ARRAY "-xzf", h.subject, "-C", extract END, ARRAY END,
+		ARRAY END, "", 180000)
+	MUTABLE VARIABLE roots: ARRAY OF string = ARRAY END
+	FOR name: string IN h.list_dir(extract):
+		IF h.is_dir(path::join(extract, name)):
 			roots.push(name)
-		end
-	end
-	variable root: string = len(roots) == 1 ?
-		path::join(extract, roots[0]) : ""
-	return (h, extracted.status, root, extracted.stderr)
-end
+		END
+	END
+	VARIABLE root: string = len(roots) EQUAL 1 ? path::join(extract, roots AT 0) : ""
+	RETURN (h, extracted.status, root, extracted.stderr)
+END
 
-private function rename_ok(from_file: string, to_file: string) returns boolean:
-	return not fs::rename(from_file, to_file).is_failure()
-end
+PRIVATE FUNCTION rename_ok(from_file: string, to_file: string) RETURNS boolean:
+	RETURN NOT fs::rename(from_file, to_file).is_failure()
+END
 
 // One layout under FREYA_STD unset and empty: a std-import
 // program, `freya new`, and `freya build` on the scaffold,
 // six checks in all. A failed `freya new` records the build
 // check as failed instead of skipping it, so the pinned
 // total holds on every path.
-private function smoke_layout(mutable variable h: harness::Harness, label: string,
-	exe: string) returns harness::Harness:
-	variable program: string =
-		"import std::strings from std as strings\n" +
-		"import std::random from std as random\n" +
-		"\n" +
-		"private function main() returns void:\n" +
-		"\trandom::seed(7)\n" +
-		"\tprint(strings::capitalize(\"freya\"))\n" +
-		"\tprint(random::integer(1, 1))\n" +
-		"end\n"
-	for env_label: string in ["unset", "empty"]:
-		variable env_pairs: string[] = env_label == "empty" ?
-			["FREYA_STD="] : []
-		variable env_removals: string[] = env_label == "unset" ?
-			["FREYA_STD"] : []
-		variable project: string = h.temp_dir("{label}-{env_label}")
+PRIVATE FUNCTION smoke_layout(MUTABLE VARIABLE h: harness::Harness, label: string,
+	exe: string) RETURNS harness::Harness:
+	VARIABLE program: string = "IMPORT std::strings FROM std AS strings\n" +
+		"IMPORT std::random FROM std AS random\n" + "\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\trandom::seed(7)\n" +
+		"\tprint(strings::capitalize(\"freya\"))\n" + "\tprint(random::integer(1, 1))\n" + "END\n"
+	FOR env_label: string IN ARRAY "unset", "empty" END:
+		VARIABLE env_pairs: ARRAY OF string = env_label EQUAL
+			"empty" ? ARRAY "FREYA_STD=" END : ARRAY END
+		VARIABLE env_removals: ARRAY OF string = env_label EQUAL
+			"unset" ? ARRAY "FREYA_STD" END : ARRAY END
+		VARIABLE project: string = h.temp_dir("{label}-{env_label}")
 		h.write(path::join(project, "main.frey"), program)
-		variable ran: process::Output = h.run_program_full(exe,
-			["run", "main.frey"], env_pairs, env_removals, project, 180000)
-		h.check("{label} std import (FREYA_STD {env_label})",
-			ran.status == 0 and ran.stdout == "Freya\n1\n",
-			"rc={ran.status} out={ran.stdout} err={ran.stderr}")
-		variable created: process::Output = h.run_program_full(exe,
-			["new", "app"], env_pairs, env_removals, project, 180000)
-		h.check("{label} freya new (FREYA_STD {env_label})",
-			created.status == 0,
+		VARIABLE ran: process::Output =
+			h.run_program_full(exe, ARRAY "run", "main.frey" END, env_pairs, env_removals, project,
+			180000)
+		h.check("{label} std import (FREYA_STD {env_label})", ran.status EQUAL 0 AND ran
+			.stdout EQUAL "Freya\n1\n", "rc={ran.status} out={ran.stdout} err={ran.stderr}")
+		VARIABLE created: process::Output =
+			h.run_program_full(exe, ARRAY "new", "app" END, env_pairs, env_removals, project,
+			180000)
+		h.check("{label} freya new (FREYA_STD {env_label})", created.status EQUAL 0,
 			"rc={created.status} err={created.stderr}")
-		if created.status == 0:
-			variable built: process::Output = h.run_program_full(exe,
-				["build"], env_pairs, env_removals,
+		IF created.status EQUAL 0:
+			VARIABLE built: process::Output =
+				h.run_program_full(exe, ARRAY "build" END, env_pairs, env_removals,
 				path::join(project, "app"), 180000)
-			h.check("{label} freya build (FREYA_STD {env_label})",
-				built.status == 0,
+			h.check("{label} freya build (FREYA_STD {env_label})", built.status EQUAL 0,
 				"rc={built.status} out={built.stdout} err={built.stderr}")
-		else:
-			h.check("{label} freya build (FREYA_STD {env_label})", false,
+		ELSE:
+			h.check("{label} freya build (FREYA_STD {env_label})", FALSE,
 				"freya new failed, build not run")
-		end
-	end
-	return h
-end
+		END
+	END
+	RETURN h
+END
 
 // The six checks of a layout whose executable never
 // materialized, recorded as failures so the pinned total
 // holds and the shape check above carries the cause.
-private function skipped_layout(mutable variable h: harness::Harness,
-	label: string, cause: string) returns harness::Harness:
-	for env_label: string in ["unset", "empty"]:
-		for step: string in ["std import", "freya new", "freya build"]:
-			h.check("{label} {step} (FREYA_STD {env_label})", false,
+PRIVATE FUNCTION skipped_layout(MUTABLE VARIABLE h: harness::Harness, label: string,
+	cause: string) RETURNS harness::Harness:
+	FOR env_label: string IN ARRAY "unset", "empty" END:
+		FOR step: string IN ARRAY "std import", "freya new", "freya build" END:
+			h.check("{label} {step} (FREYA_STD {env_label})", FALSE,
 				"installed executable missing: {cause}")
-		end
-	end
-	return h
-end
+		END
+	END
+	RETURN h
+END
 
 // The extracted and copied executables need their execute
 // bit on POSIX (tar preserves it, a byte copy does not);
 // Windows has no such bit. std/fs has no chmod, so the host
 // chmod is the explicit tool, as tar is for extraction.
-private function make_executable(h: harness::Harness, file: string) returns boolean:
-	if h.is_windows():
-		return true
-	end
-	return h.run_program("chmod", ["+x", file]).status == 0
-end
+PRIVATE FUNCTION make_executable(h: harness::Harness, file: string) RETURNS boolean:
+	IF h.is_windows():
+		RETURN TRUE
+	END
+	RETURN h.run_program("chmod", ARRAY "+x", file END).status EQUAL 0
+END
 
 // The tar to extract with. On Windows the system tar is
 // named explicitly: PATH there can resolve a GNU tar (the
@@ -186,16 +173,15 @@ end
 // path's drive letter as a remote host name and refuses
 // the file, while the system bsdtar takes the drive path
 // as given. Elsewhere the PATH tar is the platform tar.
-private function tar_program(h: harness::Harness) returns string:
-	if h.is_windows():
-		variable system_root: string = env("SystemRoot").value_or("")
-		if system_root != "":
-			variable candidate: string =
-				path::join(system_root, "System32/tar.exe")
-			if h.exists(candidate):
-				return candidate
-			end
-		end
-	end
-	return "tar"
-end
+PRIVATE FUNCTION tar_program(h: harness::Harness) RETURNS string:
+	IF h.is_windows():
+		VARIABLE system_root: string = env("SystemRoot").value_or("")
+		IF system_root NOT EQUAL "":
+			VARIABLE candidate: string = path::join(system_root, "System32/tar.exe")
+			IF h.exists(candidate):
+				RETURN candidate
+			END
+		END
+	END
+	RETURN "tar"
+END

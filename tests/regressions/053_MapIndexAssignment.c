@@ -11,37 +11,36 @@
    through a nested path, with a diagnostic naming insert. */
 void test_regression_053_map_index_assignment(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
-        "\tmutable variable m: Map<string, integer> = Map<string, integer> { \"a\": 1 }\n"
-        "\tm[\"a\"] = 2\n"
-        "\tprint(m[\"a\"])\n"
-        "end\n");
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
+        "\tBIND 2 TO m AT \"a\"\n"
+        "\tprint(m AT \"a\")\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "cannot assign to a map entry"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "insert"));
 
     result = run_source(
-        "private structure Point:\n"
-        "\tpublic field x: integer\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable m: Map<string, Point> = "
-        "Map<string, Point> { \"a\": new Point(x: 1) }\n"
-        "\tm[\"a\"].x = 2\n"
-        "\tprint(m[\"a\"].x)\n"
-        "end\n");
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE m: Map OF string TO Point = Map OF string TO Point { \"a\": NEW Point(x: 1) }\n"
+        "\tBIND 2 TO m AT \"a\".x\n"
+        "\tprint(m AT \"a\".x)\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "cannot assign to a map entry"));
 
     /* The documented write path still works. */
     result = run_source(
-        "private function main() returns void:\n"
-        "\tmutable variable m: Map<string, integer> = Map<string, integer> { \"a\": 1 }\n"
-        "\tvariable previous: Option<integer> = m.insert(\"a\", 2)\n"
-        "\tprint(m[\"a\"])\n"
-        "end\n");
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
+        "\tVARIABLE previous: Option OF integer = m.insert(\"a\", 2)\n"
+        "\tprint(m AT \"a\")\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("2\n", result.output);

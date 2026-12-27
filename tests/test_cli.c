@@ -179,9 +179,9 @@ static void expect_cli(char *const argv[], int status,
 }
 
 static const char *HELLO =
-    "private function main() returns void:\n"
+    "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tprint(\"hello, cli\")\n"
-    "end\n";
+    "END\n";
 
 static void test_help_version_and_usage_errors(void) {
     CliResult result;
@@ -312,14 +312,12 @@ static void test_run_check_disasm_bench(void) {
                         (char *)"--runs", (char *)"3",
                         (char *)once_path, NULL};
         write_fixture(once_path,
-                      "import std::fs from std as fs\n"
-                      "private function main() returns void:\n"
-                      "\tvariable written: Result<integer, string> = "
-                      "fs::write(\"test_cli_bench_once.frey\", "
-                      "\"not freya at all\")\n"
-                      "\tprint(written.value_or(-1) > 0)\n"
+                      "IMPORT std::fs FROM std AS fs\n"
+                      "PRIVATE FUNCTION main() RETURNS void:\n"
+                      "\tVARIABLE written: Result OF integer AND string = fs::write(\"test_cli_bench_once.frey\", \"not freya at all\")\n"
+                      "\tprint(written.value_or(-1) GREATER THAN 0)\n"
                       "\tprint(\"bench-once\")\n"
-                      "end\n");
+                      "END\n");
         result = run_cli(argv, NULL);
         TEST_ASSERT_EQUAL_INT(0, result.status);
         TEST_ASSERT_EQUAL_STRING(
@@ -337,11 +335,11 @@ static void test_run_program_args_and_errors(void) {
     const char *path = "test_cli_args.frey";
     CliResult result;
     write_fixture(path,
-                  "private function main() returns void:\n"
+                  "PRIVATE FUNCTION main() RETURNS void:\n"
                   "\tprint(len(args()))\n"
-                  "\tprint(args()[0])\n"
-                  "\tprint(args()[1])\n"
-                  "end\n");
+                  "\tprint(args() AT 0)\n"
+                  "\tprint(args() AT 1)\n"
+                  "END\n");
     {
         char *argv[] = {(char *)"freya", (char *)"run",
                         (char *)path, (char *)"alpha",
@@ -367,10 +365,10 @@ static void test_run_program_args_and_errors(void) {
         expect_cli(argv, 2, NULL, "error[E1102]");
     }
     write_fixture(path,
-                  "private function main() returns void:\n"
-                  "\tvariable x: integer = \"nope\"\n"
+                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                  "\tVARIABLE x: integer = \"nope\"\n"
                   "\tprint(x)\n"
-                  "end\n");
+                  "END\n");
     {
         char *argv[] = {(char *)"freya", (char *)"run",
                         (char *)path, NULL};
@@ -381,9 +379,9 @@ static void test_run_program_args_and_errors(void) {
         TEST_ASSERT_NOT_NULL(strstr(result.err, path));
     }
     write_fixture(path,
-                  "private function main() returns void:\n"
+                  "PRIVATE FUNCTION main() RETURNS void:\n"
                   "\tprint(1 / 0)\n"
-                  "end\n");
+                  "END\n");
     {
         char *argv[] = {(char *)"freya", (char *)"run",
                         (char *)path, NULL};
@@ -399,9 +397,9 @@ static void test_run_program_args_and_errors(void) {
     remove(path);
     /* No main: check refuses, naming the missing entry. */
     write_fixture(path,
-                  "public function f() returns integer:\n"
-                  "\treturn 1\n"
-                  "end\n");
+                  "PUBLIC FUNCTION f() RETURNS integer:\n"
+                  "\tRETURN 1\n"
+                  "END\n");
     {
         char *argv[] = {(char *)"freya", (char *)"check",
                         (char *)path, NULL};
@@ -417,9 +415,9 @@ static void test_fmt_command(void) {
     char buffer[4096];
     CliResult result;
     write_fixture(path,
-                  "private function main( )returns void:\n"
+                  "PRIVATE FUNCTION main( )RETURNS void:\n"
                   "print( 1 )\n"
-                  "end\n");
+                  "END\n");
     /* --check names the unformatted file, writes nothing. */
     {
         char *argv[] = {(char *)"freya", (char *)"fmt",
@@ -439,9 +437,9 @@ static void test_fmt_command(void) {
     }
     read_fixture(path, buffer, sizeof buffer);
     TEST_ASSERT_EQUAL_STRING(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END\n",
         buffer);
     {
         char *argv[] = {(char *)"freya", (char *)"fmt",
@@ -470,8 +468,9 @@ static void test_fmt_command(void) {
     }
     /* Unlexable source is a formatting error, status 1,
        and the file is left byte for byte alone. */
-    write_fixture(path, "private function main() returns void:\n"
-                        "\tprint(\"unterminated)\nend\n");
+    write_fixture(path, "PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(\"unterminated)\n"
+    	"END\n");
     {
         char *argv[] = {(char *)"freya", (char *)"fmt",
                         (char *)path, NULL};
@@ -503,10 +502,10 @@ static void test_lint_and_doc_commands(void) {
         memset(long_line, 'x', 120);
         long_line[120] = '\0';
         snprintf(source, sizeof source,
-                 "private function main() returns void:   \n"
+                 "PRIVATE FUNCTION main() RETURNS void:   \n"
                  "\t// %s\n"
                  "\tprint(1)\n"
-                 "end\n",
+                 "END\n",
                  long_line);
         write_fixture(path, source);
     }
@@ -522,10 +521,10 @@ static void test_lint_and_doc_commands(void) {
     }
     /* A checker error fails the lint on stderr. */
     write_fixture(path,
-                  "private function main() returns void:\n"
-                  "\tvariable x: integer = \"nope\"\n"
+                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                  "\tVARIABLE x: integer = \"nope\"\n"
                   "\tprint(x)\n"
-                  "end\n");
+                  "END\n");
     {
         char *argv[] = {(char *)"freya", (char *)"lint",
                         (char *)path, NULL};
@@ -549,19 +548,18 @@ static void test_lint_and_doc_commands(void) {
     write_fixture(path,
                   "// Adds two numbers.\n"
                   "// Exactly.\n"
-                  "public function add(left: integer, "
-                  "right: integer) returns integer:\n"
-                  "\treturn left + right\n"
-                  "end\n"
+                  "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+                  "\tRETURN left + right\n"
+                  "END\n"
                   "\n"
-                  "private function helper() returns integer:\n"
-                  "\treturn 0\n"
-                  "end\n"
+                  "PRIVATE FUNCTION helper() RETURNS integer:\n"
+                  "\tRETURN 0\n"
+                  "END\n"
                   "\n"
                   "// A point.\n"
-                  "public structure Point:\n"
-                  "\tpublic field x: integer\n"
-                  "end\n");
+                  "PUBLIC STRUCTURE Point:\n"
+                  "\tPUBLIC FIELD x: integer\n"
+                  "END\n");
     {
         char *argv[] = {(char *)"freya", (char *)"doc",
                         (char *)path, NULL};
@@ -570,13 +568,13 @@ static void test_lint_and_doc_commands(void) {
         TEST_ASSERT_NOT_NULL(strstr(result.out, "# test_cli_"));
         TEST_ASSERT_NOT_NULL(strstr(
             result.out,
-            "## `public function add(left: integer, "
-            "right: integer) returns integer:`"));
+            "## `PUBLIC FUNCTION add(left: integer, "
+            "right: integer) RETURNS integer:`"));
         TEST_ASSERT_NOT_NULL(
             strstr(result.out, "Adds two numbers."));
         TEST_ASSERT_NOT_NULL(strstr(result.out, "Exactly."));
         TEST_ASSERT_NOT_NULL(
-            strstr(result.out, "## `public structure Point:`"));
+            strstr(result.out, "## `PUBLIC STRUCTURE Point:`"));
         TEST_ASSERT_NOT_NULL(strstr(result.out, "A point."));
         TEST_ASSERT_NULL(strstr(result.out, "helper"));
     }
@@ -627,15 +625,15 @@ static void test_test_command(void) {
     const char *path = "test_cli_suite_test.frey";
     CliResult result;
     write_fixture(path,
-                  "private function double(n: integer) returns integer:\n"
-                  "\treturn n * 2\n"
-                  "end\n"
-                  "test \"doubles\":\n"
+                  "PRIVATE FUNCTION double(n: integer) RETURNS integer:\n"
+                  "\tRETURN n * 2\n"
+                  "END\n"
+                  "TEST \"doubles\":\n"
                   "\tassert_eq(double(21), 42)\n"
-                  "end\n"
-                  "test \"later\" skip:\n"
+                  "END\n"
+                  "TEST \"later\" skip:\n"
                   "\tassert_eq(1, 2)\n"
-                  "end\n");
+                  "END\n");
     {
         char *argv[] = {(char *)"freya", (char *)"test",
                         (char *)path, NULL};
@@ -695,9 +693,9 @@ static void test_test_command(void) {
     }
     /* A failing test is status 1 and names the assertion. */
     write_fixture(path,
-                  "test \"fails\":\n"
+                  "TEST \"fails\":\n"
                   "\tassert_eq(2 + 2, 5, \"math\")\n"
-                  "end\n");
+                  "END\n");
     {
         char *argv[] = {(char *)"freya", (char *)"test",
                         (char *)path, NULL};
@@ -715,7 +713,8 @@ static void test_repl_debug_lsp_dispatch(void) {
     CliResult result;
     {
         char *argv[] = {(char *)"freya", (char *)"repl", NULL};
-        result = run_cli(argv, "variable x: integer = 40\nx + 2\n");
+        result = run_cli(argv, "VARIABLE x: integer = 40\n"
+        	"x + 2\n");
         TEST_ASSERT_EQUAL_INT(0, result.status);
         TEST_ASSERT_NOT_NULL(strstr(result.out, "42\n"));
     }
@@ -996,17 +995,16 @@ static void test_declared_project_and_pkg(void) {
     TEST_ASSERT_EQUAL_INT(0, cli_chdir(".."));
     TEST_ASSERT_EQUAL_INT(0, cli_mkdir("test_cli_greeter_tmp"));
     write_fixture("test_cli_greeter_tmp/deps.frey",
-                  "import std::deps from std as deps\n\n"
-                  "public function manifest(d: deps::Deps) "
-                  "returns deps::Manifest:\n"
-                  "\td.package(\"greeter\", version: "
-                  "\"0.2.0\")\n"
-                  "\treturn d.manifest([])\n"
-                  "end\n");
+                  "IMPORT std::deps FROM std AS deps\n"
+                  "\n"
+                  "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+                  "\td.package(\"greeter\", version: \"0.2.0\")\n"
+                  "\tRETURN d.manifest(ARRAY END)\n"
+                  "END\n");
     write_fixture("test_cli_greeter_tmp/mod.frey",
-                  "public function greet() returns string:\n"
-                  "\treturn \"hi\"\n"
-                  "end\n");
+                  "PUBLIC FUNCTION greet() RETURNS string:\n"
+                  "\tRETURN \"hi\"\n"
+                  "END\n");
     TEST_ASSERT_EQUAL_INT(0, cli_chdir(dir));
 #if defined(_WIN32)
     _putenv_s("FREYA_PACKAGES", "../test_cli_store_tmp");
@@ -1072,18 +1070,18 @@ static void test_declared_project_and_pkg(void) {
        deps.frey plus freya.lock declare it, build.frey
        declares no crate over it. */
     write_fixture("build.frey",
-                  "import std::build from std as build\n\n"
-                  "public function targets(b: build::Builder) "
-                  "returns build::Graph:\n"
-                  "\tvariable app: build::Target = "
-                  "b.freya_test(\"app\", "
-                  "entry: \"src/main.frey\")\n"
-                  "\treturn b.graph([app])\nend\n");
+                  "IMPORT std::build FROM std AS build\n"
+                  "\n"
+                  "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+                  "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+                  "\tRETURN b.graph(ARRAY app END)\n"
+                  "END\n");
     write_fixture("src/main.frey",
-                  "import greeter from greeter as g\n\n"
-                  "private function main() returns void:\n"
+                  "IMPORT greeter FROM greeter AS g\n"
+                  "\n"
+                  "PRIVATE FUNCTION main() RETURNS void:\n"
                   "\tprint(g::greet())\n"
-                  "end\n");
+                  "END\n");
     {
         char *argv[] = {(char *)"freya", (char *)"run",
                         (char *)"src/main.frey", NULL};
@@ -1253,10 +1251,10 @@ static void test_cli_usage_codes_and_cannot_read(void) {
     const char *path = "test_cli_dispatch.frey";
     /* Help after the entry file belongs to the program. */
     write_fixture(path,
-                  "private function main() returns void:\n"
+                  "PRIVATE FUNCTION main() RETURNS void:\n"
                   "\tprint(len(args()))\n"
-                  "\tprint(args()[0])\n"
-                  "end\n");
+                  "\tprint(args() AT 0)\n"
+                  "END\n");
     {
         char *argv[] = {(char *)"freya", (char *)"run",
                         (char *)path, (char *)"--help",

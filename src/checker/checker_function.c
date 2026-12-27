@@ -131,9 +131,9 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
         char what[256];
         char prefix[256];
         snprintf(what, sizeof what, "return value of '%s'",
-                 function->name == NULL ? "function"
+                 function->name == NULL ? "FUNCTION"
                                         : function->name);
-        snprintf(prefix, sizeof prefix, "function %s(...) returns",
+        snprintf(prefix, sizeof prefix, "FUNCTION %s(...) RETURNS",
                  function->name == NULL ? "name" : function->name);
         /* The example reads "function f(...) returns: type"; trim
            the colon the generic helper inserts by using a
@@ -141,8 +141,8 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
         {
             char help[768];
             snprintf(help, sizeof help,
-                     "write '%s type:' after the parameter list, "
-                     "as in 'function %s(...) returns integer:'; return "
+                     "write '%s TYPE:' after the parameter list, "
+                     "as in 'FUNCTION %s(...) RETURNS integer:'; return "
                      "annotations are required",
                      prefix,
                      function->name == NULL ? "name"
@@ -153,7 +153,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     "missing type annotation",
                 help,
                 "missing return type annotation for %s: expected "
-                "an explicit 'returns type' annotation, found none",
+                "an explicit 'RETURNS TYPE' annotation, found none",
                 what);
         }
     }
@@ -162,7 +162,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
         char name_buffer[160];
         freya_checker_diag(
             checker, function->span, FREYA_DIAG_TYPE_MISMATCH,
-            "generator function '%s' must return Iterator<T>, found %s",
+            "generator function '%s' must return Iterator OF T, found %s",
             function->name,
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
@@ -172,7 +172,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
         char name_buffer[160];
         freya_checker_diag(
             checker, function->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-            "asynchronous function '%s' must return Future<T>, found %s",
+            "asynchronous function '%s' must return Future OF T, found %s",
             function->name,
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
@@ -264,7 +264,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     param->name);
             }
             if (r == 0 && param->is_mutable &&
-                strcmp(param->name, "self") == 0) {
+                strcmp(param->name, "SELF") == 0) {
                 freya_checker_diag(
                     checker, param->span, FREYA_DIAG_TYPE_INVALID,
                     "mutable reference self is meaningless: "
@@ -450,7 +450,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 snprintf(what, sizeof what, "parameter '%s'",
                          param->name);
                 snprintf(prefix, sizeof prefix, "%s%s",
-                         param->is_mutable ? "mutable variable " : "",
+                         param->is_mutable ? "MUTABLE VARIABLE " : "",
                          param->name);
                 freya_checker_diag_missing_annotation(
                     checker, param->span, what, NULL, prefix, "");
@@ -530,7 +530,7 @@ void freya_checker_check_function_body(FreyaChecker *checker,
     size_t mark;
     int definitely_returns;
     /* Inside an async body, return produces the Future element;
-       the declared Future<T> is the call-site type. */
+       the declared Future OF T is the call-site type. */
     checker->return_type =
         function->is_async &&
                 function->return_type->kind == FREYA_TYPE_FUTURE

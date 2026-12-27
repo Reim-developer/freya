@@ -257,8 +257,7 @@ static void expand_type(Expand *expand, FreyaType **slot, int depth, int nest) {
         FreyaDiagList scratch;
         if (depth >= FREYA_MACRO_MAX_DEPTH) {
             expand_diag(expand, type->span,
-                        "macro '%s' expansion nested too deeply "
-                        "(recursive macro?)",
+                        "MACRO '%s' expansion nested too deeply (recursive MACRO?)",
                         display_name(type->macro_name));
             return;
         }
@@ -314,8 +313,7 @@ static void expand_pattern(Expand *expand, FreyaPattern **slot,
         FreyaDiagList scratch;
         if (depth >= FREYA_MACRO_MAX_DEPTH) {
             expand_diag(expand, pattern->span,
-                        "macro '%s' expansion nested too deeply "
-                        "(recursive macro?)",
+                        "MACRO '%s' expansion nested too deeply (recursive MACRO?)",
                         display_name(pattern->name));
             return;
         }
@@ -409,8 +407,7 @@ static void expand_expr(Expand *expand, FreyaExpr **slot, int depth, int nest) {
         FreyaDiagList scratch;
         if (depth >= FREYA_MACRO_MAX_DEPTH) {
             expand_diag(expand, expr->span,
-                        "macro '%s' expansion nested too deeply "
-                        "(recursive macro?)",
+                        "MACRO '%s' expansion nested too deeply (recursive MACRO?)",
                         display_name(expr->text));
             return;
         }
@@ -534,8 +531,7 @@ static void expand_stmts(Expand *expand, FreyaVec *body, int depth, int nest) {
             FreyaDiagList scratch;
             if (depth >= FREYA_MACRO_MAX_DEPTH) {
                 expand_diag(expand, stmt->span,
-                            "macro '%s' expansion nested too "
-                            "deeply (recursive macro?)",
+                            "MACRO '%s' expansion nested too deeply (recursive MACRO?)",
                             display_name(stmt->name));
                 break;
             }
@@ -637,8 +633,7 @@ static void merge_generated_items(Expand *expand,
     size_t j;
     if (generated->imports.count > 0 || generated->uses.count > 0) {
         expand_diag(expand, span,
-                    "macro '%s' expansion may not declare imports "
-                    "or use bindings",
+                    "macro '%s' expansion may not declare imports or use bindings",
                     "item");
         return;
     }
@@ -728,8 +723,7 @@ static void expand_item_macros(Expand *expand) {
         FreyaDiagList scratch;
         if (item.depth >= FREYA_MACRO_MAX_DEPTH) {
             expand_diag(expand, item.span,
-                        "macro '%s' expansion nested too deeply "
-                        "(recursive macro?)",
+                        "MACRO '%s' expansion nested too deeply (recursive MACRO?)",
                         display_name(item.name));
             return;
         }

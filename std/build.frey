@@ -2,7 +2,7 @@
 // file imports only this module and returns a Graph from
 // its targets function:
 //
-//   import std::build from std as build
+//   IMPORT std::build FROM std AS build
 //
 //   public function targets(b: build::Builder) returns build::Graph:
 //       b.crate("core", root: "lib/core.frey")
@@ -24,20 +24,20 @@
 // runs in a sandbox with no file, environment, process,
 // or network capability, and every input is declared
 // here. There is no glob and no environment read.
-// Import with: import std::build from std as build
+// Import with: IMPORT std::build FROM std AS build
 
 // One declared test target. The fields are the graph data
 // the host validates; construct targets through Builder
 // methods, not literals.
-public structure Target:
-	public field name: string
-	public field entry: string
-end
+PUBLIC STRUCTURE Target:
+	PUBLIC FIELD name: string
+	PUBLIC FIELD entry: string
+END
 
 // The declarative graph a build file returns: every test
 // target and the declared module tree.
-public structure Graph:
-	public field targets: Target[]
+PUBLIC STRUCTURE Graph:
+	PUBLIC FIELD targets: ARRAY OF Target
 	// The module tree, one entry per declared crate or
 	// module: "public\t<path>\t<file>..." for a public
 	// node, "mod\t<path>\t<file>..." for a private one,
@@ -45,25 +45,25 @@ public structure Graph:
 	// Paths are crate-qualified (core::net::http); files
 	// are root-relative. A file no entry names is not
 	// part of any crate, however it is laid out on disk.
-	public field modules: string[]
-end
+	PUBLIC FIELD modules: ARRAY OF string
+END
 
 // The builder the host hands to targets(). It records
 // declared target names so a duplicate declaration fails
 // during analysis. The fields are host-seeded state, not
 // a construction surface: a build file receives a
 // Builder, it does not make one.
-public class Builder:
-	private field declared: Map<string, integer>
+PUBLIC CLASS Builder:
+	PRIVATE FIELD declared: Map OF string TO integer
 	// Declared tree entries by module path, in declaration
 	// order: a map is a shared mutable reference, so
 	// declaring a module records it through the immutable
 	// builder handle a build file receives.
-	private field module_entries: Map<string, string>
-	private constructor():
-		self.declared = Map<string, integer> {}
-		self.module_entries = Map<string, string> {}
-	end
+	PRIVATE FIELD module_entries: Map OF string TO string
+	PRIVATE CONSTRUCTOR():
+		BIND Map OF string TO integer {} TO SELF.declared
+		BIND Map OF string TO string {} TO SELF.module_entries
+	END
 	// Declares a crate: the root of one module tree. The
 	// root file is explicit; there is no lib.frey
 	// convention. Imports name the crate and its declared
@@ -71,9 +71,9 @@ public class Builder:
 	// path relative to the importing file. The root file
 	// stays thin: declarations and re-exports, with logic
 	// in the named module files below it.
-	public function crate(self: Self, name: string, root: string) returns void:
-		self.declare_module(name, [root], true)
-	end
+	PUBLIC FUNCTION crate(SELF: SELF, name: string, root: string) RETURNS void:
+		SELF.declare_module(name, ARRAY root END, TRUE)
+	END
 	// Declares a public module in the tree. Every parent
 	// must already be declared, so the tree is explicit
 	// from the crate root down. A public module is
@@ -82,59 +82,59 @@ public class Builder:
 	// one module, their declarations merge, and private
 	// declarations are visible across its files and
 	// nowhere else.
-	public function public_module(self: Self, path: string, files: string[]) returns void:
-		self.declare_module(path, files, true)
-	end
+	PUBLIC FUNCTION public_module(SELF: SELF, path: string, files: ARRAY OF string) RETURNS void:
+		SELF.declare_module(path, files, TRUE)
+	END
 	// Declares a private module in the tree: importable
 	// only from modules inside the same crate. Its files
 	// merge into one module, as with public_module.
-	public function module(self: Self, path: string, files: string[]) returns void:
-		self.declare_module(path, files, false)
-	end
-	private function declare_module(self: Self, path: string, files: string[],
-		is_public: boolean) returns void:
-		assert(len(path) > 0, "module declaration names no path")
-		assert(len(files) > 0, "module '" + path + "' declares no files")
-		assert(self.module_entries.get(path).is_none(), "module '" + path +
+	PUBLIC FUNCTION module(SELF: SELF, path: string, files: ARRAY OF string) RETURNS void:
+		SELF.declare_module(path, files, FALSE)
+	END
+	PRIVATE FUNCTION declare_module(SELF: SELF, path: string, files: ARRAY OF string,
+		is_public: boolean) RETURNS void:
+		assert(len(path) GREATER THAN 0, "module declaration names no path")
+		assert(len(files) GREATER THAN 0, "module '" + path + "' declares no files")
+		assert(SELF.module_entries.get(path).is_none(), "module '" + path +
 			"' is declared twice in the tree")
-		mutable variable entry: string = (is_public ? "public" : "mod") + "\t" + path
-		for file: string in files:
-			assert(len(file) > 0, "module '" + path + "' declares an empty file name")
-			entry = entry + "\t" + file
-		end
-		variable entries: Map<string, string> = self.module_entries
+		MUTABLE VARIABLE entry: string = (is_public ? "PUBLIC" : "mod") + "\t" + path
+		FOR file: string IN files:
+			assert(len(file) GREATER THAN 0, "module '" + path + "' declares an empty file name")
+			BIND entry + "\t" + file TO entry
+		END
+		VARIABLE entries: Map OF string TO string = SELF.module_entries
 		entries.insert(path, entry)
-	end
+	END
 	// Declares a test target: an entry module whose test
 	// blocks `freya test` runs in this project. The entry
 	// needs no main. `freya build` checks the entry with
 	// its test blocks and builds no artifact for it;
 	// running the tests is `freya test` alone.
-	public function freya_test(self: Self, name: string, entry: string) returns Target:
-		return self.declare(new Target(name: name, entry: entry))
-	end
+	PUBLIC FUNCTION freya_test(SELF: SELF, name: string, entry: string) RETURNS Target:
+		RETURN SELF.declare(NEW Target(name: name, entry: entry))
+	END
 	// Assembles the graph from the declared targets, in
 	// declaration order. Every target in the list must
 	// have been declared through this builder. A project
 	// that declares only a module tree returns an empty
 	// list.
-	public function graph(self: Self, targets: Target[]) returns Graph:
-		mutable variable seen: Map<string, integer> = Map<string, integer> {}
-		for target: Target in targets:
-			assert(self.declared.get(target.name).is_some(), "target '" + target.name +
+	PUBLIC FUNCTION graph(SELF: SELF, targets: ARRAY OF Target) RETURNS Graph:
+		MUTABLE VARIABLE seen: Map OF string TO integer = Map OF string TO integer {}
+		FOR target: Target IN targets:
+			assert(SELF.declared.get(target.name).is_some(), "target '" + target.name +
 				"' was not declared through the builder")
 			assert(seen.get(target.name).is_none(), "target '" + target.name +
 				"' is listed twice in the graph")
 			seen.insert(target.name, 1)
-		end
-		return new Graph(targets: targets, modules: self.module_entries.values())
-	end
-	private function declare(self: Self, target: Target) returns Target:
-		assert(len(target.name) > 0, "build target declares no name")
-		assert(self.declared.get(target.name).is_none(), "duplicate build target '" + target.name +
+		END
+		RETURN NEW Graph(targets: targets, modules: SELF.module_entries.values())
+	END
+	PRIVATE FUNCTION declare(SELF: SELF, target: Target) RETURNS Target:
+		assert(len(target.name) GREATER THAN 0, "build target declares no name")
+		assert(SELF.declared.get(target.name).is_none(), "duplicate build target '" + target.name +
 			"'")
-		variable declared: Map<string, integer> = self.declared
+		VARIABLE declared: Map OF string TO integer = SELF.declared
 		declared.insert(target.name, 1)
-		return target
-	end
-end
+		RETURN target
+	END
+END

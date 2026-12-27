@@ -17,10 +17,10 @@ freya lsp
 | --- | --- |
 | Diagnostics | The real loader and checker run on every open and change, including test blocks. Warnings (`W2001`, `W2002`) publish at severity 2. A module file needs no `main`. Diagnostics in imported files are reported against those files, not the importer. A file outside every module tree gets one `E1901` diagnostic and no services (see Module trees). |
 | Hover | Signature, doc comment, and inferred-type notes for declarations, locals, builtins, and imported symbols. An annotated declaration shows its annotations; builtin and custom annotation names hover with their declaration. |
-| Definition | Across imports (full-path, `as` alias, and `uses` bindings), `public use` re-exports, methods, fields, enumeration variants, and into standard library modules. |
+| Definition | Across imports (full-path, `AS` alias, and `USES` bindings), `PUBLIC USE` re-exports, methods, fields, enumeration variants, and into standard library modules. |
 | References and highlight | Semantic: occurrences resolve through scope, imports, and containers. Comments, strings, and shadowed bindings are never matches. |
 | Rename | Workspace-wide `WorkspaceEdit` with per-document versions, with `prepareRename`. Invalid names and language-fixed names are rejected with an error. |
-| Completion | Keywords, builtins, locals in scope, declarations, module members after a bound module name (`alias::` or a full path such as `std::strings::`, with the next path segment after a prefix such as `std::`), fields, methods, and core methods after `.`, and builtin and custom annotations after `@` and inside `@annotations[...]`. |
+| Completion | Keywords, builtins, locals in scope, declarations, module members after a bound module name (`alias::` or a full path such as `std::strings::`, with the next path segment after a prefix such as `std::`), fields, methods, and core methods after `.`, and builtin and custom annotations after `@` and inside `@ANNOTATIONS ARRAY ... END`. |
 | Signature help | Active parameter tracking inside a call. |
 | Document and workspace symbols | Hierarchical outline per file; workspace search over the background index. |
 | Semantic tokens | Full and range requests, classified from the token stream and symbol resolution. |
@@ -81,13 +81,13 @@ after `0.98.x` comes `0.100.0`, and `1.0.0` is an explicit
 stability decision. Extension nightlies are published
 when the extension or the LSP protocol surface changes,
 not on every Freya merge, and each is attached to an
-immutable `vscode-nightly-v<version>` GitHub prerelease.
+immutable `vscode-nightly-v OF version` GitHub prerelease.
 Extension `0.2.x` and `0.3.x` require FreyaLSP from
 Freya `0.3.0` or a Freya nightly build dated 2026-12-22
 or later. Install the stable extension from the
 Marketplace, switch to the pre-release version there to
 follow nightly builds, or install a `.vsix` asset from a
-GitHub prerelease or a stable `vscode-v<version>` release.
+GitHub prerelease or a stable `vscode-v OF version` release.
 Build from source with `npm ci && npm run package:stable`
 or `npm run package:nightly` in that directory.
 
@@ -257,7 +257,7 @@ FreeBSD tier-2 builds, runs the full server.
   member name.
 - An `[auto capture]` anonymous function shows an inlay
   hint naming the bindings it captures, with `(shared cell)`
-  after each `mutable variable` capture, under the `typeHints`
+  after each `MUTABLE VARIABLE` capture, under the `typeHints`
   option. Capture-list names are references: hover,
   definition, references, and rename treat them as uses of
   the captured binding.

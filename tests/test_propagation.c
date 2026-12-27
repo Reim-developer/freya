@@ -6,52 +6,52 @@ void tearDown(void) {}
 
 static void test_result_propagation(void) {
     RunResult result = run_source(
-        "private function parse_positive(text: string) returns Result<integer, string>:\n"
-        "\tvariable value: integer = text.parse_integer() otherwise error\n"
-        "\tif value <= 0:\n"
-        "\t\treturn Failure(\"not positive\")\n"
-        "\tend\n"
-        "\treturn Success(value)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION parse_positive(text: string) RETURNS Result OF integer AND string:\n"
+        "\tVARIABLE value: integer = text.parse_integer() OTHERWISE ERROR\n"
+        "\tIF value LESS THAN OR EQUAL 0:\n"
+        "\t\tRETURN Failure(\"not positive\")\n"
+        "\tEND\n"
+        "\tRETURN Success(value)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(parse_positive(\"42\").value_or(-1))\n"
         "\tprint(parse_positive(\"x\").value_or(-1))\n"
         "\tprint(parse_positive(\"-3\").is_failure())\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("42\n-1\ntrue\n", result.output);
 }
 
 static void test_option_propagation(void) {
     RunResult result = run_source(
-        "private function head_plus(mutable variable xs: integer[]) returns Option<integer>:\n"
-        "\tvariable head: integer = xs.pop() otherwise absent\n"
-        "\treturn Some(head + 1)\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(head_plus([10, 20]).value_or(-1))\n"
-        "\tprint(head_plus([]).value_or(-1))\n"
-        "end\n");
+        "PRIVATE FUNCTION head_plus(MUTABLE VARIABLE xs: ARRAY OF integer) RETURNS Option OF integer:\n"
+        "\tVARIABLE head: integer = xs.pop() OTHERWISE ABSENT\n"
+        "\tRETURN Some(head + 1)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(head_plus(ARRAY 10, 20 END).value_or(-1))\n"
+        "\tprint(head_plus(ARRAY END).value_or(-1))\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("21\n-1\n", result.output);
 }
 
 static void test_propagation_mid_expression(void) {
     RunResult result = run_source(
-        "private function maybe(flag: boolean) returns Option<string>:\n"
-        "\tif flag:\n"
-        "\t\treturn Some(\"value\")\n"
-        "\tend\n"
-        "\treturn None\n"
-        "end\n"
-        "private function join(flag: boolean) returns Option<string>:\n"
-        "\tvariable inner: string = maybe(flag) otherwise absent\n"
-        "\treturn Some(\"prefix-\" + inner + \"-suffix\")\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(join(true).value_or(\"none\"))\n"
-        "\tprint(join(false).value_or(\"none\"))\n"
-        "end\n");
+        "PRIVATE FUNCTION maybe(flag: boolean) RETURNS Option OF string:\n"
+        "\tIF flag:\n"
+        "\t\tRETURN Some(\"value\")\n"
+        "\tEND\n"
+        "\tRETURN None\n"
+        "END\n"
+        "PRIVATE FUNCTION join(flag: boolean) RETURNS Option OF string:\n"
+        "\tVARIABLE inner: string = maybe(flag) OTHERWISE ABSENT\n"
+        "\tRETURN Some(\"prefix-\" + inner + \"-suffix\")\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(join(TRUE).value_or(\"none\"))\n"
+        "\tprint(join(FALSE).value_or(\"none\"))\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("prefix-value-suffix\nnone\n",
                              result.output);
@@ -59,63 +59,64 @@ static void test_propagation_mid_expression(void) {
 
 static void test_propagation_in_lambda_and_generic(void) {
     RunResult result = run_source(
-        "import std::typing from std as typing\n" "private generic function value_or(value: Option<T>, fallback: T) where T: typing::AnyType returns T:\n"
-        "\tvariable f: Function(Option<T>) returns Option<T> =\n"
-        "\t\tanonymous function (v: Option<T>) returns Option<T>:\n"
-        "\t\t\tvariable inner: T = v otherwise absent\n"
-        "\t\t\treturn Some(inner)\n"
-        "\t\tend\n"
-        "\treturn f(value).value_or(fallback)\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(value_or<integer>(Some(3), 9))\n"
-        "\tprint(value_or<integer>(None, 9))\n"
-        "end\n");
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC FUNCTION value_or(value: Option OF T, fallback: T) WHERE T: typing::AnyType RETURNS T:\n"
+        "\tVARIABLE f: Function(Option OF T) RETURNS Option OF T =\n"
+        "\t\tANONYMOUS FUNCTION (v: Option OF T) RETURNS Option OF T:\n"
+        "\t\t\tVARIABLE inner: T = v OTHERWISE ABSENT\n"
+        "\t\t\tRETURN Some(inner)\n"
+        "\t\tEND\n"
+        "\tRETURN f(value).value_or(fallback)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(value_or OF integer(Some(3), 9))\n"
+        "\tprint(value_or OF integer(None, 9))\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("3\n9\n", result.output);
 }
 
 static void test_propagation_method_writeback(void) {
     RunResult result = run_source(
-        "private structure Counter:\n"
-        "\tpublic field current: integer\n"
-        "end\n"
-        "implement Counter:\n"
-        "\tpublic function take(mutable variable self: Counter) returns Option<integer>:\n"
-        "\t\tself.current += 1\n"
-        "\t\tvariable value: Option<integer> = None\n"
-        "\t\tvariable ignored: integer = value otherwise absent\n"
-        "\t\treturn Some(ignored)\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable counter: Counter = new Counter(current: 41)\n"
+        "PRIVATE STRUCTURE Counter:\n"
+        "\tPUBLIC FIELD current: integer\n"
+        "END\n"
+        "IMPLEMENT Counter:\n"
+        "\tPUBLIC FUNCTION take(MUTABLE VARIABLE SELF: Counter) RETURNS Option OF integer:\n"
+        "\t\tBIND SELF.current + 1 TO SELF.current\n"
+        "\t\tVARIABLE value: Option OF integer = None\n"
+        "\t\tVARIABLE ignored: integer = value OTHERWISE ABSENT\n"
+        "\t\tRETURN Some(ignored)\n"
+        "\tEND\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE counter: Counter = NEW Counter(current: 41)\n"
         "\tprint(counter.take().value_or(-1))\n"
         "\tprint(counter.current)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("-1\n42\n", result.output);
 }
 
 static void test_conditional_still_works(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable flag: boolean = true\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE flag: boolean = TRUE\n"
         "\tprint(flag ? \"yes\" : \"no\")\n"
-        "\tprint(1 < 2 ? 10 : 20)\n"
-        "end\n");
+        "\tprint(1 LESS THAN 2 ? 10 : 20)\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("yes\n10\n", result.output);
 }
 
 static void test_otherwise_wrong_return_type(void) {
     RunResult result = run_source(
-        "private function f(value: Option<integer>) returns integer:\n"
-        "\treturn value otherwise absent\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION f(value: Option OF integer) RETURNS integer:\n"
+        "\tRETURN value OTHERWISE ABSENT\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(Some(1)))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "requires the "
                                                    "enclosing function"));
@@ -123,42 +124,42 @@ static void test_otherwise_wrong_return_type(void) {
 
 static void test_otherwise_error_type_mismatch(void) {
     RunResult result = run_source(
-        "private function f(value: Result<integer, string>) returns Result<integer, integer>:\n"
-        "\tvariable n: integer = value otherwise error\n"
-        "\treturn Success(n)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION f(value: Result OF integer AND string) RETURNS Result OF integer AND integer:\n"
+        "\tVARIABLE n: integer = value OTHERWISE ERROR\n"
+        "\tRETURN Success(n)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(Success(1)).value_or(-1))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error type mismatch"));
 }
 
 static void test_otherwise_non_option_operand(void) {
     RunResult result = run_source(
-        "private function f() returns Option<integer>:\n"
-        "\tvariable n: integer = 42 otherwise absent\n"
-        "\treturn Some(n)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION f() RETURNS Option OF integer:\n"
+        "\tVARIABLE n: integer = 42 OTHERWISE ABSENT\n"
+        "\tRETURN Some(n)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f().value_or(-1))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
-        strstr(result.diagnostics, "requires an Option<T> operand"));
+        strstr(result.diagnostics, "requires an Option OF T operand"));
 }
 
 static void test_otherwise_option_in_result_function(void) {
     RunResult result = run_source(
-        "private function f(value: Option<integer>) returns Result<integer, string>:\n"
-        "\tvariable n: integer = value otherwise absent\n"
-        "\treturn Success(n)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION f(value: Option OF integer) RETURNS Result OF integer AND string:\n"
+        "\tVARIABLE n: integer = value OTHERWISE ABSENT\n"
+        "\tRETURN Success(n)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(Some(1)).value_or(-1))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "Option<T>"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "Option OF T"));
 }
 
 int main(void) {

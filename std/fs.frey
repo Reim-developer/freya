@@ -1,123 +1,125 @@
 // Filesystem access. File contents are text: read and write move
 // the exact string bytes with no newline translation on any
 // platform, and the text pair is the explicit translation.
-// Import with: import std::fs from std as fs
+// Import with: IMPORT std::fs FROM std AS fs
 
 // Whole file, exact bytes. Failure is Failure("path: os error"),
 // never a runtime error; invalid UTF-8 content is
 // Failure("path: invalid UTF-8"). Files over 64 MiB are Failure.
 @must_use
-public function read(path: string) returns Result<string, string>:
-	return builtin::read_file(path)
-end
+PUBLIC FUNCTION read(path: string) RETURNS Result OF string AND string:
+	RETURN builtin::read_file(path)
+END
 
 // Like read, then CRLF and CR line endings are normalized to LF.
 // The only newline translation on read, explicit in the name.
 @must_use
-public function read_text(path: string) returns Result<string, string>:
-	return builtin::read_text_file(path)
-end
+PUBLIC FUNCTION read_text(path: string) RETURNS Result OF string AND string:
+	RETURN builtin::read_text_file(path)
+END
 
 // Creates or truncates and writes the exact string bytes; Success is
 // bytes written. Failure is Failure as in read.
 @must_use
-public function write(path: string, content: string) returns Result<integer, string>:
-	return builtin::write_file(path, content)
-end
+PUBLIC FUNCTION write(path: string, content: string) RETURNS Result OF integer AND string:
+	RETURN builtin::write_file(path, content)
+END
 
 // Like write, but LF line endings are written as CRLF, the
 // Windows text convention, on every platform. An existing CRLF
 // stays one CRLF and a lone CR is written as data. Success is the
 // byte count on disk, after translation.
 @must_use
-public function write_text(path: string, content: string) returns Result<integer, string>:
-	return builtin::write_text_file(path, content)
-end
+PUBLIC FUNCTION write_text(path: string, content: string) RETURNS Result OF integer AND string:
+	RETURN builtin::write_text_file(path, content)
+END
 
 // Whether the path exists.
 @inline
-public function exists(path: string) returns boolean:
-	return builtin::fs_exists(path)
-end
+PUBLIC FUNCTION exists(path: string) RETURNS boolean:
+	RETURN builtin::fs_exists(path)
+END
 
 // Removes a file or empty directory.
 @must_use
-public function remove(path: string) returns Result<integer, string>:
-	return builtin::fs_remove(path)
-end
+PUBLIC FUNCTION remove(path: string) RETURNS Result OF integer AND string:
+	RETURN builtin::fs_remove(path)
+END
 
 // Creates one directory. The parent must already exist.
 @must_use
-public function mkdir(path: string) returns Result<integer, string>:
-	return builtin::fs_mkdir(path)
-end
+PUBLIC FUNCTION mkdir(path: string) RETURNS Result OF integer AND string:
+	RETURN builtin::fs_mkdir(path)
+END
 
 // Entry names in a directory, excluding dot entries.
 @must_use
-public function read_dir(path: string) returns Result<string[], string>:
-	return builtin::fs_read_dir(path)
-end
+PUBLIC FUNCTION read_dir(path: string) RETURNS Result OF ARRAY OF string AND string:
+	RETURN builtin::fs_read_dir(path)
+END
 
 // Asynchronous read: the read runs off the event loop and the future
 // completes with the same Result as read.
 @must_use
-public asynchronous function read_asynchronous(path: string) returns Future<Result<string, string>>:
-	return await builtin::asynchronous_read_file(path)
-end
+PUBLIC ASYNCHRONOUS FUNCTION read_asynchronous(path: string) RETURNS Future OF Result OF string AND
+	string:
+	RETURN AWAIT builtin::asynchronous_read_file(path)
+END
 
 // Asynchronous write: the write runs off the event loop and the future
 // completes with the same Result as write.
 @must_use
-public asynchronous function write_asynchronous(path: string,
-	content: string) returns Future<Result<integer, string>>:
-	return await builtin::asynchronous_write_file(path, content)
-end
+PUBLIC ASYNCHRONOUS FUNCTION write_asynchronous(path: string,
+	content: string) RETURNS Future OF Result OF integer AND string:
+	RETURN AWAIT builtin::asynchronous_write_file(path, content)
+END
 
 // Whole file as byte values 0..255, exact bytes with no UTF-8
 // validation. Files over 64 MiB are Failure.
-public function read_bytes(path: string) returns Result<integer[], string>:
-	return builtin::fs_read_bytes(path)
-end
+PUBLIC FUNCTION read_bytes(path: string) RETURNS Result OF ARRAY OF integer AND string:
+	RETURN builtin::fs_read_bytes(path)
+END
 
 // Creates or truncates and writes byte values 0..255; a value
 // outside that range is Failure. Success is bytes written.
-public function write_bytes(path: string, bytes: integer[]) returns Result<integer, string>:
-	return builtin::fs_write_bytes(path, bytes)
-end
+PUBLIC FUNCTION write_bytes(path: string, bytes: ARRAY OF integer) RETURNS Result OF integer AND
+	string:
+	RETURN builtin::fs_write_bytes(path, bytes)
+END
 
 // Removes a file or a directory tree. A missing path is Success.
-public function remove_all(path: string) returns Result<integer, string>:
-	return builtin::fs_remove_all(path)
-end
+PUBLIC FUNCTION remove_all(path: string) RETURNS Result OF integer AND string:
+	RETURN builtin::fs_remove_all(path)
+END
 
 // Renames a file or directory. Replacing an existing file is
 // platform rename semantics.
-public function rename(from: string, to: string) returns Result<integer, string>:
-	return builtin::fs_rename(from, to)
-end
+PUBLIC FUNCTION rename(source: string, destination: string) RETURNS Result OF integer AND string:
+	RETURN builtin::fs_rename(source, destination)
+END
 
 // Whether the path exists and is a directory.
-public function is_dir(path: string) returns boolean:
-	return builtin::fs_is_dir(path)
-end
+PUBLIC FUNCTION is_dir(path: string) RETURNS boolean:
+	RETURN builtin::fs_is_dir(path)
+END
 
 // Creates a directory and every missing parent. An existing
 // directory is Success.
-public function mkdir_all(path: string) returns Result<integer, string>:
-	return builtin::fs_mkdir_all(path)
-end
+PUBLIC FUNCTION mkdir_all(path: string) RETURNS Result OF integer AND string:
+	RETURN builtin::fs_mkdir_all(path)
+END
 
 // Modification time in milliseconds since the Unix epoch.
-public function modified_ms(path: string) returns Result<integer, string>:
-	return builtin::fs_modified_ms(path)
-end
+PUBLIC FUNCTION modified_ms(path: string) RETURNS Result OF integer AND string:
+	RETURN builtin::fs_modified_ms(path)
+END
 
 // Sets the modification time, in milliseconds since the Unix
 // epoch.
-public function set_modified_ms(path: string,
-	milliseconds: integer) returns Result<integer, string>:
-	return builtin::fs_set_modified_ms(path, milliseconds)
-end
+PUBLIC FUNCTION set_modified_ms(path: string, milliseconds: integer) RETURNS Result OF integer AND
+	string:
+	RETURN builtin::fs_set_modified_ms(path, milliseconds)
+END
 
 // Creates a fresh directory under the system temporary
 // directory (TMPDIR, else TEMP, else TMP, else /tmp) named
@@ -127,78 +129,78 @@ end
 // remove_all. Creation retries on a name collision and
 // fails after sixteen attempts.
 @must_use
-public function temp_dir(prefix: string) returns Result<string, string>:
-	if prefix.contains("/") or prefix.contains("\\"):
-		return Failure("temp_dir prefix must be one path component")
-	end
-	mutable variable base: string = env("TMPDIR").value_or("")
-	if base == "":
-		base = env("TEMP").value_or("")
-	end
-	if base == "":
-		base = env("TMP").value_or("")
-	end
-	if base == "":
-		base = "/tmp"
-	end
-	for attempt: integer in 0..16:
-		variable path: string = "{base}/{prefix}-{builtin::random_bytes(6)}"
-		match mkdir(path):
-			case Success(_):
-				return Success(path)
-			end
-			case Failure(_):
-				if not exists(path):
-					return Failure("{path}: cannot create temporary directory")
-				end
-			end
-		end
-	end
-	return Failure("temp_dir: could not create a unique directory under {base}")
-end
+PUBLIC FUNCTION temp_dir(prefix: string) RETURNS Result OF string AND string:
+	IF prefix.contains("/") OR prefix.contains("\\"):
+		RETURN Failure("temp_dir prefix must be one path component")
+	END
+	MUTABLE VARIABLE base: string = env("TMPDIR").value_or("")
+	IF base EQUAL "":
+		BIND env("TEMP").value_or("") TO base
+	END
+	IF base EQUAL "":
+		BIND env("TMP").value_or("") TO base
+	END
+	IF base EQUAL "":
+		BIND "/tmp" TO base
+	END
+	FOR attempt: integer IN 0..16:
+		VARIABLE path: string = "{base}/{prefix}-{builtin::random_bytes(6)}"
+		MATCH mkdir(path):
+			CASE Success(_):
+				RETURN Success(path)
+			END
+			CASE Failure(_):
+				IF NOT exists(path):
+					RETURN Failure("{path}: cannot create temporary directory")
+				END
+			END
+		END
+	END
+	RETURN Failure("temp_dir: could not create a unique directory under {base}")
+END
 
 // Collapses runs of "*" to one star. The native matcher
 // also collapses, but doing it once here keeps a pattern
 // of nothing but stars from being rescanned per name.
-private function glob_normalize(pattern: string) returns string:
-	mutable variable out: string = ""
-	mutable variable previous_star: boolean = false
-	for ch: character in pattern.characters():
-		if ch == '*':
-			if not previous_star:
-				out = "{out}*"
-			end
-			previous_star = true
-		else:
-			out = "{out}{ch}"
-			previous_star = false
-		end
-	end
-	return out
-end
+PRIVATE FUNCTION glob_normalize(pattern: string) RETURNS string:
+	MUTABLE VARIABLE out: string = ""
+	MUTABLE VARIABLE previous_star: boolean = FALSE
+	FOR ch: character IN pattern.characters():
+		IF ch EQUAL '*':
+			IF NOT previous_star:
+				BIND "{out}*" TO out
+			END
+			BIND TRUE TO previous_star
+		ELSE:
+			BIND "{out}{ch}" TO out
+			BIND FALSE TO previous_star
+		END
+	END
+	RETURN out
+END
 
 // Entry names in dir matching pattern, where "*" matches
 // any run of characters and "?" exactly one. Names only:
 // the pattern never crosses a directory boundary, and the
 // result order is the directory order read_dir returns.
 @must_use
-public function glob(dir: string, pattern: string) returns Result<string[], string>:
-	match read_dir(dir):
-		case Success(names):
-			mutable variable matched: string[] = []
-			variable wanted: string = glob_normalize(pattern)
-			for name: string in names:
-				if builtin::fs_glob_match(wanted, name):
+PUBLIC FUNCTION glob(dir: string, pattern: string) RETURNS Result OF ARRAY OF string AND string:
+	MATCH read_dir(dir):
+		CASE Success(names):
+			MUTABLE VARIABLE matched: ARRAY OF string = ARRAY END
+			VARIABLE wanted: string = glob_normalize(pattern)
+			FOR name: string IN names:
+				IF builtin::fs_glob_match(wanted, name):
 					matched.push(name)
-				end
-			end
-			return Success(matched)
-		end
-		case Failure(message):
-			return Failure(message)
-		end
-	end
-end
+				END
+			END
+			RETURN Success(matched)
+		END
+		CASE Failure(message):
+			RETURN Failure(message)
+		END
+	END
+END
 
 // Every non-directory entry under dir, recursively, as
 // paths joined onto dir with "/". Entries are visited in
@@ -212,30 +214,32 @@ end
 // directory at any visited level is Failure, never silently
 // skipped; dir itself must be a directory.
 @must_use
-public function walk_files(dir: string, max_depth: integer) returns Result<string[], string>:
-	if max_depth < 0:
-		return Failure("walk_files max_depth must not be negative")
-	end
-	return walk_files_depth(dir, max_depth)
-end
+PUBLIC FUNCTION walk_files(dir: string, max_depth: integer) RETURNS Result OF ARRAY OF string AND
+	string:
+	IF max_depth LESS THAN 0:
+		RETURN Failure("walk_files max_depth must not be negative")
+	END
+	RETURN walk_files_depth(dir, max_depth)
+END
 
-private function walk_files_depth(dir: string, depth: integer) returns Result<string[], string>:
-	mutable variable names: string[] = read_dir(dir) otherwise error
+PRIVATE FUNCTION walk_files_depth(dir: string, depth: integer) RETURNS Result OF ARRAY OF string AND
+	string:
+	MUTABLE VARIABLE names: ARRAY OF string = read_dir(dir) OTHERWISE ERROR
 	names.sort()
-	mutable variable files: string[] = []
-	for name: string in names:
-		variable path: string =
-			(dir.ends_with("/") or dir.ends_with("\\")) ? "{dir}{name}" : "{dir}/{name}"
-		if is_dir(path):
-			if depth > 0:
-				variable nested: string[] = walk_files_depth(path, depth - 1) otherwise error
-				for file: string in nested:
+	MUTABLE VARIABLE files: ARRAY OF string = ARRAY END
+	FOR name: string IN names:
+		VARIABLE path: string =
+			(dir.ends_with("/") OR dir.ends_with("\\")) ? "{dir}{name}" : "{dir}/{name}"
+		IF is_dir(path):
+			IF depth GREATER THAN 0:
+				VARIABLE nested: ARRAY OF string = walk_files_depth(path, depth - 1) OTHERWISE ERROR
+				FOR file: string IN nested:
 					files.push(file)
-				end
-			end
-		else:
+				END
+			END
+		ELSE:
 			files.push(path)
-		end
-	end
-	return Success(files)
-end
+		END
+	END
+	RETURN Success(files)
+END

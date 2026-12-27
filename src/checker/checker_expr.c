@@ -57,7 +57,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             expr->resolved_name = decl->name;
             freya_checker_annotation_use_site(
                 checker, expr->span, &decl->annotations,
-                "constant", expr->text, decl->name);
+                "CONSTANT", expr->text, decl->name);
             result = decl->type;
         } else if (freya_checker_find_function(checker, expr->text) != NULL) {
             expr->kind = FREYA_EXPR_FUNCTION_REF;
@@ -96,8 +96,8 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
                 "await outside an asynchronous function or asynchronous anonymous function; "
-                "declare it with 'asynchronous function' (or 'asynchronous anonymous function') "
-                "returning Future<T>, or drive the future with "
+                "declare it with 'ASYNCHRONOUS FUNCTION' (or 'ASYNCHRONOUS ANONYMOUS FUNCTION') "
+                "returning Future OF T, or drive the future with "
                 "block_on");
         }
         if (operand->kind == FREYA_TYPE_FUTURE ||
@@ -108,7 +108,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-                    "await requires a Future<T> or Task<T> operand, "
+                    "await requires a Future OF T or Task OF T operand, "
                     "found %s",
                     freya_type_name(operand, name_buffer,
                                     sizeof name_buffer));
@@ -284,7 +284,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                     if (strcmp(field->name, expr->text) == 0) {
                         freya_checker_annotation_use_site(
                             checker, expr->span,
-                            &field->annotations, "field",
+                            &field->annotations, "FIELD",
                             field->name, NULL);
                         if (!freya_checker_field_accessible(
                                 checker, decl, field->is_pub)) {
@@ -393,8 +393,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             char name_buffer[160];
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_NAME_UNKNOWN_MEMBER,
-                "trait object %s has no field '%s'; only trait "
-                "methods are accessible through a dynamic value",
+                "trait object %s has no field '%s'; only trait methods are accessible through a dynamic value",
                 freya_type_name(base, name_buffer, sizeof name_buffer),
                 expr->text == NULL ? "?" : expr->text);
         } else if (base->kind != FREYA_TYPE_ERROR) {
@@ -502,8 +501,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             expr->type_args.count != decl->type_params.count) {
             freya_checker_diag(checker, expr->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                 "generic structure '%s' requires %zu explicit type "
-                 "argument(s), found %zu",
+                 "generic structure '%s' requires %zu explicit type argument(s), found %zu",
                  decl->name, decl->type_params.count,
                  expr->type_args.count);
         }
@@ -529,22 +527,18 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         freya_checker_diag_ex(
                             checker, expr->span,
                                 FREYA_DIAG_PRIVACY_PRIVATE, "private fields",
-                            "declare a 'public constructor' in the "
-                            "class, or make the fields 'public'",
-                            "class '%s' has private fields and no "
-                            "constructor, so it cannot be "
-                            "constructed outside the class body",
+                            "declare a 'PUBLIC CONSTRUCTOR' in the "
+                            "class, or make the fields 'PUBLIC'",
+                            "class '%s' has private fields and no constructor, so it cannot be constructed outside the class body",
                             decl->name);
                     } else {
                         freya_checker_diag_ex(
                             checker, expr->span,
                                 FREYA_DIAG_PRIVACY_PRIVATE, "private fields",
-                            "declare the fields 'public', or "
+                            "declare the fields 'PUBLIC', or "
                             "construct it inside the declaring "
                             "module behind a public function",
-                            "structure '%s' has private fields, so it "
-                            "cannot be constructed outside the "
-                            "declaring module",
+                            "structure '%s' has private fields, so it cannot be constructed outside the declaring module",
                             decl->name);
                     }
                     break;
@@ -788,7 +782,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         operand->struct_name != NULL &&
                         strcmp(operand->struct_name, "Result") == 0 &&
                         operand->type_args.count == 2;
-        const char *form = expr->otherwise_absent ? "absent" : "error";
+        const char *form = expr->otherwise_absent ? "ABSENT" : "ERROR";
         result = freya_checker_error_type(checker, expr->span);
         if ((expr->otherwise_absent && !is_option) ||
             (!expr->otherwise_absent && !is_result)) {
@@ -796,10 +790,10 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_TYPE_OPERATOR,
-                    "'otherwise %s' requires %s operand, found %s",
+                    "'OTHERWISE %s' requires %s operand, found %s",
                     form,
-                    expr->otherwise_absent ? "an Option<T>"
-                                           : "a Result<T, E>",
+                    expr->otherwise_absent ? "an Option OF T"
+                                           : "a Result OF T AND E",
                     freya_type_name(operand, name_buffer,
                                     sizeof name_buffer));
             }
@@ -809,7 +803,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         expr->variant_index = 1; /* None / Failure */
         if (checker->return_type == NULL) {
             freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_OPERATOR,
-                               "'otherwise %s' is only valid inside "
+                               "'OTHERWISE %s' is only valid inside "
                                "a function",
                                form);
             break;
@@ -847,11 +841,11 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 freya_checker_diag_ex(
                     checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
                     "cannot propagate None here",
-                    "return Option<T> from the enclosing "
+                    "return Option OF T from the enclosing "
                     "function, or handle the None case with "
-                    "match",
-                    "'otherwise absent' on %s requires the "
-                    "enclosing function to return Option<T>, "
+                    "MATCH",
+                    "'OTHERWISE ABSENT' on %s requires the "
+                    "enclosing function to return Option OF T, "
                     "but '%s' returns %s",
                     freya_type_name(operand, operand_name,
                                     sizeof operand_name),
@@ -866,11 +860,11 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 freya_checker_diag_ex(
                     checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
                     "cannot propagate Failure here",
-                    "return Result<T, E> with the same error "
+                    "return Result OF T AND E with the same error "
                     "type from the enclosing function, or "
                     "handle the Failure case with match",
-                    "'otherwise error' on %s requires the "
-                    "enclosing function to return Result<T, E> "
+                    "'OTHERWISE ERROR' on %s requires the "
+                    "enclosing function to return Result OF T AND E "
                     "with the same error type, but '%s' "
                     "returns %s",
                     freya_type_name(operand, operand_name,
@@ -895,7 +889,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                     "make the enclosing function return the "
                     "same error type, or handle the Failure "
                     "case with match",
-                    "'otherwise error' error type mismatch: "
+                    "'OTHERWISE ERROR' error type mismatch: "
                     "operand %s has error type %s, but '%s' "
                     "returns %s with error type %s",
                     freya_type_name(operand, operand_name,

@@ -180,7 +180,7 @@ static FreyaType *check_field_constructor(
     size_t positional = 0;
     FreyaVec fields;
     freya_checker_annotation_use_site(
-        checker, expr->span, &decl->annotations, "type",
+        checker, expr->span, &decl->annotations, "TYPE",
         decl->name, decl->name);
     freya_vec_init(&fields, sizeof(FreyaFieldInit));
     for (i = 0; i < expr->args.count; i++) {
@@ -230,7 +230,7 @@ static FreyaType *check_field_constructor(
 }
 
 
-/* Channel construction: new Channel<T>(capacity: value)
+/* Channel construction: NEW Channel OF T(capacity: value)
    with the capacity written explicitly as a named argument:
    unbounded for an unbounded queue, 0 for a rendezvous
    channel, a positive capacity bounds the queue. The node
@@ -248,7 +248,7 @@ static FreyaType *check_channel_construction(
         freya_checker_diag_ex(
             checker, expr->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
             "channel element type is explicit",
-            "write 'new Channel<integer>(capacity: unbounded)' "
+            "write 'NEW Channel OF integer(capacity: unbounded)' "
             "with the element type",
             "channel construction expects exactly one element "
             "type argument, found %zu",
@@ -265,11 +265,11 @@ static FreyaType *check_channel_construction(
         freya_checker_diag_ex(
             checker, expr->span, FREYA_DIAG_ARG_COUNT,
             "channel capacity is explicit",
-            "write 'new Channel<T>(capacity: unbounded)', "
-            "'new Channel<T>(capacity: 0)' for a rendezvous "
-            "channel, or 'new Channel<T>(capacity: 16)' for a "
+            "write 'NEW Channel OF T(capacity: unbounded)', "
+            "'NEW Channel OF T(capacity: 0)' for a rendezvous "
+            "channel, or 'NEW Channel OF T(capacity: 16)' for a "
             "bounded channel",
-            "new Channel<T> expects exactly one named argument "
+            "NEW Channel OF T expects exactly one named argument "
             "'capacity', found %zu arguments",
             expr->args.count);
         check_constructor_args(checker, expr);
@@ -317,7 +317,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
     const FreyaStructDecl *class_decl =
         freya_checker_find_struct(checker, expr->resolved_name);
     if (class_decl == NULL && expr->text != NULL &&
-        strcmp(expr->text, "new") == 0 &&
+        strcmp(expr->text, "NEW") == 0 &&
         expr->resolved_name != NULL) {
         /* A type alias to a struct or class constructs the
            aliased type: new Alias(...) is new Target(...). */
@@ -341,7 +341,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         }
     }
     int is_constructor = expr->text != NULL &&
-                         strcmp(expr->text, "new") == 0;
+                         strcmp(expr->text, "NEW") == 0;
     if (is_constructor && !expr->is_new_expr) {
         const char *short_name = expr->resolved_name == NULL
                                      ? "Type"
@@ -352,16 +352,15 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             short_name = dot + 1;
         }
         snprintf(help, sizeof help,
-                 "write 'new %s(...)' instead of '%s::new(...)'",
-                 short_name, short_name);
+                 "compare with the grammar in the language "
+                 "reference");
         freya_checker_diag_ex(
             checker, expr->span,
-                FREYA_DIAG_PARSE_REMOVED_SPELLING,
-                "removed constructor spelling",
+                FREYA_DIAG_PARSE_UNEXPECTED,
+                "not a constructor expression",
             help,
-            "the '%s::new(...)' constructor spelling was removed; "
-            "constructors are written 'new %s(...)'",
-            short_name, short_name);
+            "'%s::NEW(...)' is not a constructor expression",
+            short_name);
         expr->is_new_expr = 1;
     }
     if (class_decl == NULL && expr->module_alias == NULL &&
@@ -395,7 +394,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             {
                 char help[256];
                 snprintf(help, sizeof help,
-                         "construct it with 'new %s(...)'",
+                         "construct it with 'NEW %s(...)'",
                          class_decl->name);
                 freya_checker_diag_ex(
                     checker, expr->span,
@@ -424,8 +423,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             freya_checker_diag(
                 checker, expr->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                "generic class '%s' requires %zu explicit type "
-                "argument(s), as in new %s<integer>(...), found %zu",
+                "generic class '%s' requires %zu explicit type argument(s), as in NEW %s OF integer(...), found %zu",
                 class_decl->name, class_decl->type_params.count,
                 class_decl->name, expr->type_args.count);
         }
@@ -473,7 +471,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                     match.method->return_is_reference;
                 freya_checker_annotation_use_site(
                     checker, expr->span,
-                    &match.method->annotations, "method",
+                    &match.method->annotations, "METHOD",
                     expr->text, internal_name);
                 name_expr = (FreyaExpr *)freya_arena_alloc(
                     checker->arena, sizeof *name_expr);
@@ -530,7 +528,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             {
                 char help[256];
                 snprintf(help, sizeof help,
-                         "construct it with 'new %s(...)' or call "
+                         "construct it with 'NEW %s(...)' or call "
                          "an instance method on a value",
                          class_decl->name);
                 freya_checker_diag_ex(
@@ -585,12 +583,12 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         expr->callee_function = match.method;
         freya_checker_annotation_use_site(
             checker, expr->span, &match.method->annotations,
-            is_constructor ? "constructor" : "method",
+            is_constructor ? "CONSTRUCTOR" : "METHOD",
             is_constructor ? class_decl->name : expr->text,
             internal_name);
         freya_checker_annotation_use_site(
             checker, expr->span, &class_decl->annotations,
-            "type", class_decl->name, class_decl->name);
+            "TYPE", class_decl->name, class_decl->name);
         freya_checker_normalize_args(checker, expr, &match.method->params,
                                      0, &class_decl->type_params,
                                      &expr->type_args,
@@ -641,8 +639,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             freya_checker_diag_ex(
                 checker, expr->span,
                     FREYA_DIAG_MODULE_NOT_FOUND, "unknown module",
-                "import the module first, as in 'import "
-                "std::strings from std as strings'",
+                "import the module first, as in 'IMPORT std::strings FROM std AS strings'",
                 "unknown module '%s'", expr->module_alias);
         }
         if (enum_decl != NULL) {
@@ -662,14 +659,14 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                     FREYA_DIAG_CONSTRUCTOR_INVALID, "enumeration has no constructor",
                 help,
                 "'%s' is an enumeration and has no constructor; expected "
-                "a structure or class after 'new', found an enumeration",
+                "a structure or class after 'NEW', found an enumeration",
                 name);
         } else if (freya_checker_is_type_param(checker, name)) {
             freya_checker_diag_ex(
                 checker, expr->span, FREYA_DIAG_TYPE_MISMATCH, "type parameter",
                 "construct a concrete structure or class type, or "
                 "pass a factory function that builds the value",
-                "cannot construct type parameter '%s' with 'new'; "
+                "cannot construct type parameter '%s' with 'NEW'; "
                 "expected a concrete structure or class type",
                 name);
         } else {
@@ -678,7 +675,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
             char help[256];
             if (suggestion != NULL) {
                 snprintf(help, sizeof help,
-                         "did you mean 'new %s(...)'?",
+                         "did you mean 'NEW %s(...)'?",
                          suggestion);
             } else {
                 snprintf(help, sizeof help,
@@ -690,7 +687,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                 checker, expr->span,
                     FREYA_DIAG_CONSTRUCTOR_INVALID, "unknown type", help,
                 "unknown type '%s' in constructor expression; "
-                "expected a structure or class after 'new'",
+                "expected a structure or class after 'NEW'",
                 name);
         }
         check_constructor_args(checker, expr);
@@ -719,7 +716,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         return freya_checker_error_type(checker, expr->span);
     }
     /* Context inference: Some(x)/None against an annotated
-       Option<T> takes T from the annotation. Explicit type
+       Option OF T takes T from the annotation. Explicit type
        arguments always win and are checked against the context by
        the caller. */
     if (expr->type_args.count == 0 && decl->type_params.count > 0 &&
@@ -734,7 +731,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         }
     }
     /* Payload inference for a one-parameter enum whose variant
-       payload is exactly that parameter: Some(2) is Option<integer>
+       payload is exactly that parameter: Some(2) is Option OF integer
        even without an annotated context. */
     if (expr->type_args.count == 0 && decl->type_params.count == 1 &&
         expr->args.count == 1) {
@@ -767,8 +764,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         expr->type_args.count != decl->type_params.count) {
         freya_checker_diag(checker, expr->span,
              FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-             "generic enumeration '%s' requires %zu explicit type "
-             "argument(s) or an annotated context, found %zu",
+             "generic enumeration '%s' requires %zu explicit type argument(s) or an annotated context, found %zu",
              decl->name, decl->type_params.count, expr->type_args.count);
     }
     for (i = 0; i < expr->type_args.count; i++) {
@@ -796,9 +792,9 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
     if (variant != NULL) {
         freya_checker_annotation_use_site(
             checker, expr->span, &variant->annotations,
-            "variant", variant->name, NULL);
+            "VARIANT", variant->name, NULL);
         freya_checker_annotation_use_site(
-            checker, expr->span, &decl->annotations, "type",
+            checker, expr->span, &decl->annotations, "TYPE",
             decl->name, decl->name);
     }
     if (variant == NULL) {
@@ -867,7 +863,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
         }
         if (expr->args.count == 0 && payload->kind == FREYA_TYPE_VOID) {
             /* A void payload is written with no argument:
-               Success() is the Result<void, E> success value,
+               Success() is the Result OF void AND E success value,
                as None is the absent Option value. A void
                expression argument is also accepted, so generic
                code constructing Success(value) keeps working

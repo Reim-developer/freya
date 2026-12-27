@@ -69,7 +69,7 @@ static int type_mentions_self(const FreyaType *type) {
         return 0;
     }
     if (type->kind == FREYA_TYPE_PARAM && type->struct_name != NULL &&
-        strcmp(type->struct_name, "Self") == 0) {
+        strcmp(type->struct_name, "SELF") == 0) {
         return 1;
     }
     if (type_mentions_self(type->elem) ||
@@ -101,7 +101,7 @@ static void check_object_safety(FreyaChecker *checker,
     if (strcmp(trait->name, "Hash") == 0) {
         freya_checker_diag(
             checker, span, FREYA_DIAG_TYPE_BOUND,
-            "dynamic Hash is not allowed: Hash is a marker bound whose "
+            "DYNAMIC Hash is not allowed: Hash is a marker bound whose "
             "method is not callable, so a trait object could not "
             "dispatch anything");
         return;
@@ -119,11 +119,11 @@ static void check_object_safety(FreyaChecker *checker,
             if (type_mentions_self(param->type)) {
                 freya_checker_diag(
                     checker, span, FREYA_DIAG_TYPE_BOUND,
-                    "dynamic %s is not allowed: method '%s' of trait "
-                    "'%s' takes Self as parameter '%s', but the "
+                    "DYNAMIC %s is not allowed: method '%s' of trait "
+                    "'%s' takes SELF as parameter '%s', but the "
                     "concrete type behind a trait object is unknown "
                     "at the call site; object-safe methods mention "
-                    "Self only as the receiver",
+                    "SELF only as the receiver",
                     trait->name, method->name, entry->trait->name,
                     param->name);
             }
@@ -131,10 +131,10 @@ static void check_object_safety(FreyaChecker *checker,
         if (type_mentions_self(method->return_type)) {
             freya_checker_diag(
                 checker, span, FREYA_DIAG_TYPE_BOUND,
-                "dynamic %s is not allowed: method '%s' of trait '%s' "
-                "returns Self, but the concrete type behind a trait "
+                "DYNAMIC %s is not allowed: method '%s' of trait '%s' "
+                "returns SELF, but the concrete type behind a trait "
                 "object is unknown at the call site; object-safe "
-                "methods mention Self only as the receiver",
+                "methods mention SELF only as the receiver",
                 trait->name, method->name, entry->trait->name);
         }
     }
@@ -155,14 +155,14 @@ void freya_checker_validate_dynamic_type(FreyaChecker *checker,
         freya_checker_diag(
             checker, type->span, FREYA_DIAG_NAME_UNKNOWN_TYPE,
             "unknown trait '%s' in dynamic type; dynamic requires a trait, "
-            "as in dynamic Show",
+            "as in DYNAMIC Show",
             type->struct_name == NULL ? "?" : type->struct_name);
         return;
     }
     if (type->type_args.count != trait->type_params.count) {
         freya_checker_diag(
             checker, type->span, FREYA_DIAG_TYPE_BOUND,
-            "dynamic %s requires %zu type argument(s), found %zu",
+            "DYNAMIC %s requires %zu type argument(s), found %zu",
             trait->name, trait->type_params.count,
             type->type_args.count);
     }
@@ -419,9 +419,9 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
 
     if (strcmp(expected->struct_name, "Iterator") == 0 &&
         expected->type_args.count == 1) {
-        /* Any iterable value coerces to dynamic Iterator<T>: the
+        /* Any iterable value coerces to dynamic Iterator OF T: the
            concrete value is the iterator state, and next pulls
-           from it. This covers generator Iterator<T> values,
+           from it. This covers generator Iterator OF T values,
            arrays, strings, ranges, maps, and sets. */
         FreyaType *elem = NULL;
         FreyaType *want =

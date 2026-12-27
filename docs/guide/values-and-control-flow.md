@@ -9,17 +9,17 @@ exist for exact-width work; see
 [Types](../reference/types.md#numeric-types).
 
 ```freya run
-private function main() returns void:
-    variable answer: integer = 6 * 7
-    variable ratio: float = 1.0 / 4.0
-    variable ready: boolean = answer > 40 and not false
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE answer: integer = 6 * 7
+    VARIABLE ratio: float = 1.0 / 4.0
+    VARIABLE ready: boolean = answer GREATER THAN 40 AND NOT FALSE
     print(answer)
     print(ratio)
     print(ready)
     print(-2 ** 2)
-    print(-7 div 2)
+    print(-7 DIV 2)
     print(-7 % 2)
-end
+END
 // output:
 // 42
 // 0.25
@@ -32,19 +32,19 @@ end
 Integer arithmetic is checked: overflow, division by zero, and a
 negative `integer` exponent are runtime errors, never silent wraps.
 `**` is exponentiation and binds tighter than a leading sign, so
-`-2 ** 2` is `-(2 ** 2)`. `div` is floor division and `%` is the
+`-2 ** 2` is `-(2 ** 2)`. `DIV` is floor division and `%` is the
 truncating remainder. Bitwise operators `&`, `|`, `^`, `~`, `<<`,
 and `>>` work on the 64-bit pattern of an `integer`.
 
 Conversions are explicit builtin calls and are range-checked:
 
 ```freya run
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(integer(2.9))
     print(float(3) / 2.0)
     print(integer('a'))
     print(character(98))
-end
+END
 // output:
 // 2
 // 1.5
@@ -60,16 +60,16 @@ copies a substring. Byte access is explicit through `byte_len()`,
 `bytes()`, and `byte_at(i)`.
 
 ```freya run
-private function main() returns void:
-    variable greeting: string = "hello"
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE greeting: string = "hello"
     print(len(greeting))
-    print(greeting[1])
-    print(greeting[1..4])
+    print(greeting AT 1)
+    print(greeting AT 1..4)
     print("ab" * 3)
-    print("ell" in greeting)
+    print("ell" IN greeting)
     print("  freya  ".trim().upper())
     print("{42:5}|{3.14159:.2}")
-end
+END
 // output:
 // 5
 // e
@@ -88,23 +88,23 @@ out-of-range slice is a runtime error.
 
 ## Arrays
 
-An array type is written `T[]`. Array literals take their element
+An array type is written `ARRAY OF T`. Array literals take their element
 type from the annotation or from the first element; an empty array
 needs the annotation. Arrays are shared references, but the
-mutating methods require a `variable` receiver and write the result
+mutating methods require a `VARIABLE` receiver and write the result
 back to it, so aliases do not observe the mutation. That rule keeps
 mutation visible at the assignment site.
 
 ```freya run
-private function main() returns void:
-    mutable variable words: string[] = ["pear", "apple", "fig"]
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE words: ARRAY OF string = ARRAY "pear", "apple", "fig" END
     print(words.sort().join(", "))
     words.push("kiwi")
     print(len(words))
     print(words.pop().value_or("none"))
-    print(words[0])
-    print("fig" in words)
-end
+    print(words AT 0)
+    print("fig" IN words)
+END
 // output:
 // apple, fig, pear
 // 4
@@ -119,32 +119,32 @@ testing](errors-and-testing.md) explains `Option` properly.
 
 ## Conditionals and loops
 
-`if`/`else if`/`else`, `while`, and `for` are statements. Conditions
+`IF`/`ELSE IF`/`ELSE`, `WHILE`, and `FOR` are statements. Conditions
 must be `boolean`; there is no truthiness. The conditional expression
 `cond ? a : b` picks one of two values of the same type and
 evaluates only the chosen branch.
 
 ```freya run
-private function classify(n: integer) returns string:
-    if n < 0:
-        return "negative"
-    else if n == 0:
-        return "zero"
-    else:
-        return n > 100 ? "big" : "positive"
-    end
-end
+PRIVATE FUNCTION classify(n: integer) RETURNS string:
+    IF n LESS THAN 0:
+        RETURN "negative"
+    ELSE IF n EQUAL 0:
+        RETURN "zero"
+    ELSE:
+        RETURN n GREATER THAN 100 ? "big" : "positive"
+    END
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(classify(-1))
     print(classify(0))
     print(classify(7))
-    mutable variable countdown: integer = 3
-    while countdown > 0:
+    MUTABLE VARIABLE countdown: integer = 3
+    WHILE countdown GREATER THAN 0:
         print(countdown)
-        countdown -= 1
-    end
-end
+        BIND countdown - 1 TO countdown
+    END
+END
 // output:
 // negative
 // zero
@@ -154,26 +154,26 @@ end
 // 1
 ```
 
-`for` iterates arrays, strings (one `character` per codepoint), ranges,
+`FOR` iterates arrays, strings (one `character` per codepoint), ranges,
 maps, sets, iterators, and user-defined iterators. The loop
-variable is immutable and its type is annotated. `break` and
-`continue` work as usual.
+variable is immutable and its type is annotated. `BREAK` and
+`CONTINUE` work as usual.
 
 ```freya run
-private function main() returns void:
-    for word: string in ["one", "two"]:
+PRIVATE FUNCTION main() RETURNS void:
+    FOR word: string IN ARRAY "one", "two" END:
         print(word)
-    end
-    for c: character in "ab":
+    END
+    FOR c: character IN "ab":
         print(c)
-    end
-    for i: integer in 0..3:
-        if i == 1:
-            continue
-        end
+    END
+    FOR i: integer IN 0..3:
+        IF i EQUAL 1:
+            CONTINUE
+        END
         print(i)
-    end
-end
+    END
+END
 // output:
 // one
 // two
@@ -183,69 +183,69 @@ end
 // 2
 ```
 
-Compound assignment (`+=`, `<<=`, and the rest) and statement
-`++`/`--` update a mutable target. They are statements, not
-expressions, so they produce no value to misuse.
+There are no compound assignment or increment operators.
+Updating a mutable target is a `BIND` statement that states
+the new value in full: `BIND count + 1 TO count`.
 
 ## Constants and aliases
 
-A `constant` names a literal value and a `type` declaration names
+A `CONSTANT` names a literal value and a `TYPE` declaration names
 another type. Both are declarations, usable anywhere in the module:
 
 ```freya run
-private constant LIMIT: integer = 100
-private type Scores = integer[]
+PRIVATE CONSTANT LIMIT: integer = 100
+PRIVATE TYPE Scores = ARRAY OF integer
 
-private function main() returns void:
-    variable scores: Scores = [10, 20, 30]
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE scores: Scores = ARRAY 10, 20, 30 END
     print(min(LIMIT, scores.sum()))
-end
+END
 // output:
 // 60
 ```
 
-A type alias is written `type Name = Type` and names any type:
+A type alias is written `TYPE Name = Type` and names any type:
 a scalar, an array, a tuple, a `Map` or `Set`, a structure or
-class, or a function type such as `Function(integer) returns integer`. It is
+class, or a function type such as `Function(integer) RETURNS integer`. It is
 transparent, not a new type: a value of the alias type is a
 value of the target type and the other way round, with no
 conversion, and aliases may chain through other aliases. An
-alias to a structure or class is constructed with `new Alias(...)`,
+alias to a structure or class is constructed with `NEW Alias(...)`,
 which constructs the aliased type. Like other declarations, an
 alias is usable before its declaration in the module, and a
-`public type` alias is reached from another module through its
+`PUBLIC TYPE` alias is reached from another module through its
 bound module name, as in `lib::Meters` or
 `crate::module::Meters`, or bound into scope with
-`uses Meters from crate::module` or `private use lib::Meters`.
+`USES Meters from crate::module` or `PRIVATE USE lib::Meters`.
 
 ```freya run
-private type Scores = integer[]
-private type IntegerFunction = Function(integer) returns integer
-private type Transform = IntegerFunction
+PRIVATE TYPE Scores = ARRAY OF integer
+PRIVATE TYPE IntegerFunction = Function(integer) RETURNS integer
+PRIVATE TYPE Transform = IntegerFunction
 
-private structure Point:
-    public field x: integer
-    public field y: integer
-end
+PRIVATE STRUCTURE Point:
+    PUBLIC FIELD x: integer
+    PUBLIC FIELD y: integer
+END
 
-private type Location = Point
+PRIVATE TYPE Location = Point
 
-private function apply(f: Transform, value: integer) returns integer:
-    return f(value)
-end
+PRIVATE FUNCTION apply(f: Transform, value: integer) RETURNS integer:
+    RETURN f(value)
+END
 
-private function main() returns void:
-    variable raw: integer[] = [10, 20, 30]
-    variable scores: Scores = raw
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE raw: ARRAY OF integer = ARRAY 10, 20, 30 END
+    VARIABLE scores: Scores = raw
     print(scores.sum())
-    variable total: integer = 40
-    variable add_total: IntegerFunction =
-        anonymous function [capture total] (x: integer) returns integer => x + total
+    VARIABLE total: integer = 40
+    VARIABLE add_total: IntegerFunction =
+        ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total
     print(apply(add_total, 2))
-    variable here: Location = new Location(3, 4)
-    variable point: Point = here
+    VARIABLE here: Location = NEW Location(3, 4)
+    VARIABLE point: Point = here
     print(point.x + point.y)
-end
+END
 // output:
 // 60
 // 42
@@ -253,18 +253,18 @@ end
 ```
 
 An alias takes no type parameters of its own: write the concrete
-type it names, as in `type IntegerScores = integer[]`, not a generic
+type it names, as in `TYPE IntegerScores = ARRAY OF integer`, not a generic
 alias over an element type. An alias also cannot name itself,
 directly or through other aliases or a container:
 
 ```freya compile-error
-private type A = B
-private type B = A
+PRIVATE TYPE A = B
+PRIVATE TYPE B = A
 
-private function main() returns void:
-    variable x: A = 1
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE x: A = 1
     print(x)
-end
+END
 // error: type alias 'A' is recursive
 ```
 

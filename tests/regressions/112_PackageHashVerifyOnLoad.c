@@ -176,14 +176,14 @@ static void make_readonly(const char *path) {
 }
 
 static const char *GREETER_SOURCE =
-    "public function greet() returns string:\n"
-    "\treturn \"PACKAGE-RAN\"\n"
-    "end\n";
+    "PUBLIC FUNCTION greet() RETURNS string:\n"
+    "\tRETURN \"PACKAGE-RAN\"\n"
+    "END\n";
 
 static const char *GREETER_TAMPERED =
-    "public function greet() returns string:\n"
-    "\treturn \"TAMPERED-RAN\"\n"
-    "end\n";
+    "PUBLIC FUNCTION greet() RETURNS string:\n"
+    "\tRETURN \"TAMPERED-RAN\"\n"
+    "END\n";
 
 /* Loads, checks, compiles, and runs src/main.frey the way
    freya run does, capturing program output and diagnostics
@@ -281,13 +281,12 @@ void test_regression_112_package_hash_verify_on_load(void) {
     TEST_ASSERT_TRUE(test_make_dir("registry/greeter/0.1.0"));
     TEST_ASSERT_TRUE(write_text(
         "registry/greeter/0.1.0/deps.frey",
-        "import std::deps from std as deps\n"
+        "IMPORT std::deps FROM std AS deps\n"
         "\n"
-        "public function manifest(d: deps::Deps) returns "
-        "deps::Manifest:\n"
+        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"greeter\", version: \"0.1.0\")\n"
-        "\treturn d.manifest([])\n"
-        "end\n"));
+        "\tRETURN d.manifest(ARRAY END)\n"
+        "END\n"));
     TEST_ASSERT_TRUE(write_text("registry/greeter/0.1.0/mod.frey",
                                 GREETER_SOURCE));
     TEST_ASSERT_TRUE(test_make_dir("app"));
@@ -295,32 +294,28 @@ void test_regression_112_package_hash_verify_on_load(void) {
     TEST_ASSERT_TRUE(test_make_dir("src"));
     TEST_ASSERT_TRUE(write_text(
         "build.frey",
-        "import std::build from std as build\n"
+        "IMPORT std::build FROM std AS build\n"
         "\n"
-        "public function targets(b: build::Builder) returns "
-        "build::Graph:\n"
-        "\tvariable app: build::Target = b.freya_test(\"app\", "
-        "entry: \"src/main.frey\")\n"
-        "\treturn b.graph([app])\n"
-        "end\n"));
+        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+        "\tRETURN b.graph(ARRAY app END)\n"
+        "END\n"));
     TEST_ASSERT_TRUE(write_text(
         "deps.frey",
-        "import std::deps from std as deps\n"
+        "IMPORT std::deps FROM std AS deps\n"
         "\n"
-        "public function manifest(d: deps::Deps) returns "
-        "deps::Manifest:\n"
+        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
-        "\tvariable greeter: deps::Dependency = "
-        "d.registry(\"greeter\", \"0.1.0\")\n"
-        "\treturn d.manifest([greeter])\n"
-        "end\n"));
+        "\tVARIABLE greeter: deps::Dependency = d.registry(\"greeter\", \"0.1.0\")\n"
+        "\tRETURN d.manifest(ARRAY greeter END)\n"
+        "END\n"));
     TEST_ASSERT_TRUE(write_text(
         "src/main.frey",
-        "import greeter from greeter\n"
+        "IMPORT greeter FROM greeter\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(greeter::greet())\n"
-        "end\n"));
+        "END\n"));
     set_env("FREYA_REGISTRY", "../registry");
     set_env("FREYA_PACKAGES", "../store");
     TEST_ASSERT_EQUAL_INT(

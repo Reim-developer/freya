@@ -1,7 +1,7 @@
-private function greet(name: string) returns void:
+PRIVATE FUNCTION greet(name: string) RETURNS void:
 	print("hello, " + name)
-end
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	greet("freya")
-end
+END

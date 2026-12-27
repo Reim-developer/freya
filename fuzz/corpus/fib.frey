@@ -1,10 +1,10 @@
-private function fib(n: integer) returns integer:
-	if n < 2:
-		return n
-	end
-	return fib(n - 1) + fib(n - 2)
-end
+PRIVATE FUNCTION fib(n: integer) RETURNS integer:
+	IF n LESS THAN 2:
+		RETURN n
+	END
+	RETURN fib(n - 1) + fib(n - 2)
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(fib(20))
-end
+END

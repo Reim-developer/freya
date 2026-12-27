@@ -5,13 +5,13 @@
 // A consumer imports it as `import hippo from hippo`
 // once deps.frey declares the dependency and
 // freya pkg install locks it.
-import std::build from std as build
+IMPORT std::build FROM std AS build
 
-public function targets(b: build::Builder) returns build::Graph:
+PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	b.crate("hippo", root: "mod.frey")
-	b.public_module("hippo::assert", files: ["src/assert.frey"])
-	b.public_module("hippo::suite", files: ["src/suite.frey", "src/runner.frey"])
-	b.public_module("hippo::process", files: ["src/process.frey"])
-	b.public_module("hippo::fixture", files: ["src/fixture.frey"])
-	return b.graph([])
-end
+	b.public_module("hippo::assert", files: ARRAY "src/assert.frey" END)
+	b.public_module("hippo::suite", files: ARRAY "src/suite.frey", "src/runner.frey" END)
+	b.public_module("hippo::process", files: ARRAY "src/process.frey" END)
+	b.public_module("hippo::fixture", files: ARRAY "src/fixture.frey" END)
+	RETURN b.graph(ARRAY END)
+END

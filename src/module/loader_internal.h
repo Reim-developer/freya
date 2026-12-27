@@ -221,7 +221,7 @@ void freya_loader_diag_module_dot(Loader *loader, const char *file,
    as E0701 "module member is unknown" with declare-public
    help, which sends the user to edit a declaration that
    does not exist. kind is the declaration kind word the
-   message names ("function", "type", ...). */
+   message names ("FUNCTION", "TYPE", ...). */
 void freya_loader_diag_module_member(Loader *loader,
                                      const char *file,
                                      FreyaSpan span,

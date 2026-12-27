@@ -24,16 +24,16 @@ declaring one test target, its `src/main.frey` entry
 module, and a `tests/<name>_test.frey` test module.
 
 ```text
-import std::build from std as build
+IMPORT std::build FROM std AS build
 
-public function targets(b: build::Builder) returns build::Graph:
+PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
     b.crate("core", root: "lib/core.frey")
     b.public_module("core::net",
-        files: ["lib/core/net/tcp.frey",
-                "lib/core/net/http.frey"])
-    variable tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
-    return b.graph([tests])
-end
+        files: ARRAY "lib/core/net/tcp.frey",
+                "lib/core/net/http.frey" END)
+    VARIABLE tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
+    RETURN b.graph(ARRAY tests END)
+END
 ```
 
 ```sh
@@ -61,7 +61,7 @@ private module. A module declaration names its files as a
 list, and several files form one module with merged
 declarations and module-private names across its files.
 Imports name a crate and a module in its declared tree
-(`import core::net from core as net`), resolved through
+(`IMPORT core::net FROM core AS net`), resolved through
 the declared tree rather than relative to the importing
 file. Every node names its files directly; there is no
 `lib.frey` convention. See

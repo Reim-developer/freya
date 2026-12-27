@@ -165,7 +165,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
             expr->callee_function = chosen->function;
             freya_checker_annotation_use_site(
                 checker, expr->span,
-                &chosen->function->annotations, "method",
+                &chosen->function->annotations, "METHOD",
                 expr->text, chosen_name);
             return chosen->function->return_type;
         }
@@ -236,8 +236,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                         if (expr->args.count != field_type->params.count) {
                             freya_checker_diag(
                                 checker, expr->span, FREYA_DIAG_ARG_COUNT,
-                                "function field '%s' expects %zu "
-                                "argument(s), found %zu",
+                                "function field '%s' expects %zu argument(s), found %zu",
                                 expr->text, field_type->params.count,
                                 expr->args.count);
                         }
@@ -319,12 +318,12 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
     expr->callee_function = match.method;
     freya_checker_annotation_use_site(
         checker, expr->span, &match.method->annotations,
-        "method", expr->text, internal_name);
+        "METHOD", expr->text, internal_name);
     if (expr->type_args.count == 0 && match.implement->type_params.count > 0 &&
         match.method->type_params.count == 0 &&
         receiver->type_args.count == match.implement->type_params.count) {
         /* The receiver type already fixes the implement parameters, as
-           in Box<integer>.get(); explicit arguments remain available
+           in Box OF integer.get(); explicit arguments remain available
            and are required when the method adds its own. */
         size_t k;
         for (k = 0; k < receiver->type_args.count; k++) {
@@ -341,8 +340,7 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
     if (params.count > 0 && expr->type_args.count != params.count) {
         freya_checker_diag(checker, expr->span,
              FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-             "generic method '%s' requires %zu explicit type "
-             "argument(s) (implement parameters first), found %zu",
+             "generic method '%s' requires %zu explicit type argument(s) (implement parameters first), found %zu",
              expr->text, params.count, expr->type_args.count);
     }
     for (i = 0; i < expr->type_args.count; i++) {

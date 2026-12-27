@@ -1,14 +1,14 @@
 // A declared project graph: the module tree and the test
 // targets. b.crate names the core crate root, so
-// src/main.frey imports it as `import core from core`, never
+// src/main.frey imports it as `IMPORT core FROM core`, never
 // by a relative path. From this directory:
 //   freya build
 //   freya run src/main.frey
 //   freya test
-import std::build from std as build
+IMPORT std::build FROM std AS build
 
-public function targets(b: build::Builder) returns build::Graph:
+PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	b.crate("core", root: "lib/core.frey")
-	variable tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
-	return b.graph([tests])
-end
+	VARIABLE tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
+	RETURN b.graph(ARRAY tests END)
+END

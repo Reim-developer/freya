@@ -10,16 +10,16 @@
 void test_regression_004_two_node_cycle_collect(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult result = run_source(
-        "private structure Node:\n"
-        "\tpublic field items: Node[]\n"
-        "\tpublic field value: integer\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable a: Node[] = [new Node(items: [], value: 1)]\n"
-        "\tmutable variable b: Node[] = [new Node(items: a, value: 2)]\n"
-        "\ta[0].items = b\n"
-        "\tprint(a[0].items[0].value)\n"
-        "end\n");
+        "PRIVATE STRUCTURE Node:\n"
+        "\tPUBLIC FIELD items: ARRAY OF Node\n"
+        "\tPUBLIC FIELD value: integer\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE a: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 1) END\n"
+        "\tMUTABLE VARIABLE b: ARRAY OF Node = ARRAY NEW Node(items: a, value: 2) END\n"
+        "\tBIND b TO a AT 0.items\n"
+        "\tprint(a AT 0.items AT 0.value)\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("2\n", result.output);
     TEST_ASSERT_EQUAL_UINT_MESSAGE(baseline, freya_runtime_live_objects(),

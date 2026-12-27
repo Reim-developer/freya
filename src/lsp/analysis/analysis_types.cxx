@@ -15,6 +15,17 @@ std::string renderTypeList(const FreyaVec &types,
     return result;
 }
 
+std::string renderOfArgs(const FreyaVec &types, bool map) {
+    std::string result = " OF ";
+    for (std::size_t i = 0; i < types.count; i++) {
+        if (i > 0) {
+            result += (map && i == 1) ? " TO " : " AND ";
+        }
+        result += renderType(vecPtrAt<FreyaType>(types, i));
+    }
+    return result;
+}
+
 std::string renderType(const FreyaType *type) {
     if (type == nullptr) {
         return "?";
@@ -33,41 +44,41 @@ std::string renderType(const FreyaType *type) {
     case FREYA_TYPE_RANGE: return "range";
     case FREYA_TYPE_PTR: return "pointer";
     case FREYA_TYPE_ARRAY:
-        return renderType(type->elem) + "[]";
+        return "ARRAY OF " + renderType(type->elem);
     case FREYA_TYPE_ITERATOR:
-        return "Iterator<" + renderType(type->elem) + ">";
+        return "Iterator OF " + renderType(type->elem);
     case FREYA_TYPE_FUTURE:
-        return "Future<" + renderType(type->elem) + ">";
+        return "Future OF " + renderType(type->elem);
     case FREYA_TYPE_TASK:
-        return "Task<" + renderType(type->elem) + ">";
+        return "Task OF " + renderType(type->elem);
     case FREYA_TYPE_CHANNEL:
-        return "Channel<" + renderType(type->elem) + ">";
+        return "Channel OF " + renderType(type->elem);
     case FREYA_TYPE_JOIN_HANDLE:
-        return "JoinHandle<" + renderType(type->elem) + ">";
+        return "JoinHandle OF " + renderType(type->elem);
     case FREYA_TYPE_CELL:
         return renderType(type->elem);
     case FREYA_TYPE_CALLBACK:
-        return "Callback<" + renderType(type->elem) + ">";
+        return "Callback OF " + renderType(type->elem);
     case FREYA_TYPE_TUPLE:
         return renderTypeList(type->params, "(", ")");
     case FREYA_TYPE_FUNCTION: {
         std::string result = "Function" + renderTypeList(type->params, "(", ")");
-        result += " returns " + renderType(type->return_type);
+        result += " RETURNS " + renderType(type->return_type);
         return result;
     }
     case FREYA_TYPE_MAP:
-        return "Map" + renderTypeList(type->type_args, "<", ">");
+        return "Map" + renderOfArgs(type->type_args, true);
     case FREYA_TYPE_SET:
-        return "Set" + renderTypeList(type->type_args, "<", ">");
+        return "Set" + renderOfArgs(type->type_args, false);
     case FREYA_TYPE_DYNAMIC: {
-        std::string result = "dynamic ";
+        std::string result = "DYNAMIC ";
         if (type->module_alias != nullptr) {
             result += type->module_alias;
             result += "::";
         }
         result += textOf(type->struct_name);
         if (type->type_args.count > 0) {
-            result += renderTypeList(type->type_args, "<", ">");
+            result += renderOfArgs(type->type_args, false);
         }
         return result;
     }
@@ -84,7 +95,7 @@ std::string renderType(const FreyaType *type) {
             result = "?";
         }
         if (type->type_args.count > 0) {
-            result += renderTypeList(type->type_args, "<", ">");
+            result += renderOfArgs(type->type_args, false);
         }
         return result;
     }
@@ -98,7 +109,7 @@ std::string renderType(const FreyaType *type) {
 }
 
 /* Base type name without arguments or qualifiers, for member
-   lookup: "containers::Box<integer>" -> "Box", "integer[]" -> "". */
+   lookup: "containers::Box OF integer" -> "Box". */
 std::string baseTypeName(const FreyaType *type) {
     if (type == nullptr) {
         return "";
@@ -113,7 +124,7 @@ std::string baseTypeName(const FreyaType *type) {
 
 std::string baseTypeNameOfRendered(const std::string &rendered) {
     std::string name = rendered;
-    std::size_t cut = name.find_first_of("<[(");
+    std::size_t cut = name.find_first_of(" (");
     if (cut != std::string::npos) {
         name = name.substr(0, cut);
     }
@@ -121,8 +132,8 @@ std::string baseTypeNameOfRendered(const std::string &rendered) {
     if (colon != std::string::npos) {
         name = name.substr(colon + 2);
     }
-    if (name.starts_with("dynamic ")) {
-        name = name.substr(4);
+    if (name.starts_with("DYNAMIC ")) {
+        name = name.substr(8);
     }
     return name;
 }

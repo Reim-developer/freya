@@ -436,9 +436,7 @@ void Server::publishUnlinked(
         "declared target entry imports it, so FreyaLSP "
         "cannot offer services for it";
     diagnostic.help =
-        "import it from a target entry module, declare it "
-        "as a target entry in build.frey, or give it a main "
-        "function";
+        "import it from a target entry module, declare it as a target entry in build.frey, or give it a main function";
     diagnostic.severity = 1;
     snapshot->diagnostics_ = {diagnostic};
     publishDiagnostics(snapshot, document->version());

@@ -1,17 +1,17 @@
 // std/asynchronous tests. Run with:
 //   freya test tests/freya/asynchronous_test.frey
 // or the whole suite: freya test tests/freya
-import std::asynchronous from std as asynchronous
+IMPORT std::asynchronous FROM std AS asynchronous
 
-test "asynchronous sleep yield recv send":
-	variable run: Function() returns Future<integer> =
-		asynchronous anonymous function () returns Future<integer>:
-		variable channel: Channel<integer> = new Channel<integer>(capacity: 1)
-		variable sent: boolean = await asynchronous::send<integer>(channel, 41)
-		await asynchronous::sleep(1)
-		await asynchronous::yield_now()
-		variable value: Option<integer> = await asynchronous::recv<integer>(channel)
-		return sent ? value.value_or(0) + 1 : 0
-	end
+TEST "asynchronous sleep yield recv send":
+	VARIABLE run: Function() RETURNS Future OF integer =
+		ASYNCHRONOUS ANONYMOUS FUNCTION () RETURNS Future OF integer:
+		VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 1)
+		VARIABLE sent: boolean = AWAIT asynchronous::send OF integer(channel, 41)
+		AWAIT asynchronous::sleep(1)
+		AWAIT asynchronous::yield_now()
+		VARIABLE value: Option OF integer = AWAIT asynchronous::recv OF integer(channel)
+		RETURN sent ? value.value_or(0) + 1 : 0
+	END
 	assert_eq(block_on(run()), 42)
-end
+END

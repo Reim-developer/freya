@@ -18,36 +18,32 @@ static void expect_rejected_plain(const char *source) {
 
 void test_regression_167_channel_new_capacity(void) {
     expect_output(
-        "private function main() returns void:\n"
-        "\tvariable un: Channel<integer> ="
-        " new Channel<integer>(capacity: unbounded)\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE un: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"
         "\tun.send(1)\n"
         "\tun.send(2)\n"
         "\tprint(un.recv().value_or(0) + un.recv().value_or(0))\n"
-        "\tvariable bounded: Channel<integer> ="
-        " new Channel<integer>(capacity: 16)\n"
+        "\tVARIABLE bounded: Channel OF integer = NEW Channel OF integer(capacity: 16)\n"
         "\tbounded.send(3)\n"
         "\tprint(bounded.recv().value_or(0))\n"
-        "\tvariable rendezvous: Channel<integer> ="
-        " new Channel<integer>(capacity: 0)\n"
+        "\tVARIABLE rendezvous: Channel OF integer = NEW Channel OF integer(capacity: 0)\n"
         "\tprint(rendezvous.try_recv().is_some())\n"
-        "end\n",
+        "END\n",
         "3\n3\nfalse\n");
 
     expect_rejected_plain(
-        "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer> = new Channel<integer>()\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer()\n"
         "\tprint(1)\n"
-        "end\n");
+        "END\n");
     expect_rejected_plain(
-        "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer> = new Channel<integer>(16)\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(16)\n"
         "\tprint(1)\n"
-        "end\n");
+        "END\n");
     expect_rejected_plain(
-        "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer> ="
-        " Channel<integer>::unbounded()\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE ch: Channel OF integer = Channel OF integer::unbounded()\n"
         "\tprint(1)\n"
-        "end\n");
+        "END\n");
 }

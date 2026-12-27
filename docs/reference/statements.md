@@ -4,45 +4,41 @@
 
 ```text
 block      = { statement } ;
-statement  = variable | assign | compound | incdec | expr-stmt
+statement  = variable | bind | expr-stmt
            | if | while | for | match-stmt | select
-           | "break" | "continue" | return | yield
+           | "BREAK" | "CONTINUE" | return | yield
            | defer | using ;
-defer      = "defer" expr ;
-using      = "using" [ "shadow" ] ident ":" type "=" expr ":" block
-             "end" ;
-yield      = "yield" expr ;
-variable        = [ "mutable" ] [ "shadow" ] [ "reference" ]
-             "variable" ident ":" type "=" expr
-           | [ "mutable" ] "variable" "(" bindings ")" "=" expr ;
+defer      = "DEFER" expr ;
+using      = "USING" [ "SHADOW" ] ident ":" type "=" expr ":" block
+             "END" ;
+yield      = "YIELD" expr ;
+variable   = [ "MUTABLE" ] [ "SHADOW" ] [ "REFERENCE" ]
+             "VARIABLE" ident ":" type "=" expr
+           | [ "MUTABLE" ] "VARIABLE" "(" bindings ")" "=" expr ;
 bindings   = binding { "," binding } [ "," ] ;
-binding    = [ "mutable" ] [ "shadow" ] [ "reference" ] ident
+binding    = [ "MUTABLE" ] [ "SHADOW" ] [ "REFERENCE" ] ident
              ":" type | "_" ;
-assign     = target "=" expr ;
-compound   = target compound-op expr ;
-compound-op = "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^="
-            | "<<=" | ">>=" | "**=" ;
-incdec     = ( "++" | "--" ) target | target ( "++" | "--" ) ;
-target     = ident { "." ident | "[" expr "]" } ;
-if         = "if" expr ":" block
-             { "else if" expr ":" block }
-             [ "else" ":" block ] "end" ;
-while      = "while" expr ":" block "end" ;
-for        = "for" [ "mutable" ] [ "shadow" ]
-             [ "reference" | "variable" ] ident ":" type "in" expr
-             ":" block "end" ;
-match-stmt = "match" expr ":"
-             { "case" pattern [ "if" expr ]
-               ( "=>" expr | ":" block "end" ) } "end" ;
-select     = "select" ":" { select-case } "end" ;
-select-case = "case" [ select-binding "=" ] expr "." "recv" "(" ")" ":"
-                block "end"
-            | "case" [ binding "=" ] expr "." "send" "(" expr ")"
-                ":" block "end"
-            | "case" "after" "(" expr ")" ":" block "end"
-            | "default" ":" block "end" ;
-select-binding = [ "shadow" ] ident | "_" ;
-return     = "return" [ expr ] ;
+bind       = "BIND" expr "TO" target ;
+target     = ident { "." ident | "AT" expr } ;
+if         = "IF" expr ":" block
+             { "ELSE IF" expr ":" block }
+             [ "ELSE" ":" block ] "END" ;
+while      = "WHILE" expr ":" block "END" ;
+for        = "FOR" [ "MUTABLE" ] [ "SHADOW" ]
+             [ "REFERENCE" | "VARIABLE" ] ident ":" type "IN" expr
+             ":" block "END" ;
+match-stmt = "MATCH" expr ":"
+             { "CASE" pattern [ "IF" expr ]
+               ( "THEN" expr | ":" block "END" ) } "END" ;
+select     = "SELECT" ":" { select-case } "END" ;
+select-case = "CASE" [ select-binding "=" ] expr "." "recv" "(" ")" ":"
+                block "END"
+            | "CASE" [ binding "=" ] expr "." "send" "(" expr ")"
+                ":" block "END"
+            | "CASE" "AFTER" "(" expr ")" ":" block "END"
+            | "DEFAULT" ":" block "END" ;
+select-binding = [ "SHADOW" ] ident | "_" ;
+return     = "RETURN" [ expr ] ;
 ```
 
 Statements are terminated by a newline. Indentation carries no
@@ -51,94 +47,99 @@ declarations, plus test blocks.
 
 ## Bindings
 
-`variable` declares an immutable variable; `mutable variable` declares a
+`VARIABLE` declares an immutable variable; `MUTABLE VARIABLE` declares a
 mutable one. Loop variables
-are immutable unless declared `for mutable variable name: type in ...:`,
+are immutable unless declared `FOR MUTABLE VARIABLE name: TYPE IN ...:`,
 match bindings are immutable, and parameters are immutable unless
-declared `mutable variable`. A `mutable variable` parameter is a mutable
-local copy. Assignment requires the target to start from a mutable
-variable; assigning to an immutable variable is diagnosed with a
-suggestion to declare it `mutable variable`. Type annotations are
+declared `MUTABLE VARIABLE`. A `MUTABLE VARIABLE` parameter is a mutable
+local copy. A `BIND` target must start from a mutable
+variable; binding to an immutable variable is diagnosed with a
+suggestion to declare it `MUTABLE VARIABLE`. Type annotations are
 required: omitting one is diagnosed at the binding name with the
 expected annotation and, when the initializer type is known, a concrete
-suggested type. Strings are immutable: there is no assignment through a
+suggested type. Strings are immutable: there is no `BIND` through a
 string index.
 
-Destructuring binds every tuple element at once: `variable (q: integer,
+Destructuring binds every tuple element at once: `VARIABLE (q: integer,
 r: integer) = divmod(17, 5)`. Binding types are required and must match
 the element types; the binding count must equal the tuple arity. `_`
-discards an element and needs no type. Plain `variable` destructuring
-makes every named binding immutable; `mutable variable` destructuring
+discards an element and needs no type. Plain `VARIABLE` destructuring
+makes every named binding immutable; `MUTABLE VARIABLE` destructuring
 makes every named binding mutable. Destructuring is not nested: a
 binding is a name, not a pattern. The initializer evaluates once, before
 any binding is declared, so bindings cannot refer to each other.
 
 A binding that shadows a visible outer name must say so with
-`shadow`, in modifier order mutable, shadow, reference, variable:
-`shadow variable count: integer = count + 1` reads the outer
+`SHADOW`, in modifier order mutable, shadow, reference, variable:
+`SHADOW VARIABLE count: integer = count + 1` reads the outer
 `count` in its initializer, binds the new one for the rest of the
 scope, and restores the outer binding at scope exit. The same
-marker applies to parameters (`shadow width: integer`), loop
-variables (`for shadow item: string in items:`), pattern bindings
-(`case Success(shadow value):`), destructuring bindings, select
-bindings, and `using` resources. Shadowing without `shadow` is a
+marker applies to parameters (`SHADOW width: integer`), loop
+variables (`FOR SHADOW item: string IN items:`), pattern bindings
+(`CASE Success(SHADOW value):`), destructuring bindings, select
+bindings, and `USING` resources. Shadowing without `SHADOW` is a
 compile error naming the shadowed binding and its declaration
-position, `shadow` on a binding that shadows nothing is a compile
+position, `SHADOW` on a binding that shadows nothing is a compile
 error, and redeclaration in the same scope is a duplicate even
-with `shadow`. Macro-generated bindings are exempt.
+with `SHADOW`. Macro-generated bindings are exempt.
 
 A reference binding aliases a place instead of copying it:
-`reference variable name: T = place`, or `mutable reference
-variable` when the binding may rebind to another place.
+`REFERENCE VARIABLE name: T = place`, or `MUTABLE REFERENCE
+VARIABLE` when the binding may rebind to another place.
 Destructuring marks each reference binding individually,
-`variable (reference a: Counter, b: integer) = pair`, and
-`for reference item: T in xs:` aliases each array element.
-Pattern bindings take the same prefix: `case Some(reference
+`VARIABLE (REFERENCE a: Counter, b: integer) = pair`, and
+`FOR REFERENCE item: T IN xs:` aliases each array element.
+Pattern bindings take the same prefix: `CASE Some(REFERENCE
 n):`. See [Memory and sharing](memory.md#reference-binding).
 
 ```freya run
-private function divmod(a: integer, b: integer) returns (integer, integer):
-    return (a / b, a % b)
-end
+PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS (integer, integer):
+    RETURN (a / b, a % b)
+END
 
-private function main() returns void:
-    mutable variable (q: integer, r: integer) = divmod(17, 5)
-    q += 1
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE (q: integer, r: integer) = divmod(17, 5)
+    BIND q + 1 TO q
     print(q)
     print(r)
-    variable (_, only: integer) = divmod(20, 6)
+    VARIABLE (_, only: integer) = divmod(20, 6)
     print(only)
-end
+END
 // output:
 // 4
 // 2
 // 2
 ```
 
-## Assignment
+## Binding a new value
 
-Plain assignment evaluates the value first, then index expressions
-left to right. Compound assignment evaluates target index
-expressions exactly once, left to right, then the right-hand side,
-then loads the current target value, applies the operator, and
-stores through the same path. `++` and `--` are statements only, in
-prefix or postfix form, and step an `integer` or `float` target by one;
-they are not expressions and produce no value, so there is no
-pre/post value distinction. Assignment through a structure field or
-tuple index requires a `mutable variable` root.
+`BIND value TO target` stores a new value in an existing place:
+a variable, a field such as `SELF.count`, an index such as
+`values AT index`, or a reference binding. The declaration
+initializer keeps its equals sign, because initialization is not
+assignment. There are no compound assignment or increment
+operators; an update states the new value in full, as in
+`BIND count + 1 TO count`.
+
+Target index expressions evaluate first, left to right, exactly
+once; then the value evaluates; then the store happens through
+the saved path. A compound update whose index has side effects
+therefore saves the index in a variable first, so the value and
+the target name the same element. Binding through a structure
+field or tuple index requires a `MUTABLE VARIABLE` root.
 
 ```freya run
-private function main() returns void:
-    mutable variable total: integer = 10
-    total += 5
-    total <<= 2
-    total++
-    ++total
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE total: integer = 10
+    BIND total + 5 TO total
+    BIND total << 2 TO total
+    BIND total + 1 TO total
+    BIND total + 1 TO total
     print(total)
-    mutable variable pair: (integer, string) = (1, "a")
-    pair.0 += 41
+    MUTABLE VARIABLE pair: (integer, string) = (1, "a")
+    BIND pair.0 + 41 TO pair.0
     print(pair.0)
-end
+END
 // output:
 // 62
 // 42
@@ -148,26 +149,26 @@ Mutating array methods (`push`, `pop`, `insert`, `remove`, `sort`,
 `reverse`) require a mutable variable receiver and write the result back
 to it, so other aliases of the old array do not observe the mutation
 (copy-on-write: in-place growth only when the receiver is provably
-unaliased). Map and set mutation is in place and needs no `mutable
-variable` receiver. See [Memory and sharing](memory.md).
+unaliased). Map and set mutation is in place and needs no `MUTABLE
+VARIABLE` receiver. See [Memory and sharing](memory.md).
 
 ## Conditionals and loops
 
-`if`/`else if`/`else` conditions must be `boolean`. `while` repeats while
-its condition holds. `break` and `continue` apply to the innermost
+`IF`/`ELSE IF`/`ELSE` conditions must be `boolean`. `WHILE` repeats while
+its condition holds. `BREAK` and `CONTINUE` apply to the innermost
 loop.
 
-The `for` loop iterates arrays, strings, ranges, maps, sets,
-`Iterator<T>` values (including generators), and user iterators
-implementing `Iterator<T>`. The declared loop variable type must
-equal the element type. `for i: integer in 0..10:` binds `i` to 0
+The `FOR` loop iterates arrays, strings, ranges, maps, sets,
+`Iterator OF T` values (including generators), and user iterators
+implementing `Iterator OF T`. The declared loop variable type must
+equal the element type. `FOR i: integer IN 0..10:` binds `i` to 0
 through 9, and `0..=10` includes 10. Range bounds are evaluated
 once, before the first iteration.
 
 Mutation during iteration: the iterable value and its length are
 captured once before the first iteration. Array elements are read
-live, so assigning `xs[1]` during iteration is visible when that
-index is reached; reassigning the original variable does not affect
+live, so `BIND value TO xs AT 1` during iteration is visible when that
+index is reached; rebinding the original variable does not affect
 the loop, and arrays cannot grow, so the length never changes under
 the loop. Strings are immutable. Map and set iteration runs over a
 snapshot taken at loop start, so mutating the collection during
@@ -175,15 +176,15 @@ iteration does not affect the snapshot. A named user iterator
 advances in place; a temporary iterator is owned by the loop.
 
 ```freya run
-private function main() returns void:
-    mutable variable xs: integer[] = [1, 2, 3]
-    for x: integer in xs:
-        if x == 1:
-            xs[1] = 20
-        end
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3 END
+    FOR x: integer IN xs:
+        IF x EQUAL 1:
+            BIND 20 TO xs AT 1
+        END
         print(x)
-    end
-end
+    END
+END
 // output:
 // 1
 // 20
@@ -192,43 +193,43 @@ end
 
 ## Match statements
 
-A match statement takes `case` arms in two forms: an inline arm,
-`case pattern => expression`, holding one expression, and a block
-arm, `case pattern:` with a block ending in `end`. It is
+A match statement takes `CASE` arms in two forms: an inline arm,
+`CASE pattern THEN expression`, holding one expression, and a block
+arm, `CASE pattern:` with a block ending in `END`. It is
 exhaustive, with the same pattern rules as the match expression.
 A match statement returns on every path only when every arm
 returns.
 
 ```freya run
-private function main() returns void:
-    variable maybe: Option<integer> = Some(41)
-    match maybe:
-        case Some(value):
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE maybe: Option OF integer = Some(41)
+    MATCH maybe:
+        CASE Some(value):
             print(value + 1)
-        end
-        case None => print(0)
-    end
-end
+        END
+        CASE None THEN print(0)
+    END
+END
 // output:
 // 42
 ```
 
 ## Select statements
 
-`select` waits until one case can proceed, then runs that
-arm only. `select`, `case`, `default`, and `after` are
+`SELECT` waits until one case can proceed, then runs that
+arm only. `SELECT`, `CASE`, `DEFAULT`, and `AFTER` are
 contextual: they are recognized at the start of a select
 statement and inside it, and remain ordinary identifiers
 elsewhere. At least one case is required, at most one
-`default`, and at most 63 cases.
+`DEFAULT`, and at most 63 cases.
 
-A receive case `case value = channel.recv():` binds
-`Option<T>`; a send case `case ok = channel.send(item):`
+A receive case `CASE value = channel.recv():` binds
+`Option OF T`; a send case `CASE ok = channel.send(item):`
 binds `boolean`. The binding is immutable, scoped to its arm,
 and may be omitted or written `_ =`. Channel expressions,
-send values, and `after` durations (an `integer` count of
+send values, and `AFTER` durations (an `integer` count of
 milliseconds; negative is a runtime error) are evaluated
-once, in source order, before waiting. Several `after`
+once, in source order, before waiting. Several `AFTER`
 cases are allowed; the earliest deadline wins.
 
 Ready communication cases are chosen by a rotating start
@@ -236,49 +237,49 @@ index, not source order. A receive case whose channel is
 closed and drained is excluded from the wait set and never
 delivers `None`; queued values on a closed channel still
 deliver `Some`. If every case is such a receive and no
-send, `after`, or `default` case remains, select is a
+send, `AFTER`, or `DEFAULT` case remains, select is a
 runtime error: `select has no live cases: every receive
 channel is closed and drained`. A send case on a closed
-channel is ready and binds `false`, as does a send still
-waiting when its channel closes. An expired `after` loses
-to a ready communication case and wins over `default`;
-`default` runs only when no communication case is ready.
+channel is ready and binds `FALSE`, as does a send still
+waiting when its channel closes. An expired `AFTER` loses
+to a ready communication case and wins over `DEFAULT`;
+`DEFAULT` runs only when no communication case is ready.
 Once a send case is chosen and waiting for a receiver on a
-rendezvous channel, `after` and `default` no longer
-interrupt it; closing the channel resolves it with `false`.
+rendezvous channel, `AFTER` and `DEFAULT` no longer
+interrupt it; closing the channel resolves it with `FALSE`.
 
 Inside an asynchronous function select suspends the task; in other
 code it blocks the current thread. Cancellation of an asynchronous
 select removes a send that has not landed and unregisters
-its cases. `break` and `continue` in an arm apply to the
+its cases. `BREAK` and `CONTINUE` in an arm apply to the
 enclosing loop, and a select returns on every path only
 when every arm returns.
 
 ```freya run
-private function main() returns void:
-    variable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
     ch.close()
-    select:
-        case value = ch.recv():
+    SELECT:
+        CASE value = ch.recv():
             print(value.value_or(-1))
-        end
-        default:
+        END
+        DEFAULT:
             print("closed and drained")
-        end
-    end
-end
+        END
+    END
+END
 // output:
 // closed and drained
 ```
 
 ## Return and yield
 
-`return` with a value returns from a non-void function; bare
-`return` ends a `void` function, a generator, or a test early. A
+`RETURN` with a value returns from a non-void function; bare
+`RETURN` ends a `void` function, a generator, or a test early. A
 non-void function must return a value of the declared type on every
 path. A path ending in `exit(...)` counts as returning.
 
-`yield expr` is a statement, not an expression, and is valid only
+`YIELD EXPR` is a statement, not an expression, and is valid only
 directly in a generator body: a nested ordinary anonymous
 function cannot yield
 for its enclosing generator, and methods cannot be generators. See
@@ -286,30 +287,30 @@ for its enclosing generator, and methods cannot be generators. See
 
 ## Scope cleanup: defer and using
 
-`defer expr` registers `expr` to run when the enclosing block
-exits. `using name: Type = expr:` binds a resource for the block
+`DEFER EXPR` registers `expr` to run when the enclosing block
+exits. `USING name: Type = EXPR:` binds a resource for the block
 and calls `name.close()` when the block exits; a type without a
 `close` method is a compile error.
 
 ```freya run
-private structure Connection:
-    public field name: string
-end
+PRIVATE STRUCTURE Connection:
+    PUBLIC FIELD name: string
+END
 
-implement Connection:
-    public function close(mutable variable self: Connection) returns void:
-        print("closed " + self.name)
-    end
-end
+IMPLEMENT Connection:
+    PUBLIC FUNCTION close(MUTABLE VARIABLE SELF: Connection) RETURNS void:
+        print("closed " + SELF.name)
+    END
+END
 
-private function main() returns void:
-    defer print("main cleanup")
-    using conn: Connection = new Connection(name: "db"):
-        defer print("block cleanup")
+PRIVATE FUNCTION main() RETURNS void:
+    DEFER print("main cleanup")
+    USING conn: Connection = NEW Connection(name: "db"):
+        DEFER print("block cleanup")
         print("using " + conn.name)
-    end
+    END
     print("after block")
-end
+END
 // output:
 // using db
 // block cleanup
@@ -319,14 +320,14 @@ end
 ```
 
 Cleanups run last-registered first (LIFO) on every exit path:
-falling off the block, `return`, `break`, `continue`, the `?`
+falling off the block, `RETURN`, `BREAK`, `CONTINUE`, the `?`
 early return, a runtime error unwinding through the frame, and
 asynchronous task cancellation. A generator's cleanups run when the
 generator finishes or fails, or when a suspended generator is
 dropped, not when it yields; a suspended future's cleanups run
 when it is dropped or cancelled. The cleanup expression captures
 variables implicitly, so it observes the value at exit
-time; `defer` and `using` cleanups take no
+time; `DEFER` and `USING` cleanups take no
 capture list.
 If a cleanup itself fails or calls `exit`, the remaining
 cleanups still run; the first failure or exit propagates, and a

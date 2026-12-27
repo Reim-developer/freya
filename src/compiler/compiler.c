@@ -567,7 +567,7 @@ void freya_compiler_emit_zero_value(Compiler *compiler, const FreyaIrType *type,
             freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, span);
             break;
         }
-        if (strncmp(decl->name, "Option<", 7) == 0 ||
+        if (strncmp(decl->name, "Option OF ", 10) == 0 ||
             strcmp(decl->name, "Option") == 0) {
             variant = 1; /* None */
         }

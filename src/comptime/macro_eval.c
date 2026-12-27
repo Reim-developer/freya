@@ -168,8 +168,7 @@ static int evaluate_macro(FreyaArena *arena,
 
     if (eval_depth >= 64) {
         freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_COMPTIME,
-                       "macro '%s' expansion is nested too deep "
-                       "(limit 64)",
+                       "MACRO '%s' expansion is nested too deep (limit 64)",
                        decl->name);
         return 0;
     }
@@ -182,11 +181,11 @@ static int evaluate_macro(FreyaArena *arena,
                 if (!at_end) {
                     FreyaTokenKind kind = input[i].kind;
                     if (kind == FREYA_TOK_LPAREN ||
-                        kind == FREYA_TOK_LBRACKET ||
+                        kind == FREYA_TOK_ARRAY ||
                         kind == FREYA_TOK_LBRACE) {
                         depth++;
                     } else if (kind == FREYA_TOK_RPAREN ||
-                               kind == FREYA_TOK_RBRACKET ||
+                               kind == FREYA_TOK_END ||
                                kind == FREYA_TOK_RBRACE) {
                         depth--;
                     }
@@ -200,8 +199,7 @@ static int evaluate_macro(FreyaArena *arena,
                     if (arg_count >= 128) {
                         freya_diag_add(arena, diags, span,
                             FREYA_DIAG_MACRO_EXPANSION,
-                                       "macro '%s' takes at most "
-                                       "128 arguments",
+                                       "macro '%s' takes at most 128 arguments",
                                        decl->name);
                         return 0;
                     }
@@ -221,8 +219,7 @@ static int evaluate_macro(FreyaArena *arena,
     if ((!variadic && arg_count != param_count) ||
         (variadic && arg_count + 1 < param_count)) {
         freya_diag_add(arena, diags, span, FREYA_DIAG_MACRO_EXPANSION,
-                       "macro '%s' expects %s%zu argument(s), "
-                       "found %zu",
+                       "MACRO '%s' expects %s%zu argument(s), found %zu",
                        decl->name, variadic ? "at least " : "",
                        variadic ? param_count - 1 : param_count,
                        arg_count);
@@ -302,14 +299,14 @@ static int evaluate_macro(FreyaArena *arena,
         }
         freya_macro_tv_ident(&assembled, param->name, span);
         freya_macro_tv_kind(&assembled, FREYA_TOK_COLON, span);
-        freya_macro_tv_ident(&assembled, "Ast", span);
         if (param->is_variadic) {
-            freya_macro_tv_kind(&assembled, FREYA_TOK_LBRACKET, span);
-            freya_macro_tv_kind(&assembled, FREYA_TOK_RBRACKET, span);
+            freya_macro_tv_kind(&assembled, FREYA_TOK_ARRAY, span);
+            freya_macro_tv_kind(&assembled, FREYA_TOK_OF, span);
         }
+        freya_macro_tv_ident(&assembled, "Ast", span);
     }
     freya_macro_tv_kind(&assembled, FREYA_TOK_RPAREN, span);
-    freya_macro_tv_ident(&assembled, "returns", span);
+    freya_macro_tv_ident(&assembled, "RETURNS", span);
     freya_macro_tv_ident(&assembled, "Ast", span);
     freya_macro_tv_kind(&assembled, FREYA_TOK_COLON, span);
     freya_macro_tv_kind(&assembled, FREYA_TOK_NEWLINE, span);

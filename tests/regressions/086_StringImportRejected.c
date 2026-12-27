@@ -66,10 +66,9 @@ static void expect_string_import_rejected(
     LoadResult result;
     char source[512];
     snprintf(source, sizeof source,
-             "%s"
-             "private function main() returns void:\n"
+             "%sPRIVATE FUNCTION main() RETURNS void:\n"
              "\tprint(1)\n"
-             "end\n",
+             "END\n",
              import_line);
     test_write_file_in(work_dir, "src/main.frey", source);
     result = load_entry("src/main.frey");
@@ -104,32 +103,28 @@ void test_regression_086_string_import_rejected(void) {
     test_make_dir_in(work_dir, "lib");
     test_make_dir_in(work_dir, "lib/core");
     test_write_file_in(work_dir, "build.frey",
-               "import std::build from std as build\n"
-               "public function targets(b: build::Builder) returns "
-               "build::Graph:\n"
+               "IMPORT std::build FROM std AS build\n"
+               "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-               "\tb.public_module(\"core::net\", files: ["
-               "\"lib/core/net.frey\"])\n"
-               "\tb.module(\"core::helper\", files: ["
-               "\"lib/core/helper.frey\"])\n"
-               "\tvariable app: build::Target = b.freya_test("
-               "\"app\", entry: \"src/main.frey\")\n"
-               "\treturn b.graph([app])\n"
-               "end\n");
+               "\tb.public_module(\"core::net\", files: ARRAY \"lib/core/net.frey\" END)\n"
+               "\tb.module(\"core::helper\", files: ARRAY \"lib/core/helper.frey\" END)\n"
+               "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+               "\tRETURN b.graph(ARRAY app END)\n"
+               "END\n");
     test_write_file_in(work_dir, "lib/core.frey",
-               "public function answer() returns integer:\n"
-               "\treturn 42\n"
-               "end\n");
+               "PUBLIC FUNCTION answer() RETURNS integer:\n"
+               "\tRETURN 42\n"
+               "END\n");
     test_write_file_in(work_dir, "lib/core/net.frey",
-               "public constant NET: integer = 7\n");
+               "PUBLIC CONSTANT NET: integer = 7\n");
     test_write_file_in(work_dir, "lib/core/helper.frey",
-               "public function bonus() returns integer:\n"
-               "\treturn 1\n"
-               "end\n");
+               "PUBLIC FUNCTION bonus() RETURNS integer:\n"
+               "\tRETURN 1\n"
+               "END\n");
     test_write_file_in(work_dir, "lib/util.frey",
-               "public function util() returns integer:\n"
-               "\treturn 3\n"
-               "end\n");
+               "PUBLIC FUNCTION util() RETURNS integer:\n"
+               "\tRETURN 3\n"
+               "END\n");
 
     /* Every string spelling is the same plain error: a
        parent-relative path to the declared crate root, to a
@@ -137,23 +132,23 @@ void test_regression_086_string_import_rejected(void) {
        extension, to a private module, and to a file no
        declaration names. */
     expect_string_import_rejected(
-        "import \"../lib/core\" as core\n");
+        "IMPORT \"../lib/core\" AS core\n");
     expect_string_import_rejected(
-        "import \"../lib/core/net\" as net\n");
+        "IMPORT \"../lib/core/net\" AS net\n");
     expect_string_import_rejected(
-        "import \"./../lib/core.frey\" as core\n");
+        "IMPORT \"./../lib/core.frey\" AS core\n");
     expect_string_import_rejected(
-        "import \"../lib/core/helper\" as helper\n");
+        "IMPORT \"../lib/core/helper\" AS helper\n");
     expect_string_import_rejected(
-        "import \"../lib/util\" as util\n");
+        "IMPORT \"../lib/util\" AS util\n");
 
     /* The declared import loads, root and submodule. */
     test_write_file_in(work_dir, "src/main.frey",
-               "import core from core\n"
-               "import core::net from core\n"
-               "private function main() returns void:\n"
+               "IMPORT core FROM core\n"
+               "IMPORT core::net FROM core\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(core::answer() + core::net::NET)\n"
-               "end\n");
+               "END\n");
     result = load_entry("src/main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
@@ -161,10 +156,10 @@ void test_regression_086_string_import_rejected(void) {
     /* A private module stays private through the declared
        import from outside its crate. */
     test_write_file_in(work_dir, "src/main.frey",
-               "import core::helper from core as helper\n"
-               "private function main() returns void:\n"
+               "IMPORT core::helper FROM core AS helper\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(helper::bonus())\n"
-               "end\n");
+               "END\n");
     result = load_entry("src/main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
@@ -176,10 +171,10 @@ void test_regression_086_string_import_rejected(void) {
     /* A file no declaration names is not a crate, however
        it is laid out in the project. */
     test_write_file_in(work_dir, "src/main.frey",
-               "import util from util\n"
-               "private function main() returns void:\n"
+               "IMPORT util FROM util\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(util::util())\n"
-               "end\n");
+               "END\n");
     result = load_entry("src/main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);

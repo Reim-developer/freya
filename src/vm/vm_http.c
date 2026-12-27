@@ -15,7 +15,7 @@
 /* Argument order, shared by https.request and
    https::request_async and documented in
    docs/stdlib/https.md:
-     0 method, 1 url, 2 headers (string[]), 3 body,
+     0 method, 1 url, 2 headers (ARRAY OF string), 3 body,
      4 max_redirects, 5 allow_https_downgrade, 6 ca_pem,
      7 proxy_url, 8 proxy_username, 9 proxy_password,
      10 use_env_proxy, 11 connect_timeout_ms,
@@ -23,7 +23,7 @@
      14 http_version ("auto", "1.1", or "2"),
      15 accept_encoding, 16 client_cert_pem,
      17 client_key_pem, 18 use_cookie_jar,
-     19 cookie_jar (string[]), 20 allow_ntlm_proxy_auth. */
+     19 cookie_jar (ARRAY OF string), 20 allow_ntlm_proxy_auth. */
 #define FREYA_HTTP_REQUEST_ARGC 21
 
 static int copy_string_array(FreyaValue value, char ***out,

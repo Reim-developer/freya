@@ -12,28 +12,28 @@
    legacy alias. */
 void test_regression_056_module_access_colon_colon(void) {
     RunResult result = run_source(
-        "import std::math from std as math\n"
-        "import std::collections from std as collections\n"
-        "private use math::gcd as greatest\n"
-        "private function main() returns void:\n"
+        "IMPORT std::math FROM std AS math\n"
+        "IMPORT std::collections FROM std AS collections\n"
+        "PRIVATE USE math::gcd AS greatest\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(math::gcd(48, 36))\n"
         "\tprint(greatest(48, 36))\n"
-        "\tmutable variable heap: collections::Heap<integer> =\n"
-        "\t\tcollections::heap_new<integer>()\n"
-        "\theap.push<integer>(7)\n"
-        "\tprint(heap.pop<integer>().value_or(0))\n"
+        "\tMUTABLE VARIABLE heap: collections::Heap OF integer =\n"
+        "\t\tcollections::heap_new OF integer()\n"
+        "\theap.push OF integer(7)\n"
+        "\tprint(heap.pop OF integer().value_or(0))\n"
         "\tprint(env(\"FREYA_REGRESSION_UNSET\").is_none())\n"
         "\tprint(len(args()))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("12\n12\n7\ntrue\n0\n", result.output);
 
     result = run_source(
-        "import std::math from std as math\n"
-        "private function main() returns void:\n"
+        "IMPORT std::math FROM std AS math\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(math.gcd(48, 36))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -43,9 +43,9 @@ void test_regression_056_module_access_colon_colon(void) {
         strstr(result.diagnostics, "help: write 'math::gcd'"));
 
     result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tstd.exit(3)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -54,11 +54,11 @@ void test_regression_056_module_access_colon_colon(void) {
         strstr(result.diagnostics, "help: write 'exit(...)'"));
 
     result = run_source(
-        "import std::math from std as math\n"
-        "private function main() returns void:\n"
-        "\tvariable value: math.Box<integer> = new math::Box<integer>(value: 1)\n"
+        "IMPORT std::math FROM std AS math\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE value: math.Box OF integer = NEW math::Box OF integer(value: 1)\n"
         "\tprint(value.value)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics, "help: write 'math::Box'"));

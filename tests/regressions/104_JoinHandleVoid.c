@@ -9,7 +9,7 @@
    are exercised on the same path. */
 void test_regression_104_join_handle_void(void) {
     const char *source =
-        "private function work(n: integer) returns void:\n"
+        "PRIVATE FUNCTION work(n: integer) RETURNS void:\n"
         "\tprint(n)\n"
         "\tprint(\"hippo\".starts_with(\"hip\"))\n"
         "\tprint(\"hippo\".starts_with(\"ppo\"))\n"
@@ -17,22 +17,21 @@ void test_regression_104_join_handle_void(void) {
         "\tprint(\"hippo\".ends_with(\"hip\"))\n"
         "\tprint(\"hippo\".starts_with(\"\"))\n"
         "\tprint(\"hi\".ends_with(\"hippo\"))\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable n: integer = 42\n"
-        "\tvariable handle: JoinHandle<void> = thread_spawn("
-        "anonymous function [capture n]() returns void:\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE n: integer = 42\n"
+        "\tVARIABLE handle: JoinHandle OF void = thread_spawn(ANONYMOUS FUNCTION CAPTURE n() RETURNS void:\n"
         "\t\twork(n)\n"
-        "\tend)\n"
-        "\tmatch handle.join():\n"
-        "\t\tcase Success(done):\n"
+        "\tEND)\n"
+        "\tMATCH handle.join():\n"
+        "\t\tCASE Success(done):\n"
         "\t\t\tprint(\"joined\")\n"
-        "\t\tend\n"
-        "\t\tcase Failure(message):\n"
+        "\t\tEND\n"
+        "\t\tCASE Failure(message):\n"
         "\t\t\tprint(message)\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n";
+        "\t\tEND\n"
+        "\tEND\n"
+        "END\n";
     RunResult result = run_source(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);

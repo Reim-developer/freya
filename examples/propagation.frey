@@ -2,16 +2,16 @@
 // or returns the Failure from the enclosing function unchanged.
 // Run with: freya run examples/propagation.frey
 
-private function parse_positive(text: string) returns Result<integer, string>:
-	variable value: integer = text.parse_integer() otherwise error
-	if value <= 0:
-		return Failure("not positive")
-	end
-	return Success(value)
-end
+PRIVATE FUNCTION parse_positive(text: string) RETURNS Result OF integer AND string:
+	VARIABLE value: integer = text.parse_integer() OTHERWISE ERROR
+	IF value LESS THAN OR EQUAL 0:
+		RETURN Failure("not positive")
+	END
+	RETURN Success(value)
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(parse_positive("42").value_or(-1))
 	print(parse_positive("x").value_or(-1))
 	print(parse_positive("-3").is_failure())
-end
+END

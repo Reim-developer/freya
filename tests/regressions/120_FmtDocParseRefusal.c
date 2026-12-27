@@ -92,9 +92,9 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
     char err[4096];
     char content[4096];
     const char *invalid =
-        "private function main() returns void:\n"
-        "\tvariable x: integer = = 3\n"
-        "end\n";
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: integer = = 3\n"
+        "END\n";
 
     /* Syntax error: fmt refuses, file untouched. */
     write_fixture(invalid);
@@ -127,18 +127,18 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
     /* A type error with valid syntax still formats: parse is
        the gate, not the checker. Formatting is idempotent
        and --check then passes. */
-    write_fixture("private function main() returns void:\n"
-                  "variable x: integer = \"three\"\n"
-                  "print(x)\n"
-                  "end\n");
+    write_fixture("PRIVATE FUNCTION main() RETURNS void:\n"
+    	"VARIABLE x: integer = \"three\"\n"
+    	"print(x)\n"
+    	"END\n");
     TEST_ASSERT_EQUAL_INT(0, run_tool("fmt", out, sizeof out, err,
                                       sizeof err));
     read_fixture(content, sizeof content);
     TEST_ASSERT_EQUAL_STRING(
-        "private function main() returns void:\n"
-        "\tvariable x: integer = \"three\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: integer = \"three\"\n"
         "\tprint(x)\n"
-        "end\n",
+        "END\n",
         content);
     TEST_ASSERT_EQUAL_INT(0, run_tool("fmt-check", out, sizeof out,
                                       err, sizeof err));
@@ -146,17 +146,17 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
                                       sizeof err));
     read_fixture(content, sizeof content);
     TEST_ASSERT_EQUAL_STRING(
-        "private function main() returns void:\n"
-        "\tvariable x: integer = \"three\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: integer = \"three\"\n"
         "\tprint(x)\n"
-        "end\n",
+        "END\n",
         content);
 
     /* A valid file still documents. */
     write_fixture("// Adds one.\n"
-                  "public function add_one(x: integer) returns integer:\n"
-                  "\treturn x + 1\n"
-                  "end\n");
+    	"PUBLIC FUNCTION add_one(x: integer) RETURNS integer:\n"
+    	"\tRETURN x + 1\n"
+    	"END\n");
     TEST_ASSERT_EQUAL_INT(0, run_tool("doc", out, sizeof out, err,
                                       sizeof err));
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(out, "add_one"), out);

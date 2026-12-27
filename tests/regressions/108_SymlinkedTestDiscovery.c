@@ -47,9 +47,9 @@ void test_regression_108_symlinked_test_discovery(void) {
              dir_path);
     file = fopen(real_path, "wb");
     TEST_ASSERT_NOT_NULL(file);
-    TEST_ASSERT_TRUE(fputs("test \"linked\":\n"
-                           "\tassert_true(true)\n"
-                           "end\n",
+    TEST_ASSERT_TRUE(fputs("TEST \"linked\":\n"
+    	"\tassert_true(TRUE)\n"
+    	"END\n",
                            file) != EOF);
     TEST_ASSERT_EQUAL_INT(0, fclose(file));
     TEST_ASSERT_EQUAL_INT(0, mkdir(dir_path, 0777));

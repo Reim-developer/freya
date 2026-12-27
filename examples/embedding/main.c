@@ -41,10 +41,10 @@ int main(void) {
                                     NULL) != FREYA_EMBED_OK ||
         freya_embed_load_source(
             vm, "example.frey",
-            "private native function native_add(x: integer, y: integer) returns integer\n"
-            "private function compute(x: integer) returns integer:\n"
-            "\treturn native_add(x, 22)\n"
-            "end\n") != FREYA_EMBED_OK ||
+            "PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer\n"
+            "PRIVATE FUNCTION compute(x: integer) RETURNS integer:\n"
+            "\tRETURN native_add(x, 22)\n"
+            "END\n") != FREYA_EMBED_OK ||
         freya_embed_call(vm, "compute", args, 1, &result, NULL) !=
             FREYA_EMBED_OK) {
         fprintf(stderr, "embedding failed: %s\n",

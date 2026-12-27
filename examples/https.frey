@@ -8,27 +8,27 @@
 // use_env_proxy opts into the environment. This example only
 // checks validation so it runs without a network; replace the
 // URL in fetch with a real https:// endpoint to fetch it.
-import std::https from std as https
+IMPORT std::https FROM std AS https
 
-private asynchronous function fetch(url: string) returns Future<string>:
-	variable result: Result<string, string> = await https::get_follow_asynchronous(url)
-	return result.value_or("fetch failed")
-end
+PRIVATE ASYNCHRONOUS FUNCTION fetch(url: string) RETURNS Future OF string:
+	VARIABLE result: Result OF string AND string = AWAIT https::get_follow_asynchronous(url)
+	RETURN result.value_or("fetch failed")
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(https::DEFAULT_MAX_REDIRECTS)
 	print(https::get("http://example.com/").is_failure())
 	print(https::get_any_scheme("ftp://example.com/").is_failure())
-	print(https::request("GET", "http://example.com/", [], max_redirects: -1).is_failure())
-	print(https::request_full("GET", "http://example.com/", [], proxy_url: "gopher://127.0.0.1:70")
-		.is_failure())
-	print(https::request("GET", "http://example.com/", [],
+	print(https::request("GET", "http://example.com/", ARRAY END, max_redirects: -1).is_failure())
+	print(https::request_full("GET", "http://example.com/", ARRAY END,
+		proxy_url: "gopher://127.0.0.1:70").is_failure())
+	print(https::request("GET", "http://example.com/", ARRAY END,
 		proxy_url: "socks5://user:pass@127.0.0.1:1080").is_failure())
 	// A session names policy once and owns its cookie jar;
 	// verb methods return the full response.
-	mutable variable session: https::Session =
-		https::session(headers: ["X-App: example"], total_timeout_ms: 5000)
+	MUTABLE VARIABLE session: https::Session =
+		https::session(headers: ARRAY "X-App: example" END, total_timeout_ms: 5000)
 	print(session.max_redirects)
 	print(len(session.cookies))
 	print(https::post("http://example.com/", body: "x", max_redirects: -1).is_failure())
-end
+END

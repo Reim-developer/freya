@@ -67,6 +67,32 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
     const char *start = *cursor;
     size_t length;
     char name[256];
+    if (strncmp(*cursor, "ARRAY OF ", 9) == 0) {
+        FreyaType *elem;
+        *cursor += 9;
+        elem = parse_mangled_type(mono, cursor);
+        if (elem == NULL) return NULL;
+        type = (FreyaType *)freya_arena_alloc(mono->arena, sizeof *type);
+        memset(type, 0, sizeof *type);
+        type->kind = FREYA_TYPE_ARRAY;
+        type->elem = elem;
+        freya_vec_init(&type->type_args, sizeof(FreyaType *));
+        freya_vec_init(&type->params, sizeof(FreyaType *));
+        return type;
+    }
+    if (strncmp(*cursor, "DYNAMIC ", 8) == 0) {
+        FreyaType *trait_ref;
+        *cursor += 8;
+        trait_ref = parse_mangled_type(mono, cursor);
+        if (trait_ref == NULL) return NULL;
+        type = (FreyaType *)freya_arena_alloc(mono->arena, sizeof *type);
+        memset(type, 0, sizeof *type);
+        type->kind = FREYA_TYPE_DYNAMIC;
+        type->struct_name = trait_ref->struct_name;
+        type->type_args = trait_ref->type_args;
+        freya_vec_init(&type->params, sizeof(FreyaType *));
+        return type;
+    }
     if (**cursor == '(') {
         (*cursor)++;
         type = (FreyaType *)freya_arena_alloc(mono->arena, sizeof *type);
@@ -118,7 +144,7 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
                 break;
             }
         }
-        if (strncmp(*cursor, ") returns ", 10) != 0) {
+        if (strncmp(*cursor, ") RETURNS ", 10) != 0) {
             return NULL;
         }
         *cursor += 10;
@@ -166,7 +192,7 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
             type->kind = FREYA_TYPE_F32;
         } else if (strcmp(name, "character") == 0) {
             type->kind = FREYA_TYPE_CHARACTER;
-        } else if (strcmp(name, "dynamic") == 0) {
+        } else if (strcmp(name, "DYNAMIC") == 0) {
             type->kind = FREYA_TYPE_DYNAMIC;
         } else if (strcmp(name, "Map") == 0) {
             type->kind = FREYA_TYPE_MAP;
@@ -181,8 +207,8 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
             type->kind = FREYA_TYPE_STRUCT;
             type->struct_name = freya_arena_strdup(mono->arena, name);
         }
-        if (**cursor == '<') {
-            (*cursor)++;
+        if (strncmp(*cursor, " OF ", 4) == 0) {
+            *cursor += 4;
             for (;;) {
                 FreyaType *arg = parse_mangled_type(mono, cursor);
                 if (arg == NULL) {
@@ -190,37 +216,26 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
                 }
                 FREYA_VEC_PUSH(mono->arena, &type->type_args, FreyaType *,
                                arg);
-                if (**cursor == ',') {
-                    (*cursor)++;
+                if (strncmp(*cursor, " AND ", 5) == 0) {
+                    *cursor += 5;
+                    continue;
+                }
+                if (strncmp(*cursor, " TO ", 4) == 0) {
+                    *cursor += 4;
                     continue;
                 }
                 break;
             }
-            if (**cursor != '>') {
-                return NULL;
-            }
-            (*cursor)++;
         }
         if (type->kind == FREYA_TYPE_DYNAMIC &&
             type->type_args.count == 1) {
-            /* dynamic<Trait<args>>: the single parsed argument is the
-               trait reference itself. */
+            /* DYNAMIC Trait OF args: the single parsed argument is
+               the trait reference itself. */
             FreyaType *trait_ref =
                 *(FreyaType **)freya_vec_get(&type->type_args, 0);
             type->struct_name = trait_ref->struct_name;
             type->type_args = trait_ref->type_args;
         }
-    }
-    while (strncmp(*cursor, "[]", 2) == 0) {
-        FreyaType *array =
-            (FreyaType *)freya_arena_alloc(mono->arena, sizeof *array);
-        *cursor += 2;
-        memset(array, 0, sizeof *array);
-        array->kind = FREYA_TYPE_ARRAY;
-        array->elem = type;
-        freya_vec_init(&array->type_args, sizeof(FreyaType *));
-        freya_vec_init(&array->params, sizeof(FreyaType *));
-        type = array;
     }
     return type;
 }
@@ -250,8 +265,8 @@ static void resolve_trait_dispatch(Mono *mono, const char *trait_name,
         char buffer[768];
         {
             /* The receiver name may already be mangled with its
-               type arguments (Box<Vec>); compare the base name. */
-            const char *lt = strchr(receiver->struct_name, '<');
+               type arguments (Box OF Vec); compare the base name. */
+            const char *lt = strstr(receiver->struct_name, " OF ");
             size_t base_length =
                 lt == NULL ? strlen(receiver->struct_name)
                            : (size_t)(lt - receiver->struct_name);
@@ -300,7 +315,7 @@ static const char *operator_method_name(FreyaOp op) {
     case FREYA_OP_ADD: return "add";
     case FREYA_OP_SUB: return "sub";
     case FREYA_OP_MUL: return "mul";
-    case FREYA_OP_DIV: return "div";
+    case FREYA_OP_DIV: return "DIV";
     case FREYA_OP_MOD: return "mod";
     case FREYA_OP_EQ:
     case FREYA_OP_NE: return "eq";
@@ -442,7 +457,7 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
         }
         if (expr->dynamic_mode == FREYA_DYNAMIC_ITERATOR &&
             expr->type != NULL && expr->type->type_args.count == 1) {
-            /* The Option<T> the iterator next returns. */
+            /* The Option OF T the iterator next returns. */
             size_t index = 0;
             const FreyaEnumDecl *decl =
                 freya_mono_find_enum_decl(mono, "Option", &index);
@@ -594,7 +609,7 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
     }
     if (expr->core_method >= 0 && expr->resolved_name != NULL &&
         expr->type_args.count > 0) {
-        const char *lt = strchr(expr->resolved_name, '<');
+        const char *lt = strstr(expr->resolved_name, " OF ");
         const char *dot = strrchr(expr->resolved_name, '.');
         if (lt != NULL && dot != NULL && dot > lt) {
             size_t k;
@@ -602,7 +617,7 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
                 const FreyaFunction *decl =
                     (const FreyaFunction *)freya_vec_get(
                         &mono->program->functions, k);
-                const char *decl_lt = strchr(decl->name, '<');
+                const char *decl_lt = strstr(decl->name, " OF ");
                 const char *decl_dot = strrchr(decl->name, '.');
                 if (decl_lt == NULL || decl_dot == NULL ||
                     decl->type_params.count != expr->type_args.count) {
@@ -726,9 +741,10 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
     if (stmt->resolved_name != NULL &&
         stmt->type_args.count > 0) {
         /* Generic iterator: the resolved name carries the receiver
-           instantiation (Repeat<string>.next) while the declaration
-           is Repeat<T>.next; instantiate it from the type args. */
-        const char *lt = strchr(stmt->resolved_name, '<');
+           instantiation (Repeat OF string.next) while the
+           declaration is Repeat OF T.next; instantiate it from
+           the type args. */
+        const char *lt = strstr(stmt->resolved_name, " OF ");
         const char *dot = strrchr(stmt->resolved_name, '.');
         if (lt != NULL && dot != NULL && dot > lt) {
             size_t k;
@@ -736,7 +752,7 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
                 const FreyaFunction *decl =
                     (const FreyaFunction *)freya_vec_get(
                         &mono->program->functions, k);
-                const char *decl_lt = strchr(decl->name, '<');
+                const char *decl_lt = strstr(decl->name, " OF ");
                 const char *decl_dot = strrchr(decl->name, '.');
                 if (decl_lt == NULL || decl_dot == NULL ||
                     decl->type_params.count !=

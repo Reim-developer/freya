@@ -4,61 +4,61 @@
 // value; trait objects (dynamic) are the shared, dispatched form.
 // Run with: freya run examples/classes.frey
 
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-private trait Show:
-	public function show(self: Self) returns string
-end
+PRIVATE TRAIT Show:
+	PUBLIC FUNCTION show(SELF: SELF) RETURNS string
+END
 
-private class Counter:
-	private field n: integer
-	public field name: string
-	public constructor(name: string):
-		self.n = 10
-	end
-	public function get(self: Self) returns integer:
-		return self.n
-	end
-	public property doubled: integer:
-		return self.n * 2
-	end
-	public property doubled set(value: integer):
-		self.n = value / 2
-	end
-	public static function starting_at(n: integer) returns Self:
-		mutable variable counter: Counter = new Counter("seed")
-		counter.doubled = n * 2
-		return counter
-	end
-end
+PRIVATE CLASS Counter:
+	PRIVATE FIELD n: integer
+	PUBLIC FIELD name: string
+	PUBLIC CONSTRUCTOR(name: string):
+		BIND 10 TO SELF.n
+	END
+	PUBLIC FUNCTION get(SELF: SELF) RETURNS integer:
+		RETURN SELF.n
+	END
+	PUBLIC PROPERTY doubled: integer:
+		RETURN SELF.n * 2
+	END
+	PUBLIC PROPERTY doubled SET(value: integer):
+		BIND value / 2 TO SELF.n
+	END
+	PUBLIC STATIC FUNCTION starting_at(n: integer) RETURNS SELF:
+		MUTABLE VARIABLE counter: Counter = NEW Counter("seed")
+		BIND n * 2 TO counter.doubled
+		RETURN counter
+	END
+END
 
-implement Show for Counter:
-	public function show(self: Counter) returns string:
-		return self.name
-	end
-end
+IMPLEMENT Show FOR Counter:
+	PUBLIC FUNCTION show(SELF: Counter) RETURNS string:
+		RETURN SELF.name
+	END
+END
 
-private generic class Box where T: typing::AnyType:
-	private field value: T
-	public constructor(value: T)
-	public function get(self: Self) returns T:
-		return self.value
-	end
-end
+PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:
+	PRIVATE FIELD value: T
+	PUBLIC CONSTRUCTOR(value: T)
+	PUBLIC FUNCTION get(SELF: SELF) RETURNS T:
+		RETURN SELF.value
+	END
+END
 
-private function main() returns void:
-	mutable variable counter: Counter = new Counter("main")
+PRIVATE FUNCTION main() RETURNS void:
+	MUTABLE VARIABLE counter: Counter = NEW Counter("main")
 	print(counter.get())
 	print(counter.doubled)
-	counter.doubled = 50
+	BIND 50 TO counter.doubled
 	print(counter.get())
 	print(Counter::starting_at(3).get())
-	variable shown: dynamic Show = counter
+	VARIABLE shown: DYNAMIC Show = counter
 	print(shown.show())
-	variable boxed: Box<integer> = new Box<integer>(7)
+	VARIABLE boxed: Box OF integer = NEW Box OF integer(7)
 	print(boxed.get())
-	mutable variable copy: Counter = counter
-	copy.doubled = 2
+	MUTABLE VARIABLE copy: Counter = counter
+	BIND 2 TO copy.doubled
 	print(counter.get())
 	print(copy.get())
-end
+END

@@ -67,8 +67,9 @@ typedef struct {
     size_t error_count;
     int depth;
     int block_depth;
-    int pending_gt; /* second '>' of a '>>' split in type arguments */
     int no_range; /* slice bounds: .. separates the bounds */
+    int suppress_at; /* AT operand: no nested AT without parens */
+    int suppress_dot; /* AT operand: dot belongs to indexed value */
     int allow_otherwise; /* next parse_expr may end in otherwise */
     size_t test_count; /* internal names for test/setup/teardown */
     FreyaVec pending_annotations; /* FreyaAnnotation parsed before
@@ -206,7 +207,6 @@ void freya_parser_expect_word(Parser *parser, const char *word,
 const FreyaToken *freya_parser_expect(Parser *parser,
                                       FreyaTokenKind kind,
                                       const char *what);
-int freya_parser_expect_gt(Parser *parser);
 FreyaExpr *freya_parser_new_expr(Parser *parser, FreyaExprKind kind,
                                  FreyaSpan span);
 FreyaStmt *freya_parser_new_stmt(Parser *parser, FreyaStmtKind kind,
@@ -395,7 +395,8 @@ FreyaMatchArm freya_parser_parse_match_arm(Parser *parser,
 
 /* Types (parser_type.c). */
 FreyaType *freya_parser_parse_type(Parser *parser);
-int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out);
+int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out,
+                                     const char *owner);
 void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound);
 /* The where clause declaring a generic declaration's type
    parameters: where T: Show and Eq, U: typing::AnyType.

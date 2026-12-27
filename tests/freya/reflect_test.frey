@@ -1,96 +1,96 @@
 // std/reflect tests. Run with:
 //   freya test tests/freya/reflect_test.frey
 // or the whole suite: freya test tests/freya
-import std::reflect from std as reflect
-import std::json from std as json
+IMPORT std::reflect FROM std AS reflect
+IMPORT std::json FROM std AS json
 
-private structure ReflectPoint:
-	public field x: integer
-	public field y: integer
-end
+PRIVATE STRUCTURE ReflectPoint:
+	PUBLIC FIELD x: integer
+	PUBLIC FIELD y: integer
+END
 
-test "reflect type_info":
-	match reflect::type_info("ReflectPoint"):
-		case Some(info):
+TEST "reflect type_info":
+	MATCH reflect::type_info("ReflectPoint"):
+		CASE Some(info):
 			assert_eq(info.kind, "structure")
 			assert_eq(len(info.fields), 2)
 			assert_true(reflect::field(info, "x").is_some())
 			assert_true(reflect::field(info, "nope").is_none())
-		end
-		case None:
-			assert_true(false)
-		end
-	end
+		END
+		CASE None:
+			assert_true(FALSE)
+		END
+	END
 	assert_true(reflect::type_info("Nope").is_none())
 	assert_true(reflect::type_names().contains("ReflectPoint"))
-end
+END
 
-test "reflect json round trip":
-	variable point: ReflectPoint = new ReflectPoint(x: 1, y: 2)
-	match reflect::to_json<ReflectPoint>(point):
-		case Success(value):
+TEST "reflect json round trip":
+	VARIABLE point: ReflectPoint = NEW ReflectPoint(x: 1, y: 2)
+	MATCH reflect::to_json OF ReflectPoint(point):
+		CASE Success(value):
 			assert_eq(json::stringify(value), "{{\"x\":1,\"y\":2}")
-			match reflect::from_json<ReflectPoint>(value):
-				case Success(back):
+			MATCH reflect::from_json OF ReflectPoint(value):
+				CASE Success(back):
 					assert_eq(back.y, 2)
-				end
-				case Failure(message):
+				END
+				CASE Failure(message):
 					assert_eq(message, "")
-				end
-			end
-		end
-		case Failure(message):
+				END
+			END
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
-end
+		END
+	END
+END
 
-test "reflect type_name and get_field":
-	variable point: ReflectPoint = new ReflectPoint(x: 3, y: 4)
-	assert_eq(reflect::type_name<ReflectPoint>(point), "ReflectPoint")
-	match reflect::get_field<ReflectPoint>(point, "x"):
-		case Success(value):
+TEST "reflect type_name and get_field":
+	VARIABLE point: ReflectPoint = NEW ReflectPoint(x: 3, y: 4)
+	assert_eq(reflect::type_name OF ReflectPoint(point), "ReflectPoint")
+	MATCH reflect::get_field OF ReflectPoint(point, "x"):
+		CASE Success(value):
 			assert_eq(json::stringify(value), "3")
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
-	assert_true(reflect::get_field<ReflectPoint>(point, "nope").is_failure())
-end
+		END
+	END
+	assert_true(reflect::get_field OF ReflectPoint(point, "nope").is_failure())
+END
 
-test "reflect native stub":
+TEST "reflect native stub":
 	assert_true(reflect::type_names().contains("ReflectPoint"))
-	assert_eq(reflect::type_name<integer>(1), "integer")
-end
+	assert_eq(reflect::type_name OF integer(1), "integer")
+END
 
-public annotation StdRoute(target = [type, field], retention = runtime, repeatable = true):
+PUBLIC ANNOTATION StdRoute(target = ARRAY TYPE, FIELD END, retention = runtime, repeatable = TRUE):
 	path: string
 	priority: integer = 3
-end
+END
 
-@annotations[StdRoute(path = "/point")]
-private structure AnnotatedPoint:
+@ANNOTATIONS ARRAY StdRoute(path = "/point") END
+PRIVATE STRUCTURE AnnotatedPoint:
 	@StdRoute(path = "/x", priority = 1)
-	public field x: integer
-	public field y: integer
-end
+	PUBLIC FIELD x: integer
+	PUBLIC FIELD y: integer
+END
 
-test "reflect runtime annotations":
-	match reflect::type_info("AnnotatedPoint"):
-		case Some(info):
+TEST "reflect runtime annotations":
+	MATCH reflect::type_info("AnnotatedPoint"):
+		CASE Some(info):
 			assert_eq(len(info.annotations), 1)
-			assert_eq(info.annotations[0].name, "StdRoute")
-			assert_eq(json::stringify(info.annotations[0].arguments.get("path")
+			assert_eq(info.annotations AT 0.name, "StdRoute")
+			assert_eq(json::stringify(info.annotations AT 0.arguments.get("path")
 				.value_or(JsonValue::Null)), "\"/point\"")
-			assert_eq(json::stringify(info.annotations[0].arguments.get("priority")
+			assert_eq(json::stringify(info.annotations AT 0.arguments.get("priority")
 				.value_or(JsonValue::Null)), "3")
 			assert_eq(len(reflect::annotations(info, "StdRoute")), 1)
-			assert_eq(len(info.fields[0].annotations), 1)
-			assert_eq(len(info.fields[1].annotations), 0)
-		end
-		case None:
-			assert_true(false)
-		end
-	end
-end
+			assert_eq(len(info.fields AT 0.annotations), 1)
+			assert_eq(len(info.fields AT 1.annotations), 0)
+		END
+		CASE None:
+			assert_true(FALSE)
+		END
+	END
+END

@@ -14,21 +14,21 @@
    primitives does not swallow the unsafe boundary. */
 void test_regression_047_hidden_std_primitives(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(std.json_parse(\"1\").is_success())\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
         "'std.json_parse' is not valid: module access uses '::'"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "import std::json from std as json and call json::parse(...)"));
+        "IMPORT std::json FROM std AS json and call json::parse(...)"));
 
     result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(builtin::json_parse(\"1\").is_success())\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -36,25 +36,22 @@ void test_regression_047_hidden_std_primitives(void) {
         "surface; use 'json::parse' from 'std::json'"));
 
     result = run_source(
-        "private function main() returns void:\n"
-        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", 0, false, \"\", \"\", \"\", \"\", false, 1, 1, 0, "
-        "\"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
-        "end\n");
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", ARRAY END, \"\", 0, FALSE, \"\", \"\", \"\", \"\", FALSE, 1, 1, 0, \"auto\", \"\", \"\", \"\", FALSE, ARRAY END).is_failure())\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "import std::https from std as https and call "
-        "https::request(...)"));
+        "IMPORT std::https FROM std AS https and call https::request(...)"));
 
     /* The wrapper surface works, and the listed builtins stay. */
     result = run_source(
-        "import std::json from std as json\n"
-        "private function main() returns void:\n"
+        "IMPORT std::json FROM std AS json\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(json::parse(\"[1, 2]\").is_success())\n"
         "\tprint(len(args()))\n"
         "\tprint(env(\"FREYA_REGRESSION_UNSET\").is_none())\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("true\n0\ntrue\n", result.output);
@@ -62,11 +59,11 @@ void test_regression_047_hidden_std_primitives(void) {
     /* An unsafe function requires unsafe at the call site and
        cannot be used as a value. */
     result = run_source(
-        "import std::ffi from std as ffi\n"
-        "private function main() returns void:\n"
-        "\tvariable p: pointer = ffi::alloc(8)\n"
+        "IMPORT std::ffi FROM std AS ffi\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE p: pointer = ffi::alloc(8)\n"
         "\tprint(ffi::is_null(p))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -74,25 +71,25 @@ void test_regression_047_hidden_std_primitives(void) {
         "unsafe expression"));
 
     result = run_source(
-        "private unsafe function twice(x: integer) returns integer:\n"
-        "\treturn x * 2\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable f: Function(integer) returns integer = twice\n"
+        "PRIVATE UNSAFE FUNCTION twice(x: integer) RETURNS integer:\n"
+        "\tRETURN x * 2\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: Function(integer) RETURNS integer = twice\n"
         "\tprint(f(21))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
         "unsafe function 'twice' cannot be used as a value"));
 
     result = run_source(
-        "private unsafe function twice(x: integer) returns integer:\n"
-        "\treturn x * 2\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(unsafe twice(21))\n"
-        "end\n");
+        "PRIVATE UNSAFE FUNCTION twice(x: integer) RETURNS integer:\n"
+        "\tRETURN x * 2\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(UNSAFE twice(21))\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);

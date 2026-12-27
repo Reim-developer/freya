@@ -19,15 +19,109 @@
    its declaration in the same module. */
 
 static int is_open_delimiter(FreyaTokenKind kind) {
-    return kind == FREYA_TOK_LPAREN || kind == FREYA_TOK_LBRACKET ||
-           kind == FREYA_TOK_LBRACE;
+    return kind == FREYA_TOK_LPAREN || kind == FREYA_TOK_LBRACE ||
+           kind == FREYA_TOK_ARRAY;
 }
 
 static FreyaTokenKind close_delimiter(FreyaTokenKind kind) {
-    return kind == FREYA_TOK_LPAREN    ? FREYA_TOK_RPAREN
-           : kind == FREYA_TOK_LBRACKET ? FREYA_TOK_RBRACKET
-                                        : FREYA_TOK_RBRACE;
+    return kind == FREYA_TOK_LPAREN ? FREYA_TOK_RPAREN : FREYA_TOK_RBRACE;
 }
+
+static int token_opens_block(const Parser *parser, size_t pos) {
+    const FreyaToken *token = &parser->tokens[pos];
+    switch (token->kind) {
+    case FREYA_TOK_FUNCTION:
+    case FREYA_TOK_STRUCT:
+    case FREYA_TOK_ENUM:
+    case FREYA_TOK_IMPLEMENT:
+    case FREYA_TOK_TRAIT:
+    case FREYA_TOK_IF:
+    case FREYA_TOK_WHILE:
+    case FREYA_TOK_FOR:
+    case FREYA_TOK_MATCH:
+        return 1;
+    case FREYA_TOK_ARRAY:
+        /* ARRAY OF T is a type; ARRAY ... END is a literal. */
+        return !(pos + 1 < parser->count &&
+                 parser->tokens[pos + 1].kind == FREYA_TOK_OF);
+    case FREYA_TOK_IDENT:
+        if (token->text == NULL) {
+            return 0;
+        }
+        if (strcmp(token->text, "CLASS") == 0 ||
+            strcmp(token->text, "MACRO_RULES") == 0) {
+            return 1;
+        }
+        /* template/macro/comptime declarations and quote_block /
+           quote_item forms open an end block when followed by a
+           name or colon. */
+        if ((strcmp(token->text, "TEMPLATE") == 0 ||
+             strcmp(token->text, "MACRO") == 0 ||
+             strcmp(token->text, "COMPTIME") == 0) &&
+            pos + 1 < parser->count &&
+            parser->tokens[pos + 1].kind == FREYA_TOK_IDENT) {
+            return 1;
+        }
+        if ((strcmp(token->text, "quote_block") == 0 ||
+             strcmp(token->text, "quote_item") == 0) &&
+            pos + 1 < parser->count &&
+            parser->tokens[pos + 1].kind == FREYA_TOK_COLON) {
+            return 1;
+        }
+        /* A select header and each case/default arm open a
+           block closed by its own end. */
+        if ((strcmp(token->text, "SELECT") == 0 ||
+             strcmp(token->text, "DEFAULT") == 0) &&
+            pos + 1 < parser->count &&
+            parser->tokens[pos + 1].kind == FREYA_TOK_COLON) {
+            return 1;
+        }
+        if (strcmp(token->text, "CASE") == 0 &&
+            (pos == 0 ||
+             parser->tokens[pos - 1].kind == FREYA_TOK_NEWLINE ||
+             parser->tokens[pos - 1].kind == FREYA_TOK_COLON ||
+             parser->tokens[pos - 1].kind == FREYA_TOK_LBRACE)) {
+            /* CASE pattern THEN expression has no END; a
+               CASE arm ending in a colon opens a block. */
+            size_t ahead;
+            int nested = 0;
+            for (ahead = pos + 1; ahead < parser->count; ahead++) {
+                FreyaTokenKind ahead_kind =
+                    parser->tokens[ahead].kind;
+                if (ahead_kind == FREYA_TOK_LPAREN ||
+                    ahead_kind == FREYA_TOK_LBRACE) {
+                    nested++;
+                } else if (ahead_kind == FREYA_TOK_RPAREN ||
+                           ahead_kind == FREYA_TOK_RBRACE) {
+                    nested--;
+                } else if (nested == 0 &&
+                           ahead_kind == FREYA_TOK_THEN) {
+                    return 0;
+                } else if (nested == 0 &&
+                           ahead_kind == FREYA_TOK_COLON) {
+                    return 1;
+                } else if (nested == 0 &&
+                           (ahead_kind == FREYA_TOK_NEWLINE ||
+                            ahead_kind == FREYA_TOK_EOF)) {
+                    return 0;
+                }
+            }
+            return 0;
+        }
+        if ((strcmp(token->text, "TEST") == 0 ||
+             strcmp(token->text, "SETUP") == 0 ||
+             strcmp(token->text, "TEARDOWN") == 0) &&
+            pos + 1 < parser->count &&
+            (parser->tokens[pos + 1].kind == FREYA_TOK_STRING ||
+             parser->tokens[pos + 1].kind == FREYA_TOK_COLON)) {
+            return 1;
+        }
+        return 0;
+    default:
+        return 0;
+    }
+}
+
 
 /* Consumes a balanced delimiter group starting at the current
    token and returns the tokens inside it, copied to the arena.
@@ -41,6 +135,7 @@ const FreyaToken *freya_parser_collect_delimited(Parser *parser,
     FreyaTokenKind close = close_delimiter(open);
     size_t start;
     size_t depth = 0;
+    size_t block_depth = 0;
     size_t i;
     size_t kept = 0;
     FreyaToken *copy;
@@ -48,10 +143,9 @@ const FreyaToken *freya_parser_collect_delimited(Parser *parser,
     start = parser->pos;
     while (!check(parser, FREYA_TOK_EOF)) {
         FreyaTokenKind kind = peek(parser)->kind;
-        if (is_open_delimiter(kind)) {
+        if (kind == FREYA_TOK_LPAREN || kind == FREYA_TOK_LBRACE) {
             depth++;
         } else if (kind == FREYA_TOK_RPAREN ||
-                   kind == FREYA_TOK_RBRACKET ||
                    kind == FREYA_TOK_RBRACE) {
             if (depth == 0) {
                 if (kind != close) {
@@ -62,6 +156,16 @@ const FreyaToken *freya_parser_collect_delimited(Parser *parser,
                 break;
             }
             depth--;
+        } else if (kind == FREYA_TOK_END) {
+            if (block_depth == 0) {
+                freya_parser_error_at(parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_UNEXPECTED,
+                         "mismatched delimiter in macro tokens");
+                break;
+            }
+            block_depth--;
+        } else if (token_opens_block(parser, parser->pos)) {
+            block_depth++;
         }
         advance(parser);
     }
@@ -196,19 +300,19 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
         if (!is_open_delimiter(peek(parser)->kind)) {
             freya_parser_error_at(parser, peek(parser)->span,
                 FREYA_DIAG_PARSE_EXPECTED,
-                     "expected a macro rule matcher in (), [], or {}");
+                     "expected a macro rule matcher in () or {}");
             break;
         }
         rule.matcher =
             freya_parser_collect_delimited(parser, &rule.matcher_count, rule.span);
         skip_newlines(parser);
-        freya_parser_expect(parser, FREYA_TOK_FAT_ARROW,
-               "'=>' between a macro matcher and transcriber");
+        freya_parser_expect(parser, FREYA_TOK_THEN,
+               "'THEN' between a macro matcher and transcriber");
         skip_newlines(parser);
         if (!is_open_delimiter(peek(parser)->kind)) {
             freya_parser_error_at(parser, peek(parser)->span,
                 FREYA_DIAG_PARSE_EXPECTED,
-                     "expected a macro transcriber in (), [], or {}");
+                     "expected a macro transcriber in () or {}");
             break;
         }
         rule.transcriber = freya_parser_collect_delimited(
@@ -227,7 +331,7 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
             FREYA_DIAG_PARSE_INVALID_DECLARATION,
                  "macro_rules declaration has no rules");
     }
-    freya_parser_expect(parser, FREYA_TOK_END, "'end' to close macro_rules");
+    freya_parser_expect(parser, FREYA_TOK_END, "'END' to close macro_rules");
     FREYA_VEC_PUSH(parser->arena, &program->macros, FreyaMacroDecl,
                    decl);
 }
@@ -255,71 +359,6 @@ void freya_parser_parse_macro_decl(Parser *parser, FreyaProgram *program,
 /* Whether the token at pos opens a block closed by end. The
    body collector counts these against end tokens; every end in
    a well-formed body closes exactly one opener. */
-static int token_opens_block(const Parser *parser, size_t pos) {
-    const FreyaToken *token = &parser->tokens[pos];
-    switch (token->kind) {
-    case FREYA_TOK_FUNCTION:
-    case FREYA_TOK_STRUCT:
-    case FREYA_TOK_ENUM:
-    case FREYA_TOK_IMPLEMENT:
-    case FREYA_TOK_TRAIT:
-    case FREYA_TOK_IF:
-    case FREYA_TOK_WHILE:
-    case FREYA_TOK_FOR:
-    case FREYA_TOK_MATCH:
-        return 1;
-    case FREYA_TOK_IDENT:
-        if (token->text == NULL) {
-            return 0;
-        }
-        if (strcmp(token->text, "class") == 0 ||
-            strcmp(token->text, "macro_rules") == 0) {
-            return 1;
-        }
-        /* template/macro/comptime declarations and quote_block /
-           quote_item forms open an end block when followed by a
-           name or colon. */
-        if ((strcmp(token->text, "template") == 0 ||
-             strcmp(token->text, "macro") == 0 ||
-             strcmp(token->text, "comptime") == 0) &&
-            pos + 1 < parser->count &&
-            parser->tokens[pos + 1].kind == FREYA_TOK_IDENT) {
-            return 1;
-        }
-        if ((strcmp(token->text, "quote_block") == 0 ||
-             strcmp(token->text, "quote_item") == 0) &&
-            pos + 1 < parser->count &&
-            parser->tokens[pos + 1].kind == FREYA_TOK_COLON) {
-            return 1;
-        }
-        /* A select header and each case/default arm open a
-           block closed by its own end. */
-        if ((strcmp(token->text, "select") == 0 ||
-             strcmp(token->text, "default") == 0) &&
-            pos + 1 < parser->count &&
-            parser->tokens[pos + 1].kind == FREYA_TOK_COLON) {
-            return 1;
-        }
-        if (strcmp(token->text, "case") == 0 &&
-            (pos == 0 ||
-             parser->tokens[pos - 1].kind == FREYA_TOK_NEWLINE ||
-             parser->tokens[pos - 1].kind == FREYA_TOK_COLON)) {
-            return 1;
-        }
-        if ((strcmp(token->text, "test") == 0 ||
-             strcmp(token->text, "setup") == 0 ||
-             strcmp(token->text, "teardown") == 0) &&
-            pos + 1 < parser->count &&
-            (parser->tokens[pos + 1].kind == FREYA_TOK_STRING ||
-             parser->tokens[pos + 1].kind == FREYA_TOK_COLON)) {
-            return 1;
-        }
-        return 0;
-    default:
-        return 0;
-    }
-}
-
 /* Collects body tokens up to the end that closes the current
    declaration, consuming that end. The colon opening the body
    must already be consumed. */
@@ -390,13 +429,13 @@ static void parse_macro_params(Parser *parser, FreyaMacroDecl *decl,
                     parser, FREYA_TOK_IDENT,
                     "'ast' as the macro parameter type");
                 if (kind->text == NULL ||
-                    strcmp(kind->text, "ast") != 0) {
+                    strcmp(kind->text, "AST") != 0) {
                     freya_parser_error_at(parser, kind->span,
                         FREYA_DIAG_PARSE_INVALID_DECLARATION,
                              "AST macro parameters have type ast; "
                              "typed values belong in a template");
                 }
-                param.fragment_kind = "ast";
+                param.fragment_kind = "AST";
             } else if (check(parser, FREYA_TOK_IDENT) &&
                        peek(parser)->text != NULL &&
                        is_fragment_kind(peek(parser)->text) &&
@@ -459,12 +498,12 @@ void freya_parser_parse_template_decl(Parser *parser,
     decl.name = name->text;
     decl.span = name->span;
     parse_macro_params(parser, &decl, is_ast_macro);
-    if (match_word(parser, "returns")) {
+    if (match_word(parser, "RETURNS")) {
         if (is_ast_macro) {
             const FreyaToken *ret = freya_parser_expect(
                 parser, FREYA_TOK_IDENT,
                 "'ast' as the macro return type");
-            if (ret->text == NULL || strcmp(ret->text, "ast") != 0) {
+            if (ret->text == NULL || strcmp(ret->text, "AST") != 0) {
                 freya_parser_error_at(parser, ret->span,
                     FREYA_DIAG_PARSE_INVALID_DECLARATION,
                          "an AST macro returns ast");
@@ -481,8 +520,8 @@ void freya_parser_parse_template_decl(Parser *parser,
            "':' after the macro or template signature");
     decl.body = collect_body_tokens(
         parser, &decl.body_count, decl.span,
-        is_ast_macro ? "unterminated macro body; expected 'end'"
-                     : "unterminated template body; expected 'end'");
+        is_ast_macro ? "unterminated macro body; expected 'END'"
+                     : "unterminated template body; expected 'END'");
     FREYA_VEC_PUSH(parser->arena, &program->macros, FreyaMacroDecl,
                    decl);
 }
@@ -503,7 +542,7 @@ void freya_parser_parse_comptime_decl(Parser *parser,
     if (!check(parser, FREYA_TOK_FUNCTION)) {
         freya_parser_error_at(parser, peek(parser)->span,
             FREYA_DIAG_PARSE_EXPECTED,
-                 "'function' after 'comptime'");
+                 "'FUNCTION' after 'COMPTIME'");
         return;
     }
     start = parser->pos;
@@ -532,7 +571,7 @@ void freya_parser_parse_comptime_decl(Parser *parser,
     }
     if (depth != 0) {
         freya_parser_error_at(parser, decl.span, FREYA_DIAG_LEX_UNTERMINATED,
-                 "unterminated comptime function; expected 'end'");
+                 "unterminated comptime function; expected 'END'");
     }
     copy = (FreyaToken *)freya_arena_alloc(
         parser->arena,

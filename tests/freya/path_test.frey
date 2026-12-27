@@ -1,56 +1,57 @@
 // std/path tests. Run with:
 //   freya test tests/freya/path_test.frey
 // or the whole suite: freya test tests/freya
-import std::path from std as path
+IMPORT std::path FROM std AS path
 
-test "basename":
+TEST "basename":
 	assert_eq(path::basename("a/b/c.txt"), "c.txt")
-end
+END
 
-test "basename trailing":
+TEST "basename trailing":
 	assert_eq(path::basename("a/b/"), "b")
-end
+END
 
-test "dirname":
+TEST "dirname":
 	assert_eq(path::dirname("a/b/c.txt"), "a/b")
-end
+END
 
-test "dirname bare":
+TEST "dirname bare":
 	assert_eq(path::dirname("c.txt"), ".")
-end
+END
 
-test "extension":
+TEST "extension":
 	assert_eq(path::extension("a/b.tar.gz"), "gz")
-end
+END
 
-test "extension dotfile":
+TEST "extension dotfile":
 	assert_eq(path::extension(".gitignore"), "")
-end
+END
 
-test "stem":
+TEST "stem":
 	assert_eq(path::stem("a/b.txt"), "b")
-end
+END
 
-test "is_absolute":
-	assert_true(path::is_absolute("/x") and path::is_absolute("C:/x") and not path::is_absolute("a/b"))
-end
+TEST "is_absolute":
+	assert_true(path::is_absolute("/x") AND path::is_absolute("C:/x") AND
+		NOT path::is_absolute("a/b"))
+END
 
-test "join":
+TEST "join":
 	assert_eq(path::join("a/b", "c.txt"), "a/b/c.txt")
-end
+END
 
-test "join absolute":
+TEST "join absolute":
 	assert_eq(path::join("a/b", "/c.txt"), "/c.txt")
-end
+END
 
-test "normalize":
+TEST "normalize":
 	assert_eq(path::normalize("a/./b/../c//d"), "a/c/d")
-end
+END
 
-test "normalize escape":
+TEST "normalize escape":
 	assert_eq(path::normalize("../a"), "../a")
-end
+END
 
-test "normalize root":
+TEST "normalize root":
 	assert_eq(path::normalize("/../a"), "/a")
-end
+END

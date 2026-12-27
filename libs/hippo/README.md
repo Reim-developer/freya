@@ -11,7 +11,7 @@ repository, not part of the standard library.
 Hippo is the framework layer for suites that drive a
 program from outside - spawning processes, staging
 files, comparing bytes. Unit tests inside a module use
-the native `test "...":` blocks and `freya test`; the
+the native `TEST "...":` blocks and `freya test`; the
 two do not duplicate each other, and Hippo registers
 nothing by scanning or naming convention: a suite is a
 value listing its tests explicitly.
@@ -70,7 +70,7 @@ through `std::process` Command, with captured output,
 environment control, and timeout), and `hippo::fixture`
 (temporary directories and file comparison). The root
 `mod.frey` re-exports all of them; import one module
-directly with `import hippo::assert from hippo as assert`.
+directly with `IMPORT hippo::assert FROM hippo AS assert`.
 
 The full guide is
 [docs/guide/hippo.md](../../docs/guide/hippo.md). The

@@ -1,93 +1,94 @@
 // Option combinators beyond the core methods, written in Freya.
-// Import with: import std::option from std as option
+// Import with: IMPORT std::option FROM std AS option
 
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-public generic function zip(a: Option<A>,
-	b: Option<B>) where A: typing::AnyType, B: typing::AnyType returns Option<(A, B)>:
-	match a:
-		case Some(left):
-			match b:
-				case Some(right):
-					return Some((left, right))
-				end
-				case None:
-					return None
-				end
-			end
-		end
-		case None:
-			return None
-		end
-	end
-end
+PUBLIC GENERIC FUNCTION zip(a: Option OF A,
+	b: Option OF B) WHERE A: typing::AnyType, B: typing::AnyType RETURNS Option OF (A, B):
+	MATCH a:
+		CASE Some(left):
+			MATCH b:
+				CASE Some(right):
+					RETURN Some((left, right))
+				END
+				CASE None:
+					RETURN None
+				END
+			END
+		END
+		CASE None:
+			RETURN None
+		END
+	END
+END
 
-public generic function flatten(value: Option<Option<T>>) where T: typing::AnyType returns Option<T>:
-	match value:
-		case Some(inner):
-			return inner
-		end
-		case None:
-			return None
-		end
-	end
-end
+PUBLIC GENERIC FUNCTION flatten(value: Option OF Option OF T) WHERE T: typing::AnyType RETURNS Option OF T:
+	MATCH value:
+		CASE Some(inner):
+			RETURN inner
+		END
+		CASE None:
+			RETURN None
+		END
+	END
+END
 
-public generic function filter(value: Option<T>,
-	keep: Function(T) returns boolean) where T: typing::AnyType returns Option<T>:
-	match value:
-		case Some(inner):
-			return keep(inner) ? Some(inner) : None
-		end
-		case None:
-			return None
-		end
-	end
-end
+PUBLIC GENERIC FUNCTION filter(value: Option OF T,
+	keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS Option OF T:
+	MATCH value:
+		CASE Some(inner):
+			RETURN keep(inner) ? Some(inner) : None
+		END
+		CASE None:
+			RETURN None
+		END
+	END
+END
 
 // The value, or the lazily computed alternative.
-public generic function or_else(value: Option<T>,
-	fallback: Function() returns Option<T>) where T: typing::AnyType returns Option<T>:
-	if value.is_some():
-		return value
-	end
-	return fallback()
-end
+PUBLIC GENERIC FUNCTION or_else(value: Option OF T,
+	fallback: Function() RETURNS Option OF T) WHERE T: typing::AnyType RETURNS Option OF T:
+	IF value.is_some():
+		RETURN value
+	END
+	RETURN fallback()
+END
 
-public generic function map_or(value: Option<T>, fallback: U,
-	f: Function(T) returns U) where T: typing::AnyType, U: typing::AnyType returns U:
-	match value:
-		case Some(inner):
-			return f(inner)
-		end
-		case None:
-			return fallback
-		end
-	end
-end
+PUBLIC GENERIC FUNCTION map_or(value: Option OF T, fallback: U,
+	f: Function(T) RETURNS U) WHERE T: typing::AnyType, U: typing::AnyType RETURNS U:
+	MATCH value:
+		CASE Some(inner):
+			RETURN f(inner)
+		END
+		CASE None:
+			RETURN fallback
+		END
+	END
+END
 
-public generic function contains(value: Option<T>, target: T) where T: Eq returns boolean:
-	match value:
-		case Some(inner):
-			return inner == target
-		end
-		case None:
-			return false
-		end
-	end
-end
+PUBLIC GENERIC FUNCTION contains(value: Option OF T, target: T) WHERE T: Eq RETURNS boolean:
+	MATCH value:
+		CASE Some(inner):
+			RETURN inner EQUAL target
+		END
+		CASE None:
+			RETURN FALSE
+		END
+	END
+END
 
 // Option<Result<T, E>> becomes Result<Option<T>, E>.
-public generic function transpose(value: Option<Result<T, E>>) where T: typing::AnyType, E: typing::AnyType returns Result<Option<T>, E>:
-	match value:
-		case Some(Success(inner)):
-			return Success(Some(inner))
-		end
-		case Some(Failure(error)):
-			return Failure(error)
-		end
-		case None:
-			return Success(None)
-		end
-	end
-end
+PUBLIC GENERIC FUNCTION transpose(value: Option OF Result OF T AND
+	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF Option OF T AND E:
+	MATCH value:
+		CASE Some(Success(inner)):
+			RETURN Success(Some(inner))
+		END
+		CASE Some(Failure(error)):
+			RETURN Failure(error)
+		END
+		CASE None:
+			RETURN Success(None)
+		END
+	END
+END

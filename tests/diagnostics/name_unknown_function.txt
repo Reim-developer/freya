@@ -1,5 +1,5 @@
 exit: 1
-name_unknown_function.frey:2:5: error[E0302]: unknown function 'printt'
+name_unknown_function.frey:2:2: error[E0302]: unknown function 'printt'
   |
 2 |     printt(1)
   |     ^^^^^^ not found in this scope

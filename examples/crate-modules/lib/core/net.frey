@@ -2,8 +2,8 @@
 // split across this file and net/extra.frey: declarations
 // merge, and the private base below is visible in both
 // files and nowhere else.
-public constant NET: integer = 7
+PUBLIC CONSTANT NET: integer = 7
 
-private function base() returns integer:
-	return 200
-end
+PRIVATE FUNCTION base() RETURNS integer:
+	RETURN 200
+END

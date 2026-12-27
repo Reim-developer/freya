@@ -15,31 +15,28 @@ static void expect_no_leak(const char *source, const char *expected) {
 }
 
 static const char *SHOW =
-    "import std::json from std as json\n"
-    "private function show(text: string) returns void:\n"
-    "\tmatch json::parse(text):\n"
-    "\t\tcase Success(value):\n"
+    "IMPORT std::json FROM std AS json\n"
+    "PRIVATE FUNCTION show(text: string) RETURNS void:\n"
+    "\tMATCH json::parse(text):\n"
+    "\t\tCASE Success(value):\n"
     "\t\t\tprint(json::stringify(value))\n"
-    "\t\tend\n"
-    "\t\tcase Failure(message):\n"
+    "\t\tEND\n"
+    "\t\tCASE Failure(message):\n"
     "\t\t\tprint(message)\n"
-    "\t\tend\n"
-    "\tend\n"
-    "end\n";
+    "\t\tEND\n"
+    "\tEND\n"
+    "END\n";
 
 static void test_roundtrip(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%s"
-             "private function main() returns void:\n"
-             "\tshow(\"{{\\\"name\\\": \\\"freya\\\", \\\"tags\\\": "
-             "[1, 2.5, true, null]}\")\n"
-             "\tshow(\"[[] , {{}, \\\"\\\", 0, -0, 1e3, "
-             "-0.5E-2]\")\n"
+             "%sPRIVATE FUNCTION main() RETURNS void:\n"
+             "\tshow(\"{{\\\"name\\\": \\\"freya\\\", \\\"tags\\\": [1, 2.5, true, null]}\")\n"
+             "\tshow(\"[[] , {{}, \\\"\\\", 0, -0, 1e3, -0.5E-2]\")\n"
              /* Duplicate keys: last value, first position. */
              "\tshow(\"{{\\\"b\\\": 1, \\\"a\\\": 2, \\\"b\\\": 3}\")\n"
              "\tshow(\"  true  \")\n"
-             "end\n",
+             "END\n",
              SHOW);
     expect_no_leak(source,
                    "{\"name\":\"freya\",\"tags\":[1,2.5,true,null]}\n"
@@ -51,19 +48,17 @@ static void test_roundtrip(void) {
 static void test_string_escapes_and_unicode(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%s"
-             "private function main() returns void:\n"
+             "%sPRIVATE FUNCTION main() RETURNS void:\n"
              /* JSON escapes: quote, slash, controls, \\u00e9, and a
                 surrogate pair for U+1F600. Stringify emits the
                 decoded UTF-8 raw and re-escapes controls. */
-             "\tshow(\"\\\"a\\\\\\\"b\\\\/c\\\\n\\\\t"
-             "\\\\u00e9\\\\ud83d\\\\ude00\\\"\")\n"
+             "\tshow(\"\\\"a\\\\\\\"b\\\\/c\\\\n\\\\t\\\\u00e9\\\\ud83d\\\\ude00\\\"\")\n"
              "\tshow(\"\\\"\\\\u0001\\\\u001f\\\"\")\n"
              "\tshow(\"\\\"lone \\\\ud800\\\"\")\n"
              "\tshow(\"\\\"lone \\\\udc00\\\"\")\n"
              "\tshow(\"\\\"bad \\\\x\\\"\")\n"
              "\tshow(\"\\\"unterminated\")\n"
-             "end\n",
+             "END\n",
              SHOW);
     expect_no_leak(source,
                    "\"a\\\"b/c\\n\\t\xc3\xa9\xf0\x9f\x98\x80\"\n"
@@ -81,8 +76,7 @@ static void test_string_escapes_and_unicode(void) {
 static void test_invalid_inputs(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%s"
-             "private function main() returns void:\n"
+             "%sPRIVATE FUNCTION main() RETURNS void:\n"
              "\tshow(\"\")\n"
              "\tshow(\"[1, 2,]\")\n"
              "\tshow(\"{{\\\"a\\\": 1,}\")\n"
@@ -100,7 +94,7 @@ static void test_invalid_inputs(void) {
              /* A literal tab inside a JSON string is a control
                 character and must be escaped. */
              "\tshow(\"\\\"a\\tb\\\"\")\n"
-             "end\n",
+             "END\n",
              SHOW);
     expect_no_leak(source,
                    "invalid JSON at byte 0: unexpected end of JSON "
@@ -138,20 +132,19 @@ static void test_invalid_inputs(void) {
 static void test_depth_cap(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%s"
-             "private function main() returns void:\n"
-             "\tvariable ok: string = \"[\" * 128 + \"]\" * 128\n"
-             "\tmatch json::parse(ok):\n"
-             "\t\tcase Success(value):\n"
+             "%sPRIVATE FUNCTION main() RETURNS void:\n"
+             "\tVARIABLE ok: string = \"[\" * 128 + \"]\" * 128\n"
+             "\tMATCH json::parse(ok):\n"
+             "\t\tCASE Success(value):\n"
              "\t\t\tprint(len(json::stringify(value)))\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(message)\n"
-             "\t\tend\n"
-             "\tend\n"
+             "\t\tEND\n"
+             "\tEND\n"
              "\tshow(\"[\" * 129 + \"]\" * 129)\n"
              "\tshow(\"[\" * 10000)\n"
-             "end\n",
+             "END\n",
              SHOW);
     expect_no_leak(source,
                    "256\n"
@@ -163,43 +156,40 @@ static void test_depth_cap(void) {
 
 static void test_construct_match_and_propagate(void) {
     expect_no_leak(
-        "import std::json from std as json\n"
-        "private function load(text: string) returns Result<JsonValue, string>:\n"
-        "\tvariable value: JsonValue = json::parse(text) otherwise error\n"
-        "\treturn Success(value)\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable value: JsonValue = JsonValue::Object("
-        "Map<string, JsonValue> { \"x\": JsonValue::Array("
-        "[JsonValue::Number(1.5), JsonValue::Null, "
-        "JsonValue::Boolean(true), JsonValue::String(\"s\")]) })\n"
+        "IMPORT std::json FROM std AS json\n"
+        "PRIVATE FUNCTION load(text: string) RETURNS Result OF JsonValue AND string:\n"
+        "\tVARIABLE value: JsonValue = json::parse(text) OTHERWISE ERROR\n"
+        "\tRETURN Success(value)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE value: JsonValue = JsonValue::Object(Map OF string TO JsonValue { \"x\": JsonValue::Array(ARRAY JsonValue::Number(1.5), JsonValue::Null, JsonValue::Boolean(TRUE), JsonValue::String(\"s\") END) })\n"
         "\tprint(json::stringify(value))\n"
-        "\tmatch value:\n"
-        "\t\tcase JsonValue::Object(fields):\n"
+        "\tMATCH value:\n"
+        "\t\tCASE JsonValue::Object(fields):\n"
         "\t\t\tprint(len(fields))\n"
-        "\t\t\tprint(json::stringify(fields[\"x\"]))\n"
-        "\t\tend\n"
-        "\t\tcase _:\n"
+        "\t\t\tprint(json::stringify(fields AT \"x\"))\n"
+        "\t\tEND\n"
+        "\t\tCASE _:\n"
         "\t\t\tprint(\"other\")\n"
-        "\t\tend\n"
-        "\tend\n"
-        "\tmatch load(\"[3]\"):\n"
-        "\t\tcase Success(parsed):\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "\tMATCH load(\"[3]\"):\n"
+        "\t\tCASE Success(parsed):\n"
         "\t\t\tprint(json::stringify(parsed))\n"
-        "\t\tend\n"
-        "\t\tcase Failure(message):\n"
+        "\t\tEND\n"
+        "\t\tCASE Failure(message):\n"
         "\t\t\tprint(message)\n"
-        "\t\tend\n"
-        "\tend\n"
-        "\tmatch load(\"no\"):\n"
-        "\t\tcase Success(parsed):\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "\tMATCH load(\"no\"):\n"
+        "\t\tCASE Success(parsed):\n"
         "\t\t\tprint(json::stringify(parsed))\n"
-        "\t\tend\n"
-        "\t\tcase Failure(message):\n"
+        "\t\tEND\n"
+        "\t\tCASE Failure(message):\n"
         "\t\t\tprint(message)\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n",
+        "\t\tEND\n"
+        "\tEND\n"
+        "END\n",
         "{\"x\":[1.5,null,true,\"s\"]}\n"
         "1\n"
         "[1.5,null,true,\"s\"]\n"
@@ -210,36 +200,33 @@ static void test_construct_match_and_propagate(void) {
 
 static void test_stringify_hostile_values(void) {
     /* Non-finite numbers are a runtime error, not a fake null. */
-    expect_error("import std::json from std as json\n"
-"private function main() returns void:\n"
-                 "\tprint(json::stringify("
-                 "JsonValue::Number(pow(10.0, 400.0))))\n"
-                 "end\n",
+    expect_error("IMPORT std::json FROM std AS json\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(json::stringify(JsonValue::Number(pow(10.0, 400.0))))\n"
+    	"END\n",
                  "non-finite JSON number");
     /* Hand-built nesting past the cap is a runtime error. */
-    expect_error("import std::json from std as json\n"
-"private function main() returns void:\n"
-                 "\tmutable variable value: JsonValue = JsonValue::Null\n"
-                 "\tmutable variable i: integer = 0\n"
-                 "\twhile i < 200:\n"
-                 "\t\tvalue = JsonValue::Array([value])\n"
-                 "\t\ti += 1\n"
-                 "\tend\n"
-                 "\tprint(json::stringify(value))\n"
-                 "end\n",
+    expect_error("IMPORT std::json FROM std AS json\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tMUTABLE VARIABLE value: JsonValue = JsonValue::Null\n"
+    	"\tMUTABLE VARIABLE i: integer = 0\n"
+    	"\tWHILE i LESS THAN 200:\n"
+    	"\t\tBIND JsonValue::Array(ARRAY value END) TO value\n"
+    	"\t\tBIND i + 1 TO i\n"
+    	"\tEND\n"
+    	"\tprint(json::stringify(value))\n"
+    	"END\n",
                  "nested deeper than 128");
     /* A cyclic object hits the same cap instead of looping. */
     {
         size_t baseline = freya_runtime_live_objects();
         RunResult result = run_source(
-            "import std::json from std as json\n"
-            "private function main() returns void:\n"
-            "\tmutable variable fields: Map<string, JsonValue> = "
-            "Map<string, JsonValue> {}\n"
+            "IMPORT std::json FROM std AS json\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tMUTABLE VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}\n"
             "\tfields.insert(\"self\", JsonValue::Object(fields))\n"
-            "\tprint(json::stringify("
-            "JsonValue::Object(fields)))\n"
-            "end\n");
+            "\tprint(json::stringify(JsonValue::Object(fields)))\n"
+            "END\n");
         TEST_ASSERT_EQUAL_INT(1, result.status);
         TEST_ASSERT_NOT_NULL_MESSAGE(
             strstr(result.diagnostics, "nested deeper than 128"),
@@ -253,55 +240,52 @@ static void test_stringify_hostile_values(void) {
 static void test_number_precision_is_float(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%s"
-             "private function main() returns void:\n"
+             "%sPRIVATE FUNCTION main() RETURNS void:\n"
              /* Numbers are float: above 2^53 precision is lost,
                 explicitly. */
              "\tshow(\"9007199254740993\")\n"
              "\tshow(\"0.1\")\n"
-             "end\n",
+             "END\n",
              SHOW);
     expect_output(source, "9007199254740992\n0.1\n");
 }
 
 static void test_type_errors(void) {
-    expect_error("import std::json from std as json\n"
-"private function main() returns void:\n"
-                 "\tprint(json::parse(1))\n"
-                 "end\n",
+    expect_error("IMPORT std::json FROM std AS json\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(json::parse(1))\n"
+    	"END\n",
                  "argument type mismatch");
-    expect_error("import std::json from std as json\n"
-"private function main() returns void:\n"
-                 "\tprint(json::stringify(\"x\"))\n"
-                 "end\n",
+    expect_error("IMPORT std::json FROM std AS json\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(json::stringify(\"x\"))\n"
+    	"END\n",
                  "argument type mismatch");
-    expect_error("import std::json from std as json\n"
-"private function main() returns void:\n"
-                 "\tvariable value: JsonValue = "
-                 "JsonValue::Number(\"x\")\n"
-                 "\tprint(json::stringify(value))\n"
-                 "end\n",
+    expect_error("IMPORT std::json FROM std AS json\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tVARIABLE value: JsonValue = JsonValue::Number(\"x\")\n"
+    	"\tprint(json::stringify(value))\n"
+    	"END\n",
                  "expected float, found string");
-    expect_error("private enumeration JsonValue:\n"
-                 "\tMine\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(1)\n"
-                 "end\n",
+    expect_error("PRIVATE ENUMERATION JsonValue:\n"
+    	"\tMine\n"
+    	"END\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1)\n"
+    	"END\n",
                  "reserved");
-    expect_error("import std::json from std as json\n"
-"private function main() returns void:\n"
-                 "\tvariable value: JsonValue<integer> = JsonValue::Null\n"
-                 "\tprint(json::stringify(value))\n"
-                 "end\n",
+    expect_error("IMPORT std::json FROM std AS json\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tVARIABLE value: JsonValue OF integer = JsonValue::Null\n"
+    	"\tprint(json::stringify(value))\n"
+    	"END\n",
                  "is not generic");
 }
 
 static void test_hostile_inputs(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%s"
-             "private function main() returns void:\n"
+             "%sPRIVATE FUNCTION main() RETURNS void:\n"
              /* Escaped and literal spellings of one key collide:
                 last value, first position. */
              "\tshow(\"{{\\\"\\\\u0061\\\": 1, \\\"a\\\": 2, "
@@ -317,7 +301,7 @@ static void test_hostile_inputs(void) {
              "\tshow(\"\\\"\\\\u0000\\\\u0001\\\\u001f\\\"\")\n"
              /* Embedded NUL in a key and value. */
              "\tshow(\"{{\\\"a\\\\u0000b\\\": \\\"c\\\\u0000d\\\"}\")\n"
-             "end\n",
+             "END\n",
              SHOW);
     expect_no_leak(source,
                    "{\"a\":3}\n"

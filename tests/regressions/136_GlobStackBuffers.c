@@ -49,18 +49,18 @@ void test_regression_136_glob_stack_buffers(void) {
         fclose(file);
     }
     result = run_source_options(
-        "import std::fs from std as fs\n"
-        "private function show(pattern: string) returns void:\n"
-        "\tmatch fs::glob(\"freya-regression-136-glob\", pattern):\n"
-        "\t\tcase Success(names):\n"
+        "IMPORT std::fs FROM std AS fs\n"
+        "PRIVATE FUNCTION show(pattern: string) RETURNS void:\n"
+        "\tMATCH fs::glob(\"freya-regression-136-glob\", pattern):\n"
+        "\t\tCASE Success(names):\n"
         "\t\t\tprint(len(names))\n"
-        "\t\tend\n"
-        "\t\tcase Failure(message):\n"
+        "\t\tEND\n"
+        "\t\tCASE Failure(message):\n"
         "\t\t\tprint(message)\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tshow(\"*.txt\")\n"
         "\tshow(\"*.log\")\n"
         "\tshow(\"?????.txt\")\n"
@@ -70,7 +70,7 @@ void test_regression_136_glob_stack_buffers(void) {
         "\tshow(\"*\")\n"
         "\tshow(\"*a*a*a*a*a*a*a*a*a*a*b\")\n"
         "\tshow(\"x*.txt\")\n"
-        "end\n",
+        "END\n",
         0, 1);
     for (i = 0; i < sizeof names / sizeof names[0]; i++) {
         snprintf(path, sizeof path, "%s/%s", dir, names[i]);

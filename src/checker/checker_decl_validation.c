@@ -345,7 +345,7 @@ static int bound_expr_uses_param(const FreyaBoundExpr *expr,
 
 /* Every declared type parameter must be used: in one of the
    given signature types, or in a bound of the parameter list
-   (where T: Iterator<U>, U: typing::AnyType uses U). */
+   (where T: Iterator OF U, U: typing::AnyType uses U). */
 void freya_checker_check_unused_type_params(
     FreyaChecker *checker, const FreyaVec *params, const char *owner,
     const FreyaVec *types) {

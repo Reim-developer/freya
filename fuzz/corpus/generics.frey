@@ -1,12 +1,13 @@
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-private generic structure Box where T: typing::AnyType:
-	public field value: T
-end
-private generic function identity(value: T) where T: typing::AnyType returns T:
-	return value
-end
-private function main() returns void:
-	variable b: Box<Box<integer>> = new Box<Box<integer>>(value: new Box<integer>(value: 1))
-	print(identity<integer>(b.value.value))
-end
+PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
+	PUBLIC FIELD value: T
+END
+PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+	RETURN value
+END
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE b: Box OF Box OF integer =
+		NEW Box OF Box OF integer(value: NEW Box OF integer(value: 1))
+	print(identity OF integer(b.value.value))
+END

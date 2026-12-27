@@ -45,16 +45,16 @@ static size_t type_depth(const FreyaType *type) {
             deepest = depth;
         }
     }
-    /* A mangled instantiation name such as Box<Box<integer>> carries its
+    /* A mangled instantiation name such as Box OF Box OF integer carries its
        nesting in the name itself. */
     if ((type->kind == FREYA_TYPE_STRUCT ||
          type->kind == FREYA_TYPE_ENUM) &&
         type->struct_name != NULL) {
         size_t nested = 0;
         const char *at = type->struct_name;
-        while ((at = strchr(at, '<')) != NULL) {
+        while ((at = strstr(at, " OF ")) != NULL) {
             nested++;
-            at++;
+            at += 4;
         }
         if (nested > deepest) {
             deepest = nested;
@@ -83,16 +83,16 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
     case FREYA_TYPE_STRING: append_text(mono, buffer, "string"); return;
     case FREYA_TYPE_RANGE: append_text(mono, buffer, "range"); return;
     case FREYA_TYPE_ARRAY:
+        append_text(mono, buffer, "ARRAY OF ");
         append_type_name(mono, buffer, type->elem);
-        append_text(mono, buffer, "[]");
         return;
     case FREYA_TYPE_ITERATOR:
-        append_text(mono, buffer, "Iterator<");
+        append_text(mono, buffer, "Iterator OF ");
         append_type_name(mono, buffer, type->elem);
-        append_text(mono, buffer, ">");
+        append_text(mono, buffer, "");
         return;
     case FREYA_TYPE_DYNAMIC:
-        append_text(mono, buffer, "dynamic<");
+        append_text(mono, buffer, "DYNAMIC ");
         if (type->module_alias != NULL) {
             append_text(mono, buffer, type->module_alias);
             append_text(mono, buffer, ".");
@@ -101,34 +101,38 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
                     type->struct_name == NULL ? "?"
                                               : type->struct_name);
         if (type->type_args.count > 0) {
-            append_text(mono, buffer, "<");
+            append_text(mono, buffer, " OF ");
             for (i = 0; i < type->type_args.count; i++) {
-                if (i > 0) append_text(mono, buffer, ",");
+                if (i > 0) append_text(mono, buffer, " AND ");
                 append_type_name(
                     mono, buffer,
                     *(FreyaType *const *)freya_vec_get(
                         &type->type_args, i));
             }
-            append_text(mono, buffer, ">");
+            append_text(mono, buffer, "");
         }
-        append_text(mono, buffer, ">");
+        append_text(mono, buffer, "");
         return;
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_SET:
         append_text(mono, buffer,
-                    type->kind == FREYA_TYPE_MAP ? "Map<" : "Set<");
+                    type->kind == FREYA_TYPE_MAP ? "Map OF " : "Set OF ");
         for (i = 0; i < type->type_args.count; i++) {
-            if (i > 0) append_text(mono, buffer, ",");
+            if (i > 0) {
+                append_text(mono, buffer,
+                            i == 1 && type->kind == FREYA_TYPE_MAP
+                                ? " TO "
+                                : " AND ");
+            }
             append_type_name(
                 mono, buffer,
                 *(FreyaType *const *)freya_vec_get(&type->type_args, i));
         }
-        append_text(mono, buffer, ">");
         return;
     case FREYA_TYPE_TUPLE:
         append_text(mono, buffer, "(");
         for (i = 0; i < type->params.count; i++) {
-            if (i > 0) append_text(mono, buffer, ",");
+            if (i > 0) append_text(mono, buffer, " AND ");
             append_type_name(mono, buffer,
                 *(FreyaType *const *)freya_vec_get(&type->params, i));
         }
@@ -138,11 +142,11 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
     case FREYA_TYPE_FUNCTION:
         append_text(mono, buffer, "Function(");
         for (i = 0; i < type->params.count; i++) {
-            if (i > 0) append_text(mono, buffer, ",");
+            if (i > 0) append_text(mono, buffer, " AND ");
             append_type_name(mono, buffer,
                 *(FreyaType *const *)freya_vec_get(&type->params, i));
         }
-        append_text(mono, buffer, ") returns ");
+        append_text(mono, buffer, ") RETURNS ");
         append_type_name(mono, buffer, type->return_type);
         return;
     default:
@@ -153,17 +157,17 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
         append_text(mono, buffer,
                     type->struct_name == NULL ? "?" : type->struct_name);
         if (type->type_args.count > 0) {
-            append_text(mono, buffer, "<");
+            append_text(mono, buffer, " OF ");
             for (i = 0; i < type->type_args.count; i++) {
                 if (i > 0) {
-                    append_text(mono, buffer, ",");
+                    append_text(mono, buffer, " AND ");
                 }
                 append_type_name(
                     mono, buffer,
                     *(FreyaType *const *)freya_vec_get(&type->type_args,
                                                        i));
             }
-            append_text(mono, buffer, ">");
+            append_text(mono, buffer, "");
         }
         return;
     }
@@ -175,15 +179,15 @@ static const char *mangle(Mono *mono, const char *base,
     size_t i;
     freya_vec_init(&buffer, sizeof(char));
     append_text(mono, &buffer, base);
-    append_text(mono, &buffer, "<");
+    append_text(mono, &buffer, " OF ");
     for (i = 0; i < args->count; i++) {
         if (i > 0) {
-            append_text(mono, &buffer, ",");
+            append_text(mono, &buffer, " AND ");
         }
         append_type_name(mono, &buffer,
                          *(FreyaType *const *)freya_vec_get(args, i));
     }
-    append_text(mono, &buffer, ">");
+    append_text(mono, &buffer, "");
     FREYA_VEC_PUSH(mono->arena, &buffer, char, '\0');
     return (const char *)buffer.items;
 }
@@ -241,9 +245,7 @@ const char *freya_mono_request_instantiation(Mono *mono, int kind,
         if (type_depth(*(FreyaType *const *)freya_vec_get(args, i)) >
             FREYA_MAX_TYPE_DEPTH) {
             mono_error(mono, span, file, FREYA_DIAG_GENERIC_LIMIT,
-                       "generic instantiation is nested too deeply "
-                       "(limit 32); recursive generic expansion is not "
-                       "allowed");
+                       "generic instantiation is nested too deeply (limit 32); recursive generic expansion is not allowed");
             return mangled;
         }
     }
@@ -379,7 +381,7 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
                     freya_vec_init(&names, sizeof(FreyaTypeParam));
                     freya_vec_init(&args, sizeof(FreyaType *));
                     memset(&self_param, 0, sizeof self_param);
-                    self_param.name = "Self";
+                    self_param.name = "SELF";
                     freya_vec_init(&self_param.bounds,
                                    sizeof(FreyaBound));
                     FREYA_VEC_PUSH(arena, &names, FreyaTypeParam,

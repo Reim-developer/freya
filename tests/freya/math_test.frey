@@ -1,44 +1,44 @@
 // std/math tests. Run with:
 //   freya test tests/freya/math_test.frey
 // or the whole suite: freya test tests/freya
-import std::math from std as math
+IMPORT std::math FROM std AS math
 
-test "clamp":
-	assert_eq(math::clamp<integer>(10, 0, 5), 5)
-end
+TEST "clamp":
+	assert_eq(math::clamp OF integer(10, 0, 5), 5)
+END
 
-test "gcd":
+TEST "gcd":
 	assert_eq(math::gcd(48, 36), 12)
-end
+END
 
-test "lcm":
+TEST "lcm":
 	assert_eq(math::lcm(4, 6), 12)
-end
+END
 
-test "pow_integer":
+TEST "pow_integer":
 	assert_eq(math::pow_integer(2, 10), 1024)
-end
+END
 
-test "factorial":
+TEST "factorial":
 	assert_eq(math::factorial(5), 120)
-end
+END
 
-test "is_prime":
-	assert_true(math::is_prime(97) and not math::is_prime(91) and not math::is_prime(1))
-end
+TEST "is_prime":
+	assert_true(math::is_prime(97) AND NOT math::is_prime(91) AND NOT math::is_prime(1))
+END
 
-test "sum_to":
+TEST "sum_to":
 	assert_eq(math::sum_to(100), 5050)
-end
+END
 
-test "average":
-	assert_eq(math::average([1, 2, 3, 4]).value_or(0.0), 2.5)
-end
+TEST "average":
+	assert_eq(math::average(ARRAY 1, 2, 3, 4 END).value_or(0.0), 2.5)
+END
 
-test "median even":
-	assert_eq(math::median([4, 1, 3, 2]).value_or(0.0), 2.5)
-end
+TEST "median even":
+	assert_eq(math::median(ARRAY 4, 1, 3, 2 END).value_or(0.0), 2.5)
+END
 
-test "median empty":
-	assert_true(math::median([]).is_none())
-end
+TEST "median empty":
+	assert_true(math::median(ARRAY END).is_none())
+END

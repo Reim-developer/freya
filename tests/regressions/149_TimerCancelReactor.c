@@ -24,45 +24,51 @@ void test_regression_149_timer_cancel_reactor(void) {
     struct timespec start;
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "import std::asynchronous from std as asynchronous\n"
-        "private asynchronous function slow() returns Future<integer>:\n"
-        "\tdefer print(\"defer slow\")\n"
-        "\tawait asynchronous::sleep(60000)\n"
-        "\treturn 1\n"
-        "end\n"
-        "private asynchronous function run() returns Future<void>:\n"
-        "\tvariable task: Task<integer> = spawn(slow())\n"
-        "\tawait asynchronous::sleep(20)\n"
+        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF integer:\n"
+        "\tDEFER print(\"defer slow\")\n"
+        "\tAWAIT asynchronous::sleep(60000)\n"
+        "\tRETURN 1\n"
+        "END\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
+        "\tVARIABLE task: Task OF integer = spawn(slow())\n"
+        "\tAWAIT asynchronous::sleep(20)\n"
         "\tprint(task.cancel())\n"
         "\tprint(task.cancel())\n"
-        "\tawait asynchronous::sleep(20)\n"
+        "\tAWAIT asynchronous::sleep(20)\n"
         "\tprint(\"run done\")\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
         "\tprint(\"main done\")\n"
-        "end\n",
-        "true\nfalse\ndefer slow\nrun done\nmain done\n");
+        "END\n",
+        "true\n"
+        "false\n"
+        "defer slow\n"
+        "run done\n"
+        "main done\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 10000);
 
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "import std::asynchronous from std as asynchronous\n"
-        "private asynchronous function slow() returns Future<void>:\n"
-        "\tdefer print(\"defer huge\")\n"
-        "\tawait asynchronous::sleep(9223372036854775807)\n"
+        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF void:\n"
+        "\tDEFER print(\"defer huge\")\n"
+        "\tAWAIT asynchronous::sleep(9223372036854775807)\n"
         "\tprint(\"never\")\n"
-        "end\n"
-        "private asynchronous function run() returns Future<void>:\n"
-        "\tvariable task: Task<void> = spawn(slow())\n"
-        "\tawait asynchronous::sleep(20)\n"
+        "END\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
+        "\tVARIABLE task: Task OF void = spawn(slow())\n"
+        "\tAWAIT asynchronous::sleep(20)\n"
         "\tprint(task.cancel())\n"
-        "\tawait asynchronous::sleep(20)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "\tAWAIT asynchronous::sleep(20)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
         "\tprint(\"done\")\n"
-        "end\n",
-        "true\ndefer huge\ndone\n");
+        "END\n",
+        "true\n"
+        "defer huge\n"
+        "done\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 10000);
 }

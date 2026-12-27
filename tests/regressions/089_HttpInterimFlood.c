@@ -53,37 +53,31 @@ static void run_case(const char *response, int framed_proxy,
         /* A plain proxy under the NTLM opt-in reads its legs
            by framing, so this exercises the framed reader. */
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tmatch https::request(\"GET\", "
-                 "\"http://example.com/\", [], "
-                 "proxy_url: \"http://127.0.0.1:%d\", "
-                 "proxy_username: \"Domain\\\\User\", "
-                 "proxy_password: \"Password\", "
-                 "allow_ntlm_proxy_auth: true):\n"
-                 "\t\tcase Success(body):\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tMATCH https::request(\"GET\", \"http://example.com/\", ARRAY END, proxy_url: \"http://127.0.0.1:%d\", proxy_username: \"Domain\\\\User\", proxy_password: \"Password\", allow_ntlm_proxy_auth: TRUE):\n"
+                 "\t\tCASE Success(body):\n"
                  "\t\t\tprint(body)\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
                  "\t\t\tprint(message)\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END\n",
                  server.port);
     } else {
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tmatch https::request(\"GET\", "
-                 "\"http://127.0.0.1:%d/\", []):\n"
-                 "\t\tcase Success(body):\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/\", ARRAY END):\n"
+                 "\t\tCASE Success(body):\n"
                  "\t\t\tprint(body)\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
                  "\t\t\tprint(message)\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END\n",
                  server.port);
     }
     result = run_source(source);

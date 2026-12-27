@@ -9,10 +9,9 @@
    skipped and columns count from after it. */
 void test_regression_049_utf8_bom(void) {
     RunResult result = run_source(
-        "\xEF\xBB\xBF"
-        "private function main() returns void:\n"
+        "\xef\xbb\xbf" "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(42)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);

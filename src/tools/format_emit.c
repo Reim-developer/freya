@@ -338,7 +338,7 @@ static int tentative_generic_depth(const FreyaToken *tokens,
                         tokens[i - 2].kind == FREYA_TOK_STRUCT ||
                         tokens[i - 2].kind == FREYA_TOK_ENUM ||
                         tokens[i - 2].kind == FREYA_TOK_TRAIT ||
-                        freya_format_ident_is(&tokens[i - 2], "class"))) {
+                        freya_format_ident_is(&tokens[i - 2], "CLASS"))) {
                 generic = 1;
             } else if (freya_format_ident_starts_upper(&tokens[i - 1])) {
                 generic = 1;
@@ -370,20 +370,23 @@ static int is_lambda_colon(const FreyaToken *tokens, size_t count) {
     for (i = 0; i < count; i++) {
         size_t j;
         int bracket = 0;
-        if (freya_format_ident_is(&tokens[i], "anonymous") &&
+        if (freya_format_ident_is(&tokens[i], "ANONYMOUS") &&
                    i + 2 < count &&
                    tokens[i + 1].kind == FREYA_TOK_FUNCTION) {
             j = i + 2;
-            if (tokens[j].kind == FREYA_TOK_LBRACKET) {
-                do {
-                    if (freya_format_is_open_bracket(tokens[j].kind)) {
-                        bracket++;
-                    } else if (freya_format_is_close_bracket(
-                                   tokens[j].kind)) {
-                        bracket--;
-                    }
+            if (j < count &&
+                freya_format_ident_is(&tokens[j], "AUTO")) {
+                j++;
+            }
+            if (j < count &&
+                freya_format_ident_is(&tokens[j], "CAPTURE")) {
+                /* Bracketless capture list ends at the
+                   parameter parenthesis. */
+                j++;
+                while (j < count &&
+                       tokens[j].kind != FREYA_TOK_LPAREN) {
                     j++;
-                } while (j < count && bracket > 0);
+                }
             }
             if (j >= count || tokens[j].kind != FREYA_TOK_LPAREN) {
                 continue;
@@ -400,7 +403,7 @@ static int is_lambda_colon(const FreyaToken *tokens, size_t count) {
             j++;
         } while (j < count && bracket > 0);
         if (j >= count ||
-            !freya_format_ident_is(&tokens[j], "returns")) {
+            !freya_format_ident_is(&tokens[j], "RETURNS")) {
             continue;
         }
         bracket = 0;
@@ -444,7 +447,7 @@ int freya_format_is_block_colon(const FreyaToken *tokens, size_t count,
         first == FREYA_TOK_FOR || first == FREYA_TOK_MATCH) {
         return 1;
     }
-    if (freya_format_ident_is(&tokens[head], "select") &&
+    if (freya_format_ident_is(&tokens[head], "SELECT") &&
         head + 1 < count &&
         tokens[head + 1].kind == FREYA_TOK_COLON) {
         return 1; /* a select header */
@@ -456,20 +459,20 @@ int freya_format_is_block_colon(const FreyaToken *tokens, size_t count,
     }
     if (stack->count > 0 &&
         stack->items[stack->count - 1] == BLOCK_SELECT &&
-        (freya_format_ident_is(&tokens[head], "case") ||
-         freya_format_ident_is(&tokens[head], "default"))) {
+        (freya_format_ident_is(&tokens[head], "CASE") ||
+         freya_format_ident_is(&tokens[head], "DEFAULT"))) {
         return 1; /* a select arm header */
     }
     if (first == FREYA_TOK_FUNCTION || first == FREYA_TOK_STRUCT ||
         first == FREYA_TOK_ENUM || first == FREYA_TOK_TRAIT ||
         first == FREYA_TOK_IMPLEMENT ||
-        freya_format_ident_is(&tokens[head], "class") ||
-        freya_format_ident_is(&tokens[head], "property") ||
-        freya_format_ident_is(&tokens[head], "constructor") ||
+        freya_format_ident_is(&tokens[head], "CLASS") ||
+        freya_format_ident_is(&tokens[head], "PROPERTY") ||
+        freya_format_ident_is(&tokens[head], "CONSTRUCTOR") ||
         freya_format_ident_is(&tokens[head], "init") ||
-        freya_format_ident_is(&tokens[head], "test") ||
-        freya_format_ident_is(&tokens[head], "setup") ||
-        freya_format_ident_is(&tokens[head], "teardown")) {
+        freya_format_ident_is(&tokens[head], "TEST") ||
+        freya_format_ident_is(&tokens[head], "SETUP") ||
+        freya_format_ident_is(&tokens[head], "TEARDOWN")) {
         /* A bound colon inside unclosed type parameters is not
            the header colon: function foo<T: Show>(...): */
         return tentative_generic_depth(tokens, count) == 0;

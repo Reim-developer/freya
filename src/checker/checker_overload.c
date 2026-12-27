@@ -174,7 +174,7 @@ static void validate_set(FreyaChecker *checker, const char *name,
                 FREYA_DIAG_OVERLOAD_INVALID,
                 "'%s' shares its name with an overload set; "
                 "every member of an overload set must carry "
-                "the 'overload' marker",
+                "the 'OVERLOAD' marker",
                 name);
             continue;
         }
@@ -244,9 +244,7 @@ static void validate_excluded(FreyaChecker *checker,
     if (trait != NULL) {
         freya_checker_diag(checker, function->span,
                            FREYA_DIAG_OVERLOAD_INVALID,
-                           "trait method '%s' cannot be "
-                           "overloaded; a trait declares one "
-                           "method of each name",
+                           "trait method '%s' cannot be overloaded; a trait declares one method of each name",
                            function->name);
     } else if (implement != NULL && implement->trait_name != NULL) {
         freya_checker_diag(checker, function->span,
@@ -287,8 +285,7 @@ static void validate_excluded(FreyaChecker *checker,
         (implement != NULL && implement->type_params.count > 0)) {
         freya_checker_diag(checker, function->span,
                            FREYA_DIAG_OVERLOAD_INVALID,
-                           "generic function or method '%s' "
-                           "cannot be overloaded",
+                           "generic function or method '%s' cannot be overloaded",
                            function->name);
     }
     if (implement == NULL && trait == NULL &&
@@ -553,7 +550,7 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
                             "overload set on an instantiation "
                             "of its receiver; every member of "
                             "an overload set must carry the "
-                            "'overload' marker",
+                            "'OVERLOAD' marker",
                             method->name);
                         a = checker->program->implement_blocks.count;
                         break;
@@ -779,7 +776,7 @@ static int arg_score(FreyaChecker *checker, const FreyaExpr *arg,
                 return 0;
             }
             /* An empty array also coerces to dynamic
-               Iterator<T> for any T. */
+               Iterator OF T for any T. */
             return param_type->kind == FREYA_TYPE_DYNAMIC &&
                            param_type->struct_name != NULL &&
                            strcmp(param_type->struct_name,

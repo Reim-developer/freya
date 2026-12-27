@@ -13,47 +13,47 @@
 // the launcher root. The seed count per corpus is pinned in
 // argument order, so a dropped seed cannot pass silently;
 // adding a seed updates the pin on purpose.
-import e2e from e2e as harness
-import std::path from std as path
-import std::process from std as process
+IMPORT e2e FROM e2e AS harness
+IMPORT std::path FROM std AS path
+IMPORT std::process FROM std AS process
 
-private function main() returns integer:
-	mutable variable h: harness::Harness = harness::harness_new()
-	variable expected_seeds: integer[] = [29, 4, 4, 6, 4]
-	variable work: string = h.temp_dir("fuzz-replay")
-	mutable variable index: integer = 0
-	for pair: string in args():
-		variable at: integer = colon_index(pair)
-		variable binary: string = h.resolve(pair[0..at])
-		variable corpus_name: string = pair[at + 1..len(pair)]
-		variable corpus: string = h.resolve(corpus_name)
-		mutable variable files: string[] = []
-		for name: string in h.list_dir(corpus):
-			variable file: string = path::join(corpus, name)
-			if not h.is_dir(file):
+PRIVATE FUNCTION main() RETURNS integer:
+	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
+	VARIABLE expected_seeds: ARRAY OF integer = ARRAY 29, 4, 4, 6, 4 END
+	VARIABLE work: string = h.temp_dir("fuzz-replay")
+	MUTABLE VARIABLE index: integer = 0
+	FOR pair: string IN args():
+		VARIABLE at: integer = colon_index(pair)
+		VARIABLE binary: string = h.resolve(pair AT 0..at)
+		VARIABLE corpus_name: string = pair AT (at + 1)..len(pair)
+		VARIABLE corpus: string = h.resolve(corpus_name)
+		MUTABLE VARIABLE files: ARRAY OF string = ARRAY END
+		FOR name: string IN h.list_dir(corpus):
+			VARIABLE file: string = path::join(corpus, name)
+			IF NOT h.is_dir(file):
 				files.push(file)
-			end
-		end
-		variable ran: process::Output =
-			h.run_program_full(binary, files, [], [], work, 300000)
-		variable expected: integer = index < len(expected_seeds) ?
-			expected_seeds[index] : -1
-		h.check("{path::basename(binary)} replays {corpus_name}",
-			len(files) == expected and ran.status == 0,
+			END
+		END
+		VARIABLE ran: process::Output =
+			h.run_program_full(binary, files, ARRAY END, ARRAY END, work, 300000)
+		VARIABLE expected: integer =
+			index LESS THAN len(expected_seeds) ? expected_seeds AT index : -1
+		h.check("{path::basename(binary)} replays {corpus_name}", len(files) EQUAL expected AND
+			ran.status EQUAL 0,
 			"seeds={len(files)} expected={expected} rc={ran.status} out={ran.stdout} err={ran.stderr}")
-		index += 1
-	end
-	return h.finish("fuzz_replay", 5)
-end
+		BIND index + 1 TO index
+	END
+	RETURN h.finish("fuzz_replay", 5)
+END
 
-private function colon_index(pair: string) returns integer:
-	variable characters: character[] = pair.characters()
-	mutable variable i: integer = 0
-	while i < len(characters):
-		if characters[i] == ':':
-			return i
-		end
-		i += 1
-	end
-	return len(characters)
-end
+PRIVATE FUNCTION colon_index(pair: string) RETURNS integer:
+	VARIABLE characters: ARRAY OF character = pair.characters()
+	MUTABLE VARIABLE i: integer = 0
+	WHILE i LESS THAN len(characters):
+		IF characters AT i EQUAL ':':
+			RETURN i
+		END
+		BIND i + 1 TO i
+	END
+	RETURN len(characters)
+END

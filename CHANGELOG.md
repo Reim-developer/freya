@@ -11,18 +11,32 @@ is 0.3.0. The latest stable release remains 0.1.1 until
 then. Breaking changes since 0.1.1 include the removal of
 concise mode and the pipeline operator, the removal of
 C++ code generation (Freya is VM and JIT only), the
-`variable` and `integer` spellings with struct and class
-construction only through `new`, the `implement`,
-`dynamic`, `boolean`, and `character` spellings, the
+`VARIABLE` and `integer` spellings with struct and class
+construction only through `NEW`, the `IMPLEMENT`,
+`DYNAMIC`, `boolean`, and `character` spellings, the
 libcurl HTTP client engine, c-ares DNS resolution for
 std/tcp, the libuv async reactor behind block_on, full
 Unicode case mapping through utf8proc, and explicit error
 handling:
-`Success` and `Failure` variants, `otherwise error`, no
-`?` propagation and no `unwrap` or `expect`, `case` match
+`Success` and `Failure` variants, `OTHERWISE ERROR`, no
+`?` propagation and no `unwrap` or `expect`, `CASE` match
 arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
+
+- Keywords are full words in uppercase, and operators that
+  compare, bind, index, or construct are words. Assignment
+  is `BIND value TO target`; comparisons are `EQUAL`,
+  `NOT EQUAL`, `GREATER THAN`, `LESS THAN`,
+  `GREATER THAN OR EQUAL`, and `LESS THAN OR EQUAL`, with
+  `IDENTICAL TO` and `NOT IDENTICAL TO` for reference
+  identity. Match and select arms use `CASE pattern THEN
+  expression`. Arrays are written `ARRAY OF integer`,
+  `ARRAY 1, 3, 5 END`, and `values AT index`. Generic type
+  arguments use `OF`, as in `ServiceClient OF integer`,
+  `Result OF string AND Error`, and `Map OF string TO
+  ARRAY OF integer`. The symbolic spellings and lowercase
+  keywords are plain errors.
 
 - Every type annotation involving generics carries the
   full explicit type arguments, including the builtin
@@ -31,101 +45,101 @@ in the superseded 0.2.0 section.
   argument list is an error naming the type and the
   expected argument count.
 
-- A channel is constructed only with `new` and an explicit
-  named capacity: `new Channel<integer>(capacity:
-  unbounded)`, `new Channel<integer>(capacity: 16)`, and
-  `new Channel<integer>(capacity: 0)` for a rendezvous
+- A channel is constructed only with `NEW` and an explicit
+  named capacity: `NEW Channel OF integer(capacity:
+  unbounded)`, `NEW Channel OF integer(capacity: 16)`, and
+  `NEW Channel OF integer(capacity: 0)` for a rendezvous
   channel. There is no default capacity and no static
   factory form.
 
 - Storage members of a structure or class carry the
-  `field` keyword, in modifier order visibility, mutable,
-  reference, field: `public field x: integer`, `public
-  mutable reference field previous: Option<Counter>`.
+  `FIELD` keyword, in modifier order visibility, mutable,
+  reference, field: `PUBLIC FIELD x: integer`, `PUBLIC
+  MUTABLE REFERENCE FIELD previous: Option OF Counter`.
   Enumeration variant payloads and property getters are not
-  fields. A missing `field` keyword is a plain error.
+  fields. A missing `FIELD` keyword is a plain error.
 
 - The declaration keywords are spelled in full:
-  `structure` and `enumeration` replace the abbreviated
-  spellings, conditional chains use `else if`, and the FFI
+  `STRUCTURE` and `ENUMERATION` replace the abbreviated
+  spellings, conditional chains use `ELSE IF`, and the FFI
   pointer type is `pointer` with `ffi::pointer_add`. The
   abbreviated spellings are plain errors.
 
-- The bodyless declarations are `native function` and
-  `foreign function`: `private native function add(x:
-  integer, y: integer) returns integer` is registered by the
-  embedder through the C embedding API, and `private foreign
-  function sqrt(value: float) returns float from library
-  "m"` names a library symbol, with an optional `symbol
+- The bodyless declarations are `NATIVE FUNCTION` and
+  `FOREIGN FUNCTION`: `PRIVATE NATIVE FUNCTION add(x:
+  integer, y: integer) RETURNS integer` is registered by the
+  embedder through the C embedding API, and `PRIVATE FOREIGN
+  FUNCTION sqrt(value: float) RETURNS float FROM LIBRARY
+  "m"` names a library symbol, with an optional `SYMBOL
   "..."` clause after the mandatory library clause renaming
   it. The `host` and `extern` spellings are plain errors.
 
 - Shadowing a visible outer binding must be declared with
-  the `shadow` keyword, in modifier order mutable, shadow,
-  reference, variable: `shadow variable count: integer =
-  count + 1`, `for shadow item: string in items:`, `case
-  Success(shadow value):`. Shadowing without `shadow` is a
+  the `SHADOW` keyword, in modifier order mutable, shadow,
+  reference, variable: `SHADOW VARIABLE count: integer =
+  count + 1`, `FOR SHADOW item: string IN items:`, `CASE
+  Success(SHADOW value):`. Shadowing without `SHADOW` is a
   compile error naming the original declaration, and
-  `shadow` on a binding that shadows nothing is a compile
+  `SHADOW` on a binding that shadows nothing is a compile
   error. Same-scope redeclaration remains a duplicate.
 
-- The `async` keyword is spelled `asynchronous`:
-  `private asynchronous function`, `asynchronous anonymous
-  function`, and the `std/asynchronous` module imported with
-  `import std::asynchronous from std as asynchronous`. The
+- The asynchronous keyword is spelled in full:
+  `PRIVATE ASYNCHRONOUS FUNCTION`, `ASYNCHRONOUS ANONYMOUS
+  FUNCTION`, and the `std/asynchronous` module imported with
+  `IMPORT std::asynchronous FROM std AS asynchronous`. The
   asynchronous standard library functions carry the full
-  suffix, as in `fs::read_asynchronous`. The `async`
+  suffix, as in `fs::read_asynchronous`. The abbreviated
   spelling is a plain error.
 
-- Type parameters are declared with the `generic` keyword and
-  a `where` clause on every generic declaration:
-  `private generic function identity(value: T) where T:
-  typing::AnyType returns T:` and `private generic class Box
-  where T: typing::AnyType:`. Bounds combine with `and` and
-  `or`, with explicit parentheses for mixed bounds, and a
-  closed set of concrete types is written `where T: integer
-  or string`. The new `std/typing` module provides
+- Type parameters are declared with the `GENERIC` keyword and
+  a `WHERE` clause on every generic declaration:
+  `PRIVATE GENERIC FUNCTION identity(value: T) WHERE T:
+  typing::AnyType RETURNS T:` and `PRIVATE GENERIC CLASS Box
+  WHERE T: typing::AnyType:`. Bounds combine with `AND` and
+  `OR`, with explicit parentheses for mixed bounds, and a
+  closed set of concrete types is written `WHERE T: integer
+  OR string`. The new `std/typing` module provides
   `typing::AnyType`, the explicitly unconstrained bound.
   The angle-bracket declaration form is a plain error.
 
-- Return types are written with `returns` and constants with
-  `constant`: `private function main() returns void:`,
-  `Function(integer) returns integer`, and
-  `private constant LIMIT: integer = 100`. The `->` arrow and
+- Return types are written with `RETURNS` and constants with
+  `CONSTANT`: `PRIVATE FUNCTION main() RETURNS void:`,
+  `Function(integer) RETURNS integer`, and
+  `PRIVATE CONSTANT LIMIT: integer = 100`. The `->` arrow and
   the `const`, `pub`, `let`, and `fn` spellings are plain
   errors with no migration hint; `pub`, `let`, and `fn` are
   ordinary identifiers again.
 
-- Reference binding is added. `reference` is a binding
+- Reference binding is added. `REFERENCE` is a binding
   property, not a type: `reference variable alias: Counter =
   counter` aliases a place so mutation through either name is
   visible through both, while a plain copy still copies.
-  `mutable reference` governs rebinding only. Reference
-  parameters, fields (`public reference next: Option<Node>`),
+  `MUTABLE REFERENCE` governs rebinding only. Reference
+  parameters, fields (`PUBLIC REFERENCE next: Option OF Node`),
   returns (`-> reference T`), reference self, pattern,
   destructuring, and for-reference bindings are included, and
-  `==` compares place identity when an operand is a reference
+  `EQUAL` compares place identity when an operand is a reference
   place. Channel sends snapshot the graph and cut identity at
   the thread boundary.
 
 - Error handling is explicit and spelled in full words. The
   `Result` variants are `Success(value)` and `Failure(error)`
   (the old `Ok` and `Err` are gone; `Error` remains a free
-  type name, and the void success of `Result<void, E>` is
+  type name, and the void success of `Result OF void AND E` is
   `Success()`). Postfix `?` propagation is removed: write
   `expr otherwise error` to take the `Success` value or return
   the `Failure` unchanged from a `Result`-returning function,
   and `expr otherwise absent` for the `Option` form. In a
   `void`-returning function, including `main`, both forms are
   an explicit panic boundary carrying the error value. Match
-  arms start with `case` in both registers
-  (`case Success(value) => expression`, `case Failure(error):`
-  block, `match value { case Some(n) => n, case None => 0 }`),
+  arms start with `CASE` in both registers
+  (`CASE Success(value) THEN expression`, `CASE Failure(error):`
+  block, `MATCH value { CASE Some(n) THEN n, CASE None THEN 0 }`),
   and exhaustiveness is enforced in both. `unwrap` and
   `expect` are removed from `Result` and `Option`;
   `unwrap_or` is `value_or`, `is_ok` and `is_err` are
   `is_success` and `is_failure`, and the manual panic path is
-  `case Failure(error) => panic(error)`. A discarded or
+  `CASE Failure(error) THEN panic(error)`. A discarded or
   unused-binding `Result` value is a compile error. Hippo's
   `expect_status`, `expect_stdout`, `expect_stdout_contains`,
   and `expect_stderr_contains` test assertions keep their
@@ -176,7 +190,7 @@ in the superseded 0.2.0 section.
 - The async reactor behind `block_on` is libuv, replacing
   the process-wide condition broadcast and the deadline
   scan. One loop per VM is driven by the scheduler, timers
-  and select `after` deadlines are one-shot libuv timers,
+  and select `AFTER` deadlines are one-shot libuv timers,
   and cross-thread channel readiness wakes only the VMs
   waiting on that channel. Task, channel, select,
   cooperative cancellation, deadlock, error-capture, and
@@ -233,13 +247,13 @@ in the superseded 0.2.0 section.
   a grandchild holding them cannot stretch the wait. The
   synchronous forms are unchanged.
 
-- The trait implementation keyword is `implement`
-  (`implement Show for Vec:`, inherent `implement Counter:`,
-  generic `implement<T> Show for Box<T>:`), the trait object
-  type is `dynamic Trait`, and the boolean and character
+- The trait implementation keyword is `IMPLEMENT`
+  (`IMPLEMENT Show FOR Vec:`, inherent `IMPLEMENT Counter:`,
+  generic `IMPLEMENT LESS THAN T GREATER THAN Show FOR Box OF T:`), the trait object
+  type is `DYNAMIC Trait`, and the boolean and character
   types are `boolean` and `character`, with conversion
   `character(n)` and the string method `characters()`
-  returning `character[]`. The old spellings `impl`, `dyn`,
+  returning `ARRAY OF character`. The old spellings `impl`, `dyn`,
   `bool`, and `char` are plain errors with no migration
   hint and are ordinary identifiers again. Type-derived
   public names follow: `testing::assert_eq_boolean`, Hippo
@@ -250,8 +264,8 @@ in the superseded 0.2.0 section.
   `boolean_value`, `freya_value_boolean`, and
   `freya_value_character`.
 
-- The binding keyword is `variable` and the 64-bit integer
-  type is `integer`: `mutable variable`, `mutable variable
+- The binding keyword is `VARIABLE` and the 64-bit integer
+  type is `integer`: `MUTABLE VARIABLE`, `mutable variable
   self`, destructuring, for bindings, and parameters use the
   new spelling, conversion is `integer(x)`, and diagnostics
   name `integer`. The old spellings are plain errors with no
@@ -264,12 +278,12 @@ in the superseded 0.2.0 section.
   constructor, and the C embedding `freya_embed_integer`,
   `FREYA_EMBED_INTEGER`, `integer_value`,
   `freya_value_integer`, and `freya_value_sized_integer`.
-  Struct and class construction is written only with `new`,
+  Struct and class construction is written only with `NEW`,
   positional or named: brace construction is a plain error,
   including the all-public class form that bypassed the
   constructor. Struct patterns and `Map`/`Set` literals keep
   their braces. Assertion display of a struct value is the
-  constructor form, as in `new Point(x: 1, y: 2)`.
+  constructor form, as in `NEW Point(x: 1, y: 2)`.
 
 - C++ code generation is removed. Freya is VM and JIT
   only: `freya build --target cpp` is a plain
@@ -296,11 +310,11 @@ in the superseded 0.2.0 section.
   function, `>>` as right shift, and macro `$` forms.
 
 - Function overloading: free functions, class methods, and
-  inherent `implement` methods may form an overload set
+  inherent `IMPLEMENT` methods may form an overload set
   sharing one name, visibility, and module, each declared
-  with the `overload` marker (`public overload function
+  with the `OVERLOAD` marker (`public overload function
   render(value: integer) -> string:`; `static`, `async`,
-  and `generator` forms included). Members differ in their
+  and `GENERATOR` forms included). Members differ in their
   parameter types, no other module extends the set, and a
   plain function or method sharing the set name, or a lone
   member with no partner, is an error.
@@ -349,7 +363,7 @@ in the superseded 0.2.0 section.
   instruction for an empty queue.
 
 - String append is linear under the JIT as on the VM:
-  `s += chunk` under the JIT used to copy the whole string
+  `BIND s + chunk TO s` under the JIT used to copy the whole string
   per append (quadratic, where the VM already grew in
   place). The JIT applies the VM store-back copy-on-write
   check, so an aliased string still copies and only a
@@ -392,7 +406,7 @@ in the superseded 0.2.0 section.
   `std/crypto` gains `sha256_file(path)`, the streaming
   SHA-256 digest of a file's exact bytes as lowercase hex,
   so hashing a large file never materializes it as an
-  `int[]`; an unreadable file is an `Err`.
+  `ARRAY OF int`; an unreadable file is an `Err`.
 
 - Socket close is graceful: `std/tcp` and `std/tls` stream
   `close()` shuts down the write side and drains pending
@@ -407,9 +421,9 @@ in the superseded 0.2.0 section.
   reserve instead of committing 8 MiB per thread.
 
 - Imports name a crate and a module in its declared tree,
-  in exactly three forms: `import std::build from std`
+  in exactly three forms: `IMPORT std::build FROM std`
   binds the full path (`std::build::Builder`, no short
-  name), `import std::build from std as build` binds the
+  name), `IMPORT std::build FROM std AS build` binds the
   alias (`build::Builder`), and `uses Builder from
   std::build` binds that one declaration directly. String
   imports are removed and are a plain error. Resolution is
@@ -456,7 +470,7 @@ in the superseded 0.2.0 section.
   ["lib/core/net/tcp.frey", "lib/core/net/http.frey"])`.
   The files form one module: declarations merge, a
   declaration in one file calls the others directly, and
-  `private` is module-private across the files and visible
+  `PRIVATE` is module-private across the files and visible
   nowhere else. A name defined in two files of one module
   is an error naming both files, and one file belongs to
   one module. `b.public_module` and `b.module` take
@@ -532,12 +546,12 @@ in the superseded 0.2.0 section.
   flatness and invalid-UTF-8 bytes.
 
 - Visibility is explicit: every declaration, field, method,
-  property, and constructor is declared `public` or `private`,
+  property, and constructor is declared `PUBLIC` or `PRIVATE`,
   with no default. The removed `pub` spelling and the class
   `init(...)` constructor spelling are diagnosed with the
   migration; a constructor is declared
-  `public constructor(...)` or `private constructor(...)` and
-  called with `new Type(...)`. Private struct fields and
+  `PUBLIC CONSTRUCTOR(...)` or `PRIVATE CONSTRUCTOR(...)` and
+  called with `NEW Type(...)`. Private struct fields and
   inherent impl methods are scoped to their declaring module,
   private class members to the class body, and trait methods
   are always public. `b.pub_module` is now `b.public_module`,
@@ -590,34 +604,34 @@ in the superseded 0.2.0 section.
   same codes as the virtual machine.
 
 - Channels and select: capacity is explicit and required.
-  `new Channel<T>(capacity)` makes capacity 0 a rendezvous
+  `NEW Channel OF T(capacity)` makes capacity 0 a rendezvous
   channel (send completes when a receiver takes the value)
   and a positive capacity a bounded queue; unbounded is
-  `Channel<T>::unbounded()`, or `Channel::unbounded()` with
+  `Channel OF T::unbounded()`, or `Channel::unbounded()` with
   the element type from the annotation. The removed
-  `channel<T>(capacity)` spelling is diagnosed with the
+  `channel OF T(capacity)` spelling is diagnosed with the
   migration, and a negative capacity is a runtime error.
-  The new `select` statement waits on receive and send
-  cases with optional bindings, `after(milliseconds)`
-  timeouts, and a `default` arm; a closed and drained
+  The new `SELECT` statement waits on receive and send
+  cases with optional bindings, `AFTER(milliseconds)`
+  timeouts, and a `DEFAULT` arm; a closed and drained
   receive case leaves the wait set instead of delivering
-  `None`, a send on a closed channel binds `false`, and
+  `None`, a send on a closed channel binds `FALSE`, and
   inside an async function select suspends the task. A
-  `using` channel binding closes on block exit; joining
+  `USING` channel binding closes on block exit; joining
   workers remains explicit.
 - Anonymous functions and explicit captures: the literal is
-  `anonymous function [capture total] (x: int) -> int => x + total`
-  (block form with `:` and `end`; `async` and `generator`
+  `ANONYMOUS FUNCTION CAPTURE total (x: int) - GREATER THAN int THEN x + total`
+  (block form with `:` and `END`; `async` and `GENERATOR`
   prefixes included), and the function type is
   `Function(T) -> U` only. The capture list names every
   outer binding the body uses; `[auto capture]` opts in to
   every free variable the body uses, with an LSP inlay hint
   naming them. A
   captured `var` is copied by value and a captured
-  `mutable var` shares one cell. Undeclared, unused,
+  `MUTABLE var` shares one cell. Undeclared, unused,
   duplicate, and global captures are E1401/E1402 diagnostics with
-  the exact list to write, `self` is captured explicitly, and
-  a literal closure capturing a `mutable var` passed directly
+  the exact list to write, `SELF` is captured explicitly, and
+  a literal closure capturing a `MUTABLE var` passed directly
   to `thread_spawn` is diagnosed instead of silently
   detaching the shared cell. The removed `fn(...)` literal
   spelling is diagnosed with the migration. Concise lambdas
@@ -630,7 +644,7 @@ in the superseded 0.2.0 section.
   `Function` is reserved in type position, so a bare or
   generic `Function` and a user type named `Function` are
   errors. An array of functions is
-  `(Function(int) -> int)[]`; `Function(int) -> int[]` returns
+  `ARRAY OF (Function(int) - GREATER THAN int)`; `Function(int) - GREATER THAN ARRAY OF int` returns
   an array.
 - `freya pkg init` is removed; its scaffolding merges
   into `freya new`, whose name is now optional: bare
@@ -651,11 +665,11 @@ in the superseded 0.2.0 section.
   `Err` ("too many interim responses") instead of holding
   the request open.
 - Explicit constructors and mutability: values are constructed
-  with `new Point(10, 20)` (named arguments and generic type
+  with `NEW Point(10, 20)` (named arguments and generic type
   arguments included) instead of `Point::new(...)`, `let` is
   removed, `var` declares an immutable binding, and
-  `mutable var` declares a mutable one, including parameters,
-  `mutable var self`, loop variables, and concise-mode
+  `MUTABLE var` declares a mutable one, including parameters,
+  `MUTABLE var SELF`, loop variables, and concise-mode
   bindings. The removed spellings and assignment to an
   immutable binding are diagnosed with migration help.
   Diagnostics are Rust-style across lexer, parser, checker,
@@ -719,9 +733,9 @@ in the superseded 0.2.0 section.
 
 - Crate-qualified imports resolve through an explicit
   module tree instead of a path relative to the importing
-  file: `import core::net::http as http` names the `core`
+  file: `IMPORT core::net::http AS http` names the `core`
   crate and its `net::http` submodule, and
-  `import std::strings as strings` names the builtin `std`
+  `IMPORT std::strings AS strings` names the builtin `std`
   crate. The tree is declared in `build.frey` beside the
   targets: `b.crate` names a crate root file,
   `b.public_module` a module importable from outside its
@@ -782,10 +796,10 @@ builds carried the `0.2.0-nightly.<date>` stamp until the
   hanging test leaves the completed results visible.
 - Host functions can be declared in source:
   `host function host_add(x: int, y: int) -> int` names the
-  safe host boundary the way `unsafe extern` names the unsafe
+  safe host boundary the way `UNSAFE extern` names the unsafe
   one. `freya build --target cpp` generates the wrapper and
   registration slot from the declaration alone, including a
-  `public` declaration imported from another module, and a host
+  `PUBLIC` declaration imported from another module, and a host
   translation unit registers the callback by the declared
   name with `freya_cpp_register_host` before `main`. Under
   `freya run`, and in an embedding that registered no such
@@ -863,7 +877,7 @@ builds carried the `0.2.0-nightly.<date>` stamp until the
   `freya disasm --ir` prints it.
 
 - Module access is `alias::name` for functions, types,
-  constants, macros, and `use` bindings; the `alias.name` and
+  constants, macros, and `USE` bindings; the `alias.name` and
   `std.name` forms are removed with a diagnostic naming the
   new form. The seven language builtins (`exit`, `args`, `env`,
   `block_on`, `spawn`, `channel`, `thread_spawn`) are plain

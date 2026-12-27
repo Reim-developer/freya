@@ -1,129 +1,130 @@
 // Lexical path utilities, written in Freya. Both "/" and "\\"
 // are treated as separators on input; join and normalize emit
 // "/". These functions never touch the filesystem.
-// Import with: import std::path from std as path
+// Import with: IMPORT std::path FROM std AS path
 
-private function last_separator(text: string) returns integer:
-	mutable variable found: integer = -1
-	variable characters: character[] = text.characters()
-	for i: integer in 0..len(characters):
-		if characters[i] == '/' or characters[i] == '\\':
-			found = i
-		end
-	end
-	return found
-end
+PRIVATE FUNCTION last_separator(text: string) RETURNS integer:
+	MUTABLE VARIABLE found: integer = -1
+	VARIABLE characters: ARRAY OF character = text.characters()
+	FOR i: integer IN 0..len(characters):
+		IF characters AT i EQUAL '/' OR characters AT i EQUAL '\\':
+			BIND i TO found
+		END
+	END
+	RETURN found
+END
 
 // Final component: basename("a/b/c.txt") is "c.txt". A trailing
 // separator is ignored; the root has an empty basename.
-public function basename(path: string) returns string:
-	mutable variable text: string = path
-	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
-		text = text[0..len(text) - 1]
-	end
-	variable at: integer = last_separator(text)
-	if at < 0:
-		return text
-	end
-	return text[at + 1..]
-end
+PUBLIC FUNCTION basename(path: string) RETURNS string:
+	MUTABLE VARIABLE text: string = path
+	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
+		BIND text AT 0..(len(text) - 1) TO text
+	END
+	VARIABLE at: integer = last_separator(text)
+	IF at LESS THAN 0:
+		RETURN text
+	END
+	RETURN text AT (at + 1)..
+END
 
 // Everything before the final component: dirname("a/b") is "a",
 // dirname("b") is ".", dirname("/b") is "/".
-public function dirname(path: string) returns string:
-	mutable variable text: string = path
-	while len(text) > 1 and (text.ends_with("/") or text.ends_with("\\")):
-		text = text[0..len(text) - 1]
-	end
-	variable at: integer = last_separator(text)
-	if at < 0:
-		return "."
-	end
-	if at == 0:
-		return "/"
-	end
-	return text[0..at]
-end
+PUBLIC FUNCTION dirname(path: string) RETURNS string:
+	MUTABLE VARIABLE text: string = path
+	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
+		BIND text AT 0..(len(text) - 1) TO text
+	END
+	VARIABLE at: integer = last_separator(text)
+	IF at LESS THAN 0:
+		RETURN "."
+	END
+	IF at EQUAL 0:
+		RETURN "/"
+	END
+	RETURN text AT 0..at
+END
 
 // Extension without the dot, or "" when there is none. A leading
 // dot in the basename does not start an extension.
-public function extension(path: string) returns string:
-	variable base: string = basename(path)
-	mutable variable found: integer = -1
-	variable characters: character[] = base.characters()
-	for i: integer in 1..len(characters):
-		if characters[i] == '.':
-			found = i
-		end
-	end
-	if found < 0:
-		return ""
-	end
-	return base[found + 1..]
-end
+PUBLIC FUNCTION extension(path: string) RETURNS string:
+	VARIABLE base: string = basename(path)
+	MUTABLE VARIABLE found: integer = -1
+	VARIABLE characters: ARRAY OF character = base.characters()
+	FOR i: integer IN 1..len(characters):
+		IF characters AT i EQUAL '.':
+			BIND i TO found
+		END
+	END
+	IF found LESS THAN 0:
+		RETURN ""
+	END
+	RETURN base AT (found + 1)..
+END
 
 // Basename without its extension.
-public function stem(path: string) returns string:
-	variable base: string = basename(path)
-	variable ext: string = extension(path)
-	if len(ext) == 0:
-		return base
-	end
-	return base[0..len(base) - len(ext) - 1]
-end
+PUBLIC FUNCTION stem(path: string) RETURNS string:
+	VARIABLE base: string = basename(path)
+	VARIABLE ext: string = extension(path)
+	IF len(ext) EQUAL 0:
+		RETURN base
+	END
+	RETURN base AT 0..(len(base) - len(ext) - 1)
+END
 
-public function is_absolute(path: string) returns boolean:
-	if path.starts_with("/") or path.starts_with("\\"):
-		return true
-	end
+PUBLIC FUNCTION is_absolute(path: string) RETURNS boolean:
+	IF path.starts_with("/") OR path.starts_with("\\"):
+		RETURN TRUE
+	END
 	// Windows drive form "C:/..." or "C:\\...".
-	variable characters: character[] = path.characters()
-	if len(characters) >= 3 and characters[1] == ':' and
-		(characters[2] == '/' or characters[2] == '\\'):
-		variable letter: character = characters[0]
-		return (letter >= 'a' and letter <= 'z') or (letter >= 'A' and letter <= 'Z')
-	end
-	return false
-end
+	VARIABLE characters: ARRAY OF character = path.characters()
+	IF len(characters) GREATER THAN OR EQUAL 3 AND characters AT 1 EQUAL ':' AND
+		(characters AT 2 EQUAL '/' OR characters AT 2 EQUAL '\\'):
+		VARIABLE letter: character = characters AT 0
+		RETURN (letter GREATER THAN OR EQUAL 'a' AND letter LESS THAN OR EQUAL 'z') OR
+			(letter GREATER THAN OR EQUAL 'A' AND letter LESS THAN OR EQUAL 'Z')
+	END
+	RETURN FALSE
+END
 
 // Joins with "/". An absolute right side replaces the left.
-public function join(left: string, right: string) returns string:
-	if len(right) == 0:
-		return left
-	end
-	if is_absolute(right) or len(left) == 0:
-		return right
-	end
-	if left.ends_with("/") or left.ends_with("\\"):
-		return left + right
-	end
-	return left + "/" + right
-end
+PUBLIC FUNCTION join(left: string, right: string) RETURNS string:
+	IF len(right) EQUAL 0:
+		RETURN left
+	END
+	IF is_absolute(right) OR len(left) EQUAL 0:
+		RETURN right
+	END
+	IF left.ends_with("/") OR left.ends_with("\\"):
+		RETURN left + right
+	END
+	RETURN left + "/" + right
+END
 
 // Lexical normalization: "." components drop, ".." cancels a
 // preceding normal component and is kept only when it would
 // escape a relative path::The result uses "/".
-public function normalize(path: string) returns string:
-	variable absolute: boolean = is_absolute(path)
-	mutable variable parts: string[] = []
-	for part: string in path.replace("\\", "/").split("/"):
-		if len(part) == 0 or part == ".":
-			continue
-		end
-		if part == "..":
-			if len(parts) > 0 and parts[len(parts) - 1] != "..":
-				variable dropped: Option<string> = parts.pop()
+PUBLIC FUNCTION normalize(path: string) RETURNS string:
+	VARIABLE absolute: boolean = is_absolute(path)
+	MUTABLE VARIABLE parts: ARRAY OF string = ARRAY END
+	FOR part: string IN path.replace("\\", "/").split("/"):
+		IF len(part) EQUAL 0 OR part EQUAL ".":
+			CONTINUE
+		END
+		IF part EQUAL "..":
+			IF len(parts) GREATER THAN 0 AND parts AT (len(parts) - 1) NOT EQUAL "..":
+				VARIABLE dropped: Option OF string = parts.pop()
 				assert(dropped.is_some())
-			else if not absolute:
+			ELSE IF NOT absolute:
 				parts.push(part)
-			end
-		else:
+			END
+		ELSE:
 			parts.push(part)
-		end
-	end
-	variable joined: string = parts.join("/")
-	if absolute:
-		return "/" + joined
-	end
-	return len(joined) == 0 ? "." : joined
-end
+		END
+	END
+	VARIABLE joined: string = parts.join("/")
+	IF absolute:
+		RETURN "/" + joined
+	END
+	RETURN len(joined) EQUAL 0 ? "." : joined
+END

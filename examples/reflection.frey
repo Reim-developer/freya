@@ -4,96 +4,96 @@
 // class fields are listed in metadata but never read or
 // serialized. Run with: freya run examples/reflection.frey
 
-import std::json from std as json
+IMPORT std::json FROM std AS json
 
-import std::reflect from std as reflect
+IMPORT std::reflect FROM std AS reflect
 
-private trait Named:
-	public function name(self: Self) returns string
-end
+PRIVATE TRAIT Named:
+	PUBLIC FUNCTION name(SELF: SELF) RETURNS string
+END
 
-private trait Tagged: Named:
-	public function tag(self: Self) returns string:
-		return "tag=" + self.name()
-	end
-end
+PRIVATE TRAIT Tagged: Named:
+	PUBLIC FUNCTION tag(SELF: SELF) RETURNS string:
+		RETURN "tag=" + SELF.name()
+	END
+END
 
-private class Item:
-	public field id: integer
-	private field secret: string
-	public constructor(id: integer, secret: string)
-	public function label(self: Self) returns string:
-		return self.secret
-	end
-end
+PRIVATE CLASS Item:
+	PUBLIC FIELD id: integer
+	PRIVATE FIELD secret: string
+	PUBLIC CONSTRUCTOR(id: integer, secret: string)
+	PUBLIC FUNCTION label(SELF: SELF) RETURNS string:
+		RETURN SELF.secret
+	END
+END
 
-implement Named for Item:
-	public function name(self: Item) returns string:
-		return "item"
-	end
-end
+IMPLEMENT Named FOR Item:
+	PUBLIC FUNCTION name(SELF: Item) RETURNS string:
+		RETURN "item"
+	END
+END
 
-implement Tagged for Item:
-end
+IMPLEMENT Tagged FOR Item:
+END
 
-private structure Config:
-	public field host: string
-	public field port: integer
-	public field tags: string[]
-end
+PRIVATE STRUCTURE Config:
+	PUBLIC FIELD host: string
+	PUBLIC FIELD port: integer
+	PUBLIC FIELD tags: ARRAY OF string
+END
 
-private function main() returns void:
-	match reflect::type_info("Item"):
-		case Some(info):
+PRIVATE FUNCTION main() RETURNS void:
+	MATCH reflect::type_info("Item"):
+		CASE Some(info):
 			print(info.kind)
 			print(len(info.fields))
 			print(reflect::field(info, "secret")
-				.map(anonymous function (f: reflect::FieldInfo) returns boolean => f.is_public)
-				.value_or(true))
+				.map(ANONYMOUS FUNCTION (f: reflect::FieldInfo) RETURNS boolean THEN f.is_public)
+				.value_or(TRUE))
 			print(reflect::method(info, "tag")
-				.map(anonymous function (m: reflect::MethodInfo) returns string => m.declaring_trait
-				.value_or("?")).value_or("?"))
-		end
-		case None:
+				.map(ANONYMOUS FUNCTION (m: reflect::MethodInfo) RETURNS string THEN m
+				.declaring_trait.value_or("?")).value_or("?"))
+		END
+		CASE None:
 			print("missing")
-		end
-	end
+		END
+	END
 	print(reflect::type_info("Nope").is_none())
-	variable item: Item = new Item(1, "s3cret")
-	print(reflect::type_name<Item>(item))
-	match reflect::get_field<Item>(item, "secret"):
-		case Success(value):
+	VARIABLE item: Item = NEW Item(1, "s3cret")
+	print(reflect::type_name OF Item(item))
+	MATCH reflect::get_field OF Item(item, "secret"):
+		CASE Success(value):
 			print(json::stringify(value))
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			print(message)
-		end
-	end
-	mutable variable shown: dynamic Tagged = item
-	match reflect::call_dynamic<dynamic Tagged>(shown, "tag", []):
-		case Success(value):
+		END
+	END
+	MUTABLE VARIABLE shown: DYNAMIC Tagged = item
+	MATCH reflect::call_dynamic OF DYNAMIC Tagged(shown, "tag", ARRAY END):
+		CASE Success(value):
 			print(json::stringify(value))
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			print(message)
-		end
-	end
-	variable config: Config = new Config(host: "localhost", port: 8080, tags: ["a", "b"])
-	match reflect::to_json<Config>(config):
-		case Success(value):
+		END
+	END
+	VARIABLE config: Config = NEW Config(host: "localhost", port: 8080, tags: ARRAY "a", "b" END)
+	MATCH reflect::to_json OF Config(config):
+		CASE Success(value):
 			print(json::stringify(value))
-			match reflect::from_json<Config>(value):
-				case Success(back):
+			MATCH reflect::from_json OF Config(value):
+				CASE Success(back):
 					print(back.host)
 					print(back.port)
-				end
-				case Failure(message):
+				END
+				CASE Failure(message):
 					print(message)
-				end
-			end
-		end
-		case Failure(message):
+				END
+			END
+		END
+		CASE Failure(message):
 			print(message)
-		end
-	end
-end
+		END
+	END
+END

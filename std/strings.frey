@@ -1,139 +1,139 @@
 // String utilities, written in Freya. All operations are
 // codepoint-based, matching the core string semantics.
-// Import with: import std::strings from std as strings
+// Import with: IMPORT std::strings FROM std AS strings
 
 // Pads on the left with the pad string (repeated, then truncated)
 // until the result has at least width codepoints. An empty pad
 // returns the original string.
-public function pad_left(text: string, width: integer, pad: string) returns string:
-	if len(text) >= width or len(pad) == 0:
-		return text
-	end
-	mutable variable filler: string = ""
-	while len(filler) < width - len(text):
-		filler += pad
-	end
-	return filler[0..width - len(text)] + text
-end
+PUBLIC FUNCTION pad_left(text: string, width: integer, pad: string) RETURNS string:
+	IF len(text) GREATER THAN OR EQUAL width OR len(pad) EQUAL 0:
+		RETURN text
+	END
+	MUTABLE VARIABLE filler: string = ""
+	WHILE len(filler) LESS THAN width - len(text):
+		BIND filler + pad TO filler
+	END
+	RETURN filler AT 0..(width - len(text)) + text
+END
 
-public function pad_right(text: string, width: integer, pad: string) returns string:
-	if len(text) >= width or len(pad) == 0:
-		return text
-	end
-	mutable variable filler: string = ""
-	while len(filler) < width - len(text):
-		filler += pad
-	end
-	return text + filler[0..width - len(text)]
-end
+PUBLIC FUNCTION pad_right(text: string, width: integer, pad: string) RETURNS string:
+	IF len(text) GREATER THAN OR EQUAL width OR len(pad) EQUAL 0:
+		RETURN text
+	END
+	MUTABLE VARIABLE filler: string = ""
+	WHILE len(filler) LESS THAN width - len(text):
+		BIND filler + pad TO filler
+	END
+	RETURN text + filler AT 0..(width - len(text))
+END
 
 // Centers text in width codepoints; the extra codepoint of an odd
 // margin goes on the right.
-public function center(text: string, width: integer, pad: string) returns string:
-	if len(text) >= width:
-		return text
-	end
-	variable left: integer = (width - len(text)) / 2
-	return pad_right(pad_left(text, len(text) + left, pad), width, pad)
-end
+PUBLIC FUNCTION center(text: string, width: integer, pad: string) RETURNS string:
+	IF len(text) GREATER THAN OR EQUAL width:
+		RETURN text
+	END
+	VARIABLE left: integer = (width - len(text)) / 2
+	RETURN pad_right(pad_left(text, len(text) + left, pad), width, pad)
+END
 
 // Splits into lines on "\n", stripping a trailing "\r" from each.
 // A trailing newline does not produce a final empty line.
-public function lines(text: string) returns string[]:
-	if len(text) == 0:
-		return []
-	end
-	mutable variable result: string[] = []
-	for line: string in text.split("\n"):
-		if line.ends_with("\r"):
-			result.push(line[0..len(line) - 1])
-		else:
+PUBLIC FUNCTION lines(text: string) RETURNS ARRAY OF string:
+	IF len(text) EQUAL 0:
+		RETURN ARRAY END
+	END
+	MUTABLE VARIABLE result: ARRAY OF string = ARRAY END
+	FOR line: string IN text.split("\n"):
+		IF line.ends_with("\r"):
+			result.push(line AT 0..(len(line) - 1))
+		ELSE:
 			result.push(line)
-		end
-	end
-	if text.ends_with("\n") and len(result) > 0:
-		variable dropped: Option<string> = result.pop()
+		END
+	END
+	IF text.ends_with("\n") AND len(result) GREATER THAN 0:
+		VARIABLE dropped: Option OF string = result.pop()
 		assert(dropped.is_some())
-	end
-	return result
-end
+	END
+	RETURN result
+END
 
 // Splits on runs of whitespace, dropping empty parts.
-public function words(text: string) returns string[]:
-	mutable variable result: string[] = []
-	mutable variable current: string = ""
-	for c: character in text.characters():
-		if c == ' ' or c == '\t' or c == '\n' or c == '\r':
-			if len(current) > 0:
+PUBLIC FUNCTION words(text: string) RETURNS ARRAY OF string:
+	MUTABLE VARIABLE result: ARRAY OF string = ARRAY END
+	MUTABLE VARIABLE current: string = ""
+	FOR c: character IN text.characters():
+		IF c EQUAL ' ' OR c EQUAL '\t' OR c EQUAL '\n' OR c EQUAL '\r':
+			IF len(current) GREATER THAN 0:
 				result.push(current)
-				current = ""
-			end
-		else:
-			current += "{c}"
-		end
-	end
-	if len(current) > 0:
+				BIND "" TO current
+			END
+		ELSE:
+			BIND current + "{c}" TO current
+		END
+	END
+	IF len(current) GREATER THAN 0:
 		result.push(current)
-	end
-	return result
-end
+	END
+	RETURN result
+END
 
 // Uppercases the first codepoint (full mapping, so it may
 // expand, as sharp s to SS), leaving the rest unchanged.
-public function capitalize(text: string) returns string:
-	if len(text) == 0:
-		return text
-	end
-	return text[0..1].upper() + text[1..]
-end
+PUBLIC FUNCTION capitalize(text: string) RETURNS string:
+	IF len(text) EQUAL 0:
+		RETURN text
+	END
+	RETURN text AT 0..1.upper() + text AT 1..
+END
 
 // Reverses by codepoint, not by byte. Native hot path.
-public function reverse(text: string) returns string:
-	return builtin::string_reverse(text)
-end
+PUBLIC FUNCTION reverse(text: string) RETURNS string:
+	RETURN builtin::string_reverse(text)
+END
 
 // Non-overlapping occurrences of needle. An empty needle counts 0.
 // Native hot path.
-public function count_occurrences(text: string, needle: string) returns integer:
-	return builtin::string_count(text, needle)
-end
+PUBLIC FUNCTION count_occurrences(text: string, needle: string) RETURNS integer:
+	RETURN builtin::string_count(text, needle)
+END
 
-public function strip_prefix(text: string, prefix: string) returns Option<string>:
-	if text.starts_with(prefix):
-		return Some(text[len(prefix)..])
-	end
-	return None
-end
+PUBLIC FUNCTION strip_prefix(text: string, prefix: string) RETURNS Option OF string:
+	IF text.starts_with(prefix):
+		RETURN Some(text AT len(prefix)..)
+	END
+	RETURN None
+END
 
-public function strip_suffix(text: string, suffix: string) returns Option<string>:
-	if text.ends_with(suffix):
-		return Some(text[0..len(text) - len(suffix)])
-	end
-	return None
-end
+PUBLIC FUNCTION strip_suffix(text: string, suffix: string) RETURNS Option OF string:
+	IF text.ends_with(suffix):
+		RETURN Some(text AT 0..(len(text) - len(suffix)))
+	END
+	RETURN None
+END
 
-public function is_blank(text: string) returns boolean:
-	return len(text.trim()) == 0
-end
+PUBLIC FUNCTION is_blank(text: string) RETURNS boolean:
+	RETURN len(text.trim()) EQUAL 0
+END
 
 // Truncates to at most width codepoints, ending with an ellipsis
 // when truncation happened and width leaves room for it.
-public function truncate(text: string, width: integer) returns string:
-	if width <= 0:
-		return ""
-	end
-	if len(text) <= width:
-		return text
-	end
-	if width < 4:
-		return text[0..width]
-	end
-	return text[0..width - 3] + "..."
-end
+PUBLIC FUNCTION truncate(text: string, width: integer) RETURNS string:
+	IF width LESS THAN OR EQUAL 0:
+		RETURN ""
+	END
+	IF len(text) LESS THAN OR EQUAL width:
+		RETURN text
+	END
+	IF width LESS THAN 4:
+		RETURN text AT 0..width
+	END
+	RETURN text AT 0..(width - 3) + "..."
+END
 
 // Validates byte values 0..255 as UTF-8 and builds the string.
 // Invalid input is Failure("invalid UTF-8").
 @must_use
-public function from_bytes(bytes: integer[]) returns Result<string, string>:
-	return builtin::string_from_bytes(bytes)
-end
+PUBLIC FUNCTION from_bytes(bytes: ARRAY OF integer) RETURNS Result OF string AND string:
+	RETURN builtin::string_from_bytes(bytes)
+END

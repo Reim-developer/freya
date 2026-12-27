@@ -6,40 +6,40 @@
 // this module lives in runner.frey; the two files form
 // the one hippo::suite module.
 
-import hippo::assert from hippo as assert
+IMPORT hippo::assert FROM hippo AS assert
 
-public structure TestCase:
-	public field name: string
-	public field run: Function() returns assert::Outcome
-end
+PUBLIC STRUCTURE TestCase:
+	PUBLIC FIELD name: string
+	PUBLIC FIELD run: Function() RETURNS assert::Outcome
+END
 
-public function test_case(name: string, run: Function() returns assert::Outcome) returns TestCase:
-	return new TestCase(name: name, run: run)
-end
+PUBLIC FUNCTION test_case(name: string, run: Function() RETURNS assert::Outcome) RETURNS TestCase:
+	RETURN NEW TestCase(name: name, run: run)
+END
 
-public structure Suite:
-	public field name: string
+PUBLIC STRUCTURE Suite:
+	PUBLIC FIELD name: string
 	// Setup returns the empty string on success or the
 	// failure message; teardown always runs after setup
 	// was attempted, so fixtures release what they took
 	// even when a test or the setup itself failed.
-	public field setup: Function() returns string
-	public field teardown: Function() returns void
-	public field tests: TestCase[]
-end
+	PUBLIC FIELD setup: Function() RETURNS string
+	PUBLIC FIELD teardown: Function() RETURNS void
+	PUBLIC FIELD tests: ARRAY OF TestCase
+END
 
-private function no_setup() returns string:
-	return ""
-end
+PRIVATE FUNCTION no_setup() RETURNS string:
+	RETURN ""
+END
 
-private function no_teardown() returns void:
-end
+PRIVATE FUNCTION no_teardown() RETURNS void:
+END
 
-public function suite(name: string, tests: TestCase[]) returns Suite:
-	return new Suite(name: name, setup: no_setup, teardown: no_teardown, tests: tests)
-end
+PUBLIC FUNCTION suite(name: string, tests: ARRAY OF TestCase) RETURNS Suite:
+	RETURN NEW Suite(name: name, setup: no_setup, teardown: no_teardown, tests: tests)
+END
 
-public function suite_with_fixture(name: string, setup: Function() returns string,
-	teardown: Function() returns void, tests: TestCase[]) returns Suite:
-	return new Suite(name: name, setup: setup, teardown: teardown, tests: tests)
-end
+PUBLIC FUNCTION suite_with_fixture(name: string, setup: Function() RETURNS string,
+	teardown: Function() RETURNS void, tests: ARRAY OF TestCase) RETURNS Suite:
+	RETURN NEW Suite(name: name, setup: setup, teardown: teardown, tests: tests)
+END

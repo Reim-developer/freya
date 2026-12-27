@@ -2,12 +2,12 @@
 // through the mid module, and binding one with use.
 // Run with: freya run examples/reexport/main.frey
 
-import mid from mid
+IMPORT mid FROM mid
 
-private use mid::add as sum
+PRIVATE USE mid::add AS sum
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(mid::add(1, 2))
 	print(sum(3, 4))
 	print(mid::ANSWER)
-end
+END

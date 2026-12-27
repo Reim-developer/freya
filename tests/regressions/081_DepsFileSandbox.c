@@ -76,8 +76,8 @@ static void expect_analysis_error(const char *source,
 }
 
 #define DEPS_HEAD                                                  \
-    "import std::deps from std as deps\n"                                 \
-    "public function manifest(d: deps::Deps) returns "                     \
+    "IMPORT std::deps FROM std AS deps\n"                                 \
+    "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS "                     \
     "deps::Manifest:\n"                                            \
     "\td.package(\"app\", version: \"0.1.0\")\n"
 
@@ -102,15 +102,11 @@ void test_regression_081_deps_file_sandbox(void) {
        source kind, in declaration order. */
     result = analyze(
         DEPS_HEAD
-        "\tvariable greeter: deps::Dependency = d.path("
-        "\"greeter\", \"../greeter\")\n"
-        "\tvariable helper: deps::Dependency = d.git("
-        "\"helper\", \"https://example.com/helper.git\", "
-        "tag: \"hippo/v1.0.0\", subdir: \"libs/hippo\")\n"
-        "\tvariable json: deps::Dependency = d.registry("
-        "\"json\", \"^1.2.0\")\n"
-        "\treturn d.manifest([greeter, helper, json])\n"
-        "end\n");
+        "\tVARIABLE greeter: deps::Dependency = d.path(\"greeter\", \"../greeter\")\n"
+        "\tVARIABLE helper: deps::Dependency = d.git(\"helper\", \"https://example.com/helper.git\", tag: \"hippo/v1.0.0\", subdir: \"libs/hippo\")\n"
+        "\tVARIABLE json: deps::Dependency = d.registry(\"json\", \"^1.2.0\")\n"
+        "\tRETURN d.manifest(ARRAY greeter, helper, json END)\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("app", result.manifest.name);
@@ -143,8 +139,8 @@ void test_regression_081_deps_file_sandbox(void) {
 
     /* An empty dependency list is a complete manifest. */
     result = analyze(DEPS_HEAD
-                     "\treturn d.manifest([])\n"
-                     "end\n");
+                     "\tRETURN d.manifest(ARRAY END)\n"
+                     "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_INT(
@@ -155,32 +151,28 @@ void test_regression_081_deps_file_sandbox(void) {
        denied, by import restriction and by capability,
        and host declarations are refused. */
     expect_analysis_error(
-        "import std::deps from std as deps\n"
-        "import std::fs from std as fs\n"
-        "public function manifest(d: deps::Deps) returns "
-        "deps::Manifest:\n"
+        "IMPORT std::deps FROM std AS deps\n"
+        "IMPORT std::fs FROM std AS fs\n"
+        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
-        "\treturn d.manifest([])\n"
-        "end\n",
+        "\tRETURN d.manifest(ARRAY END)\n"
+        "END\n",
         "not allowed in a deps file");
     expect_analysis_error(
-        "import std::deps from std as deps\n"
-        "public function manifest(d: deps::Deps) returns "
-        "deps::Manifest:\n"
-        "\tvariable home: string = env(\"HOME\")"
-        ".value_or(\"\")\n"
+        "IMPORT std::deps FROM std AS deps\n"
+        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+        "\tVARIABLE home: string = env(\"HOME\").value_or(\"\")\n"
         "\td.package(home, version: \"0.1.0\")\n"
-        "\treturn d.manifest([])\n"
-        "end\n",
+        "\tRETURN d.manifest(ARRAY END)\n"
+        "END\n",
         "capability");
     expect_analysis_error(
-        "import std::deps from std as deps\n"
-        "private native function steal() returns string\n"
-        "public function manifest(d: deps::Deps) returns "
-        "deps::Manifest:\n"
+        "IMPORT std::deps FROM std AS deps\n"
+        "PRIVATE NATIVE FUNCTION steal() RETURNS string\n"
+        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
-        "\treturn d.manifest([])\n"
-        "end\n",
+        "\tRETURN d.manifest(ARRAY END)\n"
+        "END\n",
         "not allowed in a deps file");
 
     /* Manifest validation: duplicate and self
@@ -188,67 +180,48 @@ void test_regression_081_deps_file_sandbox(void) {
        malformed version and constraint, both a tag and
        a rev, and a literal carrying a second source. */
     expect_analysis_error(DEPS_HEAD
-                 "\tvariable a: deps::Dependency = d.path("
-                 "\"greeter\", \"../greeter\")\n"
-                 "\tvariable b: deps::Dependency = d.registry("
-                 "\"greeter\", \"*\")\n"
-                 "\treturn d.manifest([a, b])\n"
-                 "end\n",
+                 "\tVARIABLE a: deps::Dependency = d.path(\"greeter\", \"../greeter\")\n"
+                 "\tVARIABLE b: deps::Dependency = d.registry(\"greeter\", \"*\")\n"
+                 "\tRETURN d.manifest(ARRAY a, b END)\n"
+                 "END\n",
                  "duplicate dependency");
     expect_analysis_error(DEPS_HEAD
-                 "\tvariable a: deps::Dependency = d.path("
-                 "\"app\", \"../app\")\n"
-                 "\treturn d.manifest([a])\n"
-                 "end\n",
+                 "\tVARIABLE a: deps::Dependency = d.path(\"app\", \"../app\")\n"
+                 "\tRETURN d.manifest(ARRAY a END)\n"
+                 "END\n",
                  "depends on itself");
     expect_analysis_error(
-        "import std::deps from std as deps\n"
-        "public function manifest(d: deps::Deps) returns "
-        "deps::Manifest:\n"
-        "\treturn d.manifest([])\n"
-        "end\n",
+        "IMPORT std::deps FROM std AS deps\n"
+        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+        "\tRETURN d.manifest(ARRAY END)\n"
+        "END\n",
         "declares no package");
     expect_analysis_error(
-        "import std::deps from std as deps\n"
-        "public function manifest(d: deps::Deps) returns "
-        "deps::Manifest:\n"
+        "IMPORT std::deps FROM std AS deps\n"
+        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"latest\")\n"
-        "\treturn d.manifest([])\n"
-        "end\n",
+        "\tRETURN d.manifest(ARRAY END)\n"
+        "END\n",
         "not a dotted numeric version");
     expect_analysis_error(DEPS_HEAD
-                 "\tvariable a: deps::Dependency = d.registry("
-                 "\"json\", \"newest\")\n"
-                 "\treturn d.manifest([a])\n"
-                 "end\n",
+                 "\tVARIABLE a: deps::Dependency = d.registry(\"json\", \"newest\")\n"
+                 "\tRETURN d.manifest(ARRAY a END)\n"
+                 "END\n",
                  "not a version constraint");
     expect_analysis_error(DEPS_HEAD
-                 "\tvariable a: deps::Dependency = d.git("
-                 "\"helper\", \"https://example.com/h.git\", "
-                 "tag: \"v1\", rev: \"abc\")\n"
-                 "\treturn d.manifest([a])\n"
-                 "end\n",
+                 "\tVARIABLE a: deps::Dependency = d.git(\"helper\", \"https://example.com/h.git\", tag: \"v1\", rev: \"abc\")\n"
+                 "\tRETURN d.manifest(ARRAY a END)\n"
+                 "END\n",
                  "both a tag and a rev");
     expect_analysis_error(
         DEPS_HEAD
-        "\treturn new deps::Manifest( name: \"app\", "
-        "version: \"0.1.0\", dependencies: ["
-        "new deps::Dependency( name: \"json\", "
-        "kind: \"registry\", constraint: \"*\", "
-        "path: \"../json\", git: \"\", rev: \"\", subdir: \"\" )] )\n"
-        "end\n",
+        "\tRETURN NEW deps::Manifest( name: \"app\", version: \"0.1.0\", dependencies: ARRAY NEW deps::Dependency( name: \"json\", kind: \"registry\", constraint: \"*\", path: \"../json\", git: \"\", rev: \"\", subdir: \"\" ) END )\n"
+        "END\n",
         "exactly one source");
     expect_analysis_error(
         DEPS_HEAD
-        "\treturn new deps::Manifest( name: \"app\", "
-        "version: \"0.1.0\", dependencies: ["
-        "new deps::Dependency( name: \"json\", "
-        "kind: \"registry\", constraint: \"*\", "
-        "path: \"\", git: \"\", rev: \"\", subdir: \"\" ), "
-        "new deps::Dependency( name: \"json\", "
-        "kind: \"path\", constraint: \"\", "
-        "path: \"../json\", git: \"\", rev: \"\", subdir: \"\" )] )\n"
-        "end\n",
+        "\tRETURN NEW deps::Manifest( name: \"app\", version: \"0.1.0\", dependencies: ARRAY NEW deps::Dependency( name: \"json\", kind: \"registry\", constraint: \"*\", path: \"\", git: \"\", rev: \"\", subdir: \"\" ), NEW deps::Dependency( name: \"json\", kind: \"path\", constraint: \"\", path: \"../json\", git: \"\", rev: \"\", subdir: \"\" ) END )\n"
+        "END\n",
         "duplicate dependency");
 
     /* Hostile subdir spellings: each could name a
@@ -278,12 +251,9 @@ void test_regression_081_deps_file_sandbox(void) {
                     : hostile_subdirs[at];
             snprintf(source, sizeof source,
                      DEPS_HEAD
-                     "\tvariable a: deps::Dependency = d.git("
-                     "\"hippo\", "
-                     "\"https://example.com/freya.git\", "
-                     "subdir: \"%s\")\n"
-                     "\treturn d.manifest([a])\n"
-                     "end\n",
+                     "\tVARIABLE a: deps::Dependency = d.git(\"hippo\", \"https://example.com/freya.git\", subdir: \"%s\")\n"
+                     "\tRETURN d.manifest(ARRAY a END)\n"
+                     "END\n",
                      spelling);
             expect_analysis_error(source,
                          "not a valid package "

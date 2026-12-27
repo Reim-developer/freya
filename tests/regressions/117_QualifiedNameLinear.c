@@ -52,19 +52,22 @@ void test_regression_117_qualified_name_linear(void) {
        before: the qualifier is every segment before the
        type name. */
     result = run_source(
-        "import std::build from std\n"
-        "private function main() returns void:\n"
+        "IMPORT std::build FROM std\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("1\n", result.output);
 
     /* Type qualifier: the audited form. */
-    source = repeat_join("public function f(x: ", "a::", 60000,
-                         "T) returns integer:\n\treturn 1\nend\n"
-                         "private function main() returns void:\n"
-                         "\tprint(1)\nend\n");
+    source = repeat_join("PUBLIC FUNCTION f(x: ", "a::", 60000,
+                         "T) RETURNS integer:\n"
+                         "\tRETURN 1\n"
+                         "END\n"
+                         "PRIVATE FUNCTION main() RETURNS void:\n"
+                         "\tprint(1)\n"
+                         "END\n");
     start = clock();
     result = run_source(source);
     TEST_ASSERT_TRUE(elapsed_since(start) < 5.0);
@@ -75,8 +78,10 @@ void test_regression_117_qualified_name_linear(void) {
 
     /* Expression qualifier chain. */
     source = repeat_join(
-        "private function main() returns void:\n\tprint(", "a::", 60000,
-        "f())\nend\n");
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(", "a::", 60000,
+        "f())\n"
+        "END\n");
     start = clock();
     result = run_source(source);
     free(source);
@@ -85,10 +90,17 @@ void test_regression_117_qualified_name_linear(void) {
 
     /* Pattern qualifier chain. */
     source = repeat_join(
-        "private function main() returns void:\n"
-        "\tvariable x: integer = 1\n\tmatch x:\n\t\t",
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: integer = 1\n"
+        "\tMATCH x:\n"
+        "\t\t",
         "a::", 60000,
-        "V:\n\t\t\tprint(1)\n\t\t_:\n\t\t\tprint(0)\n\tend\nend\n");
+        "V:\n"
+        "\t\t\tprint(1)\n"
+        "\t\t_:\n"
+        "\t\t\tprint(0)\n"
+        "\tEND\n"
+        "END\n");
     start = clock();
     result = run_source(source);
     free(source);
@@ -96,11 +108,14 @@ void test_regression_117_qualified_name_linear(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
 
     /* Trait bound qualifier chain. */
-    source = repeat_join("private generic function f(x: T) where T: ",
+    source = repeat_join("PRIVATE GENERIC FUNCTION f(x: T) WHERE T: ",
                          "a::", 60000,
-                         "Trait returns integer:\n\treturn 1\nend\n"
-                         "private function main() returns void:\n"
-                         "\tprint(1)\nend\n");
+                         "Trait RETURNS integer:\n"
+                         "\tRETURN 1\n"
+                         "END\n"
+                         "PRIVATE FUNCTION main() RETURNS void:\n"
+                         "\tprint(1)\n"
+                         "END\n");
     start = clock();
     result = run_source(source);
     free(source);
@@ -108,10 +123,11 @@ void test_regression_117_qualified_name_linear(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
 
     /* Import path chain. */
-    source = repeat_join("import ", "a::", 60000,
+    source = repeat_join("IMPORT ", "a::", 60000,
                          "b from a\n"
-                         "private function main() returns void:\n"
-                         "\tprint(1)\nend\n");
+                         "PRIVATE FUNCTION main() RETURNS void:\n"
+                         "\tprint(1)\n"
+                         "END\n");
     start = clock();
     result = run_source(source);
     free(source);
@@ -121,8 +137,9 @@ void test_regression_117_qualified_name_linear(void) {
     /* Annotation name chain. */
     source = repeat_join("@", "a::", 60000,
                          "note\n"
-                         "private function main() returns void:\n"
-                         "\tprint(1)\nend\n");
+                         "PRIVATE FUNCTION main() RETURNS void:\n"
+                         "\tprint(1)\n"
+                         "END\n");
     start = clock();
     result = run_source(source);
     free(source);

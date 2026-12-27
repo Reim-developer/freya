@@ -14,22 +14,17 @@
 
 void test_regression_157_async_https_validation(void) {
     expect_output(
-        "import std::https from std as https\n"
-        "private asynchronous function run() returns Future<void>:\n"
-        "\tvariable legacy: Result<string, string> = await "
-        "https::get_asynchronous(\"http://127.0.0.1:9/hold\")\n"
+        "IMPORT std::https FROM std AS https\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
+        "\tVARIABLE legacy: Result OF string AND string = AWAIT https::get_asynchronous(\"http://127.0.0.1:9/hold\")\n"
         "\tprint(legacy.is_failure())\n"
-        "\tvariable legacy_ca: Result<string, string> = "
-        "await https::get_ca_asynchronous("
-        "\"http://127.0.0.1:9/hold\", \"\")\n"
+        "\tVARIABLE legacy_ca: Result OF string AND string = AWAIT https::get_ca_asynchronous(\"http://127.0.0.1:9/hold\", \"\")\n"
         "\tprint(legacy_ca.is_failure())\n"
-        "\tvariable malformed: Result<string, string> = "
-        "await https::request_asynchronous("
-        "\"\", \"https://127.0.0.1:9/hold\", [])\n"
+        "\tVARIABLE malformed: Result OF string AND string = AWAIT https::request_asynchronous(\"\", \"https://127.0.0.1:9/hold\", ARRAY END)\n"
         "\tprint(malformed.is_failure())\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
-        "end\n",
+        "END\n",
         "true\ntrue\ntrue\n");
 }

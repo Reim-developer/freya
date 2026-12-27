@@ -1,4 +1,4 @@
-private function main() returns void:
-    variable xs: integer[] = [1, 2]
-    print(xs[5])
-end
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END
+	print(xs AT 5)
+END

@@ -175,7 +175,7 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                 break;
             case FREYA_OPCODE_BUILD_COLLECTION:
                 fprintf(out, " %s count=%u",
-                        chunk->code[offset] ? "map" : "set",
+                        chunk->code[offset] ? "map" : "SET",
                         peek_u16(chunk, offset + 1));
                 break;
             case FREYA_OPCODE_FORMAT_VALUE:

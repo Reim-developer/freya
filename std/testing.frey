@@ -1,73 +1,73 @@
 // Assertion and test-harness helpers, written in Freya.
-// Import with: import std::testing from std as testing
+// Import with: IMPORT std::testing FROM std AS testing
 //
 // Native testing (test "...": blocks, freya test, and the builtin
 // assert_eq/assert_ne/assert_true/assert_false) is the primary
 // mechanism; see docs/advanced/testing.md. This module is kept for
 // programs already using the harness.
 
-public function assert_eq_integer(actual: integer, expected: integer, label: string) returns void:
-	assert(actual == expected, "{label}: expected {expected}, got {actual}")
-end
+PUBLIC FUNCTION assert_eq_integer(actual: integer, expected: integer, label: string) RETURNS void:
+	assert(actual EQUAL expected, "{label}: expected {expected}, got {actual}")
+END
 
-public function assert_eq_string(actual: string, expected: string, label: string) returns void:
-	assert(actual == expected, "{label}: expected \"{expected}\", got \"{actual}\"")
-end
+PUBLIC FUNCTION assert_eq_string(actual: string, expected: string, label: string) RETURNS void:
+	assert(actual EQUAL expected, "{label}: expected \"{expected}\", got \"{actual}\"")
+END
 
-public function assert_eq_boolean(actual: boolean, expected: boolean, label: string) returns void:
-	assert(actual == expected, "{label}: expected {expected}, got {actual}")
-end
+PUBLIC FUNCTION assert_eq_boolean(actual: boolean, expected: boolean, label: string) RETURNS void:
+	assert(actual EQUAL expected, "{label}: expected {expected}, got {actual}")
+END
 
-public function assert_true(condition: boolean, label: string) returns void:
+PUBLIC FUNCTION assert_true(condition: boolean, label: string) RETURNS void:
 	assert(condition, label)
-end
+END
 
-public function assert_false(condition: boolean, label: string) returns void:
-	assert(not condition, label)
-end
+PUBLIC FUNCTION assert_false(condition: boolean, label: string) RETURNS void:
+	assert(NOT condition, label)
+END
 
 // A counting harness: check records a result and prints only
 // failures; summary prints the totals and returns the exit code
 // main should return (0 when everything passed).
-public structure Harness:
-	public field passed: integer
-	public field failed: integer
-end
+PUBLIC STRUCTURE Harness:
+	PUBLIC FIELD passed: integer
+	PUBLIC FIELD failed: integer
+END
 
-public function harness_new() returns Harness:
-	return new Harness(passed: 0, failed: 0)
-end
+PUBLIC FUNCTION harness_new() RETURNS Harness:
+	RETURN NEW Harness(passed: 0, failed: 0)
+END
 
-implement Harness:
-	public function check(mutable variable self: Harness, label: string,
-		condition: boolean) returns void:
-		if condition:
-			self.passed += 1
-		else:
-			self.failed += 1
+IMPLEMENT Harness:
+	PUBLIC FUNCTION check(MUTABLE VARIABLE SELF: Harness, label: string,
+		condition: boolean) RETURNS void:
+		IF condition:
+			BIND SELF.passed + 1 TO SELF.passed
+		ELSE:
+			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}")
-		end
-	end
-	public function check_eq_integer(mutable variable self: Harness, label: string, actual: integer,
-		expected: integer) returns void:
-		if actual == expected:
-			self.passed += 1
-		else:
-			self.failed += 1
+		END
+	END
+	PUBLIC FUNCTION check_eq_integer(MUTABLE VARIABLE SELF: Harness, label: string, actual: integer,
+		expected: integer) RETURNS void:
+		IF actual EQUAL expected:
+			BIND SELF.passed + 1 TO SELF.passed
+		ELSE:
+			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}: expected {expected}, got {actual}")
-		end
-	end
-	public function check_eq_string(mutable variable self: Harness, label: string, actual: string,
-		expected: string) returns void:
-		if actual == expected:
-			self.passed += 1
-		else:
-			self.failed += 1
+		END
+	END
+	PUBLIC FUNCTION check_eq_string(MUTABLE VARIABLE SELF: Harness, label: string, actual: string,
+		expected: string) RETURNS void:
+		IF actual EQUAL expected:
+			BIND SELF.passed + 1 TO SELF.passed
+		ELSE:
+			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}: expected \"{expected}\", got \"{actual}\"")
-		end
-	end
-	public function summary(self: Harness) returns integer:
-		print("{self.passed} passed, {self.failed} failed")
-		return self.failed == 0 ? 0 : 1
-	end
-end
+		END
+	END
+	PUBLIC FUNCTION summary(SELF: Harness) RETURNS integer:
+		print("{SELF.passed} passed, {SELF.failed} failed")
+		RETURN SELF.failed EQUAL 0 ? 0 : 1
+	END
+END

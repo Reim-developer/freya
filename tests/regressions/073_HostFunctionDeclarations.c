@@ -11,16 +11,16 @@
    unsafe extern names the unsafe one. A source declaration,
    native function name(params) returns type, now does: it
    type-checks like any function, and an unregistered call
-   is the runtime error "native function is not registered" at
+   is the runtime error "native function 'native_add' is not registered" at
    the call site in the VM, with and without the JIT. */
 
 static const char *host_program =
-    "private native function native_add(x: integer, y: integer) returns integer\n"
+    "PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer\n"
     "\n"
-    "private function main() returns void:\n"
+    "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tprint(\"before\")\n"
     "\tprint(native_add(20, 22))\n"
-    "end\n";
+    "END\n";
 
 static void expect_rejected(const char *source,
                             const char *needle) {
@@ -37,59 +37,60 @@ void test_regression_073_host_function_declarations(void) {
         const char *source;
         const char *needle;
     } rejected[] = {
-        {"import std::typing from std as typing\n" "private generic native function f(x: T) where T: typing::AnyType returns T\n"
-         "private function main() returns void:\n"
-         "\tprint(1)\n"
-         "end\n",
+        {"IMPORT std::typing FROM std AS typing\n"
+        	"PRIVATE GENERIC NATIVE FUNCTION f(x: T) WHERE T: typing::AnyType RETURNS T\n"
+        	"PRIVATE FUNCTION main() RETURNS void:\n"
+        	"\tprint(1)\n"
+        	"END\n",
          "native function 'f' cannot be generic"},
-        {"private native function f(x: integer = 1) returns integer\n"
-         "private function main() returns void:\n"
-         "\tprint(f())\n"
-         "end\n",
+        {"PRIVATE NATIVE FUNCTION f(x: integer = 1) RETURNS integer\n"
+        	"PRIVATE FUNCTION main() RETURNS void:\n"
+        	"\tprint(f())\n"
+        	"END\n",
          "native parameter 'x' cannot be variadic, defaulted, "
          "or mutable variable"},
-        {"private native function f(xs: integer...) returns integer\n"
-         "private function main() returns void:\n"
-         "\tprint(f(1))\n"
-         "end\n",
+        {"PRIVATE NATIVE FUNCTION f(xs: integer...) RETURNS integer\n"
+        	"PRIVATE FUNCTION main() RETURNS void:\n"
+        	"\tprint(f(1))\n"
+        	"END\n",
          "native parameter 'xs' cannot be variadic, defaulted, "
          "or mutable variable"},
-        {"private native function f(mutable variable x: integer) returns integer\n"
-         "private function main() returns void:\n"
-         "\tmutable variable y: integer = 1\n"
-         "\tprint(f(y))\n"
-         "end\n",
+        {"PRIVATE NATIVE FUNCTION f(MUTABLE VARIABLE x: integer) RETURNS integer\n"
+        	"PRIVATE FUNCTION main() RETURNS void:\n"
+        	"\tMUTABLE VARIABLE y: integer = 1\n"
+        	"\tprint(f(y))\n"
+        	"END\n",
          "native parameter 'x' cannot be variadic, defaulted, "
          "or mutable variable"},
-        {"private native function f(x: integer) returns integer\n"
-         "private native function f(x: integer) returns integer\n"
-         "private function main() returns void:\n"
-         "\tprint(f(1))\n"
-         "end\n",
+        {"PRIVATE NATIVE FUNCTION f(x: integer) RETURNS integer\n"
+        	"PRIVATE NATIVE FUNCTION f(x: integer) RETURNS integer\n"
+        	"PRIVATE FUNCTION main() RETURNS void:\n"
+        	"\tprint(f(1))\n"
+        	"END\n",
          "function 'f' is already declared"},
-        {"private native function main() returns void\n",
+        {"PRIVATE NATIVE FUNCTION main() RETURNS void\n",
          "main cannot be a foreign or native function"},
-        {"private native function f(x: integer) returns integer:\n"
-         "\treturn x\n"
-         "end\n"
-         "private function main() returns void:\n"
-         "\tprint(f(1))\n"
-         "end\n",
+        {"PRIVATE NATIVE FUNCTION f(x: integer) RETURNS integer:\n"
+        	"\tRETURN x\n"
+        	"END\n"
+        	"PRIVATE FUNCTION main() RETURNS void:\n"
+        	"\tprint(f(1))\n"
+        	"END\n",
          "expected a declaration"},
-        {"private unsafe native function f(x: integer) returns integer\n"
-         "private function main() returns void:\n"
-         "\tprint(unsafe f(1))\n"
-         "end\n",
-         "'function' or 'foreign function' after 'unsafe'"},
-        {"private native function f(x: Nope) returns integer\n"
-         "private function main() returns void:\n"
-         "\tprint(f(1))\n"
-         "end\n",
+        {"PRIVATE UNSAFE NATIVE FUNCTION f(x: integer) RETURNS integer\n"
+        	"PRIVATE FUNCTION main() RETURNS void:\n"
+        	"\tprint(UNSAFE f(1))\n"
+        	"END\n",
+         "'FUNCTION' or 'FOREIGN FUNCTION' after 'UNSAFE'"},
+        {"PRIVATE NATIVE FUNCTION f(x: Nope) RETURNS integer\n"
+        	"PRIVATE FUNCTION main() RETURNS void:\n"
+        	"\tprint(f(1))\n"
+        	"END\n",
          "unknown type 'Nope'"},
-        {"private native function f(x: integer) returns string\n"
-         "private function main() returns void:\n"
-         "\tprint(f(1) + 1)\n"
-         "end\n",
+        {"PRIVATE NATIVE FUNCTION f(x: integer) RETURNS string\n"
+        	"PRIVATE FUNCTION main() RETURNS void:\n"
+        	"\tprint(f(1) + 1)\n"
+        	"END\n",
          "arithmetic requires two numeric operands"},
     };
 
@@ -102,38 +103,36 @@ void test_regression_073_host_function_declarations(void) {
         TEST_ASSERT_EQUAL_STRING("before\n", result.output);
         TEST_ASSERT_NOT_NULL(strstr(
             result.diagnostics,
-            "test.frey:5:8: error[E1006]: native function is "
-            "not registered"));
+            "native function 'native_add' is not registered"));
     }
 
     /* A native function used as a value behaves like a
        registered one: the VM reports the call through the
        value at that call site. */
     result = run_source(
-        "private native function native_add(x: integer, y: integer) returns integer\n"
-        "private function main() returns void:\n"
-        "\tvariable f: Function(integer, integer) returns integer = native_add\n"
+        "PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: Function(integer, integer) RETURNS integer = native_add\n"
         "\tprint(f(20, 22))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_NOT_EQUAL_INT(0, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "test.frey:4:8: error[E1006]: native function is not "
-        "registered"));
+        "native function 'native_add' is not registered"));
 
     /* host stays an ordinary identifier outside the
        declaration: a local and a field keep the name. */
     result = run_source(
-        "private structure Config:\n"
-        "\tpublic field host: string\n"
-        "end\n"
+        "PRIVATE STRUCTURE Config:\n"
+        "\tPUBLIC FIELD host: string\n"
+        "END\n"
         "\n"
-        "private function main() returns void:\n"
-        "\tvariable host: integer = 41\n"
-        "\tvariable config: Config = new Config(host: \"example\")\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE host: integer = 41\n"
+        "\tVARIABLE config: Config = NEW Config(host: \"example\")\n"
         "\tprint(host + 1)\n"
         "\tprint(config.host)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("42\nexample\n", result.output);
@@ -146,10 +145,10 @@ void test_regression_073_host_function_declarations(void) {
        form is silent: only reachable declarations are
        diagnosed, exactly as for a registered native. */
     result = run_source(
-        "private native function host_wait(ch: Channel<integer>) returns integer\n"
-        "private function main() returns void:\n"
+        "PRIVATE NATIVE FUNCTION host_wait(ch: Channel OF integer) RETURNS integer\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(42)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);

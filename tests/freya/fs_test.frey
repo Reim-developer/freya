@@ -1,129 +1,132 @@
 // std/fs tests. Run with:
 //   freya test tests/freya/fs_test.frey
 // or the whole suite: freya test tests/freya
-import std::fs from std as fs
+IMPORT std::fs FROM std AS fs
 
-test "fs round trip":
-	variable path: string = "freya-std-test.txt"
+TEST "fs round trip":
+	VARIABLE path: string = "freya-std-test.txt"
 	assert_true(fs::write(path, "hello").is_success())
 	assert_true(fs::exists(path))
 	assert_eq(fs::read(path).value_or("?"), "hello")
 	assert_true(fs::read_dir(".").is_success())
 	assert_true(fs::remove(path).is_success())
-	assert_true(not fs::exists(path))
-end
+	assert_true(NOT fs::exists(path))
+END
 
-test "fs asynchronous round trip":
-	variable path: string = "freya-std-test-asynchronous.txt"
-	variable run: Function() returns Future<boolean> =
-		asynchronous anonymous function [capture path] () returns Future<boolean>:
-		variable written: Result<integer, string> =
-			await fs::write_asynchronous(path, "asynchronous hello")
-		variable read: Result<string, string> = await fs::read_asynchronous(path)
-		return written.is_success() and read.value_or("?") == "asynchronous hello"
-	end
+TEST "fs asynchronous round trip":
+	VARIABLE path: string = "freya-std-test-asynchronous.txt"
+	VARIABLE run: Function() RETURNS Future OF boolean =
+		ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE path () RETURNS Future OF boolean:
+		VARIABLE written: Result OF integer AND string =
+			AWAIT fs::write_asynchronous(path, "asynchronous hello")
+		VARIABLE read: Result OF string AND string = AWAIT fs::read_asynchronous(path)
+		RETURN written.is_success() AND read.value_or("?") EQUAL "asynchronous hello"
+	END
 	assert_true(block_on(run()))
 	assert_true(fs::remove(path).is_success())
-end
+END
 
-test "fs bytes tree and modified time":
+TEST "fs bytes tree and modified time":
 	assert_true(fs::mkdir_all("freya-fs-test-tree/sub").is_success())
 	assert_true(fs::is_dir("freya-fs-test-tree/sub"))
-	assert_true(fs::write_bytes("freya-fs-test-tree/sub/data.bin", [0, 255, 65]).is_success())
-	variable bytes: integer[] = fs::read_bytes("freya-fs-test-tree/sub/data.bin").value_or([])
+	assert_true(fs::write_bytes("freya-fs-test-tree/sub/data.bin", ARRAY 0, 255, 65 END)
+		.is_success())
+	VARIABLE bytes: ARRAY OF integer = fs::read_bytes("freya-fs-test-tree/sub/data.bin")
+		.value_or(ARRAY END)
 	assert_eq(len(bytes), 3)
-	assert_eq(bytes[1], 255)
-	assert_true(fs::write_bytes("freya-fs-test-tree/sub/bad.bin", [256]).is_failure())
+	assert_eq(bytes AT 1, 255)
+	assert_true(fs::write_bytes("freya-fs-test-tree/sub/bad.bin", ARRAY 256 END).is_failure())
 	assert_true(fs::rename("freya-fs-test-tree/sub/data.bin", "freya-fs-test-tree/sub/moved.bin")
 		.is_success())
 	assert_true(fs::set_modified_ms("freya-fs-test-tree/sub/moved.bin", 1700000000000).is_success())
-	variable modified: integer = fs::modified_ms("freya-fs-test-tree/sub/moved.bin").value_or(0)
-	assert_true(modified >= 1699999999000 and modified <= 1700000001000)
+	VARIABLE modified: integer = fs::modified_ms("freya-fs-test-tree/sub/moved.bin").value_or(0)
+	assert_true(modified GREATER THAN OR EQUAL 1699999999000 AND
+		modified LESS THAN OR EQUAL 1700000001000)
 	assert_true(fs::remove_all("freya-fs-test-tree").is_success())
 	assert_false(fs::exists("freya-fs-test-tree"))
 	assert_true(fs::remove_all("freya-fs-test-tree").is_success())
-end
+END
 
-test "fs temp dir and glob":
-	match fs::temp_dir("freya-fs-test"):
-		case Success(dir):
+TEST "fs temp dir and glob":
+	MATCH fs::temp_dir("freya-fs-test"):
+		CASE Success(dir):
 			assert_true(fs::is_dir(dir))
 			assert_true(fs::write("{dir}/a.txt", "a").is_success())
 			assert_true(fs::write("{dir}/b.log", "b").is_success())
 			assert_true(fs::write("{dir}/ab.txt", "ab").is_success())
-			match fs::glob(dir, "*.txt"):
-				case Success(names):
+			MATCH fs::glob(dir, "*.txt"):
+				CASE Success(names):
 					assert_eq(len(names), 2)
-				end
-				case Failure(message):
+				END
+				CASE Failure(message):
 					assert_eq(message, "")
-				end
-			end
-			match fs::glob(dir, "?.log"):
-				case Success(names):
+				END
+			END
+			MATCH fs::glob(dir, "?.log"):
+				CASE Success(names):
 					assert_eq(len(names), 1)
-					assert_eq(names[0], "b.log")
-				end
-				case Failure(message):
+					assert_eq(names AT 0, "b.log")
+				END
+				CASE Failure(message):
 					assert_eq(message, "")
-				end
-			end
+				END
+			END
 			assert_true(fs::remove_all(dir).is_success())
 			assert_false(fs::exists(dir))
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
+		END
+	END
 	assert_true(fs::temp_dir("a/b").is_failure())
-end
+END
 
-test "fs walk_files":
-	match fs::temp_dir("freya-fs-walk"):
-		case Success(dir):
+TEST "fs walk_files":
+	MATCH fs::temp_dir("freya-fs-walk"):
+		CASE Success(dir):
 			assert_true(fs::mkdir_all("{dir}/sub/deep").is_success())
 			assert_true(fs::write("{dir}/a.txt", "a").is_success())
 			assert_true(fs::write("{dir}/b.md", "b").is_success())
 			assert_true(fs::write("{dir}/sub/c.md", "c").is_success())
 			assert_true(fs::write("{dir}/sub/a.log", "log").is_success())
 			assert_true(fs::write("{dir}/sub/deep/d.md", "d").is_success())
-			match fs::walk_files(dir, 0):
-				case Success(files):
+			MATCH fs::walk_files(dir, 0):
+				CASE Success(files):
 					assert_eq(len(files), 2)
-					assert_eq(files[0], "{dir}/a.txt")
-					assert_eq(files[1], "{dir}/b.md")
-				end
-				case Failure(message):
+					assert_eq(files AT 0, "{dir}/a.txt")
+					assert_eq(files AT 1, "{dir}/b.md")
+				END
+				CASE Failure(message):
 					assert_eq(message, "")
-				end
-			end
-			match fs::walk_files("{dir}/", 1):
-				case Success(files):
+				END
+			END
+			MATCH fs::walk_files("{dir}/", 1):
+				CASE Success(files):
 					assert_eq(len(files), 4)
-					assert_eq(files[0], "{dir}/a.txt")
-					assert_eq(files[2], "{dir}/sub/a.log")
-					assert_eq(files[3], "{dir}/sub/c.md")
-				end
-				case Failure(message):
+					assert_eq(files AT 0, "{dir}/a.txt")
+					assert_eq(files AT 2, "{dir}/sub/a.log")
+					assert_eq(files AT 3, "{dir}/sub/c.md")
+				END
+				CASE Failure(message):
 					assert_eq(message, "")
-				end
-			end
-			match fs::walk_files(dir, 16):
-				case Success(files):
+				END
+			END
+			MATCH fs::walk_files(dir, 16):
+				CASE Success(files):
 					assert_eq(len(files), 5)
-					assert_eq(files[4], "{dir}/sub/deep/d.md")
-				end
-				case Failure(message):
+					assert_eq(files AT 4, "{dir}/sub/deep/d.md")
+				END
+				CASE Failure(message):
 					assert_eq(message, "")
-				end
-			end
+				END
+			END
 			assert_true(fs::walk_files(dir, -1).is_failure())
 			assert_true(fs::walk_files("{dir}/missing", 1).is_failure())
 			assert_true(fs::walk_files("{dir}/a.txt", 1).is_failure())
 			assert_true(fs::remove_all(dir).is_success())
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
-end
+		END
+	END
+END

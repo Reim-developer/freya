@@ -6,9 +6,9 @@
 //       "https://github.com/Reim-developer/freya.git",
 //       rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
 //       subdir: "libs/hippo")
-import std::deps from std as deps
+IMPORT std::deps FROM std AS deps
 
-public function manifest(d: deps::Deps) returns deps::Manifest:
+PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
 	d.package("hippo", version: "0.1.0")
-	return d.manifest([])
-end
+	RETURN d.manifest(ARRAY END)
+END

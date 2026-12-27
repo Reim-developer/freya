@@ -10,28 +10,28 @@
 void test_regression_029_nested_block_comment(void) {
     RunResult result = run_source(
         "/* outer /* inner */ still comment */\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1) /* spans\n"
         "\ta line */ print(2)\n"
         "\tprint(3 /* no newline */ + 4)\n"
-        "\tprint(-7 div 2) // floor division\n"
-        "end\n");
+        "\tprint(-7 DIV 2) // floor division\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("1\n2\n7\n-4\n", result.output);
 
     result = run_source("# old comment\n"
-                        "private function main() returns void:\n"
-                        "\tprint(1)\n"
-                        "end\n");
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1)\n"
+    	"END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "unexpected character '#'"));
 
-    result = run_source("private function main() returns void:\n"
-                        "\t/* outer /* inner */\n"
-                        "\tprint(1)\n"
-                        "end\n");
+    result = run_source("PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\t/* outer /* inner */\n"
+    	"\tprint(1)\n"
+    	"END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "unterminated block comment"));

@@ -1,14 +1,14 @@
 // std/ffi tests. Run with:
 //   freya test tests/freya/ffi_test.frey
 // or the whole suite: freya test tests/freya
-import std::ffi from std as ffi
+IMPORT std::ffi FROM std AS ffi
 
-test "ffi pointer round trip":
+TEST "ffi pointer round trip":
 	assert_true(ffi::is_null(ffi::null()))
-	variable p: pointer = unsafe ffi::alloc(16)
-	unsafe ffi::write_integer(p, 42)
-	assert_eq(unsafe ffi::read_integer(p), 42)
-	unsafe ffi::write_byte(unsafe ffi::pointer_add(p, 8), 7)
-	assert_eq(unsafe ffi::read_byte(unsafe ffi::pointer_add(p, 8)), 7)
-	unsafe ffi::free(p)
-end
+	VARIABLE p: pointer = UNSAFE ffi::alloc(16)
+	UNSAFE ffi::write_integer(p, 42)
+	assert_eq(UNSAFE ffi::read_integer(p), 42)
+	UNSAFE ffi::write_byte(UNSAFE ffi::pointer_add(p, 8), 7)
+	assert_eq(UNSAFE ffi::read_byte(UNSAFE ffi::pointer_add(p, 8)), 7)
+	UNSAFE ffi::free(p)
+END

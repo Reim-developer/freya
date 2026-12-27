@@ -8,14 +8,14 @@
    at any greater depth. */
 void test_regression_025_macro_nested_repetition(void) {
     RunResult result = run_source(
-        "private macro_rules! grid:\n"
-        "\t($([$($e:expr),*]),*) => { [$([$($e),*]),*] }\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable rows: integer[][] = grid!([1, 2], [3, 4, 5])\n"
+        "PRIVATE MACRO_RULES! grid:\n"
+        "\t($(ARRAY $($e:EXPR),* END),*) THEN { ARRAY $(ARRAY $($e),* END),* END }\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE rows: ARRAY OF ARRAY OF integer = grid!(ARRAY 1, 2 END, ARRAY 3, 4, 5 END)\n"
         "\tprint(len(rows))\n"
-        "\tprint(rows[0][1] + rows[1][2])\n"
-        "end\n");
+        "\tprint(rows AT 0 AT 1 + rows AT 1 AT 2)\n"
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("2\n7\n", result.output);

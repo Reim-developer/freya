@@ -5,7 +5,7 @@ written in Freya over the native type registry,
 imported as the one module `std::reflect`.
 
 ```text
-import std::reflect from std as reflect
+IMPORT std::reflect FROM std AS reflect
 ```
 
 ## The registry
@@ -14,7 +14,7 @@ At compile time the program's structure, class, enumeration, and trait
 declarations are snapshotted into a registry. Ordering is
 deterministic: declaration order within each kind (structures and
 classes, then enumerations, then traits), with generic instantiations
-such as `Box<integer>` appended in monomorphization order. Registry
+such as `Box OF integer` appended in monomorphization order. Registry
 names are the declared name for entry-module types, the qualified
 `module::Name` for imported types, and the instantiation name for
 generic instantiations. Lookup accepts an exact registry name or
@@ -39,7 +39,7 @@ and builtin annotations never appear. See
 and `annotations`.
 A generic declaration reflects its parameter types (`Box` has a
 field of type `T`); an instantiation reflects concrete types
-(`Box<integer>` has a field of type `integer`). Cyclic types are flat
+(`Box OF integer` has a field of type `integer`). Cyclic types are flat
 registry entries that name each other; lookup never expands
 recursively.
 
@@ -47,11 +47,11 @@ recursively.
 `VariantInfo` carries `name`, `payload_type_name` (`None` for a unit
 variant), and `annotations`. `AnnotationInfo` carries `name` (the
 registry name, qualified for imported annotations) and `arguments`, a
-`Map<string, JsonValue>` with declared defaults materialized for omitted
+`Map OF string TO JsonValue` with declared defaults materialized for omitted
 arguments. Integer arguments are JSON numbers, so integers above 2^53
 lose precision. `MethodInfo` carries `name`, `signature` (rendered
-`name(param: Type, ...) returns Return`, prefixed with `mutable variable
-self` for a mutating receiver), `declaring_trait` (`None` for inherent
+`name(param: Type, ...) RETURNS Return`, prefixed with `MUTABLE VARIABLE
+SELF` for a mutating receiver), `declaring_trait` (`None` for inherent
 and class-body methods), `param_type_names`, `return_type_name`, and the
 flags `is_public`, `is_static`, `is_property`, `is_property_setter`,
 `is_constructor`, `mutable_self`, `has_default`, and `annotations`. A
@@ -64,21 +64,21 @@ own methods are listed; `method` walks supertraits.
 ## Functions
 
 Generic functions take explicit type arguments, as everywhere in
-Freya: `reflect::to_json<Config>(config)`.
+Freya: `reflect::to_json OF Config(config)`.
 
 | Function | Semantics |
 | --- | --- |
-| `type_names() returns string[]` | Every registry name, in registry order. |
-| `annotations(info: TypeInfo, name: string) returns AnnotationInfo[]` | Runtime-retention annotations on the type with that name, matching the exact registry name or its unqualified suffix, in declaration order. |
-| `type_info(name: string) returns Option<TypeInfo>` | Registry entry by exact or unique unqualified name; `None` when unknown or ambiguous. |
-| `field(info: TypeInfo, name: string) returns Option<FieldInfo>` | Field by name, or `None`. |
-| `variant(info: TypeInfo, name: string) returns Option<VariantInfo>` | Enum variant by name, or `None`. |
-| `method(info: TypeInfo, name: string) returns Option<MethodInfo>` | Method by name, walking supertraits for trait types, or `None`. |
-| `type_name(value: T) where T: typing::AnyType returns string` | Declared type name of a value. A `dynamic` value reports its concrete type; a generic instantiation reports `Box<integer>`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
-| `get_field(value: T, name: string) where T: typing::AnyType returns Result<JsonValue, string>` | Public field of a structure or class value by name, converted to `JsonValue`. Private fields, unknown fields, `dynamic` values, and non-structure values are `Failure`. |
-| `call_dynamic(value: T, name: string, args: JsonValue[]) where T: typing::AnyType returns Result<JsonValue, string>` | Trait or supertrait method of a `dynamic` value by name. Arguments convert from `JsonValue` by the registry signature; a `mutable variable self` method writes back into the `dynamic` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
-| `to_json(value: T) where T: typing::AnyType returns Result<JsonValue, string>` | Serialize by reflection (below). |
-| `from_json(value: JsonValue) where T: typing::AnyType returns Result<T, string>` | Deserialize by reflection (below). |
+| `type_names() RETURNS ARRAY OF string` | Every registry name, in registry order. |
+| `annotations(info: TypeInfo, name: string) RETURNS ARRAY OF AnnotationInfo` | Runtime-retention annotations on the type with that name, matching the exact registry name or its unqualified suffix, in declaration order. |
+| `type_info(name: string) RETURNS Option OF TypeInfo` | Registry entry by exact or unique unqualified name; `None` when unknown or ambiguous. |
+| `field(info: TypeInfo, name: string) RETURNS Option OF FieldInfo` | Field by name, or `None`. |
+| `variant(info: TypeInfo, name: string) RETURNS Option OF VariantInfo` | Enum variant by name, or `None`. |
+| `method(info: TypeInfo, name: string) RETURNS Option OF MethodInfo` | Method by name, walking supertraits for trait types, or `None`. |
+| `type_name(value: T) WHERE T: typing::AnyType RETURNS string` | Declared type name of a value. A `DYNAMIC` value reports its concrete type; a generic instantiation reports `Box OF integer`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
+| `get_field(value: T, name: string) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string` | Public field of a structure or class value by name, converted to `JsonValue`. Private fields, unknown fields, `DYNAMIC` values, and non-structure values are `Failure`. |
+| `call_dynamic(value: T, name: string, args: ARRAY OF JsonValue) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string` | Trait or supertrait method of a `DYNAMIC` value by name. Arguments convert from `JsonValue` by the registry signature; a `MUTABLE VARIABLE SELF` method writes back into the `DYNAMIC` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
+| `to_json(value: T) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string` | Serialize by reflection (below). |
+| `from_json(value: JsonValue) WHERE T: typing::AnyType RETURNS Result OF T AND string` | Deserialize by reflection (below). |
 
 ## Serialization
 
@@ -91,14 +91,14 @@ Freya: `reflect::to_json<Config>(config)`.
   `void` becomes null; a range becomes
   `{"start": n, "end": n, "inclusive": boolean}`.
 - Arrays, tuples, and sets become arrays, in order.
-- A `Map<string, V>` becomes an object in insertion order; any
+- A `Map OF string TO V` becomes an object in insertion order; any
   other map is `Failure`.
 - A structure or class becomes an object of its public fields, in
   declaration order. Private class fields are excluded.
 - An enumeration becomes `{"variant": name, "payload": value}`, with
   `payload` omitted for a unit variant. `Option` is the
   exception: `None` is null and `Some` is its payload.
-- A `dynamic` value serializes its concrete value.
+- A `DYNAMIC` value serializes its concrete value.
 - Function, iterator, and cell values are `Failure`. Nesting deeper
   than 128, which includes cyclic values, is `Failure`.
 
@@ -109,49 +109,49 @@ class objects require exactly the declared public fields, enumeration
 objects require a declared variant, and `Option` accepts null
 or a payload. A class with private fields cannot be
 deserialized, because reflection will not invent private state;
-neither can `dynamic`, function, iterator, or type-parameter types,
+neither can `DYNAMIC`, function, iterator, or type-parameter types,
 whose concrete form JSON alone does not name. Every mismatch is
 a `Failure` naming the expected form.
 
 ```freya run
-import std::json from std as json
+IMPORT std::json FROM std AS json
 
-import std::reflect from std as reflect
+IMPORT std::reflect FROM std AS reflect
 
-private structure Config:
-    public field host: string
-    public field port: integer
-end
+PRIVATE STRUCTURE Config:
+    PUBLIC FIELD host: string
+    PUBLIC FIELD port: integer
+END
 
-private function main() returns void:
-    match reflect::type_info("Config"):
-        case Some(info):
+PRIVATE FUNCTION main() RETURNS void:
+    MATCH reflect::type_info("Config"):
+        CASE Some(info):
             print(info.kind)
             print(len(info.fields))
-        end
-        case None:
+        END
+        CASE None:
             print("missing")
-        end
-    end
+        END
+    END
     print(reflect::type_info("Nope").is_none())
-    variable config: Config = new Config(host: "localhost", port: 8080)
-    match reflect::to_json<Config>(config):
-        case Success(value):
+    VARIABLE config: Config = NEW Config(host: "localhost", port: 8080)
+    MATCH reflect::to_json OF Config(config):
+        CASE Success(value):
             print(json::stringify(value))
-            match reflect::from_json<Config>(value):
-                case Success(back):
+            MATCH reflect::from_json OF Config(value):
+                CASE Success(back):
                     print(back.port)
-                end
-                case Failure(message):
+                END
+                CASE Failure(message):
                     print(message)
-                end
-            end
-        end
-        case Failure(message):
+                END
+            END
+        END
+        CASE Failure(message):
             print(message)
-        end
-    end
-end
+        END
+    END
+END
 // output:
 // structure
 // 2

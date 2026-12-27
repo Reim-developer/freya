@@ -378,7 +378,7 @@ int freya_declared_validate_modules(FreyaArena *arena,
         const char *module_files = entry_files[i];
         int malformed =
             tab1 == NULL || tab2 == NULL ||
-            (strncmp(entry, "public\t", 7) != 0 &&
+            (strncmp(entry, "PUBLIC\t", 7) != 0 &&
              strncmp(entry, "mod\t", 4) != 0);
         if (malformed) {
             freya_declared_diag(

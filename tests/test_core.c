@@ -16,67 +16,66 @@ static void expect_no_leak(const char *source, const char *expected) {
 }
 
 static const char *NATURALS =
-    "private structure Naturals:\n"
-    "\tpublic field current: integer\n"
-    "end\n"
-    "implement Iterator<integer> for Naturals:\n"
-    "\tpublic function next(mutable variable self: Naturals) returns Option<integer>:\n"
-    "\t\tvariable value: integer = self.current\n"
-    "\t\tself.current += 1\n"
-    "\t\treturn Some(value)\n"
-    "\tend\n"
-    "end\n";
+    "PRIVATE STRUCTURE Naturals:\n"
+    "\tPUBLIC FIELD current: integer\n"
+    "END\n"
+    "IMPLEMENT Iterator OF integer FOR Naturals:\n"
+    "\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Naturals) RETURNS Option OF integer:\n"
+    "\t\tVARIABLE value: integer = SELF.current\n"
+    "\t\tBIND SELF.current + 1 TO SELF.current\n"
+    "\t\tRETURN Some(value)\n"
+    "\tEND\n"
+    "END\n";
 
 static void test_adapter_chains(void) {
     expect_no_leak(
-        "private function main() returns void:\n"
-        "\tvariable values: integer[] = [1, 2, 3, 4, 5, 6]\n"
-        "\tprint(values.map(anonymous function (x: integer) returns integer => x * x)\n"
-        "\t\t.filter(anonymous function (x: integer) returns boolean => x % 2 == 0)\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5, 6 END\n"
+        "\tprint(values.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * x)\n"
+        "\t\t.filter(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x % 2 EQUAL 0)\n"
         "\t\t.take(2).sum())\n"
-        "\tprint(values.skip(4).collect()[0])\n"
+        "\tprint(values.skip(4).collect() AT 0)\n"
         "\tprint((0..100).take(3).count())\n"
-        "\tprint(\"abc\".map(anonymous function (c: character) returns string => \"\" + c + c).collect()[1])\n"
-        "\tvariable pairs: Pair<integer, string>[] =\n"
-        "\t\t[\"a\", \"b\"].enumerate().collect()\n"
-        "\tprint(pairs[1].first)\n"
-        "\tprint(pairs[1].second)\n"
-        "\tvariable zipped: Pair<integer, string>[] = [1, 2, 3].zip([\"x\"]).collect()\n"
+        "\tprint(\"abc\".map(ANONYMOUS FUNCTION (c: character) RETURNS string THEN \"\" + c + c).collect() AT 1)\n"
+        "\tVARIABLE pairs: ARRAY OF Pair OF integer AND string =\n"
+        "\t\tARRAY \"a\", \"b\" END.enumerate().collect()\n"
+        "\tprint(pairs AT 1.first)\n"
+        "\tprint(pairs AT 1.second)\n"
+        "\tVARIABLE zipped: ARRAY OF Pair OF integer AND string = ARRAY 1, 2, 3 END.zip(ARRAY \"x\" END).collect()\n"
         "\tprint(len(zipped))\n"
-        "\tprint([1, 2, 3].fold(10, anonymous function (acc: integer, x: integer) returns integer => acc + x))\n"
-        "\tprint([1, 2, 3].find(anonymous function (x: integer) returns boolean => x > 1).value_or(-1))\n"
-        "\tprint([1, 2, 3].any(anonymous function (x: integer) returns boolean => x == 3))\n"
-        "\tprint([1, 2, 3].all(anonymous function (x: integer) returns boolean => x > 0))\n"
-        "\tmutable variable seen: integer = 0\n"
-        "\t[1, 2, 3].for_each(anonymous function [capture seen] (x: integer) returns void:\n"
-        "\t\tseen += x\n"
-        "\tend)\n"
+        "\tprint(ARRAY 1, 2, 3 END.fold(10, ANONYMOUS FUNCTION (acc: integer, x: integer) RETURNS integer THEN acc + x))\n"
+        "\tprint(ARRAY 1, 2, 3 END.find(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x GREATER THAN 1).value_or(-1))\n"
+        "\tprint(ARRAY 1, 2, 3 END.any(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x EQUAL 3))\n"
+        "\tprint(ARRAY 1, 2, 3 END.all(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x GREATER THAN 0))\n"
+        "\tMUTABLE VARIABLE seen: integer = 0\n"
+        "\tARRAY 1, 2, 3 END.for_each(ANONYMOUS FUNCTION CAPTURE seen (x: integer) RETURNS void:\n"
+        "\t\tBIND seen + x TO seen\n"
+        "\tEND)\n"
         "\tprint(seen)\n"
-        "\tfor pair: Pair<integer, integer> in [10, 20].enumerate():\n"
+        "\tFOR pair: Pair OF integer AND integer IN ARRAY 10, 20 END.enumerate():\n"
         "\t\tprint(pair.first + pair.second)\n"
-        "\tend\n"
-        "end\n",
+        "\tEND\n"
+        "END\n",
         "20\n5\n3\nbb\n1\nb\n1\n16\n2\ntrue\ntrue\n6\n10\n21\n");
 }
 
 static void test_adapter_laziness_and_infinite(void) {
     char source[4096];
     snprintf(source, sizeof source,
-             "%s"
-             "private function main() returns void:\n"
-             "\tmutable variable calls: integer = 0\n"
-             "\tvariable mapped: Iterator<integer> = [1, 2, 3].map(\n"
-             "\t\tanonymous function [capture calls] (x: integer) returns integer:\n"
-             "\t\t\tcalls += 1\n"
-             "\t\t\treturn x * 2\n"
-             "\t\tend)\n"
+             "%sPRIVATE FUNCTION main() RETURNS void:\n"
+             "\tMUTABLE VARIABLE calls: integer = 0\n"
+             "\tVARIABLE mapped: Iterator OF integer = ARRAY 1, 2, 3 END.map(\n"
+             "\t\tANONYMOUS FUNCTION CAPTURE calls (x: integer) RETURNS integer:\n"
+             "\t\t\tBIND calls + 1 TO calls\n"
+             "\t\t\tRETURN x * 2\n"
+             "\t\tEND)\n"
              "\tprint(calls)\n"
              "\tprint(mapped.take(2).sum())\n"
              "\tprint(calls)\n"
-             "\tmutable variable naturals: Naturals = new Naturals(current: 10)\n"
+             "\tMUTABLE VARIABLE naturals: Naturals = NEW Naturals(current: 10)\n"
              "\tprint(naturals.take(4).sum())\n"
              "\tprint(naturals.current)\n"
-             "end\n",
+             "END\n",
              NATURALS);
     /* Adapter over a user iterator consumes a copy: the original
        variable is not advanced. */
@@ -85,66 +84,65 @@ static void test_adapter_laziness_and_infinite(void) {
 
 static void test_option_result_methods(void) {
     expect_no_leak(
-        "private function main() returns void:\n"
-        "\tprint(Some(2).map(anonymous function (x: integer) returns integer => x * 5).value_or(0))\n"
-        "\tvariable none: Option<integer> = None\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(Some(2).map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * 5).value_or(0))\n"
+        "\tVARIABLE none: Option OF integer = None\n"
         "\tprint(none.is_none())\n"
         "\tprint(none.value_or(7))\n"
         "\tprint(Some(3).and_then(\n"
-        "\t\tanonymous function (x: integer) returns Option<integer> => Some(x + 1)).value_or(-1))\n"
-        "\tvariable success: Result<integer, string> = Success(4)\n"
+        "\t\tANONYMOUS FUNCTION (x: integer) RETURNS Option OF integer THEN Some(x + 1)).value_or(-1))\n"
+        "\tVARIABLE success: Result OF integer AND string = Success(4)\n"
         "\tprint(success.is_success())\n"
-        "\tprint(success.map(anonymous function (x: integer) returns integer => x + 1).value_or(0))\n"
-        "\tvariable failure: Result<integer, string> = Failure(\"bad\")\n"
+        "\tprint(success.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1).value_or(0))\n"
+        "\tVARIABLE failure: Result OF integer AND string = Failure(\"bad\")\n"
         "\tprint(failure.is_failure())\n"
         "\tprint(failure.value_or(-1))\n"
-        "\tprint(match failure { case Success(v) => v, case Failure(message) => len(message) })\n"
-        "end\n",
+        "\tprint(MATCH failure { CASE Success(v) THEN v, CASE Failure(message) THEN len(message) })\n"
+        "END\n",
         "10\ntrue\n7\n4\ntrue\n5\ntrue\n-1\n3\n");
-    expect_error("private function main() returns void:\n"
-                 "\tvariable none: Option<integer> = None\n"
-                 "\tprint(none.expect(\"missing value\"))\n"
-                 "end\n",
+    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tVARIABLE none: Option OF integer = None\n"
+    	"\tprint(none.expect(\"missing value\"))\n"
+    	"END\n",
                  "has no method 'expect'");
 }
 
 static void test_array_methods(void) {
     expect_no_leak(
-        "private function main() returns void:\n"
-        "\tmutable variable values: integer[] = [3, 1, 2]\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE values: ARRAY OF integer = ARRAY 3, 1, 2 END\n"
         "\tvalues.push(4)\n"
         "\tprint(values.pop().value_or(-1))\n"
         "\tvalues.insert(0, 9)\n"
-        "\tprint(values[0])\n"
+        "\tprint(values AT 0)\n"
         "\tprint(values.remove(0).value_or(-1))\n"
         "\tprint(values.remove(99).is_none())\n"
         "\tprint(values.contains(2))\n"
-        "\tprint(values.sort()[0])\n"
-        "\tprint(values.reverse()[0])\n"
-        "\tmutable variable empty: integer[] = []\n"
+        "\tprint(values.sort() AT 0)\n"
+        "\tprint(values.reverse() AT 0)\n"
+        "\tMUTABLE VARIABLE empty: ARRAY OF integer = ARRAY END\n"
         "\tprint(empty.pop().is_none())\n"
-        "\tmutable variable words: string[] = [\"b\", \"a\", \"c\"]\n"
+        "\tMUTABLE VARIABLE words: ARRAY OF string = ARRAY \"b\", \"a\", \"c\" END\n"
         "\tprint(words.sort().join(\"-\"))\n"
-        "\tmutable variable pairs: Pair<integer, string>[] = [\n"
-        "\t\tnew Pair<integer, string>(first: 1, second: \"a\"),\n"
-        "\t\tnew Pair<integer, string>(first: 0, second: \"b\"),\n"
-        "\t\tnew Pair<integer, string>(first: 1, second: \"c\")]\n"
-        "\tpairs.sort(anonymous function (a: Pair<integer, string>, b: Pair<integer, string>)"
-        " returns integer => a.first - b.first)\n"
-        "\tprint(pairs[1].second)\n"
-        "\tprint(pairs[2].second)\n"
-        "end\n",
+        "\tMUTABLE VARIABLE pairs: ARRAY OF Pair OF integer AND string = ARRAY\n"
+        "\t\tNEW Pair OF integer AND string(first: 1, second: \"a\"),\n"
+        "\t\tNEW Pair OF integer AND string(first: 0, second: \"b\"),\n"
+        "\t\tNEW Pair OF integer AND string(first: 1, second: \"c\") END\n"
+        "\tpairs.sort(ANONYMOUS FUNCTION (a: Pair OF integer AND string, b: Pair OF integer AND string) RETURNS integer THEN a.first - b.first)\n"
+        "\tprint(pairs AT 1.second)\n"
+        "\tprint(pairs AT 2.second)\n"
+        "END\n",
         "4\n9\n9\ntrue\ntrue\n1\n3\ntrue\na-b-c\na\nc\n");
-    expect_error("private function main() returns void:\n"
-                 "\tvariable values: integer[] = [1]\n"
-                 "\tvalues.push(2)\n"
-                 "end\n",
+    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tVARIABLE values: ARRAY OF integer = ARRAY 1 END\n"
+    	"\tvalues.push(2)\n"
+    	"END\n",
                  "immutable");
 }
 
 static void test_string_methods_and_parse(void) {
     expect_no_leak(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"a,b,,c\".split(\",\").count())\n"
         "\tprint(\"\".split(\",\").count())\n"
         "\tprint(\"abc\".split(\"\").count())\n"
@@ -163,19 +161,19 @@ static void test_string_methods_and_parse(void) {
         "\tprint(\" 4\".parse_integer().is_failure())\n"
         "\tprint(\"3.5\".parse_float().value_or(0.0))\n"
         "\tprint(\"nan\".parse_float().is_failure())\n"
-        "end\n",
+        "END\n",
         "4\n1\n3\n0\nhi\ntrue\ntrue\ntrue\nheLLo\nhello\nABC\nabc\n"
         "42\n-7\ntrue\ntrue\n3.5\ntrue\n");
 }
 
 static void test_builtins_alias_const(void) {
     expect_output(
-        "private constant LIMIT: integer = -10\n"
-        "private type IntegerFunction = Function(integer) returns integer\n"
-        "private type Scores = integer[]\n"
-        "private function main() returns void:\n"
-        "\tvariable f: IntegerFunction = anonymous function (x: integer) returns integer => x - LIMIT\n"
-        "\tvariable scores: Scores = [1, 2]\n"
+        "PRIVATE CONSTANT LIMIT: integer = -10\n"
+        "PRIVATE TYPE IntegerFunction = Function(integer) RETURNS integer\n"
+        "PRIVATE TYPE Scores = ARRAY OF integer\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: IntegerFunction = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x - LIMIT\n"
+        "\tVARIABLE scores: Scores = ARRAY 1, 2 END\n"
         "\tprint(f(32))\n"
         "\tprint(scores.sum())\n"
         "\tprint(abs(-7))\n"
@@ -186,27 +184,27 @@ static void test_builtins_alias_const(void) {
         "\tprint(floor(1.9))\n"
         "\tprint(ceil(1.1))\n"
         "\tprint(pow(2.0, 3.0))\n"
-        "\tassert(LIMIT < 0)\n"
-        "\tassert(true, \"ok\")\n"
-        "end\n",
+        "\tassert(LIMIT LESS THAN 0)\n"
+        "\tassert(TRUE, \"ok\")\n"
+        "END\n",
         "42\n3\n7\n2.5\n3\n3.5\n4\n1\n2\n8\n");
-    expect_error("private function main() returns void:\n"
-                 "\tassert(false, \"boom\")\n"
-                 "end\n",
+    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tassert(FALSE, \"boom\")\n"
+    	"END\n",
                  "boom");
-    expect_error("private function main() returns void:\n"
-                 "\tprint(sqrt(-1.0))\n"
-                 "end\n",
+    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(sqrt(-1.0))\n"
+    	"END\n",
                  "sqrt of a negative");
-    expect_error("private type A = B\n"
-                 "private type B = A\n"
-                 "private function main() returns void:\n"
-                 "\tvariable x: A = 1\n"
-                 "end\n",
+    expect_error("PRIVATE TYPE A = B\n"
+    	"PRIVATE TYPE B = A\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tVARIABLE x: A = 1\n"
+    	"END\n",
                  "recursive");
-    expect_error("private constant X: integer = 1 + 2\n"
-                 "private function main() returns void:\n"
-                 "end\n",
+    expect_error("PRIVATE CONSTANT X: integer = 1 + 2\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"END\n",
                  "literal");
 }
 

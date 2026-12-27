@@ -71,36 +71,36 @@ static void frame(std::FILE *in, const std::string &body) {
 
 static const char *LIB =
     "// Adds two numbers.\n"
-    "public function add(left: integer, right: integer) returns integer:\n"
-    "\treturn left + right\n"
-    "end\n"
+    "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    "\tRETURN left + right\n"
+    "END\n"
     "\n"
-    "public structure Point:\n"
-    "\tpublic field x: integer\n"
-    "\tpublic field y: integer\n"
-    "end\n"
+    "PUBLIC STRUCTURE Point:\n"
+    "\tPUBLIC FIELD x: integer\n"
+    "\tPUBLIC FIELD y: integer\n"
+    "END\n"
     "\n"
-    "implement Point:\n"
-    "\tpublic function norm2(self: Point) returns integer:\n"
-    "\t\treturn self.x * self.x + self.y * self.y\n"
-    "\tend\n"
-    "end\n"
+    "IMPLEMENT Point:\n"
+    "\tPUBLIC FUNCTION norm2(SELF: Point) RETURNS integer:\n"
+    "\t\tRETURN SELF.x * SELF.x + SELF.y * SELF.y\n"
+    "\tEND\n"
+    "END\n"
     "\n"
-    "public constant ANSWER: integer = 42\n";
+    "PUBLIC CONSTANT ANSWER: integer = 42\n";
 
 static const char *MAIN =
-    "import lib from lib\n"
+    "IMPORT lib FROM lib\n"
     "\n"
-    "private function greet(name: string) returns string:\n"
-    "\treturn \"hi \" + name\n"
-    "end\n"
+    "PRIVATE FUNCTION greet(name: string) RETURNS string:\n"
+    "\tRETURN \"hi \" + name\n"
+    "END\n"
     "\n"
-    "private function main() returns void:\n"
-    "\tvariable total: integer = lib::add(20, 22)\n"
-    "\tvariable point: lib::Point = new lib::Point(x: 3, y: 4)\n"
+    "PRIVATE FUNCTION main() RETURNS void:\n"
+    "\tVARIABLE total: integer = lib::add(20, 22)\n"
+    "\tVARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n"
     "\tprint(greet(\"greet\"))\n"
     "\tprint(total + point.norm2() + lib::ANSWER)\n"
-    "end\n";
+    "END\n";
 
 static bool write_file(const std::string &path, const char *text) {
     std::FILE *file = std::fopen(path.c_str(), "wb");
@@ -122,93 +122,91 @@ static bool write_file(const std::string &path, const char *text) {
    must carry, so a walk that drops a form fails. */
 static const char *RICH =
     "// Shapes and vectors.\n"
-    "private enumeration Shape:\n"
+    "PRIVATE ENUMERATION Shape:\n"
     "\tCircle(float)\n"
     "\tPoint\n"
-    "end\n"
+    "END\n"
     "\n"
-    "private trait Show:\n"
-    "\tpublic function show(self: Self) returns string\n"
-    "\tpublic function label(self: Self) returns string:\n"
-    "\t\treturn \"[\" + self.show() + \"]\"\n"
-    "\tend\n"
-    "end\n"
+    "PRIVATE TRAIT Show:\n"
+    "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
+    "\tPUBLIC FUNCTION label(SELF: SELF) RETURNS string:\n"
+    "\t\tRETURN \"[\" + SELF.show() + \"]\"\n"
+    "\tEND\n"
+    "END\n"
     "\n"
-    "private structure Vec:\n"
-    "\tpublic field x: integer\n"
-    "\tpublic field y: integer\n"
-    "\tpublic mutable reference field next: Option<Vec>\n"
-    "end\n"
+    "PRIVATE STRUCTURE Vec:\n"
+    "\tPUBLIC FIELD x: integer\n"
+    "\tPUBLIC FIELD y: integer\n"
+    "\tPUBLIC MUTABLE REFERENCE FIELD next: Option OF Vec\n"
+    "END\n"
     "\n"
-    "private function bump(reference vec: Vec) returns reference Vec:\n"
-    "\tvec.x += 1\n"
-    "\treturn vec\n"
-    "end\n"
+    "PRIVATE FUNCTION bump(REFERENCE vec: Vec) RETURNS REFERENCE Vec:\n"
+    "\tBIND vec.x + 1 TO vec.x\n"
+    "\tRETURN vec\n"
+    "END\n"
     "\n"
-    "implement Show for Vec:\n"
-    "\tpublic function show(self: Vec) returns string:\n"
-    "\t\treturn \"vec {self.x},{self.y}\"\n"
-    "\tend\n"
-    "end\n"
+    "IMPLEMENT Show FOR Vec:\n"
+    "\tPUBLIC FUNCTION show(SELF: Vec) RETURNS string:\n"
+    "\t\tRETURN \"vec {SELF.x},{SELF.y}\"\n"
+    "\tEND\n"
+    "END\n"
     "\n"
-    "private generic function describe(value: T) where T: Show returns string:\n"
-    "\treturn value.label()\n"
-    "end\n"
+    "PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: Show RETURNS string:\n"
+    "\tRETURN value.label()\n"
+    "END\n"
     "\n"
-    "private generator function squares(limit: integer) returns "
-    "Iterator<integer>:\n"
-    "\tfor i: integer in 0..limit:\n"
-    "\t\tyield i * i\n"
-    "\tend\n"
-    "end\n"
+    "PRIVATE GENERATOR FUNCTION squares(limit: integer) RETURNS Iterator OF integer:\n"
+    "\tFOR i: integer IN 0..limit:\n"
+    "\t\tYIELD i * i\n"
+    "\tEND\n"
+    "END\n"
     "\n"
-    "private macro_rules! twice:\n"
-    "\t($e:expr) => { $e + $e }\n"
-    "end\n"
+    "PRIVATE MACRO_RULES! twice:\n"
+    "\t($e:EXPR) THEN { $e + $e }\n"
+    "END\n"
     "\n"
-    "private function classify(shape: Shape) returns integer:\n"
-    "\tmatch shape:\n"
-    "\t\tcase Circle(radius) if radius > 1.0:\n"
-    "\t\t\treturn 2\n"
-    "\t\tend\n"
-    "\t\tcase Circle(radius):\n"
-    "\t\t\treturn 1\n"
-    "\t\tend\n"
-    "\t\tcase Point:\n"
-    "\t\t\treturn 0\n"
-    "\t\tend\n"
-    "\tend\n"
-    "end\n"
+    "PRIVATE FUNCTION classify(shape: Shape) RETURNS integer:\n"
+    "\tMATCH shape:\n"
+    "\t\tCASE Circle(radius) IF radius GREATER THAN 1.0:\n"
+    "\t\t\tRETURN 2\n"
+    "\t\tEND\n"
+    "\t\tCASE Circle(radius):\n"
+    "\t\t\tRETURN 1\n"
+    "\t\tEND\n"
+    "\t\tCASE Point:\n"
+    "\t\t\tRETURN 0\n"
+    "\t\tEND\n"
+    "\tEND\n"
+    "END\n"
     "\n"
-    "private function main() returns void:\n"
-    "\tvariable vec: Vec = new Vec(x: 3, y: 4)\n"
-    "\tvariable total: integer = twice!(vec.x) + vec.y\n"
-    "\tvariable shapes: Shape[] = [Circle(2.0), Point]\n"
-    "\tvariable pair: (integer, string) = (total, describe(vec))\n"
-    "\tvariable add: Function(integer) returns integer = anonymous function "
-    "[capture total] (step: integer) returns integer => total + step\n"
+    "PRIVATE FUNCTION main() RETURNS void:\n"
+    "\tVARIABLE vec: Vec = NEW Vec(x: 3, y: 4)\n"
+    "\tVARIABLE total: integer = twice!(vec.x) + vec.y\n"
+    "\tVARIABLE shapes: ARRAY OF Shape = ARRAY Circle(2.0), Point END\n"
+    "\tVARIABLE pair: (integer, string) = (total, describe(vec))\n"
+    "\tVARIABLE add: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE total (step: integer) RETURNS integer THEN total + step\n"
     "\tprint(pair.1)\n"
-    "\tprint(add(classify(shapes[0])))\n"
+    "\tprint(add(classify(shapes AT 0)))\n"
     "\tprint(squares(4).sum())\n"
-    "\tmatch pair:\n"
-    "\t\tcase (10, text):\n"
+    "\tMATCH pair:\n"
+    "\t\tCASE (10, text):\n"
     "\t\t\tprint(text)\n"
-    "\t\tend\n"
-    "\t\tcase (_, text):\n"
+    "\t\tEND\n"
+    "\t\tCASE (_, text):\n"
     "\t\t\tprint(text)\n"
-    "\t\tend\n"
-    "\tend\n"
-    "\tvariable jobs: Channel<integer> = new Channel<integer>(capacity: 1)\n"
+    "\t\tEND\n"
+    "\tEND\n"
+    "\tVARIABLE jobs: Channel OF integer = NEW Channel OF integer(capacity: 1)\n"
     "\tjobs.send(total)\n"
-    "\tselect:\n"
-    "\t\tcase value = jobs.recv():\n"
+    "\tSELECT:\n"
+    "\t\tCASE value = jobs.recv():\n"
     "\t\t\tprint(value.value_or(-1))\n"
-    "\t\tend\n"
-    "\t\tdefault:\n"
+    "\t\tEND\n"
+    "\t\tDEFAULT:\n"
     "\t\t\tprint(0)\n"
-    "\t\tend\n"
-    "\tend\n"
-    "end\n";
+    "\t\tEND\n"
+    "\tEND\n"
+    "END\n";
 
 /* Line and character of the nth occurrence of needle. */
 static void position_of(const char *text, const char *needle,
@@ -248,19 +246,18 @@ static void rich_session(const std::string &root) {
 #endif
     check(write_file(dir + "/rich.frey", RICH), "write rich.frey");
     check(write_file(dir + "/broken.frey",
-                     "private function broken(:\n"),
+                     "PRIVATE FUNCTION broken(:\n"),
           "write broken.frey");
     check(write_file(dir + "/empty.frey", ""), "write empty.frey");
     /* The rich document is its own declared project, so the
        parent session's build.frey does not detach it. */
     check(write_file(dir + "/build.frey",
-                     "import std::build from std as build\n\n"
-                     "public function targets(b: build::Builder) "
-                     "returns build::Graph:\n"
-                     "\tvariable app: build::Target = "
-                     "b.freya_test(\"app\", entry: "
-                     "\"rich.frey\")\n"
-                     "\treturn b.graph([app])\nend\n"),
+                     "IMPORT std::build FROM std AS build\n"
+                     "\n"
+                     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+                     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"rich.frey\")\n"
+                     "\tRETURN b.graph(ARRAY app END)\n"
+                     "END\n"),
           "write rich build.frey");
     std::string root_uri = "file://" + dir;
     std::string rich_uri = root_uri + "/rich.frey";
@@ -296,7 +293,7 @@ static void rich_session(const std::string &root) {
                   json_escape(text) + "\"}}}");
     };
     open_doc(rich_uri, RICH);
-    open_doc(broken_uri, "private function broken(:\n");
+    open_doc(broken_uri, "PRIVATE FUNCTION broken(:\n");
     open_doc(empty_uri, "");
     auto request = [&](int id, const char *method,
                        const std::string &params) {
@@ -359,7 +356,7 @@ static void rich_session(const std::string &root) {
     {
         int line = 0;
         int character = 0;
-        position_of(RICH, "private function main", 0, &line,
+        position_of(RICH, "PRIVATE FUNCTION main", 0, &line,
                     &character);
         std::string range =
             "{\"textDocument\":{\"uri\":\"" + rich_uri +
@@ -493,20 +490,20 @@ static void rich_session(const std::string &root) {
     }
     check(contains(output, "\"id\":299"), "rich shutdown");
     /* The walk found every declaration form. */
-    check(contains(output, "Shape"), "enumeration symbol");
+    check(contains(output, "Shape"), "ENUMERATION SYMBOL");
     check(contains(output, "Circle"), "variant symbol");
-    check(contains(output, "Show"), "trait symbol");
-    check(contains(output, "Vec"), "structure symbol");
-    check(contains(output, "describe"), "generic function");
+    check(contains(output, "Show"), "TRAIT SYMBOL");
+    check(contains(output, "Vec"), "STRUCTURE SYMBOL");
+    check(contains(output, "describe"), "GENERIC FUNCTION");
     check(contains(output, "squares"), "generator function");
     check(contains(output, "classify"), "match function");
     check(contains(output, "main"), "main symbol");
     /* Reference modes ride in hover and symbol details. */
-    check(contains(output, "mutable reference"),
+    check(contains(output, "MUTABLE REFERENCE"),
           "reference field detail");
-    check(contains(output, "reference vec"),
+    check(contains(output, "REFERENCE vec"),
           "reference parameter detail");
-    check(contains(output, "returns reference Vec"),
+    check(contains(output, "RETURNS REFERENCE Vec"),
           "reference return detail");
     /* Rename produced edits under the new name and the
        invalid name was refused by name. */
@@ -556,14 +553,13 @@ int main() {
     check(write_file(root + "/lib.frey", LIB), "write lib.frey");
     check(write_file(root + "/main.frey", MAIN), "write main.frey");
     check(write_file(root + "/build.frey",
-                     "import std::build from std as build\n\n"
-                     "public function targets(b: build::Builder) "
-                     "returns build::Graph:\n"
+                     "IMPORT std::build FROM std AS build\n"
+                     "\n"
+                     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                      "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-                     "\tvariable app: build::Target = "
-                     "b.freya_test(\"app\", "
-                     "entry: \"main.frey\")\n"
-                     "\treturn b.graph([app])\nend\n"),
+                     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+                     "\tRETURN b.graph(ARRAY app END)\n"
+                     "END\n"),
           "write build.frey");
     std::string root_uri = "file://" + root;
     std::string main_uri = root_uri + "/main.frey";
@@ -674,7 +670,8 @@ int main() {
                   "\",\"version\":2},\"contentChanges\":"
                   "[{\"text\":\"" +
                   json_escape(std::string(MAIN) +
-                              "\nprivate function broken(:\n") +
+                              "\n"
+                              "PRIVATE FUNCTION broken(:\n") +
                   "\"}]}}");
     frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
               "\"textDocument/didChange\",\"params\":"

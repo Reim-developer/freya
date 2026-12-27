@@ -104,8 +104,7 @@ static void parse_const(Parser *parser, FreyaAnnotationArg *arg) {
             parser, token->span, "annotation argument must be constant",
             "write a string, number, boolean, or bare name; "
             "annotation arguments never run code",
-            "annotation argument must be a constant: expected a "
-            "string, number, boolean, or name, found %s",
+            "annotation argument must be a constant: expected a string, number, boolean, or name, found %s",
             freya_token_kind_name(token->kind));
         advance(parser);
         arg->kind = FREYA_ANNOTATION_CONST_NAME;
@@ -149,8 +148,7 @@ static void parse_args(Parser *parser, FreyaVec *args) {
             "annotation argument must be constant",
             "write a string, number, boolean, or bare name; "
             "annotation arguments never run code",
-            "annotation argument must be a constant: expected "
-            "')' after the annotation arguments, found %s",
+            "annotation argument must be a constant: expected ')' after the annotation arguments, found %s",
             freya_token_kind_name(peek(parser)->kind));
         freya_parser_synchronize_line(parser);
     }
@@ -172,21 +170,19 @@ int freya_parser_parse_annotations(Parser *parser) {
     while (check(parser, FREYA_TOK_AT)) {
         FreyaSpan span = advance(parser)->span; /* @ */
         if (check(parser, FREYA_TOK_IDENT) &&
-            strcmp(peek(parser)->text, "annotations") == 0 &&
-            peek_at(parser, 1)->kind == FREYA_TOK_LBRACKET) {
-            advance(parser); /* annotations */
-            advance(parser); /* [ */
+            strcmp(peek(parser)->text, "ANNOTATIONS") == 0 &&
+            peek_at(parser, 1)->kind == FREYA_TOK_ARRAY) {
+            advance(parser); /* ANNOTATIONS */
+            advance(parser); /* ARRAY */
             skip_newlines(parser);
-            if (check(parser, FREYA_TOK_RBRACKET)) {
+            if (check(parser, FREYA_TOK_END)) {
                 annotation_error(
                     parser, span, "empty annotation block",
                     "name at least one annotation, or remove "
                     "the block",
-                    "annotation block is empty: expected at "
-                    "least one annotation inside '@annotations["
-                    " ... ]', found none");
+                    "annotation block is empty: expected at least one annotation inside '@ANNOTATIONS ARRAY ... END', found none");
             }
-            while (!check(parser, FREYA_TOK_RBRACKET) &&
+            while (!check(parser, FREYA_TOK_END) &&
                    !check(parser, FREYA_TOK_EOF)) {
                 FreyaSpan item_span = peek(parser)->span;
                 match(parser, FREYA_TOK_AT);
@@ -200,8 +196,8 @@ int freya_parser_parse_annotations(Parser *parser) {
                 skip_newlines(parser);
             }
             skip_newlines(parser);
-            freya_parser_expect(parser, FREYA_TOK_RBRACKET,
-                                "']' after the annotation block");
+            freya_parser_expect(parser, FREYA_TOK_END,
+                                "'END' after the annotation block");
         } else {
             parse_one(parser, span, &parser->pending_annotations);
             parsed++;
@@ -215,10 +211,8 @@ int freya_parser_parse_annotations(Parser *parser) {
                 parser, span, "annotation without a declaration",
                 "place the annotation directly before the "
                 "declaration it describes",
-                "annotation must precede a declaration: "
-                "expected a declaration after the annotation, "
-                "found %s",
-                check(parser, FREYA_TOK_END) ? "'end'" : "end of file");
+                "annotation must precede a declaration: expected a declaration after the annotation, found %s",
+                check(parser, FREYA_TOK_END) ? "'END'" : "end of file");
             break;
         }
     }
@@ -280,38 +274,38 @@ static const char *target_token_name(const FreyaToken *token) {
         return token->text;
     }
     switch (token->kind) {
-    case FREYA_TOK_FUNCTION: return "function";
-    case FREYA_TOK_STRUCT: return "structure";
-    case FREYA_TOK_ENUM: return "enumeration";
-    case FREYA_TOK_TRAIT: return "trait";
-    case FREYA_TOK_TYPE: return "type";
+    case FREYA_TOK_FUNCTION: return "FUNCTION";
+    case FREYA_TOK_STRUCT: return "STRUCTURE";
+    case FREYA_TOK_ENUM: return "ENUMERATION";
+    case FREYA_TOK_TRAIT: return "TRAIT";
+    case FREYA_TOK_TYPE: return "TYPE";
     default: return "?";
     }
 }
 
 static int target_bit(const char *name) {
-    if (strcmp(name, "function") == 0) {
+    if (strcmp(name, "FUNCTION") == 0) {
         return FREYA_ANNOTATION_TARGET_FUNCTION;
     }
-    if (strcmp(name, "method") == 0) {
+    if (strcmp(name, "METHOD") == 0) {
         return FREYA_ANNOTATION_TARGET_METHOD;
     }
-    if (strcmp(name, "type") == 0 || strcmp(name, "class") == 0 ||
-        strcmp(name, "structure") == 0 ||
-        strcmp(name, "enumeration") == 0 ||
-        strcmp(name, "trait") == 0) {
+    if (strcmp(name, "TYPE") == 0 || strcmp(name, "CLASS") == 0 ||
+        strcmp(name, "STRUCTURE") == 0 ||
+        strcmp(name, "ENUMERATION") == 0 ||
+        strcmp(name, "TRAIT") == 0) {
         return FREYA_ANNOTATION_TARGET_TYPE;
     }
-    if (strcmp(name, "field") == 0) {
+    if (strcmp(name, "FIELD") == 0) {
         return FREYA_ANNOTATION_TARGET_FIELD;
     }
-    if (strcmp(name, "parameter") == 0) {
+    if (strcmp(name, "PARAMETER") == 0) {
         return FREYA_ANNOTATION_TARGET_PARAMETER;
     }
-    if (strcmp(name, "variant") == 0) {
+    if (strcmp(name, "VARIANT") == 0) {
         return FREYA_ANNOTATION_TARGET_VARIANT;
     }
-    if (strcmp(name, "constant") == 0) {
+    if (strcmp(name, "CONSTANT") == 0) {
         return FREYA_ANNOTATION_TARGET_CONSTANT;
     }
     return 0;
@@ -344,9 +338,9 @@ void freya_parser_parse_annotation_decl(Parser *parser,
             if (key->text != NULL &&
                 (strcmp(key->text, "target") == 0 ||
                  strcmp(key->text, "targets") == 0)) {
-                if (match(parser, FREYA_TOK_LBRACKET)) {
+                if (match(parser, FREYA_TOK_ARRAY)) {
                     skip_newlines(parser);
-                    while (!check(parser, FREYA_TOK_RBRACKET) &&
+                    while (!check(parser, FREYA_TOK_END) &&
                            !check(parser, FREYA_TOK_EOF)) {
                         const FreyaToken *target =
                             parse_target_token(parser);
@@ -356,9 +350,9 @@ void freya_parser_parse_annotation_decl(Parser *parser,
                             annotation_error(
                                 parser, target->span,
                                 "unknown annotation target",
-                                "targets are function, method, "
-                                "type, field, parameter, "
-                                "variant, and constant",
+                                "targets are FUNCTION, METHOD, "
+                                "TYPE, FIELD, PARAMETER, "
+                                "VARIANT, and CONSTANT",
                                 "unknown annotation target "
                                 "'%s'",
                                 target_token_name(target));
@@ -371,8 +365,8 @@ void freya_parser_parse_annotation_decl(Parser *parser,
                         skip_newlines(parser);
                     }
                     freya_parser_expect(
-                        parser, FREYA_TOK_RBRACKET,
-                        "']' after the annotation targets");
+                        parser, FREYA_TOK_END,
+                        "'END' after the annotation targets");
                 } else {
                     const FreyaToken *target =
                         parse_target_token(parser);
@@ -382,9 +376,9 @@ void freya_parser_parse_annotation_decl(Parser *parser,
                         annotation_error(
                             parser, target->span,
                             "unknown annotation target",
-                            "targets are function, method, "
-                            "type, field, parameter, variant, "
-                            "and constant",
+                            "targets are FUNCTION, METHOD, "
+                            "TYPE, FIELD, PARAMETER, VARIANT, "
+                            "and CONSTANT",
                             "unknown annotation target '%s'",
                             target_token_name(target));
                     }
@@ -424,7 +418,7 @@ void freya_parser_parse_annotation_decl(Parser *parser,
                     freya_parser_error_at(
                         parser, peek(parser)->span,
                         FREYA_DIAG_PARSE_EXPECTED,
-                        "'true' or 'false' after 'repeatable ='");
+                        "'TRUE' or 'FALSE' after 'repeatable ='");
                     decl.repeatable = 0;
                 }
             } else {
@@ -490,7 +484,7 @@ void freya_parser_parse_annotation_decl(Parser *parser,
         }
     }
     freya_parser_expect(parser, FREYA_TOK_END,
-                        "'end' to close the annotation declaration");
+                        "'END' to close the annotation declaration");
     FREYA_VEC_PUSH(parser->arena, &program->annotation_decls,
                    FreyaAnnotationDecl, decl);
 }

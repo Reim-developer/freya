@@ -15,24 +15,24 @@ API are written in Freya, and native hot paths sit behind the
 module's typed surface. Import one by crate and module:
 
 ```freya run
-import std::collections from std as collections
+IMPORT std::collections FROM std AS collections
 
-private function main() returns void:
-    mutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
-    heap.push<integer>(3)
-    heap.push<integer>(9)
-    print(heap.pop<integer>().value_or(0))
-end
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+    heap.push OF integer(3)
+    heap.push OF integer(9)
+    print(heap.pop OF integer().value_or(0))
+END
 // output:
 // 9
 ```
 
 Generic functions and methods take explicit type arguments, as
-everywhere in Freya: `heap.push<integer>(3)`, not `heap.push(3)`.
+everywhere in Freya: `heap.push OF integer(3)`, not `heap.push(3)`.
 
 ## Resolution
 
-`import std::<name> from std` names a standard library
+`IMPORT std::<name> FROM std` names a standard library
 module; no file extension is written. The loader searches,
 in order:
 

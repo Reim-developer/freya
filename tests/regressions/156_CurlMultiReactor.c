@@ -234,23 +234,23 @@ static void drip_server_join(DripServer *server) {
 }
 
 #define FETCH_SOURCE                                                    \
-    "import std::https from std as https\n"                              \
-    "private asynchronous function fetch(port: integer, path: string, "        \
-    "read_ms: integer, total_ms: integer) returns Future<string>:\n"         \
-    "\tvariable result: Result<string, string> = await "                \
+    "IMPORT std::https FROM std AS https\n"                              \
+    "PRIVATE ASYNCHRONOUS FUNCTION fetch(port: integer, path: string, "        \
+    "read_ms: integer, total_ms: integer) RETURNS Future OF string:\n"         \
+    "\tVARIABLE result: Result OF string AND string = AWAIT "                \
     "https::request_asynchronous(\"GET\", "                                     \
-    "\"http://127.0.0.1:{port}\" + path, [], \"\", 0, false, "           \
-    "\"\", \"\", \"\", \"\", false, 0, read_ms, total_ms, \"auto\", "     \
-    "\"\", \"\", \"\", false, [])\n"                                     \
-    "\tmatch result:\n"                                                 \
-    "\t\tcase Success(body):\n"                                         \
-    "\t\t\treturn body\n"                                               \
-    "\t\tend\n"                                                         \
-    "\t\tcase Failure(message):\n"                                      \
-    "\t\t\treturn message\n"                                            \
-    "\t\tend\n"                                                         \
-    "\tend\n"                                                           \
-    "end\n"
+    "\"http://127.0.0.1:{port}\" + path, ARRAY END, \"\", 0, FALSE, "           \
+    "\"\", \"\", \"\", \"\", FALSE, 0, read_ms, total_ms, \"auto\", "     \
+    "\"\", \"\", \"\", FALSE, ARRAY END)\n"                                     \
+    "\tMATCH result:\n"                                                 \
+    "\t\tCASE Success(body):\n"                                         \
+    "\t\t\tRETURN body\n"                                               \
+    "\t\tEND\n"                                                         \
+    "\t\tCASE Failure(message):\n"                                      \
+    "\t\t\tRETURN message\n"                                            \
+    "\t\tEND\n"                                                         \
+    "\tEND\n"                                                           \
+    "END\n"
 
 void test_regression_156_curl_multi_reactor(void) {
     RegressionHoldListener hold;
@@ -272,36 +272,32 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "import std::asynchronous from std as asynchronous\n"
-            "import std::fs from std as fs\n"
-            "import std::time from std as time\n"
-            "private asynchronous function run(port: integer, "
-            "blockers: integer) returns Future<void>:\n"
-            "\tmutable variable tasks: Task<string>[] = []\n"
-            "\tmutable variable i: integer = 0\n"
-            "\twhile i < blockers:\n"
-            "\t\ttasks.push(spawn(fetch(port, \"/hold\", 0, "
-            "10000)))\n"
-            "\t\ti = i + 1\n"
-            "\tend\n"
-            "\tawait asynchronous::sleep(200)\n"
-            "\tvariable began: float = time::now()\n"
-            "\tvariable written: Result<integer, string> = "
-            "await fs::write_asynchronous("
-            "\"freya-regression-156-write.txt\", \"landed\")\n"
+            "IMPORT std::asynchronous FROM std AS asynchronous\n"
+            "IMPORT std::fs FROM std AS fs\n"
+            "IMPORT std::time FROM std AS time\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer, blockers: integer) RETURNS Future OF void:\n"
+            "\tMUTABLE VARIABLE tasks: ARRAY OF Task OF string = ARRAY END\n"
+            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "\tWHILE i LESS THAN blockers:\n"
+            "\t\ttasks.push(spawn(fetch(port, \"/hold\", 0, 10000)))\n"
+            "\t\tBIND i + 1 TO i\n"
+            "\tEND\n"
+            "\tAWAIT asynchronous::sleep(200)\n"
+            "\tVARIABLE began: float = time::now()\n"
+            "\tVARIABLE written: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-156-write.txt\", \"landed\")\n"
             "\tprint(written.value_or(0))\n"
-            "\tprint(time::elapsed_ms(began) < 1000)\n"
-            "\tmutable variable cancels: integer = 0\n"
-            "\tfor task: Task<string> in tasks:\n"
-            "\t\tif task.cancel():\n"
-            "\t\t\tcancels = cancels + 1\n"
-            "\t\tend\n"
-            "\tend\n"
+            "\tprint(time::elapsed_ms(began) LESS THAN 1000)\n"
+            "\tMUTABLE VARIABLE cancels: integer = 0\n"
+            "\tFOR task: Task OF string IN tasks:\n"
+            "\t\tIF task.cancel():\n"
+            "\t\t\tBIND cancels + 1 TO cancels\n"
+            "\t\tEND\n"
+            "\tEND\n"
             "\tprint(cancels)\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "END\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run(%d, %d))\n"
-            "end\n",
+            "END\n",
             hold.port, pool);
         timespec_get(&start, TIME_UTC);
         {
@@ -334,39 +330,35 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "import std::asynchronous from std as asynchronous\n"
-            "import std::fs from std as fs\n"
-            "import std::time from std as time\n"
-            "private asynchronous function fifo_writer(n: integer) "
-            "returns Future<boolean>:\n"
-            "\tvariable result: Result<integer, string> = "
-            "await fs::write_asynchronous("
-            "\"freya-regression-fifo-156-{n}\", \"fifo\")\n"
-            "\treturn result.is_success()\n"
-            "end\n"
-            "private asynchronous function run(port: integer, "
-            "blockers: integer) returns Future<void>:\n"
-            "\tmutable variable tasks: Task<boolean>[] = []\n"
-            "\tmutable variable i: integer = 0\n"
-            "\twhile i < blockers:\n"
+            "IMPORT std::asynchronous FROM std AS asynchronous\n"
+            "IMPORT std::fs FROM std AS fs\n"
+            "IMPORT std::time FROM std AS time\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION fifo_writer(n: integer) RETURNS Future OF boolean:\n"
+            "\tVARIABLE result: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-fifo-156-{n}\", \"fifo\")\n"
+            "\tRETURN result.is_success()\n"
+            "END\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer, blockers: integer) RETURNS Future OF void:\n"
+            "\tMUTABLE VARIABLE tasks: ARRAY OF Task OF boolean = ARRAY END\n"
+            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "\tWHILE i LESS THAN blockers:\n"
             "\t\ttasks.push(spawn(fifo_writer(i)))\n"
-            "\t\ti = i + 1\n"
-            "\tend\n"
-            "\tawait asynchronous::sleep(200)\n"
-            "\tvariable began: float = time::now()\n"
-            "\tprint(await fetch(port, \"/ok\", 0, 0))\n"
-            "\tprint(time::elapsed_ms(began) < 1000)\n"
-            "\tmutable variable successes: integer = 0\n"
-            "\tfor task: Task<boolean> in tasks:\n"
-            "\t\tif await task:\n"
-            "\t\t\tsuccesses = successes + 1\n"
-            "\t\tend\n"
-            "\tend\n"
+            "\t\tBIND i + 1 TO i\n"
+            "\tEND\n"
+            "\tAWAIT asynchronous::sleep(200)\n"
+            "\tVARIABLE began: float = time::now()\n"
+            "\tprint(AWAIT fetch(port, \"/ok\", 0, 0))\n"
+            "\tprint(time::elapsed_ms(began) LESS THAN 1000)\n"
+            "\tMUTABLE VARIABLE successes: integer = 0\n"
+            "\tFOR task: Task OF boolean IN tasks:\n"
+            "\t\tIF AWAIT task:\n"
+            "\t\t\tBIND successes + 1 TO successes\n"
+            "\t\tEND\n"
+            "\tEND\n"
             "\tprint(successes)\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "END\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run(%d, %d))\n"
-            "end\n",
+            "END\n",
             server.port, pool);
         {
             char expected[128];
@@ -391,27 +383,24 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "private asynchronous function run(port: integer, "
-            "count: integer) returns Future<void>:\n"
-            "\tmutable variable tasks: Task<string>[] = []\n"
-            "\tmutable variable i: integer = 0\n"
-            "\twhile i < count:\n"
-            "\t\ttasks.push(spawn(fetch(port, \"/hold\", 0, "
-            "700)))\n"
-            "\t\ti = i + 1\n"
-            "\tend\n"
-            "\tmutable variable timeouts: integer = 0\n"
-            "\tfor task: Task<string> in tasks:\n"
-            "\t\tif await task == \"total timeout "
-            "exceeded\":\n"
-            "\t\t\ttimeouts = timeouts + 1\n"
-            "\t\tend\n"
-            "\tend\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer, count: integer) RETURNS Future OF void:\n"
+            "\tMUTABLE VARIABLE tasks: ARRAY OF Task OF string = ARRAY END\n"
+            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "\tWHILE i LESS THAN count:\n"
+            "\t\ttasks.push(spawn(fetch(port, \"/hold\", 0, 700)))\n"
+            "\t\tBIND i + 1 TO i\n"
+            "\tEND\n"
+            "\tMUTABLE VARIABLE timeouts: integer = 0\n"
+            "\tFOR task: Task OF string IN tasks:\n"
+            "\t\tIF AWAIT task EQUAL \"total timeout exceeded\":\n"
+            "\t\t\tBIND timeouts + 1 TO timeouts\n"
+            "\t\tEND\n"
+            "\tEND\n"
             "\tprint(timeouts)\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "END\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run(%d, %d))\n"
-            "end\n",
+            "END\n",
             hold.port, count);
         timespec_get(&start, TIME_UTC);
         {
@@ -436,22 +425,20 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "import std::asynchronous from std as asynchronous\n"
-            "private asynchronous function run(port: integer) "
-            "returns Future<void>:\n"
-            "\tprint(await fetch(port, \"/stall\", 400, 0))\n"
-            "\tprint(await fetch(port, \"/drip\", 400, 0))\n"
-            "\tvariable task: Task<string> = spawn(fetch("
-            "port, \"/partial\", 0, 10000))\n"
-            "\tawait asynchronous::sleep(300)\n"
+            "IMPORT std::asynchronous FROM std AS asynchronous\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
+            "\tprint(AWAIT fetch(port, \"/stall\", 400, 0))\n"
+            "\tprint(AWAIT fetch(port, \"/drip\", 400, 0))\n"
+            "\tVARIABLE task: Task OF string = spawn(fetch(port, \"/partial\", 0, 10000))\n"
+            "\tAWAIT asynchronous::sleep(300)\n"
             "\tprint(task.cancel())\n"
-            "\tawait asynchronous::sleep(100)\n"
+            "\tAWAIT asynchronous::sleep(100)\n"
             "\tprint(task.is_done())\n"
-            "\tprint(await fetch(port, \"/ok\", 0, 0))\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "\tprint(AWAIT fetch(port, \"/ok\", 0, 0))\n"
+            "END\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run(%d))\n"
-            "end\n",
+            "END\n",
             drip.port);
         timespec_get(&start, TIME_UTC);
         expect_output(source,
@@ -482,26 +469,21 @@ void test_regression_156_curl_multi_reactor(void) {
             regression_server_start(&server, 4, responses));
         snprintf(
             source, sizeof source,
-            "import std::https from std as https\n"
-            "private asynchronous function fetch(port: integer) "
-            "returns Future<string>:\n"
-            "\tvariable result: Result<string, string> = "
-            "await https::request_asynchronous(\"GET\", "
-            "\"http://127.0.0.1:{port}/loop\", [], \"\", 3, "
-            "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, "
-            "\"auto\", \"\", \"\", \"\", false, [])\n"
-            "\tmatch result:\n"
-            "\t\tcase Success(body):\n"
-            "\t\t\treturn body\n"
-            "\t\tend\n"
-            "\t\tcase Failure(message):\n"
-            "\t\t\treturn message\n"
-            "\t\tend\n"
-            "\tend\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "IMPORT std::https FROM std AS https\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION fetch(port: integer) RETURNS Future OF string:\n"
+            "\tVARIABLE result: Result OF string AND string = AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:{port}/loop\", ARRAY END, \"\", 3, FALSE, \"\", \"\", \"\", \"\", FALSE, 0, 0, 0, \"auto\", \"\", \"\", \"\", FALSE, ARRAY END)\n"
+            "\tMATCH result:\n"
+            "\t\tCASE Success(body):\n"
+            "\t\t\tRETURN body\n"
+            "\t\tEND\n"
+            "\t\tCASE Failure(message):\n"
+            "\t\t\tRETURN message\n"
+            "\t\tEND\n"
+            "\tEND\n"
+            "END\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(block_on(fetch(%d)))\n"
-            "end\n",
+            "END\n",
             server.port);
         expect_output(source, "too many redirects (max 3)\n");
         regression_server_join(&server);
@@ -520,17 +502,15 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "import std::asynchronous from std as asynchronous\n"
-            "private asynchronous function run(port: integer) "
-            "returns Future<void>:\n"
-            "\tvariable held: Task<string> = spawn(fetch("
-            "port, \"/hold\", 0, 10000))\n"
-            "\tawait asynchronous::sleep(200)\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "IMPORT std::asynchronous FROM std AS asynchronous\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
+            "\tVARIABLE held: Task OF string = spawn(fetch(port, \"/hold\", 0, 10000))\n"
+            "\tAWAIT asynchronous::sleep(200)\n"
+            "END\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run(%d))\n"
             "\tprint(\"main done\")\n"
-            "end\n",
+            "END\n",
             hold.port);
         timespec_get(&start, TIME_UTC);
         expect_output(source, "main done\n");
@@ -540,9 +520,9 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "private function main() returns void:\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(block_on(fetch(%d, \"/ok\", 0, 0)))\n"
-            "end\n",
+            "END\n",
             server.port);
         expect_output(source, "ok\n");
         regression_server_join(&server);

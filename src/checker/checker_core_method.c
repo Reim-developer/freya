@@ -25,7 +25,7 @@ static int scalar_equality(FreyaType *type) {
 }
 
 /* Element type of an iterable receiver. For a user iterator (an
-   Iterator<Item> implement, or an abstract parameter bounded by one)
+   Iterator OF Item implement, or an abstract parameter bounded by one)
    this also records the next method on expr for the compiler. */
 int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
                                 FreyaType *receiver, FreyaType **elem_out) {
@@ -455,7 +455,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                 freya_checker_diag(checker, expr->span,
                     FREYA_DIAG_TYPE_MISMATCH,
                                    "Option.and_then closure must return "
-                                   "Option<U>");
+                                   "Option OF U");
             }
             expr->core_method = FREYA_CORE_OPTION_AND_THEN;
             *result_out = closure->kind == FREYA_TYPE_FUNCTION
@@ -509,7 +509,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                 freya_checker_diag(checker, expr->span,
                     FREYA_DIAG_TYPE_MISMATCH,
                                    "Result.and_then closure must return "
-                                   "Result<U, E> with the same E");
+                                   "Result OF U AND E with the same E");
             }
             expr->core_method = FREYA_CORE_RESULT_AND_THEN;
             *result_out = closure->kind == FREYA_TYPE_FUNCTION

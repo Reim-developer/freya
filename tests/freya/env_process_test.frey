@@ -5,422 +5,422 @@
 // FREYA_TEST_BINARY (the std_native driver sets it); without
 // it they pass without spawning, so a bare `freya test` of
 // this file still works from any directory.
-import std::env from std as env
-import std::fs from std as fs
-import std::process from std as process
+IMPORT std::env FROM std AS env
+IMPORT std::fs FROM std AS fs
+IMPORT std::process FROM std AS process
 
-test "env set and process run_shell":
+TEST "env set and process run_shell":
 	env::set("FREYA_STD_TEST_MODE", "on")
 	assert_eq(env("FREYA_STD_TEST_MODE").value_or("off"), "on")
 	assert_true(process::run_shell("true").is_success())
-end
+END
 
-test "env platform identity":
+TEST "env platform identity":
 	// The documented name sets, never a probed variable:
 	// exactly one of these holds on every platform, and
 	//
-	variable os_name: string = env::os()
-	assert_true(os_name == "windows" or os_name == "macos" or os_name == "linux" or os_name ==
-		"freebsd" or os_name == "netbsd" or os_name == "openbsd" or os_name == "dragonfly" or
-		os_name == "unknown")
-	variable arch_name: string = env::arch()
-	assert_true(arch_name == "x86_64" or arch_name == "aarch64" or arch_name == "x86" or
-		arch_name == "arm" or arch_name == "riscv64" or arch_name == "unknown")
+	VARIABLE os_name: string = env::os()
+	assert_true(os_name EQUAL "windows" OR os_name EQUAL "macos" OR os_name EQUAL "linux" OR
+		os_name EQUAL "freebsd" OR os_name EQUAL "netbsd" OR os_name EQUAL "openbsd" OR
+		os_name EQUAL "dragonfly" OR os_name EQUAL "unknown")
+	VARIABLE arch_name: string = env::arch()
+	assert_true(arch_name EQUAL "x86_64" OR arch_name EQUAL "aarch64" OR arch_name EQUAL "x86" OR
+		arch_name EQUAL "arm" OR arch_name EQUAL "riscv64" OR arch_name EQUAL "unknown")
 	assert_eq(env::os(), os_name)
 	assert_eq(env::arch(), arch_name)
-end
+END
 
-private function test_binary() returns string:
-	return env("FREYA_TEST_BINARY").value_or("")
-end
+PRIVATE FUNCTION test_binary() RETURNS string:
+	RETURN env("FREYA_TEST_BINARY").value_or("")
+END
 
-private function write_child() returns string:
-	variable path: string = "freya-process-test-child.frey"
-	variable source: string =
-		"import std::io from std as io\nprivate function main() returns integer:\n\tprint(args()[0])\n\tprint(env(\"FREYA_CHILD_ENV\").value_or(\"none\"))\n\tprint(io::read_line().value_or(\"eof\"))\n\treturn 3\nend\n"
+PRIVATE FUNCTION write_child() RETURNS string:
+	VARIABLE path: string = "freya-process-test-child.frey"
+	VARIABLE source: string =
+		"IMPORT std::io FROM std AS io\nPRIVATE FUNCTION main() RETURNS integer:\n\tprint(args() AT 0)\n\tprint(env(\"FREYA_CHILD_ENV\").value_or(\"none\"))\n\tprint(io::read_line().value_or(\"eof\"))\n\tRETURN 3\nEND\n"
 	assert_true(fs::write(path, source).is_success())
-	return path
-end
+	RETURN path
+END
 
-test "command captures argv env stdin and status":
-	variable binary: string = test_binary()
-	if binary == "":
-		return
-	end
-	variable child: string = write_child()
-	mutable variable cmd: process::Command = process::command(binary)
-	cmd.args(["run", child, "a b"])
+TEST "command captures argv env stdin and status":
+	VARIABLE binary: string = test_binary()
+	IF binary EQUAL "":
+		RETURN
+	END
+	VARIABLE child: string = write_child()
+	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+	cmd.args(ARRAY "run", child, "a b" END)
 	cmd.env("FREYA_CHILD_ENV", "yes")
 	cmd.stdin_data("hello stdin\n")
 	cmd.timeout_ms(30000)
-	match cmd.output():
-		case Success(out):
+	MATCH cmd.output():
+		CASE Success(out):
 			assert_eq(out.status, 3)
 			assert_eq(out.stdout, "a b\nyes\nhello stdin\n")
 			assert_eq(out.stderr, "")
 			assert_false(out.timed_out)
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
+		END
+	END
 	assert_true(fs::remove(child).is_success())
-end
+END
 
-test "command env clear and remove":
-	variable binary: string = test_binary()
-	if binary == "":
-		return
-	end
-	variable child: string = write_child()
+TEST "command env clear and remove":
+	VARIABLE binary: string = test_binary()
+	IF binary EQUAL "":
+		RETURN
+	END
+	VARIABLE child: string = write_child()
 	env::set("FREYA_CHILD_ENV", "inherited")
-	mutable variable removed: process::Command = process::command(binary)
-	removed.args(["run", child, "x"])
+	MUTABLE VARIABLE removed: process::Command = process::command(binary)
+	removed.args(ARRAY "run", child, "x" END)
 	removed.env_remove("FREYA_CHILD_ENV")
 	removed.stdin_data("\n")
-	match removed.output():
-		case Success(out):
+	MATCH removed.output():
+		CASE Success(out):
 			assert_eq(out.stdout, "x\nnone\n\n")
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
-	mutable variable cleared: process::Command = process::command(binary)
-	cleared.args(["run", child, "y"])
+		END
+	END
+	MUTABLE VARIABLE cleared: process::Command = process::command(binary)
+	cleared.args(ARRAY "run", child, "y" END)
 	cleared.env_clear()
 	cleared.env("FREYA_CHILD_ENV", "only")
 	// The child is freya itself: when this process names
 	// its std tree by environment, the cleared child needs
 	// the same explicit pointer to import std::io.
-	match env("FREYA_STD"):
-		case Some(std_dir):
+	MATCH env("FREYA_STD"):
+		CASE Some(std_dir):
 			cleared.env("FREYA_STD", std_dir)
-		end
-		case None:
-		end
-	end
+		END
+		CASE None:
+		END
+	END
 	cleared.stdin_data("\n")
-	match cleared.output():
-		case Success(out):
+	MATCH cleared.output():
+		CASE Success(out):
 			assert_eq(out.stdout, "y\nonly\n\n")
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
+		END
+	END
 	assert_true(fs::remove(child).is_success())
-end
+END
 
-test "command timeout kills and spawn wait collects once":
-	variable binary: string = test_binary()
-	if binary == "":
-		return
-	end
-	variable child: string = "freya-process-test-slow.frey"
+TEST "command timeout kills and spawn wait collects once":
+	VARIABLE binary: string = test_binary()
+	IF binary EQUAL "":
+		RETURN
+	END
+	VARIABLE child: string = "freya-process-test-slow.frey"
 	assert_true(fs::write(child,
-		"import std::time from std as time\nprivate function main() returns void:\n\ttime::sleep_ms(30000)\nend\n")
+		"IMPORT std::time FROM std AS time\nPRIVATE FUNCTION main() RETURNS void:\n\ttime::sleep_ms(30000)\nEND\n")
 		.is_success())
-	mutable variable slow: process::Command = process::command(binary)
-	slow.args(["run", child])
+	MUTABLE VARIABLE slow: process::Command = process::command(binary)
+	slow.args(ARRAY "run", child END)
 	slow.timeout_ms(300)
-	match slow.output():
-		case Success(out):
+	MATCH slow.output():
+		CASE Success(out):
 			assert_true(out.timed_out)
 			assert_eq(out.status, -1)
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
-	mutable variable spawned: process::Command = process::command(binary)
-	spawned.args(["--version"])
-	match spawned.spawn():
-		case Success(running):
-			assert_true(running.id() > 0)
-			match running.wait_timeout(30000):
-				case Success(out):
+		END
+	END
+	MUTABLE VARIABLE spawned: process::Command = process::command(binary)
+	spawned.args(ARRAY "--version" END)
+	MATCH spawned.spawn():
+		CASE Success(running):
+			assert_true(running.id() GREATER THAN 0)
+			MATCH running.wait_timeout(30000):
+				CASE Success(out):
 					assert_eq(out.status, 0)
 					assert_true(out.stdout.starts_with("freya "))
-				end
-				case Failure(message):
+				END
+				CASE Failure(message):
 					assert_eq(message, "")
-				end
-			end
+				END
+			END
 			assert_true(running.wait().is_failure())
 			assert_eq(running.id(), 0)
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
-	mutable variable killed: process::Command = process::command(binary)
-	killed.args(["run", child])
-	match killed.spawn():
-		case Success(running):
+		END
+	END
+	MUTABLE VARIABLE killed: process::Command = process::command(binary)
+	killed.args(ARRAY "run", child END)
+	MATCH killed.spawn():
+		CASE Success(running):
 			assert_true(running.kill().is_success())
-			match running.wait_timeout(30000):
-				case Success(out):
-					assert_true(out.status != 0)
-				end
-				case Failure(message):
+			MATCH running.wait_timeout(30000):
+				CASE Success(out):
+					assert_true(out.status NOT EQUAL 0)
+				END
+				CASE Failure(message):
 					assert_eq(message, "")
-				end
-			end
-		end
-		case Failure(message):
+				END
+			END
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
+		END
+	END
 	assert_true(fs::remove(child).is_success())
-end
+END
 
-test "command spawn failure and negative timeout are errors":
+TEST "command spawn failure and negative timeout are errors":
 	assert_true(process::command("freya-no-such-program-xyz").output().is_failure())
-	mutable variable cmd: process::Command = process::command("freya-no-such-program-xyz")
+	MUTABLE VARIABLE cmd: process::Command = process::command("freya-no-such-program-xyz")
 	cmd.timeout_ms(-1)
 	assert_true(cmd.output().is_failure())
-end
+END
 
-test "spawn_piped writes then reads interactively":
-	variable binary: string = test_binary()
-	if binary == "":
-		return
-	end
-	variable child: string = "freya-process-test-echo.frey"
+TEST "spawn_piped writes then reads interactively":
+	VARIABLE binary: string = test_binary()
+	IF binary EQUAL "":
+		RETURN
+	END
+	VARIABLE child: string = "freya-process-test-echo.frey"
 	assert_true(fs::write(child,
-		"import std::io from std as io\nprivate function main() returns integer:\n\tmutable variable line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
+		"IMPORT std::io FROM std AS io\nPRIVATE FUNCTION main() RETURNS integer:\n\tMUTABLE VARIABLE line: Option OF string = io::read_line()\n\tWHILE line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tBIND io::read_line() TO line\n\tEND\n\tprint(\"done\")\n\tRETURN 7\nEND\n")
 		.is_success())
-	mutable variable cmd: process::Command = process::command(binary)
-	cmd.args(["run", child])
-	match cmd.spawn_piped():
-		case Success(running):
+	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+	cmd.args(ARRAY "run", child END)
+	MATCH cmd.spawn_piped():
+		CASE Success(running):
 			// No output yet: the bounded read times out
 			// instead of blocking.
-			match running.read_stdout(65536, 200):
-				case Success(chunk):
+			MATCH running.read_stdout(65536, 200):
+				CASE Success(chunk):
 					assert_true(chunk.timed_out)
 					assert_eq(chunk.data, "")
 					assert_false(chunk.eof)
-				end
-				case Failure(message):
+				END
+				CASE Failure(message):
 					assert_eq(message, "")
-				end
-			end
+				END
+			END
 			assert_eq(running.write_stdin("hello\n", 5000).value_or(-1), 6)
-			mutable variable seen: string = ""
-			while not seen.contains("got:hello\n"):
-				match running.read_stdout(65536, 5000):
-					case Success(chunk):
+			MUTABLE VARIABLE seen: string = ""
+			WHILE NOT seen.contains("got:hello\n"):
+				MATCH running.read_stdout(65536, 5000):
+					CASE Success(chunk):
 						assert_false(chunk.timed_out)
 						assert_false(chunk.eof)
-						seen = seen + chunk.data
-					end
-					case Failure(message):
+						BIND seen + chunk.data TO seen
+					END
+					CASE Failure(message):
 						assert_eq(message, "")
-					end
-				end
-			end
+					END
+				END
+			END
 			assert_eq(running.write_stdin("bye\n", 5000).value_or(-1), 4)
 			assert_true(running.close_stdin().is_success())
 			assert_true(running.close_stdin().is_success())
 			assert_true(running.write_stdin("late\n", 1000).is_failure())
-			mutable variable rest: string = ""
-			mutable variable at_eof: boolean = false
-			while not at_eof:
-				match running.read_stdout(65536, 5000):
-					case Success(chunk):
-						rest = rest + chunk.data
-						at_eof = chunk.eof
-					end
-					case Failure(message):
+			MUTABLE VARIABLE rest: string = ""
+			MUTABLE VARIABLE at_eof: boolean = FALSE
+			WHILE NOT at_eof:
+				MATCH running.read_stdout(65536, 5000):
+					CASE Success(chunk):
+						BIND rest + chunk.data TO rest
+						BIND chunk.eof TO at_eof
+					END
+					CASE Failure(message):
 						assert_eq(message, "")
-						at_eof = true
-					end
-				end
-			end
+						BIND TRUE TO at_eof
+					END
+				END
+			END
 			assert_eq(rest, "got:bye\ndone\n")
-			match running.wait_timeout(5000):
-				case Success(out):
+			MATCH running.wait_timeout(5000):
+				CASE Success(out):
 					assert_eq(out.status, 7)
 					assert_eq(out.stdout, "")
-				end
-				case Failure(message):
+				END
+				CASE Failure(message):
 					assert_eq(message, "")
-				end
-			end
-		end
-		case Failure(message):
+				END
+			END
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
+		END
+	END
 	assert_true(fs::remove(child).is_success())
-end
+END
 
-test "pipe operations reject explicit misuse":
-	variable binary: string = test_binary()
-	if binary == "":
-		return
-	end
-	mutable variable preset: process::Command = process::command(binary)
-	preset.args(["--version"])
+TEST "pipe operations reject explicit misuse":
+	VARIABLE binary: string = test_binary()
+	IF binary EQUAL "":
+		RETURN
+	END
+	MUTABLE VARIABLE preset: process::Command = process::command(binary)
+	preset.args(ARRAY "--version" END)
 	preset.stdin_data("nope")
 	assert_true(preset.spawn_piped().is_failure())
-	mutable variable plain: process::Command = process::command(binary)
-	plain.args(["--version"])
-	match plain.spawn():
-		case Success(running):
+	MUTABLE VARIABLE plain: process::Command = process::command(binary)
+	plain.args(ARRAY "--version" END)
+	MATCH plain.spawn():
+		CASE Success(running):
 			assert_true(running.read_stdout(10, 100).is_failure())
 			assert_true(running.write_stdin("x", 100).is_failure())
 			assert_true(running.close_stdin().is_failure())
 			assert_true(running.wait_timeout(30000).is_success())
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
-	mutable variable piped: process::Command = process::command(binary)
-	piped.args(["--version"])
-	match piped.spawn_piped():
-		case Success(running):
+		END
+	END
+	MUTABLE VARIABLE piped: process::Command = process::command(binary)
+	piped.args(ARRAY "--version" END)
+	MATCH piped.spawn_piped():
+		CASE Success(running):
 			assert_true(running.read_stdout(10, 0).is_failure())
 			assert_true(running.read_stdout(0, 100).is_failure())
 			assert_true(running.write_stdin("x", -1).is_failure())
 			assert_true(running.kill().is_success())
 			assert_true(running.wait_timeout(30000).is_success())
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			assert_eq(message, "")
-		end
-	end
-end
+		END
+	END
+END
 
-private asynchronous function asynchronous_output_run(binary: string,
-	child: string) returns Future<Result<string, string>>:
-	mutable variable cmd: process::Command = process::command(binary)
-	cmd.args(["run", child, "a b"])
+PRIVATE ASYNCHRONOUS FUNCTION asynchronous_output_run(binary: string,
+	child: string) RETURNS Future OF Result OF string AND string:
+	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+	cmd.args(ARRAY "run", child, "a b" END)
 	cmd.env("FREYA_CHILD_ENV", "yes")
 	cmd.stdin_data("hello stdin\n")
 	cmd.timeout_ms(30000)
-	variable out: process::Output = await cmd.output_asynchronous() otherwise error
+	VARIABLE out: process::Output = AWAIT cmd.output_asynchronous() OTHERWISE ERROR
 	assert_eq(out.status, 3)
 	assert_eq(out.stdout, "a b\nyes\nhello stdin\n")
 	assert_eq(out.stderr, "")
 	assert_false(out.timed_out)
-	return Success("done")
-end
+	RETURN Success("done")
+END
 
-test "command output_asynchronous captures argv env stdin and status":
-	variable binary: string = test_binary()
-	if binary == "":
-		return
-	end
-	variable child: string = write_child()
+TEST "command output_asynchronous captures argv env stdin and status":
+	VARIABLE binary: string = test_binary()
+	IF binary EQUAL "":
+		RETURN
+	END
+	VARIABLE child: string = write_child()
 	assert_eq(block_on(asynchronous_output_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
-end
+END
 
-private asynchronous function asynchronous_piped_run(binary: string,
-	child: string) returns Future<Result<string, string>>:
-	mutable variable cmd: process::Command = process::command(binary)
-	cmd.args(["run", child])
-	variable running: process::Child = await cmd.spawn_piped_asynchronous() otherwise error
-	assert_true(running.id() > 0)
-	variable early: process::PipeRead =
-		await running.read_stdout_asynchronous(65536, 200) otherwise error
+PRIVATE ASYNCHRONOUS FUNCTION asynchronous_piped_run(binary: string,
+	child: string) RETURNS Future OF Result OF string AND string:
+	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+	cmd.args(ARRAY "run", child END)
+	VARIABLE running: process::Child = AWAIT cmd.spawn_piped_asynchronous() OTHERWISE ERROR
+	assert_true(running.id() GREATER THAN 0)
+	VARIABLE early: process::PipeRead =
+		AWAIT running.read_stdout_asynchronous(65536, 200) OTHERWISE ERROR
 	assert_true(early.timed_out)
-	variable written: integer =
-		await running.write_stdin_asynchronous("hello\n", 5000) otherwise error
+	VARIABLE written: integer =
+		AWAIT running.write_stdin_asynchronous("hello\n", 5000) OTHERWISE ERROR
 	assert_eq(written, 6)
-	mutable variable seen: string = ""
-	while not seen.contains("got:hello\n"):
-		variable chunk: process::PipeRead =
-			await running.read_stdout_asynchronous(65536, 5000) otherwise error
+	MUTABLE VARIABLE seen: string = ""
+	WHILE NOT seen.contains("got:hello\n"):
+		VARIABLE chunk: process::PipeRead =
+			AWAIT running.read_stdout_asynchronous(65536, 5000) OTHERWISE ERROR
 		assert_false(chunk.timed_out)
-		seen = seen + chunk.data
-	end
-	variable written2: integer =
-		await running.write_stdin_asynchronous("bye\n", 5000) otherwise error
+		BIND seen + chunk.data TO seen
+	END
+	VARIABLE written2: integer =
+		AWAIT running.write_stdin_asynchronous("bye\n", 5000) OTHERWISE ERROR
 	assert_eq(written2, 4)
 	assert_true(running.close_stdin().is_success())
-	mutable variable rest: string = ""
-	mutable variable at_eof: boolean = false
-	while not at_eof:
-		variable piece: process::PipeRead =
-			await running.read_stdout_asynchronous(65536, 5000) otherwise error
-		rest = rest + piece.data
-		at_eof = piece.eof
-	end
+	MUTABLE VARIABLE rest: string = ""
+	MUTABLE VARIABLE at_eof: boolean = FALSE
+	WHILE NOT at_eof:
+		VARIABLE piece: process::PipeRead =
+			AWAIT running.read_stdout_asynchronous(65536, 5000) OTHERWISE ERROR
+		BIND rest + piece.data TO rest
+		BIND piece.eof TO at_eof
+	END
 	assert_eq(rest, "got:bye\ndone\n")
-	variable out: process::Output = await running.wait_asynchronous() otherwise error
+	VARIABLE out: process::Output = AWAIT running.wait_asynchronous() OTHERWISE ERROR
 	assert_eq(out.status, 7)
 	assert_eq(running.id(), 0)
-	assert_true((await running.wait_asynchronous()).is_failure())
-	return Success("done")
-end
+	assert_true((AWAIT running.wait_asynchronous()).is_failure())
+	RETURN Success("done")
+END
 
-test "spawn_piped_asynchronous writes then reads interactively":
-	variable binary: string = test_binary()
-	if binary == "":
-		return
-	end
-	variable child: string = "freya-process-test-echo.frey"
+TEST "spawn_piped_asynchronous writes then reads interactively":
+	VARIABLE binary: string = test_binary()
+	IF binary EQUAL "":
+		RETURN
+	END
+	VARIABLE child: string = "freya-process-test-echo.frey"
 	assert_true(fs::write(child,
-		"import std::io from std as io\nprivate function main() returns integer:\n\tmutable variable line: Option<string> = io::read_line()\n\twhile line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tline = io::read_line()\n\tend\n\tprint(\"done\")\n\treturn 7\nend\n")
+		"IMPORT std::io FROM std AS io\nPRIVATE FUNCTION main() RETURNS integer:\n\tMUTABLE VARIABLE line: Option OF string = io::read_line()\n\tWHILE line.is_some():\n\t\tprint(\"got:\" + line.value_or(\"\"))\n\t\tBIND io::read_line() TO line\n\tEND\n\tprint(\"done\")\n\tRETURN 7\nEND\n")
 		.is_success())
 	assert_eq(block_on(asynchronous_piped_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
-end
+END
 
-private asynchronous function asynchronous_deadline_run(binary: string,
-	child: string) returns Future<Result<string, string>>:
-	mutable variable cmd: process::Command = process::command(binary)
-	cmd.args(["run", child])
+PRIVATE ASYNCHRONOUS FUNCTION asynchronous_deadline_run(binary: string,
+	child: string) RETURNS Future OF Result OF string AND string:
+	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+	cmd.args(ARRAY "run", child END)
 	cmd.timeout_ms(300)
-	variable out: process::Output = await cmd.output_asynchronous() otherwise error
+	VARIABLE out: process::Output = AWAIT cmd.output_asynchronous() OTHERWISE ERROR
 	assert_true(out.timed_out)
 	assert_eq(out.status, -1)
-	return Success("done")
-end
+	RETURN Success("done")
+END
 
-test "command output_asynchronous deadline kills the child":
-	variable binary: string = test_binary()
-	if binary == "":
-		return
-	end
-	variable child: string = "freya-process-test-slow.frey"
+TEST "command output_asynchronous deadline kills the child":
+	VARIABLE binary: string = test_binary()
+	IF binary EQUAL "":
+		RETURN
+	END
+	VARIABLE child: string = "freya-process-test-slow.frey"
 	assert_true(fs::write(child,
-		"import std::time from std as time\nprivate function main() returns void:\n\ttime::sleep_ms(30000)\nend\n")
+		"IMPORT std::time FROM std AS time\nPRIVATE FUNCTION main() RETURNS void:\n\ttime::sleep_ms(30000)\nEND\n")
 		.is_success())
 	assert_eq(block_on(asynchronous_deadline_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
-end
+END
 
-private asynchronous function asynchronous_overflow_run(binary: string,
-	child: string) returns Future<Result<string, string>>:
-	mutable variable cmd: process::Command = process::command(binary)
-	cmd.args(["run", child])
+PRIVATE ASYNCHRONOUS FUNCTION asynchronous_overflow_run(binary: string,
+	child: string) RETURNS Future OF Result OF string AND string:
+	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+	cmd.args(ARRAY "run", child END)
 	cmd.timeout_ms(60000)
-	match await cmd.output_asynchronous():
-		case Success(out):
+	MATCH AWAIT cmd.output_asynchronous():
+		CASE Success(out):
 			assert_eq(out.status, -999)
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			assert_true(message.contains("64 MiB"))
-		end
-	end
-	return Success("done")
-end
+		END
+	END
+	RETURN Success("done")
+END
 
-test "command output_asynchronous bounds captured output":
-	variable binary: string = test_binary()
-	if binary == "":
-		return
-	end
-	variable child: string = "freya-process-test-huge.frey"
+TEST "command output_asynchronous bounds captured output":
+	VARIABLE binary: string = test_binary()
+	IF binary EQUAL "":
+		RETURN
+	END
+	VARIABLE child: string = "freya-process-test-huge.frey"
 	assert_true(fs::write(child,
-		"private function main() returns void:\n\tmutable variable chunk: string = \"0123456789\"\n\twhile len(chunk) < 1048576:\n\t\tchunk = chunk + chunk\n\tend\n\tmutable variable i: integer = 0\n\twhile i < 65:\n\t\tprint(chunk)\n\t\ti = i + 1\n\tend\nend\n")
+		"PRIVATE FUNCTION main() RETURNS void:\n\tMUTABLE VARIABLE chunk: string = \"0123456789\"\n\tWHILE len(chunk) LESS THAN 1048576:\n\t\tBIND chunk + chunk TO chunk\n\tEND\n\tMUTABLE VARIABLE i: integer = 0\n\tWHILE i LESS THAN 65:\n\t\tprint(chunk)\n\t\tBIND i + 1 TO i\n\tEND\nEND\n")
 		.is_success())
 	assert_eq(block_on(asynchronous_overflow_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
-end
+END

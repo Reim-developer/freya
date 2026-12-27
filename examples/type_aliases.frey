@@ -1,32 +1,32 @@
 // Type aliases name another type without creating a new one:
 // an alias and its target are interchangeable, aliases may
 // chain, and an alias may name a Function type or a structure.
-private type Scores = integer[]
-private type IntegerFunction = Function(integer) returns integer
-private type Transform = IntegerFunction
+PRIVATE TYPE Scores = ARRAY OF integer
+PRIVATE TYPE IntegerFunction = Function(integer) RETURNS integer
+PRIVATE TYPE Transform = IntegerFunction
 
-private structure Point:
-	public field x: integer
-	public field y: integer
-end
+PRIVATE STRUCTURE Point:
+	PUBLIC FIELD x: integer
+	PUBLIC FIELD y: integer
+END
 
-private type Location = Point
+PRIVATE TYPE Location = Point
 
-private function apply(f: Transform, value: integer) returns integer:
-	return f(value)
-end
+PRIVATE FUNCTION apply(f: Transform, value: integer) RETURNS integer:
+	RETURN f(value)
+END
 
-private function main() returns void:
-	variable scores: Scores = [10, 20, 30]
-	variable raw: integer[] = scores
-	variable again: Scores = raw
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE scores: Scores = ARRAY 10, 20, 30 END
+	VARIABLE raw: ARRAY OF integer = scores
+	VARIABLE again: Scores = raw
 	print(again.sum())
-	variable total: integer = 40
-	variable add_total: IntegerFunction =
-		anonymous function [capture total] (x: integer) returns integer => x + total
-	variable plain: Function(integer) returns integer = add_total
+	VARIABLE total: integer = 40
+	VARIABLE add_total: IntegerFunction =
+		ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total
+	VARIABLE plain: Function(integer) RETURNS integer = add_total
 	print(apply(plain, 2))
-	variable here: Location = new Location(3, 4)
-	variable point: Point = here
+	VARIABLE here: Location = NEW Location(3, 4)
+	VARIABLE point: Point = here
 	print(point.x + point.y)
-end
+END

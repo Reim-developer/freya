@@ -8,35 +8,32 @@
 // help line, or span fails here and must be reviewed case by
 // case, never regenerated blindly. The check total pins the
 // corpus size, so adding a case updates the pin on purpose.
-import e2e from e2e as harness
-import std::fs from std as fs
-import std::path from std as path
-import std::process from std as process
+IMPORT e2e FROM e2e AS harness
+IMPORT std::fs FROM std AS fs
+IMPORT std::path FROM std AS path
+IMPORT std::process FROM std AS process
 
-private function main() returns integer:
-	mutable variable h: harness::Harness = harness::harness_new()
-	for name: string in h.list_dir(h.subject):
-		if not name.ends_with(".frey"):
-			continue
-		end
-		variable case_file: string = path::join(h.subject, name)
-		variable snapshot_name: string = "{path::stem(name)}.txt"
-		variable snapshot_file: string = path::join(h.subject, snapshot_name)
-		variable snapshot_exists: boolean = h.exists(snapshot_file)
-		variable ran: process::Output =
-			h.run_full(["run", case_file], [], "", false, "", 60000)
-		mutable variable rendered: string =
-			ran.stderr.replace("\r\n", "\n").replace("\r", "\n")
-		rendered = rendered.replace(case_file, name)
-		rendered = rendered.replace(case_file.replace("\\", "/"), name)
-		rendered = rendered.replace(case_file.replace("/", "\\"), name)
-		variable actual: string = "exit: {ran.status}\n{rendered}"
-		variable expected: string = snapshot_exists ?
-			fs::read_text(snapshot_file).value_or("") : ""
-		variable detail: string = snapshot_exists ?
-			"--- expected ---\n{expected}--- actual ---\n{actual}" :
-			"missing snapshot {snapshot_name}"
-		h.check(name, snapshot_exists and actual == expected, detail)
-	end
-	return h.finish("diagnostics_golden", 27)
-end
+PRIVATE FUNCTION main() RETURNS integer:
+	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
+	FOR name: string IN h.list_dir(h.subject):
+		IF NOT name.ends_with(".frey"):
+			CONTINUE
+		END
+		VARIABLE case_file: string = path::join(h.subject, name)
+		VARIABLE snapshot_name: string = "{path::stem(name)}.txt"
+		VARIABLE snapshot_file: string = path::join(h.subject, snapshot_name)
+		VARIABLE snapshot_exists: boolean = h.exists(snapshot_file)
+		VARIABLE ran: process::Output =
+			h.run_full(ARRAY "run", case_file END, ARRAY END, "", FALSE, "", 60000)
+		MUTABLE VARIABLE rendered: string = ran.stderr.replace("\r\n", "\n").replace("\r", "\n")
+		BIND rendered.replace(case_file, name) TO rendered
+		BIND rendered.replace(case_file.replace("\\", "/"), name) TO rendered
+		BIND rendered.replace(case_file.replace("/", "\\"), name) TO rendered
+		VARIABLE actual: string = "exit: {ran.status}\n{rendered}"
+		VARIABLE expected: string = snapshot_exists ? fs::read_text(snapshot_file).value_or("") : ""
+		VARIABLE detail: string =
+			snapshot_exists ? "--- expected ---\n{expected}--- actual ---\n{actual}" : "missing snapshot {snapshot_name}"
+		h.check(name, snapshot_exists AND actual EQUAL expected, detail)
+	END
+	RETURN h.finish("diagnostics_golden", 27)
+END

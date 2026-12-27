@@ -37,7 +37,7 @@ static void lower_type_vec(Lower *lower, const FreyaVec *from,
 
 
 /* Monomorphization rewrites a generic struct/enum type to its
-   mangled name (Result<integer,string>) and clears type_args; the
+   mangled name (Result OF integer AND string) and clears type_args; the
    stale vec buffer was the only place the arguments survived,
    and the compiler reads them through it. The IR makes the
    arguments explicit again by parsing them back out of the
@@ -55,7 +55,7 @@ static int is_enum_name(Lower *lower, const char *name) {
     for (i = 0; i < lower->program->enums.count; i++) {
         const FreyaEnumDecl *decl = (const FreyaEnumDecl *)
             freya_vec_get(&lower->program->enums, i);
-        const char *lt = strchr(decl->name, '<');
+        const char *lt = strstr(decl->name, " OF ");
         size_t length = lt == NULL ? strlen(decl->name)
                                    : (size_t)(lt - decl->name);
         if (strlen(name) == length &&
@@ -86,6 +86,26 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
     char name[256];
     size_t length;
     size_t i;
+    if (strncmp(*cursor, "ARRAY OF ", 9) == 0) {
+        FreyaIrType *elem;
+        *cursor += 9;
+        elem = parse_mangled_type(lower, cursor, span);
+        if (elem == NULL) return NULL;
+        type = freya_ir_type_new(lower->arena, FREYA_TYPE_ARRAY, span);
+        type->elem = elem;
+        return type;
+    }
+    if (strncmp(*cursor, "DYNAMIC ", 8) == 0) {
+        FreyaIrType *trait_ref;
+        *cursor += 8;
+        trait_ref = parse_mangled_type(lower, cursor, span);
+        if (trait_ref == NULL) return NULL;
+        type = freya_ir_type_new(lower->arena, FREYA_TYPE_DYNAMIC,
+                                 span);
+        type->struct_name = trait_ref->struct_name;
+        type->type_args = trait_ref->type_args;
+        return type;
+    }
     if (**cursor == '(') {
         (*cursor)++;
         type = freya_ir_type_new(lower->arena, FREYA_TYPE_TUPLE,
@@ -125,7 +145,7 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
                 break;
             }
         }
-        if (strncmp(*cursor, ") returns ", 10) != 0) return NULL;
+        if (strncmp(*cursor, ") RETURNS ", 10) != 0) return NULL;
         *cursor += 10;
         type->return_type = parse_mangled_type(lower, cursor, span);
         if (type->return_type == NULL) return NULL;
@@ -155,7 +175,7 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
                 type->kind = FREYA_TYPE_MAP;
             } else if (strcmp(name, "Set") == 0) {
                 type->kind = FREYA_TYPE_SET;
-            } else if (strcmp(name, "dynamic") == 0) {
+            } else if (strcmp(name, "DYNAMIC") == 0) {
                 type->kind = FREYA_TYPE_DYNAMIC;
             } else if (is_enum_name(lower, name)) {
                 type->kind = FREYA_TYPE_ENUM;
@@ -163,24 +183,26 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
             type->struct_name =
                 freya_arena_strdup(lower->arena, name);
         }
-        if (**cursor == '<') {
-            (*cursor)++;
+        if (strncmp(*cursor, " OF ", 4) == 0) {
+            *cursor += 4;
             for (;;) {
                 FreyaIrType *arg =
                     parse_mangled_type(lower, cursor, span);
                 if (arg == NULL) return NULL;
                 FREYA_VEC_PUSH(lower->arena, &type->type_args,
                                FreyaIrType *, arg);
-                if (**cursor == ',') {
-                    (*cursor)++;
+                if (strncmp(*cursor, " AND ", 5) == 0) {
+                    *cursor += 5;
+                    continue;
+                }
+                if (strncmp(*cursor, " TO ", 4) == 0) {
+                    *cursor += 4;
                     continue;
                 }
                 break;
             }
-            if (**cursor != '>') return NULL;
-            (*cursor)++;
         }
-        /* Wrapper kinds spell as Name<elem> in mangled names. */
+        /* Wrapper kinds spell as Name OF elem in mangled names. */
         {
             static const struct {
                 const char *name;
@@ -214,13 +236,6 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
             type->type_args = trait_ref->type_args;
         }
     }
-    while (strncmp(*cursor, "[]", 2) == 0) {
-        FreyaIrType *array = freya_ir_type_new(
-            lower->arena, FREYA_TYPE_ARRAY, span);
-        *cursor += 2;
-        array->elem = type;
-        type = array;
-    }
     return type;
 }
 
@@ -235,10 +250,10 @@ static FreyaIrType *lower_type(Lower *lower, const FreyaType *type) {
     out->module_alias = type->module_alias;
     lower_type_vec(lower, &type->type_args, &out->type_args);
     if (out->type_args.count == 0 && type->struct_name != NULL &&
-        strchr(type->struct_name, '<') != NULL &&
+        strstr(type->struct_name, " OF ") != NULL &&
         (type->kind == FREYA_TYPE_STRUCT ||
          type->kind == FREYA_TYPE_ENUM)) {
-        const char *cursor = strchr(type->struct_name, '<') + 1;
+        const char *cursor = strstr(type->struct_name, " OF ") + 4;
         for (;;) {
             FreyaIrType *arg =
                 parse_mangled_type(lower, &cursor, type->span);
@@ -248,8 +263,12 @@ static FreyaIrType *lower_type(Lower *lower, const FreyaType *type) {
             }
             FREYA_VEC_PUSH(lower->arena, &out->type_args,
                            FreyaIrType *, arg);
-            if (*cursor == ',') {
-                cursor++;
+            if (strncmp(cursor, " AND ", 5) == 0) {
+                cursor += 5;
+                continue;
+            }
+            if (strncmp(cursor, " TO ", 4) == 0) {
+                cursor += 4;
                 continue;
             }
             break;

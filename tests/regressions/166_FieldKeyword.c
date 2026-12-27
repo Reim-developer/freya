@@ -20,46 +20,46 @@ static void expect_rejected_plain(const char *source) {
 
 void test_regression_166_field_keyword(void) {
     expect_output(
-        "private structure Counter:\n"
-        "\tpublic field count: integer\n"
-        "\tprivate mutable field name: string\n"
-        "\tpublic reference field next: Option<Counter>\n"
-        "\tpublic mutable reference field previous: Option<Counter>\n"
-        "end\n"
-        "private enumeration Shape:\n"
+        "PRIVATE STRUCTURE Counter:\n"
+        "\tPUBLIC FIELD count: integer\n"
+        "\tPRIVATE MUTABLE FIELD name: string\n"
+        "\tPUBLIC REFERENCE FIELD next: Option OF Counter\n"
+        "\tPUBLIC MUTABLE REFERENCE FIELD previous: Option OF Counter\n"
+        "END\n"
+        "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(float)\n"
-        "end\n"
-        "private class Account:\n"
-        "\tprivate field balance: integer\n"
-        "\tpublic constructor(balance: integer):\n"
-        "\t\tself.balance = balance\n"
-        "\tend\n"
-        "\tpublic property doubled: integer:\n"
-        "\t\treturn self.balance * 2\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable account: Account = new Account(balance: 21)\n"
+        "END\n"
+        "PRIVATE CLASS Account:\n"
+        "\tPRIVATE FIELD balance: integer\n"
+        "\tPUBLIC CONSTRUCTOR(balance: integer):\n"
+        "\t\tBIND balance TO SELF.balance\n"
+        "\tEND\n"
+        "\tPUBLIC PROPERTY doubled: integer:\n"
+        "\t\tRETURN SELF.balance * 2\n"
+        "\tEND\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE account: Account = NEW Account(balance: 21)\n"
         "\tprint(account.doubled)\n"
-        "end\n",
+        "END\n",
         "42\n");
 
     expect_rejected_plain(
-        "private structure Point:\n"
-        "\tpublic x: integer\n"
-        "end\n");
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC x: integer\n"
+        "END\n");
     expect_rejected_plain(
-        "private class Account:\n"
-        "\tprivate balance: integer\n"
-        "end\n");
+        "PRIVATE CLASS Account:\n"
+        "\tPRIVATE balance: integer\n"
+        "END\n");
     expect_rejected_plain(
-        "public field x: integer\n"
-        "private function main() returns void:\n"
+        "PUBLIC FIELD x: integer\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n");
+        "END\n");
     expect_rejected_plain(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tfield x: integer = 1\n"
         "\tprint(x)\n"
-        "end\n");
+        "END\n");
 }

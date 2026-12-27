@@ -3,11 +3,11 @@
 // declarations of lib are never bound.
 // Run with: freya run examples/glob_import/main.frey
 
-import mid from mid
+IMPORT mid FROM mid
 
-private use mid::*
+PRIVATE USE mid::*
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(add(1, 2))
 	print(ANSWER)
-end
+END

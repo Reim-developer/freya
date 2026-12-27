@@ -5,33 +5,33 @@
 //   freya test                    (from this directory, declared)
 // One module: freya test tests/freya/math_test.frey, or filter
 // the suite: freya test --filter math_test tests/freya.
-import std::build from std as build
+IMPORT std::build FROM std AS build
 
-public function targets(b: build::Builder) returns build::Graph:
-	variable asynchronous_tests: build::Target =
+PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
+	VARIABLE asynchronous_tests: build::Target =
 		b.freya_test("std-asynchronous", entry: "asynchronous_test.frey")
-	variable collections_tests: build::Target =
+	VARIABLE collections_tests: build::Target =
 		b.freya_test("std-collections", entry: "collections_test.frey")
-	variable crypto_tests: build::Target = b.freya_test("std-crypto", entry: "crypto_test.frey")
-	variable env_process_tests: build::Target =
+	VARIABLE crypto_tests: build::Target = b.freya_test("std-crypto", entry: "crypto_test.frey")
+	VARIABLE env_process_tests: build::Target =
 		b.freya_test("std-env-process", entry: "env_process_test.frey")
-	variable ffi_tests: build::Target = b.freya_test("std-ffi", entry: "ffi_test.frey")
-	variable fs_tests: build::Target = b.freya_test("std-fs", entry: "fs_test.frey")
-	variable https_tests: build::Target = b.freya_test("std-https", entry: "https_test.frey")
-	variable iter_tests: build::Target = b.freya_test("std-iter", entry: "iter_test.frey")
-	variable json_tests: build::Target = b.freya_test("std-json", entry: "json_test.frey")
-	variable math_tests: build::Target = b.freya_test("std-math", entry: "math_test.frey")
-	variable option_tests: build::Target = b.freya_test("std-option", entry: "option_test.frey")
-	variable path_tests: build::Target = b.freya_test("std-path", entry: "path_test.frey")
-	variable random_tests: build::Target = b.freya_test("std-random", entry: "random_test.frey")
-	variable reflect_tests: build::Target = b.freya_test("std-reflect", entry: "reflect_test.frey")
-	variable result_tests: build::Target = b.freya_test("std-result", entry: "result_test.frey")
-	variable strings_tests: build::Target = b.freya_test("std-strings", entry: "strings_test.frey")
-	variable tcp_tests: build::Target = b.freya_test("std-tcp", entry: "tcp_test.frey")
-	variable time_tests: build::Target = b.freya_test("std-time", entry: "time_test.frey")
-	variable tls_tests: build::Target = b.freya_test("std-tls", entry: "tls_test.frey")
-	return b.graph([asynchronous_tests, collections_tests, crypto_tests, env_process_tests,
+	VARIABLE ffi_tests: build::Target = b.freya_test("std-ffi", entry: "ffi_test.frey")
+	VARIABLE fs_tests: build::Target = b.freya_test("std-fs", entry: "fs_test.frey")
+	VARIABLE https_tests: build::Target = b.freya_test("std-https", entry: "https_test.frey")
+	VARIABLE iter_tests: build::Target = b.freya_test("std-iter", entry: "iter_test.frey")
+	VARIABLE json_tests: build::Target = b.freya_test("std-json", entry: "json_test.frey")
+	VARIABLE math_tests: build::Target = b.freya_test("std-math", entry: "math_test.frey")
+	VARIABLE option_tests: build::Target = b.freya_test("std-option", entry: "option_test.frey")
+	VARIABLE path_tests: build::Target = b.freya_test("std-path", entry: "path_test.frey")
+	VARIABLE random_tests: build::Target = b.freya_test("std-random", entry: "random_test.frey")
+	VARIABLE reflect_tests: build::Target = b.freya_test("std-reflect", entry: "reflect_test.frey")
+	VARIABLE result_tests: build::Target = b.freya_test("std-result", entry: "result_test.frey")
+	VARIABLE strings_tests: build::Target = b.freya_test("std-strings", entry: "strings_test.frey")
+	VARIABLE tcp_tests: build::Target = b.freya_test("std-tcp", entry: "tcp_test.frey")
+	VARIABLE time_tests: build::Target = b.freya_test("std-time", entry: "time_test.frey")
+	VARIABLE tls_tests: build::Target = b.freya_test("std-tls", entry: "tls_test.frey")
+	RETURN b.graph(ARRAY asynchronous_tests, collections_tests, crypto_tests, env_process_tests,
 		ffi_tests, fs_tests, https_tests, iter_tests, json_tests, math_tests, option_tests,
 		path_tests, random_tests, reflect_tests, result_tests, strings_tests, tcp_tests, time_tests,
-		tls_tests])
-end
+		tls_tests END)
+END

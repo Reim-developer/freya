@@ -84,14 +84,11 @@ static void expect_load_error(const char *source, const char *needle) {
 static void write_build(const char *tree) {
     char text[2048];
     snprintf(text, sizeof text,
-             "import std::build from std as build\n"
-             "public function targets(b: build::Builder) returns "
-             "build::Graph:\n"
-             "%s"
-             "\tvariable app: build::Target = b.freya_test("
-             "\"app\", entry: \"src/main.frey\")\n"
-             "\treturn b.graph([app])\n"
-             "end\n",
+             "IMPORT std::build FROM std AS build\n"
+             "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+             "%s\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+             "\tRETURN b.graph(ARRAY app END)\n"
+             "END\n",
              tree);
     test_write_file_in(work_dir, "build.frey", text);
 }
@@ -118,74 +115,74 @@ void test_regression_110_multi_file_modules(void) {
     write_build(
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tb.public_module(\"core::net\", files: "
-        "[\"lib/core/net/tcp.frey\", "
-        "\"lib/core/net/http.frey\"])\n");
+        "ARRAY \"lib/core/net/tcp.frey\", "
+        "\"lib/core/net/http.frey\" END)\n");
     test_write_file_in(work_dir, "lib/core.frey",
-               "public constant ANSWER: integer = 42\n");
+               "PUBLIC CONSTANT ANSWER: integer = 42\n");
     test_write_file_in(work_dir, "lib/core/net/tcp.frey",
-               "private function base() returns integer:\n"
-               "\treturn 200\n"
-               "end\n"
-               "public function tcp_status() returns integer:\n"
-               "\treturn base()\n"
-               "end\n");
+               "PRIVATE FUNCTION base() RETURNS integer:\n"
+               "\tRETURN 200\n"
+               "END\n"
+               "PUBLIC FUNCTION tcp_status() RETURNS integer:\n"
+               "\tRETURN base()\n"
+               "END\n");
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "public function status() returns integer:\n"
-               "\treturn base() + tcp_status() - 199\n"
-               "end\n");
+               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "\tRETURN base() + tcp_status() - 199\n"
+               "END\n");
 
     /* Cross-file calls, public and private, inside one
        module: http.frey calls the private base and the
        public tcp_status declared in tcp.frey. */
-    expect_ok("import core::net from core as net\n"
-              "private function main() returns void:\n"
-              "\tprint(net::status() + net::tcp_status())\n"
-              "end\n");
+    expect_ok("IMPORT core::net FROM core AS net\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(net::status() + net::tcp_status())\n"
+    	"END\n");
 
     /* The same import written in both files binds once. */
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "import std::strings from std as strings\n"
-               "public function status() returns integer:\n"
-               "\treturn base() + len(strings::capitalize(\"x\"))\n"
-               "end\n");
+               "IMPORT std::strings FROM std AS strings\n"
+               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "\tRETURN base() + len(strings::capitalize(\"x\"))\n"
+               "END\n");
     test_write_file_in(work_dir, "lib/core/net/tcp.frey",
-               "import std::strings from std as strings\n"
-               "private function base() returns integer:\n"
-               "\treturn 200 + len(strings::capitalize(\"y\")) - 1\n"
-               "end\n"
-               "public function tcp_status() returns integer:\n"
-               "\treturn base()\n"
-               "end\n");
-    expect_ok("import core::net from core as net\n"
-              "private function main() returns void:\n"
-              "\tprint(net::status())\n"
-              "end\n");
+               "IMPORT std::strings FROM std AS strings\n"
+               "PRIVATE FUNCTION base() RETURNS integer:\n"
+               "\tRETURN 200 + len(strings::capitalize(\"y\")) - 1\n"
+               "END\n"
+               "PUBLIC FUNCTION tcp_status() RETURNS integer:\n"
+               "\tRETURN base()\n"
+               "END\n");
+    expect_ok("IMPORT core::net FROM core AS net\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(net::status())\n"
+    	"END\n");
 
     /* Private is module-private: another module naming the
        private declaration is rejected. */
-    expect_load_error("import core::net from core as net\n"
-                 "private function main() returns void:\n"
-                 "\tprint(net::base())\n"
-                 "end\n",
-                 "private");
+    expect_load_error("IMPORT core::net FROM core AS net\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(net::base())\n"
+    	"END\n",
+                 "is private in module");
 
     /* A public name defined in two files of one module is
        an error naming both files. */
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "public function tcp_status() returns integer:\n"
-               "\treturn 500\n"
-               "end\n");
-    expect_load_error("import core::net from core as net\n"
-                 "private function main() returns void:\n"
-                 "\tprint(net::tcp_status())\n"
-                 "end\n",
+               "PUBLIC FUNCTION tcp_status() RETURNS integer:\n"
+               "\tRETURN 500\n"
+               "END\n");
+    expect_load_error("IMPORT core::net FROM core AS net\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(net::tcp_status())\n"
+    	"END\n",
                  "function 'tcp_status' is defined in both");
     {
         LoadResult result = load_main(
-            "import core::net from core as net\n"
-            "private function main() returns void:\n"
+            "IMPORT core::net FROM core AS net\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(net::tcp_status())\n"
-            "end\n");
+            "END\n");
         TEST_ASSERT_NOT_NULL_MESSAGE(
             strstr(result.diagnostics, "tcp.frey"),
             result.diagnostics);
@@ -197,43 +194,43 @@ void test_regression_110_multi_file_modules(void) {
     /* A private name defined in two files is the same
        error. */
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "private function base() returns integer:\n"
-               "\treturn 500\n"
-               "end\n"
-               "public function status() returns integer:\n"
-               "\treturn base()\n"
-               "end\n");
-    expect_load_error("import core::net from core as net\n"
-                 "private function main() returns void:\n"
-                 "\tprint(net::status())\n"
-                 "end\n",
+               "PRIVATE FUNCTION base() RETURNS integer:\n"
+               "\tRETURN 500\n"
+               "END\n"
+               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "\tRETURN base()\n"
+               "END\n");
+    expect_load_error("IMPORT core::net FROM core AS net\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(net::status())\n"
+    	"END\n",
                  "function 'base' is defined in both");
 
     /* One file belongs to one module. */
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "public function status() returns integer:\n"
-               "\treturn base()\n"
-               "end\n");
+               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "\tRETURN base()\n"
+               "END\n");
     write_build(
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tb.public_module(\"core::net\", files: "
-        "[\"lib/core/net/tcp.frey\", "
-        "\"lib/core/net/http.frey\"])\n"
+        "ARRAY \"lib/core/net/tcp.frey\", "
+        "\"lib/core/net/http.frey\" END)\n"
         "\tb.module(\"core::again\", files: "
-        "[\"lib/core/net/http.frey\"])\n");
-    expect_load_error("import core::net from core as net\n"
-                 "private function main() returns void:\n"
-                 "\tprint(net::status())\n"
-                 "end\n",
+        "ARRAY \"lib/core/net/http.frey\" END)\n");
+    expect_load_error("IMPORT core::net FROM core AS net\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(net::status())\n"
+    	"END\n",
                  "one file belongs to one module");
 
     /* An empty files list declares nothing. */
     write_build(
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-        "\tb.public_module(\"core::net\", files: [])\n");
-    expect_load_error("import core::net from core as net\n"
-                 "private function main() returns void:\n"
-                 "\tprint(1)\n"
-                 "end\n",
+        "\tb.public_module(\"core::net\", files: ARRAY END)\n");
+    expect_load_error("IMPORT core::net FROM core AS net\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1)\n"
+    	"END\n",
                  "declares no files");
 }

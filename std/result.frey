@@ -1,84 +1,88 @@
 // Result combinators beyond the core methods, written in Freya.
-// Import with: import std::result from std as result
+// Import with: IMPORT std::result FROM std AS result
 
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-public generic function map_err(value: Result<T, E>,
-	f: Function(E) returns F) where T: typing::AnyType, E: typing::AnyType, F: typing::AnyType returns Result<T, F>:
-	match value:
-		case Success(inner):
-			return Success(inner)
-		end
-		case Failure(error):
-			return Failure(f(error))
-		end
-	end
-end
+PUBLIC GENERIC FUNCTION map_err(value: Result OF T AND E,
+	f: Function(E) RETURNS F) WHERE T: typing::AnyType, E: typing::AnyType, F: typing::AnyType RETURNS Result OF T AND
+	F:
+	MATCH value:
+		CASE Success(inner):
+			RETURN Success(inner)
+		END
+		CASE Failure(error):
+			RETURN Failure(f(error))
+		END
+	END
+END
 
-public generic function or_else(value: Result<T, E>,
-	fallback: Function(E) returns Result<T, E>) where T: typing::AnyType, E: typing::AnyType returns Result<T, E>:
-	match value:
-		case Success(inner):
-			return Success(inner)
-		end
-		case Failure(error):
-			return fallback(error)
-		end
-	end
-end
+PUBLIC GENERIC FUNCTION or_else(value: Result OF T AND E,
+	fallback: Function(E) RETURNS Result OF T AND
+	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF T AND E:
+	MATCH value:
+		CASE Success(inner):
+			RETURN Success(inner)
+		END
+		CASE Failure(error):
+			RETURN fallback(error)
+		END
+	END
+END
 
-public generic function value_or_else(value: Result<T, E>,
-	fallback: Function(E) returns T) where T: typing::AnyType, E: typing::AnyType returns T:
-	match value:
-		case Success(inner):
-			return inner
-		end
-		case Failure(error):
-			return fallback(error)
-		end
-	end
-end
+PUBLIC GENERIC FUNCTION value_or_else(value: Result OF T AND E,
+	fallback: Function(E) RETURNS T) WHERE T: typing::AnyType, E: typing::AnyType RETURNS T:
+	MATCH value:
+		CASE Success(inner):
+			RETURN inner
+		END
+		CASE Failure(error):
+			RETURN fallback(error)
+		END
+	END
+END
 
-public generic function is_success_and(value: Result<T, E>,
-	check: Function(T) returns boolean) where T: typing::AnyType, E: typing::AnyType returns boolean:
-	match value:
-		case Success(inner):
-			return check(inner)
-		end
-		case Failure(_):
-			return false
-		end
-	end
-end
+PUBLIC GENERIC FUNCTION is_success_and(value: Result OF T AND E,
+	check: Function(T) RETURNS boolean) WHERE T: typing::AnyType, E: typing::AnyType RETURNS boolean:
+	MATCH value:
+		CASE Success(inner):
+			RETURN check(inner)
+		END
+		CASE Failure(_):
+			RETURN FALSE
+		END
+	END
+END
 
 // Result<Option<T>, E> becomes Option<Result<T, E>>.
-public generic function transpose(value: Result<Option<T>, E>) where T: typing::AnyType, E: typing::AnyType returns Option<Result<T, E>>:
-	match value:
-		case Success(Some(inner)):
-			return Some(Success(inner))
-		end
-		case Success(None):
-			return None
-		end
-		case Failure(error):
-			return Some(Failure(error))
-		end
-	end
-end
+PUBLIC GENERIC FUNCTION transpose(value: Result OF Option OF T AND
+	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Option OF Result OF T AND E:
+	MATCH value:
+		CASE Success(Some(inner)):
+			RETURN Some(Success(inner))
+		END
+		CASE Success(None):
+			RETURN None
+		END
+		CASE Failure(error):
+			RETURN Some(Failure(error))
+		END
+	END
+END
 
 // Collects results into one Result of an array, stopping at the
 // first Failure.
-public generic function collect(values: Result<T, E>[]) where T: typing::AnyType, E: typing::AnyType returns Result<T[], E>:
-	mutable variable collected: T[] = []
-	for value: Result<T, E> in values:
-		match value:
-			case Success(inner):
+PUBLIC GENERIC FUNCTION collect(values: ARRAY OF Result OF T AND
+	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF ARRAY OF T AND E:
+	MUTABLE VARIABLE collected: ARRAY OF T = ARRAY END
+	FOR value: Result OF T AND E IN values:
+		MATCH value:
+			CASE Success(inner):
 				collected.push(inner)
-			end
-			case Failure(error):
-				return Failure(error)
-			end
-		end
-	end
-	return Success(collected)
-end
+			END
+			CASE Failure(error):
+				RETURN Failure(error)
+			END
+		END
+	END
+	RETURN Success(collected)
+END

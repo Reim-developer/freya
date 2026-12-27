@@ -102,7 +102,7 @@ static const FreyaReflectType *reflect_lookup(FreyaVm *vm,
         const char *angle;
         size_t base_length;
         base = base == NULL ? type->name : base + 1;
-        angle = strchr(base, '<');
+        angle = strstr(base, " OF ");
         base_length = angle == NULL ? strlen(base)
                                     : (size_t)(angle - base);
         if (base_length == length &&
@@ -397,7 +397,7 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
                         json_value(vm, JSON_NUMBER,
                                    freya_value_float(
                                        (double)value->range_start)));
-        json_object_put(vm, &map, "end",
+        json_object_put(vm, &map, "END",
                         json_value(vm, JSON_NUMBER,
                                    freya_value_float(
                                        (double)value->range_end)));
@@ -453,7 +453,7 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
             (const FreyaIrEnumVariant *)freya_vec_get(
                 &decl->variants, value->enum_variant);
         int is_option = strcmp(decl->name, "Option") == 0 ||
-                        strncmp(decl->name, "Option<", 7) == 0;
+                        strncmp(decl->name, "Option OF ", 10) == 0;
         FreyaValue map;
         FreyaValue payload;
         if (is_option) {
@@ -489,7 +489,7 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
                 freya_value_release(map);
                 return json_fail(
                     error_out,
-                    "only Map<string, V> reflects to a JSON object");
+                    "only Map OF string AND V reflects to a JSON object");
             }
             if (!value_to_json(vm, &entries[i * 2 + 1], depth + 1,
                                &converted, error_out)) {
@@ -526,8 +526,7 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
                              out, error_out);
     default:
         return json_fail(error_out,
-                         "function, iterator, and cell values cannot "
-                         "be reflected to JSON");
+                         "function, iterator, and cell values cannot be reflected to JSON");
     }
 }
 
@@ -689,7 +688,7 @@ static int json_to_value(FreyaVm *vm,
         return 1;
     case FREYA_TYPE_RANGE: {
         const FreyaValue *start = json_object_get(json, "start");
-        const FreyaValue *end = json_object_get(json, "end");
+        const FreyaValue *end = json_object_get(json, "END");
         const FreyaValue *inclusive = json_object_get(json, "inclusive");
         if (start == NULL || end == NULL || inclusive == NULL ||
             !json_is(start, JSON_NUMBER) ||
@@ -764,8 +763,7 @@ static int json_to_value(FreyaVm *vm,
             if (!field->is_pub) {
                 char buffer[256];
                 snprintf(buffer, sizeof buffer,
-                         "class %s has private field '%s' and cannot "
-                         "be deserialized by reflection",
+                         "class %s has private field '%s' and cannot be deserialized by reflection",
                          decl->name, field->name);
                 *error_out = json_string(buffer);
                 return 0;
@@ -843,7 +841,7 @@ static int json_to_value(FreyaVm *vm,
                              "in this program");
         }
         is_option = strcmp(decl->name, "Option") == 0 ||
-                    strncmp(decl->name, "Option<", 7) == 0;
+                    strncmp(decl->name, "Option OF ", 10) == 0;
         if (is_option) {
             FreyaValue payload;
             if (json_is(json, JSON_NULL)) {
@@ -926,7 +924,7 @@ static int json_to_value(FreyaVm *vm,
         if (descriptor->arg_count != 2 ||
             descriptor->args[0]->kind != FREYA_TYPE_STRING) {
             return json_fail(error_out,
-                             "only Map<string, V> deserializes from library "
+                             "only Map OF string AND V deserializes from library "
                              "a JSON object");
         }
         if (!json_is(json, JSON_OBJECT)) {
@@ -1059,9 +1057,10 @@ static void descriptor_free(FreyaReflectDescriptor *descriptor) {
 
 /* Descriptor from a rendered type name, for converting dynamic call
    arguments by the registry signature. Handles the names
-   freya_type_name produces: scalars, string, Name<args>, Name[],
-   Map<K, V>, Set<T>, Option<T>, dynamic Trait, (tuple), Function(...) returns T
-   (rejected later), Iterator<T> (rejected later). The name buffer
+   freya_type_name produces: scalars, string, Name OF args,
+   ARRAY OF Name, Map OF K TO V, Set OF T, Option OF T,
+   DYNAMIC Trait, (tuple), Function(...) RETURNS T
+   (rejected later), Iterator OF T (rejected later). The name buffer
    is copied into malloc memory owned by the descriptor tree root
    through name_storage. */
 typedef struct {
@@ -1119,8 +1118,21 @@ static int descriptor_list_from_name(TypeNameParser *parser,
             parser->pos++;
             continue;
         }
-        if (parser->text[parser->pos] == close) {
+        if (close == 0 &&
+            strncmp(parser->text + parser->pos, "AND ", 4) == 0) {
+            parser->pos += 4;
+            continue;
+        }
+        if (close == 0 &&
+            strncmp(parser->text + parser->pos, "TO ", 3) == 0) {
+            parser->pos += 3;
+            continue;
+        }
+        if (close != 0 && parser->text[parser->pos] == close) {
             parser->pos++;
+            return 1;
+        }
+        if (close == 0) {
             return 1;
         }
         return 0;
@@ -1145,8 +1157,18 @@ static int descriptor_from_name(TypeNameParser *parser,
     size_t i;
     memset(out, 0, sizeof *out);
     parser_skip(parser);
-    if (strncmp(parser->text + parser->pos, "dynamic ", 4) == 0) {
-        parser->pos += 4;
+    if (strncmp(parser->text + parser->pos, "ARRAY OF ", 9) == 0) {
+        FreyaReflectDescriptor *elem =
+            (FreyaReflectDescriptor *)calloc(1, sizeof *elem);
+        if (elem == NULL) return 0;
+        parser->pos += 9;
+        if (!descriptor_from_name(parser, elem)) return 0;
+        out->kind = FREYA_TYPE_ARRAY;
+        out->elem = elem;
+        return 1;
+    }
+    if (strncmp(parser->text + parser->pos, "DYNAMIC ", 8) == 0) {
+        parser->pos += 8;
         if (!descriptor_from_name(parser, out)) return 0;
         out->kind = FREYA_TYPE_DYNAMIC;
         return 1;
@@ -1158,8 +1180,6 @@ static int descriptor_from_name(TypeNameParser *parser,
     } else {
         start = parser->text + parser->pos;
         while (parser->text[parser->pos] != '\0' &&
-               parser->text[parser->pos] != '<' &&
-               parser->text[parser->pos] != '[' &&
                parser->text[parser->pos] != ',' &&
                parser->text[parser->pos] != ')' &&
                parser->text[parser->pos] != ' ') {
@@ -1186,14 +1206,14 @@ static int descriptor_from_name(TypeNameParser *parser,
             out->kind = FREYA_TYPE_ITERATOR;
         }
         parser_skip(parser);
-        if (parser->text[parser->pos] == '<') {
-            parser->pos++;
-            if (!descriptor_list_from_name(parser, out, '>')) {
+        if (strncmp(parser->text + parser->pos, "OF ", 3) == 0) {
+            parser->pos += 3;
+            if (!descriptor_list_from_name(parser, out, 0)) {
                 return 0;
             }
             if (out->kind == FREYA_TYPE_STRUCT) {
                 /* Generic name as the instantiation registry name:
-                   rebuild "Name<arg, ...>" from the source span. */
+                   rebuild "Name OF arg AND ..." from the span. */
                 out->name = parser_copy(
                     parser, start,
                     (size_t)(parser->text + parser->pos - start));
@@ -1202,19 +1222,6 @@ static int descriptor_from_name(TypeNameParser *parser,
                 out->kind = FREYA_TYPE_ENUM;
             }
         }
-    }
-    parser_skip(parser);
-    while (parser->text[parser->pos] == '[' &&
-           parser->text[parser->pos + 1] == ']') {
-        FreyaReflectDescriptor *elem =
-            (FreyaReflectDescriptor *)calloc(1, sizeof *elem);
-        if (elem == NULL) return 0;
-        *elem = *out;
-        memset(out, 0, sizeof *out);
-        out->kind = FREYA_TYPE_ARRAY;
-        out->elem = elem;
-        parser->pos += 2;
-        parser_skip(parser);
     }
     return 1;
 }
@@ -1276,7 +1283,7 @@ static size_t dynamic_methods(FreyaVm *vm, const FreyaReflectType *trait,
     if (trait == NULL || depth > 64) return slot;
     for (i = 0; i < trait->supertrait_count; i++) {
         const char *super_name = trait->supertraits[i];
-        const char *angle = strchr(super_name, '<');
+        const char *angle = strstr(super_name, " OF ");
         size_t length = angle == NULL ? strlen(super_name)
                                       : (size_t)(angle - super_name);
         const FreyaReflectType *super =

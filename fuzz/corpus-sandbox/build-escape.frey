@@ -1,6 +1,6 @@
-import std::fs from std as fs
-import std::build from std as build
-public function targets(b: build::Builder) returns build::Graph:
-	variable present: boolean = fs::exists("/etc/passwd")
-	return b.graph([])
-end
+IMPORT std::fs FROM std AS fs
+IMPORT std::build FROM std AS build
+PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
+	VARIABLE present: boolean = fs::exists("/etc/passwd")
+	RETURN b.graph(ARRAY END)
+END

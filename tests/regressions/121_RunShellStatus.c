@@ -17,18 +17,18 @@
 
 void test_regression_121_run_shell_status(void) {
     RunResult result = run_source(
-        "import std::process from std as process\n"
-        "private function show(command: string) returns void:\n"
-        "\tmatch process::run_shell(command):\n"
-        "\t\tcase Success(status):\n"
+        "IMPORT std::process FROM std AS process\n"
+        "PRIVATE FUNCTION show(command: string) RETURNS void:\n"
+        "\tMATCH process::run_shell(command):\n"
+        "\t\tCASE Success(status):\n"
         "\t\t\tprint(\"ok {status}\")\n"
-        "\t\tend\n"
-        "\t\tcase Failure(message):\n"
+        "\t\tEND\n"
+        "\t\tCASE Failure(message):\n"
         "\t\t\tprint(\"err {message}\")\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tshow(\"exit 0\")\n"
         "\tshow(\"exit 3\")\n"
 #if !defined(_WIN32)
@@ -36,7 +36,7 @@ void test_regression_121_run_shell_status(void) {
         "\tshow(\"kill -SEGV $$\")\n"
 #endif
         "\tshow(\"exit 0\\u{0}junk\")\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
 #if !defined(_WIN32)

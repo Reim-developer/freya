@@ -12,15 +12,16 @@ void test_regression_015_long_witness(void) {
     int i;
     RunResult result;
     used += (size_t)snprintf(source + used, sizeof source - used,
-                             "private structure Big:\n");
+                             "PRIVATE STRUCTURE Big:\n");
     for (i = 0; i < 80; i++) {
         used += (size_t)snprintf(
             source + used, sizeof source - used,
-            "\tpublic field field_number_%03d_with_a_long_name: integer\n", i);
+            "\tPUBLIC FIELD field_number_%03d_with_a_long_name: integer\n", i);
     }
     used += (size_t)snprintf(source + used, sizeof source - used,
-                             "end\nprivate function main() returns void:\n"
-                             "\tvariable b: Big = new Big(");
+                             "END\n"
+                             "PRIVATE FUNCTION main() RETURNS void:\n"
+                             "\tVARIABLE b: Big = NEW Big(");
     for (i = 0; i < 80; i++) {
         used += (size_t)snprintf(
             source + used, sizeof source - used,
@@ -29,9 +30,8 @@ void test_regression_015_long_witness(void) {
     }
     snprintf(source + used, sizeof source - used,
              ")\n"
-             "\tprint(match b { case Big { "
-             "field_number_000_with_a_long_name: 0, .. } => 1 })\n"
-             "end\n");
+             "\tprint(MATCH b { CASE Big { field_number_000_with_a_long_name: 0, .. } THEN 1 })\n"
+             "END\n");
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("", result.output);

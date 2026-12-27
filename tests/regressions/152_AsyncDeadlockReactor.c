@@ -14,42 +14,38 @@
 
 void test_regression_152_async_deadlock_reactor(void) {
     expect_error_after_output(
-        "import std::asynchronous from std as asynchronous\n"
-        "private function main() returns void:\n"
-        "\tmutable variable tasks: Task<integer>[] = []\n"
-        "\tvariable stuck: Function() returns Future<integer> ="
-        " asynchronous anonymous function [capture tasks]"
-        " () returns Future<integer>:\n"
-        "\t\tawait asynchronous::yield_now()\n"
-        "\t\treturn await tasks[0]\n"
-        "\tend\n"
-        "\tvariable task: Task<integer> = spawn(stuck())\n"
+        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE tasks: ARRAY OF Task OF integer = ARRAY END\n"
+        "\tVARIABLE stuck: Function() RETURNS Future OF integer = ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE tasks () RETURNS Future OF integer:\n"
+        "\t\tAWAIT asynchronous::yield_now()\n"
+        "\t\tRETURN AWAIT tasks AT 0\n"
+        "\tEND\n"
+        "\tVARIABLE task: Task OF integer = spawn(stuck())\n"
         "\ttasks.push(task)\n"
         "\tprint(block_on(task))\n"
-        "end\n",
+        "END\n",
         "\n",
         "asynchronous deadlock: the future waits on a task that can "
         "never run");
 
     expect_error_after_output(
-        "import std::asynchronous from std as asynchronous\n"
-        "private asynchronous function sleeper() returns Future<void>:\n"
-        "\tawait asynchronous::sleep(30)\n"
+        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION sleeper() RETURNS Future OF void:\n"
+        "\tAWAIT asynchronous::sleep(30)\n"
         "\tprint(\"sleeper done\")\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable tasks: Task<integer>[] = []\n"
-        "\tvariable stuck: Function() returns Future<integer> ="
-        " asynchronous anonymous function [capture tasks]"
-        " () returns Future<integer>:\n"
-        "\t\tawait asynchronous::yield_now()\n"
-        "\t\treturn await tasks[0]\n"
-        "\tend\n"
-        "\tvariable other: Task<void> = spawn(sleeper())\n"
-        "\tvariable task: Task<integer> = spawn(stuck())\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE tasks: ARRAY OF Task OF integer = ARRAY END\n"
+        "\tVARIABLE stuck: Function() RETURNS Future OF integer = ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE tasks () RETURNS Future OF integer:\n"
+        "\t\tAWAIT asynchronous::yield_now()\n"
+        "\t\tRETURN AWAIT tasks AT 0\n"
+        "\tEND\n"
+        "\tVARIABLE other: Task OF void = spawn(sleeper())\n"
+        "\tVARIABLE task: Task OF integer = spawn(stuck())\n"
         "\ttasks.push(task)\n"
         "\tprint(block_on(task))\n"
-        "end\n",
+        "END\n",
         "sleeper done\n\n",
         "asynchronous deadlock: the future waits on a task that can "
         "never run");

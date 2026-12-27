@@ -9,29 +9,28 @@
    bounds. The index comes from the Future element type. */
 void test_regression_027_async_recv_enum_index(void) {
     RunResult result = run_source(
-        "import std::asynchronous from std as asynchronous\n"
-        "private asynchronous function produce(ch: Channel<integer>) returns "
-        "Future<void>:\n"
-        "\tawait asynchronous::sleep(1)\n"
+        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION produce(ch: Channel OF integer) RETURNS Future OF void:\n"
+        "\tAWAIT asynchronous::sleep(1)\n"
         "\tch.send(7)\n"
         "\tch.close()\n"
-        "end\n"
-        "private asynchronous function run() returns Future<void>:\n"
-        "\tvariable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)\n"
-        "\tvariable task: Task<void> = spawn(produce(ch))\n"
-        "\tmatch await asynchronous::recv<integer>(ch):\n"
-        "\t\tcase Some(v):\n"
+        "END\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
+        "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"
+        "\tVARIABLE task: Task OF void = spawn(produce(ch))\n"
+        "\tMATCH AWAIT asynchronous::recv OF integer(ch):\n"
+        "\t\tCASE Some(v):\n"
         "\t\t\tprint(v)\n"
-        "\t\tend\n"
-        "\t\tcase None:\n"
+        "\t\tEND\n"
+        "\t\tCASE None:\n"
         "\t\t\tprint(\"none\")\n"
-        "\t\tend\n"
-        "\tend\n"
-        "\tawait task\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "\tAWAIT task\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("7\n", result.output);

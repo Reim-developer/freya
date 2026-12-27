@@ -8,19 +8,17 @@
    scalar copy in native code, exactly as on the VM. */
 void test_regression_026_jit_ptr_retain(void) {
     const char *source =
-        "import std::ffi from std as ffi\n"
-        "private function main() returns void:\n"
-        "\tvariable p: pointer = unsafe ffi::alloc(40)\n"
-        "\tfor i: integer in 0..5:\n"
-        "\t\tunsafe ffi::write_integer("
-        "unsafe ffi::pointer_add(p, i * 8), 100 + i)\n"
-        "\tend\n"
-        "\tfor i: integer in 0..5:\n"
-        "\t\tprint(unsafe ffi::read_integer("
-        "unsafe ffi::pointer_add(p, i * 8)))\n"
-        "\tend\n"
-        "\tunsafe ffi::free(p)\n"
-        "end\n";
+        "IMPORT std::ffi FROM std AS ffi\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE p: pointer = UNSAFE ffi::alloc(40)\n"
+        "\tFOR i: integer IN 0..5:\n"
+        "\t\tUNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), 100 + i)\n"
+        "\tEND\n"
+        "\tFOR i: integer IN 0..5:\n"
+        "\t\tprint(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))\n"
+        "\tEND\n"
+        "\tUNSAFE ffi::free(p)\n"
+        "END\n";
     RunResult jit = run_source_options(source, 1, 1);
     RunResult plain = run_source_options(source, 0, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);

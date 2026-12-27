@@ -6,23 +6,21 @@
 // resolve through the binary (its runfiles under Bazel, or
 // the installed layout), never through the working
 // directory. The summary line pins the native test count.
-import e2e from e2e as harness
-import std::process from std as process
+IMPORT e2e FROM e2e AS harness
+IMPORT std::process FROM std AS process
 
-private function main() returns integer:
-	mutable variable h: harness::Harness = harness::harness_new()
-	mutable variable argv: string[] = ["test"]
-	for program: string in args():
+PRIVATE FUNCTION main() RETURNS integer:
+	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
+	MUTABLE VARIABLE argv: ARRAY OF string = ARRAY "test" END
+	FOR program: string IN args():
 		argv.push(h.resolve(program))
-	end
-	variable foreign: string = h.temp_dir("std-native")
-	variable ran: process::Output = h.run_full(argv,
-		["FREYA_TEST_BINARY={h.binary}"], "", false, foreign, 120000)
-	h.check("std native tests exit cleanly",
-		len(argv) > 1 and ran.status == 0,
+	END
+	VARIABLE foreign: string = h.temp_dir("std-native")
+	VARIABLE ran: process::Output =
+		h.run_full(argv, ARRAY "FREYA_TEST_BINARY={h.binary}" END, "", FALSE, foreign, 120000)
+	h.check("std native tests exit cleanly", len(argv) GREATER THAN 1 AND ran.status EQUAL 0,
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
-	h.check("std native summary is 119 passed, 0 failed, 0 skipped",
-		ran.stdout.ends_with("119 passed, 0 failed, 0 skipped\n"),
-		"out={ran.stdout} err={ran.stderr}")
-	return h.finish("std_native", 2)
-end
+	h.check("std native summary is 119 passed, 0 failed, 0 skipped", ran.stdout
+		.ends_with("119 passed, 0 failed, 0 skipped\n"), "out={ran.stdout} err={ran.stderr}")
+	RETURN h.finish("std_native", 2)
+END

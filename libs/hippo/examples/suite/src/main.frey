@@ -7,73 +7,73 @@
 //   freya run src/main.frey -- --list
 //   freya run src/main.frey -- --filter fixture
 //   freya run src/main.frey -- --shard 1/2
-import hippo from hippo
-import std::env from std as env
-import std::fs from std as fs
+IMPORT hippo FROM hippo
+IMPORT std::env FROM std AS env
+IMPORT std::fs FROM std AS fs
 
-private function setup() returns string:
-	match hippo::temp_dir("hippo-example"):
-		case Success(dir):
+PRIVATE FUNCTION setup() RETURNS string:
+	MATCH hippo::temp_dir("hippo-example"):
+		CASE Success(dir):
 			env::set("HIPPO_EXAMPLE_DIR", dir.path)
-			match dir.write("greeting.txt", "hello, hippo\n"):
-				case Success(_):
-					return ""
-				end
-				case Failure(message):
-					return message
-				end
-			end
-		end
-		case Failure(message):
-			return message
-		end
-	end
-end
+			MATCH dir.write("greeting.txt", "hello, hippo\n"):
+				CASE Success(_):
+					RETURN ""
+				END
+				CASE Failure(message):
+					RETURN message
+				END
+			END
+		END
+		CASE Failure(message):
+			RETURN message
+		END
+	END
+END
 
-private function teardown() returns void:
-	variable dir: string = env("HIPPO_EXAMPLE_DIR").value_or("")
-	if dir != "":
-		variable removed: Result<integer, string> = fs::remove_all(dir)
-		if removed.is_failure():
+PRIVATE FUNCTION teardown() RETURNS void:
+	VARIABLE dir: string = env("HIPPO_EXAMPLE_DIR").value_or("")
+	IF dir NOT EQUAL "":
+		VARIABLE removed: Result OF integer AND string = fs::remove_all(dir)
+		IF removed.is_failure():
 			print("teardown: could not remove {dir}")
-		end
-	end
-end
+		END
+	END
+END
 
-private function arithmetic() returns hippo::Outcome:
-	mutable variable ctx: hippo::Context = hippo::context()
+PRIVATE FUNCTION arithmetic() RETURNS hippo::Outcome:
+	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
 	ctx.eq_integer("addition", 1 + 2, 3)
 	ctx.eq_string("concatenation", "hip" + "po", "hippo")
 	ctx.contains("substring", "hippopotamus", "popo")
-	ctx.eq_bytes("bytes", [104, 105], [104, 105])
-	return ctx.outcome()
-end
+	ctx.eq_bytes("bytes", ARRAY 104, 105 END, ARRAY 104, 105 END)
+	RETURN ctx.outcome()
+END
 
-private function fixture_files() returns hippo::Outcome:
-	mutable variable ctx: hippo::Context = hippo::context()
-	variable dir: string = env("HIPPO_EXAMPLE_DIR").value_or("")
-	ctx.check("fixture directory set", dir != "", "setup did not run")
-	match fs::read("{dir}/greeting.txt"):
-		case Success(content):
+PRIVATE FUNCTION fixture_files() RETURNS hippo::Outcome:
+	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
+	VARIABLE dir: string = env("HIPPO_EXAMPLE_DIR").value_or("")
+	ctx.check("fixture directory set", dir NOT EQUAL "", "setup did not run")
+	MATCH fs::read("{dir}/greeting.txt"):
+		CASE Success(content):
 			ctx.eq_string("greeting file", content, "hello, hippo\n")
-		end
-		case Failure(message):
-			ctx.check("greeting readable", false, message)
-		end
-	end
-	match fs::glob(dir, "*.txt"):
-		case Success(names):
+		END
+		CASE Failure(message):
+			ctx.check("greeting readable", FALSE, message)
+		END
+	END
+	MATCH fs::glob(dir, "*.txt"):
+		CASE Success(names):
 			ctx.eq_integer("glob finds the greeting", len(names), 1)
-		end
-		case Failure(message):
-			ctx.check("glob runs", false, message)
-		end
-	end
-	return ctx.outcome()
-end
+		END
+		CASE Failure(message):
+			ctx.check("glob runs", FALSE, message)
+		END
+	END
+	RETURN ctx.outcome()
+END
 
-private function main() returns integer:
-	return hippo::run_main([hippo::suite_with_fixture("example", setup, teardown,
-		[hippo::test_case("arithmetic", arithmetic),
-		hippo::test_case("fixture files", fixture_files),]),])
-end
+PRIVATE FUNCTION main() RETURNS integer:
+	RETURN hippo::run_main(ARRAY hippo::suite_with_fixture("example", setup, teardown,
+		ARRAY hippo::test_case("arithmetic", arithmetic),
+		hippo::test_case("fixture files", fixture_files), END), END)
+END

@@ -4,65 +4,65 @@
 // functions on the suite; these are the pieces they are
 // built from.
 
-import std::fs from std as fs
-import hippo::assert from hippo as assert
+IMPORT std::fs FROM std AS fs
+IMPORT hippo::assert FROM hippo AS assert
 
-public class TempDir:
-	public field path: string
-	public constructor(path: string):
-		self.path = path
-	end
-	public function write(self: Self, name: string,
-		content: string) returns Result<integer, string>:
-		return fs::write("{self.path}/{name}", content)
-	end
-	public function write_bytes(self: Self, name: string,
-		bytes: integer[]) returns Result<integer, string>:
-		return fs::write_bytes("{self.path}/{name}", bytes)
-	end
-	public function read(self: Self, name: string) returns Result<string, string>:
-		return fs::read("{self.path}/{name}")
-	end
-	public function exists(self: Self, name: string) returns boolean:
-		return fs::exists("{self.path}/{name}")
-	end
-	public function join(self: Self, name: string) returns string:
-		return "{self.path}/{name}"
-	end
+PUBLIC CLASS TempDir:
+	PUBLIC FIELD path: string
+	PUBLIC CONSTRUCTOR(path: string):
+		BIND path TO SELF.path
+	END
+	PUBLIC FUNCTION write(SELF: SELF, name: string, content: string) RETURNS Result OF integer AND
+		string:
+		RETURN fs::write("{SELF.path}/{name}", content)
+	END
+	PUBLIC FUNCTION write_bytes(SELF: SELF, name: string,
+		bytes: ARRAY OF integer) RETURNS Result OF integer AND string:
+		RETURN fs::write_bytes("{SELF.path}/{name}", bytes)
+	END
+	PUBLIC FUNCTION read(SELF: SELF, name: string) RETURNS Result OF string AND string:
+		RETURN fs::read("{SELF.path}/{name}")
+	END
+	PUBLIC FUNCTION exists(SELF: SELF, name: string) RETURNS boolean:
+		RETURN fs::exists("{SELF.path}/{name}")
+	END
+	PUBLIC FUNCTION join(SELF: SELF, name: string) RETURNS string:
+		RETURN "{SELF.path}/{name}"
+	END
 	// Removes the tree. A missing tree is Success, so teardown
 	// may call it unconditionally.
-	public function cleanup(self: Self) returns Result<integer, string>:
-		return fs::remove_all(self.path)
-	end
-end
+	PUBLIC FUNCTION cleanup(SELF: SELF) RETURNS Result OF integer AND string:
+		RETURN fs::remove_all(SELF.path)
+	END
+END
 
-public function temp_dir(prefix: string) returns Result<TempDir, string>:
-	match fs::temp_dir(prefix):
-		case Success(path):
-			return Success(new TempDir(path))
-		end
-		case Failure(message):
-			return Failure(message)
-		end
-	end
-end
+PUBLIC FUNCTION temp_dir(prefix: string) RETURNS Result OF TempDir AND string:
+	MATCH fs::temp_dir(prefix):
+		CASE Success(path):
+			RETURN Success(NEW TempDir(path))
+		END
+		CASE Failure(message):
+			RETURN Failure(message)
+		END
+	END
+END
 
 // The empty string when both files hold identical bytes,
 // else the first difference or the read failure.
-public function files_message(actual_path: string, expected_path: string) returns string:
-	match fs::read_bytes(actual_path):
-		case Success(actual):
-			match fs::read_bytes(expected_path):
-				case Success(expected):
-					return assert::bytes_message(actual, expected)
-				end
-				case Failure(message):
-					return message
-				end
-			end
-		end
-		case Failure(message):
-			return message
-		end
-	end
-end
+PUBLIC FUNCTION files_message(actual_path: string, expected_path: string) RETURNS string:
+	MATCH fs::read_bytes(actual_path):
+		CASE Success(actual):
+			MATCH fs::read_bytes(expected_path):
+				CASE Success(expected):
+					RETURN assert::bytes_message(actual, expected)
+				END
+				CASE Failure(message):
+					RETURN message
+				END
+			END
+		END
+		CASE Failure(message):
+			RETURN message
+		END
+	END
+END

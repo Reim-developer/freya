@@ -55,148 +55,148 @@ void test_regression_022_osr_loop_in_helper(void) {
     /* Scalar path: integer and float locals, nested loops, and a
        while loop with a short-circuit condition. */
     expect_osr(
-        "private function helper() returns integer:\n"
-        "\tmutable variable total: integer = 0\n"
-        "\tfor i: integer in 0..100000:\n"
-        "\t\ttotal += i % 7\n"
-        "\tend\n"
-        "\treturn total\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION helper() RETURNS integer:\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tFOR i: integer IN 0..100000:\n"
+        "\t\tBIND total + (i % 7) TO total\n"
+        "\tEND\n"
+        "\tRETURN total\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "end\n",
+        "END\n",
         "299995\n");
     expect_osr(
-        "private function helper() returns float:\n"
-        "\tmutable variable total: float = 0.0\n"
-        "\tmutable variable i: integer = 0\n"
-        "\twhile i < 10000 and total < 100000.0:\n"
-        "\t\ttotal += 0.5\n"
-        "\t\ti += 1\n"
-        "\tend\n"
-        "\treturn total\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION helper() RETURNS float:\n"
+        "\tMUTABLE VARIABLE total: float = 0.0\n"
+        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tWHILE i LESS THAN 10000 AND total LESS THAN 100000.0:\n"
+        "\t\tBIND total + 0.5 TO total\n"
+        "\t\tBIND i + 1 TO i\n"
+        "\tEND\n"
+        "\tRETURN total\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "end\n",
+        "END\n",
         "5000\n");
     expect_osr(
-        "private function helper() returns integer:\n"
-        "\tmutable variable total: integer = 0\n"
-        "\tfor i: integer in 0..200:\n"
-        "\t\tfor j: integer in 0..200:\n"
-        "\t\t\ttotal += (i + j) % 3\n"
-        "\t\tend\n"
-        "\tend\n"
-        "\treturn total\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION helper() RETURNS integer:\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tFOR i: integer IN 0..200:\n"
+        "\t\tFOR j: integer IN 0..200:\n"
+        "\t\t\tBIND total + ((i + j) % 3) TO total\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "\tRETURN total\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "end\n",
+        "END\n",
         "40000\n");
 
     /* General path: heap locals (array, string, map, enum,
        struct) live across the transfer. */
     expect_osr(
-        "private enumeration Shape:\n"
+        "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(integer)\n"
         "\tSquare(integer)\n"
-        "end\n"
-        "private structure Bag:\n"
-        "\tpublic field name: string\n"
-        "\tpublic field count: integer\n"
-        "end\n"
-        "private function helper() returns integer:\n"
-        "\tmutable variable bag: Bag = new Bag(name: \"\", count: 0)\n"
-        "\tmutable variable items: integer[] = []\n"
-        "\tmutable variable counts: Map<string, integer> = Map<string, integer> { \"k\": 0 }\n"
-        "\tmutable variable total: integer = 0\n"
-        "\tfor i: integer in 0..20000:\n"
-        "\t\tvariable shape: Shape = i % 2 == 0 ? Shape::Circle(i % 5) : Shape::Square(i % 3)\n"
-        "\t\ttotal += match shape { case Circle(r) => r, case Square(s) => s }\n"
+        "END\n"
+        "PRIVATE STRUCTURE Bag:\n"
+        "\tPUBLIC FIELD name: string\n"
+        "\tPUBLIC FIELD count: integer\n"
+        "END\n"
+        "PRIVATE FUNCTION helper() RETURNS integer:\n"
+        "\tMUTABLE VARIABLE bag: Bag = NEW Bag(name: \"\", count: 0)\n"
+        "\tMUTABLE VARIABLE items: ARRAY OF integer = ARRAY END\n"
+        "\tMUTABLE VARIABLE counts: Map OF string TO integer = Map OF string TO integer { \"k\": 0 }\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tFOR i: integer IN 0..20000:\n"
+        "\t\tVARIABLE shape: Shape = i % 2 EQUAL 0 ? Shape::Circle(i % 5) : Shape::Square(i % 3)\n"
+        "\t\tBIND total + (MATCH shape { CASE Circle(r) THEN r, CASE Square(s) THEN s }) TO total\n"
         "\t\titems.push(i % 13)\n"
-        "\t\tif len(items) > 64:\n"
-        "\t\t\ttotal += items[0]\n"
+        "\t\tIF len(items) GREATER THAN 64:\n"
+        "\t\t\tBIND total + items AT 0 TO total\n"
         "\t\t\titems.remove(0)\n"
-        "\t\tend\n"
-        "\t\tbag.name += \"x\"\n"
-        "\t\tbag.count += 1\n"
-        "\t\tif len(bag.name) > 128:\n"
-        "\t\t\ttotal += len(bag.name)\n"
-        "\t\t\tbag.name = \"\"\n"
-        "\t\tend\n"
+        "\t\tEND\n"
+        "\t\tBIND bag.name + \"x\" TO bag.name\n"
+        "\t\tBIND bag.count + 1 TO bag.count\n"
+        "\t\tIF len(bag.name) GREATER THAN 128:\n"
+        "\t\t\tBIND total + len(bag.name) TO total\n"
+        "\t\t\tBIND \"\" TO bag.name\n"
+        "\t\tEND\n"
         "\t\tcounts.insert(\"k\", i)\n"
-        "\tend\n"
-        "\treturn total + len(items) + counts.get(\"k\").value_or(0) + bag.count\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "\tEND\n"
+        "\tRETURN total + len(items) + counts.get(\"k\").value_or(0) + bag.count\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "end\n",
+        "END\n",
         "209653\n");
 
     /* A variable-self method whose loop tiers up still writes the
        mutated receiver back on return. */
     expect_osr(
-        "private structure Counter:\n"
-        "\tpublic field current: integer\n"
-        "end\n"
-        "implement Counter:\n"
-        "\tpublic function advance_many(mutable variable self: Counter, n: integer) returns integer:\n"
-        "\t\tfor i: integer in 0..n:\n"
-        "\t\t\tself.current += 1\n"
-        "\t\tend\n"
-        "\t\treturn self.current\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable counter: Counter = new Counter(current: 0)\n"
+        "PRIVATE STRUCTURE Counter:\n"
+        "\tPUBLIC FIELD current: integer\n"
+        "END\n"
+        "IMPLEMENT Counter:\n"
+        "\tPUBLIC FUNCTION advance_many(MUTABLE VARIABLE SELF: Counter, n: integer) RETURNS integer:\n"
+        "\t\tFOR i: integer IN 0..n:\n"
+        "\t\t\tBIND SELF.current + 1 TO SELF.current\n"
+        "\t\tEND\n"
+        "\t\tRETURN SELF.current\n"
+        "\tEND\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE counter: Counter = NEW Counter(current: 0)\n"
         "\tprint(counter.advance_many(50000))\n"
         "\tprint(counter.current)\n"
-        "end\n",
+        "END\n",
         "50000\n50000\n");
 
     /* Errors after the tier-up report the same span and message
        as the VM, on both paths. The faulting iteration is well
        past the back-edge threshold. */
     expect_osr_error(
-        "private function helper() returns integer:\n"
-        "\tmutable variable total: integer = 0\n"
-        "\tfor i: integer in 0..1000:\n"
-        "\t\ttotal += 10 / (100 - i)\n"
-        "\tend\n"
-        "\treturn total\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION helper() RETURNS integer:\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tFOR i: integer IN 0..1000:\n"
+        "\t\tBIND total + (10 / (100 - i)) TO total\n"
+        "\tEND\n"
+        "\tRETURN total\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "end\n",
+        "END\n",
         "division by zero");
     expect_osr_error(
-        "private function helper() returns integer:\n"
-        "\tmutable variable xs: integer[] = [1, 2, 3]\n"
-        "\tmutable variable total: integer = 0\n"
-        "\tfor i: integer in 0..1000:\n"
-        "\t\ttotal += xs[(i / 50) % 4]\n"
-        "\tend\n"
-        "\treturn total\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION helper() RETURNS integer:\n"
+        "\tMUTABLE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3 END\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tFOR i: integer IN 0..1000:\n"
+        "\t\tBIND total + (xs AT ((i / 50) % 4)) TO total\n"
+        "\tEND\n"
+        "\tRETURN total\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper())\n"
-        "end\n",
+        "END\n",
         "out of bounds");
 
     /* The shared recursion limit still applies when the looping
        frame tiers up and then recurses natively. */
     expect_osr_error(
-        "private function helper(n: integer) returns integer:\n"
-        "\tmutable variable total: integer = 0\n"
-        "\tfor i: integer in 0..100:\n"
-        "\t\ttotal += i\n"
-        "\tend\n"
-        "\treturn total + helper(n + 1)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION helper(n: integer) RETURNS integer:\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tFOR i: integer IN 0..100:\n"
+        "\t\tBIND total + i TO total\n"
+        "\tEND\n"
+        "\tRETURN total + helper(n + 1)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(helper(0))\n"
-        "end\n",
+        "END\n",
         "recursion limit");
 
     /* Aggressive collection through a general-path tier-up:
@@ -205,24 +205,24 @@ void test_regression_022_osr_loop_in_helper(void) {
        baseline. */
     {
         const char *source =
-            "private structure Node:\n"
-            "\tpublic field items: Node[]\n"
-            "\tpublic field value: integer\n"
-            "end\n"
-            "private function helper() returns integer:\n"
-            "\tmutable variable keep: Node[] = [new Node(items: [], value: 7)]\n"
-            "\tkeep[0].items = keep\n"
-            "\tmutable variable total: integer = 0\n"
-            "\tfor i: integer in 0..5000:\n"
-            "\t\tmutable variable nodes: Node[] = [new Node(items: [], value: i)]\n"
-            "\t\tnodes[0].items = nodes\n"
-            "\t\ttotal += nodes[0].items[0].value\n"
-            "\tend\n"
-            "\treturn total + keep[0].items[0].value\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "PRIVATE STRUCTURE Node:\n"
+            "\tPUBLIC FIELD items: ARRAY OF Node\n"
+            "\tPUBLIC FIELD value: integer\n"
+            "END\n"
+            "PRIVATE FUNCTION helper() RETURNS integer:\n"
+            "\tMUTABLE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
+            "\tBIND keep TO keep AT 0.items\n"
+            "\tMUTABLE VARIABLE total: integer = 0\n"
+            "\tFOR i: integer IN 0..5000:\n"
+            "\t\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END\n"
+            "\t\tBIND nodes TO nodes AT 0.items\n"
+            "\t\tBIND total + nodes AT 0.items AT 0.value TO total\n"
+            "\tEND\n"
+            "\tRETURN total + keep AT 0.items AT 0.value\n"
+            "END\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(helper())\n"
-            "end\n";
+            "END\n";
         size_t baseline = freya_runtime_live_objects();
         size_t previous = freya_gc_set_root_threshold(1);
         RunResult jit =

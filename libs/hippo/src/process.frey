@@ -4,102 +4,102 @@
 // kills. The expect_* helpers return the empty string on
 // success or the failure message, for Context.check_message.
 
-import std::process from std as process
+IMPORT std::process FROM std AS process
 
-public structure Ran:
-	public field status: integer
-	public field signal: integer
-	public field stdout: string
-	public field stderr: string
-	public field timed_out: boolean
-end
+PUBLIC STRUCTURE Ran:
+	PUBLIC FIELD status: integer
+	PUBLIC FIELD signal: integer
+	PUBLIC FIELD stdout: string
+	PUBLIC FIELD stderr: string
+	PUBLIC FIELD timed_out: boolean
+END
 
 // One explicit child specification. Empty cwd inherits
 // the working directory; env pairs are "name=value"
 // strings applied over the inherited environment unless
 // clear_env is set; timeout_ms 0 is no deadline.
-public structure Spec:
-	public field program: string
-	public field args: string[]
-	public field cwd: string
-	public field env: string[]
-	public field clear_env: boolean
-	public field stdin: string
-	public field timeout_ms: integer
-end
+PUBLIC STRUCTURE Spec:
+	PUBLIC FIELD program: string
+	PUBLIC FIELD args: ARRAY OF string
+	PUBLIC FIELD cwd: string
+	PUBLIC FIELD env: ARRAY OF string
+	PUBLIC FIELD clear_env: boolean
+	PUBLIC FIELD stdin: string
+	PUBLIC FIELD timeout_ms: integer
+END
 
-public function spec(program: string, args: string[]) returns Spec:
-	return new Spec(program: program, args: args, cwd: "", env: [], clear_env: false, stdin: "",
-		timeout_ms: 0)
-end
+PUBLIC FUNCTION spec(program: string, args: ARRAY OF string) RETURNS Spec:
+	RETURN NEW Spec(program: program, args: args, cwd: "", env: ARRAY END, clear_env: FALSE,
+		stdin: "", timeout_ms: 0)
+END
 
-public function run(spec: Spec) returns Result<Ran, string>:
-	mutable variable cmd: process::Command = process::command(spec.program)
+PUBLIC FUNCTION run(spec: Spec) RETURNS Result OF Ran AND string:
+	MUTABLE VARIABLE cmd: process::Command = process::command(spec.program)
 	cmd.args(spec.args)
-	if spec.cwd != "":
+	IF spec.cwd NOT EQUAL "":
 		cmd.current_dir(spec.cwd)
-	end
-	if spec.clear_env:
+	END
+	IF spec.clear_env:
 		cmd.env_clear()
-	end
-	for pair: string in spec.env:
-		variable at: integer = pair_index(pair)
-		if at > 0:
-			cmd.env(pair[0..at], pair[at + 1..])
-		end
-	end
-	if spec.stdin != "":
+	END
+	FOR pair: string IN spec.env:
+		VARIABLE at: integer = pair_index(pair)
+		IF at GREATER THAN 0:
+			cmd.env(pair AT 0..at, pair AT (at + 1)..)
+		END
+	END
+	IF spec.stdin NOT EQUAL "":
 		cmd.stdin_data(spec.stdin)
-	end
+	END
 	cmd.timeout_ms(spec.timeout_ms)
-	match cmd.output():
-		case Success(out):
-			return Success(new Ran(status: out.status, signal: out.signal, stdout: out.stdout,
+	MATCH cmd.output():
+		CASE Success(out):
+			RETURN Success(NEW Ran(status: out.status, signal: out.signal, stdout: out.stdout,
 				stderr: out.stderr, timed_out: out.timed_out))
-		end
-		case Failure(message):
-			return Failure(message)
-		end
-	end
-end
+		END
+		CASE Failure(message):
+			RETURN Failure(message)
+		END
+	END
+END
 
-private function pair_index(pair: string) returns integer:
-	variable characters: character[] = pair.characters()
-	for i: integer in 0..len(characters):
-		if characters[i] == '=':
-			return i
-		end
-	end
-	return -1
-end
+PRIVATE FUNCTION pair_index(pair: string) RETURNS integer:
+	VARIABLE characters: ARRAY OF character = pair.characters()
+	FOR i: integer IN 0..len(characters):
+		IF characters AT i EQUAL '=':
+			RETURN i
+		END
+	END
+	RETURN -1
+END
 
-public function expect_status(ran: Ran, expected: integer) returns string:
-	if ran.timed_out:
-		return "timed out, expected exit {expected}; stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
-	end
-	if ran.status != expected:
-		return "expected exit {expected}, got {ran.status} (signal {ran.signal}); stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
-	end
-	return ""
-end
+PUBLIC FUNCTION expect_status(ran: Ran, expected: integer) RETURNS string:
+	IF ran.timed_out:
+		RETURN "timed out, expected exit {expected}; stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
+	END
+	IF ran.status NOT EQUAL expected:
+		RETURN "expected exit {expected}, got {ran.status} (signal {ran.signal}); stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
+	END
+	RETURN ""
+END
 
-public function expect_stdout(ran: Ran, expected: string) returns string:
-	if ran.stdout != expected:
-		return "expected stdout \"{expected}\", got \"{ran.stdout}\" (exit {ran.status}, stderr \"{ran.stderr}\")"
-	end
-	return ""
-end
+PUBLIC FUNCTION expect_stdout(ran: Ran, expected: string) RETURNS string:
+	IF ran.stdout NOT EQUAL expected:
+		RETURN "expected stdout \"{expected}\", got \"{ran.stdout}\" (exit {ran.status}, stderr \"{ran.stderr}\")"
+	END
+	RETURN ""
+END
 
-public function expect_stdout_contains(ran: Ran, needle: string) returns string:
-	if not ran.stdout.contains(needle):
-		return "expected stdout to contain \"{needle}\", got \"{ran.stdout}\""
-	end
-	return ""
-end
+PUBLIC FUNCTION expect_stdout_contains(ran: Ran, needle: string) RETURNS string:
+	IF NOT ran.stdout.contains(needle):
+		RETURN "expected stdout to contain \"{needle}\", got \"{ran.stdout}\""
+	END
+	RETURN ""
+END
 
-public function expect_stderr_contains(ran: Ran, needle: string) returns string:
-	if not ran.stderr.contains(needle):
-		return "expected stderr to contain \"{needle}\", got \"{ran.stderr}\""
-	end
-	return ""
-end
+PUBLIC FUNCTION expect_stderr_contains(ran: Ran, needle: string) RETURNS string:
+	IF NOT ran.stderr.contains(needle):
+		RETURN "expected stderr to contain \"{needle}\", got \"{ran.stderr}\""
+	END
+	RETURN ""
+END

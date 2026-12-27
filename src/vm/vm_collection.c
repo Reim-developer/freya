@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-/* Map<K, V> and Set<T>: open-addressing hash tables with
+/* Map OF K AND V and Set OF T: open-addressing hash tables with
    insertion-order iteration.
 
    A collection value is a heap array of three slots:

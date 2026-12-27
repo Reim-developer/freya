@@ -2,18 +2,18 @@
 // with a comparator, and interpolation. Deterministic output.
 // Run with: freya run examples/word_count.frey
 
-private function main() returns void:
-	variable text: string =
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE text: string =
 		"the quick brown fox jumps over the lazy dog the fox runs and the dog sleeps"
-	mutable variable counts: Map<string, integer> = Map<string, integer> {}
-	for word: string in text.split(" "):
+	MUTABLE VARIABLE counts: Map OF string TO integer = Map OF string TO integer {}
+	FOR word: string IN text.split(" "):
 		counts.insert(word, counts.get(word).value_or(0) + 1)
-	end
-	mutable variable words: string[] = counts.keys()
-	words.sort(anonymous function [capture counts] (a: string, b: string) returns integer => counts
+	END
+	MUTABLE VARIABLE words: ARRAY OF string = counts.keys()
+	words.sort(ANONYMOUS FUNCTION CAPTURE counts (a: string, b: string) RETURNS integer THEN counts
 		.get(b).value_or(0) - counts.get(a).value_or(0))
-	for word: string in words:
+	FOR word: string IN words:
 		print("{word}: {counts.get(word).value_or(0)}")
-	end
+	END
 	print("distinct: {len(words)}")
-end
+END

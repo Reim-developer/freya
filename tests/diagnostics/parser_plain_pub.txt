@@ -1,11 +1,11 @@
 exit: 1
 parser_plain_pub.frey:1:1: error[E0201]: expected an import, uses, use, function, native function, foreign function, structure, class, enumeration, trait, type, constant, test, setup, teardown, macro, template, or implement declaration, found identifier
   |
-1 | pub function main() returns void:
+1 | pub FUNCTION main() RETURNS void:
   | ^^^ expected a declaration
   = help: compare with the grammar in the language reference
-parser_plain_pub.frey:1:5: error[E0209]: a function declaration must declare 'public' or 'private'; visibility has no default
+parser_plain_pub.frey:1:5: error[E0209]: a function declaration must declare 'PUBLIC' or 'PRIVATE'; visibility has no default
   |
-1 | pub function main() returns void:
+1 | pub FUNCTION main() RETURNS void:
   |     ^^^^^^^^ explicit visibility required
-  = help: write 'public' for a public declaration, or 'private' for a private one
+  = help: write 'PUBLIC' for a public declaration, or 'PRIVATE' for a private one

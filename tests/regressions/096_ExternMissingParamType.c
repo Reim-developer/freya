@@ -9,11 +9,10 @@
 
 void test_regression_096_extern_missing_param_type(void) {
     RunResult result = run_source(
-        "private unsafe foreign function f(x) returns integer from library \"c\" "
-        "symbol \"f\"\n"
-        "private function main() returns void:\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(x) RETURNS integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(result.diagnostics,

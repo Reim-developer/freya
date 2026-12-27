@@ -67,18 +67,18 @@ static int pool_size_for_test(void) {
 }
 
 #define BLOCKER_SOURCE                                                    \
-    "import std::asynchronous from std as asynchronous\n"                               \
-    "import std::fs from std as fs\n"                                     \
-    "import std::https from std as https\n"                               \
-    "private asynchronous function blocker(port: integer) "                      \
-    "returns Future<boolean>:\n"                                               \
-    "\tvariable result: Result<string, string> = await "                  \
+    "IMPORT std::asynchronous FROM std AS asynchronous\n"                               \
+    "IMPORT std::fs FROM std AS fs\n"                                     \
+    "IMPORT std::https FROM std AS https\n"                               \
+    "PRIVATE ASYNCHRONOUS FUNCTION blocker(port: integer) "                      \
+    "RETURNS Future OF boolean:\n"                                               \
+    "\tVARIABLE result: Result OF string AND string = AWAIT "                  \
     "https::request_asynchronous(\"GET\", "                                      \
-    "\"http://127.0.0.1:{port}/hold\", [], \"\", 0, false, "              \
-    "\"\", \"\", \"\", \"\", false, 0, 0, 2000, \"auto\", "               \
-    "\"\", \"\", \"\", false, [])\n"                                      \
-    "\treturn result.is_failure()\n"                                       \
-    "end\n"
+    "\"http://127.0.0.1:{port}/hold\", ARRAY END, \"\", 0, FALSE, "              \
+    "\"\", \"\", \"\", \"\", FALSE, 0, 0, 2000, \"auto\", "               \
+    "\"\", \"\", \"\", FALSE, ARRAY END)\n"                                      \
+    "\tRETURN result.is_failure()\n"                                       \
+    "END\n"
 
 void test_regression_154_threadpool_queue_work(void) {
     RegressionHoldListener hold;
@@ -126,57 +126,46 @@ void test_regression_154_threadpool_queue_work(void) {
             &fifos, "154", pool, 1500));
         snprintf(
             source, sizeof source,
-            "import std::asynchronous from std as asynchronous\n"
-            "import std::fs from std as fs\n"
-            "private asynchronous function fifo_writer(n: integer) "
-            "returns Future<boolean>:\n"
-            "\tvariable result: Result<integer, string> = "
-            "await fs::write_asynchronous("
-            "\"freya-regression-fifo-154-{n}\", \"fifo\")\n"
-            "\treturn result.is_success()\n"
-            "end\n"
-            "private asynchronous function run(blockers: integer) "
-            "returns Future<void>:\n"
-            "\tmutable variable tasks: Task<boolean>[] = []\n"
-            "\tmutable variable i: integer = 0\n"
-            "\twhile i < blockers:\n"
+            "IMPORT std::asynchronous FROM std AS asynchronous\n"
+            "IMPORT std::fs FROM std AS fs\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION fifo_writer(n: integer) RETURNS Future OF boolean:\n"
+            "\tVARIABLE result: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-fifo-154-{n}\", \"fifo\")\n"
+            "\tRETURN result.is_success()\n"
+            "END\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(blockers: integer) RETURNS Future OF void:\n"
+            "\tMUTABLE VARIABLE tasks: ARRAY OF Task OF boolean = ARRAY END\n"
+            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "\tWHILE i LESS THAN blockers:\n"
             "\t\ttasks.push(spawn(fifo_writer(i)))\n"
-            "\t\ti = i + 1\n"
-            "\tend\n"
-            "\tawait asynchronous::sleep(200)\n"
-            "\tvariable write_task: Task<Result<integer, "
-            "string>> = spawn(fs::write_asynchronous("
-            "\"freya-regression-154-queued.txt\", \"queued\"))\n"
-            "\tawait asynchronous::sleep(50)\n"
+            "\t\tBIND i + 1 TO i\n"
+            "\tEND\n"
+            "\tAWAIT asynchronous::sleep(200)\n"
+            "\tVARIABLE write_task: Task OF Result OF integer AND string = spawn(fs::write_asynchronous(\"freya-regression-154-queued.txt\", \"queued\"))\n"
+            "\tAWAIT asynchronous::sleep(50)\n"
             "\tprint(write_task.cancel())\n"
-            "\tawait asynchronous::sleep(50)\n"
+            "\tAWAIT asynchronous::sleep(50)\n"
             "\tprint(write_task.is_done())\n"
-            "\tmutable variable successes: integer = 0\n"
-            "\tfor task: Task<boolean> in tasks:\n"
-            "\t\tif await task:\n"
-            "\t\t\tsuccesses = successes + 1\n"
-            "\t\tend\n"
-            "\tend\n"
+            "\tMUTABLE VARIABLE successes: integer = 0\n"
+            "\tFOR task: Task OF boolean IN tasks:\n"
+            "\t\tIF AWAIT task:\n"
+            "\t\t\tBIND successes + 1 TO successes\n"
+            "\t\tEND\n"
+            "\tEND\n"
             "\tprint(successes)\n"
-            "\tprint(fs::read("
-            "\"freya-regression-154-queued.txt\")"
-            ".is_failure())\n"
-            "\tmatch await fs::write_asynchronous("
-            "\"freya-regression-154-queued.txt\", \"landed\"):\n"
-            "\t\tcase Success(bytes):\n"
+            "\tprint(fs::read(\"freya-regression-154-queued.txt\").is_failure())\n"
+            "\tMATCH AWAIT fs::write_asynchronous(\"freya-regression-154-queued.txt\", \"landed\"):\n"
+            "\t\tCASE Success(bytes):\n"
             "\t\t\tprint(bytes)\n"
-            "\t\tend\n"
-            "\t\tcase Failure(message):\n"
+            "\t\tEND\n"
+            "\t\tCASE Failure(message):\n"
             "\t\t\tprint(message)\n"
-            "\t\tend\n"
-            "\tend\n"
-            "\tprint(fs::read("
-            "\"freya-regression-154-queued.txt\")"
-            ".value_or(\"missing\"))\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "\t\tEND\n"
+            "\tEND\n"
+            "\tprint(fs::read(\"freya-regression-154-queued.txt\").value_or(\"missing\"))\n"
+            "END\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run(%d))\n"
-            "end\n",
+            "END\n",
             pool);
         timespec_get(&start, TIME_UTC);
         {
@@ -198,28 +187,30 @@ void test_regression_154_threadpool_queue_work(void) {
     snprintf(
         source, sizeof source,
         BLOCKER_SOURCE
-        "private asynchronous function slow(port: integer) "
-        "returns Future<boolean>:\n"
-        "\tdefer print(\"defer slow\")\n"
-        "\treturn await blocker(port)\n"
-        "end\n"
-        "private asynchronous function run(port: integer) "
-        "returns Future<void>:\n"
-        "\tvariable task: Task<boolean> = spawn(slow(port))\n"
-        "\tawait asynchronous::sleep(200)\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION slow(port: integer) RETURNS Future OF boolean:\n"
+        "\tDEFER print(\"defer slow\")\n"
+        "\tRETURN AWAIT blocker(port)\n"
+        "END\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
+        "\tVARIABLE task: Task OF boolean = spawn(slow(port))\n"
+        "\tAWAIT asynchronous::sleep(200)\n"
         "\tprint(task.cancel())\n"
-        "\tawait asynchronous::sleep(50)\n"
+        "\tAWAIT asynchronous::sleep(50)\n"
         "\tprint(task.is_done())\n"
         "\tprint(\"run done\")\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run(%d))\n"
         "\tprint(\"main done\")\n"
-        "end\n",
+        "END\n",
         hold.port);
     timespec_get(&start, TIME_UTC);
     expect_output(source,
-                  "true\ndefer slow\ntrue\nrun done\nmain done\n");
+                  "true\n"
+                  "defer slow\n"
+                  "true\n"
+                  "run done\n"
+                  "main done\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 1500);
 
     /* Concurrency beyond the pool size: file writes and
@@ -238,57 +229,45 @@ void test_regression_154_threadpool_queue_work(void) {
             regression_server_start(&server, 4, responses));
         snprintf(
             source, sizeof source,
-            "import std::fs from std as fs\n"
-            "import std::https from std as https\n"
-            "private asynchronous function writer(n: integer) "
-            "returns Future<integer>:\n"
-            "\tvariable written: Result<integer, string> = "
-            "await fs::write_asynchronous("
-            "\"freya-regression-154-{n}.txt\", \"data-{n}\")\n"
-            "\tvariable read_back: Result<string, string> = "
-            "await fs::read_asynchronous("
-            "\"freya-regression-154-{n}.txt\")\n"
-            "\tif written.is_failure() or "
-            "read_back.value_or(\"\") != \"data-{n}\":\n"
-            "\t\treturn -1\n"
-            "\tend\n"
-            "\treturn written.value_or(0)\n"
-            "end\n"
-            "private asynchronous function fetch(port: integer) "
-            "returns Future<string>:\n"
-            "\tvariable result: Result<string, string> = "
-            "await https::request_asynchronous(\"GET\", "
-            "\"http://127.0.0.1:{port}/ok\", [], \"\", 0, "
-            "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, "
-            "\"auto\", \"\", \"\", \"\", false, [])\n"
-            "\treturn result.value_or(\"ERR\")\n"
-            "end\n"
-            "private asynchronous function run(port: integer) "
-            "returns Future<void>:\n"
-            "\tmutable variable writers: Task<integer>[] = []\n"
-            "\tmutable variable fetches: Task<string>[] = []\n"
-            "\tmutable variable i: integer = 0\n"
-            "\twhile i < 24:\n"
+            "IMPORT std::fs FROM std AS fs\n"
+            "IMPORT std::https FROM std AS https\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION writer(n: integer) RETURNS Future OF integer:\n"
+            "\tVARIABLE written: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-154-{n}.txt\", \"data-{n}\")\n"
+            "\tVARIABLE read_back: Result OF string AND string = AWAIT fs::read_asynchronous(\"freya-regression-154-{n}.txt\")\n"
+            "\tIF written.is_failure() OR read_back.value_or(\"\") NOT EQUAL \"data-{n}\":\n"
+            "\t\tRETURN -1\n"
+            "\tEND\n"
+            "\tRETURN written.value_or(0)\n"
+            "END\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION fetch(port: integer) RETURNS Future OF string:\n"
+            "\tVARIABLE result: Result OF string AND string = AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:{port}/ok\", ARRAY END, \"\", 0, FALSE, \"\", \"\", \"\", \"\", FALSE, 0, 0, 0, \"auto\", \"\", \"\", \"\", FALSE, ARRAY END)\n"
+            "\tRETURN result.value_or(\"ERR\")\n"
+            "END\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
+            "\tMUTABLE VARIABLE writers: ARRAY OF Task OF integer = ARRAY END\n"
+            "\tMUTABLE VARIABLE fetches: ARRAY OF Task OF string = ARRAY END\n"
+            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "\tWHILE i LESS THAN 24:\n"
             "\t\twriters.push(spawn(writer(i)))\n"
-            "\t\ti = i + 1\n"
-            "\tend\n"
-            "\ti = 0\n"
-            "\twhile i < 4:\n"
+            "\t\tBIND i + 1 TO i\n"
+            "\tEND\n"
+            "\tBIND 0 TO i\n"
+            "\tWHILE i LESS THAN 4:\n"
             "\t\tfetches.push(spawn(fetch(port)))\n"
-            "\t\ti = i + 1\n"
-            "\tend\n"
-            "\tmutable variable total: integer = 0\n"
-            "\tfor task: Task<integer> in writers:\n"
-            "\t\ttotal = total + await task\n"
-            "\tend\n"
+            "\t\tBIND i + 1 TO i\n"
+            "\tEND\n"
+            "\tMUTABLE VARIABLE total: integer = 0\n"
+            "\tFOR task: Task OF integer IN writers:\n"
+            "\t\tBIND total + AWAIT task TO total\n"
+            "\tEND\n"
             "\tprint(total)\n"
-            "\tfor task: Task<string> in fetches:\n"
-            "\t\tprint(await task)\n"
-            "\tend\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "\tFOR task: Task OF string IN fetches:\n"
+            "\t\tprint(AWAIT task)\n"
+            "\tEND\n"
+            "END\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run(%d))\n"
-            "end\n",
+            "END\n",
             server.port);
         expect_output(source, "158\nok\nok\nok\nok\n");
         regression_server_join(&server);
@@ -314,34 +293,26 @@ void test_regression_154_threadpool_queue_work(void) {
             &fifos, "154d", pool, 1500));
         snprintf(
             source, sizeof source,
-            "import std::asynchronous from std as asynchronous\n"
-            "import std::fs from std as fs\n"
-            "private asynchronous function fifo_writer(n: integer) "
-            "returns Future<boolean>:\n"
-            "\tvariable result: Result<integer, string> = "
-            "await fs::write_asynchronous("
-            "\"freya-regression-fifo-154d-{n}\", \"fifo\")\n"
-            "\treturn result.is_success()\n"
-            "end\n"
-            "private asynchronous function run(blockers: integer) "
-            "returns Future<void>:\n"
-            "\tmutable variable i: integer = 0\n"
-            "\twhile i < blockers:\n"
-            "\t\tvariable held: Task<boolean> = "
-            "spawn(fifo_writer(i))\n"
-            "\t\ti = i + 1\n"
-            "\tend\n"
-            "\tawait asynchronous::sleep(200)\n"
-            "\tvariable write_task: Task<Result<integer, "
-            "string>> = spawn(fs::write_asynchronous("
-            "\"freya-regression-154-destroy.txt\", "
-            "\"destroy\"))\n"
-            "\tawait asynchronous::sleep(100)\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "IMPORT std::asynchronous FROM std AS asynchronous\n"
+            "IMPORT std::fs FROM std AS fs\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION fifo_writer(n: integer) RETURNS Future OF boolean:\n"
+            "\tVARIABLE result: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-fifo-154d-{n}\", \"fifo\")\n"
+            "\tRETURN result.is_success()\n"
+            "END\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(blockers: integer) RETURNS Future OF void:\n"
+            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "\tWHILE i LESS THAN blockers:\n"
+            "\t\tVARIABLE held: Task OF boolean = spawn(fifo_writer(i))\n"
+            "\t\tBIND i + 1 TO i\n"
+            "\tEND\n"
+            "\tAWAIT asynchronous::sleep(200)\n"
+            "\tVARIABLE write_task: Task OF Result OF integer AND string = spawn(fs::write_asynchronous(\"freya-regression-154-destroy.txt\", \"destroy\"))\n"
+            "\tAWAIT asynchronous::sleep(100)\n"
+            "END\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run(%d))\n"
             "\tprint(\"main done\")\n"
-            "end\n",
+            "END\n",
             pool);
         timespec_get(&start, TIME_UTC);
         expect_output(source, "main done\n");
@@ -358,21 +329,20 @@ void test_regression_154_threadpool_queue_work(void) {
             TEST_ASSERT_NULL(file);
         }
         expect_output(
-            "import std::fs from std as fs\n"
-            "private asynchronous function run() returns Future<void>:\n"
-            "\tmatch await fs::write_asynchronous("
-            "\"freya-regression-154-destroy.txt\", \"after\"):\n"
-            "\t\tcase Success(bytes):\n"
+            "IMPORT std::fs FROM std AS fs\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
+            "\tMATCH AWAIT fs::write_asynchronous(\"freya-regression-154-destroy.txt\", \"after\"):\n"
+            "\t\tCASE Success(bytes):\n"
             "\t\t\tprint(bytes)\n"
-            "\t\tend\n"
-            "\t\tcase Failure(message):\n"
+            "\t\tEND\n"
+            "\t\tCASE Failure(message):\n"
             "\t\t\tprint(message)\n"
-            "\t\tend\n"
-            "\tend\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "\t\tEND\n"
+            "\tEND\n"
+            "END\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run())\n"
-            "end\n",
+            "END\n",
             "5\n");
         remove("freya-regression-154-destroy.txt");
     }

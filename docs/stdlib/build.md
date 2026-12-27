@@ -1,7 +1,7 @@
 # std/build
 
 The declarative project graph a `build.frey` file returns.
-Import with `import std::build from std as build`. It is the only
+Import with `IMPORT std::build FROM std AS build`. It is the only
 module a build file may import; analysis runs in a sandbox
 with no file, environment, process, or network capability.
 The guide is [Build system](../guide/build-system.md).
@@ -22,7 +22,7 @@ Construct targets through `Builder` methods, not literals.
 The declarative graph: every declared test target plus the
 declared module tree, assembled by `Builder.graph`. A
 project that declares only a module tree returns an empty
-target list: `return b.graph([])`.
+target list: `RETURN b.graph(ARRAY END)`.
 
 ## Builder
 

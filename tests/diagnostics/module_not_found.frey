@@ -1,4 +1,4 @@
-import nosuchmodule from nosuchmodule as nope
-private function main() returns void:
-    print(1)
-end
+IMPORT nosuchmodule FROM nosuchmodule AS nope
+PRIVATE FUNCTION main() RETURNS void:
+	print(1)
+END

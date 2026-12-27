@@ -44,7 +44,7 @@ std::uint64_t Database::signatureOf(const ParsedAst &snapshot) {
         if (!import.isPublic) {
             continue;
         }
-        print.add("import");
+        print.add("IMPORT");
         print.add(import.path);
         print.add(import.crateName);
         print.add(import.alias);
@@ -53,7 +53,7 @@ std::uint64_t Database::signatureOf(const ParsedAst &snapshot) {
         if (!use.isPublic) {
             continue;
         }
-        print.add("use");
+        print.add("USE");
         print.add(use.moduleAlias);
         print.add(use.fromPath);
         print.add(use.name);

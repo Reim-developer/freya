@@ -8,19 +8,19 @@
    cancel must reach their own handlers. */
 void test_regression_024_core_method_routing(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"
         "\tprint(ch.send(7))\n"
-        "\tmatch ch.recv():\n"
-        "\t\tcase Some(v):\n"
+        "\tMATCH ch.recv():\n"
+        "\t\tCASE Some(v):\n"
         "\t\t\tprint(v)\n"
-        "\t\tend\n"
-        "\t\tcase None:\n"
+        "\t\tEND\n"
+        "\t\tCASE None:\n"
         "\t\t\tprint(\"none\")\n"
-        "\t\tend\n"
-        "\tend\n"
+        "\t\tEND\n"
+        "\tEND\n"
         "\tprint(ch.is_closed())\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("true\n7\nfalse\n", result.output);

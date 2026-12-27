@@ -1,6 +1,6 @@
-import std::deps from std as deps
-public function manifest(d: deps::Deps) returns deps::Manifest:
+IMPORT std::deps FROM std AS deps
+PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
 	d.package("app", version: "0.1.0")
-	variable evil: deps::Dependency = d.git("evil", "$(touch pwned)")
-	return d.manifest([evil])
-end
+	VARIABLE evil: deps::Dependency = d.git("evil", "$(touch pwned)")
+	RETURN d.manifest(ARRAY evil END)
+END

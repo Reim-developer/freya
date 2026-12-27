@@ -11,15 +11,15 @@
  *
  * Manifest deps.frey, analyzed in the sandbox like
  * build.frey (see include/freya/deps_file.h):
- *   import std::deps from std as deps
- *   public function manifest(d: deps::Deps) returns deps::Manifest:
+ *   IMPORT std::deps FROM std AS deps
+ *   PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
  *       d.package("app", version: "0.1.0")
- *       variable greeter: deps::Dependency = d.path("greeter", "../greeter")
- *       variable helper: deps::Dependency = d.git("helper",
+ *       VARIABLE greeter: deps::Dependency = d.path("greeter", "../greeter")
+ *       VARIABLE helper: deps::Dependency = d.git("helper",
  *           "https://example.com/helper.git", tag: "v1")
- *       variable json: deps::Dependency = d.registry("json", "^1.2.0")
- *       return d.manifest([greeter, helper, json])
- *   end
+ *       VARIABLE json: deps::Dependency = d.registry("json", "^1.2.0")
+ *       RETURN d.manifest(ARRAY greeter, helper, json END)
+ *   END
  *
  * install resolves dependencies (transitively, highest
  * version satisfying every constraint), copies each package
@@ -109,23 +109,24 @@ static int scaffold_project(FILE *out, FILE *err,
         return 1;
     }
     snprintf(text, sizeof text,
-             "import std::deps from std as deps\n\n"
-             "public function manifest(d: deps::Deps) returns "
-             "deps::Manifest:\n"
+             "IMPORT std::deps FROM std AS deps\n"
+             "\n"
+             "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
              "\td.package(\"%s\", version: \"0.1.0\")\n"
-             "\treturn d.manifest([])\nend\n",
+             "\tRETURN d.manifest(ARRAY END)\n"
+             "END\n",
              package);
     if (!freya_pkg_write_file(deps_file, text)) {
         fprintf(err, "freya: error[E1105]: cannot write %s\n", deps_file);
         return 1;
     }
     snprintf(text, sizeof text,
-             "import std::build from std as build\n\n"
-             "public function targets(b: build::Builder) returns "
-             "build::Graph:\n"
-             "\tvariable tests: build::Target = b.freya_test("
-             "\"%s-tests\", entry: \"tests/%s_test.frey\")\n"
-             "\treturn b.graph([tests])\nend\n",
+             "IMPORT std::build FROM std AS build\n"
+             "\n"
+             "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+             "\tVARIABLE tests: build::Target = b.freya_test(\"%s-tests\", entry: \"tests/%s_test.frey\")\n"
+             "\tRETURN b.graph(ARRAY tests END)\n"
+             "END\n",
              package, package);
     if (!freya_pkg_write_file(build_file, text)) {
         fprintf(err, "freya: error[E1105]: cannot write %s\n", build_file);
@@ -133,19 +134,20 @@ static int scaffold_project(FILE *out, FILE *err,
     }
     if (!freya_pkg_make_dir(src_dir) ||
         !freya_pkg_write_file(main_file,
-                    "private function main() returns void:\n"
-                    "\tprint(\"hello, freya\")\nend\n")) {
+                    "PRIVATE FUNCTION main() RETURNS void:\n"
+                    "\tprint(\"hello, freya\")\n"
+                    "END\n")) {
         fprintf(err, "freya: error[E1105]: cannot write %s\n", main_file);
         return 1;
     }
     if (!freya_pkg_make_dir(tests_dir) ||
         !freya_pkg_write_file(test_file,
-                    "// Native tests for this project, declared "
-                    "in build.frey\n"
-                    "// as a freya_test target. Run them with: "
-                    "freya test\n\n"
-                    "test \"arithmetic\":\n"
-                    "\tassert_eq(1 + 1, 2)\nend\n")) {
+                    "// Native tests for this project, declared in build.frey\n"
+                    "// as a freya_test target. Run them with: freya test\n"
+                    "\n"
+                    "TEST \"arithmetic\":\n"
+                    "\tassert_eq(1 + 1, 2)\n"
+                    "END\n")) {
         fprintf(err, "freya: error[E1105]: cannot write %s\n",
                 test_file);
         return 1;
@@ -389,8 +391,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                      ", subdir: \"%s\"", subdir);
         }
         snprintf(declaration, sizeof declaration,
-                 "variable %s: deps::Dependency = d.%s(\"%s\", "
-                 "\"%s\"%s)\n",
+                 "VARIABLE %s: deps::Dependency = d.%s(\"%s\", \"%s\"%s)\n",
                  ident, method, argv[3], value, options);
     }
     text = freya_pkg_read_file("deps.frey");
@@ -403,13 +404,13 @@ static int pkg_add(FILE *out, FILE *err, int argc,
        file written another way is the developer's to
        edit; rewriting it would destroy the declaration
        logic the sandbox exists to allow. */
-    manifest_call = strstr(text, "return d.manifest([");
+    manifest_call = strstr(text, "RETURN d.manifest(ARRAY");
     list_close = manifest_call == NULL
                      ? NULL
-                     : strstr(manifest_call, "])");
+                     : strstr(manifest_call, " END)");
     if (manifest_call == NULL || list_close == NULL) {
         fprintf(err, "freya pkg: error[E1104]: deps.frey does not end in "
-                     "the standard return d.manifest([...]) "
+                     "the standard RETURN d.manifest(ARRAY ... END) "
                      "shape; declare '%s' in deps.frey "
                      "directly, then run freya pkg "
                      "install\n",
@@ -421,8 +422,8 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         size_t head = (size_t)(manifest_call - text);
         size_t list = (size_t)(list_close - manifest_call);
         int empty_list =
-            strncmp(manifest_call, "return d.manifest([])",
-                    21) == 0;
+            strncmp(manifest_call, "RETURN d.manifest(ARRAY END)",
+                    28) == 0;
         size_t capacity = strlen(text) +
                           strlen(declaration) +
                           strlen(ident) + 8;
@@ -436,7 +437,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         }
         snprintf(updated, capacity, "%.*s%s\t%.*s%s%s",
                  (int)head, text, declaration, (int)list,
-                 manifest_call, empty_list ? "" : ", ",
+                 manifest_call, empty_list ? " " : ", ",
                  ident);
         strcat(updated, list_close);
     }

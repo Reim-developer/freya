@@ -142,7 +142,7 @@ int freya_repl_compile_attempt(FreyaReplSession *session, const char *extra_decl
         freya_repl_text_append_str(&source, extra_decl);
         freya_repl_text_append_str(&source, "\n");
     }
-    freya_repl_text_append_str(&source, "private function main() returns void:\n");
+    freya_repl_text_append_str(&source, "PRIVATE FUNCTION main() RETURNS void:\n");
     freya_repl_text_append(&source, session->statements.data == NULL
                              ? ""
                              : session->statements.data,
@@ -155,7 +155,7 @@ int freya_repl_compile_attempt(FreyaReplSession *session, const char *extra_decl
         marker_end = source.count;
         freya_repl_text_append_str(&source, REPL_MARKER_TEXT);
     }
-    freya_repl_text_append_str(&source, "end\n");
+    freya_repl_text_append_str(&source, "END\n");
     if (source.failed) {
         free(source.data);
         return 2;

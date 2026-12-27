@@ -5,7 +5,7 @@ and `args` builtins; running another program is an
 explicit import.
 
 ```text
-import std::process from std as process
+IMPORT std::process FROM std AS process
 ```
 
 ## Command
@@ -26,13 +26,13 @@ program containing a path separator is used as given.
 | `env_clear()` | Start from an empty environment instead of inheriting. Explicit `env` entries still apply. |
 | `current_dir(dir)` | Run the child in `dir` instead of the current directory. |
 | `timeout_ms(milliseconds)` | Bound the whole run; on expiry the child is killed and the `Output` reports `timed_out`. Zero, the default, is no deadline. A negative value is a `Failure` at run time. |
-| `output()` | Spawn, capture stdout and stderr, feed any `stdin_data`, and wait. Returns `Result<Output, string>`. |
+| `output()` | Spawn, capture stdout and stderr, feed any `stdin_data`, and wait. Returns `Result OF Output AND string`. |
 | `status()` | Spawn with stdout and stderr inherited and wait. The `Output` carries only status, signal, and `timed_out`. |
 | `spawn()` | Spawn with captured stdout and stderr and return the running `Child`. `timeout_ms` does not apply; bound the wait instead. |
 | `spawn_piped()` | Spawn with stdin, stdout, and stderr all piped and open for interactive protocols. `stdin_data` is a `Failure` here; the caller owns stdin. |
-| `output_asynchronous()` | The asynchronous form of `output()`: `Future<Result<Output, string>>`, waited for on the event loop. |
+| `output_asynchronous()` | The asynchronous form of `output()`: `Future OF Result OF Output AND string`, waited for on the event loop. |
 | `status_asynchronous()` | The asynchronous form of `status()`. |
-| `spawn_asynchronous()` | The asynchronous form of `spawn()`: `Future<Result<Child, string>>` with captured streams draining while the loop is driven. |
+| `spawn_asynchronous()` | The asynchronous form of `spawn()`: `Future OF Result OF Child AND string` with captured streams draining while the loop is driven. |
 | `spawn_piped_asynchronous()` | The asynchronous form of `spawn_piped()`. `stdin_data` is a `Failure` here, as `spawn_piped`. |
 
 The environment is inherited unless `env_clear` opts out;
@@ -55,14 +55,14 @@ wait timed out), `signal`, `stdout`, `stderr`, and
 | --- | --- |
 | `id()` | The operating-system process id, or 0 once waited on. |
 | `write_stdin(text, timeout_ms)` | Write to a `spawn_piped` child's stdin. `timeout_ms` must be positive. `Success` is the bytes written, short of `len(text)` only on timeout. |
-| `read_stdout(max_bytes, timeout_ms)` | Read up to `max_bytes` from a `spawn_piped` child's stdout. Returns `Result<PipeRead, string>`. |
+| `read_stdout(max_bytes, timeout_ms)` | Read up to `max_bytes` from a `spawn_piped` child's stdout. Returns `Result OF PipeRead AND string`. |
 | `read_stderr(max_bytes, timeout_ms)` | The `read_stdout` contract on stderr. |
 | `close_stdin()` | Close a `spawn_piped` child's stdin. Closing twice is `Success`. |
 | `kill()` | Kill the child. The exit is still collected with `wait`. |
 | `wait()` | Wait without a deadline and collect the captured output. |
 | `wait_timeout(milliseconds)` | Wait at most `milliseconds` (0 is no deadline); on expiry the child is killed and the `Output` reports `timed_out`. |
-| `write_stdin_asynchronous(text, timeout_ms)` | The asynchronous form of `write_stdin` for a `spawn_piped_asynchronous` child: `Future<Result<integer, string>>`. |
-| `read_stdout_asynchronous(max_bytes, timeout_ms)` | The asynchronous form of `read_stdout`: `Future<Result<PipeRead, string>>`. |
+| `write_stdin_asynchronous(text, timeout_ms)` | The asynchronous form of `write_stdin` for a `spawn_piped_asynchronous` child: `Future OF Result OF integer AND string`. |
+| `read_stdout_asynchronous(max_bytes, timeout_ms)` | The asynchronous form of `read_stdout`: `Future OF Result OF PipeRead AND string`. |
 | `read_stderr_asynchronous(max_bytes, timeout_ms)` | The asynchronous form of `read_stderr`. |
 | `wait_asynchronous()` | The asynchronous form of `wait` for a `spawn_asynchronous` or `spawn_piped_asynchronous` child. |
 | `wait_timeout_asynchronous(milliseconds)` | The asynchronous form of `wait_timeout`. |
@@ -135,25 +135,25 @@ program ends is killed and reaped, never left as a zombie.
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `run_shell(command)` | `Result<integer, string>` | Runs a shell command and waits for it. `Success` is the shell's exit code, the same status `Command` reports in `Output.status`: -1 when a signal killed the shell (the signal number itself needs `Command`), and a missing command is the shell's own exit code, 127 on POSIX. `Failure` is only a shell that cannot start, or a command string containing a NUL byte. The command is one shell string, with everything that implies: quote untrusted input yourself, or do not put it in the string at all. Prefer `Command`, whose argv needs no quoting. |
+| `run_shell(command)` | `Result OF integer AND string` | Runs a shell command and waits for it. `Success` is the shell's exit code, the same status `Command` reports in `Output.status`: -1 when a signal killed the shell (the signal number itself needs `Command`), and a missing command is the shell's own exit code, 127 on POSIX. `Failure` is only a shell that cannot start, or a command string containing a NUL byte. The command is one shell string, with everything that implies: quote untrusted input yourself, or do not put it in the string at all. Prefer `Command`, whose argv needs no quoting. |
 
 ```freya check
-import std::process from std as process
+IMPORT std::process FROM std AS process
 
-private function main() returns void:
-    mutable variable cmd: process::Command = process::command("git")
-    cmd.args(["status", "--porcelain"])
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE cmd: process::Command = process::command("git")
+    cmd.args(ARRAY "status", "--porcelain" END)
     cmd.timeout_ms(10000)
-    match cmd.output():
-        case Success(out):
+    MATCH cmd.output():
+        CASE Success(out):
             print(out.status)
             print(out.stdout)
-        end
-        case Failure(message):
+        END
+        CASE Failure(message):
             print(message)
-        end
-    end
-end
+        END
+    END
+END
 ```
 
 ---

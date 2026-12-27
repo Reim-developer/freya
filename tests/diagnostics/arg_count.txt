@@ -1,5 +1,5 @@
 exit: 1
-arg_count.frey:5:11: error[E0501]: missing argument for parameter 'b' of function 'add'
+arg_count.frey:5:8: error[E0501]: missing argument for parameter 'b' of function 'add'
   |
 5 |     print(add(1))
   |           ^^^ argument count mismatch

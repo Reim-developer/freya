@@ -55,15 +55,15 @@ on the right.
 | EQ_STRING, NE_STRING, LT_STRING, LE_STRING, GT_STRING, GE_STRING | | `string string -> boolean` | Byte-wise string comparison. |
 | JUMP | i32 offset | `->` | Unconditional jump. |
 | JUMP_IF_FALSE | i32 offset | `boolean ->` | Pop and jump when false. |
-| JUMP_IF_FALSE_KEEP | i32 offset | `boolean -> boolean` | Jump when false, keeping the value (short-circuit `and`). |
-| JUMP_IF_TRUE_KEEP | i32 offset | `boolean -> boolean` | Jump when true, keeping the value (short-circuit `or`). |
+| JUMP_IF_FALSE_KEEP | i32 offset | `boolean -> boolean` | Jump when false, keeping the value (short-circuit `AND`). |
+| JUMP_IF_TRUE_KEEP | i32 offset | `boolean -> boolean` | Jump when true, keeping the value (short-circuit `OR`). |
 | CALL | u16 function, u16 argc | `arg... -> value` | Call a function; arguments become its first locals. |
 | CALL_BUILTIN | u8 builtin, u8 argc | `arg... -> value` | Call a builtin: `print`, `len`, `integer`, `float`, `assert`, or a math builtin. |
 | RETURN | | `value ->` | Release frame locals and operand temporaries below the value, then return value to the caller. The `?` early return relies on this to fire mid-expression. |
 | BUILD_ARRAY | u16 count | `value... -> array` | Build an array from count values, in order. |
 | BUILD_STRUCT | u16 structure, u16 count, count u16 field indexes | `value... -> structure` | Build a structure; values are in source order and each field index says where it lands. |
 | INDEX_LOAD | | `array integer -> value` | Bounds-checked element load, retained. |
-| FIELD_LOAD | u16 field | `structure -> value` | Field load, retained (structures copy). |
+| FIELD_LOAD | u16 field | `STRUCTURE - GREATER THAN value` | Field load, retained (structures copy). |
 | STORE_PATH | u16 root slot, u16 step count, steps | `value index... ->` | Store value through a field/index path from a root local. Each step is a kind byte (0 field, 1 index) plus a u16 field index; index values are consumed from the stack in path order. Bounds are checked during traversal. |
 | BIT_AND_INTEGER, BIT_OR_INTEGER, BIT_XOR_INTEGER | | `integer integer -> integer` | Bitwise operations on the 64-bit pattern. |
 | BIT_NOT_INTEGER | | `integer -> integer` | Bitwise negation. |
@@ -79,19 +79,19 @@ on the right.
 | BUILD_RANGE | u8 inclusive | `integer integer -> range` | Build a range value. |
 | RANGE_START, RANGE_END, RANGE_INCLUSIVE | | `range -> integer/integer/boolean` | Range parts, for loop compilation. |
 | BUILD_ENUM | u16 enumeration, u16 variant | `payload -> enumeration` | Build an enumeration value; unit variants consume a void payload. |
-| ENUM_TAG | | `enumeration -> integer` | Variant index, for match dispatch. |
-| ENUM_PAYLOAD | | `enumeration -> payload` | Retained payload copy, for match binding. |
-| EQ_ENUM, NE_ENUM | | `enumeration enumeration -> boolean` | Variant and scalar payload equality. |
+| ENUM_TAG | | `ENUMERATION - GREATER THAN integer` | Variant index, for match dispatch. |
+| ENUM_PAYLOAD | | `ENUMERATION - GREATER THAN payload` | Retained payload copy, for match binding. |
+| EQ_ENUM, NE_ENUM | | `ENUMERATION ENUMERATION - GREATER THAN boolean` | Variant and scalar payload equality. |
 | EQ_RANGE, NE_RANGE | | `range range -> boolean` | Range equality. |
-| CALL_METHOD | u16 function, u16 argc, u16 writeback slot | `arg... -> value` | Call an implement method; on return, local 0 (`self`) is copied back into the caller's writeback slot, or discarded when the slot is 0xFFFF. |
-| MAKE_DYNAMIC | u8 mode, u16 count, count u16 entries | `trait-name concrete-name value -> dynamic`, or `trait-name dynamic -> dynamic` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Option<T>` enumeration index for a `dynamic Iterator<T>` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator coercion; an upcast copies the selected vtable slots from the source `dynamic` value. |
-| CALL_DYNAMIC | u16 slot, u16 argc, u8 variable-self | `dynamic arg... -> value` | Call the trait method in vtable slot of a trait object. When variable-self is set, the mutated concrete value is written back into the shared `dynamic` value, so every alias observes it. |
-| MAKE_CELL | | `value -> cell` | Box a captured `mutable variable` value in a shared cell. Only `mutable variable` bindings captured by an anonymous function are boxed. |
-| LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `mutable variable` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
-| MAKE_CLOSURE | u16 function, u16 capture count | `capture... -> closure` | Build a closure value: function index plus captured values (cells for `mutable variable` captures, copies otherwise). A named function value is a closure with zero captures. |
+| CALL_METHOD | u16 function, u16 argc, u16 writeback slot | `arg... -> value` | Call an implement method; on return, local 0 (`SELF`) is copied back into the caller's writeback slot, or discarded when the slot is 0xFFFF. |
+| MAKE_DYNAMIC | u8 mode, u16 count, count u16 entries | `TRAIT-name concrete-name value - GREATER THAN DYNAMIC`, or `TRAIT-name DYNAMIC - GREATER THAN DYNAMIC` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Option OF T` enumeration index for a `DYNAMIC Iterator OF T` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator coercion; an upcast copies the selected vtable slots from the source `DYNAMIC` value. |
+| CALL_DYNAMIC | u16 slot, u16 argc, u8 variable-self | `DYNAMIC arg... - GREATER THAN value` | Call the trait method in vtable slot of a trait object. When variable-self is set, the mutated concrete value is written back into the shared `DYNAMIC` value, so every alias observes it. |
+| MAKE_CELL | | `value -> cell` | Box a captured `MUTABLE VARIABLE` value in a shared cell. Only `MUTABLE VARIABLE` bindings captured by an anonymous function are boxed. |
+| LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `MUTABLE VARIABLE` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
+| MAKE_CLOSURE | u16 function, u16 capture count | `CAPTURE... - GREATER THAN closure` | Build a closure value: function index plus captured values (cells for `MUTABLE VARIABLE` captures, copies otherwise). A named function value is a closure with zero captures. |
 | CALL_VALUE | u16 argc | `closure arg... -> value` | Call a closure; captures become locals after the parameters. |
 | MAKE_ITERATOR | u8 source kind, u16 aux | `source -> iterator` | Wrap an array, string, range, or user iterator (aux is the `next` function index) as lazy adapter state. |
-| ITER_NEXT | u16 enumeration | `iterator -> Option<T>` | Pull one element from adapter state; the operand is the concrete `Option<T>` enumeration index. |
+| ITER_NEXT | u16 enumeration | `iterator - GREATER THAN Option OF T` | Pull one element from adapter state; the operand is the concrete `Option OF T` enumeration index. |
 | BUILD_TUPLE | u16 count | `value... -> tuple` | Build a tuple from count values, in order. Tuple element load and store reuse FIELD_LOAD and STORE_PATH field steps. |
 | TO_STRING_INTEGER / TO_STRING_FLOAT / TO_STRING_BOOLEAN | - | `scalar -> string` | Format with the same rule as print; interpolation concatenates pieces with CONCAT. |
 | CALL_STD | u8 std function, u8 argc, u16 enumeration index | `args... -> result` | Core stdlib call. The enumeration index names the Option/Result instantiation to construct, or 65535 when the result is not an enumeration. |
@@ -102,7 +102,7 @@ on the right.
 | FORMAT_VALUE | u16 width, u16 precision+1 | `scalar/string -> string` | Interpolation format spec: left-pad with spaces to width codepoints; precision is decimal places for floats and a codepoint cap for strings and characters. Precision 0 in the operand means no precision. |
 | BUILD_COLLECTION | u8 is-map, u16 count | `key value... / element... -> collection` | Build a Map (count key/value pairs) or Set (count elements) literal, insertion-ordered with duplicate keys taking the last value at the first position. |
 | EQ_COLLECTION | | `collection collection -> boolean` | Order-insensitive map/set equality. |
-| CONTAINS_COLLECTION | | `element collection -> boolean` | Map key or set element membership (`in`). |
+| CONTAINS_COLLECTION | | `element collection -> boolean` | Map key or set element membership (`IN`). |
 | CALL_CORE_METHOD | u16 method, u16 argc, u16 writeback slot, u16 aux | `receiver arg... -> value` | Call a builtin iterator, Option/Result, array, or string method. The writeback slot receives the mutated array for mutating array methods (0xFFFF when none); aux is the concrete enumeration or `Pair` structure index the result needs. |
 
 ## Compilation notes
@@ -133,10 +133,10 @@ on the right.
   the iterable and length in hidden locals; a user iterator calls
   `next` through CALL_METHOD each iteration and ends on `None`.
 - - Anonymous functions compile to ordinary functions whose captures are
-  extra locals after the parameters. Only a `mutable variable` that an
+  extra locals after the parameters. Only a `MUTABLE VARIABLE` that an
   anonymous function captures is boxed in a cell (MAKE_CELL at
-  declaration, or at function entry for a captured `mutable variable`
-  parameter); uncaptured `mutable variable` locals stay plain slots, so
+  declaration, or at function entry for a captured `MUTABLE VARIABLE`
+  parameter); uncaptured `MUTABLE VARIABLE` locals stay plain slots, so
   scalar loops remain on the scalar JIT path.
 - A generator call (CALL or CALL_VALUE to a function marked as a
   generator) does not enter a frame: it packages the arguments and

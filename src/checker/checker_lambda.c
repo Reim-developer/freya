@@ -3,7 +3,7 @@
 /* Anonymous function checking: capture validation and the
    lambda body check behind freya_checker_check_lambda. */
 
-/* Validates a source [capture ...] list against the enclosing
+/* Validates a source CAPTURE list against the enclosing
    scope, before the parameters enter it: every name must be a
    local binding (self included), declared once, and distinct
    from the parameters. Unused captures are diagnosed after
@@ -49,13 +49,13 @@ static void validate_declared_captures(FreyaChecker *checker,
             }
         }
         if (freya_checker_find_symbol(checker, decl->name) == NULL) {
-            if (strcmp(decl->name, "self") == 0) {
+            if (strcmp(decl->name, "SELF") == 0) {
                 freya_checker_diag_ex(
                     checker, decl->span,
-                        FREYA_DIAG_CAPTURE_INVALID, "capture of 'self'",
-                    "write '[capture self]' only inside a "
-                    "method, where 'self' is a binding",
-                    "capture 'self' has no binding here; 'self' "
+                        FREYA_DIAG_CAPTURE_INVALID, "capture of 'SELF'",
+                    "write 'CAPTURE SELF' only inside a "
+                    "method, where 'SELF' is a binding",
+                    "capture 'SELF' has no binding here; 'SELF' "
                     "is captured explicitly inside a method");
             } else if (freya_checker_find_function(checker,
                                                    decl->name) !=
@@ -79,13 +79,13 @@ static void validate_declared_captures(FreyaChecker *checker,
                 char help[256];
                 if (suggestion != NULL) {
                     snprintf(help, sizeof help,
-                             "did you mean '[capture %s]'?",
+                             "did you mean 'CAPTURE %s'?",
                              suggestion);
                 } else {
                     snprintf(help, sizeof help,
                              "capture a binding declared in the "
-                             "enclosing scope, as in '[capture "
-                             "total]'");
+                             "enclosing scope, as in 'CAPTURE "
+                             "total'");
                 }
                 freya_checker_diag_ex(
                     checker, decl->span,
@@ -134,7 +134,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                 snprintf(what, sizeof what, "parameter '%s'",
                          param->name);
                 snprintf(prefix, sizeof prefix, "%s%s",
-                         param->is_mutable ? "mutable variable " : "",
+                         param->is_mutable ? "MUTABLE VARIABLE " : "",
                          param->name);
                 freya_checker_diag_missing_annotation(
                     checker, param->span, what, NULL, prefix, "");
@@ -143,8 +143,8 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                     checker, param->span,
                         FREYA_DIAG_TYPE_MISSING_ANNOTATION,
                         "missing type annotation",
-                    "annotate it, as in 'anonymous function "
-                    "(name: integer) returns integer:', "
+                    "annotate it, as in 'ANONYMOUS FUNCTION "
+                    "(name: integer) RETURNS integer:', "
                     "or use it where the expected type is "
                     "known",
                     "cannot infer the type of parameter '%s'; "
@@ -162,7 +162,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
             snprintf(what, sizeof what, "parameter '%s'",
                      param->name);
             snprintf(prefix, sizeof prefix, "%s%s",
-                     param->is_mutable ? "mutable variable " : "",
+                     param->is_mutable ? "MUTABLE VARIABLE " : "",
                      param->name);
             freya_checker_diag_missing_annotation(
                 checker, param->span, what, param->type, prefix,
@@ -205,11 +205,11 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         freya_checker_diag_ex(
             checker, expr->span,
                 FREYA_DIAG_TYPE_MISSING_ANNOTATION, "missing type annotation",
-            "write 'anonymous function (...) returns type:'; "
+            "write 'ANONYMOUS FUNCTION (...) RETURNS TYPE:'; "
             "return annotations are required",
             "missing return type annotation for anonymous "
             "function: expected "
-            "an explicit 'returns type' annotation, found none");
+            "an explicit 'RETURNS TYPE' annotation, found none");
     }
     if (function->is_generator &&
         function->return_type->kind != FREYA_TYPE_ITERATOR) {
@@ -217,7 +217,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         freya_checker_diag(
             checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
             "a generator anonymous function must return "
-            "Iterator<T>, found %s",
+            "Iterator OF T, found %s",
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
     }
@@ -227,7 +227,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         freya_checker_diag(
             checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
             "an asynchronous anonymous function must return "
-            "Future<T>, found %s",
+            "Future OF T, found %s",
             freya_type_name(function->return_type, name_buffer,
                             sizeof name_buffer));
     }

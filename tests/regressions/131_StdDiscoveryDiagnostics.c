@@ -16,11 +16,11 @@
    from the executable-ancestor search. */
 void test_regression_131_std_discovery_diagnostics(void) {
     RunResult result = run_source(
-        "import std::fss from std as fss\n"
+        "IMPORT std::fss FROM std AS fss\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n");
+        "END\n");
     const char *newline;
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
@@ -48,11 +48,11 @@ void test_regression_131_std_discovery_diagnostics(void) {
     }
 
     result = run_source(
-        "import std::string from std as string\n"
+        "IMPORT std::string FROM std AS string\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "did you mean "

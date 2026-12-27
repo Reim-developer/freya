@@ -1,15 +1,15 @@
-import std::random from std as random
+IMPORT std::random FROM std AS random
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	random::seed(42)
 	print(random::integer(1, 100))
 	print(len(args()))
-	match env("FREYA_EXAMPLE_UNSET"):
-		case Some(value):
+	MATCH env("FREYA_EXAMPLE_UNSET"):
+		CASE Some(value):
 			print(value)
-		end
-		case None:
+		END
+		CASE None:
 			print("unset")
-		end
-	end
-end
+		END
+	END
+END

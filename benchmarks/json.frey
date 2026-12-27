@@ -1,30 +1,30 @@
 // JSON workload: parse and stringify a generated array of
 // objects, the shape of a typical API response. Prints a
 // checksum of the round-tripped lengths.
-import std::json from std as json
+IMPORT std::json FROM std AS json
 
-private function main() returns void:
-	mutable variable parts: string[] = []
-	mutable variable i: integer = 0
-	while i < 1000:
+PRIVATE FUNCTION main() RETURNS void:
+	MUTABLE VARIABLE parts: ARRAY OF string = ARRAY END
+	MUTABLE VARIABLE i: integer = 0
+	WHILE i LESS THAN 1000:
 		parts
 			.push("{{\"id\": {i}, \"name\": \"item-{i}\", \"price\": {i}.5, \"tags\": [\"a\", \"b\"], \"active\": true}")
-		i = i + 1
-	end
-	variable payload: string = "[" + parts.join(",") + "]"
-	mutable variable total: integer = 0
-	mutable variable round: integer = 0
-	while round < 30:
-		match json::parse(payload):
-			case Success(value):
-				total = total + len(json::stringify(value))
-			end
-			case Failure(message):
+		BIND i + 1 TO i
+	END
+	VARIABLE payload: string = "[" + parts.join(",") + "]"
+	MUTABLE VARIABLE total: integer = 0
+	MUTABLE VARIABLE round: integer = 0
+	WHILE round LESS THAN 30:
+		MATCH json::parse(payload):
+			CASE Success(value):
+				BIND total + len(json::stringify(value)) TO total
+			END
+			CASE Failure(message):
 				print(message)
-				return
-			end
-		end
-		round = round + 1
-	end
+				RETURN
+			END
+		END
+		BIND round + 1 TO round
+	END
 	print(total)
-end
+END

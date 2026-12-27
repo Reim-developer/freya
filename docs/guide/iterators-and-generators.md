@@ -2,34 +2,34 @@
 
 ## The iterator protocol
 
-A type is iterable when it implements the builtin trait `Iterator<T>`: a
-`next` method taking `mutable variable self` and returning `Option<T>`,
+A type is iterable when it implements the builtin trait `Iterator OF T`: a
+`next` method taking `MUTABLE VARIABLE SELF` and returning `Option OF T`,
 where `None` ends iteration. An inherent `next` method alone does not
 make a type iterable; the trait implement is the explicit opt-in.
 
 ```freya run
-private structure Countdown:
-    public field current: integer
-end
+PRIVATE STRUCTURE Countdown:
+    PUBLIC FIELD current: integer
+END
 
-implement Iterator<integer> for Countdown:
-    public function next(mutable variable self: Countdown) returns Option<integer>:
-        if self.current <= 0:
-            return None
-        end
-        variable value: integer = self.current
-        self.current -= 1
-        return Some(value)
-    end
-end
+IMPLEMENT Iterator OF integer FOR Countdown:
+    PUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Countdown) RETURNS Option OF integer:
+        IF SELF.current LESS THAN OR EQUAL 0:
+            RETURN None
+        END
+        VARIABLE value: integer = SELF.current
+        BIND SELF.current - 1 TO SELF.current
+        RETURN Some(value)
+    END
+END
 
-private function main() returns void:
-    mutable variable countdown: Countdown = new Countdown(current: 3)
-    for n: integer in countdown:
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE countdown: Countdown = NEW Countdown(current: 3)
+    FOR n: integer IN countdown:
         print(n)
-    end
+    END
     print(countdown.current)
-end
+END
 // output:
 // 3
 // 2
@@ -37,35 +37,35 @@ end
 // 0
 ```
 
-A named iterator variable advances in place through `mutable variable
-self` write-back, so after the loop it holds its final state. Generic
-code can bound a parameter by the protocol: `private generic
-function drain(mutable variable it: I) where I: Iterator<integer>
-returns integer:`.
+A named iterator variable advances in place through `MUTABLE VARIABLE
+SELF` write-back, so after the loop it holds its final state. Generic
+code can bound a parameter by the protocol: `PRIVATE GENERIC
+FUNCTION drain(MUTABLE VARIABLE it: I) WHERE I: Iterator OF integer
+RETURNS integer:`.
 
 ## Lazy adapters
 
 Adapters are methods on arrays, strings, ranges, maps, sets,
-`Iterator<T>` values, and user iterators. The transforming
+`Iterator OF T` values, and user iterators. The transforming
 adapters (`map`, `filter`, `take`, `skip`, `enumerate`, `zip`) are
-lazy: they build an `Iterator<T>` and run no user code until a
+lazy: they build an `Iterator OF T` and run no user code until a
 terminal operation (`collect`, `count`, `sum`, `any`, `all`,
-`find`, `for_each`, `fold`) or a `for` loop pulls elements.
+`find`, `for_each`, `fold`) or a `FOR` loop pulls elements.
 
 ```freya run
-private function main() returns void:
-    variable values: integer[] = [1, 2, 3, 4, 5, 6]
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5, 6 END
     print(values
-        .map(anonymous function (x: integer) returns integer => x * x)
-        .filter(anonymous function (x: integer) returns boolean => x % 2 == 0)
+        .map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * x)
+        .filter(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x % 2 EQUAL 0)
         .sum())
-    print((0..100).take(4).fold(0, anonymous function (acc: integer, x: integer) returns integer => acc + x))
-    for pair: Pair<integer, string> in ["a", "b"].enumerate():
+    print((0..100).take(4).fold(0, ANONYMOUS FUNCTION (acc: integer, x: integer) RETURNS integer THEN acc + x))
+    FOR pair: Pair OF integer AND string IN ARRAY "a", "b" END.enumerate():
         print(pair.first)
         print(pair.second)
-    end
-    print(["x", "y"].zip([10, 20]).collect()[1].second)
-end
+    END
+    print(ARRAY "x", "y" END.zip(ARRAY 10, 20 END).collect() AT 1.second)
+END
 // output:
 // 56
 // 6
@@ -76,7 +76,7 @@ end
 // 20
 ```
 
-An `Iterator<T>` value is a shared cursor. Aliasing it shares the
+An `Iterator OF T` value is a shared cursor. Aliasing it shares the
 position: consuming through one alias advances the other, and a
 consumed iterator stays consumed. Build a new adapter chain to
 iterate again. Laziness is observable: `take` on an infinite
@@ -85,36 +85,36 @@ ever pulled.
 
 ## Generators
 
-A generator is declared explicitly with `generator function` (or a
-`generator anonymous function [capture name] (...) returns Iterator<T>:`
-block) and suspends at `yield` statements.
-Calling one runs no body code; it returns a lazy `Iterator<T>` that
-composes with `for` and every adapter.
+A generator is declared explicitly with `GENERATOR FUNCTION` (or a
+`GENERATOR ANONYMOUS FUNCTION CAPTURE name (...) RETURNS Iterator OF T:`
+block) and suspends at `YIELD` statements.
+Calling one runs no body code; it returns a lazy `Iterator OF T` that
+composes with `FOR` and every adapter.
 
 ```freya run
-private generator function fibonacci() returns Iterator<integer>:
-    mutable variable a: integer = 0
-    mutable variable b: integer = 1
-    while true:
-        yield a
-        variable next: integer = a + b
-        a = b
-        b = next
-    end
-end
+PRIVATE GENERATOR FUNCTION fibonacci() RETURNS Iterator OF integer:
+    MUTABLE VARIABLE a: integer = 0
+    MUTABLE VARIABLE b: integer = 1
+    WHILE TRUE:
+        YIELD a
+        VARIABLE next: integer = a + b
+        BIND b TO a
+        BIND next TO b
+    END
+END
 
-private generator function squares(limit: integer) returns Iterator<integer>:
-    for i: integer in 0..limit:
-        yield i * i
-    end
-end
+PRIVATE GENERATOR FUNCTION squares(limit: integer) RETURNS Iterator OF integer:
+    FOR i: integer IN 0..limit:
+        YIELD i * i
+    END
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(fibonacci().take(7).sum())
-    for x: integer in squares(4):
+    FOR x: integer IN squares(4):
         print(x)
-    end
-end
+    END
+END
 // output:
 // 20
 // 0
@@ -123,7 +123,7 @@ end
 // 9
 ```
 
-Bare `return` or falling off the end ends iteration; returning a
+Bare `RETURN` or falling off the end ends iteration; returning a
 value is a type error. Locals, loop state, and match state survive
 suspension exactly. Dropping a suspended generator - the last
 reference going away, an adapter such as `take` finishing, or
@@ -143,7 +143,7 @@ Generators are cooperative: no value is sent back into a
 generator, and there is no delegation syntax. For suspension
 driven by readiness - timers, channels, file reads - see
 [Asynchronous and await](asynchronous.md).
-Compose with `for` and adapters instead. The
+Compose with `FOR` and adapters instead. The
 [std/iter](../stdlib/iter.md) module builds `take_while`, `scan`,
 `range_step`, `repeat`, and `cycle` as generators.
 

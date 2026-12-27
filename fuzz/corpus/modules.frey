@@ -1,11 +1,11 @@
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-import math from math
-public generic structure Pair where A: typing::AnyType, B: typing::AnyType:
-	public field first: A
-	public field second: B
-end
-private function main() returns void:
-	variable p: math::Box<integer> = new math::Box<integer>(value: math::add(1, 2))
-	print(math::identity<integer>(p.value))
-end
+IMPORT math FROM math
+PUBLIC GENERIC STRUCTURE Pair WHERE A: typing::AnyType, B: typing::AnyType:
+	PUBLIC FIELD first: A
+	PUBLIC FIELD second: B
+END
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE p: math::Box OF integer = NEW math::Box OF integer(value: math::add(1, 2))
+	print(math::identity OF integer(p.value))
+END

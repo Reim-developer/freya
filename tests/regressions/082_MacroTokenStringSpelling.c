@@ -10,15 +10,14 @@
    a lambda is not a structured Ast expression. */
 void test_regression_082_macro_token_string_spelling(void) {
     RunResult result = run_source(
-        "private macro identity(node: ast) returns ast:\n"
-        "\treturn node\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable f: Function() returns string ="
-        " identity!(anonymous function () returns string => \"a{{b\\u{1}c\")\n"
+        "PRIVATE MACRO identity(node: AST) RETURNS AST:\n"
+        "\tRETURN node\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: Function() RETURNS string = identity!(ANONYMOUS FUNCTION () RETURNS string THEN \"a{{b\\u{1}c\")\n"
         "\tprint(len(f()))\n"
         "\tprint(f())\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("5\na{b\001c\n", result.output);

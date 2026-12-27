@@ -1,9 +1,9 @@
-private function main() returns void:
-	mutable variable i: integer = 0
-	mutable variable total: integer = 0
-	while i < 100000:
-		total += i % 7
-		i += 1
-	end
+PRIVATE FUNCTION main() RETURNS void:
+	MUTABLE VARIABLE i: integer = 0
+	MUTABLE VARIABLE total: integer = 0
+	WHILE i LESS THAN 100000:
+		BIND total + (i % 7) TO total
+		BIND i + 1 TO i
+	END
 	print(total)
-end
+END

@@ -6,51 +6,51 @@ void tearDown(void) {}
 
 static void test_greet_shape(void) {
     RunResult result = run_source(
-        "private function greet(name: string) returns void:\n"
+        "PRIVATE FUNCTION greet(name: string) RETURNS void:\n"
         "\tprint(name)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tgreet(\"freya\")\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("freya\n", result.output);
 }
 
 static void test_precedence(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1 + 2 * 3)\n"
         "\tprint((1 + 2) * 3)\n"
         "\tprint(10 - 4 - 3)\n"
-        "\tprint(not true and false)\n"
-        "end\n");
+        "\tprint(NOT TRUE AND FALSE)\n"
+        "END\n");
     TEST_ASSERT_EQUAL_STRING("7\n9\n3\nfalse\n", result.output);
 }
 
 static void test_continuation_after_operator(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable x: integer = 1 +\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: integer = 1 +\n"
         "\t\t2\n"
         "\tprint(x)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("3\n", result.output);
 }
 
 static void test_missing_end(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "'end'"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "'END'"));
 }
 
 static void test_missing_newline_between_statements(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1) print(2)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
 }
 
@@ -62,12 +62,12 @@ static void test_top_level_statement_rejected(void) {
 
 static void test_forward_reference(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(later())\n"
-        "end\n"
-        "private function later() returns integer:\n"
-        "\treturn 42\n"
-        "end\n");
+        "END\n"
+        "PRIVATE FUNCTION later() RETURNS integer:\n"
+        "\tRETURN 42\n"
+        "END\n");
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);
 }
 
@@ -78,31 +78,31 @@ static void test_equation_without_header_rejected(void) {
 
 static void test_compound_assignment_operators(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
-        "\tmutable variable x: integer = 10\n"
-        "\tx += 5\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE x: integer = 10\n"
+        "\tBIND x + 5 TO x\n"
         "\tprint(x)\n"
-        "\tx -= 3\n"
+        "\tBIND x - 3 TO x\n"
         "\tprint(x)\n"
-        "\tx *= 2\n"
+        "\tBIND x * 2 TO x\n"
         "\tprint(x)\n"
-        "\tx /= 4\n"
+        "\tBIND x / 4 TO x\n"
         "\tprint(x)\n"
-        "\tx %= 4\n"
+        "\tBIND x % 4 TO x\n"
         "\tprint(x)\n"
-        "\tx |= 8\n"
+        "\tBIND x | 8 TO x\n"
         "\tprint(x)\n"
-        "\tx &= 12\n"
+        "\tBIND x & 12 TO x\n"
         "\tprint(x)\n"
-        "\tx ^= 3\n"
+        "\tBIND x ^ 3 TO x\n"
         "\tprint(x)\n"
-        "\tx <<= 2\n"
+        "\tBIND x << 2 TO x\n"
         "\tprint(x)\n"
-        "\tx >>= 1\n"
+        "\tBIND x >> 1 TO x\n"
         "\tprint(x)\n"
-        "\tx **= 2\n"
+        "\tBIND x ** 2 TO x\n"
         "\tprint(x)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING(
         "15\n12\n24\n6\n2\n10\n8\n11\n44\n22\n484\n",

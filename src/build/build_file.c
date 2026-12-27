@@ -85,8 +85,7 @@ int freya_analyze_build_file(FreyaArena *arena, const char *path,
 
     status = freya_declared_run_sandbox(
         arena, path, "std::build", "build", "targets",
-        "public function targets(b: build::Builder) returns "
-        "build::Graph",
+        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph",
         ".Builder", seed_builder, diags, &result, &compiled);
     if (status != 0) return status;
 

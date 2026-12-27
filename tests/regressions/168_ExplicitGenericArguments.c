@@ -18,78 +18,69 @@ static void expect_omitted(const char *source, const char *needle) {
 
 void test_regression_168_explicit_generic_arguments(void) {
     expect_output(
-        "import std::typing from std as typing\n"
-        "private generic class ServiceClient where T: typing::AnyType:\n"
-        "\tprivate field value: T\n"
-        "\tpublic constructor(value: T)\n"
-        "\tpublic function get(mutable variable self: ServiceClient<T>)"
-        " returns T:\n"
-        "\t\treturn self.value\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable client: ServiceClient<integer> ="
-        " new ServiceClient<integer>(value: 42)\n"
-        "\tvariable clients: ServiceClient<integer>[] = [client]\n"
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC CLASS ServiceClient WHERE T: typing::AnyType:\n"
+        "\tPRIVATE FIELD value: T\n"
+        "\tPUBLIC CONSTRUCTOR(value: T)\n"
+        "\tPUBLIC FUNCTION get(MUTABLE VARIABLE SELF: ServiceClient OF T) RETURNS T:\n"
+        "\t\tRETURN SELF.value\n"
+        "\tEND\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE client: ServiceClient OF integer = NEW ServiceClient OF integer(value: 42)\n"
+        "\tVARIABLE clients: ARRAY OF ServiceClient OF integer = ARRAY client END\n"
         "\tprint(client.get() + len(clients) - 1)\n"
-        "end\n",
+        "END\n",
         "42\n");
 
     expect_omitted(
-        "import std::typing from std as typing\n"
-        "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic field value: T\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable box: Box = new Box<integer>(value: 1)\n"
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE box: Box = NEW Box OF integer(value: 1)\n"
         "\tprint(box.value)\n"
-        "end\n",
-        "generic structure 'Box' requires 1 explicit type "
-        "argument(s), found 0");
+        "END\n",
+        "generic structure 'Box' requires 1 explicit type argument(s), found 0");
     expect_omitted(
-        "import std::typing from std as typing\n"
-        "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic field value: T\n"
-        "end\n"
-        "private structure Holder:\n"
-        "\tpublic field box: Box\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "END\n"
+        "PRIVATE STRUCTURE Holder:\n"
+        "\tPUBLIC FIELD box: Box\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
-        "generic structure 'Box' requires 1 explicit type "
-        "argument(s), found 0");
+        "END\n",
+        "generic structure 'Box' requires 1 explicit type argument(s), found 0");
     expect_omitted(
-        "private function take(value: Option) returns void:\n"
+        "PRIVATE FUNCTION take(value: Option) RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
-        "generic enumeration 'Option' requires 1 explicit type "
-        "argument(s), found 0");
+        "END\n",
+        "generic enumeration 'Option' requires 1 explicit type argument(s), found 0");
     expect_omitted(
-        "private function give() returns Result:\n"
-        "\treturn Success(1)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION give() RETURNS Result:\n"
+        "\tRETURN Success(1)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
-        "generic enumeration 'Result' requires 2 explicit type "
-        "argument(s), found 0");
+        "END\n",
+        "generic enumeration 'Result' requires 2 explicit type argument(s), found 0");
     expect_omitted(
-        "private function main() returns void:\n"
-        "\tvariable items: Map[] = []\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE items: ARRAY OF Map = ARRAY END\n"
         "\tprint(1)\n"
-        "end\n",
-        "generic type 'Map' requires 2 explicit type "
-        "argument(s), found 0");
+        "END\n",
+        "generic type 'Map' requires 2 explicit type argument(s), found 0");
     expect_omitted(
-        "private function main() returns void:\n"
-        "\tvariable channel: Channel ="
-        " new Channel<integer>(capacity: 1)\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE channel: Channel = NEW Channel OF integer(capacity: 1)\n"
         "\tprint(1)\n"
-        "end\n",
-        "generic type 'Channel' requires 1 explicit type "
-        "argument(s), found 0");
+        "END\n",
+        "generic type 'Channel' requires 1 explicit type argument(s), found 0");
 }

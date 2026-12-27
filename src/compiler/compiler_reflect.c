@@ -225,7 +225,7 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
     if (function->params.count > 0) {
         const FreyaParam *param =
             (const FreyaParam *)freya_vec_get(&function->params, 0);
-        if (param->name != NULL && strcmp(param->name, "self") == 0) {
+        if (param->name != NULL && strcmp(param->name, "SELF") == 0) {
             first = 1;
             method.mutable_self = param->is_mutable;
             method.reference_self = param->is_reference;
@@ -246,7 +246,7 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
     snprintf(signature, sizeof signature, "%s%s(",
              method.reference_self
                  ? "reference self "
-                 : method.mutable_self ? "mutable variable self "
+                 : method.mutable_self ? "mutable variable SELF "
                                        : "",
              method.name);
     for (i = first; i < function->params.count; i++) {
@@ -271,7 +271,7 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
     used = strlen(signature);
     if (used + 1 < sizeof signature) {
         snprintf(signature + used, sizeof signature - used,
-                 ") returns %s%s",
+                 ") RETURNS %s%s",
                  method.return_is_reference ? "reference " : "",
                  method.return_type_name);
     }
@@ -309,7 +309,7 @@ static const char *reflect_bound_name(FreyaArena *arena,
     snprintf(buffer, sizeof buffer, "%s", bound->trait_name);
     if (bound->type_args.count > 0) {
         used = strlen(buffer);
-        snprintf(buffer + used, sizeof buffer - used, "<");
+        snprintf(buffer + used, sizeof buffer - used, " OF ");
         for (i = 0; i < bound->type_args.count; i++) {
             char inner[128];
             freya_type_name(
@@ -318,12 +318,12 @@ static const char *reflect_bound_name(FreyaArena *arena,
             used = strlen(buffer);
             if (used + 1 < sizeof buffer) {
                 snprintf(buffer + used, sizeof buffer - used, "%s%s",
-                         i == 0 ? "" : ", ", inner);
+                         i == 0 ? "" : " AND ", inner);
             }
         }
         used = strlen(buffer);
         if (used + 1 < sizeof buffer) {
-            snprintf(buffer + used, sizeof buffer - used, ">");
+            (void)used;
         }
     }
     return reflect_strdup(arena, buffer);
@@ -337,7 +337,7 @@ static const char *reflect_implement_trait_name(FreyaArena *arena,
     snprintf(buffer, sizeof buffer, "%s", implement->trait_name);
     if (implement->trait_args.count > 0) {
         used = strlen(buffer);
-        snprintf(buffer + used, sizeof buffer - used, "<");
+        snprintf(buffer + used, sizeof buffer - used, " OF ");
         for (i = 0; i < implement->trait_args.count; i++) {
             char inner[128];
             freya_type_name(
@@ -346,12 +346,12 @@ static const char *reflect_implement_trait_name(FreyaArena *arena,
             used = strlen(buffer);
             if (used + 1 < sizeof buffer) {
                 snprintf(buffer + used, sizeof buffer - used, "%s%s",
-                         i == 0 ? "" : ", ", inner);
+                         i == 0 ? "" : " AND ", inner);
             }
         }
         used = strlen(buffer);
         if (used + 1 < sizeof buffer) {
-            snprintf(buffer + used, sizeof buffer - used, ">");
+            (void)used;
         }
     }
     return reflect_strdup(arena, buffer);
@@ -527,7 +527,7 @@ void freya_compiler_reflect_snapshot(FreyaArena *arena, FreyaProgram *program,
 }
 
 /* After monomorphization, append generic instantiations that the
-   snapshot does not already name (Box<integer>, Option<string>, ...),
+   snapshot does not already name (Box<integer>, Option OF string, ...),
    with concrete field and variant payload types. Methods of an
    instantiation are the declaration's methods; type_info on the
    generic declaration carries them with parameter types. */
@@ -598,7 +598,7 @@ void freya_compiler_reflect_append_instantiations(FreyaArena *arena,
 /* Descriptor for one reflect::from_json<T> call, built from the
    post-monomorphization T. The CALL_STD enum-index operand carries
    the descriptor index for this one primitive; the descriptor
-   itself records the Result<T, string> enum index. */
+   itself records the Result OF T AND string enum index. */
 static FreyaReflectDescriptor *reflect_descriptor(FreyaArena *arena,
                                                   const FreyaIrType *type,
                                                   int depth) {

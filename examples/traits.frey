@@ -4,104 +4,104 @@
 // vtable at runtime.
 // Run with: freya run examples/traits.frey
 
-private trait Show:
-	public function show(self: Self) returns string
-	public function label(self: Self) returns string:
-		return "[" + self.show() + "]"
-	end
-end
+PRIVATE TRAIT Show:
+	PUBLIC FUNCTION show(SELF: SELF) RETURNS string
+	PUBLIC FUNCTION label(SELF: SELF) RETURNS string:
+		RETURN "[" + SELF.show() + "]"
+	END
+END
 
-private structure Vec:
-	public field x: integer
-	public field y: integer
-end
+PRIVATE STRUCTURE Vec:
+	PUBLIC FIELD x: integer
+	PUBLIC FIELD y: integer
+END
 
-implement Show for Vec:
-	public function show(self: Vec) returns string:
-		return "vec"
-	end
-end
+IMPLEMENT Show FOR Vec:
+	PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
+		RETURN "vec"
+	END
+END
 
-implement Add for Vec:
-	public function add(self: Vec, other: Vec) returns Vec:
-		return new Vec(x: self.x + other.x, y: self.y + other.y)
-	end
-end
+IMPLEMENT Add FOR Vec:
+	PUBLIC FUNCTION add(SELF: Vec, other: Vec) RETURNS Vec:
+		RETURN NEW Vec(x: SELF.x + other.x, y: SELF.y + other.y)
+	END
+END
 
-implement Eq for Vec:
-	public function eq(self: Vec, other: Vec) returns boolean:
-		return self.x == other.x and self.y == other.y
-	end
-end
+IMPLEMENT Eq FOR Vec:
+	PUBLIC FUNCTION eq(SELF: Vec, other: Vec) RETURNS boolean:
+		RETURN SELF.x EQUAL other.x AND SELF.y EQUAL other.y
+	END
+END
 
-implement Ord for Vec:
-	public function cmp(self: Vec, other: Vec) returns integer:
-		if self.x != other.x:
-			return self.x < other.x ? -1 : 1
-		end
-		return self.y < other.y ? -1 : (self.y > other.y ? 1 : 0)
-	end
-end
+IMPLEMENT Ord FOR Vec:
+	PUBLIC FUNCTION cmp(SELF: Vec, other: Vec) RETURNS integer:
+		IF SELF.x NOT EQUAL other.x:
+			RETURN SELF.x LESS THAN other.x ? -1 : 1
+		END
+		RETURN SELF.y LESS THAN other.y ? -1 : (SELF.y GREATER THAN other.y ? 1 : 0)
+	END
+END
 
-private structure Countdown:
-	public field current: integer
-end
+PRIVATE STRUCTURE Countdown:
+	PUBLIC FIELD current: integer
+END
 
-implement Iterator<integer> for Countdown:
-	public function next(mutable variable self: Countdown) returns Option<integer>:
-		if self.current <= 0:
-			return None
-		end
-		variable value: integer = self.current
-		self.current -= 1
-		return Some(value)
-	end
-end
+IMPLEMENT Iterator OF integer FOR Countdown:
+	PUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Countdown) RETURNS Option OF integer:
+		IF SELF.current LESS THAN OR EQUAL 0:
+			RETURN None
+		END
+		VARIABLE value: integer = SELF.current
+		BIND SELF.current - 1 TO SELF.current
+		RETURN Some(value)
+	END
+END
 
-private generic function describe(value: T) where T: Show returns string:
-	return value.label()
-end
+PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: Show RETURNS string:
+	RETURN value.label()
+END
 
-private generic function total(a: T, b: T) where T: Add returns T:
-	return a + b
-end
+PRIVATE GENERIC FUNCTION total(a: T, b: T) WHERE T: Add RETURNS T:
+	RETURN a + b
+END
 
-private trait Named: Show:
-	public function name(self: Self) returns string
-end
+PRIVATE TRAIT Named: Show:
+	PUBLIC FUNCTION name(SELF: SELF) RETURNS string
+END
 
-implement Named for Vec:
-	public function name(self: Vec) returns string:
-		return "vec"
-	end
-end
+IMPLEMENT Named FOR Vec:
+	PUBLIC FUNCTION name(SELF: Vec) RETURNS string:
+		RETURN "vec"
+	END
+END
 
-private generic function drain(mutable variable it: I) where I: Iterator<integer> returns integer:
-	mutable variable sum: integer = 0
-	for n: integer in it:
-		sum += n
-	end
-	return sum
-end
+PRIVATE GENERIC FUNCTION drain(MUTABLE VARIABLE it: I) WHERE I: Iterator OF integer RETURNS integer:
+	MUTABLE VARIABLE sum: integer = 0
+	FOR n: integer IN it:
+		BIND sum + n TO sum
+	END
+	RETURN sum
+END
 
-private function main() returns void:
-	mutable variable a: Vec = new Vec(x: 1, y: 2)
-	variable b: Vec = new Vec(x: 3, y: 4)
-	print(describe<Vec>(a))
-	print(total<Vec>(a, b).x)
-	print(total<integer>(2, 3))
-	print(a == new Vec(x: 1, y: 2))
-	print(a < b)
-	a += b
+PRIVATE FUNCTION main() RETURNS void:
+	MUTABLE VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
+	VARIABLE b: Vec = NEW Vec(x: 3, y: 4)
+	print(describe OF Vec(a))
+	print(total OF Vec(a, b).x)
+	print(total OF integer(2, 3))
+	print(a EQUAL NEW Vec(x: 1, y: 2))
+	print(a LESS THAN b)
+	BIND a + b TO a
 	print(a.x)
-	mutable variable countdown: Countdown = new Countdown(current: 3)
-	print(drain<Countdown>(countdown))
-	variable shapes: dynamic Show[] = [new Vec(x: 0, y: 0)]
-	print(shapes[0].label())
-	variable named: dynamic Named = new Vec(x: 1, y: 1)
+	MUTABLE VARIABLE countdown: Countdown = NEW Countdown(current: 3)
+	print(drain OF Countdown(countdown))
+	VARIABLE shapes: ARRAY OF DYNAMIC Show = ARRAY NEW Vec(x: 0, y: 0) END
+	print(shapes AT 0.label())
+	VARIABLE named: DYNAMIC Named = NEW Vec(x: 1, y: 1)
 	print(named.name())
-	variable shown: dynamic Show = named
+	VARIABLE shown: DYNAMIC Show = named
 	print(shown.show())
-	mutable variable dynamic_it: dynamic Iterator<integer> = new Countdown(current: 2)
-	print(drain<dynamic Iterator<integer>>(dynamic_it))
-end
+	MUTABLE VARIABLE dynamic_it: DYNAMIC Iterator OF integer = NEW Countdown(current: 2)
+	print(drain OF DYNAMIC Iterator OF integer(dynamic_it))
+END

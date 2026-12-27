@@ -4,24 +4,24 @@ Names for bounds that state a type parameter constraint
 explicitly.
 
 ```text
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 ```
 
 | Name | Semantics |
 | --- | --- |
-| `typing::AnyType` | The explicitly unconstrained bound: every type satisfies it and it grants no capability. Written in a `where` clause where no narrower bound applies. It cannot be implemented by hand. |
+| `typing::AnyType` | The explicitly unconstrained bound: every type satisfies it and it grants no capability. Written in a `WHERE` clause where no narrower bound applies. It cannot be implemented by hand. |
 
 ```freya run
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-private generic function identity(value: T) where T: typing::AnyType returns T:
-    return value
-end
+PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+    RETURN value
+END
 
-private function main() returns void:
-    print(identity<integer>(42))
-    print(identity<string>("freya"))
-end
+PRIVATE FUNCTION main() RETURNS void:
+    print(identity OF integer(42))
+    print(identity OF string("freya"))
+END
 // output:
 // 42
 // freya

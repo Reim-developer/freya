@@ -1353,8 +1353,12 @@ void freya_vm_call_native(FreyaVm *vm, size_t index, size_t argc,
     error[0] = '\0';
     if (decl->native_index >= vm->options.native_function_count ||
         vm->options.native_functions[decl->native_index].callback == NULL) {
+        char message[256];
+        snprintf(message, sizeof message,
+                 "native function '%s' is not registered",
+                 decl->name == NULL ? "?" : decl->name);
         freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_NATIVE,
-                               "native function is not registered");
+                               message);
         failed = 1;
     } else {
         const FreyaNativeFunction *host =

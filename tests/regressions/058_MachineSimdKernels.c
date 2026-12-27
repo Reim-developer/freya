@@ -75,15 +75,15 @@ void test_regression_058_machine_simd_kernels(void) {
     /* The VM recognizes the patterns in IR. */
     {
         RunResult result = run_source(
-            "private function main() returns void:\n"
-            "\tmutable variable xs: integer[] = []\n"
-            "\tfor i: integer in 0..100:\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tMUTABLE VARIABLE xs: ARRAY OF integer = ARRAY END\n"
+            "\tFOR i: integer IN 0..100:\n"
             "\t\txs.push(i)\n"
-            "\tend\n"
+            "\tEND\n"
             "\tprint(xs.sum())\n"
             "\tprint(xs.contains(99))\n"
             "\tprint(xs.contains(100))\n"
-            "end\n");
+            "END\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
         TEST_ASSERT_EQUAL_STRING("4950\ntrue\nfalse\n",

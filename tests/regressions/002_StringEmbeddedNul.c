@@ -5,9 +5,9 @@
    because the interpreter measured them with strlen. */
 void test_regression_002_string_embedded_nul(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(len(\"a\\0b\"))\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("3\n", result.output);
 }

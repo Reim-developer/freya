@@ -93,7 +93,7 @@ static void serial_free(Serial *node) {
 
 /* Native channel queue. Capacity is explicit: -1 is the
    unbounded channel (capacity: unbounded), 0 is a
-   rendezvous channel (new Channel<T>(0): a send completes only
+   rendezvous channel (NEW Channel OF T(0): a send completes only
    when a receiver takes the value), and a positive capacity
    bounds the queue. A sender that cannot complete yet waits as
    a pending send, in FIFO order: a blocking rendezvous sender

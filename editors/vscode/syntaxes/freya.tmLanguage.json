@@ -80,7 +80,7 @@
     "constants": {
       "patterns": [
         {
-          "match": "\\b(true|false)\\b",
+          "match": "\\b(TRUE|FALSE)\\b",
           "name": "constant.language.boolean.freya"
         },
         {
@@ -100,7 +100,7 @@
               "name": "keyword.declaration.function.freya"
             }
           },
-          "match": "\\b(anonymous)\\s+(function)\\b"
+          "match": "\\b(ANONYMOUS)\\s+(FUNCTION)\\b"
         },
         {
           "captures": {
@@ -108,7 +108,7 @@
               "name": "keyword.modifier.capture.freya"
             }
           },
-          "match": "\\[\\s*(auto\\s+capture|capture)\\b"
+          "match": "\\b(AUTO\\s+CAPTURE|CAPTURE)\\b"
         },
         {
           "captures": {
@@ -119,7 +119,7 @@
               "name": "entity.name.function.freya"
             }
           },
-          "match": "\\b(function)\\s+([A-Za-z_][A-Za-z0-9_]*)"
+          "match": "\\b(FUNCTION)\\s+([A-Za-z_][A-Za-z0-9_]*)"
         },
         {
           "captures": {
@@ -130,7 +130,7 @@
               "name": "entity.name.type.freya"
             }
           },
-          "match": "\\b(structure|enumeration|trait|class|type)\\s+([A-Z][A-Za-z0-9_]*)"
+          "match": "\\b(STRUCTURE|ENUMERATION|TRAIT|CLASS|TYPE)\\s+([A-Z][A-Za-z0-9_]*)"
         },
         {
           "captures": {
@@ -147,7 +147,7 @@
               "name": "entity.name.type.freya"
             }
           },
-          "match": "\\b(implement)\\s+(?:([A-Z][A-Za-z0-9_]*)\\s+(for)\\s+)?([A-Z][A-Za-z0-9_]*)"
+          "match": "\\b(IMPLEMENT)\\s+(?:([A-Z][A-Za-z0-9_]*)\\s+(FOR)\\s+)?([A-Z][A-Za-z0-9_]*)"
         },
         {
           "captures": {
@@ -158,7 +158,7 @@
               "name": "variable.other.constant.freya"
             }
           },
-          "match": "\\b(constant)\\s+([A-Za-z_][A-Za-z0-9_]*)"
+          "match": "\\b(CONSTANT)\\s+([A-Za-z_][A-Za-z0-9_]*)"
         },
         {
           "captures": {
@@ -169,7 +169,7 @@
               "name": "entity.name.function.macro.freya"
             }
           },
-          "match": "\\b(macro_rules)\\s*!\\s*([A-Za-z_][A-Za-z0-9_]*)"
+          "match": "\\b(MACRO_RULES)\\s*!\\s*([A-Za-z_][A-Za-z0-9_]*)"
         },
         {
           "captures": {
@@ -177,7 +177,7 @@
               "name": "entity.name.function.macro.freya"
             }
           },
-          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*!(?=\\s*[({\\[])"
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*!(?=\\s*[({])"
         },
         {
           "captures": {
@@ -185,7 +185,7 @@
               "name": "keyword.declaration.test.freya"
             }
           },
-          "match": "^\\s*(test|setup|teardown)\\b"
+          "match": "^\\s*(TEST|SETUP|TEARDOWN)\\b"
         },
         {
           "captures": {
@@ -208,7 +208,7 @@
               "name": "entity.name.namespace.freya"
             }
           },
-          "match": "\\b(import)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\\s+(from)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(as)\\s+([A-Za-z_][A-Za-z0-9_]*))?"
+          "match": "\\b(IMPORT)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\\s+(FROM)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(AS)\\s+([A-Za-z_][A-Za-z0-9_]*))?"
         },
         {
           "captures": {
@@ -225,7 +225,7 @@
               "name": "entity.name.namespace.freya"
             }
           },
-          "match": "\\b(uses)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(from)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)"
+          "match": "\\b(USES)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(FROM)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)"
         }
       ]
     },
@@ -244,15 +244,15 @@
     "keywords": {
       "patterns": [
         {
-          "match": "^\\s*(select|default)\\b",
+          "match": "^\\s*(SELECT|DEFAULT)\\b",
           "name": "keyword.control.flow.freya"
         },
         {
-          "match": "\\b(after)(?=\\s*\\()",
+          "match": "\\b(AFTER)(?=\\s*\\()",
           "name": "keyword.control.flow.freya"
         },
         {
-          "match": "\\b(otherwise)\\s+(error|absent)\\b",
+          "match": "\\b(OTHERWISE)\\s+(ERROR|ABSENT)\\b",
           "name": "keyword.control.flow.freya"
         },
         {
@@ -260,23 +260,23 @@
           "name": "support.class.variant.freya"
         },
         {
-          "match": "\\b(if|else if|else|while|for|in|match|case|break|continue|return|yield|await|defer|end)\\b",
+          "match": "\\b(IF|ELSE IF|ELSE|WHILE|FOR|IN|MATCH|CASE|BREAK|CONTINUE|RETURN|YIELD|AWAIT|DEFER|END|THEN)\\b",
           "name": "keyword.control.flow.freya"
         },
         {
-          "match": "\\b(mutable\\s+reference|reference)(?=\\s+(variable|[A-Za-z_]))",
+          "match": "\\b(MUTABLE\\s+REFERENCE|REFERENCE)(?=\\s+(VARIABLE|[A-Za-z_]))",
           "name": "keyword.declaration.freya"
         },
         {
-          "match": "\\b(function|structure|enumeration|field|implement|trait|class|type|constant|returns|generic|where|variable|mutable|shadow|new|generator|asynchronous|foreign|native|unsafe|using|use|public|private|static|overload|property|constructor)\\b",
+          "match": "\\b(FUNCTION|STRUCTURE|ENUMERATION|FIELD|IMPLEMENT|TRAIT|CLASS|TYPE|CONSTANT|RETURNS|GENERIC|WHERE|VARIABLE|MUTABLE|SHADOW|NEW|GENERATOR|ASYNCHRONOUS|FOREIGN|NATIVE|UNSAFE|USING|USE|PUBLIC|PRIVATE|STATIC|OVERLOAD|PROPERTY|CONSTRUCTOR|LIBRARY|SYMBOL|ANNOTATION|ANNOTATIONS|MACRO|TEMPLATE|COMPTIME|DYNAMIC|REPR|ARRAY|OF|AT|BIND|TO)\\b",
           "name": "keyword.declaration.freya"
         },
         {
-          "match": "\\b(and|or|not|as)\\b",
+          "match": "\\b(AND|OR|NOT|AS|EQUAL|GREATER|LESS|THAN|IDENTICAL|DIV)\\b",
           "name": "keyword.operator.logical.freya"
         },
         {
-          "match": "\\bself\\b",
+          "match": "\\bSELF\\b",
           "name": "variable.language.self.freya"
         },
         {
@@ -298,22 +298,22 @@
       ]
     },
     "operators": {
-      "case patterns": [
+      "patterns": [
         {
-          "match": "==|!=|<=|>=|<|>",
+          "match": "\\b(NOT\\s+EQUAL|GREATER\\s+THAN\\s+OR\\s+EQUAL|LESS\\s+THAN\\s+OR\\s+EQUAL|GREATER\\s+THAN|LESS\\s+THAN|EQUAL|NOT\\s+IDENTICAL\\s+TO|IDENTICAL\\s+TO)\\b",
           "name": "keyword.operator.comparison.freya"
         },
         {
-          "match": "\\+=|-=|\\*=|/=|%=|(?<![=!<>])=(?!=)",
+          "match": "\\bBIND\\b.*\\bTO\\b",
           "name": "keyword.operator.assignment.freya"
         },
         {
-          "match": "\\+\\+|--|\\+|-|\\*|/|%",
+          "match": "\\+|-|\\*|/|%",
           "name": "keyword.operator.arithmetic.freya"
         },
         {
-          "match": "=>|>>|\\.\\.|::",
-          "name": "keyword.operator.arrow.freya"
+          "match": "<<|>>|\\.\\.|::",
+          "name": "keyword.operator.shift.freya"
         },
         {
           "match": "\\?",

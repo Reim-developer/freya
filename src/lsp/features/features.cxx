@@ -245,7 +245,7 @@ std::optional<std::string> Features::prepareRename(
     }
     const Symbol &decl = occurrence.declarations.front();
     if (decl.detail.find("constructor(") != std::string::npos ||
-        decl.name == "self") {
+        decl.name == "SELF") {
         return std::string("this name is fixed by the language");
     }
     Document document(snapshot->uri(), snapshot->text(), 0);
@@ -274,7 +274,7 @@ std::optional<std::string> Features::rename(
         return std::string("no symbol at this position to rename");
     }
     const Symbol &decl = occurrence.declarations.front();
-    if (decl.name == "self" || decl.name == "new") {
+    if (decl.name == "SELF" || decl.name == "NEW") {
         return std::string("this name is fixed by the language");
     }
     /* WorkspaceEdit with documentChanges, so each file edit

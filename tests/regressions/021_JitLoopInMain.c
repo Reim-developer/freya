@@ -13,27 +13,27 @@
    still compiles nothing. */
 void test_regression_021_jit_loop_in_main(void) {
     const char *loop =
-        "private function main() returns void:\n"
-        "\tmutable variable total: integer = 0\n"
-        "\tfor i: integer in 0..100000:\n"
-        "\t\ttotal += i % 7\n"
-        "\tend\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tFOR i: integer IN 0..100000:\n"
+        "\t\tBIND total + (i % 7) TO total\n"
+        "\tEND\n"
         "\tprint(total)\n"
-        "end\n";
+        "END\n";
     const char *error =
-        "private function main() returns void:\n"
-        "\tmutable variable total: integer = 0\n"
-        "\tfor i: integer in 0..10:\n"
-        "\t\ttotal += 10 / (3 - i)\n"
-        "\tend\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tFOR i: integer IN 0..10:\n"
+        "\t\tBIND total + (10 / (3 - i)) TO total\n"
+        "\tEND\n"
         "\tprint(total)\n"
-        "end\n";
+        "END\n";
     const char *recursion =
-        "private function main() returns void:\n"
-        "\tfor i: integer in 0..1:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tFOR i: integer IN 0..1:\n"
         "\t\tmain()\n"
-        "\tend\n"
-        "end\n";
+        "\tEND\n"
+        "END\n";
     RunResult jit =
         run_source_options(loop, 1, FREYA_JIT_DEFAULT_THRESHOLD);
     RunResult plain = run_source_options(loop, 0, 1);
@@ -56,7 +56,7 @@ void test_regression_021_jit_loop_in_main(void) {
     plain = run_source_options(error, 0, 1);
     TEST_ASSERT_EQUAL_INT(1, jit.status);
     TEST_ASSERT_NOT_NULL(strstr(jit.diagnostics, "division by zero"));
-    TEST_ASSERT_NOT_NULL(strstr(jit.diagnostics, "test.frey:4:"));
+    TEST_ASSERT_NOT_NULL(strstr(jit.diagnostics, "TEST.frey:4:"));
     TEST_ASSERT_EQUAL_INT(plain.status, jit.status);
     TEST_ASSERT_EQUAL_STRING(plain.output, jit.output);
     TEST_ASSERT_EQUAL_STRING(plain.diagnostics, jit.diagnostics);
