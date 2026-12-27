@@ -796,7 +796,7 @@ static void test_debug_captured_local_named(void) {
 static void test_format_select_arms(void) {
 	expect_format(
 		"private function main() returns void:\n"
-		"variable ch: Channel<integer> = new Channel<integer>(0)\n"
+		"variable ch: Channel<integer> = new Channel<integer>(capacity: 0)\n"
 		"variable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch] () returns integer:\n"
 		"select:\n"
 		"case value=ch.recv():\n"
@@ -810,7 +810,7 @@ static void test_format_select_arms(void) {
 		"print(handle.join().value_or(-1))\n"
 		"end\n",
 		"private function main() returns void:\n"
-		"\tvariable ch: Channel<integer> = new Channel<integer>(0)\n"
+		"\tvariable ch: Channel<integer> = new Channel<integer>(capacity: 0)\n"
 		"\tvariable handle: JoinHandle<integer> =\n"
 		"\t\tthread_spawn(anonymous function [capture ch] () returns integer:\n"
 		"\t\tselect:\n"

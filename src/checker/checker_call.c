@@ -182,13 +182,10 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         freya_checker_find_function(checker, name) == NULL) {
         freya_checker_diag_ex(
             checker, expr->span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
-            "removed channel construction",
-            "write 'new Channel<T>(capacity)' (capacity 0 is a "
-            "rendezvous channel) or 'Channel<T>::unbounded()'",
-            "the 'channel<T>(capacity)' construction was "
-            "removed; capacity is explicit in "
-            "'new Channel<T>(capacity)' and unbounded is "
-            "'Channel<T>::unbounded()'");
+            "channel is not a function",
+            "construct a channel with 'new Channel<T>(capacity: "
+            "unbounded)' or a written capacity",
+            "'channel' is not a callable function");
         for (i = 0; i < expr->args.count; i++) {
             freya_checker_check_expr(
                 checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),

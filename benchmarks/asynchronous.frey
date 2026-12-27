@@ -13,7 +13,7 @@ private asynchronous function worker(channel: Channel<integer>,
 end
 
 private asynchronous function run() returns Future<integer>:
-	variable channel: Channel<integer> = new Channel<integer>(64)
+	variable channel: Channel<integer> = new Channel<integer>(capacity: 64)
 	mutable variable i: integer = 0
 	while i < 2000:
 		variable task: Task<void> = spawn(worker(channel, i))

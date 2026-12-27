@@ -24,6 +24,13 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A channel is constructed only with `new` and an explicit
+  named capacity: `new Channel<integer>(capacity:
+  unbounded)`, `new Channel<integer>(capacity: 16)`, and
+  `new Channel<integer>(capacity: 0)` for a rendezvous
+  channel. There is no default capacity and no static
+  factory form.
+
 - Storage members of a structure or class carry the
   `field` keyword, in modifier order visibility, mutable,
   reference, field: `public field x: integer`, `public

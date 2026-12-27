@@ -17,7 +17,7 @@ void test_regression_027_async_recv_enum_index(void) {
         "\tch.close()\n"
         "end\n"
         "private asynchronous function run() returns Future<void>:\n"
-        "\tvariable ch: Channel<integer> = Channel<integer>::unbounded()\n"
+        "\tvariable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)\n"
         "\tvariable task: Task<void> = spawn(produce(ch))\n"
         "\tmatch await asynchronous::recv<integer>(ch):\n"
         "\t\tcase Some(v):\n"

@@ -88,7 +88,7 @@ void test_regression_101_function_type_spelling(void) {
     expect_error(
         "private function main() returns void:\n"
         "\tvariable ch: Channel<fn(integer) returns integer> = "
-        "Channel<fn(integer) returns integer>::unbounded()\n"
+        "new Channel<fn(integer) returns integer>(capacity: unbounded)\n"
         "\tprint(1)\n"
         "end\n",
         "error[E0201]");

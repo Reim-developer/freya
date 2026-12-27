@@ -377,7 +377,7 @@ static void test_reference_channel_snapshot(void) {
         "end\n"
         "private function main() returns void:\n"
         "\tmutable variable head: Node = new Node(value: 1, next: Some(new Node(value: 2, next: None)))\n"
-        "\tvariable ch: Channel<Node> = Channel<Node>::unbounded()\n"
+        "\tvariable ch: Channel<Node> = new Channel<Node>(capacity: unbounded)\n"
         "\tch.send(head)\n"
         "\thead.value = 99\n"
         "\tmatch ch.recv():\n"

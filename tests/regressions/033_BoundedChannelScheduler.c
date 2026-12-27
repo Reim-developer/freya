@@ -30,7 +30,7 @@ static double run_senders(int count, RunResult *result) {
              "end\n"
              "private asynchronous function run() returns Future<integer>:\n"
              "\tvariable channel: Channel<integer> = "
-             "new Channel<integer>(64)\n"
+             "new Channel<integer>(capacity: 64)\n"
              "\tmutable variable i: integer = 0\n"
              "\twhile i < %d:\n"
              "\t\tvariable task: Task<void> = "

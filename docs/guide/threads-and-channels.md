@@ -10,7 +10,7 @@ detaches the thread. A thread calling `exit(code)` joins as
 
 ```freya run
 private function main() returns void:
-    variable ch: Channel<integer> = Channel<integer>::unbounded()
+    variable ch: Channel<integer> = new Channel<integer>(capacity: unbounded)
     variable handle: JoinHandle<integer> = thread_spawn(anonymous function [capture ch] () returns integer:
         mutable variable total: integer = 0
         for i: integer in 0..5:
@@ -95,13 +95,13 @@ work must move.
 ## Channels
 
 Capacity is explicit at construction, with Go semantics.
-`new Channel<T>(capacity)` requires the capacity: 0 is a
+`new Channel<T>(capacity: capacity)` requires the capacity: 0 is a
 rendezvous channel, where `send` completes only when a
 receiver takes the value, and a positive capacity bounds the
 queue, with `send` blocking while it is full (backpressure).
-An unbounded queue is written `Channel<T>::unbounded()`, or
-`Channel::unbounded()` where the element type comes from the
-binding annotation. There is no default capacity and no
+An unbounded queue is written
+`new Channel<T>(capacity: unbounded)`. There is no default
+capacity and no
 magic number for unbounded. A negative capacity is a runtime
 error. `send` returns `false` when the channel is closed,
 including a rendezvous or bounded send still waiting when
@@ -114,7 +114,7 @@ and `await asynchronous::send(channel, value)` wait without blocking
 the event loop, including on a rendezvous channel.
 
 A `using` binding scopes the close, not the workers:
-`using jobs: Channel<integer> = new Channel<integer>(0):` closes the
+`using jobs: Channel<integer> = new Channel<integer>(capacity: 0):` closes the
 channel when the block exits, on every exit path, and
 receivers drain what is queued before reporting `None`.
 Joining worker threads spawned inside the block is still the
@@ -123,7 +123,7 @@ automatic join is a separate facility, not part of `using`.
 
 ```freya run
 private function main() returns void:
-    variable ch: Channel<integer> = new Channel<integer>(2)
+    variable ch: Channel<integer> = new Channel<integer>(capacity: 2)
     print(ch.try_recv().is_some())
     print(ch.send(7))
     print(ch.recv().value_or(-1))
@@ -154,8 +154,8 @@ so a busy first case cannot starve the rest.
 
 ```freya run
 private function main() returns void:
-    variable jobs: Channel<integer> = new Channel<integer>(1)
-    variable results: Channel<integer> = new Channel<integer>(1)
+    variable jobs: Channel<integer> = new Channel<integer>(capacity: 1)
+    variable results: Channel<integer> = new Channel<integer>(capacity: 1)
     print(jobs.send(20))
     select:
         case value = jobs.recv():
