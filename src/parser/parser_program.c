@@ -57,6 +57,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         option.is_builtin = 1;
         freya_vec_init(&option.type_params, sizeof(FreyaTypeParam));
         freya_vec_init(&option.variants, sizeof(FreyaEnumVariant));
+        memset(&param, 0, sizeof param);
         param.name = "T";
         param.span = freya_span_make(0, 0, 1, 1);
         freya_vec_init(&param.bounds, sizeof(FreyaBound));
@@ -85,6 +86,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         freya_vec_init(&result_decl.variants, sizeof(FreyaEnumVariant));
         for (i = 0; i < 2; i++) {
             FreyaTypeParam param; FreyaEnumVariant variant; FreyaType *payload;
+            memset(&param, 0, sizeof param);
             param.name = names[i]; param.span = freya_span_make(0,0,1,1);
             freya_vec_init(&param.bounds, sizeof(FreyaBound));
             FREYA_VEC_PUSH(arena, &result_decl.type_params, FreyaTypeParam, param);
