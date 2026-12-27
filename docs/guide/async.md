@@ -59,8 +59,14 @@ HTTPS](../stdlib/https.md)), and TCP socket operations
 (`tcp::TcpStream::connect_async(host, port)`, `stream.read_async(max)`,
 `stream.write_async(text)`, the `*_bytes_async` forms, and
 `listener.accept_async()`, completing with the same `Result` values as
-the synchronous forms; see [std/tcp](../stdlib/tcp.md)) are the
-readiness sources. The loop parks
+the synchronous forms; see [std/tcp](../stdlib/tcp.md)), and child
+processes (`process::Command::output_async`, `status_async`,
+`spawn_async`, and `spawn_piped_async`, and the `Child`
+`wait_async`, `write_stdin_async`, `read_stdout_async`, and
+`read_stderr_async` forms, completing with the same `Result`
+values as the synchronous forms; see
+[std/process](../stdlib/process.md)) are the readiness
+sources. The loop parks
 in the libuv reactor until a timer fires, a channel wakes it, a socket
 is ready, or queued work completes. File and TCP name-resolution work
 runs on the libuv threadpool, and HTTPS transfers run on libcurl's
@@ -144,7 +150,11 @@ itself is cancelled: a cancelled fetch closes its sockets
 mid-transfer, a cancelled
 connect creates no stream, a cancelled accept takes no
 connection, and a cancelled read or write leaves the stream
-usable. Cancellation propagates through the futures a task
+usable. For async child processes the operation itself is
+cancelled the same way: a cancelled `output_async` or
+`status_async` kills and discards its child, while a
+cancelled `wait_async`, pipe read, or pipe write leaves
+the child running and usable. Cancellation propagates through the futures a task
 awaits, so cancelling a task that awaits a helper awaiting
 `read_async` cancels the read; it does not cancel a spawned
 task the cancelled task was awaiting, or an operation other
