@@ -26,21 +26,21 @@ import std::process from std as process
 
 private const PIN_PAGES: integer = 68
 private const PIN_DOCS_PAGES: integer = 66
-private const PIN_EXAMPLES: integer = 146
-private const PIN_RUN: integer = 111
+private const PIN_EXAMPLES: integer = 147
+private const PIN_RUN: integer = 112
 private const PIN_CHECK: integer = 9
 private const PIN_COMPILE_ERROR: integer = 11
 private const PIN_RUNTIME_ERROR: integer = 5
 private const PIN_TEST: integer = 3
 private const PIN_FILE: integer = 7
-private const PIN_LINKS: integer = 409
-private const PIN_ANCHORS: integer = 41
+private const PIN_LINKS: integer = 412
+private const PIN_ANCHORS: integer = 44
 // Hippo checks recorded by a clean run: ASCII prose per
 // page, declaration per example, one per internal link,
 // one per anchor, SUMMARY listing and navigation per docs
 // page, one per group, companion file, and executed
 // example, and the eleven count pins above.
-private const PIN_TOTAL: integer = 953
+private const PIN_TOTAL: integer = 961
 
 private class Docs:
 	private h: harness::Harness
