@@ -45,19 +45,21 @@
 
 #if defined(_WIN32)
 #define CHILD_PROGRAM "cmd"
-#define CHILD_FLAG "/c"
+#define CHILD_ARGS_LINE "\tcmd.args([\"/v:on\", \"/c\", script])\n"
 /* cmd expands %line% when it parses the whole /c line,
    before set /p runs, so the echo reads the variable
-   through delayed expansion. */
+   through delayed expansion, enabled by the /v:on flag
+   in CHILD_ARGS_LINE below: a setlocal on the same line
+   runs too late to affect the already parsed line. */
 #define SCRIPT_BASIC                                                   \
-    "setlocal EnableDelayedExpansion& echo out:%FREYA_X%& "            \
-    "echo err 1>&2& set /p line=& echo !line!& exit 3"
+    "echo out:%FREYA_X%& echo err 1>&2& set /p line=& "                \
+    "echo !line!& exit 3"
 #define SCRIPT_EXIT5 "exit 5"
 #define SCRIPT_SLEEP30 "ping -n 31 127.0.0.1 >nul"
 #define SCRIPT_LATER "ping -n 2 127.0.0.1 >nul& echo later"
 #define SCRIPT_ECHO                                                    \
-    "setlocal EnableDelayedExpansion& set /p line=& "                  \
-    "echo got:!line!& set /p line=& echo got:!line!& echo done"
+    "set /p line=& echo got:!line!& set /p line=& "                    \
+    "echo got:!line!& echo done"
 #define SCRIPT_DATA "ping -n 2 127.0.0.1 >nul& echo data& echo oops 1>&2"
 #define SCRIPT_HUGE                                                    \
     "for /L %i in (1,1,20000) do @echo "                               \
@@ -74,7 +76,7 @@
 #define WRITTEN_BYE "5"
 #else
 #define CHILD_PROGRAM "sh"
-#define CHILD_FLAG "-c"
+#define CHILD_ARGS_LINE "\tcmd.args([\"-c\", script])\n"
 #define SCRIPT_BASIC                                                   \
     "printf 'out:%s' \\\"$FREYA_X\\\"; printf err >&2; cat; exit 3"
 #define SCRIPT_EXIT5 "exit 5"
@@ -104,7 +106,7 @@
     "process::Command:\n"                                              \
     "\tmutable variable cmd: process::Command = "                      \
     "process::command(\"" CHILD_PROGRAM "\")\n"                         \
-    "\tcmd.args([\"" CHILD_FLAG "\", script])\n"                       \
+    CHILD_ARGS_LINE                                                      \
     "\treturn cmd\n"                                                   \
     "end\n"
 
