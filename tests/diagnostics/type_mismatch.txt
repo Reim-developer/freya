@@ -1,7 +1,7 @@
 exit: 1
-type_mismatch.frey:2:31: error[E0401]: initializer type mismatch: expected integer, found string
+type_mismatch.frey:2:28: error[E0401]: initializer type mismatch: expected integer, found string
   |
-2 |     variable count: integer = "three"
+2 |     VARIABLE count: integer = "three"
   |                               ^^^^^^^ type mismatch
   = expected: integer
   = found: string

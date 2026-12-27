@@ -14,27 +14,27 @@ closing a stream or listener concurrently with an operation on that same
 value is the caller's synchronization.
 
 ```text
-import std::tcp from std as tcp
+IMPORT std::tcp FROM std AS tcp
 ```
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `tcp::TcpStream::connect(host, port)` | `Result<tcp::TcpStream, string>` | Connects to `host:port`. Name resolution and connection establishment together are bounded by 30 seconds; expiry during resolution is `Failure("dns resolution timeout exceeded")` and during connection establishment `Failure("connect timeout exceeded")`. Every resolved address is tried in order. |
-| `stream.read(max)` | `Result<string, string>` | Up to `max` bytes; empty at end of stream. Inactivity over 30 seconds is a `Failure`. |
-| `stream.write(text)` | `Result<integer, string>` | Bytes sent. Inactivity over 30 seconds is a `Failure`. |
-| `stream.read_bytes(max)` | `Result<integer[], string>` | Up to `max` bytes as values 0..255; empty at end of stream. The byte form of `read`, for binary protocols whose payload is not UTF-8 text. |
-| `stream.write_bytes(bytes)` | `Result<integer, string>` | Sends byte values 0..255; `Success` is the count sent. Every value is validated before sending, so an out-of-range value is `Failure` and sends nothing, never a partial prefix. |
+| `tcp::TcpStream::connect(host, port)` | `Result OF tcp::TcpStream AND string` | Connects to `host:port`. Name resolution and connection establishment together are bounded by 30 seconds; expiry during resolution is `Failure("dns resolution timeout exceeded")` and during connection establishment `Failure("connect timeout exceeded")`. Every resolved address is tried in order. |
+| `stream.read(max)` | `Result OF string AND string` | Up to `max` bytes; empty at end of stream. Inactivity over 30 seconds is a `Failure`. |
+| `stream.write(text)` | `Result OF integer AND string` | Bytes sent. Inactivity over 30 seconds is a `Failure`. |
+| `stream.read_bytes(max)` | `Result OF (ARRAY OF integer) AND string` | Up to `max` bytes as values 0..255; empty at end of stream. The byte form of `read`, for binary protocols whose payload is not UTF-8 text. |
+| `stream.write_bytes(bytes)` | `Result OF integer AND string` | Sends byte values 0..255; `Success` is the count sent. Every value is validated before sending, so an out-of-range value is `Failure` and sends nothing, never a partial prefix. |
 | `stream.close()` | `void` | Closes the socket gracefully: FIN follows queued output and pending input is drained briefly, so a response already written is not discarded by a reset. Closing twice is a no-op. |
-| `tcp::TcpListener::bind(port)` | `Result<tcp::TcpListener, string>` | Listens on `port` on all interfaces. Port 0 asks the system for a free port; read it back with `local_port`. |
-| `listener.local_port()` | `Result<integer, string>` | The port the listener is bound to: the assigned port when `bind` asked for port 0. |
-| `listener.accept()` | `Result<tcp::TcpStream, string>` | The next connection; blocks until one arrives. |
+| `tcp::TcpListener::bind(port)` | `Result OF tcp::TcpListener AND string` | Listens on `port` on all interfaces. Port 0 asks the system for a free port; read it back with `local_port`. |
+| `listener.local_port()` | `Result OF integer AND string` | The port the listener is bound to: the assigned port when `bind` asked for port 0. |
+| `listener.accept()` | `Result OF tcp::TcpStream AND string` | The next connection; blocks until one arrives. |
 | `listener.close()` | `void` | Closes the listener; closing twice is a no-op. |
-| `tcp::TcpStream::connect_asynchronous(host, port)` | `Future<Result<tcp::TcpStream, string>>` | The asynchronous form of `connect`: the same 30 second budget shared by resolution and connection establishment, waited for on the event loop. |
-| `stream.read_asynchronous(max)` | `Future<Result<string, string>>` | The asynchronous form of `read`: up to `max` bytes, empty at end of stream, the same 30 second inactivity bound. |
-| `stream.write_asynchronous(text)` | `Future<Result<integer, string>>` | The asynchronous form of `write`: bytes sent, possibly fewer than the text length. |
-| `stream.read_bytes_asynchronous(max)` | `Future<Result<integer[], string>>` | The asynchronous form of `read_bytes`. |
-| `stream.write_bytes_asynchronous(bytes)` | `Future<Result<integer, string>>` | The asynchronous form of `write_bytes`; every value is validated before sending. |
-| `listener.accept_asynchronous()` | `Future<Result<tcp::TcpStream, string>>` | The asynchronous form of `accept`: the next connection, waited for on the event loop with no deadline. |
+| `tcp::TcpStream::connect_asynchronous(host, port)` | `Future OF (Result OF tcp::TcpStream AND string)` | The asynchronous form of `connect`: the same 30 second budget shared by resolution and connection establishment, waited for on the event loop. |
+| `stream.read_asynchronous(max)` | `Future OF (Result OF string AND string)` | The asynchronous form of `read`: up to `max` bytes, empty at end of stream, the same 30 second inactivity bound. |
+| `stream.write_asynchronous(text)` | `Future OF (Result OF integer AND string)` | The asynchronous form of `write`: bytes sent, possibly fewer than the text length. |
+| `stream.read_bytes_asynchronous(max)` | `Future OF (Result OF (ARRAY OF integer) AND string)` | The asynchronous form of `read_bytes`. |
+| `stream.write_bytes_asynchronous(bytes)` | `Future OF (Result OF integer AND string)` | The asynchronous form of `write_bytes`; every value is validated before sending. |
+| `listener.accept_asynchronous()` | `Future OF (Result OF tcp::TcpStream AND string)` | The asynchronous form of `accept`: the next connection, waited for on the event loop with no deadline. |
 
 ## Asynchronous forms
 
@@ -105,20 +105,20 @@ found`. Name resolution for `std/https` is separate: it belongs to
 libcurl, the HTTP client engine.
 
 ```freya check
-import std::tcp from std as tcp
+IMPORT std::tcp FROM std AS tcp
 
-private function fetch() returns Result<string, string>:
-    variable stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080) otherwise error
-    variable sent: integer = stream.write("ping") otherwise error
+PRIVATE FUNCTION fetch() RETURNS Result OF string AND string:
+    VARIABLE stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080) OTHERWISE ERROR
+    VARIABLE sent: integer = stream.write("ping") OTHERWISE ERROR
     print(sent)
-    variable reply: string = stream.read(4096) otherwise error
+    VARIABLE reply: string = stream.read(4096) OTHERWISE ERROR
     stream.close()
-    return Success(reply)
-end
+    RETURN Success(reply)
+END FUNCTION fetch
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(fetch().is_success())
-end
+END FUNCTION main
 ```
 
 ---

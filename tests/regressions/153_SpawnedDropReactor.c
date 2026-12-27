@@ -23,22 +23,25 @@ void test_regression_153_spawned_drop_reactor(void) {
     struct timespec start;
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "import std::asynchronous from std as asynchronous\n"
-        "private asynchronous function slow() returns Future<void>:\n"
-        "\tdefer print(\"defer dropped\")\n"
-        "\tawait asynchronous::sleep(60000)\n"
+        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF void:\n"
+        "\tDEFER print(\"defer dropped\")\n"
+        "\tAWAIT asynchronous::sleep(60000)\n"
         "\tprint(\"never\")\n"
-        "end\n"
-        "private asynchronous function quick() returns Future<integer>:\n"
-        "\tawait asynchronous::sleep(10)\n"
-        "\treturn 7\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable task: Task<void> = spawn(slow())\n"
+        "END FUNCTION slow\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION quick() RETURNS Future OF integer:\n"
+        "\tAWAIT asynchronous::sleep(10)\n"
+        "\tRETURN 7\n"
+        "END FUNCTION quick\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE task: Task OF void = spawn(slow())\n"
         "\tprint(block_on(quick()))\n"
         "\tprint(block_on(quick()))\n"
         "\tprint(\"main done\")\n"
-        "end\n",
-        "defer dropped\n7\n7\nmain done\n");
+        "END FUNCTION main\n",
+        "defer dropped\n"
+        "7\n"
+        "7\n"
+        "main done\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 10000);
 }

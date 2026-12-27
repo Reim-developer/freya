@@ -51,7 +51,7 @@ static FreyaArena *check_source(const char *source,
     FreyaProgram program;
     freya_diag_init(diags);
     freya_comptime_register();
-    if (freya_load_program_source(arena, "test.frey", source,
+    if (freya_load_program_source(arena, "TEST.frey", source,
                                   strlen(source), &program,
                                   diags) == 0) {
         freya_check(arena, &program, diags);
@@ -85,8 +85,8 @@ void test_regression_123_diagnostic_cap(void) {
     /* Checker flood: 500 unknown variables, 32 reported and
        468 suppressed. */
     source = repeat_join(
-        "private function main() returns void:\n",
-        "\tprint(unknown_variable_xyz)\n", 500, "end\n");
+        "PRIVATE FUNCTION main() RETURNS void:\n",
+        "\tprint(unknown_variable_xyz)\n", 500, "END FUNCTION main\n");
     arena = check_source(source, &diags);
     TEST_ASSERT_EQUAL_UINT(33, (unsigned)diags.items.count);
     summary = diag_at(&diags, 32);
@@ -101,8 +101,8 @@ void test_regression_123_diagnostic_cap(void) {
        suppressed count is the parser's recovery business;
        the bound and the note are the contract. */
     source = repeat_join(
-        "private function main() returns void:\n",
-        "\tvariable x: integer = = 3\n", 200, "end\n");
+        "PRIVATE FUNCTION main() RETURNS void:\n",
+        "\tVARIABLE x: integer = = 3\n", 200, "END FUNCTION main\n");
     arena = check_source(source, &diags);
     TEST_ASSERT_EQUAL_UINT(33, (unsigned)diags.items.count);
     summary = diag_at(&diags, 32);
@@ -115,30 +115,32 @@ void test_regression_123_diagnostic_cap(void) {
     /* Under the cap nothing changes: every diagnostic is
        reported and there is no summary. */
     arena = check_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(first_unknown)\n"
         "\tprint(second_unknown)\n"
         "\tprint(third_unknown)\n"
-        "end\n",
+        "END FUNCTION main\n",
         &diags);
     TEST_ASSERT_EQUAL_UINT(3, (unsigned)diags.items.count);
     TEST_ASSERT_TRUE(freya_diag_has_errors(&diags));
     freya_arena_free(arena);
 
     /* Warnings have their own budget: 40 discarded
-       @must_use results cap at 32 plus a warning summary,
+       must_use() results cap at 32 plus a warning summary,
        and the error after them is still reported. The
        annotated function returns a plain integer: a
        discarded Result is the must-use error instead. */
     source = repeat_join(
-        "@must_use\n"
-        "private function counted() returns integer:\n"
-        "\treturn 1\n"
-        "end\n"
-        "private function main() returns void:\n",
+        "ANNOTATIONS\n"
+        "\tmust_use()\n"
+        "END\n"
+        "PRIVATE FUNCTION counted() RETURNS integer:\n"
+        "\tRETURN 1\n"
+        "END FUNCTION counted\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n",
         "\tcounted()\n", 40,
         "\tprint(unknown_variable_xyz)\n"
-        "end\n");
+        "END FUNCTION main\n");
     arena = check_source(source, &diags);
     /* 32 warnings + warning summary + 1 error. */
     TEST_ASSERT_EQUAL_UINT(34, (unsigned)diags.items.count);

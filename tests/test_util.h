@@ -48,7 +48,7 @@ static inline RunResult run_source_policy(
        std imports resolve through the runfiles std_files data. */
     memset(&parsed, 0, sizeof parsed);
     if (freya_load_program_source_with_policy(
-            arena, "test.frey", source, strlen(source), policy,
+            arena, "TEST.frey", source, strlen(source), policy,
             &parsed.program, &diags) != 0) {
         /* Diagnostics already recorded; checking is skipped by
            the error test below. */
@@ -58,7 +58,7 @@ static inline RunResult run_source_policy(
     }
     if (freya_diag_has_errors(&diags)) {
         capture = tmpfile();
-        freya_diag_print(&diags, "test.frey", capture);
+        freya_diag_print(&diags, "TEST.frey", capture);
         fflush(capture);
         size = ftell(capture);
         rewind(capture);
@@ -111,7 +111,7 @@ static inline RunResult run_source_policy(
     fclose(capture);
     if (freya_diag_has_errors(&diags)) {
         capture = tmpfile();
-        freya_diag_print(&diags, "test.frey", capture);
+        freya_diag_print(&diags, "TEST.frey", capture);
         fflush(capture);
         size = ftell(capture);
         rewind(capture);

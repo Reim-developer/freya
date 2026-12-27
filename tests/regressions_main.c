@@ -153,6 +153,10 @@ void test_regression_165_full_word_structure_enumeration_pointer(void);
 void test_regression_166_field_keyword(void);
 void test_regression_167_channel_new_capacity(void);
 void test_regression_168_explicit_generic_arguments(void);
+void test_regression_169_uppercase_word_operators(void);
+void test_regression_170_explicit_empty_named_ends(void);
+void test_regression_171_export_visibility_tier(void);
+void test_regression_172_convert_as_conversion(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -308,5 +312,9 @@ int main(void) {
     RUN_TEST(test_regression_166_field_keyword);
     RUN_TEST(test_regression_167_channel_new_capacity);
     RUN_TEST(test_regression_168_explicit_generic_arguments);
+    RUN_TEST(test_regression_169_uppercase_word_operators);
+    RUN_TEST(test_regression_170_explicit_empty_named_ends);
+    RUN_TEST(test_regression_171_export_visibility_tier);
+    RUN_TEST(test_regression_172_convert_as_conversion);
     return UNITY_END();
 }

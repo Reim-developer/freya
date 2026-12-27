@@ -13,20 +13,20 @@ Every dependency names its source kind explicitly --
 fields that kind needs:
 
 ```text
-import std::deps from std as deps
+IMPORT std::deps FROM std AS deps
 
-public function manifest(d: deps::Deps) returns deps::Manifest:
+PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
     d.package("app", version: "0.1.0")
-    variable greeter: deps::Dependency = d.path("greeter", "../greeter")
-    variable helper: deps::Dependency = d.git("helper",
+    VARIABLE greeter: deps::Dependency = d.path("greeter", "../greeter")
+    VARIABLE helper: deps::Dependency = d.git("helper",
         "https://example.com/helper.git", tag: "v1.0.0")
-    variable hippo: deps::Dependency = d.git("hippo",
+    VARIABLE hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
         rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
         subdir: "libs/hippo")
-    variable json: deps::Dependency = d.registry("json", "^1.2.0")
-    return d.manifest([greeter, helper, hippo, json])
-end
+    VARIABLE json: deps::Dependency = d.registry("json", "^1.2.0")
+    RETURN d.manifest(ARRAY greeter, helper, hippo, json END)
+END
 ```
 
 A `path` dependency names the package directory relative
@@ -140,7 +140,7 @@ its target, and refused again when a store entry is
 loaded or built from, so a store written before this
 policy or tampered after install does not load. A
 contained relative symlink, such as `mod.frey` ->
-`implement.frey` or `sub/mod.frey` -> `../implement.frey`, is
+`IMPLEMENT.frey` or `sub/mod.frey` -> `../implement.frey`, is
 ordinary package content and installs and loads as
 before. The store entry directory itself must be a
 real directory, not a link out of the store. A git
@@ -162,8 +162,8 @@ declaration; `build.frey` declares no crate over the
 installed package:
 
 ```text
-import greeter from greeter as g
-import greeter::util from greeter as util
+IMPORT greeter FROM greeter AS g
+IMPORT greeter::util FROM greeter AS util
 ```
 
 Resolution is explicit only. A crate the local module

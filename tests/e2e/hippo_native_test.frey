@@ -7,66 +7,50 @@
 // runs the example through the runner in full, list, filter,
 // shard, and unknown-argument modes. No vendor/ directory
 // may appear.
-import e2e from e2e as harness
-import std::path from std as path
-import std::process from std as process
+IMPORT e2e FROM e2e AS harness
+IMPORT std::path FROM std AS path
+IMPORT std::process FROM std AS process
 
-private function main() returns integer:
-	mutable variable h: harness::Harness = harness::harness_new()
-	variable root: string = h.temp_dir("hippo-native")
-	variable tests_run: process::Output = h.run_full(
-		["test", path::join(h.subject, "tests/hippo_test.frey")],
-		["FREYA_TEST_BINARY={h.binary}"], "", false, root, 300000)
-	h.check("hippo tests pass",
-		tests_run.status == 0 and
-		tests_run.stdout.contains("5 passed, 0 failed, 0 skipped"),
+PRIVATE FUNCTION main() RETURNS integer:
+	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
+	VARIABLE root: string = h.temp_dir("hippo-native")
+	VARIABLE tests_run: process::Output =
+		h.run_full(ARRAY "test", path::join(h.subject, "tests/hippo_test.frey") END,
+		ARRAY "FREYA_TEST_BINARY={h.binary}" END, EMPTY STRING, FALSE, root, 300000)
+	h.check("hippo tests pass", tests_run.status EQUAL 0 AND tests_run.stdout
+		.contains("5 passed, 0 failed, 0 skipped"),
 		"rc={tests_run.status} out={tests_run.stdout} err={tests_run.stderr}")
-	variable package: string = path::join(root, "hippo")
+	VARIABLE package: string = path::join(root, "hippo")
 	h.copy_tree(h.subject, package)
-	variable example: string = path::join(package, "examples/suite")
-	variable packages: string = path::join(root, "FreyaPackages")
-	variable env_pairs: string[] = [
-		"FREYA_TEST_BINARY={h.binary}",
-		"FREYA_PACKAGES={packages}",
-	]
-	variable installed: process::Output = h.run_full(["pkg", "install"],
-		env_pairs, "", false, example, 300000)
-	h.check("example installs by path",
-		installed.status == 0 and
-		installed.stdout.contains("path hippo 0.1.0 -> ../.."),
+	VARIABLE example: string = path::join(package, "examples/suite")
+	VARIABLE packages: string = path::join(root, "FreyaPackages")
+	VARIABLE env_pairs: ARRAY OF string =
+		ARRAY "FREYA_TEST_BINARY={h.binary}", "FREYA_PACKAGES={packages}", END
+	VARIABLE installed: process::Output =
+		h.run_full(ARRAY "pkg", "install" END, env_pairs, EMPTY STRING, FALSE, example, 300000)
+	h.check("example installs by path", installed.status EQUAL 0 AND installed.stdout
+		.contains("path hippo 0.1.0 -> ../.."),
 		"rc={installed.status} out={installed.stdout} err={installed.stderr}")
-	h.check("no vendor directory",
-		not h.exists(path::join(example, "vendor")), example)
-	variable extras: string[] = [
-		"",
-		"-- --list",
-		"-- --filter fixture",
-		"-- --shard 2/2",
-		"-- --bogus",
-	]
-	variable expected: string[] = [
-		"hippo: 7/7 checks passed, 0 failed, 2 tests selected",
-		"2 tests listed",
-		"hippo: 3/3 checks passed, 0 failed, 1 tests selected",
-		"hippo: 3/3 checks passed, 0 failed, 1 tests selected",
-		"hippo: unknown argument --bogus",
-	]
-	mutable variable i: integer = 0
-	while i < len(extras):
-		mutable variable argv: string[] = ["run", "src/main.frey"]
-		if extras[i] != "":
-			for part: string in extras[i].split(" "):
+	h.check("no vendor directory", NOT h.exists(path::join(example, "vendor")), example)
+	VARIABLE extras: ARRAY OF string =
+		ARRAY EMPTY STRING, "-- --list", "-- --filter fixture", "-- --shard 2/2", "-- --bogus", END
+	VARIABLE expected: ARRAY OF string =
+		ARRAY "hippo: 7/7 checks passed, 0 failed, 2 tests selected", "2 tests listed", "hippo: 3/3 checks passed, 0 failed, 1 tests selected", "hippo: 3/3 checks passed, 0 failed, 1 tests selected", "hippo: unknown argument --bogus", END
+	MUTABLE VARIABLE i: integer = 0
+	WHILE i LESS THAN len(extras):
+		MUTABLE VARIABLE argv: ARRAY OF string = ARRAY "run", "src/main.frey" END
+		IF extras AT i NOT EQUAL EMPTY STRING:
+			FOR part: string IN extras AT i.split(" "):
 				argv.push(part)
-			end
-		end
-		variable ran: process::Output =
-			h.run_full(argv, env_pairs, "", false, example, 300000)
-		variable want: integer = extras[i].contains("--bogus") ? 2 : 0
-		variable label: string = extras[i] == "" ? "full" : extras[i]
-		h.check("example {label}",
-			ran.status == want and ran.stdout.contains(expected[i]),
+			END
+		END
+		VARIABLE ran: process::Output =
+			h.run_full(argv, env_pairs, EMPTY STRING, FALSE, example, 300000)
+		VARIABLE want: integer = extras AT i.contains("--bogus") ? 2 : 0
+		VARIABLE label: string = extras AT i EQUAL EMPTY STRING ? "full" : extras AT i
+		h.check("example {label}", ran.status EQUAL want AND ran.stdout.contains(expected AT i),
 			"rc={ran.status} want={want} out={ran.stdout} err={ran.stderr}")
-		i += 1
-	end
-	return h.finish("hippo_native", 8)
-end
+		BIND i + 1 TO i
+	END
+	RETURN h.finish("hippo_native", 8)
+END FUNCTION main

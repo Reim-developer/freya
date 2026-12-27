@@ -3,43 +3,41 @@
 // at-patterns. Exhaustiveness and unreachable arms are checked.
 // Run with: freya run examples/patterns.frey
 
-private structure Point:
-	public field x: integer
-	public field y: integer
-end
+PRIVATE STRUCTURE Point:
+	PUBLIC FIELD x: integer
+	PUBLIC FIELD y: integer
+END STRUCTURE Point
 
-private function classify(value: Option<Option<integer>>) returns string:
-	return match value {
-		case Some(Some(0)) => "zero",
-		case Some(Some(n)) if n > 10 => "big",
-		case Some(Some(n)) => "small",
-		case Some(None) => "inner none",
-		case None => "none"
-	}
-end
+PRIVATE FUNCTION classify(value: Maybe OF (Maybe OF integer)) RETURNS string:
+	RETURN MATCH value { CASE Some(Some(0)) THEN "zero",
+		CASE Some(Some(n)) IF n GREATER THAN 10 THEN "big", CASE Some(Some(n)) THEN "small",
+		CASE Some(None) THEN "inner none", CASE None THEN "none" }
+END FUNCTION classify
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(classify(Some(Some(0))))
 	print(classify(Some(Some(20))))
 	print(classify(Some(Some(3))))
 	print(classify(Some(None)))
 	print(classify(None))
-	variable pair: (integer, string) = (42, "freya")
-	print(match pair { case (0, _) => "zero", case (n, "freya") => "named", case _ => "other" })
-	variable point: Point = new Point(x: 0, y: 7)
-	print(match point { case Point { x: 0, y } => y, case Point { x, .. } => x })
-	print(match 5 { case 0 => "zero", case 1..5 => "low", case 5..=10 => "mid", case _ => "high" })
-	print(match -3 { case ..0 => "negative", case 0 => "zero", case _ => "positive" })
-	print(match "freya" { case "freya" => 1, case other => 2 })
-	print(match true { case true => "yes", case false => "no" })
-	variable whole: Option<integer> = Some(9)
-	print(match whole { case value @ Some(n) => n + value.value_or(0), case None => 0 })
-	match point:
-		case Point { x: 0, y } if y > 5:
+	VARIABLE pair: (integer, string) = (42, "freya")
+	print(MATCH pair { CASE (0, _) THEN "zero", CASE (n, "freya") THEN "named",
+		CASE _ THEN "other" })
+	VARIABLE point: Point = NEW Point(x: 0, y: 7)
+	print(MATCH point { CASE Point { x: 0, y } THEN y, CASE Point { x, .. } THEN x })
+	print(MATCH 5 { CASE 0 THEN "zero", CASE 1..5 THEN "low", CASE 5..=10 THEN "mid",
+		CASE _ THEN "high" })
+	print(MATCH -3 { CASE ..0 THEN "negative", CASE 0 THEN "zero", CASE _ THEN "positive" })
+	print(MATCH "freya" { CASE "freya" THEN 1, CASE other THEN 2 })
+	print(MATCH TRUE { CASE TRUE THEN "yes", CASE FALSE THEN "no" })
+	VARIABLE whole: Maybe OF integer = Some(9)
+	print(MATCH whole { CASE value @ Some(n) THEN n + value.value_or(0), CASE None THEN 0 })
+	MATCH point:
+		CASE Point { x: 0, y } IF y GREATER THAN 5:
 			print("guarded")
-		end
-		case _:
+		END
+		CASE _:
 			print("fallback")
-		end
-	end
-end
+		END
+	END
+END FUNCTION main

@@ -1,5 +1,7 @@
 #include "module/loader_internal.h"
 
+#include "core/util.h"
+
 /* Declaration resolution through use chains and rewriting
    references to internal qualified names. */
 
@@ -243,7 +245,26 @@ const Module *freya_loader_find_import_in(Loader *loader, const Module *module,
    declaration exists but is not visible externally. Import cycles
    are rejected during loading, so chains terminate; the depth
    guard is defensive. */
-ResolvedDecl freya_loader_resolve_decl(Loader *loader, const Module *module,
+/* Cross-package access needs the EXPORT tier; PUBLIC stays
+   inside the defining package. A NULL package on either
+   side is the entry project by construction. */
+static int crosses_package(const Module *importer,
+                           const Module *module) {
+    if (importer == NULL || module == NULL ||
+        importer->package_root == NULL ||
+        module->package_root == NULL) {
+        return importer != NULL && module != NULL &&
+               ((importer->package_root == NULL) !=
+                (module->package_root == NULL)) &&
+               module->is_stdlib;
+    }
+    return !freya_path_equal(importer->package_root,
+                             module->package_root);
+}
+
+ResolvedDecl freya_loader_resolve_decl(Loader *loader,
+                                 const Module *importer,
+                                 const Module *module,
                                  const char *name, int external,
                                  int depth) {
     ResolvedDecl result;
@@ -272,7 +293,12 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader, const Module *module,
             result.module = module;
             result.name = name;
             if (!external) {
-                result.is_pub = 1;
+                result.is_pub = 2;
+            } else if (result.is_pub < 2 &&
+                       crosses_package(importer, module)) {
+                /* Exists, but PUBLIC does not cross the
+                   package boundary. */
+                result.is_pub = 0;
             }
             return result;
         }
@@ -364,9 +390,23 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader, const Module *module,
             if (target == NULL) {
                 continue;
             }
-            return freya_loader_resolve_decl(loader, target,
-                                             use->name, 1,
-                                             depth + 1);
+            {
+                ResolvedDecl inner = freya_loader_resolve_decl(
+                    loader, module, target, use->name, 1,
+                    depth + 1);
+                /* A re-export caps visibility at its own
+                   tier: EXPORT USE of a PUBLIC declaration
+                   stays PUBLIC, PUBLIC USE of an EXPORT
+                   declaration is PUBLIC outside this module. */
+                if (inner.is_pub > use->is_pub) {
+                    inner.is_pub = use->is_pub;
+                }
+                if (inner.is_pub < 2 &&
+                    crosses_package(importer, module)) {
+                    inner.is_pub = 0;
+                }
+                return inner;
+            }
         }
     }
     return result;
@@ -479,6 +519,11 @@ static void expand_module_glob_uses(Loader *loader, Module *module,
                                     table->is_pub_offset)) {
                     continue;
                 }
+                if (*(const int *)((const char *)decl +
+                                   table->is_pub_offset) < 2 &&
+                    crosses_package(module, target)) {
+                    continue;
+                }
                 push_glob_binding(loader, &expanded, use, &pushed,
                                   *(const char *const *)decl);
             }
@@ -486,7 +531,9 @@ static void expand_module_glob_uses(Loader *loader, Module *module,
         for (j = 0; j < target->program.uses.count; j++) {
             const FreyaUse *reexport = (const FreyaUse *)freya_vec_get(
                 &target->program.uses, j);
-            if (reexport->is_pub) {
+            if (reexport->is_pub &&
+                !(reexport->is_pub < 2 &&
+                  crosses_package(module, target))) {
                 push_glob_binding(loader, &expanded, use, &pushed,
                                   reexport->as_name);
             }
@@ -592,7 +639,7 @@ void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type) {
                         "unknown module");
             return;
         }
-        resolved = freya_loader_resolve_decl(rewrite->loader, target,
+        resolved = freya_loader_resolve_decl(rewrite->loader, rewrite->module, target,
                                 type->struct_name, 1, 0);
         if (resolved.kind != DECL_STRUCT &&
             resolved.kind != DECL_ENUM && resolved.kind != DECL_ALIAS) {
@@ -624,7 +671,7 @@ void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type) {
     }
     {
         ResolvedDecl resolved = freya_loader_resolve_decl(
-            rewrite->loader, rewrite->module, type->struct_name, 0, 0);
+            rewrite->loader, rewrite->module, rewrite->module, type->struct_name, 0, 0);
         if (resolved.kind == DECL_ENUM) {
             type->kind = FREYA_TYPE_ENUM;
             type->struct_name = freya_loader_qualified_name(
@@ -638,7 +685,7 @@ void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type) {
             return;
         }
     }
-    if (strcmp(type->struct_name, "Option") == 0 ||
+    if (strcmp(type->struct_name, "Maybe") == 0 ||
                strcmp(type->struct_name, "JsonValue") == 0 ||
                strcmp(type->struct_name, "Result") == 0) {
         type->kind = FREYA_TYPE_ENUM;
@@ -659,7 +706,7 @@ void freya_loader_rewrite_trait_ref(Rewrite *rewrite, const char **name,
         if (target == NULL) {
             return;
         }
-        resolved = freya_loader_resolve_decl(rewrite->loader, target, *name, 1, 0);
+        resolved = freya_loader_resolve_decl(rewrite->loader, rewrite->module, target, *name, 1, 0);
         if (resolved.kind == DECL_TRAIT && resolved.is_pub) {
             *name = freya_loader_qualified_name(rewrite->loader, resolved.module,
                                    resolved.name);
@@ -668,7 +715,7 @@ void freya_loader_rewrite_trait_ref(Rewrite *rewrite, const char **name,
         return;
     }
     {
-        ResolvedDecl resolved = freya_loader_resolve_decl(rewrite->loader,
+        ResolvedDecl resolved = freya_loader_resolve_decl(rewrite->loader, rewrite->module,
                                              rewrite->module, *name, 0, 0);
         if (resolved.kind == DECL_TRAIT) {
             *name = freya_loader_qualified_name(rewrite->loader, resolved.module,
@@ -747,7 +794,7 @@ static void rewrite_pattern(Rewrite *rewrite, FreyaPattern *pattern) {
                 find_import(rewrite, pattern->module_alias);
             if (target != NULL) {
                 ResolvedDecl resolved = freya_loader_resolve_decl(
-                    rewrite->loader, target, pattern->qualifier, 1, 0);
+                    rewrite->loader, rewrite->module, target, pattern->qualifier, 1, 0);
                 if (resolved.kind == wanted && resolved.is_pub) {
                     pattern->qualifier = freya_loader_qualified_name(
                         rewrite->loader, resolved.module, resolved.name);
@@ -756,7 +803,7 @@ static void rewrite_pattern(Rewrite *rewrite, FreyaPattern *pattern) {
             }
         } else {
             ResolvedDecl resolved = freya_loader_resolve_decl(
-                rewrite->loader, rewrite->module, pattern->qualifier, 0,
+                rewrite->loader, rewrite->module, rewrite->module, pattern->qualifier, 0,
                 0);
             if (resolved.kind == wanted) {
                 pattern->qualifier = freya_loader_qualified_name(
@@ -841,7 +888,7 @@ static void rewrite_module_member(Rewrite *rewrite, FreyaExpr *expr,
                                   const Module *target,
                                   const char *alias) {
     ResolvedDecl resolved = freya_loader_resolve_decl(
-        rewrite->loader, target, expr->text, 1, 0);
+        rewrite->loader, rewrite->module, target, expr->text, 1, 0);
     if (resolved.kind == DECL_FUNCTION && resolved.is_pub &&
         expr->qualified_call) {
         FreyaExpr *name_expr = (FreyaExpr *)freya_arena_alloc(
@@ -953,7 +1000,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
         return;
     }
     if (expr->kind == FREYA_EXPR_NAME && !rewrite_is_local(rewrite, expr->text)) {
-        ResolvedDecl resolved = freya_loader_resolve_decl(rewrite->loader,
+        ResolvedDecl resolved = freya_loader_resolve_decl(rewrite->loader, rewrite->module,
                                              rewrite->module, expr->text,
                                              0, 0);
         if (resolved.kind == DECL_CONST) {
@@ -970,7 +1017,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             const Module *target = find_import(rewrite, expr->module_alias);
             ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
             if (target != NULL) {
-                resolved = freya_loader_resolve_decl(rewrite->loader, target,
+                resolved = freya_loader_resolve_decl(rewrite->loader, rewrite->module, target,
                                         expr->text, 1, 0);
             }
             if (resolved.kind != DECL_FUNCTION || !resolved.is_pub) {
@@ -987,7 +1034,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             expr->module_alias = NULL;
         } else {
             ResolvedDecl resolved = freya_loader_resolve_decl(
-                rewrite->loader, rewrite->module, expr->text,
+                rewrite->loader, rewrite->module, rewrite->module, expr->text,
                 0, 0);
             if (resolved.kind == DECL_FUNCTION) {
                 expr->text = freya_loader_qualified_name(
@@ -1017,7 +1064,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             const Module *target = find_import(rewrite, expr->module_alias);
             ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
             if (target != NULL) {
-                resolved = freya_loader_resolve_decl(rewrite->loader, target,
+                resolved = freya_loader_resolve_decl(rewrite->loader, rewrite->module, target,
                                         expr->resolved_name, 1, 0);
             }
             if ((resolved.kind != DECL_ENUM &&
@@ -1073,7 +1120,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
                 expr->resolved_name);
         } else {
             ResolvedDecl resolved = freya_loader_resolve_decl(
-                rewrite->loader, rewrite->module, expr->resolved_name,
+                rewrite->loader, rewrite->module, rewrite->module, expr->resolved_name,
                 0, 0);
             if (resolved.kind == DECL_ENUM ||
                 resolved.kind == DECL_STRUCT) {
@@ -1091,7 +1138,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             const Module *target = find_import(rewrite, expr->module_alias);
             ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
             if (target != NULL) {
-                resolved = freya_loader_resolve_decl(rewrite->loader, target,
+                resolved = freya_loader_resolve_decl(rewrite->loader, rewrite->module, target,
                                         expr->left->text, 1, 0);
             }
             if (resolved.kind != DECL_FUNCTION || !resolved.is_pub) {
@@ -1108,7 +1155,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             expr->module_alias = NULL;
         } else {
             ResolvedDecl resolved = freya_loader_resolve_decl(
-                rewrite->loader, rewrite->module, expr->left->text, 0, 0);
+                rewrite->loader, rewrite->module, rewrite->module, expr->left->text, 0, 0);
             if (resolved.kind == DECL_FUNCTION) {
                 expr->left->text = freya_loader_qualified_name(rewrite->loader,
                                                   resolved.module,
@@ -1121,7 +1168,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             const Module *target = find_import(rewrite, expr->module_alias);
             ResolvedDecl resolved = { DECL_NONE, NULL, NULL, 0 };
             if (target != NULL) {
-                resolved = freya_loader_resolve_decl(rewrite->loader, target,
+                resolved = freya_loader_resolve_decl(rewrite->loader, rewrite->module, target,
                                         expr->text, 1, 0);
             }
             if (resolved.kind != DECL_STRUCT || !resolved.is_pub) {
@@ -1137,7 +1184,7 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
             expr->module_alias = NULL;
         } else {
             ResolvedDecl resolved = freya_loader_resolve_decl(
-                rewrite->loader, rewrite->module, expr->text,
+                rewrite->loader, rewrite->module, rewrite->module, expr->text,
                 0, 0);
             if (resolved.kind == DECL_STRUCT) {
                 expr->text = freya_loader_qualified_name(
@@ -1280,7 +1327,7 @@ static void rewrite_annotations(Loader *loader, Module *module,
                 continue; /* deprecated::warning and friends */
             }
             resolved = freya_loader_resolve_decl(
-                loader, target, separator + 2, 1, 0);
+                loader, module, target, separator + 2, 1, 0);
             if (resolved.kind == DECL_ANNOTATION) {
                 if (!resolved.is_pub) {
                     freya_loader_diag_module_member(
@@ -1294,7 +1341,7 @@ static void rewrite_annotations(Loader *loader, Module *module,
             }
         } else {
             resolved = freya_loader_resolve_decl(
-                loader, module, annotation->name, 0, 0);
+                loader, module, module, annotation->name, 0, 0);
             if (resolved.kind == DECL_ANNOTATION) {
                 annotation->resolved_name =
                     freya_loader_qualified_name(

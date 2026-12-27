@@ -1,68 +1,89 @@
 // build.frey end to end: sandboxed analysis, the declared
 // graph check, scaffolding, and deps.frey (including git
 // subdirectory dependencies).
-import e2e from e2e as harness
-import std::fs from std as fs
-import std::path from std as path
-import std::process from std as process
+IMPORT e2e FROM e2e AS harness
+IMPORT std::fs FROM std AS fs
+IMPORT std::path FROM std AS path
+IMPORT std::process FROM std AS process
 
-private function main() returns integer:
-	mutable variable h: harness::Harness = harness::harness_new()
-	variable work: string = h.temp_dir("build-system")
-	h = declared_project(h, work)
-	h = scaffold_and_deps(h, work)
-	h = git_subdir_checks(h, work)
-	return h.finish("build_system", h.is_windows() ? 47 : 48)
-end
+PRIVATE FUNCTION main() RETURNS integer:
+	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
+	VARIABLE work: string = h.temp_dir("build-system")
+	BIND declared_project(h, work) TO h
+	BIND scaffold_and_deps(h, work) TO h
+	BIND git_subdir_checks(h, work) TO h
+	RETURN h.finish("build_system", h.is_windows() ? 47 : 48)
+END FUNCTION main
 
 // Sandboxed analysis and the declared graph check: the
 // project checks, runs on the VM, and hostile build files
 // are analysis errors through the real binary.
-private function declared_project(mutable variable h: harness::Harness, work: string) returns harness::Harness:
-	variable project: string = path::join(work, "project")
-	h.write(path::join(project, "lib/core.frey"),
-		"public function answer() returns integer:\n\treturn 42\nend\n")
-	h.write(path::join(project, "src/main.frey"),
-		"import core from core\nprivate function main() returns void:\n\tprint(core::answer())\nend\n")
+PRIVATE FUNCTION declared_project(MUTABLE VARIABLE h: harness::Harness,
+	work: string) RETURNS harness::Harness:
+	VARIABLE project: string = path::join(work, "project")
+	h.write(path::join(project, "lib/core.frey"), "PUBLIC FUNCTION answer() RETURNS integer:\n" +
+		"\tRETURN 42\n" + "END FUNCTION answer\n")
+	h.write(path::join(project, "src/main.frey"), "IMPORT core FROM core\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(core::answer())\n" +
+		"END FUNCTION main\n")
 	h.write(path::join(project, "tests/core_test.frey"),
-		"import core from core\ntest \"answer\":\n\tassert_eq(core::answer(), 42)\nend\n")
-	h.write(path::join(project, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tb.crate(\"core\", root: \"lib/core.frey\")\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n")
-	variable built: process::Output = h.run_long(["build"], project)
-	h.check("build.frey checks the declared graph", built.status == 0 and built.stdout
-		.contains("checked core-tests (tests/core_test.frey)") and not h
+		"IMPORT core FROM core\nTEST \"answer\":\n\tassert_eq(core::answer(), 42)\nEND\n")
+	h.write(path::join(project, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tb.crate(\"core\", root: \"lib/core.frey\")\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n" +
+		"\tRETURN b.graph(ARRAY tests END)\n" + "END FUNCTION targets\n")
+	VARIABLE built: process::Output = h.run_long(ARRAY "build" END, project)
+	h.check("build.frey checks the declared graph", built.status EQUAL 0 AND built.stdout
+		.contains("checked core-tests (tests/core_test.frey)") AND NOT h
 		.exists(path::join(project, "build")),
 		"rc={built.status} out={built.stdout} err={built.stderr}")
-	variable ran: process::Output = h.run_long(["run", "src/main.frey"], project)
-	h.check("build.frey project runs on the VM", ran.status == 0 and ran.stdout == "42\n",
+	VARIABLE ran: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, project)
+	h.check("build.frey project runs on the VM", ran.status EQUAL 0 AND ran.stdout EQUAL "42\n",
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
-	variable unknown: process::Output = h.run_long(["build", "missing"], project)
-	h.check("build.frey unknown target", unknown.status == 1 and unknown.stderr
+	VARIABLE unknown: process::Output = h.run_long(ARRAY "build", "missing" END, project)
+	h.check("build.frey unknown target", unknown.status EQUAL 1 AND unknown.stderr
 		.contains("not declared"), "rc={unknown.status} err={unknown.stderr}")
 	// Hostile build files: environment and filesystem access
 	// during analysis, glob and escaping paths, and
 	// duplicate targets.
-	variable hostile_names: string[] =
-		["env read", "fs import", "glob entry", "escaping entry", "duplicate target"]
-	variable hostile_sources: string[] =
-		["import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable home: string = env(\"HOME\").value_or(\"\")\n\tvariable tests: build::Target = b.freya_test(home, entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n",
-		"import std::build from std as build\nimport std::fs from std as fs\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([tests])\nend\n",
-		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/*.frey\")\n\treturn b.graph([tests])\nend\n",
-		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"core-tests\", entry: \"../outside.frey\")\n\treturn b.graph([tests])\nend\n",
-		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable a: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\tvariable c: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n\treturn b.graph([a, c])\nend\n"]
-	variable hostile_needles: string[] =
-		["capability", "not allowed in a build file", "glob", "escapes the project root",
-		"duplicate build target"]
-	mutable variable i: integer = 0
-	while i < len(hostile_names):
-		h.write(path::join(project, "build.frey"), hostile_sources[i])
-		variable hostile: process::Output = h.run_long(["build"], project)
-		h.check("build.frey hostile {hostile_names[i]}", hostile.status == 1 and hostile.stderr
-			.contains(hostile_needles[i]), "rc={hostile.status} err={hostile.stderr}")
-		i += 1
-	end
-	return h
-end
+	VARIABLE hostile_names: ARRAY OF string =
+		ARRAY "env read", "fs import", "glob entry", "escaping entry", "duplicate target" END
+	VARIABLE hostile_sources: ARRAY OF string = ARRAY "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE home: string = env(\"HOME\").value_or(EMPTY STRING)\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(home, entry: \"tests/core_test.frey\")\n" +
+		"\tRETURN b.graph(ARRAY tests END)\n" +
+		"END FUNCTION targets\n", "IMPORT std::build FROM std AS build\n" +
+		"IMPORT std::fs FROM std AS fs\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n" +
+		"\tRETURN b.graph(ARRAY tests END)\n" +
+		"END FUNCTION targets\n", "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/*.frey\")\n" +
+		"\tRETURN b.graph(ARRAY tests END)\n" +
+		"END FUNCTION targets\n", "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"../outside.frey\")\n" +
+		"\tRETURN b.graph(ARRAY tests END)\n" +
+		"END FUNCTION targets\n", "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE a: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n" +
+		"\tVARIABLE c: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n" +
+		"\tRETURN b.graph(ARRAY a, c END)\n" + "END FUNCTION targets\n" END
+	VARIABLE hostile_needles: ARRAY OF string =
+		ARRAY "capability", "not allowed in a build file", "glob", "escapes the project root", "duplicate build target" END
+	MUTABLE VARIABLE i: integer = 0
+	WHILE i LESS THAN len(hostile_names):
+		h.write(path::join(project, "build.frey"), hostile_sources AT i)
+		VARIABLE hostile: process::Output = h.run_long(ARRAY "build" END, project)
+		h.check("build.frey hostile {hostile_names AT i}", hostile.status EQUAL 1 AND hostile.stderr
+			.contains(hostile_needles AT i), "rc={hostile.status} err={hostile.stderr}")
+		BIND i + 1 TO i
+	END
+	RETURN h
+END FUNCTION declared_project
 
 // build.frey is a standard requirement: bare freya new
 // creates the whole standard project shape in the current
@@ -76,118 +97,124 @@ end
 // crate name with no crate declaration in build.frey.
 // A stale lock and a
 // hostile deps file are refused.
-private function scaffold_and_deps(mutable variable h: harness::Harness, work: string) returns harness::Harness:
-	variable scaffold: string = path::join(work, "scaffold")
-	variable made: Result<integer, string> = fs::mkdir_all(scaffold)
-	variable pkg_init: process::Output = h.run_long(["pkg", "init"], scaffold)
-	h.check("pkg init removed with migration", made.is_success() and pkg_init.status == 2 and pkg_init
-		.stderr.contains("freya new") and not h.exists(path::join(scaffold, "deps.frey")) and not h
+PRIVATE FUNCTION scaffold_and_deps(MUTABLE VARIABLE h: harness::Harness,
+	work: string) RETURNS harness::Harness:
+	VARIABLE scaffold: string = path::join(work, "scaffold")
+	VARIABLE made: Result OF integer AND string = fs::mkdir_all(scaffold)
+	VARIABLE pkg_init: process::Output = h.run_long(ARRAY "pkg", "init" END, scaffold)
+	h.check("pkg init removed with migration", made.is_success() AND pkg_init.status EQUAL 2 AND
+		pkg_init.stderr.contains("freya new") AND NOT h
+		.exists(path::join(scaffold, "deps.frey")) AND NOT h
 		.exists(path::join(scaffold, "build.frey")), "rc={pkg_init.status} err={pkg_init.stderr}")
-	variable created: process::Output = h.run_long(["new"], scaffold)
-	h.check("freya new bare standard project", created.status == 0 and h
-		.exists(path::join(scaffold, "deps.frey")) and h.read(path::join(scaffold, "deps.frey"))
-		.contains("d.package(\"app\"") and not h.exists(path::join(scaffold, "freya.toml")) and h
-		.exists(path::join(scaffold, "build.frey")) and h
-		.exists(path::join(scaffold, "src/main.frey")) and h
-		.exists(path::join(scaffold, "tests/app_test.frey")) and h
+	VARIABLE created: process::Output = h.run_long(ARRAY "new" END, scaffold)
+	h.check("freya new bare standard project", created.status EQUAL 0 AND h
+		.exists(path::join(scaffold, "deps.frey")) AND h.read(path::join(scaffold, "deps.frey"))
+		.contains("d.package(\"app\"") AND NOT h.exists(path::join(scaffold, "freya.toml")) AND h
+		.exists(path::join(scaffold, "build.frey")) AND h
+		.exists(path::join(scaffold, "src/main.frey")) AND h
+		.exists(path::join(scaffold, "tests/app_test.frey")) AND h
 		.read(path::join(scaffold, "build.frey")).contains("freya_test"),
 		"rc={created.status} out={created.stdout} err={created.stderr}")
-	variable recreated: process::Output = h.run_long(["new"], scaffold)
-	h.check("freya new bare refuses existing project", recreated.status == 1 and recreated.stderr
+	VARIABLE recreated: process::Output = h.run_long(ARRAY "new" END, scaffold)
+	h.check("freya new bare refuses existing project", recreated.status EQUAL 1 AND recreated.stderr
 		.contains("already exists"), "rc={recreated.status} err={recreated.stderr}")
-	variable scaffold_build: process::Output = h.run_long(["build"], scaffold)
-	h.check("freya new bare project checks", scaffold_build.status == 0 and scaffold_build.stdout
-		.contains("checked app-tests"),
-		"rc={scaffold_build.status} err={scaffold_build.stderr}")
-	variable scaffold_run: process::Output = h.run_long(["run", "src/main.frey"], scaffold)
-	h.check("freya new bare project runs", scaffold_run.status == 0 and
-		scaffold_run.stdout == "hello, freya\n",
-		"rc={scaffold_run.status} out={scaffold_run.stdout}")
-	variable scaffold_tests: process::Output = h.run_long(["test"], scaffold)
-	h.check("freya new bare project tests run", scaffold_tests.status == 0 and scaffold_tests.stdout
-		.contains("tests/app_test.frey::arithmetic ... ok") and scaffold_tests.stdout
+	VARIABLE scaffold_build: process::Output = h.run_long(ARRAY "build" END, scaffold)
+	h.check("freya new bare project checks", scaffold_build.status EQUAL 0 AND scaffold_build.stdout
+		.contains("checked app-tests"), "rc={scaffold_build.status} err={scaffold_build.stderr}")
+	VARIABLE scaffold_run: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, scaffold)
+	h.check("freya new bare project runs", scaffold_run.status EQUAL 0 AND scaffold_run.stdout EQUAL
+		"hello, freya\n", "rc={scaffold_run.status} out={scaffold_run.stdout}")
+	VARIABLE scaffold_tests: process::Output = h.run_long(ARRAY "test" END, scaffold)
+	h.check("freya new bare project tests run", scaffold_tests.status EQUAL 0 AND scaffold_tests
+		.stdout.contains("tests/app_test.frey::arithmetic ... ok") AND scaffold_tests.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
 		"rc={scaffold_tests.status} out={scaffold_tests.stdout} err={scaffold_tests.stderr}")
-	variable legacy: string = path::join(work, "legacy")
+	VARIABLE legacy: string = path::join(work, "legacy")
 	h.write(path::join(legacy, "freya.toml"),
 		"[package]\nname = \"legacy\"\nversion = \"0.1.0\"\n\n[dependencies]\n")
-	variable legacy_build: process::Output = h.run_long(["build"], legacy)
-	h.check("build without build.frey refused", legacy_build.status == 2 and legacy_build.stderr
+	VARIABLE legacy_build: process::Output = h.run_long(ARRAY "build" END, legacy)
+	h.check("build without build.frey refused", legacy_build.status EQUAL 2 AND legacy_build.stderr
 		.contains("build.frey is required"), "rc={legacy_build.status} err={legacy_build.stderr}")
-	variable legacy_install: process::Output = h.run_long(["pkg", "install"], legacy)
-	h.check("pkg install with freya.toml refused", legacy_install.status == 2 and legacy_install
+	VARIABLE legacy_install: process::Output = h.run_long(ARRAY "pkg", "install" END, legacy)
+	h.check("pkg install with freya.toml refused", legacy_install.status EQUAL 2 AND legacy_install
 		.stderr.contains("freya.toml is not read"),
 		"rc={legacy_install.status} err={legacy_install.stderr}")
-	variable greeter: string = path::join(work, "greeter")
-	h.write(path::join(greeter, "deps.frey"),
-		"import std::deps from std as deps\n\npublic function manifest(d: deps::Deps) returns deps::Manifest:\n\td.package(\"greeter\", version: \"0.2.0\")\n\treturn d.manifest([])\nend\n")
-	h.write(path::join(greeter, "mod.frey"),
-		"public function greet() returns string:\n\treturn \"hi\"\nend\n")
-	variable added: process::Output =
-		h.run_long(["pkg", "add", "greeter", "--path", "../greeter"], scaffold)
-	h.check("pkg add records deps.frey dependency", added.status == 0 and h
-		.read(path::join(scaffold, "deps.frey")).contains("d.path(\"greeter\", \"../greeter\")") and
-		h.read(path::join(scaffold, "freya.lock")).contains("greeter\t0.2.0\tpath:../greeter\t-") and
-		added.stdout.contains("path greeter 0.2.0 -> ../greeter") and not h
+	VARIABLE greeter: string = path::join(work, "greeter")
+	h.write(path::join(greeter, "deps.frey"), "IMPORT std::deps FROM std AS deps\n" + "\n" +
+		"PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n" +
+		"\td.package(\"greeter\", version: \"0.2.0\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
+		"END FUNCTION manifest\n")
+	h.write(path::join(greeter, "mod.frey"), "EXPORT FUNCTION greet() RETURNS string:\n" +
+		"\tRETURN \"hi\"\n" + "END FUNCTION greet\n")
+	VARIABLE added: process::Output =
+		h.run_long(ARRAY "pkg", "add", "greeter", "--path", "../greeter" END, scaffold)
+	h.check("pkg add records deps.frey dependency", added.status EQUAL 0 AND h
+		.read(path::join(scaffold, "deps.frey")).contains("d.path(\"greeter\", \"../greeter\")") AND
+		h.read(path::join(scaffold, "freya.lock"))
+		.contains("greeter\t0.2.0\tpath:../greeter\t-") AND added.stdout
+		.contains("path greeter 0.2.0 -> ../greeter") AND NOT h
 		.exists(path::join(scaffold, "vendor")),
 		"rc={added.status} out={added.stdout} err={added.stderr}")
-	h.write(path::join(scaffold, "build.frey"),
-		"import std::build from std as build\n\npublic function targets(b: build::Builder) returns build::Graph:\n\treturn b.graph([])\nend\n")
-	h.write(path::join(scaffold, "src/main.frey"),
-		"import greeter from greeter as g\n\nprivate function main() returns void:\n\tprint(g::greet())\nend\n")
-	variable path_build: process::Output = h.run_long(["build"], scaffold)
-	h.check("build imports path dependency", path_build.status == 0,
+	h.write(path::join(scaffold, "build.frey"), "IMPORT std::build FROM std AS build\n" + "\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
+	h.write(path::join(scaffold, "src/main.frey"), "IMPORT greeter FROM greeter AS g\n" + "\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(g::greet())\n" + "END FUNCTION main\n")
+	VARIABLE path_build: process::Output = h.run_long(ARRAY "build" END, scaffold)
+	h.check("build imports path dependency", path_build.status EQUAL 0,
 		"rc={path_build.status} err={path_build.stderr}")
-	variable path_run: process::Output = h.run_long(["run", "src/main.frey"], scaffold)
-	h.check("path dependency runs", path_run.status == 0 and path_run.stdout == "hi\n",
+	VARIABLE path_run: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, scaffold)
+	h.check("path dependency runs", path_run.status EQUAL 0 AND path_run.stdout EQUAL "hi\n",
 		"rc={path_run.status} out={path_run.stdout}")
 	h.write(path::join(scaffold, "freya.lock"), "# Generated by freya pkg install. Do not edit.\n")
-	variable stale_lock: process::Output = h.run_long(["build"], scaffold)
-	h.check("build with stale lock refused", stale_lock.status == 1 and stale_lock.stderr
+	VARIABLE stale_lock: process::Output = h.run_long(ARRAY "build" END, scaffold)
+	h.check("build with stale lock refused", stale_lock.status EQUAL 1 AND stale_lock.stderr
 		.contains("not in freya.lock"), "rc={stale_lock.status} err={stale_lock.stderr}")
-	variable relocked: process::Output = h.run_long(["pkg", "install"], scaffold)
-	h.check("pkg install relocks", relocked.status == 0 and h
+	VARIABLE relocked: process::Output = h.run_long(ARRAY "pkg", "install" END, scaffold)
+	h.check("pkg install relocks", relocked.status EQUAL 0 AND h
 		.read(path::join(scaffold, "freya.lock")).contains("greeter\t0.2.0"),
 		"rc={relocked.status} err={relocked.stderr}")
-	variable hostile_deps: string = path::join(work, "hostile-deps")
-	h.write(path::join(hostile_deps, "deps.frey"),
-		"import std::deps from std as deps\nimport std::fs from std as fs\npublic function manifest(d: deps::Deps) returns deps::Manifest:\n\td.package(\"hostile\", version: \"0.1.0\")\n\treturn d.manifest([])\nend\n")
-	h.write(path::join(hostile_deps, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\treturn b.graph([])\nend\n")
-	h.write(path::join(hostile_deps, "main.frey"), "private function main() returns void:\n\tprint(1)\nend\n")
-	variable hostile_install: process::Output = h.run_long(["pkg", "install"], hostile_deps)
-	h.check("hostile deps.frey refused", hostile_install.status == 1 and hostile_install.stderr
+	VARIABLE hostile_deps: string = path::join(work, "hostile-deps")
+	h.write(path::join(hostile_deps, "deps.frey"), "IMPORT std::deps FROM std AS deps\n" +
+		"IMPORT std::fs FROM std AS fs\n" +
+		"PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n" +
+		"\td.package(\"hostile\", version: \"0.1.0\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
+		"END FUNCTION manifest\n")
+	h.write(path::join(hostile_deps, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
+	h.write(path::join(hostile_deps, "main.frey"), "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tprint(1)\n" + "END FUNCTION main\n")
+	VARIABLE hostile_install: process::Output = h.run_long(ARRAY "pkg", "install" END, hostile_deps)
+	h.check("hostile deps.frey refused", hostile_install.status EQUAL 1 AND hostile_install.stderr
 		.contains("not allowed in a deps file"),
 		"rc={hostile_install.status} err={hostile_install.stderr}")
-	variable fresh_created: process::Output = h.run_long(["new", "fresh"], work)
-	h.check("freya new scaffolds standard project", fresh_created.status == 0 and h
-		.exists(path::join(work, "fresh/deps.frey")) and h
-		.exists(path::join(work, "fresh/build.frey")) and h
-		.exists(path::join(work, "fresh/src/main.frey")) and h
+	VARIABLE fresh_created: process::Output = h.run_long(ARRAY "new", "fresh" END, work)
+	h.check("freya new scaffolds standard project", fresh_created.status EQUAL 0 AND h
+		.exists(path::join(work, "fresh/deps.frey")) AND h
+		.exists(path::join(work, "fresh/build.frey")) AND h
+		.exists(path::join(work, "fresh/src/main.frey")) AND h
 		.exists(path::join(work, "fresh/tests/fresh_test.frey")),
 		"rc={fresh_created.status} err={fresh_created.stderr}")
-	variable fresh_again: process::Output = h.run_long(["new", "fresh"], work)
-	h.check("freya new refuses existing directory", fresh_again.status == 1 and fresh_again.stderr
-		.contains("already exists"), "rc={fresh_again.status} err={fresh_again.stderr}")
-	variable extra_args: process::Output = h.run_long(["new", "a", "b"], work)
-	h.check("freya new refuses extra arguments", extra_args.status == 2 and extra_args.stderr
-		.contains("usage: freya new [name]") and not h.exists(path::join(work, "a")),
+	VARIABLE fresh_again: process::Output = h.run_long(ARRAY "new", "fresh" END, work)
+	h.check("freya new refuses existing directory", fresh_again.status EQUAL 1 AND fresh_again
+		.stderr.contains("already exists"), "rc={fresh_again.status} err={fresh_again.stderr}")
+	VARIABLE extra_args: process::Output = h.run_long(ARRAY "new", "a", "b" END, work)
+	h.check("freya new refuses extra arguments", extra_args.status EQUAL 2 AND extra_args.stderr
+		.contains("usage: freya new [name]") AND NOT h.exists(path::join(work, "a")),
 		"rc={extra_args.status} err={extra_args.stderr}")
-	variable option_name: process::Output = h.run_long(["new", "--bogus"], work)
-	h.check("freya new refuses option name", option_name.status == 2 and option_name.stderr
-		.contains("unknown option '--bogus'") and not h.exists(path::join(work, "--bogus")),
+	VARIABLE option_name: process::Output = h.run_long(ARRAY "new", "--bogus" END, work)
+	h.check("freya new refuses option name", option_name.status EQUAL 2 AND option_name.stderr
+		.contains("unknown option '--bogus'") AND NOT h.exists(path::join(work, "--bogus")),
 		"rc={option_name.status} err={option_name.stderr}")
-	variable fresh_build: process::Output =
-		h.run_long(["build"], path::join(work, "fresh"))
-	h.check("freya new project checks", fresh_build.status == 0 and fresh_build.stdout
-		.contains("checked fresh-tests"),
-		"rc={fresh_build.status} err={fresh_build.stderr}")
-	variable doctor: process::Output = h.run_long(["doctor"], work)
-	h.check("freya doctor reports the install", doctor.stdout.contains("standard library: ok") and
-		doctor.stdout.contains("doctor: ready"),
-		"rc={doctor.status} out={doctor.stdout}")
-	return h
-end
+	VARIABLE fresh_build: process::Output = h.run_long(ARRAY "build" END, path::join(work, "fresh"))
+	h.check("freya new project checks", fresh_build.status EQUAL 0 AND fresh_build.stdout
+		.contains("checked fresh-tests"), "rc={fresh_build.status} err={fresh_build.stderr}")
+	VARIABLE doctor: process::Output = h.run_long(ARRAY "doctor" END, work)
+	h.check("freya doctor reports the install", doctor.stdout.contains("standard library: ok") AND
+		doctor.stdout.contains("doctor: ready"), "rc={doctor.status} out={doctor.stdout}")
+	RETURN h
+END FUNCTION scaffold_and_deps
 
 // A git dependency may name a subdirectory of the
 // repository: only that directory is installed, into the
@@ -203,165 +230,166 @@ end
 // though the store holds the package. The symlinked case
 // needs a POSIX symlink, so Windows runs one check fewer
 // and the pin says so.
-private function git_subdir_checks(mutable variable h: harness::Harness, work: string) returns harness::Harness:
-	variable store: string = env("FREYA_PACKAGES").value_or("")
-	variable upstream: string = path::join(work, "upstream")
+PRIVATE FUNCTION git_subdir_checks(MUTABLE VARIABLE h: harness::Harness,
+	work: string) RETURNS harness::Harness:
+	VARIABLE store: string = env("FREYA_PACKAGES").value_or(EMPTY STRING)
+	VARIABLE upstream: string = path::join(work, "upstream")
 	// Dependency sources reject backslashes; the forward-slash
 	// spelling of a Windows path clones the same repository.
-	variable upstream_url: string = upstream.replace("\\", "/")
+	VARIABLE upstream_url: string = upstream.replace("\\", "/")
 	write_greeter(h, upstream, "0.1.0")
 	h.write(path::join(upstream, "outside.txt"), "not part of the package\n")
-	if not h.is_windows():
-		variable linked: process::Output = h.run_program("ln",
-			["-s", path::join(upstream, "packages/greeter"),
-			path::join(upstream, "packages/link")])
-		if linked.status != 0:
+	IF NOT h.is_windows():
+		VARIABLE linked: process::Output =
+			h.run_program("ln", ARRAY "-s", path::join(upstream, "packages/greeter"),
+			path::join(upstream, "packages/link") END)
+		IF linked.status NOT EQUAL 0:
 			print("harness: cannot create symlink fixture: {linked.stderr}")
 			exit(2)
-		end
-	end
-	variable git_steps: string[][] = [["init", "-b", "main"],
-		["config", "user.email", "e2e@example.com"],
-		["config", "user.name", "Freya E2E"], ["add", "-A"],
-		["commit", "-m", "greeter 0.1.0"], ["tag", "greeter/v0.1.0"]]
-	for step: string[] in git_steps:
-		variable git_result: process::Output = h.run_program_in("git", step, upstream)
-		h.check("git subdir fixture {step[0]} {step[1]}", git_result.status == 0,
+		END
+	END
+	VARIABLE git_steps: ARRAY OF (ARRAY OF string) =
+		ARRAY ARRAY "init", "-b", "main" END, ARRAY "config", "user.email", "e2e@example.com" END, ARRAY "config", "user.name", "Freya E2E" END, ARRAY "add", "-A" END, ARRAY "commit", "-m", "greeter 0.1.0" END, ARRAY "tag", "greeter/v0.1.0" END END
+	FOR step: ARRAY OF string IN git_steps:
+		VARIABLE git_result: process::Output = h.run_program_in("git", step, upstream)
+		h.check("git subdir fixture {step AT 0} {step AT 1}", git_result.status EQUAL 0,
 			"rc={git_result.status} err={git_result.stderr}")
-	end
+	END
 	write_greeter(h, upstream, "0.2.0")
-	variable git_steps_v2: string[][] = [["add", "-A"],
-		["commit", "-m", "greeter 0.2.0"], ["tag", "greeter/v0.2.0"]]
-	for step: string[] in git_steps_v2:
-		variable git_result: process::Output = h.run_program_in("git", step, upstream)
-		h.check("git subdir fixture v2 {step[0]} {step[1]}",
-			git_result.status == 0,
+	VARIABLE git_steps_v2: ARRAY OF (ARRAY OF string) =
+		ARRAY ARRAY "add", "-A" END, ARRAY "commit", "-m", "greeter 0.2.0" END, ARRAY "tag", "greeter/v0.2.0" END END
+	FOR step: ARRAY OF string IN git_steps_v2:
+		VARIABLE git_result: process::Output = h.run_program_in("git", step, upstream)
+		h.check("git subdir fixture v2 {step AT 0} {step AT 1}", git_result.status EQUAL 0,
 			"rc={git_result.status} err={git_result.stderr}")
-	end
-	variable consumer: string = path::join(work, "greeter-consumer")
-	variable added: process::Output =
-		greeter_consumer(h, consumer, upstream_url, "greeter/v0.1.0")
-	variable entry_v1: string = path::join(store, "greeter@0.1.0")
-	h.check("pkg add git subdir installs only the package", added.status == 0 and h
-		.read(path::join(consumer, "deps.frey")).contains("subdir: \"packages/greeter\"") and h
-		.read(path::join(consumer, "freya.lock")).contains("#subdir=packages/greeter") and h
-		.read(path::join(consumer, "freya.lock")).contains("greeter\t0.1.0\tgit:") and h
-		.read(path::join(consumer, "freya.lock")).contains("\tsha256:") and
-		added.stdout.replace("\\", "/").contains(
-			"installed greeter 0.1.0 -> {entry_v1.replace("\\", "/")}") and h
-		.exists(path::join(entry_v1, "mod.frey")) and not h
-		.exists(path::join(entry_v1, "outside.txt")) and not h
-		.exists(path::join(entry_v1, "packages")) and not h
-		.exists(path::join(consumer, "vendor")),
+	END
+	VARIABLE consumer: string = path::join(work, "greeter-consumer")
+	VARIABLE added: process::Output = greeter_consumer(h, consumer, upstream_url, "greeter/v0.1.0")
+	VARIABLE entry_v1: string = path::join(store, "greeter@0.1.0")
+	h.check("pkg add git subdir installs only the package", added.status EQUAL 0 AND h
+		.read(path::join(consumer, "deps.frey")).contains("subdir: \"packages/greeter\"") AND h
+		.read(path::join(consumer, "freya.lock")).contains("#subdir=packages/greeter") AND h
+		.read(path::join(consumer, "freya.lock")).contains("greeter\t0.1.0\tgit:") AND h
+		.read(path::join(consumer, "freya.lock")).contains("\tsha256:") AND added.stdout
+		.replace("\\", "/").contains("installed greeter 0.1.0 -> {entry_v1.replace("\\", "/")}") AND
+		h.exists(path::join(entry_v1, "mod.frey")) AND NOT h
+		.exists(path::join(entry_v1, "outside.txt")) AND NOT h
+		.exists(path::join(entry_v1, "packages")) AND NOT h.exists(path::join(consumer, "vendor")),
 		"rc={added.status} out={added.stdout} err={added.stderr}")
-	variable built: process::Output = h.run_long(["build"], consumer)
-	h.check("git subdir dependency checks", built.status == 0,
+	VARIABLE built: process::Output = h.run_long(ARRAY "build" END, consumer)
+	h.check("git subdir dependency checks", built.status EQUAL 0,
 		"rc={built.status} err={built.stderr}")
-	variable consumer_run: process::Output = h.run_long(["run", "src/main.frey"], consumer)
-	h.check("git subdir dependency runs",
-		consumer_run.status == 0 and consumer_run.stdout == "hello, greeter 0.1.0\n",
-		"rc={consumer_run.status} out={consumer_run.stdout}")
-	variable consumer2: string = path::join(work, "greeter-consumer-v2")
-	variable added_v2: process::Output =
+	VARIABLE consumer_run: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, consumer)
+	h.check("git subdir dependency runs", consumer_run.status EQUAL 0 AND consumer_run.stdout EQUAL
+		"hello, greeter 0.1.0\n", "rc={consumer_run.status} out={consumer_run.stdout}")
+	VARIABLE consumer2: string = path::join(work, "greeter-consumer-v2")
+	VARIABLE added_v2: process::Output =
 		greeter_consumer(h, consumer2, upstream_url, "greeter/v0.2.0")
-	variable entry_v2: string = path::join(store, "greeter@0.2.0")
-	variable ran_v2: process::Output = h.run_long(["run", "src/main.frey"], consumer2)
-	variable ran_v1: process::Output = h.run_long(["run", "src/main.frey"], consumer)
-	h.check("two versions coexist in the store", added_v2.status == 0 and h
-		.exists(path::join(entry_v1, "mod.frey")) and h
-		.exists(path::join(entry_v2, "mod.frey")) and ran_v2.status == 0 and
-		ran_v2.stdout == "hello, greeter 0.2.0\n" and ran_v1.status == 0 and
-		ran_v1.stdout == "hello, greeter 0.1.0\n" and not h
+	VARIABLE entry_v2: string = path::join(store, "greeter@0.2.0")
+	VARIABLE ran_v2: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, consumer2)
+	VARIABLE ran_v1: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, consumer)
+	h.check("two versions coexist in the store", added_v2.status EQUAL 0 AND h
+		.exists(path::join(entry_v1, "mod.frey")) AND h.exists(path::join(entry_v2, "mod.frey")) AND
+		ran_v2.status EQUAL 0 AND ran_v2.stdout EQUAL "hello, greeter 0.2.0\n" AND ran_v1
+		.status EQUAL 0 AND ran_v1.stdout EQUAL "hello, greeter 0.1.0\n" AND NOT h
 		.exists(path::join(consumer2, "vendor")),
 		"rc={added_v2.status} v1={ran_v1.stdout} v2={ran_v2.stdout} err={added_v2.stderr}")
-	variable undeclared: string = path::join(work, "greeter-undeclared")
-	h.write(path::join(undeclared, "deps.frey"),
-		"import std::deps from std as deps\n\npublic function manifest(d: deps::Deps) returns deps::Manifest:\n\td.package(\"undeclared\", version: \"0.1.0\")\n\treturn d.manifest([])\nend\n")
+	VARIABLE undeclared: string = path::join(work, "greeter-undeclared")
+	h.write(path::join(undeclared, "deps.frey"), "IMPORT std::deps FROM std AS deps\n" + "\n" +
+		"PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n" +
+		"\td.package(\"undeclared\", version: \"0.1.0\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
+		"END FUNCTION manifest\n")
 	h.write(path::join(undeclared, "build.frey"), consumer_build_file())
 	h.write(path::join(undeclared, "src/main.frey"), consumer_main_file())
-	variable undeclared_run: process::Output =
-		h.run_long(["run", "src/main.frey"], undeclared)
-	h.check("undeclared import refused though store holds it",
-		undeclared_run.status != 0 and
+	VARIABLE undeclared_run: process::Output =
+		h.run_long(ARRAY "run", "src/main.frey" END, undeclared)
+	h.check("undeclared import refused though store holds it", undeclared_run.status NOT EQUAL 0 AND
 		undeclared_run.stderr.contains("unknown crate 'greeter'"),
 		"rc={undeclared_run.status} err={undeclared_run.stderr}")
-	variable tampered: string = path::join(entry_v1, "mod.frey")
-	variable original: string = h.read(tampered)
-	set_writable(h, tampered, true)
+	VARIABLE tampered: string = path::join(entry_v1, "mod.frey")
+	VARIABLE original: string = h.read(tampered)
+	set_writable(h, tampered, TRUE)
 	h.write(tampered, original + "// tampered\n")
-	variable tamper_install: process::Output = h.run_long(["pkg", "install"], consumer)
-	h.check("tampered store entry is a hash mismatch",
-		tamper_install.status != 0 and
+	VARIABLE tamper_install: process::Output = h.run_long(ARRAY "pkg", "install" END, consumer)
+	h.check("tampered store entry is a hash mismatch", tamper_install.status NOT EQUAL 0 AND
 		tamper_install.stderr.contains("hash mismatch for greeter 0.1.0"),
 		"rc={tamper_install.status} err={tamper_install.stderr}")
 	h.write(tampered, original)
-	set_writable(h, tampered, false)
-	variable restored: process::Output = h.run_long(["pkg", "install"], consumer)
-	h.check("restored store entry installs clean", restored.status == 0,
+	set_writable(h, tampered, FALSE)
+	VARIABLE restored: process::Output = h.run_long(ARRAY "pkg", "install" END, consumer)
+	h.check("restored store entry installs clean", restored.status EQUAL 0,
 		"rc={restored.status} err={restored.stderr}")
-	variable labels: string[] = ["hostile", "absolute", "missing", "symlinked"]
-	variable subdirs: string[] = ["../outside", "/etc", "packages/nope", "packages/link"]
-	variable needles: string[] = ["not a valid package subdirectory",
-		"not a valid package subdirectory", "does not exist", "symbolic link"]
-	mutable variable i: integer = 0
-	while i < len(labels):
-		if labels[i] != "symlinked" or not h.is_windows():
-			variable refused: string = path::join(work, "greeter-{labels[i]}")
+	VARIABLE labels: ARRAY OF string = ARRAY "hostile", "absolute", "missing", "symlinked" END
+	VARIABLE subdirs: ARRAY OF string =
+		ARRAY "../outside", "/etc", "packages/nope", "packages/link" END
+	VARIABLE needles: ARRAY OF string =
+		ARRAY "not a valid package subdirectory", "not a valid package subdirectory", "does not exist", "symbolic link" END
+	MUTABLE VARIABLE i: integer = 0
+	WHILE i LESS THAN len(labels):
+		IF labels AT i NOT EQUAL "symlinked" OR NOT h.is_windows():
+			VARIABLE refused: string = path::join(work, "greeter-{labels AT i}")
 			h.write(path::join(refused, "deps.frey"),
-				"import std::deps from std as deps\n\npublic function manifest(d: deps::Deps) returns deps::Manifest:\n\td.package(\"refused\", version: \"0.1.0\")\n\tvariable greeter: deps::Dependency = d.git(\"greeter\", " +
+				"IMPORT std::deps FROM std AS deps\n\nPUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n\td.package(\"refused\", version: \"0.1.0\")\n\tVARIABLE greeter: deps::Dependency = d.git(\"greeter\", " +
 				harness::string_literal(upstream_url) + ", subdir: " +
-				harness::string_literal(subdirs[i]) +
-				")\n\treturn d.manifest([greeter])\nend\n")
+				harness::string_literal(subdirs AT i) +
+				")\n\tRETURN d.manifest(ARRAY greeter END)\nEND FUNCTION manifest\n")
 			h.write(path::join(refused, "build.frey"), consumer_build_file())
-			variable refused_run: process::Output = h.run_long(["pkg", "install"], refused)
-			h.check("git subdir {labels[i]} refused", refused_run.status != 0 and refused_run
-				.stderr.contains(needles[i]) and not h
+			VARIABLE refused_run: process::Output = h.run_long(ARRAY "pkg", "install" END, refused)
+			h.check("git subdir {labels AT i} refused", refused_run.status NOT EQUAL 0 AND
+				refused_run.stderr.contains(needles AT i) AND NOT h
 				.exists(path::join(refused, "vendor")),
 				"rc={refused_run.status} err={refused_run.stderr}")
-		end
-		i += 1
-	end
-	return h
-end
+		END
+		BIND i + 1 TO i
+	END
+	RETURN h
+END FUNCTION git_subdir_checks
 
-private function write_greeter(h: harness::Harness, upstream: string,
-	version: string) returns void:
+PRIVATE FUNCTION write_greeter(h: harness::Harness, upstream: string, version: string) RETURNS void:
 	h.write(path::join(upstream, "packages/greeter/deps.frey"),
-		"import std::deps from std as deps\n\npublic function manifest(d: deps::Deps) returns deps::Manifest:\n\td.package(\"greeter\", version: \"{version}\")\n\treturn d.manifest([])\nend\n")
+		"IMPORT std::deps FROM std AS deps\n" + "\n" +
+		"PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n" +
+		"\td.package(\"greeter\", version: \"{version}\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
+		"END FUNCTION manifest\n")
 	h.write(path::join(upstream, "packages/greeter/mod.frey"),
-		"public function greet() returns string:\n\treturn \"hello, greeter {version}\"\nend\n")
-end
+		"EXPORT FUNCTION greet() RETURNS string:\n" + "\tRETURN \"hello, greeter {version}\"\n" +
+		"END FUNCTION greet\n")
+END FUNCTION write_greeter
 
-private function consumer_build_file() returns string:
-	return "import std::build from std as build\n\npublic function targets(b: build::Builder) returns build::Graph:\n\treturn b.graph([])\nend\n"
-end
+PRIVATE FUNCTION consumer_build_file() RETURNS string:
+	RETURN "IMPORT std::build FROM std AS build\n" + "\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n"
+END FUNCTION consumer_build_file
 
-private function consumer_main_file() returns string:
-	return "import greeter from greeter\n\nprivate function main() returns void:\n\tprint(greeter::greet())\nend\n"
-end
+PRIVATE FUNCTION consumer_main_file() RETURNS string:
+	RETURN "IMPORT greeter FROM greeter\n" + "\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tprint(greeter::greet())\n" + "END FUNCTION main\n"
+END FUNCTION consumer_main_file
 
-private function greeter_consumer(h: harness::Harness, consumer: string,
-	upstream_url: string, tag: string) returns process::Output:
-	h.write(path::join(consumer, "deps.frey"),
-		"import std::deps from std as deps\n\npublic function manifest(d: deps::Deps) returns deps::Manifest:\n\td.package(\"consumer\", version: \"0.1.0\")\n\treturn d.manifest([])\nend\n")
+PRIVATE FUNCTION greeter_consumer(h: harness::Harness, consumer: string, upstream_url: string,
+	tag: string) RETURNS process::Output:
+	h.write(path::join(consumer, "deps.frey"), "IMPORT std::deps FROM std AS deps\n" + "\n" +
+		"PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n" +
+		"\td.package(\"consumer\", version: \"0.1.0\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
+		"END FUNCTION manifest\n")
 	h.write(path::join(consumer, "build.frey"), consumer_build_file())
 	h.write(path::join(consumer, "src/main.frey"), consumer_main_file())
-	return h.run_long(["pkg", "add", "greeter", "--git", upstream_url,
-		"--tag", tag, "--subdir", "packages/greeter"], consumer)
-end
+	RETURN h.run_long(ARRAY "pkg", "add", "greeter", "--git", upstream_url, "--tag", tag,
+		"--subdir", "packages/greeter" END, consumer)
+END FUNCTION greeter_consumer
 
 // Store entries are read-only; the tamper check makes the
 // file writable, edits it, then restores both content and
 // the read-only state.
-private function set_writable(h: harness::Harness, file: string,
-	writable: boolean) returns void:
-	mutable variable ran: process::Output = h.run_program("chmod",
-		[writable ? "644" : "444", file])
-	if h.is_windows():
-		ran = h.run_program("attrib", [writable ? "-R" : "+R", file])
-	end
-	if ran.status != 0:
+PRIVATE FUNCTION set_writable(h: harness::Harness, file: string, writable: boolean) RETURNS void:
+	MUTABLE VARIABLE ran: process::Output =
+		h.run_program("chmod", ARRAY writable ? "644" : "444", file END)
+	IF h.is_windows():
+		BIND h.run_program("attrib", ARRAY writable ? "-R" : "+R", file END) TO ran
+	END
+	IF ran.status NOT EQUAL 0:
 		print("harness: cannot change permissions on {file}: {ran.stderr}")
 		exit(2)
-	end
-end
+	END
+END FUNCTION set_writable

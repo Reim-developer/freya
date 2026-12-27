@@ -132,8 +132,7 @@ static void validate_struct_pattern(FreyaChecker *checker,
     if (type->kind != FREYA_TYPE_STRUCT) {
         char name_buffer[160];
         freya_checker_diag(checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
-                           "structure pattern '%s' requires a structure value, "
-                           "found %s",
+                           "structure pattern '%s' requires a structure value, found %s",
                            pattern->name,
                            freya_type_name(type, name_buffer,
                                            sizeof name_buffer));
@@ -219,8 +218,7 @@ static void validate_struct_pattern(FreyaChecker *checker,
             if (!listed) {
                 freya_checker_diag(
                     checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
-                    "structure pattern does not match field '%s' of '%s'; "
-                    "add the field or '..' to ignore the rest",
+                    "structure pattern does not match field '%s' of '%s'; add the field or '..' to ignore the rest",
                     decl_field->name, short_name(decl->name));
             }
         }
@@ -760,7 +758,7 @@ static char *ctor_witness(Usefulness *ctx, FreyaType *type, size_t ctor,
         break;
     }
     case FREYA_TYPE_BOOLEAN:
-        snprintf(buffer, sizeof buffer, "%s", ctor ? "true" : "false");
+        snprintf(buffer, sizeof buffer, "%s", ctor ? "TRUE" : "FALSE");
         break;
     case FREYA_TYPE_TUPLE:
         append_format(buffer, sizeof buffer, &used, "(");
@@ -825,7 +823,7 @@ static char *literal_witness(Usefulness *ctx,
                  (unsigned long long)pattern->uint_value);
     } else if (pattern->literal_kind == FREYA_TYPE_BOOLEAN) {
         snprintf(buffer, sizeof buffer, "%s",
-                 pattern->boolean_value ? "true" : "false");
+                 pattern->boolean_value ? "TRUE" : "FALSE");
     } else {
         snprintf(buffer, sizeof buffer, "%lld",
                  (long long)pattern->integer_value);

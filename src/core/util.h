@@ -18,6 +18,14 @@
    allocation failure. */
 char *freya_join_path(const char *left, const char *right);
 
+/* Path identity for package roots: '/' and '\\' spell the
+   same separator, a trailing separator is ignored, and on
+   Windows ASCII case does not distinguish paths. The same
+   directory reached through a temp path, a build graph,
+   and an entry path must compare equal on every platform. */
+int freya_path_equal(const char *left, const char *right);
+int freya_path_has_prefix(const char *path, const char *prefix);
+
 /* Reads a whole file as bytes with a NUL terminator after
    length_out bytes. Returns NULL when the file cannot be
    opened, a read fails, or allocation fails; the caller

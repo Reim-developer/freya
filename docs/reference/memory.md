@@ -4,13 +4,13 @@
 
 Structures, classes, enumerations, and tuples copy by value on assignment,
 argument passing, and return: a class value is a structure value, so
-mutating a copy through a `mutable variable self` method or a property
+mutating a copy through a `MUTABLE VARIABLE SELF` method or a property
 setter does not affect the original, apart from shared fields inside it.
-Scalars are values. Arrays, strings, maps, sets, trait objects (`dynamic
+Scalars are values. Arrays, strings, maps, sets, trait objects (`DYNAMIC
 Trait`), closure environments, iterator adapter and generator state, and
-captured `mutable variable` cells are shared references: assigning one
-binds another name to the same heap value. Copying a `dynamic` value aliases
-the same concrete value, so a `mutable variable self` trait method call
+captured `MUTABLE VARIABLE` cells are shared references: assigning one
+binds another name to the same heap value. Copying a `DYNAMIC` value aliases
+the same concrete value, so a `MUTABLE VARIABLE SELF` trait method call
 through one alias is visible through every alias; this is the shared,
 dynamically dispatched form of a structure or class value. See
 [Classes](classes.md) and [Traits](traits.md#trait-objects-dynamic-trait).
@@ -18,38 +18,38 @@ dynamically dispatched form of a structure or class value. See
 Mutation rules differ by type, and the difference is explicit:
 
 - Array mutating methods (`push`, `pop`, `insert`, `remove`,
-  `sort`, `reverse`) require a `variable` receiver and write the
+  `sort`, `reverse`) require a `VARIABLE` receiver and write the
   result back to it. Other aliases of the old array do not
   observe the mutation: growth is copy-on-write, mutating in
   place only when the receiver is provably unaliased, so
-  builder loops (`xs.push(x)`, `s += x`) grow geometrically
-  instead of copying per step. Element assignment `xs[i] = value` writes
+  builder loops (`xs.push(x)`, `BIND s + x TO s`) grow geometrically
+  instead of copying per step. Element assignment `BIND value TO xs AT i` writes
   through the shared array and aliases do observe it.
 - Map and set methods (`insert`, `remove`, `add`, `clear`) mutate
-  in place. Aliases observe the change and no `variable` receiver is
+  in place. Aliases observe the change and no `VARIABLE` receiver is
   required.
-- - A `mutable variable self` method mutates a copy and writes it back
-  to the receiver variable on return. Through a `dynamic` value the
+- - A `MUTABLE VARIABLE SELF` method mutates a copy and writes it back
+  to the receiver variable on return. Through a `DYNAMIC` value the
   write-back lands in the shared concrete value, so every alias observes
   it.
-- - A captured `mutable variable` is a shared cell; a captured immutable
+- - A captured `MUTABLE VARIABLE` is a shared cell; a captured immutable
   binding is a copy made at closure creation (for heap values, a
   retained reference to the same array or string).
 
 ```freya run
-private function main() returns void:
-    mutable variable xs: integer[] = [1, 2]
-    variable alias: integer[] = xs
-    xs[0] = 10
-    print(alias[0])
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END
+    VARIABLE alias: ARRAY OF integer = xs
+    BIND 10 TO xs AT 0
+    print(alias AT 0)
     xs.push(3)
     print(len(xs))
     print(len(alias))
-    variable scores: Map<string, integer> = Map<string, integer> { "a": 1 }
-    variable same: Map<string, integer> = scores
+    VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "a": 1 }
+    VARIABLE same: Map OF string TO integer = scores
     scores.insert("b", 2)
     print(len(same))
-end
+END FUNCTION main
 // output:
 // 10
 // 3
@@ -60,32 +60,32 @@ end
 
 ## Reference binding
 
-`reference` is a binding property, not a type. A reference
+`REFERENCE` is a binding property, not a type. A reference
 binding names the same place as its source instead of copying
 the value, so mutation through either name is visible through
 both. The declared type is the pointee type; there is no
-`Reference<T>`, and a reference cannot appear inside another
-type such as `Option<reference Node>`.
+`Reference OF T`, and a reference cannot appear inside another
+type such as `Maybe OF REFERENCE Node`.
 
 ```freya run
-private structure Counter:
-    public field value: integer
-end
+PRIVATE STRUCTURE Counter:
+    PUBLIC FIELD value: integer
+END STRUCTURE Counter
 
-private function bump(reference counter: Counter) returns void:
-    counter.value += 1
-end
+PRIVATE FUNCTION bump(REFERENCE counter: Counter) RETURNS void:
+    BIND counter.value + 1 TO counter.value
+END FUNCTION bump
 
-private function main() returns void:
-    mutable variable counter: Counter = new Counter(value: 41)
-    mutable variable copy: Counter = counter
-    reference variable alias: Counter = counter
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE counter: Counter = NEW Counter(value: 41)
+    MUTABLE VARIABLE copy: Counter = counter
+    REFERENCE VARIABLE alias: Counter = counter
     bump(counter)
     print(alias.value)
     print(copy.value)
-    print(alias == counter)
-    print(alias == copy)
-end
+    print(alias IDENTICAL TO counter)
+    print(alias IDENTICAL TO copy)
+END FUNCTION main
 // output:
 // 42
 // 41
@@ -95,16 +95,16 @@ end
 
 The rules are explicit:
 
-- `reference variable name: T = place` aliases a place: a
-  `mutable variable`, a reference binding or parameter, a
+- `REFERENCE VARIABLE name: T = place` aliases a place: a
+  `MUTABLE VARIABLE`, a reference binding or parameter, a
   reference field, or an array element of one. A temporary, a
   literal, a call result, and an immutable binding have no
   place to alias and are rejected.
-- A plain reference binding cannot rebind: `alias = other`
-  is an error. `mutable reference variable` may rebind, and
+- A plain reference binding cannot rebind: `BIND other TO alias`
+  is an error. `MUTABLE REFERENCE VARIABLE` may rebind, and
   rebinding names a different place; it never copy-assigns
   into the old pointee. Mutation through the alias (field
-  assignment, compound assignment, a `mutable variable self`
+  assignment, compound assignment, a `MUTABLE VARIABLE SELF`
   method, a property setter) is always allowed. Mutable
   governs rebinding only.
 - Assigning to the original place writes through the shared
@@ -113,35 +113,35 @@ The rules are explicit:
   alias is likewise observed, unlike a plain array or string
   alias.
 - An alias crosses a function boundary only through a
-  `reference` parameter (or `mutable reference`, which may
+  `REFERENCE` parameter (or `MUTABLE REFERENCE`, which may
   rebind locally without affecting the caller). A plain
   argument copies. A function may also return a reference
-  with `returns reference T`; the caller decides whether the
+  with `RETURNS REFERENCE T`; the caller decides whether the
   receiving binding may rebind, and a reference to a local
   escapes safely.
-- `==` and `!=` compare place identity when at least one
+- `EQUAL` and `NOT EQUAL` compare place identity when at least one
   operand is a reference place. Identity wins over the `Eq`
   trait and needs no `Eq` implementation. The other operand
   must be a place of the same type; a temporary is rejected.
   Plain value equality is unchanged.
-- A field may be declared `public reference field next: Option<Node>`
-  or `public mutable reference field next: Option<Node>`. A place
+- A field may be declared `PUBLIC REFERENCE FIELD next: Maybe OF Node`
+  or `PUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node`. A place
   initializer aliases that place; a temporary initializer
   wraps a fresh cell; an omitted reference field takes a
   fresh wrapped zero cell per instance. Copying a structure
   shares its reference fields: this is the one explicit
   exception to copy semantics, and it is what makes linked
-  structures and graphs expressible. Rebinding a `mutable
-  reference` field replaces its cell, so aliases of the old
+  structures and graphs expressible. Rebinding a `MUTABLE
+  REFERENCE` field replaces its cell, so aliases of the old
   cell keep naming the old place.
-- Pattern bindings (`case Some(reference n):`), destructuring
-  bindings (`variable (reference a: Counter, b: integer) =
-  pair`), and `for reference item: T in xs:` alias the
+- Pattern bindings (`CASE Some(REFERENCE n):`), destructuring
+  bindings (`VARIABLE (REFERENCE a: Counter, b: integer) =
+  pair`), and `FOR REFERENCE item: T IN xs:` alias the
   matched place, the tuple element place, and each array
   element place. A match or destructuring on a temporary
   cannot bind references.
 - Capturing a reference binding shares its cell; capturing a
-  `mutable reference` binding shares the binding itself, so
+  `MUTABLE REFERENCE` binding shares the binding itself, so
   rebinding inside the closure is visible outside.
 - Sending a value over a channel is a value context: the
   message is a deep-copy snapshot. Aliasing and cycles inside
@@ -150,12 +150,12 @@ The rules are explicit:
   independent graphs. A literal closure capturing a reference
   in `thread_spawn` is diagnosed, like a mutable capture.
 - Reference parameters and returns have no FFI or native
-  mapping and are rejected there; a `repr(c)` structure cannot
+  mapping and are rejected there; a `REPR(c)` structure cannot
   contain a reference field. Passing a reference binding as a
   plain value dereferences and copies, as usual.
 - `void`, `pointer`, `Callback`, `Future`, `Task`, and
   `Iterator` cannot be aliased. A concrete value cannot
-  coerce to `dynamic Trait` in reference context; bind the
+  coerce to `DYNAMIC Trait` in reference context; bind the
   dynamic value first, then alias that binding.
 
 ## Reference counting and cycle collection
@@ -167,7 +167,7 @@ long-running program that drops its references runs in bounded
 memory.
 
 Reference cycles are collected automatically. A cycle is
-constructible, for example a `structure Node` with an `items: Node[]`
+constructible, for example a `STRUCTURE Node` with an `items: ARRAY OF Node`
 field stored into its own array; when the last external reference
 to such a cycle goes away, the cycle collector reclaims it without
 user action. A cycle that is still reachable is never collected,
@@ -181,20 +181,20 @@ for collection. There are no weak references; none are needed for
 correctness.
 
 ```freya run
-private structure Node:
-    public field items: Node[]
-    public field value: integer
-end
+PRIVATE STRUCTURE Node:
+    PUBLIC FIELD items: ARRAY OF Node
+    PUBLIC FIELD value: integer
+END STRUCTURE Node
 
-private function main() returns void:
-    mutable variable total: integer = 0
-    for i: integer in 0..1000:
-        mutable variable nodes: Node[] = [new Node(items: [], value: i)]
-        nodes[0].items = nodes
-        total += nodes[0].items[0].value
-    end
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE total: integer = 0
+    FOR i: integer IN 0..1000:
+        MUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END
+        BIND nodes TO nodes AT 0.items
+        BIND total + nodes AT 0.items AT 0.value TO total
+    END
     print(total)
-end
+END FUNCTION main
 // output:
 // 499500
 ```

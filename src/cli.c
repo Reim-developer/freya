@@ -109,7 +109,7 @@ static const Command COMMANDS[] = {
      "for *_test.frey files; with no path, the declared\n"
      "build.frey test targets run, or the current\n"
      "directory is searched when there is no build.frey.\n"
-     "--filter <text> (or --filter=<text>) selects tests\n"
+     "'--filter <text>' (or '--filter=<text>') selects tests\n"
      "whose path::name contains the text, --list lists\n"
      "without running, --nocapture streams test stdout,\n"
      "--no-jit runs on the bytecode VM only, and '--'\n"
@@ -176,7 +176,7 @@ static const Command COMMANDS[] = {
      cmd_doc},
     {"bench", "freya bench [--runs <count>] <file.frey>",
      "Run main repeatedly in this process (5 runs by\n"
-     "default; --runs takes 1..100000, as '--runs N' or\n"
+     "DEFAULT; --runs takes 1..100000, AS '--runs N' OR\n"
      "'--runs=N') and report the mean wall time per\n"
      "run. The file is loaded, checked, and compiled once\n"
      "before timing; each run executes on a fresh VM, so\n"
@@ -504,7 +504,7 @@ static int test_command(int argc, char **argv) {
         if (!only_paths && strcmp(arg, "--") == 0) {
             only_paths = 1;
         } else if (!only_paths && is_help_arg(arg)) {
-            freya_cli_print_command_help(stdout, "test");
+            freya_cli_print_command_help(stdout, "TEST");
             free(paths);
             return 0;
         } else if (!only_paths && strcmp(arg, "--no-jit") == 0) {
@@ -517,7 +517,7 @@ static int test_command(int argc, char **argv) {
             if (i + 1 >= argc) {
                 fputs("freya test: error[E1902]: --filter expects a value\n",
                       stderr);
-                freya_cli_print_command_usage(stderr, "test");
+                freya_cli_print_command_usage(stderr, "TEST");
                 free(paths);
                 return 2;
             }
@@ -527,7 +527,7 @@ static int test_command(int argc, char **argv) {
             options.filter = arg + 9;
         } else if (!only_paths && arg[0] == '-' && arg[1] != '\0') {
             fprintf(stderr, "freya test: error[E1902]: unknown option '%s'\n", arg);
-            freya_cli_print_command_usage(stderr, "test");
+            freya_cli_print_command_usage(stderr, "TEST");
             free(paths);
             return 2;
         } else {

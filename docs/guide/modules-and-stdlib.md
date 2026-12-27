@@ -3,75 +3,75 @@
 ## Modules
 
 A program is a sequence of modules. The entry module is the file
-named on the command line; it imports other modules with `import`.
+named on the command line; it imports other modules with `IMPORT`.
 Every declaration states its visibility explicitly:
-`public` exports it to importing modules and `private`
+`PUBLIC` exports it to importing modules and `PRIVATE`
 keeps it inside its module.
 An import names a crate and a module in its declared tree.
-`import std::build from std` binds the full path, so access
+`IMPORT std::build FROM std` binds the full path, so access
 is `std::build::Builder` and no short name is created;
-`import std::build from std as build` binds the alias, so
-access is `build::Builder`; and `uses Builder from
+`IMPORT std::build FROM std AS build` binds the alias, so
+access is `build::Builder`; and `USES Builder FROM
 std::build` binds that one declaration directly. Unqualified
 names never leak on their own. The alias may be `asynchronous`, a
-contextual keyword, so `import std::asynchronous from std as asynchronous`
-keeps the module's natural name beside `asynchronous function`
+contextual keyword, so `IMPORT std::asynchronous FROM std AS asynchronous`
+keeps the module's natural name beside `ASYNCHRONOUS FUNCTION`
 declarations.
 
 This example is three files. First `math.frey`, the root of
 the `math` crate:
 
 ```freya file group=guide-modules file=math.frey
-public constant ANSWER: integer = 42
+PUBLIC CONSTANT ANSWER: integer = 42
 
-public function add(a: integer, b: integer) returns integer:
-    return a + b
-end
+PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:
+    RETURN a + b
+END FUNCTION add
 
-private function hidden() returns integer:
-    return 0
-end
+PRIVATE FUNCTION hidden() RETURNS integer:
+    RETURN 0
+END FUNCTION hidden
 ```
 
 The crate is declared in `build.frey`:
 
 ```freya file group=guide-modules file=build.frey
-import std::build from std as build
+IMPORT std::build FROM std AS build
 
-public function targets(b: build::Builder) returns build::Graph:
+PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
     b.crate("math", root: "math.frey")
-    return b.graph([])
-end
+    RETURN b.graph(ARRAY END)
+END FUNCTION targets
 ```
 
 Then `main.frey` imports it by crate name:
 
 ```freya run group=guide-modules file=main.frey
-import math from math
+IMPORT math FROM math
 
-private use math::add as sum
+PRIVATE USE math::add AS sum
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(math::add(1, 2))
     print(sum(3, 4))
     print(math::ANSWER)
-end
+END FUNCTION main
 // output:
 // 3
 // 7
 // 42
 ```
 
-`private use math::add as sum` binds one imported declaration
-under a local name, and `uses add from math` binds it directly
-without binding the module. `public use` also re-exports a
+`PRIVATE USE math::add AS sum` binds one imported declaration
+under a local name, and `USES add FROM math` binds it directly
+without binding the module. `PUBLIC USE` also re-exports a
 declaration, so importers reach it through this module;
 re-exporting a private declaration is an error, because
 visibility never widens. An import names a crate and a module,
-never a file: `import math from math`,
-`import core::net::http from core` (access through the full
-path), `import core::net::http from core as http` (access
-through the alias), and `import std::strings from std as
+never a file: `IMPORT math FROM math`,
+`IMPORT core::net::http FROM core` (access through the full
+path), `IMPORT core::net::http FROM core AS http` (access
+through the alias), and `IMPORT std::strings FROM std AS
 strings` for the builtin `std` crate. Resolution is explicit
 only, through the module tree declared in `build.frey`, a
 dependency declared in `deps.frey` and pinned in
@@ -95,21 +95,21 @@ language builtins: `args`, `env`, `exit`,
 program's native surface is visible in its imports.
 
 ```freya run
-import std::random from std as random
+IMPORT std::random FROM std AS random
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     random::seed(42)
     print(random::integer(1, 100))
     print(len(args()))
-    match env("FREYA_EXAMPLE_UNSET"):
-        case Some(value):
+    MATCH env("FREYA_EXAMPLE_UNSET"):
+        CASE Some(value):
             print(value)
-        end
-        case None:
+        END
+        CASE None:
             print("unset")
-        end
-    end
-end
+        END
+    END
+END FUNCTION main
 // output:
 // 1
 // 0
@@ -130,23 +130,23 @@ Freya; native hot paths sit behind each module's typed
 surface:
 
 ```freya run
-import std::collections from std as collections
-import std::strings from std as strings
-import std::math from std as math
-import std::iter from std as iter
-import std::path from std as path
+IMPORT std::collections FROM std AS collections
+IMPORT std::strings FROM std AS strings
+IMPORT std::math FROM std AS math
+IMPORT std::iter FROM std AS iter
+IMPORT std::path FROM std AS path
 
-private function main() returns void:
-    mutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
-    for n: integer in [5, 1, 9, 3]:
-        heap.push<integer>(n)
-    end
-    print(heap.pop<integer>().value_or(0))
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+    FOR n: integer IN ARRAY 5, 1, 9, 3 END:
+        heap.push OF integer(n)
+    END
+    print(heap.pop OF integer().value_or(0))
     print(strings::pad_left("42", 5, "0"))
     print(math::gcd(48, 36))
     print(iter::range_step(0, 10, 3).sum())
     print(path::normalize("a/./b/../c"))
-end
+END FUNCTION main
 // output:
 // 9
 // 00042
@@ -171,20 +171,20 @@ enumeration. Parsing returns a `Result`; stringifying is compact and
 preserves object insertion order.
 
 ```freya run
-import std::json from std as json
+IMPORT std::json FROM std AS json
 
-private function main() returns void:
-    variable text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
-    match json::parse(text):
-        case Success(value):
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+    MATCH json::parse(text):
+        CASE Success(value):
             print(json::stringify(value))
             print(json::string_field(value, "name").value_or("?"))
-        end
-        case Failure(message):
+        END
+        CASE Failure(message):
             print(message)
-        end
-    end
-end
+        END
+    END
+END FUNCTION main
 // output:
 // {"name":"freya","tags":[1,2.5,true,null]}
 // freya

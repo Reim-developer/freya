@@ -12,25 +12,25 @@
 
 void test_regression_145_class_generator_without_function(void) {
     RunResult result = run_source(
-        "private class C:\n"
-        "\tpublic generator foo() returns integer:\n"
-        "\t\treturn 1\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE CLASS C:\n"
+        "\tPUBLIC GENERATOR foo() RETURNS integer:\n"
+        "\t\tRETURN 1\n"
+        "\tEND CLASS C\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
     result = run_source(
-        "private class C:\n"
-        "\tpublic static generator foo() returns integer:\n"
-        "\t\treturn 1\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE CLASS C:\n"
+        "\tPUBLIC STATIC GENERATOR foo() RETURNS integer:\n"
+        "\t\tRETURN 1\n"
+        "\tEND CLASS C\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
 }

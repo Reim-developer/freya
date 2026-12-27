@@ -2,21 +2,21 @@
 // last-registered first on every exit path.
 // Run with: freya run examples/defer.frey
 
-private structure Connection:
-	public field name: string
-end
+PRIVATE STRUCTURE Connection:
+	PUBLIC FIELD name: string
+END STRUCTURE Connection
 
-implement Connection:
-	public function close(mutable variable self: Connection) returns void:
-		print("closed " + self.name)
-	end
-end
+IMPLEMENT Connection:
+	PUBLIC FUNCTION close(MUTABLE VARIABLE SELF: Connection) RETURNS void:
+		print("closed " + SELF.name)
+	END FUNCTION close
+END IMPLEMENT Connection
 
-private function main() returns void:
-	defer print("main cleanup")
-	using conn: Connection = new Connection(name: "db"):
-		defer print("block cleanup")
+PRIVATE FUNCTION main() RETURNS void:
+	DEFER print("main cleanup")
+	USING conn: Connection = NEW Connection(name: "db"):
+		DEFER print("block cleanup")
 		print("using " + conn.name)
-	end
+	END
 	print("after block")
-end
+END FUNCTION main

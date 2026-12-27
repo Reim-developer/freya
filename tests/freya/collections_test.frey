@@ -1,95 +1,96 @@
 // std/collections tests. Run with:
 //   freya test tests/freya/collections_test.frey
 // or the whole suite: freya test tests/freya
-import std::collections from std as collections
+IMPORT std::collections FROM std AS collections
 
-private function sorted_ints() returns integer[]:
-	return [1, 3, 3, 7, 9]
-end
+PRIVATE FUNCTION sorted_ints() RETURNS ARRAY OF integer:
+	RETURN ARRAY 1, 3, 3, 7, 9 END
+END FUNCTION sorted_ints
 
-private function filled_heap() returns collections::Heap<integer>:
-	mutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
-	for n: integer in [5, 1, 9, 3, 9]:
-		heap.push<integer>(n)
-	end
-	return heap
-end
+PRIVATE FUNCTION filled_heap() RETURNS collections::Heap OF integer:
+	MUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+	FOR n: integer IN ARRAY 5, 1, 9, 3, 9 END:
+		heap.push OF integer(n)
+	END
+	RETURN heap
+END FUNCTION filled_heap
 
-private function filled_deque() returns collections::Deque<string>:
-	mutable variable deque: collections::Deque<string> = collections::deque_new<string>()
-	deque.push_back<string>("b")
-	deque.push_front<string>("a")
-	deque.push_back<string>("c")
-	return deque
-end
+PRIVATE FUNCTION filled_deque() RETURNS collections::Deque OF string:
+	MUTABLE VARIABLE deque: collections::Deque OF string = collections::deque_new OF string()
+	deque.push_back OF string("b")
+	deque.push_front OF string("a")
+	deque.push_back OF string("c")
+	RETURN deque
+END FUNCTION filled_deque
 
-test "lower_bound":
-	assert_eq(collections::lower_bound<integer>(sorted_ints(), 3), 1)
-end
+TEST "lower_bound":
+	assert_eq(collections::lower_bound OF integer(sorted_ints(), 3), 1)
+END
 
-test "upper_bound":
-	assert_eq(collections::upper_bound<integer>(sorted_ints(), 3), 3)
-end
+TEST "upper_bound":
+	assert_eq(collections::upper_bound OF integer(sorted_ints(), 3), 3)
+END
 
-test "binary_search hit":
-	assert_eq(collections::binary_search<integer>(sorted_ints(), 7).value_or(-1), 3)
-end
+TEST "binary_search hit":
+	assert_eq(collections::binary_search OF integer(sorted_ints(), 7).value_or(-1), 3)
+END
 
-test "binary_search miss":
-	assert_true(collections::binary_search<integer>(sorted_ints(), 4).is_none())
-end
+TEST "binary_search miss":
+	assert_true(collections::binary_search OF integer(sorted_ints(), 4).is_none())
+END
 
-test "binary_search empty":
-	assert_true(collections::binary_search<integer>([], 1).is_none())
-end
+TEST "binary_search empty":
+	assert_true(collections::binary_search OF integer(ARRAY END, 1).is_none())
+END
 
-test "heap peek":
-	mutable variable heap: collections::Heap<integer> = filled_heap()
-	assert_eq(heap.peek<integer>().value_or(0), 9)
-end
+TEST "heap peek":
+	MUTABLE VARIABLE heap: collections::Heap OF integer = filled_heap()
+	assert_eq(heap.peek OF integer().value_or(0), 9)
+END
 
-test "heap order":
-	mutable variable heap: collections::Heap<integer> = filled_heap()
-	mutable variable drained: integer[] = []
-	while heap.is_empty<integer>() == false:
-		variable element: integer = heap.pop<integer>() otherwise absent
+TEST "heap order":
+	MUTABLE VARIABLE heap: collections::Heap OF integer = filled_heap()
+	MUTABLE VARIABLE drained: ARRAY OF integer = ARRAY END
+	WHILE heap.is_empty OF integer() EQUAL FALSE:
+		VARIABLE element: integer = heap.pop OF integer() OTHERWISE ABSENT
 		drained.push(element)
-	end
-	assert_eq(drained, [9, 9, 5, 3, 1])
-end
+	END
+	assert_eq(drained, ARRAY 9, 9, 5, 3, 1 END)
+END
 
-test "heap empty pop":
-	mutable variable heap: collections::Heap<integer> = filled_heap()
-	while heap.is_empty<integer>() == false:
-		heap.pop<integer>()
-	end
-	assert_true(heap.pop<integer>().is_none())
-end
+TEST "heap empty pop":
+	MUTABLE VARIABLE heap: collections::Heap OF integer = filled_heap()
+	WHILE heap.is_empty OF integer() EQUAL FALSE:
+		heap.pop OF integer()
+	END
+	assert_true(heap.pop OF integer().is_none())
+END
 
-test "deque front":
-	mutable variable deque: collections::Deque<string> = filled_deque()
-	assert_eq(deque.pop_front<string>().value_or("?"), "a")
-end
+TEST "deque front":
+	MUTABLE VARIABLE deque: collections::Deque OF string = filled_deque()
+	assert_eq(deque.pop_front OF string().value_or("?"), "a")
+END
 
-test "deque back":
-	mutable variable deque: collections::Deque<string> = filled_deque()
-	assert_eq(deque.pop_back<string>().value_or("?"), "c")
-end
+TEST "deque back":
+	MUTABLE VARIABLE deque: collections::Deque OF string = filled_deque()
+	assert_eq(deque.pop_back OF string().value_or("?"), "c")
+END
 
-test "deque size":
-	mutable variable deque: collections::Deque<string> = filled_deque()
-	deque.pop_front<string>()
-	deque.pop_back<string>()
-	assert_eq(deque.size<string>(), 1)
-end
+TEST "deque size":
+	MUTABLE VARIABLE deque: collections::Deque OF string = filled_deque()
+	deque.pop_front OF string()
+	deque.pop_back OF string()
+	assert_eq(deque.size OF string(), 1)
+END
 
-test "frequencies":
-	variable counts: Map<string, integer> = collections::frequencies<string>(["a", "b", "a"])
+TEST "frequencies":
+	VARIABLE counts: Map OF string TO integer =
+		collections::frequencies OF string(ARRAY "a", "b", "a" END)
 	assert_eq(counts.get("a").value_or(0), 2)
-end
+END
 
-test "group_by":
-	variable groups: Map<integer, integer[]> =
-		collections::group_by<integer, integer>([1, 2, 3, 4], anonymous function (n: integer) returns integer => n % 2)
-	assert_eq(len(groups.get(0).value_or([])), 2)
-end
+TEST "group_by":
+	VARIABLE groups: Map OF integer TO (ARRAY OF integer) = collections::group_by OF integer AND
+		integer(ARRAY 1, 2, 3, 4 END, ANONYMOUS FUNCTION (n: integer) RETURNS integer THEN n % 2)
+	assert_eq(len(groups.get(0).value_or(ARRAY END)), 2)
+END

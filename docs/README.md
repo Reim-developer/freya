@@ -20,6 +20,27 @@ Every Freya example in this documentation is extracted and run or
 checked by the test suite, so the output
 shown is the output produced.
 
+## Design principles
+
+Freya is oriented toward explicitness, consistency, and
+readability. The surface syntax states what a program does
+instead of leaving it to convention or inference:
+
+- Keywords are full words in uppercase, so declarations,
+  control flow, and binding forms are visible at a glance.
+- Generic parameters carry explicit bounds, and every generic
+  type annotation carries its full type arguments.
+- Operators that compare, bind, index, or construct are words
+  (`EQUAL`, `BIND ... TO ...`, `AT`, `ARRAY ... END`,
+  `OF`), so no symbol carries a second, hidden meaning.
+- Mutation and conversion are written out: assignment is a
+  `BIND` statement, shadowing is marked with `SHADOW`, and
+  values are never converted implicitly.
+
+The same form means the same thing everywhere it appears, and
+a reader should be able to tell what a line does from the line
+itself.
+
 ## Guide
 
 Learn Freya in reading order, each chapter with runnable examples.
@@ -35,9 +56,9 @@ Learn Freya in reading order, each chapter with runnable examples.
 - [Generics and traits](guide/generics-and-traits.md) - explicit
   type arguments, bounds, and operator traits.
 - [Iterators and generators](guide/iterators-and-generators.md) -
-  the iterator protocol, lazy adapters, and `yield`.
-- [Errors and testing](guide/errors-and-testing.md) - `Option`,
-  `Result`, propagation with `?`, assertions, and native tests.
+  the iterator protocol, lazy adapters, and `YIELD`.
+- [Errors and testing](guide/errors-and-testing.md) - `Maybe`,
+  `Result`, propagation with `OTHERWISE ERROR`, assertions, and native tests.
 - [Modules and the standard library](guide/modules-and-stdlib.md) -
   imports, visibility, re-export, and the two library layers.
 
@@ -51,7 +72,7 @@ The exact rules, chapter by chapter.
   types, equality, and comparison.
 - [Expressions](reference/expressions.md) - grammar, precedence,
   operator semantics, indexing, and propagation.
-- [Statements](reference/statements.md) - bindings, assignment,
+- [Statements](reference/statements.md) - bindings, `BIND` statements,
   loops, match statements, return, and yield.
 - [Declarations](reference/declarations.md) - program structure,
   functions, structures, enumerations, implement blocks, and patterns.
@@ -76,11 +97,11 @@ The exact rules, chapter by chapter.
   builtin list and module resolution.
 - [Language builtins in std](stdlib/builtins.md) - `args`,
   `env`, `exit`, and the asynchronous and thread runtime.
-- [Core methods](stdlib/core-methods.md) - methods on `Option`,
+- [Core methods](stdlib/core-methods.md) - methods on `Maybe`,
   `Result`, arrays, strings, maps, sets, and iterators.
 - [std/collections](stdlib/collections.md),
   [std/strings](stdlib/strings.md), [std/math](stdlib/math.md),
-  [std/option](stdlib/option.md), [std/result](stdlib/result.md),
+  [std/maybe](stdlib/maybe.md), [std/result](stdlib/result.md),
   [std/iter](stdlib/iter.md), [std/json](stdlib/json.md),
   [std/reflect](stdlib/reflect.md),
   [std/path](stdlib/path.md), [std/random](stdlib/random.md),
@@ -95,7 +116,7 @@ The exact rules, chapter by chapter.
 ## Command line and advanced
 
 - [Command line reference](cli.md) - `run`, `check`, `disasm`,
-  `build`, `test`, flags, and exit codes.
+  `build`, `TEST`, flags, and exit codes.
 - [Native testing](advanced/testing.md) - discovery, test blocks,
   assertions, setup and teardown, and exit status.
 - [Intermediate representation](advanced/ir.md) - the typed

@@ -18,10 +18,10 @@ void test_regression_014_huge_format_spec(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "private function main() returns void:\n"
-                 "\tvariable x: float = 1.5\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tVARIABLE x: float = 1.5\n"
                  "\tprint(\"%s\")\n"
-                 "end\n",
+                 "END FUNCTION main\n",
                  specs[i]);
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status, specs[i]);
@@ -31,10 +31,10 @@ void test_regression_014_huge_format_spec(void) {
     }
     {
         RunResult result = run_source(
-            "private function main() returns void:\n"
-            "\tvariable x: float = 1.5\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tVARIABLE x: float = 1.5\n"
             "\tprint(\"{x:8.2}\")\n"
-            "end\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT(0, result.status);
         TEST_ASSERT_EQUAL_STRING("    1.50\n", result.output);
     }

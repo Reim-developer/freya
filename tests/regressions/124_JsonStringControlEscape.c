@@ -13,22 +13,20 @@
 
 void test_regression_124_json_string_control_escape(void) {
     RunResult result = run_source(
-        "import std::json from std as json\n"
-        "private function main() returns void:\n"
-        "\tvariable raw: string = "
-        "\"a\\u{1}b\\u{8}c\\u{c}d\\u{1f}e\\nf\\tg\\\"h\\\\i\"\n"
-        "\tvariable encoded: string = "
-        "json::stringify(JsonValue::String(raw))\n"
+        "IMPORT std::json FROM std AS json\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE raw: string = \"a\\u{1}b\\u{8}c\\u{c}d\\u{1f}e\\nf\\tg\\\"h\\\\i\"\n"
+        "\tVARIABLE encoded: string = json::stringify(JsonValue::String(raw))\n"
         "\tprint(encoded)\n"
-        "\tmatch json::parse(encoded):\n"
-        "\t\tcase Success(value):\n"
-        "\t\t\tprint(json::as_string(value).value_or(\"missing\") == raw)\n"
-        "\t\tend\n"
-        "\t\tcase Failure(message):\n"
+        "\tMATCH json::parse(encoded):\n"
+        "\t\tCASE Success(value):\n"
+        "\t\t\tprint(json::as_string(value).value_or(\"missing\") EQUAL raw)\n"
+        "\t\tEND\n"
+        "\t\tCASE Failure(message):\n"
         "\t\t\tprint(\"parse failed: {message}\")\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n");
+        "\t\tEND\n"
+        "\tEND\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING(

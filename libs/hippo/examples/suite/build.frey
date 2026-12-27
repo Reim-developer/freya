@@ -1,5 +1,5 @@
-import std::build from std as build
+IMPORT std::build FROM std AS build
 
-public function targets(b: build::Builder) returns build::Graph:
-	return b.graph([])
-end
+PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
+	RETURN b.graph(ARRAY END)
+END FUNCTION targets

@@ -34,20 +34,20 @@ static char *print_ir(const FreyaIrProgram *ir) {
 
 void test_regression_057_ir_lowering_verifier(void) {
     const char *source =
-        "import std::math from std as math\n"
-        "private structure Point:\n"
-        "\tpublic field x: integer\n"
-        "\tpublic field y: integer\n"
-        "end\n"
-        "private enumeration Shape:\n"
+        "IMPORT std::math FROM std AS math\n"
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC FIELD y: integer\n"
+        "END STRUCTURE Point\n"
+        "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(float)\n"
         "\tUnit\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable p: Point = new Point(x: math::gcd(48, 36), y: 2)\n"
-        "\tvariable s: Shape = Shape::Circle(1.5)\n"
+        "END ENUMERATION Shape\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE p: Point = NEW Point(x: math::gcd(48, 36), y: 2)\n"
+        "\tVARIABLE s: Shape = Shape::Circle(1.5)\n"
         "\tprint(p.x)\n"
-        "end\n";
+        "END FUNCTION main\n";
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaProgram program;
@@ -58,7 +58,7 @@ void test_regression_057_ir_lowering_verifier(void) {
     freya_diag_init(&diags);
     freya_comptime_register();
     TEST_ASSERT_EQUAL_INT(
-        0, freya_load_program_source(arena, "test.frey", source,
+        0, freya_load_program_source(arena, "TEST.frey", source,
                                      strlen(source), &program,
                                      &diags));
     TEST_ASSERT_TRUE(freya_check(arena, &program, &diags));
@@ -71,9 +71,9 @@ void test_regression_057_ir_lowering_verifier(void) {
     first = print_ir(&ir);
     second = print_ir(&ir);
     TEST_ASSERT_EQUAL_STRING(first, second);
-    TEST_ASSERT_NOT_NULL(strstr(first, "structure Point fields=2"));
-    TEST_ASSERT_NOT_NULL(strstr(first, "enumeration Shape variants=2"));
-    TEST_ASSERT_NOT_NULL(strstr(first, "function main() returns void"));
+    TEST_ASSERT_NOT_NULL(strstr(first, "STRUCTURE Point fields=2"));
+    TEST_ASSERT_NOT_NULL(strstr(first, "ENUMERATION Shape variants=2"));
+    TEST_ASSERT_NOT_NULL(strstr(first, "FUNCTION main() RETURNS void"));
     TEST_ASSERT_NOT_NULL(strstr(first, "resolved="));
     free(first);
     free(second);

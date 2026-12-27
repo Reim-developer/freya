@@ -155,20 +155,17 @@ void test_regression_051_dns_resolution_timeout(void) {
     /* Connect budget expires during connection
        establishment (the stalled TLS handshake). */
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tmatch https::request(\"GET\", "
-             "\"https://127.0.0.1:%d/\", [], "
-             "connect_timeout_ms: 300, "
-             "read_timeout_ms: 30000):\n"
-             "\t\tcase Success(body):\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tMATCH https::request(\"GET\", \"https://127.0.0.1:%d/\", ARRAY END, connect_timeout_ms: 300, read_timeout_ms: 30000):\n"
+             "\t\tCASE Success(body):\n"
              "\t\t\tprint(body)\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(message)\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
              server.port);
     started = freya_net_now_ms();
     result = run_source(source);
@@ -184,21 +181,17 @@ void test_regression_051_dns_resolution_timeout(void) {
 
     /* Total deadline expires first during establishment. */
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tmatch https::request(\"GET\", "
-             "\"https://127.0.0.1:%d/\", [], "
-             "connect_timeout_ms: 30000, "
-             "read_timeout_ms: 30000, "
-             "total_timeout_ms: 300):\n"
-             "\t\tcase Success(body):\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tMATCH https::request(\"GET\", \"https://127.0.0.1:%d/\", ARRAY END, connect_timeout_ms: 30000, read_timeout_ms: 30000, total_timeout_ms: 300):\n"
+             "\t\tCASE Success(body):\n"
              "\t\t\tprint(body)\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(message)\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
              server.port);
     started = freya_net_now_ms();
     result = run_source(source);

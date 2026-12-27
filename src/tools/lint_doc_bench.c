@@ -174,13 +174,13 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
                     sizeof comment - strlen(comment) - 2);
             strncat(comment, "\n",
                     sizeof comment - strlen(comment) - 1);
-        } else if (strncmp(line, "public ", 7) == 0 ||
-                   strncmp(line, "function ", 9) == 0 ||
-                   strncmp(line, "structure ", 7) == 0 ||
-                   strncmp(line, "enumeration ", 5) == 0 ||
-                   strncmp(line, "trait ", 6) == 0 ||
-                   strncmp(line, "template ", 9) == 0 ||
-                   strncmp(line, "macro ", 6) == 0) {
+        } else if (strncmp(line, "PUBLIC ", 7) == 0 ||
+                   strncmp(line, "FUNCTION ", 9) == 0 ||
+                   strncmp(line, "STRUCTURE ", 10) == 0 ||
+                   strncmp(line, "ENUMERATION ", 12) == 0 ||
+                   strncmp(line, "TRAIT ", 6) == 0 ||
+                   strncmp(line, "TEMPLATE ", 9) == 0 ||
+                   strncmp(line, "MACRO ", 6) == 0) {
             fprintf(out, "## `%s`\n\n", line);
             if (comment[0] != '\0') {
                 fprintf(out, "%s\n", comment);

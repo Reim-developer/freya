@@ -298,7 +298,7 @@ FreyaValue freya_vm_dynamic_call_value(FreyaVm *vm, FreyaValue dynamic,
     FreyaValue result;
     size_t i;
     if (concrete.kind == FREYA_TYPE_ITERATOR) {
-        /* dynamic Iterator<T> built from an iterable value: next pulls
+        /* dynamic Iterator OF T built from an iterable value: next pulls
            the iterator state directly. */
         size_t enum_index =
             (size_t)dynamic.array->items[3 + slot].integer_value;

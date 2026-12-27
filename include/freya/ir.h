@@ -202,6 +202,9 @@ struct FreyaIrExpr {
     int is_constructor_construction; /* class init desugaring: omitted
                                    fields take their zero value */
     FreyaIrType *reflect_type; /* reflect.from_json<T>: the T */
+    FreyaIrType *convert_type; /* CONVERT: the AS target type */
+    const char *convert_method; /* CONVERT: lowered Convert
+                                   method, NULL when primitive */
     int qualified_call; /* parser: A::B(...) carried call parens;
                            the loader uses it to tell a module
                            function call from a bare module
@@ -298,7 +301,7 @@ struct FreyaIrFunction {
     FreyaIrType *return_type;
     int return_is_reference;
     FreyaVec body; /* FreyaIrStmt* */
-    int inline_hint; /* @inline 1, @noinline -1, neither 0 */
+    int inline_hint; /* inline() 1, noinline() -1, neither 0 */
     int is_method; /* lowered implement method: self writes back */
     int is_lambda;
     int is_generator; /* generator function/lambda: yield, Iterator<T> */
@@ -383,7 +386,7 @@ typedef struct FreyaIrEnumDecl {
     const char *name;
     FreyaSpan span;
     int is_pub;
-    int is_builtin; /* synthetic Option declaration */
+    int is_builtin; /* synthetic Maybe declaration */
     const char *file;
     FreyaVec type_params; /* FreyaIrTypeParam */
     FreyaVec variants;    /* FreyaIrEnumVariant */

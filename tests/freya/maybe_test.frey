@@ -1,0 +1,28 @@
+// std/maybe tests. Run with:
+//   freya test tests/freya/maybe_test.frey
+// or the whole suite: freya test tests/freya
+IMPORT std::maybe FROM std AS maybe
+
+TEST "maybe zip":
+	assert_eq(maybe::zip OF integer AND integer(Some(2), Some(3))
+		.map(ANONYMOUS FUNCTION (pair: (integer, integer)) RETURNS integer THEN pair.0 * pair.1)
+		.value_or(0), 6)
+END
+
+TEST "maybe flatten":
+	assert_eq(maybe::flatten OF integer(Some(Some(7))).value_or(0), 7)
+END
+
+TEST "maybe filter":
+	assert_true(maybe::filter OF integer(Some(3),
+		ANONYMOUS FUNCTION (n: integer) RETURNS boolean THEN n GREATER THAN 5).is_none())
+END
+
+TEST "maybe or_else":
+	assert_eq(maybe::or_else OF integer(None,
+		ANONYMOUS FUNCTION () RETURNS Maybe OF integer THEN Some(9)).value_or(0), 9)
+END
+
+TEST "maybe transpose err":
+	assert_true(maybe::transpose OF integer AND string(Some(Failure("bad"))).is_failure())
+END

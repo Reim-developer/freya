@@ -8,18 +8,18 @@
 
 void test_regression_055_http_version_embedded_nul(void) {
     RunResult result = run_source(
-        "import std::https from std as https\n"
-        "private function main() returns void:\n"
-        "\tmatch https::request(\"GET\", \"http://127.0.0.1/\", [],\n"
+        "IMPORT std::https FROM std AS https\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMATCH https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END,\n"
         "\t\thttp_version: \"auto\\0\"):\n"
-        "\t\tcase Success(body):\n"
+        "\t\tCASE Success(body):\n"
         "\t\t\tprint(\"ok\")\n"
-        "\t\tend\n"
-        "\t\tcase Failure(message):\n"
+        "\t\tEND\n"
+        "\t\tCASE Failure(message):\n"
         "\t\t\tprint(message)\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n");
+        "\t\tEND\n"
+        "\tEND\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING(

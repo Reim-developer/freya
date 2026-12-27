@@ -66,20 +66,12 @@ void test_regression_068_ffi_callback_string_return(void) {
     }
 
     snprintf(source, sizeof source,
-             "private unsafe foreign function apply_cb("
-             "cb: Function(string, float) returns float, s: string, "
-             "x: float) returns float from library \"%s/libcb.so\" "
-             "symbol \"apply_cb\"\n"
-             "private unsafe foreign function greet("
-             "cb: Function(integer) returns string, n: integer) returns string "
-             "from library \"%s/libcb.so\" symbol \"greet\"\n"
-             "private function main() returns void:\n"
-             "\tprint(unsafe apply_cb("
-             "anonymous function (s: string, x: float) returns float => "
-             "float(len(s)) + x, \"hello\", 1.5))\n"
-             "\tprint(unsafe greet("
-             "anonymous function (n: integer) returns string => \"n={n}\", 42))\n"
-             "end\n",
+             "PRIVATE UNSAFE FOREIGN FUNCTION apply_cb(cb: Function(string, float) RETURNS float, s: string, x: float) RETURNS float FROM LIBRARY \"%s/libcb.so\" SYMBOL \"apply_cb\"\n"
+             "PRIVATE UNSAFE FOREIGN FUNCTION greet(cb: Function(integer) RETURNS string, n: integer) RETURNS string FROM LIBRARY \"%s/libcb.so\" SYMBOL \"greet\"\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tprint(UNSAFE apply_cb(ANONYMOUS FUNCTION (s: string, x: float) RETURNS float THEN (len(s) AS float) + x, \"hello\", 1.5))\n"
+             "\tprint(UNSAFE greet(ANONYMOUS FUNCTION (n: integer) RETURNS string THEN \"n={n}\", 42))\n"
+             "END FUNCTION main\n",
              dir, dir);
 
     result = run_source(source);

@@ -6,18 +6,18 @@
    executes. */
 void test_regression_001_assign_to_temporary(void) {
     RunResult result = run_source(
-        "private structure P:\n"
-        "\tpublic field x: integer\n"
-        "end\n"
-        "private function make() returns P:\n"
-        "\treturn new P(x: 1)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE STRUCTURE P:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE P\n"
+        "PRIVATE FUNCTION make() RETURNS P:\n"
+        "\tRETURN NEW P(x: 1)\n"
+        "END FUNCTION make\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"before\")\n"
-        "\tmake().x = 2\n"
-        "end\n");
+        "\tBIND 2 TO make().x\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("", result.output);
     TEST_ASSERT_NOT_NULL(
-        strstr(result.diagnostics, "must start from a variable"));
+        strstr(result.diagnostics, "must start from a VARIABLE"));
 }

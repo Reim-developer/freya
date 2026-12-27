@@ -7,10 +7,10 @@
    carry a code, caret label, and help line. */
 void test_regression_091_rust_quality_diagnostics(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable x: integer = \"three\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: integer = \"three\"\n"
         "\tprint(x)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0401]"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "expected integer"));
@@ -18,13 +18,13 @@ void test_regression_091_rust_quality_diagnostics(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "= help:"));
 
     result = run_source(
-        "private enumeration Shape:\n"
+        "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(float)\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable s: Shape = new Shape(1.0)\n"
+        "END ENUMERATION Shape\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE s: Shape = NEW Shape(1.0)\n"
         "\tprint(s)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0801]"));
     TEST_ASSERT_NOT_NULL(strstr(
@@ -33,9 +33,9 @@ void test_regression_091_rust_quality_diagnostics(void) {
                                 "construct a variant instead"));
 
     result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1 / 0)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E1001]"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,

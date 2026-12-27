@@ -142,7 +142,7 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
                 freya_checker_diag(
                     checker, span, FREYA_DIAG_TYPE_OPERATOR,
                     "membership in a %s requires a %s, found %s",
-                    right->kind == FREYA_TYPE_MAP ? "map" : "set",
+                    right->kind == FREYA_TYPE_MAP ? "map" : "SET",
                     right->kind == FREYA_TYPE_MAP ? "key" : "element",
                     freya_type_name(left, left_name,
                                     sizeof left_name));
@@ -248,13 +248,24 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
 FreyaType *freya_checker_check_binary(FreyaChecker *checker, FreyaExpr *expr) {
     FreyaType *left = freya_checker_check_expr(checker, expr->left, NULL);
     FreyaType *right = freya_checker_check_expr(checker, expr->right, NULL);
-    if ((expr->op == FREYA_OP_EQ || expr->op == FREYA_OP_NE) &&
-        (freya_checker_expr_is_reference_place(checker, expr->left) ||
-         freya_checker_expr_is_reference_place(checker, expr->right))) {
-        /* Identity equality: at least one operand is a reference
-           place, so == compares places, not values, and wins
-           over an Eq implement. The other operand must also be
-           a place of the same type; it is promoted. */
+    if (expr->op == FREYA_OP_IDENTICAL ||
+        expr->op == FREYA_OP_NOT_IDENTICAL) {
+        /* Identity comparison: IDENTICAL TO compares places,
+           not values, and wins over an Eq implement. At least
+           one operand must be a reference place; the other
+           must also be a place of the same type and is
+           promoted. EQUAL always compares values. */
+        if (!freya_checker_expr_is_reference_place(checker,
+                                                   expr->left) &&
+            !freya_checker_expr_is_reference_place(checker,
+                                                   expr->right) &&
+            left->kind != FREYA_TYPE_ERROR &&
+            right->kind != FREYA_TYPE_ERROR) {
+            freya_checker_diag(
+                checker, expr->span, FREYA_DIAG_TYPE_OPERATOR,
+                "identical to requires a reference place on at "
+                "least one side; use equal for value comparison");
+        }
         if (!freya_type_equal(left, right) &&
             left->kind != FREYA_TYPE_ERROR &&
             right->kind != FREYA_TYPE_ERROR) {

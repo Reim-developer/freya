@@ -23,209 +23,195 @@ static void expect_plain_error(const char *source) {
 
 void test_regression_161_generic_where_any_type(void) {
     expect_output(
-        "import std::typing from std as typing\n"
-        "private trait Show:\n"
-        "\tpublic function show(self: Self) returns string\n"
-        "end\n"
-        "private trait Clone:\n"
-        "\tpublic function clone(self: Self) returns Self\n"
-        "end\n"
-        "private structure Vec:\n"
-        "\tpublic field x: integer\n"
-        "end\n"
-        "implement Show for Vec:\n"
-        "\tpublic function show(self: Vec) returns string:\n"
-        "\t\treturn \"vec\"\n"
-        "\tend\n"
-        "end\n"
-        "implement Eq for Vec:\n"
-        "\tpublic function eq(self: Vec, other: Vec) returns boolean:\n"
-        "\t\treturn self.x == other.x\n"
-        "\tend\n"
-        "end\n"
-        "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic field value: T\n"
-        "end\n"
-        "generic implement Box<T> where T: typing::AnyType:\n"
-        "\tpublic generic function map(self: Box<T>, f: Function(T) returns U)"
-        " where U: typing::AnyType returns Box<U>:\n"
-        "\t\treturn new Box<U>(value: f(self.value))\n"
-        "\tend\n"
-        "end\n"
-        "private generic class Holder where T: typing::AnyType:\n"
-        "\tprivate field value: T\n"
-        "\tpublic constructor(value: T)\n"
-        "\tpublic function get(self: Self) returns T:\n"
-        "\t\treturn self.value\n"
-        "\tend\n"
-        "end\n"
-        "private generic enumeration Outcome where T: typing::AnyType:\n"
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE TRAIT Show:\n"
+        "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
+        "END TRAIT Show\n"
+        "PRIVATE TRAIT Clone:\n"
+        "\tPUBLIC FUNCTION clone(SELF: SELF) RETURNS SELF\n"
+        "END TRAIT Clone\n"
+        "PRIVATE STRUCTURE Vec:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Vec\n"
+        "IMPLEMENT Show FOR Vec:\n"
+        "\tPUBLIC FUNCTION show(SELF: Vec) RETURNS string:\n"
+        "\t\tRETURN \"vec\"\n"
+        "\tEND FUNCTION show\n"
+        "END IMPLEMENT Vec\n"
+        "IMPLEMENT Eq FOR Vec:\n"
+        "\tPUBLIC FUNCTION eq(SELF: Vec, other: Vec) RETURNS boolean:\n"
+        "\t\tRETURN SELF.x EQUAL other.x\n"
+        "\tEND FUNCTION eq\n"
+        "END IMPLEMENT Vec\n"
+        "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "END STRUCTURE Box\n"
+        "GENERIC IMPLEMENT Box OF T WHERE T: typing::AnyType:\n"
+        "\tPUBLIC GENERIC FUNCTION map(SELF: Box OF T, f: Function(T) RETURNS U) WHERE U: typing::AnyType RETURNS Box OF U:\n"
+        "\t\tRETURN NEW Box OF U(value: f(SELF.value))\n"
+        "\tEND FUNCTION map\n"
+        "END IMPLEMENT Box\n"
+        "PRIVATE GENERIC CLASS Holder WHERE T: typing::AnyType:\n"
+        "\tPRIVATE FIELD value: T\n"
+        "\tPUBLIC CONSTRUCTOR(value: T)\n"
+        "\tPUBLIC FUNCTION get(SELF: SELF) RETURNS T:\n"
+        "\t\tRETURN SELF.value\n"
+        "\tEND FUNCTION get\n"
+        "END CLASS Holder\n"
+        "PRIVATE GENERIC ENUMERATION Outcome WHERE T: typing::AnyType:\n"
         "\tOk(T)\n"
         "\tEmpty\n"
-        "end\n"
-        "private generic trait Convert where T: typing::AnyType:\n"
-        "\tpublic function convert(self: Self) returns T\n"
-        "end\n"
-        "generic implement Convert<T> for Box<T> where T: typing::AnyType:\n"
-        "\tpublic function convert(self: Box<T>) returns T:\n"
-        "\t\treturn self.value\n"
-        "\tend\n"
-        "end\n"
-        "private generic function identity(value: T)"
-        " where T: typing::AnyType returns T:\n"
-        "\treturn value\n"
-        "end\n"
-        "private generic function describe(value: T)"
-        " where T: Show and Eq returns string:\n"
-        "\treturn value.show()\n"
-        "end\n"
-        "private generic function closed(value: T)"
-        " where T: integer or string returns string:\n"
-        "\treturn \"closed\"\n"
-        "end\n"
-        "private generic function either(value: T)"
-        " where T: (Show and Eq) or Clone returns string:\n"
-        "\treturn \"either\"\n"
-        "end\n"
-        "private generic function pass_closed(value: T)"
-        " where T: integer or string returns string:\n"
-        "\treturn closed<T>(value)\n"
-        "end\n"
-        "private generic asynchronous function later(value: T)"
-        " where T: typing::AnyType returns Future<T>:\n"
-        "\treturn value\n"
-        "end\n"
-        "private generic generator function once(value: T)"
-        " where T: typing::AnyType returns Iterator<T>:\n"
-        "\tyield value\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(identity<integer>(42))\n"
-        "\tprint(describe<Vec>(new Vec(x: 1)))\n"
-        "\tprint(closed<integer>(3))\n"
-        "\tprint(closed<string>(\"s\"))\n"
-        "\tprint(either<Vec>(new Vec(x: 2)))\n"
-        "\tprint(pass_closed<string>(\"x\"))\n"
-        "\tvariable boxed: Box<integer> = new Box<integer>(value: 3)\n"
-        "\tprint(boxed.map<integer, string>(anonymous function"
-        " (x: integer) returns string => \"n\").value)\n"
-        "\tprint(new Holder<integer>(7).get())\n"
-        "\tvariable outcome: Outcome<integer> = Outcome<integer>::Ok(9)\n"
-        "\tmatch outcome:\n"
-        "\t\tcase Ok(v):\n"
+        "END ENUMERATION Outcome\n"
+        "PRIVATE GENERIC TRAIT Convert WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FUNCTION convert(SELF: SELF) RETURNS T\n"
+        "END TRAIT Convert\n"
+        "GENERIC IMPLEMENT Convert OF T FOR Box OF T WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FUNCTION convert(SELF: Box OF T) RETURNS T:\n"
+        "\t\tRETURN SELF.value\n"
+        "\tEND FUNCTION convert\n"
+        "END IMPLEMENT Box\n"
+        "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
+        "\tRETURN value\n"
+        "END FUNCTION identity\n"
+        "PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: Show AND Eq RETURNS string:\n"
+        "\tRETURN value.show()\n"
+        "END FUNCTION describe\n"
+        "PRIVATE GENERIC FUNCTION closed(value: T) WHERE T: integer OR string RETURNS string:\n"
+        "\tRETURN \"closed\"\n"
+        "END FUNCTION closed\n"
+        "PRIVATE GENERIC FUNCTION either(value: T) WHERE T: (Show AND Eq) OR Clone RETURNS string:\n"
+        "\tRETURN \"either\"\n"
+        "END FUNCTION either\n"
+        "PRIVATE GENERIC FUNCTION pass_closed(value: T) WHERE T: integer OR string RETURNS string:\n"
+        "\tRETURN closed OF T(value)\n"
+        "END FUNCTION pass_closed\n"
+        "PRIVATE GENERIC ASYNCHRONOUS FUNCTION later(value: T) WHERE T: typing::AnyType RETURNS Future OF T:\n"
+        "\tRETURN value\n"
+        "END FUNCTION later\n"
+        "PRIVATE GENERIC GENERATOR FUNCTION once(value: T) WHERE T: typing::AnyType RETURNS Iterator OF T:\n"
+        "\tYIELD value\n"
+        "END FUNCTION once\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(identity OF integer(42))\n"
+        "\tprint(describe OF Vec(NEW Vec(x: 1)))\n"
+        "\tprint(closed OF integer(3))\n"
+        "\tprint(closed OF string(\"s\"))\n"
+        "\tprint(either OF Vec(NEW Vec(x: 2)))\n"
+        "\tprint(pass_closed OF string(\"x\"))\n"
+        "\tVARIABLE boxed: Box OF integer = NEW Box OF integer(value: 3)\n"
+        "\tprint(boxed.map OF integer AND string(ANONYMOUS FUNCTION (x: integer) RETURNS string THEN \"n\").value)\n"
+        "\tprint(NEW Holder OF integer(7).get())\n"
+        "\tVARIABLE outcome: Outcome OF integer = Outcome::Ok OF integer(9)\n"
+        "\tMATCH outcome:\n"
+        "\t\tCASE Ok(v):\n"
         "\t\t\tprint(v)\n"
-        "\t\tend\n"
-        "\t\tcase Empty:\n"
+        "\t\tEND\n"
+        "\t\tCASE Empty:\n"
         "\t\t\tprint(0)\n"
-        "\t\tend\n"
-        "\tend\n"
+        "\t\tEND\n"
+        "\tEND\n"
         "\tprint(boxed.convert())\n"
-        "end\n",
+        "END FUNCTION main\n",
         "42\nvec\nclosed\nclosed\neither\nclosed\nn\n7\n9\n3\n");
 
     /* The angle-bracket declaration form is a plain error. */
     expect_plain_error(
-        "private function f<T>(x: T) returns T:\n"
-        "\treturn x\n"
-        "end\n");
+        "PRIVATE FUNCTION f OF T(x: T) RETURNS T:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n");
     expect_plain_error(
-        "private structure Box<T>:\n"
-        "\tpublic field value: T\n"
-        "end\n");
+        "PRIVATE STRUCTURE Box OF T:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "END STRUCTURE Box\n");
     expect_plain_error(
-        "private structure Box:\n"
-        "\tpublic field value: integer\n"
-        "end\n"
-        "implement<T> Box:\n"
-        "\tpublic function get(self: Box) returns integer:\n"
-        "\t\treturn self.value\n"
-        "\tend\n"
-        "end\n");
+        "PRIVATE STRUCTURE Box:\n"
+        "\tPUBLIC FIELD value: integer\n"
+        "END STRUCTURE Box\n"
+        "IMPLEMENT OF T Box:\n"
+        "\tPUBLIC FUNCTION get(SELF: Box) RETURNS integer:\n"
+        "\t\tRETURN SELF.value\n"
+        "\tEND FUNCTION get\n"
+        "END\n");
 
     /* A where clause without generic, and generic without a
        where clause. */
     expect_plain_error(
-        "private function f(x: T) where T: Ord returns T:\n"
-        "\treturn x\n"
-        "end\n");
+        "PRIVATE FUNCTION f(x: T) WHERE T: Ord RETURNS T:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n");
     expect_plain_error(
-        "import std::typing from std as typing\n"
-        "private generic function f(x: T) returns T:\n"
-        "\treturn x\n"
-        "end\n");
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC FUNCTION f(x: T) RETURNS T:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n");
     expect_plain_error(
-        "private generic function f(x: integer) returns integer:\n"
-        "\treturn x\n"
-        "end\n");
+        "PRIVATE GENERIC FUNCTION f(x: integer) RETURNS integer:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n");
     expect_plain_error(
-        "import std::typing from std as typing\n"
-        "private generic structure Box:\n"
-        "\tpublic field value: integer\n"
-        "end\n");
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC STRUCTURE Box:\n"
+        "\tPUBLIC FIELD value: integer\n"
+        "END STRUCTURE Box\n");
 
     /* A bare parameter with no bound entry. */
     expect_plain_error(
-        "private generic function f(x: T) where T returns T:\n"
-        "\treturn x\n"
-        "end\n");
+        "PRIVATE GENERIC FUNCTION f(x: T) WHERE T RETURNS T:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n");
 
     /* Mixed and/or without parentheses. */
     expect_plain_error(
-        "private generic function f(x: T)"
-        " where T: Show and Eq or Clone returns T:\n"
-        "\treturn x\n"
-        "end\n");
+        "PRIVATE GENERIC FUNCTION f(x: T) WHERE T: Show AND Eq OR Clone RETURNS T:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n");
 
     /* Duplicate, unused, and undeclared parameters. */
     expect_plain_error(
-        "import std::typing from std as typing\n"
-        "private generic function f(x: T)"
-        " where T: typing::AnyType, T: typing::AnyType returns T:\n"
-        "\treturn x\n"
-        "end\n");
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC FUNCTION f(x: T) WHERE T: typing::AnyType, T: typing::AnyType RETURNS T:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n");
     expect_plain_error(
-        "import std::typing from std as typing\n"
-        "private generic function f(x: integer)"
-        " where T: typing::AnyType returns integer:\n"
-        "\treturn x\n"
-        "end\n");
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC FUNCTION f(x: integer) WHERE T: typing::AnyType RETURNS integer:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n");
     expect_plain_error(
-        "private function f(x: T) returns T:\n"
-        "\treturn x\n"
-        "end\n");
+        "PRIVATE FUNCTION f(x: T) RETURNS T:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n");
 
     /* Bound violations: closed set and trait bound. */
     expect_plain_error(
-        "private generic function f(x: T)"
-        " where T: integer or string returns string:\n"
-        "\treturn \"x\"\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(f<boolean>(true))\n"
-        "end\n");
+        "PRIVATE GENERIC FUNCTION f(x: T) WHERE T: integer OR string RETURNS string:\n"
+        "\tRETURN \"x\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(f OF boolean(TRUE))\n"
+        "END FUNCTION main\n");
     expect_plain_error(
-        "private generic function f(x: T) where T: Ord returns T:\n"
-        "\treturn x\n"
-        "end\n"
-        "private structure Vec:\n"
-        "\tpublic field x: integer\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(f<Vec>(new Vec(x: 1)).x)\n"
-        "end\n");
+        "PRIVATE GENERIC FUNCTION f(x: T) WHERE T: Ord RETURNS T:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n"
+        "PRIVATE STRUCTURE Vec:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Vec\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(f OF Vec(NEW Vec(x: 1)).x)\n"
+        "END FUNCTION main\n");
 
     /* AnyType cannot be implemented by hand, and the typing
        import is required to name it. */
     expect_plain_error(
-        "import std::typing from std as typing\n"
-        "private structure Vec:\n"
-        "\tpublic field x: integer\n"
-        "end\n"
-        "implement typing::AnyType for Vec:\n"
-        "end\n");
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE STRUCTURE Vec:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Vec\n"
+        "IMPLEMENT typing::AnyType FOR Vec:\n"
+        "END IMPLEMENT Vec\n");
     expect_plain_error(
-        "private generic function f(x: T)"
-        " where T: typing::AnyType returns T:\n"
-        "\treturn x\n"
-        "end\n");
+        "PRIVATE GENERIC FUNCTION f(x: T) WHERE T: typing::AnyType RETURNS T:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n");
 }

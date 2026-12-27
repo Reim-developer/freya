@@ -1,160 +1,170 @@
 {
   "Anonymous function": {
     "body": [
-      "anonymous function [capture ${1:name}] (${2:x}: ${3:integer}) returns ${4:integer} => $0"
+      "ANONYMOUS FUNCTION CAPTURE ${1:name} (${2:x}: ${3:integer}) RETURNS ${4:integer} THEN $0"
     ],
     "description": "Anonymous function with explicit captures",
     "prefix": "anonymous"
   },
   "Channel": {
     "body": [
-      "variable ${1:channel}: Channel<${2:integer}> = new Channel<$2>(${3:0})"
+      "VARIABLE ${1:channel}: Channel OF ${2:integer} = NEW Channel OF $2(capacity: ${3:unbounded})"
     ],
     "description": "Channel with explicit capacity (0 is rendezvous)",
     "prefix": "channel"
   },
   "Class": {
     "body": [
-      "private class ${1:Name}:",
-      "\tprivate ${2:field}: ${3:integer}",
-      "\tpublic constructor($2: $3)",
-      "\tend"
+      "PRIVATE CLASS ${1:Name}:",
+      "\tPRIVATE FIELD ${2:field}: ${3:integer}",
+      "\tPUBLIC CONSTRUCTOR($2: $3)",
+      "END CLASS $1"
     ],
     "description": "Class with explicit visibility and constructor",
     "prefix": "class"
   },
-  "Enum": {
+  "Enumeration": {
     "body": [
-      "private enumeration ${1:Name}:",
+      "PRIVATE ENUMERATION ${1:Name}:",
       "\t${2:Variant}(${3:integer})",
-      "end"
+      "END ENUMERATION $1"
     ],
-    "description": "Enum declaration",
+    "description": "Enumeration declaration",
     "prefix": "enumeration"
   },
   "For": {
     "body": [
-      "for ${1:i}: integer in ${2:0}..${3:10}:",
+      "FOR ${1:i}: integer IN ${2:0}..${3:10}:",
       "\t$0",
-      "end"
+      "END"
     ],
     "description": "For loop over a range",
     "prefix": "for"
   },
   "Function": {
     "body": [
-      "private function ${1:name}(${2}) returns ${3:void}:",
+      "PRIVATE FUNCTION ${1:name}(${2}) RETURNS ${3:void}:",
       "\t$0",
-      "end"
+      "END FUNCTION $1"
     ],
     "description": "Function declaration",
     "prefix": "function"
   },
   "Generic function": {
     "body": [
-      "private generic function ${1:name}(value: T) where T: ${2:typing::AnyType} returns T:",
+      "PRIVATE GENERIC FUNCTION ${1:name}(value: T) WHERE T: ${2:typing::AnyType} RETURNS T:",
       "\t$0",
-      "end"
+      "END FUNCTION $1"
     ],
     "description": "Generic function with a where clause",
     "prefix": "generic function"
   },
   "Function type": {
     "body": [
-      "Function(${1:integer}) returns ${2:integer}"
+      "Function(${1:integer}) RETURNS ${2:integer}"
     ],
     "description": "Function type",
     "prefix": "Function"
   },
   "If": {
     "body": [
-      "if ${1:condition}:",
+      "IF ${1:condition}:",
       "\t$0",
-      "end"
+      "END"
     ],
     "description": "If statement",
     "prefix": "if"
   },
   "Implement": {
     "body": [
-      "implement ${1:Type}:",
-      "\tpublic function ${2:method}(self: $1) returns ${3:void}:",
+      "IMPLEMENT ${1:Type}:",
+      "\tPUBLIC FUNCTION ${2:method}(SELF: $1) RETURNS ${3:void}:",
       "\t\t$0",
-      "\tend",
-      "end"
+      "\tEND FUNCTION $2",
+      "END IMPLEMENT $1"
     ],
     "description": "Inherent implement block",
     "prefix": "implement"
   },
   "Import": {
     "body": [
-      "import ${1:crate}::${2:module} from $1"
+      "IMPORT ${1:crate}::${2:module} FROM $1"
     ],
     "description": "Module import, full path bound",
     "prefix": "import"
   },
   "Import as": {
     "body": [
-      "import ${1:crate}::${2:module} from $1 as ${3:module}"
+      "IMPORT ${1:crate}::${2:module} FROM $1 AS ${3:module}"
     ],
     "description": "Module import with alias",
     "prefix": "importas"
   },
   "Uses": {
     "body": [
-      "uses ${1:name} from ${2:crate}::${3:module}"
+      "USES ${1:name} FROM ${2:crate}::${3:module}"
     ],
     "description": "Bind one declaration directly",
     "prefix": "uses"
   },
   "Main": {
     "body": [
-      "private function main() returns void:",
+      "PRIVATE FUNCTION main() RETURNS void:",
       "\t$0",
-      "end"
+      "END FUNCTION main"
     ],
     "description": "Program entry point",
     "prefix": "main"
   },
   "Match": {
     "body": [
-      "match ${1:value}:",
-      "\tcase ${2:Pattern} => $0",
-      "end"
+      "MATCH ${1:value}:",
+      "\tCASE ${2:Pattern} THEN $0",
+      "END"
     ],
     "description": "Match statement",
     "prefix": "match"
   },
   "Select": {
     "body": [
-      "select:",
-      "\tcase ${1:value} = ${2:channel}.recv():",
+      "SELECT:",
+      "\tCASE ${1:value} = ${2:channel}.recv():",
       "\t\t$0",
-      "\tend",
-      "\tdefault:",
-      "\t\t",
-      "\tend",
-      "end"
+      "\tEND",
+      "\tDEFAULT:",
+      "\t\tDO NOTHING",
+      "\tEND",
+      "END"
     ],
     "description": "Select over channel cases",
     "prefix": "select"
   },
-  "Struct": {
+  "Structure": {
     "body": [
-      "private structure ${1:Name}:",
-      "\tpublic ${2:field}: ${3:integer}",
-      "end"
+      "PRIVATE STRUCTURE ${1:Name}:",
+      "\tPUBLIC FIELD ${2:field}: ${3:integer}",
+      "END STRUCTURE $1"
     ],
-    "description": "Struct declaration",
+    "description": "Structure declaration",
     "prefix": "structure"
   },
   "Test": {
     "body": [
-      "test \"${1:name}\":",
+      "TEST \"${1:name}\":",
       "\tassert($0)",
-      "end"
+      "END"
     ],
     "description": "Native test block",
     "prefix": "test"
+  },
+  "Annotations": {
+    "prefix": "annotations",
+    "body": [
+      "ANNOTATIONS",
+      "\t$1()",
+      "END",
+      "$0"
+    ],
+    "description": "Annotations block"
   }
 }

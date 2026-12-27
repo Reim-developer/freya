@@ -380,7 +380,7 @@ const char *freya_checker_suggest_type(FreyaChecker *checker,
                                        const char *name) {
     static const char *const BUILTINS[] = {
         "integer", "float", "i32", "u32", "u64", "f32", "character",
-        "boolean", "string", "void", "Option", "Result", "Map",
+        "boolean", "string", "void", "Maybe", "Result", "Map",
         "Set", "Future", "Task", "Channel", "JoinHandle",
         "Callback", "Iterator", "Function",
     };
@@ -488,8 +488,8 @@ void freya_checker_diag_immutable(FreyaChecker *checker,
     vsnprintf(buffer, sizeof buffer, format, args);
     va_end(args);
     snprintf(help, sizeof help,
-             "declare '%s' with 'mutable variable' to allow mutation, "
-             "as in 'mutable variable %s: type = value'",
+             "declare '%s' with 'MUTABLE VARIABLE' to allow mutation, "
+             "as in 'MUTABLE VARIABLE %s: TYPE = value'",
              name, name);
     freya_diag_add_ex(checker->arena, checker->diags, span,
                       FREYA_DIAG_MUTABILITY_IMMUTABLE,
@@ -502,7 +502,7 @@ void freya_checker_diag_missing_annotation(
     const char *example_suffix) {
     char type_buffer[160];
     char help[384];
-    const char *type_name = "type";
+    const char *type_name = "TYPE";
     if (found != NULL && found->kind != FREYA_TYPE_ERROR) {
         type_name = freya_type_name(found, type_buffer,
                                     sizeof type_buffer);
@@ -674,9 +674,28 @@ const FreyaEnumDecl *freya_checker_find_enum(const FreyaChecker *checker,
         &checker->enum_index, &checker->program->enums, name);
 }
 
+/* Visibility tiers: 0 PRIVATE (module or class body),
+   1 PUBLIC (the project: the defining package), 2 EXPORT
+   (outside the package). A member with no stamped package
+   (single-module program, synthetic declaration) is in the
+   current package by construction. */
+static int same_package(const FreyaChecker *checker,
+                        const char *package_root) {
+    if (package_root == NULL || checker->current_package == NULL) {
+        return 1;
+    }
+    return freya_path_equal(package_root,
+                            checker->current_package);
+}
+
 int freya_checker_member_accessible(const FreyaChecker *checker,
                                     const char *decl_name, int is_pub) {
-    if (is_pub) {
+    if (is_pub >= 2) {
+        return 1;
+    }
+    if (is_pub == 1 &&
+        checker->current_class_name != NULL && decl_name != NULL &&
+        strcmp(checker->current_class_name, decl_name) == 0) {
         return 1;
     }
     return checker->current_class_name != NULL && decl_name != NULL &&
@@ -687,13 +706,16 @@ static int same_module(const char *a, const char *b) {
     if (a == NULL || b == NULL) {
         return a == b;
     }
-    return strcmp(a, b) == 0;
+    return freya_path_equal(a, b);
 }
 
 int freya_checker_field_accessible(const FreyaChecker *checker,
                                    const FreyaStructDecl *decl,
                                    int is_pub) {
-    if (is_pub) {
+    if (is_pub >= 2) {
+        return 1;
+    }
+    if (is_pub == 1 && same_package(checker, decl->package_root)) {
         return 1;
     }
     if (decl->is_class) {
@@ -707,7 +729,14 @@ int freya_checker_method_accessible(const FreyaChecker *checker,
                                     const FreyaImplementDecl *implement,
                                     const FreyaFunction *method,
                                     const char *receiver_name) {
-    if (method->is_pub) {
+    if (method->is_pub >= 2) {
+        return 1;
+    }
+    if (method->is_pub == 1 &&
+        same_package(checker,
+                     implement->package_root != NULL
+                         ? implement->package_root
+                         : method->package_root)) {
         return 1;
     }
     if (method->is_class_member) {
@@ -731,18 +760,22 @@ void freya_checker_diag_private_member(FreyaChecker *checker,
     if (is_class) {
         freya_checker_diag_ex(
             checker, span, FREYA_DIAG_PRIVACY_PRIVATE, "private member",
-            "declare the member 'public' or access it from inside "
+            "declare the member 'PUBLIC' for the project or "
+            "'EXPORT' outside the package, or access it from "
+            "inside the class body",
+            "%s '%s' of class '%s' is private; declare it "
+            "'PUBLIC' or 'EXPORT', or access it from inside "
             "the class body",
-            "%s '%s' of class '%s' is private; declare it public "
-            "or access it from inside the class body",
             kind, member_name, short_decl);
     } else {
         freya_checker_diag_ex(
             checker, span, FREYA_DIAG_PRIVACY_PRIVATE, "private member",
-            "declare the member 'public' or access it from inside "
+            "declare the member 'PUBLIC' for the project or "
+            "'EXPORT' outside the package, or access it from "
+            "inside the declaring module",
+            "%s '%s' of structure '%s' is private; declare it "
+            "'PUBLIC' or 'EXPORT', or access it from inside "
             "the declaring module",
-            "%s '%s' of structure '%s' is private; declare it public "
-            "or access it from inside the declaring module",
             kind, member_name, short_decl);
     }
 }
@@ -897,7 +930,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
         type->kind == FREYA_TYPE_TASK ||
         type->kind == FREYA_TYPE_CHANNEL ||
         type->kind == FREYA_TYPE_JOIN_HANDLE) {
-        /* Future<void> and Task<void> are valid: the element may
+        /* Future OF void and Task OF void are valid: the element may
            be void even where a bare void would not be. */
         freya_checker_validate_type(checker, type->elem, 1, context);
         return;
@@ -906,7 +939,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
         return;
     }
     if (type->kind == FREYA_TYPE_CALLBACK) {
-        /* Callback<F> is a persistent C callback: F must be a
+        /* Callback OF F is a persistent C callback: F must be a
            function type whose parameters and result have C ABI
            mappings. A type parameter defers the check to the
            instantiation, which validates the substituted type. */
@@ -1068,16 +1101,15 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
             type->type_args.count != decl->type_params.count) {
             freya_checker_diag(checker, type->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                 "generic enumeration '%s' requires %zu explicit type "
-                 "argument(s), found %zu",
+                 "generic enumeration '%s' requires %zu explicit type argument(s), found %zu",
                  decl->name, decl->type_params.count,
                  type->type_args.count);
             poisoned = 1;
         }
         for (i = 0; i < type->type_args.count; i++) {
-            /* Result<void, E> is the one void type argument:
+            /* Result OF void AND E is the one void type argument:
                the success payload carries nothing, as in
-               Future<void>. The error type stays a real type. */
+               Future OF void. The error type stays a real type. */
             freya_checker_validate_type(checker,
                           *(FreyaType **)freya_vec_get(&type->type_args, i),
                           decl->is_builtin && i == 0 &&
@@ -1098,7 +1130,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                                    decl->name);
         if (!decl->is_builtin) {
             freya_checker_annotation_use_site(
-                checker, type->span, &decl->annotations, "type",
+                checker, type->span, &decl->annotations, "TYPE",
                 decl->name, decl->name);
         }
         return;
@@ -1154,8 +1186,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                     freya_checker_diag(
                         checker, type->span,
                         FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                        "generic type '%s' requires %zu explicit "
-                        "type argument(s), found %zu",
+                        "generic type '%s' requires %zu explicit type argument(s), found %zu",
                         type->struct_name, BUILTIN_GENERIC[b].arity,
                         type->type_args.count);
                     type->kind = FREYA_TYPE_ERROR;
@@ -1169,7 +1200,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                 freya_checker_diag(
                     checker, type->span, FREYA_DIAG_TYPE_BOUND,
                     "'%s' is a trait, not a type; use it as a bound, "
-                    "as in <T: %s>, as a trait object, as in dynamic %s, "
+                    "as in WHERE T: %s, as a trait object, as in DYNAMIC %s, "
                     "or a concrete implementing type",
                     type->struct_name, type->struct_name,
                     type->struct_name);
@@ -1196,10 +1227,8 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
             freya_checker_diag(checker, type->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                  decl->is_class
-                     ? "generic class '%s' requires %zu "
-                       "explicit type argument(s), found %zu"
-                     : "generic structure '%s' requires %zu "
-                       "explicit type argument(s), found %zu",
+                     ? "generic class '%s' requires %zu explicit type argument(s), found %zu"
+                     : "generic structure '%s' requires %zu explicit type argument(s), found %zu",
                  decl->name, decl->type_params.count,
                  type->type_args.count);
             poisoned = 1;
@@ -1218,7 +1247,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                                    decl->name);
         if (!decl->is_builtin) {
             freya_checker_annotation_use_site(
-                checker, type->span, &decl->annotations, "type",
+                checker, type->span, &decl->annotations, "TYPE",
                 decl->name, decl->name);
         }
         return;
@@ -1297,11 +1326,11 @@ static void expect_type(FreyaChecker *checker, FreyaSpan span,
                 ? "change the argument to the expected type, "
                   "or change the parameter type"
             : strstr(context, "initializer") != NULL ||
-                      strstr(context, "constant") != NULL
+                      strstr(context, "CONSTANT") != NULL
                 ? "change the value to the expected type, or "
                   "change the annotation to match the value"
-            : strstr(context, "return") != NULL ||
-                      strstr(context, "yield") != NULL
+            : strstr(context, "RETURN") != NULL ||
+                      strstr(context, "YIELD") != NULL
                 ? "change the returned value to the expected "
                   "type, or change the declared return type"
                 : "change the value to the expected type";
@@ -1370,10 +1399,9 @@ void freya_checker_symbols_truncate(FreyaChecker *checker, size_t mark) {
             freya_checker_diag_ex(
                 checker, symbol->span, FREYA_DIAG_TYPE_MUST_USE,
                 "unused Result binding",
-                "handle it with 'otherwise error', match, or "
+                "handle it with 'OTHERWISE ERROR', match, or "
                 "value_or, or return or pass it on",
-                "variable '%s' binds a %s that is never used; "
-                "a Result value must be handled",
+                "variable '%s' binds a %s that is never used; a Result value must be handled",
                 symbol->name,
                 freya_type_name(symbol->type, name_buffer,
                                 sizeof name_buffer));
@@ -1406,7 +1434,7 @@ void freya_checker_symbols_truncate(FreyaChecker *checker, size_t mark) {
 }
 
 /* A source anonymous function captures only what its
-   [capture ...] list names. The capture is still recorded so
+   CAPTURE list names. The capture is still recorded so
    checking continues with the intended meaning and the
    diagnostic fires once per binding and function. */
 static void diag_undeclared_capture(FreyaChecker *checker,
@@ -1415,18 +1443,18 @@ static void diag_undeclared_capture(FreyaChecker *checker,
                                     FreyaSpan span, int enclosing) {
     char help[384];
     snprintf(help, sizeof help,
-             "add '%s' to the capture list, as in 'anonymous "
-             "function [capture %s] (...)', or write '[auto "
-             "capture]' to capture every free variable the body "
+             "add '%s' to the capture list, as in 'ANONYMOUS "
+             "FUNCTION CAPTURE %s (...)', or write 'AUTO "
+             "CAPTURE' to capture every free variable the body "
              "uses%s",
              symbol->name, symbol->name,
              symbol->is_reference
                  ? "; a reference capture shares the place, so "
                    "mutation inside is visible outside"
                  : symbol->mutable
-                 ? "; a 'mutable variable' capture shares one cell, "
+                 ? "; a 'MUTABLE VARIABLE' capture shares one cell, "
                    "so assignment inside is visible outside"
-                 : "; a 'variable' capture copies the value at "
+                 : "; a 'VARIABLE' capture copies the value at "
                    "creation");
     freya_checker_diag_ex(
         checker, enclosing ? lambda->span : span, FREYA_DIAG_CAPTURE_UNDECLARED,
@@ -1539,16 +1567,16 @@ void freya_checker_declare_symbol_shadow(
         if (shadows && !is_shadow) {
             freya_checker_diag_ex(checker, span,
                 FREYA_DIAG_NAME_SHADOW,
-                "shadowing must be declared with 'shadow'",
-                "write 'shadow' on the binding, or rename it",
+                "shadowing must be declared with 'SHADOW'",
+                "write 'SHADOW' on the binding, or rename it",
                 "'%s' shadows the binding declared at line %zu, "
                 "column %zu",
                 name, existing->span.line, existing->span.column);
         } else if (!shadows && is_shadow) {
             freya_checker_diag_ex(checker, span,
                 FREYA_DIAG_NAME_SHADOW,
-                "'shadow' shadows nothing here",
-                "remove 'shadow', or rename the binding",
+                "'SHADOW' shadows nothing here",
+                "remove 'SHADOW', or rename the binding",
                 "'%s' does not shadow any visible binding",
                 name);
         }

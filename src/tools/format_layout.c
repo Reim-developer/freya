@@ -83,8 +83,11 @@ static int is_binary_operator(FreyaTokenKind kind) {
     case FREYA_TOK_SHR_ASSIGN:
     case FREYA_TOK_POW_ASSIGN:
     case FREYA_TOK_AND:
-    case FREYA_TOK_OR:
     case FREYA_TOK_IN:
+    case FREYA_TOK_EQUAL:
+    case FREYA_TOK_TO:
+        return 1;
+    case FREYA_TOK_OR:
         return 1;
     default:
         return 0;
@@ -104,8 +107,8 @@ static int generic_after(const FreyaToken *after_token) {
     FreyaTokenKind after =
         after_token == NULL ? FREYA_TOK_EOF : after_token->kind;
     if (after_token != NULL &&
-        (freya_format_ident_is(after_token, "returns") ||
-         freya_format_ident_is(after_token, "where"))) {
+        (freya_format_ident_is(after_token, "RETURNS") ||
+         freya_format_ident_is(after_token, "WHERE"))) {
         return 1;
     }
     return after == FREYA_TOK_LPAREN || after == FREYA_TOK_COLON ||
@@ -263,7 +266,7 @@ static int space_between(const FreyaToken *tokens, size_t count,
        identifier named case keeps call and field spacing,
        because there the token before case is not an arm
        opener. */
-    if (freya_format_ident_is(&tokens[at - 1], "case") &&
+    if (freya_format_ident_is(&tokens[at - 1], "CASE") &&
         (at < 2 || tokens[at - 2].kind == FREYA_TOK_LBRACE ||
          tokens[at - 2].kind == FREYA_TOK_COMMA)) {
         return 1;
@@ -295,13 +298,30 @@ static int space_between(const FreyaToken *tokens, size_t count,
         return cur != FREYA_TOK_RBRACE;
     }
     /* The parameter list of an anonymous function keeps its
-       space after the capture list: [capture total] (x: integer).
-       The matching '[' follows the 'function' keyword. */
-    if (cur == FREYA_TOK_LPAREN && prev == FREYA_TOK_RBRACKET) {
-        int open = layout->match_open[at - 1];
-        if (open > 0 &&
-            tokens[open - 1].kind == FREYA_TOK_FUNCTION) {
-            return 1;
+       space after the bracketless capture list:
+       CAPTURE total (x: integer). */
+    if (cur == FREYA_TOK_LPAREN && prev == FREYA_TOK_IDENT) {
+        size_t i;
+        for (i = at - 1; i > 0; i--) {
+            if (freya_format_ident_is(&tokens[i], "CAPTURE") &&
+                i >= 2 &&
+                tokens[i - 1].kind == FREYA_TOK_FUNCTION &&
+                freya_format_ident_is(&tokens[i - 2],
+                                      "ANONYMOUS")) {
+                return 1;
+            }
+            if (freya_format_ident_is(&tokens[i], "CAPTURE") &&
+                i >= 3 &&
+                freya_format_ident_is(&tokens[i - 1], "AUTO") &&
+                tokens[i - 2].kind == FREYA_TOK_FUNCTION &&
+                freya_format_ident_is(&tokens[i - 3],
+                                      "ANONYMOUS")) {
+                return 1;
+            }
+            if (tokens[i].kind == FREYA_TOK_COLON ||
+                tokens[i].kind == FREYA_TOK_ASSIGN) {
+                break;
+            }
         }
     }
     /* A call, index, or generic argument list hugs its callee:
@@ -317,7 +337,7 @@ static int space_between(const FreyaToken *tokens, size_t count,
     }
     if (cur == FREYA_TOK_LBRACE &&
         (prev == FREYA_TOK_IDENT || prev == FREYA_TOK_GT)) {
-        return 1; /* collection literal or pattern: Map<K, V> { ... } */
+        return 1; /* collection literal or pattern: Map OF K AND V { ... } */
     }
     /* Generics hug their angle brackets; a comparison spaces. */
     if (cur == FREYA_TOK_LT &&
@@ -668,13 +688,31 @@ int freya_format_is_break_operator(const FreyaToken *tokens, size_t at) {
     case FREYA_TOK_SHL:
     case FREYA_TOK_SHR:
     case FREYA_TOK_STARSTAR:
+        return 1;
     case FREYA_TOK_DOTDOT:
     case FREYA_TOK_DOTDOTEQ:
+        /* A slice end must stay on the line of its '..':
+           the parser does not skip the newline there. */
+        return 0;
     case FREYA_TOK_FAT_ARROW:
     case FREYA_TOK_AND:
-    case FREYA_TOK_OR:
     case FREYA_TOK_IN:
-        return 1;
+    case FREYA_TOK_EQUAL:
+        /* The EQUAL closing LESS THAN OR EQUAL or GREATER
+           THAN OR EQUAL ends a multiword operator; breaking
+           after it strands the operand, so wrap elsewhere. */
+        return !(at >= 2 && tokens[at - 1].kind == FREYA_TOK_OR &&
+                 tokens[at - 2].kind == FREYA_TOK_THAN);
+    case FREYA_TOK_TO:
+        /* TO also joins Map type arguments (Map OF string
+           TO integer), where a break would split the type;
+           BIND lines wrap at their other operators. */
+        return 0;
+    case FREYA_TOK_OR:
+        /* The OR inside LESS THAN OR EQUAL and GREATER THAN
+           OR EQUAL is part of the comparison operator, not a
+           logical OR: never break inside the operator. */
+        return !(at > 0 && tokens[at - 1].kind == FREYA_TOK_THAN);
     case FREYA_TOK_STAR:
         /* A spread import's '*' (use alias::*) ends the
            declaration; only a multiplication continues. */
@@ -736,13 +774,13 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
     }
     if (at >= 2 &&
         (tokens[at - 2].kind == FREYA_TOK_COLON ||
-         freya_format_ident_is(&tokens[at - 2], "returns") ||
+         freya_format_ident_is(&tokens[at - 2], "RETURNS") ||
          tokens[at - 2].kind == FREYA_TOK_USE ||
          tokens[at - 2].kind == FREYA_TOK_IMPLEMENT ||
          tokens[at - 2].kind == FREYA_TOK_FOR)) {
         return 0; /* type, trait, or use qualifier */
     }
-    if (at >= 2 && freya_format_ident_is(&tokens[at - 2], "dynamic") &&
+    if (at >= 2 && freya_format_ident_is(&tokens[at - 2], "DYNAMIC") &&
         freya_format_ident_starts_upper(&tokens[at + 1])) {
         return 0; /* dynamic module.Trait */
     }
@@ -763,6 +801,7 @@ size_t freya_format_statement_head(const FreyaToken *tokens, size_t count) {
     while (at < count &&
            (tokens[at].kind == FREYA_TOK_PUBLIC ||
             tokens[at].kind == FREYA_TOK_PRIVATE ||
+            tokens[at].kind == FREYA_TOK_EXPORT ||
             tokens[at].kind == FREYA_TOK_GENERATOR)) {
         at++;
     }

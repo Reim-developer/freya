@@ -5,67 +5,67 @@
 // by the member's parameter names, and a function value is
 // selected by its expected Function type.
 
-private trait Show:
-	public function show(self: Self) returns string
-end
+PRIVATE TRAIT Show:
+	PUBLIC FUNCTION show(SELF: SELF) RETURNS string
+END TRAIT Show
 
-private structure Vec:
-	public field x: integer
-end
+PRIVATE STRUCTURE Vec:
+	PUBLIC FIELD x: integer
+END STRUCTURE Vec
 
-implement Show for Vec:
-	public function show(self: Vec) returns string:
-		return "vec"
-	end
-end
+IMPLEMENT Show FOR Vec:
+	PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
+		RETURN "vec"
+	END FUNCTION show
+END IMPLEMENT Vec
 
-private overload function render(value: integer) returns string:
-	return "integer {value}"
-end
+PRIVATE OVERLOAD FUNCTION render(value: integer) RETURNS string:
+	RETURN "integer {value}"
+END FUNCTION render
 
-private overload function render(value: string) returns string:
-	return "string {value}"
-end
+PRIVATE OVERLOAD FUNCTION render(value: string) RETURNS string:
+	RETURN "string {value}"
+END FUNCTION render
 
-private overload function describe(value: Vec) returns string:
-	return "concrete vec"
-end
+PRIVATE OVERLOAD FUNCTION describe(value: Vec) RETURNS string:
+	RETURN "concrete vec"
+END FUNCTION describe
 
-private overload function describe(value: dynamic Show) returns string:
-	return "dynamic {value.show()}"
-end
+PRIVATE OVERLOAD FUNCTION describe(value: DYNAMIC Show) RETURNS string:
+	RETURN "dynamic {value.show()}"
+END FUNCTION describe
 
-private class Counter:
-	private field n: integer
-	public constructor(n: integer):
-		self.n = n
-	end
-	public overload function add(self: Self, value: integer) returns integer:
-		return self.n + value
-	end
-	public overload function add(self: Self, value: string) returns integer:
-		return self.n + len(value)
-	end
-	public static overload function make(value: integer) returns integer:
-		return value
-	end
-	public static overload function make(value: string) returns integer:
-		return len(value)
-	end
-end
+PRIVATE CLASS Counter:
+	PRIVATE FIELD n: integer
+	PUBLIC CONSTRUCTOR(n: integer):
+		BIND n TO SELF.n
+	END CONSTRUCTOR
+	PUBLIC OVERLOAD FUNCTION add(SELF: SELF, value: integer) RETURNS integer:
+		RETURN SELF.n + value
+	END FUNCTION add
+	PUBLIC OVERLOAD FUNCTION add(SELF: SELF, value: string) RETURNS integer:
+		RETURN SELF.n + len(value)
+	END FUNCTION add
+	PUBLIC STATIC OVERLOAD FUNCTION make(value: integer) RETURNS integer:
+		RETURN value
+	END FUNCTION make
+	PUBLIC STATIC OVERLOAD FUNCTION make(value: string) RETURNS integer:
+		RETURN len(value)
+	END FUNCTION make
+END CLASS Counter
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(render(42))
 	print(render(value: "freya"))
-	variable v: Vec = new Vec(x: 1)
+	VARIABLE v: Vec = NEW Vec(x: 1)
 	print(describe(v))
-	variable shown: dynamic Show = v
+	VARIABLE shown: DYNAMIC Show = v
 	print(describe(shown))
-	variable counter: Counter = new Counter(10)
+	VARIABLE counter: Counter = NEW Counter(10)
 	print(counter.add(5))
 	print(counter.add("abc"))
 	print(Counter::make(7))
 	print(Counter::make("abcd"))
-	variable render_integer: Function(integer) returns string = render
+	VARIABLE render_integer: Function(integer) RETURNS string = render
 	print(render_integer(1))
-end
+END FUNCTION main

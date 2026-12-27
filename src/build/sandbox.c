@@ -103,7 +103,7 @@ int freya_declared_run_sandbox(
                 "%s function '%s' is not allowed in a %s "
                 "file: analysis declares data in the "
                 "sandbox and calls no native code",
-                function->is_native ? "native" : "foreign",
+                function->is_native ? "NATIVE" : "FOREIGN",
                 function->name, file_kind);
             diags->current_file = NULL;
             ok = 0;

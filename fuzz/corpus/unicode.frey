@@ -7,11 +7,11 @@
 // 😀
 //    42|3.14
 
-private function main() returns void:
-	variable greeting: string = "héllo😀"
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE greeting: string = "héllo😀"
 	print(len(greeting))
 	print(greeting.byte_len())
-	print(greeting[1])
-	print(greeting[5])
+	print(greeting AT 1)
+	print(greeting AT 5)
 	print("{42:5}|{3.14159:.2}")
-end
+END FUNCTION main

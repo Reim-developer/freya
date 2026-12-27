@@ -3,10 +3,10 @@
 // extraction is the e2e::docs_markdown module, and Hippo
 // resolves through deps.frey as a path dependency on
 // libs/hippo.
-import std::build from std as build
+IMPORT std::build FROM std AS build
 
-public function targets(b: build::Builder) returns build::Graph:
+PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	b.crate("e2e", root: "harness.frey")
-	b.public_module("e2e::docs_markdown", files: ["docs_markdown.frey"])
-	return b.graph([])
-end
+	b.public_module("e2e::docs_markdown", files: ARRAY "docs_markdown.frey" END)
+	RETURN b.graph(ARRAY END)
+END FUNCTION targets

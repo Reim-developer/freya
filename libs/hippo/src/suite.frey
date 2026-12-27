@@ -6,40 +6,41 @@
 // this module lives in runner.frey; the two files form
 // the one hippo::suite module.
 
-import hippo::assert from hippo as assert
+IMPORT hippo::assert FROM hippo AS assert
 
-public structure TestCase:
-	public field name: string
-	public field run: Function() returns assert::Outcome
-end
+EXPORT STRUCTURE TestCase:
+	EXPORT FIELD name: string
+	EXPORT FIELD run: Function() RETURNS assert::Outcome
+END STRUCTURE TestCase
 
-public function test_case(name: string, run: Function() returns assert::Outcome) returns TestCase:
-	return new TestCase(name: name, run: run)
-end
+EXPORT FUNCTION test_case(name: string, run: Function() RETURNS assert::Outcome) RETURNS TestCase:
+	RETURN NEW TestCase(name: name, run: run)
+END FUNCTION test_case
 
-public structure Suite:
-	public field name: string
+EXPORT STRUCTURE Suite:
+	EXPORT FIELD name: string
 	// Setup returns the empty string on success or the
 	// failure message; teardown always runs after setup
 	// was attempted, so fixtures release what they took
 	// even when a test or the setup itself failed.
-	public field setup: Function() returns string
-	public field teardown: Function() returns void
-	public field tests: TestCase[]
-end
+	EXPORT FIELD setup: Function() RETURNS string
+	EXPORT FIELD teardown: Function() RETURNS void
+	EXPORT FIELD tests: ARRAY OF TestCase
+END STRUCTURE Suite
 
-private function no_setup() returns string:
-	return ""
-end
+PRIVATE FUNCTION no_setup() RETURNS string:
+	RETURN EMPTY STRING
+END FUNCTION no_setup
 
-private function no_teardown() returns void:
-end
+PRIVATE FUNCTION no_teardown() RETURNS void:
+	DO NOTHING
+END FUNCTION no_teardown
 
-public function suite(name: string, tests: TestCase[]) returns Suite:
-	return new Suite(name: name, setup: no_setup, teardown: no_teardown, tests: tests)
-end
+EXPORT FUNCTION suite(name: string, tests: ARRAY OF TestCase) RETURNS Suite:
+	RETURN NEW Suite(name: name, setup: no_setup, teardown: no_teardown, tests: tests)
+END FUNCTION suite
 
-public function suite_with_fixture(name: string, setup: Function() returns string,
-	teardown: Function() returns void, tests: TestCase[]) returns Suite:
-	return new Suite(name: name, setup: setup, teardown: teardown, tests: tests)
-end
+EXPORT FUNCTION suite_with_fixture(name: string, setup: Function() RETURNS string,
+	teardown: Function() RETURNS void, tests: ARRAY OF TestCase) RETURNS Suite:
+	RETURN NEW Suite(name: name, setup: setup, teardown: teardown, tests: tests)
+END FUNCTION suite_with_fixture

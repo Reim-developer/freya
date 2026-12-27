@@ -54,9 +54,9 @@ static const char *overlay_read(void *context, const char *path,
     (void)context;
     if (strcmp(path, msi_build_path) == 0 ||
         strcmp(path, deep_probe_path) == 0) {
-        text = "public function marker095() returns integer:\n"
-               "\treturn 95\n"
-               "end\n";
+        text = "EXPORT FUNCTION marker095() RETURNS integer:\n"
+        	"\tRETURN 95\n"
+        	"END FUNCTION marker095\n";
     }
     if (text == NULL) {
         return NULL;
@@ -224,23 +224,23 @@ void test_regression_095_windows_std_discovery(void) {
        share layout is reached. Resolution is identical for
        every std/<name>, build included. */
     const char *uses_build =
-        "import std::msiprobe from std as probe\n"
+        "IMPORT std::msiprobe FROM std AS probe\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(probe::marker095())\n"
-        "end\n";
+        "END FUNCTION main\n";
     const char *uses_deep =
-        "import std::deepprobe from std as deep\n"
+        "IMPORT std::deepprobe FROM std AS deep\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(deep::marker095())\n"
-        "end\n";
+        "END FUNCTION main\n";
     const char *uses_missing =
-        "import std::nosuch095 from std as missing\n"
+        "IMPORT std::nosuch095 FROM std AS missing\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(0)\n"
-        "end\n";
+        "END FUNCTION main\n";
 
     TEST_ASSERT_TRUE(executable_dir(exe_dir, sizeof exe_dir));
     /* The MSI layout: share/freya/std beside the exe. */

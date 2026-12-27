@@ -1,24 +1,24 @@
 # Native testing
 
-Freya has native tests: `test` blocks in `.frey` files, run with
+Freya has native tests: `TEST` blocks in `.frey` files, run with
 `freya test`. There is no harness to import and no `main` to write
 for a test file.
 
 ```freya test
-private function double(n: integer) returns integer:
-	return n * 2
-end
+PRIVATE FUNCTION double(n: integer) RETURNS integer:
+	RETURN n * 2
+END FUNCTION double
 
-test "doubles":
+TEST "doubles":
 	assert_eq(double(21), 42)
-end
+END
 
-test "strings":
+TEST "strings":
 	assert_eq("fre" + "ya", "freya")
 	assert_ne(1, 2)
-	assert_true(3 > 2)
-	assert_false(3 < 2)
-end
+	assert_true(3 GREATER THAN 2)
+	assert_false(3 LESS THAN 2)
+END
 // output-contains: 2 passed, 0 failed, 0 skipped
 ```
 
@@ -47,8 +47,7 @@ In a project, tests are declared like every other target.
 `build.frey` names each test module with `b.freya_test`:
 
 ```text
-import std::build from std as build
-
+IMPORT std::build FROM std AS build
 public function targets(b: build::Builder) returns build::Graph:
     variable tests: build::Target = b.freya_test("app-tests",
         entry: "tests/app_test.frey")
@@ -120,13 +119,13 @@ program plus the entry file's test blocks before running anything
 in that file; a type error is reported with its location, counts
 as a file error, and the remaining files still run.
 
-`test`, `setup`, `teardown`, and `skip` are recognized only in these
+`TEST`, `SETUP`, `TEARDOWN`, and `skip` are recognized only in these
 positions; they remain ordinary identifiers everywhere else, so
-`function test(n: integer) returns integer:` and `variable skip: integer = 1`
+`FUNCTION TEST(n: integer) RETURNS integer:` and `VARIABLE skip: integer = 1`
 keep working.
 
-A test body is a void block: bare `return` ends the test early,
-returning a value is a type error, and `yield` is not allowed.
+A test body is a void block: bare `RETURN` ends the test early,
+returning a value is a type error, and `YIELD` is not allowed.
 There are no parameters; parameterized cases are ordinary loops
 or helper functions called from the test, which keeps the case
 data explicit in the test.
@@ -138,7 +137,7 @@ new code picks by where the check lives:
 
 | Where | Vocabulary |
 |---|---|
-| Inside a program or a native `test` block | The builtin `assert` / `assert_eq` family below |
+| Inside a program or a native `TEST` block | The builtin `assert` / `assert_eq` family below |
 | An external suite driving a program (spawning it, staging files, comparing output) | Hippo `Context` checks (`check`, `eq_integer`, `eq_string`, ...); see [Hippo](../guide/hippo.md) |
 | A program already using the `std::testing` harness | `std::testing`, kept for compatibility; new code does not start there |
 
@@ -154,10 +153,10 @@ Assertions are builtins, usable in any code, not only in tests:
 
 `assert_eq` and `assert_ne` compare structurally: scalars,
 strings, characters, ranges, and arrays, tuples, enumerations, structures, maps,
-and sets built from them. This is wider than `==`, which has no
+and sets built from them. This is wider than `EQUAL`, which has no
 array or structure form; the assertion is the explicit structural
 comparison, and map and set comparison is order-insensitive like
-collection `==`. Function values, iterators, `void`, and bare type
+collection `EQUAL`. Function values, iterators, `void`, and bare type
 parameters have no structural equality and are type errors.
 Comparison and display are depth-capped, so cyclic values
 terminate instead of recursing forever; values past the cap
@@ -172,30 +171,30 @@ math_test.frey:9:2: error: assert_eq failed: expected 43, got 42
 ```
 
 Values display as Freya literals: strings quoted and escaped,
-arrays as `[1, 2]`, structures as `new Point(x: 1, y: 2)`, enumerations as
+arrays as `[1, 2]`, structures as `NEW Point(x: 1, y: 2)`, enumerations as
 `Some(1)`, maps as `{"a": 1}`. Long values are truncated.
 
 ## Setup and teardown
 
-A file may declare one `setup:` block and one `teardown:` block.
+A file may declare one `SETUP:` block and one `TEARDOWN:` block.
 They run around every test in that file, in the same VM as the
 test, so setup can seed the random generator or prepare files the
 test observes:
 
 ```freya test
-import std::random from std as random
+IMPORT std::random FROM std AS random
 
-setup:
+SETUP:
 	random::seed(42)
-end
+END
 
-teardown:
+TEARDOWN:
 	print("done")
-end
+END
 
-test "seeded":
-	assert_true(random::integer(0, 1000000) >= 0)
-end
+TEST "seeded":
+	assert_true(random::integer(0, 1000000) GREATER THAN OR EQUAL 0)
+END
 // output-contains: 1 passed, 0 failed, 0 skipped
 ```
 
@@ -256,7 +255,7 @@ tests colocated with a program.
 | `std/iter` | `iter_test.frey` | 11 |
 | `std/math` | `math_test.frey` | 10 |
 | `std/json` | `json_test.frey` | 8 |
-| `std/option` | `option_test.frey` | 5 |
+| `std/maybe` | `maybe_test.frey` | 5 |
 | `std/result` | `result_test.frey` | 4 |
 | `std/random` | `random_test.frey` | 4 |
 | `std/reflect` | `reflect_test.frey` | 5 |

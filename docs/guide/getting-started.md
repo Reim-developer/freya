@@ -37,13 +37,13 @@ substitute `bazel-bin/freya` when running from a build tree, or
 Save this program as `hello.frey`:
 
 ```freya run
-private function greet(name: string) returns void:
+PRIVATE FUNCTION greet(name: string) RETURNS void:
     print("hello, " + name)
-end
+END FUNCTION greet
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     greet("freya")
-end
+END FUNCTION main
 // output:
 // hello, freya
 ```
@@ -60,10 +60,10 @@ Four ideas are already visible:
 
 - Execution starts at `main`, which takes no parameters and returns
   `void` or `integer`. An `integer` result becomes the exit status.
-- Blocks open with a colon and close with `end`. Indentation is for
+- Blocks open with a colon and close with `END`. Indentation is for
   reading only and carries no meaning.
 - Every parameter, variable, and return type carries an explicit
-  annotation (`name: string`, `returns void`). Freya has no type
+  annotation (`name: string`, `RETURNS void`). Freya has no type
   inference for declarations.
 - `print` writes one value and a newline. The `+` operator
   concatenates strings.
@@ -74,18 +74,18 @@ so declaration order does not matter.
 ## A first tour
 
 The next program uses variables, a loop, and string interpolation.
-`variable` declares an immutable binding and `mutable variable` a
+`VARIABLE` declares an immutable binding and `MUTABLE VARIABLE` a
 mutable one:
 
 ```freya run
-private function main() returns void:
-    variable limit: integer = 5
-    mutable variable total: integer = 0
-    for i: integer in 1..=limit:
-        total += i
-    end
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE limit: integer = 5
+    MUTABLE VARIABLE total: integer = 0
+    FOR i: integer IN 1..=limit:
+        BIND total + i TO total
+    END
     print("sum 1..={limit} is {total}")
-end
+END FUNCTION main
 // output:
 // sum 1..=5 is 15
 ```
@@ -100,26 +100,26 @@ Because checking happens first, this program prints nothing at all.
 The diagnostic names the file, line, and column:
 
 ```freya compile-error
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print("before")
-    variable count: integer = "three"
+    VARIABLE count: integer = "three"
     print(count)
-end
+END FUNCTION main
 // error: expected integer, found string
 ```
 
 Runtime errors are reported the same way and exit with status 1:
 
 ```freya runtime-error
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(1 / 0)
-end
+END FUNCTION main
 // error: division by zero
 ```
 
 There is no implicit numeric conversion either: `1 + 2.5` is a type
-error, and the conversion is written out as `float(1) + 2.5` or
-`1 + integer(2.5)`. Explicitness is a theme of the language: what the
+error, and the conversion is written out as `1 AS float + 2.5` or
+`1 + (2.5 AS integer)`. Explicitness is a theme of the language: what the
 program does is what the source says.
 
 ## A standard project

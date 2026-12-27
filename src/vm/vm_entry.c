@@ -422,9 +422,9 @@ int freya_vm_run_test(FreyaArena *arena,
             const char *phase;
             int only_if_passing;
         } phases[3] = {
-            {test->setup_index, "setup", 0},
-            {(int)test->function_index, "test", 1},
-            {test->teardown_index, "teardown", 0},
+            {test->setup_index, "SETUP", 0},
+            {(int)test->function_index, "TEST", 1},
+            {test->teardown_index, "TEARDOWN", 0},
         };
         size_t phase;
         for (phase = 0; phase < 3; phase++) {

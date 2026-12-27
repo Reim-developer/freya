@@ -119,7 +119,7 @@ static void diag_temporary(FreyaChecker *checker, FreyaExpr *expr,
     freya_checker_diag_ex(
         checker, expr->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
         "not a place",
-        "bind the value to a 'mutable variable' first, then "
+        "bind the value to a 'MUTABLE VARIABLE' first, then "
         "alias that binding",
         "%s requires a place: a mutable variable, a reference "
         "binding or parameter, a reference field, or an array "
@@ -241,7 +241,7 @@ void freya_checker_mark_reference_place(FreyaChecker *checker,
         freya_checker_diag_ex(
             checker, expr->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
             "immutable place",
-            "declare the root 'mutable variable', or alias a "
+            "declare the root 'MUTABLE VARIABLE', or alias a "
             "reference field of it",
             "%s cannot alias '%s' because it is immutable; "
             "aliasing would allow mutation through the reference",
@@ -367,7 +367,7 @@ void freya_checker_check_receiver_mode(FreyaChecker *checker,
                 "method '%s' takes reference self, which trait "
                 "and dynamic dispatch cannot express; declare "
                 "reference self only on an inherent or class "
-                "method",
+                "METHOD",
                 method_name);
             return;
         }
@@ -456,7 +456,7 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
         freya_checker_diag(
             checker, target->span, FREYA_DIAG_TYPE_INVALID,
             "the left side of an assignment must start from a "
-            "variable");
+            "VARIABLE");
         return type;
     }
     symbol = freya_checker_lookup_symbol(checker, root->text,
@@ -465,6 +465,18 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
         return type;
     }
     if (step_count == 0) {
+        int value_is_place = stmt->expr != NULL &&
+            (stmt->expr->kind == FREYA_EXPR_NAME ||
+             stmt->expr->kind == FREYA_EXPR_FIELD ||
+             stmt->expr->kind == FREYA_EXPR_INDEX);
+        if (symbol->is_reference && !stmt->is_compound &&
+            !value_is_place) {
+            /* BIND value TO alias writes through the reference
+               when the value is not a place; BIND place TO alias
+               rebinds. This preserves the compound-assignment
+               mutation form as BIND alias + 1 TO alias. */
+            return type;
+        }
         if (stmt->is_compound) {
             if (!symbol->mutable && !symbol->is_reference) {
                 freya_checker_diag_immutable(
@@ -476,7 +488,7 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
             freya_checker_diag_ex(
                 checker, target->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
                 "reference binding cannot rebind",
-                "declare it 'mutable reference variable' to "
+                "declare it 'MUTABLE REFERENCE VARIABLE' to "
                 "rebind, or assign through a field to mutate the "
                 "pointee",
                 "cannot rebind reference '%s'; a plain reference "
@@ -517,7 +529,7 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
             freya_checker_diag_ex(
                 checker, target->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
                 "reference field cannot rebind",
-                "declare the field 'mutable reference' to "
+                "declare the field 'MUTABLE REFERENCE' to "
                 "rebind it, or assign through it to mutate the "
                 "pointee",
                 "cannot rebind reference field '%s'; a plain "

@@ -1,4 +1,4 @@
-import std::fs from std as fs
-private function main() returns void:
+IMPORT std::fs FROM std AS fs
+PRIVATE FUNCTION main() RETURNS void:
 	print(fs::exists("/etc/passwd"))
-end
+END FUNCTION main

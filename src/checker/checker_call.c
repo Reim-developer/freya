@@ -183,7 +183,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         freya_checker_diag_ex(
             checker, expr->span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
             "channel is not a function",
-            "construct a channel with 'new Channel<T>(capacity: "
+            "construct a channel with 'NEW Channel OF T(capacity: "
             "unbounded)' or a written capacity",
             "'channel' is not a callable function");
         for (i = 0; i < expr->args.count; i++) {
@@ -240,7 +240,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                                         "a function value");
         if (expr->args.count != callee->params.count) {
             freya_checker_diag(checker, expr->span, FREYA_DIAG_ARG_COUNT,
-                 "function value expects %zu argument(s), found %zu",
+                 "FUNCTION value expects %zu argument(s), found %zu",
                  callee->params.count, expr->args.count);
         }
         for (i = 0; i < expr->args.count; i++) {
@@ -326,42 +326,6 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                  freya_type_name(arg_type, name_buffer, sizeof name_buffer));
         }
         return freya_checker_make_type(checker, FREYA_TYPE_INTEGER, expr->span);
-    }
-    if (strcmp(name, "integer") == 0 || strcmp(name, "float") == 0 ||
-        strcmp(name, "i32") == 0 || strcmp(name, "u32") == 0 ||
-        strcmp(name, "u64") == 0 || strcmp(name, "f32") == 0 ||
-        strcmp(name, "character") == 0) {
-        FreyaType *arg_type;
-        FreyaTypeKind target = strcmp(name, "integer") == 0   ? FREYA_TYPE_INTEGER
-                               : strcmp(name, "float") == 0
-                                   ? FREYA_TYPE_FLOAT
-                               : strcmp(name, "i32") == 0 ? FREYA_TYPE_I32
-                               : strcmp(name, "u32") == 0 ? FREYA_TYPE_U32
-                               : strcmp(name, "u64") == 0 ? FREYA_TYPE_U64
-                               : strcmp(name, "character") == 0
-                                   ? FREYA_TYPE_CHARACTER
-                                   : FREYA_TYPE_F32;
-        if (expr->args.count != 1) {
-            freya_checker_diag(checker, expr->span,
-                FREYA_DIAG_ARG_COUNT, "%s expects 1 argument, found %zu",
-                 name, expr->args.count);
-            return freya_checker_make_type(checker, target, expr->span);
-        }
-        arg_type = freya_checker_check_expr(
-            checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0), NULL);
-        if ((!freya_kind_is_numeric(arg_type->kind) &&
-             !(target == FREYA_TYPE_INTEGER &&
-               arg_type->kind == FREYA_TYPE_CHARACTER) &&
-             !(target == FREYA_TYPE_CHARACTER &&
-               arg_type->kind == FREYA_TYPE_INTEGER)) &&
-            arg_type->kind != FREYA_TYPE_ERROR) {
-            char name_buffer[160];
-            freya_checker_diag(checker, expr->span,
-                FREYA_DIAG_TYPE_MISMATCH, "cannot convert %s to %s",
-                 freya_type_name(arg_type, name_buffer, sizeof name_buffer),
-                 name);
-        }
-        return freya_checker_make_type(checker, target, expr->span);
     }
     if (strcmp(name, "panic") == 0) {
         FreyaType *arg_type;
@@ -574,7 +538,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             expr->resolved_name = function->name;
             freya_checker_annotation_use_site(
                 checker, expr->span, &function->annotations,
-                "function", name, function->name);
+                "FUNCTION", name, function->name);
             if ((function->is_unsafe || function->is_foreign) &&
                 !checker->in_unsafe) {
                 char display[192];
@@ -584,7 +548,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                     checker, expr->span,
                     FREYA_DIAG_FFI_UNSAFE_REQUIRED,
                     "call to unsafe function '%s' is outside "
-                    "an unsafe expression; write unsafe "
+                    "an unsafe expression; write UNSAFE "
                     "%s(...) at the unsafe boundary",
                     shown, shown);
             }
@@ -621,7 +585,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         expr->is_reference_result = function->return_is_reference;
         freya_checker_annotation_use_site(
             checker, expr->span, &function->annotations,
-            "function", name, function->name);
+            "FUNCTION", name, function->name);
         if (function->type_params.count == 0 &&
             expr->type_args.count > 0) {
             freya_checker_diag(checker, expr->span,
@@ -632,8 +596,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             expr->type_args.count != function->type_params.count) {
             freya_checker_diag(checker, expr->span,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                 "generic function '%s' requires %zu explicit type "
-                 "argument(s), found %zu",
+                 "generic function '%s' requires %zu explicit type argument(s), found %zu",
                  name, function->type_params.count,
                  expr->type_args.count);
         }
@@ -656,7 +619,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
                 "call to unsafe function '%s' is outside an unsafe "
-                "expression; write unsafe %s(...) at the unsafe "
+                "expression; write UNSAFE %s(...) at the unsafe "
                 "boundary",
                 shown, shown);
         }
@@ -667,7 +630,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_FFI_UNSAFE_REQUIRED,
                 "call to foreign function '%s' is outside an unsafe "
-                "expression; write unsafe %s(...) at the FFI "
+                "expression; write UNSAFE %s(...) at the FFI "
                 "boundary",
                 shown, shown);
         }
@@ -752,7 +715,7 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
         if (function->type_params.count > 0 &&
             expr->type_args.count == function->type_params.count) {
             /* The instantiation must itself be well-formed:
-               Callback<F> with a concrete F, hashable map keys,
+               Callback OF F with a concrete F, hashable map keys,
                and the like are checked here, where F is known. */
             FreyaType *result;
             for (i = 0; i < function->params.count; i++) {

@@ -4,13 +4,13 @@
    macro_internal.h for the expansion model. */
 
 int freya_macro_is_open(FreyaTokenKind kind) {
-    return kind == FREYA_TOK_LPAREN || kind == FREYA_TOK_LBRACKET ||
-           kind == FREYA_TOK_LBRACE;
+    return kind == FREYA_TOK_LPAREN || kind == FREYA_TOK_LBRACE ||
+           kind == FREYA_TOK_ARRAY;
 }
 
 int freya_macro_is_close(FreyaTokenKind kind) {
-    return kind == FREYA_TOK_RPAREN || kind == FREYA_TOK_RBRACKET ||
-           kind == FREYA_TOK_RBRACE;
+    return kind == FREYA_TOK_RPAREN || kind == FREYA_TOK_RBRACE ||
+           kind == FREYA_TOK_END;
 }
 
 /* Index just past the balanced group opening at pos, or end. */
@@ -299,10 +299,10 @@ int freya_macro_frag_kind(const char *name, FragKind *kind_out) {
         const char *name;
         FragKind kind;
     } KINDS[] = {
-        {"expr", FRAG_EXPR},       {"ident", FRAG_IDENT},
-        {"ty", FRAG_TY},           {"literal", FRAG_LITERAL},
-        {"tt", FRAG_TT},           {"stmt", FRAG_STMT},
-        {"pat", FRAG_PAT},
+        {"EXPR", FRAG_EXPR},       {"IDENT", FRAG_IDENT},
+        {"TY", FRAG_TY},           {"LITERAL", FRAG_LITERAL},
+        {"TT", FRAG_TT},           {"STMT", FRAG_STMT},
+        {"PAT", FRAG_PAT},
     };
     size_t i;
     for (i = 0; i < sizeof KINDS / sizeof KINDS[0]; i++) {
@@ -658,8 +658,7 @@ void freya_macro_emit_seq(Emit *emit, const Matcher *matcher,
                  tokens[after].kind != FREYA_TOK_QUESTION)) {
                 emit->failed = 1;
                 snprintf(emit->message, sizeof emit->message,
-                         "macro transcriber repetition needs *, +, "
-                         "or ?");
+                         "macro transcriber repetition needs *, +, or ?");
                 return;
             }
             after++;
@@ -677,8 +676,7 @@ void freya_macro_emit_seq(Emit *emit, const Matcher *matcher,
                 if (tokens[after - 1].kind == FREYA_TOK_PLUS) {
                     emit->failed = 1;
                     snprintf(emit->message, sizeof emit->message,
-                             "macro transcriber repetition has no "
-                             "repeated variable");
+                             "macro transcriber repetition has no repeated variable");
                     return;
                 }
                 iterations = 0;
@@ -704,8 +702,7 @@ void freya_macro_emit_seq(Emit *emit, const Matcher *matcher,
             if (binding == NULL) {
                 emit->failed = 1;
                 snprintf(emit->message, sizeof emit->message,
-                         "macro transcriber uses $%s, which the "
-                         "matcher never captures",
+                         "macro transcriber uses $%s, which the matcher never captures",
                          name);
                 return;
             }

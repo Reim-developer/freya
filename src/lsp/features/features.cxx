@@ -37,6 +37,44 @@ bool isValidIdentifier(const std::string &name) {
     return true;
 }
 
+
+/* Named blocks close with END KIND name, so renaming a
+   declaration also renames its closing name. Scan the
+   declaration file for END KIND <name> occurrences and
+   return the name ranges. */
+static std::vector<ByteRange> namedEndRanges(
+    const std::string &text, const std::string &name) {
+    static const char *kinds[] = {
+        "FUNCTION", "CLASS", "STRUCTURE", "ENUMERATION",
+        "TRAIT", "IMPLEMENT", "PROPERTY", "ANNOTATION",
+        "MACRO_RULES",
+    };
+    std::vector<ByteRange> ranges;
+    for (const char *kind : kinds) {
+        std::string needle = std::string("END ") + kind + " " + name;
+        std::size_t at = 0;
+        while ((at = text.find(needle, at)) != std::string::npos) {
+            std::size_t nameAt = at + needle.size() - name.size();
+            std::size_t after = at + needle.size();
+            bool boundaryBefore =
+                at == 0 ||
+                !(std::isalnum(static_cast<unsigned char>(
+                      text[at - 1])) ||
+                  text[at - 1] == '_');
+            bool boundaryAfter =
+                after >= text.size() ||
+                !(std::isalnum(static_cast<unsigned char>(
+                      text[after])) ||
+                  text[after] == '_');
+            if (boundaryBefore && boundaryAfter) {
+                ranges.push_back({nameAt, name.size()});
+            }
+            at = after;
+        }
+    }
+    return ranges;
+}
+
 JsonBuilder::Value Features::positionJson(JsonBuilder &json,
                                           Position position) {
     JsonBuilder::Value result = json.object();
@@ -245,7 +283,7 @@ std::optional<std::string> Features::prepareRename(
     }
     const Symbol &decl = occurrence.declarations.front();
     if (decl.detail.find("constructor(") != std::string::npos ||
-        decl.name == "self") {
+        decl.name == "SELF") {
         return std::string("this name is fixed by the language");
     }
     Document document(snapshot->uri(), snapshot->text(), 0);
@@ -274,7 +312,7 @@ std::optional<std::string> Features::rename(
         return std::string("no symbol at this position to rename");
     }
     const Symbol &decl = occurrence.declarations.front();
-    if (decl.name == "self" || decl.name == "new") {
+    if (decl.name == "SELF" || decl.name == "NEW") {
         return std::string("this name is fixed by the language");
     }
     /* WorkspaceEdit with documentChanges, so each file edit
@@ -293,6 +331,10 @@ std::optional<std::string> Features::rename(
         }
         byUri[member.uri].emplace_back(memberFile,
                                        member.nameRange);
+        for (ByteRange range :
+             namedEndRanges(memberFile->text(), decl.name)) {
+            byUri[member.uri].emplace_back(memberFile, range);
+        }
     }
     for (const auto &[file, ref] : resolver.referencesTo(decl)) {
         byUri[file->uri()].emplace_back(file, ref.range);

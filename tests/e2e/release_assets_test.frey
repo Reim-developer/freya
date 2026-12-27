@@ -32,180 +32,127 @@
 // they run everywhere except Windows; the workflow pins
 // run everywhere.
 // The subject path is the repository root.
-import e2e from e2e as harness
-import std::crypto from std as crypto
-import std::fs from std as fs
-import std::path from std as path
-import std::process from std as process
+IMPORT e2e FROM e2e AS harness
+IMPORT std::crypto FROM std AS crypto
+IMPORT std::fs FROM std AS fs
+IMPORT std::path FROM std AS path
+IMPORT std::process FROM std AS process
 
-private function main() returns integer:
-	mutable variable h: harness::Harness = harness::harness_new()
-	variable release_file: string =
-		path::join(h.subject, ".github/workflows/release.yml")
-	variable nightly_file: string =
-		path::join(h.subject, ".github/workflows/nightly.yml")
-	variable release_exists: boolean =
-		h.exists(release_file) and not h.is_dir(release_file)
-	variable nightly_exists: boolean =
-		h.exists(nightly_file) and not h.is_dir(nightly_file)
-	h.check(".github/workflows/release.yml exists", release_exists,
-		release_file)
-	h.check(".github/workflows/nightly.yml exists", nightly_exists,
-		nightly_file)
-	variable release: string = release_exists ?
-		fs::read(release_file).value_or("") : ""
-	variable nightly: string = nightly_exists ?
-		fs::read(nightly_file).value_or("") : ""
-	variable release_needles: string[] = [
-		"WixToolset.UI.wixext/5.0.2",
-		"-ext WixToolset.UI.wixext",
-		"smoke-msi.ps1",
-		"mv \"freya-$version.pkg\" \"freya-${{{{ matrix.slug }}.pkg\"",
-		"-nightly.$(date -u +%Y%m%d)",
-	]
-	variable release_messages: string[] = [
-		"release workflow installs the pinned UI extension",
-		"release workflow builds the MSI with the UI extension",
-		"release workflow smoke-tests the MSI through the both-scope smoke script",
-		"macOS package renamed per architecture so nightly asset names cannot collide",
-		"nightly version stamp carries the build date",
-	]
-	mutable variable i: integer = 0
-	while i < len(release_needles):
-		h.check(release_messages[i],
-			release_exists and release.contains(release_needles[i]),
-			"missing: {release_needles[i]}")
-		i += 1
-	end
+PRIVATE FUNCTION main() RETURNS integer:
+	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
+	VARIABLE release_file: string = path::join(h.subject, ".github/workflows/release.yml")
+	VARIABLE nightly_file: string = path::join(h.subject, ".github/workflows/nightly.yml")
+	VARIABLE release_exists: boolean = h.exists(release_file) AND NOT h.is_dir(release_file)
+	VARIABLE nightly_exists: boolean = h.exists(nightly_file) AND NOT h.is_dir(nightly_file)
+	h.check(".github/workflows/release.yml exists", release_exists, release_file)
+	h.check(".github/workflows/nightly.yml exists", nightly_exists, nightly_file)
+	VARIABLE release: string = release_exists ? fs::read(release_file)
+		.value_or(EMPTY STRING) : EMPTY STRING
+	VARIABLE nightly: string = nightly_exists ? fs::read(nightly_file)
+		.value_or(EMPTY STRING) : EMPTY STRING
+	VARIABLE release_needles: ARRAY OF string =
+		ARRAY "WixToolset.UI.wixext/5.0.2", "-ext WixToolset.UI.wixext", "smoke-msi.ps1", "mv \"freya-$version.pkg\" \"freya-${{{{ matrix.slug }}.pkg\"", "-nightly.$(date -u +%Y%m%d)", END
+	VARIABLE release_messages: ARRAY OF string =
+		ARRAY "release workflow installs the pinned UI extension", "release workflow builds the MSI with the UI extension", "release workflow smoke-tests the MSI through the both-scope smoke script", "macOS package renamed per architecture so nightly asset names cannot collide", "nightly version stamp carries the build date", END
+	MUTABLE VARIABLE i: integer = 0
+	WHILE i LESS THAN len(release_needles):
+		h.check(release_messages AT i, release_exists AND release.contains(release_needles AT i),
+			"missing: {release_needles AT i}")
+		BIND i + 1 TO i
+	END
 	h.check("release workflow does not assume a per-machine Program Files install",
-		release_exists and not release.contains("ProgramFiles"),
+		release_exists AND NOT release.contains("ProgramFiles"),
 		"ProgramFiles appears in release.yml")
-	variable nightly_needles: string[] = ["--prerelease", "channel: nightly"]
-	variable nightly_messages: string[] = [
-		"nightly publishes as a prerelease",
-		"nightly builds through the release workflow",
-	]
-	i = 0
-	while i < len(nightly_needles):
-		h.check(nightly_messages[i],
-			nightly_exists and nightly.contains(nightly_needles[i]),
-			"missing: {nightly_needles[i]}")
-		i += 1
-	end
-	variable linux_packages: string = fs::read(path::join(h.subject,
-		"packaging/linux/build-packages.sh")).value_or("")
-	variable macos_package: string = fs::read(path::join(h.subject,
-		"packaging/macos/build-pkg.sh")).value_or("")
-	variable homebrew: string = fs::read(path::join(h.subject,
-		"packaging/homebrew/freya.rb")).value_or("")
-	variable packaging_texts: string[] = [linux_packages, linux_packages,
-		linux_packages, macos_package, homebrew,
-		linux_packages, linux_packages, macos_package]
-	variable packaging_needles: string[] = [
-		"cp \"$root/bin/freya-lsp\" \"$deb_root/usr/bin/freya-lsp\"",
-		"cp \"$root/bin/freya-lsp\" \"$rpm_root/root/usr/bin/freya-lsp\"",
-		"\n/usr/bin/freya-lsp\n",
-		"cp \"$root/bin/freya-lsp\" \"$stage/usr/local/bin/freya-lsp\"",
-		"bin.install \"bin/freya-lsp\"",
-		"dpkg-deb -c",
-		"rpm -qpl",
-		"pkgutil --payload-files",
-	]
-	variable packaging_messages: string[] = [
-		"deb installs freya-lsp in usr/bin beside freya",
-		"rpm payload carries freya-lsp in usr/bin beside freya",
-		"rpm %files lists usr/bin/freya-lsp",
-		"macOS pkg installs freya-lsp in usr/local/bin beside freya",
-		"Homebrew formula installs freya-lsp beside freya",
-		"deb build asserts the built payload contains both binaries",
-		"rpm build asserts the built payload contains both binaries",
-		"pkg build asserts the built payload contains both binaries",
-	]
-	i = 0
-	while i < len(packaging_needles):
-		h.check(packaging_messages[i],
-			packaging_texts[i].contains(packaging_needles[i]),
-			"missing: {packaging_needles[i]}")
-		i += 1
-	end
-	h = checksum_checks(h, release, nightly)
-	return h.finish("release_assets", h.is_windows() ? 20 : 27)
-end
+	VARIABLE nightly_needles: ARRAY OF string = ARRAY "--prerelease", "channel: nightly" END
+	VARIABLE nightly_messages: ARRAY OF string =
+		ARRAY "nightly publishes as a prerelease", "nightly builds through the release workflow", END
+	BIND 0 TO i
+	WHILE i LESS THAN len(nightly_needles):
+		h.check(nightly_messages AT i, nightly_exists AND nightly.contains(nightly_needles AT i),
+			"missing: {nightly_needles AT i}")
+		BIND i + 1 TO i
+	END
+	VARIABLE linux_packages: string =
+		fs::read(path::join(h.subject, "packaging/linux/build-packages.sh")).value_or(EMPTY STRING)
+	VARIABLE macos_package: string = fs::read(path::join(h.subject, "packaging/macos/build-pkg.sh"))
+		.value_or(EMPTY STRING)
+	VARIABLE homebrew: string = fs::read(path::join(h.subject, "packaging/homebrew/freya.rb"))
+		.value_or(EMPTY STRING)
+	VARIABLE packaging_texts: ARRAY OF string =
+		ARRAY linux_packages, linux_packages, linux_packages, macos_package, homebrew, linux_packages, linux_packages, macos_package END
+	VARIABLE packaging_needles: ARRAY OF string =
+		ARRAY "cp \"$root/bin/freya-lsp\" \"$deb_root/usr/bin/freya-lsp\"", "cp \"$root/bin/freya-lsp\" \"$rpm_root/root/usr/bin/freya-lsp\"", "\n/usr/bin/freya-lsp\n", "cp \"$root/bin/freya-lsp\" \"$stage/usr/local/bin/freya-lsp\"", "bin.install \"bin/freya-lsp\"", "dpkg-deb -c", "rpm -qpl", "pkgutil --payload-files", END
+	VARIABLE packaging_messages: ARRAY OF string =
+		ARRAY "deb installs freya-lsp in usr/bin beside freya", "rpm payload carries freya-lsp in usr/bin beside freya", "rpm %files lists usr/bin/freya-lsp", "macOS pkg installs freya-lsp in usr/local/bin beside freya", "Homebrew formula installs freya-lsp beside freya", "deb build asserts the built payload contains both binaries", "rpm build asserts the built payload contains both binaries", "pkg build asserts the built payload contains both binaries", END
+	BIND 0 TO i
+	WHILE i LESS THAN len(packaging_needles):
+		h.check(packaging_messages AT i, packaging_texts AT i.contains(packaging_needles AT i),
+			"missing: {packaging_needles AT i}")
+		BIND i + 1 TO i
+	END
+	BIND checksum_checks(h, release, nightly) TO h
+	RETURN h.finish("release_assets", h.is_windows() ? 20 : 27)
+END FUNCTION main
 
-private function checksum_checks(mutable variable h: harness::Harness,
-	release: string, nightly: string) returns harness::Harness:
+PRIVATE FUNCTION checksum_checks(MUTABLE VARIABLE h: harness::Harness, release: string,
+	nightly: string) RETURNS harness::Harness:
 	h.check("release workflow generates no per-file .sha256 assets",
-		not release.contains(".sha256"),
-		".sha256 appears in release.yml")
-	h.check("nightly publishes one CHECKSUMS.txt from packaging/checksums.sh",
-		nightly.contains("packaging/checksums.sh") and
-			nightly.contains("CHECKSUMS.txt") and
-			not nightly.contains("CHECK" + "SUM.txt") and
-			not nightly.contains(".sha256"),
+		NOT release.contains(".sha256"), ".sha256 appears in release.yml")
+	h.check("nightly publishes one CHECKSUMS.txt from packaging/checksums.sh", nightly
+		.contains("packaging/checksums.sh") AND nightly.contains("CHECKSUMS.txt") AND NOT nightly
+		.contains("CHECK" + "SUM.txt") AND NOT nightly.contains(".sha256"),
 		"nightly.yml does not publish a single CHECKSUMS.txt")
-	if h.is_windows():
-		return h
-	end
-	variable script: string = path::join(h.subject, "packaging/checksums.sh")
-	variable dir: string = h.temp_dir("checksums")
+	IF h.is_windows():
+		RETURN h
+	END
+	VARIABLE script: string = path::join(h.subject, "packaging/checksums.sh")
+	VARIABLE dir: string = h.temp_dir("checksums")
 	h.write(path::join(dir, "zeta.bin"), "zeta\n")
 	h.write(path::join(dir, "alpha.bin"), "alpha\n")
-	variable made: process::Output = h.run_program_in("sh",
-		[script, "zeta.bin", "alpha.bin"], dir)
-	variable alpha_digest: string =
-		crypto::sha256_file(path::join(dir, "alpha.bin")).value_or("")
-	variable zeta_digest: string =
-		crypto::sha256_file(path::join(dir, "zeta.bin")).value_or("")
-	variable expected: string = "{alpha_digest}  alpha.bin\n" +
-		"{zeta_digest}  zeta.bin\n"
-	variable actual: string = h.read(path::join(dir, "CHECKSUMS.txt"))
-	h.check("checksums.sh writes one sorted CHECKSUMS.txt with exact digests",
-		made.status == 0 and actual == expected and
-			alpha_digest != "" and zeta_digest != "",
+	VARIABLE made: process::Output =
+		h.run_program_in("sh", ARRAY script, "zeta.bin", "alpha.bin" END, dir)
+	VARIABLE alpha_digest: string = crypto::sha256_file(path::join(dir, "alpha.bin"))
+		.value_or(EMPTY STRING)
+	VARIABLE zeta_digest: string = crypto::sha256_file(path::join(dir, "zeta.bin"))
+		.value_or(EMPTY STRING)
+	VARIABLE expected: string = "{alpha_digest}  alpha.bin\n" + "{zeta_digest}  zeta.bin\n"
+	VARIABLE actual: string = h.read(path::join(dir, "CHECKSUMS.txt"))
+	h.check("checksums.sh writes one sorted CHECKSUMS.txt with exact digests", made.status EQUAL
+		0 AND actual EQUAL expected AND alpha_digest NOT EQUAL EMPTY STRING AND
+		zeta_digest NOT EQUAL EMPTY STRING,
 		"status {made.status} stderr {made.stderr} content {actual}")
-	variable verify_command: string =
-		"if command -v sha256sum >/dev/null 2>&1; then " +
-		"sha256sum -c CHECKSUMS.txt; else " +
-		"shasum -a 256 -c CHECKSUMS.txt; fi"
-	variable verified: process::Output = h.run_program_in("sh",
-		["-c", verify_command], dir)
-	h.check("sha256sum -c CHECKSUMS.txt verifies every artifact",
-		verified.status == 0,
-		"status {verified.status} stdout {verified.stdout} " +
-			"stderr {verified.stderr}")
+	VARIABLE verify_command: string = "if command -v sha256sum >/dev/null 2>&1; then " +
+		"sha256sum -c CHECKSUMS.txt; else " + "shasum -a 256 -c CHECKSUMS.txt; fi"
+	VARIABLE verified: process::Output = h.run_program_in("sh", ARRAY "-c", verify_command END, dir)
+	h.check("sha256sum -c CHECKSUMS.txt verifies every artifact", verified.status EQUAL 0,
+		"status {verified.status} stdout {verified.stdout} " + "stderr {verified.stderr}")
 	h.write(path::join(dir, "alpha.bin"), "tampered\n")
-	variable tampered: process::Output = h.run_program_in("sh",
-		["-c", verify_command], dir)
-	h.check("a tampered artifact fails CHECKSUMS.txt verification",
-		tampered.status != 0,
+	VARIABLE tampered: process::Output = h.run_program_in("sh", ARRAY "-c", verify_command END, dir)
+	h.check("a tampered artifact fails CHECKSUMS.txt verification", tampered.status NOT EQUAL 0,
 		"status {tampered.status} stdout {tampered.stdout}")
-	mutable variable scattered: boolean = false
-	for name: string in h.list_dir(dir):
-		if name.ends_with(".sha256"):
-			scattered = true
-		end
-	end
-	h.check("checksums.sh produces no per-file .sha256 files",
-		not scattered, "a .sha256 file appeared beside CHECKSUMS.txt")
-	variable dup_dir: string = h.temp_dir("checksums-duplicate")
+	MUTABLE VARIABLE scattered: boolean = FALSE
+	FOR name: string IN h.list_dir(dir):
+		IF name.ends_with(".sha256"):
+			BIND TRUE TO scattered
+		END
+	END
+	h.check("checksums.sh produces no per-file .sha256 files", NOT scattered,
+		"a .sha256 file appeared beside CHECKSUMS.txt")
+	VARIABLE dup_dir: string = h.temp_dir("checksums-duplicate")
 	h.write(path::join(dup_dir, "one/same.bin"), "one\n")
 	h.write(path::join(dup_dir, "two/same.bin"), "two\n")
-	variable duplicate: process::Output = h.run_program_in("sh",
-		[script, "one/same.bin", "two/same.bin"], dup_dir)
-	h.check("checksums.sh rejects duplicate artifact basenames",
-		duplicate.status != 0 and
-			not h.exists(path::join(dup_dir, "CHECKSUMS.txt")),
+	VARIABLE duplicate: process::Output =
+		h.run_program_in("sh", ARRAY script, "one/same.bin", "two/same.bin" END, dup_dir)
+	h.check("checksums.sh rejects duplicate artifact basenames", duplicate.status NOT EQUAL 0 AND
+		NOT h.exists(path::join(dup_dir, "CHECKSUMS.txt")),
 		"status {duplicate.status} stderr {duplicate.stderr}")
-	variable missing: process::Output = h.run_program_in("sh",
-		[script, "no-such-artifact.bin"], dup_dir)
-	h.check("checksums.sh rejects a missing artifact",
-		missing.status != 0 and
-			not h.exists(path::join(dup_dir, "CHECKSUMS.txt")),
+	VARIABLE missing: process::Output =
+		h.run_program_in("sh", ARRAY script, "no-such-artifact.bin" END, dup_dir)
+	h.check("checksums.sh rejects a missing artifact", missing.status NOT EQUAL 0 AND NOT h
+		.exists(path::join(dup_dir, "CHECKSUMS.txt")),
 		"status {missing.status} stderr {missing.stderr}")
-	variable bare: process::Output = h.run_program_in("sh", [script], dup_dir)
-	h.check("checksums.sh rejects an empty artifact list",
-		bare.status != 0 and
-			not h.exists(path::join(dup_dir, "CHECKSUMS.txt")),
-		"status {bare.status} stderr {bare.stderr}")
-	return h
-end
+	VARIABLE bare: process::Output = h.run_program_in("sh", ARRAY script END, dup_dir)
+	h.check("checksums.sh rejects an empty artifact list", bare.status NOT EQUAL 0 AND NOT h
+		.exists(path::join(dup_dir, "CHECKSUMS.txt")), "status {bare.status} stderr {bare.stderr}")
+	RETURN h
+END FUNCTION checksum_checks

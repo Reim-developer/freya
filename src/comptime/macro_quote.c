@@ -149,28 +149,41 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
             FreyaTokenKind kind;
             const char *spelling;
         } spellings[] = {
-            {FREYA_TOK_NEWLINE, "\n"}, {FREYA_TOK_FUNCTION, "function"},
-            {FREYA_TOK_STRUCT, "structure"}, {FREYA_TOK_ENUM, "enumeration"},
-            {FREYA_TOK_MATCH, "match"}, {FREYA_TOK_IMPLEMENT, "implement"},
-            {FREYA_TOK_PUBLIC, "public"},
-            {FREYA_TOK_PRIVATE, "private"}, {FREYA_TOK_IMPORT, "import"},
-            {FREYA_TOK_AS, "as"},
-            {FREYA_TOK_NEW, "new"},
-            {FREYA_TOK_MUTABLE, "mutable"},
-            {FREYA_TOK_VARIABLE, "variable"}, {FREYA_TOK_IF, "if"},
-            {FREYA_TOK_ELSE, "else"},
-            {FREYA_TOK_WHILE, "while"}, {FREYA_TOK_FOR, "for"},
-            {FREYA_TOK_IN, "in"}, {FREYA_TOK_BREAK, "break"},
-            {FREYA_TOK_CONTINUE, "continue"},
-            {FREYA_TOK_RETURN, "return"}, {FREYA_TOK_END, "end"},
-            {FREYA_TOK_TRUE, "true"}, {FREYA_TOK_FALSE, "false"},
-            {FREYA_TOK_AND, "and"}, {FREYA_TOK_OR, "or"},
-            {FREYA_TOK_NOT, "not"},
-            {FREYA_TOK_TYPE, "type"},
-            {FREYA_TOK_TRAIT, "trait"}, {FREYA_TOK_YIELD, "yield"},
-            {FREYA_TOK_GENERATOR, "generator"},
-            {FREYA_TOK_ASYNC, "asynchronous"}, {FREYA_TOK_AWAIT, "await"},
-            {FREYA_TOK_UNSAFE, "unsafe"},
+            {FREYA_TOK_NEWLINE, "\n"}, {FREYA_TOK_FUNCTION, "FUNCTION"},
+            {FREYA_TOK_STRUCT, "STRUCTURE"}, {FREYA_TOK_ENUM, "ENUMERATION"},
+            {FREYA_TOK_MATCH, "MATCH"}, {FREYA_TOK_IMPLEMENT, "IMPLEMENT"},
+            {FREYA_TOK_PUBLIC, "PUBLIC"},
+            {FREYA_TOK_PRIVATE, "PRIVATE"}, {FREYA_TOK_IMPORT, "IMPORT"},
+            {FREYA_TOK_AS, "AS"},
+            {FREYA_TOK_NEW, "NEW"},
+            {FREYA_TOK_MUTABLE, "MUTABLE"},
+            {FREYA_TOK_VARIABLE, "VARIABLE"}, {FREYA_TOK_IF, "IF"},
+            {FREYA_TOK_ELSE, "ELSE"},
+            {FREYA_TOK_WHILE, "WHILE"}, {FREYA_TOK_FOR, "FOR"},
+            {FREYA_TOK_IN, "IN"}, {FREYA_TOK_BREAK, "BREAK"},
+            {FREYA_TOK_CONTINUE, "CONTINUE"},
+            {FREYA_TOK_RETURN, "RETURN"}, {FREYA_TOK_END, "END"},
+            {FREYA_TOK_TRUE, "TRUE"}, {FREYA_TOK_FALSE, "FALSE"},
+            {FREYA_TOK_AND, "AND"}, {FREYA_TOK_OR, "OR"},
+            {FREYA_TOK_NOT, "NOT"},
+            {FREYA_TOK_TYPE, "TYPE"},
+            {FREYA_TOK_TRAIT, "TRAIT"}, {FREYA_TOK_YIELD, "YIELD"},
+            {FREYA_TOK_GENERATOR, "GENERATOR"},
+            {FREYA_TOK_ASYNC, "ASYNCHRONOUS"}, {FREYA_TOK_AWAIT, "AWAIT"},
+            {FREYA_TOK_UNSAFE, "UNSAFE"}, {FREYA_TOK_DEFER, "DEFER"},
+            {FREYA_TOK_USING, "USING"}, {FREYA_TOK_BIND, "BIND"},
+            {FREYA_TOK_TO, "TO"}, {FREYA_TOK_THEN, "THEN"},
+            {FREYA_TOK_ARRAY, "ARRAY"}, {FREYA_TOK_OF, "OF"},
+            {FREYA_TOK_AT_KW, "AT"}, {FREYA_TOK_EQUAL, "EQUAL"},
+            {FREYA_TOK_GREATER, "GREATER"},
+            {FREYA_TOK_LESS, "LESS"}, {FREYA_TOK_THAN, "THAN"},
+            {FREYA_TOK_IDENTICAL, "IDENTICAL"},
+            {FREYA_TOK_ANNOTATIONS, "ANNOTATIONS"},
+            {FREYA_TOK_DO, "DO"},
+            {FREYA_TOK_NOTHING, "NOTHING"},
+            {FREYA_TOK_EMPTY, "EMPTY"},
+            {FREYA_TOK_STRING_KW, "STRING"},
+            {FREYA_TOK_EXPORT, "EXPORT"},
             {FREYA_TOK_COLON, ":"}, {FREYA_TOK_COMMA, ","},
             {FREYA_TOK_DOT, "."}, {FREYA_TOK_DOTDOT, ".."},
             {FREYA_TOK_LPAREN, "("}, {FREYA_TOK_RPAREN, ")"},
@@ -201,7 +214,7 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
             {FREYA_TOK_SHR_ASSIGN, ">>="},
             {FREYA_TOK_POW_ASSIGN, "**="},
             {FREYA_TOK_ELLIPSIS, "..."}, {FREYA_TOK_AT, "@"},
-            {FREYA_TOK_USE, "use"}, {FREYA_TOK_DOLLAR, "$"},
+            {FREYA_TOK_USE, "USE"}, {FREYA_TOK_DOLLAR, "$"},
             {FREYA_TOK_BANG, "!"},
         };
         size_t k;
@@ -217,20 +230,20 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
 const char *freya_macro_op_spelling(FreyaOp op) {
     switch (op) {
     case FREYA_OP_NEG: return "-";
-    case FREYA_OP_NOT: return "not";
+    case FREYA_OP_NOT: return "NOT";
     case FREYA_OP_ADD: return "+";
     case FREYA_OP_SUB: return "-";
     case FREYA_OP_MUL: return "*";
     case FREYA_OP_DIV: return "/";
     case FREYA_OP_MOD: return "%";
-    case FREYA_OP_EQ: return "==";
-    case FREYA_OP_NE: return "!=";
-    case FREYA_OP_LT: return "<";
-    case FREYA_OP_LE: return "<=";
-    case FREYA_OP_GT: return ">";
-    case FREYA_OP_GE: return ">=";
-    case FREYA_OP_AND: return "and";
-    case FREYA_OP_OR: return "or";
+    case FREYA_OP_EQ: return "EQUAL";
+    case FREYA_OP_NE: return "NOT EQUAL";
+    case FREYA_OP_LT: return "LESS THAN";
+    case FREYA_OP_LE: return "LESS THAN OR EQUAL";
+    case FREYA_OP_GT: return "GREATER THAN";
+    case FREYA_OP_GE: return "GREATER THAN OR EQUAL";
+    case FREYA_OP_AND: return "AND";
+    case FREYA_OP_OR: return "OR";
     case FREYA_OP_BIT_AND: return "&";
     case FREYA_OP_BIT_OR: return "|";
     case FREYA_OP_BIT_XOR: return "^";
@@ -238,10 +251,12 @@ const char *freya_macro_op_spelling(FreyaOp op) {
     case FREYA_OP_SHL: return "<<";
     case FREYA_OP_SHR: return ">>";
     case FREYA_OP_POW: return "**";
-    case FREYA_OP_FLOOR_DIV: return "div";
-    case FREYA_OP_IN: return "in";
-    case FREYA_OP_NOT_IN: return "not in";
+    case FREYA_OP_FLOOR_DIV: return "DIV";
+    case FREYA_OP_IN: return "IN";
+    case FREYA_OP_NOT_IN: return "NOT IN";
     case FREYA_OP_POS: return "+";
+    case FREYA_OP_IDENTICAL: return "IDENTICAL TO";
+    case FREYA_OP_NOT_IDENTICAL: return "NOT IDENTICAL TO";
     }
     return "+";
 }
@@ -250,75 +265,73 @@ const char *freya_macro_op_spelling(FreyaOp op) {
    in every macro body. Origin 1 marks macro-introduced
    identifiers as hygienic; argument nodes carry origin 0. */
 const char *FREYA_MACRO_AST_PRELUDE =
-    "private structure Ast:\n"
-    "\tpublic field kind: string\n"
-    "\tpublic field text: string\n"
-    "\tpublic field children: Ast[]\n"
-    "\tpublic field line: integer\n"
-    "\tpublic field col: integer\n"
-    "\tpublic field origin: integer\n"
-    "end\n"
-    "private function ast_node(kind: string, text: string, "
-    "children: Ast[]) returns Ast:\n"
-    "\treturn new Ast( kind: kind, text: text, children: children, "
-    "line: 0, col: 0, origin: 1 )\n"
-    "end\n"
-    "private function ast_ident(name: string) returns Ast:\n"
-    "\treturn ast_node(\"ident\", name, [])\n"
-    "end\n"
-    "private function ast_integer(value: integer) returns Ast:\n"
-    "\treturn ast_node(\"integer\", \"{value}\", [])\n"
-    "end\n"
-    "private function ast_string(value: string) returns Ast:\n"
-    "\treturn ast_node(\"string\", value, [])\n"
-    "end\n"
-    "private function ast_boolean(value: boolean) returns Ast:\n"
-    "\treturn ast_node(\"boolean\", value ? \"true\" : \"false\", [])\n"
-    "end\n"
-    "private function ast_binary(op: string, left: Ast, right: Ast) returns Ast:\n"
-    "\treturn ast_node(\"binary\", op, [left, right])\n"
-    "end\n"
-    "private function ast_unary(op: string, operand: Ast) returns Ast:\n"
-    "\treturn ast_node(\"unary\", op, [operand])\n"
-    "end\n"
-    "private function ast_call(callee: Ast, args: Ast[]) returns Ast:\n"
-    "\tmutable variable children: Ast[] = [callee]\n"
-    "\tfor arg: Ast in args:\n"
+    "PRIVATE STRUCTURE Ast:\n"
+    "\tPUBLIC FIELD kind: string\n"
+    "\tPUBLIC FIELD text: string\n"
+    "\tPUBLIC FIELD children: ARRAY OF Ast\n"
+    "\tPUBLIC FIELD line: integer\n"
+    "\tPUBLIC FIELD col: integer\n"
+    "\tPUBLIC FIELD origin: integer\n"
+    "END STRUCTURE Ast\n"
+    "PRIVATE FUNCTION ast_node(kind: string, text: string, children: ARRAY OF Ast) RETURNS Ast:\n"
+    "\tRETURN NEW Ast( kind: kind, text: text, children: children, line: 0, col: 0, origin: 1 )\n"
+    "END FUNCTION ast_node\n"
+    "PRIVATE FUNCTION ast_ident(name: string) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"ident\", name, ARRAY END)\n"
+    "END FUNCTION ast_ident\n"
+    "PRIVATE FUNCTION ast_integer(value: integer) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"integer\", \"{value}\", ARRAY END)\n"
+    "END FUNCTION ast_integer\n"
+    "PRIVATE FUNCTION ast_string(value: string) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"string\", value, ARRAY END)\n"
+    "END FUNCTION ast_string\n"
+    "PRIVATE FUNCTION ast_boolean(value: boolean) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"boolean\", value ? \"TRUE\" : \"FALSE\", ARRAY END)\n"
+    "END FUNCTION ast_boolean\n"
+    "PRIVATE FUNCTION ast_binary(op: string, left: Ast, right: Ast) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"binary\", op, ARRAY left, right END)\n"
+    "END FUNCTION ast_binary\n"
+    "PRIVATE FUNCTION ast_unary(op: string, operand: Ast) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"unary\", op, ARRAY operand END)\n"
+    "END FUNCTION ast_unary\n"
+    "PRIVATE FUNCTION ast_call(callee: Ast, args: ARRAY OF Ast) RETURNS Ast:\n"
+    "\tMUTABLE VARIABLE children: ARRAY OF Ast = ARRAY callee END\n"
+    "\tFOR arg: Ast IN args:\n"
     "\t\tchildren.push(arg)\n"
-    "\tend\n"
-    "\treturn ast_node(\"call\", \"\", children)\n"
-    "end\n"
-    "private function ast_field(object: Ast, name: string) returns Ast:\n"
-    "\treturn ast_node(\"field\", name, [object])\n"
-    "end\n"
-    "private function ast_index(object: Ast, index: Ast) returns Ast:\n"
-    "\treturn ast_node(\"index\", \"\", [object, index])\n"
-    "end\n"
-    "private function ast_array(items: Ast[]) returns Ast:\n"
-    "\treturn ast_node(\"array\", \"\", items)\n"
-    "end\n"
-    "private function ast_block(statements: Ast[]) returns Ast:\n"
-    "\treturn ast_node(\"block\", \"\", statements)\n"
-    "end\n"
-    "private function ast_items(items: Ast[]) returns Ast:\n"
-    "\treturn ast_node(\"items\", \"\", items)\n"
-    "end\n"
-    "private function ast_tokens(children: Ast[]) returns Ast:\n"
-    "\treturn ast_node(\"tokens\", \"\", children)\n"
-    "end\n"
-    "private function ast_token(text: string) returns Ast:\n"
-    "\treturn ast_node(\"token\", text, [])\n"
-    "end\n"
-    "private function ast_join(left: Ast, right: Ast) returns Ast:\n"
-    "\tmutable variable children: Ast[] = []\n"
-    "\tfor child: Ast in left.children:\n"
+    "\tEND\n"
+    "\tRETURN ast_node(\"call\", EMPTY STRING, children)\n"
+    "END FUNCTION ast_call\n"
+    "PRIVATE FUNCTION ast_field(object: Ast, name: string) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"field\", name, ARRAY object END)\n"
+    "END FUNCTION ast_field\n"
+    "PRIVATE FUNCTION ast_index(object: Ast, index: Ast) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"index\", EMPTY STRING, ARRAY object, index END)\n"
+    "END FUNCTION ast_index\n"
+    "PRIVATE FUNCTION ast_array(items: ARRAY OF Ast) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"array\", EMPTY STRING, items)\n"
+    "END FUNCTION ast_array\n"
+    "PRIVATE FUNCTION ast_block(statements: ARRAY OF Ast) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"block\", EMPTY STRING, statements)\n"
+    "END FUNCTION ast_block\n"
+    "PRIVATE FUNCTION ast_items(items: ARRAY OF Ast) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"items\", EMPTY STRING, items)\n"
+    "END FUNCTION ast_items\n"
+    "PRIVATE FUNCTION ast_tokens(children: ARRAY OF Ast) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"tokens\", EMPTY STRING, children)\n"
+    "END FUNCTION ast_tokens\n"
+    "PRIVATE FUNCTION ast_token(text: string) RETURNS Ast:\n"
+    "\tRETURN ast_node(\"token\", text, ARRAY END)\n"
+    "END FUNCTION ast_token\n"
+    "PRIVATE FUNCTION ast_join(left: Ast, right: Ast) RETURNS Ast:\n"
+    "\tMUTABLE VARIABLE children: ARRAY OF Ast = ARRAY END\n"
+    "\tFOR child: Ast IN left.children:\n"
     "\t\tchildren.push(child)\n"
-    "\tend\n"
-    "\tfor child: Ast in right.children:\n"
+    "\tEND\n"
+    "\tFOR child: Ast IN right.children:\n"
     "\t\tchildren.push(child)\n"
-    "\tend\n"
-    "\treturn ast_node(\"tokens\", \"\", children)\n"
-    "end\n";
+    "\tEND\n"
+    "\tRETURN ast_node(\"tokens\", EMPTY STRING, children)\n"
+    "END FUNCTION ast_join\n";
 
 /* Whether an expression converts to a structured Ast node.
    Anything else converts to token nodes, which preserves it
@@ -376,6 +389,7 @@ int freya_macro_expr_supported(const FreyaExpr *expr) {
     case FREYA_EXPR_OTHERWISE:
     case FREYA_EXPR_AWAIT:
     case FREYA_EXPR_UNSAFE:
+    case FREYA_EXPR_CONVERT:
         return freya_macro_expr_supported(expr->left);
     case FREYA_EXPR_BINARY:
     case FREYA_EXPR_INDEX:
@@ -425,7 +439,7 @@ int freya_macro_expr_supported(const FreyaExpr *expr) {
         return freya_macro_expr_supported(expr->left);
     case FREYA_EXPR_ENUM_VARIANT:
         if (!expr->is_new_expr || expr->text == NULL ||
-            strcmp(expr->text, "new") != 0) {
+            strcmp(expr->text, "NEW") != 0) {
             return 0;
         }
         for (i = 0; i < expr->args.count; i++) {
@@ -495,7 +509,7 @@ void freya_macro_emit_expr_ast(QuoteEmit *quote, TokenVec *out,
         break;
     case FREYA_EXPR_BOOLEAN:
         emit_ast_node(quote, out, "boolean",
-                      expr->boolean_value ? "true" : "false",
+                      expr->boolean_value ? "TRUE" : "FALSE",
                       expr->boolean_value ? 4 : 5, expr->span, NULL, 0,
                       NULL);
         break;
@@ -516,16 +530,24 @@ void freya_macro_emit_expr_ast(QuoteEmit *quote, TokenVec *out,
     }
     case FREYA_EXPR_OTHERWISE:
     case FREYA_EXPR_AWAIT:
-    case FREYA_EXPR_UNSAFE: {
+    case FREYA_EXPR_UNSAFE:
+    case FREYA_EXPR_CONVERT: {
         const FreyaExpr *children[1] = {expr->left};
+        char type_buffer[256];
         const char *kind = expr->kind == FREYA_EXPR_OTHERWISE
                                ? "otherwise"
                            : expr->kind == FREYA_EXPR_AWAIT
                                ? "await"
+                           : expr->kind == FREYA_EXPR_CONVERT
+                               ? "convert"
                                : "unsafe";
         const char *text = expr->kind == FREYA_EXPR_OTHERWISE
                                ? (expr->otherwise_absent ? "absent"
                                                          : "error")
+                           : expr->kind == FREYA_EXPR_CONVERT
+                               ? freya_type_name(expr->convert_type,
+                                                 type_buffer,
+                                                 sizeof type_buffer)
                                : "";
         emit_ast_node(quote, out, kind, text, strlen(text),
                       expr->span, children, 1, NULL);
@@ -606,7 +628,7 @@ void freya_macro_emit_expr_ast(QuoteEmit *quote, TokenVec *out,
             exit(1);
         }
         if (is_new && (!expr->is_new_expr || expr->text == NULL ||
-                       strcmp(expr->text, "new") != 0)) {
+                       strcmp(expr->text, "NEW") != 0)) {
             quote->failed = 1;
             snprintf(quote->message, sizeof quote->message,
                      "quote expression form is not structured; use "
@@ -683,7 +705,7 @@ static void emit_ast_node(QuoteEmit *quote, TokenVec *out,
     freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
     freya_macro_tv_ident(out, "children", span);
     freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
-    freya_macro_tv_kind(out, FREYA_TOK_LBRACKET, span);
+    freya_macro_tv_kind(out, FREYA_TOK_ARRAY, span);
     for (i = 0; i < child_count; i++) {
         if (i > 0) {
             freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
@@ -697,7 +719,7 @@ static void emit_ast_node(QuoteEmit *quote, TokenVec *out,
             freya_macro_emit_expr_ast(quote, out, children[i]);
         }
     }
-    freya_macro_tv_kind(out, FREYA_TOK_RBRACKET, span);
+    freya_macro_tv_kind(out, FREYA_TOK_END, span);
     freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
     freya_macro_tv_ident(out, "line", span);
     freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
@@ -733,7 +755,7 @@ void freya_macro_emit_tokens_ast(FreyaArena *arena, TokenVec *out,
     freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
     freya_macro_tv_ident(out, "children", span);
     freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
-    freya_macro_tv_kind(out, FREYA_TOK_LBRACKET, span);
+    freya_macro_tv_kind(out, FREYA_TOK_ARRAY, span);
     while (i < count) {
         if (!first) {
             freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
@@ -782,8 +804,8 @@ void freya_macro_emit_tokens_ast(FreyaArena *arena, TokenVec *out,
             freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
             freya_macro_tv_ident(out, "children", span);
             freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
-            freya_macro_tv_kind(out, FREYA_TOK_LBRACKET, span);
-            freya_macro_tv_kind(out, FREYA_TOK_RBRACKET, span);
+            freya_macro_tv_kind(out, FREYA_TOK_ARRAY, span);
+            freya_macro_tv_kind(out, FREYA_TOK_END, span);
             freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
             freya_macro_tv_ident(out, "line", span);
             freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
@@ -800,7 +822,7 @@ void freya_macro_emit_tokens_ast(FreyaArena *arena, TokenVec *out,
             i++;
         }
     }
-    freya_macro_tv_kind(out, FREYA_TOK_RBRACKET, span);
+    freya_macro_tv_kind(out, FREYA_TOK_END, span);
     freya_macro_tv_kind(out, FREYA_TOK_COMMA, span);
     freya_macro_tv_ident(out, "line", span);
     freya_macro_tv_kind(out, FREYA_TOK_COLON, span);

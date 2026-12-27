@@ -6,27 +6,27 @@
    the advanced state back to the receiver variable. */
 void test_regression_008_generic_iterator_writeback(void) {
     RunResult result = run_source(
-        "import std::typing from std as typing\n" "private generic structure Repeat where T: typing::AnyType:\n"
-        "\tpublic field value: T\n"
-        "\tpublic field remaining: integer\n"
-        "end\n"
-        "generic implement Iterator<T> for Repeat<T> where T: typing::AnyType:\n"
-        "\tpublic function next(mutable variable self: Repeat<T>) returns Option<T>:\n"
-        "\t\tif self.remaining <= 0:\n"
-        "\t\t\treturn None\n"
-        "\t\tend\n"
-        "\t\tself.remaining -= 1\n"
-        "\t\treturn Some(self.value)\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable repeat: Repeat<string> = new Repeat<string>( value: "
-        "\"go\", remaining: 2 )\n"
-        "\tfor word: string in repeat:\n"
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC STRUCTURE Repeat WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "\tPUBLIC FIELD remaining: integer\n"
+        "END STRUCTURE Repeat\n"
+        "GENERIC IMPLEMENT Iterator OF T FOR Repeat OF T WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Repeat OF T) RETURNS Maybe OF T:\n"
+        "\t\tIF SELF.remaining LESS THAN OR EQUAL 0:\n"
+        "\t\t\tRETURN None\n"
+        "\t\tEND\n"
+        "\t\tBIND SELF.remaining - 1 TO SELF.remaining\n"
+        "\t\tRETURN Some(SELF.value)\n"
+        "\tEND FUNCTION next\n"
+        "END IMPLEMENT Repeat\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE repeat: Repeat OF string = NEW Repeat OF string( value: \"go\", remaining: 2 )\n"
+        "\tFOR word: string IN repeat:\n"
         "\t\tprint(word)\n"
-        "\tend\n"
+        "\tEND\n"
         "\tprint(repeat.remaining)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("go\ngo\n0\n", result.output);
 }

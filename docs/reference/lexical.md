@@ -15,7 +15,7 @@ one file and a final line with no newline. Diagnostics count each
 form as one line, so a CRLF file reports the same line and column
 as the same program with LF endings. Statements are terminated by
 a newline. An expression may continue on the next line after a
-binary operator, after `=`, inside `()`, `[]`, and `{}`, or before
+binary operator, after `=`, inside `()`, `ARRAY ... END`, and `{}`, or before
 a `.method` in a chain. Indentation carries no meaning. A line comment starts with
 `//` and runs to the end of the line. A block comment starts with
 `/*` and ends with `*/`; block comments nest, so an inner `/*`
@@ -26,13 +26,13 @@ the line break it spans. An unterminated block comment is a
 diagnostic at its opening span. There is no `#` comment.
 
 ```freya run
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     // A line comment runs to the end of the line.
     /* A block comment /* nests */ like this. */
-    variable total: integer = 1 +
+    VARIABLE total: integer = 1 +
         2
     print(total)
-end
+END FUNCTION main
 // output:
 // 3
 ```
@@ -40,57 +40,68 @@ end
 ## Identifiers and keywords
 
 An identifier is a name for a variable, parameter, field, function,
-type, or module (an `as` alias, or one segment of a bound full module
+type, or module (an `AS` alias, or one segment of a bound full module
 path). Identifiers are ASCII-only: an ASCII letter or `_` followed by
 ASCII letters, digits, and `_`. A non-ASCII character in code is one
 `E0101` diagnostic per identifier run, naming the character and its
 codepoint; non-ASCII text belongs in a string or comment, where UTF-8 is
 ordinary text. Source files are UTF-8; invalid UTF-8 is a single `E0105`
-diagnostic. The words `test`, `setup`, `teardown`, and `skip` are
-recognized only in test-block position and remain ordinary identifiers
-elsewhere, so `function test(n: integer) returns integer:` and `variable
-skip: integer = 1` keep working. The words `generator` and `yield` are
-reserved, as are `asynchronous`, `await`, and `unsafe`. `macro_rules`
-is contextual: it introduces a macro declaration only in declaration
+diagnostic. Keywords are full words in uppercase; a lowercase or
+mixed-case spelling is a plain parse error. The words `TEST`,
+`SETUP`, `TEARDOWN`, and `SKIP` are recognized only in test-block
+position and remain ordinary identifiers elsewhere, so a function
+named `TEST` and a variable named `skip` keep working. The words
+`GENERATOR` and `YIELD` are reserved, as are `ASYNCHRONOUS`,
+`AWAIT`, and `UNSAFE`. `MACRO_RULES` is contextual: it introduces
+a macro declaration only in declaration
 position before `!`, and remains an ordinary identifier elsewhere. The
 `$` token and the `!` token appear only in macro declarations and
 invocations.
 
-The names `Option`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
+The names `Maybe`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
 `JsonValue`, `Some`, `None`, `Success`, and `Failure` are reserved for the
 builtin types and variants, as are the builtin trait names `Add`,
 `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`, `Ord`, and `Hash`.
 
-`native` and `foreign` are contextual: they introduce a native
+`NATIVE` and `FOREIGN` are contextual: they introduce a native
 or foreign declaration only in declaration position before
-`function`, and remain ordinary identifiers elsewhere, so a
-variable or field named `native` or `foreign` keeps working.
+`FUNCTION`, and remain ordinary identifiers elsewhere, so a
+variable or field named `NATIVE` or `FOREIGN` keeps working.
 
-`reference` is contextual: it introduces a reference binding
+`REFERENCE` is contextual: it introduces a reference binding
 only where a binding, parameter, field, pattern binding, or
 return mode is expected and another identifier follows, and
 remains an ordinary identifier elsewhere, so a variable,
-field, parameter, or type named `reference` keeps working.
+field, parameter, or type named `REFERENCE` keeps working.
 
-`new`, `mutable`, and `variable` are reserved keywords: `new`
-introduces a constructor expression (`new Point(10, 20)`), and
-`mutable` and `variable` introduce binding declarations. The
+`NEW`, `MUTABLE`, and `VARIABLE` are reserved keywords: `NEW`
+introduces a constructor expression (`NEW Point(10, 20)`), and
+`MUTABLE` and `VARIABLE` introduce binding declarations. The
 names `var`, `int`, `pub`, `let`, and `fn` are ordinary
 identifiers.
 
-`use` is a reserved keyword: it introduces a use binding or a
+`USE` is a reserved keyword: it introduces a use binding or a
 re-export (see [Modules](modules.md)) and cannot name a variable,
-parameter, field, function, or type. `public` and `private` are
-reserved keywords: they declare visibility and cannot name a
-variable, parameter, field, function, or type. The words
-`returns` and `constant` are contextual: `returns` introduces a
-return type after a parameter list, and `constant` introduces a
+parameter, field, function, or type. `PRIVATE`, `PUBLIC`, and
+`EXPORT` are reserved keywords: they declare the visibility
+tier and cannot name a variable, parameter, field, function,
+or type. `ANNOTATIONS`, `DO`, `NOTHING`, `EMPTY`, and `STRING`
+are reserved keywords: they introduce the annotations block,
+the `DO NOTHING` statement, and the typed empty forms
+(`EMPTY STRING`, `EMPTY ARRAY OF T`, `EMPTY MAP OF K TO V`,
+`EMPTY SET OF T`). `STRING` is distinct from the primitive
+type name `string`, which stays lowercase with `integer`,
+`float`, `boolean`, `character`, and `void`: primitive types
+are not keywords. The empty string literal is not written
+with quotes; `EMPTY STRING` is the empty string. The words
+`RETURNS` and `CONSTANT` are contextual: `RETURNS` introduces a
+return type after a parameter list, and `CONSTANT` introduces a
 constant declaration after a visibility; elsewhere each remains
-an ordinary identifier. The words `class`, `static`, `property`,
-`constructor`, and `dynamic` are contextual. `class` is special
-only in declaration position, `static`, `property`, and
-`constructor` only
-where a class member is expected, and `dynamic` only in type position
+an ordinary identifier. The words `CLASS`, `STATIC`, `PROPERTY`,
+`CONSTRUCTOR`, and `DYNAMIC` are contextual. `CLASS` is special
+only in declaration position, `STATIC`, `PROPERTY`, and
+`CONSTRUCTOR` only
+where a class member is expected, and `DYNAMIC` only in type position
 before a trait name; elsewhere each remains an ordinary identifier,
 so existing identifiers with those names keep working. See
 [Classes](classes.md) and [Traits](traits.md).
@@ -100,21 +111,21 @@ so existing identifiers with those names keep working. See
 Integer literals are decimal. A sized literal carries an adjacent
 suffix: `42i32`, `42u32`, `42u64`, `1.5f32`, `2f32`. A plain literal
 is always `integer` or `float`, even where a sized type is annotated,
-so `variable x: i32 = 1` is a type error and `variable x: i32 = 1i32` is
+so `VARIABLE x: i32 = 1` is a type error and `VARIABLE x: i32 = 1i32` is
 required. Any other adjacent suffix is a diagnostic. A suffixed
 literal outside its type range is a diagnostic, except the signed
 minima written with a leading `-`: `-2147483648i32` and
 `-9223372036854775808`.
 
 ```freya run
-private function main() returns void:
-    variable answer: i32 = 40i32 + 2i32
-    variable biggest: u64 = 18446744073709551615u64
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE answer: i32 = 40i32 + 2i32
+    VARIABLE biggest: u64 = 18446744073709551615u64
     print(answer)
     print(biggest)
     print(biggest.wrapping_add(1u64))
     print(0.1f32 + 0.2f32)
-end
+END FUNCTION main
 // output:
 // 42
 // 18446744073709551615
@@ -130,7 +141,7 @@ string or `character` literal, and a backslash at the end of a line is
 not a line continuation; write `\n` or `\r` for those characters
 as data. A `character` literal is single-quoted and holds exactly one
 scalar value: `'a'`, `'\n'`, `'\u{1F600}'`. Boolean literals are
-`true` and `false`.
+`TRUE` and `FALSE`.
 
 ## String interpolation
 
@@ -146,13 +157,13 @@ places for `float` and `f32`, and a maximum codepoint count for
 Width and precision are at most 1000.
 
 ```freya run
-private function main() returns void:
-    variable name: string = "freya"
-    variable n: integer = 42
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE name: string = "freya"
+    VARIABLE n: integer = 42
     print("hello, {name}! n={n + 1}")
     print("{{literal} brace")
     print("{42:5}|{3.14159:.2}")
-end
+END FUNCTION main
 // output:
 // hello, freya! n=43
 // {literal} brace
@@ -161,12 +172,11 @@ end
 
 ## Operators as tokens
 
-`a--b` lexes `--` as the decrement token, so write `a - -b` with
-spaces for subtracting a negative. The conditional `?` keeps
+The conditional `?` keeps
 whitespace before it (`cond ? a : b`); an adjacent `?` such as
 `f()?` is a parse error, because propagation is spelled
-`f() otherwise error`. The words `case`, `otherwise`, `error`, and
-`absent` are contextual: they keep working as ordinary identifiers
+`f() OTHERWISE ERROR`. The words `CASE`, `OTHERWISE`, `ERROR`, and
+`ABSENT` are contextual: they keep working as ordinary identifiers
 outside the positions that introduce them. The full operator
 table is in [Expressions](expressions.md#operator-precedence).
 

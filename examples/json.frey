@@ -1,30 +1,30 @@
 // JSON through std/json over JsonValue.
-import std::json from std as json
+IMPORT std::json FROM std AS json
 
-private function main() returns void:
-	variable text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
-	match json::parse(text):
-		case Success(value):
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+	MATCH json::parse(text):
+		CASE Success(value):
 			print(json::stringify(value))
-			match value:
-				case JsonValue::Object(fields):
-					print(json::stringify(fields["name"]))
-				end
-				case _:
+			MATCH value:
+				CASE JsonValue::Object(fields):
+					print(json::stringify(fields AT "name"))
+				END
+				CASE _:
 					print("not an object")
-				end
-			end
-		end
-		case Failure(message):
+				END
+			END
+		END
+		CASE Failure(message):
 			print(message)
-		end
-	end
-	match json::parse("[1,"):
-		case Success(value):
+		END
+	END
+	MATCH json::parse("[1,"):
+		CASE Success(value):
 			print(json::stringify(value))
-		end
-		case Failure(message):
+		END
+		CASE Failure(message):
 			print(message)
-		end
-	end
-end
+		END
+	END
+END FUNCTION main

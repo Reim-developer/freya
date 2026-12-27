@@ -42,10 +42,10 @@ void test_regression_102_structured_diagnostics(void) {
     /* Type mismatch: code, caret label, expected, found,
        and help all render. */
     result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable count: integer = \"three\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE count: integer = \"three\"\n"
         "\tprint(count)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "error[E0401]"));
@@ -59,9 +59,9 @@ void test_regression_102_structured_diagnostics(void) {
 
     /* Parser expectation: structured expected/found tokens. */
     result = run_source(
-        "private function main() returns void\n"
+        "PRIVATE FUNCTION main() RETURNS void\n"
         "\tprint(1)\n"
-        "end\n");
+        "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "error[E0201]"));
@@ -75,29 +75,29 @@ void test_regression_102_structured_diagnostics(void) {
        runtime classes each carry their own code and label;
        none falls back to a generic runtime or syntax code. */
     result = run_source(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"bad \\q\")\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "error[E0103]"));
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "invalid escape"));
 
     result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable x: integer = 1\n"
-        "\tx = 2\n"
-        "end\n");
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: integer = 1\n"
+        "\tBIND 2 TO x\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "error[E0601]"));
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "immutable binding"));
 
     result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable xs: integer[] = [1, 2]\n"
-        "\tprint(xs[5])\n"
-        "end\n");
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
+        "\tprint(xs AT 5)\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "error[E1002]"));

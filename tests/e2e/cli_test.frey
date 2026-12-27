@@ -1,70 +1,70 @@
 // CLI contract, native-test runner, stdlib argv/env/stdin,
 // and byte-exact IO through the real binary.
-import e2e from e2e as harness
-import std::fs from std as fs
-import std::path from std as path
-import std::process from std as process
+IMPORT e2e FROM e2e AS harness
+IMPORT std::fs FROM std AS fs
+IMPORT std::path FROM std AS path
+IMPORT std::process FROM std AS process
 
-private function main() returns integer:
-	mutable variable h: harness::Harness = harness::harness_new()
-	h = stdlib_io(h)
-	h = native_testing(h)
-	h = declared_test_targets(h)
-	h = cli_contract(h)
-	return h.finish("cli", 37)
-end
+PRIVATE FUNCTION main() RETURNS integer:
+	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
+	BIND stdlib_io(h) TO h
+	BIND native_testing(h) TO h
+	BIND declared_test_targets(h) TO h
+	BIND cli_contract(h) TO h
+	RETURN h.finish("cli", 37)
+END FUNCTION main
 
-private function stdlib_io(mutable variable h: harness::Harness) returns harness::Harness:
+PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
 	// Stdlib through the real binary: argv, env, stdin, file
 	// round-trip, file error as Result, and exit code.
-	variable dir: string = h.temp_dir("stdlib")
-	variable data_path: string = path::join(dir, "data.txt")
-	variable source: string =
-		"import std::fs from std as fs\nimport std::io from std as io\nprivate function main() returns void:\n\tprint(len(args()))\n\tprint(args()[0])\n\tmatch env(\"FREYA_E2E_ENV\"):\n\t\tcase Some(value):\n\t\t\tprint(value)\n\t\tend\n\t\tcase None:\n\t\t\tprint(\"missing\")\n\t\tend\n\tend\n\tmatch io::read_line():\n\t\tcase Some(line):\n\t\t\tprint(line)\n\t\tend\n\t\tcase None:\n\t\t\tprint(\"eof\")\n\t\tend\n\tend\n\tmatch fs::write(" +
+	VARIABLE dir: string = h.temp_dir("stdlib")
+	VARIABLE data_path: string = path::join(dir, "data.txt")
+	VARIABLE source: string =
+		"IMPORT std::fs FROM std AS fs\nIMPORT std::io FROM std AS io\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(len(args()))\n\tprint(args() AT 0)\n\tMATCH env(\"FREYA_E2E_ENV\"):\n\t\tCASE Some(value):\n\t\t\tprint(value)\n\t\tEND\n\t\tCASE None:\n\t\t\tprint(\"missing\")\n\t\tEND\n\tEND\n\tMATCH io::read_line():\n\t\tCASE Some(line):\n\t\t\tprint(line)\n\t\tEND\n\t\tCASE None:\n\t\t\tprint(\"eof\")\n\t\tEND\n\tEND\n\tMATCH fs::write(" +
 		harness::string_literal(data_path) +
-		", \"payload\\n\"):\n\t\tcase Success(n):\n\t\t\tprint(n)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(" +
+		", \"payload\\n\"):\n\t\tCASE Success(n):\n\t\t\tprint(n)\n\t\tEND\n\t\tCASE Failure(message):\n\t\t\tprint(message)\n\t\tEND\n\tEND\n\tMATCH fs::read(" +
 		harness::string_literal(data_path) +
-		"):\n\t\tcase Success(content):\n\t\t\tprint(content)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\n\tmatch fs::read(\"/nonexistent/freya-e2e\"):\n\t\tcase Success(content):\n\t\t\tprint(content)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\nend\n"
-	variable file: string = path::join(dir, "main.frey")
+		"):\n\t\tCASE Success(content):\n\t\t\tprint(content)\n\t\tEND\n\t\tCASE Failure(message):\n\t\t\tprint(message)\n\t\tEND\n\tEND\n\tMATCH fs::read(\"/nonexistent/freya-e2e\"):\n\t\tCASE Success(content):\n\t\t\tprint(content)\n\t\tEND\n\t\tCASE Failure(message):\n\t\t\tprint(message)\n\t\tEND\n\tEND\nEND FUNCTION main\n"
+	VARIABLE file: string = path::join(dir, "main.frey")
 	h.write(file, source)
-	variable ran: process::Output =
-		h.run_full(["run", file, "alpha", "beta"], ["FREYA_E2E_ENV=present"], "stdin line\n", true,
-		"", 30000)
-	h.check("stdlib argv env stdin file", ran.status == 0 and ran.stdout
+	VARIABLE ran: process::Output =
+		h.run_full(ARRAY "run", file, "alpha", "beta" END, ARRAY "FREYA_E2E_ENV=present" END,
+		"stdin line\n", TRUE, EMPTY STRING, 30000)
+	h.check("stdlib argv env stdin file", ran.status EQUAL 0 AND ran.stdout
 		.starts_with("2\nalpha\npresent\nstdin line\n8\npayload\n\n/nonexistent/freya-e2e: "),
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
-	variable exited: process::Output =
-		h.program("private function main() returns void:\n\tprint(\"before\")\n\texit(5)\nend\n",
-		"run")
-	h.check("std exit code", exited.status == 5 and exited.stdout == "before\n" and exited.stderr ==
-		"", "rc={exited.status} out={exited.stdout} err={exited.stderr}")
+	VARIABLE exited: process::Output =
+		h.program("PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(\"before\")\n" +
+		"\texit(5)\n" + "END FUNCTION main\n", "run")
+	h.check("std exit code", exited.status EQUAL 5 AND exited.stdout EQUAL "before\n" AND exited
+		.stderr EQUAL EMPTY STRING, "rc={exited.status} out={exited.stdout} err={exited.stderr}")
 	// Newline translation is explicit. The plain file pair
 	// moves exact bytes; the text pair normalizes to LF on
 	// read and writes CRLF on every platform, simulating
 	// Windows text semantics on Linux too. The on-disk bytes
 	// are compared through read_bytes, byte for byte.
-	variable exact_path: string = path::join(dir, "exact.bin")
-	variable text_path: string = path::join(dir, "text.txt")
-	variable content: string = "a\\r\\nb\\nc\\rd"
-	variable newline_source: string =
-		"import std::fs from std as fs\nprivate function main() returns void:\n\tprint(fs::write(" +
+	VARIABLE exact_path: string = path::join(dir, "exact.bin")
+	VARIABLE text_path: string = path::join(dir, "text.txt")
+	VARIABLE content: string = "a\\r\\nb\\nc\\rd"
+	VARIABLE newline_source: string =
+		"IMPORT std::fs FROM std AS fs\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(fs::write(" +
 		harness::string_literal(exact_path) + ", \"{content}\").value_or(-1))\n\tprint(fs::read(" +
 		harness::string_literal(exact_path) +
-		").value_or(\"?\") == \"{content}\")\n\tprint(fs::read_text(" +
+		").value_or(\"?\" ) EQUAL \"{content}\")\n\tprint(fs::read_text(" +
 		harness::string_literal(exact_path) +
-		").value_or(\"?\") == \"a\\nb\\nc\\nd\")\n\tprint(fs::write_text(" +
+		").value_or(\"?\" ) EQUAL \"a\\nb\\nc\\nd\")\n\tprint(fs::write_text(" +
 		harness::string_literal(text_path) + ", \"{content}\").value_or(-1))\n\tprint(fs::read(" +
 		harness::string_literal(text_path) +
-		").value_or(\"?\") == \"a\\r\\nb\\r\\nc\\rd\")\n\tprint(fs::read_text(" +
-		harness::string_literal(text_path) + ").value_or(\"?\") == \"a\\nb\\nc\\nd\")\nend\n"
+		").value_or(\"?\" ) EQUAL \"a\\r\\nb\\r\\nc\\rd\")\n\tprint(fs::read_text(" +
+		harness::string_literal(text_path) + ").value_or(\"?\" ) EQUAL \"a\\nb\\nc\\nd\")\nEND FUNCTION main\n"
 	h.write(file, newline_source)
-	variable newline_run: process::Output = h.run(["run", file])
-	variable exact_bytes: integer[] = fs::read_bytes(exact_path).value_or([])
-	variable text_bytes: integer[] = fs::read_bytes(text_path).value_or([])
-	h.check("file newline modes", newline_run.status == 0 and newline_run.stdout ==
-		"8\ntrue\ntrue\n9\ntrue\ntrue\n" and
-		bytes_equal(exact_bytes, [97, 13, 10, 98, 10, 99, 13, 100]) and
-		bytes_equal(text_bytes, [97, 13, 10, 98, 13, 10, 99, 13, 100]),
+	VARIABLE newline_run: process::Output = h.run(ARRAY "run", file END)
+	VARIABLE exact_bytes: ARRAY OF integer = fs::read_bytes(exact_path).value_or(ARRAY END)
+	VARIABLE text_bytes: ARRAY OF integer = fs::read_bytes(text_path).value_or(ARRAY END)
+	h.check("file newline modes", newline_run.status EQUAL 0 AND newline_run.stdout EQUAL
+		"8\ntrue\ntrue\n9\ntrue\ntrue\n" AND
+		bytes_equal(exact_bytes, ARRAY 97, 13, 10, 98, 10, 99, 13, 100 END) AND
+		bytes_equal(text_bytes, ARRAY 97, 13, 10, 98, 13, 10, 99, 13, 100 END),
 		"rc={newline_run.status} out={newline_run.stdout} err={newline_run.stderr}")
 	// UV_THREADPOOL_SIZE sizes the libuv threadpool behind
 	// asynchronous file work, default 4, read once when
@@ -73,316 +73,352 @@ private function stdlib_io(mutable variable h: harness::Harness) returns harness
 	// operation explicitly instead of reaching libuv,
 	// where 0 and non-numeric text would silently become 1
 	// and a negative value would wrap to 1024.
-	variable pool_path: string = path::join(dir, "pool.txt")
-	variable pool_source: string =
-		"import std::fs from std as fs\nprivate asynchronous function run() returns Future<void>:\n\tmatch await fs::write_asynchronous(" +
-		harness::string_literal(pool_path) +
-		", \"pool\"):\n\t\tcase Success(bytes):\n\t\t\tprint(bytes)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message)\n\t\tend\n\tend\nend\nprivate function main() returns void:\n\tblock_on(run())\nend\n"
+	VARIABLE pool_path: string = path::join(dir, "pool.txt")
+	VARIABLE pool_source: string =
+		"IMPORT std::fs FROM std AS fs\nPRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n\tMATCH AWAIT fs::write_asynchronous(" +
+		harness::string_literal(pool_path) + ", \"pool\"):\n" + "\t\tCASE Success(bytes):\n" +
+		"\t\t\tprint(bytes)\n" + "\t\tEND\n" + "\t\tCASE Failure(message):\n" +
+		"\t\t\tprint(message)\n" + "\t\tEND\n" + "\tEND\n" + "END FUNCTION run\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tblock_on(run())\n" + "END FUNCTION main\n"
 	h.write(file, pool_source)
-	mutable variable pool_ok: boolean = true
-	mutable variable pool_detail: string = ""
-	for value: string in ["-1", "0", "abc", "1025", "4abc", ""]:
-		variable invalid: process::Output =
-			h.run_full(["run", file], ["UV_THREADPOOL_SIZE=" + value], "", true, "", 30000)
-		if invalid.status != 0 or invalid.stdout !=
+	MUTABLE VARIABLE pool_ok: boolean = TRUE
+	MUTABLE VARIABLE pool_detail: string = EMPTY STRING
+	FOR value: string IN ARRAY "-1", "0", "abc", "1025", "4abc", EMPTY STRING END:
+		VARIABLE invalid: process::Output =
+			h.run_full(ARRAY "run", file END, ARRAY "UV_THREADPOOL_SIZE=" + value END, EMPTY STRING,
+			TRUE, EMPTY STRING, 30000)
+		IF invalid.status NOT EQUAL 0 OR invalid.stdout NOT EQUAL
 			"UV_THREADPOOL_SIZE must be a decimal integer from 1 to 1024\n":
-			pool_ok = false
-			pool_detail = pool_detail + value + ": rc={invalid.status} out={invalid.stdout} "
-		end
-	end
-	for value: string in ["1", "4", "64"]:
-		variable valid: process::Output =
-			h.run_full(["run", file], ["UV_THREADPOOL_SIZE=" + value], "", true, "", 30000)
-		if valid.status != 0 or valid.stdout != "4\n":
-			pool_ok = false
-			pool_detail = pool_detail + value + ": rc={valid.status} out={valid.stdout} "
-		end
-	end
+			BIND FALSE TO pool_ok
+			BIND pool_detail + value + ": rc={invalid.status} out={invalid.stdout} " TO pool_detail
+		END
+	END
+	FOR value: string IN ARRAY "1", "4", "64" END:
+		VARIABLE valid: process::Output =
+			h.run_full(ARRAY "run", file END, ARRAY "UV_THREADPOOL_SIZE=" + value END, EMPTY STRING,
+			TRUE, EMPTY STRING, 30000)
+		IF valid.status NOT EQUAL 0 OR valid.stdout NOT EQUAL "4\n":
+			BIND FALSE TO pool_ok
+			BIND pool_detail + value + ": rc={valid.status} out={valid.stdout} " TO pool_detail
+		END
+	END
 	h.check("UV_THREADPOOL_SIZE validation", pool_ok, pool_detail)
 	// Asynchronous HTTPS runs on libcurl's multi handle in the
 	// reactor, never the threadpool: an invalid
 	// UV_THREADPOOL_SIZE does not fail a fetch, which
 	// reaches the connection attempt instead.
-	variable https_source: string =
-		"import std::https from std as https\nprivate asynchronous function run() returns Future<void>:\n\tmatch await https::request_asynchronous(\"GET\", \"http://127.0.0.1:1/\", [], \"\", 0, false, \"\", \"\", \"\", \"\", false, 0, 0, 5000, \"auto\", \"\", \"\", \"\", false, []):\n\t\tcase Success(body):\n\t\t\tprint(body)\n\t\tend\n\t\tcase Failure(message):\n\t\t\tprint(message.contains(\"cannot connect\"))\n\t\tend\n\tend\nend\nprivate function main() returns void:\n\tblock_on(run())\nend\n"
+	VARIABLE https_source: string = "IMPORT std::https FROM std AS https\n" +
+		"PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n" +
+		"\tMATCH AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:1/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 5000, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n" +
+		"\t\tCASE Success(body):\n" + "\t\t\tprint(body)\n" + "\t\tEND\n" +
+		"\t\tCASE Failure(message):\n" + "\t\t\tprint(message.contains(\"cannot connect\"))\n" +
+		"\t\tEND\n" + "\tEND\n" + "END FUNCTION run\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tblock_on(run())\n" + "END FUNCTION main\n"
 	h.write(file, https_source)
-	variable https_run: process::Output =
-		h.run_full(["run", file], ["UV_THREADPOOL_SIZE=abc"], "", true, "", 30000)
-	h.check("asynchronous https ignores UV_THREADPOOL_SIZE", https_run.status == 0 and https_run
-		.stdout == "true\n", "rc={https_run.status} out={https_run.stdout} err={https_run.stderr}")
+	VARIABLE https_run: process::Output =
+		h.run_full(ARRAY "run", file END, ARRAY "UV_THREADPOOL_SIZE=abc" END, EMPTY STRING, TRUE,
+		EMPTY STRING, 30000)
+	h.check("asynchronous https ignores UV_THREADPOOL_SIZE", https_run.status EQUAL 0 AND https_run
+		.stdout EQUAL "true\n",
+		"rc={https_run.status} out={https_run.stdout} err={https_run.stderr}")
 	// print writes string bytes exactly and terminates with
 	// one LF, even when the string itself contains CRLF.
-	variable printed: process::Output =
-		h.program("private function main() returns void:\n\tprint(\"a\\r\\nb\")\nend\n", "run")
-	h.check("print exact bytes, LF terminator", printed.status == 0 and printed.stdout ==
+	VARIABLE printed: process::Output =
+		h.program("PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(\"a\\r\\nb\")\n" +
+		"END FUNCTION main\n", "run")
+	h.check("print exact bytes, LF terminator", printed.status EQUAL 0 AND printed.stdout EQUAL
 		"a\r\nb\n", "rc={printed.status} out={printed.stdout} err={printed.stderr}")
 	// io::read_line accepts LF, CRLF, and CR terminators, a
 	// final line without one, and reports end of input as
 	// None.
-	variable reader: string = path::join(dir, "reader.frey")
-	h.write(reader,
-		"import std::io from std as io\nprivate function main() returns void:\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\n\tprint(io::read_line().value_or(\"<eof>\"))\nend\n")
-	variable terminators: process::Output =
-		h.run_full(["run", reader], [], "one\r\ntwo\rthree\nfour", true, "", 30000)
-	h.check("read_line terminators", terminators.status == 0 and terminators.stdout ==
+	VARIABLE reader: string = path::join(dir, "reader.frey")
+	h.write(reader, "IMPORT std::io FROM std AS io\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tprint(io::read_line().value_or(\"<eof>\"))\n" +
+		"\tprint(io::read_line().value_or(\"<eof>\"))\n" +
+		"\tprint(io::read_line().value_or(\"<eof>\"))\n" +
+		"\tprint(io::read_line().value_or(\"<eof>\"))\n" +
+		"\tprint(io::read_line().value_or(\"<eof>\"))\n" + "END FUNCTION main\n")
+	VARIABLE terminators: process::Output =
+		h.run_full(ARRAY "run", reader END, ARRAY END, "one\r\ntwo\rthree\nfour", TRUE,
+		EMPTY STRING, 30000)
+	h.check("read_line terminators", terminators.status EQUAL 0 AND terminators.stdout EQUAL
 		"one\ntwo\nthree\nfour\n<eof>\n",
 		"rc={terminators.status} out={terminators.stdout} err={terminators.stderr}")
-	variable empty_lines: process::Output =
-		h.run_full(["run", reader], [], "\r\n\r", true, "", 30000)
-	h.check("read_line empty lines", empty_lines.status == 0 and empty_lines.stdout ==
+	VARIABLE empty_lines: process::Output =
+		h.run_full(ARRAY "run", reader END, ARRAY END, "\r\n\r", TRUE, EMPTY STRING, 30000)
+	h.check("read_line empty lines", empty_lines.status EQUAL 0 AND empty_lines.stdout EQUAL
 		"\n\n<eof>\n<eof>\n<eof>\n",
 		"rc={empty_lines.status} out={empty_lines.stdout} err={empty_lines.stderr}")
 	// main returning integer sets the exit status.
-	variable main_integer: process::Output =
-		h.program("private function main() returns integer:\n\treturn 7\nend\n", "run")
-	h.check("main integer exit", main_integer.status == 7, "rc={main_integer.status}")
+	VARIABLE main_integer: process::Output =
+		h.program("PRIVATE FUNCTION main() RETURNS integer:\n" + "\tRETURN 7\n" +
+		"END FUNCTION main\n", "run")
+	h.check("main integer exit", main_integer.status EQUAL 7, "rc={main_integer.status}")
 	// The per-module Freya test suite run from a foreign
 	// working directory: std imports resolve through the
 	// executable, not the cwd.
-	variable foreign: string = h.temp_dir("foreign")
-	variable suite: string = path::join(path::dirname(h.subject), "tests/freya")
+	VARIABLE foreign: string = h.temp_dir("foreign")
+	VARIABLE suite: string = path::join(path::dirname(h.subject), "tests/freya")
 	// Explicit files, not directory discovery: the point
 	// here is std resolution from a foreign cwd, not
 	// discovery (covered below, and by the std_native gate
 	// running the whole directory).
-	variable std_tests: process::Output =
-		h.run_full(["test", path::join(suite, "asynchronous_test.frey"),
+	VARIABLE std_tests: process::Output =
+		h.run_full(ARRAY "test", path::join(suite, "asynchronous_test.frey"),
 		path::join(suite, "collections_test.frey"), path::join(suite, "crypto_test.frey"),
 		path::join(suite, "env_process_test.frey"), path::join(suite, "ffi_test.frey"),
 		path::join(suite, "fs_test.frey"), path::join(suite, "https_test.frey"),
 		path::join(suite, "iter_test.frey"), path::join(suite, "json_test.frey"),
-		path::join(suite, "math_test.frey"), path::join(suite, "option_test.frey"),
+		path::join(suite, "math_test.frey"), path::join(suite, "maybe_test.frey"),
 		path::join(suite, "path_test.frey"), path::join(suite, "random_test.frey"),
 		path::join(suite, "reflect_test.frey"), path::join(suite, "result_test.frey"),
 		path::join(suite, "strings_test.frey"), path::join(suite, "tcp_test.frey"),
-		path::join(suite, "time_test.frey"), path::join(suite, "tls_test.frey")],
-		["FREYA_TEST_BINARY={h.binary}"], "", false, foreign, 120000)
-	h.check("std tests from foreign cwd", std_tests.status == 0 and std_tests.stdout
-		.ends_with("119 passed, 0 failed, 0 skipped\n") and not std_tests.stdout.contains("FAILED"),
+		path::join(suite, "time_test.frey"), path::join(suite, "tls_test.frey") END,
+		ARRAY "FREYA_TEST_BINARY={h.binary}" END, EMPTY STRING, FALSE, foreign, 120000)
+	h.check("std tests from foreign cwd", std_tests.status EQUAL 0 AND std_tests.stdout
+		.ends_with("119 passed, 0 failed, 0 skipped\n") AND NOT std_tests.stdout.contains("FAILED"),
 		"rc={std_tests.status} out={std_tests.stdout} err={std_tests.stderr}")
 	// A string is not an import path, and the diagnostic
 	// offers no migration spelling.
-	variable escape: process::Output =
-		h
-		.program("import \"std/../examples/hello.frey\" as escape\nprivate function main() returns void:\n\tprint(1)\nend\n",
-		"run")
-	h.check("string import rejected plainly", escape.status == 1 and escape.stderr
-		.contains("a string is not an import path") and not escape.stderr.contains("write 'import"),
+	VARIABLE escape: process::Output =
+		h.program("IMPORT \"std/../examples/hello.frey\" AS escape\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(1)\n" + "END FUNCTION main\n", "run")
+	h.check("string import rejected plainly", escape.status EQUAL 1 AND escape.stderr
+		.contains("a string is not an import path") AND NOT escape.stderr.contains("write 'import"),
 		"rc={escape.status} err={escape.stderr}")
-	variable missing: process::Output =
-		h
-		.program("import std::no_such_module from std as missing\nprivate function main() returns void:\n\tprint(1)\nend\n",
-		"run")
-	h.check("std import missing diagnosed", missing.status == 1 and missing.stderr
-		.contains("module 'std::no_such_module' not found in the standard library") and missing
-		.stderr.contains("no such module in std") and not missing.stderr
-		.contains("searched for") and not missing.stderr.contains("build.frey"),
+	VARIABLE missing: process::Output =
+		h.program("IMPORT std::no_such_module FROM std AS missing\n" +
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(1)\n" + "END FUNCTION main\n", "run")
+	h.check("std import missing diagnosed", missing.status EQUAL 1 AND missing.stderr
+		.contains("module 'std::no_such_module' not found in the standard library") AND missing
+		.stderr.contains("no such module in std") AND NOT missing.stderr
+		.contains("searched for") AND NOT missing.stderr.contains("build.frey"),
 		"rc={missing.status} err={missing.stderr}")
-	return h
-end
+	RETURN h
+END FUNCTION stdlib_io
 
-private function bytes_equal(left: integer[], right: integer[]) returns boolean:
-	if len(left) != len(right):
-		return false
-	end
-	mutable variable i: integer = 0
-	while i < len(left):
-		if left[i] != right[i]:
-			return false
-		end
-		i += 1
-	end
-	return true
-end
+PRIVATE FUNCTION bytes_equal(left: ARRAY OF integer, right: ARRAY OF integer) RETURNS boolean:
+	IF len(left) NOT EQUAL len(right):
+		RETURN FALSE
+	END
+	MUTABLE VARIABLE i: integer = 0
+	WHILE i LESS THAN len(left):
+		IF left AT i NOT EQUAL right AT i:
+			RETURN FALSE
+		END
+		BIND i + 1 TO i
+	END
+	RETURN TRUE
+END FUNCTION bytes_equal
 
 // Native testing: discovery, isolation, capture, filter,
 // list, skip, setup/teardown, exit codes, and entry-file-only
 // tests.
-private function native_testing(mutable variable h: harness::Harness) returns harness::Harness:
-	variable root: string = h.temp_dir("native-testing")
+PRIVATE FUNCTION native_testing(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
+	VARIABLE root: string = h.temp_dir("native-testing")
 	h.write(path::join(root, "math_test.frey"),
-		"private function double(n: integer) returns integer:\n\treturn n * 2\nend\nsetup:\n\tprint(\"setup\")\nend\ntest \"doubles\":\n\tprint(\"hidden on pass\")\n\tassert_eq(double(21), 42)\nend\ntest \"fails\":\n\tprint(\"shown on failure\")\n\tassert_eq(double(2), 5, \"math\")\nend\ntest \"later\" skip:\n\tassert_eq(1, 2)\nend\n")
-	h.write(path::join(root, "sub/other_test.frey"), "test \"other\":\n\tassert_true(true)\nend\n")
-	h.write(path::join(root, "plain.frey"), "test \"not discovered\":\n\tassert_eq(1, 2)\nend\n")
-	variable discovered: process::Output = h.run(["test", root])
-	h.check("freya test discovery and isolation", discovered.status == 1 and discovered.stdout
-		.contains("::doubles ... ok") and discovered.stdout.contains("::fails ... FAILED") and
-		discovered.stdout.contains("::later ... skipped") and discovered.stdout
-		.contains("::other ... ok") and not discovered.stdout.contains("not discovered") and
-		not discovered.stdout.contains("hidden on pass") and discovered.stdout
-		.contains("shown on failure") and discovered.stdout
-		.contains("assert_eq failed: expected 5, got 4: math") and discovered.stdout
+		"PRIVATE FUNCTION double(n: integer) RETURNS integer:\n" + "\tRETURN n * 2\n" +
+		"END FUNCTION double\n" + "SETUP:\n" + "\tprint(\"setup\")\n" + "END\n" +
+		"TEST \"doubles\":\n" + "\tprint(\"hidden on pass\")\n" + "\tassert_eq(double(21), 42)\n" +
+		"END\n" + "TEST \"fails\":\n" + "\tprint(\"shown on failure\")\n" +
+		"\tassert_eq(double(2), 5, \"math\")\n" + "END\n" + "TEST \"later\" skip:\n" +
+		"\tassert_eq(1, 2)\n" + "END\n")
+	h.write(path::join(root, "sub/other_test.frey"), "TEST \"other\":\n\tassert_true(TRUE)\nEND\n")
+	h.write(path::join(root, "plain.frey"), "TEST \"not discovered\":\n\tassert_eq(1, 2)\nEND\n")
+	VARIABLE discovered: process::Output = h.run(ARRAY "test", root END)
+	h.check("freya test discovery and isolation", discovered.status EQUAL 1 AND discovered.stdout
+		.contains("::doubles ... ok") AND discovered.stdout.contains("::fails ... FAILED") AND
+		discovered.stdout.contains("::later ... skipped") AND discovered.stdout
+		.contains("::other ... ok") AND NOT discovered.stdout.contains("not discovered") AND
+		NOT discovered.stdout.contains("hidden on pass") AND discovered.stdout
+		.contains("shown on failure") AND discovered.stdout
+		.contains("assert_eq failed: expected 5, got 4: math") AND discovered.stdout
 		.contains("2 passed, 1 failed, 1 skipped"),
 		"rc={discovered.status} out={discovered.stdout} err={discovered.stderr}")
-	variable listed: process::Output = h.run(["test", "--list", root])
-	h.check("freya test list", listed.status == 0 and listed.stdout.contains("::doubles\n") and
+	VARIABLE listed: process::Output = h.run(ARRAY "test", "--list", root END)
+	h.check("freya test list", listed.status EQUAL 0 AND listed.stdout.contains("::doubles\n") AND
 		listed.stdout.contains("::later (skipped)"), "rc={listed.status} out={listed.stdout}")
-	variable filtered: process::Output = h.run(["test", "--filter", "doubles", root])
-	h.check("freya test filter", filtered.status == 0 and filtered.stdout
+	VARIABLE filtered: process::Output = h.run(ARRAY "test", "--filter", "doubles", root END)
+	h.check("freya test filter", filtered.status EQUAL 0 AND filtered.stdout
 		.contains("1 passed, 0 failed, 0 skipped, 3 filtered out"),
 		"rc={filtered.status} out={filtered.stdout}")
-	variable nomatch: process::Output = h.run(["test", "--filter=nomatch", root])
-	h.check("freya test filter matching nothing", nomatch.status == 1 and nomatch.stderr
+	VARIABLE nomatch: process::Output = h.run(ARRAY "test", "--filter=nomatch", root END)
+	h.check("freya test filter matching nothing", nomatch.status EQUAL 1 AND nomatch.stderr
 		.contains("no tests matched the filter"), "rc={nomatch.status} err={nomatch.stderr}")
-	variable nocapture: process::Output =
-		h.run(["test", "--nocapture", "--filter", "doubles", root])
-	h.check("freya test nocapture", nocapture.status == 0 and nocapture.stdout
+	VARIABLE nocapture: process::Output =
+		h.run(ARRAY "test", "--nocapture", "--filter", "doubles", root END)
+	h.check("freya test nocapture", nocapture.status EQUAL 0 AND nocapture.stdout
 		.contains("setup\nhidden on pass\n"), "rc={nocapture.status} out={nocapture.stdout}")
-	variable no_jit: process::Output = h.run(["test", "--no-jit", "--filter", "other", root])
-	h.check("freya test no-jit", no_jit.status == 0, "rc={no_jit.status} out={no_jit.stdout}")
+	VARIABLE no_jit: process::Output =
+		h.run(ARRAY "test", "--no-jit", "--filter", "other", root END)
+	h.check("freya test no-jit", no_jit.status EQUAL 0, "rc={no_jit.status} out={no_jit.stdout}")
 	// An explicit file is tested whatever its name; a compile
 	// error in one file does not stop the next file.
 	h.write(path::join(root, "broken_test.frey"),
-		"test \"broken\":\n\tvariable x: integer = \"nope\"\nend\n")
-	variable explicit: process::Output =
-		h.run(["test", path::join(root, "plain.frey"), path::join(root, "broken_test.frey"),
-		path::join(root, "sub/other_test.frey")])
-	h.check("freya test explicit files and file errors", explicit.status == 1 and explicit.stdout
-		.contains("::not discovered ... FAILED") and explicit.stdout
-		.contains("expected integer, found string") and explicit.stdout
-		.contains("::other ... ok") and explicit.stdout.contains("1 file error(s)"),
+		"TEST \"broken\":\n\tVARIABLE x: integer = \"nope\"\nEND\n")
+	VARIABLE explicit: process::Output =
+		h.run(ARRAY "test", path::join(root, "plain.frey"), path::join(root, "broken_test.frey"),
+		path::join(root, "sub/other_test.frey") END)
+	h.check("freya test explicit files and file errors", explicit.status EQUAL 1 AND explicit.stdout
+		.contains("::not discovered ... FAILED") AND explicit.stdout
+		.contains("expected integer, found string") AND explicit.stdout
+		.contains("::other ... ok") AND explicit.stdout.contains("1 file error(s)"),
 		"rc={explicit.status} out={explicit.stdout}")
-	variable empty: string = h.temp_dir("empty-discovery")
-	variable empty_run: process::Output = h.run(["test", empty])
-	h.check("freya test empty discovery", empty_run.status == 1 and empty_run.stderr
+	VARIABLE empty: string = h.temp_dir("empty-discovery")
+	VARIABLE empty_run: process::Output = h.run(ARRAY "test", empty END)
+	h.check("freya test empty discovery", empty_run.status EQUAL 1 AND empty_run.stderr
 		.contains("no tests found"), "rc={empty_run.status} err={empty_run.stderr}")
-	variable missing_path: process::Output = h.run(["test", "/nonexistent/freya-test"])
-	h.check("freya test missing path", missing_path.status == 2, "rc={missing_path.status}")
-	variable unknown: process::Output = h.run(["test", "--bogus"])
-	h.check("freya test unknown option", unknown.status == 2, "rc={unknown.status}")
-	variable no_value: process::Output = h.run(["test", "--filter"])
-	h.check("freya test filter without value", no_value.status == 2, "rc={no_value.status}")
+	VARIABLE missing_path: process::Output = h.run(ARRAY "test", "/nonexistent/freya-test" END)
+	h.check("freya test missing path", missing_path.status EQUAL 2, "rc={missing_path.status}")
+	VARIABLE unknown: process::Output = h.run(ARRAY "test", "--bogus" END)
+	h.check("freya test unknown option", unknown.status EQUAL 2, "rc={unknown.status}")
+	VARIABLE no_value: process::Output = h.run(ARRAY "test", "--filter" END)
+	h.check("freya test filter without value", no_value.status EQUAL 2, "rc={no_value.status}")
 	// Imported modules' tests are not run, main is not run,
 	// and a broken test does not affect freya run.
-	variable entry_only: process::Output =
-		h.module_program(["lib.frey", "main_test.frey"],
-		["public function answer() returns integer:\n\treturn 42\nend\ntest \"lib test\":\n\tassert_eq(1, 2)\nend\n",
-		"import lib from lib\nprivate function main() returns void:\n\tprint(\"main\")\nend\ntest \"uses lib\":\n\tassert_eq(lib::answer(), 42)\nend\n"],
-		"main_test.frey", "test")
-	h.check("freya test entry file only", entry_only.status == 0 and entry_only.stdout
-		.contains("::uses lib ... ok") and not entry_only.stdout.contains("lib test") and
-		not entry_only.stdout.contains("main\n"),
+	VARIABLE entry_only: process::Output =
+		h.module_program(ARRAY "lib.frey", "main_test.frey" END,
+		ARRAY "PUBLIC FUNCTION answer() RETURNS integer:\n" + "\tRETURN 42\n" +
+		"END FUNCTION answer\n" + "TEST \"lib test\":\n" + "\tassert_eq(1, 2)\n" + "END\n",
+		"IMPORT lib FROM lib\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tprint(\"main\")\n" + "END FUNCTION main\n" + "TEST \"uses lib\":\n" +
+		"\tassert_eq(lib::answer(), 42)\n" + "END\n" END, "main_test.frey", "test")
+	h.check("freya test entry file only", entry_only.status EQUAL 0 AND entry_only.stdout
+		.contains("::uses lib ... ok") AND NOT entry_only.stdout.contains("lib test") AND
+		NOT entry_only.stdout.contains("main\n"),
 		"rc={entry_only.status} out={entry_only.stdout} err={entry_only.stderr}")
-	variable broken: process::Output =
-		h
-		.program("private function main() returns void:\n\tprint(\"main\")\nend\ntest \"broken\":\n\tvariable x: integer = \"nope\"\nend\n",
-		"run")
-	h.check("broken test does not affect run", broken.status == 0 and broken.stdout == "main\n",
-		"rc={broken.status} out={broken.stdout} err={broken.stderr}")
-	return h
-end
+	VARIABLE broken: process::Output =
+		h.program("PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(\"main\")\n" +
+		"END FUNCTION main\n" + "TEST \"broken\":\n" + "\tVARIABLE x: integer = \"nope\"\n" +
+		"END\n", "run")
+	h.check("broken test does not affect run", broken.status EQUAL 0 AND broken.stdout EQUAL
+		"main\n", "rc={broken.status} out={broken.stdout} err={broken.stderr}")
+	RETURN h
+END FUNCTION native_testing
 
 // Declared test targets: in a project, freya test with no
 // path runs exactly the build.frey freya_test entries.
-private function declared_test_targets(mutable variable h: harness::Harness) returns harness::Harness:
-	variable root: string = h.temp_dir("declared-tests")
-	h.write(path::join(root, "src/main.frey"),
-		"private function main() returns void:\n\tprint(1)\nend\n")
+PRIVATE FUNCTION declared_test_targets(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
+	VARIABLE root: string = h.temp_dir("declared-tests")
+	h.write(path::join(root, "src/main.frey"), "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"\tprint(1)\n" + "END FUNCTION main\n")
 	h.write(path::join(root, "tests/math_test.frey"),
-		"test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n")
-	h.write(path::join(root, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\treturn b.graph([tests])\nend\n")
-	variable declared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
-	h.check("freya test declared project targets", declared.status == 0 and declared.stdout
-		.contains("tests/math_test.frey::adds ... ok") and declared.stdout
+		"TEST \"adds\":\n\tassert_eq(1 + 1, 2)\nEND\n")
+	h.write(path::join(root, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n" +
+		"\tRETURN b.graph(ARRAY tests END)\n" + "END FUNCTION targets\n")
+	VARIABLE declared: process::Output =
+		h.run_full(ARRAY "test" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+	h.check("freya test declared project targets", declared.status EQUAL 0 AND declared.stdout
+		.contains("tests/math_test.frey::adds ... ok") AND declared.stdout
 		.ends_with("1 passed, 0 failed, 0 skipped\n"),
 		"rc={declared.status} out={declared.stdout} err={declared.stderr}")
-	variable filtered: process::Output =
-		h.run_full(["test", "--filter", "adds"], [], "", false, root, 30000)
-	h.check("freya test declared project filter", filtered.status == 0 and filtered.stdout
+	VARIABLE filtered: process::Output =
+		h.run_full(ARRAY "test", "--filter", "adds" END, ARRAY END, EMPTY STRING, FALSE, root,
+		30000)
+	h.check("freya test declared project filter", filtered.status EQUAL 0 AND filtered.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
 		"rc={filtered.status} out={filtered.stdout} err={filtered.stderr}")
 	// An undeclared test file is a diagnostic, never a
 	// silent skip, and nothing runs.
 	h.write(path::join(root, "tests/extra_test.frey"),
-		"test \"extra\":\n\tassert_true(true)\nend\n")
-	variable undeclared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
-	h.check("freya test undeclared file diagnosed", undeclared.status == 1 and undeclared.stderr
-		.contains("tests/extra_test.frey' is not declared") and not undeclared.stdout
+		"TEST \"extra\":\n\tassert_true(TRUE)\nEND\n")
+	VARIABLE undeclared: process::Output =
+		h.run_full(ARRAY "test" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+	h.check("freya test undeclared file diagnosed", undeclared.status EQUAL 1 AND undeclared.stderr
+		.contains("tests/extra_test.frey' is not declared") AND NOT undeclared.stdout
 		.contains("adds"), "rc={undeclared.status} out={undeclared.stdout} err={undeclared.stderr}")
-	variable removed_extra: Result<integer, string> =
+	VARIABLE removed_extra: Result OF integer AND string =
 		fs::remove(path::join(root, "tests/extra_test.frey"))
 	// A declared entry that does not exist is a diagnostic
 	// naming the target and counts as a file error.
-	variable removed_math: Result<integer, string> =
+	VARIABLE removed_math: Result OF integer AND string =
 		fs::remove(path::join(root, "tests/math_test.frey"))
-	variable missing: process::Output = h.run_full(["test"], [], "", false, root, 30000)
-	h.check("freya test missing declared entry diagnosed", removed_extra.is_success() and
-		removed_math.is_success() and missing.status == 1 and missing.stderr
-		.contains("test target 'app-tests' entry 'tests/math_test.frey' does not exist") and missing
+	VARIABLE missing: process::Output =
+		h.run_full(ARRAY "test" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+	h.check("freya test missing declared entry diagnosed", removed_extra.is_success() AND
+		removed_math.is_success() AND missing.status EQUAL 1 AND missing.stderr
+		.contains("test target 'app-tests' entry 'tests/math_test.frey' does not exist") AND missing
 		.stdout.contains("1 file error(s)"),
 		"rc={missing.status} out={missing.stdout} err={missing.stderr}")
 	// Explicit paths still discover, project or not.
 	h.write(path::join(root, "tests/math_test.frey"),
-		"test \"adds\":\n\tassert_eq(1 + 1, 2)\nend\n")
-	variable explicit: process::Output = h.run_full(["test", "tests"], [], "", false, root, 30000)
-	h.check("freya test explicit directory in project", explicit.status == 0 and explicit.stdout
+		"TEST \"adds\":\n\tassert_eq(1 + 1, 2)\nEND\n")
+	VARIABLE explicit: process::Output =
+		h.run_full(ARRAY "test", "tests" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+	h.check("freya test explicit directory in project", explicit.status EQUAL 0 AND explicit.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
 		"rc={explicit.status} out={explicit.stdout} err={explicit.stderr}")
 	// Selecting a test target to build checks it.
-	variable build_test: process::Output =
-		h.run_full(["build", "app-tests"], [], "", false, root, 30000)
-	h.check("freya build checks the selected test target", build_test.status == 0 and build_test
+	VARIABLE build_test: process::Output =
+		h.run_full(ARRAY "build", "app-tests" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+	h.check("freya build checks the selected test target", build_test.status EQUAL 0 AND build_test
 		.stdout.contains("checked app-tests"),
 		"rc={build_test.status} out={build_test.stdout} err={build_test.stderr}")
 	// A removed target kind is a plain analysis error.
-	h.write(path::join(root, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\tvariable tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n\tvariable app: build::Target = b.freya_" +
-		"binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n\treturn b.graph([app, tests])\nend\n")
-	variable dependent: process::Output = h.run_full(["test"], [], "", false, root, 30000)
-	h.check("removed target kind diagnosed", dependent.status == 1 and dependent.stderr
+	h.write(path::join(root, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tVARIABLE tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n" +
+		"\tVARIABLE app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n" +
+		"\treturn b.graph([app, tests])\n" + "END FUNCTION targets\n")
+	VARIABLE dependent: process::Output =
+		h.run_full(ARRAY "test" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+	h.check("removed target kind diagnosed", dependent.status EQUAL 1 AND dependent.stderr
 		.contains("freya_" + "binary"),
 		"rc={dependent.status} out={dependent.stdout} err={dependent.stderr}")
 	// A project declaring no test target says so instead of
 	// discovering whatever the filesystem holds.
-	h.write(path::join(root, "build.frey"),
-		"import std::build from std as build\npublic function targets(b: build::Builder) returns build::Graph:\n\treturn b.graph([])\nend\n")
-	variable removed_again: Result<integer, string> =
+	h.write(path::join(root, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
+	VARIABLE removed_again: Result OF integer AND string =
 		fs::remove(path::join(root, "tests/math_test.frey"))
-	variable none_declared: process::Output = h.run_full(["test"], [], "", false, root, 30000)
-	h.check("freya test project without test targets", removed_again.is_success() and none_declared
-		.status == 1 and none_declared.stderr.contains("declares no test targets"),
+	VARIABLE none_declared: process::Output =
+		h.run_full(ARRAY "test" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+	h.check("freya test project without test targets", removed_again.is_success() AND none_declared
+		.status EQUAL 1 AND none_declared.stderr.contains("declares no test targets"),
 		"rc={none_declared.status} out={none_declared.stdout} err={none_declared.stderr}")
-	return h
-end
+	RETURN h
+END FUNCTION declared_test_targets
 
-private function cli_contract(mutable variable h: harness::Harness) returns harness::Harness:
-	variable version: process::Output = h.run(["--version"])
+PRIVATE FUNCTION cli_contract(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
+	VARIABLE version: process::Output = h.run(ARRAY "--version" END)
 	// The expected version comes from MODULE.bazel through
 	// the py_test environment (see FREYA_VERSION in
 	// BUILD.bazel), so this pin cannot drift from the shipped
 	// version. Run outside Bazel it falls back to checking
 	// the output shape only.
-	variable expected: string = env("FREYA_VERSION").value_or("")
-	mutable variable version_ok: boolean = false
-	if expected != "":
-		version_ok = version.stdout == "freya {expected}\n"
-	else:
-		version_ok = version_shape(version.stdout)
-	end
-	h.check("version", version.status == 0 and version_ok, version.stdout)
-	variable missing: process::Output = h.run(["run", "/nonexistent/nope.frey"])
-	h.check("missing file", missing.status == 2 and missing.stderr.contains("cannot read"),
+	VARIABLE expected: string = env("FREYA_VERSION").value_or(EMPTY STRING)
+	MUTABLE VARIABLE version_ok: boolean = FALSE
+	IF expected NOT EQUAL EMPTY STRING:
+		BIND version.stdout EQUAL "freya {expected}\n" TO version_ok
+	ELSE:
+		BIND version_shape(version.stdout) TO version_ok
+	END
+	h.check("version", version.status EQUAL 0 AND version_ok, version.stdout)
+	VARIABLE missing: process::Output = h.run(ARRAY "run", "/nonexistent/nope.frey" END)
+	h.check("missing file", missing.status EQUAL 2 AND missing.stderr.contains("cannot read"),
 		"rc={missing.status}")
-	variable unknown: process::Output = h.run(["bogus", "x.frey"])
-	h.check("unknown command", unknown.status == 2, "rc={unknown.status}")
-	variable no_args: process::Output = h.run([])
-	h.check("no arguments", no_args.status == 2, "rc={no_args.status}")
-	return h
-end
+	VARIABLE unknown: process::Output = h.run(ARRAY "bogus", "x.frey" END)
+	h.check("unknown command", unknown.status EQUAL 2, "rc={unknown.status}")
+	VARIABLE no_args: process::Output = h.run(ARRAY END)
+	h.check("no arguments", no_args.status EQUAL 2, "rc={no_args.status}")
+	RETURN h
+END FUNCTION cli_contract
 
-private function version_shape(text: string) returns boolean:
-	if not text.starts_with("freya ") or not text.ends_with("\n"):
-		return false
-	end
-	variable parts: string[] = text[6..len(text) - 1].split(".")
-	if len(parts) != 3:
-		return false
-	end
-	for part: string in parts:
-		if part == "" or part.parse_integer().is_failure():
-			return false
-		end
-	end
-	return true
-end
+PRIVATE FUNCTION version_shape(text: string) RETURNS boolean:
+	IF NOT text.starts_with("freya ") OR NOT text.ends_with("\n"):
+		RETURN FALSE
+	END
+	VARIABLE parts: ARRAY OF string = text AT 6..(len(text) - 1).split(".")
+	IF len(parts) NOT EQUAL 3:
+		RETURN FALSE
+	END
+	FOR part: string IN parts:
+		IF part EQUAL EMPTY STRING OR part.parse_integer().is_failure():
+			RETURN FALSE
+		END
+	END
+	RETURN TRUE
+END FUNCTION version_shape

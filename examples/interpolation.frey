@@ -2,9 +2,9 @@
 // {{ for a literal brace.
 // Run with: freya run examples/interpolation.frey
 
-private function main() returns void:
-	variable name: string = "freya"
-	variable n: integer = 42
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE name: string = "freya"
+	VARIABLE n: integer = 42
 	print("hello, {name}! n={n + 1}")
 	print("{{literal}} brace")
-end
+END FUNCTION main

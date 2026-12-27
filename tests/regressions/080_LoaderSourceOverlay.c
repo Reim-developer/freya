@@ -39,14 +39,14 @@ static const char *overlay_read(void *context, const char *path,
     (void)context;
     if (strcmp(path, overlay_lib_path) == 0) {
         /* The buffer renamed the export; disk still has add. */
-        text = "public function add2(left: integer, right: integer) returns integer:\n"
-               "\treturn left + right\n"
-               "end\n";
+        text = "PUBLIC FUNCTION add2(left: integer, right: integer) RETURNS integer:\n"
+        	"\tRETURN left + right\n"
+        	"END FUNCTION add2\n";
     } else if (strcmp(path, overlay_ghost_path) == 0) {
         /* A module that exists only as an unsaved buffer. */
-        text = "public function answer() returns integer:\n"
-               "\treturn 42\n"
-               "end\n";
+        text = "PUBLIC FUNCTION answer() RETURNS integer:\n"
+        	"\tRETURN 42\n"
+        	"END FUNCTION answer\n";
     }
     if (text == NULL) {
         return NULL;
@@ -86,17 +86,17 @@ void test_regression_080_loader_source_overlay(void) {
     char path[512];
     FreyaSourceOverlay overlay;
     const char *uses_add =
-        "import lib from lib\n"
+        "IMPORT lib FROM lib\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(lib::add(1, 2))\n"
-        "end\n";
+        "END FUNCTION main\n";
     const char *uses_ghost =
-        "import ghost from ghost\n"
+        "IMPORT ghost FROM ghost\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(ghost::answer())\n"
-        "end\n";
+        "END FUNCTION main\n";
 #if defined(_WIN32)
     pid = (long)GetCurrentProcessId();
 #else
@@ -113,22 +113,22 @@ void test_regression_080_loader_source_overlay(void) {
     snprintf(path, sizeof path, "%s/lib.frey", work_dir);
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("public function add(left: integer, right: integer) returns integer:\n"
-          "\treturn left + right\n"
-          "end\n",
+    fputs("PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    	"\tRETURN left + right\n"
+    	"END FUNCTION add\n",
           file);
     fclose(file);
     snprintf(path, sizeof path, "%s/build.frey", work_dir);
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("import std::build from std as build\n\n"
-          "public function targets(b: build::Builder) returns "
-          "build::Graph:\n"
-          "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-          "\tb.crate(\"ghost\", root: \"ghost.frey\")\n"
-          "\tvariable app: build::Target = b.freya_test(\"app\", "
-          "entry: \"main.frey\")\n"
-          "\treturn b.graph([app])\nend\n",
+    fputs("IMPORT std::build FROM std AS build\n"
+    	"\n"
+    	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+    	"\tb.crate(\"lib\", root: \"lib.frey\")\n"
+    	"\tb.crate(\"ghost\", root: \"ghost.frey\")\n"
+    	"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+    	"\tRETURN b.graph(ARRAY app END)\n"
+    	"END FUNCTION targets\n",
           file);
     fclose(file);
     snprintf(overlay_lib_path, sizeof overlay_lib_path,

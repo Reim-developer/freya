@@ -4,19 +4,19 @@
 
 A function declares parameter types and a return type. A non-void
 function must return a value on every path; a `void` function uses
-bare `return` or falls off the end. Recursion is ordinary:
+bare `RETURN` or falls off the end. Recursion is ordinary:
 
 ```freya run
-private function fib(n: integer) returns integer:
-    if n < 2:
-        return n
-    end
-    return fib(n - 1) + fib(n - 2)
-end
+PRIVATE FUNCTION fib(n: integer) RETURNS integer:
+    IF n LESS THAN 2:
+        RETURN n
+    END
+    RETURN fib(n - 1) + fib(n - 2)
+END FUNCTION fib
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(fib(20))
-end
+END FUNCTION main
 // output:
 // 6765
 ```
@@ -31,24 +31,24 @@ arguments by name, and the last parameter may be variadic,
 collecting the trailing arguments into an array:
 
 ```freya run
-private function greet(name: string = "world", punct: string = "!") returns string:
-    return "hello, " + name + punct
-end
+PRIVATE FUNCTION greet(name: string = "world", punct: string = "!") RETURNS string:
+    RETURN "hello, " + name + punct
+END FUNCTION greet
 
-private function sum(values: integer...) returns integer:
-    mutable variable total: integer = 0
-    for v: integer in values:
-        total += v
-    end
-    return total
-end
+PRIVATE FUNCTION sum(values: integer...) RETURNS integer:
+    MUTABLE VARIABLE total: integer = 0
+    FOR v: integer IN values:
+        BIND total + v TO total
+    END
+    RETURN total
+END FUNCTION sum
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(greet())
     print(greet(punct: "?"))
     print(greet(punct: ".", name: "tuple"))
     print(sum(1, 2, 3, 4))
-end
+END FUNCTION main
 // output:
 // hello, world!
 // hello, world?
@@ -60,21 +60,21 @@ Defaults are literals only, so a default cannot observe caller
 state. Named arguments come after positional ones and evaluate in
 parameter order. There is no spread syntax; forwarding is explicit.
 
-A `mutable variable` parameter is a mutable local copy; a plain
+A `MUTABLE VARIABLE` parameter is a mutable local copy; a plain
 parameter is immutable. Assigning to it never
 affects the caller:
 
 ```freya run
-private function bump(mutable variable n: integer) returns integer:
-    n += 1
-    return n
-end
+PRIVATE FUNCTION bump(MUTABLE VARIABLE n: integer) RETURNS integer:
+    BIND n + 1 TO n
+    RETURN n
+END FUNCTION bump
 
-private function main() returns void:
-    variable start: integer = 41
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE start: integer = 41
     print(bump(start))
     print(start)
-end
+END FUNCTION main
 // output:
 // 42
 // 41
@@ -83,51 +83,51 @@ end
 ## Overloading
 
 Several functions or methods may share one name when every
-member of the set carries the `overload` marker. The marker
-comes after the visibility and before `asynchronous`, `generator`, or
-`function`:
+member of the set carries the `OVERLOAD` marker. The marker
+comes after the visibility and before `ASYNCHRONOUS`, `GENERATOR`, or
+`FUNCTION`:
 
 ```freya run
-private trait Show:
-    public function show(self: Self) returns string
-end
+PRIVATE TRAIT Show:
+    PUBLIC FUNCTION show(SELF: SELF) RETURNS string
+END TRAIT Show
 
-private structure Vec:
-    public field x: integer
-end
+PRIVATE STRUCTURE Vec:
+    PUBLIC FIELD x: integer
+END STRUCTURE Vec
 
-implement Show for Vec:
-    public function show(self: Vec) returns string:
-        return "vec"
-    end
-end
+IMPLEMENT Show FOR Vec:
+    PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
+        RETURN "vec"
+    END FUNCTION show
+END IMPLEMENT Vec
 
-private overload function render(value: integer) returns string:
-    return "integer {value}"
-end
+PRIVATE OVERLOAD FUNCTION render(value: integer) RETURNS string:
+    RETURN "integer {value}"
+END FUNCTION render
 
-private overload function render(value: string) returns string:
-    return "string {value}"
-end
+PRIVATE OVERLOAD FUNCTION render(value: string) RETURNS string:
+    RETURN "string {value}"
+END FUNCTION render
 
-private overload function describe(value: Vec) returns string:
-    return "concrete vec"
-end
+PRIVATE OVERLOAD FUNCTION describe(value: Vec) RETURNS string:
+    RETURN "concrete vec"
+END FUNCTION describe
 
-private overload function describe(value: dynamic Show) returns string:
-    return "dynamic {value.show()}"
-end
+PRIVATE OVERLOAD FUNCTION describe(value: DYNAMIC Show) RETURNS string:
+    RETURN "dynamic {value.show()}"
+END FUNCTION describe
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(render(42))
     print(render(value: "freya"))
-    variable v: Vec = new Vec(x: 1)
+    VARIABLE v: Vec = NEW Vec(x: 1)
     print(describe(v))
-    variable shown: dynamic Show = v
+    VARIABLE shown: DYNAMIC Show = v
     print(describe(shown))
-    variable render_integer: Function(integer) returns string = render
+    VARIABLE render_integer: Function(integer) RETURNS string = render
     print(render_integer(1))
-end
+END FUNCTION main
 // output:
 // integer 42
 // string freya
@@ -138,7 +138,7 @@ end
 
 A call resolves by the exact argument types; resolution never
 converts between numeric types. The one implicit conversion is
-coercion to `dynamic Trait`, and an exact concrete member beats a
+coercion to `DYNAMIC Trait`, and an exact concrete member beats a
 member that needs that coercion, as `describe(v)` shows. When
 two members apply only through different coercions, the call
 is ambiguous and the error lists the candidates. Named
@@ -153,37 +153,37 @@ members with the same parameter types are an error even when
 their parameter names or return types differ, because the
 return type is not part of the signature. Methods overload
 within their receiver type, static methods form their own
-set, and `self` is not part of a method signature. Generic
+set, and `SELF` is not part of a method signature. Generic
 members, default and variadic parameters, constructors, trait
-methods, and `unsafe foreign` functions cannot be overloaded.
+methods, and `UNSAFE FOREIGN` functions cannot be overloaded.
 The full rules are in
 [Declarations](../reference/declarations.md#overloading).
 
 ## Function values and anonymous functions
 
-A function type is written `Function(integer) returns integer`.
+A function type is written `Function(integer) RETURNS integer`.
 `Function` is reserved in type position and names only the
 type; an anonymous function value is written with
-`anonymous function`. The expression form uses `=>`; the
-block form ends with `end`. Both are expressions and may
+`ANONYMOUS FUNCTION`. The expression form uses `THEN`; the
+block form ends with `END`. Both are expressions and may
 appear anywhere a value may: inline, as an argument, as a
 return value, in an array, a structure field, or a match arm.
 
 ```freya run
-private function double(n: integer) returns integer:
-    return n * 2
-end
+PRIVATE FUNCTION double(n: integer) RETURNS integer:
+    RETURN n * 2
+END FUNCTION double
 
-private function apply(f: Function(integer) returns integer, value: integer) returns integer:
-    return f(value)
-end
+PRIVATE FUNCTION apply(f: Function(integer) RETURNS integer, value: integer) RETURNS integer:
+    RETURN f(value)
+END FUNCTION apply
 
-private function main() returns void:
-    variable f: Function(integer) returns integer = double
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE f: Function(integer) RETURNS integer = double
     print(apply(f, 21))
-    print(apply(anonymous function (x: integer) returns integer => x * x, 6))
-    print((anonymous function (x: integer) returns integer => x + 1)(41))
-end
+    print(apply(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * x, 6))
+    print((ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1)(41))
+END FUNCTION main
 // output:
 // 42
 // 36
@@ -191,32 +191,32 @@ end
 ```
 
 The parameter list may be empty or hold several types, and the
-return type may be `void`: `Function() returns integer`,
-`Function(integer, string) returns boolean`, and `Function(integer) returns void` are
+return type may be `void`: `Function() RETURNS integer`,
+`Function(integer, string) RETURNS boolean`, and `Function(integer) RETURNS void` are
 all function types. A function type may also return a function
-type, as in `Function() returns Function(integer) returns integer`, and may appear
+type, as in `Function() RETURNS Function(integer) RETURNS integer`, and may appear
 wherever a type may: a parameter, a return type, a structure field,
-a generic argument such as `Channel<Function(integer) returns integer>`, or
+a generic argument such as `Channel OF Function(integer) RETURNS integer`, or
 behind a type alias. Parenthesize it before an array suffix:
-`(Function(integer) returns integer)[]` is an array of functions, while
-`Function(integer) returns integer[]` returns an array. Naming a repeated
+`ARRAY OF (Function(integer) RETURNS integer)` is an array of functions, while
+`Function(integer) RETURNS ARRAY OF integer` returns an array. Naming a repeated
 function type with an alias keeps signatures short; the alias
 and the spelled-out type are the same type:
 
 ```freya run
-private type IntegerFunction = Function(integer) returns integer
+PRIVATE TYPE IntegerFunction = Function(integer) RETURNS integer
 
-private function apply(f: IntegerFunction, value: integer) returns integer:
-    return f(value)
-end
+PRIVATE FUNCTION apply(f: IntegerFunction, value: integer) RETURNS integer:
+    RETURN f(value)
+END FUNCTION apply
 
-private function main() returns void:
-    variable total: integer = 40
-    variable add_total: IntegerFunction =
-        anonymous function [capture total] (x: integer) returns integer => x + total
-    variable plain: Function(integer) returns integer = add_total
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE total: integer = 40
+    VARIABLE add_total: IntegerFunction =
+        ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total
+    VARIABLE plain: Function(integer) RETURNS integer = add_total
     print(apply(plain, 2))
-end
+END FUNCTION main
 // output:
 // 42
 ```
@@ -226,21 +226,21 @@ defaults are not applied through a function value, and a variadic
 function value takes the collected array. Anonymous function
 parameters therefore have no defaults and are never variadic,
 and an anonymous function cannot declare type parameters: its
-type `Function(T) returns U` is always concrete. For a generic function
+type `Function(T) RETURNS U` is always concrete. For a generic function
 value, declare a named generic function and use it with
-explicit type arguments, as in `identity<integer>`.
+explicit type arguments, as in `identity OF integer`.
 
-The `asynchronous` and `generator` prefixes work the same way:
-`asynchronous anonymous function (x: integer) returns Future<integer> => x + 1`
-and `generator anonymous function () returns Iterator<integer>: ... end`.
-A generator must use the block form, because `yield` is a
+The `ASYNCHRONOUS` and `GENERATOR` prefixes work the same way:
+`ASYNCHRONOUS ANONYMOUS FUNCTION (x: integer) RETURNS Future OF integer THEN x + 1`
+and `GENERATOR ANONYMOUS FUNCTION () RETURNS Iterator OF integer: ... END`.
+A generator must use the block form, because `YIELD` is a
 statement; an asynchronous anonymous function may use either form.
 
 ## Capture rules
 
 An anonymous function captures only the outer bindings its
 capture list names. The list comes before the parameters:
-`anonymous function [capture total] (x: integer) returns integer => x + total`.
+`ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total`.
 With no list, the body may use its parameters, globals,
 functions, and constants, but no local binding from the
 enclosing scope. Using an undeclared binding, naming a
@@ -249,38 +249,38 @@ the same binding twice is a compile error (E1402) whose help
 names the exact list to write.
 
 What a capture means depends on the binding, not on the list.
-A `variable` binding is captured by value at creation. The
+A `VARIABLE` binding is captured by value at creation. The
 binding itself cannot be reassigned, and the closure holds
 its own copy of the value, although a captured array or map
 is the same heap value, so mutating its elements is visible
-through both. A `mutable variable` binding
+through both. A `MUTABLE VARIABLE` binding
 is captured through a shared cell: assignment inside the
 closure is visible outside and in every other closure
-capturing the same `mutable variable`, and assignment outside is
+capturing the same `MUTABLE VARIABLE`, and assignment outside is
 visible inside.
 
 ```freya run
-private function make_counter(start: integer) returns Function() returns integer:
-    mutable variable count: integer = start
-    return anonymous function [capture count] () returns integer:
-        count += 1
-        return count
-    end
-end
+PRIVATE FUNCTION make_counter(start: integer) RETURNS Function() RETURNS integer:
+    MUTABLE VARIABLE count: integer = start
+    RETURN ANONYMOUS FUNCTION CAPTURE count () RETURNS integer:
+        BIND count + 1 TO count
+        RETURN count
+    END
+END FUNCTION make_counter
 
-private function main() returns void:
-    variable counter: Function() returns integer = make_counter(40)
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE counter: Function() RETURNS integer = make_counter(40)
     print(counter())
     print(counter())
-    mutable variable base: integer = 10
-    variable read: Function() returns integer = anonymous function [capture base] () returns integer => base
-    base = 20
+    MUTABLE VARIABLE base: integer = 10
+    VARIABLE read: Function() RETURNS integer = ANONYMOUS FUNCTION CAPTURE base () RETURNS integer THEN base
+    BIND 20 TO base
     print(read())
-    variable total: integer = 100
-    variable add_total: Function(integer) returns integer =
-        anonymous function [capture total] (x: integer) returns integer => x + total
+    VARIABLE total: integer = 100
+    VARIABLE add_total: Function(integer) RETURNS integer =
+        ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total
     print(add_total(1))
-end
+END FUNCTION main
 // output:
 // 41
 // 42
@@ -290,15 +290,15 @@ end
 
 The counter keeps its state between calls because `count` lives in the
 shared cell, not in a stack slot. A recursive closure is written through
-a `mutable variable`, whose cell exists before the closure is created,
+a `MUTABLE VARIABLE`, whose cell exists before the closure is created,
 and names itself in its own capture list:
 
 ```freya run
-private function main() returns void:
-    mutable variable fact: Function(integer) returns integer = anonymous function [capture fact] (n: integer) returns integer =>
-        n <= 1 ? 1 : n * fact(n - 1)
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE fact: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE fact (n: integer) RETURNS integer THEN
+        n LESS THAN OR EQUAL 1 ? 1 : n * fact(n - 1)
     print(fact(5))
-end
+END FUNCTION main
 // output:
 // 120
 ```
@@ -306,25 +306,25 @@ end
 Nested anonymous functions declare their captures at every
 level: an inner function capturing `total` requires the outer
 function to capture `total` as well, because the value passes
-through the outer environment. Inside a method, `self` is an
+through the outer environment. Inside a method, `SELF` is an
 ordinary binding and is captured explicitly with
-`[capture self]`; there is no implicit receiver capture.
+`CAPTURE SELF`; there is no implicit receiver capture.
 
-When the list would be long, `[auto capture]` is the explicit
+When the list would be long, `AUTO CAPTURE` is the explicit
 opt-in to capture every free variable the body actually uses.
 It never captures globals, functions, or constants, and the
 language server shows an inlay hint naming what it captured,
 so the list stays visible while reading.
 
 ```freya run
-private function main() returns void:
-    variable total: integer = 40
-    mutable variable count: integer = 1
-    variable add: Function(integer) returns integer =
-        anonymous function [auto capture] (x: integer) returns integer => x + total + count
-    count = 2
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE total: integer = 40
+    MUTABLE VARIABLE count: integer = 1
+    VARIABLE add: Function(integer) RETURNS integer =
+        ANONYMOUS FUNCTION AUTO CAPTURE (x: integer) RETURNS integer THEN x + total + count
+    BIND 2 TO count
     print(add(0))
-end
+END FUNCTION main
 // output:
 // 42
 ```
@@ -333,12 +333,12 @@ Using an outer binding without declaring it is an error, not
 a silent capture:
 
 ```freya compile-error
-private function main() returns void:
-    variable total: integer = 40
-    variable add: Function(integer) returns integer =
-        anonymous function (x: integer) returns integer => x + total
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE total: integer = 40
+    VARIABLE add: Function(integer) RETURNS integer =
+        ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + total
     print(add(2))
-end
+END FUNCTION main
 // error: captures 'total' without declaring it in the capture list
 ```
 

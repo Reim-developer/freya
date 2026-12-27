@@ -10,11 +10,11 @@
 
 void test_regression_085_crate_import_malformed_segment(void) {
     static const char *const sources[] = {
-        "import :: as x\n",
-        "import core:: as x\n",
-        "import core::123 as x\n",
-        "import 'core' as x\n",
-        "import\n",
+        "IMPORT :: AS x\n",
+        "IMPORT core:: AS x\n",
+        "IMPORT core::123 AS x\n",
+        "IMPORT 'core' AS x\n",
+        "IMPORT\n",
     };
     size_t i;
     for (i = 0; i < sizeof sources / sizeof sources[0]; i++) {

@@ -12,27 +12,27 @@
    whole binary before the fix. */
 void test_regression_016_jit_entry_under_ubsan(void) {
     RunResult scalar = run_source_options(
-        "private function fib(n: integer) returns integer:\n"
-        "\tif n < 2:\n"
-        "\t\treturn n\n"
-        "\tend\n"
-        "\treturn fib(n - 1) + fib(n - 2)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION fib(n: integer) RETURNS integer:\n"
+        "\tIF n LESS THAN 2:\n"
+        "\t\tRETURN n\n"
+        "\tEND\n"
+        "\tRETURN fib(n - 1) + fib(n - 2)\n"
+        "END FUNCTION fib\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fib(20))\n"
-        "end\n",
+        "END FUNCTION main\n",
         1, 1);
     RunResult general = run_source_options(
-        "private function shout(words: string[]) returns string:\n"
-        "\tmutable variable joined: string = \"\"\n"
-        "\tfor word: string in words:\n"
-        "\t\tjoined = joined + word + \"!\"\n"
-        "\tend\n"
-        "\treturn joined\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(shout([\"a\", \"b\"]))\n"
-        "end\n",
+        "PRIVATE FUNCTION shout(words: ARRAY OF string) RETURNS string:\n"
+        "\tMUTABLE VARIABLE joined: string = EMPTY STRING\n"
+        "\tFOR word: string IN words:\n"
+        "\t\tBIND joined + word + \"!\" TO joined\n"
+        "\tEND\n"
+        "\tRETURN joined\n"
+        "END FUNCTION shout\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(shout(ARRAY \"a\", \"b\" END))\n"
+        "END FUNCTION main\n",
         1, 1);
     TEST_ASSERT_EQUAL_INT(0, scalar.status);
     TEST_ASSERT_EQUAL_STRING("6765\n", scalar.output);

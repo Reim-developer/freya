@@ -158,13 +158,13 @@ JsonBuilder::Value Features::semanticTokens(
                                    token.range.length, type, 16});
                 continue;
             }
-            if (token.text == "static" || token.text == "overload" ||
-                token.text == "returns" || token.text == "constant" ||
-                token.text == "generic" || token.text == "where" ||
-                token.text == "property" ||
-                token.text == "constructor" || token.text == "self" ||
-                token.text == "set" || token.text == "test" ||
-                token.text == "setup" || token.text == "teardown") {
+            if (token.text == "STATIC" || token.text == "OVERLOAD" ||
+                token.text == "RETURNS" || token.text == "CONSTANT" ||
+                token.text == "GENERIC" || token.text == "WHERE" ||
+                token.text == "PROPERTY" ||
+                token.text == "CONSTRUCTOR" || token.text == "SELF" ||
+                token.text == "SET" || token.text == "TEST" ||
+                token.text == "SETUP" || token.text == "TEARDOWN") {
                 type = 13;
             } else {
                 type = 8;
@@ -313,7 +313,7 @@ JsonBuilder::Value Features::inlayHints(
                written at the call site. */
             std::size_t skip = 0;
             if (!decl.parameterNames.empty() &&
-                decl.parameterNames.front() == "self") {
+                decl.parameterNames.front() == "SELF") {
                 skip = 1;
             }
             for (std::size_t i = 0; i < ref.argumentRanges.size();
@@ -376,38 +376,17 @@ JsonBuilder::Value Features::codeActions(
             diagnostic.range.offset > end) {
             continue;
         }
-        /* Removed-syntax and mutability quickfixes. */
+        /* Visibility and mutability quickfixes. */
         if (diagnostic.message.find(
-                "'init' constructor spelling was removed") !=
+                "must declare 'PRIVATE', 'PUBLIC', or "
+                "'EXPORT'") !=
             std::string::npos) {
-            addAction("Change 'init' to 'constructor'",
-                      "quickfix", diagnostic.range,
-                      "constructor");
-            continue;
-        }
-        if (diagnostic.message.find(
-                "must declare 'public' or 'private'") !=
-            std::string::npos) {
-            addAction("Declare 'public'", "quickfix",
-                      {diagnostic.range.offset, 0}, "public ");
-            addAction("Declare 'private'", "quickfix",
-                      {diagnostic.range.offset, 0}, "private ");
-            continue;
-        }
-        if (diagnostic.message.find(
-                "constructor spelling was removed") !=
-            std::string::npos) {
-            /* Point::new(args) to new Point(args): replace the
-               Type::new span the diagnostic points at. */
-            std::string text = snapshot->text().substr(
-                diagnostic.range.offset, diagnostic.range.length);
-            std::size_t colon = text.rfind("::new");
-            if (colon != std::string::npos) {
-                addAction("Change to 'new " + text.substr(0, colon) +
-                              "(...)'",
-                          "quickfix", diagnostic.range,
-                          "new " + text.substr(0, colon));
-            }
+            addAction("Declare 'PUBLIC'", "quickfix",
+                      {diagnostic.range.offset, 0}, "PUBLIC ");
+            addAction("Declare 'PRIVATE'", "quickfix",
+                      {diagnostic.range.offset, 0}, "PRIVATE ");
+            addAction("Declare 'EXPORT'", "quickfix",
+                      {diagnostic.range.offset, 0}, "EXPORT ");
             continue;
         }
         if (diagnostic.message.find("because it is immutable") !=
@@ -422,32 +401,32 @@ JsonBuilder::Value Features::codeActions(
             std::string name = wordAt(
                 snapshot->text(), diagnostic.range.offset, word);
             if (!name.empty()) {
-                std::string needle = "variable " + name;
+                std::string needle = "VARIABLE " + name;
                 std::size_t at = snapshot->text().find(needle);
                 if (at != std::string::npos &&
                     (at == 0 ||
                      snapshot->text().compare(
-                         at >= 8 ? at - 8 : 0, 8, "mutable ") != 0)) {
+                         at >= 8 ? at - 8 : 0, 8, "MUTABLE ") != 0)) {
                     /* A reference variable takes 'mutable'
                        before 'reference', never between
                        'reference' and 'variable'. */
                     bool reference =
                         at >= 10 &&
                         snapshot->text().compare(at - 10, 10,
-                                                "reference ") == 0;
+                                                "REFERENCE ") == 0;
                     std::size_t insert = reference ? at - 10 : at;
                     if (!reference ||
                         insert == 0 ||
                         snapshot->text().compare(
                             insert >= 8 ? insert - 8 : 0, 8,
-                            "mutable ") != 0) {
+                            "MUTABLE ") != 0) {
                         addAction(
                             "Declare '" + name + "' as '" +
                                 (reference
-                                     ? "mutable reference variable"
-                                     : "mutable variable") +
+                                     ? "MUTABLE REFERENCE VARIABLE"
+                                     : "MUTABLE VARIABLE") +
                                 "'",
-                            "quickfix", {insert, 0}, "mutable ");
+                            "quickfix", {insert, 0}, "MUTABLE ");
                     }
                 }
             }
@@ -571,8 +550,8 @@ JsonBuilder::Value Features::codeActions(
                                   importPath + " as " + stem +
                                   " and qualify the use",
                               "quickfix", {0, 0},
-                              "import " + importPath + " from library " +
-                                  crate + " as " + stem + "\n");
+                              "IMPORT " + importPath + " FROM " +
+                                  crate + " AS " + stem + "\n");
                     addAction("Qualify as " + stem + "::" + name,
                               "quickfix", word, stem + "::" + name);
                     goto nextDiagnostic;

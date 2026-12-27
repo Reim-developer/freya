@@ -7,16 +7,17 @@
    names truncated, so distinct instantiations deduplicated into one. */
 void test_regression_005_recursive_generic_expansion(void) {
     RunResult result = run_source(
-        "import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic field value: T\n"
-        "end\n"
-        "private generic function f(value: T) where T: typing::AnyType returns integer:\n"
-        "\tvariable b: Box<T> = new Box<T>(value: value)\n"
-        "\treturn f<Box<T>>(b)\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(f<integer>(1))\n"
-        "end\n");
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "END STRUCTURE Box\n"
+        "PRIVATE GENERIC FUNCTION f(value: T) WHERE T: typing::AnyType RETURNS integer:\n"
+        "\tVARIABLE b: Box OF T = NEW Box OF T(value: value)\n"
+        "\tRETURN f OF (Box OF T)(b)\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(f OF integer(1))\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("", result.output);
     TEST_ASSERT_NOT_NULL_MESSAGE(

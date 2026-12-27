@@ -12,22 +12,22 @@
    overwrite, with the JIT on and off, and leak nothing. */
 void test_regression_018_generator_cycle_threshold(void) {
     const char *source =
-        "private structure Node:\n"
-        "\tpublic field items: Node[]\n"
-        "\tpublic field value: integer\n"
-        "end\n"
-        "private generator function live_cycle() returns Iterator<integer>:\n"
-        "\tmutable variable nodes: Node[] = [new Node(items: [], value: 7)]\n"
-        "\tnodes[0].items = nodes\n"
-        "\tyield nodes[0].items[0].value\n"
-        "\tnodes[0].items = []\n"
-        "\tyield nodes[0].value\n"
-        "\tnodes[0].items = nodes\n"
-        "\tyield nodes[0].items[0].items[0].value\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE STRUCTURE Node:\n"
+        "\tPUBLIC FIELD items: ARRAY OF Node\n"
+        "\tPUBLIC FIELD value: integer\n"
+        "END STRUCTURE Node\n"
+        "PRIVATE GENERATOR FUNCTION live_cycle() RETURNS Iterator OF integer:\n"
+        "\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
+        "\tBIND nodes TO nodes AT 0.items\n"
+        "\tYIELD nodes AT 0.items AT 0.value\n"
+        "\tBIND ARRAY END TO nodes AT 0.items\n"
+        "\tYIELD nodes AT 0.value\n"
+        "\tBIND nodes TO nodes AT 0.items\n"
+        "\tYIELD nodes AT 0.items AT 0.items AT 0.value\n"
+        "END FUNCTION live_cycle\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(live_cycle().sum())\n"
-        "end\n";
+        "END FUNCTION main\n";
     size_t baseline = freya_runtime_live_objects();
     size_t previous = freya_gc_set_root_threshold(1);
     RunResult jit = run_source_options(source, 1, 1);

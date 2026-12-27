@@ -8,10 +8,10 @@ in expression, statement, item, type, and pattern position.
 
 - `macro_rules!` declares matcher/transcriber rules over token
   trees, after Rust.
-- `template` declares a typed macro: parameters are fragments
+- `TEMPLATE` declares a typed macro: parameters are fragments
   spliced by name or typed values evaluated once, after Nim
   templates.
-- `macro` declares an AST macro: ordinary Freya code running
+- `MACRO` declares an AST macro: ordinary Freya code running
   at compile time over `Ast` nodes, with `quote` and unquote,
   after Nim macros.
 
@@ -37,14 +37,14 @@ Repetitions nest, and the transcriber repeats a group once
 per captured iteration:
 
 ```freya run
-private macro_rules! grid:
-    ($([$($e:expr),*]),*) => { [$([$($e),*]),*] }
-end
+PRIVATE MACRO_RULES! grid:
+    ($(ARRAY $($e:EXPR),* END),*) THEN { ARRAY $(ARRAY $($e),* END),* END }
+END MACRO_RULES grid
 
-private function main() returns void:
-    variable rows: integer[][] = grid!([1, 2], [3, 4, 5])
-    print(rows[0][1] + rows[1][2])
-end
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE rows: ARRAY OF (ARRAY OF integer) = grid!(ARRAY 1, 2 END, ARRAY 3, 4, 5 END)
+    print(rows AT 0 AT 1 + rows AT 1 AT 2)
+END FUNCTION main
 // output:
 // 7
 ```
@@ -69,47 +69,47 @@ a variadic fragment splices as an array literal, and a
 variadic typed parameter binds as an array of its type.
 
 ```freya run
-private template twice(x: integer) returns integer:
-    return x + x
-end
+PRIVATE TEMPLATE twice(x: integer) RETURNS integer:
+    RETURN x + x
+END
 
-private template sum_all(values: integer...) returns integer:
-    mutable variable total: integer = 0
-    for v: integer in values:
-        total += v
-    end
-    return total
-end
+PRIVATE TEMPLATE sum_all(values: integer...) RETURNS integer:
+    MUTABLE VARIABLE total: integer = 0
+    FOR v: integer IN values:
+        BIND total + v TO total
+    END
+    RETURN total
+END
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(twice!(21))
     print(sum_all!(1, 2, 3, 4))
-end
+END FUNCTION main
 // output:
 // 42
 // 10
 ```
 
-A template with a return type expands to a value; `return` in its body
+A template with a return type expands to a value; `RETURN` in its body
 yields that value. A template without one expands to statements in
 statement position, or to declarations in item position when its
 parameters are fragments. A statement template preserves the caller's
-`return`, `break`, and `continue`. The body must not rebind a parameter
-name with `variable`, `mutable variable`, or `for`; substitution is by
+`RETURN`, `BREAK`, and `CONTINUE`. The body must not rebind a parameter
+name with `VARIABLE`, `MUTABLE VARIABLE`, or `FOR`; substitution is by
 name, so a shadowing binding would be ambiguous, and the error says so.
 
 ```freya run
-private template make_getter(name: ident, value: expr):
-    private function name() returns integer:
-        return value
-    end
-end
+PRIVATE TEMPLATE make_getter(name: IDENT, value: EXPR):
+    PRIVATE FUNCTION name() RETURNS integer:
+        RETURN value
+    END FUNCTION name
+END
 
 make_getter!(answer, 42)
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(answer())
-end
+END FUNCTION main
 // output:
 // 42
 ```
@@ -127,17 +127,17 @@ instruction budget, and a memory cap. A body that exceeds a
 limit is a diagnostic at the invocation, never a hung build.
 
 `Ast` is a structure with fields `kind: string`, `text: string`,
-`children: Ast[]`, `line: integer`, `col: integer`, and
+`children: ARRAY OF Ast`, `line: integer`, `col: integer`, and
 `origin: integer`. An argument that parses as a supported
 expression arrives structured - kinds include `integer`, `float`,
 `string`, `boolean`, `ident`, `binary`, `unary`, `call`,
 `method`, `field`, `index`, `array`, `tuple`, `range`,
-`ternary`, `structure`, `try`, `await`, and `unsafe` - and any
+`ternary`, `STRUCTURE`, `try`, `AWAIT`, and `UNSAFE` - and any
 other argument arrives as a `tokens` node whose children are
-`token` nodes, preserved exactly. A `structure` node is a
-`new Type(...)` construction: its text is the type name,
+`token` nodes, preserved exactly. A `STRUCTURE` node is a
+`NEW Type(...)` construction: its text is the type name,
 module-qualified with a dot when written qualified and
-carrying explicit type arguments in angle brackets, and its
+carrying explicit type arguments after OF, and its
 children are `field_init` nodes for named arguments and
 plain expression nodes for positional ones. The constructors
 `ast_ident`, `ast_integer`, `ast_string`, `ast_boolean`,
@@ -148,40 +148,40 @@ nodes directly.
 
 `quote(expr)` builds an `Ast` from source. Inside a quote,
 `$(expr)` and `$name` unquote: they splice an `Ast` value.
-`quote_block:` ... `end` builds a statement sequence,
-`quote_item:` ... `end` a declaration sequence, and
+`quote_block:` ... `END` builds a statement sequence,
+`quote_item:` ... `END` a declaration sequence, and
 `quote_type(...)` and `quote_pattern(...)` build a type and
 a pattern. An unquote outside a quote form is an error.
 
 ```freya run
-private comptime function double_node(node: Ast) returns Ast:
-    return quote($(node) + $(node))
-end
+PRIVATE COMPTIME FUNCTION double_node(node: Ast) RETURNS Ast:
+    RETURN quote($(node) + $(node))
+END FUNCTION double_node
 
-private macro doubled(node: ast) returns ast:
-    return double_node(node)
-end
+PRIVATE MACRO doubled(node: AST) RETURNS AST:
+    RETURN double_node(node)
+END
 
-private macro make_fn(name: ast, value: ast) returns ast:
-    return quote_item:
-        private function $(name)() returns integer:
-            return $(value)
-        end
-    end
-end
+PRIVATE MACRO make_fn(name: AST, value: AST) RETURNS AST:
+    RETURN quote_item:
+        PRIVATE FUNCTION $(name)() RETURNS integer:
+            RETURN $(value)
+        END FUNCTION $(name)
+    END
+END
 
 make_fn!(answer, 42)
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(doubled!(21))
     print(answer())
-end
+END FUNCTION main
 // output:
 // 42
 // 42
 ```
 
-A `comptime function` is a helper callable only from AST
+A `COMPTIME FUNCTION` is a helper callable only from AST
 macro bodies and other comptime functions, never at runtime;
 calling one from ordinary code is an unknown-function error.
 Comptime helpers belong to the module that defines them, and
@@ -208,26 +208,26 @@ written. A macro generated by an item macro is usable later
 in the same module under its written name.
 
 ```freya run
-private macro_rules! integer_type:
-    () => { integer }
-end
+PRIVATE MACRO_RULES! integer_type:
+    () THEN { integer }
+END MACRO_RULES integer_type
 
-private macro_rules! some_pat:
-    ($n:ident) => { Some($n) }
-end
+PRIVATE MACRO_RULES! some_pat:
+    ($n:IDENT) THEN { Some($n) }
+END MACRO_RULES some_pat
 
-private function main() returns void:
-    variable x: integer_type!() = 7
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE x: integer_type!() = 7
     print(x)
-    match Some(9):
-        case some_pat!(v):
+    MATCH Some(9):
+        CASE some_pat!(v):
             print(v)
-        end
-        case None:
+        END
+        CASE None:
             print(0)
-        end
-    end
-end
+        END
+    END
+END FUNCTION main
 // output:
 // 7
 // 9
@@ -235,30 +235,30 @@ end
 
 ## Hygiene
 
-Identifiers a macro introduces are hygienic: a `variable`, `mutable
-variable`, `for` variable, anonymous function parameter, or pattern
+Identifiers a macro introduces are hygienic: a `VARIABLE`, `MUTABLE
+VARIABLE`, `FOR` variable, anonymous function parameter, or pattern
 binding written in a transcriber, template body, or quote is renamed per
 expansion, so it cannot capture or be captured by call-site names.
 Captured fragments and unquoted nodes keep their call-site meaning. An
 anonymous function written in a transcriber declares its captures as
-usual; when a spliced fragment may name call-site bindings, write `[auto
-capture]` so the expansion captures what the fragment uses. A value
-template's body already runs under `[auto capture]`, so its fragments
+usual; when a spliced fragment may name call-site bindings, write `AUTO
+CAPTURE` so the expansion captures what the fragment uses. A value
+template's body already runs under `AUTO CAPTURE`, so its fragments
 keep their meaning. Item names are not hygienic - a generated function
 keeps its written name, which is what makes item macros useful - so use
 `ast_gensym` when a generated name must be private.
 
 ```freya run
-private template with_temp(e: expr) returns integer:
-    variable temp: integer = e
-    return temp * 2
-end
+PRIVATE TEMPLATE with_temp(e: EXPR) RETURNS integer:
+    VARIABLE temp: integer = e
+    RETURN temp * 2
+END
 
-private function main() returns void:
-    variable temp: integer = 100
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE temp: integer = 100
     print(with_temp!(temp + 1))
     print(temp)
-end
+END FUNCTION main
 // output:
 // 202
 // 100
@@ -274,11 +274,11 @@ module's comptime scope, so their helpers resolve there.
 
 ## Macros across modules
 
-`public macro_rules!`, `public template`, and `public macro` export a
+`PUBLIC MACRO_RULES!`, `PUBLIC TEMPLATE`, and `PUBLIC MACRO` export a
 macro. It is invoked through the bound module name,
 `alias::name!(...)` or `crate::module::name!(...)`, or bound into
-scope with `uses name from crate::module` or
-`private use alias::name`. A private macro invoked from
+scope with `USES name FROM crate::module` or
+`PRIVATE USE alias::name`. A private macro invoked from
 another module is an error.
 Expansion happens per module before name resolution, so an
 expansion is checked and compiled exactly like source

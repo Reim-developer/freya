@@ -40,7 +40,7 @@ the LSP protocol surface changes, not on every Freya
 merge: the extension is a thin client, and Freya nightlies
 already carry the matching `freya-lsp` binary. Each
 nightly is attached to an immutable GitHub prerelease
-(`vscode-nightly-v<version>`) whose notes name the commit
+(`vscode-nightly-v OF version`) whose notes name the commit
 and the Freya nightly it pairs with.
 
 Install the stable extension from the Marketplace, or
@@ -54,7 +54,7 @@ code --install-extension freya-vscode-nightly-0.3.1.vsix
 To follow nightly builds on the Marketplace, open the
 extension page in VS Code and choose **Switch to
 Pre-Release Version**; choose **Switch to Release Version**
-to return to stable. Each `vscode-nightly-v<version>`
+to return to stable. Each `vscode-nightly-v OF version`
 GitHub prerelease carries the same nightly `.vsix` as a
 release asset for manual installation.
 

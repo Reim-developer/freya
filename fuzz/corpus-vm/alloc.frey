@@ -1,9 +1,9 @@
-private function main() returns void:
-	mutable variable xs: string[] = []
-	mutable variable i: integer = 0
-	while i < 10000:
+PRIVATE FUNCTION main() RETURNS void:
+	MUTABLE VARIABLE xs: ARRAY OF string = ARRAY END
+	MUTABLE VARIABLE i: integer = 0
+	WHILE i LESS THAN 10000:
 		xs.push("x" * 1000)
-		i += 1
-	end
+		BIND i + 1 TO i
+	END
 	print(len(xs))
-end
+END FUNCTION main

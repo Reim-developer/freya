@@ -14,7 +14,7 @@ static void test_keywords_and_symbols(void) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult result =
-        lex("private function greet(name: string) returns void:", arena, &diags);
+        lex("PRIVATE FUNCTION greet(name: string) RETURNS void:", arena, &diags);
     TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
     TEST_ASSERT_EQUAL_INT(FREYA_TOK_PRIVATE,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 0))->kind);
@@ -117,7 +117,7 @@ static void test_newline_forms_lex_identically(void) {
         const FreyaToken *newline;
         const FreyaToken *second;
         const FreyaToken *eof;
-        snprintf(source, sizeof source, "variable x = 1%slet y = 2%s",
+        snprintf(source, sizeof source, "VARIABLE x = 1%slet y = 2%s",
                  eol, eol);
         result = lex(source, arena, &diags);
         TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
@@ -144,7 +144,9 @@ static void test_mixed_newline_forms(void) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult result =
-        lex("variable a = 1\r\nvariable b = 2\rlet c = 3\nvariable d = 4", arena,
+        lex("VARIABLE a = 1\r\n"
+        	"VARIABLE b = 2\rlet c = 3\n"
+        	"VARIABLE d = 4", arena,
             &diags);
     TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
     TEST_ASSERT_EQUAL_UINT(2, token_at(&result, 5)->span.line);
@@ -295,11 +297,16 @@ static void test_invalid_utf8_line_after_newlines(void) {
         const char *source;
         size_t line;
     } cases[] = {
-        {"variable x = 1\n\xff", 2},
-        {"variable x = 1\r\n\xff", 2},
-        {"variable x = 1\r\xff", 2},
-        {"variable x = 1\r\n\r\xff", 3},
-        {"variable x = 1\n\r\n\xff", 3},
+        {"VARIABLE x = 1\n"
+        	"\xff", 2},
+        {"VARIABLE x = 1\r\n"
+        	"\xff", 2},
+        {"VARIABLE x = 1\r\xff", 2},
+        {"VARIABLE x = 1\r\n"
+        	"\r\xff", 3},
+        {"VARIABLE x = 1\n"
+        	"\r\n"
+        	"\xff", 3},
     };
     size_t i;
     for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
@@ -323,9 +330,9 @@ static void test_programs_run_identically_with_any_newlines(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "// heading%sprivate function main() returns void:%s"
+                 "// heading%sPRIVATE FUNCTION main() RETURNS void:%s"
                  "    print(\"a{1 +%s2}b\")%s"
-                 "    print(\"x\\ny\")%send%s",
+                 "    print(\"x\\ny\")%sEND FUNCTION main%s",
                  eol, eol, eol, eol, eol, eol);
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT(0, result.status);
@@ -334,10 +341,9 @@ static void test_programs_run_identically_with_any_newlines(void) {
     /* Mixed endings in one file, no trailing newline. */
     {
         RunResult result = run_source(
-            "private function main() returns void:\r\n"
-            "    print(1)\r"
-            "    print(2)\n"
-            "end");
+            "PRIVATE FUNCTION main() RETURNS void:\r\n"
+            "    print(1)\r    print(2)\n"
+            "END FUNCTION main");
         TEST_ASSERT_EQUAL_INT(0, result.status);
         TEST_ASSERT_EQUAL_STRING("1\n2\n", result.output);
     }
@@ -350,13 +356,12 @@ static void test_diagnostic_position_with_any_newlines(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "private function main() returns void:%s"
-                 "    print(unknown_name)%send%s",
+                 "PRIVATE FUNCTION main() RETURNS void:%s    print(unknown_name)%sEND FUNCTION main%s",
                  eol, eol, eol);
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT(1, result.status);
         TEST_ASSERT_NOT_NULL(
-            strstr(result.diagnostics, "test.frey:2:11: error["));
+            strstr(result.diagnostics, "TEST.frey:2:11: error["));
     }
 }
 

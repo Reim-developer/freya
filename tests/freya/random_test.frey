@@ -1,30 +1,30 @@
 // std/random tests. Run with:
 //   freya test tests/freya/random_test.frey
 // or the whole suite: freya test tests/freya
-import std::random from std as random
+IMPORT std::random FROM std AS random
 
-setup:
+SETUP:
 	random::seed(42)
-end
+END
 
-test "shuffle is permutation":
-	mutable variable deck: integer[] = [1, 2, 3, 4, 5]
-	random::shuffle<integer>(deck)
-	mutable variable deck_sorted: integer[] = deck
-	variable deck_ordered: integer[] = deck_sorted.sort()
-	assert_eq(deck_ordered, [1, 2, 3, 4, 5])
-end
+TEST "shuffle is permutation":
+	MUTABLE VARIABLE deck: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5 END
+	random::shuffle OF integer(deck)
+	MUTABLE VARIABLE deck_sorted: ARRAY OF integer = deck
+	VARIABLE deck_ordered: ARRAY OF integer = deck_sorted.sort()
+	assert_eq(deck_ordered, ARRAY 1, 2, 3, 4, 5 END)
+END
 
-test "sample size":
-	assert_eq(len(random::sample<integer>([1, 2, 3], 10)), 3)
-end
+TEST "sample size":
+	assert_eq(len(random::sample OF integer(ARRAY 1, 2, 3 END, 10)), 3)
+END
 
-test "choice empty":
-	assert_true(random::choice<integer>([]).is_none())
-end
+TEST "choice empty":
+	assert_true(random::choice OF integer(ARRAY END).is_none())
+END
 
-test "random integer seeded":
+TEST "random integer seeded":
 	random::seed(42)
 	assert_eq(random::integer(1, 100), 1)
 	assert_eq(random::integer(1, 100), 99)
-end
+END

@@ -20,17 +20,17 @@ static int count_occurrences(const char *text, const char *needle) {
 
 void test_regression_043_parser_error_recovery(void) {
     RunResult result = run_source(
-        "private structure S:\n"
-        "\tpublic field a integer\n"
-        "\tpublic field b: integer\n"
-        "\tpublic field c boolean\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable x: integer = * 1\n"
-        "\tvariable y: integer = * 2\n"
-        "end\n"
-        "private function broken( -> void:\n"
-        "end\n");
+        "PRIVATE STRUCTURE S:\n"
+        "\tPUBLIC FIELD a integer\n"
+        "\tPUBLIC FIELD b: integer\n"
+        "\tPUBLIC FIELD c boolean\n"
+        "END STRUCTURE S\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: integer = * 1\n"
+        "\tVARIABLE y: integer = * 2\n"
+        "END FUNCTION main\n"
+        "PRIVATE FUNCTION broken( - GREATER THAN void:\n"
+        "END FUNCTION broken\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     /* Two field errors, two statement errors, one parameter
        error: five independent diagnostics, no duplicates. */
@@ -47,11 +47,11 @@ void test_regression_043_parser_error_recovery(void) {
     /* One mistake, one diagnostic: the missing ':' does not
        cascade into the block or the closing 'end'. */
     result = run_source(
-        "private function main() returns void:\n"
-        "\tif true\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tIF TRUE\n"
         "\t\tprint(1)\n"
-        "\tend\n"
-        "end\n");
+        "\tEND\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_INT(
         1, count_occurrences(result.diagnostics, "error["));

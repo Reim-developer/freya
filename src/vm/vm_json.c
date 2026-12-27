@@ -7,10 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* JSON in std: json.parse(text) returns Result<JsonValue, string> and
+/* JSON in std: json.parse(text) returns Result OF JsonValue AND string and
    json.stringify(value) returns string over the builtin JsonValue
    enum (Null, Boolean, Number(float), String, Array, Object with a
-   Map<string, JsonValue> payload, insertion-ordered).
+   Map OF string AND JsonValue payload, insertion-ordered).
 
    Parsing and writing are yyjson (a Bzlmod dependency, never
    copied source); this file is the thin wrapper that preserves

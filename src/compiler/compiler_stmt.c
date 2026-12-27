@@ -13,8 +13,26 @@ static void compile_assign(Compiler *compiler, FreyaIrStmt *stmt) {
     size_t step_count = freya_compiler_collect_path(compiler, stmt, steps, &root_slot);
     size_t i;
     if (!stmt->is_compound) {
-        /* Evaluation order: the value first, then index
-           expressions left to right. */
+        /* BIND evaluation order: target index expressions
+           first, left to right, into hidden locals; then the
+           value; then the store through the saved path. This
+           preserves the compound form BIND xs AT i + 1 TO
+           xs AT i, where the target place is resolved once
+           before the value reads it. */
+        size_t mark = compiler->local_count;
+        size_t index_slots[64];
+        freya_compiler_scope_enter(compiler);
+        for (i = 0; i < step_count; i++) {
+            index_slots[i] = 0;
+            if (steps[i].is_index) {
+                freya_compiler_compile_expr(compiler, steps[i].index);
+                index_slots[i] =
+                    freya_compiler_declare_local(compiler, NULL);
+                freya_compiler_emit_store_local(compiler,
+                                                index_slots[i],
+                                                stmt->span);
+            }
+        }
         freya_compiler_compile_expr(compiler, stmt->expr);
         if (step_count == 0) {
             if (stmt->is_rebind) {
@@ -26,14 +44,17 @@ static void compile_assign(Compiler *compiler, FreyaIrStmt *stmt) {
             } else {
                 freya_compiler_emit_store_local(compiler, root_slot, stmt->span);
             }
-            return;
-        }
-        for (i = 0; i < step_count; i++) {
-            if (steps[i].is_index) {
-                freya_compiler_compile_expr(compiler, steps[i].index);
+        } else {
+            for (i = 0; i < step_count; i++) {
+                if (steps[i].is_index) {
+                    freya_compiler_emit_load_local(
+                        compiler, index_slots[i], stmt->span);
+                }
             }
+            freya_compiler_emit_store_path(compiler, stmt, steps,
+                                           step_count, root_slot);
         }
-        freya_compiler_emit_store_path(compiler, stmt, steps, step_count, root_slot);
+        freya_compiler_scope_leave(compiler, mark, stmt->span);
         return;
     }
     /* Compound assignment evaluates each index expression exactly
@@ -692,15 +713,15 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
                    stmt->iterable_kind == FREYA_ITERABLE_STRING) {
             size_t option_slot;
             int option_index = freya_compiler_find_enum_index(
-                compiler, stmt->declared != NULL ? "Option" : "Option");
-            /* The concrete Option<elem> instantiation is requested by
+                compiler, stmt->declared != NULL ? "Maybe" : "Maybe");
+            /* The concrete Maybe OF elem instantiation is requested by
                the adapter expression type; find it by mangled name. */
             {
                 char buffer[512];
                 FreyaIrType option_type;
                 memset(&option_type, 0, sizeof option_type);
                 option_type.kind = FREYA_TYPE_ENUM;
-                option_type.struct_name = "Option";
+                option_type.struct_name = "Maybe";
                 freya_vec_init(&option_type.type_args, sizeof(FreyaIrType *));
                 freya_vec_init(&option_type.params, sizeof(FreyaIrType *));
                 FREYA_VEC_PUSH(compiler->arena, &option_type.type_args,
@@ -753,7 +774,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
             size_t option_slot;
             int function_index =
                 freya_compiler_find_function_index(compiler, stmt->resolved_name);
-            int option_index = freya_compiler_find_enum_index(compiler, "Option");
+            int option_index = freya_compiler_find_enum_index(compiler, "Maybe");
             size_t none_variant = 1;
             if (option_index >= 0) {
                 const FreyaIrEnumDecl *option =
@@ -871,6 +892,8 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
     case FREYA_STMT_YIELD:
         freya_compiler_compile_expr(compiler, stmt->expr);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_YIELD, stmt->span);
+        break;
+    case FREYA_STMT_DO_NOTHING:
         break;
     case FREYA_STMT_MACRO_CALL:
         /* See FREYA_EXPR_MACRO_CALL: diagnosed by the checker. */

@@ -17,7 +17,8 @@ static void stamp_vec_files(FreyaVec *vec, size_t file_offset,
 }
 
 static void stamp_program_files(FreyaProgram *program,
-                                const char *path) {
+                                const char *path,
+                                const char *package_root) {
     static const struct {
         size_t vec_offset;
         size_t file_offset;
@@ -66,12 +67,37 @@ static void stamp_program_files(FreyaProgram *program,
         stamp_vec_files(&implement->methods,
                         offsetof(FreyaFunction, file), path);
     }
+    /* Package root on the declarations member access checks:
+       functions, structures, implement blocks, and methods. */
+    stamp_vec_files(&program->functions,
+                    offsetof(FreyaFunction, package_root),
+                    package_root);
+    stamp_vec_files(&program->structs,
+                    offsetof(FreyaStructDecl, package_root),
+                    package_root);
+    stamp_vec_files(&program->implement_blocks,
+                    offsetof(FreyaImplementDecl, package_root),
+                    package_root);
+    for (i = 0; i < program->traits.count; i++) {
+        FreyaTraitDecl *decl =
+            (FreyaTraitDecl *)freya_vec_get(&program->traits, i);
+        stamp_vec_files(&decl->methods,
+                        offsetof(FreyaFunction, package_root),
+                        package_root);
+    }
+    for (i = 0; i < program->implement_blocks.count; i++) {
+        FreyaImplementDecl *implement =
+            (FreyaImplementDecl *)freya_vec_get(&program->implement_blocks, i);
+        stamp_vec_files(&implement->methods,
+                        offsetof(FreyaFunction, package_root),
+                        package_root);
+    }
 }
 
 /* builtin_offset >= 0 drops the parser's synthetic builtin
    declarations from the companion: the primary already
    carries one copy, and a second would read as a duplicate
-   definition of Pair, Option, and the builtin traits. */
+   definition of Pair, Maybe, and the builtin traits. */
 static void merge_vec_at(Loader *loader, FreyaVec *into,
                          const FreyaVec *from,
                          long builtin_offset) {
@@ -254,7 +280,7 @@ static void check_merge_duplicates(Loader *loader,
    built. builtin_offset drops the parser's synthetic
    builtin declarations from every file after the first:
    the first file already carries one copy, and a second
-   would read as a duplicate definition of Pair, Option,
+   would read as a duplicate definition of Pair, Maybe,
    and the builtin traits. Impls have no name and merge. */
 static void merge_program(Loader *loader, FreyaProgram *into,
                           const FreyaProgram *from) {
@@ -343,7 +369,8 @@ static int module_has_path(const Module *module,
 static int merge_module_file(Loader *loader, FreyaProgram *into,
                              const char *path, int is_companion,
                              FreyaSpan import_span,
-                             const char *importer_path) {
+                             const char *importer_path,
+                             const char *package_root) {
     size_t length = 0;
     char *source;
     if (loader->entry_source != NULL &&
@@ -374,7 +401,7 @@ static int merge_module_file(Loader *loader, FreyaProgram *into,
     parsed = freya_parse(loader->arena, &lexed, loader->diags);
     loader->diags->current_file = NULL;
     free(source);
-    stamp_program_files(&parsed.program, path);
+    stamp_program_files(&parsed.program, path, package_root);
     check_merge_duplicates(loader, into, &parsed.program, path,
                            is_companion);
     merge_program(loader, into, &parsed.program);
@@ -385,7 +412,8 @@ int freya_loader_load_module_files(
     Loader *loader, const char *const *paths, size_t path_count,
     const char *const *companions, size_t companion_count,
     const char *qualifier_hint, FreyaSpan import_span,
-    const char *importer_path, int is_stdlib, size_t *index_out) {
+    const char *importer_path, int is_stdlib,
+    const char *package_root, size_t *index_out) {
     size_t i;
     size_t index;
     size_t length = 0;
@@ -487,6 +515,7 @@ int freya_loader_load_module_files(
         qualifier_hint == NULL ? "" : freya_loader_unique_qualifier(loader, qualifier_hint);
     module.visiting = 1;
     module.is_stdlib = is_stdlib;
+    module.package_root = package_root;
     module.index_arena = loader->arena;
     freya_vec_init(&module.resolved, sizeof(ResolvedImport));
     FREYA_VEC_PUSH(loader->arena, &loader->modules, Module, module);
@@ -498,7 +527,7 @@ int freya_loader_load_module_files(
     parsed = freya_parse(loader->arena, &lexed, loader->diags);
     loader->diags->current_file = NULL;
     free(source);
-    stamp_program_files(&parsed.program, path);
+    stamp_program_files(&parsed.program, path, package_root);
 
     /* The other files of the module, then every typed
        companion, merge into the first file's program.
@@ -506,11 +535,13 @@ int freya_loader_load_module_files(
        of them because there is one module program. */
     for (i = 1; i < path_count; i++) {
         merge_module_file(loader, &parsed.program, paths[i], 0,
-                          import_span, importer_path);
+                          import_span, importer_path,
+                          package_root);
     }
     for (i = 0; i < companion_count; i++) {
         merge_module_file(loader, &parsed.program, companions[i],
-                          1, import_span, importer_path);
+                          1, import_span, importer_path,
+                          package_root);
     }
     if (is_stdlib) {
         stamp_stdlib_functions(&parsed.program);
@@ -564,12 +595,11 @@ int freya_loader_load_module_files(
                             ? "remove one of the duplicate "
                               "imports"
                             : "give one import a different "
-                              "alias with 'as', or remove one "
+                              "alias with 'AS', or remove one "
                               "of them",
                         same_path
                             ? "module '%s' is imported twice"
-                            : "import alias '%s' names two "
-                              "different modules",
+                            : "import alias '%s' names two different modules",
                         import->alias);
                     loader->diags->current_file = NULL;
                     loader->failed = 1;
@@ -593,11 +623,7 @@ int freya_loader_load_module_files(
             freya_diag_add(
                 loader->arena, loader->diags, import->span,
                     FREYA_DIAG_BUILD_SANDBOX,
-                "import '%s' is not allowed in a %s file: "
-                "analysis may import only '%s'; file, "
-                "environment, process, and network access "
-                "are not available while the declaration "
-                "is analyzed",
+                "import '%s' is not allowed in a %s file: analysis may import only '%s'; file, environment, process, and network access are not available while the declaration is analyzed",
                 import->path,
                 loader->policy->file_kind == NULL
                     ? "build"
@@ -630,11 +656,13 @@ int freya_loader_load_module(Loader *loader, const char *path,
                        const char *companion_path,
                        const char *qualifier_hint, FreyaSpan import_span,
                        const char *importer_path, int is_stdlib,
+                       const char *package_root,
                        size_t *index_out) {
     const char *paths[1] = {path};
     const char *companions[1] = {companion_path};
     return freya_loader_load_module_files(
         loader, paths, 1, companions,
         companion_path == NULL ? 0 : 1, qualifier_hint,
-        import_span, importer_path, is_stdlib, index_out);
+        import_span, importer_path, is_stdlib, package_root,
+        index_out);
 }

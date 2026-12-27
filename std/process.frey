@@ -1,7 +1,7 @@
 // Child processes. Exiting and reading argv are the exit and
 // args builtins; running another program is an explicit
 // import.
-// Import with: import std::process from std as process
+// Import with: IMPORT std::process FROM std AS process
 //
 // Command is the explicit argv form, modeled on Rust's
 // std::process::Command: the program and its arguments are
@@ -36,22 +36,24 @@
 // with everything that implies: quote untrusted input
 // yourself, or do not put it in the string at all. Prefer
 // Command, whose argv needs no quoting.
-@must_use
-public function run_shell(command: string) returns Result<integer, string>:
-	return builtin::process_run(command)
-end
+ANNOTATIONS
+	must_use()
+END
+EXPORT FUNCTION run_shell(command: string) RETURNS Result OF integer AND string:
+	RETURN builtin::process_run(command)
+END FUNCTION run_shell
 
 // One finished child: status is the exit code, or -1 when
 // signal names the terminating signal (POSIX) or the wait
 // timed out. stdout and stderr are empty when the streams
 // were inherited instead of captured.
-public structure Output:
-	public field status: integer
-	public field signal: integer
-	public field stdout: string
-	public field stderr: string
-	public field timed_out: boolean
-end
+EXPORT STRUCTURE Output:
+	EXPORT FIELD status: integer
+	EXPORT FIELD signal: integer
+	EXPORT FIELD stdout: string
+	EXPORT FIELD stderr: string
+	EXPORT FIELD timed_out: boolean
+END STRUCTURE Output
 
 // One incremental pipe read from read_stdout or read_stderr.
 // Exactly one outcome holds: data is non-empty, eof is true
@@ -59,148 +61,148 @@ end
 // (the deadline passed with no data). Data is raw bytes and
 // may split a multi-byte UTF-8 sequence; frame by length or
 // accumulate before decoding.
-public structure PipeRead:
-	public field data: string
-	public field eof: boolean
-	public field timed_out: boolean
-end
+EXPORT STRUCTURE PipeRead:
+	EXPORT FIELD data: string
+	EXPORT FIELD eof: boolean
+	EXPORT FIELD timed_out: boolean
+END STRUCTURE PipeRead
 
-private function pipe_read_from(raw: (string, boolean, boolean)) returns PipeRead:
-	return new PipeRead(data: raw.0, eof: raw.1, timed_out: raw.2)
-end
+PRIVATE FUNCTION pipe_read_from(raw: (string, boolean, boolean)) RETURNS PipeRead:
+	RETURN NEW PipeRead(data: raw.0, eof: raw.1, timed_out: raw.2)
+END FUNCTION pipe_read_from
 
-private function output_from(raw: (integer, integer, string, string, boolean)) returns Output:
-	return new Output(status: raw.0, signal: raw.1, stdout: raw.2, stderr: raw.3, timed_out: raw.4)
-end
+PRIVATE FUNCTION output_from(raw: (integer, integer, string, string, boolean)) RETURNS Output:
+	RETURN NEW Output(status: raw.0, signal: raw.1, stdout: raw.2, stderr: raw.3, timed_out: raw.4)
+END FUNCTION output_from
 
 // A child process specification, built by mutation and run
 // with output, status, or spawn. A Command may be run more
 // than once; each run spawns a fresh child.
-public class Command:
-	private field program: string
-	private field arguments: string[]
-	private field stdin_text: string
-	private field stdin_piped: boolean
-	private field env_pairs: string[]
-	private field env_removals: string[]
-	private field env_cleared: boolean
-	private field working_dir: string
-	private field timeout: integer
-	public constructor(program: string):
-		self.program = program
-		self.arguments = []
-		self.stdin_text = ""
-		self.stdin_piped = false
-		self.env_pairs = []
-		self.env_removals = []
-		self.env_cleared = false
-		self.working_dir = ""
-		self.timeout = 0
-	end
+EXPORT CLASS Command:
+	PRIVATE FIELD program: string
+	PRIVATE FIELD arguments: ARRAY OF string
+	PRIVATE FIELD stdin_text: string
+	PRIVATE FIELD stdin_piped: boolean
+	PRIVATE FIELD env_pairs: ARRAY OF string
+	PRIVATE FIELD env_removals: ARRAY OF string
+	PRIVATE FIELD env_cleared: boolean
+	PRIVATE FIELD working_dir: string
+	PRIVATE FIELD timeout: integer
+	EXPORT CONSTRUCTOR(program: string):
+		BIND program TO SELF.program
+		BIND ARRAY END TO SELF.arguments
+		BIND EMPTY STRING TO SELF.stdin_text
+		BIND FALSE TO SELF.stdin_piped
+		BIND ARRAY END TO SELF.env_pairs
+		BIND ARRAY END TO SELF.env_removals
+		BIND FALSE TO SELF.env_cleared
+		BIND EMPTY STRING TO SELF.working_dir
+		BIND 0 TO SELF.timeout
+	END CONSTRUCTOR
 	// Appends one argument.
-	public function arg(mutable variable self: Self, argument: string) returns void:
-		mutable variable arguments: string[] = self.arguments
+	EXPORT FUNCTION arg(MUTABLE VARIABLE SELF: SELF, argument: string) RETURNS void:
+		MUTABLE VARIABLE arguments: ARRAY OF string = SELF.arguments
 		arguments.push(argument)
-		self.arguments = arguments
-	end
+		BIND arguments TO SELF.arguments
+	END FUNCTION arg
 	// Appends several arguments.
-	public function args(mutable variable self: Self, arguments: string[]) returns void:
-		mutable variable collected: string[] = self.arguments
-		for argument: string in arguments:
+	EXPORT FUNCTION args(MUTABLE VARIABLE SELF: SELF, arguments: ARRAY OF string) RETURNS void:
+		MUTABLE VARIABLE collected: ARRAY OF string = SELF.arguments
+		FOR argument: string IN arguments:
 			collected.push(argument)
-		end
-		self.arguments = collected
-	end
+		END
+		BIND collected TO SELF.arguments
+	END FUNCTION args
 	// Pipes text to the child's stdin and closes it. Without
 	// this, stdin is the null device.
-	public function stdin_data(mutable variable self: Self, text: string) returns void:
-		self.stdin_text = text
-		self.stdin_piped = true
-	end
+	EXPORT FUNCTION stdin_data(MUTABLE VARIABLE SELF: SELF, text: string) RETURNS void:
+		BIND text TO SELF.stdin_text
+		BIND TRUE TO SELF.stdin_piped
+	END FUNCTION stdin_data
 	// Sets one environment variable for the child, overriding
 	// any inherited value of the same name.
-	public function env(mutable variable self: Self, name: string, value: string) returns void:
-		mutable variable pairs: string[] = self.env_pairs
+	EXPORT FUNCTION env(MUTABLE VARIABLE SELF: SELF, name: string, value: string) RETURNS void:
+		MUTABLE VARIABLE pairs: ARRAY OF string = SELF.env_pairs
 		pairs.push("{name}={value}")
-		self.env_pairs = pairs
-	end
+		BIND pairs TO SELF.env_pairs
+	END FUNCTION env
 	// Removes one variable from the child's environment.
-	public function env_remove(mutable variable self: Self, name: string) returns void:
-		mutable variable removals: string[] = self.env_removals
+	EXPORT FUNCTION env_remove(MUTABLE VARIABLE SELF: SELF, name: string) RETURNS void:
+		MUTABLE VARIABLE removals: ARRAY OF string = SELF.env_removals
 		removals.push(name)
-		self.env_removals = removals
-	end
+		BIND removals TO SELF.env_removals
+	END FUNCTION env_remove
 	// Starts from an empty environment instead of inheriting.
 	// Explicit env entries still apply.
-	public function env_clear(mutable variable self: Self) returns void:
-		self.env_cleared = true
-	end
+	EXPORT FUNCTION env_clear(MUTABLE VARIABLE SELF: SELF) RETURNS void:
+		BIND TRUE TO SELF.env_cleared
+	END FUNCTION env_clear
 	// Runs the child in dir instead of the current directory.
-	public function current_dir(mutable variable self: Self, dir: string) returns void:
-		self.working_dir = dir
-	end
+	EXPORT FUNCTION current_dir(MUTABLE VARIABLE SELF: SELF, dir: string) RETURNS void:
+		BIND dir TO SELF.working_dir
+	END FUNCTION current_dir
 	// Bounds the whole run; on expiry the child is killed and
 	// the Output reports timed_out. Zero, the default, is no
 	// deadline. A negative value is a Failure at run time.
-	public function timeout_ms(mutable variable self: Self, milliseconds: integer) returns void:
-		self.timeout = milliseconds
-	end
-	private function argv(self: Self) returns string[]:
-		mutable variable argv: string[] = [self.program]
-		for argument: string in self.arguments:
+	EXPORT FUNCTION timeout_ms(MUTABLE VARIABLE SELF: SELF, milliseconds: integer) RETURNS void:
+		BIND milliseconds TO SELF.timeout
+	END FUNCTION timeout_ms
+	PRIVATE FUNCTION argv(SELF: SELF) RETURNS ARRAY OF string:
+		MUTABLE VARIABLE argv: ARRAY OF string = ARRAY SELF.program END
+		FOR argument: string IN SELF.arguments:
 			argv.push(argument)
-		end
-		return argv
-	end
+		END
+		RETURN argv
+	END FUNCTION argv
 	// Spawns the child, captures stdout and stderr, feeds any
 	// stdin_data, and waits. Failure to spawn is Failure; a child
 	// that exits nonzero is Success with its status.
-	public function output(self: Self) returns Result<Output, string>:
-		if self.timeout < 0:
-			return Failure("process::command timeout_ms must not be negative")
-		end
-		match builtin::process_command(self.argv(), self.stdin_text, self.stdin_piped, self
-			.env_pairs, self.env_removals, self.env_cleared, self.working_dir, self.timeout, true):
-			case Success(raw):
-				return Success(output_from(raw))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT FUNCTION output(SELF: SELF) RETURNS Result OF Output AND string:
+		IF SELF.timeout LESS THAN 0:
+			RETURN Failure("process::command timeout_ms must not be negative")
+		END
+		MATCH builtin::process_command(SELF.argv(), SELF.stdin_text, SELF.stdin_piped, SELF
+			.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir, SELF.timeout, TRUE):
+			CASE Success(raw):
+				RETURN Success(output_from(raw))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION output
 	// Spawns the child with stdout and stderr inherited and
 	// waits; the Output carries only status, signal, and
 	// timed_out.
-	public function status(self: Self) returns Result<Output, string>:
-		if self.timeout < 0:
-			return Failure("process::command timeout_ms must not be negative")
-		end
-		match builtin::process_command(self.argv(), self.stdin_text, self.stdin_piped, self
-			.env_pairs, self.env_removals, self.env_cleared, self.working_dir, self.timeout, false):
-			case Success(raw):
-				return Success(output_from(raw))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT FUNCTION status(SELF: SELF) RETURNS Result OF Output AND string:
+		IF SELF.timeout LESS THAN 0:
+			RETURN Failure("process::command timeout_ms must not be negative")
+		END
+		MATCH builtin::process_command(SELF.argv(), SELF.stdin_text, SELF.stdin_piped, SELF
+			.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir, SELF.timeout, FALSE):
+			CASE Success(raw):
+				RETURN Success(output_from(raw))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION status
 	// Spawns the child with captured stdout and stderr and
 	// returns it running; wait or wait_timeout collects it
 	// exactly once. timeout_ms does not apply to a spawned
 	// child: bound the wait instead.
-	public function spawn(self: Self) returns Result<Child, string>:
-		match builtin::process_spawn(self.argv(), self.stdin_text, self.stdin_piped, self.env_pairs,
-			self.env_removals, self.env_cleared, self.working_dir):
-			case Success(handle):
-				return Success(new Child(handle))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT FUNCTION spawn(SELF: SELF) RETURNS Result OF Child AND string:
+		MATCH builtin::process_spawn(SELF.argv(), SELF.stdin_text, SELF.stdin_piped, SELF.env_pairs,
+			SELF.env_removals, SELF.env_cleared, SELF.working_dir):
+			CASE Success(handle):
+				RETURN Success(NEW Child(handle))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION spawn
 	// Spawns the child with stdin, stdout, and stderr all
 	// piped and open, for interactive protocols: feed it
 	// with write_stdin, drain it with read_stdout and
@@ -209,20 +211,20 @@ public class Command:
 	// left unread. stdin_data is a Failure here, because the
 	// caller owns stdin; timeout_ms does not apply, bound
 	// each pipe operation and the wait instead.
-	public function spawn_piped(self: Self) returns Result<Child, string>:
-		if self.stdin_piped:
-			return Failure("process::command spawn_piped owns stdin; write with write_stdin instead of stdin_data")
-		end
-		match builtin::process_spawn_piped(self.argv(), "", false, self.env_pairs, self
-			.env_removals, self.env_cleared, self.working_dir):
-			case Success(handle):
-				return Success(new Child(handle))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT FUNCTION spawn_piped(SELF: SELF) RETURNS Result OF Child AND string:
+		IF SELF.stdin_piped:
+			RETURN Failure("process::command spawn_piped owns stdin; write with write_stdin instead of stdin_data")
+		END
+		MATCH builtin::process_spawn_piped(SELF.argv(), EMPTY STRING, FALSE, SELF.env_pairs, SELF
+			.env_removals, SELF.env_cleared, SELF.working_dir):
+			CASE Success(handle):
+				RETURN Success(NEW Child(handle))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION spawn_piped
 	// The asynchronous form of output: spawn, capture, feed any
 	// stdin_data, and wait without blocking the event loop,
 	// so other tasks and children run meanwhile. The
@@ -230,57 +232,60 @@ public class Command:
 	// output's. Cancelling the awaiting task kills and
 	// discards the child, because nobody else can collect
 	// it; the future fails cancelled at once.
-	public asynchronous function output_asynchronous(self: Self) returns Future<Result<Output, string>>:
-		if self.timeout < 0:
-			return Failure("process::command timeout_ms must not be negative")
-		end
-		match await builtin::asynchronous_process_command(self.argv(), self.stdin_text, self
-			.stdin_piped, self.env_pairs, self.env_removals, self.env_cleared, self.working_dir,
-			self.timeout, true):
-			case Success(raw):
-				return Success(output_from(raw))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT ASYNCHRONOUS FUNCTION output_asynchronous(SELF: SELF) RETURNS Future OF (Result OF Output AND
+		string):
+		IF SELF.timeout LESS THAN 0:
+			RETURN Failure("process::command timeout_ms must not be negative")
+		END
+		MATCH AWAIT builtin::asynchronous_process_command(SELF.argv(), SELF.stdin_text, SELF
+			.stdin_piped, SELF.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir,
+			SELF.timeout, TRUE):
+			CASE Success(raw):
+				RETURN Success(output_from(raw))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION output_asynchronous
 	// The asynchronous form of status: stdout and stderr are
 	// inherited and the Output carries only status, signal,
 	// and timed_out. Cancellation kills and discards the
 	// child, as output_asynchronous.
-	public asynchronous function status_asynchronous(self: Self) returns Future<Result<Output, string>>:
-		if self.timeout < 0:
-			return Failure("process::command timeout_ms must not be negative")
-		end
-		match await builtin::asynchronous_process_command(self.argv(), self.stdin_text, self
-			.stdin_piped, self.env_pairs, self.env_removals, self.env_cleared, self.working_dir,
-			self.timeout, false):
-			case Success(raw):
-				return Success(output_from(raw))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT ASYNCHRONOUS FUNCTION status_asynchronous(SELF: SELF) RETURNS Future OF (Result OF Output AND
+		string):
+		IF SELF.timeout LESS THAN 0:
+			RETURN Failure("process::command timeout_ms must not be negative")
+		END
+		MATCH AWAIT builtin::asynchronous_process_command(SELF.argv(), SELF.stdin_text, SELF
+			.stdin_piped, SELF.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir,
+			SELF.timeout, FALSE):
+			CASE Success(raw):
+				RETURN Success(output_from(raw))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION status_asynchronous
 	// The asynchronous form of spawn: captured stdout and stderr
 	// drain into their buffers while the loop is driven, so
 	// a child filling a pipe cannot deadlock against a
 	// caller doing other work. Collect the child with
 	// wait_asynchronous or wait; timeout_ms does not apply, bound
 	// the wait instead.
-	public asynchronous function spawn_asynchronous(self: Self) returns Future<Result<Child, string>>:
-		match await builtin::asynchronous_process_spawn(self.argv(), self.stdin_text, self
-			.stdin_piped, self.env_pairs, self.env_removals, self.env_cleared, self.working_dir):
-			case Success(handle):
-				return Success(new Child(handle))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT ASYNCHRONOUS FUNCTION spawn_asynchronous(SELF: SELF) RETURNS Future OF (Result OF Child AND
+		string):
+		MATCH AWAIT builtin::asynchronous_process_spawn(SELF.argv(), SELF.stdin_text, SELF
+			.stdin_piped, SELF.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir):
+			CASE Success(handle):
+				RETURN Success(NEW Child(handle))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION spawn_asynchronous
 	// The asynchronous form of spawn_piped: stdin, stdout, and
 	// stderr all piped and open. Feed it with
 	// write_stdin_asynchronous, drain it with read_stdout_asynchronous
@@ -289,33 +294,34 @@ public class Command:
 	// wait_asynchronous or wait to collect the exit and any output
 	// left unread. stdin_data is a Failure here, as
 	// spawn_piped; timeout_ms does not apply.
-	public asynchronous function spawn_piped_asynchronous(self: Self) returns Future<Result<Child, string>>:
-		if self.stdin_piped:
-			return Failure("process::command spawn_piped_asynchronous owns stdin; write with write_stdin_asynchronous instead of stdin_data")
-		end
-		match await builtin::asynchronous_process_spawn_piped(self.argv(), "", false, self
-			.env_pairs, self.env_removals, self.env_cleared, self.working_dir):
-			case Success(handle):
-				return Success(new Child(handle))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
-end
+	EXPORT ASYNCHRONOUS FUNCTION spawn_piped_asynchronous(SELF: SELF) RETURNS Future OF (Result OF Child AND
+		string):
+		IF SELF.stdin_piped:
+			RETURN Failure("process::command spawn_piped_asynchronous owns stdin; write with write_stdin_asynchronous instead of stdin_data")
+		END
+		MATCH AWAIT builtin::asynchronous_process_spawn_piped(SELF.argv(), EMPTY STRING, FALSE, SELF
+			.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir):
+			CASE Success(handle):
+				RETURN Success(NEW Child(handle))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION spawn_piped_asynchronous
+END CLASS Command
 
 // A running child from Command::spawn or spawn_asynchronous.
 // Values copy like other class values, so a copy names the
 // same child; waiting twice is a Failure, never a crash.
-public class Child:
-	private field handle: integer
+EXPORT CLASS Child:
+	PRIVATE FIELD handle: integer
 	// The handle is opaque: obtain children from spawn.
-	private constructor(handle: integer)
+	PRIVATE CONSTRUCTOR(handle: integer)
 	// The operating-system process id, or 0 once waited on.
-	public function id(self: Self) returns integer:
-		return builtin::process_id(self.handle)
-	end
+	EXPORT FUNCTION id(SELF: SELF) RETURNS integer:
+		RETURN builtin::process_id(SELF.handle)
+	END FUNCTION id
 	// Writes text to a spawn_piped child's stdin, waiting at
 	// most timeout_ms (which must be positive: a pipe write
 	// never blocks without a bound the caller named). Success is
@@ -323,10 +329,10 @@ public class Child:
 	// timeout expired; write the remainder again to finish.
 	// Writing after close_stdin, or to a child that has
 	// exited, is Failure.
-	public function write_stdin(self: Self, text: string,
-		timeout_ms: integer) returns Result<integer, string>:
-		return builtin::process_write_stdin(self.handle, text, timeout_ms)
-	end
+	EXPORT FUNCTION write_stdin(SELF: SELF, text: string,
+		timeout_ms: integer) RETURNS Result OF integer AND string:
+		RETURN builtin::process_write_stdin(SELF.handle, text, timeout_ms)
+	END FUNCTION write_stdin
 	// Reads up to max_bytes from a spawn_piped child's
 	// stdout, waiting at most timeout_ms (positive, as
 	// write_stdin). The PipeRead says which outcome held:
@@ -334,41 +340,41 @@ public class Child:
 	// into its buffer meanwhile, so a child filling stderr
 	// cannot deadlock a stdout read; unread buffered output
 	// is bounded at 64 MiB per stream.
-	public function read_stdout(self: Self, max_bytes: integer,
-		timeout_ms: integer) returns Result<PipeRead, string>:
-		match builtin::process_read_pipe(self.handle, 0, max_bytes, timeout_ms):
-			case Success(raw):
-				return Success(pipe_read_from(raw))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT FUNCTION read_stdout(SELF: SELF, max_bytes: integer,
+		timeout_ms: integer) RETURNS Result OF PipeRead AND string:
+		MATCH builtin::process_read_pipe(SELF.handle, 0, max_bytes, timeout_ms):
+			CASE Success(raw):
+				RETURN Success(pipe_read_from(raw))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION read_stdout
 	// Reads up to max_bytes from a spawn_piped child's
 	// stderr; the read_stdout contract, streams swapped.
-	public function read_stderr(self: Self, max_bytes: integer,
-		timeout_ms: integer) returns Result<PipeRead, string>:
-		match builtin::process_read_pipe(self.handle, 1, max_bytes, timeout_ms):
-			case Success(raw):
-				return Success(pipe_read_from(raw))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT FUNCTION read_stderr(SELF: SELF, max_bytes: integer,
+		timeout_ms: integer) RETURNS Result OF PipeRead AND string:
+		MATCH builtin::process_read_pipe(SELF.handle, 1, max_bytes, timeout_ms):
+			CASE Success(raw):
+				RETURN Success(pipe_read_from(raw))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION read_stderr
 	// Closes a spawn_piped child's stdin, so a child reading
 	// to end of file can finish. Closing twice is Success; the
 	// streams stay readable and wait still collects the
 	// exit.
-	public function close_stdin(self: Self) returns Result<integer, string>:
-		return builtin::process_close_stdin(self.handle)
-	end
+	EXPORT FUNCTION close_stdin(SELF: SELF) RETURNS Result OF integer AND string:
+		RETURN builtin::process_close_stdin(SELF.handle)
+	END FUNCTION close_stdin
 	// Kills the child. The exit is still collected with wait.
-	public function kill(self: Self) returns Result<integer, string>:
-		return builtin::process_kill(self.handle)
-	end
+	EXPORT FUNCTION kill(SELF: SELF) RETURNS Result OF integer AND string:
+		RETURN builtin::process_kill(SELF.handle)
+	END FUNCTION kill
 	// Waits without a deadline and collects the captured
 	// output. For a spawn_piped child this closes stdin
 	// first and the Output carries the output left unread,
@@ -376,24 +382,25 @@ public class Child:
 	// spawning loop until the child is collected; inside an
 	// asynchronous function prefer wait_asynchronous, which lets other
 	// tasks run.
-	public function wait(self: Self) returns Result<Output, string>:
-		return self.wait_timeout(0)
-	end
+	EXPORT FUNCTION wait(SELF: SELF) RETURNS Result OF Output AND string:
+		RETURN SELF.wait_timeout(0)
+	END FUNCTION wait
 	// Waits at most milliseconds (0 is no deadline); on expiry
 	// the child is killed and the Output reports timed_out.
-	public function wait_timeout(self: Self, milliseconds: integer) returns Result<Output, string>:
-		if milliseconds < 0:
-			return Failure("process::command timeout_ms must not be negative")
-		end
-		match builtin::process_wait(self.handle, milliseconds):
-			case Success(raw):
-				return Success(output_from(raw))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT FUNCTION wait_timeout(SELF: SELF, milliseconds: integer) RETURNS Result OF Output AND
+		string:
+		IF milliseconds LESS THAN 0:
+			RETURN Failure("process::command timeout_ms must not be negative")
+		END
+		MATCH builtin::process_wait(SELF.handle, milliseconds):
+			CASE Success(raw):
+				RETURN Success(output_from(raw))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION wait_timeout
 	// The asynchronous form of write_stdin, for a spawn_piped_asynchronous
 	// child. Success is the bytes confirmed written, short
 	// of len(text) only when the timeout expired. A chunk
@@ -403,10 +410,10 @@ public class Child:
 	// behind it or fails while it is still in flight.
 	// Cancelling the awaiting task has the same in-flight
 	// shape and leaves the child usable.
-	public asynchronous function write_stdin_asynchronous(self: Self, text: string,
-		timeout_ms: integer) returns Future<Result<integer, string>>:
-		return await builtin::asynchronous_process_write_stdin(self.handle, text, timeout_ms)
-	end
+	EXPORT ASYNCHRONOUS FUNCTION write_stdin_asynchronous(SELF: SELF, text: string,
+		timeout_ms: integer) RETURNS Future OF (Result OF integer AND string):
+		RETURN AWAIT builtin::asynchronous_process_write_stdin(SELF.handle, text, timeout_ms)
+	END FUNCTION write_stdin_asynchronous
 	// The asynchronous form of read_stdout, for a
 	// spawn_piped_asynchronous child: the PipeRead contract is
 	// read_stdout's, waited for on the event loop. Reading
@@ -414,59 +421,60 @@ public class Child:
 	// read_stdout_asynchronous and a read_stderr_asynchronous may wait at
 	// once. Cancelling leaves the child usable and the
 	// buffered output unread.
-	public asynchronous function read_stdout_asynchronous(self: Self, max_bytes: integer,
-		timeout_ms: integer) returns Future<Result<PipeRead, string>>:
-		match await builtin::asynchronous_process_read_pipe(self.handle, 0, max_bytes, timeout_ms):
-			case Success(raw):
-				return Success(pipe_read_from(raw))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT ASYNCHRONOUS FUNCTION read_stdout_asynchronous(SELF: SELF, max_bytes: integer,
+		timeout_ms: integer) RETURNS Future OF (Result OF PipeRead AND string):
+		MATCH AWAIT builtin::asynchronous_process_read_pipe(SELF.handle, 0, max_bytes, timeout_ms):
+			CASE Success(raw):
+				RETURN Success(pipe_read_from(raw))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION read_stdout_asynchronous
 	// The asynchronous form of read_stderr; the read_stdout_asynchronous
 	// contract, streams swapped.
-	public asynchronous function read_stderr_asynchronous(self: Self, max_bytes: integer,
-		timeout_ms: integer) returns Future<Result<PipeRead, string>>:
-		match await builtin::asynchronous_process_read_pipe(self.handle, 1, max_bytes, timeout_ms):
-			case Success(raw):
-				return Success(pipe_read_from(raw))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT ASYNCHRONOUS FUNCTION read_stderr_asynchronous(SELF: SELF, max_bytes: integer,
+		timeout_ms: integer) RETURNS Future OF (Result OF PipeRead AND string):
+		MATCH AWAIT builtin::asynchronous_process_read_pipe(SELF.handle, 1, max_bytes, timeout_ms):
+			CASE Success(raw):
+				RETURN Success(pipe_read_from(raw))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION read_stderr_asynchronous
 	// The asynchronous form of wait, for a spawn_asynchronous or
 	// spawn_piped_asynchronous child: waits without a deadline and
 	// collects the captured output, closing stdin first for
 	// an interactive child. Cancelling the awaiting task
 	// leaves the child running; wait again to collect it.
-	public asynchronous function wait_asynchronous(self: Self) returns Future<Result<Output, string>>:
-		return await self.wait_timeout_asynchronous(0)
-	end
+	EXPORT ASYNCHRONOUS FUNCTION wait_asynchronous(SELF: SELF) RETURNS Future OF (Result OF Output AND
+		string):
+		RETURN AWAIT SELF.wait_timeout_asynchronous(0)
+	END FUNCTION wait_asynchronous
 	// The asynchronous form of wait_timeout: on expiry the child
 	// is killed and the Output reports timed_out.
-	public asynchronous function wait_timeout_asynchronous(self: Self,
-		milliseconds: integer) returns Future<Result<Output, string>>:
-		if milliseconds < 0:
-			return Failure("process::command timeout_ms must not be negative")
-		end
-		match await builtin::asynchronous_process_wait(self.handle, milliseconds):
-			case Success(raw):
-				return Success(output_from(raw))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
-end
+	EXPORT ASYNCHRONOUS FUNCTION wait_timeout_asynchronous(SELF: SELF,
+		milliseconds: integer) RETURNS Future OF (Result OF Output AND string):
+		IF milliseconds LESS THAN 0:
+			RETURN Failure("process::command timeout_ms must not be negative")
+		END
+		MATCH AWAIT builtin::asynchronous_process_wait(SELF.handle, milliseconds):
+			CASE Success(raw):
+				RETURN Success(output_from(raw))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION wait_timeout_asynchronous
+END CLASS Child
 
 // Starts a Command for program, resolved against the
 // effective PATH at spawn time. A program containing a path
 // separator is used as given.
-public function command(program: string) returns Command:
-	return new Command(program)
-end
+EXPORT FUNCTION command(program: string) RETURNS Command:
+	RETURN NEW Command(program)
+END FUNCTION command

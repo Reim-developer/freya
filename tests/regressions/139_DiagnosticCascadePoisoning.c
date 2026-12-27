@@ -30,40 +30,38 @@ static int count_occurrences(const char *text,
 
 void test_regression_139_diagnostic_cascade_poisoning(void) {
     RunResult result = run_source(
-        "import std::typing from std as typing\n" "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic field value: T\n"
-        "end\n"
-        "private generic class Cell where T: typing::AnyType:\n"
-        "\tprivate field value: T\n"
-        "\tpublic constructor(value: T)\n"
-        "\tpublic function get(self: Self) returns T:\n"
-        "\t\treturn self.value\n"
-        "\tend\n"
-        "end\n"
-        "private generic enumeration Wrap where T: typing::AnyType:\n"
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "END STRUCTURE Box\n"
+        "PRIVATE GENERIC CLASS Cell WHERE T: typing::AnyType:\n"
+        "\tPRIVATE FIELD value: T\n"
+        "\tPUBLIC CONSTRUCTOR(value: T)\n"
+        "\tPUBLIC FUNCTION get(SELF: SELF) RETURNS T:\n"
+        "\t\tRETURN SELF.value\n"
+        "\tEND FUNCTION get\n"
+        "END CLASS Cell\n"
+        "PRIVATE GENERIC ENUMERATION Wrap WHERE T: typing::AnyType:\n"
         "\tFull(T)\n"
         "\tEmpty\n"
-        "end\n"
-        "private structure Plain:\n"
-        "\tpublic field x: integer\n"
-        "end\n"
-        "private generic function identity(value: T) where T: typing::AnyType returns T:\n"
-        "\treturn value\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable b: Box<integer, string> = "
-        "new Box<integer, string>(1)\n"
+        "END ENUMERATION Wrap\n"
+        "PRIVATE STRUCTURE Plain:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Plain\n"
+        "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
+        "\tRETURN value\n"
+        "END FUNCTION identity\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE b: Box OF integer AND string = NEW Box OF integer AND string(1)\n"
         "\tprint(b.value)\n"
-        "\tvariable a: Cell<integer, string> = "
-        "new Cell<integer, string>(1)\n"
+        "\tVARIABLE a: Cell OF integer AND string = NEW Cell OF integer AND string(1)\n"
         "\tprint(a.get())\n"
-        "\tvariable w: Wrap<integer, string> = "
-        "Wrap<integer, string>::Full(1)\n"
-        "\tprint(identity<integer, string>(1))\n"
-        "\tvariable p: Plain<integer> = new Plain<integer>(x: 41)\n"
+        "\tVARIABLE w: Wrap OF integer AND string = Wrap::Full OF integer AND string(1)\n"
+        "\tprint(identity OF integer AND string(1))\n"
+        "\tVARIABLE p: Plain OF integer = NEW Plain OF integer(x: 41)\n"
         "\tprint(p.x + 1)\n"
         "\tprint(builtin::read_file(\"x\"))\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("", result.output);
     /* Ten written root sites: Box, Cell, Wrap, and Plain
@@ -85,5 +83,5 @@ void test_regression_139_diagnostic_cascade_poisoning(void) {
     TEST_ASSERT_NULL(
         strstr(result.diagnostics, "has no method"));
     TEST_ASSERT_NULL(
-        strstr(result.diagnostics, "private fields"));
+        strstr(result.diagnostics, "PRIVATE fields"));
 }

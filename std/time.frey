@@ -1,39 +1,39 @@
 // Wall-clock time, sleeping, and duration formatting.
 // The clock and sleep are native; formatting is Freya.
-// Import with: import std::time from std as time
+// Import with: IMPORT std::time FROM std AS time
 
-private function two_digits(value: integer) returns string:
-	return value < 10 ? "0{value}" : "{value}"
-end
+PRIVATE FUNCTION two_digits(value: integer) RETURNS string:
+	RETURN value LESS THAN 10 ? "0{value}" : "{value}"
+END FUNCTION two_digits
 
 // "1h 02m 03s", "2m 05s", or "7s" for a non-negative duration.
 // A negative duration formats as "0s".
-public function format_duration_ms(ms: integer) returns string:
-	variable total_seconds: integer = max(ms, 0) / 1000
-	variable hours: integer = total_seconds / 3600
-	variable minutes: integer = (total_seconds % 3600) / 60
-	variable seconds: integer = total_seconds % 60
-	if hours > 0:
-		return "{hours}h {two_digits(minutes)}m {two_digits(seconds)}s"
-	end
-	if minutes > 0:
-		return "{minutes}m {two_digits(seconds)}s"
-	end
-	return "{seconds}s"
-end
+EXPORT FUNCTION format_duration_ms(ms: integer) RETURNS string:
+	VARIABLE total_seconds: integer = max(ms, 0) / 1000
+	VARIABLE hours: integer = total_seconds / 3600
+	VARIABLE minutes: integer = (total_seconds % 3600) / 60
+	VARIABLE seconds: integer = total_seconds % 60
+	IF hours GREATER THAN 0:
+		RETURN "{hours}h {two_digits(minutes)}m {two_digits(seconds)}s"
+	END
+	IF minutes GREATER THAN 0:
+		RETURN "{minutes}m {two_digits(seconds)}s"
+	END
+	RETURN "{seconds}s"
+END FUNCTION format_duration_ms
 
 // Milliseconds elapsed since a now() reading.
-public function elapsed_ms(since: float) returns integer:
-	return integer((builtin::time_now() - since) * 1000.0)
-end
+EXPORT FUNCTION elapsed_ms(since: float) RETURNS integer:
+	RETURN ((builtin::time_now() - since) * 1000.0 AS integer)
+END FUNCTION elapsed_ms
 
 // Seconds since the Unix epoch, wall clock.
-public function now() returns float:
-	return builtin::time_now()
-end
+EXPORT FUNCTION now() RETURNS float:
+	RETURN builtin::time_now()
+END FUNCTION now
 
 // Sleeps at least ms milliseconds. A negative duration is a
 // runtime error.
-public function sleep_ms(ms: integer) returns void:
+EXPORT FUNCTION sleep_ms(ms: integer) RETURNS void:
 	builtin::sleep_ms(ms)
-end
+END FUNCTION sleep_ms

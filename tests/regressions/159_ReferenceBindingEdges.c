@@ -13,49 +13,46 @@
 
 void test_regression_159_reference_binding_edges(void) {
     expect_output(
-        "private structure Node:\n"
-        "\tpublic field value: integer\n"
-        "\tpublic mutable reference field next: Option<Node>\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable x: Node = new Node(value: 9)\n"
-        "\tmutable variable y: Node = new Node(value: 9)\n"
-        "\tx.next = Some(new Node(value: 5, next: None))\n"
-        "\tmatch y.next:\n"
-        "\t\tcase None:\n"
+        "PRIVATE STRUCTURE Node:\n"
+        "\tPUBLIC FIELD value: integer\n"
+        "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node\n"
+        "END STRUCTURE Node\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE x: Node = NEW Node(value: 9)\n"
+        "\tMUTABLE VARIABLE y: Node = NEW Node(value: 9)\n"
+        "\tBIND Some(NEW Node(value: 5, next: None)) TO x.next\n"
+        "\tMATCH y.next:\n"
+        "\t\tCASE None:\n"
         "\t\t\tprint(\"fresh\")\n"
-        "\t\tend\n"
-        "\t\tcase Some(m):\n"
+        "\t\tEND\n"
+        "\t\tCASE Some(m):\n"
         "\t\t\tprint(m.value)\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n",
+        "\t\tEND\n"
+        "\tEND\n"
+        "END FUNCTION main\n",
         "fresh\n");
     expect_error(
-        "private structure Counter:\n"
-        "\tpublic field value: integer\n"
-        "end\n"
-        "implement Counter:\n"
-        "\tpublic function bump(mutable reference self: Counter) "
-        "returns void:\n"
-        "\t\tself.value += 1\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable c: Counter = new Counter(value: 1)\n"
+        "PRIVATE STRUCTURE Counter:\n"
+        "\tPUBLIC FIELD value: integer\n"
+        "END STRUCTURE Counter\n"
+        "IMPLEMENT Counter:\n"
+        "\tPUBLIC FUNCTION bump(MUTABLE REFERENCE SELF: Counter) RETURNS void:\n"
+        "\t\tBIND SELF.value + 1 TO SELF.value\n"
+        "\tEND FUNCTION bump\n"
+        "END IMPLEMENT Counter\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE c: Counter = NEW Counter(value: 1)\n"
         "\tc.bump()\n"
-        "end\n",
+        "END FUNCTION main\n",
         "mutable reference self");
     expect_error(
-        "private structure Counter:\n"
-        "\tpublic field value: integer\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable pair: (Counter, integer) = "
-        "(new Counter(value: 1), 2)\n"
-        "\tmutable variable (reference a: Counter, b: integer) = "
-        "pair\n"
-        "\ta.value = 9\n"
-        "end\n",
+        "PRIVATE STRUCTURE Counter:\n"
+        "\tPUBLIC FIELD value: integer\n"
+        "END STRUCTURE Counter\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE pair: (Counter, integer) = (NEW Counter(value: 1), 2)\n"
+        "\tMUTABLE VARIABLE (REFERENCE a: Counter, b: integer) = pair\n"
+        "\tBIND 9 TO a.value\n"
+        "END FUNCTION main\n",
         "ambiguous");
 }

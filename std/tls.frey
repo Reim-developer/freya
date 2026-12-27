@@ -20,54 +20,56 @@
 // twice is a no-op, and closing a listener never
 // invalidates a stream it accepted. Failure is Failure, never
 // a runtime error.
-// Import with: import std::tls from std as tls
+// Import with: IMPORT std::tls FROM std AS tls
 
-public class TlsStream:
-	private field handle: integer
+EXPORT CLASS TlsStream:
+	PRIVATE FIELD handle: integer
 	// The handle is opaque: obtain streams from accept,
 	// listeners from bind.
-	private constructor(handle: integer)
+	PRIVATE CONSTRUCTOR(handle: integer)
 	// Up to max bytes; empty at end of stream. The first
 	// read (or write) completes the TLS handshake, so a
 	// peer that speaks plain HTTP to a TLS port, or does
 	// not finish the handshake within 10 seconds, is a Failure
 	// naming the handshake failure here, and later reads
 	// and writes return the same diagnostic.
-	public function read(self: Self, max: integer) returns Result<string, string>:
-		return builtin::tls_read(self.handle, max)
-	end
+	EXPORT FUNCTION read(SELF: SELF, max: integer) RETURNS Result OF string AND string:
+		RETURN builtin::tls_read(SELF.handle, max)
+	END FUNCTION read
 	// Writes all of text or fails; Success is the byte count.
 	// Like read, the first write completes the handshake.
-	public function write(self: Self, text: string) returns Result<integer, string>:
-		return builtin::tls_write(self.handle, text)
-	end
+	EXPORT FUNCTION write(SELF: SELF, text: string) RETURNS Result OF integer AND string:
+		RETURN builtin::tls_write(SELF.handle, text)
+	END FUNCTION write
 	// Up to max bytes as values 0..255; empty at end of
 	// stream. The byte form of read, for binary protocols
 	// whose payload is not UTF-8 text. Like read, the first
 	// call completes the handshake.
-	public function read_bytes(self: Self, max: integer) returns Result<integer[], string>:
-		return builtin::tls_read_bytes(self.handle, max)
-	end
+	EXPORT FUNCTION read_bytes(SELF: SELF, max: integer) RETURNS Result OF (ARRAY OF integer) AND
+		string:
+		RETURN builtin::tls_read_bytes(SELF.handle, max)
+	END FUNCTION read_bytes
 	// Sends byte values 0..255; Success is the count sent. Every
 	// value is validated before sending, so an out-of-range
 	// value is Failure and sends nothing, never a partial
 	// prefix. Like write, the first call completes the
 	// handshake.
-	public function write_bytes(self: Self, bytes: integer[]) returns Result<integer, string>:
-		return builtin::tls_write_bytes(self.handle, bytes)
-	end
+	EXPORT FUNCTION write_bytes(SELF: SELF, bytes: ARRAY OF integer) RETURNS Result OF integer AND
+		string:
+		RETURN builtin::tls_write_bytes(SELF.handle, bytes)
+	END FUNCTION write_bytes
 	// Closes the stream, sending close_notify when the
 	// handshake completed; closing twice is a no-op.
-	public function close(self: Self) returns void:
-		builtin::tls_close(self.handle)
-	end
-end
+	EXPORT FUNCTION close(SELF: SELF) RETURNS void:
+		builtin::tls_close(SELF.handle)
+	END FUNCTION close
+END CLASS TlsStream
 
-public class TlsListener:
-	private field handle: integer
+EXPORT CLASS TlsListener:
+	PRIVATE FIELD handle: integer
 	// The handle is opaque: obtain streams from accept,
 	// listeners from bind.
-	private constructor(handle: integer)
+	PRIVATE CONSTRUCTOR(handle: integer)
 	// Listens on port on all interfaces, presenting
 	// cert_pem (a PEM chain, leaf first, then any
 	// intermediates) with key_pem (the matching
@@ -77,40 +79,40 @@ public class TlsListener:
 	// local_port reports the assigned port, so a server
 	// never has to guess a fixed port another process may
 	// already hold.
-	public static function bind(port: integer, cert_pem: string,
-		key_pem: string) returns Result<TlsListener, string>:
-		match builtin::tls_listen(port, cert_pem, key_pem):
-			case Success(handle):
-				return Success(new TlsListener(handle))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT STATIC FUNCTION bind(port: integer, cert_pem: string,
+		key_pem: string) RETURNS Result OF TlsListener AND string:
+		MATCH builtin::tls_listen(port, cert_pem, key_pem):
+			CASE Success(handle):
+				RETURN Success(NEW TlsListener(handle))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION bind
 	// The next connection; blocks until one arrives. The
 	// handshake is not done here: it completes on the
 	// stream's first read or write, in that caller's
 	// thread, so a hostile peer cannot stall the accept
 	// loop.
-	public function accept(self: Self) returns Result<TlsStream, string>:
-		match builtin::tls_accept(self.handle):
-			case Success(handle):
-				return Success(new TlsStream(handle))
-			end
-			case Failure(message):
-				return Failure(message)
-			end
-		end
-	end
+	EXPORT FUNCTION accept(SELF: SELF) RETURNS Result OF TlsStream AND string:
+		MATCH builtin::tls_accept(SELF.handle):
+			CASE Success(handle):
+				RETURN Success(NEW TlsStream(handle))
+			END
+			CASE Failure(message):
+				RETURN Failure(message)
+			END
+		END
+	END FUNCTION accept
 	// The port this listener is bound to: the assigned
 	// port when bind asked for port 0.
-	public function local_port(self: Self) returns Result<integer, string>:
-		return builtin::tls_local_port(self.handle)
-	end
+	EXPORT FUNCTION local_port(SELF: SELF) RETURNS Result OF integer AND string:
+		RETURN builtin::tls_local_port(SELF.handle)
+	END FUNCTION local_port
 	// Closes the listener; closing twice is a no-op.
 	// Streams already accepted keep serving.
-	public function close(self: Self) returns void:
-		builtin::tls_close(self.handle)
-	end
-end
+	EXPORT FUNCTION close(SELF: SELF) RETURNS void:
+		builtin::tls_close(SELF.handle)
+	END FUNCTION close
+END CLASS TlsListener

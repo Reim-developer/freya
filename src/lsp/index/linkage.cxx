@@ -179,7 +179,7 @@ Index::reachablePaths(const std::string &forPath, bool &known) {
              graph.target_count == 0 &&
              i < graph.modules.count;
              i++) {
-            /* "public\t<path>\t<file>..." or
+            /* "EXPORT\t<path>\t<file>...", "PUBLIC\t<path>\t<file>...", or
                "mod\t<path>\t<file>...". */
             std::string entry = graph.modules.items[i];
             std::size_t first = entry.find('\t');

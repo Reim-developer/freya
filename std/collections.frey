@@ -1,226 +1,228 @@
 // Collection algorithms and containers, written in Freya.
-// Import with: import std::collections from std as collections
+// Import with: IMPORT std::collections FROM std AS collections
 
 // First index whose element is not less than target, in a sorted
 // array. Returns len(xs) when every element is less.
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-public generic function lower_bound(xs: T[], target: T) where T: Ord returns integer:
-	mutable variable low: integer = 0
-	mutable variable high: integer = len(xs)
-	while low < high:
-		variable mid: integer = low + (high - low) / 2
-		if xs[mid] < target:
-			low = mid + 1
-		else:
-			high = mid
-		end
-	end
-	return low
-end
+EXPORT GENERIC FUNCTION lower_bound(xs: ARRAY OF T, target: T) WHERE T: Ord RETURNS integer:
+	MUTABLE VARIABLE low: integer = 0
+	MUTABLE VARIABLE high: integer = len(xs)
+	WHILE low LESS THAN high:
+		VARIABLE mid: integer = low + (high - low) / 2
+		IF xs AT mid LESS THAN target:
+			BIND mid + 1 TO low
+		ELSE:
+			BIND mid TO high
+		END
+	END
+	RETURN low
+END FUNCTION lower_bound
 
 // First index whose element is greater than target, in a sorted
 // array. Returns len(xs) when no element is greater.
-public generic function upper_bound(xs: T[], target: T) where T: Ord returns integer:
-	mutable variable low: integer = 0
-	mutable variable high: integer = len(xs)
-	while low < high:
-		variable mid: integer = low + (high - low) / 2
-		if xs[mid] <= target:
-			low = mid + 1
-		else:
-			high = mid
-		end
-	end
-	return low
-end
+EXPORT GENERIC FUNCTION upper_bound(xs: ARRAY OF T, target: T) WHERE T: Ord RETURNS integer:
+	MUTABLE VARIABLE low: integer = 0
+	MUTABLE VARIABLE high: integer = len(xs)
+	WHILE low LESS THAN high:
+		VARIABLE mid: integer = low + (high - low) / 2
+		IF xs AT mid LESS THAN OR EQUAL target:
+			BIND mid + 1 TO low
+		ELSE:
+			BIND mid TO high
+		END
+	END
+	RETURN low
+END FUNCTION upper_bound
 
 // Index of target in a sorted array, or None. With duplicates the
 // first matching index is returned.
-public generic function binary_search(xs: T[], target: T) where T: Ord returns Option<integer>:
-	variable at: integer = lower_bound<T>(xs, target)
-	if at < len(xs) and xs[at].cmp(target) == 0:
-		return Some(at)
-	end
-	return None
-end
+EXPORT GENERIC FUNCTION binary_search(xs: ARRAY OF T,
+	target: T) WHERE T: Ord RETURNS Maybe OF integer:
+	VARIABLE at: integer = lower_bound OF T(xs, target)
+	IF at LESS THAN len(xs) AND xs AT at.cmp(target) EQUAL 0:
+		RETURN Some(at)
+	END
+	RETURN None
+END FUNCTION binary_search
 
 // A binary max-heap. push and pop are O(log n); peek is O(1).
-public generic structure Heap where T: Ord:
-	public field items: T[]
-end
+EXPORT GENERIC STRUCTURE Heap WHERE T: Ord:
+	EXPORT FIELD items: ARRAY OF T
+END STRUCTURE Heap
 
-public generic function heap_new() where T: Ord returns Heap<T>:
-	return new Heap<T>(items: [])
-end
+EXPORT GENERIC FUNCTION heap_new() WHERE T: Ord RETURNS Heap OF T:
+	RETURN NEW Heap OF T(items: ARRAY END)
+END FUNCTION heap_new
 
-generic implement Heap<T> where T: Ord:
-	public function size(self: Heap<T>) returns integer:
-		return len(self.items)
-	end
-	public function is_empty(self: Heap<T>) returns boolean:
-		return len(self.items) == 0
-	end
-	public function peek(self: Heap<T>) returns Option<T>:
-		if len(self.items) == 0:
-			return None
-		end
-		return Some(self.items[0])
-	end
-	public function push(mutable variable self: Heap<T>, value: T) returns void:
-		mutable variable items: T[] = self.items
+GENERIC IMPLEMENT Heap OF T WHERE T: Ord:
+	EXPORT FUNCTION size(SELF: Heap OF T) RETURNS integer:
+		RETURN len(SELF.items)
+	END FUNCTION size
+	EXPORT FUNCTION is_empty(SELF: Heap OF T) RETURNS boolean:
+		RETURN len(SELF.items) EQUAL 0
+	END FUNCTION is_empty
+	EXPORT FUNCTION peek(SELF: Heap OF T) RETURNS Maybe OF T:
+		IF len(SELF.items) EQUAL 0:
+			RETURN None
+		END
+		RETURN Some(SELF.items AT 0)
+	END FUNCTION peek
+	EXPORT FUNCTION push(MUTABLE VARIABLE SELF: Heap OF T, value: T) RETURNS void:
+		MUTABLE VARIABLE items: ARRAY OF T = SELF.items
 		items.push(value)
-		mutable variable at: integer = len(items) - 1
-		while at > 0:
-			variable parent: integer = (at - 1) / 2
-			if items[parent] >= items[at]:
-				break
-			end
-			variable held: T = items[parent]
-			items[parent] = items[at]
-			items[at] = held
-			at = parent
-		end
-		self.items = items
-	end
-	public function pop(mutable variable self: Heap<T>) returns Option<T>:
-		if len(self.items) == 0:
-			return None
-		end
-		mutable variable items: T[] = self.items
-		variable top: T = items[0]
-		variable last: T =
-			match items.pop() { case Some(value) => value, case None => panic("heap is not empty") }
-		if len(items) > 0:
-			items[0] = last
-			mutable variable at: integer = 0
-			while true:
-				variable left: integer = at * 2 + 1
-				variable right: integer = left + 1
-				mutable variable largest: integer = at
-				if left < len(items) and items[left] > items[largest]:
-					largest = left
-				end
-				if right < len(items) and items[right] > items[largest]:
-					largest = right
-				end
-				if largest == at:
-					break
-				end
-				variable held: T = items[at]
-				items[at] = items[largest]
-				items[largest] = held
-				at = largest
-			end
-		end
-		self.items = items
-		return Some(top)
-	end
-end
+		MUTABLE VARIABLE at: integer = len(items) - 1
+		WHILE at GREATER THAN 0:
+			VARIABLE parent: integer = (at - 1) / 2
+			IF items AT parent GREATER THAN OR EQUAL items AT at:
+				BREAK
+			END
+			VARIABLE held: T = items AT parent
+			BIND items AT at TO items AT parent
+			BIND held TO items AT at
+			BIND parent TO at
+		END
+		BIND items TO SELF.items
+	END FUNCTION push
+	EXPORT FUNCTION pop(MUTABLE VARIABLE SELF: Heap OF T) RETURNS Maybe OF T:
+		IF len(SELF.items) EQUAL 0:
+			RETURN None
+		END
+		MUTABLE VARIABLE items: ARRAY OF T = SELF.items
+		VARIABLE top: T = items AT 0
+		VARIABLE last: T =
+			MATCH items.pop() { CASE Some(value) THEN value,
+			CASE None THEN panic("heap is not empty") }
+		IF len(items) GREATER THAN 0:
+			BIND last TO items AT 0
+			MUTABLE VARIABLE at: integer = 0
+			WHILE TRUE:
+				VARIABLE left: integer = at * 2 + 1
+				VARIABLE right: integer = left + 1
+				MUTABLE VARIABLE largest: integer = at
+				IF left LESS THAN len(items) AND items AT left GREATER THAN items AT largest:
+					BIND left TO largest
+				END
+				IF right LESS THAN len(items) AND items AT right GREATER THAN items AT largest:
+					BIND right TO largest
+				END
+				IF largest EQUAL at:
+					BREAK
+				END
+				VARIABLE held: T = items AT at
+				BIND items AT largest TO items AT at
+				BIND held TO items AT largest
+				BIND largest TO at
+			END
+		END
+		BIND items TO SELF.items
+		RETURN Some(top)
+	END FUNCTION pop
+END IMPLEMENT Heap
 
 // A double-ended queue over an array with a head offset.
 // push_back, pop_front, and pop_back are amortized O(1);
 // push_front is O(n). The backing array compacts when the dead
 // prefix grows past half of it.
-public generic structure Deque where T: typing::AnyType:
-	public field items: T[]
-	public field head: integer
-end
+EXPORT GENERIC STRUCTURE Deque WHERE T: typing::AnyType:
+	EXPORT FIELD items: ARRAY OF T
+	EXPORT FIELD head: integer
+END STRUCTURE Deque
 
-public generic function deque_new() where T: typing::AnyType returns Deque<T>:
-	return new Deque<T>(items: [], head: 0)
-end
+EXPORT GENERIC FUNCTION deque_new() WHERE T: typing::AnyType RETURNS Deque OF T:
+	RETURN NEW Deque OF T(items: ARRAY END, head: 0)
+END FUNCTION deque_new
 
-generic implement Deque<T> where T: typing::AnyType:
-	public function size(self: Deque<T>) returns integer:
-		return len(self.items) - self.head
-	end
-	public function is_empty(self: Deque<T>) returns boolean:
-		return len(self.items) == self.head
-	end
-	public function push_back(mutable variable self: Deque<T>, value: T) returns void:
-		mutable variable items: T[] = self.items
+GENERIC IMPLEMENT Deque OF T WHERE T: typing::AnyType:
+	EXPORT FUNCTION size(SELF: Deque OF T) RETURNS integer:
+		RETURN len(SELF.items) - SELF.head
+	END FUNCTION size
+	EXPORT FUNCTION is_empty(SELF: Deque OF T) RETURNS boolean:
+		RETURN len(SELF.items) EQUAL SELF.head
+	END FUNCTION is_empty
+	EXPORT FUNCTION push_back(MUTABLE VARIABLE SELF: Deque OF T, value: T) RETURNS void:
+		MUTABLE VARIABLE items: ARRAY OF T = SELF.items
 		items.push(value)
-		self.items = items
-	end
-	public function push_front(mutable variable self: Deque<T>, value: T) returns void:
-		if self.head > 0:
-			self.head -= 1
-			self.items[self.head] = value
-			return
-		end
-		mutable variable items: T[] = self.items
+		BIND items TO SELF.items
+	END FUNCTION push_back
+	EXPORT FUNCTION push_front(MUTABLE VARIABLE SELF: Deque OF T, value: T) RETURNS void:
+		IF SELF.head GREATER THAN 0:
+			BIND SELF.head - 1 TO SELF.head
+			BIND value TO SELF.items AT (SELF.head)
+			RETURN
+		END
+		MUTABLE VARIABLE items: ARRAY OF T = SELF.items
 		items.insert(0, value)
-		self.items = items
-	end
-	public function pop_front(mutable variable self: Deque<T>) returns Option<T>:
-		if self.is_empty<T>():
-			return None
-		end
-		variable value: T = self.items[self.head]
-		self.head += 1
-		if self.head * 2 >= len(self.items) and self.head > 0:
-			self.items = self.items[self.head..]
-			self.head = 0
-		end
-		return Some(value)
-	end
-	public function pop_back(mutable variable self: Deque<T>) returns Option<T>:
-		if self.is_empty<T>():
-			return None
-		end
-		mutable variable items: T[] = self.items
-		variable value: Option<T> = items.pop()
-		self.items = items
-		return value
-	end
-	public function peek_front(self: Deque<T>) returns Option<T>:
-		if self.is_empty<T>():
-			return None
-		end
-		return Some(self.items[self.head])
-	end
-	public function peek_back(self: Deque<T>) returns Option<T>:
-		if self.is_empty<T>():
-			return None
-		end
-		return Some(self.items[len(self.items) - 1])
-	end
-	public function to_array(self: Deque<T>) returns T[]:
-		return self.items[self.head..]
-	end
-	public function clear(mutable variable self: Deque<T>) returns void:
-		self.items = []
-		self.head = 0
-	end
-end
+		BIND items TO SELF.items
+	END FUNCTION push_front
+	EXPORT FUNCTION pop_front(MUTABLE VARIABLE SELF: Deque OF T) RETURNS Maybe OF T:
+		IF SELF.is_empty OF T():
+			RETURN None
+		END
+		VARIABLE value: T = SELF.items AT (SELF.head)
+		BIND SELF.head + 1 TO SELF.head
+		IF SELF.head * 2 GREATER THAN OR EQUAL len(SELF.items) AND SELF.head GREATER THAN 0:
+			BIND SELF.items AT (SELF.head)..TO SELF.items
+			BIND 0 TO SELF.head
+		END
+		RETURN Some(value)
+	END FUNCTION pop_front
+	EXPORT FUNCTION pop_back(MUTABLE VARIABLE SELF: Deque OF T) RETURNS Maybe OF T:
+		IF SELF.is_empty OF T():
+			RETURN None
+		END
+		MUTABLE VARIABLE items: ARRAY OF T = SELF.items
+		VARIABLE value: Maybe OF T = items.pop()
+		BIND items TO SELF.items
+		RETURN value
+	END FUNCTION pop_back
+	EXPORT FUNCTION peek_front(SELF: Deque OF T) RETURNS Maybe OF T:
+		IF SELF.is_empty OF T():
+			RETURN None
+		END
+		RETURN Some(SELF.items AT (SELF.head))
+	END FUNCTION peek_front
+	EXPORT FUNCTION peek_back(SELF: Deque OF T) RETURNS Maybe OF T:
+		IF SELF.is_empty OF T():
+			RETURN None
+		END
+		RETURN Some(SELF.items AT (len(SELF.items) - 1))
+	END FUNCTION peek_back
+	EXPORT FUNCTION to_array(SELF: Deque OF T) RETURNS ARRAY OF T:
+		RETURN SELF.items AT (SELF.head)..
+	END FUNCTION to_array
+	EXPORT FUNCTION clear(MUTABLE VARIABLE SELF: Deque OF T) RETURNS void:
+		BIND ARRAY END TO SELF.items
+		BIND 0 TO SELF.head
+	END FUNCTION clear
+END IMPLEMENT Deque
 
 // Counts occurrences of each element, in first-seen order.
-public generic function frequencies(xs: T[]) where T: Hash returns Map<T, integer>:
-	variable counts: Map<T, integer> = Map<T, integer> {}
-	for x: T in xs:
+EXPORT GENERIC FUNCTION frequencies(xs: ARRAY OF T) WHERE T: Hash RETURNS Map OF T TO integer:
+	VARIABLE counts: Map OF T TO integer = Map OF T TO integer {}
+	FOR x: T IN xs:
 		counts.insert(x, counts.get(x).value_or(0) + 1)
-	end
-	return counts
-end
+	END
+	RETURN counts
+END FUNCTION frequencies
 
 // Groups elements by a key function, preserving first-seen key
 // order and element order within each group.
-public generic function group_by(xs: T[],
-	key: Function(T) returns K) where T: typing::AnyType, K: Hash returns Map<K, T[]>:
-	variable groups: Map<K, T[]> = Map<K, T[]> {}
-	for x: T in xs:
-		variable k: K = key(x)
-		match groups.get(k):
-			case Some(existing):
-				mutable variable bucket: T[] = existing
+EXPORT GENERIC FUNCTION group_by(xs: ARRAY OF T,
+	key: Function(T) RETURNS K) WHERE T: typing::AnyType, K: Hash RETURNS Map OF K TO (ARRAY OF T):
+	VARIABLE groups: Map OF K TO (ARRAY OF T) = Map OF K TO (ARRAY OF T) {}
+	FOR x: T IN xs:
+		VARIABLE k: K = key(x)
+		MATCH groups.get(k):
+			CASE Some(existing):
+				MUTABLE VARIABLE bucket: ARRAY OF T = existing
 				bucket.push(x)
 				groups.insert(k, bucket)
-			end
-			case None:
-				groups.insert(k, [x])
-			end
-		end
-	end
-	return groups
-end
+			END
+			CASE None:
+				groups.insert(k, ARRAY x END)
+			END
+		END
+	END
+	RETURN groups
+END FUNCTION group_by

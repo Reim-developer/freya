@@ -5,12 +5,12 @@ enumeration, plus accessors and builders written in Freya. Parsing
 and stringifying run in yyjson behind the typed surface.
 
 ```text
-import std::json from std as json
+IMPORT std::json FROM std AS json
 ```
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `parse(text)` | `Result<JsonValue, string>` | Parses JSON (below). Failure is `Failure("invalid JSON at byte N: ...")`, never a runtime error. |
+| `parse(text)` | `Result OF JsonValue AND string` | Parses JSON (below). Failure is `Failure("invalid JSON at byte N: ...")`, never a runtime error. |
 | `stringify(value)` | `string` | Compact JSON for a `JsonValue`. A non-finite number or nesting deeper than 128 is a runtime error. |
 
 ## JsonValue and JSON semantics
@@ -18,8 +18,8 @@ import std::json from std as json
 `JsonValue` is a builtin enumeration, constructed and matched like any
 enumeration: `JsonValue::Null`, `JsonValue::Boolean(boolean)`,
 `JsonValue::Number(float)`, `JsonValue::String(string)`,
-`JsonValue::Array(JsonValue[])`, and
-`JsonValue::Object(Map<string, JsonValue>)`. The name is reserved.
+`JsonValue::Array(ARRAY OF JsonValue)`, and
+`JsonValue::Object(Map OF string TO JsonValue)`. The name is reserved.
 
 - Numbers are `float`. Integers above 2^53 lose precision
   (`9007199254740993` parses to the float printed as
@@ -45,48 +45,48 @@ enumeration: `JsonValue::Null`, `JsonValue::Boolean(boolean)`,
 
 ## Accessors
 
-Each accessor returns an `Option`: the extracted value when the
+Each accessor returns a `Maybe`: the extracted value when the
 `JsonValue` has the matching variant, else `None`.
 
 | Function | Semantics |
 | --- | --- |
-| `as_string(value: JsonValue) returns Option<string>` | The string payload. |
-| `as_number(value: JsonValue) returns Option<float>` | The number payload. |
-| `as_boolean(value: JsonValue) returns Option<boolean>` | The boolean payload. |
-| `as_array(value: JsonValue) returns Option<JsonValue[]>` | The array payload. |
-| `as_object(value: JsonValue) returns Option<Map<string, JsonValue>>` | The object payload. |
-| `is_null(value: JsonValue) returns boolean` | Whether the value is `JsonValue::Null`. |
-| `get(value: JsonValue, field: string) returns Option<JsonValue>` | Field of an object value, or `None` when the value is not an object or the field is absent. |
-| `string_field(value: JsonValue, field: string) returns Option<string>` | A string field of an object value. |
-| `number_field(value: JsonValue, field: string) returns Option<float>` | A number field of an object value. |
+| `as_string(value: JsonValue) RETURNS Maybe OF string` | The string payload. |
+| `as_number(value: JsonValue) RETURNS Maybe OF float` | The number payload. |
+| `as_boolean(value: JsonValue) RETURNS Maybe OF boolean` | The boolean payload. |
+| `as_array(value: JsonValue) RETURNS Maybe OF (ARRAY OF JsonValue)` | The array payload. |
+| `as_object(value: JsonValue) RETURNS Maybe OF (Map OF string TO JsonValue)` | The object payload. |
+| `is_null(value: JsonValue) RETURNS boolean` | Whether the value is `JsonValue::Null`. |
+| `get(value: JsonValue, field: string) RETURNS Maybe OF JsonValue` | Field of an object value, or `None` when the value is not an object or the field is absent. |
+| `string_field(value: JsonValue, field: string) RETURNS Maybe OF string` | A string field of an object value. |
+| `number_field(value: JsonValue, field: string) RETURNS Maybe OF float` | A number field of an object value. |
 
 ## Builders
 
 | Function | Semantics |
 | --- | --- |
-| `from_strings(values: string[]) returns JsonValue` | Builds a `JsonValue` array from strings. |
-| `from_pairs(keys: string[], values: JsonValue[]) returns JsonValue` | Builds a `JsonValue` object from parallel key and value arrays. Later duplicate keys win, matching the parser. The shorter array bounds the pairs. |
+| `from_strings(values: ARRAY OF string) RETURNS JsonValue` | Builds a `JsonValue` array from strings. |
+| `from_pairs(keys: ARRAY OF string, values: ARRAY OF JsonValue) RETURNS JsonValue` | Builds a `JsonValue` object from parallel key and value arrays. Later duplicate keys win, matching the parser. The shorter array bounds the pairs. |
 
 ```freya run
-import std::json from std as json
+IMPORT std::json FROM std AS json
 
-private function main() returns void:
-    variable text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
-    match json::parse(text):
-        case Success(value):
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
+    MATCH json::parse(text):
+        CASE Success(value):
             print(json::string_field(value, "name").value_or("?"))
             print(json::number_field(value, "count").value_or(0.0))
             print(json::get(value, "missing").is_none())
             print(json::is_null(JsonValue::Null))
-            print(json::stringify(json::from_strings(["x", "y"])))
+            print(json::stringify(json::from_strings(ARRAY "x", "y" END)))
             print(json::stringify(json::from_pairs(
-                ["a"], [JsonValue::Number(1.0)])))
-        end
-        case Failure(message):
+                ARRAY "a" END, ARRAY JsonValue::Number(1.0) END)))
+        END
+        CASE Failure(message):
             print(message)
-        end
-    end
-end
+        END
+    END
+END FUNCTION main
 // output:
 // freya
 // 3

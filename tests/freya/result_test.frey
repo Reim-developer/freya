@@ -1,21 +1,25 @@
 // std/result tests. Run with:
 //   freya test tests/freya/result_test.frey
 // or the whole suite: freya test tests/freya
-import std::result from std as result
+IMPORT std::result FROM std AS result
 
-test "result map_err":
-	assert_eq(result::value_or_else<integer, string>(result::map_err<integer, string, string>(Failure("bad"),
-		anonymous function (e: string) returns string => e + "!"), anonymous function (e: string) returns integer => len(e)), 4)
-end
+TEST "result map_err":
+	assert_eq(result::value_or_else OF integer AND
+		string(result::map_err OF integer AND string AND
+		string(Failure("bad"), ANONYMOUS FUNCTION (e: string) RETURNS string THEN e + "!"),
+		ANONYMOUS FUNCTION (e: string) RETURNS integer THEN len(e)), 4)
+END
 
-test "result collect":
-	assert_eq(result::collect<integer, string>([Success(1), Success(2)]).value_or([]).sum(), 3)
-end
+TEST "result collect":
+	assert_eq(result::collect OF integer AND string(ARRAY Success(1), Success(2) END)
+		.value_or(ARRAY END).sum(), 3)
+END
 
-test "result collect err":
-	assert_true(result::collect<integer, string>([Success(1), Failure("x")]).is_failure())
-end
+TEST "result collect err":
+	assert_true(result::collect OF integer AND string(ARRAY Success(1), Failure("x") END)
+		.is_failure())
+END
 
-test "result transpose":
-	assert_true(result::transpose<integer, string>(Failure("x")).is_some())
-end
+TEST "result transpose":
+	assert_true(result::transpose OF integer AND string(Failure("x")).is_some())
+END

@@ -5,109 +5,109 @@
 // broken checks in one run, like the e2e suite this
 // framework replaces.
 
-public structure Outcome:
-	public field checks: integer
-	public field failures: string[]
-end
+EXPORT STRUCTURE Outcome:
+	EXPORT FIELD checks: integer
+	EXPORT FIELD failures: ARRAY OF string
+END STRUCTURE Outcome
 
-public function outcome_new() returns Outcome:
-	return new Outcome(checks: 0, failures: [])
-end
+EXPORT FUNCTION outcome_new() RETURNS Outcome:
+	RETURN NEW Outcome(checks: 0, failures: ARRAY END)
+END FUNCTION outcome_new
 
-implement Outcome:
-	public function absorb(mutable variable self: Outcome, other: Outcome) returns void:
-		self.checks += other.checks
-		mutable variable failures: string[] = self.failures
-		for failure: string in other.failures:
+IMPLEMENT Outcome:
+	EXPORT FUNCTION absorb(MUTABLE VARIABLE SELF: Outcome, other: Outcome) RETURNS void:
+		BIND SELF.checks + other.checks TO SELF.checks
+		MUTABLE VARIABLE failures: ARRAY OF string = SELF.failures
+		FOR failure: string IN other.failures:
 			failures.push(failure)
-		end
-		self.failures = failures
-	end
-	public function passed(self: Outcome) returns boolean:
-		return len(self.failures) == 0
-	end
-end
+		END
+		BIND failures TO SELF.failures
+	END FUNCTION absorb
+	EXPORT FUNCTION passed(SELF: Outcome) RETURNS boolean:
+		RETURN len(SELF.failures) EQUAL 0
+	END FUNCTION passed
+END IMPLEMENT Outcome
 
-public class Context:
-	private field recorded: Outcome
-	public constructor():
-		self.recorded = outcome_new()
-	end
+EXPORT CLASS Context:
+	PRIVATE FIELD recorded: Outcome
+	EXPORT CONSTRUCTOR():
+		BIND outcome_new() TO SELF.recorded
+	END CONSTRUCTOR
 	// Records one named check. detail is shown only on
 	// failure, so put the observed values there.
-	public function check(mutable variable self: Self, name: string, condition: boolean,
-		detail: string) returns void:
-		self.recorded.checks += 1
-		if not condition:
-			mutable variable failures: string[] = self.recorded.failures
-			if detail == "":
+	EXPORT FUNCTION check(MUTABLE VARIABLE SELF: SELF, name: string, condition: boolean,
+		detail: string) RETURNS void:
+		BIND SELF.recorded.checks + 1 TO SELF.recorded.checks
+		IF NOT condition:
+			MUTABLE VARIABLE failures: ARRAY OF string = SELF.recorded.failures
+			IF detail EQUAL EMPTY STRING:
 				failures.push(name)
-			else:
+			ELSE:
 				failures.push("{name}: {detail}")
-			end
-			self.recorded.failures = failures
-		end
-	end
+			END
+			BIND failures TO SELF.recorded.failures
+		END
+	END FUNCTION check
 	// Records a failure message from a helper: the empty
 	// string is a pass, anything else is the failure text.
-	public function check_message(mutable variable self: Self, name: string,
-		message: string) returns void:
-		self.check(name, message == "", message)
-	end
-	public function eq_integer(mutable variable self: Self, name: string, actual: integer,
-		expected: integer) returns void:
-		self.check(name, actual == expected, "expected {expected}, got {actual}")
-	end
-	public function eq_string(mutable variable self: Self, name: string, actual: string,
-		expected: string) returns void:
-		self.check(name, actual == expected, "expected \"{expected}\", got \"{actual}\"")
-	end
-	public function eq_boolean(mutable variable self: Self, name: string, actual: boolean,
-		expected: boolean) returns void:
-		self.check(name, actual == expected, "expected {expected}, got {actual}")
-	end
-	public function contains(mutable variable self: Self, name: string, haystack: string,
-		needle: string) returns void:
-		self.check(name, haystack.contains(needle),
+	EXPORT FUNCTION check_message(MUTABLE VARIABLE SELF: SELF, name: string,
+		message: string) RETURNS void:
+		SELF.check(name, message EQUAL EMPTY STRING, message)
+	END FUNCTION check_message
+	EXPORT FUNCTION eq_integer(MUTABLE VARIABLE SELF: SELF, name: string, actual: integer,
+		expected: integer) RETURNS void:
+		SELF.check(name, actual EQUAL expected, "expected {expected}, got {actual}")
+	END FUNCTION eq_integer
+	EXPORT FUNCTION eq_string(MUTABLE VARIABLE SELF: SELF, name: string, actual: string,
+		expected: string) RETURNS void:
+		SELF.check(name, actual EQUAL expected, "expected \"{expected}\", got \"{actual}\"")
+	END FUNCTION eq_string
+	EXPORT FUNCTION eq_boolean(MUTABLE VARIABLE SELF: SELF, name: string, actual: boolean,
+		expected: boolean) RETURNS void:
+		SELF.check(name, actual EQUAL expected, "expected {expected}, got {actual}")
+	END FUNCTION eq_boolean
+	EXPORT FUNCTION contains(MUTABLE VARIABLE SELF: SELF, name: string, haystack: string,
+		needle: string) RETURNS void:
+		SELF.check(name, haystack.contains(needle),
 			"expected to contain \"{needle}\", got \"{haystack}\"")
-	end
-	public function not_contains(mutable variable self: Self, name: string, haystack: string,
-		needle: string) returns void:
-		self.check(name, not haystack.contains(needle),
+	END FUNCTION contains
+	EXPORT FUNCTION not_contains(MUTABLE VARIABLE SELF: SELF, name: string, haystack: string,
+		needle: string) RETURNS void:
+		SELF.check(name, NOT haystack.contains(needle),
 			"expected not to contain \"{needle}\", got \"{haystack}\"")
-	end
-	public function starts_with(mutable variable self: Self, name: string, text: string,
-		prefix: string) returns void:
-		self.check(name, text.starts_with(prefix),
+	END FUNCTION not_contains
+	EXPORT FUNCTION starts_with(MUTABLE VARIABLE SELF: SELF, name: string, text: string,
+		prefix: string) RETURNS void:
+		SELF.check(name, text.starts_with(prefix),
 			"expected to start with \"{prefix}\", got \"{text}\"")
-	end
+	END FUNCTION starts_with
 	// Byte-for-byte equality with the first differing
 	// offset named, for binary outputs text comparison
 	// would mangle.
-	public function eq_bytes(mutable variable self: Self, name: string, actual: integer[],
-		expected: integer[]) returns void:
-		self.check_message(name, bytes_message(actual, expected))
-	end
-	public function outcome(self: Self) returns Outcome:
-		return self.recorded
-	end
-end
+	EXPORT FUNCTION eq_bytes(MUTABLE VARIABLE SELF: SELF, name: string, actual: ARRAY OF integer,
+		expected: ARRAY OF integer) RETURNS void:
+		SELF.check_message(name, bytes_message(actual, expected))
+	END FUNCTION eq_bytes
+	EXPORT FUNCTION outcome(SELF: SELF) RETURNS Outcome:
+		RETURN SELF.recorded
+	END FUNCTION outcome
+END CLASS Context
 
-public function context() returns Context:
-	return new Context()
-end
+EXPORT FUNCTION context() RETURNS Context:
+	RETURN NEW Context()
+END FUNCTION context
 
 // The empty string when the byte lists are equal, else a
 // message naming the first difference.
-public function bytes_message(actual: integer[], expected: integer[]) returns string:
-	variable shared: integer = len(actual) < len(expected) ? len(actual) : len(expected)
-	for i: integer in 0..shared:
-		if actual[i] != expected[i]:
-			return "bytes differ at offset {i}: expected {expected[i]}, got {actual[i]} (lengths {len(expected)} and {len(actual)})"
-		end
-	end
-	if len(actual) != len(expected):
-		return "byte lengths differ: expected {len(expected)}, got {len(actual)}"
-	end
-	return ""
-end
+EXPORT FUNCTION bytes_message(actual: ARRAY OF integer, expected: ARRAY OF integer) RETURNS string:
+	VARIABLE shared: integer = len(actual) LESS THAN len(expected) ? len(actual) : len(expected)
+	FOR i: integer IN 0..shared:
+		IF actual AT i NOT EQUAL expected AT i:
+			RETURN "bytes differ at offset {i}: expected {expected AT i}, got {actual AT i} (lengths {len(expected)} and {len(actual)})"
+		END
+	END
+	IF len(actual) NOT EQUAL len(expected):
+		RETURN "byte lengths differ: expected {len(expected)}, got {len(actual)}"
+	END
+	RETURN EMPTY STRING
+END FUNCTION bytes_message

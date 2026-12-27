@@ -80,21 +80,30 @@ void freya_parser_error_ex_recoverable(Parser *parser,
                       label, help, "%s", message);
 }
 
+/* Visibility is one tier per declaration, stored in is_pub:
+   0 PRIVATE (module), 1 PUBLIC (project), 2 EXPORT (outside
+   the package, the stable API). EXPORT includes PUBLIC
+   includes PRIVATE for access; stacked tiers are an error. */
 int freya_parser_parse_visibility(Parser *parser, int *is_pub) {
     int written = 0;
     *is_pub = 0;
     while (check(parser, FREYA_TOK_PUBLIC) ||
-           check(parser, FREYA_TOK_PRIVATE)) {
+           check(parser, FREYA_TOK_PRIVATE) ||
+           check(parser, FREYA_TOK_EXPORT)) {
         const FreyaToken *token = advance(parser);
         if (written) {
             freya_parser_error_ex_recoverable(
                 parser, token->span, FREYA_DIAG_PARSE_VISIBILITY,
                 "visibility is declared once",
-                "write exactly one of 'public' or 'private'",
+                "write exactly one of 'PRIVATE', 'PUBLIC', or "
+                "'EXPORT'",
                 "visibility is declared more than once; write "
-                "exactly one of 'public' or 'private'");
+                "exactly one of 'PRIVATE', 'PUBLIC', or "
+                "'EXPORT'");
         } else {
-            *is_pub = token->kind != FREYA_TOK_PRIVATE;
+            *is_pub = token->kind == FREYA_TOK_EXPORT
+                          ? 2
+                          : token->kind != FREYA_TOK_PRIVATE;
         }
         written = 1;
     }
@@ -110,7 +119,8 @@ void freya_parser_require_visibility(Parser *parser, int written,
         return;
     }
     snprintf(message, sizeof message,
-             "%s %s must declare 'public' or 'private'; "
+             "%s %s must declare 'PRIVATE', 'PUBLIC', or "
+             "'EXPORT'; "
              "visibility has no default",
              strchr("aeio", what[0]) != NULL ? "an" : "a", what);
     freya_parser_error_ex_recoverable(
@@ -127,9 +137,9 @@ int freya_parser_parse_mutable_param(Parser *parser) {
         if (!match(parser, FREYA_TOK_VARIABLE)) {
             freya_parser_error_ex(
                 parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
-                "expected 'variable' after 'mutable'",
-                "write 'mutable variable name: type'",
-                "expected 'variable' after 'mutable', found a parameter "
+                "expected 'VARIABLE' after 'MUTABLE'",
+                "write 'MUTABLE VARIABLE name: TYPE'",
+                "expected 'VARIABLE' after 'MUTABLE', found a parameter "
                 "name");
         }
         return 1;
@@ -138,11 +148,11 @@ int freya_parser_parse_mutable_param(Parser *parser) {
         FreyaSpan span = advance(parser)->span;
         freya_parser_error_ex(
             parser, span, FREYA_DIAG_PARSE_UNEXPECTED,
-            "'variable' alone does not make a parameter mutable",
-            "write 'mutable variable name: type' for a mutable parameter, "
-            "or 'name: type' for an immutable one",
-            "a bare 'variable' parameter is not valid; parameters are "
-            "immutable unless declared 'mutable variable'");
+            "'VARIABLE' alone does not make a parameter mutable",
+            "write 'MUTABLE VARIABLE name: TYPE' for a mutable parameter, "
+            "or 'name: TYPE' for an immutable one",
+            "a bare 'VARIABLE' parameter is not valid; parameters are "
+            "immutable unless declared 'MUTABLE VARIABLE'");
         return 1;
     }
     return 0;
@@ -152,7 +162,7 @@ int freya_parser_parse_mutable_param(Parser *parser) {
 int freya_parser_at_reference(const Parser *parser, size_t ahead) {
     const FreyaToken *token = peek_at(parser, ahead);
     return token->kind == FREYA_TOK_IDENT && token->text != NULL &&
-           strcmp(token->text, "reference") == 0;
+           strcmp(token->text, "REFERENCE") == 0;
 }
 
 /* reference followed by a binding name: the prefix form. A
@@ -180,7 +190,7 @@ void freya_parser_parse_param_prefix(Parser *parser, int *is_mutable,
     if (peek_at(parser, ahead)->kind == FREYA_TOK_MUTABLE) {
         ahead++;
     }
-    if (at_word(parser, ahead, "shadow") &&
+    if (at_word(parser, ahead, "SHADOW") &&
         peek_at(parser, ahead + 1)->kind == FREYA_TOK_IDENT) {
         ahead++;
     }
@@ -190,7 +200,7 @@ void freya_parser_parse_param_prefix(Parser *parser, int *is_mutable,
             advance(parser); /* mutable */
             *is_mutable = 1;
         }
-        *is_shadow = match_word(parser, "shadow");
+        *is_shadow = match_word(parser, "SHADOW");
         advance(parser); /* reference */
         *is_reference = 1;
         return;
@@ -198,33 +208,33 @@ void freya_parser_parse_param_prefix(Parser *parser, int *is_mutable,
     if (check(parser, FREYA_TOK_MUTABLE)) {
         advance(parser); /* mutable */
         *is_mutable = 1;
-        *is_shadow = match_word(parser, "shadow");
+        *is_shadow = match_word(parser, "SHADOW");
         if (!match(parser, FREYA_TOK_VARIABLE)) {
             freya_parser_error_ex(
                 parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
-                "expected 'variable' after 'mutable'",
-                "write 'mutable variable name: type'",
-                "expected 'variable' after 'mutable', found a "
+                "expected 'VARIABLE' after 'MUTABLE'",
+                "write 'MUTABLE VARIABLE name: TYPE'",
+                "expected 'VARIABLE' after 'MUTABLE', found a "
                 "parameter name");
         }
         if (freya_parser_reference_prefix_ahead(parser)) {
             freya_parser_error_ex(
                 parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
-                "'mutable variable reference' is not a parameter form",
-                "write 'mutable reference name: type' for a "
-                "rebindable alias, or 'reference name: type' for a "
+                "'MUTABLE VARIABLE REFERENCE' is not a parameter form",
+                "write 'MUTABLE REFERENCE name: type' for a "
+                "rebindable alias, or 'REFERENCE name: type' for a "
                 "fixed alias",
                 "a reference parameter is written 'reference name: "
                 "type' or 'mutable reference name: type', without "
-                "'variable'");
+                "'VARIABLE'");
             advance(parser); /* reference */
             *is_reference = 1;
         }
         return;
     }
-    if (at_word(parser, 0, "shadow") &&
+    if (at_word(parser, 0, "SHADOW") &&
         peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
-        !at_word(parser, 1, "variable")) {
+        !at_word(parser, 1, "VARIABLE")) {
         advance(parser); /* shadow */
         *is_shadow = 1;
         return;
@@ -240,15 +250,15 @@ void freya_parser_parse_field_prefix(Parser *parser, int *is_mutable,
         advance(parser); /* mutable */
         *is_mutable = 1;
     }
-    if (at_word(parser, 0, "reference") &&
-        at_word(parser, 1, "field")) {
+    if (at_word(parser, 0, "REFERENCE") &&
+        at_word(parser, 1, "FIELD")) {
         advance(parser); /* reference */
         *is_reference = 1;
     }
-    if (!match_word(parser, "field")) {
+    if (!match_word(parser, "FIELD")) {
         freya_parser_error_at(parser, peek(parser)->span,
                               FREYA_DIAG_PARSE_EXPECTED,
-                              "expected 'field' before the field name");
+                              "expected 'FIELD' before the field name");
     }
 }
 
@@ -259,11 +269,11 @@ FreyaType *freya_parser_parse_return_type(Parser *parser,
         freya_parser_at_reference(parser, 1)) {
         freya_parser_error_ex(
             parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
-            "'mutable reference' return is not a form",
-            "write 'returns reference type'; the receiving binding "
+            "'MUTABLE REFERENCE' return is not a form",
+            "write 'RETURNS REFERENCE TYPE'; the receiving binding "
             "decides whether the alias may rebind",
-            "a reference return is written 'returns reference type'; "
-            "'mutable' belongs on the receiving binding");
+            "a reference return is written 'RETURNS REFERENCE TYPE'; "
+            "'MUTABLE' belongs on the receiving binding");
         advance(parser); /* mutable */
         advance(parser); /* reference */
         *return_is_reference = 1;
@@ -282,7 +292,7 @@ FreyaType *freya_parser_parse_return_type(Parser *parser,
 void freya_parser_error_module_dot(Parser *parser, FreyaSpan span,
                                    const char *alias,
                                    const char *name) {
-    char help[192];
+    char help[256];
     if (parser->error_count >= FREYA_PARSER_MAX_ERRORS) {
         freya_diag_note_suppressed(parser->arena, parser->diags,
                                    0);
@@ -335,6 +345,155 @@ const FreyaToken *freya_parser_expect(Parser *parser, FreyaTokenKind kind,
     return peek(parser);
 }
 
+
+static int at_kind_word(const Parser *parser, const char *word) {
+    const FreyaToken *token = peek(parser);
+    /* Synthesized tokens may carry no text; the reserved kind
+       words match by token kind as well as by spelling. */
+    if (strcmp(word, "FUNCTION") == 0 &&
+        token->kind == FREYA_TOK_FUNCTION) {
+        return 1;
+    }
+    if (strcmp(word, "STRUCTURE") == 0 &&
+        token->kind == FREYA_TOK_STRUCT) {
+        return 1;
+    }
+    if (strcmp(word, "ENUMERATION") == 0 &&
+        token->kind == FREYA_TOK_ENUM) {
+        return 1;
+    }
+    if (strcmp(word, "TRAIT") == 0 &&
+        token->kind == FREYA_TOK_TRAIT) {
+        return 1;
+    }
+    if (strcmp(word, "IMPLEMENT") == 0 &&
+        token->kind == FREYA_TOK_IMPLEMENT) {
+        return 1;
+    }
+    if (token->text != NULL && strcmp(token->text, word) == 0) {
+        return 1;
+    }
+    return 0;
+}
+
+void freya_parser_expect_named_end(Parser *parser,
+                                   const char *kind,
+                                   const char *name,
+                                   FreyaSpan opening) {
+    char expected[192];
+    char message[512];
+    char help[256];
+    FreyaSpan end_span;
+    if (name != NULL) {
+        snprintf(expected, sizeof expected, "'END %s %s'", kind,
+                 name);
+    } else {
+        snprintf(expected, sizeof expected, "'END %s'", kind);
+    }
+    if (!check(parser, FREYA_TOK_END)) {
+        freya_parser_expect(parser, FREYA_TOK_END, expected);
+        return;
+    }
+    end_span = advance(parser)->span; /* END */
+    if (!at_kind_word(parser, kind)) {
+        /* A different kind word followed by a name is consumed
+           so recovery stays on the closing line; anything else
+           (a bare END) is left for the caller. */
+        static const char *const kinds[] = {
+            "FUNCTION", "CLASS",      "STRUCTURE", "ENUMERATION",
+            "TRAIT",    "IMPLEMENT",  "CONSTRUCTOR", "PROPERTY",
+            "ANNOTATION", "MACRO_RULES", NULL};
+        size_t i;
+        const char *found = NULL;
+        for (i = 0; kinds[i] != NULL; i++) {
+            if (at_kind_word(parser, kinds[i])) {
+                found = kinds[i];
+                break;
+            }
+        }
+        if (found != NULL) {
+            FreyaSpan found_span = advance(parser)->span;
+            const char *found_name = NULL;
+            if (check(parser, FREYA_TOK_IDENT)) {
+                found_name = advance(parser)->text;
+            }
+            snprintf(message, sizeof message,
+                     "'END %s%s%s' does not close the %s%s%s "
+                     "opened at line %zu column %zu",
+                     found, found_name != NULL ? " " : "",
+                     found_name != NULL ? found_name : "", kind,
+                     name != NULL ? " " : "",
+                     name != NULL ? name : "", opening.line,
+                     opening.column);
+            snprintf(help, sizeof help, "close it with %s",
+                     expected);
+            freya_parser_error_ex_recoverable(
+                parser, found_span, FREYA_DIAG_PARSE_EXPECTED,
+                "closing kind does not match", help, message);
+        } else {
+            snprintf(message, sizeof message,
+                     "a bare 'END' does not close the %s%s%s "
+                     "opened at line %zu column %zu; write %s",
+                     kind, name != NULL ? " " : "",
+                     name != NULL ? name : "", opening.line,
+                     opening.column, expected);
+            snprintf(help, sizeof help, "write %s", expected);
+            freya_parser_error_ex_recoverable(
+                parser, end_span, FREYA_DIAG_PARSE_EXPECTED,
+                "named block closes with its kind and name", help,
+                message);
+        }
+        return;
+    }
+    advance(parser); /* kind word */
+    if (name == NULL) {
+        if (check(parser, FREYA_TOK_IDENT)) {
+            const FreyaToken *extra = advance(parser);
+            snprintf(message, sizeof message,
+                     "'END %s' takes no name; '%s' does not "
+                     "belong to the %s opened at line %zu "
+                     "column %zu",
+                     kind, extra->text, kind, opening.line,
+                     opening.column);
+            snprintf(help, sizeof help, "write %s", expected);
+            freya_parser_error_ex_recoverable(
+                parser, extra->span, FREYA_DIAG_PARSE_EXPECTED,
+                "this closing form takes no name", help, message);
+        }
+        return;
+    }
+    if (peek(parser)->text == NULL ||
+        peek(parser)->kind == FREYA_TOK_NEWLINE ||
+        peek(parser)->kind == FREYA_TOK_EOF ||
+        peek(parser)->kind == FREYA_TOK_END) {
+        snprintf(message, sizeof message,
+                 "expected %s to close the %s %s opened at "
+                 "line %zu column %zu",
+                 expected, kind, name, opening.line,
+                 opening.column);
+        snprintf(help, sizeof help, "write %s", expected);
+        freya_parser_error_ex_recoverable(
+            parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
+            "closing name is required", help, message);
+        return;
+    }
+    {
+        const FreyaToken *closing = advance(parser);
+        if (strcmp(closing->text, name) != 0) {
+            snprintf(message, sizeof message,
+                     "'END %s %s' does not close %s %s opened "
+                     "at line %zu column %zu",
+                     kind, closing->text, kind, name, opening.line,
+                     opening.column);
+            snprintf(help, sizeof help, "close it with %s",
+                     expected);
+            freya_parser_error_ex_recoverable(
+                parser, closing->span, FREYA_DIAG_PARSE_EXPECTED,
+                "closing name does not match", help, message);
+        }
+    }
+}
+
 /* Member loops (structure, enumeration, trait, implement,
    class) have no else of their own: synchronize_line stopping at one
    would loop forever on the same token, so member recovery
@@ -358,7 +517,6 @@ void freya_parser_synchronize_line(Parser *parser) {
     if (check(parser, FREYA_TOK_NEWLINE)) {
         skip_newlines(parser);
     }
-    parser->pending_gt = 0;
     if (!check(parser, FREYA_TOK_EOF)) {
         parser->suppress = 0;
     }
@@ -373,6 +531,7 @@ static int at_item_starter(Parser *parser) {
     switch (peek(parser)->kind) {
     case FREYA_TOK_PUBLIC:
     case FREYA_TOK_PRIVATE:
+    case FREYA_TOK_EXPORT:
     case FREYA_TOK_FUNCTION:
     case FREYA_TOK_STRUCT:
     case FREYA_TOK_ENUM:
@@ -388,8 +547,8 @@ static int at_item_starter(Parser *parser) {
         return 1;
     case FREYA_TOK_IDENT: {
         static const char *const DECLARATION_WORDS[] = {
-            "class", "macro_rules", "template", "macro",
-            "comptime", "test", "setup", "teardown",
+            "CLASS", "MACRO_RULES", "TEMPLATE", "MACRO",
+            "COMPTIME", "TEST", "SETUP", "TEARDOWN",
         };
         if (FREYA_PARSER_TEXT_IN(peek(parser)->text,
                                  DECLARATION_WORDS)) {
@@ -407,31 +566,9 @@ void freya_parser_synchronize_item(Parser *parser) {
     while (!at_item_starter(parser)) {
         advance(parser);
     }
-    parser->pending_gt = 0;
     if (!check(parser, FREYA_TOK_EOF)) {
         parser->suppress = 0;
     }
-}
-
-/* Consumes a '>' closing type arguments. A '>>' token closing two
-   nested generic types is split: the first call consumes the token
-   and records the second '>', the next call consumes the record. */
-int freya_parser_expect_gt(Parser *parser) {
-    if (parser->pending_gt) {
-        parser->pending_gt = 0;
-        return 1;
-    }
-    if (check(parser, FREYA_TOK_GT)) {
-        advance(parser);
-        return 1;
-    }
-    if (check(parser, FREYA_TOK_SHR)) {
-        advance(parser);
-        parser->pending_gt = 1;
-        return 1;
-    }
-    freya_parser_expect(parser, FREYA_TOK_GT, "'>' after type arguments");
-    return 0;
 }
 
 void freya_parser_expect_statement_end(Parser *parser) {
@@ -480,33 +617,10 @@ static FreyaStmt *parse_if(Parser *parser) {
         freya_parser_parse_block(parser, &branch.body);
         FREYA_VEC_PUSH(parser->arena, &stmt->branches, FreyaBranch, branch);
     }
-    freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the if statement");
+    freya_parser_expect(parser, FREYA_TOK_END, "'END' to close the if statement");
     freya_parser_expect_statement_end(parser);
     return stmt;
 }
-
-static void check_assign_target(Parser *parser, FreyaExpr *expr) {
-    if (expr->kind != FREYA_EXPR_NAME && expr->kind != FREYA_EXPR_FIELD &&
-        expr->kind != FREYA_EXPR_INDEX) {
-        freya_parser_error_at(parser, expr->span, FREYA_DIAG_PARSE_UNEXPECTED,
-                 "the left side of an assignment must be a "
-                 "variable, field, or element");
-    }
-}
-
-static FreyaStmt *make_compound(Parser *parser, FreyaExpr *target,
-                                FreyaOp op, FreyaExpr *value,
-                                FreyaSpan span) {
-    FreyaStmt *stmt = freya_parser_new_stmt(parser, FREYA_STMT_ASSIGN, span);
-    check_assign_target(parser, target);
-    stmt->target = target;
-    stmt->expr = value;
-    stmt->op = op;
-    stmt->is_compound = 1;
-    return stmt;
-}
-
-
 
 /* Wraps a cleanup expression in a synthesized void lambda so
    defer and using capture locals exactly like a written
@@ -559,7 +673,7 @@ static FreyaStmt *parse_select(Parser *parser) {
     FreyaSpan span = advance(parser)->span; /* select */
     FreyaStmt *stmt =
         freya_parser_new_stmt(parser, FREYA_STMT_SELECT, span);
-    freya_parser_expect(parser, FREYA_TOK_COLON, "':' after 'select'");
+    freya_parser_expect(parser, FREYA_TOK_COLON, "':' after 'SELECT'");
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) &&
            !check(parser, FREYA_TOK_EOF)) {
@@ -567,28 +681,28 @@ static FreyaStmt *parse_select(Parser *parser) {
         memset(&arm, 0, sizeof arm);
         freya_vec_init(&arm.body, sizeof(FreyaStmt *));
         arm.span = peek(parser)->span;
-        if (at_contextual(parser, "default") &&
+        if (at_contextual(parser, "DEFAULT") &&
             peek_at(parser, 1)->kind == FREYA_TOK_COLON) {
             advance(parser);
             advance(parser);
             arm.kind = FREYA_SELECT_DEFAULT;
         } else {
             FreyaExpr *head;
-            if (!at_contextual(parser, "case")) {
+            if (!at_contextual(parser, "CASE")) {
                 freya_parser_error_ex(
                     parser, peek(parser)->span,
                     FREYA_DIAG_PARSE_EXPECTED,
                     "expected a select case",
-                    "write 'case value = channel.recv():', "
-                    "'case ok = channel.send(value):', "
-                    "'case after(milliseconds):', or 'default:'",
-                    "a select arm starts with 'case' or 'default'");
+                    "write 'CASE value = channel.recv():', "
+                    "'CASE ok = channel.send(value):', "
+                    "'CASE AFTER(milliseconds):', or 'DEFAULT:'",
+                    "a select arm starts with 'CASE' or 'DEFAULT'");
                 freya_parser_synchronize_line(parser);
                 skip_newlines(parser);
                 continue;
             }
             advance(parser); /* case */
-            if (at_word(parser, 0, "shadow") &&
+            if (at_word(parser, 0, "SHADOW") &&
                 peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
                 peek_at(parser, 2)->kind == FREYA_TOK_ASSIGN) {
                 advance(parser); /* shadow */
@@ -604,7 +718,7 @@ static FreyaStmt *parse_select(Parser *parser) {
                     arm.binding = binding->text;
                 }
             }
-            if (at_contextual(parser, "after") &&
+            if (at_contextual(parser, "AFTER") &&
                 peek_at(parser, 1)->kind == FREYA_TOK_LPAREN) {
                 advance(parser);
                 advance(parser);
@@ -619,7 +733,7 @@ static FreyaStmt *parse_select(Parser *parser) {
                         parser, arm.binding_span,
                         FREYA_DIAG_PARSE_UNEXPECTED,
                         "after binds no value",
-                        "write 'case after(milliseconds):' with "
+                        "write 'CASE AFTER(milliseconds):' with "
                         "no binding",
                         "an after case has no result to bind");
                     arm.binding = NULL;
@@ -634,8 +748,8 @@ static FreyaStmt *parse_select(Parser *parser) {
                         parser, head->span,
                         FREYA_DIAG_PARSE_UNEXPECTED,
                         "not a channel operation",
-                        "write 'case value = channel.recv():' or "
-                        "'case ok = channel.send(value):'",
+                        "write 'CASE value = channel.recv():' or "
+                        "'CASE ok = channel.send(value):'",
                         "a select case waits on channel.recv(), "
                         "channel.send(value), or after(milliseconds)");
                     arm.kind = FREYA_SELECT_RECV;
@@ -679,7 +793,7 @@ static FreyaStmt *parse_select(Parser *parser) {
         }
         freya_parser_parse_block(parser, &arm.body);
         freya_parser_expect(parser, FREYA_TOK_END,
-                            "'end' to close the select arm");
+                            "'END' to close the select arm");
         FREYA_VEC_PUSH(parser->arena, &stmt->select_arms,
                        FreyaSelectArm, arm);
         if (parser->suppress) {
@@ -688,7 +802,7 @@ static FreyaStmt *parse_select(Parser *parser) {
         skip_newlines(parser);
     }
     freya_parser_expect(parser, FREYA_TOK_END,
-                        "'end' to close the select");
+                        "'END' to close the select");
     freya_parser_expect_statement_end(parser);
     return stmt;
 }
@@ -700,7 +814,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         return freya_parser_parse_macro_call_stmt(parser);
     }
     if (token->kind == FREYA_TOK_IDENT && token->text != NULL &&
-        strcmp(token->text, "select") == 0 &&
+        strcmp(token->text, "SELECT") == 0 &&
         peek_at(parser, 1)->kind == FREYA_TOK_COLON) {
         return parse_select(parser);
     }
@@ -718,7 +832,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             prefix_mutable = 1;
             ahead++;
         }
-        if (at_word(parser, ahead, "shadow")) {
+        if (at_word(parser, ahead, "SHADOW")) {
             prefix_shadow = 1;
             ahead++;
         }
@@ -762,8 +876,8 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         peek_at(parser, 1)->kind == FREYA_TOK_MUTABLE) {
         freya_parser_error_ex(
             parser, token->span, FREYA_DIAG_PARSE_UNEXPECTED,
-            "'reference mutable variable' is not a binding form",
-            "write 'mutable reference variable name: type = place'",
+            "'REFERENCE MUTABLE VARIABLE' is not a binding form",
+            "write 'MUTABLE REFERENCE VARIABLE name: TYPE = place'",
             "a rebindable alias is written 'mutable reference "
             "variable name: type = place'");
         advance(parser); /* reference; mutable variable case follows */
@@ -780,9 +894,9 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             if (!match(parser, FREYA_TOK_VARIABLE)) {
                 freya_parser_error_ex(
                     parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
-                    "expected 'variable' after 'mutable'",
-                    "write 'mutable variable name: type = value'",
-                    "expected 'variable' after 'mutable', found a "
+                    "expected 'VARIABLE' after 'MUTABLE'",
+                    "write 'MUTABLE VARIABLE name: TYPE = value'",
+                    "expected 'VARIABLE' after 'MUTABLE', found a "
                     "binding name");
             }
         }
@@ -793,9 +907,9 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             !check(parser, FREYA_TOK_LPAREN)) {
             freya_parser_error_ex(
                 parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
-                "'variable reference' is not a binding form",
-                "write 'reference variable name: type = place', or "
-                "'mutable reference variable name: type = place' "
+                "'VARIABLE reference' is not a binding form",
+                "write 'REFERENCE VARIABLE name: TYPE = place', or "
+                "'MUTABLE REFERENCE VARIABLE name: TYPE = place' "
                 "for a rebindable alias",
                 "a reference binding is written 'reference variable "
                 "name: type = place'");
@@ -817,7 +931,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                         FREYA_TOK_MUTABLE) {
                         ahead++;
                     }
-                    if (at_word(parser, ahead, "shadow") &&
+                    if (at_word(parser, ahead, "SHADOW") &&
                         peek_at(parser, ahead + 1)->kind ==
                             FREYA_TOK_IDENT) {
                         ahead++;
@@ -834,7 +948,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                             advance(parser); /* mutable */
                             binding_mutable = 1;
                         }
-                        binding_shadow = match_word(parser, "shadow");
+                        binding_shadow = match_word(parser, "SHADOW");
                         if (freya_parser_reference_prefix_ahead(parser)) {
                             advance(parser); /* reference */
                             binding_reference = 1;
@@ -902,7 +1016,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         stmt->expr = freya_parser_parse_expr_otherwise(parser);
         freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the condition");
         freya_parser_parse_block(parser, &stmt->body);
-        freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the while loop");
+        freya_parser_expect(parser, FREYA_TOK_END, "'END' to close the while loop");
         freya_parser_expect_statement_end(parser);
         return stmt;
     case FREYA_TOK_FOR: {
@@ -922,7 +1036,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                 prefix_mutable = 1;
                 ahead++;
             }
-            if (at_word(parser, ahead, "shadow") &&
+            if (at_word(parser, ahead, "SHADOW") &&
                 peek_at(parser, ahead + 1)->kind == FREYA_TOK_IDENT) {
                 prefix_shadow = 1;
                 ahead++;
@@ -958,21 +1072,21 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             if (!match(parser, FREYA_TOK_VARIABLE)) {
                 freya_parser_error_ex(
                     parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
-                    "expected 'variable' after 'mutable'",
-                    "write 'for mutable variable name: type in iterable:'",
-                    "expected 'variable' after 'mutable', found a loop "
+                    "expected 'VARIABLE' after 'MUTABLE'",
+                    "write 'FOR MUTABLE VARIABLE name: TYPE IN iterable:'",
+                    "expected 'VARIABLE' after 'MUTABLE', found a loop "
                     "variable name");
             }
         } else if (check(parser, FREYA_TOK_VARIABLE)) {
             freya_parser_error_ex(
                 parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
-                "'variable' alone does not make a loop variable mutable",
-                "write 'for mutable variable name: type in iterable:' "
+                "'VARIABLE' alone does not make a loop variable mutable",
+                "write 'FOR MUTABLE VARIABLE name: TYPE IN iterable:' "
                 "for a mutable loop variable, or 'for name: type "
                 "in iterable:' for an immutable one",
-                "a bare 'variable' loop variable is not valid; loop "
+                "a bare 'VARIABLE' loop variable is not valid; loop "
                 "variables are immutable unless declared "
-                "'mutable variable'");
+                "'MUTABLE VARIABLE'");
             advance(parser);
             stmt->is_mutable = 1;
         }
@@ -980,7 +1094,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             freya_parser_reference_prefix_ahead(parser)) {
             freya_parser_error_ex(
                 parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
-                "'mutable variable reference' is not a loop form",
+                "'MUTABLE VARIABLE REFERENCE' is not a loop form",
                 "write 'for mutable reference name: type in "
                 "iterable:'",
                 "a reference loop variable is written 'for "
@@ -999,15 +1113,23 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         } else {
             freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the loop variable");
             stmt->declared = freya_parser_parse_type(parser);
-            freya_parser_expect(parser, FREYA_TOK_IN, "'in' after the loop variable type");
+            freya_parser_expect(parser, FREYA_TOK_IN, "'IN' after the loop variable type");
         }
         stmt->expr = freya_parser_parse_expr_otherwise(parser);
         freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the iterable");
         freya_parser_parse_block(parser, &stmt->body);
-        freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the for loop");
+        freya_parser_expect(parser, FREYA_TOK_END, "'END' to close the for loop");
         freya_parser_expect_statement_end(parser);
         return stmt;
     }
+    case FREYA_TOK_DO:
+        advance(parser); /* DO */
+        freya_parser_expect(parser, FREYA_TOK_NOTHING,
+                            "'NOTHING' after 'DO'");
+        stmt = freya_parser_new_stmt(parser, FREYA_STMT_DO_NOTHING,
+                                     token->span);
+        freya_parser_expect_statement_end(parser);
+        return stmt;
     case FREYA_TOK_BREAK:
         advance(parser);
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_BREAK, token->span);
@@ -1039,13 +1161,13 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         advance(parser);
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_USING,
                                      token->span);
-        if (at_word(parser, 0, "shadow") &&
+        if (at_word(parser, 0, "SHADOW") &&
             peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
             advance(parser); /* shadow */
             stmt->is_shadow = 1;
         }
         name = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                                   "a resource name after 'using'");
+                                   "a resource name after 'USING'");
         stmt->name = name->text;
         stmt->name_span = name->span;
         stmt->is_mutable = 1; /* close takes mutable variable self */
@@ -1074,7 +1196,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             make_cleanup_lambda(parser, close_call, token->span);
         freya_parser_parse_block(parser, &stmt->body);
         freya_parser_expect(parser, FREYA_TOK_END,
-                            "'end' to close the using block");
+                            "'END' to close the using block");
         freya_parser_expect_statement_end(parser);
         return stmt;
     }
@@ -1106,7 +1228,7 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
                 }
                 skip_newlines(parser);
             }
-            freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the match");
+            freya_parser_expect(parser, FREYA_TOK_END, "'END' to close the match");
             freya_parser_expect_statement_end(parser);
             return stmt;
         }
@@ -1137,57 +1259,29 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
             return stmt;
         }
     }
-    case FREYA_TOK_PLUSPLUS:
-    case FREYA_TOK_MINUSMINUS: {
-        FreyaSpan span = advance(parser)->span;
-        FreyaExpr *target = freya_parser_parse_postfix(parser);
-        stmt = make_compound(
-            parser, target,
-            token->kind == FREYA_TOK_PLUSPLUS ? FREYA_OP_ADD : FREYA_OP_SUB,
-            freya_parser_make_integer_expr(parser, 1, span,
-                                               FREYA_TYPE_VOID), span);
+    case FREYA_TOK_BIND: {
+        FreyaSpan span = advance(parser)->span; /* BIND */
+        stmt = freya_parser_new_stmt(parser, FREYA_STMT_ASSIGN, span);
+        skip_newlines(parser);
+        stmt->expr = freya_parser_parse_expr_otherwise(parser);
+        freya_parser_expect(parser, FREYA_TOK_TO,
+                            "'TO' and the target after the bound "
+                            "value");
+        skip_newlines(parser);
+        stmt->target = freya_parser_parse_postfix(parser);
+        if (stmt->target->kind != FREYA_EXPR_NAME &&
+            stmt->target->kind != FREYA_EXPR_FIELD &&
+            stmt->target->kind != FREYA_EXPR_INDEX) {
+            freya_parser_error_at(parser, stmt->target->span,
+                FREYA_DIAG_PARSE_UNEXPECTED,
+                     "the target of bind must be a variable, "
+                     "field, or element");
+        }
         freya_parser_expect_statement_end(parser);
         return stmt;
     }
     default: {
         FreyaExpr *expr = freya_parser_parse_expr_otherwise(parser);
-        FreyaOp compound;
-        if (freya_parser_compound_op(peek(parser)->kind, &compound)) {
-            FreyaSpan span = advance(parser)->span;
-            skip_newlines(parser);
-            stmt = make_compound(parser, expr, compound,
-                                 freya_parser_parse_expr(parser), span);
-            freya_parser_expect_statement_end(parser);
-            return stmt;
-        }
-        if (check(parser, FREYA_TOK_PLUSPLUS) ||
-            check(parser, FREYA_TOK_MINUSMINUS)) {
-            FreyaTokenKind kind = peek(parser)->kind;
-            FreyaSpan span = advance(parser)->span;
-            stmt = make_compound(
-                parser, expr,
-                kind == FREYA_TOK_PLUSPLUS ? FREYA_OP_ADD : FREYA_OP_SUB,
-                freya_parser_make_integer_expr(parser, 1, span,
-                                               FREYA_TYPE_VOID), span);
-            freya_parser_expect_statement_end(parser);
-            return stmt;
-        }
-        if (match(parser, FREYA_TOK_ASSIGN)) {
-            stmt = freya_parser_new_stmt(parser, FREYA_STMT_ASSIGN, expr->span);
-            if (expr->kind != FREYA_EXPR_NAME &&
-                expr->kind != FREYA_EXPR_FIELD &&
-                expr->kind != FREYA_EXPR_INDEX) {
-                freya_parser_error_at(parser, expr->span,
-                    FREYA_DIAG_PARSE_UNEXPECTED,
-                         "the left side of an assignment must be a "
-                         "variable, field, or element");
-            }
-            stmt->target = expr;
-            skip_newlines(parser);
-            stmt->expr = freya_parser_parse_expr_otherwise(parser);
-            freya_parser_expect_statement_end(parser);
-            return stmt;
-        }
         stmt = freya_parser_new_stmt(parser, FREYA_STMT_EXPR, expr->span);
         stmt->expr = expr;
         freya_parser_expect_statement_end(parser);
@@ -1230,6 +1324,7 @@ static void skip_block_body(Parser *parser) {
 }
 
 void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
+    size_t errors_before = parser->error_count;
     if (++parser->block_depth > FREYA_MAX_BLOCK_DEPTH) {
         freya_parser_error_at(parser, peek(parser)->span,
                               FREYA_DIAG_PARSE_TOO_DEEP,
@@ -1253,6 +1348,19 @@ void freya_parser_parse_block(Parser *parser, FreyaVec *body) {
             continue;
         }
         skip_newlines(parser);
+    }
+    if (body->count == 0 &&
+        parser->error_count == errors_before) {
+        /* An intentionally empty body says so: DO NOTHING is
+           the one statement of an empty function, method,
+           constructor, branch, loop, case, or block body. */
+        freya_parser_error_ex_recoverable(
+            parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
+            "empty body",
+            "write 'DO NOTHING' as the body when doing "
+            "nothing is intended",
+            "an empty body is not a statement; write "
+            "'DO NOTHING' when doing nothing is intended");
     }
     parser->block_depth--;
 }

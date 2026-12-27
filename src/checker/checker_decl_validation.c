@@ -245,7 +245,7 @@ void freya_checker_validate_type_params(FreyaChecker *checker, const FreyaVec *p
         const FreyaTypeParam *param =
             (const FreyaTypeParam *)freya_vec_get(params, i);
         if (param->span.length == 0) {
-            /* Synthetic builtin declaration (Option, Pair, builtin
+            /* Synthetic builtin declaration (Maybe, Pair, builtin
                traits): its parameter names never shadow user code. */
             continue;
         }
@@ -345,7 +345,7 @@ static int bound_expr_uses_param(const FreyaBoundExpr *expr,
 
 /* Every declared type parameter must be used: in one of the
    given signature types, or in a bound of the parameter list
-   (where T: Iterator<U>, U: typing::AnyType uses U). */
+   (where T: Iterator OF U, U: typing::AnyType uses U). */
 void freya_checker_check_unused_type_params(
     FreyaChecker *checker, const FreyaVec *params, const char *owner,
     const FreyaVec *types) {

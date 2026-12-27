@@ -1,7 +1,7 @@
-private class Box:
-	private field value: integer
-	private init(value: integer)
-end
-private function main() returns void:
+PRIVATE CLASS Box:
+	PRIVATE FIELD value: integer
+	PRIVATE init(value: integer)
+END CLASS Box
+PRIVATE FUNCTION main() RETURNS void:
 	print(1)
-end
+END FUNCTION main

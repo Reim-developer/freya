@@ -4,10 +4,10 @@
 /* Regression: annotations were absent, so deprecation and
    discarded-result promises could not be stated, inline hints
    had no spelling, and reflection carried no metadata. The
-   enforceable v1 is @deprecated::warning (W2002 at the use
-   site), @must_use (W2003 on a discarded result),
-   @inline/@noinline hints honored by the JIT inliner
-   budgets, the @annotations[...] block,
+   enforceable v1 is deprecated::warning() (W2002 at the use
+   site), must_use() (W2003 on a discarded result),
+   inline()/noinline() hints honored by the JIT inliner
+   budgets, the ANNOTATIONS block,
    and custom annotation declarations with explicit target,
    retention, and repeatability, whose runtime-retention
    instances appear in reflection. Reserved names are
@@ -25,7 +25,7 @@ static void check_diagnostics(const char *source, char *out,
     freya_diag_init(&diags);
     freya_comptime_register();
     memset(&program, 0, sizeof program);
-    if (freya_load_program_source(arena, "test.frey", source,
+    if (freya_load_program_source(arena, "TEST.frey", source,
                                   strlen(source), &program,
                                   &diags) != 0) {
         /* Diagnostics recorded; checking is skipped below. */
@@ -35,7 +35,7 @@ static void check_diagnostics(const char *source, char *out,
     }
     *has_errors = freya_diag_has_errors(&diags);
     capture = tmpfile();
-    freya_diag_print(&diags, "test.frey", capture);
+    freya_diag_print(&diags, "TEST.frey", capture);
     fflush(capture);
     size = ftell(capture);
     rewind(capture);
@@ -66,140 +66,159 @@ void test_regression_100_annotations(void) {
     /* Deprecated use warns W2002 with since/reason/replacement
        and still runs; self-recursion does not warn. */
     expect_warning(
-        "@deprecated::warning(since = \"0.2.0\", reason = "
-        "\"use fresh\", replacement = \"fresh\")\n"
-        "private function stale() returns integer:\n"
-        "\treturn 1\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "ANNOTATIONS\n"
+        "\tdeprecated::warning(since = \"0.2.0\", reason = \"use fresh\", replacement = \"fresh\")\n"
+        "END\n"
+        "PRIVATE FUNCTION stale() RETURNS integer:\n"
+        "\tRETURN 1\n"
+        "END FUNCTION stale\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(stale())\n"
-        "end\n",
+        "END FUNCTION main\n",
         "warning[W2002]");
     expect_warning(
-        "@deprecated::warning(since = \"0.2.0\", reason = "
-        "\"use fresh\", replacement = \"fresh\")\n"
-        "private function stale() returns integer:\n"
-        "\treturn 1\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "ANNOTATIONS\n"
+        "\tdeprecated::warning(since = \"0.2.0\", reason = \"use fresh\", replacement = \"fresh\")\n"
+        "END\n"
+        "PRIVATE FUNCTION stale() RETURNS integer:\n"
+        "\tRETURN 1\n"
+        "END FUNCTION stale\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(stale())\n"
-        "end\n",
+        "END FUNCTION main\n",
         "use 'fresh' instead");
     {
         char diagnostics[8192];
         int has_errors = 0;
         check_diagnostics(
-            "@deprecated::warning(reason = \"old\")\n"
-            "private function fact(n: integer) returns integer:\n"
-            "\tif n <= 1:\n"
-            "\t\treturn 1\n"
-            "\tend\n"
-            "\treturn n * fact(n - 1)\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "ANNOTATIONS\n"
+            "\tdeprecated::warning(reason = \"old\")\n"
+            "END\n"
+            "PRIVATE FUNCTION fact(n: integer) RETURNS integer:\n"
+            "\tIF n LESS THAN OR EQUAL 1:\n"
+            "\t\tRETURN 1\n"
+            "\tEND\n"
+            "\tRETURN n * fact(n - 1)\n"
+            "END FUNCTION fact\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(1)\n"
-            "end\n",
+            "END FUNCTION main\n",
             diagnostics, sizeof diagnostics, &has_errors);
         TEST_ASSERT_FALSE(has_errors);
         TEST_ASSERT_NULL(strstr(diagnostics, "W2002"));
     }
     expect_output(
-        "@deprecated::warning(reason = \"old\")\n"
-        "private function stale() returns integer:\n"
-        "\treturn 42\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "ANNOTATIONS\n"
+        "\tdeprecated::warning(reason = \"old\")\n"
+        "END\n"
+        "PRIVATE FUNCTION stale() RETURNS integer:\n"
+        "\tRETURN 42\n"
+        "END FUNCTION stale\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(stale())\n"
-        "end\n",
+        "END FUNCTION main\n",
         "42\n");
 
-    /* Discarded @must_use result warns W2003 and still runs;
+    /* Discarded must_use() result warns W2003 and still runs;
        using the result does not warn. */
     expect_warning(
-        "@must_use(reason = \"the value is the point\")\n"
-        "private function fresh() returns integer:\n"
-        "\treturn 2\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "ANNOTATIONS\n"
+        "\tmust_use(reason = \"the value is the point\")\n"
+        "END\n"
+        "PRIVATE FUNCTION fresh() RETURNS integer:\n"
+        "\tRETURN 2\n"
+        "END FUNCTION fresh\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tfresh()\n"
-        "end\n",
+        "END FUNCTION main\n",
         "warning[W2003]");
     expect_output(
-        "@must_use\n"
-        "private function fresh() returns integer:\n"
-        "\treturn 42\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "ANNOTATIONS\n"
+        "\tmust_use()\n"
+        "END\n"
+        "PRIVATE FUNCTION fresh() RETURNS integer:\n"
+        "\tRETURN 42\n"
+        "END FUNCTION fresh\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fresh())\n"
-        "end\n",
+        "END FUNCTION main\n",
         "42\n");
 
     /* Block form, repeatable custom annotation, runtime
        reflection with defaults materialized, source retention
        absent. */
     expect_output(
-        "import std::reflect from std as reflect\n"
-        "import std::json from std as json\n"
-        "public annotation Route(target = [type, method, field], "
-        "retention = runtime, repeatable = true):\n"
+        "IMPORT std::reflect FROM std AS reflect\n"
+        "IMPORT std::json FROM std AS json\n"
+        "PUBLIC ANNOTATION Route(target = ARRAY TYPE, METHOD, FIELD END, retention = runtime, repeatable = TRUE):\n"
         "\tpath: string\n"
         "\tpriority: integer = 7\n"
-        "end\n"
-        "public annotation Internal(target = type, "
-        "retention = source, repeatable = false):\n"
-        "end\n"
-        "@annotations[Route(path = \"/api\"), Internal]\n"
-        "private class Server:\n"
-        "\t@Route(path = \"/port\")\n"
-        "\tpublic field port: integer\n"
-        "\tpublic constructor(port: integer):\n"
-        "\t\tself.port = port\n"
-        "\tend\n"
-        "\t@Route(path = \"/health\", priority = 1)\n"
-        "\t@Route(path = \"/ready\")\n"
-        "\tpublic function health(self: Self) returns integer:\n"
-        "\t\treturn 200\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmatch reflect::type_info(\"Server\"):\n"
-        "\t\tcase Some(info):\n"
+        "END ANNOTATION Route\n"
+        "PUBLIC ANNOTATION Internal(target = TYPE, retention = source, repeatable = FALSE):\n"
+        "END ANNOTATION Internal\n"
+        "ANNOTATIONS\n"
+        "\tRoute(path = \"/api\")\n"
+        "\tAND Internal()\n"
+        "END\n"
+        "PRIVATE CLASS Server:\n"
+        "\tANNOTATIONS\n"
+        "\t\tRoute(path = \"/port\")\n"
+        "\tEND\n"
+        "\tPUBLIC FIELD port: integer\n"
+        "\tPUBLIC CONSTRUCTOR(port: integer):\n"
+        "\t\tBIND port TO SELF.port\n"
+        "\tEND CONSTRUCTOR\n"
+        "\tANNOTATIONS\n"
+        "\t\tRoute(path = \"/health\", priority = 1)\n"
+        "\tEND\n"
+        "\tANNOTATIONS\n"
+        "\t\tRoute(path = \"/ready\")\n"
+        "\tEND\n"
+        "\tPUBLIC FUNCTION health(SELF: SELF) RETURNS integer:\n"
+        "\t\tRETURN 200\n"
+        "\tEND FUNCTION health\n"
+        "END CLASS Server\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMATCH reflect::type_info(\"Server\"):\n"
+        "\t\tCASE Some(info):\n"
         "\t\t\tprint(len(info.annotations))\n"
-        "\t\t\tprint(info.annotations[0].name)\n"
-        "\t\t\tprint(json::stringify(info.annotations[0]"
-        ".arguments.get(\"priority\")"
-        ".value_or(JsonValue::Null)))\n"
+        "\t\t\tprint(info.annotations AT 0.name)\n"
+        "\t\t\tprint(json::stringify(info.annotations AT 0.arguments.get(\"priority\").value_or(JsonValue::Null)))\n"
         "\t\t\tprint(len(reflect::annotations(info, \"Route\")))\n"
-        "\t\t\tprint(len(info.fields[0].annotations))\n"
-        "\t\t\tfor m: reflect::MethodInfo in info.methods:\n"
-        "\t\t\t\tif m.name == \"health\":\n"
+        "\t\t\tprint(len(info.fields AT 0.annotations))\n"
+        "\t\t\tFOR m: reflect::MethodInfo IN info.methods:\n"
+        "\t\t\t\tIF m.name EQUAL \"health\":\n"
         "\t\t\t\t\tprint(len(m.annotations))\n"
-        "\t\t\t\tend\n"
-        "\t\t\tend\n"
-        "\t\tend\n"
-        "\t\tcase None:\n"
+        "\t\t\t\tEND\n"
+        "\t\t\tEND\n"
+        "\t\tEND\n"
+        "\t\tCASE None:\n"
         "\t\t\tprint(\"missing\")\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n",
+        "\t\tEND\n"
+        "\tEND\n"
+        "END FUNCTION main\n",
         "1\nRoute\n7\n1\n1\n2\n");
 
     /* Inline hints reach the compiled program and generated
-       C++: @inline emits the inline specifier, @noinline the
+       the JIT inliner: inline() raises the budgets, noinline() the
        platform noinline attribute. */
     {
         const char *source =
-            "@inline\n"
-            "private function small(x: integer) returns integer:\n"
-            "\treturn x + 1\n"
-            "end\n"
-            "@noinline\n"
-            "private function big(x: integer) returns integer:\n"
-            "\treturn x + 2\n"
-            "end\n"
-            "private function main() returns void:\n"
+            "ANNOTATIONS\n"
+            "\tinline()\n"
+            "END\n"
+            "PRIVATE FUNCTION small(x: integer) RETURNS integer:\n"
+            "\tRETURN x + 1\n"
+            "END FUNCTION small\n"
+            "ANNOTATIONS\n"
+            "\tnoinline()\n"
+            "END\n"
+            "PRIVATE FUNCTION big(x: integer) RETURNS integer:\n"
+            "\tRETURN x + 2\n"
+            "END FUNCTION big\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(small(40) + big(0))\n"
-            "end\n";
+            "END FUNCTION main\n";
         FreyaArena *arena = freya_arena_new();
         FreyaDiagList diags;
         FreyaProgram program;
@@ -211,7 +230,7 @@ void test_regression_100_annotations(void) {
         freya_comptime_register();
         memset(&program, 0, sizeof program);
         TEST_ASSERT_EQUAL_INT(
-            0, freya_load_program_source(arena, "test.frey",
+            0, freya_load_program_source(arena, "TEST.frey",
                                          source, strlen(source),
                                          &program, &diags));
         freya_check(arena, &program, &diags);
@@ -234,162 +253,193 @@ void test_regression_100_annotations(void) {
 
     /* Unknown, misapplied, reserved, and malformed annotations
        are E2001 errors, never fake-accepted. */
-    expect_error("@nope\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
-                 "error[E2001]: unknown annotation '@nope'");
-    expect_error("@must_use\n"
-                 "private structure S:\n"
-                 "\tpublic field x: integer\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(1)\n"
-                 "end\n",
+    expect_error("ANNOTATIONS\n"
+    	"\tnope()\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
+                 "error[E2001]: unknown annotation 'nope'");
+    expect_error("ANNOTATIONS\n"
+    	"\tmust_use()\n"
+    	"END\n"
+    	"PRIVATE STRUCTURE S:\n"
+    	"\tPUBLIC FIELD x: integer\n"
+    	"END STRUCTURE S\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1)\n"
+    	"END FUNCTION main\n",
                  "cannot be applied to a type");
-    expect_error("@pure\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
+    expect_error("ANNOTATIONS\n"
+    	"\tpure()\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
                  "reserved");
-    expect_error("@thread_safe\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
+    expect_error("ANNOTATIONS\n"
+    	"\tthread_safe()\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
                  "reserved");
-    expect_error("@stable\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
+    expect_error("ANNOTATIONS\n"
+    	"\tstable()\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
                  "reserved");
-    expect_error("@experimental\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
+    expect_error("ANNOTATIONS\n"
+    	"\texperimental()\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
                  "reserved");
-    expect_error("@deprecated::error(reason = \"old\")\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
+    expect_error("ANNOTATIONS\n"
+    	"\tdeprecated::error(reason = \"old\")\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
                  "E2001");
-    expect_error("@must_use\n"
-                 "private function f() returns void:\n"
-                 "\tprint(1)\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tf()\n"
-                 "end\n",
+    expect_error("ANNOTATIONS\n"
+    	"\tmust_use()\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS void:\n"
+    	"\tprint(1)\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tf()\n"
+    	"END FUNCTION main\n",
                  "E2001");
-    expect_error("@inline\n"
-                 "@noinline\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
+    expect_error("ANNOTATIONS\n"
+    	"\tinline()\n"
+    	"END\n"
+    	"ANNOTATIONS\n"
+    	"\tnoinline()\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
                  "E2001");
-    expect_error("@must_use(reason = 1 + 2)\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
+    expect_error("ANNOTATIONS\n"
+    	"\tmust_use(reason = 1 + 2)\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
                  "E2001");
     /* Custom declaration discipline: missing options, wrong
        argument kind, missing required argument, duplicate
        argument, non-repeatable applied twice, wrong target. */
-    expect_error("private annotation Tag(retention = source):\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(1)\n"
-                 "end\n",
+    expect_error("PRIVATE ANNOTATION Tag(retention = source):\n"
+    	"END ANNOTATION Tag\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1)\n"
+    	"END FUNCTION main\n",
                  "E2001");
-    expect_error("public annotation Route(target = function, "
-                 "retention = runtime, repeatable = false):\n"
-                 "\tpath: string\n"
-                 "end\n"
-                 "@Route(path = 3)\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
+    expect_error("PUBLIC ANNOTATION Route(target = FUNCTION, retention = runtime, repeatable = FALSE):\n"
+    	"\tpath: string\n"
+    	"END ANNOTATION Route\n"
+    	"ANNOTATIONS\n"
+    	"\tRoute(path = 3)\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
                  "E2001");
-    expect_error("public annotation Route(target = function, "
-                 "retention = runtime, repeatable = false):\n"
-                 "\tpath: string\n"
-                 "end\n"
-                 "@Route\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
+    expect_error("PUBLIC ANNOTATION Route(target = FUNCTION, retention = runtime, repeatable = FALSE):\n"
+    	"\tpath: string\n"
+    	"END ANNOTATION Route\n"
+    	"ANNOTATIONS\n"
+    	"\tRoute()\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
                  "E2001");
-    expect_error("public annotation Route(target = function, "
-                 "retention = runtime, repeatable = false):\n"
-                 "\tpath: string\n"
-                 "end\n"
-                 "@Route(path = \"/a\", path = \"/b\")\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
+    expect_error("PUBLIC ANNOTATION Route(target = FUNCTION, retention = runtime, repeatable = FALSE):\n"
+    	"\tpath: string\n"
+    	"END ANNOTATION Route\n"
+    	"ANNOTATIONS\n"
+    	"\tRoute(path = \"/a\", path = \"/b\")\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
                  "E2001");
-    expect_error("public annotation Route(target = function, "
-                 "retention = runtime, repeatable = false):\n"
-                 "\tpath: string\n"
-                 "end\n"
-                 "@Route(path = \"/a\")\n"
-                 "@Route(path = \"/b\")\n"
-                 "private function f() returns integer:\n"
-                 "\treturn 1\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(f())\n"
-                 "end\n",
+    expect_error("PUBLIC ANNOTATION Route(target = FUNCTION, retention = runtime, repeatable = FALSE):\n"
+    	"\tpath: string\n"
+    	"END ANNOTATION Route\n"
+    	"ANNOTATIONS\n"
+    	"\tRoute(path = \"/a\")\n"
+    	"END\n"
+    	"ANNOTATIONS\n"
+    	"\tRoute(path = \"/b\")\n"
+    	"END\n"
+    	"PRIVATE FUNCTION f() RETURNS integer:\n"
+    	"\tRETURN 1\n"
+    	"END FUNCTION f\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(f())\n"
+    	"END FUNCTION main\n",
                  "E2001");
-    expect_error("public annotation Route(target = function, "
-                 "retention = runtime, repeatable = false):\n"
-                 "\tpath: string\n"
-                 "end\n"
-                 "@Route(path = \"/a\")\n"
-                 "private structure S:\n"
-                 "\tpublic field x: integer\n"
-                 "end\n"
-                 "private function main() returns void:\n"
-                 "\tprint(1)\n"
-                 "end\n",
+    expect_error("PUBLIC ANNOTATION Route(target = FUNCTION, retention = runtime, repeatable = FALSE):\n"
+    	"\tpath: string\n"
+    	"END ANNOTATION Route\n"
+    	"ANNOTATIONS\n"
+    	"\tRoute(path = \"/a\")\n"
+    	"END\n"
+    	"PRIVATE STRUCTURE S:\n"
+    	"\tPUBLIC FIELD x: integer\n"
+    	"END STRUCTURE S\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1)\n"
+    	"END FUNCTION main\n",
                  "E2001");
     /* Misplaced annotation before an import. */
-    expect_error("@inline\n"
-                 "import std::math from std as math\n"
-                 "private function main() returns void:\n"
-                 "\tprint(1)\n"
-                 "end\n",
+    expect_error("ANNOTATIONS\n"
+    	"\tinline()\n"
+    	"END\n"
+    	"IMPORT std::math FROM std AS math\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1)\n"
+    	"END FUNCTION main\n",
                  "misplaced annotation");
 }

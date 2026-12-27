@@ -6,7 +6,7 @@ explicit imports, because they observe and change process
 state every later read sees.
 
 ```text
-import std::env from std as env
+IMPORT std::env FROM std AS env
 ```
 
 | Function | Type | Semantics |
@@ -16,14 +16,14 @@ import std::env from std as env
 | `arch()` | `string` | The CPU architecture by its documented name: `"x86_64"`, `"aarch64"`, `"x86"`, `"arm"`, or `"riscv64"`; `"unknown"` otherwise. |
 
 ```freya run
-import std::env from std as env
+IMPORT std::env FROM std AS env
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     env::set("FREYA_EXAMPLE_MODE", "on")
     print(env("FREYA_EXAMPLE_MODE").value_or("off"))
-    print(env::os() != "")
-    print(env::arch() != "")
-end
+    print(env::os() NOT EQUAL EMPTY STRING)
+    print(env::arch() NOT EQUAL EMPTY STRING)
+END FUNCTION main
 // output:
 // on
 // true

@@ -2,7 +2,7 @@
 
 /* Builtin core methods and iterator adapters: the receiver
    methods the language defines on arrays, strings, maps,
-   iterators, Option, and Result, checked by core method id
+   iterators, Maybe, and Result, checked by core method id
    shape rather than by implement lookup. Method dispatch enters
    through freya_checker_check_core_method in
    checker_method.c. */
@@ -25,7 +25,7 @@ static int scalar_equality(FreyaType *type) {
 }
 
 /* Element type of an iterable receiver. For a user iterator (an
-   Iterator<Item> implement, or an abstract parameter bounded by one)
+   Iterator OF Item implement, or an abstract parameter bounded by one)
    this also records the next method on expr for the compiler. */
 int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
                                 FreyaType *receiver, FreyaType **elem_out) {
@@ -417,7 +417,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         }
         return 0;
     }
-    if (is_enum_named(receiver, "Option") && receiver->type_args.count == 1) {
+    if (is_enum_named(receiver, "Maybe") && receiver->type_args.count == 1) {
         FreyaType *inner = *(FreyaType **)freya_vec_get(&receiver->type_args, 0);
         if (strcmp(name, "is_some") == 0 || strcmp(name, "is_none") == 0) {
             if (!arity(checker, expr, 0)) return 1;
@@ -437,7 +437,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "map") == 0) {
             FreyaType *closure;
             if (!arity(checker, expr, 1)) return 1;
-            closure = closure_arg(checker, expr, inner, NULL, "Option.map");
+            closure = closure_arg(checker, expr, inner, NULL, "Maybe.map");
             expr->core_method = FREYA_CORE_OPTION_MAP;
             *result_out = freya_checker_option_of(
                 checker,
@@ -449,13 +449,13 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "and_then") == 0) {
             FreyaType *closure;
             if (!arity(checker, expr, 1)) return 1;
-            closure = closure_arg(checker, expr, inner, NULL, "Option.and_then");
+            closure = closure_arg(checker, expr, inner, NULL, "Maybe.and_then");
             if (closure->kind == FREYA_TYPE_FUNCTION &&
-                !is_enum_named(closure->return_type, "Option")) {
+                !is_enum_named(closure->return_type, "Maybe")) {
                 freya_checker_diag(checker, expr->span,
                     FREYA_DIAG_TYPE_MISMATCH,
-                                   "Option.and_then closure must return "
-                                   "Option<U>");
+                                   "Maybe.and_then closure must return "
+                                   "Maybe OF U");
             }
             expr->core_method = FREYA_CORE_OPTION_AND_THEN;
             *result_out = closure->kind == FREYA_TYPE_FUNCTION
@@ -509,7 +509,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                 freya_checker_diag(checker, expr->span,
                     FREYA_DIAG_TYPE_MISMATCH,
                                    "Result.and_then closure must return "
-                                   "Result<U, E> with the same E");
+                                   "Result OF U AND E with the same E");
             }
             expr->core_method = FREYA_CORE_RESULT_AND_THEN;
             *result_out = closure->kind == FREYA_TYPE_FUNCTION

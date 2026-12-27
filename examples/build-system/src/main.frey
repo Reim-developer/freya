@@ -1,8 +1,8 @@
 // The binary target's entry module. The core crate is
 // imported by its module-tree name, declared in
 // ../build.frey, not by a path relative to this file.
-import core from core
+IMPORT core FROM core
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(core::answer())
-end
+END FUNCTION main

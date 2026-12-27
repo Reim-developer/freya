@@ -501,7 +501,7 @@ Index::declaredModules(const std::string &forPath) const {
         arena, buildFile.c_str(), &graph, &diags);
     if (status == 0) {
         for (std::size_t i = 0; i < graph.modules.count; i++) {
-            /* "public\t<path>\t<file>..." or
+            /* "EXPORT\t<path>\t<file>...", "PUBLIC\t<path>\t<file>...", or
                "mod\t<path>\t<file>...": one pair per file
                of the module, so every file of a multi-file
                module is linked and names its module. The

@@ -33,25 +33,18 @@ void test_regression_035_redirect_credential_strip(void) {
              "Content-Length: 0\r\nConnection: close\r\n\r\n",
              server.port);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tprint(https::request(\"GET\", "
-             "\"http://127.0.0.1:%d/start\", "
-             "[\"Authorization: Bearer secret\", "
-             "\"Cookie: session=abc\", \"X-Test: yes\"], \"\", 10, "
-             "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-             ".value_or(\"ERR\"))\n"
-             "\tmatch https::request(\"GET\", "
-             "\"http://127.0.0.1:%d/loop\", [], \"\", 1, false, "
-             "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-             "\t\tcase Success(body):\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY \"Authorization: Bearer secret\", \"Cookie: session=abc\", \"X-Test: yes\" END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+             "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/loop\", ARRAY END, EMPTY STRING, 1, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+             "\t\tCASE Success(body):\n"
              "\t\t\tprint(\"unexpected ok\")\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(message.contains(\"too many redirects\"))\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
              server.port, server.port);
     result = run_source(source);
     regression_server_join(&server);

@@ -70,16 +70,21 @@ void test_regression_113_hostile_complexity(void) {
        Depth 32 is 2^32 paths for a re-walking cycle check. */
     memset(&source, 0, sizeof source);
     source_add(&source,
-               "private structure S0:\n\tpublic field x: integer\nend\n");
+               "PRIVATE STRUCTURE S0:\n"
+               "\tPUBLIC FIELD x: integer\n"
+               "END STRUCTURE S0\n");
     for (i = 1; i <= 32; i++) {
         source_addf(&source,
-                    "private structure S%d:\n"
-                    "\tpublic field a: S%d\n\tpublic field b: S%d\nend\n",
-                    i, i - 1, i - 1);
+                    "PRIVATE STRUCTURE S%d:\n"
+                    "\tPUBLIC FIELD a: S%d\n"
+                    "\tPUBLIC FIELD b: S%d\n"
+                    "END STRUCTURE S%d\n",
+                    i, i - 1, i - 1, i);
     }
     source_add(&source,
-               "private function main() returns void:\n"
-               "\tprint(1)\nend\n");
+               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "\tprint(1)\n"
+               "END FUNCTION main\n");
     result = run_source(source.data);
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("1\n", result.output);
@@ -90,16 +95,17 @@ void test_regression_113_hostile_complexity(void) {
     memset(&source, 0, sizeof source);
     for (i = 0; i < 1200; i++) {
         source_addf(&source,
-                    "private function some_long_function_name_%d"
-                    "(x: integer) returns integer:\n\treturn x\nend\n",
-                    i);
+                    "PRIVATE FUNCTION some_long_function_name_%d(x: integer) RETURNS integer:\n"
+                    "\tRETURN x\n"
+                    "END FUNCTION some_long_function_name_%d\n",
+                    i, i);
     }
-    source_add(&source, "private function main() returns void:\n");
+    source_add(&source, "PRIVATE FUNCTION main() RETURNS void:\n");
     for (i = 0; i < 1200; i++) {
         source_addf(&source,
                     "\tprint(some_long_function_nam_%d(1))\n", i);
     }
-    source_add(&source, "end\n");
+    source_add(&source, "END FUNCTION main\n");
     result = run_source(source.data);
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
@@ -112,18 +118,17 @@ void test_regression_113_hostile_complexity(void) {
        same shape arrives through JSON objects with
        generated keys. */
     result = run_source(
-        "private function main() returns void:\n"
-        "\tmutable variable map: Map<string, integer> = "
-        "Map<string, integer> {}\n"
-        "\tfor i: integer in 10000..22000:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE map: Map OF string TO integer = Map OF string TO integer {}\n"
+        "\tFOR i: integer IN 10000..22000:\n"
         "\t\tmap.insert(\"key{i}\", i)\n"
-        "\tend\n"
-        "\tmutable variable total: integer = 0\n"
-        "\tfor i: integer in 10000..22000:\n"
-        "\t\ttotal += map.get(\"key{i}\").value_or(0)\n"
-        "\tend\n"
+        "\tEND\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tFOR i: integer IN 10000..22000:\n"
+        "\t\tBIND total + map.get(\"key{i}\").value_or(0) TO total\n"
+        "\tEND\n"
         "\tprint(total)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     /* Sum of 10000..21999. */
     TEST_ASSERT_EQUAL_STRING("191994000\n", result.output);
@@ -140,17 +145,19 @@ void test_regression_113_hostile_complexity(void) {
         char *formatted;
         memset(&source, 0, sizeof source);
         source_add(&source,
-                   "private function main() returns void:\n"
-                   "\tvariable a: integer = 1\n\tprint(a");
+                   "PRIVATE FUNCTION main() RETURNS void:\n"
+                   "\tVARIABLE a: integer = 1\n"
+                   "\tprint(a");
         for (i = 0; i < 400; i++) {
-            source_add(&source, " < a");
+            source_add(&source, " LESS THAN a");
         }
-        source_add(&source, ")\nend\n");
+        source_add(&source, ")\n"
+        	"END FUNCTION main\n");
         freya_diag_init(&diags);
         formatted = freya_format_source(arena, source.data,
                                         source.length, &diags);
         TEST_ASSERT_NOT_NULL(formatted);
-        TEST_ASSERT_NOT_NULL(strstr(formatted, "a < a < a"));
+        TEST_ASSERT_NOT_NULL(strstr(formatted, "a LESS THAN a LESS THAN a"));
         free(formatted);
         free(source.data);
         freya_arena_free(arena);
@@ -183,23 +190,22 @@ void test_regression_113_hostile_complexity(void) {
         }
         memset(&source, 0, sizeof source);
         source_add(&source,
-                   "import std::fs from std as fs\n"
-                   "private function main() returns void:\n"
-                   "\tmatch fs::glob(\"freya-regression-113-glob\","
-                   " \"*");
+                   "IMPORT std::fs FROM std AS fs\n"
+                   "PRIVATE FUNCTION main() RETURNS void:\n"
+                   "\tMATCH fs::glob(\"freya-regression-113-glob\", \"*");
         for (i = 0; i < 40; i++) {
             source_add(&source, "a");
         }
         source_add(&source,
                    "b\"):\n"
-                   "\t\tcase Success(names):\n"
+                   "\t\tCASE Success(names):\n"
                    "\t\t\tprint(len(names))\n"
-                   "\t\tend\n"
-                   "\t\tcase Failure(message):\n"
+                   "\t\tEND\n"
+                   "\t\tCASE Failure(message):\n"
                    "\t\t\tprint(message)\n"
-                   "\t\tend\n"
-                   "\tend\n"
-                   "end\n");
+                   "\t\tEND\n"
+                   "\tEND\n"
+                   "END FUNCTION main\n");
         result = run_source(source.data);
         free(source.data);
         for (i = 0; i < 800; i++) {
@@ -248,23 +254,17 @@ void test_regression_113_hostile_complexity(void) {
         TEST_ASSERT_TRUE(regression_server_start_chunked(
             &proxy, 1, responses, 1));
         snprintf(program, sizeof program,
-                 "import std::env from std as env\n"
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tenv::set(\"HTTP_PROXY\", "
-                 "\"http://127.0.0.1:%d\")\n"
-                 "\tenv::set(\"http_proxy\", "
-                 "\"http://127.0.0.1:%d\")\n"
-                 "\tenv::set(\"NO_PROXY\", \"\")\n"
-                 "\tenv::set(\"no_proxy\", \"\")\n"
-                 "\tprint(https::request(\"GET\", "
-                 "\"http://127.0.0.1:9/\", [], \"\", 10, false, "
-                 "\"\", \"\", \"\", \"\", true, 0, 0, 0, \"auto\", "
-                 "\"\", \"\", \"\", false, [])"
-                 ".value_or(\"ERR\"))\n"
-                 "\tenv::set(\"HTTP_PROXY\", \"\")\n"
-                 "\tenv::set(\"http_proxy\", \"\")\n"
-                 "end\n",
+                 "IMPORT std::env FROM std AS env\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tenv::set(\"HTTP_PROXY\", \"http://127.0.0.1:%d\")\n"
+                 "\tenv::set(\"http_proxy\", \"http://127.0.0.1:%d\")\n"
+                 "\tenv::set(\"NO_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"no_proxy\", EMPTY STRING)\n"
+                 "\tprint(https::request(\"GET\", \"http://127.0.0.1:9/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+                 "\tenv::set(\"HTTP_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"http_proxy\", EMPTY STRING)\n"
+                 "END FUNCTION main\n",
                  proxy.port, proxy.port);
         result = run_source(program);
         regression_server_join(&proxy);

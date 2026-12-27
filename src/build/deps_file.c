@@ -298,8 +298,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
     memset(manifest_out, 0, sizeof *manifest_out);
     status = freya_declared_run_sandbox(
         arena, path, "std::deps", "deps", "manifest",
-        "public function manifest(d: deps::Deps) returns "
-        "deps::Manifest",
+        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest",
         ".Deps", seed_deps, diags, &result, &compiled);
     if (status != 0) return status;
 

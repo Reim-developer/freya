@@ -141,7 +141,7 @@ void freya_compiler_compile_iterable(Compiler *compiler, FreyaIrExpr *expr,
         return;
     }
     if (type->kind == FREYA_TYPE_DYNAMIC) {
-        /* dynamic Iterator<T>: the iterator state pulls next through
+        /* dynamic Iterator OF T: the iterator state pulls next through
            the vtable slot the checker recorded. */
         freya_compiler_compile_expr(compiler, expr);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_ITERATOR, expr->span);
@@ -353,7 +353,7 @@ static void compile_call(Compiler *compiler, FreyaIrExpr *expr) {
                    expr->std_id == FREYA_STD_ASYNC_RECV) {
             /* The result enum is the Future element type; its
                declaration name is the monomorphized
-               instantiation, not the bare "Result"/"Option". */
+               instantiation, not the bare "Result"/"Maybe". */
             if (expr->type != NULL && expr->type->elem != NULL &&
                 expr->type->elem->kind == FREYA_TYPE_ENUM) {
                 int found = freya_compiler_find_enum_index(
@@ -380,13 +380,6 @@ static void compile_call(Compiler *compiler, FreyaIrExpr *expr) {
         int is_builtin = 1;
         if (strcmp(name, "print") == 0) builtin = FREYA_BUILTIN_PRINT;
         else if (strcmp(name, "len") == 0) builtin = FREYA_BUILTIN_LEN;
-        else if (strcmp(name, "integer") == 0) builtin = FREYA_BUILTIN_INTEGER;
-        else if (strcmp(name, "float") == 0) builtin = FREYA_BUILTIN_FLOAT;
-        else if (strcmp(name, "i32") == 0) builtin = FREYA_BUILTIN_I32;
-        else if (strcmp(name, "u32") == 0) builtin = FREYA_BUILTIN_U32;
-        else if (strcmp(name, "u64") == 0) builtin = FREYA_BUILTIN_U64;
-        else if (strcmp(name, "f32") == 0) builtin = FREYA_BUILTIN_F32;
-        else if (strcmp(name, "character") == 0) builtin = FREYA_BUILTIN_CHARACTER;
         else if (strcmp(name, "assert") == 0) builtin = FREYA_BUILTIN_ASSERT;
         else if (strcmp(name, "assert_eq") == 0) builtin = FREYA_BUILTIN_ASSERT_EQ;
         else if (strcmp(name, "assert_ne") == 0) builtin = FREYA_BUILTIN_ASSERT_NE;
@@ -643,7 +636,7 @@ static void compile_expr_inner(Compiler *compiler,
             freya_compiler_compile_expr(compiler, expr->right);
             freya_compiler_emit_op(
                 compiler,
-                expr->op == FREYA_OP_EQ ? FREYA_OPCODE_EQ_IDENTITY
+                expr->op == FREYA_OP_IDENTICAL ? FREYA_OPCODE_EQ_IDENTITY
                                         : FREYA_OPCODE_NE_IDENTITY,
                 expr->span);
             break;
@@ -1018,8 +1011,8 @@ static void compile_expr_inner(Compiler *compiler,
         }
         if (index < 0) {
             freya_compiler_error(compiler, expr->span, FREYA_DIAG_GENERIC_LIMIT,
-                          "unknown Option/Result instantiation for "
-                          "'otherwise'");
+                          "unknown Maybe/Result instantiation for "
+                          "'OTHERWISE'");
             index = 0;
         }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_ENUM, expr->span);
@@ -1053,7 +1046,7 @@ static void compile_expr_inner(Compiler *compiler,
                     *(FreyaIrType **)freya_vec_get(
                         &expr->type->type_args, 0),
                     elem, sizeof elem);
-                snprintf(concrete, sizeof concrete, "Iterator<%s>",
+                snprintf(concrete, sizeof concrete, "Iterator OF %s",
                          elem);
             } else {
                 freya_ir_type_mangled_name(expr->left->type, concrete,
@@ -1085,7 +1078,7 @@ static void compile_expr_inner(Compiler *compiler,
                 FreyaIrType option_type;
                 memset(&option_type, 0, sizeof option_type);
                 option_type.kind = FREYA_TYPE_ENUM;
-                option_type.struct_name = "Option";
+                option_type.struct_name = "Maybe";
                 freya_vec_init(&option_type.type_args,
                                sizeof(FreyaIrType *));
                 freya_vec_init(&option_type.params,
@@ -1102,7 +1095,7 @@ static void compile_expr_inner(Compiler *compiler,
                     if (found < 0) {
                         freya_compiler_error(compiler, expr->span,
                             FREYA_DIAG_GENERIC_LIMIT,
-                                      "unknown Option instantiation");
+                                      "unknown Maybe instantiation");
                     }
                 }
             } else {
@@ -1116,6 +1109,46 @@ static void compile_expr_inner(Compiler *compiler,
                 }
             }
             freya_compiler_emit_u16(compiler, value, expr->span);
+        }
+        break;
+    }
+    case FREYA_EXPR_CONVERT: {
+        freya_compiler_compile_expr(compiler, expr->left);
+        if (expr->convert_method != NULL) {
+            int index = freya_compiler_find_function_index(
+                compiler, expr->convert_method);
+            if (index < 0) {
+                freya_compiler_error(compiler, expr->span,
+                    FREYA_DIAG_COMPILER_INTERNAL,
+                    "unknown Convert method");
+                index = 0;
+            }
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL,
+                                   expr->span);
+            freya_compiler_emit_u16(compiler, (size_t)index,
+                                    expr->span);
+            freya_compiler_emit_u16(compiler, 1, expr->span);
+        } else {
+            FreyaBuiltin builtin =
+                expr->convert_type->kind == FREYA_TYPE_INTEGER
+                    ? FREYA_BUILTIN_INTEGER
+                : expr->convert_type->kind == FREYA_TYPE_FLOAT
+                    ? FREYA_BUILTIN_FLOAT
+                : expr->convert_type->kind == FREYA_TYPE_I32
+                    ? FREYA_BUILTIN_I32
+                : expr->convert_type->kind == FREYA_TYPE_U32
+                    ? FREYA_BUILTIN_U32
+                : expr->convert_type->kind == FREYA_TYPE_U64
+                    ? FREYA_BUILTIN_U64
+                : expr->convert_type->kind == FREYA_TYPE_F32
+                    ? FREYA_BUILTIN_F32
+                    : FREYA_BUILTIN_CHARACTER;
+            freya_compiler_emit_op(compiler,
+                                   FREYA_OPCODE_CALL_BUILTIN,
+                                   expr->span);
+            freya_compiler_emit_byte(compiler, (uint8_t)builtin,
+                                     expr->span);
+            freya_compiler_emit_byte(compiler, 1, expr->span);
         }
         break;
     }
@@ -1223,7 +1256,7 @@ static void compile_expr_inner(Compiler *compiler,
                                  ? FREYA_OP_SUB
                              : strcmp(expr->text, "mul") == 0
                                  ? FREYA_OP_MUL
-                             : strcmp(expr->text, "div") == 0
+                             : strcmp(expr->text, "DIV") == 0
                                  ? FREYA_OP_DIV
                              : strcmp(expr->text, "mod") == 0
                                  ? FREYA_OP_MOD

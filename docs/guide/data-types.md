@@ -2,61 +2,61 @@
 
 ## Structures and methods
 
-A `structure` groups named fields. Construction is written with
-`new`, positional arguments in field declaration order or named
+A `STRUCTURE` groups named fields. Construction is written with
+`NEW`, positional arguments in field declaration order or named
 arguments by field name, and sets every field exactly once.
 Structures copy by value on assignment, argument passing, and
 return; arrays, strings, maps, and sets are shared references.
 
 ```freya run
-private structure Point:
-    public field x: integer
-    public field y: integer
-end
+PRIVATE STRUCTURE Point:
+    PUBLIC FIELD x: integer
+    PUBLIC FIELD y: integer
+END STRUCTURE Point
 
-private function manhattan(p: Point) returns integer:
-    return p.x + p.y
-end
+PRIVATE FUNCTION manhattan(p: Point) RETURNS integer:
+    RETURN p.x + p.y
+END FUNCTION manhattan
 
-private function main() returns void:
-    variable points: Point[] = [new Point(1, 2), new Point(3, 4)]
-    mutable variable total: integer = 0
-    for p: Point in points:
-        total += manhattan(p)
-    end
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE points: ARRAY OF Point = ARRAY NEW Point(1, 2), NEW Point(3, 4) END
+    MUTABLE VARIABLE total: integer = 0
+    FOR p: Point IN points:
+        BIND total + manhattan(p) TO total
+    END
     print(total)
-end
+END FUNCTION main
 // output:
 // 10
 ```
 
-Methods live in `implement` blocks. The first parameter is `self`; a `mutable
-variable self` method writes its mutated copy back to the receiver
+Methods live in `IMPLEMENT` blocks. The first parameter is `SELF`; a `MUTABLE
+VARIABLE SELF` method writes its mutated copy back to the receiver
 variable when it returns, so it must be called on a mutable variable.
 
 ```freya run
-private structure Counter:
-    public field current: integer
-    public field limit: integer
-end
+PRIVATE STRUCTURE Counter:
+    PUBLIC FIELD current: integer
+    PUBLIC FIELD limit: integer
+END STRUCTURE Counter
 
-implement Counter:
-    public function advance(mutable variable self: Counter) returns integer:
-        variable value: integer = self.current
-        self.current += 1
-        return value
-    end
-    public function remaining(self: Counter) returns integer:
-        return self.limit - self.current
-    end
-end
+IMPLEMENT Counter:
+    PUBLIC FUNCTION advance(MUTABLE VARIABLE SELF: Counter) RETURNS integer:
+        VARIABLE value: integer = SELF.current
+        BIND SELF.current + 1 TO SELF.current
+        RETURN value
+    END FUNCTION advance
+    PUBLIC FUNCTION remaining(SELF: Counter) RETURNS integer:
+        RETURN SELF.limit - SELF.current
+    END FUNCTION remaining
+END IMPLEMENT Counter
 
-private function main() returns void:
-    mutable variable counter: Counter = new Counter(current: 0, limit: 3)
+PRIVATE FUNCTION main() RETURNS void:
+    MUTABLE VARIABLE counter: Counter = NEW Counter(current: 0, limit: 3)
     print(counter.advance())
     print(counter.advance())
     print(counter.remaining())
-end
+END FUNCTION main
 // output:
 // 0
 // 1
@@ -65,34 +65,34 @@ end
 
 ## Classes
 
-A `class` is constructed with `new` as well. Named arguments to
+A `CLASS` is constructed with `NEW` as well. Named arguments to
 an explicit constructor bind its parameters in any order; a
 class with no constructor is constructed from its fields by
 name, exactly like a structure.
 
 ```freya run
-private class Account:
-    private field owner: string
-    private field balance: integer
-    public constructor(owner: string, opening: integer):
-        self.balance = opening
-    end
-    public function describe(self: Account) returns string:
-        return "{self.owner}: {self.balance}"
-    end
-end
+PRIVATE CLASS Account:
+    PRIVATE FIELD owner: string
+    PRIVATE FIELD balance: integer
+    PUBLIC CONSTRUCTOR(owner: string, opening: integer):
+        BIND opening TO SELF.balance
+    END CONSTRUCTOR
+    PUBLIC FUNCTION describe(SELF: Account) RETURNS string:
+        RETURN "{SELF.owner}: {SELF.balance}"
+    END FUNCTION describe
+END CLASS Account
 
-private class Duo:
-    public field first: integer
-    public field second: integer
-end
+PRIVATE CLASS Duo:
+    PUBLIC FIELD first: integer
+    PUBLIC FIELD second: integer
+END CLASS Duo
 
-private function main() returns void:
-    variable account: Account = new Account(opening: 7, owner: "ada")
-    variable duo: Duo = new Duo(second: 2, first: 1)
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE account: Account = NEW Account(opening: 7, owner: "ada")
+    VARIABLE duo: Duo = NEW Duo(second: 2, first: 1)
     print(account.describe())
     print(duo.first + duo.second)
-end
+END FUNCTION main
 // output:
 // ada: 7
 // 3
@@ -106,18 +106,18 @@ element at once. A one-element tuple is written `(integer,)`; there is
 no zero-element tuple, because `void` is that type.
 
 ```freya run
-private function divmod(a: integer, b: integer) returns (integer, integer):
-    return (a / b, a % b)
-end
+PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS (integer, integer):
+    RETURN (a / b, a % b)
+END FUNCTION divmod
 
-private function main() returns void:
-    variable pair: (integer, string) = (42, "freya")
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE pair: (integer, string) = (42, "freya")
     print(pair.0)
     print(pair.1)
-    variable (q: integer, r: integer) = divmod(17, 5)
+    VARIABLE (q: integer, r: integer) = divmod(17, 5)
     print(q)
     print(r)
-end
+END FUNCTION main
 // output:
 // 42
 // freya
@@ -125,28 +125,28 @@ end
 // 2
 ```
 
-## Enumerations and Option
+## Enumerations and Maybe
 
-An `enumeration` variant carries zero or one payload value, constructed
-with the qualified name. `Option<T>` and `Result<T, E>` are builtin
+An `ENUMERATION` variant carries zero or one payload value, constructed
+with the qualified name. `Maybe OF T` and `Result OF T AND E` are builtin
 enumerations for absence and failure; there is no null.
 
 ```freya run
-private enumeration Shape:
+PRIVATE ENUMERATION Shape:
     Circle(float)
     Point
-end
+END ENUMERATION Shape
 
-private function area(shape: Shape) returns float:
-    return match shape { case Circle(radius) => radius * radius, case Point => 0.0 }
-end
+PRIVATE FUNCTION area(shape: Shape) RETURNS float:
+    RETURN MATCH shape { CASE Circle(radius) THEN radius * radius, CASE Point THEN 0.0 }
+END FUNCTION area
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(area(Shape::Circle(2.0)))
     print(area(Shape::Point))
-    variable maybe: Option<integer> = Some(41)
+    VARIABLE maybe: Maybe OF integer = Some(41)
     print(maybe.value_or(0) + 1)
-end
+END FUNCTION main
 // output:
 // 4
 // 0
@@ -155,37 +155,37 @@ end
 
 ## Match
 
-`match` is an expression with `=>` arms and a statement with
-colon/`end` arms. Patterns nest, bind names, test literals and
+`MATCH` is an expression with `THEN` arms and a statement with
+colon/`END` arms. Patterns nest, bind names, test literals and
 ranges, destructure tuples and structures, and take guards. Matching
 is exhaustive: a match that does not cover every value is a type
 error naming a witness pattern, and an arm that can never match is
 an unreachable-arm error.
 
 ```freya run
-private structure Point:
-    public field x: integer
-    public field y: integer
-end
+PRIVATE STRUCTURE Point:
+    PUBLIC FIELD x: integer
+    PUBLIC FIELD y: integer
+END STRUCTURE Point
 
-private function classify(value: Option<Option<integer>>) returns string:
-    return match value {
-        case Some(Some(0)) => "zero",
-        case Some(Some(n)) if n > 10 => "big",
-        case Some(Some(n)) => "small",
-        case Some(None) => "inner none",
-        case None => "none"
+PRIVATE FUNCTION classify(value: Maybe OF (Maybe OF integer)) RETURNS string:
+    RETURN MATCH value {
+        CASE Some(Some(0)) THEN "zero",
+        CASE Some(Some(n)) IF n GREATER THAN 10 THEN "big",
+        CASE Some(Some(n)) THEN "small",
+        CASE Some(None) THEN "inner none",
+        CASE None THEN "none"
     }
-end
+END FUNCTION classify
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(classify(Some(Some(0))))
     print(classify(Some(Some(20))))
     print(classify(None))
-    variable point: Point = new Point(x: 0, y: 7)
-    print(match point { case Point { x: 0, y } => y, case Point { x, .. } => x })
-    print(match 5 { case 0 => "zero", case 1..5 => "low", case 5..=10 => "mid", case _ => "high" })
-end
+    VARIABLE point: Point = NEW Point(x: 0, y: 7)
+    print(MATCH point { CASE Point { x: 0, y } THEN y, CASE Point { x, .. } THEN x })
+    print(MATCH 5 { CASE 0 THEN "zero", CASE 1..5 THEN "low", CASE 5..=10 THEN "mid", CASE _ THEN "high" })
+END FUNCTION main
 // output:
 // zero
 // big
@@ -201,31 +201,31 @@ anything without binding.
 Forgetting a case is caught before the program runs:
 
 ```freya compile-error
-private function describe(value: Option<integer>) returns string:
-    return match value { case Some(n) => "some" }
-end
+PRIVATE FUNCTION describe(value: Maybe OF integer) RETURNS string:
+    RETURN MATCH value { CASE Some(n) THEN "some" }
+END FUNCTION describe
 // error: not exhaustive
 ```
 
 ## Maps and sets
 
-`Map<K, V>` and `Set<T>` are builtin hash collections with literal
+`Map OF K TO V` and `Set OF T` are builtin hash collections with literal
 syntax and insertion-order iteration. They are shared mutable
 references: `insert` and `add` mutate in place and aliases observe
 the change, unlike array write-back.
 
 ```freya run
-private function main() returns void:
-    variable scores: Map<string, integer> = Map<string, integer> { "b": 2, "a": 1 }
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "b": 2, "a": 1 }
     print(len(scores))
-    for entry: (string, integer) in scores:
+    FOR entry: (string, integer) IN scores:
         print(entry.0)
-    end
-    variable seen: Set<integer> = Set<integer> { 1, 2, 3 }
-    print(2 in seen)
+    END
+    VARIABLE seen: Set OF integer = Set OF integer { 1, 2, 3 }
+    print(2 IN seen)
     print(scores.get("b").value_or(0) + 1)
     print(scores.get("missing").is_none())
-end
+END FUNCTION main
 // output:
 // 2
 // b

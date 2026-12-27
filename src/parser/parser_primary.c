@@ -49,6 +49,10 @@ FreyaExpr *freya_parser_parse_collection_literal_body(Parser *parser,
    the name in arg_names parallel to args (NULL for positional);
    the checker resolves them against the callee parameters. */
 void freya_parser_parse_call_args(Parser *parser, FreyaExpr *expr) {
+    int saved_at = parser->suppress_at;
+    int saved_dot = parser->suppress_dot;
+    parser->suppress_at = 0;
+    parser->suppress_dot = 0;
     advance(parser); /* ( */
     skip_newlines(parser);
     if (!check(parser, FREYA_TOK_RPAREN)) {
@@ -76,6 +80,8 @@ void freya_parser_parse_call_args(Parser *parser, FreyaExpr *expr) {
     }
     skip_newlines(parser);
     freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after arguments");
+    parser->suppress_at = saved_at;
+    parser->suppress_dot = saved_dot;
 }
 
 /* Parses ::B, ::B::C, longer qualified chains, and their call
@@ -118,7 +124,7 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
     freya_parser_qualified_push(parser, &qualified, enum_name);
     freya_parser_qualified_push(
         parser, &qualified,
-        variant->kind == FREYA_TOK_NEW ? "new" : variant->text);
+        variant->kind == FREYA_TOK_NEW ? "NEW" : variant->text);
     while (check(parser, FREYA_TOK_COLONCOLON) &&
            (peek_at(parser, 1)->kind == FREYA_TOK_IDENT ||
             peek_at(parser, 1)->kind == FREYA_TOK_NEW)) {
@@ -127,7 +133,7 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
         member = advance(parser);
         freya_parser_qualified_push(
             parser, &qualified,
-            member->kind == FREYA_TOK_NEW ? "new" : member->text);
+            member->kind == FREYA_TOK_NEW ? "NEW" : member->text);
     }
     count = freya_parser_qualified_count(&qualified);
     expr->text = freya_parser_qualified_segment(&qualified, count - 1);
@@ -135,9 +141,10 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
         freya_parser_qualified_segment(&qualified, count - 2);
     expr->module_alias =
         freya_parser_qualified_join(parser, &qualified, count - 2);
-    if (check(parser, FREYA_TOK_LT) && expr->type_args.count == 0) {
+    if (check(parser, FREYA_TOK_OF) && expr->type_args.count == 0) {
         FreyaVec args;
-        if (freya_parser_try_parse_type_args(parser, &args)) {
+        if (freya_parser_try_parse_type_args(parser, &args,
+                                                expr->resolved_name)) {
             expr->type_args = args;
         }
     }
@@ -149,82 +156,53 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
 }
 
 /* The capture list of an anonymous function literal:
-   [capture total, count] names every outer binding the body
-   uses, [auto capture] opts in to capturing every free
+   CAPTURE total, count names every outer binding the body
+   uses, AUTO CAPTURE opts in to capturing every free
    variable the body uses, and an absent list captures
-   nothing. 'capture' and 'auto' are contextual: they stay
-   ordinary identifiers everywhere else. */
+   nothing. CAPTURE and AUTO are contextual: they stay
+   ordinary identifiers everywhere else. The list ends at
+   the parameter parenthesis. */
 static void parse_capture_list(Parser *parser,
                                FreyaFunction *function) {
-    const FreyaToken *open = advance(parser); /* [ */
-    const FreyaToken *close;
-    skip_newlines(parser);
+    const FreyaToken *open = peek(parser);
     function->capture_mode = FREYA_CAPTURE_EXPLICIT;
     if (check(parser, FREYA_TOK_IDENT) &&
-        strcmp(peek(parser)->text, "auto") == 0) {
-        advance(parser); /* auto */
+        strcmp(peek(parser)->text, "AUTO") == 0) {
+        advance(parser); /* AUTO */
         skip_newlines(parser);
         if (check(parser, FREYA_TOK_IDENT) &&
-            strcmp(peek(parser)->text, "capture") == 0) {
-            advance(parser); /* capture */
+            strcmp(peek(parser)->text, "CAPTURE") == 0) {
+            advance(parser); /* CAPTURE */
             function->capture_mode = FREYA_CAPTURE_AUTO;
         } else {
             freya_parser_error_ex(
                 parser, open->span,
                     FREYA_DIAG_PARSE_EXPECTED, "incomplete capture list",
-                "write '[auto capture]' to capture every free "
-                "variable the body uses, or '[capture name]' to "
+                "write 'AUTO CAPTURE' to capture every free "
+                "variable the body uses, or 'CAPTURE name' to "
                 "name them",
-                "expected 'capture' after 'auto' in the capture "
+                "expected 'CAPTURE' after 'AUTO' in the capture "
                 "list");
             function->capture_mode = FREYA_CAPTURE_AUTO;
         }
-        skip_newlines(parser);
-        if (!check(parser, FREYA_TOK_RBRACKET)) {
-            freya_parser_error_ex(
-                parser, peek(parser)->span,
-                    FREYA_DIAG_PARSE_INVALID_DECLARATION,
-                "names after '[auto capture]'",
-                "write '[auto capture]' alone, or name every "
-                "capture as in '[capture total, count]'",
-                "'[auto capture]' takes no names; it captures "
-                "every free variable the body uses");
-            while (!check(parser, FREYA_TOK_RBRACKET) &&
-                   !check(parser, FREYA_TOK_EOF) &&
-                   !check(parser, FREYA_TOK_NEWLINE)) {
-                advance(parser);
-            }
-        }
     } else {
-        if (check(parser, FREYA_TOK_IDENT) &&
-            strcmp(peek(parser)->text, "capture") == 0) {
-            advance(parser); /* capture */
-        } else {
-            freya_parser_error_ex(
-                parser, open->span,
-                    FREYA_DIAG_PARSE_EXPECTED, "missing 'capture'",
-                "write '[capture total]' to name the captured "
-                "bindings, or '[auto capture]' for every free "
-                "variable the body uses",
-                "expected 'capture' or 'auto capture' in the "
-                "capture list");
-        }
+        advance(parser); /* CAPTURE */
         skip_newlines(parser);
-        while (!check(parser, FREYA_TOK_RBRACKET) &&
+        while (!check(parser, FREYA_TOK_LPAREN) &&
                !check(parser, FREYA_TOK_EOF)) {
             const FreyaToken *name;
             FreyaCaptureDecl decl;
             if (check(parser, FREYA_TOK_MUTABLE)) {
                 freya_parser_error_ex(
                     parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
-                    "'mutable' in the capture list",
-                    "write '[capture count]'; whether the capture "
+                    "'MUTABLE' in the capture list",
+                    "write 'CAPTURE count'; whether the capture "
                     "shares a cell comes from the binding, so a "
-                    "'mutable variable' is captured by reference and a "
-                    "'variable' by value",
+                    "'MUTABLE VARIABLE' is captured by reference and a "
+                    "'VARIABLE' by value",
                     "the capture list names bindings only; "
-                    "'mutable' belongs on the declaration");
-                advance(parser); /* mutable */
+                    "'MUTABLE' belongs on the declaration");
+                advance(parser); /* MUTABLE */
                 skip_newlines(parser);
             }
             name = freya_parser_expect(parser, FREYA_TOK_IDENT,
@@ -240,11 +218,7 @@ static void parse_capture_list(Parser *parser,
         }
     }
     skip_newlines(parser);
-    close = freya_parser_expect(parser, FREYA_TOK_RBRACKET,
-                                "']' to close the capture list");
     function->capture_list_span = open->span;
-    function->capture_list_span.length =
-        close->span.offset + close->span.length - open->span.offset;
 }
 
 /* Parses an anonymous function literal after its head
@@ -262,33 +236,32 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     function->is_generator = is_generator;
     function->is_async = is_async;
     function->capture_mode = FREYA_CAPTURE_EXPLICIT;
-    if (check(parser, FREYA_TOK_LT)) {
-        int depth = 0;
+    if (check(parser, FREYA_TOK_OF)) {
+        FreyaVec discarded;
         freya_parser_error_ex(
             parser, peek(parser)->span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
             "generic anonymous function",
             "declare a named generic function and use it as a "
             "value with explicit type arguments, as in "
-            "'identity<integer>', or write the concrete parameter "
-            "types here",
+            "'identity OF integer', or write the concrete "
+            "parameter types here",
             "an anonymous function cannot declare type "
-            "parameters; its type 'Function(T) returns U' is always "
-            "concrete");
-        do {
-            if (check(parser, FREYA_TOK_LT)) depth++;
-            if (check(parser, FREYA_TOK_GT)) depth--;
-            if (check(parser, FREYA_TOK_SHR)) depth -= 2;
-            advance(parser);
-        } while (depth > 0 && !check(parser, FREYA_TOK_EOF) &&
-                 !check(parser, FREYA_TOK_NEWLINE));
+            "parameters; its type 'Function(T) RETURNS U' is "
+            "always concrete");
+        (void)freya_parser_try_parse_type_args(parser, &discarded,
+                                               NULL);
     }
     skip_newlines(parser);
-    if (check(parser, FREYA_TOK_LBRACKET)) {
+    if (check(parser, FREYA_TOK_IDENT) &&
+        (strcmp(peek(parser)->text, "CAPTURE") == 0 ||
+         (strcmp(peek(parser)->text, "AUTO") == 0 &&
+          peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
+          strcmp(peek_at(parser, 1)->text, "CAPTURE") == 0))) {
         parse_capture_list(parser, function);
         skip_newlines(parser);
     }
     freya_parser_expect(parser, FREYA_TOK_LPAREN,
-                        "'(' after 'anonymous function'");
+                        "'(' after 'ANONYMOUS FUNCTION'");
     skip_newlines(parser);
     if (!check(parser, FREYA_TOK_RPAREN)) {
         for (;;) {
@@ -331,7 +304,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
     }
     skip_newlines(parser);
     freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after the parameters");
-    if (!at_word(parser, 0, "returns")) {
+    if (!at_word(parser, 0, "RETURNS")) {
         function->return_annotation_missing = 1;
         function->return_type =
             freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
@@ -340,14 +313,14 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
         function->return_type = freya_parser_parse_return_type(
             parser, &function->return_is_reference);
     }
-    if (match(parser, FREYA_TOK_FAT_ARROW)) {
+    if (match(parser, FREYA_TOK_THEN)) {
         FreyaStmt *stmt = freya_parser_new_stmt(parser, FREYA_STMT_RETURN, span);
         if (is_generator) {
             freya_parser_error_ex(
                 parser, span,
                     FREYA_DIAG_PARSE_UNEXPECTED, "generator expression body",
-                "write 'generator anonymous function (...) returns "
-                "Iterator<T>:' with yield statements and 'end'",
+                "write 'GENERATOR ANONYMOUS FUNCTION (...) RETURNS "
+                "Iterator OF T:' with YIELD statements and 'END'",
                 "a generator anonymous function must use a block "
                 "body with yield statements");
         }
@@ -357,10 +330,11 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
         parser->depth--;
         FREYA_VEC_PUSH(parser->arena, &function->body, FreyaStmt *, stmt);
     } else {
-        freya_parser_expect(parser, FREYA_TOK_COLON, "':' or '=>' after the return type");
+        freya_parser_expect(parser, FREYA_TOK_COLON,
+                            "':' or 'THEN' after the return type");
         freya_parser_parse_block(parser, &function->body);
         freya_parser_expect(parser, FREYA_TOK_END,
-                            "'end' to close the anonymous function");
+                            "'END' to close the anonymous function");
     }
     return expr;
 }
@@ -397,7 +371,7 @@ static FreyaExpr *parse_anonymous_function(Parser *parser,
                          : is_async   ? "asynchronous "
                                       : "";
     if (check(parser, FREYA_TOK_IDENT) &&
-        strcmp(peek(parser)->text, "anonymous") == 0 &&
+        strcmp(peek(parser)->text, "ANONYMOUS") == 0 &&
         peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION) {
         advance(parser); /* anonymous */
         advance(parser); /* function */
@@ -406,13 +380,13 @@ static FreyaExpr *parse_anonymous_function(Parser *parser,
     {
         char help[192];
         snprintf(help, sizeof help,
-                 "write '%sanonymous function (x: integer) returns integer "
-                 "=> x + 1'",
+                 "write '%sANONYMOUS FUNCTION (x: integer) RETURNS integer "
+                 "THEN x + 1'",
                  prefix);
         freya_parser_error_ex(
             parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
-            "expected 'anonymous function'", help,
-            "expected 'anonymous function' after the prefix");
+            "expected 'ANONYMOUS FUNCTION'", help,
+            "expected 'ANONYMOUS FUNCTION' after the prefix");
     }
     return parse_lambda(parser, span, is_generator, is_async);
 }
@@ -430,7 +404,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         return freya_parser_new_expr(parser, FREYA_EXPR_INTEGER, token->span);
     }
     if (token->kind == FREYA_TOK_IDENT &&
-        strcmp(token->text, "anonymous") == 0 &&
+        strcmp(token->text, "ANONYMOUS") == 0 &&
         peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION) {
         return parse_anonymous_function(parser, token->span, 0, 0);
     }
@@ -446,9 +420,9 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         if (!check(parser, FREYA_TOK_IDENT)) {
             freya_parser_error_ex(
                 parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
-                "expected a type name after 'new'",
-                "write 'new Point(10, 20)'",
-                "expected a type name after 'new', found an "
+                "expected a type name after 'NEW'",
+                "write 'NEW Point(10, 20)'",
+                "expected a type name after 'NEW', found an "
                 "expression");
             return freya_parser_new_expr(parser, FREYA_EXPR_INTEGER,
                                          token->span);
@@ -457,7 +431,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         expr = freya_parser_new_expr(parser,
                                      FREYA_EXPR_ENUM_VARIANT,
                                      type_name->span);
-        expr->text = "new";
+        expr->text = "NEW";
         expr->is_new_expr = 1;
         expr->qualified_call = 1;
         {
@@ -478,10 +452,11 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             expr->module_alias = freya_parser_qualified_join(
                 parser, &qualified, count - 1);
         }
-        if (check(parser, FREYA_TOK_LT)) {
+        if (check(parser, FREYA_TOK_OF)) {
             FreyaVec type_args;
             if (freya_parser_try_parse_type_args(parser,
-                                                 &type_args)) {
+                                                 &type_args,
+                                                 type_name->text)) {
                 expr->type_args = type_args;
             }
         }
@@ -491,10 +466,10 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             freya_parser_error_ex(
                 parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
                 "expected '(' after the constructor type",
-                "write 'new Point(10, 20)' with the constructor "
+                "write 'NEW Point(10, 20)' with the constructor "
                 "arguments in parentheses",
                 "expected '(' after the constructor type in a "
-                "'new' expression");
+                "'NEW' expression");
         }
         return expr;
     }
@@ -511,14 +486,14 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             FreyaVec empty;
             advance(parser);
             freya_vec_init(&empty, sizeof(FreyaType *));
-            return freya_parser_parse_enum_variant_tail(parser, "asynchronous", NULL,
+            return freya_parser_parse_enum_variant_tail(parser, "ASYNCHRONOUS", NULL,
                                            empty, token->span);
         }
         if (peek_at(parser, 1)->kind == FREYA_TOK_DOT) {
             advance(parser);
             expr = freya_parser_new_expr(parser, FREYA_EXPR_NAME,
                                          token->span);
-            expr->text = "asynchronous";
+            expr->text = "ASYNCHRONOUS";
             return expr;
         }
         advance(parser);
@@ -635,6 +610,10 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
     }
     case FREYA_TOK_LPAREN: {
         FreyaSpan span;
+        int saved_at = parser->suppress_at;
+        int saved_dot = parser->suppress_dot;
+        parser->suppress_at = 0;
+        parser->suppress_dot = 0;
         span = advance(parser)->span;
         skip_newlines(parser);
         parser->depth++;
@@ -661,13 +640,72 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         }
         skip_newlines(parser);
         freya_parser_expect(parser, FREYA_TOK_RPAREN, "')'");
+        parser->suppress_at = saved_at;
+        parser->suppress_dot = saved_dot;
         return expr;
     }
-    case FREYA_TOK_LBRACKET: {
-        FreyaSpan span = advance(parser)->span;
+    case FREYA_TOK_EMPTY: {
+        /* Explicit typed empties: EMPTY STRING,
+           EMPTY ARRAY OF integer, EMPTY MAP OF string TO
+           integer, EMPTY SET OF string. */
+        FreyaSpan span = advance(parser)->span; /* EMPTY */
+        if (match(parser, FREYA_TOK_STRING_KW)) {
+            expr = freya_parser_new_expr(parser, FREYA_EXPR_STRING,
+                                         span);
+            expr->text = "";
+            expr->text_length = 0;
+            return expr;
+        }
+        if (check(parser, FREYA_TOK_ARRAY)) {
+            advance(parser); /* ARRAY */
+            expr = freya_parser_new_expr(
+                parser, FREYA_EXPR_ARRAY_LITERAL, span);
+            if (!freya_parser_try_parse_type_args(parser,
+                                                  &expr->type_args,
+                                                  "ARRAY")) {
+                freya_parser_error_at(
+                    parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_EXPECTED,
+                    "expected 'OF' and the element type after "
+                    "'EMPTY ARRAY'");
+            }
+            return expr;
+        }
+        if (check(parser, FREYA_TOK_IDENT) &&
+            (strcmp(peek(parser)->text, "MAP") == 0 ||
+             strcmp(peek(parser)->text, "SET") == 0)) {
+            const char *owner =
+                strcmp(advance(parser)->text, "MAP") == 0 ? "Map"
+                                                          : "Set";
+            expr = freya_parser_new_expr(
+                parser, FREYA_EXPR_COLLECTION_LITERAL, span);
+            expr->text = owner;
+            if (!freya_parser_try_parse_type_args(parser,
+                                                  &expr->type_args,
+                                                  owner)) {
+                freya_parser_error_at(
+                    parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_EXPECTED,
+                    "expected 'OF' and the element types after "
+                    "'EMPTY MAP' or 'EMPTY SET'");
+            }
+            return expr;
+        }
+        freya_parser_error_at(
+            parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
+            "expected 'STRING', 'ARRAY', 'MAP', or 'SET' "
+            "after 'EMPTY'");
+        expr = freya_parser_new_expr(parser, FREYA_EXPR_STRING,
+                                     span);
+        expr->text = "";
+        expr->text_length = 0;
+        return expr;
+    }
+    case FREYA_TOK_ARRAY: {
+        FreyaSpan span = advance(parser)->span; /* ARRAY */
         expr = freya_parser_new_expr(parser, FREYA_EXPR_ARRAY_LITERAL, span);
         skip_newlines(parser);
-        if (!check(parser, FREYA_TOK_RBRACKET)) {
+        if (!check(parser, FREYA_TOK_END)) {
             for (;;) {
                 FreyaExpr *element;
                 parser->depth++;
@@ -680,13 +718,14 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
                     break;
                 }
                 skip_newlines(parser);
-                if (check(parser, FREYA_TOK_RBRACKET)) {
+                if (check(parser, FREYA_TOK_END)) {
                     break;
                 }
             }
         }
         skip_newlines(parser);
-        freya_parser_expect(parser, FREYA_TOK_RBRACKET, "']'");
+        freya_parser_expect(parser, FREYA_TOK_END,
+                            "'END' to close the array literal");
         return expr;
     }
     case FREYA_TOK_IDENT: {
@@ -704,10 +743,11 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
                 (strcmp(token->text, "Success") == 0 ||
                  strcmp(token->text, "Failure") == 0)
                     ? "Result"
-                    : "Option";
-            if (check(parser, FREYA_TOK_LT)) {
+                    : "Maybe";
+            if (check(parser, FREYA_TOK_OF)) {
                 FreyaVec type_args;
-                if (freya_parser_try_parse_type_args(parser, &type_args)) {
+                if (freya_parser_try_parse_type_args(parser, &type_args,
+                                                     token->text)) {
                     expr->type_args = type_args;
                 }
             }

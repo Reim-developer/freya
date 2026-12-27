@@ -1,12 +1,12 @@
-private enumeration Shape:
-    Circle(float)
-    Square(float)
-end
-private function main() returns void:
-    variable s: Shape = Shape::Circle(1.0)
-    match s:
-        case Shape::Circle(r):
-            print(r)
-        end
-    end
-end
+PRIVATE ENUMERATION Shape:
+	Circle(float)
+	Square(float)
+END ENUMERATION Shape
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE s: Shape = Shape::Circle(1.0)
+	MATCH s:
+		CASE Shape::Circle(r):
+			print(r)
+		END
+	END
+END FUNCTION main

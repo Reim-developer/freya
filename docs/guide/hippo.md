@@ -6,7 +6,7 @@ Freya repository. It is the framework layer for tests
 that drive a program from outside - spawning the binary
 under test, staging files in temporary directories,
 comparing output byte for byte. Unit tests inside a
-module use the native `test "...":` blocks and
+module use the native `TEST "...":` blocks and
 `freya test` (see [Native testing](../advanced/testing.md));
 Hippo does not replace that runner and registers
 nothing by scanning, naming convention, or import side
@@ -18,16 +18,16 @@ Name the subdirectory it lives in and the exact
 revision in `deps.frey`:
 
 ```text
-import std::deps from std as deps
+IMPORT std::deps FROM std AS deps
 
-public function manifest(d: deps::Deps) returns deps::Manifest:
+PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
     d.package("app", version: "0.1.0")
-    variable hippo: deps::Dependency = d.git("hippo",
+    VARIABLE hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
         rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
         subdir: "libs/hippo")
-    return d.manifest([hippo])
-end
+    RETURN d.manifest(ARRAY hippo END)
+END
 ```
 
 `freya pkg install` fetches that revision, installs
@@ -37,7 +37,7 @@ pin and the tree hash in `freya.lock`. No `vendor/`
 directory is created and no crate declaration in
 `build.frey` is needed: the declared dependency
 resolves through the store, and an undeclared
-`import hippo from hippo` is an error even when the
+`IMPORT hippo FROM hippo` is an error even when the
 store holds the package. For local development inside
 the Freya repository, a path dependency
 (`d.path("hippo", "../..")` from
@@ -51,24 +51,24 @@ returns the outcome; every broken check is reported,
 not just the first.
 
 ```text
-import hippo from hippo
+IMPORT hippo FROM hippo
 
-private function adds() returns hippo::Outcome:
-    mutable variable ctx: hippo::Context = hippo::context()
+PRIVATE FUNCTION adds() RETURNS hippo::Outcome:
+    MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
     ctx.eq_integer("addition", 1 + 2, 3)
     ctx.eq_string("concatenation", "hip" + "po", "hippo")
     ctx.contains("substring", "hippopotamus", "popo")
-    ctx.eq_bytes("bytes", [104, 105], [104, 105])
-    return ctx.outcome()
-end
+    ctx.eq_bytes("bytes", ARRAY 104, 105 END, ARRAY 104, 105 END)
+    RETURN ctx.outcome()
+END
 
-private function main() returns integer:
-    return hippo::run_main([
-        hippo::suite("example", [
+PRIVATE FUNCTION main() RETURNS integer:
+    RETURN hippo::run_main(ARRAY
+        hippo::suite("example", ARRAY
             hippo::test_case("adds", adds),
-        ]),
-    ])
-end
+        END),
+    END)
+END
 ```
 
 `Context` checks are `check(name, condition, detail)`,
@@ -97,25 +97,25 @@ stdin, captured stdout and stderr, environment control,
 working directory, and a timeout that kills.
 
 ```text
-import hippo from hippo
+IMPORT hippo FROM hippo
 
-private function version() returns hippo::Outcome:
-    mutable variable ctx: hippo::Context = hippo::context()
-    mutable variable spec: hippo::Spec = hippo::spec("freya", ["--version"])
-    spec.timeout_ms = 30000
-    match hippo::run(spec):
-        case Success(ran):
+PRIVATE FUNCTION version() RETURNS hippo::Outcome:
+    MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
+    MUTABLE VARIABLE spec: hippo::Spec = hippo::spec("freya", ARRAY "--version" END)
+    BIND 30000 TO spec.timeout_ms
+    MATCH hippo::run(spec):
+        CASE Success(ran):
             ctx.check_message("exit status",
                 hippo::expect_status(ran, 0))
             ctx.check_message("version banner",
                 hippo::expect_stdout_contains(ran, "freya"))
-        end
-        case Failure(message):
-            ctx.check("spawn", false, message)
-        end
-    end
-    return ctx.outcome()
-end
+        END
+        CASE Failure(message):
+            ctx.check("spawn", FALSE, message)
+        END
+    END
+    RETURN ctx.outcome()
+END
 ```
 
 A `Spec` is built with `hippo::spec(program, args)` and
@@ -169,7 +169,7 @@ and `src/runner.frey` form the one module),
 `hippo::process` (`src/process.frey`), and
 `hippo::fixture` (`src/fixture.frey`). Import the crate
 for the whole surface, or one module directly, for
-example `import hippo::assert from hippo as assert`.
+example `IMPORT hippo::assert FROM hippo AS assert`.
 The runnable example is
 [`libs/hippo/examples/suite`](../../libs/hippo/examples/suite),
 and Hippo's own tests are

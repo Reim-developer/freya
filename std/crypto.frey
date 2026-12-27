@@ -1,29 +1,29 @@
 // Cryptographic hashes and random bytes, computed by mbedTLS.
 // The seeded generator in std/random is not cryptographic and
 // never substitutes for random_bytes here.
-// Import with: import std::crypto from std as crypto
+// Import with: IMPORT std::crypto FROM std AS crypto
 
 // SHA-256 digest of the text as lowercase hex.
-public function sha256(text: string) returns string:
-	return builtin::crypto_sha256(text)
-end
+EXPORT FUNCTION sha256(text: string) RETURNS string:
+	RETURN builtin::crypto_sha256(text)
+END FUNCTION sha256
 
 // SHA-256 digest of a file's exact bytes as lowercase hex,
 // streamed so the file is never materialized: hashing through
 // fs::read_bytes would build an integer per byte. An unreadable
 // file is Failure, never a digest of a prefix.
-public function sha256_file(path: string) returns Result<string, string>:
-	return builtin::crypto_sha256_file(path)
-end
+EXPORT FUNCTION sha256_file(path: string) RETURNS Result OF string AND string:
+	RETURN builtin::crypto_sha256_file(path)
+END FUNCTION sha256_file
 
 // HMAC-SHA-256 of the text under the key, as lowercase hex.
-public function hmac_sha256(key: string, text: string) returns string:
-	return builtin::crypto_hmac_sha256(key, text)
-end
+EXPORT FUNCTION hmac_sha256(key: string, text: string) RETURNS string:
+	RETURN builtin::crypto_hmac_sha256(key, text)
+END FUNCTION hmac_sha256
 
 // Cryptographic random bytes as lowercase hex, from the mbedTLS
 // entropy source. Failure is a runtime error, never a
 // seeded-generator fallback.
-public function random_bytes(count: integer) returns string:
-	return builtin::random_bytes(count)
-end
+EXPORT FUNCTION random_bytes(count: integer) RETURNS string:
+	RETURN builtin::random_bytes(count)
+END FUNCTION random_bytes

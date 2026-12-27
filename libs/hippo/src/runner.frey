@@ -9,78 +9,82 @@
 // the selected tests sequentially in declaration order,
 // which keeps output deterministic.
 
-import hippo::assert from hippo as assert
+IMPORT hippo::assert FROM hippo AS assert
 
-private structure Selection:
-	private field list_only: boolean
-	private field filter: string
-	private field shard_index: integer
-	private field shard_count: integer
-	private field error: string
-end
+PRIVATE STRUCTURE Selection:
+	PRIVATE FIELD list_only: boolean
+	PRIVATE FIELD filter: string
+	PRIVATE FIELD shard_index: integer
+	PRIVATE FIELD shard_count: integer
+	PRIVATE FIELD error: string
+END STRUCTURE Selection
 
-private function parse_args(args: string[]) returns Selection:
-	mutable variable selection: Selection =
-		new Selection(list_only: false, filter: "", shard_index: 1, shard_count: 1, error: "")
-	mutable variable i: integer = 0
-	while i < len(args):
-		variable arg: string = args[i]
-		if arg == "--" and i == 0:
+PRIVATE FUNCTION parse_args(args: ARRAY OF string) RETURNS Selection:
+	MUTABLE VARIABLE selection: Selection =
+		NEW Selection(list_only: FALSE, filter: EMPTY STRING, shard_index: 1, shard_count: 1,
+		error: EMPTY STRING)
+	MUTABLE VARIABLE i: integer = 0
+	WHILE i LESS THAN len(args):
+		VARIABLE arg: string = args AT i
+		IF arg EQUAL "--" AND i EQUAL 0:
 			// The separator freya run puts before program
 			// arguments.
-		else:
-			if arg == "--list":
-				selection.list_only = true
-			else:
-				if arg == "--filter" and i + 1 < len(args):
-					i += 1
-					selection.filter = args[i]
-				else:
-					if arg.starts_with("--filter="):
-						selection.filter = arg[9..]
-					else:
-						if arg == "--shard" and i + 1 < len(args):
-							i += 1
-							selection = parse_shard(selection, args[i])
-						else:
-							if arg.starts_with("--shard="):
-								selection = parse_shard(selection, arg[8..])
-							else:
-								selection.error =
-									"unknown argument {arg}; expected --list, --filter <text>, or --shard <k>/<n>"
-							end
-						end
-					end
-				end
-			end
-		end
-		i += 1
-	end
-	return selection
-end
+			DO NOTHING
+		ELSE:
+			IF arg EQUAL "--list":
+				BIND TRUE TO selection.list_only
+			ELSE:
+				IF arg EQUAL "--filter" AND i + 1 LESS THAN len(args):
+					BIND i + 1 TO i
+					BIND args AT i TO selection.filter
+				ELSE:
+					IF arg.starts_with("--filter="):
+						BIND arg AT 9..TO selection.filter
+					ELSE:
+						IF arg EQUAL "--shard" AND i + 1 LESS THAN len(args):
+							BIND i + 1 TO i
+							BIND parse_shard(selection, args AT i) TO selection
+						ELSE:
+							IF arg.starts_with("--shard="):
+								BIND parse_shard(selection, arg AT 8..) TO selection
+							ELSE:
+								BIND "unknown argument {arg}; expected --list, --filter <text>, or --shard <k>/<n>" TO selection
+									.error
+							END
+						END
+					END
+				END
+			END
+		END
+		BIND i + 1 TO i
+	END
+	RETURN selection
+END FUNCTION parse_args
 
-private function parse_shard(selection: Selection, text: string) returns Selection:
-	mutable variable result: Selection = selection
-	variable parts: string[] = text.split("/")
-	if len(parts) != 2:
-		result.error = "shard must be <k>/<n>, got {text}"
-		return result
-	end
-	result.shard_index = parts[0].parse_integer().value_or(0)
-	result.shard_count = parts[1].parse_integer().value_or(0)
-	if result.shard_count < 1 or result.shard_index < 1 or result.shard_index > result.shard_count:
-		result.error = "shard must satisfy 1 <= k <= n, got {text}"
-	end
-	return result
-end
+PRIVATE FUNCTION parse_shard(selection: Selection, text: string) RETURNS Selection:
+	MUTABLE VARIABLE result: Selection = selection
+	VARIABLE parts: ARRAY OF string = text.split("/")
+	IF len(parts) NOT EQUAL 2:
+		BIND "shard must be <k>/<n>, got {text}" TO result.error
+		RETURN result
+	END
+	BIND parts AT 0.parse_integer().value_or(0) TO result.shard_index
+	BIND parts AT 1.parse_integer().value_or(0) TO result.shard_count
+	IF result.shard_count LESS THAN 1 OR result.shard_index LESS THAN 1 OR result
+		.shard_index GREATER THAN result.shard_count:
+		BIND "shard must satisfy 1 <= k <= n, got {text}" TO result.error
+	END
+	RETURN result
+END FUNCTION parse_shard
 
-private function selected(selection: Selection, suite_name: string, test_name: string,
-	position: integer) returns boolean:
-	if selection.filter != "" and not "{suite_name}::{test_name}".contains(selection.filter):
-		return false
-	end
-	return (position % selection.shard_count) == (selection.shard_index - 1)
-end
+PRIVATE FUNCTION selected(selection: Selection, suite_name: string, test_name: string,
+	position: integer) RETURNS boolean:
+	IF selection.filter NOT EQUAL EMPTY STRING AND NOT "{suite_name}::{test_name}"
+		.contains(selection.filter):
+		RETURN FALSE
+	END
+	RETURN (position % selection.shard_count) EQUAL (selection.shard_index - 1)
+END FUNCTION selected
 
 // Runs the suites under the given arguments and returns
 // the process exit code: 0 when every selected check
@@ -88,71 +92,71 @@ end
 // failure prints as it is found; the summary line is
 // "<passed>/<checks> checks passed, <failed> failed" over
 // the selected tests, plus the selected test count.
-public function run_suites(suites: Suite[], args: string[]) returns integer:
-	variable selection: Selection = parse_args(args)
-	if selection.error != "":
+EXPORT FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURNS integer:
+	VARIABLE selection: Selection = parse_args(args)
+	IF selection.error NOT EQUAL EMPTY STRING:
 		print("hippo: {selection.error}")
-		return 2
-	end
-	mutable variable position: integer = 0
-	mutable variable selected_tests: integer = 0
-	mutable variable total: assert::Outcome = assert::outcome_new()
-	for current: Suite in suites:
-		mutable variable suite_selected: boolean = false
-		for case: TestCase in current.tests:
-			if selected(selection, current.name, case .name, position):
-				suite_selected = true
-			end
-			position += 1
-		end
-		if not suite_selected:
-			continue
-		end
-		if selection.list_only:
-			position = position - len(current.tests)
-			for case: TestCase in current.tests:
-				if selected(selection, current.name, case .name, position):
-					print("{current.name}::{case.name}")
-					selected_tests += 1
-				end
-				position += 1
-			end
-			continue
-		end
-		variable setup_error: string = current.setup()
-		if setup_error != "":
-			total.checks += 1
-			mutable variable failures: string[] = total.failures
+		RETURN 2
+	END
+	MUTABLE VARIABLE position: integer = 0
+	MUTABLE VARIABLE selected_tests: integer = 0
+	MUTABLE VARIABLE total: assert::Outcome = assert::outcome_new()
+	FOR current: Suite IN suites:
+		MUTABLE VARIABLE suite_selected: boolean = FALSE
+		FOR test_case: TestCase IN current.tests:
+			IF selected(selection, current.name, test_case.name, position):
+				BIND TRUE TO suite_selected
+			END
+			BIND position + 1 TO position
+		END
+		IF NOT suite_selected:
+			CONTINUE
+		END
+		IF selection.list_only:
+			BIND position - len(current.tests) TO position
+			FOR test_case: TestCase IN current.tests:
+				IF selected(selection, current.name, test_case.name, position):
+					print("{current.name}::{test_case.name}")
+					BIND selected_tests + 1 TO selected_tests
+				END
+				BIND position + 1 TO position
+			END
+			CONTINUE
+		END
+		VARIABLE setup_error: string = current.setup()
+		IF setup_error NOT EQUAL EMPTY STRING:
+			BIND total.checks + 1 TO total.checks
+			MUTABLE VARIABLE failures: ARRAY OF string = total.failures
 			failures.push("{current.name} setup: {setup_error}")
-			total.failures = failures
+			BIND failures TO total.failures
 			print("FAIL {current.name} setup: {setup_error}")
-		else:
-			position = position - len(current.tests)
-			for case: TestCase in current.tests:
-				if selected(selection, current.name, case .name, position):
-					selected_tests += 1
-					variable outcome: assert::Outcome = case.run()
-					for failure: string in outcome.failures:
-						print("FAIL {current.name}::{case.name}: {failure}")
-					end
+		ELSE:
+			BIND position - len(current.tests) TO position
+			FOR test_case: TestCase IN current.tests:
+				IF selected(selection, current.name, test_case.name, position):
+					BIND selected_tests + 1 TO selected_tests
+					VARIABLE outcome: assert::Outcome = test_case.run()
+					FOR failure: string IN outcome.failures:
+						print("FAIL {current.name}::{test_case.name}: {failure}")
+					END
 					total.absorb(outcome)
-				end
-				position += 1
-			end
-		end
+				END
+				BIND position + 1 TO position
+			END
+		END
 		current.teardown()
-	end
-	if selection.list_only:
+	END
+	IF selection.list_only:
 		print("{selected_tests} tests listed")
-		return 0
-	end
-	variable passed: integer = total.checks - len(total.failures)
+		RETURN 0
+	END
+	VARIABLE passed: integer = total.checks - len(total.failures)
 	print("hippo: {passed}/{total.checks} checks passed, {len(total.failures)} failed, {selected_tests} tests selected")
-	return len(total.failures) == 0 ? 0 : 1
-end
+	RETURN len(total.failures) EQUAL 0 ? 0 : 1
+END FUNCTION run_suites
 
 // run with the process arguments: the suite program's
 // main is `return hippo::run_main(suites)`.
-public function run_main(suites: Suite[]) returns integer:
-	return run_suites(suites, args())
-end
+EXPORT FUNCTION run_main(suites: ARRAY OF Suite) RETURNS integer:
+	RETURN run_suites(suites, args())
+END FUNCTION run_main

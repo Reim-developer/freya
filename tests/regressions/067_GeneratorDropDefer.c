@@ -37,28 +37,28 @@ static void check_both(const char *tag, const char *source,
 void test_regression_067_generator_drop_defer(void) {
     check_both(
         "067a",
-        "private generator function inner() returns Iterator<integer>:\n"
-        "\tdefer print(\"inner cleanup\")\n"
-        "\tyield 1\n"
-        "\tyield 2\n"
-        "end\n"
-        "private generator function outer() returns Iterator<integer>:\n"
-        "\tdefer print(\"outer cleanup\")\n"
-        "\tvariable it: Iterator<integer> = inner()\n"
+        "PRIVATE GENERATOR FUNCTION inner() RETURNS Iterator OF integer:\n"
+        "\tDEFER print(\"inner cleanup\")\n"
+        "\tYIELD 1\n"
+        "\tYIELD 2\n"
+        "END FUNCTION inner\n"
+        "PRIVATE GENERATOR FUNCTION outer() RETURNS Iterator OF integer:\n"
+        "\tDEFER print(\"outer cleanup\")\n"
+        "\tVARIABLE it: Iterator OF integer = inner()\n"
         "\tprint(it.take(1).sum())\n"
-        "\tyield 10\n"
-        "\tyield 20\n"
-        "end\n"
-        "private function work() returns void:\n"
-        "\tdefer print(\"work cleanup\")\n"
-        "\tvariable it: Iterator<integer> = inner()\n"
+        "\tYIELD 10\n"
+        "\tYIELD 20\n"
+        "END FUNCTION outer\n"
+        "PRIVATE FUNCTION work() RETURNS void:\n"
+        "\tDEFER print(\"work cleanup\")\n"
+        "\tVARIABLE it: Iterator OF integer = inner()\n"
         "\tprint(it.take(1).sum())\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "END FUNCTION work\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(outer().take(1).sum())\n"
         "\twork()\n"
         "\tprint(\"after\")\n"
-        "end\n",
+        "END FUNCTION main\n",
         0,
         "1\ninner cleanup\nouter cleanup\n10\n"
         "1\ninner cleanup\nwork cleanup\nafter\n",
@@ -66,37 +66,37 @@ void test_regression_067_generator_drop_defer(void) {
 
     check_both(
         "067b",
-        "private generator function g() returns Iterator<integer>:\n"
-        "\tdefer print([1][9])\n"
-        "\tdefer print(\"second\")\n"
-        "\tyield 1\n"
-        "\tyield 2\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE GENERATOR FUNCTION g() RETURNS Iterator OF integer:\n"
+        "\tDEFER print(ARRAY 1 END AT 9)\n"
+        "\tDEFER print(\"second\")\n"
+        "\tYIELD 1\n"
+        "\tYIELD 2\n"
+        "END FUNCTION g\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(g().take(1).sum())\n"
         "\tprint(\"after\")\n"
-        "end\n",
+        "END FUNCTION main\n",
         1, "second\n", "array index 9 is out of bounds");
 
     check_both(
         "067c",
-        "private generator function g() returns Iterator<integer>:\n"
-        "\tdefer exit(7)\n"
-        "\tyield 1\n"
-        "\tyield 2\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE GENERATOR FUNCTION g() RETURNS Iterator OF integer:\n"
+        "\tDEFER exit(7)\n"
+        "\tYIELD 1\n"
+        "\tYIELD 2\n"
+        "END FUNCTION g\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(g().take(1).sum())\n"
         "\tprint(\"after\")\n"
-        "end\n",
+        "END FUNCTION main\n",
         7, "", NULL);
 
     check_both(
         "067d",
-        "private function main() returns void:\n"
-        "\tdefer print([1][9])\n"
-        "\tprint([1][8])\n"
-        "end\n",
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tDEFER print(ARRAY 1 END AT 9)\n"
+        "\tprint(ARRAY 1 END AT 8)\n"
+        "END FUNCTION main\n",
         1, "", "array index 8 is out of bounds");
 
     /* The VM allocation interval scales with the live heap,
@@ -112,74 +112,71 @@ void test_regression_067_generator_drop_defer(void) {
         size_t previous = freya_gc_set_root_threshold(1);
         check_both(
         "067e",
-        "private function main() returns void:\n"
-        "\tmutable variable holder: Iterator<integer> = [0].map("
-        "anonymous function (x: integer) returns integer => x)\n"
-        "\tmutable variable saved: Iterator<integer>[] = []\n"
-        "\tvariable make: Function() returns Iterator<integer> = generator anonymous function [capture holder, saved] () "
-        "returns Iterator<integer>:\n"
-        "\t\tvariable cycle: Iterator<integer>[] = [holder]\n"
-        "\t\tdefer saved.push(cycle[0])\n"
-        "\t\tyield len(cycle)\n"
-        "\t\tyield 99\n"
-        "\tend\n"
-        "\tholder = make()\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE holder: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
+        "\tMUTABLE VARIABLE saved: ARRAY OF (Iterator OF integer) = ARRAY END\n"
+        "\tVARIABLE make: Function() RETURNS Iterator OF integer = GENERATOR ANONYMOUS FUNCTION CAPTURE holder, saved () RETURNS Iterator OF integer:\n"
+        "\t\tVARIABLE cycle: ARRAY OF (Iterator OF integer) = ARRAY holder END\n"
+        "\t\tDEFER saved.push(cycle AT 0)\n"
+        "\t\tYIELD len(cycle)\n"
+        "\t\tYIELD 99\n"
+        "\tEND\n"
+        "\tBIND make() TO holder\n"
         "\tprint(holder.take(1).sum())\n"
-        "\tholder = [0].map(anonymous function (x: integer) returns integer => x)\n"
-        "\tmutable variable sink: integer[][] = []\n"
-        "\tmutable variable i: integer = 0\n"
-        "\twhile i < 10000:\n"
-        "\t\tsink.push([i])\n"
-        "\t\ti += 1\n"
-        "\tend\n"
-        "\tprint(sink[9999][0])\n"
+        "\tBIND ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x) TO holder\n"
+        "\tMUTABLE VARIABLE sink: ARRAY OF (ARRAY OF integer) = ARRAY END\n"
+        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tWHILE i LESS THAN 10000:\n"
+        "\t\tsink.push(ARRAY i END)\n"
+        "\t\tBIND i + 1 TO i\n"
+        "\tEND\n"
+        "\tprint(sink AT 9999 AT 0)\n"
         "\tprint(len(saved))\n"
-        "\tif len(saved) > 0:\n"
-        "\t\tprint(saved[0].take(1).sum())\n"
-        "\tend\n"
-        "end\n",
+        "\tIF len(saved) GREATER THAN 0:\n"
+        "\t\tprint(saved AT 0.take(1).sum())\n"
+        "\tEND\n"
+        "END FUNCTION main\n",
         0, "1\n9999\n1\n0\n", NULL);
         freya_gc_set_root_threshold(previous);
     }
 
     check_both(
         "067f",
-        "private generator function g() returns Iterator<integer>:\n"
-        "\tdefer print(\"cleanup\")\n"
-        "\tyield 1\n"
-        "\tyield 2\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable it: Iterator<integer> = [0].map("
-        "anonymous function (x: integer) returns integer => x)\n"
-        "\tit = g()\n"
+        "PRIVATE GENERATOR FUNCTION g() RETURNS Iterator OF integer:\n"
+        "\tDEFER print(\"cleanup\")\n"
+        "\tYIELD 1\n"
+        "\tYIELD 2\n"
+        "END FUNCTION g\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE it: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
+        "\tBIND g() TO it\n"
         "\tprint(it.take(1).sum())\n"
-        "\tit = [0].map(anonymous function (x: integer) returns integer => x)\n"
+        "\tBIND ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x) TO it\n"
         "\tprint(\"after assign\")\n"
-        "\tmutable variable jt: Iterator<integer> = [g()][0]\n"
+        "\tMUTABLE VARIABLE jt: Iterator OF integer = ARRAY g() END AT 0\n"
         "\tprint(jt.take(1).sum())\n"
-        "\tjt = [0].map(anonymous function (x: integer) returns integer => x)\n"
+        "\tBIND ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x) TO jt\n"
         "\tprint(\"after decl\")\n"
-        "end\n",
+        "END FUNCTION main\n",
         0, "1\ncleanup\nafter assign\n"
            "1\ncleanup\nafter decl\n", NULL);
 
     check_both(
         "067g",
-        "import std::asynchronous from std as asynchronous\n"
-        "private asynchronous function work() returns Future<void>:\n"
-        "\tdefer print(\"task cleanup\")\n"
-        "\tawait asynchronous::sleep(1000)\n"
+        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION work() RETURNS Future OF void:\n"
+        "\tDEFER print(\"task cleanup\")\n"
+        "\tAWAIT asynchronous::sleep(1000)\n"
         "\tprint(\"work done\")\n"
-        "end\n"
-        "private asynchronous function run() returns Future<void>:\n"
-        "\tvariable task: Task<void> = spawn(work())\n"
-        "\tawait asynchronous::yield_now()\n"
+        "END FUNCTION work\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
+        "\tVARIABLE task: Task OF void = spawn(work())\n"
+        "\tAWAIT asynchronous::yield_now()\n"
         "\tprint(\"main done\")\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "END FUNCTION run\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tblock_on(run())\n"
         "\tprint(\"after\")\n"
-        "end\n",
+        "END FUNCTION main\n",
         0, "main done\ntask cleanup\nafter\n", NULL);
 }

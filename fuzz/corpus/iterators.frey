@@ -1,52 +1,52 @@
-// Enumerations, match, Option, and the iterator protocol: for-in over
+// Enumerations, match, Maybe, and the iterator protocol: for-in over
 // arrays, strings, ranges, and a user-defined iterator.
 // Run with: freya run examples/iterators.frey
 
-private enumeration Shape:
+PRIVATE ENUMERATION Shape:
 	Circle(float)
 	Point
-end
+END ENUMERATION Shape
 
-private structure Counter:
-	public field current: integer
-	public field limit: integer
-end
+PRIVATE STRUCTURE Counter:
+	PUBLIC FIELD current: integer
+	PUBLIC FIELD limit: integer
+END STRUCTURE Counter
 
-implement Iterator<integer> for Counter:
-	public function next(mutable variable self: Counter) returns Option<integer>:
-		if self.current >= self.limit:
-			return None
-		end
-		variable value: integer = self.current
-		self.current += 1
-		return Some(value)
-	end
-end
+IMPLEMENT Iterator OF integer FOR Counter:
+	PUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Counter) RETURNS Maybe OF integer:
+		IF SELF.current GREATER THAN OR EQUAL SELF.limit:
+			RETURN None
+		END
+		VARIABLE value: integer = SELF.current
+		BIND SELF.current + 1 TO SELF.current
+		RETURN Some(value)
+	END FUNCTION next
+END IMPLEMENT Counter
 
-private function main() returns void:
-	variable shape: Shape = Shape::Circle(2.0)
-	print(match shape { case Circle(radius) => radius * radius, case Point => 0.0 })
-	variable maybe: Option<integer> = Some(41)
-	match maybe:
-		case Some(value):
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE shape: Shape = Shape::Circle(2.0)
+	print(MATCH shape { CASE Circle(radius) THEN radius * radius, CASE Point THEN 0.0 })
+	VARIABLE maybe: Maybe OF integer = Some(41)
+	MATCH maybe:
+		CASE Some(value):
 			print(value + 1)
-		end
-		case None:
+		END
+		CASE None:
 			print(0)
-		end
-	end
-	for x: integer in [10, 20, 30]:
+		END
+	END
+	FOR x: integer IN ARRAY 10, 20, 30 END:
 		print(x)
-	end
-	for c: string in "ab":
+	END
+	FOR c: string IN "ab":
 		print(c)
-	end
-	for i: integer in 0..3:
+	END
+	FOR i: integer IN 0..3:
 		print(i)
-	end
-	mutable variable counter: Counter = new Counter(current: 0, limit: 3)
-	for n: integer in counter:
+	END
+	MUTABLE VARIABLE counter: Counter = NEW Counter(current: 0, limit: 3)
+	FOR n: integer IN counter:
 		print(n)
-	end
+	END
 	print(counter.current)
-end
+END FUNCTION main

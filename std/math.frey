@@ -1,125 +1,133 @@
 // Math utilities, written in Freya.
-// Import with: import std::math from std as math
+// Import with: IMPORT std::math FROM std AS math
 
-@inline
-public generic function clamp(value: T, low: T, high: T) where T: Ord returns T:
-	if value < low:
-		return low
-	end
-	if value > high:
-		return high
-	end
-	return value
-end
+ANNOTATIONS
+	inline()
+END
+EXPORT GENERIC FUNCTION clamp(value: T, low: T, high: T) WHERE T: Ord RETURNS T:
+	IF value LESS THAN low:
+		RETURN low
+	END
+	IF value GREATER THAN high:
+		RETURN high
+	END
+	RETURN value
+END FUNCTION clamp
 
-@inline
-public function sign(value: integer) returns integer:
-	if value > 0:
-		return 1
-	end
-	if value < 0:
-		return -1
-	end
-	return 0
-end
+ANNOTATIONS
+	inline()
+END
+EXPORT FUNCTION sign(value: integer) RETURNS integer:
+	IF value GREATER THAN 0:
+		RETURN 1
+	END
+	IF value LESS THAN 0:
+		RETURN -1
+	END
+	RETURN 0
+END FUNCTION sign
 
 // Greatest common divisor of the absolute values. gcd(0, 0) is 0.
-public function gcd(a: integer, b: integer) returns integer:
-	mutable variable x: integer = abs(a)
-	mutable variable y: integer = abs(b)
-	while y != 0:
-		variable rest: integer = x % y
-		x = y
-		y = rest
-	end
-	return x
-end
+EXPORT FUNCTION gcd(a: integer, b: integer) RETURNS integer:
+	MUTABLE VARIABLE x: integer = abs(a)
+	MUTABLE VARIABLE y: integer = abs(b)
+	WHILE y NOT EQUAL 0:
+		VARIABLE rest: integer = x % y
+		BIND y TO x
+		BIND rest TO y
+	END
+	RETURN x
+END FUNCTION gcd
 
 // Least common multiple; 0 when either input is 0. Overflow of
 // the result is a runtime error, like all integer arithmetic.
-public function lcm(a: integer, b: integer) returns integer:
-	if a == 0 or b == 0:
-		return 0
-	end
-	return abs(a / gcd(a, b) * b)
-end
+EXPORT FUNCTION lcm(a: integer, b: integer) RETURNS integer:
+	IF a EQUAL 0 OR b EQUAL 0:
+		RETURN 0
+	END
+	RETURN abs(a / gcd(a, b) * b)
+END FUNCTION lcm
 
 // Integer power by squaring. A negative exponent is a runtime
 // error through the checked arithmetic of the loop guard below.
-public function pow_integer(base: integer, exponent: integer) returns integer:
-	assert(exponent >= 0, "pow_integer exponent is negative")
-	mutable variable result: integer = 1
-	mutable variable factor: integer = base
-	mutable variable left: integer = exponent
-	while left > 0:
-		if left % 2 == 1:
-			result *= factor
-		end
-		left /= 2
-		if left > 0:
-			factor *= factor
-		end
-	end
-	return result
-end
+EXPORT FUNCTION pow_integer(base: integer, exponent: integer) RETURNS integer:
+	assert(exponent GREATER THAN OR EQUAL 0, "pow_integer exponent is negative")
+	MUTABLE VARIABLE result: integer = 1
+	MUTABLE VARIABLE factor: integer = base
+	MUTABLE VARIABLE left: integer = exponent
+	WHILE left GREATER THAN 0:
+		IF left % 2 EQUAL 1:
+			BIND result * factor TO result
+		END
+		BIND left / 2 TO left
+		IF left GREATER THAN 0:
+			BIND factor * factor TO factor
+		END
+	END
+	RETURN result
+END FUNCTION pow_integer
 
-public function factorial(n: integer) returns integer:
-	assert(n >= 0, "factorial of a negative number")
-	mutable variable result: integer = 1
-	for i: integer in 2..=n:
-		result *= i
-	end
-	return result
-end
+EXPORT FUNCTION factorial(n: integer) RETURNS integer:
+	assert(n GREATER THAN OR EQUAL 0, "factorial of a negative number")
+	MUTABLE VARIABLE result: integer = 1
+	FOR i: integer IN 2..=n:
+		BIND result * i TO result
+	END
+	RETURN result
+END FUNCTION factorial
 
-public function is_prime(n: integer) returns boolean:
-	if n < 2:
-		return false
-	end
-	if n % 2 == 0:
-		return n == 2
-	end
-	mutable variable divisor: integer = 3
-	while divisor <= n / divisor:
-		if n % divisor == 0:
-			return false
-		end
-		divisor += 2
-	end
-	return true
-end
+EXPORT FUNCTION is_prime(n: integer) RETURNS boolean:
+	IF n LESS THAN 2:
+		RETURN FALSE
+	END
+	IF n % 2 EQUAL 0:
+		RETURN n EQUAL 2
+	END
+	MUTABLE VARIABLE divisor: integer = 3
+	WHILE divisor LESS THAN OR EQUAL n / divisor:
+		IF n % divisor EQUAL 0:
+			RETURN FALSE
+		END
+		BIND divisor + 2 TO divisor
+	END
+	RETURN TRUE
+END FUNCTION is_prime
 
 // 1 + 2 + ... + n for n >= 0, computed in O(1).
-@inline
-public function sum_to(n: integer) returns integer:
-	assert(n >= 0, "sum_to of a negative number")
-	return n * (n + 1) / 2
-end
+ANNOTATIONS
+	inline()
+END
+EXPORT FUNCTION sum_to(n: integer) RETURNS integer:
+	assert(n GREATER THAN OR EQUAL 0, "sum_to of a negative number")
+	RETURN n * (n + 1) / 2
+END FUNCTION sum_to
 
 // Linear interpolation; t is not clamped.
-@inline
-public function lerp(a: float, b: float, t: float) returns float:
-	return a + (b - a) * t
-end
+ANNOTATIONS
+	inline()
+END
+EXPORT FUNCTION lerp(a: float, b: float, t: float) RETURNS float:
+	RETURN a + (b - a) * t
+END FUNCTION lerp
 
-public function average(xs: integer[]) returns Option<float>:
-	if len(xs) == 0:
-		return None
-	end
-	return Some(float(xs.sum()) / float(len(xs)))
-end
+EXPORT FUNCTION average(xs: ARRAY OF integer) RETURNS Maybe OF float:
+	IF len(xs) EQUAL 0:
+		RETURN None
+	END
+	RETURN Some((xs.sum() AS float) / (len(xs) AS float))
+END FUNCTION average
 
 // Median of a copy; the input order is preserved. For an even
 // count the mean of the two middle values is returned.
-public function median(xs: integer[]) returns Option<float>:
-	if len(xs) == 0:
-		return None
-	end
-	mutable variable sorted: integer[] = xs
-	variable ordered: integer[] = sorted.sort()
-	variable middle: integer = len(ordered) / 2
-	if len(ordered) % 2 == 1:
-		return Some(float(ordered[middle]))
-	end
-	return Some((float(ordered[middle - 1]) + float(ordered[middle])) / 2.0)
-end
+EXPORT FUNCTION median(xs: ARRAY OF integer) RETURNS Maybe OF float:
+	IF len(xs) EQUAL 0:
+		RETURN None
+	END
+	MUTABLE VARIABLE sorted: ARRAY OF integer = xs
+	VARIABLE ordered: ARRAY OF integer = sorted.sort()
+	VARIABLE middle: integer = len(ordered) / 2
+	IF len(ordered) % 2 EQUAL 1:
+		RETURN Some((ordered AT middle AS float))
+	END
+	RETURN Some(((ordered AT (middle - 1) AS float) + (ordered AT middle AS float)) / 2.0)
+END FUNCTION median

@@ -65,7 +65,7 @@ FreyaVec *freya_checker_trait_context(FreyaChecker *checker,
                            &trait->type_params, i));
     }
     memset(&self_param, 0, sizeof self_param);
-    self_param.name = "Self";
+    self_param.name = "SELF";
     self_param.span = trait->span;
     freya_vec_init(&self_param.bounds, sizeof(FreyaBound));
     memset(&bound, 0, sizeof bound);
@@ -110,7 +110,7 @@ static char *bound_name(const FreyaBound *bound, char *buffer,
     if (bound->type_args.count > 0) {
         used = strlen(buffer);
         if (used + 1 < size) {
-            snprintf(buffer + used, size - used, "<");
+            snprintf(buffer + used, size - used, " OF ");
         }
         for (i = 0; i < bound->type_args.count; i++) {
             char inner[128];
@@ -120,12 +120,12 @@ static char *bound_name(const FreyaBound *bound, char *buffer,
             used = strlen(buffer);
             if (used + 1 < size) {
                 snprintf(buffer + used, size - used, "%s%s",
-                         i == 0 ? "" : ", ", inner);
+                         i == 0 ? "" : " AND ", inner);
             }
         }
         used = strlen(buffer);
         if (used + 1 < size) {
-            snprintf(buffer + used, size - used, ">");
+            (void)used;
         }
     }
     return buffer;
@@ -294,8 +294,7 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
             strcmp(bound->trait_name, trait->name) == 0) {
             freya_checker_diag(
                 checker, trait->span, FREYA_DIAG_TYPE_MISMATCH,
-                "trait '%s' is its own supertrait; supertrait "
-                "declarations must not cycle",
+                "trait '%s' is its own supertrait; supertrait declarations must not cycle",
                 trait->name);
             return;
         }
@@ -380,9 +379,7 @@ void freya_checker_check_implement_supertraits(FreyaChecker *checker,
             char bound_buffer[192];
             freya_checker_diag(
                 checker, implement->span, FREYA_DIAG_TYPE_BOUND,
-                "implement of trait '%s' for type %s requires %s to "
-                "implement supertrait %s; add that implement or the "
-                "bounds it needs",
+                "implement of trait '%s' for type %s requires %s to implement supertrait %s; add that implement or the bounds it needs",
                 trait->name,
                 freya_type_name(implement->receiver, type_buffer,
                                 sizeof type_buffer),
@@ -765,8 +762,8 @@ static void bound_expr_name(const FreyaBoundExpr *expr, char *buffer,
         used = strlen(buffer);
         if (used + 1 < size) {
             snprintf(buffer + used, size - used, " %s ",
-                     expr->kind == FREYA_BOUND_EXPR_AND ? "and"
-                                                        : "or");
+                     expr->kind == FREYA_BOUND_EXPR_AND ? "AND"
+                                                        : "OR");
         }
         bound_expr_name(expr->right, buffer, size);
         used = strlen(buffer);
@@ -821,8 +818,8 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
     }
     if (type->kind == FREYA_TYPE_DYNAMIC) {
         /* A trait object satisfies its own trait bound and every
-           supertrait bound, so dynamic Iterator<integer> can instantiate
-           I: Iterator<integer>; dispatch then goes through the
+           supertrait bound, so dynamic Iterator OF integer can instantiate
+           I: Iterator OF integer; dispatch then goes through the
            vtable at the call sites the checker recorded. */
         FreyaBound have;
         FreyaVec closure;
@@ -1007,8 +1004,8 @@ static void validate_bound_leaf(FreyaChecker *checker,
                loader left the qualifier unresolved. */
             freya_checker_diag(
                 checker, bound->span, FREYA_DIAG_MODULE_NOT_FOUND,
-                "unknown module '%s'; import it with 'import "
-                "std::typing from std as typing'",
+                "unknown module '%s'; import it with 'IMPORT "
+                "std::typing FROM std AS typing'",
                 bound->module_alias);
         }
         if (bound->type_args.count != 0) {
@@ -1072,8 +1069,7 @@ static void validate_bound_leaf(FreyaChecker *checker,
     if (bound->type_args.count != trait->type_params.count) {
         freya_checker_diag(
             checker, bound->span, FREYA_DIAG_TYPE_BOUND,
-            "trait '%s' requires %zu type argument(s) in a "
-            "bound, found %zu",
+            "TRAIT '%s' requires %zu type argument(s) in a bound, found %zu",
             trait->name, trait->type_params.count,
             bound->type_args.count);
     }
@@ -1398,12 +1394,25 @@ void freya_checker_annotate_trait_dispatch(
     expr->trait_name = match->trait->name;
     if (match->implement != NULL) {
         char receiver_name[512];
-        char buffer[768];
+        char buffer[1536];
         size_t i;
         freya_type_mangled_name(match->implement->receiver, receiver_name,
                                 sizeof receiver_name);
-        snprintf(buffer, sizeof buffer, "%s.%s.%s", receiver_name,
-                 match->trait->name, method_name);
+        if (strcmp(method_name, "convert") == 0 &&
+            match->trait_args.count == 1) {
+            /* Convert OF Target: the target is part of the
+               lowered name, matching monomorphize lowering. */
+            char target_name[512];
+            freya_type_mangled_name(
+                *(FreyaType **)freya_vec_get(
+                    &match->implement->trait_args, 0),
+                target_name, sizeof target_name);
+            snprintf(buffer, sizeof buffer, "%s.%s.convert OF %s",
+                     receiver_name, match->trait->name, target_name);
+        } else {
+            snprintf(buffer, sizeof buffer, "%s.%s.%s", receiver_name,
+                     match->trait->name, method_name);
+        }
         expr->resolved_name = freya_arena_strdup(checker->arena, buffer);
         expr->type_args.count = 0;
         if (match->implement->type_params.count > 0) {
@@ -1431,7 +1440,7 @@ FreyaVec freya_checker_trait_signature_params(FreyaChecker *checker,
     freya_vec_init(&names, sizeof(FreyaTypeParam));
     freya_vec_init(&args, sizeof(FreyaType *));
     memset(&self_param, 0, sizeof self_param);
-    self_param.name = "Self";
+    self_param.name = "SELF";
     freya_vec_init(&self_param.bounds, sizeof(FreyaBound));
     FREYA_VEC_PUSH(checker->arena, &names, FreyaTypeParam, self_param);
     FREYA_VEC_PUSH(checker->arena, &args, FreyaType *, receiver);
@@ -1467,7 +1476,7 @@ FreyaType *freya_checker_substitute_trait_type(
     freya_vec_init(&names, sizeof(FreyaTypeParam));
     freya_vec_init(&args, sizeof(FreyaType *));
     memset(&self_param, 0, sizeof self_param);
-    self_param.name = "Self";
+    self_param.name = "SELF";
     freya_vec_init(&self_param.bounds, sizeof(FreyaBound));
     FREYA_VEC_PUSH(checker->arena, &names, FreyaTypeParam, self_param);
     FREYA_VEC_PUSH(checker->arena, &args, FreyaType *, receiver);
@@ -1496,8 +1505,7 @@ FreyaType *freya_checker_check_trait_method_call(
     size_t i;
     if (expr->type_args.count > 0) {
         freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                           "trait method '%s' takes no explicit type "
-                           "arguments",
+                           "trait method '%s' takes no explicit type arguments",
                            expr->text);
         for (i = 0; i < expr->type_args.count; i++) {
             freya_checker_validate_type(
@@ -1520,12 +1528,12 @@ FreyaType *freya_checker_check_trait_method_call(
                                    : match->method;
     freya_checker_annotation_use_site(
         checker, expr->span,
-        &expr->callee_function->annotations, "method",
+        &expr->callee_function->annotations, "METHOD",
         expr->text, NULL);
     if (match->implement_method != NULL) {
         freya_checker_annotation_use_site(
             checker, expr->span, &match->method->annotations,
-            "method", expr->text, NULL);
+            "METHOD", expr->text, NULL);
     }
     params = freya_checker_trait_signature_params(checker, match,
                                                   receiver);
@@ -1548,7 +1556,7 @@ int freya_checker_operator_trait(FreyaOp op, const char **trait_out,
     case FREYA_OP_ADD: *trait_out = "Add"; *method_out = "add"; return 1;
     case FREYA_OP_SUB: *trait_out = "Sub"; *method_out = "sub"; return 1;
     case FREYA_OP_MUL: *trait_out = "Mul"; *method_out = "mul"; return 1;
-    case FREYA_OP_DIV: *trait_out = "Div"; *method_out = "div"; return 1;
+    case FREYA_OP_DIV: *trait_out = "Div"; *method_out = "DIV"; return 1;
     case FREYA_OP_MOD: *trait_out = "Mod"; *method_out = "mod"; return 1;
     case FREYA_OP_EQ:
     case FREYA_OP_NE: *trait_out = "Eq"; *method_out = "eq"; return 1;

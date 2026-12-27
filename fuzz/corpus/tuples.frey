@@ -1,12 +1,12 @@
-private function divmod(a: integer, b: integer) returns (integer, integer):
-	return (a / b, a % b)
-end
+PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS(integer, integer):
+	RETURN (a / b, a % b)
+END FUNCTION divmod
 
-private function main() returns void:
-	variable pair: (integer, string) = (42, "freya")
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE pair: (integer, string) = (42, "freya")
 	print(pair.0)
 	print(pair.1)
-	variable (q: integer, r: integer) = divmod(17, 5)
+	VARIABLE (q: integer, r: integer) = divmod(17, 5)
 	print(q)
 	print(r)
-end
+END FUNCTION main

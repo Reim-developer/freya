@@ -2,7 +2,7 @@
 
 #include <string.h>
 
-/* Map<K, V> and Set<T>: open-addressing hash tables with
+/* Map OF K AND V and Set OF T: open-addressing hash tables with
    insertion-order iteration.
 
    A collection value is a heap array of three slots:
@@ -476,7 +476,7 @@ static void map_key_text(const FreyaValue *key, char *buffer,
             snprintf(buffer, capacity, "'%c'",
                      (char)key->integer_value);
         } else {
-            snprintf(buffer, capacity, "character(%lld)",
+            snprintf(buffer, capacity, "(%lld AS character)",
                      (long long)key->integer_value);
         }
         break;

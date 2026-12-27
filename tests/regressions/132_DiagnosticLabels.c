@@ -25,10 +25,10 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Not callable: E0503, no self-suggestion. */
     result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable x: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: integer = 1\n"
         "\tprint(x())\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -41,11 +41,11 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Unknown module member: E0903, spelling help. */
     result = run_source(
-        "import std::fs from std as fs\n"
+        "IMPORT std::fs FROM std AS fs\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fs::nosuch())\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -58,52 +58,52 @@ void test_regression_132_diagnostic_labels(void) {
         result.diagnostics,
         "check the spelling against the public "
         "declarations of module 'fs'"));
-    TEST_ASSERT_NULL(strstr(result.diagnostics, "private"));
+    TEST_ASSERT_NULL(strstr(result.diagnostics, "PRIVATE"));
 
     /* Private module member stays E0701. */
     expect_diag(
-        "import std::fs from std as fs\n"
+        "IMPORT std::fs FROM std AS fs\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fs::glob_normalize(\"x\"))\n"
-        "end\n",
+        "END FUNCTION main\n",
         "error[E0701]: function 'glob_normalize' is private "
         "in module 'fs'");
 
     /* No main and main signature. */
     expect_diag(
-        "private function helper() returns void:\n"
+        "PRIVATE FUNCTION helper() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
-        "missing entry point");
+        "END FUNCTION helper\n",
+        "program has no main function");
     expect_diag(
-        "private function helper() returns void:\n"
+        "PRIVATE FUNCTION helper() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
-        "declare 'private function main() returns void:'");
+        "END FUNCTION helper\n",
+        "declare 'PRIVATE FUNCTION main() RETURNS void:'");
     expect_diag(
-        "private function main(n: integer) returns void:\n"
+        "PRIVATE FUNCTION main(n: integer) RETURNS void:\n"
         "\tprint(n)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "invalid main signature");
     result = run_source(
-        "private function main(n: integer) returns void:\n"
+        "PRIVATE FUNCTION main(n: integer) RETURNS void:\n"
         "\tprint(n)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_NULL(
         strstr(result.diagnostics, "change the annotation"));
 
     /* otherwise absent in a void function is the panic
        boundary: the runtime error names the absent value. */
     result = run_source(
-        "private function value() returns Option<integer>:\n"
-        "\treturn None\n"
-        "end\n"
+        "PRIVATE FUNCTION value() RETURNS Maybe OF integer:\n"
+        "\tRETURN None\n"
+        "END FUNCTION value\n"
         "\n"
-        "private function main() returns void:\n"
-        "\tvariable n: integer = value() otherwise absent\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE n: integer = value() OTHERWISE ABSENT\n"
         "\tprint(n)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "unhandled absent value"));
@@ -111,10 +111,10 @@ void test_regression_132_diagnostic_labels(void) {
     /* expect is removed: plain unknown-method error, no
        migration hint. */
     result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable v: Option<integer> = None\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE v: Maybe OF integer = None\n"
         "\tprint(v.expect(\"need a value\"))\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "has no method 'expect'"));
@@ -122,11 +122,10 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Missing map key names the key. */
     result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable m: Map<string, integer> = "
-        "Map<string, integer> { \"a\": 1 }\n"
-        "\tprint(m[\"missing\"])\n"
-        "end\n");
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
+        "\tprint(m AT \"missing\")\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
@@ -141,59 +140,58 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Argument mismatch help mentions no annotation. */
     result = run_source(
-        "private function f(n: integer) returns integer:\n"
-        "\treturn n\n"
-        "end\n"
+        "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
+        "\tRETURN n\n"
+        "END FUNCTION f\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(\"x\"))\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
         "change the argument to the expected type, or "
         "change the parameter type"));
     TEST_ASSERT_NULL(
-        strstr(result.diagnostics, "annotation"));
+        strstr(result.diagnostics, "ANNOTATION"));
 
     /* Duplicate import. */
     expect_diag(
-        "import std::fs from std as fs\n"
-        "import std::fs from std as fs\n"
+        "IMPORT std::fs FROM std AS fs\n"
+        "IMPORT std::fs FROM std AS fs\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "duplicate import");
     expect_diag(
-        "import std::fs from std as fs\n"
-        "import std::fs from std as fs\n"
+        "IMPORT std::fs FROM std AS fs\n"
+        "IMPORT std::fs FROM std AS fs\n"
         "\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "remove one of the duplicate imports");
 
     /* Qualified names render in source form. */
     result = run_source(
-        "import std::tcp from std as tcp\n"
+        "IMPORT std::tcp FROM std AS tcp\n"
         "\n"
-        "private function main() returns void:\n"
-        "\tvariable s: integer = "
-        "tcp::TcpStream::connect(\"127.0.0.1\", 1)\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE s: integer = tcp::TcpStream::connect(\"127.0.0.1\", 1)\n"
         "\tprint(s)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "Result<tcp::TcpStream, string>"));
+        result.diagnostics, "Result OF tcp::TcpStream AND string"));
     TEST_ASSERT_NULL(strstr(result.diagnostics, "tcp.TcpStream"));
 
     /* Did-you-mean once, in the help. */
     result = run_source(
-        "private function main() returns void:\n"
-        "\tmutable variable count: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE count: integer = 1\n"
         "\tprint(cuont)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,

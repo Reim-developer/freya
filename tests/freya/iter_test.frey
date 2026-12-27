@@ -1,52 +1,58 @@
 // std/iter tests. Run with:
 //   freya test tests/freya/iter_test.frey
 // or the whole suite: freya test tests/freya
-import std::iter from std as iter
+IMPORT std::iter FROM std AS iter
 
-test "take_while":
-	assert_eq(iter::take_while<integer>((0..100).map(anonymous function (x: integer) returns integer => x), anonymous function (x: integer) returns boolean => x < 4).sum(),
+TEST "take_while":
+	assert_eq(iter::take_while OF integer((0..100)
+		.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x),
+		ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x LESS THAN 4).sum(), 6)
+END
+
+TEST "drop_while":
+	assert_eq(iter::drop_while OF integer(ARRAY 1, 2, 9, 1 END
+		.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x),
+		ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x LESS THAN 5).sum(), 10)
+END
+
+TEST "scan":
+	assert_eq(iter::scan OF integer AND integer(
+		ARRAY 1, 2, 3 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x), 0,
+		ANONYMOUS FUNCTION (acc: integer, x: integer) RETURNS integer THEN acc + x).collect() AT 2,
 		6)
-end
+END
 
-test "drop_while":
-	assert_eq(iter::drop_while<integer>([1, 2, 9, 1].map(anonymous function (x: integer) returns integer => x), anonymous function (x: integer) returns boolean => x < 5)
-		.sum(), 10)
-end
-
-test "scan":
-	assert_eq(iter::scan<integer, integer>([1, 2, 3].map(anonymous function (x: integer) returns integer => x), 0, anonymous function (acc: integer, x: integer) returns integer =>
-		acc + x).collect()[2], 6)
-end
-
-test "range_step":
+TEST "range_step":
 	assert_eq(iter::range_step(10, 0, -3).sum(), 22)
-end
+END
 
-test "range_step zero":
+TEST "range_step zero":
 	assert_eq(iter::range_step(0, 10, 0).count(), 0)
-end
+END
 
-test "repeat take":
-	assert_eq(iter::repeat<integer>(7).take(3).sum(), 21)
-end
+TEST "repeat take":
+	assert_eq(iter::repeat OF integer(7).take(3).sum(), 21)
+END
 
-test "cycle take":
-	assert_eq(iter::cycle<integer>([1, 2]).take(5).sum(), 7)
-end
+TEST "cycle take":
+	assert_eq(iter::cycle OF integer(ARRAY 1, 2 END).take(5).sum(), 7)
+END
 
-test "chunks":
-	assert_eq(len(iter::chunks<integer>([1, 2, 3, 4, 5], 2)), 3)
-end
+TEST "chunks":
+	assert_eq(len(iter::chunks OF integer(ARRAY 1, 2, 3, 4, 5 END, 2)), 3)
+END
 
-test "windows":
-	assert_eq(len(iter::windows<integer>([1, 2, 3, 4], 3)), 2)
-end
+TEST "windows":
+	assert_eq(len(iter::windows OF integer(ARRAY 1, 2, 3, 4 END, 3)), 2)
+END
 
-test "unique":
-	assert_eq(len(iter::unique<integer>([1, 1, 2, 3, 2])), 3)
-end
+TEST "unique":
+	assert_eq(len(iter::unique OF integer(ARRAY 1, 1, 2, 3, 2 END)), 3)
+END
 
-test "partition":
-	variable parts: (integer[], integer[]) = iter::partition<integer>([1, 2, 3, 4], anonymous function (x: integer) returns boolean => x % 2 == 0)
+TEST "partition":
+	VARIABLE parts: (ARRAY OF integer, ARRAY OF integer) =
+		iter::partition OF integer(ARRAY 1, 2, 3, 4 END,
+		ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x % 2 EQUAL 0)
 	assert_eq(len(parts.0) * 10 + len(parts.1), 22)
-end
+END

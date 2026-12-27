@@ -67,13 +67,13 @@ static int check_with_lib(const char *dir, const char *lib_source,
     snprintf(path, sizeof path, "%s/build.frey", dir);
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("import std::build from std as build\n\n"
-          "public function targets(b: build::Builder) returns "
-          "build::Graph:\n"
-          "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-          "\tvariable app: build::Target = b.freya_test(\"app\", "
-          "entry: \"main.frey\")\n"
-          "\treturn b.graph([app])\nend\n",
+    fputs("IMPORT std::build FROM std AS build\n"
+    	"\n"
+    	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+    	"\tb.crate(\"lib\", root: \"lib.frey\")\n"
+    	"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+    	"\tRETURN b.graph(ARRAY app END)\n"
+    	"END FUNCTION targets\n",
           file);
     fclose(file);
 
@@ -113,213 +113,212 @@ void test_regression_103_explicit_visibility(void) {
     char diagnostics[4096];
     long pid;
     const char *lib =
-        "public structure Point:\n"
-        "\tpublic field x: integer\n"
-        "\tprivate field y: integer\n"
-        "end\n"
-        "public function make_point(x: integer, y: integer) returns Point:\n"
-        "\treturn new Point(x: x, y: y)\n"
-        "end\n"
-        "implement Point:\n"
-        "\tprivate function secret(self: Point) returns integer:\n"
-        "\t\treturn self.y\n"
-        "\tend\n"
-        "\tpublic function total(self: Point) returns integer:\n"
-        "\t\treturn self.x + self.secret()\n"
-        "\tend\n"
-        "end\n"
-        "public class Box:\n"
-        "\tprivate field value: integer\n"
-        "\tprivate constructor(value: integer)\n"
-        "\tpublic static function make(value: integer) returns Box:\n"
-        "\t\treturn new Box(value)\n"
-        "\tend\n"
-        "\tpublic function get(self: Self) returns integer:\n"
-        "\t\treturn self.value\n"
-        "\tend\n"
-        "end\n"
-        "private function helper() returns integer:\n"
-        "\treturn 1\n"
-        "end\n"
-        "public function answer() returns integer:\n"
-        "\treturn helper() + 41\n"
-        "end\n";
+        "PUBLIC STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "\tPRIVATE FIELD y: integer\n"
+        "END STRUCTURE Point\n"
+        "PUBLIC FUNCTION make_point(x: integer, y: integer) RETURNS Point:\n"
+        "\tRETURN NEW Point(x: x, y: y)\n"
+        "END FUNCTION make_point\n"
+        "IMPLEMENT Point:\n"
+        "\tPRIVATE FUNCTION secret(SELF: Point) RETURNS integer:\n"
+        "\t\tRETURN SELF.y\n"
+        "\tEND FUNCTION secret\n"
+        "\tPUBLIC FUNCTION total(SELF: Point) RETURNS integer:\n"
+        "\t\tRETURN SELF.x + SELF.secret()\n"
+        "\tEND FUNCTION total\n"
+        "END IMPLEMENT Point\n"
+        "PUBLIC CLASS Box:\n"
+        "\tPRIVATE FIELD value: integer\n"
+        "\tPRIVATE CONSTRUCTOR(value: integer)\n"
+        "\tPUBLIC STATIC FUNCTION make(value: integer) RETURNS Box:\n"
+        "\t\tRETURN NEW Box(value)\n"
+        "\tEND FUNCTION make\n"
+        "\tPUBLIC FUNCTION get(SELF: SELF) RETURNS integer:\n"
+        "\t\tRETURN SELF.value\n"
+        "\tEND FUNCTION get\n"
+        "END CLASS Box\n"
+        "PRIVATE FUNCTION helper() RETURNS integer:\n"
+        "\tRETURN 1\n"
+        "END FUNCTION helper\n"
+        "PUBLIC FUNCTION answer() RETURNS integer:\n"
+        "\tRETURN helper() + 41\n"
+        "END FUNCTION answer\n";
 
     /* Missing visibility is an error at every site that
        carries the decision; there is no default to fall
        back to. */
     expect_error_contains(
-        "function main() returns void:\n"
+        "FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "error[E0209]: a function declaration must declare "
-        "'public' or 'private'");
+        "'PRIVATE', 'PUBLIC', or 'EXPORT'");
     expect_error_contains(
-        "structure Point:\n"
-        "\tpublic field x: integer\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Point\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "a structure declaration must declare");
     expect_error_contains(
-        "private structure Point:\n"
+        "PRIVATE STRUCTURE Point:\n"
         "\tx: integer\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "END STRUCTURE Point\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "a structure field must declare");
     expect_error_contains(
-        "private class Box:\n"
+        "PRIVATE CLASS Box:\n"
         "\tvalue: integer\n"
-        "\tpublic constructor(value: integer)\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(new Box(1).value)\n"
-        "end\n",
+        "\tPUBLIC CONSTRUCTOR(value: integer)\n"
+        "END CLASS Box\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(NEW Box(1).value)\n"
+        "END FUNCTION main\n",
         "a class member must declare");
     expect_error_contains(
-        "private class Box:\n"
-        "\tprivate field value: integer\n"
-        "\tconstructor(value: integer)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE CLASS Box:\n"
+        "\tPRIVATE FIELD value: integer\n"
+        "\tCONSTRUCTOR(value: integer)\n"
+        "END CLASS Box\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "a class member must declare");
     expect_error_contains(
-        "private structure Point:\n"
-        "\tpublic field x: integer\n"
-        "end\n"
-        "implement Point:\n"
-        "\tfunction get(self: Point) returns integer:\n"
-        "\t\treturn self.x\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Point\n"
+        "IMPLEMENT Point:\n"
+        "\tFUNCTION get(SELF: Point) RETURNS integer:\n"
+        "\t\tRETURN SELF.x\n"
+        "\tEND FUNCTION get\n"
+        "END IMPLEMENT Point\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "an implement method must declare");
     expect_error_contains(
-        "import std::math from std as math\n"
-        "use math::gcd\n"
-        "private function main() returns void:\n"
+        "IMPORT std::math FROM std AS math\n"
+        "USE math::gcd\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(gcd(4, 6))\n"
-        "end\n",
+        "END FUNCTION main\n",
         "a use binding must declare");
     expect_error_contains(
-        "public implement Point:\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PUBLIC IMPLEMENT Point:\n"
+        "END IMPLEMENT Point\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "an implement block declares no visibility");
     expect_error_contains(
-        "public private function main() returns void:\n"
+        "PUBLIC PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "visibility is declared more than once");
 
     /* pub is an ordinary identifier, so a pub declaration is
        a plain parse error with no migration hint. */
     expect_error_contains(
-        "pub function main() returns void:\n"
+        "pub FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "error[E0201]: expected an import");
     expect_error_contains(
-        "private class Box:\n"
-        "\tprivate field value: integer\n"
-        "\tprivate init(value: integer)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE CLASS Box:\n"
+        "\tPRIVATE FIELD value: integer\n"
+        "\tPRIVATE init(value: integer)\n"
+        "END CLASS Box\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
-        "error[E0203]: the 'init' constructor spelling was "
-        "removed");
+        "END FUNCTION main\n",
+        "expected 'FIELD' before the field name");
     expect_error_contains(
-        "private class Box:\n"
-        "\tprivate field value: integer\n"
+        "PRIVATE CLASS Box:\n"
+        "\tPRIVATE FIELD value: integer\n"
         "\tpub init(value: integer)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "END CLASS Box\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "error[");
 
     /* A trait is a public contract in both directions. */
     expect_error_contains(
-        "private trait Named:\n"
-        "\tprivate function name(self: Self) returns string\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE TRAIT Named:\n"
+        "\tPRIVATE FUNCTION name(SELF: SELF) RETURNS string\n"
+        "END TRAIT Named\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
-        "a trait method cannot be 'private'");
+        "END FUNCTION main\n",
+        "a trait method cannot be 'PRIVATE'");
     expect_error_contains(
-        "private trait Named:\n"
-        "\tfunction name(self: Self) returns string\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE TRAIT Named:\n"
+        "\tFUNCTION name(SELF: SELF) RETURNS string\n"
+        "END TRAIT Named\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "a trait method must declare");
     expect_error_contains(
-        "private trait Named:\n"
-        "\tpublic function name(self: Self) returns string\n"
-        "end\n"
-        "private structure Item:\n"
-        "\tpublic field id: integer\n"
-        "end\n"
-        "implement Named for Item:\n"
-        "\tprivate function name(self: Item) returns string:\n"
-        "\t\treturn \"item\"\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE TRAIT Named:\n"
+        "\tPUBLIC FUNCTION name(SELF: SELF) RETURNS string\n"
+        "END TRAIT Named\n"
+        "PRIVATE STRUCTURE Item:\n"
+        "\tPUBLIC FIELD id: integer\n"
+        "END STRUCTURE Item\n"
+        "IMPLEMENT Named FOR Item:\n"
+        "\tPRIVATE FUNCTION name(SELF: Item) RETURNS string:\n"
+        "\t\tRETURN \"item\"\n"
+        "\tEND FUNCTION name\n"
+        "END IMPLEMENT Item\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
-        "a trait implementation method cannot be 'private'");
+        "END FUNCTION main\n",
+        "a trait implementation method cannot be 'PRIVATE'");
 
     /* The explicit forms work: new Type(...) calls the
        public constructor, a private constructor is reachable
        from the class body, and private members work inside
        their scope. */
     expect_output_is(
-        "private class Box:\n"
-        "\tprivate field value: integer\n"
-        "\tprivate constructor(value: integer)\n"
-        "\tpublic static function make(value: integer) returns Box:\n"
-        "\t\treturn new Box(value)\n"
-        "\tend\n"
-        "\tpublic function get(self: Self) returns integer:\n"
-        "\t\treturn self.value\n"
-        "\tend\n"
-        "end\n"
-        "private structure Point:\n"
-        "\tpublic field x: integer\n"
-        "\tprivate field y: integer\n"
-        "end\n"
-        "implement Point:\n"
-        "\tprivate function secret(self: Point) returns integer:\n"
-        "\t\treturn self.y\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable p: Point = new Point(x: 40, y: 2)\n"
+        "PRIVATE CLASS Box:\n"
+        "\tPRIVATE FIELD value: integer\n"
+        "\tPRIVATE CONSTRUCTOR(value: integer)\n"
+        "\tPUBLIC STATIC FUNCTION make(value: integer) RETURNS Box:\n"
+        "\t\tRETURN NEW Box(value)\n"
+        "\tEND FUNCTION make\n"
+        "\tPUBLIC FUNCTION get(SELF: SELF) RETURNS integer:\n"
+        "\t\tRETURN SELF.value\n"
+        "\tEND FUNCTION get\n"
+        "END CLASS Box\n"
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "\tPRIVATE FIELD y: integer\n"
+        "END STRUCTURE Point\n"
+        "IMPLEMENT Point:\n"
+        "\tPRIVATE FUNCTION secret(SELF: Point) RETURNS integer:\n"
+        "\t\tRETURN SELF.y\n"
+        "\tEND FUNCTION secret\n"
+        "END IMPLEMENT Point\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE p: Point = NEW Point(x: 40, y: 2)\n"
         "\tprint(Box::make(p.x + p.secret()).get())\n"
-        "end\n",
+        "END FUNCTION main\n",
         "42\n");
     expect_error_contains(
-        "private class Box:\n"
-        "\tprivate field value: integer\n"
-        "\tprivate constructor(value: integer)\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(new Box(1).value)\n"
-        "end\n",
-        "private");
+        "PRIVATE CLASS Box:\n"
+        "\tPRIVATE FIELD value: integer\n"
+        "\tPRIVATE CONSTRUCTOR(value: integer)\n"
+        "END CLASS Box\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(NEW Box(1).value)\n"
+        "END FUNCTION main\n",
+        "is private");
 
     /* Cross-module: a private struct field, a private
        inherent implement method, a private constructor, and a
@@ -340,51 +339,50 @@ void test_regression_103_explicit_visibility(void) {
     TEST_ASSERT_EQUAL_INT(
         0, check_with_lib(
                dir, lib,
-               "import lib from lib\n"
-               "private function main() returns void:\n"
-               "\tvariable p: lib::Point = lib::make_point(40, 2)\n"
-               "\tprint(p.total() + lib::Box::make(0).get() + "
-               "lib::answer())\n"
-               "end\n",
+               "IMPORT lib FROM lib\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
+               "\tprint(p.total() + lib::Box::make(0).get() + lib::answer())\n"
+               "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "import lib from lib\n"
-               "private function main() returns void:\n"
-               "\tvariable p: lib::Point = lib::make_point(40, 2)\n"
+               "IMPORT lib FROM lib\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.y)\n"
-               "end\n",
+               "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
     TEST_ASSERT_NOT_NULL_MESSAGE(
-        strstr(diagnostics, "private"), diagnostics);
+        strstr(diagnostics, "is private"), diagnostics);
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "import lib from lib\n"
-               "private function main() returns void:\n"
-               "\tvariable p: lib::Point = lib::make_point(40, 2)\n"
+               "IMPORT lib FROM lib\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.secret())\n"
-               "end\n",
+               "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
     TEST_ASSERT_NOT_NULL_MESSAGE(
-        strstr(diagnostics, "private"), diagnostics);
+        strstr(diagnostics, "is private"), diagnostics);
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "import lib from lib\n"
-               "private function main() returns void:\n"
-               "\tprint(new lib::Box(1).get())\n"
-               "end\n",
+               "IMPORT lib FROM lib\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "\tprint(NEW lib::Box(1).get())\n"
+               "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
     TEST_ASSERT_NOT_NULL_MESSAGE(
-        strstr(diagnostics, "private"), diagnostics);
+        strstr(diagnostics, "is private"), diagnostics);
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "import lib from lib\n"
-               "private function main() returns void:\n"
+               "IMPORT lib FROM lib\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(lib::helper())\n"
-               "end\n",
+               "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
 }

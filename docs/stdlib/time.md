@@ -3,29 +3,29 @@
 Wall-clock time, sleeping, and duration formatting.
 
 ```text
-import std::time from std as time
+IMPORT std::time FROM std AS time
 ```
 
 | Function | Semantics |
 | --- | --- |
-| `now() returns float` | Seconds since the Unix epoch, wall clock. |
-| `sleep_ms(ms: integer) returns void` | Sleeps at least `ms` milliseconds. A negative duration is a runtime error. |
-| `format_duration_ms(ms: integer) returns string` | `"1h 02m 03s"`, `"2m 05s"`, or `"7s"` for a non-negative duration. Sub-second remainders are dropped. A negative duration formats as `"0s"`. |
-| `elapsed_ms(since: float) returns integer` | Milliseconds elapsed since a `now()` reading. |
+| `now() RETURNS float` | Seconds since the Unix epoch, wall clock. |
+| `sleep_ms(ms: integer) RETURNS void` | Sleeps at least `ms` milliseconds. A negative duration is a runtime error. |
+| `format_duration_ms(ms: integer) RETURNS string` | `"1h 02m 03s"`, `"2m 05s"`, or `"7s"` for a non-negative duration. Sub-second remainders are dropped. A negative duration formats as `"0s"`. |
+| `elapsed_ms(since: float) RETURNS integer` | Milliseconds elapsed since a `now()` reading. |
 
 ```freya run
-import std::time from std as time
+IMPORT std::time FROM std AS time
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(time::format_duration_ms(3723000))
     print(time::format_duration_ms(125000))
     print(time::format_duration_ms(7000))
     print(time::format_duration_ms(999))
     print(time::format_duration_ms(-5))
-    variable start: float = time::now()
+    VARIABLE start: float = time::now()
     time::sleep_ms(1)
-    print(time::elapsed_ms(start) >= 0)
-end
+    print(time::elapsed_ms(start) GREATER THAN OR EQUAL 0)
+END FUNCTION main
 // output:
 // 1h 02m 03s
 // 2m 05s

@@ -6,15 +6,14 @@
    spelling distinct from a function returning an array. */
 void test_regression_011_function_field_call(void) {
     RunResult result = run_source(
-        "private structure Holder:\n"
-        "\tpublic field callback: Function(integer) returns integer\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable fns: (Function(integer) returns integer)[] = "
-        "[anonymous function (x: integer) returns integer => x + 1]\n"
-        "\tvariable holder: Holder = new Holder(callback: fns[0])\n"
+        "PRIVATE STRUCTURE Holder:\n"
+        "\tPUBLIC FIELD callback: Function(integer) RETURNS integer\n"
+        "END STRUCTURE Holder\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE fns: ARRAY OF (Function(integer) RETURNS integer) = ARRAY ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1 END\n"
+        "\tVARIABLE holder: Holder = NEW Holder(callback: fns AT 0)\n"
         "\tprint(holder.callback(41))\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);
 }

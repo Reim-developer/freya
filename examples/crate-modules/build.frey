@@ -3,12 +3,12 @@
 // explicitly. core::net is split across two files that
 // form one module. There is no lib.frey convention, and a
 // file no declaration names is not part of any crate.
-import std::build from std as build
+IMPORT std::build FROM std AS build
 
-public function targets(b: build::Builder) returns build::Graph:
+PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	b.crate("core", root: "lib/core.frey")
-	b.public_module("core::net", files: ["lib/core/net.frey", "lib/core/net/extra.frey"])
-	b.public_module("core::net::http", files: ["lib/core/net/http.frey"])
-	b.module("core::helper", files: ["lib/core/helper.frey"])
-	return b.graph([])
-end
+	b.public_module("core::net", files: ARRAY "lib/core/net.frey", "lib/core/net/extra.frey" END)
+	b.public_module("core::net::http", files: ARRAY "lib/core/net/http.frey" END)
+	b.module("core::helper", files: ARRAY "lib/core/helper.frey" END)
+	RETURN b.graph(ARRAY END)
+END FUNCTION targets

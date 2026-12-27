@@ -28,12 +28,13 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
         if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
             return expr;
         }
-        if (check(parser, FREYA_TOK_LT) &&
+        if (check(parser, FREYA_TOK_OF) &&
             (expr->kind == FREYA_EXPR_NAME ||
              (expr->kind == FREYA_EXPR_FIELD &&
               expr->left->kind == FREYA_EXPR_NAME))) {
             FreyaVec type_args;
-            if (freya_parser_try_parse_type_args(parser, &type_args)) {
+            if (freya_parser_try_parse_type_args(parser, &type_args,
+                                                expr->text)) {
                 const char *callee = expr->text;
                 const char *alias = expr->kind == FREYA_EXPR_FIELD
                                         ? expr->left->text
@@ -83,7 +84,9 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
                 continue;
             }
         }
-        if (check(parser, FREYA_TOK_LPAREN)) {
+        if (check(parser, FREYA_TOK_LPAREN) &&
+            !(parser->suppress_at > 0 &&
+              expr->kind == FREYA_EXPR_INTEGER)) {
             FreyaSpan span = peek(parser)->span;
             FreyaExpr *call = freya_parser_new_expr(parser, FREYA_EXPR_CALL, expr->span);
             (void)span;
@@ -98,36 +101,62 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
             expr = call;
             continue;
         }
-        if (check(parser, FREYA_TOK_LBRACKET)) {
+        if (check(parser, FREYA_TOK_AT_KW) && !parser->suppress_at) {
             FreyaExpr *index;
-            advance(parser);
+            advance(parser); /* AT */
             skip_newlines(parser);
             if (match(parser, FREYA_TOK_DOTDOT)) {
                 index = freya_parser_new_expr(parser, FREYA_EXPR_SLICE, expr->span);
                 index->left = expr;
-                skip_newlines(parser);
-                if (!check(parser, FREYA_TOK_RBRACKET)) {
+                /* The slice end stays on the line of the
+                   '..': an open slice at a statement end
+                   must not consume the next statement. */
+                if (!check(parser, FREYA_TOK_NEWLINE) &&
+                    !check(parser, FREYA_TOK_END) &&
+                    !check(parser, FREYA_TOK_EOF) &&
+                    !check(parser, FREYA_TOK_RPAREN) &&
+                    !check(parser, FREYA_TOK_TO) &&
+                    !check(parser, FREYA_TOK_THEN) &&
+                    !check(parser, FREYA_TOK_COMMA) &&
+                    !check(parser, FREYA_TOK_AT_KW)) {
                     parser->depth++;
-                    index->right = freya_parser_parse_conditional_no_range(parser);
+                    parser->suppress_at++;
+                    parser->suppress_dot++;
+                    index->right = freya_parser_parse_postfix(parser);
+                    parser->suppress_at--;
+                    parser->suppress_dot--;
                     parser->depth--;
                     index->has_end = 1;
                 }
             } else {
                 FreyaExpr *first;
                 parser->depth++;
-                first = freya_parser_parse_conditional_no_range(parser);
+                parser->suppress_at++;
+                    parser->suppress_dot++;
+                first = freya_parser_parse_postfix(parser);
+                parser->suppress_at--;
+                    parser->suppress_dot--;
                 parser->depth--;
-                skip_newlines(parser);
                 if (match(parser, FREYA_TOK_DOTDOT)) {
                     index = freya_parser_new_expr(parser, FREYA_EXPR_SLICE, expr->span);
                     index->left = expr;
                     FREYA_VEC_PUSH(parser->arena, &index->args,
                                    FreyaExpr *, first);
                     index->has_start = 1;
-                    skip_newlines(parser);
-                    if (!check(parser, FREYA_TOK_RBRACKET)) {
+                    if (!check(parser, FREYA_TOK_NEWLINE) &&
+                        !check(parser, FREYA_TOK_END) &&
+                        !check(parser, FREYA_TOK_EOF) &&
+                        !check(parser, FREYA_TOK_RPAREN) &&
+                        !check(parser, FREYA_TOK_TO) &&
+                        !check(parser, FREYA_TOK_THEN) &&
+                        !check(parser, FREYA_TOK_COMMA) &&
+                    !check(parser, FREYA_TOK_AT_KW)) {
                         parser->depth++;
-                        index->right = freya_parser_parse_conditional_no_range(parser);
+                        parser->suppress_at++;
+                    parser->suppress_dot++;
+                        index->right = freya_parser_parse_postfix(parser);
+                        parser->suppress_at--;
+                    parser->suppress_dot--;
                         parser->depth--;
                         index->has_end = 1;
                     }
@@ -137,8 +166,6 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
                     index->right = first;
                 }
             }
-            skip_newlines(parser);
-            freya_parser_expect(parser, FREYA_TOK_RBRACKET, "']' after index");
             expr = index;
             continue;
         }
@@ -166,6 +193,12 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
         }
         if (check(parser, FREYA_TOK_DOT)) {
             const FreyaToken *field;
+            /* In an AT operand, a dot after an integer literal
+               belongs to the indexed value, not the index:
+               values AT 0.name is (values AT 0).name. */
+            if (parser->suppress_dot > 0) {
+                break;
+            }
             FreyaExpr *access;
             advance(parser);
             access = freya_parser_new_expr(parser, FREYA_EXPR_FIELD, expr->span);
@@ -311,9 +344,7 @@ typedef struct {
    3 in 1..4 and r == 2..5 group the range first. */
 static const BinaryOp BINARY_OPS[] = {
     {FREYA_TOK_OR, FREYA_OP_OR, 1},     {FREYA_TOK_AND, FREYA_OP_AND, 2},
-    {FREYA_TOK_EQ, FREYA_OP_EQ, 3},     {FREYA_TOK_NE, FREYA_OP_NE, 3},
-    {FREYA_TOK_LT, FREYA_OP_LT, 4},     {FREYA_TOK_LE, FREYA_OP_LE, 4},
-    {FREYA_TOK_GT, FREYA_OP_GT, 4},     {FREYA_TOK_GE, FREYA_OP_GE, 4},
+    {FREYA_TOK_EQUAL, FREYA_OP_EQ, 3},
     {FREYA_TOK_IN, FREYA_OP_IN, 4},
     {FREYA_TOK_PIPE, FREYA_OP_BIT_OR, 6},
     {FREYA_TOK_CARET, FREYA_OP_BIT_XOR, 7},
@@ -370,8 +401,80 @@ FreyaExpr *freya_parser_parse_binary(Parser *parser, int min_precedence) {
             left = range;
             continue;
         }
-        if (op == NULL && check(parser, FREYA_TOK_IDENT) &&
-            strcmp(peek(parser)->text, "div") == 0) {
+        if (op == NULL && check(parser, FREYA_TOK_AS)) {
+            /* Conversion: source AS TargetType. AS binds looser
+               than additive, so a + b AS float converts the sum,
+               and tighter than comparison, so x AS float EQUAL y
+               compares the converted value. */
+            FreyaExpr *convert;
+            if (5 < min_precedence) {
+                break;
+            }
+            span = advance(parser)->span;
+            if (++chain > FREYA_MAX_EXPR_CHAIN) {
+                freya_parser_error_at(parser, span,
+                                      FREYA_DIAG_PARSE_TOO_DEEP,
+                                      "expression is nested too deeply");
+                continue;
+            }
+            convert = freya_parser_new_expr(parser,
+                                            FREYA_EXPR_CONVERT, span);
+            convert->left = left;
+            convert->convert_type = freya_parser_parse_type(parser);
+            left = convert;
+            continue;
+        }
+        if (op == NULL &&
+            (check(parser, FREYA_TOK_GREATER) ||
+             check(parser, FREYA_TOK_LESS) ||
+             check(parser, FREYA_TOK_IDENTICAL) ||
+             (check(parser, FREYA_TOK_NOT) &&
+              (peek_at(parser, 1)->kind == FREYA_TOK_EQUAL ||
+               peek_at(parser, 1)->kind == FREYA_TOK_IDENTICAL)))) {
+            /* Word comparisons: GREATER THAN, LESS THAN,
+               GREATER THAN OR EQUAL, LESS THAN OR EQUAL,
+               NOT EQUAL, IDENTICAL TO, NOT IDENTICAL TO. */
+            int negated = check(parser, FREYA_TOK_NOT);
+            int word_precedence =
+                (check(parser, FREYA_TOK_GREATER) ||
+                 check(parser, FREYA_TOK_LESS))
+                    ? 4
+                    : 3;
+            if (word_precedence < min_precedence) {
+                break;
+            }
+            span = peek(parser)->span;
+            if (negated) {
+                advance(parser); /* NOT */
+            }
+            if (check(parser, FREYA_TOK_IDENTICAL)) {
+                advance(parser); /* IDENTICAL */
+                freya_parser_expect(parser, FREYA_TOK_TO,
+                                    "'TO' after identical");
+                actual_op = negated ? FREYA_OP_NOT_IDENTICAL
+                                    : FREYA_OP_IDENTICAL;
+                precedence = 3;
+            } else if (check(parser, FREYA_TOK_EQUAL)) {
+                advance(parser); /* EQUAL */
+                actual_op = FREYA_OP_NE;
+                precedence = 3;
+            } else {
+                int greater = check(parser, FREYA_TOK_GREATER);
+                advance(parser); /* GREATER / LESS */
+                freya_parser_expect(parser, FREYA_TOK_THAN,
+                                    "'THAN' after greater or less");
+                if (check(parser, FREYA_TOK_OR) &&
+                    peek_at(parser, 1)->kind == FREYA_TOK_EQUAL) {
+                    advance(parser); /* OR */
+                    advance(parser); /* EQUAL */
+                    actual_op = greater ? FREYA_OP_GE : FREYA_OP_LE;
+                } else {
+                    actual_op = greater ? FREYA_OP_GT : FREYA_OP_LT;
+                }
+                precedence = 4;
+            }
+        } else if (op == NULL && check(parser, FREYA_TOK_IDENT) &&
+            strcmp(peek(parser)->text, "DIV") == 0) {
             /* Floor division is the contextual infix keyword
                div (as in Nim): // is the line comment, so the
                Python spelling cannot survive. div remains an
@@ -430,10 +533,10 @@ static int at_otherwise(const Parser *parser) {
     const FreyaToken *token = peek(parser);
     const FreyaToken *next = peek_at(parser, 1);
     return token->kind == FREYA_TOK_IDENT && token->text != NULL &&
-           strcmp(token->text, "otherwise") == 0 &&
+           strcmp(token->text, "OTHERWISE") == 0 &&
            next->kind == FREYA_TOK_IDENT && next->text != NULL &&
-           (strcmp(next->text, "error") == 0 ||
-            strcmp(next->text, "absent") == 0);
+           (strcmp(next->text, "ERROR") == 0 ||
+            strcmp(next->text, "ABSENT") == 0);
 }
 
 /* 'expr otherwise error' and 'expr otherwise absent' have the
@@ -452,39 +555,39 @@ static FreyaExpr *parse_otherwise_tail(Parser *parser,
             parser, FREYA_EXPR_OTHERWISE, span);
         expr->left = left;
         expr->otherwise_absent =
-            strcmp(form->text, "absent") == 0;
+            strcmp(form->text, "ABSENT") == 0;
         if (!allowed) {
             char message[192];
             snprintf(message, sizeof message,
-                     "'otherwise %s' must end a whole "
-                     "initializer, assignment, return, "
+                     "'OTHERWISE %s' must end a whole "
+                     "initializer, BIND statement, return, "
                      "condition, iterable, arm value, or "
                      "expression statement",
                      form->text);
             freya_parser_error_ex(
                 parser, span, FREYA_DIAG_PARSE_UNEXPECTED,
-                "'otherwise' inside a larger expression",
+                "'OTHERWISE' inside a larger expression",
                 "bind the value to an intermediate variable "
-                "first, then write 'variable otherwise error' "
-                "or 'variable otherwise absent' as its own "
+                "first, then write the 'OTHERWISE ERROR' "
+                "or 'OTHERWISE ABSENT' form as its own "
                 "initializer or statement",
                 message);
         }
         left = expr;
         if (check(parser, FREYA_TOK_DOT) ||
             check(parser, FREYA_TOK_LPAREN) ||
-            check(parser, FREYA_TOK_LBRACKET) ||
+            check(parser, FREYA_TOK_AT_KW) ||
             check(parser, FREYA_TOK_QUESTION) ||
             find_binary_op(peek(parser)->kind) != NULL) {
             char message[128];
             snprintf(message, sizeof message,
-                     "'otherwise %s' has the lowest precedence "
+                     "'OTHERWISE %s' has the lowest precedence "
                      "and must end the expression",
                      form->text);
             freya_parser_error_ex(
                 parser, peek(parser)->span,
                 FREYA_DIAG_PARSE_UNEXPECTED,
-                "expression continues after 'otherwise'",
+                "expression continues after 'OTHERWISE'",
                 "bind the value to an intermediate variable "
                 "first, then use the variable in the larger "
                 "expression",

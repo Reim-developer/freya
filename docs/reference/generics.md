@@ -1,36 +1,40 @@
 # Generics
 
 A function, structure, class, enumeration, implement, method, or trait declares
-type parameters with the `generic` keyword and a `where` clause.
-The modifier order is visibility, `generic`, then `overload`,
-`asynchronous`, or `generator`, then `function`; an implement writes
-`generic implement` with no visibility. Every type parameter is
-declared by a `where` entry with an explicit bound, and a generic
-declaration without a `where` clause, or a `where` clause without
-`generic`, is an error. The explicitly unconstrained bound is
+type parameters with the `GENERIC` keyword and a `WHERE` clause.
+The modifier order is visibility, `GENERIC`, then `OVERLOAD`,
+`ASYNCHRONOUS`, or `GENERATOR`, then `FUNCTION`; an implement writes
+`GENERIC IMPLEMENT` with no visibility. Every type parameter is
+declared by a `WHERE` entry with an explicit bound, and a generic
+declaration without a `WHERE` clause, or a `WHERE` clause without
+`GENERIC`, is an error. The explicitly unconstrained bound is
 `typing::AnyType` from `std/typing`, imported with
-`import std::typing from std as typing`; every type satisfies it and
-it grants no capability. Type arguments at use sites stay in angle
-brackets and may nest: `Box<Box<integer>>`, `identity<integer[]>`,
-`Box<T>[]`.
+`IMPORT std::typing FROM std AS typing`; every type satisfies it and
+it grants no capability. Type arguments at use sites follow `OF`, joined by `AND`, or by
+`TO` for `Map`. A nested generic argument is parenthesized, so the
+grouping is explicit and a flat chain never appears:
+`Maybe OF (Result OF string AND Error)`,
+`Map OF string TO (ARRAY OF integer)`,
+`ARRAY OF (Maybe OF (Result OF string AND Error))`. A single level
+takes no parentheses: `Maybe OF integer`.
 
 ```freya run
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-private generic structure Duo where A: typing::AnyType, B: typing::AnyType:
-    public field first: A
-    public field second: B
-end
+PRIVATE GENERIC STRUCTURE Duo WHERE A: typing::AnyType, B: typing::AnyType:
+    PUBLIC FIELD first: A
+    PUBLIC FIELD second: B
+END STRUCTURE Duo
 
-private generic function identity(value: T) where T: typing::AnyType returns T:
-    return value
-end
+PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+    RETURN value
+END FUNCTION identity
 
-private function main() returns void:
-    variable pair: Duo<string, integer> = new Duo<string, integer>(first: "freya", second: 7)
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE pair: Duo OF string AND integer = NEW Duo OF string AND integer(first: "freya", second: 7)
     print(pair.first)
-    print(identity<integer>(pair.second))
-end
+    print(identity OF integer(pair.second))
+END FUNCTION main
 // output:
 // freya
 // 7
@@ -43,23 +47,23 @@ annotation sites. There is no type argument inference: omitting the
 type arguments of a generic function or structure is a type error, and
 supplying type arguments to a non-generic declaration is a type
 error. A generic function used as a value requires explicit type
-arguments: `identity<integer>`.
+arguments: `identity OF integer`.
 
 ```freya compile-error
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-private generic function identity(value: T) where T: typing::AnyType returns T:
-    return value
-end
+PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+    RETURN value
+END FUNCTION identity
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(identity(42))
-end
+END FUNCTION main
 // error: type argument
 ```
 
 Generic methods take explicit type arguments at the call site, implement
-parameters first: `heap.push<integer>(3)`, `repeat.peek<string,
+parameters first: `heap.push OF integer(3)`, `repeat.peek<string,
 integer>(7)`. The exceptions to explicit type arguments are stated once
 in [Types](types.md#inference-exceptions).
 
@@ -73,22 +77,22 @@ field access, indexing, `print`, `len`, and numeric conversion on a
 bare `T` are type errors unless a trait bound grants the operation;
 see [Traits](traits.md). Operations also become available on
 concrete instantiations through ordinary typed code, for example by
-passing `Box<integer>` to a function that reads its `integer` field.
+passing `Box OF integer` to a function that reads its `integer` field.
 
 A type parameter must not be declared twice, must be used in the
 declaration signature, and must not shadow a builtin type, a structure
 type, or an enumeration type. Using an undeclared type parameter is an
 unknown-type error. `main` must not be generic. Generic enumerations and
 generic implement blocks follow the same rules:
-`private generic enumeration Outcome where T: typing::AnyType:`,
-`generic implement Repeat<T> where T: typing::AnyType:`.
+`PRIVATE GENERIC ENUMERATION Outcome WHERE T: typing::AnyType:`,
+`GENERIC IMPLEMENT Repeat OF T WHERE T: typing::AnyType:`.
 
-A bound is written `T: Show` in the `where` clause. Bounds combine
-with `and` (`T: Show and Add`) and with `or` for a closed set of
+A bound is written `T: Show` in the `WHERE` clause. Bounds combine
+with `AND` (`T: Show and Add`) and with `OR` for a closed set of
 concrete types (`T: integer or string`) or alternative bounds.
-Mixing `and` and `or` requires explicit parentheses:
+Mixing `AND` and `OR` requires explicit parentheses:
 `T: (Show and Eq) or Clone`. A bound may name a module trait
-(`T: show::Show`) or a generic trait (`I: Iterator<integer>`).
+(`T: show::Show`) or a generic trait (`I: Iterator OF integer`).
 Inside the declaration, only the bounds every alternative
 guarantees grant capability: `T: (Show and Eq) or Clone` grants
 none of the three. A bound is checked at every instantiation site:
@@ -99,41 +103,41 @@ parameter satisfies a bound only when its own bound implies it.
 implemented by hand.
 
 ```freya check
-private generic structure Heap where T: Ord:
-    public field items: T[]
-end
+PRIVATE GENERIC STRUCTURE Heap WHERE T: Ord:
+    PUBLIC FIELD items: ARRAY OF T
+END STRUCTURE Heap
 
-private generic function largest(a: T, b: T) where T: Ord returns T:
-    return a >= b ? a : b
-end
+PRIVATE GENERIC FUNCTION largest(a: T, b: T) WHERE T: Ord RETURNS T:
+    RETURN a GREATER THAN OR EQUAL b ? a : b
+END FUNCTION largest
 
-private function main() returns void:
-    print(largest<integer>(3, 7))
-    print(largest<string>("a", "b"))
-end
+PRIVATE FUNCTION main() RETURNS void:
+    print(largest OF integer(3, 7))
+    print(largest OF string("a", "b"))
+END FUNCTION main
 ```
 
 ## Monomorphization and limits
 
 Generic functions and structures are compiled by monomorphization:
 each distinct concrete instantiation becomes its own function or
-structure layout, named for example `identity<integer>` or
-`math::Box<Box<integer>>` in `freya disasm` output. Instantiations are
+structure layout, named for example `identity OF integer` or
+`math::Box OF (Box OF integer)` in `freya disasm` output. Instantiations are
 deduplicated across call sites and across modules. Dispatch on a
 bounded type parameter is static. Dynamic dispatch uses the
-explicit trait object type `dynamic Trait`, specified in
+explicit trait object type `DYNAMIC Trait`, specified in
 [Traits](traits.md#trait-objects-dynamic-trait); classes, specified in
 [Classes](classes.md), are sugar over a structure and its inherent
-implement and coerce to `dynamic Trait` like structure values.
+implement and coerce to `DYNAMIC Trait` like structure values.
 
 Instantiation is bounded so that recursive generic expansion cannot
 hang or crash the compiler: at most 512 distinct instantiations per
 program, and type nesting depth at most 32. A definition such as
-`private generic function f(value: T) where T: typing::AnyType returns integer:` calling `f<Box<T>>` exceeds the
+`PRIVATE GENERIC FUNCTION f(value: T) WHERE T: typing::AnyType RETURNS integer:` calling `f OF (Box OF T)` exceeds the
 depth limit and is a compile-time error.
 
 Memory behavior is identical for generic containers: reference
-counting and cycle collection apply to `Box<Node[]>` exactly as to
+counting and cycle collection apply to `Box OF (ARRAY OF Node)` exactly as to
 a hand-written structure.
 
 ---

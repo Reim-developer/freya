@@ -23,65 +23,61 @@ static void expect_plain_error(const char *source) {
 
 void test_regression_160_returns_constant_old_keywords(void) {
     expect_output(
-        "private constant LIMIT: integer = 3\n"
-        "private function apply(f: Function(integer) returns integer,\n"
-        "                       returns: integer) returns integer:\n"
-        "\tvariable pub: integer = f(returns)\n"
-        "\tvariable let: integer = pub + 1\n"
-        "\tvariable fn: integer = let + 1\n"
-        "\tvariable constant: integer = fn + LIMIT\n"
-        "\treturn constant\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(apply(anonymous function (x: integer) returns integer"
-        " => x * 2, 10))\n"
-        "end\n",
+        "PRIVATE CONSTANT LIMIT: integer = 3\n"
+        "PRIVATE FUNCTION apply(f: Function(integer) RETURNS integer,\n"
+        "                       returns: integer) RETURNS integer:\n"
+        "\tVARIABLE pub: integer = f(returns)\n"
+        "\tVARIABLE let: integer = pub + 1\n"
+        "\tVARIABLE fn: integer = let + 1\n"
+        "\tVARIABLE constant: integer = fn + LIMIT\n"
+        "\tRETURN constant\n"
+        "END FUNCTION apply\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(apply(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * 2, 10))\n"
+        "END FUNCTION main\n",
         "25\n");
 
     /* Template and macro return declarations use returns. */
     expect_output(
-        "private template twice(value: integer) returns integer:\n"
-        "\treturn value * 2\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE TEMPLATE twice(value: integer) RETURNS integer:\n"
+        "\tRETURN value * 2\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(twice!(21))\n"
-        "end\n",
+        "END FUNCTION main\n",
         "42\n");
 
     expect_plain_error(
-        "private function main() -> void:\n"
+        "PRIVATE FUNCTION main() -> void:\n"
         "\tprint(1)\n"
-        "end\n");
+        "END FUNCTION main\n");
     expect_plain_error(
-        "private function main() returns void:\n"
-        "\tvariable f: Function(integer) -> integer = anonymous "
-        "function (x: integer) returns integer => x\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: Function(integer) -> integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
         "\tprint(f(1))\n"
-        "end\n");
+        "END FUNCTION main\n");
     expect_plain_error(
-        "private const LIMIT: integer = 3\n"
-        "private function main() returns void:\n"
+        "PRIVATE const LIMIT: integer = 3\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(LIMIT)\n"
-        "end\n");
+        "END FUNCTION main\n");
     expect_plain_error(
-        "pub function main() returns void:\n"
+        "pub FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n");
+        "END FUNCTION main\n");
     expect_plain_error(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tlet x: integer = 1\n"
         "\tprint(x)\n"
-        "end\n");
+        "END FUNCTION main\n");
     expect_plain_error(
-        "private function main() returns void:\n"
-        "\tvariable f: Function(integer) returns integer = "
-        "fn(x: integer) returns integer => x\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: Function(integer) RETURNS integer = fn(x: integer) RETURNS integer THEN x\n"
         "\tprint(f(1))\n"
-        "end\n");
+        "END FUNCTION main\n");
     expect_plain_error(
-        "private function main() returns void:\n"
-        "\tvariable f: fn(integer) returns integer = anonymous "
-        "function (x: integer) returns integer => x\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: fn(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
         "\tprint(f(1))\n"
-        "end\n");
+        "END FUNCTION main\n");
 }

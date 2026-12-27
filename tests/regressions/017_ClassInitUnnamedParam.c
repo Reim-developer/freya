@@ -7,15 +7,15 @@
    error. Found by the libFuzzer front-end smoke run. */
 void test_regression_017_class_init_unnamed_param(void) {
     RunResult result = run_source(
-        "private class Counter:\n"
-        "\tprivate field n: integer\n"
-        "\tpublic constructor(: integer):\n"
-        "\t\tself.n = 1\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE CLASS Counter:\n"
+        "\tPRIVATE FIELD n: integer\n"
+        "\tPUBLIC CONSTRUCTOR(: integer):\n"
+        "\t\tBIND 1 TO SELF.n\n"
+        "\tEND CONSTRUCTOR\n"
+        "END CLASS Counter\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_EQUAL_STRING("", result.output);
 }

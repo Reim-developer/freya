@@ -1,12 +1,12 @@
 // Multi-file example: the defining module of the spread
 // import chain. Run examples/glob_import/main.frey.
 
-public constant ANSWER: integer = 42
+PUBLIC CONSTANT ANSWER: integer = 42
 
-public function add(a: integer, b: integer) returns integer:
-	return a + b
-end
+PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:
+	RETURN a + b
+END FUNCTION add
 
-private function secret() returns integer:
-	return 1
-end
+PRIVATE FUNCTION secret() RETURNS integer:
+	RETURN 1
+END FUNCTION secret

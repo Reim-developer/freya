@@ -1,9 +1,9 @@
 // The LSP suite's declared tree: the client is the lsp
 // crate root, and Hippo resolves through deps.frey as a
 // path dependency on libs/hippo.
-import std::build from std as build
+IMPORT std::build FROM std AS build
 
-public function targets(b: build::Builder) returns build::Graph:
+PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	b.crate("lsp", root: "client.frey")
-	return b.graph([])
-end
+	RETURN b.graph(ARRAY END)
+END FUNCTION targets

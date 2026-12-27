@@ -1783,6 +1783,18 @@ static void start_watchdog(void) {
 }
 
 /* Escapes PEM text into a Freya string literal body. */
+/* A Freya string literal for value, or EMPTY STRING when
+   value is empty: the quoted empty literal is an error. */
+static const char *string_literal(char *buffer, size_t size,
+                                  const char *value) {
+    if (value[0]) {
+        snprintf(buffer, size, "\"%s\"", value);
+    } else {
+        snprintf(buffer, size, "EMPTY STRING");
+    }
+    return buffer;
+}
+
 static char *escaped(const char *pem) {
     size_t length = strlen(pem);
     char *out = (char *)malloc(length * 2 + 1);
@@ -1812,13 +1824,11 @@ static void test_https_get_ca_verified(void) {
     RunResult result;
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tvariable ca: string = \"%s\"\n"
-             "\tprint(https::get_ca("
-             "\"https://localhost:%d/hello?x=1\", ca)"
-             ".value_or(\"ERR\"))\n"
-             "end\n",
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tVARIABLE ca: string = \"%s\"\n"
+             "\tprint(https::get_ca(\"https://localhost:%d/hello?x=1\", ca).value_or(\"ERR\"))\n"
+             "END FUNCTION main\n",
              ca, running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -1835,19 +1845,18 @@ static void test_https_wrong_ca_rejected(void) {
     RunResult result;
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tvariable ca: string = \"%s\"\n"
-             "\tmatch https::get_ca("
-             "\"https://localhost:%d/\", ca):\n"
-             "\t\tcase Success(body):\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tVARIABLE ca: string = \"%s\"\n"
+             "\tMATCH https::get_ca(\"https://localhost:%d/\", ca):\n"
+             "\t\tCASE Success(body):\n"
              "\t\t\tprint(\"unexpected ok\")\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(message.contains(\"verification\"))\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
              ca, running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -1865,13 +1874,11 @@ static void test_https_system_roots_reject_test_ca(void) {
     RunResult result;
     start_server(&running, 1, 2, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tprint(https::get("
-             "\"https://localhost:%d/\").is_failure())\n"
-             "\tprint(https::get_any_scheme("
-             "\"https://localhost:%d/\").is_failure())\n"
-             "end\n",
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tprint(https::get(\"https://localhost:%d/\").is_failure())\n"
+             "\tprint(https::get_any_scheme(\"https://localhost:%d/\").is_failure())\n"
+             "END FUNCTION main\n",
              running.server.port, running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -1887,16 +1894,14 @@ static void test_async_https_get_ca(void) {
     RunResult result;
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private asynchronous function fetch(ca: string) returns Future<string>:\n"
-             "\tvariable result: Result<string, string> = await "
-             "https::get_ca_asynchronous("
-             "\"https://127.0.0.1:%d/asynchronous\", ca)\n"
-             "\treturn result.value_or(\"ERR\")\n"
-             "end\n"
-             "private function main() returns void:\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE ASYNCHRONOUS FUNCTION fetch(ca: string) RETURNS Future OF string:\n"
+             "\tVARIABLE result: Result OF string AND string = AWAIT https::get_ca_asynchronous(\"https://127.0.0.1:%d/asynchronous\", ca)\n"
+             "\tRETURN result.value_or(\"ERR\")\n"
+             "END FUNCTION fetch\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tprint(block_on(fetch(\"%s\")))\n"
-             "end\n",
+             "END FUNCTION main\n",
              running.server.port, ca);
     result = run_source(source);
     join_server(&running);
@@ -1912,13 +1917,11 @@ static void test_http_chunked_and_content_length(void) {
     RunResult result;
     start_server(&running, 0, 2, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tprint(https::get_any_scheme("
-             "\"http://127.0.0.1:%d/a\").value_or(\"ERR\"))\n"
-             "\tprint(https::get_any_scheme("
-             "\"http://127.0.0.1:%d/b\").value_or(\"ERR\"))\n"
-             "end\n",
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/a\").value_or(\"ERR\"))\n"
+             "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/b\").value_or(\"ERR\"))\n"
+             "END FUNCTION main\n",
              running.server.port, running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -1930,19 +1933,15 @@ static void test_http_chunked_and_content_length(void) {
 
 static void test_url_rejections(void) {
     RunResult result = run_source(
-        "import std::https from std as https\n"
-        "private function main() returns void:\n"
+        "IMPORT std::https FROM std AS https\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(https::get(\"http://localhost/\").is_failure())\n"
         "\tprint(https::get_any_scheme(\"ftp://localhost/\").is_failure())\n"
-        "\tprint(https::get_any_scheme("
-        "\"http://user@localhost/\").is_failure())\n"
-        "\tprint(https::get_any_scheme("
-        "\"http://localhost:99999/\").is_failure())\n"
-        "\tprint(https::get_any_scheme("
-        "\"http://local host/\").is_failure())\n"
-        "\tprint(https::get_ca("
-        "\"https://localhost/\", \"not a pem\").is_failure())\n"
-        "end\n");
+        "\tprint(https::get_any_scheme(\"http://user@localhost/\").is_failure())\n"
+        "\tprint(https::get_any_scheme(\"http://localhost:99999/\").is_failure())\n"
+        "\tprint(https::get_any_scheme(\"http://local host/\").is_failure())\n"
+        "\tprint(https::get_ca(\"https://localhost/\", \"not a pem\").is_failure())\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("true\ntrue\ntrue\ntrue\ntrue\ntrue\n",
@@ -1974,19 +1973,17 @@ static RunResult run_redirect(const char *method, const char *path,
     responses[1] = OK_FINAL;
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tmatch https::request(\"%s\", "
-             "\"http://127.0.0.1:%d%s\", %s, \"%s\", %d, false, "
-             "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-             "\t\tcase Success(body):\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tMATCH https::request(\"%s\", \"http://127.0.0.1:%d%s\", %s, \"%s\", %d, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+             "\t\tCASE Success(body):\n"
              "\t\t\tprint(body)\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
              method, running.server.port, path, headers_freya, body,
              max_redirects);
     result = run_source(source);
@@ -2018,13 +2015,10 @@ static void test_redirect_chain_relative_and_absolute(void) {
     responses[1] = second;
     responses[2] = OK_FINAL;
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tprint(https::request(\"GET\", "
-             "\"http://127.0.0.1:%d/a/b/start\", [], \"\", 10, "
-             "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-             ".value_or(\"ERR\"))\n"
-             "end\n",
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/a/b/start\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+             "END FUNCTION main\n",
              running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -2052,7 +2046,7 @@ static void test_redirect_method_rewrite_matrix(void) {
                  statuses[i]);
         result = run_redirect(
             "POST", "/submit",
-            "[\"Content-Type: text/plain\", \"X-Test: yes\"]",
+            "ARRAY \"Content-Type: text/plain\", \"X-Test: yes\" END",
             "payload", redirect_response, 10, captured,
             sizeof captured);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -2083,7 +2077,7 @@ static void test_redirect_method_rewrite_matrix(void) {
     {
         char captured[16384];
         RunResult result = run_redirect(
-            "PUT", "/submit", "[]", "data",
+            "PUT", "/submit", "ARRAY END", "data",
             "HTTP/1.1 303 See Other\r\nLocation: /final\r\n"
             "Content-Length: 0\r\nConnection: close\r\n\r\n",
             10, captured, sizeof captured);
@@ -2097,7 +2091,7 @@ static void test_redirect_method_rewrite_matrix(void) {
     {
         char captured[16384];
         RunResult result = run_redirect(
-            "PUT", "/submit", "[]", "data",
+            "PUT", "/submit", "ARRAY END", "data",
             "HTTP/1.1 301 Moved\r\nLocation: /final\r\n"
             "Content-Length: 0\r\nConnection: close\r\n\r\n",
             10, captured, sizeof captured);
@@ -2128,15 +2122,10 @@ static void test_redirect_cross_host_strips_credentials(void) {
              "Content-Length: 0\r\nConnection: close\r\n\r\n",
              running.server.port);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tprint(https::request(\"GET\", "
-             "\"http://127.0.0.1:%d/start\", "
-             "[\"Authorization: Bearer secret\", "
-             "\"Cookie: session=abc\", \"X-Test: yes\"], \"\", 10, "
-             "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-             ".value_or(\"ERR\"))\n"
-             "end\n",
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY \"Authorization: Bearer secret\", \"Cookie: session=abc\", \"X-Test: yes\" END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+             "END FUNCTION main\n",
              running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -2168,19 +2157,17 @@ static void test_redirect_loop_too_many_and_zero(void) {
         responses[2] = responses[0];
         start_scripted(&running, 3, responses);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tmatch https::request(\"GET\", "
-                 "\"http://127.0.0.1:%d/loop\", [], \"\", 2, "
-                 "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tcase Success(body):\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/loop\", ARRAY END, EMPTY STRING, 2, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+                 "\t\tCASE Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
                  "\t\t\tprint(message.contains(\"too many redirects\"))\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END FUNCTION main\n",
                  running.server.port);
         result = run_source(source);
         join_server(&running);
@@ -2200,20 +2187,17 @@ static void test_redirect_loop_too_many_and_zero(void) {
             "Content-Length: 0\r\nConnection: close\r\n\r\n";
         start_scripted(&running, 2, responses);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tmatch https::request(\"GET\", "
-                 "\"http://127.0.0.1:%d/a\", [], \"\", 1, false, "
-                 "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tcase Success(body):\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/a\", ARRAY END, EMPTY STRING, 1, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+                 "\t\tCASE Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
-                 "\t\t\tprint(message.contains("
-                 "\"too many redirects\"))\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
+                 "\t\t\tprint(message.contains(\"too many redirects\"))\n"
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END FUNCTION main\n",
                  running.server.port);
         result = run_source(source);
         join_server(&running);
@@ -2230,13 +2214,10 @@ static void test_redirect_loop_too_many_and_zero(void) {
             "Content-Length: 4\r\n\r\nbody";
         start_scripted(&running, 1, responses);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tprint(https::request(\"GET\", "
-                 "\"http://127.0.0.1:%d/a\", [], \"\", 0, false, "
-                 "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-                 ".value_or(\"ERR\"))\n"
-                 "end\n",
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/a\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+                 "END FUNCTION main\n",
                  running.server.port);
         result = run_source(source);
         join_server(&running);
@@ -2255,19 +2236,17 @@ static void test_redirect_loop_too_many_and_zero(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&running, 1, responses);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tmatch https::request(\"GET\", "
-                 "\"http://127.0.0.1:%d/a\", [], \"\", 10, "
-                 "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tcase Success(body):\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/a\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+                 "\t\tCASE Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
                  "\t\t\tprint(message.contains(\"non-http(s)\"))\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END FUNCTION main\n",
                  running.server.port);
         result = run_source(source);
         join_server(&running);
@@ -2304,21 +2283,19 @@ static void test_redirect_downgrade_policy(void) {
                  plain.server.port);
         start_server(&tls, 1, 1, tls_response);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tvariable ca: string = \"%s\"\n"
-                 "\tmatch https::request(\"GET\", "
-                 "\"https://localhost:%d/start\", [], \"\", 10, %s, "
-                 "ca, \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tcase Success(body):\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tVARIABLE ca: string = \"%s\"\n"
+                 "\tMATCH https::request(\"GET\", \"https://localhost:%d/start\", ARRAY END, EMPTY STRING, 10, %s, ca, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+                 "\t\tCASE Success(body):\n"
                  "\t\t\tprint(body)\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
                  "\t\t\tprint(message.contains(\"downgrade\"))\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
-                 ca, tls.server.port, allow ? "true" : "false");
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END FUNCTION main\n",
+                 ca, tls.server.port, allow ? "TRUE" : "FALSE");
         result = run_source(source);
         join_server(&tls);
         if (allow) {
@@ -2351,13 +2328,10 @@ static void test_proxy_plain_and_auth(void) {
     start_scripted(&proxy, 2, responses);
     /* The origin host is never resolved: the proxy answers. */
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tprint(https::request(\"GET\", "
-             "\"http://example.invalid:8080/path?q=1\", [], \"\", "
-             "10, false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
-             "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
-             "end\n",
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tprint(https::request(\"GET\", \"http://example.invalid:8080/path?q=1\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+             "END FUNCTION main\n",
              proxy.server.port);
     result = run_source(source);
     join_server(&proxy);
@@ -2389,20 +2363,17 @@ static void test_proxy_auth_failure_407(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&proxy, 1, responses);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tmatch https::request(\"GET\", "
-                 "\"http://example.invalid/\", [], \"\", 10, false, "
-                 "\"\", \"http://127.0.0.1:%d\", \"alice\", "
-                 "\"wrong\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tcase Success(body):\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tMATCH https::request(\"GET\", \"http://example.invalid/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", \"alice\", \"wrong\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+                 "\t\tCASE Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
                  "\t\t\tprint(message.contains(\"407\"))\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END FUNCTION main\n",
                  proxy.server.port);
         result = run_source(source);
         join_server(&proxy);
@@ -2420,20 +2391,17 @@ static void test_proxy_auth_failure_407(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&proxy, 1, responses);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tmatch https::request(\"GET\", "
-                 "\"https://example.invalid/\", [], \"\", 10, "
-                 "false, \"\", \"http://127.0.0.1:%d\", \"\", \"\", "
-                 "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tcase Success(body):\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tMATCH https::request(\"GET\", \"https://example.invalid/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+                 "\t\tCASE Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
                  "\t\t\tprint(message.contains(\"407\"))\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END FUNCTION main\n",
                  proxy.server.port);
         result = run_source(source);
         join_server(&proxy);
@@ -2452,14 +2420,11 @@ static void test_proxy_connect_tls_tunnel(void) {
     start_server(&origin, 1, 1, CHUNKED_RESPONSE);
     start_relay(&proxy, origin.server.port);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tvariable ca: string = \"%s\"\n"
-             "\tprint(https::request(\"GET\", "
-             "\"https://localhost:%d/hello\", [], \"\", 10, false, "
-             "ca, \"http://127.0.0.1:%d\", \"alice\", \"secret\", "
-             "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
-             "end\n",
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tVARIABLE ca: string = \"%s\"\n"
+             "\tprint(https::request(\"GET\", \"https://localhost:%d/hello\", ARRAY END, EMPTY STRING, 10, FALSE, ca, \"http://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+             "END FUNCTION main\n",
              ca, origin.server.port, proxy.server.port);
     result = run_source(source);
     join_server(&proxy);
@@ -2517,29 +2482,35 @@ static void test_proxy_env_opt_in_and_no_proxy(void) {
             "Connection: close\r\n\r\nvia proxy";
         start_scripted(&origin, via_proxy ? 0 : 1, origin_responses);
         start_scripted(&proxy, via_proxy ? 1 : 0, proxy_responses);
-        snprintf(source, sizeof source,
-                 "import std::env from std as env\n"
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tenv::set(\"HTTP_PROXY\", "
-                 "\"http://127.0.0.1:%d\")\n"
-                 "\tenv::set(\"http_proxy\", "
-                 "\"http://127.0.0.1:%d\")\n"
-                 "\tenv::set(\"NO_PROXY\", \"%s\")\n"
-                 "\tenv::set(\"no_proxy\", \"%s\")\n"
-                 "\tprint(https::request(\"GET\", "
-                 "\"http://127.0.0.1:%d/\", [], \"\", 10, false, "
-                 "\"\", \"\", \"\", \"\", %s, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-                 ".value_or(\"ERR\"))\n"
-                 "\tenv::set(\"HTTP_PROXY\", \"\")\n"
-                 "\tenv::set(\"http_proxy\", \"\")\n"
-                 "\tenv::set(\"NO_PROXY\", \"\")\n"
-                 "\tenv::set(\"no_proxy\", \"\")\n"
-                 "end\n",
+        {
+            char no_proxy_literal[64];
+            if (cases[i].no_proxy[0]) {
+                snprintf(no_proxy_literal,
+                         sizeof no_proxy_literal, "\"%s\"",
+                         cases[i].no_proxy);
+            } else {
+                snprintf(no_proxy_literal,
+                         sizeof no_proxy_literal, "EMPTY STRING");
+            }
+            snprintf(source, sizeof source,
+                 "IMPORT std::env FROM std AS env\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tenv::set(\"HTTP_PROXY\", \"http://127.0.0.1:%d\")\n"
+                 "\tenv::set(\"http_proxy\", \"http://127.0.0.1:%d\")\n"
+                 "\tenv::set(\"NO_PROXY\", %s)\n"
+                 "\tenv::set(\"no_proxy\", %s)\n"
+                 "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, %s, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+                 "\tenv::set(\"HTTP_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"http_proxy\", EMPTY STRING)\n"
+                 "\tenv::set(\"NO_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"no_proxy\", EMPTY STRING)\n"
+                 "END FUNCTION main\n",
                  proxy.server.port, proxy.server.port,
-                 cases[i].no_proxy, cases[i].no_proxy,
+                 no_proxy_literal, no_proxy_literal,
                  origin.server.port,
-                 cases[i].use_env ? "true" : "false");
+                 cases[i].use_env ? "TRUE" : "FALSE");
+        }
         result = run_source(source);
         if (via_proxy) {
             join_server(&proxy);
@@ -2568,19 +2539,15 @@ static void test_async_http_request_redirect(void) {
     responses[1] = OK_FINAL;
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private asynchronous function fetch() returns Future<string>:\n"
-             "\tvariable result: Result<string, string> = await "
-             "https::request_asynchronous(\"GET\", "
-             "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
-             "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])\n"
-             "\treturn result.value_or(\"ERR\")\n"
-             "end\n"
-             "private function main() returns void:\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE ASYNCHRONOUS FUNCTION fetch() RETURNS Future OF string:\n"
+             "\tVARIABLE result: Result OF string AND string = AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END)\n"
+             "\tRETURN result.value_or(\"ERR\")\n"
+             "END FUNCTION fetch\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tprint(block_on(fetch()))\n"
-             "\tprint(https::get(\"http://example.com/\")"
-             ".is_failure())\n"
-             "end\n",
+             "\tprint(https::get(\"http://example.com/\").is_failure())\n"
+             "END FUNCTION main\n",
              running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -2591,44 +2558,20 @@ static void test_async_http_request_redirect(void) {
 
 static void test_http_request_validation(void) {
     RunResult result = run_source(
-        "import std::https from std as https\n"
-        "private function main() returns void:\n"
-        "\tprint(https::request(\"BAD METHOD\", "
-        "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
-        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
-        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
-        "[\"Host: evil\"], \"\", 10, false, \"\", \"\", \"\", \"\", "
-        "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
-        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
-        "[\"Proxy-Authorization: Basic x\"], \"\", 10, false, "
-        "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
-        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", -1, false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-        ".is_failure())\n"
-        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", 101, false, \"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-        ".is_failure())\n"
-        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", 10, false, \"\", "
-        "\"http://user:pass@127.0.0.1:8080\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-        ".is_failure())\n"
-        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", 10, false, \"\", \"gopher://127.0.0.1:70\", "
-        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
-        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", 10, false, \"\", "
-        "\"socks5://user:pass@127.0.0.1:1080\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-        ".is_failure())\n"
-        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", 10, false, \"\", \"socks5h://127.0.0.1/path\", "
-        "\"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
-        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", 10, false, \"\", \"http://127.0.0.1:8080\", "
-        "\"\", \"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
-        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", "
-        "[], \"\", 10, false, \"\", \"127.0.0.1:8080\", \"\", "
-        "\"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).is_failure())\n"
-        "end\n");
+        "IMPORT std::https FROM std AS https\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(https::request(\"BAD METHOD\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY \"Host: evil\" END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY \"Proxy-Authorization: Basic x\" END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, -1, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 101, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://user:pass@127.0.0.1:8080\", EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"gopher://127.0.0.1:70\", EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"socks5://user:pass@127.0.0.1:1080\", EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"socks5h://127.0.0.1/path\", EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:8080\", EMPTY STRING, \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"127.0.0.1:8080\", EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING(
@@ -2650,11 +2593,10 @@ static void test_content_length_last_header(void) {
         "Content-Length: 5\r\n\r\nhello";
     start_scripted(&running, 1, responses);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/\")"
-             ".value_or(\"ERR\"))\n"
-             "end\n",
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/\").value_or(\"ERR\"))\n"
+             "END FUNCTION main\n",
              running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -2675,18 +2617,15 @@ static void test_explicit_proxy_precedence(void) {
         "Connection: close\r\n\r\nvia proxy";
     start_scripted(&proxy, 1, responses);
     snprintf(source, sizeof source,
-             "import std::env from std as env\n"
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
+             "IMPORT std::env FROM std AS env\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tenv::set(\"NO_PROXY\", \"*\")\n"
              "\tenv::set(\"no_proxy\", \"*\")\n"
-             "\tprint(https::request(\"GET\", "
-             "\"http://example.invalid/\", [], \"\", 10, "
-             "false, \"\", \"http://127.0.0.1:%d\", \"\", "
-             "\"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
-             "\tenv::set(\"NO_PROXY\", \"\")\n"
-             "\tenv::set(\"no_proxy\", \"\")\n"
-             "end\n",
+             "\tprint(https::request(\"GET\", \"http://example.invalid/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", EMPTY STRING, EMPTY STRING, TRUE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+             "\tenv::set(\"NO_PROXY\", EMPTY STRING)\n"
+             "\tenv::set(\"no_proxy\", EMPTY STRING)\n"
+             "END FUNCTION main\n",
              proxy.server.port);
     result = run_source(source);
     join_server(&proxy);
@@ -2699,28 +2638,24 @@ static void test_env_proxy_userinfo_rejected(void) {
     /* Credentials in an environment proxy value are never
        picked up silently. */
     RunResult result = run_source(
-        "import std::env from std as env\n"
-        "import std::https from std as https\n"
-        "private function main() returns void:\n"
-        "\tenv::set(\"HTTP_PROXY\", "
-        "\"http://user:pass@127.0.0.1:8080\")\n"
-        "\tenv::set(\"http_proxy\", "
-        "\"http://user:pass@127.0.0.1:8080\")\n"
-        "\tenv::set(\"NO_PROXY\", \"\")\n"
-        "\tenv::set(\"no_proxy\", \"\")\n"
-        "\tmatch https::request(\"GET\", "
-        "\"http://127.0.0.1/\", [], \"\", 10, false, \"\", \"\", "
-        "\"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-        "\t\tcase Success(body):\n"
+        "IMPORT std::env FROM std AS env\n"
+        "IMPORT std::https FROM std AS https\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tenv::set(\"HTTP_PROXY\", \"http://user:pass@127.0.0.1:8080\")\n"
+        "\tenv::set(\"http_proxy\", \"http://user:pass@127.0.0.1:8080\")\n"
+        "\tenv::set(\"NO_PROXY\", EMPTY STRING)\n"
+        "\tenv::set(\"no_proxy\", EMPTY STRING)\n"
+        "\tMATCH https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+        "\t\tCASE Success(body):\n"
         "\t\t\tprint(\"unexpected ok\")\n"
-        "\t\tend\n"
-        "\t\tcase Failure(message):\n"
+        "\t\tEND\n"
+        "\t\tCASE Failure(message):\n"
         "\t\t\tprint(message.contains(\"explicitly\"))\n"
-        "\t\tend\n"
-        "\tend\n"
-        "\tenv::set(\"HTTP_PROXY\", \"\")\n"
-        "\tenv::set(\"http_proxy\", \"\")\n"
-        "end\n");
+        "\t\tEND\n"
+        "\tEND\n"
+        "\tenv::set(\"HTTP_PROXY\", EMPTY STRING)\n"
+        "\tenv::set(\"http_proxy\", EMPTY STRING)\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("true\n", result.output);
@@ -2743,46 +2678,42 @@ static void test_http_request_full_native(void) {
     responses[1] = responses[0];
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private asynchronous function fetch() returns Future<string>:\n"
-             "\tmatch await https::request_full_asynchronous(\"GET\", "
-             "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
-             "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-             "\t\tcase Success(parts):\n"
-             "\t\t\tvariable status: integer = parts.status\n"
-             "\t\t\tvariable headers: string[] = parts.headers\n"
-             "\t\t\tvariable body: string = parts.body\n"
-             "\t\t\tvariable cookies: string[] = parts.cookies\n"
-             "\t\t\tvariable version: string = parts.version\n"
-             "\t\t\treturn \"{status}:{body}\"\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
-             "\t\t\treturn message\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n"
-             "private function main() returns void:\n"
-             "\tmatch https::request_full(\"GET\", "
-             "\"http://127.0.0.1:%d/x\", [], \"\", 10, false, \"\", "
-             "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-             "\t\tcase Success(parts):\n"
-             "\t\t\tvariable status: integer = parts.status\n"
-             "\t\t\tvariable headers: string[] = parts.headers\n"
-             "\t\t\tvariable body: string = parts.body\n"
-             "\t\t\tvariable cookies: string[] = parts.cookies\n"
-             "\t\t\tvariable version: string = parts.version\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE ASYNCHRONOUS FUNCTION fetch() RETURNS Future OF string:\n"
+             "\tMATCH AWAIT https::request_full_asynchronous(\"GET\", \"http://127.0.0.1:%d/x\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+             "\t\tCASE Success(parts):\n"
+             "\t\t\tVARIABLE status: integer = parts.status\n"
+             "\t\t\tVARIABLE headers: ARRAY OF string = parts.headers\n"
+             "\t\t\tVARIABLE body: string = parts.body\n"
+             "\t\t\tVARIABLE cookies: ARRAY OF string = parts.cookies\n"
+             "\t\t\tVARIABLE version: string = parts.version\n"
+             "\t\t\tRETURN \"{status}:{body}\"\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
+             "\t\t\tRETURN message\n"
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION fetch\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tMATCH https::request_full(\"GET\", \"http://127.0.0.1:%d/x\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+             "\t\tCASE Success(parts):\n"
+             "\t\t\tVARIABLE status: integer = parts.status\n"
+             "\t\t\tVARIABLE headers: ARRAY OF string = parts.headers\n"
+             "\t\t\tVARIABLE body: string = parts.body\n"
+             "\t\t\tVARIABLE cookies: ARRAY OF string = parts.cookies\n"
+             "\t\t\tVARIABLE version: string = parts.version\n"
              "\t\t\tprint(status)\n"
              "\t\t\tprint(len(headers))\n"
-             "\t\t\tprint(headers[0])\n"
-             "\t\t\tprint(headers[2])\n"
+             "\t\t\tprint(headers AT 0)\n"
+             "\t\t\tprint(headers AT 2)\n"
              "\t\t\tprint(body)\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(message)\n"
-             "\t\tend\n"
-             "\tend\n"
+             "\t\tEND\n"
+             "\tEND\n"
              "\tprint(block_on(fetch()))\n"
-             "end\n",
+             "END FUNCTION main\n",
              running.server.port, running.server.port);
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -2815,13 +2746,10 @@ static void test_socks5h_remote_dns_auth(void) {
     start_scripted(&origin, 1, origin_responses);
     start_socks(&proxy, origin.server.port, -1, 0, 0);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tprint(https::request(\"GET\", "
-             "\"http://example.invalid/path\", [], \"\", 10, false, "
-             "\"\", \"socks5h://127.0.0.1:%d\", \"alice\", "
-             "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
-             "end\n",
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tprint(https::request(\"GET\", \"http://example.invalid/path\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"socks5h://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+             "END FUNCTION main\n",
              proxy.server.port);
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -2858,14 +2786,11 @@ static void test_socks5_local_dns_tls(void) {
     start_server(&origin, 1, 1, CHUNKED_RESPONSE);
     start_socks(&proxy, origin.server.port, -1, 0, 0);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tvariable ca: string = \"%s\"\n"
-             "\tprint(https::request(\"GET\", "
-             "\"https://localhost:%d/hello\", [], \"\", 10, false, "
-             "ca, \"socks5://127.0.0.1:%d\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-             ".value_or(\"ERR\"))\n"
-             "end\n",
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tVARIABLE ca: string = \"%s\"\n"
+             "\tprint(https::request(\"GET\", \"https://localhost:%d/hello\", ARRAY END, EMPTY STRING, 10, FALSE, ca, \"socks5://127.0.0.1:%d\", EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+             "END FUNCTION main\n",
              ca, origin.server.port, proxy.server.port);
     result = run_source(source);
     join_server(&proxy);
@@ -2917,23 +2842,30 @@ static void test_socks5_auth_failures(void) {
         RunResult result;
         start_socks(&proxy, 1, cases[i].method_reply,
                     cases[i].auth_status, cases[i].reply_code);
-        snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tmatch https::request(\"GET\", "
-                 "\"http://example.invalid/\", [], \"\", 10, false, "
-                 "\"\", \"socks5h://127.0.0.1:%d\", \"%s\", \"%s\", "
-                 "false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tcase Success(body):\n"
+        {
+            char username_literal[64];
+            char password_literal[64];
+            string_literal(username_literal,
+                           sizeof username_literal,
+                           cases[i].username);
+            string_literal(password_literal,
+                           sizeof password_literal,
+                           cases[i].password);
+            snprintf(source, sizeof source,
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tMATCH https::request(\"GET\", \"http://example.invalid/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"socks5h://127.0.0.1:%d\", %s, %s, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+                 "\t\tCASE Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
                  "\t\t\tprint(message.contains(\"%s\"))\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
-                 proxy.server.port, cases[i].username,
-                 cases[i].password, cases[i].needle);
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END FUNCTION main\n",
+                 proxy.server.port, username_literal,
+                 password_literal, cases[i].needle);
+        }
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
@@ -2956,14 +2888,11 @@ static void test_https_proxy_absolute_and_connect(void) {
                      "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n"
                      "Connection: close\r\n\r\nvia proxy");
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tvariable ca: string = \"%s\"\n"
-                 "\tprint(https::request(\"GET\", "
-                 "\"http://example.invalid/path\", [], \"\", 10, "
-                 "false, ca, \"https://localhost:%d\", \"alice\", "
-                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
-                 "end\n",
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tVARIABLE ca: string = \"%s\"\n"
+                 "\tprint(https::request(\"GET\", \"http://example.invalid/path\", ARRAY END, EMPTY STRING, 10, FALSE, ca, \"https://localhost:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+                 "END FUNCTION main\n",
                  ca, proxy.server.port);
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -2986,14 +2915,11 @@ static void test_https_proxy_absolute_and_connect(void) {
         start_server(&origin, 1, 1, CHUNKED_RESPONSE);
         start_tls_proxy(&proxy, origin.server.port);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tvariable ca: string = \"%s\"\n"
-                 "\tprint(https::request(\"GET\", "
-                 "\"https://localhost:%d/hello\", [], \"\", 10, "
-                 "false, ca, \"https://localhost:%d\", \"alice\", "
-                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
-                 "end\n",
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tVARIABLE ca: string = \"%s\"\n"
+                 "\tprint(https::request(\"GET\", \"https://localhost:%d/hello\", ARRAY END, EMPTY STRING, 10, FALSE, ca, \"https://localhost:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+                 "END FUNCTION main\n",
                  ca, origin.server.port, proxy.server.port);
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -3053,13 +2979,10 @@ static void test_proxy_digest_auth(void) {
             "Connection: close\r\n\r\nvia proxy";
         start_scripted(&proxy, 2, responses);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tprint(https::request(\"GET\", "
-                 "\"http://example.invalid/path\", [], \"\", 10, "
-                 "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
-                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
-                 "end\n",
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tprint(https::request(\"GET\", \"http://example.invalid/path\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+                 "END FUNCTION main\n",
                  proxy.server.port);
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -3118,20 +3041,17 @@ static void test_proxy_digest_auth(void) {
             "Content-Length: 0\r\n\r\n";
         start_scripted(&proxy, 2, responses);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tmatch https::request(\"GET\", "
-                 "\"https://example.invalid/\", [], \"\", 10, "
-                 "false, \"\", \"http://127.0.0.1:%d\", \"alice\", "
-                 "\"secret\", false, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []):\n"
-                 "\t\tcase Success(body):\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tMATCH https::request(\"GET\", \"https://example.invalid/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+                 "\t\tCASE Success(body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
                  "\t\t\tprint(message.contains(\"407\"))\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END FUNCTION main\n",
                  proxy.server.port);
         result = run_source(source);
         join_server(&proxy);
@@ -3179,25 +3099,21 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
         start_scripted(&proxy, cases[i].via_proxy ? 1 : 0,
                        proxy_responses);
         snprintf(source, sizeof source,
-                 "import std::env from std as env\n"
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tenv::set(\"HTTP_PROXY\", "
-                 "\"http://127.0.0.1:%d\")\n"
-                 "\tenv::set(\"http_proxy\", "
-                 "\"http://127.0.0.1:%d\")\n"
-                 "\tenv::set(\"ALL_PROXY\", \"\")\n"
-                 "\tenv::set(\"all_proxy\", \"\")\n"
+                 "IMPORT std::env FROM std AS env\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tenv::set(\"HTTP_PROXY\", \"http://127.0.0.1:%d\")\n"
+                 "\tenv::set(\"http_proxy\", \"http://127.0.0.1:%d\")\n"
+                 "\tenv::set(\"ALL_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"all_proxy\", EMPTY STRING)\n"
                  "\tenv::set(\"NO_PROXY\", \"%s\")\n"
                  "\tenv::set(\"no_proxy\", \"%s\")\n"
-                 "\tprint(https::request(\"GET\", "
-                 "\"http://[::1]:%d/\", [], \"\", 10, false, \"\", "
-                 "\"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, []).value_or(\"ERR\"))\n"
-                 "\tenv::set(\"HTTP_PROXY\", \"\")\n"
-                 "\tenv::set(\"http_proxy\", \"\")\n"
-                 "\tenv::set(\"NO_PROXY\", \"\")\n"
-                 "\tenv::set(\"no_proxy\", \"\")\n"
-                 "end\n",
+                 "\tprint(https::request(\"GET\", \"http://[::1]:%d/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+                 "\tenv::set(\"HTTP_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"http_proxy\", EMPTY STRING)\n"
+                 "\tenv::set(\"NO_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"no_proxy\", EMPTY STRING)\n"
+                 "END FUNCTION main\n",
                  proxy.server.port, proxy.server.port,
                  cases[i].no_proxy, cases[i].no_proxy,
                  origin.server.port);
@@ -3241,24 +3157,19 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
         start_scripted(&origin, 1, origin_responses);
         start_socks(&proxy, origin.server.port, -1, 0, 0);
         snprintf(source, sizeof source,
-                 "import std::env from std as env\n"
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tenv::set(\"HTTP_PROXY\", \"\")\n"
-                 "\tenv::set(\"http_proxy\", \"\")\n"
-                 "\tenv::set(\"ALL_PROXY\", "
-                 "\"socks5h://127.0.0.1:%d\")\n"
-                 "\tenv::set(\"all_proxy\", "
-                 "\"socks5h://127.0.0.1:%d\")\n"
-                 "\tenv::set(\"NO_PROXY\", \"\")\n"
-                 "\tenv::set(\"no_proxy\", \"\")\n"
-                 "\tprint(https::request(\"GET\", "
-                 "\"http://example.invalid/\", [], \"\", 10, false, "
-                 "\"\", \"\", \"\", \"\", true, 0, 0, 0, \"auto\", \"\", \"\", \"\", false, [])"
-                 ".value_or(\"ERR\"))\n"
-                 "\tenv::set(\"ALL_PROXY\", \"\")\n"
-                 "\tenv::set(\"all_proxy\", \"\")\n"
-                 "end\n",
+                 "IMPORT std::env FROM std AS env\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tenv::set(\"HTTP_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"http_proxy\", EMPTY STRING)\n"
+                 "\tenv::set(\"ALL_PROXY\", \"socks5h://127.0.0.1:%d\")\n"
+                 "\tenv::set(\"all_proxy\", \"socks5h://127.0.0.1:%d\")\n"
+                 "\tenv::set(\"NO_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"no_proxy\", EMPTY STRING)\n"
+                 "\tprint(https::request(\"GET\", \"http://example.invalid/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+                 "\tenv::set(\"ALL_PROXY\", EMPTY STRING)\n"
+                 "\tenv::set(\"all_proxy\", EMPTY STRING)\n"
+                 "END FUNCTION main\n",
                  proxy.server.port, proxy.server.port);
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -3289,20 +3200,17 @@ static void test_http_timeouts(void) {
                                 configure_scripted, &config);
     }
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tmatch https::request(\"GET\", "
-             "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
-             "\"\", \"\", \"\", false, 5000, 200, 0, \"auto\", \"\", "
-             "\"\", \"\", false, []):\n"
-             "\t\tcase Success(body):\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 5000, 200, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+             "\t\tCASE Success(body):\n"
              "\t\t\tprint(body)\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
              running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -3322,20 +3230,17 @@ static void test_http_timeouts(void) {
                                 configure_scripted, &config);
     }
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tmatch https::request(\"GET\", "
-             "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
-             "\"\", \"\", \"\", false, 5000, 5000, 300, \"auto\", "
-             "\"\", \"\", \"\", false, []):\n"
-             "\t\tcase Success(body):\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 5000, 5000, 300, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+             "\t\tCASE Success(body):\n"
              "\t\t\tprint(body)\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
              running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -3417,22 +3322,24 @@ static RunResult run_encoded(const char *coding,
         start_server_configured(&running, 0, 1, "", 0, 0,
                                 configure_scripted, &config);
     }
+    {
+        char accept_literal[128];
+        string_literal(accept_literal, sizeof accept_literal,
+                       accept);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tmatch https::request(\"GET\", "
-             "\"http://127.0.0.1:%d/\", [], \"\", 0, false, \"\", "
-             "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"%s\", "
-             "\"\", \"\", false, []):\n"
-             "\t\tcase Success(body):\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", %s, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+             "\t\tCASE Success(body):\n"
              "\t\t\tprint(body)\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
-             running.server.port, accept);
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
+             running.server.port, accept_literal);
+    }
     result = run_source(source);
     join_server(&running);
     snprintf(captured, captured_size, "%s",
@@ -3499,28 +3406,25 @@ static void test_http_cookie_jar(void) {
         "Content-Length: 2\r\nConnection: close\r\n\r\nok";
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tmatch https::request_full(\"GET\", "
-             "\"http://127.0.0.1:%d/start\", [], \"\", 10, false, "
-             "\"\", \"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", "
-             "\"\", \"\", true, []):\n"
-             "\t\tcase Success(parts):\n"
-             "\t\t\tvariable status: integer = parts.status\n"
-             "\t\t\tvariable headers: string[] = parts.headers\n"
-             "\t\t\tvariable body: string = parts.body\n"
-             "\t\t\tvariable cookies: string[] = parts.cookies\n"
-             "\t\t\tvariable version: string = parts.version\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tMATCH https::request_full(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, ARRAY END):\n"
+             "\t\tCASE Success(parts):\n"
+             "\t\t\tVARIABLE status: integer = parts.status\n"
+             "\t\t\tVARIABLE headers: ARRAY OF string = parts.headers\n"
+             "\t\t\tVARIABLE body: string = parts.body\n"
+             "\t\t\tVARIABLE cookies: ARRAY OF string = parts.cookies\n"
+             "\t\t\tVARIABLE version: string = parts.version\n"
              "\t\t\tprint(body)\n"
-             "\t\t\tfor entry: string in cookies:\n"
+             "\t\t\tFOR entry: string IN cookies:\n"
              "\t\t\t\tprint(entry)\n"
-             "\t\t\tend\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\t\tEND\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
              running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -3547,21 +3451,10 @@ static void test_http_cookie_jar(void) {
         start_scripted(&running, 1, one);
         snprintf(
             source, sizeof source,
-            "import std::https from std as https\n"
-            "private function main() returns void:\n"
-            "\tprint(https::request(\"GET\", "
-            "\"http://127.0.0.1:%d/app/page\", [], \"\", 0, "
-            "false, \"\", \"\", \"\", \"\", false, 0, 0, 0, "
-            "\"auto\", \"\", \"\", \"\", true, ["
-            "\"good=1; Domain=127.0.0.1; Path=/\", "
-            "\"wrong=1; Domain=example.com; Path=/\", "
-            "\"pathy=1; Domain=127.0.0.1; Path=/app\", "
-            "\"elsewhere=1; Domain=127.0.0.1; Path=/other\", "
-            "\"secret=1; Domain=127.0.0.1; Path=/; Secure\", "
-            "\"stale=1; Domain=127.0.0.1; Path=/; "
-            "Expires=1000000000\""
-            "]).value_or(\"ERR\"))\n"
-            "end\n",
+            "IMPORT std::https FROM std AS https\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/app/page\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, ARRAY \"good=1; Domain=127.0.0.1; Path=/\", \"wrong=1; Domain=example.com; Path=/\", \"pathy=1; Domain=127.0.0.1; Path=/app\", \"elsewhere=1; Domain=127.0.0.1; Path=/other\", \"secret=1; Domain=127.0.0.1; Path=/; Secure\", \"stale=1; Domain=127.0.0.1; Path=/; Expires=1000000000\" END).value_or(\"ERR\"))\n"
+            "END FUNCTION main\n",
             running.server.port);
         result = run_source(source);
         join_server(&running);
@@ -3599,25 +3492,31 @@ static RunResult run_mtls(const char *client_pem,
     start_server_ex(&running, 1, connections,
                     "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n"
                     "Connection: close\r\n\r\nmtls", 0, 1);
-    snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tvariable ca: string = \"%s\"\n"
-             "\tvariable cert: string = \"%s\"\n"
-             "\tvariable key: string = \"%s\"\n"
-             "\tmatch https::request(\"GET\", "
-             "\"https://localhost:%d/\", [], \"\", 0, false, ca, "
-             "\"\", \"\", \"\", false, 0, 0, 0, \"auto\", \"\", "
-             "cert, key, false, []):\n"
-             "\t\tcase Success(body):\n"
+    {
+        static char ca_literal[8192];
+        static char cert_literal[8192];
+        static char key_literal[8192];
+        string_literal(ca_literal, sizeof ca_literal, ca);
+        string_literal(cert_literal, sizeof cert_literal, cert);
+        string_literal(key_literal, sizeof key_literal, key);
+        snprintf(source, sizeof source,
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tVARIABLE ca: string = %s\n"
+             "\tVARIABLE cert: string = %s\n"
+             "\tVARIABLE key: string = %s\n"
+             "\tMATCH https::request(\"GET\", \"https://localhost:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, ca, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, cert, key, FALSE, ARRAY END):\n"
+             "\t\tCASE Success(body):\n"
              "\t\t\tprint(body)\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
-             ca, cert, key, running.server.port);
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
+             ca_literal, cert_literal, key_literal,
+             running.server.port);
+    }
     result = run_source(source);
     join_server(&running);
     free(ca);
@@ -3656,30 +3555,26 @@ static void test_http2_h2c_and_alpn(void) {
     /* h2c prior knowledge with the version required. */
     start_server_ex(&running, 0, 1, "", 1, 0);
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tmatch https::request_full(\"POST\", "
-             "\"http://127.0.0.1:%d/submit?x=1\", "
-             "[\"X-Test: yes\"], \"payload\", 0, false, \"\", "
-             "\"\", \"\", \"\", false, 0, 0, 0, \"2\", \"\", "
-             "\"\", \"\", true, []):\n"
-             "\t\tcase Success(parts):\n"
-             "\t\t\tvariable status: integer = parts.status\n"
-             "\t\t\tvariable headers: string[] = parts.headers\n"
-             "\t\t\tvariable body: string = parts.body\n"
-             "\t\t\tvariable cookies: string[] = parts.cookies\n"
-             "\t\t\tvariable version: string = parts.version\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tMATCH https::request_full(\"POST\", \"http://127.0.0.1:%d/submit?x=1\", ARRAY \"X-Test: yes\" END, \"payload\", 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"2\", EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, ARRAY END):\n"
+             "\t\tCASE Success(parts):\n"
+             "\t\t\tVARIABLE status: integer = parts.status\n"
+             "\t\t\tVARIABLE headers: ARRAY OF string = parts.headers\n"
+             "\t\t\tVARIABLE body: string = parts.body\n"
+             "\t\t\tVARIABLE cookies: ARRAY OF string = parts.cookies\n"
+             "\t\t\tVARIABLE version: string = parts.version\n"
              "\t\t\tprint(version)\n"
              "\t\t\tprint(body)\n"
-             "\t\t\tfor entry: string in cookies:\n"
+             "\t\t\tFOR entry: string IN cookies:\n"
              "\t\t\t\tprint(entry)\n"
-             "\t\t\tend\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\t\tEND\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
              running.server.port);
     result = run_source(source);
     join_server(&running);
@@ -3703,15 +3598,11 @@ static void test_http2_h2c_and_alpn(void) {
         char *ca = escaped(TEST_CA_PEM);
         start_server(&running, 1, 1, CHUNKED_RESPONSE);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tvariable ca: string = \"%s\"\n"
-                 "\tprint(https::request(\"GET\", "
-                 "\"https://localhost:%d/\", [], \"\", 0, false, "
-                 "ca, \"\", \"\", \"\", false, 0, 0, 0, \"2\", "
-                 "\"\", \"\", \"\", false, [])"
-                 ".value_or(\"ERR\"))\n"
-                 "end\n",
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tVARIABLE ca: string = \"%s\"\n"
+                 "\tprint(https::request(\"GET\", \"https://localhost:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, ca, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"2\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
+                 "END FUNCTION main\n",
                  ca, running.server.port);
         result = run_source(source);
         join_server(&running);
@@ -3724,27 +3615,24 @@ static void test_http2_h2c_and_alpn(void) {
         char *ca = escaped(TEST_CA_PEM);
         start_server_ex(&running, 1, 1, "", 1, 0);
         snprintf(source, sizeof source,
-                 "import std::https from std as https\n"
-                 "private function main() returns void:\n"
-                 "\tvariable ca: string = \"%s\"\n"
-                 "\tmatch https::request_full(\"GET\", "
-                 "\"https://localhost:%d/\", [], \"\", 0, false, "
-                 "ca, \"\", \"\", \"\", false, 0, 0, 0, \"auto\", "
-                 "\"\", \"\", \"\", false, []):\n"
-                 "\t\tcase Success(parts):\n"
-                 "\t\t\tvariable status: integer = parts.status\n"
-                 "\t\t\tvariable headers: string[] = parts.headers\n"
-                 "\t\t\tvariable body: string = parts.body\n"
-                 "\t\t\tvariable cookies: string[] = parts.cookies\n"
-                 "\t\t\tvariable version: string = parts.version\n"
+                 "IMPORT std::https FROM std AS https\n"
+                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "\tVARIABLE ca: string = \"%s\"\n"
+                 "\tMATCH https::request_full(\"GET\", \"https://localhost:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, ca, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
+                 "\t\tCASE Success(parts):\n"
+                 "\t\t\tVARIABLE status: integer = parts.status\n"
+                 "\t\t\tVARIABLE headers: ARRAY OF string = parts.headers\n"
+                 "\t\t\tVARIABLE body: string = parts.body\n"
+                 "\t\t\tVARIABLE cookies: ARRAY OF string = parts.cookies\n"
+                 "\t\t\tVARIABLE version: string = parts.version\n"
                  "\t\t\tprint(version)\n"
                  "\t\t\tprint(body)\n"
-                 "\t\tend\n"
-                 "\t\tcase Failure(message):\n"
+                 "\t\tEND\n"
+                 "\t\tCASE Failure(message):\n"
                  "\t\t\tprint(\"ERR:\" + message)\n"
-                 "\t\tend\n"
-                 "\tend\n"
-                 "end\n",
+                 "\t\tEND\n"
+                 "\tEND\n"
+                 "END FUNCTION main\n",
                  ca, running.server.port);
         result = run_source(source);
         join_server(&running);

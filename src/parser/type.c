@@ -96,6 +96,41 @@ char *freya_display_qualified_name(const char *name, char *buffer,
     return buffer;
 }
 
+/* Whether a type written as an OF argument or ARRAY OF
+   element needs parentheses: any nested OF form. */
+static int type_needs_of_parens(const FreyaType *type) {
+    if (type == NULL) return 0;
+    switch (type->kind) {
+    case FREYA_TYPE_ARRAY:
+    case FREYA_TYPE_ITERATOR:
+    case FREYA_TYPE_FUTURE:
+    case FREYA_TYPE_TASK:
+    case FREYA_TYPE_CHANNEL:
+    case FREYA_TYPE_CALLBACK:
+    case FREYA_TYPE_JOIN_HANDLE:
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET:
+        return 1;
+    case FREYA_TYPE_DYNAMIC:
+    case FREYA_TYPE_STRUCT:
+    case FREYA_TYPE_ENUM:
+        return type->type_args.count > 0;
+    default:
+        return 0;
+    }
+}
+
+static void type_arg_name(const FreyaType *type, char *buffer,
+                          size_t size) {
+    char inner[128];
+    freya_type_name(type, inner, sizeof inner);
+    if (type_needs_of_parens(type)) {
+        snprintf(buffer, size, "(%s)", inner);
+    } else {
+        snprintf(buffer, size, "%s", inner);
+    }
+}
+
 char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     if (type == NULL) {
         snprintf(buffer, size, "unknown");
@@ -127,8 +162,8 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
                            : type->kind == FREYA_TYPE_CALLBACK
                                ? "Callback"
                                : "JoinHandle";
-        freya_type_name(type->elem, inner, sizeof inner);
-        snprintf(buffer, size, "%s<%s>", name, inner); break;
+        type_arg_name(type->elem, inner, sizeof inner);
+        snprintf(buffer, size, "%s OF %s", name, inner); break;
     }
     case FREYA_TYPE_PTR: snprintf(buffer, size, "pointer"); break;
     case FREYA_TYPE_TUPLE: {
@@ -154,7 +189,7 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
         }
         freya_type_name(type->return_type, inner, sizeof inner);
         used = strlen(buffer);
-        if (used + 1 < size) snprintf(buffer+used, size-used, ") returns %s", inner);
+        if (used + 1 < size) snprintf(buffer+used, size-used, ") RETURNS %s", inner);
         break;
     }
     case FREYA_TYPE_PARAM:
@@ -174,7 +209,7 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
                                          display,
                                          sizeof display);
             if (type->kind == FREYA_TYPE_DYNAMIC) {
-                snprintf(buffer, size, "dynamic %s%s%s",
+                snprintf(buffer, size, "DYNAMIC %s%s%s",
                          type->module_alias == NULL
                              ? ""
                              : type->module_alias,
@@ -190,35 +225,30 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
         if (type->type_args.count > 0) {
             used = strlen(buffer);
             if (used + 1 < size) {
-                snprintf(buffer + used, size - used, "<");
+                snprintf(buffer + used, size - used, " OF ");
             }
             for (i = 0; i < type->type_args.count; i++) {
                 char inner[128];
-                freya_type_name(
+                type_arg_name(
                     *(FreyaType *const *)freya_vec_get(&type->type_args, i),
                     inner, sizeof inner);
                 used = strlen(buffer);
                 if (used + 1 < size) {
                     snprintf(buffer + used, size - used, "%s%s",
-                             i == 0 ? "" : ", ", inner);
+                             i == 0 ? ""
+                             : (i == 1 && type->kind == FREYA_TYPE_MAP
+                                    ? " TO "
+                                    : " AND "),
+                             inner);
                 }
-            }
-            used = strlen(buffer);
-            if (used + 1 < size) {
-                snprintf(buffer + used, size - used, ">");
             }
         }
         break;
     }
     case FREYA_TYPE_ARRAY: {
         char inner[128];
-        freya_type_name(type->elem, inner, sizeof inner);
-        if (type->elem->kind == FREYA_TYPE_FUNCTION ||
-            type->elem->kind == FREYA_TYPE_TUPLE) {
-            snprintf(buffer, size, "(%s)[]", inner);
-        } else {
-            snprintf(buffer, size, "%s[]", inner);
-        }
+        type_arg_name(type->elem, inner, sizeof inner);
+        snprintf(buffer, size, "ARRAY OF %s", inner);
         break;
     }
     case FREYA_TYPE_REFERENCE:
@@ -247,7 +277,7 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
     case FREYA_TYPE_ARRAY: {
         char inner[256];
         freya_type_mangled_name(type->elem, inner, sizeof inner);
-        snprintf(buffer, size, "%s[]", inner);
+        snprintf(buffer, size, "ARRAY OF %s", inner);
         break;
     }
     case FREYA_TYPE_ITERATOR:
@@ -265,7 +295,7 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
                                ? "Callback"
                                : "JoinHandle";
         freya_type_mangled_name(type->elem, inner, sizeof inner);
-        snprintf(buffer, size, "%s<%s>", name, inner);
+        snprintf(buffer, size, "%s of %s", name, inner);
         break;
     }
     case FREYA_TYPE_PTR: snprintf(buffer, size, "pointer"); break;
@@ -292,20 +322,20 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
         }
         freya_type_mangled_name(type->return_type, inner, sizeof inner);
         used = strlen(buffer);
-        if (used + 1 < size) snprintf(buffer+used, size-used, ") returns %s", inner);
+        if (used + 1 < size) snprintf(buffer+used, size-used, ") RETURNS %s", inner);
         break;
     }
     case FREYA_TYPE_DYNAMIC: {
         char inner[256];
         size_t j;
-        snprintf(buffer, size, "dynamic<%s%s%s",
+        snprintf(buffer, size, "DYNAMIC %s%s%s",
                  type->module_alias == NULL ? "" : type->module_alias,
                  type->module_alias == NULL ? "" : ".",
                  type->struct_name == NULL ? "?" : type->struct_name);
         if (type->type_args.count > 0) {
             used = strlen(buffer);
             if (used + 1 < size) {
-                snprintf(buffer + used, size - used, "<");
+                snprintf(buffer + used, size - used, " OF ");
             }
             for (j = 0; j < type->type_args.count; j++) {
                 freya_type_mangled_name(
@@ -315,17 +345,17 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
                 used = strlen(buffer);
                 if (used + 1 < size) {
                     snprintf(buffer + used, size - used, "%s%s",
-                             j == 0 ? "" : ",", inner);
+                             j == 0 ? "" : " AND ", inner);
                 }
             }
             used = strlen(buffer);
             if (used + 1 < size) {
-                snprintf(buffer + used, size - used, ">");
+                (void)used;
             }
         }
         used = strlen(buffer);
         if (used + 1 < size) {
-            snprintf(buffer + used, size - used, ">");
+            (void)used;
         }
         break;
     }
@@ -340,7 +370,7 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
         if (type->type_args.count > 0) {
             used = strlen(buffer);
             if (used + 1 < size) {
-                snprintf(buffer + used, size - used, "<");
+                snprintf(buffer + used, size - used, " OF ");
             }
             for (i = 0; i < type->type_args.count; i++) {
                 char inner[256];
@@ -350,12 +380,12 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
                 used = strlen(buffer);
                 if (used + 1 < size) {
                     snprintf(buffer + used, size - used, "%s%s",
-                             i == 0 ? "" : ",", inner);
+                             i == 0 ? "" : " AND ", inner);
                 }
             }
             used = strlen(buffer);
             if (used + 1 < size) {
-                snprintf(buffer + used, size - used, ">");
+                (void)used;
             }
         }
         break;

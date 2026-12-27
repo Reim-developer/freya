@@ -1,0 +1,94 @@
+// Maybe combinators beyond the core methods, written in Freya.
+// Import with: IMPORT std::maybe FROM std AS maybe
+
+IMPORT std::typing FROM std AS typing
+
+EXPORT GENERIC FUNCTION zip(a: Maybe OF A,
+	b: Maybe OF B) WHERE A: typing::AnyType, B: typing::AnyType RETURNS Maybe OF (A, B):
+	MATCH a:
+		CASE Some(left):
+			MATCH b:
+				CASE Some(right):
+					RETURN Some((left, right))
+				END
+				CASE None:
+					RETURN None
+				END
+			END
+		END
+		CASE None:
+			RETURN None
+		END
+	END
+END FUNCTION zip
+
+EXPORT GENERIC FUNCTION flatten(value: Maybe OF (Maybe OF T)) WHERE T: typing::AnyType RETURNS Maybe OF T:
+	MATCH value:
+		CASE Some(inner):
+			RETURN inner
+		END
+		CASE None:
+			RETURN None
+		END
+	END
+END FUNCTION flatten
+
+EXPORT GENERIC FUNCTION filter(value: Maybe OF T,
+	keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS Maybe OF T:
+	MATCH value:
+		CASE Some(inner):
+			RETURN keep(inner) ? Some(inner) : None
+		END
+		CASE None:
+			RETURN None
+		END
+	END
+END FUNCTION filter
+
+// The value, or the lazily computed alternative.
+EXPORT GENERIC FUNCTION or_else(value: Maybe OF T,
+	fallback: Function() RETURNS Maybe OF T) WHERE T: typing::AnyType RETURNS Maybe OF T:
+	IF value.is_some():
+		RETURN value
+	END
+	RETURN fallback()
+END FUNCTION or_else
+
+EXPORT GENERIC FUNCTION map_or(value: Maybe OF T, fallback: U,
+	f: Function(T) RETURNS U) WHERE T: typing::AnyType, U: typing::AnyType RETURNS U:
+	MATCH value:
+		CASE Some(inner):
+			RETURN f(inner)
+		END
+		CASE None:
+			RETURN fallback
+		END
+	END
+END FUNCTION map_or
+
+EXPORT GENERIC FUNCTION contains(value: Maybe OF T, target: T) WHERE T: Eq RETURNS boolean:
+	MATCH value:
+		CASE Some(inner):
+			RETURN inner EQUAL target
+		END
+		CASE None:
+			RETURN FALSE
+		END
+	END
+END FUNCTION contains
+
+// Maybe<Result<T, E>> becomes Result<Maybe<T>, E>.
+EXPORT GENERIC FUNCTION transpose(value: Maybe OF (Result OF T AND
+	E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF (Maybe OF T) AND E:
+	MATCH value:
+		CASE Some(Success(inner)):
+			RETURN Success(Some(inner))
+		END
+		CASE Some(Failure(error)):
+			RETURN Failure(error)
+		END
+		CASE None:
+			RETURN Success(None)
+		END
+	END
+END FUNCTION transpose

@@ -276,7 +276,7 @@ const std::vector<std::string> &coreMethodsFor(
     if (typeName == "Set") {
         return setMethods;
     }
-    if (typeName == "Option") {
+    if (typeName == "Maybe") {
         return optionMethods;
     }
     if (typeName == "Result") {
@@ -364,18 +364,47 @@ JsonBuilder::Value Features::completion(
 
     FeatureResolver resolver(*this);
     bool annotationContext = false;
-    if (before >= 1 && text[before - 1] == '@') {
-        annotationContext = true;
-    } else {
-        /* Inside @annotations[ ... ] on the same line, before
-           any closing bracket or declaration keyword line. */
+    {
+        /* Inside an ANNOTATIONS block: the nearest preceding
+           ANNOTATIONS opener has no closing END line between
+           it and the cursor, or the cursor sits after
+           ANNOTATIONS on its own line before END. */
         std::size_t lineStart = text.rfind('\n', before);
         lineStart = lineStart == std::string::npos ? 0 : lineStart + 1;
         std::string line = text.substr(lineStart, before - lineStart);
-        std::size_t open = line.find("@annotations[");
+        std::size_t open = line.find("ANNOTATIONS");
         if (open != std::string::npos &&
-            line.find(']', open) == std::string::npos) {
+            line.find("END", open) == std::string::npos) {
             annotationContext = true;
+        } else {
+            std::size_t pos = lineStart;
+            for (int scanned = 0; scanned < 32 && pos > 0;
+                 scanned++) {
+                std::size_t prevEnd = pos - 1;
+                std::size_t prevStart =
+                    text.rfind('\n', prevEnd - 1);
+                prevStart = prevStart == std::string::npos
+                                ? 0
+                                : prevStart + 1;
+                std::string prev =
+                    text.substr(prevStart, prevEnd - prevStart);
+                std::size_t first = prev.find_first_not_of(" \t");
+                std::string trimmed =
+                    first == std::string::npos
+                        ? ""
+                        : prev.substr(first);
+                if (trimmed.rfind("ANNOTATIONS", 0) == 0) {
+                    annotationContext = true;
+                    break;
+                }
+                if (trimmed == "END" || trimmed.empty()) {
+                    break;
+                }
+                pos = prevStart;
+                if (prevStart == 0) {
+                    break;
+                }
+            }
         }
     }
     if (annotationContext) {

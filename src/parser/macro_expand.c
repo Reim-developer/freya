@@ -257,8 +257,7 @@ static void expand_type(Expand *expand, FreyaType **slot, int depth, int nest) {
         FreyaDiagList scratch;
         if (depth >= FREYA_MACRO_MAX_DEPTH) {
             expand_diag(expand, type->span,
-                        "macro '%s' expansion nested too deeply "
-                        "(recursive macro?)",
+                        "MACRO '%s' expansion nested too deeply (recursive MACRO?)",
                         display_name(type->macro_name));
             return;
         }
@@ -273,9 +272,24 @@ static void expand_type(Expand *expand, FreyaType **slot, int depth, int nest) {
         expanded = freya_parse_type_tokens(expand->arena, emit.tokens,
                                            emit.count, &scratch);
         if (expanded == NULL) {
-            expand_diag(expand, type->span,
-                        "expansion of macro '%s' is not a valid type",
-                        display_name(type->macro_name));
+            /* A depth refusal inside the expansion is the
+               diagnostic, not a generic invalid type. */
+            const FreyaDiag *inner =
+                scratch.items.count > 0
+                    ? (const FreyaDiag *)freya_vec_get(
+                          &scratch.items, 0)
+                    : NULL;
+            if (inner != NULL && inner->message != NULL &&
+                strstr(inner->message, "nested too deeply") !=
+                    NULL) {
+                expand_diag(expand, type->span, "%s",
+                            inner->message);
+            } else {
+                expand_diag(expand, type->span,
+                            "expansion of macro '%s' is not a "
+                            "valid type",
+                            display_name(type->macro_name));
+            }
             free(emit.tokens);
             return;
         }
@@ -314,8 +328,7 @@ static void expand_pattern(Expand *expand, FreyaPattern **slot,
         FreyaDiagList scratch;
         if (depth >= FREYA_MACRO_MAX_DEPTH) {
             expand_diag(expand, pattern->span,
-                        "macro '%s' expansion nested too deeply "
-                        "(recursive macro?)",
+                        "MACRO '%s' expansion nested too deeply (recursive MACRO?)",
                         display_name(pattern->name));
             return;
         }
@@ -409,8 +422,7 @@ static void expand_expr(Expand *expand, FreyaExpr **slot, int depth, int nest) {
         FreyaDiagList scratch;
         if (depth >= FREYA_MACRO_MAX_DEPTH) {
             expand_diag(expand, expr->span,
-                        "macro '%s' expansion nested too deeply "
-                        "(recursive macro?)",
+                        "MACRO '%s' expansion nested too deeply (recursive MACRO?)",
                         display_name(expr->text));
             return;
         }
@@ -534,8 +546,7 @@ static void expand_stmts(Expand *expand, FreyaVec *body, int depth, int nest) {
             FreyaDiagList scratch;
             if (depth >= FREYA_MACRO_MAX_DEPTH) {
                 expand_diag(expand, stmt->span,
-                            "macro '%s' expansion nested too "
-                            "deeply (recursive macro?)",
+                            "MACRO '%s' expansion nested too deeply (recursive MACRO?)",
                             display_name(stmt->name));
                 break;
             }
@@ -637,8 +648,7 @@ static void merge_generated_items(Expand *expand,
     size_t j;
     if (generated->imports.count > 0 || generated->uses.count > 0) {
         expand_diag(expand, span,
-                    "macro '%s' expansion may not declare imports "
-                    "or use bindings",
+                    "macro '%s' expansion may not declare imports or use bindings",
                     "item");
         return;
     }
@@ -728,8 +738,7 @@ static void expand_item_macros(Expand *expand) {
         FreyaDiagList scratch;
         if (item.depth >= FREYA_MACRO_MAX_DEPTH) {
             expand_diag(expand, item.span,
-                        "macro '%s' expansion nested too deeply "
-                        "(recursive macro?)",
+                        "MACRO '%s' expansion nested too deeply (recursive MACRO?)",
                         display_name(item.name));
             return;
         }

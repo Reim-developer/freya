@@ -285,7 +285,7 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
                                FreyaValue text);
 FreyaValue freya_vm_json_stringify(FreyaVm *vm, FreyaValue value,
                                    FreyaSpan span);
-/* Result/Option constructors: variant 0 is Success/Some, variant 1
+/* Result/Maybe constructors: variant 0 is Success/Some, variant 1
    is Failure/None, matching the builtin enum declarations. One
    definition for every std/core surface; argument order is
    (vm, enum_index, ok_or_some, payload) everywhere. */
@@ -356,7 +356,7 @@ void freya_vm_make_iterator(FreyaVm *vm, uint8_t kind, uint16_t aux);
      [1] trait name string
      [2] concrete type name string
      [3..] vtable: function indexes, or for a dynamic Iterator built
-           from an iterable value the Option<T> enum index
+           from an iterable value the Maybe<T> enum index
    MAKE_DYNAMIC modes mirror FREYA_DYNAMIC_* in ast.h. Stack in:
    concrete/abstract/iterator: trait name, concrete name, value;
    upcast: trait name, source dynamic. CALL_DYNAMIC stack in: dynamic, args.

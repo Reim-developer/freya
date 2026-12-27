@@ -1,38 +1,38 @@
 # Asynchronous and await
 
-An `asynchronous function` declares a return type of `Future<T>` and
-produces a `T` from its `return` statements, the same convention
-generators use with `Iterator<T>`. Calling it does not run the
-body; it creates a future. Inside an asynchronous function, `await`
-suspends until a `Future<T>` or `Task<T>` completes and evaluates
+An `ASYNCHRONOUS FUNCTION` declares a return type of `Future OF T` and
+produces a `T` from its `RETURN` statements, the same convention
+generators use with `Iterator OF T`. Calling it does not run the
+body; it creates a future. Inside an asynchronous function, `AWAIT`
+suspends until a `Future OF T` or `Task OF T` completes and evaluates
 to its `T`. Outside one, `block_on` drives a future to
 completion and returns its value.
 
 ```freya run
-import std::asynchronous from std as asynchronous
+IMPORT std::asynchronous FROM std AS asynchronous
 
-private asynchronous function fetch(x: integer) returns Future<integer>:
-    await asynchronous::sleep(1)
-    return x * 2
-end
+PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) RETURNS Future OF integer:
+    AWAIT asynchronous::sleep(1)
+    RETURN x * 2
+END FUNCTION fetch
 
-private asynchronous function both() returns Future<integer>:
-    variable a: integer = await fetch(21)
-    variable task: Task<integer> = spawn(fetch(100))
-    variable b: integer = await task
-    return a + b
-end
+PRIVATE ASYNCHRONOUS FUNCTION both() RETURNS Future OF integer:
+    VARIABLE a: integer = AWAIT fetch(21)
+    VARIABLE task: Task OF integer = spawn(fetch(100))
+    VARIABLE b: integer = AWAIT task
+    RETURN a + b
+END FUNCTION both
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(block_on(both()))
-end
+END FUNCTION main
 // output:
 // 242
 ```
 
 ## Spawning and the event loop
 
-`spawn(future)` turns a future into a `Task<T>`: the same
+`spawn(future)` turns a future into a `Task OF T`: the same
 computation, scheduled on the event loop. Tasks run only while a
 `block_on` call is driving the loop; there is no background
 thread quietly finishing work after `main` returns. A spawned
@@ -42,19 +42,19 @@ returns is dropped, releasing its locals. Awaiting a future that
 was never spawned schedules it the same way.
 
 Scheduling is cooperative and single-threaded: a task runs until it
-awaits something incomplete, completes, or fails. `await` on an
+awaits something incomplete, completes, or fails. `AWAIT` on an
 already-completed future does not suspend. `asynchronous::yield_now()`
 completes on the next turn, which requeues the caller behind other
 runnable tasks. Timers (`asynchronous::sleep(ms)`), channel receives and sends
-(`asynchronous::recv<T>(channel)`, completing with `Option<T>`;
-`asynchronous::send<T>(channel, value)`, completing with `boolean` - `false` when
+(`asynchronous::recv OF T(channel)`, completing with `Maybe OF T`;
+`asynchronous::send OF T(channel, value)`, completing with `boolean` - `FALSE` when
 the channel closed before the send landed), and file reads and writes
-(`fs::read_asynchronous(path)`, completing with `Result<string, string>`;
-`fs::write_asynchronous(path, text)`, completing with `Result<integer,
-string>`, the byte count), and HTTP/HTTPS fetches
+(`fs::read_asynchronous(path)`, completing with `Result OF string AND string`;
+`fs::write_asynchronous(path, text)`, completing with `Result OF integer
+AND string`, the byte count), and HTTP/HTTPS fetches
 (`https::get_asynchronous(url)`, `https::get_ca_asynchronous(url, ca_pem)`, and
 `https::request_asynchronous(...)` with its explicit redirect and proxy policy,
-completing with `Result<string, string>`; see [HTTP and
+completing with `Result OF string AND string`; see [HTTP and
 HTTPS](../stdlib/https.md)), and TCP socket operations
 (`tcp::TcpStream::connect_asynchronous(host, port)`, `stream.read_asynchronous(max)`,
 `stream.write_asynchronous(text)`, the `*_bytes_asynchronous` forms, and
@@ -73,14 +73,14 @@ runs on the libuv threadpool, and HTTPS transfers run on libcurl's
 multi handle driven by socket readiness in the reactor, so the loop
 never blocks on either. Waiting costs no polling.
 An asynchronous anonymous function uses
-the same capture rules as any other: `asynchronous anonymous function [capture
-total] (x: integer) returns Future<integer> => x + total`, or the block form
-ending with `end`. The expression body may `await`; its value is the
+the same capture rules as any other: `ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE
+total (x: integer) RETURNS Future OF integer THEN x + total`, or the block form
+ending with `END`. The expression body may `AWAIT`; its value is the
 future's result.
 
-A `select` statement inside an asynchronous function suspends the
-task until a case is ready, its `after` timeout expires, or
-its `default` arm runs, without blocking the event loop;
+A `SELECT` statement inside an asynchronous function suspends the
+task until a case is ready, its `AFTER` timeout expires, or
+its `DEFAULT` arm runs, without blocking the event loop;
 other tasks keep running. Cancelling the task removes a
 select send that has not landed. In synchronous code the
 same statement blocks the current thread. See
@@ -119,27 +119,27 @@ operation keeps its size: the size is fixed for the life of
 the process.
 
 Methods can be asynchronous in implement blocks, class bodies (including
-`static asynchronous function`), and trait declarations:
-`asynchronous function name(self: Self) returns Future<T>: ... end`.
+`STATIC ASYNCHRONOUS FUNCTION`), and trait declarations:
+`ASYNCHRONOUS FUNCTION name(SELF: SELF) RETURNS Future OF T: ... END`.
 Calling one creates the future without running the body, and
-`self` is captured by value at the call, so the future may
-outlive the receiver expression; mutations of `self` inside
+`SELF` is captured by value at the call, so the future may
+outlive the receiver expression; mutations of `SELF` inside
 the body do not write back to the caller.
 
 ## Errors and cancellation
 
 A runtime error inside a task is captured into its future and
-re-raised at the `await` or `block_on` that observes it, with
+re-raised at the `AWAIT` or `block_on` that observes it, with
 the original location. `exit` is not captured; it ends the
 program.
 
 `task.cancel()` requests cooperative cancellation and returns
-whether this call made the request: `false` when the task is
+whether this call made the request: `FALSE` when the task is
 already done or cancellation was already requested. Cancellation
 is delivered at the next await point; awaiting a cancelled task
 fails with `task cancelled`. Code between await points always
 runs to the next suspension, so cancellation never interrupts a
-half-updated structure. Deferred cleanups (`defer` and `using`)
+half-updated structure. Deferred cleanups (`DEFER` and `USING`)
 registered by the task run when cancellation is delivered.
 For asynchronous file work the distinction is queued versus running: work
 still queued on the threadpool is cancelled and never runs, so a
@@ -163,22 +163,22 @@ tasks still await.
 `future.is_done()` report completion without suspending.
 
 ```freya run
-import std::asynchronous from std as asynchronous
+IMPORT std::asynchronous FROM std AS asynchronous
 
-private asynchronous function slow() returns Future<integer>:
-    await asynchronous::sleep(10000)
-    return 1
-end
+PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF integer:
+    AWAIT asynchronous::sleep(10000)
+    RETURN 1
+END FUNCTION slow
 
-private asynchronous function run() returns Future<void>:
-    variable task: Task<integer> = spawn(slow())
+PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:
+    VARIABLE task: Task OF integer = spawn(slow())
     print(task.cancel())
     print(task.cancel())
-end
+END FUNCTION run
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     block_on(run())
-end
+END FUNCTION main
 // output:
 // true
 // false
@@ -195,7 +195,7 @@ directly or through others - is an `asynchronous deadlock` runtime
 error, never a spin. Waiting on a channel is not a deadlock: a
 send from another thread can satisfy it.
 
-`await` outside an asynchronous function and `block_on` inside one
+`AWAIT` outside an asynchronous function and `block_on` inside one
 are type errors; the diagnostic names the form to use instead.
 `main` cannot be asynchronous; drive the entry future with
 `block_on`.

@@ -216,7 +216,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
         return;
     }
     if (expr->kind < FREYA_EXPR_INTEGER ||
-        expr->kind > FREYA_EXPR_UNSAFE) {
+        expr->kind > FREYA_EXPR_CONVERT) {
         verify_fail(verify, expr->span,
                     "expression kind is out of range");
     }
@@ -226,7 +226,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
     }
     if ((expr->kind == FREYA_EXPR_BINARY ||
          expr->kind == FREYA_EXPR_UNARY) &&
-        (expr->op < FREYA_OP_NEG || expr->op > FREYA_OP_POS)) {
+        (expr->op < FREYA_OP_NEG || expr->op > FREYA_OP_NOT_IDENTICAL)) {
         verify_fail(verify, expr->span,
                     "operator is out of range");
     }
@@ -354,7 +354,7 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
         return;
     }
     if (stmt->kind < FREYA_STMT_VARIABLE ||
-        stmt->kind > FREYA_STMT_SELECT) {
+        stmt->kind > FREYA_STMT_DO_NOTHING) {
         verify_fail(verify, stmt->span,
                     "statement kind is out of range");
     }

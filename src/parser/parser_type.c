@@ -20,38 +20,67 @@
    iteratively and the recursive macro-expansion and checker
    type walks overflowed the stack on it. */
 static FreyaType *parse_type_depth(Parser *parser, int *depth_out);
+static FreyaType *parse_type_depth_of(Parser *parser, int *depth_out,
+                                      int allow_of);
 
-/* Array suffixes after any type form: T, T[], T[][]. depth
-   carries the base type's tree depth in and the suffixed
-   type's depth out. Past the total-depth invariant the
-   suffixes are refused with one diagnostic and consumed
-   iteratively, so recovery stays in sync and the tree the
-   later walks see stays bounded. */
-static FreyaType *parse_array_suffix(Parser *parser,
-                                     FreyaType *type, int *depth) {
-    while (check(parser, FREYA_TOK_LBRACKET)) {
-        FreyaSpan span = advance(parser)->span;
-        if (parser->depth + *depth > FREYA_MAX_EXPR_DEPTH) {
-            freya_parser_error_at(parser, span,
-                                  FREYA_DIAG_PARSE_TOO_DEEP,
-                                  "type is nested too deeply");
-            for (;;) {
-                if (check(parser, FREYA_TOK_RBRACKET)) {
-                    advance(parser);
-                }
-                if (!check(parser, FREYA_TOK_LBRACKET)) {
-                    break;
-                }
-                advance(parser);
-            }
-            return type;
+/* Generic type arguments after OF: one type, then further
+   types joined by AND, or by TO for the mapping form
+   (Map OF string TO integer). The connector is part of the
+   form: a two-argument generic joins with AND, Map joins
+   with TO, and three or more arguments join with AND.
+   Returns the deepest argument depth. */
+static int parse_of_type_args(Parser *parser, FreyaVec *out,
+                              const char *owner, size_t expected) {
+    int deepest = 0;
+    int first = 1;
+    advance(parser); /* OF */
+    skip_newlines(parser);
+    for (;;) {
+        FreyaType *arg;
+        int arg_depth;
+        parser->depth++;
+        arg = parse_type_depth_of(parser, &arg_depth, 0);
+        parser->depth--;
+        if (arg_depth > deepest) {
+            deepest = arg_depth;
         }
-        freya_parser_expect(parser, FREYA_TOK_RBRACKET,
-                            "']' after '[' in array type");
-        type = freya_parser_make_array_type(parser, type, span);
-        (*depth)++;
+        FREYA_VEC_PUSH(parser->arena, out, FreyaType *, arg);
+        if (expected != 0 && out->count >= expected) {
+            break;
+        }
+        {
+            size_t ahead = 0;
+            while (peek_at(parser, ahead)->kind ==
+                   FREYA_TOK_NEWLINE) {
+                ahead++;
+            }
+            if (peek_at(parser, ahead)->kind == FREYA_TOK_AND ||
+                peek_at(parser, ahead)->kind == FREYA_TOK_TO) {
+                skip_newlines(parser);
+            }
+        }
+        if (check(parser, FREYA_TOK_AND) ||
+            check(parser, FREYA_TOK_TO)) {
+            int is_to = check(parser, FREYA_TOK_TO);
+            int want_to = first && owner != NULL &&
+                          strcmp(owner, "Map") == 0;
+            if (is_to != want_to) {
+                freya_parser_error_at(
+                    parser, peek(parser)->span,
+                    FREYA_DIAG_PARSE_EXPECTED,
+                    want_to ? "expected 'TO' between the Map "
+                              "key and value types"
+                            : "expected 'AND' between type "
+                              "arguments");
+            }
+            advance(parser); /* AND / TO */
+            skip_newlines(parser);
+            first = 0;
+            continue;
+        }
+        break;
     }
-    return type;
+    return deepest;
 }
 
 /* The function type Function(A, B) returns C, after the name.
@@ -87,8 +116,8 @@ static FreyaType *parse_function_type(Parser *parser,
     skip_newlines(parser);
     freya_parser_expect(parser, FREYA_TOK_RPAREN,
                         "')' after function parameter types");
-    freya_parser_expect_word(parser, "returns",
-                             "'returns' before the function return type");
+    freya_parser_expect_word(parser, "RETURNS",
+                             "'RETURNS' before the function return type");
     {
         int return_depth;
         parser->depth++;
@@ -99,7 +128,7 @@ static FreyaType *parse_function_type(Parser *parser,
         }
     }
     *depth_out = deepest + 1;
-    return parse_array_suffix(parser, type, depth_out);
+    return type;
 }
 
 /* 'Function' is reserved in type position: it names the
@@ -113,7 +142,7 @@ static FreyaType *error_reserved_function(Parser *parser,
         parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
         "reserved type name 'Function'",
         "write the function type with its parameter and return "
-        "types, as in 'Function(integer) returns integer', and name a user "
+        "types, as in 'Function(integer) RETURNS integer', and name a user "
         "type something else",
         "'Function' is reserved for the function type "
         "Function(A) returns B and cannot name another type");
@@ -123,28 +152,39 @@ static FreyaType *error_reserved_function(Parser *parser,
         advance(parser); /* :: or . */
         advance(parser); /* qualified name */
     }
-    if (match(parser, FREYA_TOK_LT)) {
-        skip_newlines(parser);
-        for (;;) {
-            int arg_depth;
-            parser->depth++;
-            (void)parse_type_depth(parser, &arg_depth);
-            parser->depth--;
-            skip_newlines(parser);
-            if (!match(parser, FREYA_TOK_COMMA)) break;
-            skip_newlines(parser);
-        }
-        skip_newlines(parser);
-        freya_parser_expect_gt(parser);
+    if (check(parser, FREYA_TOK_OF)) {
+        FreyaVec discarded;
+        freya_vec_init(&discarded, sizeof(FreyaType *));
+        (void)parse_of_type_args(parser, &discarded, NULL, 0);
     }
     *depth_out = 1;
-    return parse_array_suffix(
-        parser,
-        freya_parser_new_type(parser, FREYA_TYPE_ERROR, span),
-        depth_out);
+    return freya_parser_new_type(parser, FREYA_TYPE_ERROR, span);
+}
+
+
+static void reject_flat_of_chain(Parser *parser, FreyaSpan span) {
+    freya_parser_error_ex(
+        parser, span, FREYA_DIAG_PARSE_EXPECTED,
+        "ambiguous OF chain",
+        "parenthesize the nested generic type, as in "
+        "'Maybe OF (Result OF string AND Error)'",
+        "a nested generic type argument is parenthesized; "
+        "'OF' does not chain flat");
 }
 
 static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
+    return parse_type_depth_of(parser, depth_out, 1);
+}
+
+/* allow_of is 0 for a type written directly as an OF
+   argument or an ARRAY OF element: a nested generic there
+   is parenthesized, as in Maybe OF (Result OF string AND
+   Error) and ARRAY OF (Maybe OF integer), so a flat
+   X OF Y OF Z chain is a plain error. Parentheses, tuple
+   elements, and function parameter and return types reset
+   the allowance. */
+static FreyaType *parse_type_depth_of(Parser *parser, int *depth_out,
+                                      int allow_of) {
     const FreyaToken *name;
     /* Entry check, before any recursive descent: parenthesized
        types, function return types, and generic arguments
@@ -163,6 +203,22 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
                                      peek(parser)->span);
     }
     *depth_out = 1;
+    if (check(parser, FREYA_TOK_ARRAY)) {
+        FreyaSpan span = advance(parser)->span; /* ARRAY */
+        if (!allow_of) {
+            reject_flat_of_chain(parser, span);
+        }
+        FreyaType *elem;
+        int elem_depth;
+        freya_parser_expect(parser, FREYA_TOK_OF,
+                            "'OF' after array in an array type");
+        skip_newlines(parser);
+        parser->depth++;
+        elem = parse_type_depth_of(parser, &elem_depth, 0);
+        parser->depth--;
+        *depth_out = elem_depth + 1;
+        return freya_parser_make_array_type(parser, elem, span);
+    }
     if (freya_parser_at_macro_invocation(parser)) {
         /* Macro invocation in type position: name!(...) expands
            to a type before checking. An array suffix may follow
@@ -201,7 +257,7 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
         freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
         type->macro_tokens = freya_parser_collect_delimited(
             parser, &type->macro_token_count, first->span);
-        return parse_array_suffix(parser, type, depth_out);
+        return type;
     }
     if (check(parser, FREYA_TOK_LPAREN)) {
         FreyaType *type;
@@ -239,7 +295,7 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
         skip_newlines(parser);
         freya_parser_expect(parser, FREYA_TOK_RPAREN, "')' after parenthesized type");
         *depth_out = deepest;
-        return parse_array_suffix(parser, type, depth_out);
+        return type;
     }
     if (check(parser, FREYA_TOK_IDENT) &&
         strcmp(peek(parser)->text, "Function") == 0) {
@@ -255,17 +311,17 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
          (peek_at(parser, 1)->kind == FREYA_TOK_IDENT ||
           peek_at(parser, 1)->kind == FREYA_TOK_LPAREN))) {
         /* reference is a binding property, not a type:
-           Option<reference Node> and reference Node[] have no
+           Maybe<reference Node> and reference Node[] have no
            meaning. A type named reference still parses when no
            second type follows. */
         FreyaSpan span = peek(parser)->span;
         freya_parser_error_ex(
             parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
-            "'reference' is not a type",
-            "put 'reference' on the binding or field, as in "
-            "'reference variable name: type = place' or 'public "
+            "'REFERENCE' is not a type",
+            "put 'REFERENCE' on the binding or field, as in "
+            "'REFERENCE VARIABLE name: TYPE = place' or 'public "
             "reference name: type'",
-            "'reference' is a binding property, not a type; it "
+            "'REFERENCE' is a binding property, not a type; it "
             "cannot appear inside a type");
         if (check(parser, FREYA_TOK_MUTABLE)) {
             advance(parser); /* mutable */
@@ -274,7 +330,7 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
         return parse_type_depth(parser, depth_out);
     }
     if (check(parser, FREYA_TOK_IDENT) &&
-        strcmp(peek(parser)->text, "dynamic") == 0 &&
+        strcmp(peek(parser)->text, "DYNAMIC") == 0 &&
         peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
         /* Trait object type: dynamic Trait, dynamic module::Trait<args>.
            dynamic is contextual in type position, so a type named dynamic
@@ -316,31 +372,15 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
             return error_reserved_function(parser, trait->span,
                                            depth_out);
         }
-        if (match(parser, FREYA_TOK_LT)) {
-            int deepest = 0;
-            skip_newlines(parser);
-            for (;;) {
-                FreyaType *arg;
-                int arg_depth;
-                parser->depth++;
-                arg = parse_type_depth(parser, &arg_depth);
-                parser->depth--;
-                if (arg_depth > deepest) {
-                    deepest = arg_depth;
-                }
-                FREYA_VEC_PUSH(parser->arena, &type->type_args,
-                               FreyaType *, arg);
-                skip_newlines(parser);
-                if (!match(parser, FREYA_TOK_COMMA)) {
-                    break;
-                }
-                skip_newlines(parser);
+        if (check(parser, FREYA_TOK_OF)) {
+            if (!allow_of) {
+                reject_flat_of_chain(parser, span);
             }
-            skip_newlines(parser);
-            freya_parser_expect_gt(parser);
-            *depth_out = deepest + 1;
+            *depth_out = parse_of_type_args(parser, &type->type_args,
+                                            type->struct_name, 0) +
+                         1;
         }
-        return parse_array_suffix(parser, type, depth_out);
+        return type;
     }
     name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a type name");
     FreyaType *type = NULL;
@@ -413,7 +453,7 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
                 parser, &qualified, count - 1);
             type->struct_name = member->text;
         }
-    } else if (!check(parser, FREYA_TOK_LT)) {
+    } else if (!check(parser, FREYA_TOK_OF)) {
         FreyaTypeKind builtin;
         if (freya_parser_builtin_type_kind(name->text, &builtin)) {
             type = freya_parser_new_type(parser, builtin, name->span);
@@ -426,83 +466,67 @@ static FreyaType *parse_type_depth(Parser *parser, int *depth_out) {
         type = freya_parser_new_type(parser, FREYA_TYPE_STRUCT, name->span);
         type->struct_name = name->text;
     }
-    if (name->text != NULL &&
+    if (check(parser, FREYA_TOK_OF) && name->text != NULL &&
         (strcmp(name->text, "Map") == 0 ||
          strcmp(name->text, "Set") == 0) &&
-        type->module_alias == NULL && check(parser, FREYA_TOK_LT)) {
+        type->module_alias == NULL) {
+        if (!allow_of) {
+            reject_flat_of_chain(parser, name->span);
+        }
         FreyaType *collection = freya_parser_new_type(
             parser,
             strcmp(name->text, "Map") == 0 ? FREYA_TYPE_MAP
                                            : FREYA_TYPE_SET,
             name->span);
         collection->struct_name = name->text;
-        advance(parser);
-        skip_newlines(parser);
-        {
-            int deepest = 0;
-            for (;;) {
-                FreyaType *arg;
-                int arg_depth;
-                parser->depth++;
-                arg = parse_type_depth(parser, &arg_depth);
-                parser->depth--;
-                if (arg_depth > deepest) {
-                    deepest = arg_depth;
-                }
-                FREYA_VEC_PUSH(parser->arena, &collection->type_args,
-                               FreyaType *, arg);
-                skip_newlines(parser);
-                if (!match(parser, FREYA_TOK_COMMA)) break;
-                skip_newlines(parser);
-            }
-            *depth_out = deepest + 1;
-        }
-        skip_newlines(parser);
-        freya_parser_expect_gt(parser);
+        *depth_out = parse_of_type_args(
+                          parser, &collection->type_args, name->text,
+                          strcmp(name->text, "Map") == 0 ? 2 : 1) +
+                     1;
         type = collection;
-    } else if (type->module_alias == NULL &&
-               check(parser, FREYA_TOK_LT) &&
+    } else if (check(parser, FREYA_TOK_OF) &&
+               type->module_alias == NULL &&
                freya_parser_elem_type_kind(name->text, &elem_kind)) {
+        if (!allow_of) {
+            reject_flat_of_chain(parser, name->span);
+        }
         FreyaType *iterator =
             freya_parser_new_type(parser, elem_kind, name->span);
-        advance(parser);
-        skip_newlines(parser);
-        {
-            int elem_depth;
-            parser->depth++;
-            iterator->elem = parse_type_depth(parser, &elem_depth);
-            parser->depth--;
-            *depth_out = elem_depth + 1;
+        FreyaVec args;
+        freya_vec_init(&args, sizeof(FreyaType *));
+        *depth_out =
+            parse_of_type_args(parser, &args, name->text, 1) + 1;
+        if (args.count == 1) {
+            iterator->elem =
+                *(FreyaType **)freya_vec_get(&args, 0);
+        } else {
+            freya_parser_error_at(
+                parser, name->span, FREYA_DIAG_PARSE_EXPECTED,
+                "expected exactly one type argument after of");
+            iterator->elem = freya_parser_new_type(
+                parser, FREYA_TYPE_ERROR, name->span);
         }
-        skip_newlines(parser);
-        freya_parser_expect_gt(parser);
         type = iterator;
-    } else if (check(parser, FREYA_TOK_LT)) {
-        int deepest = 0;
-        advance(parser);
-        skip_newlines(parser);
-        for (;;) {
-            FreyaType *arg;
-            int arg_depth;
-            parser->depth++;
-            arg = parse_type_depth(parser, &arg_depth);
-            parser->depth--;
-            if (arg_depth > deepest) {
-                deepest = arg_depth;
-            }
-            FREYA_VEC_PUSH(parser->arena, &type->type_args, FreyaType *,
-                           arg);
-            skip_newlines(parser);
-            if (!match(parser, FREYA_TOK_COMMA)) {
-                break;
-            }
-            skip_newlines(parser);
+    } else if (check(parser, FREYA_TOK_OF)) {
+        if (!allow_of) {
+            reject_flat_of_chain(parser, name->span);
         }
-        skip_newlines(parser);
-        freya_parser_expect_gt(parser);
-        *depth_out = deepest + 1;
+        *depth_out = parse_of_type_args(
+                          parser, &type->type_args, type->struct_name,
+                          type->module_alias == NULL &&
+                                  type->struct_name != NULL &&
+                                  strcmp(type->struct_name,
+                                         "Maybe") == 0
+                              ? 1
+                              : type->module_alias == NULL &&
+                                        type->struct_name != NULL &&
+                                        strcmp(type->struct_name,
+                                               "Result") == 0
+                                    ? 2
+                                    : 0) +
+                     1;
     }
-    return parse_array_suffix(parser, type, depth_out);
+    return type;
 }
 
 FreyaType *freya_parser_parse_type(Parser *parser) {
@@ -510,69 +534,31 @@ FreyaType *freya_parser_parse_type(Parser *parser) {
     return parse_type_depth(parser, &depth);
 }
 
-/* Speculatively parses <type, ...> at the current '<'. Commits only
-   when a call or collection literal follows, so that a < b > c remains a
-   comparison. On failure the parser state is restored. */
-int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out) {
-    size_t saved_pos = parser->pos;
-    FreyaDiagMark saved_diags = freya_diag_mark(parser->diags);
-    int saved_failed = parser->failed;
-    int saved_suppress = parser->suppress;
-    size_t saved_errors = parser->error_count;
-    int saved_pending_gt = parser->pending_gt;
-    FreyaVec args;
-    freya_vec_init(&args, sizeof(FreyaType *));
-    advance(parser); /* < */
-    skip_newlines(parser);
-    for (;;) {
-        FreyaType *arg;
-        parser->depth++;
-        arg = freya_parser_parse_type(parser);
-        parser->depth--;
-        FREYA_VEC_PUSH(parser->arena, &args, FreyaType *, arg);
-        skip_newlines(parser);
-        if (!match(parser, FREYA_TOK_COMMA)) {
-            break;
-        }
-        skip_newlines(parser);
-    }
-    skip_newlines(parser);
-    if (!parser->pending_gt && !check(parser, FREYA_TOK_GT) &&
-        !check(parser, FREYA_TOK_SHR)) {
-        parser->pos = saved_pos;
-        freya_diag_rollback(parser->arena, parser->diags, saved_diags);
-        parser->failed = saved_failed;
-        parser->suppress = saved_suppress;
-        parser->error_count = saved_errors;
-        parser->pending_gt = saved_pending_gt;
+/* Parses OF type arguments at a call or construction site:
+   identity OF integer(value), NEW Box OF integer(...),
+   Map OF string TO integer { ... }. OF is a reserved
+   keyword, so no speculation is needed. The owner name
+   selects the connector rule (Map joins with TO). */
+int freya_parser_try_parse_type_args(Parser *parser, FreyaVec *out,
+                                     const char *owner) {
+    freya_vec_init(out, sizeof(FreyaType *));
+    if (!check(parser, FREYA_TOK_OF)) {
         return 0;
     }
-    freya_parser_expect_gt(parser);
-    if (parser->pending_gt ||
-        (!check(parser, FREYA_TOK_LPAREN) &&
-         !check(parser, FREYA_TOK_LBRACE) &&
-         !check(parser, FREYA_TOK_COLONCOLON) &&
-         !check(parser, FREYA_TOK_COMMA) &&
-         !check(parser, FREYA_TOK_RPAREN) &&
-         !check(parser, FREYA_TOK_RBRACE) &&
-         !check(parser, FREYA_TOK_RBRACKET) &&
-         !check(parser, FREYA_TOK_NEWLINE) &&
-         !check(parser, FREYA_TOK_END) &&
-         !check(parser, FREYA_TOK_EOF))) {
-        parser->pos = saved_pos;
-        freya_diag_rollback(parser->arena, parser->diags, saved_diags);
-        parser->failed = saved_failed;
-        parser->suppress = saved_suppress;
-        parser->error_count = saved_errors;
-        parser->pending_gt = saved_pending_gt;
-        return 0;
-    }
-    *out = args;
+    (void)parse_of_type_args(parser, out, owner,
+                             owner != NULL &&
+                                     strcmp(owner, "Map") == 0
+                                 ? 2
+                                 : owner != NULL &&
+                                           (strcmp(owner, "Set") == 0 ||
+                                            strcmp(owner, "ARRAY") == 0)
+                                       ? 1
+                                       : 0);
     return 1;
 }
 
 /* Parses a trait reference: Name, alias::Name, the full path
-   std::iter::Iterator, or Name<type, ...>. Used for type
+   std::iter::Iterator, or Name OF type. Used for type
    parameter bounds and trait implement headers. */
 void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
     const FreyaToken *name =
@@ -607,23 +593,9 @@ void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound) {
         freya_parser_qualified_join(parser, &qualified, count - 1);
     bound->trait_name =
         freya_parser_qualified_segment(&qualified, count - 1);
-    if (match(parser, FREYA_TOK_LT)) {
-        skip_newlines(parser);
-        for (;;) {
-            FreyaType *arg;
-            parser->depth++;
-            arg = freya_parser_parse_type(parser);
-            parser->depth--;
-            FREYA_VEC_PUSH(parser->arena, &bound->type_args, FreyaType *,
-                           arg);
-            skip_newlines(parser);
-            if (!match(parser, FREYA_TOK_COMMA)) {
-                break;
-            }
-            skip_newlines(parser);
-        }
-        skip_newlines(parser);
-        freya_parser_expect_gt(parser);
+    if (check(parser, FREYA_TOK_OF)) {
+        (void)parse_of_type_args(parser, &bound->type_args,
+                                 bound->trait_name, 0);
     }
 }
 
@@ -711,10 +683,10 @@ static FreyaBoundExpr *parse_bound_expr(Parser *parser) {
         if (op != 0 && peek(parser)->kind != (FreyaTokenKind)op) {
             freya_parser_error_ex(
                 parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
-                "mixed 'and' and 'or' in a bound",
+                "mixed 'AND' and 'OR' in a bound",
                 "parenthesize the grouping, as in "
-                "'(Show and Eq) or Clone'",
-                "a bound mixing 'and' and 'or' needs explicit "
+                "'(Show AND Eq) OR Clone'",
+                "a bound mixing 'AND' and 'OR' needs explicit "
                 "parentheses");
         }
         op = peek(parser)->kind;
@@ -818,7 +790,7 @@ void freya_parser_parse_where_clause(Parser *parser, FreyaVec *out,
                                      int is_generic, FreyaSpan span,
                                      const char *what) {
     freya_vec_init(out, sizeof(FreyaTypeParam));
-    if (!at_word(parser, 0, "where")) {
+    if (!at_word(parser, 0, "WHERE")) {
         if (is_generic) {
             char message[192];
             snprintf(message, sizeof message,
@@ -827,10 +799,10 @@ void freya_parser_parse_where_clause(Parser *parser, FreyaVec *out,
                      what);
             freya_parser_error_ex(
                 parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
-                "'generic' without type parameters",
+                "'GENERIC' without type parameters",
                 "declare the parameters in a where clause, as "
-                "in 'where T: typing::AnyType', or drop "
-                "'generic'",
+                "in 'WHERE T: typing::AnyType', or drop "
+                "'GENERIC'",
                 message);
         }
         return;
@@ -839,14 +811,14 @@ void freya_parser_parse_where_clause(Parser *parser, FreyaVec *out,
         char message[192];
         snprintf(message, sizeof message,
                  "a %s declaring type parameters must be "
-                 "marked 'generic'",
+                 "marked 'GENERIC'",
                  what);
         freya_parser_error_ex(
             parser, peek(parser)->span,
             FREYA_DIAG_PARSE_INVALID_DECLARATION,
-            "type parameters without 'generic'",
-            "write 'generic' before the declaration, as in "
-            "'private generic function'",
+            "type parameters without 'GENERIC'",
+            "write 'GENERIC' before the declaration, as in "
+            "'PRIVATE generic function'",
             message);
     }
     advance(parser); /* where */

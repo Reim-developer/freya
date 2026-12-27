@@ -6,6 +6,41 @@
    cycles, and the freya_check entry points. Function signature
    and body checking live in checker_function.c. */
 
+/* A constant string may be written as a concatenation of
+   string literals across lines; fold it to one literal so
+   the constant stays a compile-time literal. */
+static int fold_constant_string(FreyaChecker *checker,
+                                FreyaExpr *expr, char **out,
+                                size_t *length) {
+    if (expr->kind == FREYA_EXPR_STRING) {
+        *out = freya_arena_strndup(checker->arena, expr->text,
+                                   expr->text_length);
+        *length = expr->text_length;
+        return 1;
+    }
+    if (expr->kind == FREYA_EXPR_BINARY &&
+        expr->op == FREYA_OP_ADD) {
+        char *left = NULL;
+        char *right = NULL;
+        size_t left_length = 0;
+        size_t right_length = 0;
+        if (!fold_constant_string(checker, expr->left, &left,
+                                  &left_length) ||
+            !fold_constant_string(checker, expr->right, &right,
+                                  &right_length)) {
+            return 0;
+        }
+        *out = freya_arena_alloc(checker->arena,
+                                 left_length + right_length + 1);
+        memcpy(*out, left, left_length);
+        memcpy(*out + left_length, right, right_length);
+        (*out)[left_length + right_length] = '\0';
+        *length = left_length + right_length;
+        return 1;
+    }
+    return 0;
+}
+
 static int test_block_included(const FreyaChecker *checker,
                                const FreyaFunction *function) {
     if (!function->is_test && !function->is_setup &&
@@ -56,7 +91,7 @@ static void assign_host_indices(FreyaProgram *program) {
 static int struct_name_is_reserved(FreyaChecker *checker,
                                    const char *name) {
     static const char *const RESERVED[] = {
-        "Option", "Map",    "Set",      "Result",
+        "Maybe", "Map",    "Set",      "Result",
         "Pair",   "JsonValue", "Function", "Iterator",
         "Some",   "None",   "Success",       "Failure",
     };
@@ -164,8 +199,7 @@ static void validate_structs(FreyaChecker *checker) {
         if (!decl->is_builtin && decl->name != NULL &&
             struct_name_is_reserved(checker, decl->name)) {
             freya_checker_diag(checker, decl->span, FREYA_DIAG_NAME_DUPLICATE,
-                 "structure name '%s' collides with an enumeration, trait, or "
-                 "builtin type",
+                 "structure name '%s' collides with an enumeration, trait, or builtin type",
                  decl->name);
         }
         if (decl->fields.count == 0 && !decl->is_class) {
@@ -348,7 +382,7 @@ static void validate_enums(FreyaChecker *checker) {
              strcmp(decl->name, "None") == 0 ||
              strcmp(decl->name, "Success") == 0 ||
              strcmp(decl->name, "Failure") == 0 ||
-             strcmp(decl->name, "Option") == 0 ||
+             strcmp(decl->name, "Maybe") == 0 ||
                  strcmp(decl->name, "Map") == 0 ||
                  strcmp(decl->name, "Set") == 0 ||
              strcmp(decl->name, "Result") == 0 ||
@@ -359,8 +393,7 @@ static void validate_enums(FreyaChecker *checker) {
              freya_checker_find_trait(checker, decl->name) != NULL ||
              strcmp(decl->name, "Iterator") == 0)) {
             freya_checker_diag(checker, decl->span, FREYA_DIAG_TYPE_INVALID,
-                 "enumeration name '%s' is reserved for a builtin type, trait, "
-                 "or variant",
+                 "enumeration name '%s' is reserved for a builtin type, trait, or variant",
                  decl->name);
         }
         if (decl->variants.count == 0) {
@@ -478,7 +511,7 @@ static void validate_constants(FreyaChecker *checker) {
                 char prefix[224];
                 snprintf(what, sizeof what, "constant '%s'",
                          decl->name);
-                snprintf(prefix, sizeof prefix, "const %s",
+                snprintf(prefix, sizeof prefix, "CONSTANT %s",
                          decl->name);
                 freya_checker_diag_missing_annotation(
                     checker, decl->name_span, what, actual, prefix,
@@ -493,6 +526,22 @@ static void validate_constants(FreyaChecker *checker) {
             freya_checker_diag(checker, decl->span, FREYA_DIAG_TYPE_MISMATCH,
                  "constants must have a numeric, boolean, character, or "
                  "string type");
+        }
+        if (decl->value->kind == FREYA_EXPR_BINARY) {
+            char *folded = NULL;
+            size_t folded_length = 0;
+            if (fold_constant_string(checker, decl->value, &folded,
+                                     &folded_length)) {
+                FreyaExpr *literal = freya_arena_alloc(
+                    checker->arena, sizeof *literal);
+                memset(literal, 0, sizeof *literal);
+                literal->kind = FREYA_EXPR_STRING;
+                literal->span = decl->value->span;
+                literal->text = folded;
+                literal->text_length = folded_length;
+                literal->core_method = -1;
+                decl->value = literal;
+            }
         }
         if (!((decl->value->kind == FREYA_EXPR_INTEGER ||
                decl->value->kind == FREYA_EXPR_FLOAT ||
@@ -585,7 +634,7 @@ static void validate_traits(FreyaChecker *checker) {
             }
             if (decl->name != NULL &&
                 (freya_checker_is_builtin_trait_name(decl->name) ||
-                 strcmp(decl->name, "Option") == 0 ||
+                 strcmp(decl->name, "Maybe") == 0 ||
                  strcmp(decl->name, "Map") == 0 ||
                  strcmp(decl->name, "Set") == 0 ||
                  strcmp(decl->name, "Result") == 0 ||
@@ -602,8 +651,7 @@ static void validate_traits(FreyaChecker *checker) {
                      NULL)) {
                 freya_checker_diag(checker, decl->span,
                     FREYA_DIAG_NAME_DUPLICATE,
-                     "trait name '%s' collides with a builtin trait or "
-                     "a declared type or function",
+                     "trait name '%s' collides with a builtin trait or a declared type or function",
                      decl->name);
             }
         }
@@ -622,8 +670,7 @@ static void validate_traits(FreyaChecker *checker) {
             if (method->type_params.count > 0) {
                 freya_checker_diag(checker, method->span,
                     FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                     "trait method '%s' must not declare its own type "
-                     "parameters",
+                     "trait method '%s' must not declare its own type parameters",
                      method->name);
             }
             {
@@ -643,8 +690,7 @@ static void validate_traits(FreyaChecker *checker) {
             if (method->params.count == 0) {
                 freya_checker_diag(checker, method->span,
                     FREYA_DIAG_TYPE_MISMATCH,
-                     "trait method '%s' must take self as its first "
-                     "parameter",
+                     "trait method '%s' must take SELF as its first parameter",
                      method->name);
             }
             for (k = 0; k < method->params.count; k++) {
@@ -674,7 +720,7 @@ static void validate_traits(FreyaChecker *checker) {
                             snprintf(prefix, sizeof prefix,
                                      "%s%s",
                                      param->is_mutable
-                                         ? "mutable variable "
+                                         ? "MUTABLE VARIABLE "
                                          : "",
                                      param->name);
                             freya_checker_diag_missing_annotation(
@@ -700,24 +746,20 @@ static void validate_traits(FreyaChecker *checker) {
                 if (param->default_value != NULL || param->is_variadic) {
                     freya_checker_diag(checker, param->span,
                         FREYA_DIAG_TYPE_INVALID,
-                         "trait method parameter '%s' cannot have a "
-                         "default value or be variadic",
+                         "trait method parameter '%s' cannot have a default value or be variadic",
                          param->name);
                 }
                 if (k == 0 && param->is_reference) {
                     freya_checker_diag(
                         checker, param->span, FREYA_DIAG_TYPE_INVALID,
-                        "trait method '%s' cannot take reference "
-                        "self; trait and dynamic dispatch cannot "
-                        "express it, so declare reference self "
-                        "only on an inherent or class method",
+                        "trait method '%s' cannot take reference SELF; trait and dynamic dispatch cannot express it, so declare reference SELF only on an inherent or class method",
                         method->name);
                 }
                 if (k == 0 &&
-                    (strcmp(param->name, "self") != 0 ||
+                    (strcmp(param->name, "SELF") != 0 ||
                      param->type->kind != FREYA_TYPE_PARAM ||
                      param->type->struct_name == NULL ||
-                     strcmp(param->type->struct_name, "Self") != 0)) {
+                     strcmp(param->type->struct_name, "SELF") != 0)) {
                     freya_checker_diag(checker, param->span,
                         FREYA_DIAG_TYPE_MISMATCH,
                          "the first parameter of trait method '%s' "
@@ -760,7 +802,7 @@ static void validate_impls(FreyaChecker *checker) {
         checker->diags->current_file = implement->file;
         checker->type_params = &implement->type_params;
         checker->extra_type_params = NULL;
-        freya_checker_validate_type_params(checker, &implement->type_params, "implement");
+        freya_checker_validate_type_params(checker, &implement->type_params, "IMPLEMENT");
         freya_checker_validate_bounds(checker, &implement->type_params);
         if (!implement->is_class_body) {
             FreyaVec types;
@@ -795,7 +837,7 @@ static void validate_impls(FreyaChecker *checker) {
                 }
             }
             freya_checker_check_unused_type_params(
-                checker, &implement->type_params, "implement",
+                checker, &implement->type_params, "IMPLEMENT",
                 &types);
         }
         freya_checker_validate_type(checker, implement->receiver, 0,
@@ -828,9 +870,7 @@ static void validate_impls(FreyaChecker *checker) {
             if (!in_order) {
                 freya_checker_diag(checker, implement->span,
                     FREYA_DIAG_TYPE_INVALID,
-                     "generic implement receiver must apply the implement type "
-                     "parameters in order, as in generic implement Box<T> "
-                     "where T: typing::AnyType:");
+                     "generic implement receiver must apply the IMPLEMENT TYPE parameters IN order, AS IN generic implement Box OF T WHERE T: typing::AnyType:");
             }
         }
         if (implement->trait_name != NULL) {
@@ -877,8 +917,7 @@ static void validate_impls(FreyaChecker *checker) {
                     trait->type_params.count) {
                     freya_checker_diag(checker, implement->span,
                         FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                         "trait '%s' requires %zu type argument(s) in "
-                         "an implement, found %zu",
+                         "TRAIT '%s' requires %zu type argument(s) in an implement, found %zu",
                          trait->name, trait->type_params.count,
                          implement->trait_args.count);
                 }
@@ -962,7 +1001,7 @@ static void validate_impls(FreyaChecker *checker) {
                 for (k = 0; k < method->params.count; k++) {
                     FreyaParam *param = (FreyaParam *)freya_vec_get(
                         &method->params, k);
-                    if (strcmp(param->name, "self") == 0) {
+                    if (strcmp(param->name, "SELF") == 0) {
                         freya_checker_diag(
                             checker, param->span,
                                 FREYA_DIAG_CONSTRUCTOR_INVALID,
@@ -1002,7 +1041,7 @@ static void validate_impls(FreyaChecker *checker) {
                 freya_checker_diag(checker, method->span,
                     FREYA_DIAG_TYPE_MISMATCH,
                      "method '%s' must take self as its first "
-                     "parameter",
+                     "PARAMETER",
                      method->name);
             } else {
                 FreyaParam *self_param =
@@ -1014,7 +1053,7 @@ static void validate_impls(FreyaChecker *checker) {
                         "self cannot have a default value or be "
                         "variadic");
                 }
-                if (strcmp(self_param->name, "self") != 0) {
+                if (strcmp(self_param->name, "SELF") != 0) {
                     freya_checker_diag(checker, self_param->span,
                         FREYA_DIAG_TYPE_MISMATCH,
                          "the first parameter of method '%s' must be "
@@ -1070,8 +1109,7 @@ static void validate_impls(FreyaChecker *checker) {
                 if (method->type_params.count > 0) {
                     freya_checker_diag(checker, method->span,
                         FREYA_DIAG_TYPE_MISMATCH,
-                         "trait implement method '%s' must not declare its "
-                         "own type parameters",
+                         "trait implement method '%s' must not declare its own type parameters",
                          method->name);
                 }
                 for (k = 0; k < method->params.count; k++) {
@@ -1081,8 +1119,7 @@ static void validate_impls(FreyaChecker *checker) {
                         param->is_variadic) {
                         freya_checker_diag(checker, param->span,
                             FREYA_DIAG_TYPE_INVALID,
-                             "trait implement method parameter '%s' cannot "
-                             "have a default value or be variadic",
+                             "trait implement method parameter '%s' cannot have a default value or be variadic",
                              param->name);
                     }
                 }
@@ -1218,8 +1255,7 @@ static void validate_impls(FreyaChecker *checker) {
                     char name_buffer[160];
                     freya_checker_diag(checker, implement->span,
                         FREYA_DIAG_TYPE_BOUND,
-                         "implement of trait '%s' for type %s is missing "
-                         "method '%s'",
+                         "implement of trait '%s' for type %s is missing method '%s'",
                          trait->name,
                          freya_type_name(implement->receiver, name_buffer,
                                          sizeof name_buffer),
@@ -1279,12 +1315,12 @@ static void validate_functions(FreyaChecker *checker) {
                                 function->test_name, NULL);
         }
         if (function->is_setup) {
-            setup_key = freya_checker_seen_key(checker->arena, function->file, "setup",
+            setup_key = freya_checker_seen_key(checker->arena, function->file, "SETUP",
                                  NULL);
         }
         if (function->is_teardown) {
             teardown_key = freya_checker_seen_key(checker->arena, function->file,
-                                    "teardown", NULL);
+                                    "TEARDOWN", NULL);
         }
         /* Duplicate diagnostics against previous included
            declarations, collected per category chain and
@@ -1320,7 +1356,7 @@ static void validate_functions(FreyaChecker *checker) {
                 freya_checker_diag(checker, function->span,
                     FREYA_DIAG_NAME_DUPLICATE,
                      "only one %s block is allowed per file",
-                     function->is_setup ? "setup" : "teardown");
+                     function->is_setup ? "SETUP" : "TEARDOWN");
             } else if (event->category == FREYA_CHECKER_DUP_NAME) {
                 freya_checker_diag(checker, function->span,
                     FREYA_DIAG_NAME_DUPLICATE,
@@ -1370,8 +1406,8 @@ static void validate_main(FreyaChecker *checker) {
             checker, freya_span_make(0, 0, 1, 1),
             FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
             "missing entry point",
-            "declare 'private function main() returns void:' or "
-            "'private function main() returns integer:'",
+            "declare 'PRIVATE FUNCTION main() RETURNS void:' or "
+            "'PRIVATE FUNCTION main() RETURNS integer:'",
             "program has no main function");
     } else {
         checker->diags->current_file = main_function->file;
@@ -1380,8 +1416,8 @@ static void validate_main(FreyaChecker *checker) {
                 checker, main_function->span,
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "remove the type parameters: declare "
-                "'private function main() returns void:' or "
-                "'private function main() returns integer:'",
+                "'PRIVATE FUNCTION main() RETURNS void:' or "
+                "'PRIVATE FUNCTION main() RETURNS integer:'",
                 "main must not be generic");
         }
         if (main_function->params.count != 0) {
@@ -1389,8 +1425,8 @@ static void validate_main(FreyaChecker *checker) {
                 checker, main_function->span,
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "remove the parameters: declare 'private "
-                "function main() returns void:' or 'private "
-                "function main() returns integer:' and read program "
+                "FUNCTION main() RETURNS void:' or 'PRIVATE "
+                "FUNCTION main() RETURNS integer:' and read program "
                 "arguments with args()",
                 "main must take no parameters");
         }

@@ -14,169 +14,172 @@ static void expect_type_error(const char *source, const char *needle) {
 
 static void test_initializer_mismatch_blocks_execution(void) {
     expect_type_error(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"before\")\n"
-        "\tvariable x: integer = \"nope\"\n"
+        "\tVARIABLE x: integer = \"nope\"\n"
         "\tprint(x)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "expected integer, found string");
 }
 
 static void test_no_implicit_numeric_conversion(void) {
     expect_type_error(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1 + 2.5)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "no implicit conversion");
 }
 
 static void test_immutable_assignment(void) {
     expect_type_error(
-        "private function main() returns void:\n"
-        "\tvariable x: integer = 1\n"
-        "\tx = 2\n"
-        "end\n",
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: integer = 1\n"
+        "\tBIND 2 TO x\n"
+        "END FUNCTION main\n",
         "immutable");
 }
 
 static void test_missing_return_path(void) {
     expect_type_error(
-        "private function f(n: integer) returns integer:\n"
-        "\tif n > 0:\n"
-        "\t\treturn n\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
+        "\tIF n GREATER THAN 0:\n"
+        "\t\tRETURN n\n"
+        "\tEND\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(1))\n"
-        "end\n",
+        "END FUNCTION main\n",
         "may finish without returning");
 }
 
 static void test_void_return_value(void) {
     expect_type_error(
-        "private function f() returns void:\n"
-        "\treturn 1\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION f() RETURNS void:\n"
+        "\tRETURN 1\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tf()\n"
-        "end\n",
+        "END FUNCTION main\n",
         "returns void");
 }
 
 static void test_unknown_variable_and_function(void) {
     expect_type_error(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(nope)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "unknown variable");
     expect_type_error(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tnope()\n"
-        "end\n",
+        "END FUNCTION main\n",
         "unknown function");
 }
 
 static void test_argument_count_and_type(void) {
     expect_type_error(
-        "private function f(n: integer) returns integer:\n"
-        "\treturn n\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
+        "\tRETURN n\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(1, 2))\n"
-        "end\n",
+        "END FUNCTION main\n",
         "expects 1 argument");
     expect_type_error(
-        "private function f(n: integer) returns integer:\n"
-        "\treturn n\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
+        "\tRETURN n\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(\"x\"))\n"
-        "end\n",
+        "END FUNCTION main\n",
         "argument type mismatch");
 }
 
 static void test_condition_must_be_boolean(void) {
     expect_type_error(
-        "private function main() returns void:\n"
-        "\tif 1:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tIF 1:\n"
         "\t\tprint(1)\n"
-        "\tend\n"
-        "end\n",
+        "\tEND\n"
+        "END FUNCTION main\n",
         "must be boolean");
 }
 
 static void test_break_outside_loop(void) {
     expect_type_error(
-        "private function main() returns void:\n"
-        "\tbreak\n"
-        "end\n",
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tBREAK\n"
+        "END FUNCTION main\n",
         "break outside a loop");
 }
 
 static void test_no_main(void) {
     expect_type_error(
-        "private function f() returns void:\n"
-        "end\n",
+        "PRIVATE FUNCTION f() RETURNS void:\n"
+        "\tDO NOTHING\n"
+        "END FUNCTION f\n",
         "no main function");
 }
 
 static void test_constructor_fields(void) {
     expect_type_error(
-        "private structure Point:\n"
-        "\tpublic field x: integer\n"
-        "\tpublic field y: integer\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable p: Point = new Point(x: 1)\n"
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC FIELD y: integer\n"
+        "END STRUCTURE Point\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE p: Point = NEW Point(x: 1)\n"
         "\tprint(p.x)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "missing field 'y'");
     expect_type_error(
-        "private structure Point:\n"
-        "\tpublic field x: integer\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable p: Point = new Point(x: 1, z: 2)\n"
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Point\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE p: Point = NEW Point(x: 1, z: 2)\n"
         "\tprint(p.x)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "has no field 'z'");
 }
 
 static void test_recursive_struct_by_value(void) {
     expect_type_error(
-        "private structure Node:\n"
-        "\tpublic field next: Node\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "end\n",
+        "PRIVATE STRUCTURE Node:\n"
+        "\tPUBLIC FIELD next: Node\n"
+        "END STRUCTURE Node\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tDO NOTHING\n"
+        "END FUNCTION main\n",
         "contains itself by value");
 }
 
 static void test_empty_array_needs_annotation(void) {
     expect_type_error(
-        "private function main() returns void:\n"
-        "\tprint(len([]))\n"
-        "end\n",
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(len(ARRAY END))\n"
+        "END FUNCTION main\n",
         "empty array literal");
 }
 
 static void test_void_variable(void) {
     expect_type_error(
-        "private function f() returns void:\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable x: void = f()\n"
-        "end\n",
+        "PRIVATE FUNCTION f() RETURNS void:\n"
+        "\tDO NOTHING\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: void = f()\n"
+        "END FUNCTION main\n",
         "void is not a valid type");
 }
 
 static void test_duplicate_declaration(void) {
     expect_type_error(
-        "private function main() returns void:\n"
-        "\tvariable x: integer = 1\n"
-        "\tvariable x: integer = 2\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x: integer = 1\n"
+        "\tVARIABLE x: integer = 2\n"
         "\tprint(x)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "already declared");
 }
 

@@ -7,12 +7,12 @@
 // 0.300000012
 // 42
 
-private function main() returns void:
-	variable answer: i32 = 40i32 + 2i32
-	variable biggest: u64 = 18446744073709551615u64
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE answer: i32 = 40i32 + 2i32
+	VARIABLE biggest: u64 = 18446744073709551615u64
 	print(answer)
 	print(biggest)
 	print(biggest.wrapping_add(1u64))
 	print(0.1f32 + 0.2f32)
 	print("42".parse_u32().value_or(0u32))
-end
+END FUNCTION main

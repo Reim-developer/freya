@@ -118,7 +118,7 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
     case FREYA_EXPR_ENUM_VARIANT: {
         std::string member = textOf(expr->text);
         if (member == "Some" || member == "None") {
-            return "Option";
+            return "Maybe";
         }
         if (member == "Success" || member == "Failure") {
             return "Result";
@@ -572,11 +572,11 @@ void addLocal(Builder &builder, const std::string &name,
     symbol.scopeOffset = scope;
     symbol.visibleFrom = visibleFrom;
     symbol.isReference =
-        detailPrefix.find("reference") != std::string::npos;
+        detailPrefix.find("REFERENCE") != std::string::npos;
     symbol.detail =
         (detailPrefix.empty()
-             ? std::string(isMutable ? "mutable variable "
-                                     : "variable ")
+             ? std::string(isMutable ? "MUTABLE VARIABLE "
+                                     : "VARIABLE ")
              : detailPrefix) +
         name + (typeName.empty() ? "" : ": " + typeName);
     builder.out.file_.symbols.push_back(std::move(symbol));
@@ -609,8 +609,8 @@ void walkPattern(Builder &builder, const FreyaPattern *pattern,
                          pattern->is_mutable, scope, container, 0,
                          pattern->is_reference
                              ? (pattern->is_mutable
-                                    ? "mutable reference "
-                                    : "reference ")
+                                    ? "MUTABLE REFERENCE "
+                                    : "REFERENCE ")
                              : "");
             } else {
                 builder.addReference(
@@ -676,8 +676,8 @@ void walkPattern(Builder &builder, const FreyaPattern *pattern,
                  scope, container, 0,
                  pattern->is_reference
                      ? (pattern->is_mutable
-                            ? "mutable reference "
-                            : "reference ")
+                            ? "MUTABLE REFERENCE "
+                            : "REFERENCE ")
                      : "");
         walkPattern(builder, pattern->sub, scope, container, typeName);
         break;
@@ -718,8 +718,8 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
                      builder.statementEnd(stmt->span.offset),
                      stmt->is_reference
                          ? (stmt->is_mutable
-                                ? "mutable reference variable "
-                                : "reference variable ")
+                                ? "MUTABLE REFERENCE VARIABLE "
+                                : "REFERENCE VARIABLE ")
                          : "");
         }
         for (std::size_t i = 0; i < stmt->bindings.count; i++) {
@@ -735,8 +735,8 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
                          scope, container, 0,
                          binding->is_reference
                              ? (binding->is_mutable
-                                    ? "mutable reference "
-                                    : "reference ")
+                                    ? "MUTABLE REFERENCE "
+                                    : "REFERENCE ")
                              : "");
             }
         }
@@ -769,8 +769,8 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
                      container, 0,
                      stmt->is_reference
                          ? (stmt->is_mutable
-                                ? "mutable reference "
-                                : "reference ")
+                                ? "MUTABLE REFERENCE "
+                                : "REFERENCE ")
                          : "");
         }
         for (std::size_t i = 0; i < stmt->bindings.count; i++) {
@@ -834,6 +834,8 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
             }
             walkBlock(builder, arm->body, scope, container);
         }
+        break;
+    case FREYA_STMT_DO_NOTHING:
         break;
     case FREYA_STMT_MACRO_CALL:
         if (stmt->name != nullptr) {

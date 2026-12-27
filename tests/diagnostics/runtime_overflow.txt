@@ -1,5 +1,5 @@
 exit: 1
-runtime_overflow.frey:3:19: error[E1001]: integer overflow
+runtime_overflow.frey:3:16: error[E1001]: integer overflow
   |
 3 |     print(biggest + 1)
   |                   ^ arithmetic error

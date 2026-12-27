@@ -1,6 +1,6 @@
 exit: 1
-ffi_unsafe_required.frey:3:11: error[E1501]: call to foreign function 'labs' is outside an unsafe expression; write unsafe labs(...) at the FFI boundary
+ffi_unsafe_required.frey:3:8: error[E1501]: call to foreign function 'labs' is outside an unsafe expression; write UNSAFE labs(...) at the FFI boundary
   |
 3 |     print(labs(-1))
   |           ^^^^ unsafe required
-  = help: write the operation inside an 'unsafe' expression at the FFI boundary
+  = help: write the operation inside an 'UNSAFE' expression at the FFI boundary

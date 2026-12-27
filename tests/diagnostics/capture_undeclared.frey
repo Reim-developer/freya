@@ -1,5 +1,6 @@
-private function main() returns void:
-    variable total: integer = 1
-    variable f: Function() returns integer = anonymous function [capture] () returns integer => total
-    print(f())
-end
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE total: integer = 1
+	VARIABLE f: Function() RETURNS integer =
+		ANONYMOUS FUNCTION CAPTURE () RETURNS integer THEN total
+	print(f())
+END FUNCTION main

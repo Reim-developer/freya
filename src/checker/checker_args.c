@@ -259,7 +259,7 @@ typedef struct {
        alias. Both NULL for the closed list of language builtins
        that stay plain builtins (exit, args, env, block_on,
        spawn, thread_spawn) and for the channel primitive behind
-       new Channel<T>(capacity: value). */
+       NEW Channel OF T(capacity: value). */
     const char *public_module;
     const char *public_call;
 } StdSignature;
@@ -291,14 +291,14 @@ static const StdSignature STD_SIGNATURES[] = {
     {"reflect_type_info", FREYA_STD_REFLECT_TYPE_INFO, 1,
      {FREYA_TYPE_STRING, 0, 0}, 0, "reflect", "reflect::type_info"},
     {"reflect_type_name", FREYA_STD_REFLECT_TYPE_NAME, 1,
-     {0, 0, 0}, 1, "reflect", "reflect::type_name<T>"},
+     {0, 0, 0}, 1, "reflect", "reflect::type_name OF T"},
     {"reflect_get_field", FREYA_STD_REFLECT_GET_FIELD, 2,
-     {0, FREYA_TYPE_STRING, 0}, 1, "reflect", "reflect::get_field<T>"},
+     {0, FREYA_TYPE_STRING, 0}, 1, "reflect", "reflect::get_field OF T"},
     {"reflect_call_dynamic", FREYA_STD_REFLECT_CALL_DYNAMIC, 3,
-     {0, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY}, 1, "reflect", "reflect::call_dynamic<T>"},
-    {"reflect_to_json", FREYA_STD_REFLECT_TO_JSON, 1, {0, 0, 0}, 1, "reflect", "reflect::to_json<T>"},
+     {0, FREYA_TYPE_STRING, FREYA_TYPE_ARRAY}, 1, "reflect", "reflect::call_dynamic OF T"},
+    {"reflect_to_json", FREYA_STD_REFLECT_TO_JSON, 1, {0, 0, 0}, 1, "reflect", "reflect::to_json OF T"},
     {"reflect_from_json", FREYA_STD_REFLECT_FROM_JSON, 1,
-     {FREYA_TYPE_ENUM, 0, 0}, 0, "reflect", "reflect::from_json<T>"},
+     {FREYA_TYPE_ENUM, 0, 0}, 0, "reflect", "reflect::from_json OF T"},
     {"asynchronous_sleep", FREYA_STD_ASYNC_SLEEP, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "asynchronous", "asynchronous::sleep"},
     {"asynchronous_yield", FREYA_STD_ASYNC_YIELD, 0, {0, 0, 0}, 0, "asynchronous", "asynchronous::yield_now"},
     {"spawn", FREYA_STD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
@@ -306,10 +306,10 @@ static const StdSignature STD_SIGNATURES[] = {
     {"channel", FREYA_STD_CHANNEL, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, NULL, NULL},
     {"channel_unbounded", FREYA_STD_CHANNEL_UNBOUNDED, 0, {0, 0, 0}, 0, NULL, NULL},
     {"thread_spawn", FREYA_STD_THREAD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
-    {"asynchronous_recv", FREYA_STD_ASYNC_RECV, 1, {0, 0, 0}, 1, "asynchronous", "asynchronous::recv<T>"},
+    {"asynchronous_recv", FREYA_STD_ASYNC_RECV, 1, {0, 0, 0}, 1, "asynchronous", "asynchronous::recv OF T"},
     {"asynchronous_read_file", FREYA_STD_ASYNC_READ_FILE, 1,
      {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::read_asynchronous"},
-    {"asynchronous_send", FREYA_STD_ASYNC_SEND, 2, {0, 0, 0}, 3, "asynchronous", "asynchronous::send<T>"},
+    {"asynchronous_send", FREYA_STD_ASYNC_SEND, 2, {0, 0, 0}, 3, "asynchronous", "asynchronous::send OF T"},
     {"asynchronous_write_file", FREYA_STD_ASYNC_WRITE_FILE, 2,
      {FREYA_TYPE_STRING, FREYA_TYPE_STRING, 0}, 0, "fs", "fs::write_asynchronous"},
     {"ffi_null", FREYA_STD_FFI_NULL, 0, {0, 0, 0}, 0, "ffi", "ffi::null"},
@@ -329,7 +329,7 @@ static const StdSignature STD_SIGNATURES[] = {
     {"ffi_write_byte", FREYA_STD_FFI_WRITE_BYTE, 2,
      {FREYA_TYPE_PTR, FREYA_TYPE_INTEGER, 0}, 0, "ffi", "ffi::write_byte"},
     {"ffi_is_null", FREYA_STD_FFI_IS_NULL, 1, {FREYA_TYPE_PTR, 0, 0}, 0, "ffi", "ffi::is_null"},
-    {"ffi_callback", FREYA_STD_FFI_CALLBACK, 1, {0, 0, 0}, 1, "ffi", "ffi::callback<F>"},
+    {"ffi_callback", FREYA_STD_FFI_CALLBACK, 1, {0, 0, 0}, 1, "ffi", "ffi::callback OF F"},
     {"fs_exists", FREYA_STD_FS_EXISTS, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::exists"},
     {"fs_remove", FREYA_STD_FS_REMOVE, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::remove"},
     {"fs_mkdir", FREYA_STD_FS_MKDIR, 1, {FREYA_TYPE_STRING, 0, 0}, 0, "fs", "fs::mkdir"},
@@ -686,7 +686,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             if (near != NULL && near->public_module != NULL) {
                 char help[256];
                 snprintf(help, sizeof help,
-                         "import std::%s from std as %s and call %s(...)",
+                         "IMPORT std::%s FROM std AS %s and call %s(...)",
                          near->public_module, near->public_module,
                          near->public_call);
                 freya_checker_diag_ex(
@@ -730,7 +730,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         freya_checker_diag_ex(
             checker, expr->span, FREYA_DIAG_PARSE_REMOVED_SPELLING,
             "channel is not a function",
-            "construct a channel with 'new Channel<T>(capacity: "
+            "construct a channel with 'NEW Channel OF T(capacity: "
             "unbounded)' or a written capacity",
             "'channel' is not a callable function");
     }
@@ -738,7 +738,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         !checker->in_stdlib_module) {
         char help[256];
         snprintf(help, sizeof help,
-                 "import std::%s from std as %s and call %s(...)",
+                 "IMPORT std::%s FROM std AS %s and call %s(...)",
                  signature->public_module, signature->public_module,
                  signature->public_call);
         freya_checker_diag_ex(
@@ -947,7 +947,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                                        expr->span);
     case FREYA_STD_READ_LINE:
     case FREYA_STD_ENV:
-        return std_enum_type(checker, "Option", FREYA_TYPE_STRING,
+        return std_enum_type(checker, "Maybe", FREYA_TYPE_STRING,
                              FREYA_TYPE_ERROR, expr->span);
     case FREYA_STD_ARGS: {
         FreyaType *type =
@@ -1061,7 +1061,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-                    "spawn expects a Future<T>, found %s",
+                    "spawn expects a Future OF T, found %s",
                     freya_type_name(arg, name_buffer,
                                     sizeof name_buffer));
             }
@@ -1087,7 +1087,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-                    "block_on expects a Future<T> or Task<T>, "
+                    "block_on expects a Future OF T or Task OF T, "
                     "found %s",
                     freya_type_name(arg, name_buffer,
                                     sizeof name_buffer));
@@ -1106,7 +1106,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 FREYA_DIAG_TYPE_ARGUMENT_COUNT,
                 "channel construction expects exactly one "
                 "element type argument, as in "
-                "new Channel<integer>(capacity: 16)");
+                "NEW Channel OF integer(capacity: 16)");
             type->elem =
                 freya_checker_error_type(checker, expr->span);
         } else {
@@ -1180,10 +1180,10 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                         char help[384];
                         snprintf(
                             help, sizeof help,
-                            "capture a snapshot instead: 'variable "
+                            "capture a snapshot instead: 'VARIABLE "
                             "%s_snapshot: %s = %s' before the "
-                            "spawn, then '[capture "
-                            "%s_snapshot]', or send updates "
+                            "spawn, then 'CAPTURE "
+                            "%s_snapshot', or send updates "
                             "over a channel",
                             capture->name,
                             freya_type_name(capture->type,
@@ -1215,7 +1215,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-                    "asynchronous::recv expects a Channel<T>, found %s",
+                    "asynchronous::recv expects a Channel OF T, found %s",
                     freya_type_name(arg, name_buffer,
                                     sizeof name_buffer));
             }
@@ -1223,7 +1223,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         }
         option = freya_checker_make_type(checker, FREYA_TYPE_ENUM,
                                          expr->span);
-        option->struct_name = "Option";
+        option->struct_name = "Maybe";
         FREYA_VEC_PUSH(checker->arena, &option->type_args, FreyaType *,
                        arg->elem);
         type = freya_checker_make_type(checker, FREYA_TYPE_FUTURE,
@@ -1246,7 +1246,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-                    "asynchronous::send expects a Channel<T>, found %s",
+                    "asynchronous::send expects a Channel OF T, found %s",
                     freya_type_name(arg, name_buffer,
                                     sizeof name_buffer));
             }
@@ -1299,7 +1299,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_ASYNC_TCP_ACCEPT:
     case FREYA_STD_ASYNC_TCP_WRITE:
     case FREYA_STD_ASYNC_TCP_WRITE_BYTES: {
-        /* Future<Result<integer, string>>: the integer is the
+        /* Future<Result OF integer AND string>: the integer is the
            stream handle (connect, accept) or the byte count
            (write, write_bytes), exactly as the synchronous
            builtin returns it to the std/tcp wrapper. */
@@ -1351,7 +1351,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
     case FREYA_STD_ASYNC_PROCESS_SPAWN:
     case FREYA_STD_ASYNC_PROCESS_SPAWN_PIPED:
     case FREYA_STD_ASYNC_PROCESS_WRITE_STDIN: {
-        /* Future<Result<integer, string>>: the child handle
+        /* Future<Result OF integer AND string>: the child handle
            (spawn) or the bytes written (write_stdin). */
         FreyaType *type = freya_checker_make_type(
             checker, FREYA_TYPE_FUTURE, expr->span);
@@ -1499,7 +1499,7 @@ void freya_checker_diag_removed_std(FreyaChecker *checker,
         if (strcmp(STD_SIGNATURES[i].name, name) == 0 &&
             STD_SIGNATURES[i].public_module != NULL) {
             snprintf(help, sizeof help,
-                     "import std::%s from std as %s and call %s(...)",
+                     "IMPORT std::%s FROM std AS %s and call %s(...)",
                      STD_SIGNATURES[i].public_module,
                      STD_SIGNATURES[i].public_module,
                      STD_SIGNATURES[i].public_call);
@@ -1516,7 +1516,7 @@ void freya_checker_diag_removed_std(FreyaChecker *checker,
     freya_checker_diag_ex(
         checker, span,
             FREYA_DIAG_PARSE_MODULE_ACCESS, "module access uses '::'",
-        "import a std module and call 'alias::name(...)'",
+        "IMPORT a std module and call 'alias::name(...)'",
         "'std.%s' is not valid: module access uses '::' through "
         "an imported alias",
         name);

@@ -1,41 +1,41 @@
 // Async workload: spawn many tasks that yield and exchange
 // values over a channel, driven by one block_on. Prints the
 // summed result as a checksum.
-import std::asynchronous from std as asynchronous
+IMPORT std::asynchronous FROM std AS asynchronous
 
-private asynchronous function worker(channel: Channel<integer>,
-	value: integer) returns Future<void>:
-	await asynchronous::yield_now()
-	variable sent: boolean = await asynchronous::send<integer>(channel, value)
-	if not sent:
+PRIVATE ASYNCHRONOUS FUNCTION worker(channel: Channel OF integer,
+	value: integer) RETURNS Future OF void:
+	AWAIT asynchronous::yield_now()
+	VARIABLE sent: boolean = AWAIT asynchronous::send OF integer(channel, value)
+	IF NOT sent:
 		print("send failed")
-	end
-end
+	END
+END FUNCTION worker
 
-private asynchronous function run() returns Future<integer>:
-	variable channel: Channel<integer> = new Channel<integer>(capacity: 64)
-	mutable variable i: integer = 0
-	while i < 2000:
-		variable task: Task<void> = spawn(worker(channel, i))
-		i = i + 1
-	end
-	mutable variable total: integer = 0
-	i = 0
-	while i < 2000:
-		match await asynchronous::recv<integer>(channel):
-			case Some(value):
-				total = total + value
-			end
-			case None:
+PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:
+	VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 64)
+	MUTABLE VARIABLE i: integer = 0
+	WHILE i LESS THAN 2000:
+		VARIABLE task: Task OF void = spawn(worker(channel, i))
+		BIND i + 1 TO i
+	END
+	MUTABLE VARIABLE total: integer = 0
+	BIND 0 TO i
+	WHILE i LESS THAN 2000:
+		MATCH AWAIT asynchronous::recv OF integer(channel):
+			CASE Some(value):
+				BIND total + value TO total
+			END
+			CASE None:
 				print("channel closed early")
-				return total
-			end
-		end
-		i = i + 1
-	end
-	return total
-end
+				RETURN total
+			END
+		END
+		BIND i + 1 TO i
+	END
+	RETURN total
+END FUNCTION run
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(block_on(run()))
-end
+END FUNCTION main

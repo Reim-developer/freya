@@ -105,87 +105,83 @@ void test_regression_109_import_forms(void) {
     test_make_dir_in(work_dir, "lib/core");
     test_make_dir_in(work_dir, "lib/core/net");
     test_write_file_in(work_dir, "build.frey",
-               "import std::build from std as build\n"
-               "public function targets(b: build::Builder) returns "
-               "build::Graph:\n"
+               "IMPORT std::build FROM std AS build\n"
+               "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-               "\tb.public_module(\"core::net\", files: ["
-               "\"lib/core/net.frey\"])\n"
-               "\tb.public_module(\"core::net::http\", files: ["
-               "\"lib/core/net/http.frey\"])\n"
-               "\tvariable app: build::Target = b.freya_test("
-               "\"app\", entry: \"src/main.frey\")\n"
-               "\treturn b.graph([app])\n"
-               "end\n");
+               "\tb.public_module(\"core::net\", files: ARRAY \"lib/core/net.frey\" END)\n"
+               "\tb.public_module(\"core::net::http\", files: ARRAY \"lib/core/net/http.frey\" END)\n"
+               "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+               "\tRETURN b.graph(ARRAY app END)\n"
+               "END FUNCTION targets\n");
     test_write_file_in(work_dir, "lib/core.frey",
-               "public constant ANSWER: integer = 42\n"
-               "public function answer() returns integer:\n"
-               "\treturn ANSWER\n"
-               "end\n");
+               "PUBLIC CONSTANT ANSWER: integer = 42\n"
+               "PUBLIC FUNCTION answer() RETURNS integer:\n"
+               "\tRETURN ANSWER\n"
+               "END FUNCTION answer\n");
     test_write_file_in(work_dir, "lib/core/net.frey",
-               "public constant NET: integer = 7\n");
+               "PUBLIC CONSTANT NET: integer = 7\n");
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "public function status() returns integer:\n"
-               "\treturn 200\n"
-               "end\n");
+               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "\tRETURN 200\n"
+               "END FUNCTION status\n");
 
     /* Full path: access is core::net::http::status, and no
        short name is bound. */
-    expect_ok("import core::net::http from core\n"
-              "private function main() returns void:\n"
-              "\tprint(core::net::http::status())\n"
-              "end\n");
-    expect_load_error("import core::net::http from core\n"
-                 "private function main() returns void:\n"
-                 "\tprint(http::status())\n"
-                 "end\n",
+    expect_ok("IMPORT core::net::http FROM core\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(core::net::http::status())\n"
+    	"END FUNCTION main\n");
+    expect_load_error("IMPORT core::net::http FROM core\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(http::status())\n"
+    	"END FUNCTION main\n",
                  NULL);
     /* The crate prefix may be omitted where from repeats it. */
-    expect_ok("import net::http from core\n"
-              "private function main() returns void:\n"
-              "\tprint(core::net::http::status())\n"
-              "end\n");
+    expect_ok("IMPORT net::http FROM core\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(core::net::http::status())\n"
+    	"END FUNCTION main\n");
 
     /* Alias: access is http::status. */
-    expect_ok("import core::net::http from core as http\n"
-              "private function main() returns void:\n"
-              "\tprint(http::status())\n"
-              "end\n");
+    expect_ok("IMPORT core::net::http FROM core AS http\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(http::status())\n"
+    	"END FUNCTION main\n");
 
     /* Uses: one declaration bound directly, from a submodule
        and from a crate root; the module stays unbound. */
-    expect_ok("uses status from core::net::http\n"
-              "uses ANSWER from core\n"
-              "private function main() returns void:\n"
-              "\tprint(status() + ANSWER)\n"
-              "end\n");
-    expect_load_error("uses status from core::net::http\n"
-                 "private function main() returns void:\n"
-                 "\tprint(http::status())\n"
-                 "end\n",
+    expect_ok("USES status FROM core::net::http\n"
+    	"USES ANSWER FROM core\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(status() + ANSWER)\n"
+    	"END FUNCTION main\n");
+    expect_load_error("USES status FROM core::net::http\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(http::status())\n"
+    	"END FUNCTION main\n",
                  NULL);
 
     /* Plain errors, named by crate-qualified path. */
-    expect_load_error("import \"core/net/http\" as http\n"
-                 "private function main() returns void:\n"
-                 "\tprint(http::status())\n"
-                 "end\n",
+    expect_load_error("IMPORT \"core/net/http\" AS http\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(http::status())\n"
+    	"END FUNCTION main\n",
                  "a string is not an import path");
-    expect_load_error("import nope from nope\n"
-                 "private function main() returns void:\n"
-                 "\tprint(1)\n"
-                 "end\n",
+    expect_load_error("IMPORT nope FROM nope\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1)\n"
+    	"END FUNCTION main\n",
                  "unknown crate 'nope'");
-    expect_load_error("import core::nope from core\n"
-                 "private function main() returns void:\n"
-                 "\tprint(1)\n"
-                 "end\n",
+    expect_load_error("IMPORT core::nope FROM core\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1)\n"
+    	"END FUNCTION main\n",
                  "module 'core::nope' is not in the declared "
                  "module tree");
-    expect_load_error("uses nope from core::net::http\n"
-                 "private function main() returns void:\n"
-                 "\tprint(1)\n"
-                 "end\n",
+    expect_load_error("USES nope FROM core::net::http\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(1)\n"
+    	"END FUNCTION main\n",
                  "module 'core::net::http' has no declaration "
                  "'nope'");
 }

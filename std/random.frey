@@ -3,54 +3,55 @@
 // sequence on every run, and seed makes a sequence reproducible.
 // It is not cryptographic; use std/crypto random_bytes for
 // secrets.
-// Import with: import std::random from std as random
+// Import with: IMPORT std::random FROM std AS random
 
 // Fisher-Yates shuffle in place; the caller observes the new
 // order through the shared array.
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-public generic function shuffle(mutable variable xs: T[]) where T: typing::AnyType returns void:
-	mutable variable i: integer = len(xs) - 1
-	while i > 0:
-		variable j: integer = builtin::random_integer(0, i)
-		variable held: T = xs[i]
-		xs[i] = xs[j]
-		xs[j] = held
-		i -= 1
-	end
-end
+EXPORT GENERIC FUNCTION shuffle(MUTABLE VARIABLE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS void:
+	MUTABLE VARIABLE i: integer = len(xs) - 1
+	WHILE i GREATER THAN 0:
+		VARIABLE j: integer = builtin::random_integer(0, i)
+		VARIABLE held: T = xs AT i
+		BIND xs AT j TO xs AT i
+		BIND held TO xs AT j
+		BIND i - 1 TO i
+	END
+END FUNCTION shuffle
 
-public generic function choice(xs: T[]) where T: typing::AnyType returns Option<T>:
-	if len(xs) == 0:
-		return None
-	end
-	return Some(xs[builtin::random_integer(0, len(xs) - 1)])
-end
+EXPORT GENERIC FUNCTION choice(xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS Maybe OF T:
+	IF len(xs) EQUAL 0:
+		RETURN None
+	END
+	RETURN Some(xs AT builtin::random_integer(0, len(xs) - 1))
+END FUNCTION choice
 
 // k distinct elements in random order. k is clamped to the
 // array length; a non-positive k yields an empty array. The
 // input array is not modified.
-public generic function sample(xs: T[], k: integer) where T: typing::AnyType returns T[]:
-	mutable variable copy: T[] = []
-	for x: T in xs:
+EXPORT GENERIC FUNCTION sample(xs: ARRAY OF T,
+	k: integer) WHERE T: typing::AnyType RETURNS ARRAY OF T:
+	MUTABLE VARIABLE copy: ARRAY OF T = ARRAY END
+	FOR x: T IN xs:
 		copy.push(x)
-	end
-	shuffle<T>(copy)
-	variable count: integer = min(max(k, 0), len(copy))
-	return copy[0..count]
-end
+	END
+	shuffle OF T(copy)
+	VARIABLE count: integer = min(max(k, 0), len(copy))
+	RETURN copy AT 0..count
+END FUNCTION sample
 
-public function boolean() returns boolean:
-	return builtin::random_integer(0, 1) == 1
-end
+EXPORT FUNCTION boolean() RETURNS boolean:
+	RETURN builtin::random_integer(0, 1) EQUAL 1
+END FUNCTION boolean
 
 // Reseeds the generator. Seed 0 selects the default state.
-public function seed(value: integer) returns void:
+EXPORT FUNCTION seed(value: integer) RETURNS void:
 	builtin::random_seed(value)
-end
+END FUNCTION seed
 
 // Uniform in the inclusive range, without modulo bias.
 // min > max is a runtime error.
-public function integer(min: integer, max: integer) returns integer:
-	return builtin::random_integer(min, max)
-end
+EXPORT FUNCTION integer(min: integer, max: integer) RETURNS integer:
+	RETURN builtin::random_integer(min, max)
+END FUNCTION integer

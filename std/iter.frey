@@ -1,128 +1,131 @@
 // Iterator helpers beyond the core adapters, written in Freya.
-// Import with: import std::iter from std as iter
+// Import with: IMPORT std::iter FROM std AS iter
 
 // Yields elements while the predicate holds, then stops.
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-public generic generator function take_while(mutable variable source: Iterator<T>,
-	keep: Function(T) returns boolean) where T: typing::AnyType returns Iterator<T>:
-	for value: T in source:
-		if not keep(value):
-			return
-		end
-		yield value
-	end
-end
+EXPORT GENERIC GENERATOR FUNCTION take_while(MUTABLE VARIABLE source: Iterator OF T,
+	keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS Iterator OF T:
+	FOR value: T IN source:
+		IF NOT keep(value):
+			RETURN
+		END
+		YIELD value
+	END
+END FUNCTION take_while
 
 // Skips elements while the predicate holds, then yields the rest.
-public generic generator function drop_while(mutable variable source: Iterator<T>,
-	skip: Function(T) returns boolean) where T: typing::AnyType returns Iterator<T>:
-	mutable variable dropping: boolean = true
-	for value: T in source:
-		if dropping and skip(value):
-			continue
-		end
-		dropping = false
-		yield value
-	end
-end
+EXPORT GENERIC GENERATOR FUNCTION drop_while(MUTABLE VARIABLE source: Iterator OF T,
+	skip: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS Iterator OF T:
+	MUTABLE VARIABLE dropping: boolean = TRUE
+	FOR value: T IN source:
+		IF dropping AND skip(value):
+			CONTINUE
+		END
+		BIND FALSE TO dropping
+		YIELD value
+	END
+END FUNCTION drop_while
 
 // Running fold: yields the accumulator after each element.
-public generic generator function scan(mutable variable source: Iterator<T>, init: A,
+EXPORT GENERIC GENERATOR FUNCTION scan(MUTABLE VARIABLE source: Iterator OF T, init: A,
 	step: Function(A,
-	T) returns A) where T: typing::AnyType, A: typing::AnyType returns Iterator<A>:
-	mutable variable acc: A = init
-	for value: T in source:
-		acc = step(acc, value)
-		yield acc
-	end
-end
+	T) RETURNS A) WHERE T: typing::AnyType, A: typing::AnyType RETURNS Iterator OF A:
+	MUTABLE VARIABLE acc: A = init
+	FOR value: T IN source:
+		BIND step(acc, value) TO acc
+		YIELD acc
+	END
+END FUNCTION scan
 
 // Integers from start toward end (exclusive) by step, which may
 // be negative. A zero step yields nothing.
-public generator function range_step(start: integer, stop: integer,
-	step: integer) returns Iterator<integer>:
-	if step == 0:
-		return
-	end
-	mutable variable current: integer = start
-	while (step > 0 and current < stop) or (step < 0 and current > stop):
-		yield current
-		current += step
-	end
-end
+EXPORT GENERATOR FUNCTION range_step(start: integer, stop: integer,
+	step: integer) RETURNS Iterator OF integer:
+	IF step EQUAL 0:
+		RETURN
+	END
+	MUTABLE VARIABLE current: integer = start
+	WHILE (step GREATER THAN 0 AND current LESS THAN stop) OR
+		(step LESS THAN 0 AND current GREATER THAN stop):
+		YIELD current
+		BIND current + step TO current
+	END
+END FUNCTION range_step
 
 // The same value forever; consume through take.
-public generic generator function repeat(value: T) where T: typing::AnyType returns Iterator<T>:
-	while true:
-		yield value
-	end
-end
+EXPORT GENERIC GENERATOR FUNCTION repeat(value: T) WHERE T: typing::AnyType RETURNS Iterator OF T:
+	WHILE TRUE:
+		YIELD value
+	END
+END FUNCTION repeat
 
 // Cycles through a non-empty array forever; an empty array
 // yields nothing.
-public generic generator function cycle(xs: T[]) where T: typing::AnyType returns Iterator<T>:
-	if len(xs) == 0:
-		return
-	end
-	while true:
-		for x: T in xs:
-			yield x
-		end
-	end
-end
+EXPORT GENERIC GENERATOR FUNCTION cycle(xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS Iterator OF T:
+	IF len(xs) EQUAL 0:
+		RETURN
+	END
+	WHILE TRUE:
+		FOR x: T IN xs:
+			YIELD x
+		END
+	END
+END FUNCTION cycle
 
 // Consecutive non-overlapping chunks; the last may be short.
 // A non-positive size yields an empty array of chunks.
-public generic function chunks(xs: T[], size: integer) where T: typing::AnyType returns T[][]:
-	mutable variable result: T[][] = []
-	if size <= 0:
-		return result
-	end
-	mutable variable at: integer = 0
-	while at < len(xs):
-		variable stop: integer = min(at + size, len(xs))
-		result.push(xs[at..stop])
-		at = stop
-	end
-	return result
-end
+EXPORT GENERIC FUNCTION chunks(xs: ARRAY OF T,
+	size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF (ARRAY OF T):
+	MUTABLE VARIABLE result: ARRAY OF (ARRAY OF T) = ARRAY END
+	IF size LESS THAN OR EQUAL 0:
+		RETURN result
+	END
+	MUTABLE VARIABLE at: integer = 0
+	WHILE at LESS THAN len(xs):
+		VARIABLE stop: integer = min(at + size, len(xs))
+		result.push(xs AT at..stop)
+		BIND stop TO at
+	END
+	RETURN result
+END FUNCTION chunks
 
 // Overlapping windows of the given size, in order.
-public generic function windows(xs: T[], size: integer) where T: typing::AnyType returns T[][]:
-	mutable variable result: T[][] = []
-	if size <= 0 or size > len(xs):
-		return result
-	end
-	for at: integer in 0..=len(xs) - size:
-		result.push(xs[at..at + size])
-	end
-	return result
-end
+EXPORT GENERIC FUNCTION windows(xs: ARRAY OF T,
+	size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF (ARRAY OF T):
+	MUTABLE VARIABLE result: ARRAY OF (ARRAY OF T) = ARRAY END
+	IF size LESS THAN OR EQUAL 0 OR size GREATER THAN len(xs):
+		RETURN result
+	END
+	FOR at: integer IN 0..=len(xs) - size:
+		result.push(xs AT at..(at + size))
+	END
+	RETURN result
+END FUNCTION windows
 
 // First occurrence of each element, order preserved.
-public generic function unique(xs: T[]) where T: Hash returns T[]:
-	variable seen: Set<T> = Set<T> {}
-	mutable variable result: T[] = []
-	for x: T in xs:
-		if seen.add(x):
+EXPORT GENERIC FUNCTION unique(xs: ARRAY OF T) WHERE T: Hash RETURNS ARRAY OF T:
+	VARIABLE seen: Set OF T = Set OF T {}
+	MUTABLE VARIABLE result: ARRAY OF T = ARRAY END
+	FOR x: T IN xs:
+		IF seen.add(x):
 			result.push(x)
-		end
-	end
-	return result
-end
+		END
+	END
+	RETURN result
+END FUNCTION unique
 
 // Splits into (matching, not matching), order preserved in both.
-public generic function partition(xs: T[],
-	keep: Function(T) returns boolean) where T: typing::AnyType returns(T[], T[]):
-	mutable variable yes: T[] = []
-	mutable variable no: T[] = []
-	for x: T in xs:
-		if keep(x):
+EXPORT GENERIC FUNCTION partition(xs: ARRAY OF T,
+	keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS(ARRAY OF T, ARRAY OF T):
+	MUTABLE VARIABLE yes: ARRAY OF T = ARRAY END
+	MUTABLE VARIABLE no: ARRAY OF T = ARRAY END
+	FOR x: T IN xs:
+		IF keep(x):
 			yes.push(x)
-		else:
+		ELSE:
 			no.push(x)
-		end
-	end
-	return (yes, no)
-end
+		END
+	END
+	RETURN (yes, no)
+END FUNCTION partition

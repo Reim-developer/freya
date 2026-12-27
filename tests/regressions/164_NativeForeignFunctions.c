@@ -63,16 +63,12 @@ static void check_foreign_calls(void) {
     /* The default symbol is the function name; the symbol
        clause renames it. */
     snprintf(source, sizeof source,
-             "private foreign function triple(x: integer)"
-             " returns integer from library \"%s/libtriple.so\"\n"
-             "private unsafe foreign function times_three"
-             "(x: integer) returns integer"
-             " from library \"%s/libtriple.so\""
-             " symbol \"triple\"\n"
-             "private function main() returns void:\n"
-             "\tprint(unsafe triple(14))\n"
-             "\tprint(unsafe times_three(14))\n"
-             "end\n",
+             "PRIVATE FOREIGN FUNCTION triple(x: integer) RETURNS integer FROM LIBRARY \"%s/libtriple.so\"\n"
+             "PRIVATE UNSAFE FOREIGN FUNCTION times_three(x: integer) RETURNS integer FROM LIBRARY \"%s/libtriple.so\" SYMBOL \"triple\"\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tprint(UNSAFE triple(14))\n"
+             "\tprint(UNSAFE times_three(14))\n"
+             "END FUNCTION main\n",
              dir, dir);
     result = run_source(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -86,26 +82,24 @@ void test_regression_164_native_foreign_functions(void) {
 
     {
         RunResult result = run_source(
-            "private native function add(x: integer, y: integer)"
-            " returns integer\n"
-            "private function main() returns void:\n"
+            "PRIVATE NATIVE FUNCTION add(x: integer, y: integer) RETURNS integer\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(add(20, 22))\n"
-            "end\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
             strstr(result.diagnostics,
-                   "native function is not registered"),
+                   "native function 'add' is not registered"),
             result.diagnostics);
     }
     {
         /* Missing library clause. */
         RunResult result = run_source(
-            "private foreign function labs(x: integer)"
-            " returns integer\n"
-            "private function main() returns void:\n"
-            "\tprint(unsafe labs(-1))\n"
-            "end\n");
+            "PRIVATE FOREIGN FUNCTION labs(x: integer) RETURNS integer\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tprint(UNSAFE labs(-1))\n"
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -114,22 +108,20 @@ void test_regression_164_native_foreign_functions(void) {
     }
     {
         RunResult result = run_source(
-            "private host function add(x: integer, y: integer)"
-            " returns integer\n"
-            "private function main() returns void:\n"
+            "PRIVATE host FUNCTION add(x: integer, y: integer) RETURNS integer\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(add(1, 2))\n"
-            "end\n");
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NULL(strstr(result.diagnostics, "was removed"));
     }
     {
         RunResult result = run_source(
-            "private unsafe extern function labs(x: integer)"
-            " returns integer from \"c\" symbol \"labs\"\n"
-            "private function main() returns void:\n"
-            "\tprint(unsafe labs(-1))\n"
-            "end\n");
+            "PRIVATE UNSAFE extern FUNCTION labs(x: integer) RETURNS integer from \"c\" SYMBOL \"labs\"\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tprint(UNSAFE labs(-1))\n"
+            "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                       result.diagnostics);
         TEST_ASSERT_NULL(strstr(result.diagnostics, "was removed"));

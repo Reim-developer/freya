@@ -109,6 +109,7 @@ typedef struct {
        and private inherent methods are accessible only from
        the module that declares them. */
     const char *current_file;
+    const char *current_package;
     /* Name indexes over the program declaration lists, built
        once when checking starts (the lists do not grow while
        checking): name to first declaration position. A linear
@@ -593,7 +594,7 @@ int freya_checker_method_accessible(const FreyaChecker *checker,
                                     const char *receiver_name);
 /* Annotations (checker_annotations.c): whole-program
    validation, deprecated use-site warnings (W2002), and
-   discarded @must_use results (W2003). */
+   discarded must_use() results (W2003). */
 void freya_checker_validate_annotations(FreyaChecker *checker);
 int freya_checker_annotation_has(const FreyaVec *annotations,
                                  const char *name);

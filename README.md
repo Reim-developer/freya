@@ -12,16 +12,37 @@ baseline JIT. Freya is VM and JIT only: programs run with
 program sources. Source files use the `.frey` extension.
 
 ```freya run
-private function greet(name: string) returns void:
+PRIVATE FUNCTION greet(name: string) RETURNS void:
     print("hello, " + name)
-end
+END FUNCTION greet
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     greet("freya")
-end
+END FUNCTION main
 // output:
 // hello, freya
 ```
+
+## Design principles
+
+Freya is oriented toward explicitness, consistency, and
+readability. The surface syntax states what a program does
+instead of leaving it to convention or inference:
+
+- Keywords are full words in uppercase, so declarations,
+  control flow, and binding forms are visible at a glance.
+- Generic parameters carry explicit bounds, and every generic
+  type annotation carries its full type arguments.
+- Operators that compare, bind, index, or construct are words
+  (`EQUAL`, `BIND ... TO ...`, `AT`, `ARRAY ... END`,
+  `OF`), so no symbol carries a second, hidden meaning.
+- Mutation and conversion are written out: assignment is a
+  `BIND` statement, shadowing is marked with `SHADOW`, and
+  values are never converted implicitly.
+
+The same form means the same thing everywhere it appears, and
+a reader should be able to tell what a line does from the line
+itself.
 
 ## Install
 

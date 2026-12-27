@@ -45,7 +45,7 @@
 - [std/collections](stdlib/collections.md)
 - [std/strings](stdlib/strings.md)
 - [std/math](stdlib/math.md)
-- [std/option](stdlib/option.md)
+- [std/maybe](stdlib/maybe.md)
 - [std/result](stdlib/result.md)
 - [std/iter](stdlib/iter.md)
 - [std/json](stdlib/json.md)

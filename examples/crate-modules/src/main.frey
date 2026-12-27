@@ -7,13 +7,13 @@
 //   freya run examples/crate-modules/src/main.frey
 // Or build the declared graph from this directory's parent:
 //   freya build
-import core from core
-import core::net::http from core
-import core::net from core as net
-uses capitalize from std::strings
+IMPORT core FROM core
+IMPORT core::net::http FROM core
+IMPORT core::net FROM core AS net
+USES capitalize FROM std::strings
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(core::ANSWER + core::net::http::status())
 	print(net::net_status())
 	print(capitalize("freya"))
-end
+END FUNCTION main

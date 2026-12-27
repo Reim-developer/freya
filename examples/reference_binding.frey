@@ -11,43 +11,43 @@
 // 2
 // 99
 
-private structure Counter:
-	public field value: integer
-end
+PRIVATE STRUCTURE Counter:
+	PUBLIC FIELD value: integer
+END STRUCTURE Counter
 
-private structure Node:
-	public field value: integer
-	public mutable reference field next: Option<Node>
-end
+PRIVATE STRUCTURE Node:
+	PUBLIC FIELD value: integer
+	PUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node
+END STRUCTURE Node
 
-private function bump(reference counter: Counter) returns void:
-	counter.value += 1
-end
+PRIVATE FUNCTION bump(REFERENCE counter: Counter) RETURNS void:
+	BIND counter.value + 1 TO counter.value
+END FUNCTION bump
 
-private function main() returns void:
-	mutable variable counter: Counter = new Counter(value: 41)
-	mutable variable copy: Counter = counter
-	reference variable alias: Counter = counter
+PRIVATE FUNCTION main() RETURNS void:
+	MUTABLE VARIABLE counter: Counter = NEW Counter(value: 41)
+	MUTABLE VARIABLE copy: Counter = counter
+	REFERENCE VARIABLE alias: Counter = counter
 	bump(counter)
 	print(alias.value)
 	print(copy.value)
-	print(alias == counter)
-	mutable variable head: Node = new Node(value: 1, next: Some(new Node(value: 2, next: None)))
-	match head.next:
-		case Some(reference tail):
+	print(alias IDENTICAL TO counter)
+	MUTABLE VARIABLE head: Node = NEW Node(value: 1, next: Some(NEW Node(value: 2, next: None)))
+	MATCH head.next:
+		CASE Some(REFERENCE tail):
 			print(tail.value)
-			tail.value = 99
-		end
-		case None:
+			BIND 99 TO tail.value
+		END
+		CASE None:
 			print("none")
-		end
-	end
-	match head.next:
-		case Some(tail):
+		END
+	END
+	MATCH head.next:
+		CASE Some(tail):
 			print(tail.value)
-		end
-		case None:
+		END
+		CASE None:
 			print("none")
-		end
-	end
-end
+		END
+	END
+END FUNCTION main

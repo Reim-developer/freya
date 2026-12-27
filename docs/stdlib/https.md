@@ -2,7 +2,7 @@
 
 The native client speaks HTTP/1.1 and HTTP/2.
 `https::request` returns the response body as a
-`Result<string, string>`; `https::request_full` returns
+`Result OF string AND string`; `https::request_full` returns
 the status, headers, body, cookies, and negotiated version
 as typed values. The client engine is libcurl, linked
 through Bzlmod on its mbedTLS TLS backend with HTTP/2
@@ -18,24 +18,24 @@ only when the caller asks with a budget, and a proxy is used
 only when the caller names one or opts into the environment.
 
 ```text
-import std::https from std as https
+IMPORT std::https FROM std AS https
 ```
 
 ## Functions
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `https::get_any_scheme(url)` | `Result<string, string>` | GET an `http://` or `https://` URL. Redirects are not followed and the connection is always direct. |
-| `https::get(url)` | `Result<string, string>` | GET an `https://` URL; an `http://` URL is `Failure`. Redirects are not followed. |
-| `https::get_ca(url, ca_pem)` | `Result<string, string>` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
-| `https::get_asynchronous(url)` | `Future<Result<string, string>>` | Asynchronous form of `https::get`; the fetch runs off the event loop. |
-| `https::get_ca_asynchronous(url, ca_pem)` | `Future<Result<string, string>>` | Asynchronous form of `https::get_ca`. |
-| `https::request(method, url, headers, body = "", max_redirects = 10, ...)` | `Result<string, string>` | One request with explicit redirect and proxy policy; every policy argument has a name and a default, listed below. |
-| `https::request_asynchronous(method, url, headers, ...)` | `Future<Result<string, string>>` | Asynchronous form of `https::request` with the same arguments; the whole redirect chain runs off the event loop. |
-| `https::request_full(method, url, headers, ...)` | `Result<https::HttpResponse, string>` | The same arguments as `https::request`; `Success` carries `status`, `headers`, `body`, `cookies`, and `version` as typed fields. |
-| `https::request_full_asynchronous(method, url, headers, ...)` | `Future<Result<https::HttpResponse, string>>` | Asynchronous form of `https::request_full`. |
-| `https::get_follow(url, max_redirects = 10, ...)` | `Result<string, string>` | GET with the redirect and proxy policy of `https::request`. |
-| `https::get_follow_asynchronous(url, ...)` | `Future<Result<string, string>>` | Asynchronous form of `https::get_follow`. |
+| `https::get_any_scheme(url)` | `Result OF string AND string` | GET an `http://` or `https://` URL. Redirects are not followed and the connection is always direct. |
+| `https::get(url)` | `Result OF string AND string` | GET an `https://` URL; an `http://` URL is `Failure`. Redirects are not followed. |
+| `https::get_ca(url, ca_pem)` | `Result OF string AND string` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
+| `https::get_asynchronous(url)` | `Future OF (Result OF string AND string)` | Asynchronous form of `https::get`; the fetch runs off the event loop. |
+| `https::get_ca_asynchronous(url, ca_pem)` | `Future OF (Result OF string AND string)` | Asynchronous form of `https::get_ca`. |
+| `https::request(method, url, headers, body = "", max_redirects = 10, ...)` | `Result OF string AND string` | One request with explicit redirect and proxy policy; every policy argument has a name and a default, listed below. |
+| `https::request_asynchronous(method, url, headers, ...)` | `Future OF (Result OF string AND string)` | Asynchronous form of `https::request` with the same arguments; the whole redirect chain runs off the event loop. |
+| `https::request_full(method, url, headers, ...)` | `Result OF https::HttpResponse AND string` | The same arguments as `https::request`; `Success` carries `status`, `headers`, `body`, `cookies`, and `version` as typed fields. |
+| `https::request_full_asynchronous(method, url, headers, ...)` | `Future OF (Result OF https::HttpResponse AND string)` | Asynchronous form of `https::request_full`. |
+| `https::get_follow(url, max_redirects = 10, ...)` | `Result OF string AND string` | GET with the redirect and proxy policy of `https::request`. |
+| `https::get_follow_asynchronous(url, ...)` | `Future OF (Result OF string AND string)` | Asynchronous form of `https::get_follow`. |
 
 The policy arguments of `request`, `request_asynchronous`,
 `get_follow`, and `get_follow_asynchronous` have names and defaults:
@@ -47,7 +47,7 @@ The policy arguments of `request`, `request_asynchronous`,
 `cookie_jar`, and `allow_ntlm_proxy_auth`. `request_full` and `request_full_asynchronous` return an
 `https::HttpResponse` structure with `status`, `headers`, `body`,
 `cookies`, and `version` fields; `https::header(response, name)` returns the
-last value of a response header as an `Option<string>`, and
+last value of a response header as an `Maybe OF string`, and
 `https::headers_all(response, name)` returns every value in
 wire order. `https::DEFAULT_MAX_REDIRECTS` is the default
 redirect budget, 10.
@@ -55,7 +55,7 @@ redirect budget, 10.
 ## HTTP version
 
 `http_version` is explicit policy: `"auto"`, `"1.1"`, or
-`"2"`. In `auto`, an `https://` hop offers `h2` and
+`"2"`. In `AUTO`, an `https://` hop offers `h2` and
 `http/1.1` through ALPN and speaks whichever the server
 negotiates, and a plain `http://` hop speaks HTTP/1.1.
 `"1.1"` offers only `http/1.1`. `"2"` requires HTTP/2: over
@@ -67,7 +67,7 @@ after the transfer, so the request may already have been
 sent when the `Failure` is returned. Through a `CONNECT` or SOCKS tunnel the
 same rules apply inside the tunnel. A plain HTTP proxy
 speaks HTTP/1.1 absolute-form, so `"2"` for an `http://`
-target through one is `Failure`; `auto` uses HTTP/1.1 there.
+target through one is `Failure`; `AUTO` uses HTTP/1.1 there.
 The negotiated version is the `version` field of the full
 response: `"HTTP/2"` or the HTTP/1.x status-line version.
 Redirect, cookie, and content-encoding policy apply
@@ -118,7 +118,7 @@ proxy, so the credential cannot leak to an intermediary.
   `https://[::1]:8443/`. A fragment is dropped; the query
   string is sent.
 - The method must be an HTTP token. Headers are
-  `"Name: value"` lines in a `string[]`; pass `[]` for none.
+  `"Name: value"` lines in a `ARRAY OF string`; pass `ARRAY END` for none.
   The client owns `Host`, `Content-Length`, `Connection`,
   `Transfer-Encoding`, `Proxy-Authorization`, and
   `Proxy-Connection`: setting one is `Failure`, so a caller header
@@ -186,9 +186,9 @@ from every response, so a login flow is:
 ```text
 mutable variable session: https::Session = https::session()
 variable login: https::HttpResponse =
-    session.post_json(url, credentials) otherwise error
+    session.post_json(url, credentials) OTHERWISE ERROR
 variable page: https::HttpResponse =
-    session.get(account_url) otherwise error
+    session.get(account_url) OTHERWISE ERROR
 ```
 
 Methods are `get`, `head`, `delete`, `post`, `put`,
@@ -258,7 +258,7 @@ final responses.
   and `Cookie` headers are stripped before the next hop.
   Other headers are kept.
 - An `https://` to `http://` redirect is `Failure` unless
-  `allow_https_downgrade` is `true`. The downgrade is never
+  `allow_https_downgrade` is `TRUE`. The downgrade is never
   silent.
 - Redirect loops are not detected separately: a loop
   follows until the redirect budget is spent, then the
@@ -267,7 +267,7 @@ final responses.
 ## Proxy policy
 
 A proxy is used only when `proxy_url` is non-empty or
-`use_env_proxy` is `true`. Otherwise the connection is direct
+`use_env_proxy` is `TRUE`. Otherwise the connection is direct
 and the environment is not consulted.
 
 - The `proxy_url` scheme names the wire protocol explicitly:
@@ -294,11 +294,11 @@ and the environment is not consulted.
   or HTTPS proxy no credential is sent preemptively: when
   the proxy answers 407, libcurl answers the challenge,
   Digest before Basic (MD5, MD5-sess, SHA-256, and
-  SHA-256-sess, with `qop=auth` or no qop, including a
+  SHA-256-sess, with `BIND auth TO qop` or no qop, including a
   stale-nonce retry), on the plain-proxy request or the
   `CONNECT` request alike.
 - NTLM proxy authentication is explicit opt-in:
-  `allow_ntlm_proxy_auth` (default `false`) permits answering
+  `allow_ntlm_proxy_auth` (default `FALSE`) permits answering
   an NTLM challenge with NTLMv2. With the opt-in set, no
   credential is sent preemptively; the challenge decides, in
   the order Digest, NTLM, then Basic. The handshake runs on
@@ -348,23 +348,23 @@ and the environment is not consulted.
 ## Examples
 
 ```freya run
-import std::https from std as https
+IMPORT std::https FROM std AS https
 
-private asynchronous function fetch(url: string) returns Future<string>:
-    variable result: Result<string, string> =
-        await https::get_follow_asynchronous(url)
-    return result.value_or("fetch failed")
-end
+PRIVATE ASYNCHRONOUS FUNCTION fetch(url: string) RETURNS Future OF string:
+    VARIABLE result: Result OF string AND string =
+        AWAIT https::get_follow_asynchronous(url)
+    RETURN result.value_or("fetch failed")
+END FUNCTION fetch
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
     print(https::DEFAULT_MAX_REDIRECTS)
     print(https::get("http://example.com/").is_failure())
     print(https::get_any_scheme("ftp://example.com/").is_failure())
-    print(https::request("GET", "http://example.com/", [],
+    print(https::request("GET", "http://example.com/", ARRAY END,
         max_redirects: -1).is_failure())
-    print(https::request_full("GET", "http://example.com/", [],
+    print(https::request_full("GET", "http://example.com/", ARRAY END,
         proxy_url: "gopher://127.0.0.1:70").is_failure())
-end
+END FUNCTION main
 // output:
 // 10
 // true

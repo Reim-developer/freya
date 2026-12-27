@@ -93,7 +93,7 @@ static void serial_free(Serial *node) {
 
 /* Native channel queue. Capacity is explicit: -1 is the
    unbounded channel (capacity: unbounded), 0 is a
-   rendezvous channel (new Channel<T>(0): a send completes only
+   rendezvous channel (NEW Channel OF T(0): a send completes only
    when a receiver takes the value), and a positive capacity
    bounds the queue. A sender that cannot complete yet waits as
    a pending send, in FIFO order: a blocking rendezvous sender
@@ -1140,7 +1140,7 @@ int freya_vm_channel_is_closed(FreyaValue channel) {
 /* Select statement runtime. The compiler passes four
    descriptor values per case: kind (FreyaSelectKind), channel
    handle or void, send value or after duration or void, and
-   the result Option enum index for a receive case. Creation
+   the result Maybe enum index for a receive case. Creation
    evaluates the descriptors into native state: channel handles
    are retained, send values are serialized once, and after
    durations become deadlines. Interest registration tells

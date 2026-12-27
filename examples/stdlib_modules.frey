@@ -1,21 +1,21 @@
 // Standard library modules, imported from the std crate. Algorithms
 // are Freya; native hot paths sit behind typed module surfaces.
 // Run with: freya run examples/stdlib_modules.frey
-import std::collections from std as collections
-import std::strings from std as strings
-import std::math from std as math
-import std::iter from std as iter
-import std::path from std as path
-import std::crypto from std as crypto
-import std::env from std as env
-import std::time from std as time
+IMPORT std::collections FROM std AS collections
+IMPORT std::strings FROM std AS strings
+IMPORT std::math FROM std AS math
+IMPORT std::iter FROM std AS iter
+IMPORT std::path FROM std AS path
+IMPORT std::crypto FROM std AS crypto
+IMPORT std::env FROM std AS env
+IMPORT std::time FROM std AS time
 
-private function main() returns void:
-	mutable variable heap: collections::Heap<integer> = collections::heap_new<integer>()
-	for n: integer in [5, 1, 9, 3]:
-		heap.push<integer>(n)
-	end
-	print(heap.pop<integer>().value_or(0))
+PRIVATE FUNCTION main() RETURNS void:
+	MUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+	FOR n: integer IN ARRAY 5, 1, 9, 3 END:
+		heap.push OF integer(n)
+	END
+	print(heap.pop OF integer().value_or(0))
 	print(strings::pad_left("42", 5, "0"))
 	print(math::gcd(48, 36))
 	print(iter::range_step(0, 10, 3).sum())
@@ -24,5 +24,5 @@ private function main() returns void:
 	env::set("FREYA_EXAMPLE_MODE", "on")
 	print(env("FREYA_EXAMPLE_MODE").value_or("off"))
 	print(time::format_duration_ms(125000))
-	print(strings::from_bytes([104, 105]).value_or("?"))
-end
+	print(strings::from_bytes(ARRAY 104, 105 END).value_or("?"))
+END FUNCTION main

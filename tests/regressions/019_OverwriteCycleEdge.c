@@ -13,24 +13,23 @@
    a map cleared from inside the cycle. */
 void test_regression_019_overwrite_cycle_edge(void) {
     const char *source =
-        "private structure Node:\n"
-        "\tpublic field items: Node[]\n"
-        "\tpublic field table: Map<string, Node[]>\n"
-        "\tpublic field value: integer\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tmutable variable nodes: Node[] = [new Node( items: [], "
-        "table: Map<string, Node[]> {}, value: 7 )]\n"
-        "\tnodes[0].items = nodes\n"
-        "\tprint(nodes[0].items[0].value)\n"
-        "\tnodes[0].items = []\n"
-        "\tprint(nodes[0].value)\n"
-        "\tnodes[0].table.insert(\"self\", nodes)\n"
-        "\tprint(nodes[0].table[\"self\"][0].value)\n"
-        "\tnodes[0].table.clear()\n"
-        "\tprint(nodes[0].value)\n"
-        "\tprint(len(nodes[0].table))\n"
-        "end\n";
+        "PRIVATE STRUCTURE Node:\n"
+        "\tPUBLIC FIELD items: ARRAY OF Node\n"
+        "\tPUBLIC FIELD table: Map OF string TO (ARRAY OF Node)\n"
+        "\tPUBLIC FIELD value: integer\n"
+        "END STRUCTURE Node\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node( items: ARRAY END, table: Map OF string TO (ARRAY OF Node) {}, value: 7 ) END\n"
+        "\tBIND nodes TO nodes AT 0.items\n"
+        "\tprint(nodes AT 0.items AT 0.value)\n"
+        "\tBIND ARRAY END TO nodes AT 0.items\n"
+        "\tprint(nodes AT 0.value)\n"
+        "\tnodes AT 0.table.insert(\"self\", nodes)\n"
+        "\tprint(nodes AT 0.table AT \"self\" AT 0.value)\n"
+        "\tnodes AT 0.table.clear()\n"
+        "\tprint(nodes AT 0.value)\n"
+        "\tprint(len(nodes AT 0.table))\n"
+        "END FUNCTION main\n";
     size_t baseline = freya_runtime_live_objects();
     size_t previous = freya_gc_set_root_threshold(1);
     RunResult jit = run_source_options(source, 1, 1);

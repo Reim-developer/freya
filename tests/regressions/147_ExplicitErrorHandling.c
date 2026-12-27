@@ -12,152 +12,150 @@ void test_regression_147_explicit_error_handling(void) {
     /* Success and failure propagation, statement discard,
        void success, and a user-defined Error type. */
     expect_output(
-        "private structure Error:\n"
-        "\tpublic field message: string\n"
-        "end\n"
-        "private function load(ok: boolean) returns Result<void, Error>:\n"
-        "\tif ok:\n"
-        "\t\treturn Success()\n"
-        "\tend\n"
-        "\treturn Failure(new Error(message: \"nope\"))\n"
-        "end\n"
-        "private function run(ok: boolean) returns Result<integer, Error>:\n"
-        "\tload(ok) otherwise error\n"
-        "\treturn Success(42)\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(run(true).value_or(-1))\n"
-        "\tmatch run(false):\n"
-        "\t\tcase Success(value) => print(value)\n"
-        "\t\tcase Failure(error):\n"
+        "PRIVATE STRUCTURE Error:\n"
+        "\tPUBLIC FIELD message: string\n"
+        "END STRUCTURE Error\n"
+        "PRIVATE FUNCTION load(ok: boolean) RETURNS Result OF void AND Error:\n"
+        "\tIF ok:\n"
+        "\t\tRETURN Success()\n"
+        "\tEND\n"
+        "\tRETURN Failure(NEW Error(message: \"nope\"))\n"
+        "END FUNCTION load\n"
+        "PRIVATE FUNCTION run(ok: boolean) RETURNS Result OF integer AND Error:\n"
+        "\tload(ok) OTHERWISE ERROR\n"
+        "\tRETURN Success(42)\n"
+        "END FUNCTION run\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(run(TRUE).value_or(-1))\n"
+        "\tMATCH run(FALSE):\n"
+        "\t\tCASE Success(value) THEN print(value)\n"
+        "\t\tCASE Failure(error):\n"
         "\t\t\tprint(error.message)\n"
-        "\t\tend\n"
-        "\tend\n"
-        "\tprint(match Some(3) { case Some(n) => n, case None => 0 })\n"
-        "end\n",
+        "\t\tEND\n"
+        "\tEND\n"
+        "\tprint(MATCH Some(3) { CASE Some(n) THEN n, CASE None THEN 0 })\n"
+        "END FUNCTION main\n",
         "42\nnope\n3\n");
 
     /* Void boundary: Failure becomes a runtime error carrying
        the error value; absent names the absent value. */
     expect_error_after_output(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"before\")\n"
-        "\tvariable n: integer = \"x\".parse_integer() otherwise error\n"
+        "\tVARIABLE n: integer = \"x\".parse_integer() OTHERWISE ERROR\n"
         "\tprint(n)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "before\n", "unhandled Failure:");
     expect_error(
-        "private function main() returns void:\n"
-        "\tvariable none: Option<integer> = None\n"
-        "\tvariable n: integer = none otherwise absent\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE none: Maybe OF integer = None\n"
+        "\tVARIABLE n: integer = none OTHERWISE ABSENT\n"
         "\tprint(n)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "unhandled absent value");
 
-    /* Option propagation and async propagation. */
+    /* Maybe propagation and async propagation. */
     expect_output(
-        "private function head(xs: integer[]) returns Option<integer>:\n"
-        "\tmutable variable copy: integer[] = xs\n"
-        "\tvariable first: integer = copy.pop() otherwise absent\n"
-        "\treturn Some(first)\n"
-        "end\n"
-        "private asynchronous function fetch(ok: boolean) returns Future<Result<integer, string>>:\n"
-        "\tif ok:\n"
-        "\t\treturn Success(7)\n"
-        "\tend\n"
-        "\treturn Failure(\"down\")\n"
-        "end\n"
-        "private asynchronous function load(ok: boolean) returns Future<Result<integer, string>>:\n"
-        "\tvariable value: integer = await fetch(ok) otherwise error\n"
-        "\treturn Success(value + 1)\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(head([9]).value_or(-1))\n"
-        "\tprint(head([]).value_or(-1))\n"
-        "\tprint(block_on(load(true)).value_or(-1))\n"
-        "\tprint(block_on(load(false)).is_failure())\n"
-        "end\n",
+        "PRIVATE FUNCTION head(xs: ARRAY OF integer) RETURNS Maybe OF integer:\n"
+        "\tMUTABLE VARIABLE copy: ARRAY OF integer = xs\n"
+        "\tVARIABLE first: integer = copy.pop() OTHERWISE ABSENT\n"
+        "\tRETURN Some(first)\n"
+        "END FUNCTION head\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION fetch(ok: boolean) RETURNS Future OF (Result OF integer AND string):\n"
+        "\tIF ok:\n"
+        "\t\tRETURN Success(7)\n"
+        "\tEND\n"
+        "\tRETURN Failure(\"down\")\n"
+        "END FUNCTION fetch\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION load(ok: boolean) RETURNS Future OF (Result OF integer AND string):\n"
+        "\tVARIABLE value: integer = AWAIT fetch(ok) OTHERWISE ERROR\n"
+        "\tRETURN Success(value + 1)\n"
+        "END FUNCTION load\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(head(ARRAY 9 END).value_or(-1))\n"
+        "\tprint(head(ARRAY END).value_or(-1))\n"
+        "\tprint(block_on(load(TRUE)).value_or(-1))\n"
+        "\tprint(block_on(load(FALSE)).is_failure())\n"
+        "END FUNCTION main\n",
         "9\n-1\n8\ntrue\n");
 
     /* Wrong error type names both types. */
     expect_error(
-        "private function f(value: Result<integer, string>)"
-        " returns Result<integer, integer>:\n"
-        "\tvariable n: integer = value otherwise error\n"
-        "\treturn Success(n)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION f(value: Result OF integer AND string) RETURNS Result OF integer AND integer:\n"
+        "\tVARIABLE n: integer = value OTHERWISE ERROR\n"
+        "\tRETURN Success(n)\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(Success(1)).value_or(-1))\n"
-        "end\n",
-        "error type mismatch: operand Result<integer, string> has "
-        "error type string, but 'f' returns Result<integer, "
-        "integer> with error type integer");
+        "END FUNCTION main\n",
+        "error type mismatch: operand Result OF integer AND string has "
+        "error type string, but 'f' returns Result OF integer AND "
+        "integer with error type integer");
 
     /* Removed spellings are plain errors, no migration hints. */
     expect_error(
-        "private function main() returns void:\n"
-        "\tvariable n: integer = \"42\".parse_integer()?\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE n: integer = \"42\".parse_integer()?\n"
         "\tprint(n)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "unexpected '?'");
     expect_error(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(Some(1).unwrap())\n"
-        "end\n",
+        "END FUNCTION main\n",
         "has no method 'unwrap'");
     expect_error(
-        "private function main() returns void:\n"
-        "\tvariable good: Result<integer, string> = Success(1)\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE good: Result OF integer AND string = Success(1)\n"
         "\tprint(good.expect(\"value\"))\n"
-        "end\n",
+        "END FUNCTION main\n",
         "has no method 'expect'");
     expect_error(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(Ok(1).value_or(0))\n"
-        "end\n",
+        "END FUNCTION main\n",
         "Ok");
     expect_error(
-        "private function main() returns void:\n"
-        "\tmatch Some(1):\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMATCH Some(1):\n"
         "\t\tSome(n):\n"
         "\t\t\tprint(n)\n"
-        "\t\tend\n"
+        "\t\tEND\n"
         "\t\tNone:\n"
         "\t\t\tprint(0)\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n",
-        "a match arm starts with 'case'");
+        "\t\tEND FUNCTION main\n"
+        "\tEND\n"
+        "END\n",
+        "a match arm starts with 'CASE'");
 
     /* Must-use: discarded statement and unused binding. */
     expect_error(
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\t\"42\".parse_integer()\n"
-        "end\n",
+        "END FUNCTION main\n",
         "discarded Result value");
     expect_error(
-        "private function main() returns void:\n"
-        "\tvariable parsed: Result<integer, string> ="
-        " \"42\".parse_integer()\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE parsed: Result OF integer AND string = \"42\".parse_integer()\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "unused Result binding");
 
     /* Exhaustiveness is enforced with case arms. */
     expect_error(
-        "private function main() returns void:\n"
-        "\tprint(match Some(1) { case Some(n) => n })\n"
-        "end\n",
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(MATCH Some(1) { CASE Some(n) THEN n })\n"
+        "END FUNCTION main\n",
         "not exhaustive");
 
     /* Manual panic path. */
     expect_error_after_output(
-        "private function main() returns void:\n"
-        "\tvariable bad: Result<integer, string> = Failure(\"boom\")\n"
-        "\tmatch bad:\n"
-        "\t\tcase Success(value) => print(value)\n"
-        "\t\tcase Failure(error) => panic(error)\n"
-        "\tend\n"
-        "end\n",
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE bad: Result OF integer AND string = Failure(\"boom\")\n"
+        "\tMATCH bad:\n"
+        "\t\tCASE Success(value) THEN print(value)\n"
+        "\t\tCASE Failure(error) THEN panic(error)\n"
+        "\tEND\n"
+        "END FUNCTION main\n",
         "", "panic: \"boom\"");
 }

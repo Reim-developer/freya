@@ -62,7 +62,7 @@ static FreyaPattern *parse_struct_pattern_fields(Parser *parser,
             FreyaPatternField field;
             const FreyaToken *field_name;
             int shorthand_shadow = 0;
-            if (at_word(parser, 0, "shadow") &&
+            if (at_word(parser, 0, "SHADOW") &&
                 peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
                 (peek_at(parser, 2)->kind == FREYA_TOK_COMMA ||
                  peek_at(parser, 2)->kind == FREYA_TOK_RBRACE)) {
@@ -147,7 +147,7 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         return freya_parser_new_pattern(parser, FREYA_PATTERN_WILDCARD, token->span);
     }
     parser->depth++;
-    if (at_word(parser, 0, "shadow") &&
+    if (at_word(parser, 0, "SHADOW") &&
         peek_at(parser, 1)->kind == FREYA_TOK_IDENT &&
         !freya_parser_at_reference(parser, 1)) {
         /* shadow name: a plain binding that shadows. A
@@ -183,7 +183,7 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
             prefix_mutable = 1;
             ahead++;
         }
-        if (at_word(parser, ahead, "shadow") &&
+        if (at_word(parser, ahead, "SHADOW") &&
             peek_at(parser, ahead + 1)->kind == FREYA_TOK_IDENT) {
             prefix_shadow = 1;
             ahead++;
@@ -285,6 +285,15 @@ FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
         pattern->literal_kind = FREYA_TYPE_STRING;
         pattern->text = token->text;
         pattern->text_length = token->text_length;
+        break;
+    case FREYA_TOK_EMPTY:
+        advance(parser); /* EMPTY */
+        freya_parser_expect(parser, FREYA_TOK_STRING_KW,
+                            "'STRING' after 'EMPTY' in a pattern");
+        pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_LITERAL, token->span);
+        pattern->literal_kind = FREYA_TYPE_STRING;
+        pattern->text = "";
+        pattern->text_length = 0;
         break;
     case FREYA_TOK_MINUS: {
         const FreyaToken *next = peek_at(parser, 1);
@@ -550,7 +559,7 @@ FreyaMatchArm freya_parser_parse_match_arm(Parser *parser, int is_expr) {
     skip_newlines(parser);
     arm.span = peek(parser)->span;
     if (check(parser, FREYA_TOK_IDENT) && peek(parser)->text != NULL &&
-        strcmp(peek(parser)->text, "case") == 0) {
+        strcmp(peek(parser)->text, "CASE") == 0) {
         advance(parser); /* case */
     } else {
         /* A bare pattern is not an arm. Report it and still parse
@@ -558,10 +567,10 @@ FreyaMatchArm freya_parser_parse_match_arm(Parser *parser, int is_expr) {
         freya_parser_error_ex(
             parser, peek(parser)->span, FREYA_DIAG_PARSE_EXPECTED,
             "expected a match case",
-            is_expr ? "write 'case Pattern => value'"
-                    : "write 'case Pattern => expression' or "
-                      "'case Pattern:' with a block ending in 'end'",
-            "a match arm starts with 'case'");
+            is_expr ? "write 'CASE Pattern THEN value'"
+                    : "write 'CASE Pattern THEN expression' or "
+                      "'CASE Pattern:' with a block ending in 'END'",
+            "a match arm starts with 'CASE'");
     }
     arm.pattern = freya_parser_parse_pattern(parser);
     if (match(parser, FREYA_TOK_IF)) {
@@ -569,10 +578,10 @@ FreyaMatchArm freya_parser_parse_match_arm(Parser *parser, int is_expr) {
         arm.guard = freya_parser_parse_expr(parser);
     }
     if (is_expr) {
-        freya_parser_expect(parser, FREYA_TOK_FAT_ARROW, "'=>' after the match pattern");
+        freya_parser_expect(parser, FREYA_TOK_THEN, "'THEN' after the match pattern");
         skip_newlines(parser);
         arm.value = freya_parser_parse_expr_otherwise(parser);
-    } else if (match(parser, FREYA_TOK_FAT_ARROW)) {
+    } else if (match(parser, FREYA_TOK_THEN)) {
         /* Inline arm: one expression, desugared to a one-statement
            body so checking, must-use, and compilation share the
            block arm path. */
@@ -583,9 +592,10 @@ FreyaMatchArm freya_parser_parse_match_arm(Parser *parser, int is_expr) {
         stmt->expr = freya_parser_parse_expr_otherwise(parser);
         FREYA_VEC_PUSH(parser->arena, &arm.body, FreyaStmt *, stmt);
     } else {
-        freya_parser_expect(parser, FREYA_TOK_COLON, "':' or '=>' after the match pattern");
+        freya_parser_expect(parser, FREYA_TOK_COLON,
+                            "':' or 'THEN' after the match pattern");
         freya_parser_parse_block(parser, &arm.body);
-        freya_parser_expect(parser, FREYA_TOK_END, "'end' to close the match arm");
+        freya_parser_expect(parser, FREYA_TOK_END, "'END' to close the match arm");
     }
     return arm;
 }

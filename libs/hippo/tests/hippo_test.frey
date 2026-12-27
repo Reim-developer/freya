@@ -3,83 +3,83 @@
 // The process test spawns the freya binary named by
 // FREYA_TEST_BINARY when set, and passes without spawning
 // otherwise.
-import hippo from hippo
+IMPORT hippo FROM hippo
 
-private function passing() returns hippo::Outcome:
-	mutable variable ctx: hippo::Context = hippo::context()
+PRIVATE FUNCTION passing() RETURNS hippo::Outcome:
+	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
 	ctx.eq_integer("one", 1, 1)
 	ctx.contains("text", "hippo", "ipp")
-	return ctx.outcome()
-end
+	RETURN ctx.outcome()
+END FUNCTION passing
 
-private function failing() returns hippo::Outcome:
-	mutable variable ctx: hippo::Context = hippo::context()
+PRIVATE FUNCTION failing() RETURNS hippo::Outcome:
+	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
 	ctx.eq_integer("two", 2, 3)
-	ctx.check("truth", false, "detail here")
-	return ctx.outcome()
-end
+	ctx.check("truth", FALSE, "detail here")
+	RETURN ctx.outcome()
+END FUNCTION failing
 
-test "context records every failure":
-	variable outcome: hippo::Outcome = failing()
+TEST "context records every failure":
+	VARIABLE outcome: hippo::Outcome = failing()
 	assert_eq(outcome.checks, 2)
 	assert_eq(len(outcome.failures), 2)
-	assert_true(outcome.failures[0].contains("expected 3, got 2"))
-	assert_true(outcome.failures[1].contains("detail here"))
+	assert_true(outcome.failures AT 0.contains("expected 3, got 2"))
+	assert_true(outcome.failures AT 1.contains("detail here"))
 	assert_true(passing().passed())
-end
+END
 
-test "bytes message names the first difference":
-	assert_eq(hippo::bytes_message([1, 2], [1, 2]), "")
-	assert_true(hippo::bytes_message([1, 9], [1, 2]).contains("offset 1"))
-	assert_true(hippo::bytes_message([1], [1, 2]).contains("lengths differ"))
-end
+TEST "bytes message names the first difference":
+	assert_eq(hippo::bytes_message(ARRAY 1, 2 END, ARRAY 1, 2 END), EMPTY STRING)
+	assert_true(hippo::bytes_message(ARRAY 1, 9 END, ARRAY 1, 2 END).contains("offset 1"))
+	assert_true(hippo::bytes_message(ARRAY 1 END, ARRAY 1, 2 END).contains("lengths differ"))
+END
 
-test "runner filters lists shards and reports":
-	variable suites: hippo::Suite[] =
-		[hippo::suite("demo",
-		[hippo::test_case("passing", passing), hippo::test_case("failing", failing),]),]
-	assert_eq(hippo::run_suites(suites, ["--list"]), 0)
-	assert_eq(hippo::run_suites(suites, ["--filter", "passing"]), 0)
-	assert_eq(hippo::run_suites(suites, ["--filter=failing"]), 1)
-	assert_eq(hippo::run_suites(suites, ["--shard", "1/2"]), 0)
-	assert_eq(hippo::run_suites(suites, ["--shard=2/2"]), 1)
-	assert_eq(hippo::run_suites(suites, ["--shard", "3/2"]), 2)
-	assert_eq(hippo::run_suites(suites, ["--bogus"]), 2)
-end
+TEST "runner filters lists shards and reports":
+	VARIABLE suites: ARRAY OF hippo::Suite =
+		ARRAY hippo::suite("demo", ARRAY hippo::test_case("passing", passing),
+		hippo::test_case("failing", failing), END), END
+	assert_eq(hippo::run_suites(suites, ARRAY "--list" END), 0)
+	assert_eq(hippo::run_suites(suites, ARRAY "--filter", "passing" END), 0)
+	assert_eq(hippo::run_suites(suites, ARRAY "--filter=failing" END), 1)
+	assert_eq(hippo::run_suites(suites, ARRAY "--shard", "1/2" END), 0)
+	assert_eq(hippo::run_suites(suites, ARRAY "--shard=2/2" END), 1)
+	assert_eq(hippo::run_suites(suites, ARRAY "--shard", "3/2" END), 2)
+	assert_eq(hippo::run_suites(suites, ARRAY "--bogus" END), 2)
+END
 
-test "fixture setup and teardown run":
-	mutable variable ctx: hippo::Context = hippo::context()
-	match hippo::temp_dir("hippo-test"):
-		case Success(dir):
+TEST "fixture setup and teardown run":
+	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
+	MATCH hippo::temp_dir("hippo-test"):
+		CASE Success(dir):
 			assert_true(dir.write("a.txt", "a").is_success())
-			assert_true(dir.write_bytes("b.bin", [0, 255]).is_success())
+			assert_true(dir.write_bytes("b.bin", ARRAY 0, 255 END).is_success())
 			assert_eq(dir.read("a.txt").value_or("?"), "a")
 			ctx.check_message("files differ",
 				hippo::files_message(dir.join("a.txt"), dir.join("b.bin")))
 			assert_eq(len(ctx.outcome().failures), 1)
 			assert_true(dir.cleanup().is_success())
 			assert_false(dir.exists("a.txt"))
-		end
-		case Failure(message):
-			assert_eq(message, "")
-		end
-	end
-end
+		END
+		CASE Failure(message):
+			assert_eq(message, EMPTY STRING)
+		END
+	END
+END
 
-test "process runs the freya binary":
-	variable binary: string = env("FREYA_TEST_BINARY").value_or("")
-	if binary == "":
-		return
-	end
-	mutable variable spec: hippo::Spec = hippo::spec(binary, ["--version"])
-	spec.timeout_ms = 30000
-	match hippo::run(spec):
-		case Success(ran):
-			assert_eq(hippo::expect_status(ran, 0), "")
-			assert_eq(hippo::expect_stdout_contains(ran, "freya"), "")
-		end
-		case Failure(message):
-			assert_eq(message, "")
-		end
-	end
-end
+TEST "process runs the freya binary":
+	VARIABLE binary: string = env("FREYA_TEST_BINARY").value_or(EMPTY STRING)
+	IF binary EQUAL EMPTY STRING:
+		RETURN
+	END
+	MUTABLE VARIABLE spec: hippo::Spec = hippo::spec(binary, ARRAY "--version" END)
+	BIND 30000 TO spec.timeout_ms
+	MATCH hippo::run(spec):
+		CASE Success(ran):
+			assert_eq(hippo::expect_status(ran, 0), EMPTY STRING)
+			assert_eq(hippo::expect_stdout_contains(ran, "freya"), EMPTY STRING)
+		END
+		CASE Failure(message):
+			assert_eq(message, EMPTY STRING)
+		END
+	END
+END

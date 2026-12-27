@@ -12,115 +12,110 @@
 // denominator, and the audit threshold fails the run below it
 // and passes at or above it. The subject path is the
 // repository root.
-import e2e from e2e as harness
-import std::path from std as path
-import std::process from std as process
+IMPORT e2e FROM e2e AS harness
+IMPORT std::path FROM std AS path
+IMPORT std::process FROM std AS process
 
-private function main() returns integer:
-	mutable variable h: harness::Harness = harness::harness_new()
-	variable gate: string = path::join(h.subject, "tools/coverage_gate.py")
+PRIVATE FUNCTION main() RETURNS integer:
+	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
+	VARIABLE gate: string = path::join(h.subject, "tools/coverage_gate.py")
 	// A bare python3 resolves through PATH; Windows has no
 	// python3 guarantee and python3 may be a store stub, so
 	// it keeps the launcher interpreter, named through
 	// FREYA_E2E_PYTHON.
-	variable python: string = h.is_windows() ? env("FREYA_E2E_PYTHON").value_or("python3") : "python3"
+	VARIABLE python: string = h.is_windows() ? env("FREYA_E2E_PYTHON")
+		.value_or("python3") : "python3"
 
 	// Zero bytes is a broken coverage run, never a pass.
-	variable zero: (harness::Harness, process::Output) = run_gate(h, python, gate, "")
-	h = zero.0
-	h.check("zero-byte tracefile fails by name",
-		zero.1.status != 0 and combined(zero.1).contains("zero bytes"),
-		detail(zero.1))
+	VARIABLE zero: (harness::Harness, process::Output) = run_gate(h, python, gate, EMPTY STRING)
+	BIND zero.0 TO h
+	h.check("zero-byte tracefile fails by name", zero.1.status NOT EQUAL 0 AND combined(zero.1)
+		.contains("zero bytes"), detail(zero.1))
 
 	// Records only outside src/ and include/ are no evidence.
-	variable test_only: (harness::Harness, process::Output) = run_gate(h, python, gate,
-		record("tests/test_vm.c", lines(1, 2, 5)))
-	h = test_only.0
-	h.check("test-only tracefile fails, tests are not the denominator",
-		test_only.1.status != 0 and combined(test_only.1).contains("no implementation records"),
-		detail(test_only.1))
+	VARIABLE test_only: (harness::Harness, process::Output) =
+		run_gate(h, python, gate, record("tests/test_vm.c", lines(1, 2, 5)))
+	BIND test_only.0 TO h
+	h.check("TEST-only tracefile fails, tests are NOT the denominator", test_only.1.status NOT EQUAL
+		0 AND combined(test_only.1).contains("no implementation records"), detail(test_only.1))
 
 	// Nine of ten implementation lines covered clears the
 	// threshold; the uncovered test file must not dilute it.
-	variable ninety: (harness::Harness, process::Output) = run_gate(h, python, gate,
-		record("src/vm/vm_core.c", lines(1, 9, 3) + "DA:10,0\n") +
+	VARIABLE ninety: (harness::Harness, process::Output) =
+		run_gate(h, python, gate, record("src/vm/vm_core.c", lines(1, 9, 3) + "DA:10,0\n") +
 		record("tests/test_vm.c", lines(1, 100, 0)))
-	h = ninety.0
-	h.check("90% of src/ passes and tests/ stays excluded",
-		ninety.1.status == 0 and combined(ninety.1).contains("90.00%"),
-		detail(ninety.1))
+	BIND ninety.0 TO h
+	h.check("90% of src/ passes and tests/ stays excluded", ninety.1.status EQUAL 0 AND
+		combined(ninety.1).contains("90.00%"), detail(ninety.1))
 
 	// Below the threshold fails even with real records.
-	variable seventy: (harness::Harness, process::Output) = run_gate(h, python, gate,
-		record("src/vm/vm_core.c", lines(1, 7, 3) + lines(8, 10, 0)))
-	h = seventy.0
-	h.check("70% of src/ fails below the audit threshold",
-		seventy.1.status != 0 and combined(seventy.1).contains("below the") and
-			combined(seventy.1).contains("70.00%"),
+	VARIABLE seventy: (harness::Harness, process::Output) =
+		run_gate(h, python, gate, record("src/vm/vm_core.c", lines(1, 7, 3) + lines(8, 10, 0)))
+	BIND seventy.0 TO h
+	h.check("70% of src/ fails below the audit threshold", seventy.1.status NOT EQUAL 0 AND
+		combined(seventy.1).contains("below the") AND combined(seventy.1).contains("70.00%"),
 		detail(seventy.1))
 
 	// A negative gcov count is reported and clamped to
 	// uncovered: 8 covered of 10 with one negative is 80.00%,
 	// not the 90.00% counting it as covered would claim, and
 	// the run does not die the way lcov --summary does.
-	variable negative: (harness::Harness, process::Output) = run_gate(h, python, gate,
+	VARIABLE negative: (harness::Harness, process::Output) =
+		run_gate(h, python, gate,
 		record("src/vm/vm_core.c", lines(1, 8, 3) + "DA:9,-19\nDA:10,0\n"))
-	h = negative.0
-	h.check("negative count clamps to uncovered, not covered",
-		negative.1.status == 0 and combined(negative.1).contains("80.00%"),
-		detail(negative.1))
-	h.check("negative count is reported with file and line",
-		combined(negative.1).contains("1 negative hit count(s)") and
-			combined(negative.1).contains("src/vm/vm_core.c:9 (-19)"),
-		detail(negative.1))
+	BIND negative.0 TO h
+	h.check("negative count clamps to uncovered, not covered", negative.1.status EQUAL 0 AND
+		combined(negative.1).contains("80.00%"), detail(negative.1))
+	h.check("negative count is reported with file and line", combined(negative.1)
+		.contains("1 negative hit count(s)") AND combined(negative.1)
+		.contains("src/vm/vm_core.c:9 (-19)"), detail(negative.1))
 
 	// The same file under relative, ./-prefixed, and absolute
 	// spellings is one denominator entry, merged by line.
-	variable merged: (harness::Harness, process::Output) = run_gate(h, python, gate,
-		record("src/a.c", "DA:1,1\nDA:2,0\n") +
+	VARIABLE merged: (harness::Harness, process::Output) =
+		run_gate(h, python, gate, record("src/a.c", "DA:1,1\nDA:2,0\n") +
 		record("./src/a.c", "DA:2,4\nDA:3,0\n") +
 		record("/home/runner/work/freya/freya/src/a.c", "DA:3,2\nDA:4,0\n") +
 		record("include/freya.h", "DA:1,1\n"))
-	h = merged.0
-	h.check("path spellings merge into one file entry",
-		combined(merged.1).contains("4/5") and combined(merged.1).contains("80.00%"),
-		detail(merged.1))
+	BIND merged.0 TO h
+	h.check("path spellings merge into one file entry", combined(merged.1).contains("4/5") AND
+		combined(merged.1).contains("80.00%"), detail(merged.1))
 
-	return h.finish("coverage_gate", 7)
-end
+	RETURN h.finish("coverage_gate", 7)
+END FUNCTION main
 
 // Writes the tracefile text to a fresh file and runs the
 // gate on it, threading the harness so each run gets its
 // own work directory.
-private function run_gate(mutable variable h: harness::Harness, python: string,
-	gate: string, tracefile: string) returns (harness::Harness, process::Output):
-	variable dir: string = h.temp_dir("coverage-gate")
-	variable file: string = path::join(dir, "trace.dat")
+PRIVATE FUNCTION run_gate(MUTABLE VARIABLE h: harness::Harness, python: string, gate: string,
+	tracefile: string) RETURNS(harness::Harness, process::Output):
+	VARIABLE dir: string = h.temp_dir("coverage-gate")
+	VARIABLE file: string = path::join(dir, "trace.dat")
 	h.write(file, tracefile)
-	variable out: process::Output = h.run_program(python, [gate, file])
-	return (h, out)
-end
+	VARIABLE out: process::Output = h.run_program(python, ARRAY gate, file END)
+	RETURN (h, out)
+END FUNCTION run_gate
 
-private function combined(out: process::Output) returns string:
-	return out.stdout + out.stderr
-end
+PRIVATE FUNCTION combined(out: process::Output) RETURNS string:
+	RETURN out.stdout + out.stderr
+END FUNCTION combined
 
-private function detail(out: process::Output) returns string:
-	return "rc={out.status} out={out.stdout} err={out.stderr}"
-end
+PRIVATE FUNCTION detail(out: process::Output) RETURNS string:
+	RETURN "rc={out.status} out={out.stdout} err={out.stderr}"
+END FUNCTION detail
 
-private function record(file: string, body: string) returns string:
-	return "TN:\nSF:{file}\n{body}end_of_record\n"
-end
+PRIVATE FUNCTION record(file: string, body: string) RETURNS string:
+	RETURN "TN:\nSF:{file}\n{body}end_of_record\n"
+END FUNCTION record
 
 // DA records for lines first..last, each with the same hit
 // count.
-private function lines(first: integer, last: integer, hits: integer) returns string:
-	mutable variable body: string = ""
-	mutable variable number: integer = first
-	while number <= last:
-		body = body + "DA:{number},{hits}\n"
-		number += 1
-	end
-	return body
-end
+PRIVATE FUNCTION lines(first: integer, last: integer, hits: integer) RETURNS string:
+	MUTABLE VARIABLE body: string = EMPTY STRING
+	MUTABLE VARIABLE number: integer = first
+	WHILE number LESS THAN OR EQUAL last:
+		BIND body + "DA:{number},{hits}\n" TO body
+		BIND number + 1 TO number
+	END
+	RETURN body
+END FUNCTION lines

@@ -35,7 +35,7 @@ FreyaType *freya_checker_generic_of(FreyaChecker *checker, FreyaTypeKind kind,
 FreyaType *freya_checker_option_of(FreyaChecker *checker, FreyaType *elem,
                             FreyaSpan span) {
     return freya_checker_generic_of(checker, FREYA_TYPE_ENUM,
-                                    "Option", elem, NULL, span);
+                                    "Maybe", elem, NULL, span);
 }
 
 FreyaType *freya_checker_pair_of(FreyaChecker *checker,
@@ -99,7 +99,7 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
         }
         freya_checker_annotation_use_site(
             checker, expr->span, &function->annotations,
-            "function", expr->text, function->name);
+            "FUNCTION", expr->text, function->name);
         if (function->is_foreign || function->is_unsafe) {
             freya_checker_diag(
                 checker, expr->span,
@@ -132,7 +132,7 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
         return freya_checker_error_type(checker, expr->span);
     }
     freya_checker_annotation_use_site(
-        checker, expr->span, &function->annotations, "function",
+        checker, expr->span, &function->annotations, "FUNCTION",
         expr->text, function->name);
     if (function->is_foreign) {
         freya_checker_diag(
@@ -158,8 +158,7 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
         expr->type_args.count != function->type_params.count) {
         freya_checker_diag(
             checker, expr->span, FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-            "generic function '%s' used as a value requires %zu explicit "
-            "type argument(s), found %zu",
+            "generic function '%s' used as a value requires %zu explicit type argument(s), found %zu",
             expr->text, function->type_params.count, expr->type_args.count);
     }
     for (i = 0; i < expr->type_args.count; i++) {

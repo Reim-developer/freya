@@ -18,58 +18,58 @@ static void expect_rejected_plain(const char *source) {
 
 void test_regression_165_full_word_structure_enumeration_pointer(void) {
     expect_output(
-        "import std::ffi from std as ffi\n"
-        "import std::typing from std as typing\n"
-        "private generic structure Box where T: typing::AnyType:\n"
-        "\tpublic field value: T\n"
-        "end\n"
-        "private generic enumeration Maybe where T: typing::AnyType:\n"
+        "IMPORT std::ffi FROM std AS ffi\n"
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "END STRUCTURE Box\n"
+        "PRIVATE GENERIC ENUMERATION Choice WHERE T: typing::AnyType:\n"
         "\tSome(T)\n"
         "\tNone\n"
-        "end\n"
-        "private function classify(n: integer) returns string:\n"
-        "\tif n < 0:\n"
-        "\t\treturn \"negative\"\n"
-        "\telse if n == 0:\n"
-        "\t\treturn \"zero\"\n"
-        "\telse:\n"
-        "\t\treturn \"positive\"\n"
-        "\tend\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable box: Box<integer> = new Box<integer>(value: 41)\n"
-        "\tvariable maybe: Maybe<integer> = Maybe::Some(1)\n"
+        "END ENUMERATION Choice\n"
+        "PRIVATE FUNCTION classify(n: integer) RETURNS string:\n"
+        "\tIF n LESS THAN 0:\n"
+        "\t\tRETURN \"negative\"\n"
+        "\tELSE IF n EQUAL 0:\n"
+        "\t\tRETURN \"zero\"\n"
+        "\tELSE:\n"
+        "\t\tRETURN \"positive\"\n"
+        "\tEND\n"
+        "END FUNCTION classify\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE box: Box OF integer = NEW Box OF integer(value: 41)\n"
+        "\tVARIABLE choice: Choice OF integer = Choice::Some(1)\n"
         "\tprint(box.value + 1)\n"
         "\tprint(classify(0))\n"
-        "\tvariable p: pointer = unsafe ffi::alloc(16)\n"
-        "\tunsafe ffi::write_byte(unsafe ffi::pointer_add(p, 8), 7)\n"
-        "\tprint(unsafe ffi::read_byte(unsafe ffi::pointer_add(p, 8)))\n"
-        "\tunsafe ffi::free(p)\n"
-        "\tmatch maybe:\n"
-        "\t\tcase Maybe::Some(value) => print(value)\n"
-        "\t\tcase Maybe::None => print(0)\n"
-        "\tend\n"
-        "end\n",
+        "\tVARIABLE p: pointer = UNSAFE ffi::alloc(16)\n"
+        "\tUNSAFE ffi::write_byte(UNSAFE ffi::pointer_add(p, 8), 7)\n"
+        "\tprint(UNSAFE ffi::read_byte(UNSAFE ffi::pointer_add(p, 8)))\n"
+        "\tUNSAFE ffi::free(p)\n"
+        "\tMATCH choice:\n"
+        "\t\tCASE Choice::Some(value) THEN print(value)\n"
+        "\t\tCASE Choice::None THEN print(0)\n"
+        "\tEND\n"
+        "END FUNCTION main\n",
         "42\nzero\n7\n1\n");
 
     expect_rejected_plain(
-        "private struct Point:\n"
-        "\tpublic field x: integer\n"
-        "end\n");
+        "PRIVATE struct Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END\n");
     expect_rejected_plain(
-        "private enum Shape:\n"
+        "PRIVATE enum Shape:\n"
         "\tCircle(float)\n"
-        "end\n");
+        "END\n");
     expect_rejected_plain(
-        "private function main() returns void:\n"
-        "\tif true:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tIF TRUE:\n"
         "\t\tprint(1)\n"
-        "\telif false:\n"
+        "\telif FALSE:\n"
         "\t\tprint(2)\n"
-        "\tend\n"
-        "end\n");
+        "\tEND\n"
+        "END FUNCTION main\n");
     expect_rejected_plain(
-        "private function main() returns void:\n"
-        "\tvariable p: ptr = 0\n"
-        "end\n");
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE p: ptr = 0\n"
+        "END FUNCTION main\n");
 }

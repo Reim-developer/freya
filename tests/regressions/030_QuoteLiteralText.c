@@ -8,15 +8,15 @@
    one). Literal text in synthesized tokens is arena-owned. */
 void test_regression_030_quote_literal_text(void) {
     RunResult result = run_source(
-        "private comptime function triple(node: Ast) returns Ast:\n"
-        "\treturn quote($(node) * 3)\n"
-        "end\n"
-        "private macro scaled(node: ast) returns ast:\n"
-        "\treturn triple(node)\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE COMPTIME FUNCTION triple(node: Ast) RETURNS Ast:\n"
+        "\tRETURN quote($(node) * 3)\n"
+        "END FUNCTION triple\n"
+        "PRIVATE MACRO scaled(node: AST) RETURNS AST:\n"
+        "\tRETURN triple(node)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(scaled!(14))\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("42\n", result.output);

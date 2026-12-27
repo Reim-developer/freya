@@ -526,22 +526,18 @@ static void run_ntlm_case(int mode, const char *target_url,
     RunResult result;
     TEST_ASSERT_TRUE(ntlm_server_start(&server, mode));
     snprintf(source, sizeof source,
-             "import std::https from std as https\n"
-             "private function main() returns void:\n"
-             "\tmatch https::request(\"GET\", \"%s\", [], "
-             "proxy_url: \"http://127.0.0.1:%d\", "
-             "proxy_username: \"Domain\\\\User\", "
-             "proxy_password: \"Password\", "
-             "allow_ntlm_proxy_auth: %s):\n"
-             "\t\tcase Success(body):\n"
+             "IMPORT std::https FROM std AS https\n"
+             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "\tMATCH https::request(\"GET\", \"%s\", ARRAY END, proxy_url: \"http://127.0.0.1:%d\", proxy_username: \"Domain\\\\User\", proxy_password: \"Password\", allow_ntlm_proxy_auth: %s):\n"
+             "\t\tCASE Success(body):\n"
              "\t\t\tprint(body)\n"
-             "\t\tend\n"
-             "\t\tcase Failure(message):\n"
+             "\t\tEND\n"
+             "\t\tCASE Failure(message):\n"
              "\t\t\tprint(message)\n"
-             "\t\tend\n"
-             "\tend\n"
-             "end\n",
-             target_url, server.port, allow ? "true" : "false");
+             "\t\tEND\n"
+             "\tEND\n"
+             "END FUNCTION main\n",
+             target_url, server.port, allow ? "TRUE" : "FALSE");
     result = run_source(source);
     ntlm_server_join(&server);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -595,17 +591,11 @@ void test_regression_052_ntlm_proxy_auth(void) {
     /* The opt-in without credentials, and for a SOCKS5
        proxy, is an explicit error before any socket opens. */
     result = run_source(
-        "import std::https from std as https\n"
-        "private function main() returns void:\n"
-        "\tprint(https::request(\"GET\", \"http://example.com/\", "
-        "[], proxy_url: \"http://127.0.0.1:8080\", "
-        "allow_ntlm_proxy_auth: true).is_failure())\n"
-        "\tprint(https::request(\"GET\", \"http://example.com/\", "
-        "[], proxy_url: \"socks5://127.0.0.1:1080\", "
-        "proxy_username: \"Domain\\\\User\", "
-        "proxy_password: \"Password\", "
-        "allow_ntlm_proxy_auth: true).is_failure())\n"
-        "end\n");
+        "IMPORT std::https FROM std AS https\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(https::request(\"GET\", \"http://example.com/\", ARRAY END, proxy_url: \"http://127.0.0.1:8080\", allow_ntlm_proxy_auth: TRUE).is_failure())\n"
+        "\tprint(https::request(\"GET\", \"http://example.com/\", ARRAY END, proxy_url: \"socks5://127.0.0.1:1080\", proxy_username: \"Domain\\\\User\", proxy_password: \"Password\", allow_ntlm_proxy_auth: TRUE).is_failure())\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("true\ntrue\n", result.output);

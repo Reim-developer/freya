@@ -7,10 +7,10 @@
    type when known, a caret label, and a concrete help line. */
 void test_regression_090_missing_annotation_diagnostics(void) {
     RunResult result = run_source(
-        "private function main() returns void:\n"
-        "\tvariable x = 1\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE x = 1\n"
         "\tprint(x)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "error[E0408]"));
     TEST_ASSERT_NOT_NULL(strstr(
@@ -21,53 +21,53 @@ void test_regression_090_missing_annotation_diagnostics(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "^ missing type annotation"));
     TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "= help: write 'variable x: integer = value'"));
+        result.diagnostics, "= help: write 'VARIABLE x: integer = value'"));
 
     result = run_source(
-        "private function f(x) returns integer:\n"
-        "\treturn x\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION f(x) RETURNS integer:\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(1))\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
         "missing type annotation for parameter 'x'"));
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "= help: write 'x: type'"));
+                                "= help: write 'x: TYPE'"));
 
     result = run_source(
-        "private function f(x: integer):\n"
-        "\treturn x\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE FUNCTION f(x: integer):\n"
+        "\tRETURN x\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(f(1))\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics, "missing return type annotation"));
     TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "expected an explicit 'returns type'"));
+        result.diagnostics, "expected an explicit 'RETURNS TYPE'"));
 
     result = run_source(
-        "private function main() returns void:\n"
-        "\tfor i in 0..3:\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tFOR i IN 0..3:\n"
         "\t\tprint(i)\n"
-        "\tend\n"
-        "end\n");
+        "\tEND\n"
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
         "missing type annotation for loop variable 'i'"));
     TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "= help: write 'for i: integer in iterable:'"));
+        result.diagnostics, "= help: write 'FOR i: integer IN iterable:'"));
 
     result = run_source(
-        "private constant LIMIT = 3\n"
-        "private function main() returns void:\n"
+        "PRIVATE CONSTANT LIMIT = 3\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(LIMIT)\n"
-        "end\n");
+        "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,

@@ -1,4 +1,4 @@
-private function main() returns void:
-    variable count: integer = "three"
-    print(count)
-end
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE count: integer = "three"
+	print(count)
+END FUNCTION main

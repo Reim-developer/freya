@@ -45,11 +45,11 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         checker, stmt->span,
                         FREYA_DIAG_MUTABILITY_IMMUTABLE,
                         "ambiguous mutable destructuring",
-                        "write 'mutable reference' on the "
+                        "write 'MUTABLE REFERENCE' on the "
                         "reference binding itself, and "
-                        "'mutable variable' only when every "
+                        "'MUTABLE VARIABLE' only when every "
                         "binding is plain",
-                        "'mutable variable' destructuring with a "
+                        "'MUTABLE VARIABLE' destructuring with a "
                         "reference binding is ambiguous: mutable "
                         "governs rebinding, which is per-binding "
                         "for references");
@@ -161,8 +161,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 char prefix[224];
                 snprintf(what, sizeof what, "variable '%s'",
                          stmt->name);
-                snprintf(prefix, sizeof prefix, "%svariable %s",
-                         stmt->is_mutable ? "mutable " : "",
+                snprintf(prefix, sizeof prefix, "%sVARIABLE %s",
+                         stmt->is_mutable ? "MUTABLE " : "",
                          stmt->name);
                 freya_checker_diag_missing_annotation(
                     checker, stmt->name_span, what, actual, prefix,
@@ -440,7 +440,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         checker, arm->span,
                         FREYA_DIAG_CONCURRENCY_SELECT,
                         "duplicate default",
-                        "keep one 'default:' arm",
+                        "keep one 'DEFAULT:' arm",
                         "a select statement has at most one "
                         "default arm");
                 }
@@ -462,9 +462,9 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     freya_checker_diag_ex(
                         checker, arm->channel->span,
                         FREYA_DIAG_CONCURRENCY_SELECT, "not a channel",
-                        "select cases wait on a Channel<T> "
+                        "select cases wait on a Channel OF T "
                         "value",
-                        "a select case needs a Channel<T>, "
+                        "a select case needs a Channel OF T, "
                         "found a non-channel value");
                 } else if (channel->kind == FREYA_TYPE_CHANNEL) {
                     FreyaType *inner = channel->elem;
@@ -473,7 +473,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                             freya_checker_make_type(
                                 checker, FREYA_TYPE_ENUM,
                                 arm->span);
-                        option->struct_name = "Option";
+                        option->struct_name = "Maybe";
                         FREYA_VEC_PUSH(checker->arena,
                                        &option->type_args,
                                        FreyaType *, inner);
@@ -557,7 +557,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 char prefix[224];
                 snprintf(what, sizeof what, "resource '%s'",
                          stmt->name);
-                snprintf(prefix, sizeof prefix, "using %s",
+                snprintf(prefix, sizeof prefix, "USING %s",
                          stmt->name);
                 freya_checker_diag_missing_annotation(
                     checker, stmt->name_span, what, actual, prefix,
@@ -587,7 +587,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         FreyaType *discarded =
             freya_checker_check_expr(checker, stmt->expr, NULL);
         /* A discarded Result gets the must-use error below;
-           the @must_use warning would only duplicate it. */
+           the must_use() warning would only duplicate it. */
         if (!(stmt->expr->kind != FREYA_EXPR_OTHERWISE &&
               freya_checker_type_is_result(discarded))) {
             freya_checker_annotation_discarded(checker, stmt->expr);
@@ -596,14 +596,14 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
            statement is a compile error. The statement form of
            'otherwise error' discards the Success value
            explicitly, and match consumes the Result, so both
-           stay legal. Option is not must-use. */
+           stay legal. Maybe is not must-use. */
         if (stmt->expr->kind != FREYA_EXPR_OTHERWISE &&
             freya_checker_type_is_result(discarded)) {
             char name_buffer[160];
             freya_checker_diag_ex(
                 checker, stmt->expr->span, FREYA_DIAG_TYPE_MUST_USE,
                 "discarded Result value",
-                "handle it with 'otherwise error', match, or "
+                "handle it with 'OTHERWISE ERROR', match, or "
                 "value_or, bind it and match it later, or "
                 "return or pass it on",
                 "this %s value is discarded; a Result value "
@@ -731,11 +731,11 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 freya_checker_diag(
                     checker, stmt->expr->span, FREYA_DIAG_TYPE_BOUND,
                     "type %s is not iterable: it has no implement of "
-                    "trait Iterator<Item>%s",
+                    "trait Iterator OF Item%s",
                     freya_type_name(iterable, name_buffer,
                                     sizeof name_buffer),
                     iterable->kind == FREYA_TYPE_PARAM
-                        ? "; add an Iterator<Item> bound"
+                        ? "; add an Iterator OF Item bound"
                         : "");
             } else {
                 stmt->iterable_kind = FREYA_ITERABLE_USER;
@@ -793,7 +793,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             freya_checker_diag(checker, stmt->expr->span,
                 FREYA_DIAG_TYPE_MISMATCH,
                  "for loop requires an array, string, range, "
-                 "Iterator<T>, or iterator value, found %s",
+                 "Iterator OF T, or iterator value, found %s",
                  freya_type_name(iterable, name_buffer,
                                  sizeof name_buffer));
         }
@@ -807,12 +807,12 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 char prefix[224];
                 snprintf(what, sizeof what, "loop variable '%s'",
                          stmt->name);
-                snprintf(prefix, sizeof prefix, "for %s%s",
-                         stmt->is_mutable ? "mutable variable " : "",
+                snprintf(prefix, sizeof prefix, "FOR %s%s",
+                         stmt->is_mutable ? "MUTABLE VARIABLE " : "",
                          stmt->name);
                 freya_checker_diag_missing_annotation(
                     checker, stmt->name_span, what, elem, prefix,
-                    " in iterable:");
+                    " IN iterable:");
             }
         } else if (elem != NULL) {
             freya_checker_expect_type(checker, stmt->declared->span, elem,
@@ -858,6 +858,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                                "continue outside a loop");
         }
         return 0;
+    case FREYA_STMT_DO_NOTHING:
+        return 0;
     case FREYA_STMT_MACRO_CALL:
         freya_checker_diag(checker, stmt->span, FREYA_DIAG_MACRO_EXPANSION,
                            "macro invocation was not expanded");
@@ -867,8 +869,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             freya_checker_diag(
                 checker, stmt->span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "yield outside a generator function or generator anonymous "
-                "function; declare it with 'generator function' (or "
-                "'generator anonymous function') returning Iterator<T>");
+                "function; declare it with 'GENERATOR FUNCTION' (or "
+                "'GENERATOR ANONYMOUS FUNCTION') returning Iterator OF T");
             freya_checker_check_expr(checker, stmt->expr, NULL);
         } else {
             FreyaType *actual = freya_checker_check_expr(
@@ -902,7 +904,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 freya_checker_diag(
                     checker, stmt->span, FREYA_DIAG_CONCURRENCY_SEND,
                     "a generator cannot return a value; use 'yield "
-                    "value' to produce elements and bare 'return' to "
+                    "value'to produce elements AND bare'return' to "
                     "end iteration");
                 freya_checker_check_expr(checker, stmt->expr, NULL);
             }

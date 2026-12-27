@@ -92,26 +92,24 @@ void test_regression_078_build_file_sandbox(void) {
     test_make_dir_in(work_dir, "src");
     test_make_dir_in(work_dir, "lib");
     test_write_file_in(work_dir, "lib/core.frey",
-               "public function answer() returns integer:\n"
-               "\treturn 42\n"
-               "end\n");
+               "PUBLIC FUNCTION answer() RETURNS integer:\n"
+               "\tRETURN 42\n"
+               "END FUNCTION answer\n");
     test_write_file_in(work_dir, "src/main.frey",
-               "import core from core\n"
-               "private function main() returns void:\n"
+               "IMPORT core FROM core\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(core::answer())\n"
-               "end\n");
+               "END FUNCTION main\n");
 
     /* A valid graph: a crate in the module tree and a
        declared test target. */
     result = analyze(
-        "import std::build from std as build\n"
-        "public function targets(b: build::Builder) returns "
-        "build::Graph:\n"
+        "IMPORT std::build FROM std AS build\n"
+        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-        "\tvariable tests: build::Target = b.freya_test("
-        "\"core-tests\", entry: \"src/main.frey\")\n"
-        "\treturn b.graph([tests])\n"
-        "end\n");
+        "\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"src/main.frey\")\n"
+        "\tRETURN b.graph(ARRAY tests END)\n"
+        "END FUNCTION targets\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_INT(1, (int)result.graph.target_count);
@@ -131,64 +129,51 @@ void test_regression_078_build_file_sandbox(void) {
     /* Hostile analysis: file and environment access are
        denied, by import restriction and by capability. */
     expect_analysis_error(
-        "import std::build from std as build\n"
-        "import std::fs from std as fs\n"
-        "public function targets(b: build::Builder) returns "
-        "build::Graph:\n"
-        "\tvariable app: build::Target = b.freya_test("
-        "\"app\", entry: \"src/main.frey\")\n"
-        "\treturn b.graph([app])\n"
-        "end\n",
+        "IMPORT std::build FROM std AS build\n"
+        "IMPORT std::fs FROM std AS fs\n"
+        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+        "\tRETURN b.graph(ARRAY app END)\n"
+        "END FUNCTION targets\n",
         "not allowed in a build file");
     expect_analysis_error(
-        "import std::build from std as build\n"
-        "public function targets(b: build::Builder) returns "
-        "build::Graph:\n"
-        "\tvariable home: string = env(\"HOME\").value_or(\"\")\n"
-        "\tvariable app: build::Target = b.freya_test(home, "
-        "entry: \"src/main.frey\")\n"
-        "\treturn b.graph([app])\n"
-        "end\n",
+        "IMPORT std::build FROM std AS build\n"
+        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+        "\tVARIABLE home: string = env(\"HOME\").value_or(EMPTY STRING)\n"
+        "\tVARIABLE app: build::Target = b.freya_test(home, entry: \"src/main.frey\")\n"
+        "\tRETURN b.graph(ARRAY app END)\n"
+        "END FUNCTION targets\n",
         "capability");
     expect_analysis_error(
-        "import std::build from std as build\n"
-        "private native function steal() returns string\n"
-        "public function targets(b: build::Builder) returns "
-        "build::Graph:\n"
-        "\tvariable app: build::Target = b.freya_test("
-        "\"app\", entry: \"src/main.frey\")\n"
-        "\treturn b.graph([app])\n"
-        "end\n",
+        "IMPORT std::build FROM std AS build\n"
+        "PRIVATE NATIVE FUNCTION steal() RETURNS string\n"
+        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+        "\tRETURN b.graph(ARRAY app END)\n"
+        "END FUNCTION targets\n",
         "not allowed in a build file");
 
     /* Graph validation: glob, escape, and duplicate. */
     expect_analysis_error(
-        "import std::build from std as build\n"
-        "public function targets(b: build::Builder) returns "
-        "build::Graph:\n"
-        "\tvariable app: build::Target = b.freya_test("
-        "\"app\", entry: \"src/*.frey\")\n"
-        "\treturn b.graph([app])\n"
-        "end\n",
+        "IMPORT std::build FROM std AS build\n"
+        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/*.frey\")\n"
+        "\tRETURN b.graph(ARRAY app END)\n"
+        "END FUNCTION targets\n",
         "glob");
     expect_analysis_error(
-        "import std::build from std as build\n"
-        "public function targets(b: build::Builder) returns "
-        "build::Graph:\n"
-        "\tvariable app: build::Target = b.freya_test("
-        "\"app\", entry: \"../outside.frey\")\n"
-        "\treturn b.graph([app])\n"
-        "end\n",
+        "IMPORT std::build FROM std AS build\n"
+        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"../outside.frey\")\n"
+        "\tRETURN b.graph(ARRAY app END)\n"
+        "END FUNCTION targets\n",
         "escapes the project root");
     expect_analysis_error(
-        "import std::build from std as build\n"
-        "public function targets(b: build::Builder) returns "
-        "build::Graph:\n"
-        "\tvariable a: build::Target = b.freya_test("
-        "\"app\", entry: \"src/main.frey\")\n"
-        "\tvariable c: build::Target = b.freya_test("
-        "\"app\", entry: \"lib/core.frey\")\n"
-        "\treturn b.graph([a, c])\n"
-        "end\n",
+        "IMPORT std::build FROM std AS build\n"
+        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+        "\tVARIABLE a: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+        "\tVARIABLE c: build::Target = b.freya_test(\"app\", entry: \"lib/core.frey\")\n"
+        "\tRETURN b.graph(ARRAY a, c END)\n"
+        "END FUNCTION targets\n",
         "duplicate build target");
 }

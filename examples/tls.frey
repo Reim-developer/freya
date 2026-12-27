@@ -7,15 +7,15 @@
 // and speaks to the stream - the handshake completes on
 // the first read or write. Hippo's examples/https is that
 // server with routing on top.
-import std::tls from std as tls
+IMPORT std::tls FROM std AS tls
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	// Empty certificate or key text is refused, never a
 	// search for a certificate on disk.
-	print(tls::TlsListener::bind(8443, "", "").is_failure())
+	print(tls::TlsListener::bind(8443, EMPTY STRING, EMPTY STRING).is_failure())
 	// Text that is not a PEM certificate chain is refused
 	// before any socket binds.
 	print(tls::TlsListener::bind(8443, "not a certificate", "not a key").is_failure())
 	// An out-of-range port is refused the same way.
-	print(tls::TlsListener::bind(70000, "", "").is_failure())
-end
+	print(tls::TlsListener::bind(70000, EMPTY STRING, EMPTY STRING).is_failure())
+END FUNCTION main

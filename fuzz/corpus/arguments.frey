@@ -1,17 +1,17 @@
-private function greet(name: string = "world", punct: string = "!") returns string:
-	return "hello, " + name + punct
-end
+PRIVATE FUNCTION greet(name: string = "world", punct: string = "!") RETURNS string:
+	RETURN "hello, " + name + punct
+END FUNCTION greet
 
-private function sum(values: integer...) returns integer:
-	mutable variable total: integer = 0
-	for v: integer in values:
-		total += v
-	end
-	return total
-end
+PRIVATE FUNCTION sum(values: integer...) RETURNS integer:
+	MUTABLE VARIABLE total: integer = 0
+	FOR v: integer IN values:
+		BIND total + v TO total
+	END
+	RETURN total
+END FUNCTION sum
 
-private function main() returns void:
+PRIVATE FUNCTION main() RETURNS void:
 	print(greet())
 	print(greet(punct: "?"))
 	print(sum(1, 2, 3, 4))
-end
+END FUNCTION main

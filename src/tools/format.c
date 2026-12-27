@@ -74,6 +74,7 @@ char *freya_format_source(FreyaArena *arena, const char *source,
         const FreyaFormatElement *element = &elements.items[at];
         FreyaFormatStatement stmt;
         int rel_bracket = 0;
+        int array_depth = 0;
         int stmt_indent;
         size_t head;
         FreyaTokenKind first;
@@ -101,6 +102,22 @@ char *freya_format_source(FreyaArena *arena, const char *source,
             const FreyaFormatElement *token_element = &elements.items[at];
             size_t next;
             freya_format_statement_push_token(&stmt, token_element->token);
+            if (token_element->token->kind == FREYA_TOK_ARRAY) {
+                size_t look = at + 1;
+                while (look < elements.count &&
+                       elements.items[look].is_comment) {
+                    look++;
+                }
+                if (look >= elements.count ||
+                    elements.items[look].token->kind !=
+                        FREYA_TOK_OF) {
+                    array_depth++;
+                }
+            } else if (token_element->token->kind ==
+                           FREYA_TOK_END &&
+                       array_depth > 0) {
+                array_depth--;
+            }
             if (freya_format_is_open_bracket(token_element->token->kind)) {
                 rel_bracket++;
             } else if (freya_format_is_close_bracket(token_element->token->kind)) {
@@ -125,7 +142,8 @@ char *freya_format_source(FreyaArena *arena, const char *source,
                 stmt.tokens[stmt.count - 1].span.line) {
                 continue; /* same physical line */
             }
-            if (!freya_format_statement_continues(&stmt, rel_bracket, bracket_depth,
+            if (array_depth == 0 &&
+                !freya_format_statement_continues(&stmt, rel_bracket, bracket_depth,
                                      &stack,
                                      elements.items[next].token)) {
                 break;
@@ -181,6 +199,12 @@ char *freya_format_source(FreyaArena *arena, const char *source,
                                ? BLOCK_ARM
                                : BLOCK_PLAIN);
             }
+        } else if (first == FREYA_TOK_ANNOTATIONS &&
+                   stmt.count - head == 1) {
+            /* An ANNOTATIONS header alone on its line opens
+               the block its entries indent under; the closing
+               END pops it like any block. */
+            freya_format_block_push(&stack, BLOCK_PLAIN);
         } else if (first == FREYA_TOK_ELSE) {
             /* The block stays open; only this header dedents. */
         } else if (is_header) {
@@ -188,7 +212,7 @@ char *freya_format_source(FreyaArena *arena, const char *source,
             if (first == FREYA_TOK_MATCH) {
                 kind = BLOCK_MATCH;
             } else if (freya_format_ident_is(
-                           &stmt.tokens[head], "select") &&
+                           &stmt.tokens[head], "SELECT") &&
                        head + 1 < stmt.count &&
                        stmt.tokens[head + 1].kind ==
                            FREYA_TOK_COLON) {

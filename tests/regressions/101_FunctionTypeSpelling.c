@@ -16,147 +16,138 @@ void test_regression_101_function_type_spelling(void) {
        in reflect output. Function(integer) returns integer[] returns an
        array; (Function(integer) returns integer)[] is the array form. */
     expect_output(
-        "import std::reflect from std as reflect\n"
-        "private structure Handler:\n"
-        "\tpublic field f: Function(integer) returns integer\n"
-        "end\n"
-        "private function apply(f: Function(integer) returns integer, x: integer) returns integer:\n"
-        "\treturn f(x)\n"
-        "end\n"
-        "private function make(total: integer) returns Function(integer) returns integer:\n"
-        "\treturn anonymous function [capture total] "
-        "(x: integer) returns integer => x + total\n"
-        "end\n"
-        "private function pair(f: Function(integer) returns integer) returns integer[]:\n"
-        "\treturn [f(1), f(2)]\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tvariable f: Function(integer) returns integer = make(40)\n"
-        "\tvariable outer: Function() returns Function(integer) returns integer = "
-        "anonymous function [capture f] () returns "
-        "Function(integer) returns integer => f\n"
-        "\tvariable fs: (Function(integer) returns integer)[] = [f, outer()]\n"
-        "\tvariable listed: Function(Function(integer) returns integer) returns integer[] "
-        "= pair\n"
-        "\tprint(apply(fs[1], 2))\n"
-        "\tprint(listed(f)[0])\n"
-        "\tmatch reflect::type_info(\"Handler\"):\n"
-        "\t\tcase Some(info):\n"
-        "\t\t\tprint(info.fields[0].type_name)\n"
-        "\t\tend\n"
-        "\t\tcase None:\n"
+        "IMPORT std::reflect FROM std AS reflect\n"
+        "PRIVATE STRUCTURE Handler:\n"
+        "\tPUBLIC FIELD f: Function(integer) RETURNS integer\n"
+        "END STRUCTURE Handler\n"
+        "PRIVATE FUNCTION apply(f: Function(integer) RETURNS integer, x: integer) RETURNS integer:\n"
+        "\tRETURN f(x)\n"
+        "END FUNCTION apply\n"
+        "PRIVATE FUNCTION make(total: integer) RETURNS Function(integer) RETURNS integer:\n"
+        "\tRETURN ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total\n"
+        "END FUNCTION make\n"
+        "PRIVATE FUNCTION pair(f: Function(integer) RETURNS integer) RETURNS ARRAY OF integer:\n"
+        "\tRETURN ARRAY f(1), f(2) END\n"
+        "END FUNCTION pair\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: Function(integer) RETURNS integer = make(40)\n"
+        "\tVARIABLE outer: Function() RETURNS Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE f () RETURNS Function(integer) RETURNS integer THEN f\n"
+        "\tVARIABLE fs: ARRAY OF (Function(integer) RETURNS integer) = ARRAY f, outer() END\n"
+        "\tVARIABLE listed: Function(Function(integer) RETURNS integer) RETURNS ARRAY OF integer = pair\n"
+        "\tprint(apply(fs AT 1, 2))\n"
+        "\tprint(listed(f) AT 0)\n"
+        "\tMATCH reflect::type_info(\"Handler\"):\n"
+        "\t\tCASE Some(info):\n"
+        "\t\t\tprint(info.fields AT 0.type_name)\n"
+        "\t\tEND\n"
+        "\t\tCASE None:\n"
         "\t\t\tprint(\"none\")\n"
-        "\t\tend\n"
-        "\tend\n"
-        "end\n",
-        "42\n41\nFunction(integer) returns integer\n");
+        "\t\tEND\n"
+        "\tEND\n"
+        "END FUNCTION main\n",
+        "42\n41\nFunction(integer) RETURNS integer\n");
 
     /* The FFI surface: Callback<Function(ptr, ptr) returns integer>
        and ffi::callback<Function(ptr, ptr) returns integer> accept the
        spelling inside nested generics, and an extern callback
        parameter is a Function type. */
     expect_output(
-        "import std::ffi from std as ffi\n"
-        "private unsafe foreign function c_qsort(base: pointer, count: u64, "
-        "size: u64, compare: Function(pointer, pointer) returns integer) returns void "
-        "from library \"c\" symbol \"qsort\"\n"
-        "private function main() returns void:\n"
-        "\tvariable cmp: Callback<Function(pointer, pointer) returns integer> = "
-        "unsafe ffi::callback<Function(pointer, pointer) returns integer>("
-        "anonymous function (a: pointer, b: pointer) returns integer => 0)\n"
+        "IMPORT std::ffi FROM std AS ffi\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) RETURNS integer) RETURNS void FROM LIBRARY \"c\" SYMBOL \"qsort\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE cmp: Callback OF Function(pointer, pointer) RETURNS integer = UNSAFE ffi::callback OF Function(pointer, pointer) RETURNS integer(ANONYMOUS FUNCTION (a: pointer, b: pointer) RETURNS integer THEN 0)\n"
         "\tprint(cmp.release())\n"
-        "end\n",
+        "END FUNCTION main\n",
         "true\n");
 
     /* A type mismatch names the canonical spelling. */
     expect_error(
-        "private function main() returns void:\n"
-        "\tvariable f: Function(integer) returns integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: Function(integer) RETURNS integer = 1\n"
         "\tprint(f(2))\n"
-        "end\n",
-        "Function(integer) returns integer");
+        "END FUNCTION main\n",
+        "Function(integer) RETURNS integer");
 
     /* The fn(A) returns B type form is a plain error, including
        inside generics. */
     expect_error(
-        "private function main() returns void:\n"
-        "\tvariable f: fn(integer) returns integer = anonymous function "
-        "(x: integer) returns integer => x + 1\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: fn(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1\n"
         "\tprint(f(2))\n"
-        "end\n",
+        "END FUNCTION main\n",
         "error[E0201]");
     expect_error(
-        "private function main() returns void:\n"
-        "\tvariable ch: Channel<fn(integer) returns integer> = "
-        "new Channel<fn(integer) returns integer>(capacity: unbounded)\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE ch: Channel OF fn(integer) RETURNS integer = NEW Channel OF fn(integer) RETURNS integer (capacity: unbounded)\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "error[E0201]");
     /* Function is reserved in type position: bare, generic,
        qualified, and dynamic uses do not resolve to a user type,
        and no declaration may take the name. */
     expect_error(
-        "private function main() returns void:\n"
-        "\tvariable f: Function = 1\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: Function = 1\n"
         "\tprint(f)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "private function main() returns void:\n"
-        "\tvariable f: Function<integer> = 1\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: Function OF integer = 1\n"
         "\tprint(f)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "private function main() returns void:\n"
-        "\tvariable f: dynamic Function = 1\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE f: DYNAMIC Function = 1\n"
         "\tprint(f)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "private structure Function:\n"
-        "\tpublic field x: integer\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE STRUCTURE Function:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Function\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "structure name 'Function' collides");
     expect_error(
-        "private enumeration Function:\n"
+        "PRIVATE ENUMERATION Function:\n"
         "\tOnly\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "END ENUMERATION Function\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "enumeration name 'Function' is reserved");
     expect_error(
-        "private trait Function:\n"
-        "\tpublic function show(self: Self) returns string\n"
-        "end\n"
-        "private function main() returns void:\n"
+        "PRIVATE TRAIT Function:\n"
+        "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
+        "END TRAIT Function\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "trait name 'Function' collides");
     expect_error(
-        "private type Function = integer\n"
-        "private function main() returns void:\n"
+        "PRIVATE TYPE Function = integer\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
-        "end\n",
+        "END FUNCTION main\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "import std::typing from std as typing\n" "private generic function identity(x: Function) where Function: typing::AnyType returns Function:\n"
-        "\treturn x\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(identity<integer>(1))\n"
-        "end\n",
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC FUNCTION identity(x: Function) WHERE Function: typing::AnyType RETURNS Function:\n"
+        "\tRETURN x\n"
+        "END FUNCTION identity\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(identity OF integer(1))\n"
+        "END FUNCTION main\n",
         "reserved for the function type");
     expect_error(
-        "private generic function apply(x: T) where T: Function returns T:\n"
-        "\treturn x\n"
-        "end\n"
-        "private function main() returns void:\n"
-        "\tprint(apply<integer>(1))\n"
-        "end\n",
+        "PRIVATE GENERIC FUNCTION apply(x: T) WHERE T: Function RETURNS T:\n"
+        "\tRETURN x\n"
+        "END FUNCTION apply\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(apply OF integer(1))\n"
+        "END FUNCTION main\n",
         "'Function' is reserved for the function type");
 }

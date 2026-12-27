@@ -1,32 +1,32 @@
 // Event-loop helpers. The runtime builtins spawn and
 // block_on need no import; timers and
 // channel waits are explicit imports.
-// Import with: import std::asynchronous from std as asynchronous
+// Import with: IMPORT std::asynchronous FROM std AS asynchronous
 
 // Timer future; completes after at least ms milliseconds on the
 // event loop. A negative duration is a runtime error.
-import std::typing from std as typing
+IMPORT std::typing FROM std AS typing
 
-public asynchronous function sleep(ms: integer) returns Future<void>:
-	await builtin::asynchronous_sleep(ms)
-end
+EXPORT ASYNCHRONOUS FUNCTION sleep(ms: integer) RETURNS Future OF void:
+	AWAIT builtin::asynchronous_sleep(ms)
+END FUNCTION sleep
 
 // Completes on the next poll, requeueing the caller behind other
 // runnable tasks.
-public asynchronous function yield_now() returns Future<void>:
-	await builtin::asynchronous_yield()
-end
+EXPORT ASYNCHRONOUS FUNCTION yield_now() RETURNS Future OF void:
+	AWAIT builtin::asynchronous_yield()
+END FUNCTION yield_now
 
 // Completes with the next message on the channel, or None when
 // the channel is closed and drained, without blocking the loop.
-public generic asynchronous function recv(channel: Channel<T>) where T: typing::AnyType returns Future<Option<T>>:
-	return await builtin::asynchronous_recv(channel)
-end
+EXPORT GENERIC ASYNCHRONOUS FUNCTION recv(channel: Channel OF T) WHERE T: typing::AnyType RETURNS Future OF (Maybe OF T):
+	RETURN AWAIT builtin::asynchronous_recv(channel)
+END FUNCTION recv
 
 // Completes with true once the value is queued or taken,
 // parking while a bounded channel is full or a rendezvous
 // channel has no receiver; false when the channel is closed.
-public generic asynchronous function send(channel: Channel<T>,
-	value: T) where T: typing::AnyType returns Future<boolean>:
-	return await builtin::asynchronous_send(channel, value)
-end
+EXPORT GENERIC ASYNCHRONOUS FUNCTION send(channel: Channel OF T,
+	value: T) WHERE T: typing::AnyType RETURNS Future OF boolean:
+	RETURN AWAIT builtin::asynchronous_send(channel, value)
+END FUNCTION send
