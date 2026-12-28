@@ -26,16 +26,21 @@ typedef struct {
 static void emit_pattern_load(Compiler *compiler, size_t scrutinee_slot,
                               const PatternStep *steps, size_t step_count,
                               FreyaSpan span) {
+    /* One borrowed walk from the scrutinee local: pattern tests
+       and bindings read the nested value without copying every
+       structure, tuple, and payload on the way down. Zero steps
+       is the scrutinee itself, as LOAD_LOCAL pushed it. */
+    PathStep path[FREYA_MAX_PATTERN_DEPTH];
     size_t i;
-    freya_compiler_emit_load_local(compiler, scrutinee_slot, span);
     for (i = 0; i < step_count; i++) {
-        if (steps[i].is_payload) {
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, span);
-        } else {
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, span);
-            freya_compiler_emit_u16(compiler, steps[i].field, span);
-        }
+        path[i].is_index = 0;
+        path[i].kind = steps[i].is_payload ? 2 : 0;
+        path[i].field = steps[i].field;
+        path[i].index = NULL;
     }
+    freya_compiler_emit_path_op(compiler, FREYA_OPCODE_LOAD_PATH,
+                                span, path, step_count,
+                                scrutinee_slot);
 }
 
 typedef struct {

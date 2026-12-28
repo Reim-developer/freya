@@ -150,6 +150,44 @@ static uint64_t pack_op(FreyaOpcode opcode, uint16_t first,
            ((uint64_t)second << 32) | ((uint64_t)third << 48);
 }
 
+/* Follow capture and reference cells from the slot in rsi to
+   the pointee slot, exactly as the VM deref_slot does; a
+   captured mutable reference nests both. */
+static void emit_deref_rsi(Gen *gen) {
+    size_t loop = gen->code.count;
+    size_t deref;
+    size_t have;
+    size_t back;
+    EMIT(gen, 0x83, 0x3e, FREYA_TYPE_CELL); /* cmp dword [rsi], cell */
+    deref = emit_jcc(gen, 0x84);            /* je deref */
+    EMIT(gen, 0x83, 0x3e, FREYA_TYPE_REFERENCE);
+    have = emit_jcc(gen, 0x85);             /* jne have */
+    patch_here(gen, deref);
+    EMIT(gen, 0x48, 0x8b, 0x76, 0x08);      /* mov rsi, [rsi+8] */
+    EMIT(gen, 0x48, 0x83, 0xc6, 0x28);      /* add rsi, 40 (items) */
+    back = emit_jmp(gen);
+    freya_emit_patch_rel32(&gen->code, back, loop);
+    patch_here(gen, have);
+}
+
+/* The same walk with the slot in rcx, for path stores. */
+static void emit_deref_rcx(Gen *gen) {
+    size_t loop = gen->code.count;
+    size_t deref;
+    size_t have;
+    size_t back;
+    EMIT(gen, 0x83, 0x39, FREYA_TYPE_CELL); /* cmp dword [rcx], cell */
+    deref = emit_jcc(gen, 0x84);            /* je deref */
+    EMIT(gen, 0x83, 0x39, FREYA_TYPE_REFERENCE);
+    have = emit_jcc(gen, 0x85);             /* jne have */
+    patch_here(gen, deref);
+    EMIT(gen, 0x48, 0x8b, 0x49, 0x08);      /* mov rcx, [rcx+8] */
+    EMIT(gen, 0x48, 0x83, 0xc1, 0x28);      /* add rcx, 40 (items) */
+    back = emit_jmp(gen);
+    freya_emit_patch_rel32(&gen->code, back, loop);
+    patch_here(gen, have);
+}
+
 /* Copy the 32-byte value at rsi to the operand top and retain it.
    Struct/tuple/enum values copy through the helper; strings and
    array-like values retain by incrementing the refcount inline. */
@@ -160,23 +198,7 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     size_t next;
     size_t i;
     if (deref_cell) {
-        /* LOAD_LOCAL dereferences capture and reference cells
-           to the pointee, exactly as the VM handler does; a
-           captured mutable reference nests both. */
-        size_t loop = gen->code.count;
-        size_t deref;
-        size_t have;
-        size_t back;
-        EMIT(gen, 0x83, 0x3e, FREYA_TYPE_CELL); /* cmp dword [rsi], cell */
-        deref = emit_jcc(gen, 0x84);            /* je deref */
-        EMIT(gen, 0x83, 0x3e, FREYA_TYPE_REFERENCE);
-        have = emit_jcc(gen, 0x85);             /* jne have */
-        patch_here(gen, deref);
-        EMIT(gen, 0x48, 0x8b, 0x76, 0x08);      /* mov rsi, [rsi+8] */
-        EMIT(gen, 0x48, 0x83, 0xc6, 0x28);      /* add rsi, 40 (items) */
-        back = emit_jmp(gen);
-        freya_emit_patch_rel32(&gen->code, back, loop);
-        patch_here(gen, have);
+        emit_deref_rsi(gen);
     }
     /* Copy [rsi] to [r12] first, then classify the copied kind:
        scalars (the common case) need one comparison, strings and
@@ -236,6 +258,131 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     emit_call_rax(gen, (uintptr_t)&freya_jit_retain_into);
     EMIT(gen, 0x49, 0x83, 0xc4, 0x20);
     patch_here(gen, next);
+}
+
+/* Store the operand top into the slot in rcx and pop it. A
+   scalar old value is overwritten inline; a heap old value
+   goes through the store helper, which stores before it
+   releases so a synchronous collection cannot subtract the
+   heap edge twice. Shared by STORE_LOCAL and the one-step
+   field store. */
+static void emit_store_top_rcx(Gen *gen) {
+    size_t slow;
+    size_t next;
+    EMIT(gen, 0x83, 0x39, FREYA_TYPE_STRING);
+    slow = emit_jcc(gen, 0x83); /* jae slow (heap old value) */
+    /* Copy [r12-32] to [rcx]; ownership transfers. */
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xe0);
+    EMIT(gen, 0x48, 0x89, 0x01);
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xe8);
+    EMIT(gen, 0x48, 0x89, 0x41, 0x08);
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xf0);
+    EMIT(gen, 0x48, 0x89, 0x41, 0x10);
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xf8);
+    EMIT(gen, 0x48, 0x89, 0x41, 0x18);
+    EMIT(gen, 0x49, 0x83, 0xec, 0x20);
+    next = emit_jmp(gen);
+    patch_here(gen, slow);
+#if FREYA_JIT_WINDOWS
+    /* target is already in rcx, the first argument */
+    EMIT(gen, 0x49, 0x8d, 0x54, 0x24, 0xe0); /* lea rdx, [r12-32] */
+#else
+    EMIT(gen, 0x48, 0x89, 0xcf);             /* mov rdi, rcx */
+    EMIT(gen, 0x49, 0x8d, 0x74, 0x24, 0xe0); /* lea rsi, [r12-32] */
+#endif
+    emit_call_rax(gen, (uintptr_t)&freya_jit_store_slot);
+    EMIT(gen, 0x49, 0x83, 0xec, 0x20);
+    patch_here(gen, next);
+}
+
+/* LOAD_PATH inline: a short field-only walk, or a single index
+   step with the bounds check inline and the shared handler as
+   the out-of-bounds path (the index operand is still on the
+   stack there, so the handler records the exact diagnostic).
+   The walk borrows slot pointers from the root local; only the
+   final value is retained, by emit_load_retain, which also
+   dereferences a reference field. Structure and tuple field
+   arrays both sit at offset 16 of the value. Longer, mixed, or
+   payload walks take the helper. Returns 1 when emitted. */
+static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
+                          size_t offset, size_t locals, long depth) {
+    uint16_t root = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t i;
+    int field_only = steps <= 8;
+    for (i = 0; i < steps; i++) {
+        if (chunk->code[offset + 5 + i * 3] != 0) {
+            field_only = 0;
+        }
+    }
+    if (field_only) {
+        EMIT(gen, 0x49, 0x8d, 0xb6); /* lea rsi, [r14+root*32] */
+        freya_emit_u32(&gen->code, (uint32_t)(root * 32));
+        for (i = 0; i < steps; i++) {
+            uint16_t field =
+                freya_jit_read_u16(chunk, offset + 6 + i * 3);
+            emit_deref_rsi(gen);
+            EMIT(gen, 0x48, 0x8b, 0x76, 0x10);
+            /* mov rsi, [rsi+16] (field array) */
+            EMIT(gen, 0x48, 0x8d, 0xb6); /* lea rsi, [rsi+field*32] */
+            freya_emit_u32(&gen->code, (uint32_t)(field * 32));
+        }
+        emit_load_retain(gen, 1);
+        return 1;
+    }
+    if (steps == 1 && chunk->code[offset + 5] == 1) {
+        size_t helper;
+        size_t next;
+        EMIT(gen, 0x49, 0x8d, 0xb6); /* lea rsi, [r14+root*32] */
+        freya_emit_u32(&gen->code, (uint32_t)(root * 32));
+        emit_deref_rsi(gen);
+        EMIT(gen, 0x48, 0x8b, 0x46, 0x08); /* mov rax, [rsi+8] */
+        EMIT(gen, 0x49, 0x8b, 0x4c, 0x24, 0xe8);
+        /* mov rcx, [r12-24] (index payload) */
+        EMIT(gen, 0x48, 0x3b, 0x48, 0x08); /* cmp rcx, [rax+8] */
+        helper = emit_jcc(gen, 0x83);      /* jae helper */
+        EMIT(gen, 0x48, 0x8d, 0x70, 0x28); /* lea rsi, [rax+40] */
+        EMIT(gen, 0x48, 0xc1, 0xe1, 0x05); /* shl rcx, 5 */
+        EMIT(gen, 0x48, 0x01, 0xce);       /* add rsi, rcx */
+        EMIT(gen, 0x49, 0x83, 0xec, 0x20); /* sub r12, 32 */
+        emit_load_retain(gen, 1);
+        next = emit_jmp(gen);
+        patch_here(gen, helper);
+        emit_helper_call(
+            gen, (uintptr_t)&freya_jit_op_build,
+            pack_op(FREYA_OPCODE_LOAD_PATH, root, steps, 0), offset,
+            locals, depth);
+        patch_here(gen, next);
+        return 1;
+    }
+    return 0;
+}
+
+/* One-step field store inline: walk from the root local to the
+   field slot and store the operand top into it, writing
+   through a reference field unless the store is raw (a mutable
+   reference rebind replaces the field slot itself), exactly as
+   the shared store_path handler does. Returns 1 when emitted. */
+static int emit_store_field(Gen *gen, const FreyaChunk *chunk,
+                            size_t offset, FreyaOpcode opcode) {
+    uint16_t root = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t field;
+    if (steps != 1 || chunk->code[offset + 5] != 0) {
+        return 0;
+    }
+    field = freya_jit_read_u16(chunk, offset + 6);
+    EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+root*32] */
+    freya_emit_u32(&gen->code, (uint32_t)(root * 32));
+    emit_deref_rcx(gen);
+    EMIT(gen, 0x48, 0x8b, 0x49, 0x10); /* mov rcx, [rcx+16] */
+    EMIT(gen, 0x48, 0x8d, 0x89);       /* lea rcx, [rcx+field*32] */
+    freya_emit_u32(&gen->code, (uint32_t)(field * 32));
+    if (opcode != FREYA_OPCODE_STORE_PATH_RAW) {
+        emit_deref_rcx(gen);
+    }
+    emit_store_top_rcx(gen);
+    return 1;
 }
 
 static void emit_push_scalar(Gen *gen, FreyaTypeKind kind,
@@ -721,8 +868,6 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_STORE_LOCAL: {
             uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
             size_t plain;
-            size_t slow;
-            size_t next;
             EMIT(&gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+slot*32] */
             freya_emit_u32(&gen.code, (uint32_t)(slot * 32));
             {
@@ -750,30 +895,7 @@ FreyaJitCode *freya_jit_compile_general(
                 patch_here(&gen, plain2);
             }
             patch_here(&gen, plain);
-            EMIT(&gen, 0x83, 0x39, FREYA_TYPE_STRING);
-            slow = emit_jcc(&gen, 0x83); /* jae slow (heap old value) */
-            /* Copy [r12-32] to [rcx]; ownership transfers. */
-            EMIT(&gen, 0x49, 0x8b, 0x44, 0x24, 0xe0);
-            EMIT(&gen, 0x48, 0x89, 0x01);
-            EMIT(&gen, 0x49, 0x8b, 0x44, 0x24, 0xe8);
-            EMIT(&gen, 0x48, 0x89, 0x41, 0x08);
-            EMIT(&gen, 0x49, 0x8b, 0x44, 0x24, 0xf0);
-            EMIT(&gen, 0x48, 0x89, 0x41, 0x10);
-            EMIT(&gen, 0x49, 0x8b, 0x44, 0x24, 0xf8);
-            EMIT(&gen, 0x48, 0x89, 0x41, 0x18);
-            EMIT(&gen, 0x49, 0x83, 0xec, 0x20);
-            next = emit_jmp(&gen);
-            patch_here(&gen, slow);
-#if FREYA_JIT_WINDOWS
-            /* target is already in rcx, the first argument */
-            EMIT(&gen, 0x49, 0x8d, 0x54, 0x24, 0xe0); /* lea rdx, [r12-32] */
-#else
-            EMIT(&gen, 0x48, 0x89, 0xcf);             /* mov rdi, rcx */
-            EMIT(&gen, 0x49, 0x8d, 0x74, 0x24, 0xe0); /* lea rsi, [r12-32] */
-#endif
-            emit_call_rax(&gen, (uintptr_t)&freya_jit_store_slot);
-            EMIT(&gen, 0x49, 0x83, 0xec, 0x20);
-            patch_here(&gen, next);
+            emit_store_top_rcx(&gen);
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {
@@ -1328,11 +1450,25 @@ FreyaJitCode *freya_jit_compile_general(
         }
         case FREYA_OPCODE_STORE_PATH:
         case FREYA_OPCODE_STORE_PATH_RAW:
-            emit_helper_call(
-                &gen, (uintptr_t)&freya_jit_op_build,
-                pack_op(opcode, freya_jit_read_u16(chunk, offset + 1),
-                        freya_jit_read_u16(chunk, offset + 3), 0),
-                offset, locals, depth);
+            if (!emit_store_field(&gen, chunk, offset, opcode)) {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_build,
+                    pack_op(opcode,
+                            freya_jit_read_u16(chunk, offset + 1),
+                            freya_jit_read_u16(chunk, offset + 3), 0),
+                    offset, locals, depth);
+            }
+            break;
+        case FREYA_OPCODE_LOAD_PATH:
+            if (!emit_load_path(&gen, chunk, offset, locals,
+                                depth)) {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_build,
+                    pack_op(opcode,
+                            freya_jit_read_u16(chunk, offset + 1),
+                            freya_jit_read_u16(chunk, offset + 3), 0),
+                    offset, locals, depth);
+            }
             break;
         case FREYA_OPCODE_LOAD_REFERENCE_PATH: {
             uint16_t root = freya_jit_read_u16(chunk, offset + 1);

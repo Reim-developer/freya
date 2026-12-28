@@ -186,6 +186,63 @@ void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
     freya_vm_push(vm, freya_value_retain(*slot));
 }
 
+/* LOAD_PATH: stack holds the index operands in path order.
+   Borrows the place named by the path from the root local and
+   pushes a retained copy of its final value, dereferencing a
+   reference field exactly as FIELD_LOAD and INDEX_LOAD do.
+   Intermediate structures, tuples, and enum payloads are never
+   copied: the walk follows slot pointers through the root
+   local, which keeps every intermediate alive, and only the
+   final value is retained. The compiler emits this only where
+   the old load-then-step sequence could not observe a
+   difference: field and payload steps evaluate nothing, and an
+   index step carries a literal or plain local index, so no
+   side effect or error can run between the snapshot the old
+   sequence took and the walk. A bounds error records the same
+   diagnostic INDEX_LOAD records and pushes void. */
+void freya_vm_op_load_path(FreyaVm *vm, size_t base,
+                           const FreyaChunk *chunk,
+                           size_t steps_offset, uint16_t root_slot,
+                           uint16_t step_count, FreyaSpan span) {
+    size_t index_count = 0;
+    size_t i;
+    size_t index_pos;
+    FreyaValue *slot;
+    for (i = 0; i < step_count; i++) {
+        if (chunk->code[steps_offset + i * 3] == 1) {
+            index_count++;
+        }
+    }
+    index_pos = vm->stack_count - index_count;
+    slot = walk_path(vm, chunk, steps_offset,
+                     &vm->stack[base + root_slot], step_count,
+                     index_pos, span);
+    if (slot == NULL) {
+        while (vm->stack_count > index_pos) {
+            freya_value_release(freya_vm_pop(vm));
+        }
+        freya_vm_push(vm, freya_value_void());
+        return;
+    }
+    {
+        /* Retain before releasing the index operands: an index
+           operand cannot own the place (it is an integer), but
+           retaining first keeps the ownership argument local if
+           the operand set ever grows. The final slot may hold a
+           capture cell only at zero steps, where LOAD_PATH is
+           LOAD_LOCAL; deref_slot covers it and reference fields
+           alike, and deref_value then unwraps a reference value
+           stored inside a further reference, as FIELD_LOAD
+           does. */
+        FreyaValue value =
+            freya_value_retain(*deref_slot(slot));
+        while (vm->stack_count > index_pos) {
+            freya_value_release(freya_vm_pop(vm));
+        }
+        freya_vm_push(vm, deref_value(value));
+    }
+}
+
 /* MAKE_REFERENCE: wrap the owned top value in a fresh reference
    cell. Ownership of the pointee moves into the cell. */
 void freya_vm_op_make_reference(FreyaVm *vm) {

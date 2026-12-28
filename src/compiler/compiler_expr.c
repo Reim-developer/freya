@@ -448,6 +448,112 @@ int freya_compiler_is_user_type(const FreyaIrType *type) {
 static void compile_expr_inner(Compiler *compiler,
                                FreyaIrExpr *expr);
 
+/* Borrowed place load: a field/index path rooted at a local
+   compiles to one LOAD_PATH instead of copying every
+   intermediate structure, tuple, and array element on the way
+   down. The restriction set is what makes the borrow
+   unobservable. Field steps evaluate nothing. An index step is
+   admitted only when its index is a literal or a plain integer
+   local, which cannot run user code, mutate the root, or fail,
+   and at most one index step is admitted so a bounds error
+   keeps the exact span INDEX_LOAD would have reported. Every
+   other shape (a call root, a computed index, a map or string
+   index, a reference-context place) keeps the load-then-step
+   sequence, whose snapshot and evaluation order it may rely
+   on. Returns 1 when the path was emitted. */
+static int try_compile_load_path(Compiler *compiler,
+                                 FreyaIrExpr *expr) {
+    PathStep steps[64];
+    size_t step_count = 0;
+    size_t index_steps = 0;
+    size_t root_slot;
+    FreyaSpan span = expr->span;
+    FreyaIrExpr *node = expr;
+    size_t i;
+    while (node->kind == FREYA_EXPR_FIELD ||
+           node->kind == FREYA_EXPR_INDEX) {
+        PathStep step;
+        if (step_count == 64 || node->is_reference_context ||
+            node->is_reference_result || node->reference_wrap ||
+            node->left == NULL || node->left->type == NULL) {
+            return 0;
+        }
+        step.is_index = node->kind == FREYA_EXPR_INDEX;
+        step.kind = step.is_index ? 1 : 0;
+        step.field = 0;
+        step.index = NULL;
+        if (step.is_index) {
+            FreyaIrExpr *index = node->right;
+            size_t slot;
+            if (node->left->type->kind != FREYA_TYPE_ARRAY ||
+                index == NULL || index->type == NULL ||
+                index->type->kind != FREYA_TYPE_INTEGER ||
+                index->is_reference_context ||
+                index->is_reference_result ||
+                index->reference_wrap ||
+                ++index_steps > 1) {
+                return 0;
+            }
+            if (index->kind == FREYA_EXPR_INTEGER) {
+                if (index->literal_kind != FREYA_TYPE_VOID &&
+                    index->literal_kind != FREYA_TYPE_INTEGER) {
+                    return 0;
+                }
+            } else if (index->kind != FREYA_EXPR_NAME ||
+                       !freya_compiler_resolve_local(
+                           compiler, index->text, &slot)) {
+                return 0;
+            }
+            step.index = index;
+            span = node->span;
+        } else if (node->left->type->kind == FREYA_TYPE_TUPLE) {
+            if (node->text != NULL) {
+                return 0;
+            }
+            step.field = node->variant_index;
+        } else if (node->left->type->kind == FREYA_TYPE_STRUCT &&
+                   node->text != NULL) {
+            int decl_index = freya_compiler_find_struct_index(
+                compiler, node->left->type->struct_name);
+            const FreyaIrStructDecl *decl;
+            if (decl_index < 0) {
+                return 0;
+            }
+            decl = compiler->compiled->structs[decl_index];
+            step.field = freya_compiler_field_index(
+                compiler, decl, node->text);
+            if (step.field >= decl->fields.count) {
+                return 0;
+            }
+        } else {
+            return 0;
+        }
+        steps[step_count++] = step;
+        node = node->left;
+    }
+    if (step_count == 0 || node->kind != FREYA_EXPR_NAME ||
+        node->is_reference_context || node->is_reference_result ||
+        node->reference_wrap ||
+        !freya_compiler_resolve_local(compiler, node->text,
+                                      &root_slot)) {
+        return 0;
+    }
+    for (i = 0; i < step_count / 2; i++) {
+        PathStep swap = steps[i];
+        steps[i] = steps[step_count - 1 - i];
+        steps[step_count - 1 - i] = swap;
+    }
+    for (i = 0; i < step_count; i++) {
+        if (steps[i].is_index) {
+            freya_compiler_compile_expr(compiler, steps[i].index);
+        }
+    }
+    freya_compiler_emit_path_op(compiler, FREYA_OPCODE_LOAD_PATH,
+                                span, steps, step_count,
+                                root_slot);
+    return 1;
+}
+
 void freya_compiler_compile_expr(Compiler *compiler,
                                  FreyaIrExpr *expr) {
     if (expr->is_reference_context) {
@@ -690,12 +796,18 @@ static void compile_expr_inner(Compiler *compiler,
         compile_call(compiler, expr);
         break;
     case FREYA_EXPR_INDEX:
+        if (try_compile_load_path(compiler, expr)) {
+            break;
+        }
         freya_compiler_compile_expr(compiler, expr->left);
         freya_compiler_compile_expr(compiler, expr->right);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_INDEX_LOAD, expr->span);
         break;
     case FREYA_EXPR_FIELD: {
         const FreyaIrStructDecl *decl = NULL;
+        if (try_compile_load_path(compiler, expr)) {
+            break;
+        }
         int index = expr->left->type->kind == FREYA_TYPE_TUPLE
                         ? -1
                         : freya_compiler_find_struct_index(compiler,

@@ -45,6 +45,10 @@ _Static_assert(offsetof(FreyaJitFrame, yield_value) == 112,
 _Static_assert(offsetof(FreyaJitFrame, helper_function) == 144,
                "frame layout");
 _Static_assert(offsetof(FreyaValue, kind) == 0, "value layout");
+_Static_assert(offsetof(FreyaValue, struct_fields) == 16,
+               "value layout");
+_Static_assert(offsetof(FreyaValue, tuple_fields) == 16,
+               "value layout");
 _Static_assert(offsetof(FreyaArray, refcount) == 0, "array layout");
 _Static_assert(offsetof(FreyaArray, length) == 8, "array layout");
 _Static_assert(offsetof(FreyaArray, gc_color) == 24, "array layout");
@@ -367,6 +371,10 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
         freya_vm_op_load_reference_path(vm, 0, chunk,
                                         (size_t)offset + 5, first,
                                         second, span);
+        break;
+    case FREYA_OPCODE_LOAD_PATH:
+        freya_vm_op_load_path(vm, 0, chunk, (size_t)offset + 5,
+                              first, second, span);
         break;
     case FREYA_OPCODE_MAKE_DYNAMIC:
         freya_vm_make_dynamic(vm, (uint8_t)first, chunk,

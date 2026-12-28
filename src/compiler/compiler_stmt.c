@@ -77,17 +77,20 @@ static void compile_assign(Compiler *compiler, FreyaIrStmt *stmt) {
         freya_compiler_compile_expr(compiler, stmt->expr);
         rhs_slot = freya_compiler_declare_local(compiler, NULL);
         freya_compiler_emit_store_local(compiler, rhs_slot, stmt->span);
-        /* Load the current target value through the saved path. */
-        freya_compiler_emit_load_local(compiler, root_slot, stmt->span);
+        /* Load the current target value through the saved path.
+           The index values already sit in hidden locals, so the
+           borrowed walk observes exactly what the load-then-step
+           sequence observed, bounds span included. */
         for (i = 0; i < step_count; i++) {
             if (steps[i].is_index) {
-                freya_compiler_emit_load_local(compiler, index_slots[i], stmt->span);
-                freya_compiler_emit_op(compiler, FREYA_OPCODE_INDEX_LOAD, stmt->span);
-            } else {
-                freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, stmt->span);
-                freya_compiler_emit_u16(compiler, steps[i].field, stmt->span);
+                freya_compiler_emit_load_local(
+                    compiler, index_slots[i], stmt->span);
             }
         }
+        freya_compiler_emit_path_op(compiler,
+                                    FREYA_OPCODE_LOAD_PATH,
+                                    stmt->span, steps, step_count,
+                                    root_slot);
         freya_compiler_emit_load_local(compiler, rhs_slot, stmt->span);
         if (stmt->op == FREYA_OP_ADD &&
             stmt->target->type->kind == FREYA_TYPE_STRING &&
@@ -232,11 +235,16 @@ static void compile_select(Compiler *compiler, FreyaIrStmt *stmt) {
             &stmt->select_arms, i);
         size_t arm_mark;
         size_t fail_jump;
-        freya_compiler_emit_load_local(compiler, result_slot,
-                                       arm->span);
-        freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD,
-                               arm->span);
-        freya_compiler_emit_u16(compiler, 0, arm->span);
+        {
+            PathStep step;
+            step.is_index = 0;
+            step.kind = 0;
+            step.field = 0;
+            step.index = NULL;
+            freya_compiler_emit_path_op(
+                compiler, FREYA_OPCODE_LOAD_PATH, arm->span,
+                &step, 1, result_slot);
+        }
         freya_compiler_emit_constant(
             compiler, freya_value_integer((int64_t)i), arm->span);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INTEGER,
@@ -248,12 +256,16 @@ static void compile_select(Compiler *compiler, FreyaIrStmt *stmt) {
         if (arm->binding != NULL) {
             size_t slot = freya_compiler_declare_local(
                 compiler, arm->binding);
-            freya_compiler_emit_load_local(compiler, result_slot,
-                                           arm->span);
-            freya_compiler_emit_op(compiler,
-                                   FREYA_OPCODE_FIELD_LOAD,
-                                   arm->span);
-            freya_compiler_emit_u16(compiler, 1, arm->span);
+            {
+                PathStep step;
+                step.is_index = 0;
+                step.kind = 0;
+                step.field = 1;
+                step.index = NULL;
+                freya_compiler_emit_path_op(
+                    compiler, FREYA_OPCODE_LOAD_PATH, arm->span,
+                    &step, 1, result_slot);
+            }
             /* A captured immutable binding is copied into the
                closure environment at capture time; the cell
                form is only for mutable captures, and select
@@ -332,9 +344,14 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
                             stmt->span);
                     }
                 } else {
-                    freya_compiler_emit_load_local(compiler, hidden, stmt->span);
-                    freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, stmt->span);
-                    freya_compiler_emit_u16(compiler, b, stmt->span);
+                    PathStep step;
+                    step.is_index = 0;
+                    step.kind = 0;
+                    step.field = b;
+                    step.index = NULL;
+                    freya_compiler_emit_path_op(
+                        compiler, FREYA_OPCODE_LOAD_PATH,
+                        stmt->span, &step, 1, hidden);
                     if (stmt->is_mutable && binding->is_captured) {
                         freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, stmt->span);
                     }

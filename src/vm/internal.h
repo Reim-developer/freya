@@ -416,6 +416,10 @@ void freya_vm_op_store_path_raw(FreyaVm *vm, size_t base,
                                 uint16_t root_slot,
                                 uint16_t step_count,
                                 FreyaSpan span);
+void freya_vm_op_load_path(FreyaVm *vm, size_t base,
+                           const FreyaChunk *chunk,
+                           size_t steps_offset, uint16_t root_slot,
+                           uint16_t step_count, FreyaSpan span);
 void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
                                      const FreyaChunk *chunk,
                                      size_t steps_offset,

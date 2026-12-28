@@ -133,6 +133,26 @@ static void emit_branch_back(Gen *gen, size_t pos, size_t target) {
     }
 }
 
+/* Follow capture and reference cells from the slot in x9 to
+   the pointee slot, mirroring emit_deref_rsi in general.c. */
+static void emit_deref_x9(Gen *gen) {
+    size_t loop = gen->code.count;
+    size_t deref;
+    size_t have;
+    size_t back;
+    freya_a64_ldr_w(gen, 10, 9, 0);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_CELL);
+    deref = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_REFERENCE);
+    have = freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_patch_here(gen, deref);
+    freya_a64_ldr(gen, 9, 9, 8);
+    freya_a64_add_imm(gen, 9, 9, 40, 17); /* items offset */
+    back = freya_a64_b_local(gen);
+    emit_branch_back(gen, back, loop);
+    freya_a64_patch_here(gen, have);
+}
+
 /* Copy the 32-byte value at x9 to the operand top and retain it.
    Struct/tuple/enum values copy through the helper; strings and
    array-like values retain by incrementing the refcount inline. */
@@ -143,23 +163,7 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     size_t next;
     size_t i;
     if (deref_cell) {
-        /* LOAD_LOCAL dereferences capture and reference cells
-           to the pointee, mirroring general.c. */
-        size_t loop = gen->code.count;
-        size_t deref;
-        size_t have;
-        size_t back;
-        freya_a64_ldr_w(gen, 10, 9, 0);
-        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_CELL);
-        deref = freya_a64_b_cond(gen, FREYA_A64_EQ);
-        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_REFERENCE);
-        have = freya_a64_b_cond(gen, FREYA_A64_NE);
-        freya_a64_patch_here(gen, deref);
-        freya_a64_ldr(gen, 9, 9, 8);
-        freya_a64_add_imm(gen, 9, 9, 40, 17); /* items offset */
-        back = freya_a64_b_local(gen);
-        emit_branch_back(gen, back, loop);
-        freya_a64_patch_here(gen, have);
+        emit_deref_x9(gen);
     }
     /* Copy [x9] to [x20] first, then classify the copied kind,
        mirroring the x86-64 emitter. */
@@ -209,6 +213,105 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     emit_call(gen, (uintptr_t)&freya_jit_retain_into);
     freya_a64_add_imm(gen, TOP, TOP, 32, 17);
     freya_a64_patch_here(gen, next);
+}
+
+/* Store the operand top into the slot in x9 and pop it,
+   mirroring emit_store_top_rcx in general.c. */
+static void emit_store_top_x9(Gen *gen) {
+    size_t slow;
+    size_t next;
+    freya_a64_ldr_w(gen, 10, 9, 0);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
+    slow = freya_a64_b_cond(gen, FREYA_A64_HS);
+    /* Copy [x20-32] to [x9]; ownership transfers. */
+    freya_a64_ldp(gen, 10, 11, TOP, -32);
+    freya_a64_stp(gen, 10, 11, 9, 0);
+    freya_a64_ldp(gen, 10, 11, TOP, -16);
+    freya_a64_stp(gen, 10, 11, 9, 16);
+    freya_a64_sub_imm(gen, TOP, TOP, 32, 17);
+    next = freya_a64_b_local(gen);
+    freya_a64_patch_here(gen, slow);
+    freya_a64_mov_reg(gen, 0, 9);
+    freya_a64_sub_imm(gen, 1, TOP, 32, 17);
+    emit_call(gen, (uintptr_t)&freya_jit_store_slot);
+    freya_a64_sub_imm(gen, TOP, TOP, 32, 17);
+    freya_a64_patch_here(gen, next);
+}
+
+/* LOAD_PATH inline, mirroring emit_load_path in general.c: a
+   short field-only walk, or a single index step with the
+   bounds check inline and the shared handler out of bounds. */
+static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
+                          size_t offset, size_t locals, long depth) {
+    uint16_t root = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t i;
+    int field_only = steps <= 8;
+    for (i = 0; i < steps; i++) {
+        if (chunk->code[offset + 5 + i * 3] != 0) {
+            field_only = 0;
+        }
+    }
+    if (field_only) {
+        freya_a64_add_imm(gen, 9, SLOTS, (uint64_t)root * 32, 17);
+        for (i = 0; i < steps; i++) {
+            uint16_t field =
+                freya_jit_read_u16(chunk, offset + 6 + i * 3);
+            emit_deref_x9(gen);
+            freya_a64_ldr(gen, 9, 9, 16); /* field array */
+            freya_a64_add_imm(gen, 9, 9, (uint64_t)field * 32,
+                              17);
+        }
+        emit_load_retain(gen, 1);
+        return 1;
+    }
+    if (steps == 1 && chunk->code[offset + 5] == 1) {
+        size_t helper;
+        size_t next;
+        freya_a64_add_imm(gen, 9, SLOTS, (uint64_t)root * 32, 17);
+        emit_deref_x9(gen);
+        freya_a64_ldr(gen, 10, 9, 8);      /* array object */
+        freya_a64_ldur(gen, 11, TOP, -24); /* index payload */
+        freya_a64_ldr(gen, 12, 10, 8);     /* length */
+        freya_a64_cmp_reg(gen, 11, 12);
+        helper = freya_a64_b_cond(gen, FREYA_A64_HS);
+        freya_a64_add_imm(gen, 9, 10, 40, 17); /* items */
+        freya_a64_lsl_imm(gen, 11, 11, 5);
+        freya_a64_alu_reg(gen, FREYA_A64_ADD, 9, 9, 11);
+        freya_a64_sub_imm(gen, TOP, TOP, 32, 17);
+        emit_load_retain(gen, 1);
+        next = freya_a64_b_local(gen);
+        freya_a64_patch_here(gen, helper);
+        emit_helper_call(
+            gen, (uintptr_t)&freya_jit_op_build,
+            pack_op(FREYA_OPCODE_LOAD_PATH, root, steps, 0), offset,
+            locals, depth);
+        freya_a64_patch_here(gen, next);
+        return 1;
+    }
+    return 0;
+}
+
+/* One-step field store inline, mirroring emit_store_field in
+   general.c. */
+static int emit_store_field(Gen *gen, const FreyaChunk *chunk,
+                            size_t offset, FreyaOpcode opcode) {
+    uint16_t root = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t field;
+    if (steps != 1 || chunk->code[offset + 5] != 0) {
+        return 0;
+    }
+    field = freya_jit_read_u16(chunk, offset + 6);
+    freya_a64_add_imm(gen, 9, SLOTS, (uint64_t)root * 32, 17);
+    emit_deref_x9(gen);
+    freya_a64_ldr(gen, 9, 9, 16); /* field array */
+    freya_a64_add_imm(gen, 9, 9, (uint64_t)field * 32, 17);
+    if (opcode != FREYA_OPCODE_STORE_PATH_RAW) {
+        emit_deref_x9(gen);
+    }
+    emit_store_top_x9(gen);
+    return 1;
 }
 
 static void emit_push_scalar(Gen *gen, FreyaTypeKind kind,
@@ -681,8 +784,6 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_STORE_LOCAL: {
             size_t plain;
             size_t plain2;
-            size_t slow;
-            size_t next;
             emit_local_addr(&gen,
                             freya_jit_read_u16(chunk, offset + 1));
             {
@@ -708,22 +809,7 @@ FreyaJitCode *freya_jit_compile_general(
                 freya_a64_patch_here(&gen, plain2);
             }
             freya_a64_patch_here(&gen, plain);
-            freya_a64_ldr_w(&gen, 10, 9, 0);
-            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_STRING);
-            slow = freya_a64_b_cond(&gen, FREYA_A64_HS);
-            /* Copy [x20-32] to [x9]; ownership transfers. */
-            freya_a64_ldp(&gen, 10, 11, TOP, -32);
-            freya_a64_stp(&gen, 10, 11, 9, 0);
-            freya_a64_ldp(&gen, 10, 11, TOP, -16);
-            freya_a64_stp(&gen, 10, 11, 9, 16);
-            freya_a64_sub_imm(&gen, TOP, TOP, 32, 17);
-            next = freya_a64_b_local(&gen);
-            freya_a64_patch_here(&gen, slow);
-            freya_a64_mov_reg(&gen, 0, 9);
-            freya_a64_sub_imm(&gen, 1, TOP, 32, 17);
-            emit_call(&gen, (uintptr_t)&freya_jit_store_slot);
-            freya_a64_sub_imm(&gen, TOP, TOP, 32, 17);
-            freya_a64_patch_here(&gen, next);
+            emit_store_top_x9(&gen);
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {
@@ -1204,11 +1290,25 @@ FreyaJitCode *freya_jit_compile_general(
         }
         case FREYA_OPCODE_STORE_PATH:
         case FREYA_OPCODE_STORE_PATH_RAW:
-            emit_helper_call(
-                &gen, (uintptr_t)&freya_jit_op_build,
-                pack_op(opcode, freya_jit_read_u16(chunk, offset + 1),
-                        freya_jit_read_u16(chunk, offset + 3), 0),
-                offset, locals, depth);
+            if (!emit_store_field(&gen, chunk, offset, opcode)) {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_build,
+                    pack_op(opcode,
+                            freya_jit_read_u16(chunk, offset + 1),
+                            freya_jit_read_u16(chunk, offset + 3), 0),
+                    offset, locals, depth);
+            }
+            break;
+        case FREYA_OPCODE_LOAD_PATH:
+            if (!emit_load_path(&gen, chunk, offset, locals,
+                                depth)) {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_build,
+                    pack_op(opcode,
+                            freya_jit_read_u16(chunk, offset + 1),
+                            freya_jit_read_u16(chunk, offset + 3), 0),
+                    offset, locals, depth);
+            }
             break;
         case FREYA_OPCODE_LOAD_REFERENCE_PATH: {
             uint16_t root = freya_jit_read_u16(chunk, offset + 1);
