@@ -250,6 +250,17 @@ General path:
   at runtime and jumps to the unfused instruction when the check
   fails, so sized numerics and every other kind keep the shared
   helper semantics and diagnostics.
+- A field or element read rooted at a local borrows the place
+  through a `LOAD_PATH` walk and retains only the final value,
+  emitted inline for a short field walk and a single index
+  step. A one-step field or array element store is likewise
+  inline: the root and index kinds and the bounds are checked
+  in native code, a reference or capture cell in the final
+  slot is written through unless the store is raw, and a heap
+  old value releases through the store helper after the new
+  value is in place. Any failed check, and every longer or
+  mixed path, takes the shared handler with its exact
+  diagnostic.
 - Array indexing has a native fast path for an in-bounds `integer`
   index whose element is not a structure, tuple, or enumeration, when
   releasing the base array cannot free it and the array is
