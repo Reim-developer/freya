@@ -16,19 +16,21 @@ form as one line, so a CRLF file reports the same line and column
 as the same program with LF endings. Statements are terminated by
 a newline. An expression may continue on the next line after a
 binary operator, after `=`, inside `()`, `ARRAY ... END`, and `{}`, or before
-a `.method` in a chain. Indentation carries no meaning. A line comment starts with
-`//` and runs to the end of the line. A block comment starts with
-`/*` and ends with `*/`; block comments nest, so an inner `/*`
-needs its own `*/` and commenting out code that contains a block
-comment works. A block comment with no newline inside is plain
-whitespace; one spanning a newline terminates the statement like
-the line break it spans. An unterminated block comment is a
-diagnostic at its opening span. There is no `#` comment.
+a `.method` in a chain. Indentation carries no meaning. There is
+no line comment: a slash is division, so two slashes are a plain
+parse error. A block comment starts with `/*` and ends with
+`*/`; block comments nest, so an inner `/*` needs its own `*/`
+and commenting out code that contains a block comment works. A
+block comment with no newline inside is plain whitespace; one
+spanning a newline terminates the statement like the line break
+it spans. An unterminated block comment is a diagnostic at its
+opening span. There is no `#` comment.
 
 A structured documentation block stands before a declaration:
-a top-level declaration, or a member declaration (a structure
-or class field, a class, trait, or implement method, a
-property, a constructor, or an enumeration variant). The word
+a top-level declaration, a test, setup, or teardown block, or a
+member declaration (a structure or class field, a class, trait,
+or implement method, a property, a constructor, or an
+enumeration variant). The word
 `COMMENT` alone on a line opens it and `END COMMENT` alone on
 a line closes it; a member block is indented with its member,
 and section content loses the section header's indent, so
@@ -61,8 +63,9 @@ ordinary run never executes the example. A block that does
 not precede a declaration is a plain error. The language
 server shows the sections in hover and completion
 documentation for declarations and members alike, and `freya
-doc` emits them as Markdown. Line comments remain for
-internal notes.
+doc` emits them as Markdown, with the `EXAMPLE` code followed
+by a Results block holding its `OUTPUT`. An internal note is a
+block comment.
 
 ```freya run
 COMMENT
@@ -85,8 +88,12 @@ END FUNCTION add
 PRIVATE FUNCTION main() RETURNS void:
     print(add(1, 2))
 END FUNCTION main
-// output:
-// 3
+```
+
+**Results**
+
+```text
+3
 ```
 
 A member block documents the member, and its example test is
@@ -124,14 +131,17 @@ PRIVATE UNSAFE FOREIGN FUNCTION putchar(c: integer) RETURNS integer FROM LIBRARY
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS void:
-    // A line comment runs to the end of the line.
     /* A block comment /* nests */ like this. */
     VARIABLE total: integer = 1 +
         2
     print(total)
 END FUNCTION main
-// output:
-// 3
+```
+
+**Results**
+
+```text
+3
 ```
 
 ## Identifiers and keywords
@@ -228,11 +238,15 @@ PRIVATE FUNCTION main() RETURNS void:
     print(biggest.wrapping_add(1u64))
     print(0.1f32 + 0.2f32)
 END FUNCTION main
-// output:
-// 42
-// 18446744073709551615
-// 0
-// 0.300000012
+```
+
+**Results**
+
+```text
+42
+18446744073709551615
+0
+0.300000012
 ```
 
 String literals are double-quoted and support the escapes `\n`,
@@ -266,10 +280,14 @@ PRIVATE FUNCTION main() RETURNS void:
     print("{{literal} brace")
     print("{42:5}|{3.14159:.2}")
 END FUNCTION main
-// output:
-// hello, freya! n=43
-// {literal} brace
-//    42|3.14
+```
+
+**Results**
+
+```text
+hello, freya! n=43
+{literal} brace
+   42|3.14
 ```
 
 ## Operators as tokens

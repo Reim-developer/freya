@@ -37,14 +37,18 @@ PRIVATE FUNCTION main() RETURNS void:
     random::seed(42)
     print(first EQUAL random::boolean())
 END FUNCTION main
-// output:
-// 10
-// 4
-// 10
-// true
-// 3
-// 0
-// true
+```
+
+**Results**
+
+```text
+10
+4
+10
+true
+3
+0
+true
 ```
 
 The shuffle order itself is reproducible after seeding, but only

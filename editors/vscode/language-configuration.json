@@ -46,25 +46,24 @@
     "blockComment": [
       "/*",
       "*/"
-    ],
-    "lineComment": "//"
+    ]
   },
   "folding": {
     "markers": {
       "end": "^\\s*END\\b",
-      "start": ":\\s*(//.*)?$"
+      "start": ":\\s*$"
     }
   },
   "indentationRules": {
     "decreaseIndentPattern": "^\\s*(END|ELSE IF|ELSE)\\b",
-    "increaseIndentPattern": "^\\s*(ANNOTATIONS\\s*$|(FUNCTION|STRUCTURE|ENUMERATION|IMPLEMENT|TRAIT|CLASS|MATCH|IF|ELSE IF|ELSE|WHILE|FOR|TEST|SETUP|TEARDOWN|GENERATOR|ASYNCHRONOUS|UNSAFE|DEFER|USING|SELECT)\\b.*:\\s*(//.*)?$)"
+    "increaseIndentPattern": "^\\s*(ANNOTATIONS\\s*$|(FUNCTION|STRUCTURE|ENUMERATION|IMPLEMENT|TRAIT|CLASS|MATCH|IF|ELSE IF|ELSE|WHILE|FOR|TEST|SETUP|TEARDOWN|GENERATOR|ASYNCHRONOUS|UNSAFE|DEFER|USING|SELECT)\\b.*:\\s*$)"
   },
   "onEnterRules": [
     {
       "action": {
         "indent": "indent"
       },
-      "beforeText": "^\\s*(FUNCTION|STRUCTURE|ENUMERATION|IMPLEMENT|TRAIT|CLASS|MATCH|IF|ELSE IF|ELSE|WHILE|FOR|TEST|SETUP|TEARDOWN|SELECT)\\b.*:\\s*(//.*)?$)"
+      "beforeText": "^\\s*(FUNCTION|STRUCTURE|ENUMERATION|IMPLEMENT|TRAIT|CLASS|MATCH|IF|ELSE IF|ELSE|WHILE|FOR|TEST|SETUP|TEARDOWN|SELECT)\\b.*:\\s*$)"
     },
     {
       "action": {

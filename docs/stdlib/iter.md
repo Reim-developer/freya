@@ -60,19 +60,23 @@ PRIVATE FUNCTION main() RETURNS void:
     print(parts.0.sum())
     print(parts.1.sum())
 END FUNCTION main
-// output:
-// 6
-// 4
-// 6
-// 18
-// 22
-// 21
-// 7
-// 3
-// 2
-// 6
-// 6
-// 4
+```
+
+**Results**
+
+```text
+6
+4
+6
+18
+22
+21
+7
+3
+2
+6
+6
+4
 ```
 
 ---

@@ -27,11 +27,15 @@ PRIVATE FUNCTION main() RETURNS void:
     print(present + 1)
     print(maybe.is_some())
 END FUNCTION main
-// output:
-// 43
-// true
-// 42
-// true
+```
+
+**Results**
+
+```text
+43
+true
+42
+true
 ```
 
 There is no `unwrap` or `expect` core method. Propagation is
@@ -74,14 +78,18 @@ PRIVATE FUNCTION main() RETURNS void:
     print(numbers.sort(ANONYMOUS FUNCTION (a: integer, b: integer) RETURNS integer THEN b - a) AT 0)
     print(numbers.reverse() AT 0)
 END FUNCTION main
-// output:
-// apple, fig, pear
-// kiwi
-// plum
-// true
-// true
-// 3
-// 1
+```
+
+**Results**
+
+```text
+apple, fig, pear
+kiwi
+plum
+true
+true
+3
+1
 ```
 
 ## Strings
@@ -117,13 +125,17 @@ PRIVATE FUNCTION main() RETURNS void:
     print(" 42".parse_integer().is_failure())
     print("2.5".parse_float().value_or(0.0))
 END FUNCTION main
-// output:
-// b
-// FREYA
-// heLLo
-// 42
-// true
-// 2.5
+```
+
+**Results**
+
+```text
+b
+FREYA
+heLLo
+42
+true
+2.5
 ```
 
 ## Maps and sets
@@ -171,15 +183,19 @@ PRIVATE FUNCTION main() RETURNS void:
     print(seen.add(2))
     print(seen.elements() AT 0)
 END FUNCTION main
-// output:
-// 2
-// 20
-// b
-// true
-// 2
-// false
-// true
-// 3
+```
+
+**Results**
+
+```text
+2
+20
+b
+true
+2
+false
+true
+3
 ```
 
 ## Iterator adapters
@@ -228,12 +244,16 @@ PRIVATE FUNCTION main() RETURNS void:
     print(ARRAY 1, 2, 3 END.any(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x EQUAL 2))
     print(ARRAY 1, 2, 3 END.all(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x GREATER THAN 0))
 END FUNCTION main
-// output:
-// 4
-// 2
-// 6
-// true
-// true
+```
+
+**Results**
+
+```text
+4
+2
+6
+true
+true
 ```
 
 ## Sized numerics
@@ -248,9 +268,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(biggest.wrapping_add(1u64))
     print("42".parse_u32().value_or(0u32))
 END FUNCTION main
-// output:
-// 0
-// 42
+```
+
+**Results**
+
+```text
+0
+42
 ```
 
 ## Futures, tasks, channels, and join handles

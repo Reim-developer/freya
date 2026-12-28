@@ -1,14 +1,18 @@
-// Seeded pseudo-random generation. The generator is xorshift64*
-// with a fixed default seed: an unseeded program draws the same
-// sequence on every run, and seed makes a sequence reproducible.
-// It is not cryptographic; use std/crypto random_bytes for
-// secrets.
-// Import with: IMPORT std::random FROM std AS random
-
-// Fisher-Yates shuffle in place; the caller observes the new
-// order through the shared array.
 IMPORT std::typing FROM std AS typing
 
+COMMENT
+DESCRIPTION
+Seeded pseudo-random generation. The generator is xorshift64*
+with a fixed default seed: an unseeded program draws the same
+sequence on every run, and seed makes a sequence reproducible.
+It is not cryptographic; use std/crypto random_bytes for
+secrets.
+Import with: IMPORT std::random FROM std AS random
+
+Fisher-Yates shuffle in place; the caller observes the new
+order through the shared array.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION shuffle(MUTABLE VARIABLE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS void:
 	MUTABLE VARIABLE i: integer = len(xs) - 1
 	WHILE i GREATER THAN 0:

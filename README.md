@@ -19,8 +19,12 @@ END FUNCTION greet
 PRIVATE FUNCTION main() RETURNS void:
     greet("freya")
 END FUNCTION main
-// output:
-// hello, freya
+```
+
+**Results**
+
+```text
+hello, freya
 ```
 
 ## Design principles

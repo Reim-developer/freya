@@ -18,12 +18,16 @@ PRIVATE FUNCTION main() RETURNS void:
     print(len(ARRAY 1, 2, 3 END))
     print(len(0..10))
 END FUNCTION main
-// output:
-// 3
-// true
-// 5
-// 3
-// 10
+```
+
+**Results**
+
+```text
+3
+true
+5
+3
+10
 ```
 
 ## Conversions
@@ -68,14 +72,18 @@ PRIVATE FUNCTION main() RETURNS void:
     print(ceil(2.1))
     print(pow(2.0, 10.0))
 END FUNCTION main
-// output:
-// 7
-// 3
-// 9.5
-// 4
-// 2
-// 3
-// 1024
+```
+
+**Results**
+
+```text
+7
+3
+9.5
+4
+2
+3
+1024
 ```
 
 ## Assertions
@@ -111,7 +119,12 @@ arrays as `ARRAY 1, 2 END`, structures as `NEW Point(x: 1, y: 2)`, enumerations 
 PRIVATE FUNCTION main() RETURNS void:
     assert_eq(42, 43)
 END FUNCTION main
-// error: assert_eq failed: expected 43, got 42
+```
+
+**Error**
+
+```text
+assert_eq failed: expected 43, got 42
 ```
 
 ## Process and concurrency
@@ -136,9 +149,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(env("FREYA_BUILTINS_EXAMPLE_UNSET").is_none())
     print(len(args()))
 END FUNCTION main
-// output:
-// true
-// 0
+```
+
+**Results**
+
+```text
+true
+0
 ```
 
 ---

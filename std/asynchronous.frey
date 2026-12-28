@@ -1,12 +1,16 @@
-// Event-loop helpers. The runtime builtins spawn and
-// block_on need no import; timers and
-// channel waits are explicit imports.
-// Import with: IMPORT std::asynchronous FROM std AS asynchronous
-
-// Timer future; completes after at least ms milliseconds on the
-// event loop. A negative duration is a runtime error.
 IMPORT std::typing FROM std AS typing
 
+COMMENT
+DESCRIPTION
+Event-loop helpers. The runtime builtins spawn and
+block_on need no import; timers and
+channel waits are explicit imports.
+Import with: IMPORT std::asynchronous FROM std AS asynchronous
+
+Timer future; completes after at least ms milliseconds on the
+event loop. A negative duration is a runtime error.
+END DESCRIPTION
+END COMMENT
 EXPORT ASYNCHRONOUS FUNCTION sleep(ms: integer) RETURNS Future OF void:
 	AWAIT builtin::asynchronous_sleep(ms)
 END FUNCTION sleep

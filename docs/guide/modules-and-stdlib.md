@@ -56,10 +56,14 @@ PRIVATE FUNCTION main() RETURNS void:
     print(sum(3, 4))
     print(math::ANSWER)
 END FUNCTION main
-// output:
-// 3
-// 7
-// 42
+```
+
+**Results**
+
+```text
+3
+7
+42
 ```
 
 `PRIVATE USE math::add AS sum` binds one imported declaration
@@ -110,10 +114,14 @@ PRIVATE FUNCTION main() RETURNS void:
         END
     END
 END FUNCTION main
-// output:
-// 1
-// 0
-// unset
+```
+
+**Results**
+
+```text
+1
+0
+unset
 ```
 
 Arguments after the script path are available as `args()`.
@@ -147,12 +155,16 @@ PRIVATE FUNCTION main() RETURNS void:
     print(iter::range_step(0, 10, 3).sum())
     print(path::normalize("a/./b/../c"))
 END FUNCTION main
-// output:
-// 9
-// 00042
-// 12
-// 18
-// a/c
+```
+
+**Results**
+
+```text
+9
+00042
+12
+18
+a/c
 ```
 
 The modules are `collections`, `strings`, `math`, `option`,
@@ -185,9 +197,13 @@ PRIVATE FUNCTION main() RETURNS void:
         END
     END
 END FUNCTION main
-// output:
-// {"name":"freya","tags":[1,2.5,true,null]}
-// freya
+```
+
+**Results**
+
+```text
+{"name":"freya","tags":[1,2.5,true,null]}
+freya
 ```
 
 Numbers are `float`, nesting is capped at 128 in both directions,

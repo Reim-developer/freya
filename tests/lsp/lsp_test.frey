@@ -1,19 +1,3 @@
-// Real LSP client harness: drives FreyaLSP over stdio,
-// the same suite against `freya lsp` and the standalone
-// `freya-lsp` binary, plus hostile framing against the
-// standalone. Covers the semantic core (hover, definition,
-// references, rename that must not touch comments, strings,
-// or shadowed bindings), the background index, semantic
-// tokens, inlay hints, code actions, incremental sync with
-// UTF-16 positions, and hostile protocol input.
-//
-// The launcher names both binaries and a fresh work
-// directory through the environment. The check total is
-// pinned in main: a moved or dropped check cannot pass
-// silently. Each check mirrors one assertion of the Python
-// harness this suite replaces (108 per server run, 14
-// hostile), so the pin is the migration's receipt.
-
 IMPORT hippo FROM hippo
 IMPORT lsp FROM lsp AS client
 IMPORT std::fs FROM std AS fs
@@ -21,6 +5,25 @@ IMPORT std::json FROM std AS json
 IMPORT std::path FROM std AS path
 IMPORT std::time FROM std AS time
 
+COMMENT
+DESCRIPTION
+Real LSP client harness: drives FreyaLSP over stdio,
+the same suite against `freya lsp` and the standalone
+`freya-lsp` binary, plus hostile framing against the
+standalone. Covers the semantic core (hover, definition,
+references, rename that must not touch comments, strings,
+or shadowed bindings), the background index, semantic
+tokens, inlay hints, code actions, incremental sync with
+UTF-16 positions, and hostile protocol input.
+
+The launcher names both binaries and a fresh work
+directory through the environment. The check total is
+pinned in main: a moved or dropped check cannot pass
+silently. Each check mirrors one assertion of the Python
+harness this suite replaces (108 per server run, 14
+hostile), so the pin is the migration's receipt.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION lib_text() RETURNS string:
 	RETURN "COMMENT\n" + "DESCRIPTION\n" + "Adds two numbers.\n" + "END DESCRIPTION\n" +
 		"EXAMPLE\n" + "print(add(2, 3))\n" + "END EXAMPLE\n" + "RETURNS\n" + "The sum.\n" +
@@ -47,7 +50,7 @@ END FUNCTION lib_text
 
 PRIVATE FUNCTION main_text() RETURNS string:
 	RETURN "IMPORT lib FROM lib\n" + "IMPORT std::strings FROM std\n" + "\n" +
-		"// greet is mentioned in a comment and a string below.\n" +
+		"/* greet is mentioned in a comment and a string below. */\n" +
 		"PRIVATE FUNCTION greet(name: string) RETURNS string:\n" + "\tRETURN \"hi \" + name\n" +
 		"END FUNCTION greet\n" + "\n" + "PRIVATE FUNCTION bump(value: integer) RETURNS integer:\n" +
 		"\tSHADOW VARIABLE value: integer = value + 1\n" + "\tRETURN value\n" +
@@ -71,10 +74,14 @@ PRIVATE FUNCTION orphan_text() RETURNS string:
 		"END FUNCTION stranded\n"
 END FUNCTION orphan_text
 
-// One suite run: the Hippo context checks land on, the
-// client, and the fixture paths phases share. Class values
-// copy, so every wrapper copies the client or context out,
-// mutates it, and assigns it back.
+COMMENT
+DESCRIPTION
+One suite run: the Hippo context checks land on, the
+client, and the fixture paths phases share. Class values
+copy, so every wrapper copies the client or context out,
+mutates it, and assigns it back.
+END DESCRIPTION
+END COMMENT
 PRIVATE CLASS Suite:
 	PRIVATE FIELD context: hippo::Context
 	PRIVATE FIELD conn: client::Client
@@ -115,7 +122,11 @@ PRIVATE CLASS Suite:
 	PUBLIC FUNCTION outcome(SELF: SELF) RETURNS hippo::Outcome:
 		RETURN SELF.context.outcome()
 	END FUNCTION outcome
-	// The whole response, for error-code checks.
+	COMMENT
+	DESCRIPTION
+	The whole response, for error-code checks.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION request_full(MUTABLE VARIABLE SELF: SELF, method: string,
 		params: JsonValue) RETURNS JsonValue:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
@@ -130,8 +141,12 @@ PRIVATE CLASS Suite:
 		BIND conn TO SELF.conn
 		RETURN response
 	END FUNCTION request_id
-	// The result field; Null when the request failed, which
-	// the caller's check then reports.
+	COMMENT
+	DESCRIPTION
+	The result field; Null when the request failed, which
+	the caller's check then reports.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION request(MUTABLE VARIABLE SELF: SELF, method: string,
 		params: JsonValue) RETURNS JsonValue:
 		RETURN client::jget(SELF.request_full(method, params), "result")
@@ -189,21 +204,29 @@ PRIVATE CLASS Suite:
 		BIND conn TO SELF.conn
 		RETURN status
 	END FUNCTION wait_status
-	// The common check: diagnostics for a document are an
-	// empty array, not a dead server's Null. The wait runs
-	// inside the method, never in a check argument: class
-	// values copy, so a diagnostics call in argument position
-	// mutates a copy the receiver copy then overwrites,
-	// discarding any second publish already buffered from
-	// the same read chunk.
+	COMMENT
+	DESCRIPTION
+	The common check: diagnostics for a document are an
+	empty array, not a dead server's Null. The wait runs
+	inside the method, never in a check argument: class
+	values copy, so a diagnostics call in argument position
+	mutates a copy the receiver copy then overwrites,
+	discarding any second publish already buffered from
+	the same read chunk.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION check_no_diagnostics(MUTABLE VARIABLE SELF: SELF, name: string,
 		uri: string) RETURNS void:
 		VARIABLE diagnostics: JsonValue = SELF.diagnostics(uri)
 		SELF.check(name, client::jis_array(diagnostics) AND client::jlen(diagnostics) EQUAL 0,
 			json::stringify(diagnostics))
 	END FUNCTION check_no_diagnostics
-	// Same check for diagnostics already in hand from a
-	// notification the caller waited for itself.
+	COMMENT
+	DESCRIPTION
+	Same check for diagnostics already in hand from a
+	notification the caller waited for itself.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION check_empty_diagnostics(MUTABLE VARIABLE SELF: SELF, name: string,
 		diagnostics: JsonValue) RETURNS void:
 		SELF.check(name, client::jis_array(diagnostics) AND client::jlen(diagnostics) EQUAL 0,
@@ -277,9 +300,6 @@ PRIVATE FUNCTION run_suite(program: string, arguments: ARRAY OF string,
 		"\tb.crate(\"orphan\", root: \"orphan.frey\")\n" +
 		"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n" +
 		"\tVARIABLE other: build::Target = b.freya_test(\"other\", entry: \"other.frey\")\n" +
-		// Every standalone document the suite opens is a
-		// declared entry; orphan.frey alone stays outside
-		// the tree until main imports it.
 		"\tVARIABLE broken: build::Target = b.freya_test(\"broken\", entry: \"broken.frey\")\n" +
 		"\tVARIABLE annot: build::Target = b.freya_test(\"annot\", entry: \"annot.frey\")\n" +
 		"\tVARIABLE captures: build::Target = b.freya_test(\"captures\", entry: \"captures.frey\")\n" +
@@ -308,8 +328,12 @@ PRIVATE FUNCTION run_suite(program: string, arguments: ARRAY OF string,
 	END
 END FUNCTION run_suite
 
-// Hostile and out-of-order protocol first, then initialize
-// and the error surface around it.
+COMMENT
+DESCRIPTION
+Hostile and out-of-order protocol first, then initialize
+and the error surface around it.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION phase_protocol(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE early: JsonValue =
 		s.request_id("textDocument/hover", empty_params(), JsonValue::Number(900.0))
@@ -359,7 +383,6 @@ PRIVATE FUNCTION phase_protocol(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		client::obj(ARRAY "nope" END, ARRAY JsonValue::Number(1.0) END))
 	s.check("bad params is -32602", error_code(bad_params) EQUAL -32602.0,
 		json::stringify(bad_params))
-	// Cancellation of a pipelined request.
 	s.notify("$/cancelRequest", client::obj(ARRAY "id" END, ARRAY JsonValue::Number(4242.0) END))
 	VARIABLE cancelled: JsonValue =
 		s.request_id("workspace/symbol",
@@ -388,9 +411,13 @@ PRIVATE FUNCTION definition_uri(MUTABLE VARIABLE s: Suite, needle: string,
 	RETURN (s, result)
 END FUNCTION definition_uri
 
-// Hover and definition inside one file and across imports,
-// references through the background index, symbols,
-// completion, signature help, semantic tokens, inlay hints.
+COMMENT
+DESCRIPTION
+Hover and definition inside one file and across imports,
+references through the background index, symbols,
+completion, signature help, semantic tokens, inlay hints.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION phase_semantic(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	MUTABLE VARIABLE hovered: (Suite, string) =
 		hover_value(s, s.main_uri, main_text(), "greet(", 0, 1)
@@ -452,8 +479,6 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check("definition Circle uri",
 		client::jstr(client::jget(client::jat(defined.1, 0), "uri")) EQUAL s.lib_uri,
 		json::stringify(defined.1))
-	// References include the unopened other.frey through the
-	// background index; poll until the scan lands.
 	MUTABLE VARIABLE references: JsonValue = JsonValue::Null
 	VARIABLE deadline: float = time::now() + 15.0
 	WHILE time::now() LESS THAN deadline:
@@ -510,7 +535,6 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check("signature help active parameter",
 		client::jnum(client::jget(signature, "activeParameter")) EQUAL 1.0,
 		json::stringify(signature))
-	// Semantic tokens decode to sane classes.
 	MUTABLE VARIABLE legend: ARRAY OF string = ARRAY END
 	FOR kind: JsonValue IN client::jarr(client::jget(client::jget(client::jget(s.caps,
 		"semanticTokensProvider"), "legend"), "tokenTypes")):
@@ -592,7 +616,11 @@ PRIVATE FUNCTION rename_params(uri: string, position: JsonValue,
 		JsonValue::String(new_name) END)
 END FUNCTION rename_params
 
-// Every edit in a rename result, across documentChanges.
+COMMENT
+DESCRIPTION
+Every edit in a rename result, across documentChanges.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION rename_edits(result: JsonValue) RETURNS ARRAY OF JsonValue:
 	MUTABLE VARIABLE edits: ARRAY OF JsonValue = ARRAY END
 	FOR change: JsonValue IN client::jarr(client::jget(result, "documentChanges")):
@@ -603,9 +631,13 @@ PRIVATE FUNCTION rename_edits(result: JsonValue) RETURNS ARRAY OF JsonValue:
 	RETURN edits
 END FUNCTION rename_edits
 
-// Rename is semantic: comments, strings, and shadowed
-// bindings are not edited; cross-file rename edits every
-// file.
+COMMENT
+DESCRIPTION
+Rename is semantic: comments, strings, and shadowed
+bindings are not edited; cross-file rename edits every
+file.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION phase_rename(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE greet_pos: JsonValue = client::at_json(main_text(), "greet(", 0, 1)
 	VARIABLE prepared: JsonValue =
@@ -641,14 +673,11 @@ PRIVATE FUNCTION phase_rename(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		s.check("rename greet spares string", NOT line.contains("\"greet\"") OR
 			(quote_at GREATER THAN OR EQUAL 0 AND character LESS THAN quote_at), line)
 	END
-	// Renaming a shadowed local touches only its binding and
-	// its uses, not the parameter it shadows.
 	BIND s.request("textDocument/rename",
 		rename_params(s.main_uri, client::at_json(main_text(), "RETURN value", 0, 8),
 		"result")) TO renamed
 	s.check("rename shadowed local edit count", len(rename_edits(renamed)) EQUAL 2,
 		json::stringify(renamed))
-	// Cross-file rename edits every file.
 	BIND s.request("textDocument/rename",
 		rename_params(s.main_uri, client::at_json(main_text(), "lib::add", 0, 6), "sum")) TO renamed
 	MUTABLE VARIABLE changed: ARRAY OF string = ARRAY END
@@ -682,8 +711,12 @@ PRIVATE FUNCTION range_json(start_line: integer, start_character: integer, end_l
 		client::position_json(end_line, end_character) END)
 END FUNCTION range_json
 
-// Diagnostics, did-you-mean code action, incremental fix,
-// and a change outside the document rejected whole.
+COMMENT
+DESCRIPTION
+Diagnostics, did-you-mean code action, incremental fix,
+and a change outside the document rejected whole.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION phase_diagnostics(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
 	VARIABLE broken: string = "PRIVATE FUNCTION main() RETURNS void:\n" +
@@ -702,13 +735,10 @@ PRIVATE FUNCTION phase_diagnostics(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		client::obj(ARRAY "diagnostics" END, ARRAY diagnostics END) END))
 	s.check("code action suggests total", any_title_contains(actions, "total"),
 		json::stringify(actions))
-	// Incremental change: positions are UTF-16 units.
 	BIND did_change(s, broken_uri, 2,
 		JsonValue::Array(ARRAY client::obj(ARRAY "range", "text" END, ARRAY range_json(2, 7, 2, 12),
 		JsonValue::String("total") END) END)) TO s
 	s.check_no_diagnostics("incremental fix clears diagnostics", broken_uri)
-	// A change outside the document is rejected whole; the
-	// document keeps its last good text.
 	BIND did_change(s, broken_uri, 3,
 		JsonValue::Array(ARRAY client::obj(ARRAY "range", "text" END,
 		ARRAY range_json(99, 0, 99, 1), JsonValue::String("x") END) END)) TO s
@@ -742,9 +772,13 @@ PRIVATE FUNCTION annot_text() RETURNS string:
 		"\tprint(stale())\n" + "\tfresh()\n" + "\tprint(health())\n" + "END FUNCTION main\n"
 END FUNCTION annot_text
 
-// Annotations: warning severity, hover on the annotated
-// declaration and on builtin/custom names, completion
-// inside the ANNOTATIONS block.
+COMMENT
+DESCRIPTION
+Annotations: warning severity, hover on the annotated
+declaration and on builtin/custom names, completion
+inside the ANNOTATIONS block.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION phase_annotations(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE annot_uri: string = client::uri_of(path::join(s.root, "annot.frey"))
 	VARIABLE annot: string = annot_text()
@@ -797,10 +831,14 @@ PRIVATE FUNCTION captures_text() RETURNS string:
 		"\tprint(auto(1) + declared(0))\n" + "END FUNCTION main\n"
 END FUNCTION captures_text
 
-// Capture lists: AUTO CAPTURE shows an inlay hint naming
-// what it captured, and a declared capture name is a
-// reference rename must rewrite with its binding. Then
-// formatting.
+COMMENT
+DESCRIPTION
+Capture lists: AUTO CAPTURE shows an inlay hint naming
+what it captured, and a declared capture name is a
+reference rename must rewrite with its binding. Then
+formatting.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION phase_captures(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE captures_uri: string = client::uri_of(path::join(s.root, "captures.frey"))
 	VARIABLE captures: string = captures_text()
@@ -816,8 +854,6 @@ PRIVATE FUNCTION phase_captures(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	MUTABLE VARIABLE renamed: JsonValue =
 		s.request("textDocument/rename",
 		rename_params(captures_uri, client::at_json(captures, "CAPTURE total", 0, 8), "sum"))
-	// Declaration, the auto-capture body use, the declared
-	// capture name, and the declared body use.
 	s.check("rename captured total edit count", len(rename_edits(renamed)) EQUAL 4,
 		json::stringify(renamed))
 	VARIABLE ugly_uri: string = client::uri_of(path::join(s.root, "ugly.frey"))
@@ -834,7 +870,11 @@ PRIVATE FUNCTION phase_captures(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	RETURN s
 END FUNCTION phase_captures
 
-// One ranged edit to lib.frey, tracked in s.lib_now.
+COMMENT
+DESCRIPTION
+One ranged edit to lib.frey, tracked in s.lib_now.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION change_lib(MUTABLE VARIABLE s: Suite, version: integer, needle: string,
 	replacement: string) RETURNS Suite:
 	VARIABLE found: (integer, integer) = client::pos_of(s.lib_now, needle, 0, 0)
@@ -846,9 +886,13 @@ PRIVATE FUNCTION change_lib(MUTABLE VARIABLE s: Suite, version: integer, needle:
 	RETURN s
 END FUNCTION change_lib
 
-// Rename a lib function in one full-text change, so the
-// declaration and its END FUNCTION name move together and
-// no intermediate mismatched state is ever published.
+COMMENT
+DESCRIPTION
+Rename a lib function in one full-text change, so the
+declaration and its END FUNCTION name move together and
+no intermediate mismatched state is ever published.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION rename_lib(MUTABLE VARIABLE s: Suite, version: integer, from_name: string,
 	to_name: string) RETURNS Suite:
 	BIND s.lib_now.replace("PUBLIC FUNCTION {from_name}(", "PUBLIC FUNCTION {to_name}(") TO s
@@ -886,11 +930,15 @@ PRIVATE FUNCTION did_change_message(uri: string, version: integer, text: string)
 		ARRAY JsonValue::String(text) END) END) END) END)
 END FUNCTION did_change_message
 
-// Signature firewall: a body edit in lib.frey republishes
-// nothing for its importer, a signature edit rechecks it.
-// Identical text republishes from the memoized snapshot,
-// pipelined writes coalesce to the latest version, and a
-// watched file changed on disk is re-indexed.
+COMMENT
+DESCRIPTION
+Signature firewall: a body edit in lib.frey republishes
+nothing for its importer, a signature edit rechecks it.
+Identical text republishes from the memoized snapshot,
+pipelined writes coalesce to the latest version, and a
+watched file changed on disk is re-indexed.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION phase_firewall(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	BIND change_lib(s, 2, "RETURN left + right", "RETURN right + left") TO s
 	s.check_no_diagnostics("body edit lib diagnostics", s.lib_uri)
@@ -900,15 +948,10 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	BIND leaked.0 TO s
 	s.check("body edit republishes nothing for importer", leaked.1 EQUAL 0, "{leaked.1} queued")
 	BIND rename_lib(s, 3, "add", "add2") TO s
-	// The EXAMPLE section still calls add, so the checked
-	// example reports the rename inside the COMMENT block.
 	VARIABLE example_diags: JsonValue = s.diagnostics(s.lib_uri)
 	s.check("signature edit example diagnostics", client::jlen(example_diags) EQUAL 1 AND
 		json::stringify(example_diags).contains("unknown function 'add'"),
 		json::stringify(example_diags))
-	// Workspace symbol search reflects the rename at once:
-	// the cached linkage set must not pin stale symbols, and
-	// the old name is gone while the new one is found.
 	VARIABLE renamed: JsonValue =
 		s.request("workspace/symbol",
 		client::obj(ARRAY "query" END, ARRAY JsonValue::String("add") END))
@@ -934,8 +977,6 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		json::stringify(note))
 	s.check_empty_diagnostics("identical text diagnostics",
 		client::jget(client::jget(note, "params"), "diagnostics"))
-	// Pipelined writes coalesce: two changes in one flush
-	// produce one publish, for the latest version only.
 	VARIABLE broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
 	VARIABLE broken: string = "PRIVATE FUNCTION main() RETURNS void:\n" +
 		"\tVARIABLE total: integer = 1\n" + "\tprint(totla)\n" + "END FUNCTION main\n"
@@ -953,8 +994,6 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE extra: (Suite, integer) = queued_diagnostics(s, broken_uri)
 	BIND extra.0 TO s
 	s.check("pipelined changes publish once", extra.1 EQUAL 0, "{extra.1} queued")
-	// A watched file changed on disk is re-indexed; an event
-	// for unchanged content changes nothing.
 	client::write_file(s.other_path, other_text().replace("helper", "assistant"))
 	BIND watched_other(s) TO s
 	MUTABLE VARIABLE symbols: JsonValue =
@@ -985,9 +1024,13 @@ PRIVATE FUNCTION did_close(MUTABLE VARIABLE s: Suite, uri: string) RETURNS Suite
 	RETURN s
 END FUNCTION did_close
 
-// A file outside every module tree is refused services
-// with one diagnostic, until an import links it in;
-// removing the import detaches it again.
+COMMENT
+DESCRIPTION
+A file outside every module tree is refused services
+with one diagnostic, until an import links it in;
+removing the import detaches it again.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION phase_orphan(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE orphan_path: string = path::join(s.root, "orphan.frey")
 	VARIABLE orphan_uri: string = client::uri_of(orphan_path)
@@ -1026,7 +1069,6 @@ PRIVATE FUNCTION phase_orphan(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		client::obj(ARRAY "query" END, ARRAY JsonValue::String("stranded") END))
 	s.check("orphan workspace symbol empty", client::jis_array(found) AND client::jlen(found) EQUAL
 		0, json::stringify(found))
-	// Importing it from main links it.
 	BIND did_change(s, s.main_uri, 2,
 		JsonValue::Array(ARRAY client::obj(ARRAY "text" END,
 		ARRAY JsonValue::String("IMPORT orphan FROM orphan\n" + main_text()) END) END)) TO s
@@ -1050,9 +1092,13 @@ PRIVATE FUNCTION phase_orphan(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	RETURN s
 END FUNCTION phase_orphan
 
-// With a build.frey, the declared target entries define
-// the tree: a project file no entry imports is detached
-// even though it sits beside linked files.
+COMMENT
+DESCRIPTION
+With a build.frey, the declared target entries define
+the tree: a project file no entry imports is detached
+even though it sits beside linked files.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION phase_project(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE project: string = path::join(s.root, "project")
 	client::write_file(path::join(project, "build.frey"), "IMPORT std::build FROM std AS build\n" +
@@ -1087,9 +1133,13 @@ PRIVATE FUNCTION phase_project(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	RETURN s
 END FUNCTION phase_project
 
-// A multi-file module: every file in the files list is
-// linked, and the second file checks against the private
-// declaration in the first. Then didClose and shutdown.
+COMMENT
+DESCRIPTION
+A multi-file module: every file in the files list is
+linked, and the second file checks against the private
+declaration in the first. Then didClose and shutdown.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION phase_multifile(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE multifile: string = path::join(s.root, "multifile")
 	client::write_file(path::join(multifile, "build.frey"),
@@ -1117,11 +1167,9 @@ PRIVATE FUNCTION phase_multifile(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check("multifile hover answers", hovered.1.contains("status"), hovered.1)
 	BIND did_close(s, net_b_uri) TO s
 	s.check_no_diagnostics("didClose net_b diagnostics", net_b_uri)
-	// didClose clears diagnostics.
 	VARIABLE broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
 	BIND did_close(s, broken_uri) TO s
 	s.check_no_diagnostics("didClose broken diagnostics", broken_uri)
-	// Shutdown rejects further requests; exit code is 0.
 	s.request_full("shutdown", empty_params())
 	VARIABLE late: JsonValue =
 		s.request_full("workspace/symbol",
@@ -1143,8 +1191,12 @@ PRIVATE FUNCTION repeat(text: string, count: integer) RETURNS string:
 	RETURN out
 END FUNCTION repeat
 
-// Exit without shutdown and malformed framing end the
-// session with status 1.
+COMMENT
+DESCRIPTION
+Exit without shutdown and malformed framing end the
+session with status 1.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION run_hostile(program: string, root: string) RETURNS hippo::Outcome:
 	MUTABLE VARIABLE context: hippo::Context = hippo::context()
 	VARIABLE made: Result OF integer AND string = fs::mkdir_all(root)
@@ -1164,13 +1216,9 @@ PRIVATE FUNCTION run_hostile(program: string, root: string) RETURNS hippo::Outco
 	END
 	VARIABLE payloads: ARRAY OF string =
 		ARRAY "Content-Length: nope\r\n\r\n{{}", "Content-Length: 999999999\r\n\r\n", "Content-Length: 2\r\nContent-Length: 2\r\n\r\n{{}", "garbage\r\n\r\n",
-		// Negative, signed, and overflowing lengths.
 		"Content-Length: -1\r\n\r\n{{}", "Content-Length: +2\r\n\r\n{{}", "Content-Length: 99999999999999999999999\r\n\r\n",
-		// Missing length, header without a colon, a header
-		// line past the bound, more headers than the bound.
 		"Content-Type: application/vscode-jsonrpc\r\n\r\n{{}", "Content-Length 2\r\n\r\n{{}", "X-Pad: " +
 		repeat("a", 9000) + "\r\n\r\n{{}", many_headers + "\r\n{{}",
-		// Truncated body and truncated headers.
 		"Content-Length: 100\r\n\r\n{{}", "Content-Length: 2\r\n", END
 	MUTABLE VARIABLE index: integer = 0
 	FOR payload: string IN payloads:

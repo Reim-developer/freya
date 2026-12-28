@@ -152,12 +152,16 @@ PRIVATE FUNCTION main() RETURNS void:
         END
     END
 END FUNCTION main
-// output:
-// structure
-// 2
-// true
-// {"host":"localhost","port":8080}
-// 8080
+```
+
+**Results**
+
+```text
+structure
+2
+true
+{"host":"localhost","port":8080}
+8080
 ```
 
 ---

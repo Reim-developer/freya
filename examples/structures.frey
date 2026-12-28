@@ -1,8 +1,11 @@
-// Structures: declaration, constructor expressions, literals,
-// field access, and an array
-// of structure values.
-// Run with: freya run examples/structures.frey
-
+COMMENT
+DESCRIPTION
+Structures: declaration, constructor expressions, literals,
+field access, and an array
+of structure values.
+Run with: freya run examples/structures.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE STRUCTURE Point:
 	COMMENT
 	DESCRIPTION

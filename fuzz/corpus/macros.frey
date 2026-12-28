@@ -1,7 +1,10 @@
-// Macros: declarative rules, typed templates, and AST macros
-// with compile-time evaluation.
-// Run with: freya run examples/macros.frey
-
+COMMENT
+DESCRIPTION
+Macros: declarative rules, typed templates, and AST macros
+with compile-time evaluation.
+Run with: freya run examples/macros.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE MACRO_RULES! sum:
 	() THEN { 0 }
 	($first:EXPR $(, $rest:EXPR)*) THEN { $first + sum!($($rest),*) }

@@ -1,5 +1,9 @@
-// Core methods on arrays, strings, Maybe, and Result, plus
-// constants, type aliases, assert, and math builtins.
+COMMENT
+DESCRIPTION
+Core methods on arrays, strings, Maybe, and Result, plus
+constants, type aliases, assert, and math builtins.
+END DESCRIPTION
+END COMMENT
 PRIVATE CONSTANT LIMIT: integer = 100
 PRIVATE TYPE Scores = ARRAY OF integer
 

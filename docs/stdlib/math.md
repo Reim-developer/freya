@@ -39,18 +39,22 @@ PRIVATE FUNCTION main() RETURNS void:
     print(math::average(ARRAY 1, 2, 3 END).value_or(0.0))
     print(math::median(ARRAY 3, 1, 2 END).value_or(0.0))
 END FUNCTION main
-// output:
-// 10
-// -1
-// 12
-// 12
-// 1024
-// 120
-// true
-// 5050
-// 2.5
-// 2
-// 2
+```
+
+**Results**
+
+```text
+10
+-1
+12
+12
+1024
+120
+true
+5050
+2.5
+2
+2
 ```
 
 ---

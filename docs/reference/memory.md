@@ -50,11 +50,15 @@ PRIVATE FUNCTION main() RETURNS void:
     scores.insert("b", 2)
     print(len(same))
 END FUNCTION main
-// output:
-// 10
-// 3
-// 2
-// 2
+```
+
+**Results**
+
+```text
+10
+3
+2
+2
 ```
 
 
@@ -86,11 +90,15 @@ PRIVATE FUNCTION main() RETURNS void:
     print(alias IDENTICAL TO counter)
     print(alias IDENTICAL TO copy)
 END FUNCTION main
-// output:
-// 42
-// 41
-// true
-// false
+```
+
+**Results**
+
+```text
+42
+41
+true
+false
 ```
 
 The rules are explicit:
@@ -195,8 +203,12 @@ PRIVATE FUNCTION main() RETURNS void:
     END
     print(total)
 END FUNCTION main
-// output:
-// 499500
+```
+
+**Results**
+
+```text
+499500
 ```
 
 Reference counting and cycle collection are per-thread and

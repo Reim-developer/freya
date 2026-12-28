@@ -1,8 +1,12 @@
-// std/fs tests. Run with:
-//   freya test tests/freya/fs_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::fs FROM std AS fs
 
+COMMENT
+DESCRIPTION
+std/fs tests. Run with:
+  freya test tests/freya/fs_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 TEST "fs round trip":
 	VARIABLE path: string = "freya-std-test.txt"
 	assert_true(fs::write(path, "hello").is_success())

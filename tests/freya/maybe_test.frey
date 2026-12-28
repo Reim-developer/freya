@@ -1,8 +1,12 @@
-// std/maybe tests. Run with:
-//   freya test tests/freya/maybe_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::maybe FROM std AS maybe
 
+COMMENT
+DESCRIPTION
+std/maybe tests. Run with:
+  freya test tests/freya/maybe_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 TEST "maybe zip":
 	assert_eq(maybe::zip OF integer AND integer(Some(2), Some(3))
 		.map(ANONYMOUS FUNCTION (pair: (integer, integer)) RETURNS integer THEN pair.0 * pair.1)

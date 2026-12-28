@@ -1,11 +1,14 @@
-// Spawning the program under test through std::process
-// Command: explicit argv, piped stdin, captured stdout
-// and stderr, environment control, and a timeout that
-// kills. The expect_* helpers return the empty string on
-// success or the failure message, for Context.check_message.
-
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+Spawning the program under test through std::process
+Command: explicit argv, piped stdin, captured stdout
+and stderr, environment control, and a timeout that
+kills. The expect_* helpers return the empty string on
+success or the failure message, for Context.check_message.
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE Ran:
 	EXPORT FIELD status: integer
 	EXPORT FIELD signal: integer
@@ -14,10 +17,14 @@ EXPORT STRUCTURE Ran:
 	EXPORT FIELD timed_out: boolean
 END STRUCTURE Ran
 
-// One explicit child specification. Empty cwd inherits
-// the working directory; env pairs are "name=value"
-// strings applied over the inherited environment unless
-// clear_env is set; timeout_ms 0 is no deadline.
+COMMENT
+DESCRIPTION
+One explicit child specification. Empty cwd inherits
+the working directory; env pairs are "name=value"
+strings applied over the inherited environment unless
+clear_env is set; timeout_ms 0 is no deadline.
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE Spec:
 	EXPORT FIELD program: string
 	EXPORT FIELD args: ARRAY OF string

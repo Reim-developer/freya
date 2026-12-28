@@ -73,21 +73,21 @@ static void test_format_host_declaration(void) {
 
 static void test_format_comments_and_blank_lines(void) {
     expect_format(
-        "// header\n"
+        "/* header */\n"
         "\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void: // entry\n"
-        "        // body comment\n"
-        "        print(1)   // trailing\n"
+        "PRIVATE FUNCTION main() RETURNS void: /* entry */\n"
+        "        /* body comment */\n"
+        "        print(1)   /* trailing */\n"
         "END FUNCTION main\n"
-        "// footer\n",
-        "// header\n"
+        "/* footer */\n",
+        "/* header */\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:  // entry\n"
-        "\t// body comment\n"
-        "\tprint(1)  // trailing\n"
+        "PRIVATE FUNCTION main() RETURNS void:  /* entry */\n"
+        "\t/* body comment */\n"
+        "\tprint(1)  /* trailing */\n"
         "END FUNCTION main\n"
-        "// footer\n");
+        "/* footer */\n");
     expect_format(
         "/* header /* nested */ still */\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
@@ -222,18 +222,18 @@ static void test_format_reflow_wraps_call_args_and_chain(void) {
 static void test_format_reflow_comments_force_breaks(void) {
     expect_format(
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE total: integer = 1 + // add two\n"
+        "\tMUTABLE VARIABLE total: integer = 1 + /* add two */\n"
         "\t\t2\n"
         "\tMUTABLE VARIABLE xs: ARRAY OF integer = ARRAY\n"
-        "\t\t// items\n"
+        "\t\t/* items */\n"
         "\t\t1, 2 END\n"
         "\tprint(total + xs AT 0)\n"
         "END FUNCTION main\n",
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE total: integer = 1 +  // add two\n"
+        "\tMUTABLE VARIABLE total: integer = 1 +  /* add two */\n"
         "\t\t2\n"
         "\tMUTABLE VARIABLE xs: ARRAY OF integer = ARRAY\n"
-        "\t\t// items\n"
+        "\t\t/* items */\n"
         "\t\t1, 2 END\n"
         "\tprint(total + xs AT 0)\n"
         "END FUNCTION main\n");
@@ -945,7 +945,7 @@ static void test_debug_command_edges(void) {
    must not change what the program prints. */
 static void test_format_edges(void) {
     expect_format("", "\n");
-    expect_format("// only a comment\n", "// only a comment\n");
+    expect_format("/* only a comment */\n", "/* only a comment */\n");
     expect_format("PRIVATE FUNCTION main() RETURNS void:\r\n"
     	"\tprint(1)\r\n"
     	"END FUNCTION main\r\n",
@@ -1002,7 +1002,7 @@ static void test_format_edges(void) {
    printable kind in one session. */
 static void test_repl_edges(void) {
     expect_repl("\n"
-                "// a comment\n"
+                "/* a comment */\n"
                 "1 + 2\n"
                 "\"text\"\n"
                 "TRUE\n"

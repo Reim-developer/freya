@@ -92,7 +92,7 @@ void test_regression_122_non_ascii_identifier(void) {
 
     /* UTF-8 in strings and comments is ordinary text. */
     result = run_source(
-        "// số lượng\n"
+        "/* số lượng */\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(\"số lượng\")\n"
         "END FUNCTION main\n");

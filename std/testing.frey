@@ -1,11 +1,14 @@
-// Assertion and test-harness helpers, written in Freya.
-// Import with: IMPORT std::testing FROM std AS testing
-//
-// Native testing (test "...": blocks, freya test, and the builtin
-// assert_eq/assert_ne/assert_true/assert_false) is the primary
-// mechanism; see docs/advanced/testing.md. This module is kept for
-// programs already using the harness.
+COMMENT
+DESCRIPTION
+Assertion and test-harness helpers, written in Freya.
+Import with: IMPORT std::testing FROM std AS testing
 
+Native testing (test "...": blocks, freya test, and the builtin
+assert_eq/assert_ne/assert_true/assert_false) is the primary
+mechanism; see docs/advanced/testing.md. This module is kept for
+programs already using the harness.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION assert_eq_integer(actual: integer, expected: integer, label: string) RETURNS void:
 	assert(actual EQUAL expected, "{label}: expected {expected}, got {actual}")
 END FUNCTION assert_eq_integer

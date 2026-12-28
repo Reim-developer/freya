@@ -37,14 +37,18 @@ PRIVATE FUNCTION main() RETURNS void:
     print(maybe::transpose OF integer AND string(Some(Success(5))).value_or(None)
         .value_or(0))
 END FUNCTION main
-// output:
-// 6
-// 7
-// 4
-// 9
-// some
-// true
-// 5
+```
+
+**Results**
+
+```text
+6
+7
+4
+9
+some
+true
+5
 ```
 
 ---

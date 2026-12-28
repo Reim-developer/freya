@@ -1,6 +1,9 @@
-// Hello: a function, a call, and print.
-// Run with: freya run examples/hello.frey
-
+COMMENT
+DESCRIPTION
+Hello: a function, a call, and print.
+Run with: freya run examples/hello.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION greet(name: string) RETURNS void:
 	print("hello, " + name)
 END FUNCTION greet

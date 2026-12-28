@@ -302,10 +302,14 @@ PRIVATE FUNCTION main() RETURNS void:
     print(render OF integer(1))
     print(render OF integer(ARRAY 1, 2 END))
 END FUNCTION main
-// output:
-// plain integer
-// generic
-// generic array
+```
+
+**Results**
+
+```text
+plain integer
+generic
+generic array
 ```
 
 ```freya compile-error
@@ -316,7 +320,12 @@ END FUNCTION render
 PRIVATE FUNCTION main() RETURNS void:
     print(render(1))
 END FUNCTION main
-// error: has no partner
+```
+
+**Error**
+
+```text
+has no partner
 ```
 
 ## Structures, enumerations, aliases, and constants
@@ -350,10 +359,14 @@ PRIVATE FUNCTION main() RETURNS void:
     print(None OF integer().value_or(7))
     print(Success OF integer AND string(3).value_or(0))
 END FUNCTION main
-// output:
-// 42
-// 7
-// 3
+```
+
+**Results**
+
+```text
+42
+7
+3
 ```
 
 A type alias, `TYPE Name = Type`, declared `PUBLIC` or `PRIVATE`, is a
@@ -467,10 +480,14 @@ PRIVATE FUNCTION main() RETURNS void:
     print(MATCH -3 { CASE ..0 THEN "negative", CASE 0 THEN "zero", CASE _ THEN "positive" })
     print(MATCH "freya" { CASE "freya" THEN 1, CASE other THEN 2 })
 END FUNCTION main
-// output:
-// 18
-// negative
-// 1
+```
+
+**Results**
+
+```text
+18
+negative
+1
 ```
 
 ---

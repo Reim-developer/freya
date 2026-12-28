@@ -46,8 +46,12 @@ PRIVATE FUNCTION main() RETURNS void:
             NEW containers::Box OF integer(value: 42))
     print(containers::identity OF integer(boxed.value.value))
 END FUNCTION main
-// output:
-// 42
+```
+
+**Results**
+
+```text
+42
 ```
 
 ## Import rules
@@ -315,10 +319,14 @@ PRIVATE FUNCTION main() RETURNS void:
     print(sum(3, 4))
     print(mid::ANSWER)
 END FUNCTION main
-// output:
-// 3
-// 7
-// 42
+```
+
+**Results**
+
+```text
+3
+7
+42
 ```
 
 ---

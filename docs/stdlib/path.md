@@ -34,18 +34,22 @@ PRIVATE FUNCTION main() RETURNS void:
     print(path::normalize("a/./b/../c"))
     print(path::normalize("../a"))
 END FUNCTION main
-// output:
-// c.txt
-// a/b
-// .
-// txt
-// c
-// true
-// false
-// a/b/c.txt
-// /c.txt
-// a/c
-// ../a
+```
+
+**Results**
+
+```text
+c.txt
+a/b
+.
+txt
+c
+true
+false
+a/b/c.txt
+/c.txt
+a/c
+../a
 ```
 
 ---

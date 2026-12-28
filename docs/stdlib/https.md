@@ -365,12 +365,16 @@ PRIVATE FUNCTION main() RETURNS void:
     print(https::request_full("GET", "http://example.com/", ARRAY END,
         proxy_url: "gopher://127.0.0.1:70").is_failure())
 END FUNCTION main
-// output:
-// 10
-// true
-// true
-// true
-// true
+```
+
+**Results**
+
+```text
+10
+true
+true
+true
+true
 ```
 
 The example checks policy and validation only, so it runs

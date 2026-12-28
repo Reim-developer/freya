@@ -123,7 +123,12 @@ errors.
 PRIVATE FUNCTION main() RETURNS void:
     print(1 + 2.5)
 END FUNCTION main
-// error: no implicit conversion
+```
+
+**Error**
+
+```text
+no implicit conversion
 ```
 
 Conversion is the `AS` form: `x AS integer`, `x AS i32`,
@@ -166,8 +171,12 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE box: Box OF integer = NEW Box OF integer(value: 41)
     print(box AS integer)
 END FUNCTION main
-// output:
-// 41
+```
+
+**Results**
+
+```text
+41
 ```
 
 The dynamic coercion to `DYNAMIC Trait` is not a conversion:
@@ -213,12 +222,16 @@ PRIVATE FUNCTION main() RETURNS void:
     print(strings::from_bytes(ARRAY 104, 105 END).value_or("?"))
     print(strings::from_bytes(ARRAY 255 END).is_failure())
 END FUNCTION main
-// output:
-// 5
-// 5
-// h
-// hi
-// true
+```
+
+**Results**
+
+```text
+5
+5
+h
+hi
+true
 ```
 
 Invalid UTF-8 never enters a string silently. `fs::read`

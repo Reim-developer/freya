@@ -24,6 +24,17 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- There is no line comment. Two slashes are two division
+  tokens and a plain parse error; documentation is a
+  structured `COMMENT` block, which may also stand before
+  a test, setup, or teardown block, and an internal note
+  is a block comment. The standard library, examples,
+  benchmarks, and tests carry structured `COMMENT`
+  documentation instead of line comments. Documentation
+  examples state their stdout in a Results block below
+  the code, and `freya doc` emits an `EXAMPLE` followed
+  by a Results block holding its `OUTPUT`.
+
 - The general JIT path compiles `REFERENCE` parameters,
   returns, locals, and fields, including `IDENTICAL TO`
   place identity, on x86-64 and ARM64. The reference

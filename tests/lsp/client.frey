@@ -1,21 +1,24 @@
-// A real LSP client over stdio, written in Freya on
-// std/process spawn_piped: Content-Length framing, request
-// ids matched against responses, notifications queued until
-// waited for. Every wait is bounded, and a dead or silent
-// server yields JsonValue::Null instead of hanging or
-// crashing, so the suite records the failed check and keeps
-// reporting. The JSON accessors below are total for the
-// same reason: a missing field reads as Null, "", 0, or []
-// and the check that expected a value fails by name.
-
 IMPORT std::fs FROM std AS fs
 IMPORT std::json FROM std AS json
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 IMPORT std::time FROM std AS time
 
-// ---- JSON accessors ----
+COMMENT
+DESCRIPTION
+A real LSP client over stdio, written in Freya on
+std/process spawn_piped: Content-Length framing, request
+ids matched against responses, notifications queued until
+waited for. Every wait is bounded, and a dead or silent
+server yields JsonValue::Null instead of hanging or
+crashing, so the suite records the failed check and keeps
+reporting. The JSON accessors below are total for the
+same reason: a missing field reads as Null, "", 0, or []
+and the check that expected a value fails by name.
 
+---- JSON accessors ----
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION obj(keys: ARRAY OF string, values: ARRAY OF JsonValue) RETURNS JsonValue:
 	RETURN json::from_pairs(keys, values)
 END FUNCTION obj
@@ -56,22 +59,34 @@ PUBLIC FUNCTION jnull(value: JsonValue) RETURNS boolean:
 	RETURN json::is_null(value)
 END FUNCTION jnull
 
-// Whether the value is an array at all: an empty result
-// and a dead server both read as length zero through jlen,
-// and only this tells them apart.
+COMMENT
+DESCRIPTION
+Whether the value is an array at all: an empty result
+and a dead server both read as length zero through jlen,
+and only this tells them apart.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION jis_array(value: JsonValue) RETURNS boolean:
 	RETURN json::as_array(value).is_some()
 END FUNCTION jis_array
 
-// Whether an object carries a field, present-but-null
-// included: a hover result of null is an answer, a missing
-// result is a failed request.
+COMMENT
+DESCRIPTION
+Whether an object carries a field, present-but-null
+included: a hover result of null is an answer, a missing
+result is a failed request.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION jhas(value: JsonValue, field: string) RETURNS boolean:
 	RETURN json::get(value, field).is_some()
 END FUNCTION jhas
 
-// The named string field of every object in an array, in
-// order: completion labels, symbol names, hint labels.
+COMMENT
+DESCRIPTION
+The named string field of every object in an array, in
+order: completion labels, symbol names, hint labels.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION fields_of(items: JsonValue, field: string) RETURNS ARRAY OF string:
 	MUTABLE VARIABLE out: ARRAY OF string = ARRAY END
 	FOR item: JsonValue IN jarr(items):
@@ -89,16 +104,23 @@ PUBLIC FUNCTION contains_str(items: ARRAY OF string, needle: string) RETURNS boo
 	RETURN FALSE
 END FUNCTION contains_str
 
-// Sorted copy joined for one comparison, so a check pins
-// the whole set and its failure detail shows both sides.
+COMMENT
+DESCRIPTION
+Sorted copy joined for one comparison, so a check pins
+the whole set and its failure detail shows both sides.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION sorted_join(items: ARRAY OF string) RETURNS string:
 	MUTABLE VARIABLE copy: ARRAY OF string = items
 	copy.sort()
 	RETURN copy.join("\n")
 END FUNCTION sorted_join
 
-// ---- Positions and URIs ----
-
+COMMENT
+DESCRIPTION
+---- Positions and URIs ----
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION find_from(text: string, needle: string, start: integer) RETURNS integer:
 	MUTABLE VARIABLE at: integer = start
 	WHILE at + len(needle) LESS THAN OR EQUAL len(text):
@@ -110,8 +132,12 @@ PRIVATE FUNCTION find_from(text: string, needle: string, start: integer) RETURNS
 	RETURN -1
 END FUNCTION find_from
 
-// UTF-16 code units in a byte range, the LSP position
-// measure: a code point above U+FFFF counts twice.
+COMMENT
+DESCRIPTION
+UTF-16 code units in a byte range, the LSP position
+measure: a code point above U+FFFF counts twice.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION utf16_units(text: string, start: integer, stop: integer) RETURNS integer:
 	MUTABLE VARIABLE units: integer = 0
 	MUTABLE VARIABLE at: integer = start
@@ -137,8 +163,12 @@ PRIVATE FUNCTION utf16_units(text: string, start: integer, stop: integer) RETURN
 	RETURN units
 END FUNCTION utf16_units
 
-// The (line, character) of the occurrence-th needle in
-// text, character in UTF-16 units, shifted by offset.
+COMMENT
+DESCRIPTION
+The (line, character) of the occurrence-th needle in
+text, character in UTF-16 units, shifted by offset.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION pos_of(text: string, needle: string, occurrence: integer,
 	offset: integer) RETURNS(integer, integer):
 	MUTABLE VARIABLE at: integer = -1
@@ -174,9 +204,13 @@ PUBLIC FUNCTION at_json(text: string, needle: string, occurrence: integer,
 	RETURN position_json(found.0, found.1)
 END FUNCTION at_json
 
-// A file URI for an absolute path, Windows separators and
-// drive letters included; the characters a URI cannot carry
-// raw in a test path are percent-encoded.
+COMMENT
+DESCRIPTION
+A file URI for an absolute path, Windows separators and
+drive letters included; the characters a URI cannot carry
+raw in a test path are percent-encoded.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION uri_of(file: string) RETURNS string:
 	VARIABLE slashed: string = file.replace("\\", "/")
 	VARIABLE encoded: string = slashed.replace(" ", "%20").replace("#", "%23").replace("?", "%3F")
@@ -186,16 +220,23 @@ PUBLIC FUNCTION uri_of(file: string) RETURNS string:
 	RETURN "file:///" + encoded
 END FUNCTION uri_of
 
-// Writes a fixture file, creating parents. False is a
-// harness failure the suite checks by name.
+COMMENT
+DESCRIPTION
+Writes a fixture file, creating parents. False is a
+harness failure the suite checks by name.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION write_file(file: string, content: string) RETURNS boolean:
 	VARIABLE made: Result OF integer AND string = fs::mkdir_all(path::dirname(file))
 	VARIABLE written: Result OF integer AND string = fs::write(file, content)
 	RETURN made.is_success() AND written.is_success()
 END FUNCTION write_file
 
-// ---- The client ----
-
+COMMENT
+DESCRIPTION
+---- The client ----
+END DESCRIPTION
+END COMMENT
 PUBLIC CLASS Client:
 	PRIVATE FIELD child: process::Child
 	PRIVATE FIELD buffer: string
@@ -215,9 +256,13 @@ PUBLIC CLASS Client:
 		BIND EMPTY STRING TO SELF.failure_detail
 		BIND EMPTY STRING TO SELF.last_seen
 	END CONSTRUCTOR
-	// Writes every byte or marks the client dead; a short
-	// write is retried on the remainder inside the same
-	// overall bound.
+	COMMENT
+	DESCRIPTION
+	Writes every byte or marks the client dead; a short
+	write is retried on the remainder inside the same
+	overall bound.
+	END DESCRIPTION
+	END COMMENT
 	PRIVATE FUNCTION write_all(MUTABLE VARIABLE SELF: SELF, text: string) RETURNS void:
 		MUTABLE VARIABLE sent: integer = 0
 		WHILE sent LESS THAN len(text) AND NOT SELF.dead:
@@ -236,22 +281,34 @@ PUBLIC CLASS Client:
 			END
 		END
 	END FUNCTION write_all
-	// One framed message from a raw body: the hostile
-	// protocol cases send bodies that are not JSON at all.
+	COMMENT
+	DESCRIPTION
+	One framed message from a raw body: the hostile
+	protocol cases send bodies that are not JSON at all.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION send_raw(MUTABLE VARIABLE SELF: SELF, body: string) RETURNS void:
 		SELF.write_all("Content-Length: {len(body)}\r\n\r\n" + body)
 	END FUNCTION send_raw
-	// Bytes exactly as given, framing included or broken:
-	// the malformed-framing cases.
+	COMMENT
+	DESCRIPTION
+	Bytes exactly as given, framing included or broken:
+	the malformed-framing cases.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION send_bytes(MUTABLE VARIABLE SELF: SELF, frame: string) RETURNS void:
 		SELF.write_all(frame)
 	END FUNCTION send_bytes
 	PUBLIC FUNCTION send(MUTABLE VARIABLE SELF: SELF, message: JsonValue) RETURNS void:
 		SELF.send_raw(json::stringify(message))
 	END FUNCTION send
-	// The next message, or Null when the server closed the
-	// stream, broke framing, or stayed silent past the
-	// bound. Partial frames stay buffered across reads.
+	COMMENT
+	DESCRIPTION
+	The next message, or Null when the server closed the
+	stream, broke framing, or stayed silent past the
+	bound. Partial frames stay buffered across reads.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION recv(MUTABLE VARIABLE SELF: SELF) RETURNS JsonValue:
 		VARIABLE deadline: float = time::now() + 240.0
 		WHILE NOT SELF.dead:
@@ -310,8 +367,12 @@ PUBLIC CLASS Client:
 		END
 		RETURN JsonValue::Null
 	END FUNCTION recv
-	// Sends a request and returns its response, queueing
-	// any notifications that arrive first.
+	COMMENT
+	DESCRIPTION
+	Sends a request and returns its response, queueing
+	any notifications that arrive first.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION request_id(MUTABLE VARIABLE SELF: SELF, method: string, params: JsonValue,
 		id: JsonValue) RETURNS JsonValue:
 		SELF.send(obj(ARRAY "jsonrpc", "id", "method", "params" END, ARRAY JsonValue::String("2.0"),
@@ -341,9 +402,13 @@ PUBLIC CLASS Client:
 		SELF.send(obj(ARRAY "jsonrpc", "method", "params" END, ARRAY JsonValue::String("2.0"),
 			JsonValue::String(method), params END))
 	END FUNCTION notify
-	// The next notification of a method, optionally for one
-	// document URI ("" matches any), from the queue or the
-	// wire. Null past the bound.
+	COMMENT
+	DESCRIPTION
+	The next notification of a method, optionally for one
+	document URI ("" matches any), from the queue or the
+	wire. Null past the bound.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION wait_notification(MUTABLE VARIABLE SELF: SELF, method: string,
 		uri: string) RETURNS JsonValue:
 		VARIABLE deadline: float = time::now() + 240.0
@@ -384,8 +449,12 @@ PUBLIC CLASS Client:
 		END
 		RETURN JsonValue::Null
 	END FUNCTION wait_notification
-	// Queued notifications, for the checks that a publish
-	// did not happen.
+	COMMENT
+	DESCRIPTION
+	Queued notifications, for the checks that a publish
+	did not happen.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION queued(MUTABLE VARIABLE SELF: SELF) RETURNS ARRAY OF JsonValue:
 		RETURN SELF.notifications
 	END FUNCTION queued
@@ -407,9 +476,13 @@ PUBLIC CLASS Client:
 			BIND TRUE TO SELF.dead
 		END
 	END FUNCTION close_stdin
-	// Waits for exit inside the bound; -999 when the wait
-	// itself failed or timed out, after killing the child
-	// so a hung server cannot hang the suite.
+	COMMENT
+	DESCRIPTION
+	Waits for exit inside the bound; -999 when the wait
+	itself failed or timed out, after killing the child
+	so a hung server cannot hang the suite.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION wait_status(MUTABLE VARIABLE SELF: SELF, timeout_ms: integer) RETURNS integer:
 		MATCH SELF.child.wait_timeout(timeout_ms):
 			CASE Success(out):
@@ -423,11 +496,15 @@ PUBLIC CLASS Client:
 			END
 		END
 	END FUNCTION wait_status
-	// Whatever the server wrote to stderr, for failure
-	// detail. Bounded and best-effort.
-	// Why the client died, with the server's stderr, for
-	// failure detail; "" while it is alive. Computed once:
-	// the stderr read is bounded but not free.
+	COMMENT
+	DESCRIPTION
+	Whatever the server wrote to stderr, for failure
+	detail. Bounded and best-effort.
+	Why the client died, with the server's stderr, for
+	failure detail; "" while it is alive. Computed once:
+	the stderr read is bounded but not free.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION failure(MUTABLE VARIABLE SELF: SELF) RETURNS string:
 		IF SELF.failure_reason EQUAL EMPTY STRING:
 			RETURN EMPTY STRING
@@ -455,8 +532,12 @@ PUBLIC CLASS Client:
 	END FUNCTION stderr_tail
 END CLASS Client
 
-// One line naming a message for failure detail: its method
-// and document URI, or its response id.
+COMMENT
+DESCRIPTION
+One line naming a message for failure detail: its method
+and document URI, or its response id.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION describe(message: JsonValue) RETURNS string:
 	VARIABLE method: string = jstr(jget(message, "method"))
 	IF method NOT EQUAL EMPTY STRING:
@@ -486,8 +567,12 @@ PRIVATE FUNCTION content_length(header: string) RETURNS integer:
 	RETURN -1
 END FUNCTION content_length
 
-// Spawns a server with piped stdio in cwd. None when the
-// spawn itself failed; the suite checks that by name.
+COMMENT
+DESCRIPTION
+Spawns a server with piped stdio in cwd. None when the
+spawn itself failed; the suite checks that by name.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION spawn_client(program: string, arguments: ARRAY OF string,
 	cwd: string) RETURNS Maybe OF Client:
 	MUTABLE VARIABLE cmd: process::Command = process::command(program)

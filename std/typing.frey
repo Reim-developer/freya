@@ -1,25 +1,28 @@
-// The typing module: names for bounds that state a type
-// parameter constraint explicitly, and the Convert trait
-// behind the AS conversion form.
-// Import with: IMPORT std::typing FROM std AS typing
-//
-// AnyType is the explicitly unconstrained bound: every type
-// satisfies it and it guarantees no capability. A generic
-// declaration writes it where no narrower bound applies, as
-// in: PRIVATE GENERIC FUNCTION identity(value: T)
-// WHERE T: typing::AnyType RETURNS T:
-// AnyType cannot be implemented by hand.
-//
-// Convert OF Target is the custom conversion contract:
-// IMPLEMENT typing::Convert OF Target FOR Source with a
-// convert method makes source AS Target valid. One source
-// may implement Convert for several targets; the written
-// AS target selects the implement. Primitive
-// conversions (numeric to numeric, integer to character
-// and back) are defined by the language and range-checked;
-// every other AS conversion needs a Convert implement, and
-// no conversion happens implicitly.
+COMMENT
+DESCRIPTION
+The typing module: names for bounds that state a type
+parameter constraint explicitly, and the Convert trait
+behind the AS conversion form.
+Import with: IMPORT std::typing FROM std AS typing
 
+AnyType is the explicitly unconstrained bound: every type
+satisfies it and it guarantees no capability. A generic
+declaration writes it where no narrower bound applies, as
+in: PRIVATE GENERIC FUNCTION identity(value: T)
+WHERE T: typing::AnyType RETURNS T:
+AnyType cannot be implemented by hand.
+
+Convert OF Target is the custom conversion contract:
+IMPLEMENT typing::Convert OF Target FOR Source with a
+convert method makes source AS Target valid. One source
+may implement Convert for several targets; the written
+AS target selects the implement. Primitive
+conversions (numeric to numeric, integer to character
+and back) are defined by the language and range-checked;
+every other AS conversion needs a Convert implement, and
+no conversion happens implicitly.
+END DESCRIPTION
+END COMMENT
 EXPORT TRAIT AnyType:
 END TRAIT AnyType
 

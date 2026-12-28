@@ -1,7 +1,10 @@
-// Scope cleanup with defer and using: cleanups run
-// last-registered first on every exit path.
-// Run with: freya run examples/defer.frey
-
+COMMENT
+DESCRIPTION
+Scope cleanup with defer and using: cleanups run
+last-registered first on every exit path.
+Run with: freya run examples/defer.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE STRUCTURE Connection:
 	PUBLIC FIELD name: string
 END STRUCTURE Connection

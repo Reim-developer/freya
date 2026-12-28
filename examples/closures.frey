@@ -1,6 +1,10 @@
-// Anonymous functions declare their captures. A captured variable is
-// copied by value; a captured mutable variable shares one cell, so a
-// counter keeps its state between calls.
+COMMENT
+DESCRIPTION
+Anonymous functions declare their captures. A captured variable is
+copied by value; a captured mutable variable shares one cell, so a
+counter keeps its state between calls.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION make_counter(start: integer) RETURNS Function() RETURNS integer:
 	MUTABLE VARIABLE count: integer = start
 	RETURN ANONYMOUS FUNCTION CAPTURE count () RETURNS integer:

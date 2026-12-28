@@ -175,17 +175,41 @@ JsonBuilder::Value Features::semanticTokens(
                 {token.range.offset, token.range.length, type, 0});
         }
     }
-    /* Comments: scan for // outside string token ranges. */
+    /* Comments: structured COMMENT blocks arrive as comment
+       tokens; block comments are scanned for outside string
+       token ranges, nesting as the lexer nests them. A
+       semantic token is single-line, so a comment spanning
+       lines contributes one entry per line. */
     {
         const std::string &text = snapshot->text();
         std::vector<ByteRange> strings;
+        auto pushComment = [&](std::size_t begin, std::size_t end) {
+            std::size_t line = begin;
+            while (line < end) {
+                std::size_t newline = text.find('\n', line);
+                std::size_t lineEnd =
+                    newline == std::string::npos || newline > end
+                        ? end
+                        : newline;
+                if (lineEnd > line) {
+                    entries.push_back({line, lineEnd - line, 15, 0});
+                }
+                if (newline == std::string::npos || newline >= end) {
+                    break;
+                }
+                line = newline + 1;
+            }
+        };
         for (const TokenInfo &token : snapshot->tokens()) {
             if (token.kind == TokenClass::String) {
                 strings.push_back(token.range);
+            } else if (token.kind == TokenClass::Comment) {
+                pushComment(token.range.offset,
+                            token.range.offset + token.range.length);
             }
         }
         for (std::size_t i = 0; i + 1 < text.size(); i++) {
-            if (text[i] != '/' || text[i + 1] != '/') {
+            if (text[i] != '/' || text[i + 1] != '*') {
                 continue;
             }
             bool inString = false;
@@ -198,12 +222,27 @@ JsonBuilder::Value Features::semanticTokens(
             if (inString) {
                 continue;
             }
-            std::size_t end = text.find('\n', i);
-            if (end == std::string::npos) {
-                end = text.size();
+            std::size_t begin = i;
+            int depth = 0;
+            while (i + 1 < text.size()) {
+                if (text[i] == '/' && text[i + 1] == '*') {
+                    depth++;
+                    i += 2;
+                } else if (text[i] == '*' && text[i + 1] == '/') {
+                    depth--;
+                    i += 2;
+                    if (depth == 0) {
+                        break;
+                    }
+                } else {
+                    i++;
+                }
             }
-            entries.push_back({i, end - i, 15, 0});
-            i = end;
+            pushComment(begin, i);
+            if (i >= text.size()) {
+                break;
+            }
+            i--;
         }
     }
     std::sort(entries.begin(), entries.end(),

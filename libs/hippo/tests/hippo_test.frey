@@ -1,10 +1,14 @@
-// Hippo's own tests, run with the freya test runner:
-//   freya test libs/hippo/tests/hippo_test.frey
-// The process test spawns the freya binary named by
-// FREYA_TEST_BINARY when set, and passes without spawning
-// otherwise.
 IMPORT hippo FROM hippo
 
+COMMENT
+DESCRIPTION
+Hippo's own tests, run with the freya test runner:
+  freya test libs/hippo/tests/hippo_test.frey
+The process test spawns the freya binary named by
+FREYA_TEST_BINARY when set, and passes without spawning
+otherwise.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION passing() RETURNS hippo::Outcome:
 	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
 	ctx.eq_integer("one", 1, 1)

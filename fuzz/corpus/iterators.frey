@@ -1,7 +1,10 @@
-// Enumerations, match, Maybe, and the iterator protocol: for-in over
-// arrays, strings, ranges, and a user-defined iterator.
-// Run with: freya run examples/iterators.frey
-
+COMMENT
+DESCRIPTION
+Enumerations, match, Maybe, and the iterator protocol: for-in over
+arrays, strings, ranges, and a user-defined iterator.
+Run with: freya run examples/iterators.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE ENUMERATION Shape:
 	Circle(float)
 	Point

@@ -1,43 +1,47 @@
-// Static checks for the release and nightly asset wiring.
-//
-// The distribution workflow builds one installer set per
-// platform and the nightly workflow publishes every artifact
-// file into a single rolling prerelease, so asset basenames
-// must be unique per platform and every installer build must
-// use the same tooling contract as its smoke script. These
-// checks pin that wiring: the Windows MSI is built with the
-// pinned WixToolset.UI extension its authoring requires and
-// smoke-tested through the both-scope smoke script (the
-// package defaults to a per-user install, so a hard-coded
-// Program Files path is wrong), and the macOS package is
-// renamed per architecture instead of colliding on one
-// version-only name. Every installer shape also installs
-// freya-lsp beside freya, as the tarball does: the deb and
-// rpm payloads and the rpm %files list, the macOS pkg
-// payload, and the Homebrew formula are pinned here (the
-// MSI component is pinned by tests/windows_installer.py).
-// The packaging scripts also assert the built payload
-// contents themselves (dpkg-deb -c, rpm -qpl, pkgutil
-// --payload-files), so a staging-tree copy that never lands
-// in the shipped package fails the release build; those
-// assertions are pinned here too. A release ships one
-// CHECKSUMS.txt for every artifact, never one .sha256 file
-// per artifact: the release workflow generates no per-file
-// checksum, the nightly publish step runs
-// packaging/checksums.sh over the collected artifacts, and
-// the script itself is exercised below on fixture files
-// (exact sorted content against independently computed
-// digests, verification, tamper, duplicate and missing
-// rejection). The script checks need a POSIX shell, so
-// they run everywhere except Windows; the workflow pins
-// run everywhere.
-// The subject path is the repository root.
 IMPORT e2e FROM e2e AS harness
 IMPORT std::crypto FROM std AS crypto
 IMPORT std::fs FROM std AS fs
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+Static checks for the release and nightly asset wiring.
+
+The distribution workflow builds one installer set per
+platform and the nightly workflow publishes every artifact
+file into a single rolling prerelease, so asset basenames
+must be unique per platform and every installer build must
+use the same tooling contract as its smoke script. These
+checks pin that wiring: the Windows MSI is built with the
+pinned WixToolset.UI extension its authoring requires and
+smoke-tested through the both-scope smoke script (the
+package defaults to a per-user install, so a hard-coded
+Program Files path is wrong), and the macOS package is
+renamed per architecture instead of colliding on one
+version-only name. Every installer shape also installs
+freya-lsp beside freya, as the tarball does: the deb and
+rpm payloads and the rpm %files list, the macOS pkg
+payload, and the Homebrew formula are pinned here (the
+MSI component is pinned by tests/windows_installer.py).
+The packaging scripts also assert the built payload
+contents themselves (dpkg-deb -c, rpm -qpl, pkgutil
+--payload-files), so a staging-tree copy that never lands
+in the shipped package fails the release build; those
+assertions are pinned here too. A release ships one
+CHECKSUMS.txt for every artifact, never one .sha256 file
+per artifact: the release workflow generates no per-file
+checksum, the nightly publish step runs
+packaging/checksums.sh over the collected artifacts, and
+the script itself is exercised below on fixture files
+(exact sorted content against independently computed
+digests, verification, tamper, duplicate and missing
+rejection). The script checks need a POSIX shell, so
+they run everywhere except Windows; the workflow pins
+run everywhere.
+The subject path is the repository root.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
 	VARIABLE release_file: string = path::join(h.subject, ".github/workflows/release.yml")

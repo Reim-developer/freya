@@ -1,8 +1,12 @@
-// std/math tests. Run with:
-//   freya test tests/freya/math_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::math FROM std AS math
 
+COMMENT
+DESCRIPTION
+std/math tests. Run with:
+  freya test tests/freya/math_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 TEST "clamp":
 	assert_eq(math::clamp OF integer(10, 0, 5), 5)
 END

@@ -1,9 +1,12 @@
-// Traits, supertraits, generic bounds, trait objects (dynamic), and
-// operator overloading through the builtin Add, Eq, and Ord
-// traits. Bounded dispatch is static; dynamic dispatch goes through a
-// vtable at runtime.
-// Run with: freya run examples/traits.frey
-
+COMMENT
+DESCRIPTION
+Traits, supertraits, generic bounds, trait objects (dynamic), and
+operator overloading through the builtin Add, Eq, and Ord
+traits. Bounded dispatch is static; dynamic dispatch goes through a
+vtable at runtime.
+Run with: freya run examples/traits.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE TRAIT Show:
 	PUBLIC FUNCTION show(SELF: SELF) RETURNS string
 	PUBLIC FUNCTION label(SELF: SELF) RETURNS string:

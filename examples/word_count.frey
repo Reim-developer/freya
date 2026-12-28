@@ -1,7 +1,10 @@
-// Word frequency over an embedded text: strings, a map, sorting
-// with a comparator, and interpolation. Deterministic output.
-// Run with: freya run examples/word_count.frey
-
+COMMENT
+DESCRIPTION
+Word frequency over an embedded text: strings, a map, sorting
+with a comparator, and interpolation. Deterministic output.
+Run with: freya run examples/word_count.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE text: string =
 		"the quick brown fox jumps over the lazy dog the fox runs and the dog sleeps"

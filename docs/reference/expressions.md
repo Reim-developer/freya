@@ -130,12 +130,16 @@ PRIVATE FUNCTION main() RETURNS void:
     print(3 IN 1..4)
     print(CHOOSE 1 / 0 WHEN FALSE OTHERWISE 42)
 END FUNCTION main
-// output:
-// 14
-// 512
-// true
-// true
-// 42
+```
+
+**Results**
+
+```text
+14
+512
+true
+true
+42
 ```
 
 ## Operator semantics
@@ -184,14 +188,18 @@ PRIVATE FUNCTION main() RETURNS void:
     print(5 IN span)
     print(span EQUAL 2..=5)
 END FUNCTION main
-// output:
-// 2
-// 1024
-// -4
-// ababab
-// 4
-// true
-// true
+```
+
+**Results**
+
+```text
+2
+1024
+-4
+ababab
+4
+true
+true
 ```
 
 ## Indexing and slicing
@@ -215,11 +223,15 @@ PRIVATE FUNCTION main() RETURNS void:
     print("hello" AT 1..4)
     print("hello" AT ..2)
 END FUNCTION main
-// output:
-// 2
-// 7
-// ell
-// he
+```
+
+**Results**
+
+```text
+2
+7
+ell
+he
 ```
 
 ## Calls and evaluation order

@@ -174,10 +174,6 @@
     "comments": {
       "patterns": [
         {
-          "match": "//.*$",
-          "name": "comment.line.double-slash.freya"
-        },
-        {
           "begin": "/\\*",
           "end": "\\*/",
           "name": "comment.block.freya",

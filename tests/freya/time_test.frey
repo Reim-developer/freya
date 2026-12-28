@@ -1,8 +1,12 @@
-// std/time tests. Run with:
-//   freya test tests/freya/time_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::time FROM std AS time
 
+COMMENT
+DESCRIPTION
+std/time tests. Run with:
+  freya test tests/freya/time_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 TEST "format_duration":
 	assert_eq(time::format_duration_ms(3723000), "1h 02m 03s")
 END

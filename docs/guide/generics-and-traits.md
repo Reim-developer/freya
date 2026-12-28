@@ -29,9 +29,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(identity OF integer(boxed.value.value))
     print(identity OF string("freya"))
 END FUNCTION main
-// output:
-// 42
-// freya
+```
+
+**Results**
+
+```text
+42
+freya
 ```
 
 Omitting the type arguments of a generic declaration is a type
@@ -51,7 +55,12 @@ IMPORT std::typing FROM std AS typing
 PRIVATE GENERIC FUNCTION show(value: T) WHERE T: typing::AnyType RETURNS void:
     print(value)
 END FUNCTION show
-// error: print
+```
+
+**Error**
+
+```text
+print
 ```
 
 ## Traits
@@ -97,8 +106,12 @@ END FUNCTION describe
 PRIVATE FUNCTION main() RETURNS void:
     print(describe OF Vec(NEW Vec(x: 1, y: 2)))
 END FUNCTION main
-// output:
-// [vec]
+```
+
+**Results**
+
+```text
+[vec]
 ```
 
 A bound is checked at every instantiation site. Instantiating with
@@ -148,10 +161,14 @@ PRIVATE FUNCTION main() RETURNS void:
     print(total OF integer(2, 3))
     print(a EQUAL NEW Vec(x: 1, y: 2))
 END FUNCTION main
-// output:
-// 4
-// 5
-// true
+```
+
+**Results**
+
+```text
+4
+5
+true
 ```
 
 `Ord` provides `LESS THAN`, `LESS THAN OR EQUAL`, `GREATER THAN`,
@@ -183,9 +200,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(repeat.peek OF string("fallback"))
     print(repeat.value)
 END FUNCTION main
-// output:
-// fallback
-// 1
+```
+
+**Results**
+
+```text
+fallback
+1
 ```
 
 Standard library containers use this form throughout: a heap is

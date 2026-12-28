@@ -23,8 +23,12 @@ PRIVATE FUNCTION main() RETURNS void:
     heap.push OF integer(9)
     print(heap.pop OF integer().value_or(0))
 END FUNCTION main
-// output:
-// 9
+```
+
+**Results**
+
+```text
+9
 ```
 
 Generic functions and methods take explicit type arguments, as

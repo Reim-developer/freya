@@ -544,10 +544,14 @@ static void test_lint_and_doc_commands(void) {
                    "freya lint: error[E1102]: cannot read");
     }
     /* doc renders public declarations with their preceding
-       comments and drops private ones. */
+       COMMENT blocks and drops private ones. */
     write_fixture(path,
-                  "// Adds two numbers.\n"
-                  "// Exactly.\n"
+"COMMENT\n"
+                  "DESCRIPTION\n"
+                  "Adds two numbers.\n"
+                  "Exactly.\n"
+                  "END DESCRIPTION\n"
+                  "END COMMENT\n"
                   "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
                   "\tRETURN left + right\n"
                   "END FUNCTION add\n"
@@ -556,7 +560,11 @@ static void test_lint_and_doc_commands(void) {
                   "\tRETURN 0\n"
                   "END FUNCTION helper\n"
                   "\n"
-                  "// A point.\n"
+                  "COMMENT\n"
+                  "DESCRIPTION\n"
+                  "A point.\n"
+                  "END DESCRIPTION\n"
+                  "END COMMENT\n"
                   "PUBLIC STRUCTURE Point:\n"
                   "\tPUBLIC FIELD x: integer\n"
                   "END STRUCTURE Point\n");

@@ -1,7 +1,10 @@
-// Error propagation: otherwise error takes the Success value
-// or returns the Failure from the enclosing function unchanged.
-// Run with: freya run examples/propagation.frey
-
+COMMENT
+DESCRIPTION
+Error propagation: otherwise error takes the Success value
+or returns the Failure from the enclosing function unchanged.
+Run with: freya run examples/propagation.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION parse_positive(text: string) RETURNS Result OF integer AND string:
 	VARIABLE value: integer = text.parse_integer() OTHERWISE ERROR
 	IF value LESS THAN OR EQUAL 0:

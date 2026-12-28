@@ -37,8 +37,12 @@ PRIVATE FUNCTION main() RETURNS void:
         END
     END
 END FUNCTION main
-// output:
-// 150
+```
+
+**Results**
+
+```text
+150
 ```
 
 ## The shared-state model
@@ -131,12 +135,16 @@ PRIVATE FUNCTION main() RETURNS void:
     print(ch.send(1))
     print(ch.recv().is_some())
 END FUNCTION main
-// output:
-// false
-// true
-// 7
-// false
-// false
+```
+
+**Results**
+
+```text
+false
+true
+7
+false
+false
 ```
 
 ## Select
@@ -177,10 +185,14 @@ PRIVATE FUNCTION main() RETURNS void:
         END
     END
 END FUNCTION main
-// output:
-// true
-// 20
-// timeout
+```
+
+**Results**
+
+```text
+true
+20
+timeout
 ```
 
 A receive case on a closed and drained channel leaves the

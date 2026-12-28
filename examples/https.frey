@@ -1,15 +1,19 @@
-// HTTPS through the typed surface: certificate verification is
-// always required, against the system root store by default or
-// an explicit CA bundle. get_follow follows redirects with the
-// default budget; get does not follow at all. request_full
-// returns the status, headers, and body as typed values. A
-// proxy is used only when one is named (http://, https://,
-// socks5:// for local DNS, socks5h:// for remote DNS) or
-// use_env_proxy opts into the environment. This example only
-// checks validation so it runs without a network; replace the
-// URL in fetch with a real https:// endpoint to fetch it.
 IMPORT std::https FROM std AS https
 
+COMMENT
+DESCRIPTION
+HTTPS through the typed surface: certificate verification is
+always required, against the system root store by default or
+an explicit CA bundle. get_follow follows redirects with the
+default budget; get does not follow at all. request_full
+returns the status, headers, and body as typed values. A
+proxy is used only when one is named (http://, https://,
+socks5:// for local DNS, socks5h:// for remote DNS) or
+use_env_proxy opts into the environment. This example only
+checks validation so it runs without a network; replace the
+URL in fetch with a real https:// endpoint to fetch it.
+END DESCRIPTION
+END COMMENT
 PRIVATE ASYNCHRONOUS FUNCTION fetch(url: string) RETURNS Future OF string:
 	VARIABLE result: Result OF string AND string = AWAIT https::get_follow_asynchronous(url)
 	RETURN result.value_or("fetch failed")
@@ -24,8 +28,6 @@ PRIVATE FUNCTION main() RETURNS void:
 		proxy_url: "gopher://127.0.0.1:70").is_failure())
 	print(https::request("GET", "http://example.com/", ARRAY END,
 		proxy_url: "socks5://user:pass@127.0.0.1:1080").is_failure())
-	// A session names policy once and owns its cookie jar;
-	// verb methods return the full response.
 	MUTABLE VARIABLE session: https::Session =
 		https::session(headers: ARRAY "X-App: example" END, total_timeout_ms: 5000)
 	print(session.max_redirects)

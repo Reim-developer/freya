@@ -1,12 +1,16 @@
-// The standard library test suite, declared: one freya_test
-// target per std module, each entry the module's native test
-// file beside this build file. Run the suite with:
-//   freya test tests/freya        (discovery)
-//   freya test                    (from this directory, declared)
-// One module: freya test tests/freya/math_test.frey, or filter
-// the suite: freya test --filter math_test tests/freya.
 IMPORT std::build FROM std AS build
 
+COMMENT
+DESCRIPTION
+The standard library test suite, declared: one freya_test
+target per std module, each entry the module's native test
+file beside this build file. Run the suite with:
+  freya test tests/freya        (discovery)
+  freya test                    (from this directory, declared)
+One module: freya test tests/freya/math_test.frey, or filter
+the suite: freya test --filter math_test tests/freya.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	VARIABLE asynchronous_tests: build::Target =
 		b.freya_test("std-asynchronous", entry: "asynchronous_test.frey")

@@ -17,8 +17,12 @@ END FUNCTION fib
 PRIVATE FUNCTION main() RETURNS void:
     print(fib(20))
 END FUNCTION main
-// output:
-// 6765
+```
+
+**Results**
+
+```text
+6765
 ```
 
 Nested calls are limited to 256 live frames; exceeding the limit is
@@ -49,11 +53,15 @@ PRIVATE FUNCTION main() RETURNS void:
     print(greet(punct: ".", name: "tuple"))
     print(sum(1, 2, 3, 4))
 END FUNCTION main
-// output:
-// hello, world!
-// hello, world?
-// hello, tuple.
-// 10
+```
+
+**Results**
+
+```text
+hello, world!
+hello, world?
+hello, tuple.
+10
 ```
 
 Defaults are literals only, so a default cannot observe caller
@@ -75,9 +83,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(bump(start))
     print(start)
 END FUNCTION main
-// output:
-// 42
-// 41
+```
+
+**Results**
+
+```text
+42
+41
 ```
 
 ## Overloading
@@ -128,12 +140,16 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE render_integer: Function(integer) RETURNS string = render
     print(render_integer(1))
 END FUNCTION main
-// output:
-// integer 42
-// string freya
-// concrete vec
-// dynamic vec
-// integer 1
+```
+
+**Results**
+
+```text
+integer 42
+string freya
+concrete vec
+dynamic vec
+integer 1
 ```
 
 A call resolves by the exact argument types; resolution never
@@ -196,10 +212,14 @@ PRIVATE FUNCTION main() RETURNS void:
     print(apply(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * x, 6))
     print((ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1)(41))
 END FUNCTION main
-// output:
-// 42
-// 36
-// 42
+```
+
+**Results**
+
+```text
+42
+36
+42
 ```
 
 The parameter list may be empty or hold several types, and the
@@ -229,8 +249,12 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE plain: Function(integer) RETURNS integer = add_total
     print(apply(plain, 2))
 END FUNCTION main
-// output:
-// 42
+```
+
+**Results**
+
+```text
+42
 ```
 
 A function used as a value takes every argument explicitly:
@@ -293,11 +317,15 @@ PRIVATE FUNCTION main() RETURNS void:
         ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total
     print(add_total(1))
 END FUNCTION main
-// output:
-// 41
-// 42
-// 20
-// 101
+```
+
+**Results**
+
+```text
+41
+42
+20
+101
 ```
 
 The counter keeps its state between calls because `count` lives in the
@@ -311,8 +339,12 @@ PRIVATE FUNCTION main() RETURNS void:
         CHOOSE 1 WHEN n LESS THAN OR EQUAL 1 OTHERWISE n * fact(n - 1)
     print(fact(5))
 END FUNCTION main
-// output:
-// 120
+```
+
+**Results**
+
+```text
+120
 ```
 
 Nested anonymous functions declare their captures at every
@@ -337,8 +369,12 @@ PRIVATE FUNCTION main() RETURNS void:
     BIND 2 TO count
     print(add(0))
 END FUNCTION main
-// output:
-// 42
+```
+
+**Results**
+
+```text
+42
 ```
 
 Using an outer binding without declaring it is an error, not
@@ -351,7 +387,12 @@ PRIVATE FUNCTION main() RETURNS void:
         ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + total
     print(add(2))
 END FUNCTION main
-// error: captures 'total' without declaring it in the capture list
+```
+
+**Error**
+
+```text
+captures 'total' without declaring it in the capture list
 ```
 
 Closures escape freely: they can be stored in arrays, structure

@@ -1,8 +1,11 @@
-// Asynchronous/await: futures, spawn, timers, and cancellation.
-// Run with: freya run examples/asynchronous.frey
-
 IMPORT std::asynchronous FROM std AS asynchronous
 
+COMMENT
+DESCRIPTION
+Asynchronous/await: futures, spawn, timers, and cancellation.
+Run with: freya run examples/asynchronous.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) RETURNS Future OF integer:
 	AWAIT asynchronous::sleep(1)
 	RETURN x * 2

@@ -47,8 +47,12 @@ PRIVATE FUNCTION main() RETURNS integer:
     harness.check_eq_string("join", "fre" + "ya", "freya")
     RETURN harness.summary()
 END FUNCTION main
-// output:
-// 3 passed, 0 failed
+```
+
+**Results**
+
+```text
+3 passed, 0 failed
 ```
 
 ---

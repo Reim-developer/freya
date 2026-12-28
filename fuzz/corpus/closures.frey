@@ -1,5 +1,9 @@
-// Closures capture immutable bindings by value and variable bindings
-// through a shared cell, so a counter keeps its state between calls.
+COMMENT
+DESCRIPTION
+Closures capture immutable bindings by value and variable bindings
+through a shared cell, so a counter keeps its state between calls.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION make_counter(start: integer) RETURNS Function() RETURNS integer:
 	MUTABLE VARIABLE count: integer = start
 	RETURN ANONYMOUS FUNCTION CAPTURE count () RETURNS integer:

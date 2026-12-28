@@ -1,19 +1,22 @@
-// Conversion with AS: a generic Convert implement converts
-// Box OF T to T, a parameter bounded by Convert converts to
-// the bound target, a dynamic Convert value converts through
-// its vtable, and one source type implements Convert for two
-// targets, selected by the written AS target. No conversion
-// is implicit.
-// Expected output:
-// 41
-// boxed
-// 41
-// 41
-// 212
-// celsius
-
 IMPORT std::typing FROM std AS typing
 
+COMMENT
+DESCRIPTION
+Conversion with AS: a generic Convert implement converts
+Box OF T to T, a parameter bounded by Convert converts to
+the bound target, a dynamic Convert value converts through
+its vtable, and one source type implements Convert for two
+targets, selected by the written AS target. No conversion
+is implicit.
+Expected output:
+41
+boxed
+41
+41
+212
+celsius
+END DESCRIPTION
+END COMMENT
 PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
 	PUBLIC FIELD value: T
 END STRUCTURE Box

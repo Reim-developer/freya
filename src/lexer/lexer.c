@@ -845,16 +845,11 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
             lx.pos++;
             continue;
         }
-        if (c == '/' && lx.pos + 1 < lx.length &&
-            lx.source[lx.pos + 1] == '/') {
-            /* Line comment: runs to the newline, which remains a
-               statement terminator token. */
-            while (lx.pos < lx.length &&
-                   !is_newline_character(lx.source[lx.pos])) {
-                lx.pos++;
-            }
-            continue;
-        }
+        /* There is no line comment: a slash is division, so
+           two slashes are two division tokens and the parser
+           rejects them as a plain error. Documentation is a
+           structured COMMENT block; an internal note is a
+           block comment. */
         if (c == '/' && lx.pos + 1 < lx.length &&
             lx.source[lx.pos + 1] == '*') {
             /* Block comment, nested as in Rust: an inner opener

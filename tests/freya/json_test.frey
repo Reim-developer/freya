@@ -1,8 +1,12 @@
-// std/json tests. Run with:
-//   freya test tests/freya/json_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::json FROM std AS json
 
+COMMENT
+DESCRIPTION
+std/json tests. Run with:
+  freya test tests/freya/json_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION parsed_json() RETURNS JsonValue:
 	RETURN MATCH json::parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}") { CASE Success(value) THEN value,
 		CASE Failure(message) THEN panic(message) }

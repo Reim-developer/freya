@@ -1,29 +1,32 @@
-// Documentation examples and internal Markdown links,
-// verified with the real binary as a Hippo suite. Every
-// fenced Freya block in README.md, CONTRIBUTING.md, and
-// docs/ declares its checking mode in the info string
-// (docs_markdown.frey spells the contract); run, check,
-// compile-error, runtime-error, and test examples execute
-// through the shipped binary, multi-file groups are
-// written out whole, internal links and anchors resolve,
-// docs/SUMMARY.md lists every docs page, book pages carry
-// Previous/Next navigation, and repo prose uses ASCII
-// quotes and hyphens.
-//
-// The launcher passes the repository root in its third
-// argument slot (the examples directory for the other
-// shards; BUILD.bazel passes "." for this one), the binary
-// and a fresh work directory through the environment as
-// usual. Extracted counts are pinned below, so a dropped
-// example, link, or anchor cannot pass silently: adding
-// documentation updates the pins in the same change.
-
 IMPORT e2e FROM e2e AS harness
 IMPORT e2e::docs_markdown FROM e2e AS markdown
 IMPORT std::fs FROM std AS fs
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+Documentation examples and internal Markdown links,
+verified with the real binary as a Hippo suite. Every
+fenced Freya block in README.md, CONTRIBUTING.md, and
+docs/ declares its checking mode in the info string
+(docs_markdown.frey spells the contract); run, check,
+compile-error, runtime-error, and test examples execute
+through the shipped binary, multi-file groups are
+written out whole, internal links and anchors resolve,
+docs/SUMMARY.md lists every docs page, book pages carry
+Previous/Next navigation, and repo prose uses ASCII
+quotes and hyphens.
+
+The launcher passes the repository root in its third
+argument slot (the examples directory for the other
+shards; BUILD.bazel passes "." for this one), the binary
+and a fresh work directory through the environment as
+usual. Extracted counts are pinned below, so a dropped
+example, link, or anchor cannot pass silently: adding
+documentation updates the pins in the same change.
+END DESCRIPTION
+END COMMENT
 PRIVATE CONSTANT PIN_PAGES: integer = 69
 PRIVATE CONSTANT PIN_DOCS_PAGES: integer = 67
 PRIVATE CONSTANT PIN_EXAMPLES: integer = 152
@@ -35,11 +38,15 @@ PRIVATE CONSTANT PIN_TEST: integer = 4
 PRIVATE CONSTANT PIN_FILE: integer = 7
 PRIVATE CONSTANT PIN_LINKS: integer = 418
 PRIVATE CONSTANT PIN_ANCHORS: integer = 45
-// Hippo checks recorded by a clean run: ASCII prose per
-// page, declaration per example, one per internal link,
-// one per anchor, SUMMARY listing and navigation per docs
-// page, one per group, companion file, and executed
-// example, and the eleven count pins above.
+COMMENT
+DESCRIPTION
+Hippo checks recorded by a clean run: ASCII prose per
+page, declaration per example, one per internal link,
+one per anchor, SUMMARY listing and navigation per docs
+page, one per group, companion file, and executed
+example, and the eleven count pins above.
+END DESCRIPTION
+END COMMENT
 PRIVATE CONSTANT PIN_TOTAL: integer = 981
 
 PRIVATE CLASS Docs:
@@ -52,8 +59,12 @@ PRIVATE CLASS Docs:
 	PRIVATE FIELD anchors_checked: integer
 	PRIVATE FIELD cache_paths: ARRAY OF string
 	PRIVATE FIELD cache_anchors: ARRAY OF (ARRAY OF string)
-	// Extracted and executed example counts by mode:
-	// run, check, compile-error, runtime-error, test, file.
+	COMMENT
+	DESCRIPTION
+	Extracted and executed example counts by mode:
+	run, check, compile-error, runtime-error, test, file.
+	END DESCRIPTION
+	END COMMENT
 	PRIVATE FIELD extracted: ARRAY OF integer
 	PRIVATE FIELD executed: ARRAY OF integer
 	PUBLIC CONSTRUCTOR(h: harness::Harness, root: string):
@@ -102,11 +113,15 @@ PRIVATE CLASS Docs:
 		expected: integer) RETURNS void:
 		SELF.check(name, actual EQUAL expected, "expected {expected}, got {actual}")
 	END FUNCTION check_eq
-	// README.md, CONTRIBUTING.md when present, then every
-	// Markdown page under docs/ in path order. Discovery
-	// is fs::walk_files with an explicit depth bound far
-	// past the book's nesting; the count pin catches a
-	// page the bound or the walk ever misses.
+	COMMENT
+	DESCRIPTION
+	README.md, CONTRIBUTING.md when present, then every
+	Markdown page under docs/ in path order. Discovery
+	is fs::walk_files with an explicit depth bound far
+	past the book's nesting; the count pin catches a
+	page the bound or the walk ever misses.
+	END DESCRIPTION
+	END COMMENT
 	PRIVATE FUNCTION page_list(MUTABLE VARIABLE SELF: SELF) RETURNS ARRAY OF string:
 		MUTABLE VARIABLE pages: ARRAY OF string = ARRAY "README.md" END
 		IF fs::exists("{SELF.root}/CONTRIBUTING.md"):
@@ -132,8 +147,12 @@ PRIVATE CLASS Docs:
 		END
 		RETURN pages
 	END FUNCTION page_list
-	// Parses one page, records its prose, declaration, and
-	// link checks, and appends its examples.
+	COMMENT
+	DESCRIPTION
+	Parses one page, records its prose, declaration, and
+	link checks, and appends its examples.
+	END DESCRIPTION
+	END COMMENT
 	PRIVATE FUNCTION process_page(MUTABLE VARIABLE SELF: SELF, rel: string,
 		examples: ARRAY OF markdown::Example) RETURNS ARRAY OF markdown::Example:
 		MUTABLE VARIABLE all: ARRAY OF markdown::Example = examples
@@ -209,11 +228,15 @@ PRIVATE CLASS Docs:
 		BIND cached TO SELF.cache_anchors
 		RETURN found
 	END FUNCTION anchors_of
-	// docs/SUMMARY.md, when present, lists every docs page
-	// and book pages carry Previous/Next navigation. The
-	// summary is parsed a second time for its links, so
-	// its own prose and declarations are checked again
-	// exactly as the page pass checked them.
+	COMMENT
+	DESCRIPTION
+	docs/SUMMARY.md, when present, lists every docs page
+	and book pages carry Previous/Next navigation. The
+	summary is parsed a second time for its links, so
+	its own prose and declarations are checked again
+	exactly as the page pass checked them.
+	END DESCRIPTION
+	END COMMENT
 	PRIVATE FUNCTION check_summary(MUTABLE VARIABLE SELF: SELF) RETURNS void:
 		IF NOT fs::exists("{SELF.root}/docs/SUMMARY.md"):
 			RETURN
@@ -266,9 +289,13 @@ PRIVATE CLASS Docs:
 		END
 		RETURN EMPTY STRING
 	END FUNCTION text_of
-	// Singles first in page order, then groups in name
-	// order, each written under the work directory and
-	// driven through the real binary.
+	COMMENT
+	DESCRIPTION
+	Singles first in page order, then groups in name
+	order, each written under the work directory and
+	driven through the real binary.
+	END DESCRIPTION
+	END COMMENT
 	PRIVATE FUNCTION execute(MUTABLE VARIABLE SELF: SELF,
 		examples: ARRAY OF markdown::Example) RETURNS void:
 		MUTABLE VARIABLE h: harness::Harness = SELF.h
@@ -338,10 +365,14 @@ PRIVATE CLASS Docs:
 		VARIABLE h: harness::Harness = SELF.h
 		h.write(file, content)
 	END FUNCTION write
-	// One example through the real binary with a 15 second
-	// bound: every example normally finishes in well under
-	// a second, so the bound only ever fires on a hang,
-	// which the timeout status then reports as a failure.
+	COMMENT
+	DESCRIPTION
+	One example through the real binary with a 15 second
+	bound: every example normally finishes in well under
+	a second, so the bound only ever fires on a hang,
+	which the timeout status then reports as a failure.
+	END DESCRIPTION
+	END COMMENT
 	PRIVATE FUNCTION check_example(MUTABLE VARIABLE SELF: SELF, example: markdown::Example,
 		entry: string, cwd: string) RETURNS void:
 		MUTABLE VARIABLE counts: ARRAY OF integer = SELF.executed
@@ -349,8 +380,6 @@ PRIVATE CLASS Docs:
 		BIND counts AT at + 1 TO counts AT at
 		BIND counts TO SELF.executed
 		IF example.mode EQUAL "file":
-			// A lone companion block: declaration validation
-			// already failed it, and there is nothing to run.
 			RETURN
 		END
 		VARIABLE command: string = CHOOSE "run" WHEN example.mode EQUAL "run" OR example.mode EQUAL

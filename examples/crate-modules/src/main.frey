@@ -1,12 +1,3 @@
-// Crate-qualified imports resolve through the module tree
-// declared in ../build.frey, not relative to this file. An
-// import with no alias binds the full path, so the http
-// module is reached as core::net::http::status; uses binds
-// one declaration directly.
-// Run from the repository root:
-//   freya run examples/crate-modules/src/main.frey
-// Or build the declared graph from this directory's parent:
-//   freya build
 IMPORT core FROM core
 IMPORT core::net::http FROM core
 IMPORT core::net FROM core AS net

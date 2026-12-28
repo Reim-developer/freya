@@ -1,9 +1,9 @@
-// String utilities, written in Freya. All operations are
-// codepoint-based, matching the core string semantics.
-// Import with: IMPORT std::strings FROM std AS strings
-
 COMMENT
 DESCRIPTION
+String utilities, written in Freya. All operations are
+codepoint-based, matching the core string semantics.
+Import with: IMPORT std::strings FROM std AS strings
+
 Pads on the left with the pad string (repeated, then truncated)
 until the result has at least width codepoints. An empty pad
 returns the original string.
@@ -163,8 +163,12 @@ EXPORT FUNCTION truncate(text: string, width: integer) RETURNS string:
 	RETURN text AT 0..(width - 3) + "..."
 END FUNCTION truncate
 
-// Validates byte values 0..255 as UTF-8 and builds the string.
-// Invalid input is Failure("invalid UTF-8").
+COMMENT
+DESCRIPTION
+Validates byte values 0..255 as UTF-8 and builds the string.
+Invalid input is Failure("invalid UTF-8").
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END

@@ -44,22 +44,16 @@ void freya_format_build_elements(const char *source, size_t length,
         size_t pos = prev_end;
         while (pos < token->span.offset) {
             if (pos + 1 < length && source[pos] == '/' &&
-                (source[pos + 1] == '/' ||
-                 source[pos + 1] == '*')) {
-                /* A line comment ends at the newline; a block
-                   comment nests and may span lines. The element
-                   keeps the comment text verbatim, and the line
-                   accounting advances past every newline inside
-                   it so following elements keep their lines. */
+                source[pos + 1] == '*') {
+                /* A block comment nests and may span lines.
+                   The element keeps the comment text verbatim,
+                   and the line accounting advances past every
+                   newline inside it so following elements keep
+                   their lines. */
                 size_t end = pos;
                 size_t end_line = current_line;
                 FreyaFormatElement element;
-                if (source[pos + 1] == '/') {
-                    while (end < length && source[end] != '\n' &&
-                           source[end] != '\r') {
-                        end++;
-                    }
-                } else {
+                {
                     int depth = 0;
                     while (end < length) {
                         if (end + 1 < length &&

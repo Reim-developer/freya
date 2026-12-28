@@ -38,9 +38,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(UNSAFE ffi::read_integer(p))
     UNSAFE ffi::free(p)
 END FUNCTION main
-// output:
-// true
-// 42
+```
+
+**Results**
+
+```text
+true
+42
 ```
 
 ---

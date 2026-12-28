@@ -1,16 +1,20 @@
-// Verify the shipped Hippo testing framework package.
-//
-// The subject path is libs/hippo. The suite runs Hippo's
-// own Freya tests with `freya test`, then copies the package
-// to a fresh temporary tree, installs the example suite's
-// path dependency into an isolated FreyaPackages store, and
-// runs the example through the runner in full, list, filter,
-// shard, and unknown-argument modes. No vendor/ directory
-// may appear.
 IMPORT e2e FROM e2e AS harness
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+Verify the shipped Hippo testing framework package.
+
+The subject path is libs/hippo. The suite runs Hippo's
+own Freya tests with `freya test`, then copies the package
+to a fresh temporary tree, installs the example suite's
+path dependency into an isolated FreyaPackages store, and
+runs the example through the runner in full, list, filter,
+shard, and unknown-argument modes. No vendor/ directory
+may appear.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
 	VARIABLE root: string = h.temp_dir("hippo-native")

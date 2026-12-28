@@ -73,15 +73,19 @@ PRIVATE FUNCTION main() RETURNS void:
         collections::group_by OF integer AND integer(ARRAY 1, 2, 3, 4 END, ANONYMOUS FUNCTION (n: integer) RETURNS integer THEN n % 2)
     print(groups AT 0.sum())
 END FUNCTION main
-// output:
-// 1
-// 3
-// 3
-// 9
-// 9
-// 6
-// 2
-// 6
+```
+
+**Results**
+
+```text
+1
+3
+3
+9
+9
+6
+2
+6
 ```
 
 ---

@@ -37,14 +37,18 @@ PRIVATE FUNCTION main() RETURNS void:
         .value_or(ARRAY END).sum())
     print(result::collect OF integer AND string(ARRAY Success(1), Failure("x") END).is_failure())
 END FUNCTION main
-// output:
-// true
-// 7
-// 3
-// true
-// 5
-// 3
-// true
+```
+
+**Results**
+
+```text
+true
+7
+3
+true
+5
+3
+true
 ```
 
 ---

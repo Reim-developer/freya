@@ -1,6 +1,9 @@
-// Recursion: the Fibonacci numbers by naive recursion.
-// Run with: freya run examples/fib.frey
-
+COMMENT
+DESCRIPTION
+Recursion: the Fibonacci numbers by naive recursion.
+Run with: freya run examples/fib.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION fib(n: integer) RETURNS integer:
 	IF n LESS THAN 2:
 		RETURN n

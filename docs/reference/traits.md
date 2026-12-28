@@ -39,8 +39,12 @@ END FUNCTION describe
 PRIVATE FUNCTION main() RETURNS void:
     print(describe OF Vec(NEW Vec(x: 1, y: 2)))
 END FUNCTION main
-// output:
-// [vec]
+```
+
+**Results**
+
+```text
+[vec]
 ```
 
 ## Implementing traits
@@ -132,8 +136,12 @@ END FUNCTION render
 PRIVATE FUNCTION main() RETURNS void:
     print(render OF Tag(NEW Tag(text: "x")))
 END FUNCTION main
-// output:
-// tag=x x
+```
+
+**Results**
+
+```text
+tag=x x
 ```
 
 ## Trait objects: dynamic Trait
@@ -206,9 +214,13 @@ PRIVATE FUNCTION main() RETURNS void:
         print(item.show())
     END
 END FUNCTION main
-// output:
-// a
-// counter
+```
+
+**Results**
+
+```text
+a
+counter
 ```
 
 ## Builtin traits
@@ -262,11 +274,15 @@ PRIVATE FUNCTION main() RETURNS void:
     print(5.add(2))
     print(5.cmp(3))
 END FUNCTION main
-// output:
-// true
-// -1
-// 7
-// 1
+```
+
+**Results**
+
+```text
+true
+-1
+7
+1
 ```
 
 ## The iterator protocol

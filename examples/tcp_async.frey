@@ -1,8 +1,11 @@
-// Asynchronous TCP: an echo server and client on one event loop.
-// Run with: freya run examples/tcp_asynchronous.frey
-
 IMPORT std::tcp FROM std AS tcp
 
+COMMENT
+DESCRIPTION
+Asynchronous TCP: an echo server and client on one event loop.
+Run with: freya run examples/tcp_asynchronous.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE ASYNCHRONOUS FUNCTION echo_server(listener: tcp::TcpListener) RETURNS Future OF (Result OF void AND
 	string):
 	VARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR

@@ -1,14 +1,17 @@
-// Language semantics through the real binary: diagnostics,
-// modules, traits, classes, reflection, and JIT differentials.
 IMPORT e2e FROM e2e AS harness
 IMPORT std::fs FROM std AS fs
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 IMPORT std::strings FROM std AS strings
 
+COMMENT
+DESCRIPTION
+Language semantics through the real binary: diagnostics,
+modules, traits, classes, reflection, and JIT differentials.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
-	// Type error blocks execution entirely.
 	VARIABLE type_error: process::Output =
 		h.program("PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(\"before\")\n" +
 		"\tVARIABLE x: integer = \"nope\"\n" + "END FUNCTION main\n", "run")
@@ -17,7 +20,6 @@ PRIVATE FUNCTION main() RETURNS integer:
 		"rc={type_error.status} out={type_error.stdout} err={type_error.stderr}")
 	BIND host_declaration(h) TO h
 	BIND line_endings(h) TO h
-	// Runtime errors carry a location and exit nonzero.
 	VARIABLE div_zero: process::Output =
 		h.program("PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(1 / 0)\n" +
 		"END FUNCTION main\n", "run")
@@ -29,7 +31,6 @@ PRIVATE FUNCTION main() RETURNS integer:
 		"END FUNCTION main\n", "run")
 	h.check("recursion limit", recursion.status EQUAL 1 AND recursion.stderr
 		.contains("recursion limit"), "rc={recursion.status} err={recursion.stderr}")
-	// Long allocation churn stays bounded under reference counting.
 	VARIABLE churn: process::Output =
 		h.program("PRIVATE STRUCTURE Bag:\n" + "\tPRIVATE FIELD name: string\n" +
 		"\tPRIVATE FIELD items: ARRAY OF string\n" + "END STRUCTURE Bag\n" +
@@ -48,9 +49,13 @@ PRIVATE FUNCTION main() RETURNS integer:
 	RETURN h.finish("language", 50)
 END FUNCTION main
 
-// A declared native function type-checks from source alone.
-// Running it with no host registration is a runtime error at
-// the call site, with and without the JIT.
+COMMENT
+DESCRIPTION
+A declared native function type-checks from source alone.
+Running it with no host registration is a runtime error at
+the call site, with and without the JIT.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION host_declaration(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
 	VARIABLE dir: string = h.temp_dir("host")
 	h.write(path::join(dir, "lib.frey"),
@@ -76,8 +81,6 @@ PRIVATE FUNCTION host_declaration(MUTABLE VARIABLE h: harness::Harness) RETURNS 
 		EMPTY STRING AND NOT no_jit.stderr.contains("lib.frey") AND no_jit.stderr
 		.contains(":4:8: error[E1006]: native function 'lib.host_add' is not registered"),
 		"rc={no_jit.status} out={no_jit.stdout} err={no_jit.stderr}")
-	// The same registration name declared in two modules is a
-	// checker error: registration names are global.
 	h.write(path::join(dir, "other.frey"),
 		"PUBLIC NATIVE FUNCTION host_add(x: integer, y: integer) RETURNS integer\n")
 	h.write(path::join(dir, "build.frey"), "IMPORT std::build FROM std AS build\n" + "\n" +
@@ -92,8 +95,6 @@ PRIVATE FUNCTION host_declaration(MUTABLE VARIABLE h: harness::Harness) RETURNS 
 	h.check("duplicate host registration name", dup.status EQUAL 1 AND dup.stderr
 		.contains("native function 'host_add' is already declared"),
 		"rc={dup.status} err={dup.stderr}")
-	// The formatter keeps the declaration on one line with
-	// canonical spacing.
 	h.write(path::join(dir, "fmt.frey"),
 		"PUBLIC NATIVE FUNCTION host_add( x:integer,y:integer ) RETURNS integer\n" + "\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(host_add(20,22))\n" +
@@ -107,10 +108,14 @@ PRIVATE FUNCTION host_declaration(MUTABLE VARIABLE h: harness::Harness) RETURNS 
 
 END FUNCTION host_declaration
 
-// Source files with LF, CRLF, CR, or mixed line endings lex
-// identically, and print terminates lines with a single LF
-// byte on every platform. Captured output is compared as
-// exact text: a stray CR would show in the comparison.
+COMMENT
+DESCRIPTION
+Source files with LF, CRLF, CR, or mixed line endings lex
+identically, and print terminates lines with a single LF
+byte on every platform. Captured output is compared as
+exact text: a stray CR would show in the comparison.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION line_endings(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
 	VARIABLE labels: ARRAY OF string = ARRAY "LF", "CRLF", "CR" END
 	VARIABLE eols: ARRAY OF string = ARRAY "\n", "\r\n", "\r" END
@@ -118,7 +123,7 @@ PRIVATE FUNCTION line_endings(MUTABLE VARIABLE h: harness::Harness) RETURNS harn
 	WHILE i LESS THAN len(labels):
 		VARIABLE eol: string = eols AT i
 		VARIABLE source: string =
-			"// heading{eol}PRIVATE FUNCTION main() RETURNS void:{eol}\tprint(1){eol}\tprint(2){eol}END FUNCTION main{eol}"
+			"/* heading */{eol}PRIVATE FUNCTION main() RETURNS void:{eol}\tprint(1){eol}\tprint(2){eol}END FUNCTION main{eol}"
 		VARIABLE dir: string = h.temp_dir("eol")
 		VARIABLE file: string = path::join(dir, "main.frey")
 		h.write(file, source)
@@ -139,8 +144,6 @@ PRIVATE FUNCTION line_endings(MUTABLE VARIABLE h: harness::Harness) RETURNS harn
 END FUNCTION line_endings
 
 PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
-	// Private declarations are not reachable through a module
-	// qualifier.
 	VARIABLE private_access: process::Output =
 		h.module_program(ARRAY "math.frey", "main.frey" END,
 		ARRAY "PRIVATE FUNCTION secret() RETURNS integer:\n" + "\tRETURN 99\n" +
@@ -150,8 +153,6 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 	h.check("PRIVATE access rejected", private_access.status EQUAL 1 AND private_access.stdout EQUAL
 		EMPTY STRING AND private_access.stderr.contains("is private"),
 		"rc={private_access.status} err={private_access.stderr}")
-	// Public enumerations and iterators cross module boundaries;
-	// private enumerations do not.
 	VARIABLE enum_iterator: process::Output =
 		h.module_program(ARRAY "shapes.frey", "main.frey" END, ARRAY "PUBLIC ENUMERATION Shape:\n" +
 		"\tCircle(float)\n" + "\tPoint\n" + "END ENUMERATION Shape\n" +
@@ -172,9 +173,6 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 	h.check("module enumeration and iterator", enum_iterator.status EQUAL 0 AND enum_iterator
 		.stdout EQUAL "3\n0\n1\n",
 		"rc={enum_iterator.status} out={enum_iterator.stdout} err={enum_iterator.stderr}")
-	// Traits cross module boundaries: a public trait implemented
-	// in the importing module, and a bound naming a module
-	// trait.
 	VARIABLE module_trait: process::Output =
 		h.module_program(ARRAY "show.frey", "main.frey" END, ARRAY "PUBLIC TRAIT Show:\n" +
 		"\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n" +
@@ -190,7 +188,6 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 		"END FUNCTION main\n" END, "main.frey", "run")
 	h.check("module trait", module_trait.status EQUAL 0 AND module_trait.stdout EQUAL "[vec]\n",
 		"rc={module_trait.status} out={module_trait.stdout} err={module_trait.stderr}")
-	// Import cycles name the cycle path.
 	VARIABLE cycle: process::Output =
 		h.module_program(ARRAY "a.frey", "b.frey" END, ARRAY "IMPORT b FROM b\n" +
 		"PUBLIC FUNCTION a() RETURNS integer:\n" + "\tRETURN b::b()\n" + "END FUNCTION a\n" +
@@ -200,8 +197,6 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 	h.check("import cycle diagnosed", cycle.status EQUAL 1 AND cycle.stderr
 		.contains("import cycle:") AND cycle.stderr.contains("a.frey") AND cycle.stderr
 		.contains("b.frey"), "rc={cycle.status} err={cycle.stderr}")
-	// A type error in an imported module blocks execution
-	// entirely and is reported in that module's file.
 	VARIABLE imported: process::Output =
 		h.module_program(ARRAY "bad.frey", "main.frey" END,
 		ARRAY "PUBLIC FUNCTION f() RETURNS integer:\n" + "\tVARIABLE x: integer = \"nope\"\n" +
@@ -228,10 +223,6 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 END FUNCTION modules
 
 PRIVATE FUNCTION traits(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
-	// Supertraits: a bound implies supertrait methods and
-	// bounds, a default method calls a supertrait method, and
-	// a missing supertrait implement or a supertrait cycle is
-	// diagnosed.
 	VARIABLE supertrait: process::Output =
 		h.program("PRIVATE TRAIT Show:\n" + "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n" +
 		"END TRAIT Show\n" + "PRIVATE TRAIT Named: Show:\n" +
@@ -270,12 +261,6 @@ PRIVATE FUNCTION traits(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::H
 		"check")
 	h.check("supertrait cycle diagnosed", cycle.status EQUAL 1 AND cycle.stderr
 		.contains("is its own supertrait"), "rc={cycle.status} err={cycle.stderr}")
-	// Trait objects: coercion into arrays and returns,
-	// supertrait upcast, dynamic Iterator from a user iterator and
-	// from a generator, mutable variable self aliasing, and hostile
-	// missing-implement / non-object-safe / field-access
-	// diagnostics. The differential below also runs the dynamic
-	// program under JIT and --no-jit.
 	VARIABLE dynamic_run: process::Output = h.program(DYNAMIC_SOURCE, "run")
 	h.check("dynamic coercion upcast and iterator", dynamic_run.status EQUAL 0 AND dynamic_run
 		.stdout EQUAL "a\nb\n2\n1\n2\n",
@@ -300,11 +285,6 @@ PRIVATE FUNCTION traits(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::H
 END FUNCTION traits
 
 PRIVATE FUNCTION classes(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
-	// Classes: constructor auto-assign and zero fields,
-	// visibility, static methods, properties, generic class,
-	// copy semantics, and hostile private/static/property
-	// diagnostics. The differential below also runs the class
-	// program under JIT and --no-jit.
 	VARIABLE class_run: process::Output = h.program(CLASS_SOURCE, "run")
 	h.check("PRIVATE CLASS CONSTRUCTOR PROPERTY STATIC GENERIC copy", class_run.status EQUAL 0 AND
 		class_run.stdout EQUAL "10\n25\n3\n7\n25\n1\n",
@@ -345,10 +325,6 @@ PRIVATE FUNCTION classes(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 			"rc={diagnosed.status} err={diagnosed.stderr}")
 		BIND i + 1 TO i
 	END
-	// BIND spells the read and the store out, so reading a
-	// property in the value and binding back through its
-	// setter is an ordinary explicit update, not a hidden
-	// compound assignment.
 	VARIABLE property_update: process::Output =
 		h.program("PRIVATE CLASS P:\n" + "\tPRIVATE FIELD x: integer\n" +
 		"\tPUBLIC CONSTRUCTOR(x: integer)\n" + "\tPUBLIC PROPERTY doubled: integer:\n" +
@@ -364,12 +340,16 @@ PRIVATE FUNCTION classes(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 
 END FUNCTION classes
 
-// Controlled reflection: registry lookup, generic
-// declaration and instantiation, cyclic types, dynamic concrete
-// name and call by name (with argument conversion and
-// mutable variable self write-back), private field denial and
-// serialization exclusion, and hostile unknown names and
-// shape mismatches as Failure/None values.
+COMMENT
+DESCRIPTION
+Controlled reflection: registry lookup, generic
+declaration and instantiation, cyclic types, dynamic concrete
+name and call by name (with argument conversion and
+mutable variable self write-back), private field denial and
+serialization exclusion, and hostile unknown names and
+shape mismatches as Failure/None values.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION reflection(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
 	VARIABLE reflected: process::Output = h.program(REFLECT_SOURCE, "run")
 	h.check("reflection registry dynamic private hostile", reflected.status EQUAL 0 AND reflected
@@ -385,9 +365,6 @@ PRIVATE FUNCTION differentials(MUTABLE VARIABLE h: harness::Harness) RETURNS har
 	h.differential("dynamic trait objects", DYNAMIC_SOURCE)
 	h.differential("classes", CLASS_SOURCE)
 	h.differential("reflection", REFLECT_SOURCE)
-	// Hot dynamic dispatch: the loop body crosses the JIT
-	// threshold, so the general path compiles MAKE_DYNAMIC and
-	// CALL_DYNAMIC through helpers.
 	h.differential("dynamic hot loop", "PRIVATE TRAIT Bump:\n" +
 		"\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: SELF) RETURNS integer\n" +
 		"END TRAIT Bump\n" + "PRIVATE STRUCTURE Counter:\n" + "\tPRIVATE FIELD n: integer\n" +
@@ -423,10 +400,6 @@ PRIVATE FUNCTION differentials(MUTABLE VARIABLE h: harness::Harness) RETURNS har
 		"\tVARIABLE bump: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE count, total (x: integer) RETURNS integer:\n" +
 		"\t\tBIND count + x TO count\n" + "\t\tRETURN count + total\n" + "\tEND\n" +
 		"\tprint((0..200).map(bump).sum())\n" + "\tprint(count)\n" + "END FUNCTION main\n")
-	// Differentials for the new surface: default/named calls
-	// stay scalar and JIT-eligible; try, tuples,
-	// interpolation, variadic, and std calls fall back
-	// whole-function. Both modes must agree.
 	h.differential("default and named hot",
 		"PRIVATE FUNCTION add(a: integer, b: integer = 10) RETURNS integer:\n" +
 		"\tRETURN a + b\n" + "END FUNCTION add\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +

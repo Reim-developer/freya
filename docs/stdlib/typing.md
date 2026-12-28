@@ -22,9 +22,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(identity OF integer(42))
     print(identity OF string("freya"))
 END FUNCTION main
-// output:
-// 42
-// freya
+```
+
+**Results**
+
+```text
+42
+freya
 ```
 
 ---

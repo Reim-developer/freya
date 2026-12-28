@@ -1,33 +1,33 @@
-// Declarative project graph for build.frey files. A build
-// file imports only this module and returns a Graph from
-// its targets function:
-//
-//   IMPORT std::build FROM std AS build
-//
-//   PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
-//       b.crate("core", root: "lib/core.frey")
-//       b.export_module("core::net",
-//           files: ARRAY "lib/core/net/tcp.frey",
-//                   "lib/core/net/http.frey" END)
-//       b.module("core::helper",
-//           files: ARRAY "lib/core/helper.frey" END)
-//       VARIABLE tests: build::Target = b.freya_test("core-tests",
-//           entry: "tests/core_test.frey")
-//       RETURN b.graph(ARRAY tests END)
-//   END FUNCTION targets
-//
-// The graph declares project structure, not artifacts:
-// the module tree the loader resolves imports through,
-// and the test targets freya test runs and freya build
-// checks. Freya programs run on the VM and JIT with
-// freya run. The graph is data, not a program: analysis
-// runs in a sandbox with no file, environment, process,
-// or network capability, and every input is declared
-// here. There is no glob and no environment read.
-// Import with: IMPORT std::build FROM std AS build
-
 COMMENT
 DESCRIPTION
+Declarative project graph for build.frey files. A build
+file imports only this module and returns a Graph from
+its targets function:
+
+  IMPORT std::build FROM std AS build
+
+  PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
+      b.crate("core", root: "lib/core.frey")
+      b.export_module("core::net",
+          files: ARRAY "lib/core/net/tcp.frey",
+                  "lib/core/net/http.frey" END)
+      b.module("core::helper",
+          files: ARRAY "lib/core/helper.frey" END)
+      VARIABLE tests: build::Target = b.freya_test("core-tests",
+          entry: "tests/core_test.frey")
+      RETURN b.graph(ARRAY tests END)
+  END FUNCTION targets
+
+The graph declares project structure, not artifacts:
+the module tree the loader resolves imports through,
+and the test targets freya test runs and freya build
+checks. Freya programs run on the VM and JIT with
+freya run. The graph is data, not a program: analysis
+runs in a sandbox with no file, environment, process,
+or network capability, and every input is declared
+here. There is no glob and no environment read.
+Import with: IMPORT std::build FROM std AS build
+
 One declared test target. The fields are the graph data
 the host validates; construct targets through Builder
 methods, not literals.
@@ -46,14 +46,18 @@ END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Graph:
 	EXPORT FIELD targets: ARRAY OF Target
-	// The module tree, one entry per declared crate or
-	// module: "EXPORT\t<path>\t<file>..." for an exported
-	// node, "PUBLIC\t<path>\t<file>..." for a public one,
-	// "mod\t<path>\t<file>..." for a private one,
-	// with one tab-separated file per file of the module.
-	// Paths are crate-qualified (core::net::http); files
-	// are root-relative. A file no entry names is not
-	// part of any crate, however it is laid out on disk.
+	COMMENT
+	DESCRIPTION
+	The module tree, one entry per declared crate or
+	module: "EXPORT\t<path>\t<file>..." for an exported
+	node, "PUBLIC\t<path>\t<file>..." for a public one,
+	"mod\t<path>\t<file>..." for a private one,
+	with one tab-separated file per file of the module.
+	Paths are crate-qualified (core::net::http); files
+	are root-relative. A file no entry names is not
+	part of any crate, however it is laid out on disk.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FIELD modules: ARRAY OF string
 END STRUCTURE Graph
 
@@ -68,45 +72,65 @@ END DESCRIPTION
 END COMMENT
 EXPORT CLASS Builder:
 	PRIVATE FIELD declared: Map OF string TO integer
-	// Declared tree entries by module path, in declaration
-	// order: a map is a shared mutable reference, so
-	// declaring a module records it through the immutable
-	// builder handle a build file receives.
+	COMMENT
+	DESCRIPTION
+	Declared tree entries by module path, in declaration
+	order: a map is a shared mutable reference, so
+	declaring a module records it through the immutable
+	builder handle a build file receives.
+	END DESCRIPTION
+	END COMMENT
 	PRIVATE FIELD module_entries: Map OF string TO string
 	PRIVATE CONSTRUCTOR():
 		BIND Map OF string TO integer {} TO SELF.declared
 		BIND Map OF string TO string {} TO SELF.module_entries
 	END CONSTRUCTOR
-	// Declares a crate: the root of one module tree. The
-	// root file is explicit; there is no lib.frey
-	// convention. Imports name the crate and its declared
-	// modules (import core::net::http from core), never a
-	// path relative to the importing file. The root file
-	// stays thin: declarations and re-exports, with logic
-	// in the named module files below it.
+	COMMENT
+	DESCRIPTION
+	Declares a crate: the root of one module tree. The
+	root file is explicit; there is no lib.frey
+	convention. Imports name the crate and its declared
+	modules (import core::net::http from core), never a
+	path relative to the importing file. The root file
+	stays thin: declarations and re-exports, with logic
+	in the named module files below it.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION crate(SELF: SELF, name: string, root: string) RETURNS void:
 		SELF.declare_module(name, ARRAY root END, 2)
 	END FUNCTION crate
-	// Declares an exported module in the tree: importable
-	// from outside the package. Every parent must already
-	// be declared, so the tree is explicit from the crate
-	// root down. The files list names every file of the
-	// module: several files form one module, their
-	// declarations merge, and private declarations are
-	// visible across its files and nowhere else.
+	COMMENT
+	DESCRIPTION
+	Declares an exported module in the tree: importable
+	from outside the package. Every parent must already
+	be declared, so the tree is explicit from the crate
+	root down. The files list names every file of the
+	module: several files form one module, their
+	declarations merge, and private declarations are
+	visible across its files and nowhere else.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION export_module(SELF: SELF, path: string, files: ARRAY OF string) RETURNS void:
 		SELF.declare_module(path, files, 2)
 	END FUNCTION export_module
-	// Declares a public module in the tree: importable
-	// from other crates in the same project, not from
-	// outside the package. Files merge as with
-	// export_module.
+	COMMENT
+	DESCRIPTION
+	Declares a public module in the tree: importable
+	from other crates in the same project, not from
+	outside the package. Files merge as with
+	export_module.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION public_module(SELF: SELF, path: string, files: ARRAY OF string) RETURNS void:
 		SELF.declare_module(path, files, 1)
 	END FUNCTION public_module
-	// Declares a private module in the tree: importable
-	// only from modules inside the same crate. Its files
-	// merge into one module, as with public_module.
+	COMMENT
+	DESCRIPTION
+	Declares a private module in the tree: importable
+	only from modules inside the same crate. Its files
+	merge into one module, as with public_module.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION module(SELF: SELF, path: string, files: ARRAY OF string) RETURNS void:
 		SELF.declare_module(path, files, 0)
 	END FUNCTION module
@@ -126,19 +150,27 @@ EXPORT CLASS Builder:
 		VARIABLE entries: Map OF string TO string = SELF.module_entries
 		entries.insert(path, entry)
 	END FUNCTION declare_module
-	// Declares a test target: an entry module whose test
-	// blocks `freya test` runs in this project. The entry
-	// needs no main. `freya build` checks the entry with
-	// its test blocks and builds no artifact for it;
-	// running the tests is `freya test` alone.
+	COMMENT
+	DESCRIPTION
+	Declares a test target: an entry module whose test
+	blocks `freya test` runs in this project. The entry
+	needs no main. `freya build` checks the entry with
+	its test blocks and builds no artifact for it;
+	running the tests is `freya test` alone.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION freya_test(SELF: SELF, name: string, entry: string) RETURNS Target:
 		RETURN SELF.declare(NEW Target(name: name, entry: entry))
 	END FUNCTION freya_test
-	// Assembles the graph from the declared targets, in
-	// declaration order. Every target in the list must
-	// have been declared through this builder. A project
-	// that declares only a module tree returns an empty
-	// list.
+	COMMENT
+	DESCRIPTION
+	Assembles the graph from the declared targets, in
+	declaration order. Every target in the list must
+	have been declared through this builder. A project
+	that declares only a module tree returns an empty
+	list.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION graph(SELF: SELF, targets: ARRAY OF Target) RETURNS Graph:
 		MUTABLE VARIABLE seen: Map OF string TO integer = Map OF string TO integer {}
 		FOR target: Target IN targets:

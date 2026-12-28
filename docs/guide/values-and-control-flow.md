@@ -20,13 +20,17 @@ PRIVATE FUNCTION main() RETURNS void:
     print(-7 DIV 2)
     print(-7 % 2)
 END FUNCTION main
-// output:
-// 42
-// 0.25
-// true
-// -4
-// -4
-// -1
+```
+
+**Results**
+
+```text
+42
+0.25
+true
+-4
+-4
+-1
 ```
 
 Integer arithmetic is checked: overflow, division by zero, and a
@@ -49,11 +53,15 @@ PRIVATE FUNCTION main() RETURNS void:
     print('a' AS integer)
     print(98 AS character)
 END FUNCTION main
-// output:
-// 2
-// 1.5
-// 97
-// b
+```
+
+**Results**
+
+```text
+2
+1.5
+97
+b
 ```
 
 ## Strings
@@ -74,14 +82,18 @@ PRIVATE FUNCTION main() RETURNS void:
     print("  freya  ".trim().upper())
     print("{42:5}|{3.14159:.2}")
 END FUNCTION main
-// output:
-// 5
-// e
-// ell
-// ababab
-// true
-// FREYA
-//    42|3.14
+```
+
+**Results**
+
+```text
+5
+e
+ell
+ababab
+true
+FREYA
+   42|3.14
 ```
 
 Interpolation accepts an optional format spec: `{expr:width}` pads
@@ -109,12 +121,16 @@ PRIVATE FUNCTION main() RETURNS void:
     print(words AT 0)
     print("fig" IN words)
 END FUNCTION main
-// output:
-// apple, fig, pear
-// 4
-// kiwi
-// apple
-// true
+```
+
+**Results**
+
+```text
+apple, fig, pear
+4
+kiwi
+apple
+true
 ```
 
 `pop` returns a `Maybe`, because an empty array has nothing to
@@ -149,13 +165,17 @@ PRIVATE FUNCTION main() RETURNS void:
         BIND countdown - 1 TO countdown
     END
 END FUNCTION main
-// output:
-// negative
-// zero
-// positive
-// 3
-// 2
-// 1
+```
+
+**Results**
+
+```text
+negative
+zero
+positive
+3
+2
+1
 ```
 
 `FOR` iterates arrays, strings (one `character` per codepoint), ranges,
@@ -178,13 +198,17 @@ PRIVATE FUNCTION main() RETURNS void:
         print(i)
     END
 END FUNCTION main
-// output:
-// one
-// two
-// a
-// b
-// 0
-// 2
+```
+
+**Results**
+
+```text
+one
+two
+a
+b
+0
+2
 ```
 
 There are no compound assignment or increment operators.
@@ -204,8 +228,12 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE scores: Scores = ARRAY 10, 20, 30 END
     print(min(LIMIT, scores.sum()))
 END FUNCTION main
-// output:
-// 60
+```
+
+**Results**
+
+```text
+60
 ```
 
 A type alias is written `TYPE Name = Type` and names any type:
@@ -250,10 +278,14 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE point: Point = here
     print(point.x + point.y)
 END FUNCTION main
-// output:
-// 60
-// 42
-// 7
+```
+
+**Results**
+
+```text
+60
+42
+7
 ```
 
 An alias takes no type parameters of its own: write the concrete
@@ -269,7 +301,12 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE x: A = 1
     print(x)
 END FUNCTION main
-// error: type alias 'A' is recursive
+```
+
+**Error**
+
+```text
+type alias 'A' is recursive
 ```
 
 The runnable program `examples/type_aliases.frey` tours these

@@ -1,8 +1,11 @@
-// Maybe combinators beyond the core methods, written in Freya.
-// Import with: IMPORT std::maybe FROM std AS maybe
-
 IMPORT std::typing FROM std AS typing
 
+COMMENT
+DESCRIPTION
+Maybe combinators beyond the core methods, written in Freya.
+Import with: IMPORT std::maybe FROM std AS maybe
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION zip(a: Maybe OF A,
 	b: Maybe OF B) WHERE A: typing::AnyType, B: typing::AnyType RETURNS Maybe OF (A, B):
 	MATCH a:

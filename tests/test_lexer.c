@@ -65,7 +65,7 @@ static void test_string_escapes(void) {
 static void test_comment_and_newline(void) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
-    FreyaLexResult result = lex("// note\nlet", arena, &diags);
+    FreyaLexResult result = lex("/* note */\nlet", arena, &diags);
     TEST_ASSERT_EQUAL_INT(FREYA_TOK_NEWLINE,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 0))->kind);
     TEST_ASSERT_EQUAL_INT(FREYA_TOK_IDENT,
@@ -187,7 +187,7 @@ static void test_comment_ends_at_any_newline(void) {
         FreyaArena *arena = freya_arena_new();
         FreyaDiagList diags;
         FreyaLexResult result;
-        snprintf(source, sizeof source, "// note%slet", NEWLINE_FORMS[form]);
+        snprintf(source, sizeof source, "/* note */%slet", NEWLINE_FORMS[form]);
         result = lex(source, arena, &diags);
         TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
         TEST_ASSERT_EQUAL_UINT(3, result.tokens.count);
@@ -197,11 +197,11 @@ static void test_comment_ends_at_any_newline(void) {
         TEST_ASSERT_EQUAL_UINT(2, token_at(&result, 1)->span.line);
         freya_arena_free(arena);
     }
-    /* A comment at end of file needs no newline. */
+    /* A block comment at end of file needs no newline. */
     {
         FreyaArena *arena = freya_arena_new();
         FreyaDiagList diags;
-        FreyaLexResult result = lex("// note", arena, &diags);
+        FreyaLexResult result = lex("/* note */", arena, &diags);
         TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
         TEST_ASSERT_EQUAL_UINT(1, result.tokens.count);
         TEST_ASSERT_EQUAL_INT(FREYA_TOK_EOF, token_at(&result, 0)->kind);
@@ -330,7 +330,7 @@ static void test_programs_run_identically_with_any_newlines(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "// heading%sPRIVATE FUNCTION main() RETURNS void:%s"
+                 "/* heading */%sPRIVATE FUNCTION main() RETURNS void:%s"
                  "    print(\"a{1 +%s2}b\")%s"
                  "    print(\"x\\ny\")%sEND FUNCTION main%s",
                  eol, eol, eol, eol, eol, eol);

@@ -316,7 +316,9 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             }
             if (freya_parser_doc_pending(&parser)) {
                 if (what != NULL ||
-                    check(&parser, FREYA_TOK_IMPLEMENT)) {
+                    check(&parser, FREYA_TOK_IMPLEMENT) ||
+                    freya_parser_at_test_block(&parser,
+                                               &test_kind)) {
                     freya_parser_attach_doc(
                         &parser, &result.program,
                         parser.pending_doc_offset);

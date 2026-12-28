@@ -1,8 +1,12 @@
-// The declared module tree: the containers crate is rooted
-// at containers.frey, so main.frey imports it by crate name,
-// never by a path relative to the importing file.
 IMPORT std::build FROM std AS build
 
+COMMENT
+DESCRIPTION
+The declared module tree: the containers crate is rooted
+at containers.frey, so main.frey imports it by crate name,
+never by a path relative to the importing file.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	b.crate("containers", root: "containers.frey")
 	RETURN b.graph(ARRAY END)

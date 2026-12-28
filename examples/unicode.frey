@@ -1,12 +1,15 @@
-// Unicode strings: len, indexing, slicing, and iteration count
-// codepoints; byte access is explicit. A character is one scalar value.
-// Expected output:
-// 6
-// 10
-// é
-// 😀
-//    42|3.14
-
+COMMENT
+DESCRIPTION
+Unicode strings: len, indexing, slicing, and iteration count
+codepoints; byte access is explicit. A character is one scalar value.
+Expected output:
+6
+10
+é
+😀
+   42|3.14
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE greeting: string = "héllo😀"
 	print(len(greeting))

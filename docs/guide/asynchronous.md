@@ -26,8 +26,12 @@ END FUNCTION both
 PRIVATE FUNCTION main() RETURNS void:
     print(block_on(both()))
 END FUNCTION main
-// output:
-// 242
+```
+
+**Results**
+
+```text
+242
 ```
 
 ## Spawning and the event loop
@@ -179,9 +183,13 @@ END FUNCTION run
 PRIVATE FUNCTION main() RETURNS void:
     block_on(run())
 END FUNCTION main
-// output:
-// true
-// false
+```
+
+**Results**
+
+```text
+true
+false
 ```
 
 A spawned task still pending when the outermost `block_on`

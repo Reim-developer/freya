@@ -336,7 +336,7 @@ void test_regression_111_freya_packages_store(void) {
         FILE *file =
             fopen("../store/greeter@0.1.0/mod.frey", "ab");
         TEST_ASSERT_NOT_NULL(file);
-        fputs("// tampered\n", file);
+        fputs("tampered\n", file);
         fclose(file);
     }
     TEST_ASSERT_NOT_EQUAL_INT(

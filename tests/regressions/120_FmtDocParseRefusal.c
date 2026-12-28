@@ -153,7 +153,11 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
         content);
 
     /* A valid file still documents. */
-    write_fixture("// Adds one.\n"
+    write_fixture("COMMENT\n"
+                  "DESCRIPTION\n"
+                  "Adds one.\n"
+                  "END DESCRIPTION\n"
+                  "END COMMENT\n"
     	"PUBLIC FUNCTION add_one(x: integer) RETURNS integer:\n"
     	"\tRETURN x + 1\n"
     	"END FUNCTION add_one\n");

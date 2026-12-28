@@ -1,6 +1,10 @@
-// JSON through std/json over JsonValue.
 IMPORT std::json FROM std AS json
 
+COMMENT
+DESCRIPTION
+JSON through std/json over JsonValue.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
 	MATCH json::parse(text):

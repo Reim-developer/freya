@@ -1,9 +1,12 @@
-// Native tests live next to the code they test.
-// Run the program:  freya run examples/testing.frey
-// Run the tests:    freya test examples/testing.frey
-
 IMPORT std::random FROM std AS random
 
+COMMENT
+DESCRIPTION
+Native tests live next to the code they test.
+Run the program:  freya run examples/testing.frey
+Run the tests:    freya test examples/testing.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION clamp(value: integer, low: integer, high: integer) RETURNS integer:
 	IF value LESS THAN low:
 		RETURN low

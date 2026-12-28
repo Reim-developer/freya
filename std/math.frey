@@ -1,6 +1,9 @@
-// Math utilities, written in Freya.
-// Import with: IMPORT std::math FROM std AS math
-
+COMMENT
+DESCRIPTION
+Math utilities, written in Freya.
+Import with: IMPORT std::math FROM std AS math
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	inline()
 END
@@ -114,7 +117,11 @@ EXPORT FUNCTION is_prime(n: integer) RETURNS boolean:
 	RETURN TRUE
 END FUNCTION is_prime
 
-// 1 + 2 + ... + n for n >= 0, computed in O(1).
+COMMENT
+DESCRIPTION
+1 + 2 + ... + n for n >= 0, computed in O(1).
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	inline()
 END
@@ -123,7 +130,11 @@ EXPORT FUNCTION sum_to(n: integer) RETURNS integer:
 	RETURN n * (n + 1) / 2
 END FUNCTION sum_to
 
-// Linear interpolation; t is not clamped.
+COMMENT
+DESCRIPTION
+Linear interpolation; t is not clamped.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	inline()
 END
