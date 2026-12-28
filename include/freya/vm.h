@@ -247,6 +247,13 @@ typedef struct {
 typedef struct {
     size_t jit_compiled; /* functions compiled to native code */
     size_t jit_calls;    /* native entries executed */
+    /* Polls of async channel send and receive primitives.
+       Waiting senders and receivers sit in per-channel FIFO
+       queues and only each queue head is rechecked, so this
+       count grows linearly in the number of channel
+       operations, never with the square of the waiter
+       count. */
+    size_t channel_primitive_polls;
 } FreyaVmStats;
 
 /* Executes main() on the stack VM, with hot scalar functions
