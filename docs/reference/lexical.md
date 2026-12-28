@@ -63,10 +63,12 @@ The names `Maybe`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
 builtin types and variants, as are the builtin trait names `Add`,
 `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`, `Ord`, and `Hash`.
 
-`NATIVE` and `FOREIGN` are contextual: they introduce a native
-or foreign declaration only in declaration position before
-`FUNCTION`, and remain ordinary identifiers elsewhere, so a
-variable or field named `NATIVE` or `FOREIGN` keeps working.
+`NATIVE` and `FOREIGN` are contextual: `NATIVE` introduces a
+native declaration only in declaration position before
+`FUNCTION`, `FOREIGN` introduces a foreign declaration only
+after `UNSAFE` in declaration position before `FUNCTION`, and
+both remain ordinary identifiers elsewhere, so a variable or
+field named `NATIVE` or `FOREIGN` keeps working.
 
 `REFERENCE` is contextual: it introduces a reference binding
 only where a binding, parameter, field, pattern binding, or

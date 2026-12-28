@@ -183,7 +183,10 @@ std::string functionDetail(const FreyaFunction *fn,
     if (fn->is_generator) {
         result += "GENERATOR ";
     }
-    if (fn->is_unsafe) {
+    /* A foreign declaration is written UNSAFE FOREIGN; the
+       parser records the boundary in is_foreign, so render
+       the marker from either flag. */
+    if (fn->is_unsafe || fn->is_foreign) {
         result += "UNSAFE ";
     }
     if (fn->is_foreign) {

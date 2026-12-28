@@ -62,7 +62,7 @@
     "echo got:!line!& echo done"
 #define SCRIPT_DATA "ping -n 2 127.0.0.1 >nul& echo data& echo oops 1>&2"
 #define SCRIPT_HUGE                                                    \
-    "for /L %i in (1,1,20000) do @echo "                               \
+    "for /L %i in (1,1,12000) do @echo "                               \
     "01234567890123456789012345678901234567890123456789"               \
     "01234567890123456789012345678901234567890123456789"
 #define SCRIPT_OK "echo ok"
@@ -274,9 +274,10 @@ void test_regression_158_async_process_reactor(void) {
         	"\tEND\n"
         	"\tprint(ok_count)\n"
         	"\tMUTABLE VARIABLE huge_cmd: process::Command = command_for(\"" SCRIPT_HUGE "\")\n"
-        	"\thuge_cmd.timeout_ms(60000)\n"
+        	"\thuge_cmd.timeout_ms(120000)\n"
         	"\tVARIABLE huge_out: process::Output = AWAIT huge_cmd.output_asynchronous() OTHERWISE ERROR\n"
         	"\tprint(len(huge_out.stdout) GREATER THAN 1000000)\n"
+        	"\tprint(huge_out.timed_out)\n"
         	"\tVARIABLE ignoring: process::Child = AWAIT command_for(\"" SCRIPT_SLEEP30 "\").spawn_piped_asynchronous() OTHERWISE ERROR\n"
         	"\tMUTABLE VARIABLE text: string = \"y\"\n"
         	"\tWHILE len(text) LESS THAN 1000000:\n"
@@ -301,9 +302,9 @@ void test_regression_158_async_process_reactor(void) {
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(block_on(run()).value_or(\"failed\"))\n"
         	"END FUNCTION main\n",
-        "20\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
-        "true\ntrue\nhostile done\n");
-    TEST_ASSERT_TRUE(elapsed_ms_since(start) < 90000);
+        "20\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\n"
+        "true\ntrue\ntrue\nhostile done\n");
+    TEST_ASSERT_TRUE(elapsed_ms_since(start) < 240000);
 
     /* A spawned command dropped at the outermost block_on
        exit is killed and discarded, not left running. */

@@ -172,21 +172,21 @@ static int parse_method_into(Parser *parser, FreyaVec *out,
 }
 
 /* The two bodyless function declarations share one signature
-   shape. foreign function name(params) returns type from
-   library "LIBRARY" is the named unsafe boundary, written
-   with the unsafe marker as unsafe foreign function: the
-   signature is trusted, never verified against the C library,
-   and every call site must be written inside an unsafe
-   expression; the library is loaded lazily at the first call.
-   An explicit symbol "c_name" clause after the library clause
-   renames the symbol; without it the symbol is the function
-   name. native function name(params) returns type is the
-   embedder boundary: the embedding program supplies the
-   implementation by registering a callback under the declared
-   name, values cross as checked embedding trees, and calls
-   need no unsafe. native and foreign are contextual, like
-   class and repr, so they stay ordinary identifiers
-   everywhere else. */
+   shape. UNSAFE FOREIGN FUNCTION name(params) RETURNS type
+   FROM LIBRARY "LIBRARY" is the named unsafe boundary: the
+   UNSAFE marker is mandatory, the signature is trusted,
+   never verified against the C library, and every call site
+   must be written inside an UNSAFE expression; the library
+   is loaded lazily at the first call. An explicit SYMBOL
+   "c_name" clause after the library clause renames the
+   symbol; without it the symbol is the function name.
+   NATIVE FUNCTION name(params) RETURNS type is the embedder
+   boundary: the embedding program supplies the
+   implementation by registering a callback under the
+   declared name, values cross as checked embedding trees,
+   and calls need no UNSAFE. NATIVE and FOREIGN are
+   contextual, like CLASS and REPR, so they stay ordinary
+   identifiers everywhere else. */
 void freya_parser_parse_bodyless_function(Parser *parser,
                                     FreyaProgram *program,
                                     int is_pub, int is_native,
@@ -200,12 +200,14 @@ void freya_parser_parse_bodyless_function(Parser *parser,
         freya_parser_expect(parser, FREYA_TOK_FUNCTION,
                "'FUNCTION' after 'NATIVE'");
     } else {
-        match(parser, FREYA_TOK_UNSAFE);
+        freya_parser_expect(parser, FREYA_TOK_UNSAFE,
+               "'UNSAFE' before 'FOREIGN' in a foreign "
+               "function declaration");
         freya_parser_expect_word(parser, "FOREIGN",
-                                 "'foreign' in a foreign function "
-                                 "declaration");
+                                 "'FOREIGN' in a foreign "
+                                 "function declaration");
         freya_parser_expect(parser, FREYA_TOK_FUNCTION,
-               "'FUNCTION' after 'foreign'");
+               "'FUNCTION' after 'FOREIGN'");
     }
     name = freya_parser_expect(parser, FREYA_TOK_IDENT,
                                "a function name");
@@ -256,7 +258,7 @@ void freya_parser_parse_bodyless_function(Parser *parser,
             freya_parser_error_at(parser, peek(parser)->span,
                 FREYA_DIAG_PARSE_EXPECTED,
                      "expected a library clause after the "
-                     "foreign return type, as in from library "
+                     "foreign return type, as in FROM LIBRARY "
                      "\"c\"");
         } else {
             advance(parser); /* from */

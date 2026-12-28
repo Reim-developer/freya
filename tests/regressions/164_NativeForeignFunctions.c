@@ -15,14 +15,17 @@
 #include "unity.h"
 #include "../test_util.h"
 
-/* Regression: the bodyless declarations are native function
-   (embedder-registered) and foreign function (library
-   symbol with a mandatory library clause and an optional
-   symbol rename). The host and extern spellings are plain
-   errors, a missing library clause is a compile error, and
+/* Regression: the bodyless declarations are NATIVE FUNCTION
+   (embedder-registered) and UNSAFE FOREIGN FUNCTION
+   (library symbol with a mandatory UNSAFE marker, a
+   mandatory library clause, and an optional symbol
+   rename). The host and extern spellings are plain errors,
+   a bare FOREIGN declaration without UNSAFE is a plain
+   error, a missing library clause is a compile error, and
    calling an unregistered native function is a runtime
    error naming it. On the previous surface the accepted
-   program did not parse. */
+   program did not parse, and the bare FOREIGN form was
+   accepted. */
 
 #if defined(_WIN32)
 static void check_foreign_calls(void) {
@@ -63,7 +66,7 @@ static void check_foreign_calls(void) {
     /* The default symbol is the function name; the symbol
        clause renames it. */
     snprintf(source, sizeof source,
-             "PRIVATE FOREIGN FUNCTION triple(x: integer) RETURNS integer FROM LIBRARY \"%s/libtriple.so\"\n"
+             "PRIVATE UNSAFE FOREIGN FUNCTION triple(x: integer) RETURNS integer FROM LIBRARY \"%s/libtriple.so\"\n"
              "PRIVATE UNSAFE FOREIGN FUNCTION times_three(x: integer) RETURNS integer FROM LIBRARY \"%s/libtriple.so\" SYMBOL \"triple\"\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tprint(UNSAFE triple(14))\n"
@@ -96,7 +99,7 @@ void test_regression_164_native_foreign_functions(void) {
     {
         /* Missing library clause. */
         RunResult result = run_source(
-            "PRIVATE FOREIGN FUNCTION labs(x: integer) RETURNS integer\n"
+            "PRIVATE UNSAFE FOREIGN FUNCTION labs(x: integer) RETURNS integer\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(UNSAFE labs(-1))\n"
             "END FUNCTION main\n");
@@ -105,6 +108,42 @@ void test_regression_164_native_foreign_functions(void) {
         TEST_ASSERT_NOT_NULL_MESSAGE(
             strstr(result.diagnostics, "library clause"),
             result.diagnostics);
+    }
+    {
+        /* UNSAFE is mandatory before FOREIGN: the bare form
+           is a plain error, with no removed-spelling hint. */
+        static const char *const bare[] = {
+            "PRIVATE FOREIGN FUNCTION labs(x: integer) "
+            "RETURNS integer FROM LIBRARY \"c\" SYMBOL "
+            "\"labs\"\n",
+            "PRIVATE OVERLOAD FOREIGN FUNCTION labs(x: "
+            "integer) RETURNS integer FROM LIBRARY \"c\"\n",
+            "PRIVATE GENERIC FOREIGN FUNCTION labs(x: "
+            "integer) RETURNS integer FROM LIBRARY \"c\"\n",
+            "FOREIGN FUNCTION labs(x: integer) RETURNS "
+            "integer FROM LIBRARY \"c\"\n",
+        };
+        size_t i;
+        for (i = 0; i < sizeof bare / sizeof bare[0]; i++) {
+            char source[1024];
+            RunResult result;
+            snprintf(source, sizeof source,
+                     "%sPRIVATE FUNCTION main() RETURNS "
+                     "void:\n"
+                     "\tprint(UNSAFE labs(-1))\n"
+                     "END FUNCTION main\n",
+                     bare[i]);
+            result = run_source(source);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(
+                1, result.status, result.diagnostics);
+            TEST_ASSERT_NOT_NULL_MESSAGE(
+                strstr(result.diagnostics,
+                       "unsafe foreign function"),
+                result.diagnostics);
+            TEST_ASSERT_NULL_MESSAGE(
+                strstr(result.diagnostics, "was removed"),
+                result.diagnostics);
+        }
     }
     {
         RunResult result = run_source(

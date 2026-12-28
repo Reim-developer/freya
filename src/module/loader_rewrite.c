@@ -456,6 +456,7 @@ static void push_glob_binding(Loader *loader, FreyaVec *uses,
     binding.as_name = name;
     binding.span = glob->span;
     binding.is_pub = glob->is_pub;
+    binding.file = glob->file;
     FREYA_VEC_PUSH(loader->arena, uses, FreyaUse, binding);
 }
 
@@ -1226,6 +1227,18 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
             freya_loader_rewrite_expr(rewrite, stmt->expr);
             rewrite_push_local(rewrite, stmt->name);
         }
+        return;
+    }
+    if (stmt->kind == FREYA_STMT_USING) {
+        size_t mark = rewrite->locals.count;
+        freya_loader_rewrite_expr(rewrite, stmt->expr);
+        /* The resource name is a local in the synthesized
+           close lambda and in the body, shadowing any
+           module-level name of the same spelling there. */
+        rewrite_push_local(rewrite, stmt->name);
+        freya_loader_rewrite_expr(rewrite, stmt->target);
+        rewrite_block(rewrite, &stmt->body);
+        rewrite_locals_truncate(rewrite, mark);
         return;
     }
     freya_loader_rewrite_expr(rewrite, stmt->expr);

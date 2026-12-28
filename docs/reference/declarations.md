@@ -34,7 +34,7 @@ generator-function = "GENERATOR" function ;
 asynchronous-function = "ASYNCHRONOUS" [ "UNSAFE" ] function
             | "UNSAFE" "ASYNCHRONOUS" function ;
 unsafe-function = "UNSAFE" function ;
-foreign-function = [ "UNSAFE" ] "FOREIGN" "FUNCTION" ident
+foreign-function = "UNSAFE" "FOREIGN" "FUNCTION" ident
               "(" [ params ] ")" "RETURNS" type
               "FROM" "LIBRARY" string-literal
               [ "SYMBOL" string-literal ] ;
@@ -181,10 +181,11 @@ operation inside it is written with its own `UNSAFE`. The
 standard library uses unsafe functions for the raw pointer
 operations in [std/ffi](../stdlib/ffi.md).
 
-A foreign declaration,
+An unsafe foreign declaration,
 `UNSAFE FOREIGN FUNCTION name(params) RETURNS TYPE FROM LIBRARY "library"`,
-names a C function with no body. The library clause is
-mandatory; an explicit `SYMBOL "c_name"` clause after it renames
+names a C function with no body. The `UNSAFE` marker and the
+library clause are both mandatory; an explicit
+`SYMBOL "c_name"` clause after the library clause renames
 the symbol, and without one the symbol is the function name.
 The declaration is a trust boundary: the signature is trusted,
 never verified against the C library. Every call site must be

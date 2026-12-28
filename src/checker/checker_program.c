@@ -1563,6 +1563,8 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     checker.current_class_name = NULL;
     checker.current_is_constructor = 0;
     checker.current_file = NULL;
+    checker.current_package = NULL;
+    checker.current_module = NULL;
     checker.in_stdlib_module = 0;
     checker.options = options;
     freya_vec_init(&checker.symbols, sizeof(FreyaCheckerSymbol));

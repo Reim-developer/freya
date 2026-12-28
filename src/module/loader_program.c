@@ -87,6 +87,8 @@ static int load_program_common(FreyaArena *arena,
                    sizeof(FreyaComptimeDecl));
     freya_vec_init(&program_out->annotation_decls,
                    sizeof(FreyaAnnotationDecl));
+    freya_vec_init(&program_out->module_bindings,
+                   sizeof(FreyaModuleBinding));
     freya_comptime_register();
 
     loader.entry_path =
@@ -523,6 +525,40 @@ static int load_program_common(FreyaArena *arena,
             }
         }
     }
+    /* Stamp the resolved USE and USES value bindings before
+       the merge renames declarations: the bound name is
+       visible bare in its module, so the checker's SHADOW
+       rule needs it beside the module's own constants and
+       functions. Resolution here sees written names, exactly
+       as use validation did. */
+    for (i = 0; i < loader.modules.count; i++) {
+        Module *module = (Module *)freya_vec_get(&loader.modules, i);
+        for (j = 0; j < module->program.uses.count; j++) {
+            const FreyaUse *use = (const FreyaUse *)freya_vec_get(
+                &module->program.uses, j);
+            const Module *target = freya_loader_find_import_in(
+                &loader, module, use->module_alias);
+            ResolvedDecl resolved;
+            FreyaModuleBinding binding;
+            if (target == NULL) {
+                continue;
+            }
+            resolved = freya_loader_resolve_decl(
+                &loader, module, target, use->name, 1, 0);
+            if (resolved.kind != DECL_FUNCTION &&
+                resolved.kind != DECL_CONST) {
+                continue;
+            }
+            memset(&binding, 0, sizeof binding);
+            binding.name = use->as_name;
+            binding.span = use->span;
+            binding.module_name = module->qualifier;
+            binding.file =
+                use->file != NULL ? use->file : module->path;
+            FREYA_VEC_PUSH(arena, &program_out->module_bindings,
+                           FreyaModuleBinding, binding);
+        }
+    }
     for (i = 0; i < loader.modules.count; i++) {
         freya_loader_invalidate_decl_indexes(
             (Module *)freya_vec_get(&loader.modules, i));
@@ -609,6 +645,7 @@ static int load_program_common(FreyaArena *arena,
                 &module->program.constants, j);
             decl->name = freya_loader_qualified_name(&loader, module, decl->name);
             if (decl->file == NULL) decl->file = module->path;
+            decl->module_name = module->qualifier;
             FREYA_VEC_PUSH(arena, &program_out->constants, FreyaConstantDecl,
                            *decl);
         }

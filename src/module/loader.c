@@ -55,6 +55,10 @@ static void stamp_program_files(FreyaProgram *program,
         ((FreyaImport *)freya_vec_get(&program->imports, i))
             ->file = path;
     }
+    for (i = 0; i < program->uses.count; i++) {
+        ((FreyaUse *)freya_vec_get(&program->uses, i))->file =
+            path;
+    }
     for (i = 0; i < program->traits.count; i++) {
         FreyaTraitDecl *decl =
             (FreyaTraitDecl *)freya_vec_get(&program->traits, i);

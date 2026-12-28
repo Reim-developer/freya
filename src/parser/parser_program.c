@@ -44,6 +44,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                    sizeof(FreyaComptimeDecl));
     freya_vec_init(&result.program.annotation_decls,
                    sizeof(FreyaAnnotationDecl));
+    freya_vec_init(&result.program.module_bindings,
+                   sizeof(FreyaModuleBinding));
     {
         /* Builtin Maybe OF T: Some(T) | None. Declared here so every
            module sees the same generic enum; the loader keeps one
@@ -346,13 +348,10 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             }
             freya_parser_parse_function_into(&parser, &result.program.functions,
                                 is_pub, 0, 0, 1, is_unsafe, is_overload, is_generic);
-        } else if ((check(&parser, FREYA_TOK_UNSAFE) &&
-                    at_word(&parser, 1, "FOREIGN") &&
-                    peek_at(&parser, 2)->kind ==
-                        FREYA_TOK_FUNCTION) ||
-                   (at_word(&parser, 0, "FOREIGN") &&
-                    peek_at(&parser, 1)->kind ==
-                        FREYA_TOK_FUNCTION)) {
+        } else if (check(&parser, FREYA_TOK_UNSAFE) &&
+                   at_word(&parser, 1, "FOREIGN") &&
+                   peek_at(&parser, 2)->kind ==
+                       FREYA_TOK_FUNCTION) {
             freya_parser_parse_bodyless_function(&parser, &result.program,
                                     is_pub, 0, is_overload,
                                     is_generic);
@@ -466,7 +465,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                     arena, diags, peek(&parser)->span,
                         FREYA_DIAG_PARSE_EXPECTED,
                     "expected a declaration", NULL,
-                    "expected an import, uses, use, function, native function, foreign function, structure, class, enumeration, trait, type, constant, test, setup, teardown, macro, template, or "
+                    "expected an import, uses, use, function, native function, unsafe foreign function, structure, class, enumeration, trait, type, constant, test, setup, teardown, macro, template, or "
                     "implement declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }

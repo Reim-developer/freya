@@ -87,18 +87,27 @@ binding is a name, not a pattern. The initializer evaluates once, before
 any binding is declared, so bindings cannot refer to each other.
 
 A binding that shadows a visible outer name must say so with
-`SHADOW`, in modifier order mutable, shadow, reference, variable:
-`SHADOW VARIABLE count: integer = count + 1` reads the outer
-`count` in its initializer, binds the new one for the rest of the
-scope, and restores the outer binding at scope exit. The same
-marker applies to parameters (`SHADOW width: integer`), loop
+`SHADOW`, in modifier order `MUTABLE`, `SHADOW`, `REFERENCE`,
+`VARIABLE`: `SHADOW VARIABLE count: integer = count + 1` reads the
+outer `count` in its initializer, binds the new one for the rest
+of the scope, and restores the outer binding at scope exit. The
+same marker applies to parameters (`SHADOW width: integer`), loop
 variables (`FOR SHADOW item: string IN items:`), pattern bindings
 (`CASE Success(SHADOW value):`), destructuring bindings, select
-bindings, and `USING` resources. Shadowing without `SHADOW` is a
-compile error naming the shadowed binding and its declaration
-position, `SHADOW` on a binding that shadows nothing is a compile
-error, and redeclaration in the same scope is a duplicate even
-with `SHADOW`. Macro-generated bindings are exempt.
+bindings, and `USING` resources. The visible outer names include
+the module-level value names of the module the binding is written
+in: its own constants and functions (an overload set under its
+shared name) and its `USE` and `USES` bindings of functions and
+constants. A binding named after one of those must carry `SHADOW`
+exactly as a binding shadowing an enclosing local must, and the
+module-level name is visible again at scope exit. Another
+module's private names are not visible and are not shadowed, and
+neither are builtin functions or type names. Shadowing without
+`SHADOW` is a compile error naming the shadowed binding and its
+declaration position, `SHADOW` on a binding that shadows nothing
+is a compile error, and redeclaration in the same scope is a
+duplicate even with `SHADOW`. Macro-generated bindings are
+exempt.
 
 A reference binding aliases a place instead of copying it:
 `REFERENCE VARIABLE name: T = place`, or `MUTABLE REFERENCE

@@ -2,15 +2,16 @@
 
 ## Calling C from Freya
 
-A `FOREIGN` declaration names a C function with an explicit
-Freya signature and a mandatory library clause:
-`PRIVATE FOREIGN FUNCTION sqrt(value: float) RETURNS float FROM LIBRARY "m"`.
-The symbol is the function name unless an explicit
-`SYMBOL "c_name"` clause after the library clause renames it.
-It has no body, and every call site must be inside an `UNSAFE`
-expression: the unsafe trust boundary is named, never implied,
-and the declared signature is trusted, never verified against
-the C library.
+An `UNSAFE FOREIGN` declaration names a C function with an
+explicit Freya signature and a mandatory library clause:
+`PRIVATE UNSAFE FOREIGN FUNCTION sqrt(value: float) RETURNS float FROM LIBRARY "m"`.
+The `UNSAFE` marker is mandatory. The symbol is the function
+name unless an explicit `SYMBOL "c_name"` clause after the
+library clause renames it. It has no body, and every call site
+must be inside an `UNSAFE` expression: the unsafe trust
+boundary is named at the declaration and at the call, never
+implied, and the declared signature is trusted, never verified
+against the C library.
 
 ```freya run
 PRIVATE UNSAFE FOREIGN FUNCTION labs(x: integer) RETURNS integer FROM LIBRARY "c" SYMBOL "labs"

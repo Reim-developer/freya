@@ -548,6 +548,7 @@ void freya_checker_check_function_body(FreyaChecker *checker,
     checker->function_name = function->name;
     checker->current_file = function->file;
     checker->current_package = function->package_root;
+    checker->current_module = function->module_name;
     checker->type_params = &function->type_params;
     checker->diags->current_file = function->file;
     freya_checker_symbols_truncate(checker, 0);

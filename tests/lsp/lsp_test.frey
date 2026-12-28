@@ -138,7 +138,7 @@ PRIVATE CLASS Suite:
 		conn.send_raw(body)
 		BIND conn TO SELF.conn
 	END FUNCTION send_raw
-	PUBLIC FUNCTION send_bytes(MUTABLE VARIABLE SELF: SELF, frame: string) RETURNS void:
+	PUBLIC FUNCTION send_bytes(MUTABLE VARIABLE SELF: SELF, SHADOW frame: string) RETURNS void:
 		MUTABLE VARIABLE conn: client::Client = SELF.conn
 		conn.send_bytes(frame)
 		BIND conn TO SELF.conn
