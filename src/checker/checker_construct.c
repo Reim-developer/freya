@@ -314,6 +314,58 @@ static FreyaType *check_channel_construction(
 
 FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *expr,
                                      FreyaType *expected) {
+    /* A binding that shadows a builtin variant with SHADOW
+       reads as the binding: the parser cannot tell Some the
+       binding from Some the variant, so a live scoped symbol
+       of that name wins here, bare as a name and with
+       parentheses as a call of the binding. The variant
+       stays available qualified, as Maybe::Some. */
+    if (expr->bare_builtin_variant &&
+        expr->module_alias == NULL && expr->text != NULL &&
+        expr->resolved_name != NULL &&
+        ((strcmp(expr->resolved_name, "Maybe") == 0 &&
+          (strcmp(expr->text, "Some") == 0 ||
+           strcmp(expr->text, "None") == 0)) ||
+         (strcmp(expr->resolved_name, "Result") == 0 &&
+          (strcmp(expr->text, "Success") == 0 ||
+           strcmp(expr->text, "Failure") == 0))) &&
+        freya_checker_find_symbol(checker, expr->text) != NULL) {
+        if (expr->qualified_call || expr->type_args.count > 0) {
+            FreyaExpr *name_expr =
+                (FreyaExpr *)freya_arena_alloc(
+                    checker->arena, sizeof *name_expr);
+            memset(name_expr, 0, sizeof *name_expr);
+            name_expr->kind = FREYA_EXPR_NAME;
+            name_expr->span = expr->span;
+            name_expr->text = expr->text;
+            name_expr->core_method = -1;
+            name_expr->variant_index = (size_t)-1;
+            freya_vec_init(&name_expr->args,
+                           sizeof(FreyaExpr *));
+            freya_vec_init(&name_expr->fields,
+                           sizeof(FreyaFieldInit));
+            freya_vec_init(&name_expr->type_args,
+                           sizeof(FreyaType *));
+            freya_vec_init(&name_expr->arms,
+                           sizeof(FreyaMatchArm));
+            freya_vec_init(&name_expr->captures,
+                           sizeof(FreyaCapture));
+            freya_vec_init(&name_expr->arg_names,
+                           sizeof(const char *));
+            freya_vec_init(&name_expr->interp_parts,
+                           sizeof(FreyaInterpPart));
+            freya_vec_init(&name_expr->dynamic_vtable,
+                           sizeof(FreyaDynamicVtableEntry));
+            expr->kind = FREYA_EXPR_CALL;
+            expr->left = name_expr;
+            expr->resolved_name = NULL;
+            expr->qualified_call = 0;
+        } else {
+            expr->kind = FREYA_EXPR_NAME;
+            expr->resolved_name = NULL;
+        }
+        return freya_checker_check_expr(checker, expr, expected);
+    }
     const FreyaStructDecl *class_decl =
         freya_checker_find_struct(checker, expr->resolved_name);
     if (class_decl == NULL && expr->text != NULL &&

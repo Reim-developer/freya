@@ -627,6 +627,73 @@ void freya_checker_build_indexes(FreyaChecker *checker) {
             }
         }
     }
+    {
+        size_t i;
+        size_t total = 0;
+        for (i = 0; i < checker->program->enums.count; i++) {
+            const FreyaEnumDecl *decl =
+                (const FreyaEnumDecl *)freya_vec_get(
+                    &checker->program->enums, i);
+            total += decl->variants.count;
+        }
+        freya_name_index_init(&checker->variant_index, total);
+        freya_vec_init(&checker->variant_shadows,
+                       sizeof(FreyaCheckerVariantShadow));
+        for (i = 0; i < checker->program->enums.count; i++) {
+            const FreyaEnumDecl *decl =
+                (const FreyaEnumDecl *)freya_vec_get(
+                    &checker->program->enums, i);
+            const char *dot =
+                decl->name == NULL ? NULL : strrchr(decl->name, '.');
+            size_t j;
+            if (decl->name == NULL) {
+                continue;
+            }
+            for (j = 0; j < decl->variants.count; j++) {
+                const FreyaEnumVariant *variant =
+                    (const FreyaEnumVariant *)freya_vec_get(
+                        &decl->variants, j);
+                FreyaCheckerVariantShadow entry;
+                const char *key;
+                if (variant->name == NULL) {
+                    continue;
+                }
+                entry.enum_name = dot == NULL ? decl->name
+                                              : dot + 1;
+                entry.variant_name = variant->name;
+                entry.file = decl->file;
+                entry.span = variant->span;
+                entry.is_builtin = decl->is_builtin;
+                if (decl->is_builtin || dot == NULL) {
+                    key = variant->name;
+                } else {
+                    /* The defining module qualifier is the
+                       declaration name before its last dot;
+                       the shadow key joins it to the variant
+                       name exactly as a binding in that
+                       module probes it. */
+                    size_t prefix_length =
+                        (size_t)(dot - decl->name);
+                    size_t variant_length =
+                        strlen(variant->name);
+                    char *joined = (char *)freya_arena_alloc(
+                        checker->arena,
+                        prefix_length + 1 + variant_length + 1);
+                    memcpy(joined, decl->name, prefix_length);
+                    joined[prefix_length] = '.';
+                    memcpy(joined + prefix_length + 1,
+                           variant->name, variant_length + 1);
+                    key = joined;
+                }
+                freya_name_index_put_first(
+                    &checker->variant_index, key,
+                    checker->variant_shadows.count, NULL);
+                FREYA_VEC_PUSH(checker->arena,
+                               &checker->variant_shadows,
+                               FreyaCheckerVariantShadow, entry);
+            }
+        }
+    }
     freya_name_index_init(&checker->symbol_index, 64);
     freya_vec_init(&checker->symbol_undo,
                    sizeof(FreyaCheckerSymbolUndo));
@@ -647,6 +714,7 @@ void freya_checker_free_indexes(FreyaChecker *checker) {
     freya_name_index_free(&checker->alias_index);
     freya_name_index_free(&checker->constant_index);
     freya_name_index_free(&checker->module_binding_index);
+    freya_name_index_free(&checker->variant_index);
     freya_name_index_free(&checker->symbol_index);
     suggest_trie_free(&checker->function_trie);
     suggest_trie_free(&checker->type_trie);
@@ -1673,6 +1741,88 @@ static const char *module_level_shadow(FreyaChecker *checker,
     return NULL;
 }
 
+/* The enumeration variant a scoped binding of name would
+   shadow: a variant of an enumeration declared in the
+   current module, or a builtin variant (Some, None, Success,
+   Failure, and the JsonValue variants), which is visible in
+   every module. Another module's variants are qualified by
+   that module and are not shadowed, exactly as its private
+   value names are not. The probe is by shadow key through
+   the variant index built once per check. */
+static int enum_variant_shadow(FreyaChecker *checker,
+                               const char *name,
+                               FreyaCheckerVariantShadow *out) {
+    size_t at;
+    size_t i;
+    if (checker->variant_index.capacity != 0) {
+        const char *qualified = module_qualified_name(
+            checker, checker->current_module, name);
+        if (freya_name_index_get(&checker->variant_index,
+                                 qualified, &at)) {
+            *out = *(const FreyaCheckerVariantShadow *)
+                       freya_vec_get(&checker->variant_shadows,
+                                     at);
+            return 1;
+        }
+        if (strcmp(qualified, name) != 0 &&
+            freya_name_index_get(&checker->variant_index, name,
+                                 &at)) {
+            const FreyaCheckerVariantShadow *entry =
+                (const FreyaCheckerVariantShadow *)freya_vec_get(
+                    &checker->variant_shadows, at);
+            if (entry->is_builtin) {
+                *out = *entry;
+                return 1;
+            }
+        }
+        return 0;
+    }
+    for (i = 0; i < checker->program->enums.count; i++) {
+        const FreyaEnumDecl *decl =
+            (const FreyaEnumDecl *)freya_vec_get(
+                &checker->program->enums, i);
+        const char *dot;
+        size_t j;
+        int own_module;
+        if (decl->name == NULL) {
+            continue;
+        }
+        dot = strrchr(decl->name, '.');
+        if (decl->is_builtin) {
+            own_module = 1;
+        } else if (dot == NULL) {
+            own_module = checker->current_module == NULL ||
+                         checker->current_module[0] == '\0';
+        } else {
+            size_t prefix_length = (size_t)(dot - decl->name);
+            own_module =
+                checker->current_module != NULL &&
+                strlen(checker->current_module) == prefix_length &&
+                strncmp(checker->current_module, decl->name,
+                        prefix_length) == 0;
+        }
+        if (!own_module) {
+            continue;
+        }
+        for (j = 0; j < decl->variants.count; j++) {
+            const FreyaEnumVariant *variant =
+                (const FreyaEnumVariant *)freya_vec_get(
+                    &decl->variants, j);
+            if (variant->name != NULL &&
+                strcmp(variant->name, name) == 0) {
+                out->enum_name = dot == NULL ? decl->name
+                                             : dot + 1;
+                out->variant_name = variant->name;
+                out->file = decl->file;
+                out->span = variant->span;
+                out->is_builtin = decl->is_builtin;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 /* Declares one scoped symbol. is_shadow is 1 for a binding
    written with 'SHADOW', 0 for a binding written without
    it, and -1 for a synthetic binding the shadow rule does
@@ -1681,8 +1831,9 @@ static const char *module_level_shadow(FreyaChecker *checker,
    that shadows nothing is an error; macro-generated
    bindings are exempt because the writer did not type
    them. The visible outer names are the enclosing scoped
-   bindings and the module-level value names of the current
-   module. */
+   bindings, the module-level value names of the current
+   module, and the enumeration variants of the current
+   module and the builtin enumerations. */
 void freya_checker_declare_symbol_shadow(
     FreyaChecker *checker, const char *name, FreyaType *type,
     int mutable, int is_reference, int is_shadow, FreyaSpan span,
@@ -1713,12 +1864,20 @@ void freya_checker_declare_symbol_shadow(
         const char *module_kind = NULL;
         FreyaSpan module_span = span;
         const char *module_file = NULL;
+        FreyaCheckerVariantShadow variant;
+        int shadows_variant = 0;
         int shadows;
+        memset(&variant, 0, sizeof variant);
         if (!shadows_local) {
             module_kind = module_level_shadow(
                 checker, name, &module_span, &module_file);
+            if (module_kind == NULL) {
+                shadows_variant =
+                    enum_variant_shadow(checker, name, &variant);
+            }
         }
-        shadows = shadows_local || module_kind != NULL;
+        shadows = shadows_local || module_kind != NULL ||
+                  shadows_variant;
         if (shadows && !is_shadow) {
             if (shadows_local) {
                 freya_checker_diag_ex(checker, span,
@@ -1729,6 +1888,50 @@ void freya_checker_declare_symbol_shadow(
                     "%zu, column %zu",
                     name, existing->span.line,
                     existing->span.column);
+            } else if (shadows_variant && variant.is_builtin) {
+                freya_checker_diag_ex(checker, span,
+                    FREYA_DIAG_NAME_SHADOW,
+                    "shadowing must be declared with 'SHADOW'",
+                    "write 'SHADOW' on the binding, or rename it",
+                    "'%s' shadows the builtin enumeration "
+                    "variant '%s::%s'",
+                    name, variant.enum_name,
+                    variant.variant_name);
+            } else if (shadows_variant &&
+                       variant.span.line == 0) {
+                freya_checker_diag_ex(checker, span,
+                    FREYA_DIAG_NAME_SHADOW,
+                    "shadowing must be declared with 'SHADOW'",
+                    "write 'SHADOW' on the binding, or rename it",
+                    "'%s' shadows the enumeration variant "
+                    "'%s::%s'",
+                    name, variant.enum_name,
+                    variant.variant_name);
+            } else if (shadows_variant &&
+                       variant.file != NULL &&
+                       checker->current_file != NULL &&
+                       !freya_path_equal(variant.file,
+                                         checker->current_file)) {
+                freya_checker_diag_ex(checker, span,
+                    FREYA_DIAG_NAME_SHADOW,
+                    "shadowing must be declared with 'SHADOW'",
+                    "write 'SHADOW' on the binding, or rename it",
+                    "'%s' shadows the enumeration variant "
+                    "'%s::%s' declared at line %zu, column %zu "
+                    "in '%s'",
+                    name, variant.enum_name,
+                    variant.variant_name, variant.span.line,
+                    variant.span.column, variant.file);
+            } else if (shadows_variant) {
+                freya_checker_diag_ex(checker, span,
+                    FREYA_DIAG_NAME_SHADOW,
+                    "shadowing must be declared with 'SHADOW'",
+                    "write 'SHADOW' on the binding, or rename it",
+                    "'%s' shadows the enumeration variant "
+                    "'%s::%s' declared at line %zu, column %zu",
+                    name, variant.enum_name,
+                    variant.variant_name, variant.span.line,
+                    variant.span.column);
             } else if (module_file != NULL &&
                        checker->current_file != NULL &&
                        !freya_path_equal(module_file,

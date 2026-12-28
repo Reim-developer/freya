@@ -738,6 +738,7 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             strcmp(token->text, "Success") == 0 ||
             strcmp(token->text, "Failure") == 0) {
             expr = freya_parser_new_expr(parser, FREYA_EXPR_ENUM_VARIANT, token->span);
+            expr->bare_builtin_variant = 1;
             expr->text = token->text;
             expr->resolved_name =
                 (strcmp(token->text, "Success") == 0 ||
@@ -752,6 +753,12 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
                 }
             }
             if (check(parser, FREYA_TOK_LPAREN)) {
+                /* Record the parentheses: a binding that
+                   shadows the variant with SHADOW reads as
+                   the binding bare and calls it with
+                   parentheses, and the checker tells the
+                   two apart by this flag. */
+                expr->qualified_call = 1;
                 freya_parser_parse_call_args(parser, expr);
             }
             return expr;

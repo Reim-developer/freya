@@ -952,7 +952,9 @@ static int arg_is_deferred(FreyaChecker *checker,
     }
     if (arg->kind == FREYA_EXPR_ENUM_VARIANT &&
         arg->text != NULL && strcmp(arg->text, "None") == 0 &&
-        arg->type_args.count == 0 && arg->args.count == 0) {
+        arg->type_args.count == 0 && arg->args.count == 0 &&
+        !(arg->bare_builtin_variant &&
+          freya_checker_find_symbol(checker, "None") != NULL)) {
         return 1;
     }
     if (arg->kind == FREYA_EXPR_NAME && arg->text != NULL) {

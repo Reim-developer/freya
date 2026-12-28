@@ -439,7 +439,10 @@ scrutinee of any type. Patterns nest:
   `name @ pattern` binds the whole value as well as the subpattern
   bindings. `_` matches anything and binds nothing. A bare name
   that is a variant of the scrutinee enumeration is a variant pattern, not
-  a binding; rename the binding to shadow it. Bindings are
+  a binding. A payload binding named after a variant of an
+  enumeration declared in the same module, or after a builtin
+  variant, must declare the shadow with `SHADOW`, as in
+  `CASE Circle(SHADOW Circle):`. Bindings are
   immutable, each name binds at most once per pattern, and bindings
   may be captured by lambdas in the guard and arm. There are no
   or-patterns, array patterns, or constant patterns.

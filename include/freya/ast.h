@@ -653,6 +653,10 @@ struct FreyaExpr {
                                    NULL for a primitive conversion */
     const void *macro_tokens; /* FreyaToken array, MACRO_CALL */
     size_t macro_token_count;
+    int bare_builtin_variant; /* parser: Some/None/Success/
+                                 Failure written bare, not
+                                 qualified Maybe::Some; a SHADOW
+                                 binding of that name wins */
     int qualified_call; /* parser: A::B(...) carried call parens;
                            the loader uses it to tell a module
                            function call from a bare module

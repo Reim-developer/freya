@@ -64,6 +64,20 @@ typedef struct {
     int built;
 } FreyaSuggestTrie;
 
+/* One enumeration variant a scoped binding can shadow: the
+   index key is the defining module qualifier and variant name
+   joined by a dot (the variant name alone for a builtin
+   variant and for an entry-module variant), so a binding
+   probes its own module key and, for a builtin variant, the
+   bare name. */
+typedef struct {
+    const char *enum_name; /* short declaration name */
+    const char *variant_name;
+    const char *file;
+    FreyaSpan span;
+    int is_builtin;
+} FreyaCheckerVariantShadow;
+
 typedef struct {
     FreyaArena *arena;
     FreyaProgram *program;
@@ -138,6 +152,10 @@ typedef struct {
        and bound name joined by a dot), to first binding
        position. */
     FreyaNameIndex module_binding_index;
+    /* Enumeration variants by shadow key, to first entry
+       position in variant_shadows. */
+    FreyaNameIndex variant_index;
+    FreyaVec variant_shadows; /* FreyaCheckerVariantShadow */
     FreyaNameIndex symbol_index;
     FreyaVec symbol_undo; /* FreyaCheckerSymbolUndo */
     /* Overload set members collected by validation, so call
