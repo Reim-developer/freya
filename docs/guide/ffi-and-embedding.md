@@ -26,13 +26,41 @@ END FUNCTION main
 // 5
 ```
 
-The library `"c"` is the process C library. On Windows it
-searches the main executable, then `ucrtbase.dll`, then the
-legacy `msvcrt.dll` for stdio symbols the universal CRT does
-not export. Any other name is passed to the platform loader
-as written (`dlopen` / `LoadLibrary`). Loading is lazy, at
-the first call; a missing library or symbol is a runtime
-error at that call, not a crash.
+The library `"c"` is the process C library, and `"m"` is the
+process math library. On Windows they search the main
+executable, then `ucrtbase.dll`, then the legacy `msvcrt.dll`
+for stdio symbols the universal CRT does not export. Any
+other name is passed to the platform loader as written
+(`dlopen` / `LoadLibrary`). Loading is lazy, at the first
+call; a missing library or symbol is a runtime error at
+that call, not a crash.
+
+A static binary has no dynamic symbol table for the loader
+to search, so `"c"` and `"m"` first consult a finite
+registry of C library symbols that resolve in every build,
+static or dynamic. The registry is exactly: `abs`, `labs`,
+`llabs`, `div`, `ldiv`, `atoi`, `atof`, `strtol`, `strtoll`,
+`strtod`, `malloc`, `calloc`, `realloc`, `free`, `qsort`,
+`bsearch`, `rand`, `srand`, `getenv`, `strlen`, `strcmp`,
+`strncmp`, `strcpy`, `strncpy`, `strcat`, `strchr`,
+`strrchr`, `strstr`, `memcpy`, `memmove`, `memset`,
+`memcmp`, `memchr`, `sqrt`, `fabs`, `floor`, `ceil`,
+`round`, `trunc`, `exp`, `log`, `log10`, `pow`, `sin`,
+`cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`,
+`cosh`, `tanh`, `fmod`, and `hypot`, plus `sprintf`,
+`snprintf`, `printf`, `fprintf`, `puts`, and `putchar` on
+non-Windows platforms (the MSVC runtime inlines the stdio
+entry points; on Windows they resolve through the CRT DLLs
+above). A symbol outside the registry still resolves
+through the platform loader in a dynamic build; in a static
+build it is a plain runtime error naming this limit. Any
+other library name requires a dynamic loader. On 32-bit
+platforms a scalar signature calls correctly when the
+declared widths match the C function (`long` and `size_t`
+are 32-bit there, so declare `i32` and `u32`), but a
+structure passed or returned by value and a variadic
+foreign call are a plain runtime error: the dispatch slots
+are 64-bit and those shapes do not travel in them.
 The declared signature is trusted, never verified against the
 real function: a wrong declaration is undefined behavior, as in
 C. That is what `UNSAFE` marks.

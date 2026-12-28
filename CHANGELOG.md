@@ -24,6 +24,15 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- `LIBRARY "c"` and `LIBRARY "m"` resolve a finite,
+  documented registry of C library symbols (the
+  `labs`/`strlen`/`sqrt`/`qsort`/`div`/`sprintf` class,
+  listed in the FFI guide) in every build, including static
+  binaries with no dynamic symbol table. A symbol outside
+  the registry still resolves through the platform loader
+  in a dynamic build and is a plain error naming the static
+  limit in a static build.
+
 - Keywords are full words in uppercase, and operators that
   compare, bind, index, or construct are words. Assignment
   is `BIND value TO target`; comparisons are `EQUAL`,

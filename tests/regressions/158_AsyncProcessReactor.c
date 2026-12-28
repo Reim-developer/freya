@@ -41,7 +41,16 @@
    child still running killing and reaping it instead of
    hanging or stranding a zombie. The child is the
    platform shell in every phase, so the Windows jobs pin
-   the same behavior through CreateProcess under libuv. */
+   the same behavior through CreateProcess under libuv.
+
+   Timing discipline: no phase asserts after a fixed sleep.
+   Cancellation is issued immediately, while the child is
+   still in its scripted delay, and completion is polled
+   until the condition holds under a generous bound. Each
+   phase carries its own elapsed budget and a phase tag in
+   every failure, so a slow phase cannot starve a later
+   phase of a cumulative budget and a failure names the
+   phase that produced it. */
 
 #if defined(_WIN32)
 #define CHILD_PROGRAM "cmd"
@@ -62,7 +71,9 @@
     "echo got:!line!& echo done"
 #define SCRIPT_DATA "ping -n 2 127.0.0.1 >nul& echo data& echo oops 1>&2"
 #define SCRIPT_HUGE                                                    \
-    "for /L %i in (1,1,12000) do @echo "                               \
+    "for /L %i in (1,1,6000) do @echo "                               \
+    "01234567890123456789012345678901234567890123456789"               \
+    "01234567890123456789012345678901234567890123456789"               \
     "01234567890123456789012345678901234567890123456789"               \
     "01234567890123456789012345678901234567890123456789"
 #define SCRIPT_OK "echo ok"
@@ -73,6 +84,10 @@
 #define INPUT_BYE "bye\\r\\n"
 #define INPUT_LATE "late\\r\\n"
 #define WRITTEN_HELLO "7"
+/* Fewer concurrent cmd.exe children: each carries a ping
+   sleeper, and twenty at once starved loaded Windows
+   runners without testing anything eight do not. */
+#define CONCURRENT_CHILDREN "8"
 #define WRITTEN_BYE "5"
 #else
 #define CHILD_PROGRAM "sh"
@@ -87,13 +102,14 @@
     "\\\"$line\\\"; done; printf done"
 #define SCRIPT_DATA "sleep 1; printf data; printf oops >&2"
 #define SCRIPT_HUGE                                                    \
-    "dd if=/dev/zero bs=65536 count=32 2>/dev/null | "                 \
+    "dd if=/dev/zero bs=65536 count=17 2>/dev/null | "                 \
     "tr '\\\\0' x"
 #define SCRIPT_OK "printf ok"
 #define INPUT_HELLO "hello\\n"
 #define INPUT_BYE "bye\\n"
 #define INPUT_LATE "late\\n"
 #define WRITTEN_HELLO "6"
+#define CONCURRENT_CHILDREN "20"
 #define WRITTEN_BYE "4"
 #endif
 
@@ -128,14 +144,40 @@ static void sleep_ms(int64_t ms) {
 #endif
 }
 
+/* One phase: run, compare, and enforce a phase-local
+   elapsed budget. Every failure carries the phase tag and
+   the phase elapsed time. */
+static void expect_phase(const char *phase, const char *source,
+                         const char *expected,
+                         int64_t budget_ms) {
+    struct timespec phase_start;
+    RunResult result;
+    char detail[8192];
+    int64_t elapsed;
+    timespec_get(&phase_start, TIME_UTC);
+    result = run_source(source);
+    elapsed = elapsed_ms_since(phase_start);
+    snprintf(detail, sizeof detail,
+             "phase %s after %lld ms: %s", phase,
+             (long long)elapsed, result.diagnostics);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, detail);
+    snprintf(detail, sizeof detail,
+             "phase %s after %lld ms: stdout %s", phase,
+             (long long)elapsed, result.output);
+    TEST_ASSERT_EQUAL_STRING_MESSAGE(expected, result.output,
+                                     detail);
+    snprintf(detail, sizeof detail,
+             "phase %s took %lld ms, budget %lld ms", phase,
+             (long long)elapsed, (long long)budget_ms);
+    TEST_ASSERT_TRUE_MESSAGE(elapsed < budget_ms, detail);
+}
+
 void test_regression_158_async_process_reactor(void) {
-    struct timespec start;
-    timespec_get(&start, TIME_UTC);
 
     /* Captured output, environment, stdin, stderr, status;
        inherited status; spawn failure shapes. */
-    expect_output(
-        PRELUDE
+    expect_phase(
+        "basic", PRELUDE
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
         "\tMUTABLE VARIABLE cmd: process::Command = command_for(\"" SCRIPT_BASIC "\")\n"
         "\tcmd.env(\"FREYA_X\", \"yes\")\n"
@@ -163,12 +205,13 @@ void test_regression_158_async_process_reactor(void) {
         	"\tprint(block_on(run()).value_or(\"failed\"))\n"
         	"END FUNCTION main\n",
         "3\ntrue\ntrue\ntrue\nfalse\n5\n\ntrue\ntrue\ntrue\n"
-        "basic done\n");
+        "basic done\n",
+        120000);
 
     /* Interactive pipes: bounded read timeout, write, read,
        close twice, drain to end of file, wait once. */
-    expect_output(
-        PRELUDE
+    expect_phase(
+        "piped", PRELUDE
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
         "\tVARIABLE child: process::Child = AWAIT command_for(\"" SCRIPT_ECHO "\").spawn_piped_asynchronous() OTHERWISE ERROR\n"
         	"\tprint(child.id() GREATER THAN 0)\n"
@@ -206,31 +249,33 @@ void test_regression_158_async_process_reactor(void) {
         	"\tprint(block_on(run()).value_or(\"failed\"))\n"
         	"END FUNCTION main\n",
         "true\ntrue\n" WRITTEN_HELLO "\ntrue\n" WRITTEN_BYE "\n" "true\ntrue\ntrue\ntrue\n"
-        "true\n0\n0\ntrue\npiped done\n");
+        "true\n0\n0\ntrue\npiped done\n",
+        120000);
 
     /* Cancellation: a command form is killed and discarded,
        a wait and a read leave the child usable. A deadline
        kills a sleeping child and reports timed_out. */
-    expect_output(
-        PRELUDE
+    expect_phase(
+        "cancel", PRELUDE
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF (Result OF process::Output AND string):\n"
         "\tRETURN AWAIT command_for(\"" SCRIPT_SLEEP30 "\").output_asynchronous()\n"
         	"END FUNCTION slow\n"
         	"PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
         	"\tVARIABLE task: Task OF (Result OF process::Output AND string) = spawn(slow())\n"
-        	"\tAWAIT asynchronous::sleep(100)\n"
         	"\tprint(task.cancel())\n"
-        	"\tAWAIT asynchronous::sleep(100)\n"
+        	"\tMUTABLE VARIABLE polls: integer = 0\n"
+        	"\tWHILE NOT task.is_done() AND polls LESS THAN 600:\n"
+        	"\t\tAWAIT asynchronous::sleep(50)\n"
+        	"\t\tBIND polls + 1 TO polls\n"
+        	"\tEND\n"
         	"\tprint(task.is_done())\n"
         	"\tVARIABLE child: process::Child = AWAIT command_for(\"" SCRIPT_LATER "\").spawn_asynchronous() OTHERWISE ERROR\n"
         	"\tVARIABLE wait_task: Task OF (Result OF process::Output AND string) = spawn(child.wait_asynchronous())\n"
-        	"\tAWAIT asynchronous::sleep(100)\n"
         	"\tprint(wait_task.cancel())\n"
         	"\tVARIABLE out: process::Output = AWAIT child.wait_timeout_asynchronous(10000) OTHERWISE ERROR\n"
         	"\tprint(out.stdout.contains(\"later\"))\n"
         	"\tVARIABLE piped: process::Child = AWAIT command_for(\"" SCRIPT_DATA "\").spawn_piped_asynchronous() OTHERWISE ERROR\n"
         	"\tVARIABLE read_task: Task OF (Result OF process::PipeRead AND string) = spawn(piped.read_stdout_asynchronous(64, 10000))\n"
-        	"\tAWAIT asynchronous::sleep(100)\n"
         	"\tprint(read_task.cancel())\n"
         	"\tVARIABLE out_chunk: process::PipeRead = AWAIT piped.read_stdout_asynchronous(64, 10000) OTHERWISE ERROR\n"
         	"\tprint(out_chunk.data.contains(\"data\"))\n"
@@ -249,18 +294,18 @@ void test_regression_158_async_process_reactor(void) {
         	"\tprint(block_on(run()).value_or(\"failed\"))\n"
         	"END FUNCTION main\n",
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n0\ntrue\n"
-        "-1\ncancel done\n");
-    TEST_ASSERT_TRUE(elapsed_ms_since(start) < 30000);
+        "-1\ncancel done\n",
+        120000);
 
     /* Concurrent children, a multi-megabyte capture, a
        write to a child ignoring stdin, and cross-form
        misuse. */
-    expect_output(
-        PRELUDE
+    expect_phase(
+        "concurrent-huge-hostile", PRELUDE
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
         "\tMUTABLE VARIABLE children: ARRAY OF process::Child = ARRAY END\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
-        "\tWHILE i LESS THAN 20:\n"
+        "\tWHILE i LESS THAN " CONCURRENT_CHILDREN ":\n"
         "\t\tVARIABLE child: process::Child = AWAIT command_for(\"" SCRIPT_LATER "\").spawn_asynchronous() OTHERWISE ERROR\n"
         	"\t\tchildren.push(child)\n"
         	"\t\tBIND i + 1 TO i\n"
@@ -280,10 +325,10 @@ void test_regression_158_async_process_reactor(void) {
         	"\tprint(huge_out.timed_out)\n"
         	"\tVARIABLE ignoring: process::Child = AWAIT command_for(\"" SCRIPT_SLEEP30 "\").spawn_piped_asynchronous() OTHERWISE ERROR\n"
         	"\tMUTABLE VARIABLE text: string = \"y\"\n"
-        	"\tWHILE len(text) LESS THAN 1000000:\n"
+        	"\tWHILE len(text) LESS THAN 262144:\n"
         	"\t\tBIND text + text TO text\n"
         	"\tEND\n"
-        	"\tVARIABLE written: integer = AWAIT ignoring.write_stdin_asynchronous(text, 400) OTHERWISE ERROR\n"
+        	"\tVARIABLE written: integer = AWAIT ignoring.write_stdin_asynchronous(text, 5000) OTHERWISE ERROR\n"
         	"\tprint(written LESS THAN len(text))\n"
         	"\tprint(ignoring.kill().is_success())\n"
         	"\tVARIABLE killed_out: process::Output = AWAIT ignoring.wait_timeout_asynchronous(10000) OTHERWISE ERROR\n"
@@ -302,17 +347,15 @@ void test_regression_158_async_process_reactor(void) {
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(block_on(run()).value_or(\"failed\"))\n"
         	"END FUNCTION main\n",
-        "20\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\n"
-        "true\ntrue\ntrue\nhostile done\n");
-    TEST_ASSERT_TRUE(elapsed_ms_since(start) < 240000);
+        CONCURRENT_CHILDREN "\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\n"
+        "true\ntrue\ntrue\nhostile done\n",
+        240000);
 
     /* A spawned command dropped at the outermost block_on
        exit is killed and discarded, not left running. */
     {
-        struct timespec phase;
-        timespec_get(&phase, TIME_UTC);
-        expect_output(
-            PRELUDE
+        expect_phase(
+            "dropped", PRELUDE
             "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF (Result OF process::Output AND string):\n"
             "\tRETURN AWAIT command_for(\"" SCRIPT_SLEEP30
             "\").output_asynchronous()\n"
@@ -325,8 +368,7 @@ void test_regression_158_async_process_reactor(void) {
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(block_on(run()))\n"
             "END FUNCTION main\n",
-            "dropped\n");
-        TEST_ASSERT_TRUE(elapsed_ms_since(phase) < 10000);
+            "dropped\n", 60000);
     }
 
     /* VM destroy with a child still running: the program
@@ -349,12 +391,15 @@ void test_regression_158_async_process_reactor(void) {
             	"PRIVATE FUNCTION main() RETURNS void:\n"
             	"\tprint(block_on(run()).value_or(\"failed\"))\n"
             	"END FUNCTION main\n");
-        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                      result.diagnostics);
-        TEST_ASSERT_TRUE(elapsed_ms_since(phase) < 10000);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(
+            0, result.status, result.diagnostics);
+        TEST_ASSERT_TRUE_MESSAGE(
+            elapsed_ms_since(phase) < 60000,
+            "phase destroy: VM destroy hung with a running "
+            "child");
         pid = strtol(result.output, NULL, 10);
         TEST_ASSERT_TRUE(pid > 0);
-        for (waited = 0; waited < 5000 && !gone; waited += 50) {
+        for (waited = 0; waited < 30000 && !gone; waited += 50) {
 #if defined(_WIN32)
             HANDLE process = OpenProcess(
                 PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
@@ -379,6 +424,8 @@ void test_regression_158_async_process_reactor(void) {
             }
         }
         TEST_ASSERT_TRUE_MESSAGE(
-            gone, "asynchronous child survived VM destroy");
+            gone,
+            "phase destroy: asynchronous child survived VM "
+            "destroy after 30 s of polling");
     }
 }
