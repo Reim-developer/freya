@@ -301,7 +301,11 @@ in the superseded 0.2.0 section.
   transfers are bounded by sockets, a saturated pool
   cannot delay a fetch, and cancelling a fetch closes its
   sockets mid-transfer. The `std/https` surface, policy,
-  timeouts, and error text are unchanged.
+  timeouts, and error text are unchanged. `FreyaVmStats`
+  counts async channel primitive polls, the most HTTPS
+  transfers active at once, and threadpool work queued,
+  so scheduler and reactor behavior is observable as
+  counts instead of timings.
 
 - `std/tcp` gains async forms: `TcpStream::connect_async`,
   `read_async`, `write_async`, `read_bytes_async`,

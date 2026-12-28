@@ -254,6 +254,16 @@ typedef struct {
        operations, never with the square of the waiter
        count. */
     size_t channel_primitive_polls;
+    /* The most async HTTPS transfers active on the
+       reactor's libcurl multi handle at once. Concurrent
+       transfers are bounded by sockets, never by the
+       threadpool size, so this reaches the spawned
+       transfer count however large it is. */
+    size_t https_max_active_transfers;
+    /* Work items queued on the libuv threadpool (async
+       file work and async TCP name resolution). Async
+       HTTPS never queues here. */
+    size_t threadpool_work_queued;
 } FreyaVmStats;
 
 /* Executes main() on the stack VM, with hot scalar functions
