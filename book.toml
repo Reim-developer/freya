@@ -4,6 +4,14 @@ authors = ["Scheherazade"]
 language = "en"
 src = "docs"
 
+# Freya blocks are highlighted by Shiki with the packaged
+# TextMate grammar (editors/shiki); mdBook's bundled
+# highlight.js has no Freya language. Install the preprocessor
+# dependency once with `npm ci` in editors/shiki.
+[preprocessor.freya-highlight]
+command = "node editors/shiki/mdbook-preprocessor.mjs"
+
 [output.html]
 git-repository-url = "https://github.com/Reim-developer/freya"
 edit-url-template = "https://github.com/Reim-developer/freya/edit/master/{path}"
+additional-css = ["theme/freya-highlight.css"]

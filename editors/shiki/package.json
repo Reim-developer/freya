@@ -1,8 +1,8 @@
 {
   "name": "freya-shiki-grammar",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Freya TextMate grammar packaged for Shiki syntax highlighting.",
+  "description": "Freya TextMate grammar packaged for Shiki syntax highlighting, with the mdBook preprocessor that highlights the Freya documentation.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./index.mjs",
@@ -19,12 +19,13 @@
     "index.mjs",
     "index.d.ts",
     "freya.tmLanguage.json",
+    "mdbook-preprocessor.mjs",
     "README.md"
   ],
   "scripts": {
     "test": "node --test \"test/*.test.mjs\""
   },
-  "devDependencies": {
+  "dependencies": {
     "shiki": "^3.0.0"
   }
 }
