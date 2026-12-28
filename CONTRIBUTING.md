@@ -188,9 +188,11 @@ Signed-off-by: Your Name <you@example.com>
   binary. A `freya run` block ends with a `// output:` section
   giving its exact stdout. Syntax fragments use a `text` fence and
   shell commands a `sh` fence.
-- The documentation builds as a book with `mdbook build`; the
-  Markdown must also read correctly on its own, with relative
-  links and no site-only markup.
+- The documentation builds as a book with `mdbook build`, after
+  `npm ci --prefix editors/shiki` installs the Shiki
+  preprocessor that highlights Freya code blocks (Node.js 22 or
+  later); the Markdown must also read correctly on its own, with
+  relative links and no site-only markup.
 
 ## Supported platforms
 

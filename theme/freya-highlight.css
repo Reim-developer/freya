@@ -1,0 +1,54 @@
+/* Freya code blocks are highlighted at build time by Shiki
+   (editors/shiki/mdbook-preprocessor.mjs) with a light and a
+   dark theme carried as CSS variables on every token. Select
+   the palette that matches the active mdBook theme: light and
+   rust are light themes; coal, navy, and ayu are dark. The
+   block background matches mdBook's highlight.js background
+   for the same theme, so Freya blocks sit beside shell and
+   text blocks without a visible seam. */
+
+pre.freya-code {
+    padding: 1rem;
+    overflow-x: auto;
+}
+
+pre.freya-code code {
+    padding: 0;
+    background: transparent;
+}
+
+html.light pre.freya-code,
+html.rust pre.freya-code {
+    background-color: #f6f7f6;
+}
+
+html.coal pre.freya-code,
+html.navy pre.freya-code {
+    background-color: #1d1f21;
+}
+
+html.ayu pre.freya-code {
+    background-color: #191f26;
+}
+
+html.light pre.freya-code,
+html.rust pre.freya-code,
+html.light pre.freya-code span,
+html.rust pre.freya-code span {
+    color: var(--shiki-light);
+    font-style: var(--shiki-light-font-style);
+    font-weight: var(--shiki-light-font-weight);
+    text-decoration: var(--shiki-light-text-decoration);
+}
+
+html.coal pre.freya-code,
+html.navy pre.freya-code,
+html.ayu pre.freya-code,
+html.coal pre.freya-code span,
+html.navy pre.freya-code span,
+html.ayu pre.freya-code span {
+    color: var(--shiki-dark);
+    font-style: var(--shiki-dark-font-style);
+    font-weight: var(--shiki-dark-font-weight);
+    text-decoration: var(--shiki-dark-text-decoration);
+}

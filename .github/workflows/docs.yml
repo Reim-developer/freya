@@ -9,6 +9,8 @@ on:
       - "CONTRIBUTING.md"
       - "book.toml"
       - ".github/workflows/docs.yml"
+      - "editors/shiki/**"
+      - "theme/**"
   workflow_dispatch:
 
 concurrency:
@@ -35,6 +37,13 @@ jobs:
           repository-cache: true
       - name: Verify documentation examples
         run: bazel test //:docs_examples
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editors/shiki/package-lock.json
+      - name: Install Freya highlighting preprocessor
+        run: npm ci --prefix editors/shiki
       - name: Install mdBook
         run: |
           curl -fsSL -o mdbook.tar.gz \

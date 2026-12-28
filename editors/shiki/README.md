@@ -16,8 +16,9 @@ highlights Freya `0.3.0` syntax.
 npm install freya-shiki-grammar
 ```
 
-Shiki itself is not a dependency of this package; install it
-separately. The package is tested against Shiki 3.
+The bundled mdBook preprocessor uses Shiki 3, which is a
+package dependency. Install Shiki separately in projects
+that import it directly:
 
 ```sh
 npm install shiki
@@ -47,6 +48,20 @@ exported for other TextMate consumers:
 
 ```ts
 import grammar from "freya-shiki-grammar/grammar.json" with { type: "json" };
+```
+
+## Documentation site
+
+`mdbook-preprocessor.mjs` is the mdBook preprocessor that
+highlights Freya code blocks on the Freya documentation site
+at build time, with a light and a dark palette selected by
+`theme/freya-highlight.css` in the repository root. The root
+`book.toml` wires it up; building the book requires the
+dependency installed once:
+
+```sh
+npm ci --prefix editors/shiki
+mdbook build
 ```
 
 ## License

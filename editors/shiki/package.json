@@ -3,9 +3,11 @@
   "bugs": {
     "url": "https://github.com/Reim-developer/freya/issues"
   },
-  "description": "Freya TextMate grammar packaged for Shiki syntax highlighting.",
+  "dependencies": {
+    "shiki": "^3.0.0"
+  },
+  "description": "Freya TextMate grammar packaged for Shiki syntax highlighting, with the mdBook preprocessor that highlights the Freya documentation.",
   "devDependencies": {
-    "shiki": "^3.0.0",
     "typescript": "^5.6.0"
   },
   "engines": {
@@ -27,6 +29,7 @@
     "index.d.ts",
     "grammar.d.ts",
     "freya.tmLanguage.json",
+    "mdbook-preprocessor.mjs",
     "README.md",
     "LICENSE",
     "NOTICE"

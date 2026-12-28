@@ -69,6 +69,7 @@ test("npm pack ships exactly the published file set", async () => {
     "grammar.d.ts",
     "index.d.ts",
     "index.mjs",
+    "mdbook-preprocessor.mjs",
     "package.json",
   ]);
 });
