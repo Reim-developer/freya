@@ -10,10 +10,12 @@
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
+#include <io.h>
 #include <windows.h>
 #else
 #include <dirent.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 #include "core/alloc.h"
@@ -256,6 +258,86 @@ static char *read_capture(FILE *capture) {
     return text;
 }
 
+/* Prints one side of an example output mismatch. The exact
+   ending is stated: empty stdout and stdout without a
+   trailing newline are marked, since the raw text alone
+   cannot show either. */
+static void print_stdout_block(const char *label,
+                               const char *text) {
+    size_t length = strlen(text);
+    printf("%s stdout:\n%s", label, text);
+    if (length == 0) {
+        printf("(empty)\n");
+    } else if (text[length - 1] != '\n') {
+        printf("\n(no trailing newline)\n");
+    }
+}
+
+/* Descriptor-level stdout capture for one example test.
+   The VM writes print output to the capture file, but an
+   example can also write stdout without a trailing
+   newline through a foreign putchar or a child process
+   inheriting stdout: both write descriptor 1, not the
+   VM stream. Redirecting descriptor 1 to the same capture
+   file makes the OUTPUT comparison exact for every stdout
+   writer, in both OUTPUT forms. The C stdout stream is
+   flushed on both sides of the redirect so buffered
+   runner output is never captured and buffered example
+   output is never lost. A failed redirect leaves capture
+   as it was: the comparison then reports the mismatch. */
+typedef struct {
+    int saved;
+    int active;
+} StdoutCapture;
+
+static StdoutCapture stdout_capture_begin(FILE *capture) {
+    StdoutCapture state;
+    state.saved = -1;
+    state.active = 0;
+    fflush(stdout);
+#if defined(_WIN32)
+    state.saved = _dup(1);
+    if (state.saved >= 0 &&
+        _dup2(_fileno(capture), 1) == 0) {
+        SetStdHandle(STD_OUTPUT_HANDLE,
+                     (HANDLE)_get_osfhandle(1));
+        state.active = 1;
+    }
+#else
+    state.saved = dup(1);
+    if (state.saved >= 0 && dup2(fileno(capture), 1) >= 0) {
+        state.active = 1;
+    }
+#endif
+    if (!state.active && state.saved >= 0) {
+#if defined(_WIN32)
+        _close(state.saved);
+#else
+        close(state.saved);
+#endif
+        state.saved = -1;
+    }
+    return state;
+}
+
+static void stdout_capture_end(StdoutCapture *state) {
+    if (!state->active) {
+        return;
+    }
+    fflush(stdout);
+#if defined(_WIN32)
+    _dup2(state->saved, 1);
+    SetStdHandle(STD_OUTPUT_HANDLE,
+                 (HANDLE)_get_osfhandle(1));
+    _close(state->saved);
+#else
+    dup2(state->saved, 1);
+    close(state->saved);
+#endif
+    state->active = 0;
+    state->saved = -1;
+}
+
 /* Loads, checks, and compiles one file in test mode, then lists
    or runs its selected tests. A file that fails to load, check,
    or compile counts as one file error and the suite continues
@@ -342,9 +424,20 @@ static void run_file(const char *path, const FreyaTestOptions *options,
             vm_options.jit = options->jit_enabled
                                  ? freya_jit_interface()
                                  : NULL;
-            result = freya_vm_run_test(arena, compiled, i,
-                                       &test_diags, capture,
-                                       vm_options);
+            {
+                StdoutCapture stdout_capture;
+                stdout_capture.saved = -1;
+                stdout_capture.active = 0;
+                if (test->expected_output != NULL &&
+                    capture != stdout) {
+                    stdout_capture =
+                        stdout_capture_begin(capture);
+                }
+                result = freya_vm_run_test(arena, compiled, i,
+                                           &test_diags, capture,
+                                           vm_options);
+                stdout_capture_end(&stdout_capture);
+            }
             if (result == 0 && test->expected_output != NULL &&
                 capture != stdout) {
                 char *actual = read_capture(capture);
@@ -355,19 +448,9 @@ static void run_file(const char *path, const FreyaTestOptions *options,
                     printf("%s: example output mismatch for "
                            "'%s'\n",
                            path, test->name);
-                    printf("expected stdout:\n%s",
-                           test->expected_output);
-                    if (test->expected_output[0] == '\0' ||
-                        test->expected_output
-                                [strlen(test->expected_output) -
-                                 1] != '\n') {
-                        printf("\n");
-                    }
-                    printf("actual stdout:\n%s", actual);
-                    if (actual[0] == '\0' ||
-                        actual[strlen(actual) - 1] != '\n') {
-                        printf("\n");
-                    }
+                    print_stdout_block(
+                        "expected", test->expected_output);
+                    print_stdout_block("actual", actual);
                     result = 1;
                 }
                 free(actual);

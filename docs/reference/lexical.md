@@ -25,9 +25,14 @@ whitespace; one spanning a newline terminates the statement like
 the line break it spans. An unterminated block comment is a
 diagnostic at its opening span. There is no `#` comment.
 
-A structured documentation block stands before a top-level
-declaration. The word `COMMENT` alone on a line opens it and
-`END COMMENT` alone on a line closes it. Inside, the sections
+A structured documentation block stands before a declaration:
+a top-level declaration, or a member declaration (a structure
+or class field, a class, trait, or implement method, a
+property, a constructor, or an enumeration variant). The word
+`COMMENT` alone on a line opens it and `END COMMENT` alone on
+a line closes it; a member block is indented with its member,
+and section content loses the section header's indent, so
+whitespace past the block indent is data. Inside, the sections
 `DESCRIPTION`, `EXAMPLE`, `OUTPUT`, and `RETURNS` are each
 optional, at most once, and closed by `END DESCRIPTION`,
 `END EXAMPLE`, `END OUTPUT`, and `END RETURNS`. `COMMENT` in
@@ -39,16 +44,25 @@ line. An example without an `OUTPUT` section is never
 executed. With an `OUTPUT` section, which requires an
 `EXAMPLE` section, the example is an example test: `freya
 test` executes it as a test named for its declaration, for
-example `example for add`, and compares its stdout exactly
-with the `OUTPUT` text, each `OUTPUT` line terminated by a
-newline; an empty `OUTPUT` section expects empty stdout. A
-mismatch fails the test and names the declaration, with the
-expected and actual stdout. An ordinary run never executes
-the example. A block that does not precede a declaration is
-a plain error. The language server shows the sections in
-hover and completion documentation, and `freya doc` emits
-them as Markdown. Line comments remain for internal notes
-and for members, which take no documentation block.
+example `example for add` or `example for Point.x`, and
+compares its stdout exactly with the `OUTPUT` text, each
+`OUTPUT` line terminated by a newline, blank lines included;
+an empty `OUTPUT` section expects empty stdout. The long
+section form states the other exact ending in full:
+`OUTPUT WITHOUT TRAILING NEWLINE`, closed by `END OUTPUT
+WITHOUT TRAILING NEWLINE`, compares stdout exactly with the
+section lines joined by newlines and no final newline, so
+output that does not end in a newline is expressible exactly.
+The two `OUTPUT` forms are one section: writing both is a
+duplicate-section error, and the `END` line must spell the
+form the header spelled. A mismatch fails the test and names
+the declaration, with the expected and actual stdout. An
+ordinary run never executes the example. A block that does
+not precede a declaration is a plain error. The language
+server shows the sections in hover and completion
+documentation for declarations and members alike, and `freya
+doc` emits them as Markdown. Line comments remain for
+internal notes.
 
 ```freya run
 COMMENT
@@ -73,6 +87,39 @@ PRIVATE FUNCTION main() RETURNS void:
 END FUNCTION main
 // output:
 // 3
+```
+
+A member block documents the member, and its example test is
+named for the member. The second example writes stdout with
+no trailing newline through the C library, and the long
+`OUTPUT` form states that ending exactly:
+
+```freya test
+PUBLIC STRUCTURE Point:
+    COMMENT
+    DESCRIPTION
+    The horizontal coordinate.
+    END DESCRIPTION
+    EXAMPLE
+    print(NEW Point(x: 1, y: 2).x)
+    END EXAMPLE
+    OUTPUT
+    1
+    END OUTPUT
+    END COMMENT
+    PUBLIC FIELD x: integer
+    PUBLIC FIELD y: integer
+END STRUCTURE Point
+
+COMMENT
+EXAMPLE
+UNSAFE putchar(53)
+END EXAMPLE
+OUTPUT WITHOUT TRAILING NEWLINE
+5
+END OUTPUT WITHOUT TRAILING NEWLINE
+END COMMENT
+PRIVATE UNSAFE FOREIGN FUNCTION putchar(c: integer) RETURNS integer FROM LIBRARY "c" SYMBOL "putchar"
 ```
 
 ```freya run

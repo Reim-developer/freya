@@ -171,6 +171,21 @@ static int parse_method_into(Parser *parser, FreyaVec *out,
     return 1;
 }
 
+/* The written name of a method-shaped member, for its
+   documentation: a constructor is CONSTRUCTOR, a property
+   setter is the property name its internal $set$ name
+   hides, and every other method is its function name. */
+static const char *method_display_name(const FreyaFunction *function) {
+    if (function->is_constructor) {
+        return "CONSTRUCTOR";
+    }
+    if (function->is_property_setter && function->name != NULL &&
+        strncmp(function->name, "$set$", 5) == 0) {
+        return function->name + 5;
+    }
+    return function->name;
+}
+
 /* The two bodyless function declarations share one signature
    shape. UNSAFE FOREIGN FUNCTION name(params) RETURNS type
    FROM LIBRARY "LIBRARY" is the named unsafe boundary: the
@@ -312,10 +327,15 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
         const FreyaToken *field_name;
         FreyaStructField field;
         int field_pub = 1;
-        freya_parser_parse_annotations(parser);
-        if (check(parser, FREYA_TOK_END)) {
+        size_t member_offset;
+        freya_parser_parse_doc_prefix(parser, program);
+        if (check(parser, FREYA_TOK_END) ||
+            check(parser, FREYA_TOK_EOF)) {
+            freya_parser_reject_pending_doc(
+                parser, "the end of the structure");
             break;
         }
+        member_offset = peek(parser)->span.offset;
         {
             FreyaSpan field_span = peek(parser)->span;
             int written =
@@ -328,7 +348,7 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
                 field_pub = 1;
             }
         }
-        freya_parser_parse_annotations(parser);
+        freya_parser_parse_doc_prefix(parser, program);
         memset(&field, 0, sizeof field);
         if (check(parser, FREYA_TOK_IDENT) &&
             strcmp(peek(parser)->text, "STATIC") == 0 &&
@@ -370,6 +390,9 @@ void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
         }
         field.is_pub = field_pub;
         FREYA_VEC_PUSH(parser->arena, &decl.fields, FreyaStructField, field);
+        freya_parser_attach_member_doc(parser, program,
+                                       member_offset, decl.name,
+                                       field.name);
         if (check(parser, FREYA_TOK_NEWLINE)) {
             skip_newlines(parser);
         } else if (!check(parser, FREYA_TOK_END)) {
@@ -403,10 +426,15 @@ void freya_parser_parse_enum(Parser *parser, FreyaProgram *program, int is_pub, 
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         const FreyaToken *variant_name;
         FreyaEnumVariant variant;
-        freya_parser_parse_annotations(parser);
-        if (check(parser, FREYA_TOK_END)) {
+        size_t member_offset;
+        freya_parser_parse_doc_prefix(parser, program);
+        if (check(parser, FREYA_TOK_END) ||
+            check(parser, FREYA_TOK_EOF)) {
+            freya_parser_reject_pending_doc(
+                parser, "the end of the enumeration");
             break;
         }
+        member_offset = peek(parser)->span.offset;
         variant_name =
             freya_parser_expect(parser, FREYA_TOK_IDENT, "a variant name");
         memset(&variant, 0, sizeof variant);
@@ -420,6 +448,9 @@ void freya_parser_parse_enum(Parser *parser, FreyaProgram *program, int is_pub, 
         }
         FREYA_VEC_PUSH(parser->arena, &decl.variants, FreyaEnumVariant,
                        variant);
+        freya_parser_attach_member_doc(parser, program,
+                                       member_offset, decl.name,
+                                       variant.name);
         if (check(parser, FREYA_TOK_NEWLINE)) {
             skip_newlines(parser);
         } else if (!check(parser, FREYA_TOK_END)) {
@@ -487,10 +518,15 @@ void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         int method_pub;
-        freya_parser_parse_annotations(parser);
-        if (check(parser, FREYA_TOK_END)) {
+        size_t member_offset;
+        freya_parser_parse_doc_prefix(parser, program);
+        if (check(parser, FREYA_TOK_END) ||
+            check(parser, FREYA_TOK_EOF)) {
+            freya_parser_reject_pending_doc(
+                parser, "the end of the trait");
             break;
         }
+        member_offset = peek(parser)->span.offset;
         {
             FreyaSpan visibility_span = peek(parser)->span;
             int written =
@@ -513,9 +549,17 @@ void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,
                 method_pub = 1;
             }
         }
-        freya_parser_parse_annotations(parser);
-        if (!parse_method_into(parser, &decl.methods, method_pub,
-                               1, 0)) {
+        freya_parser_parse_doc_prefix(parser, program);
+        if (parse_method_into(parser, &decl.methods, method_pub,
+                              1, 0)) {
+            const FreyaFunction *method =
+                (const FreyaFunction *)freya_vec_get(
+                    &decl.methods, decl.methods.count - 1);
+            freya_parser_attach_member_doc(
+                parser, program, member_offset, decl.name,
+                method_display_name(method));
+        } else {
+            freya_parser_clear_pending_doc(parser);
             freya_parser_error_at(parser, peek(parser)->span,
                 FREYA_DIAG_PARSE_INVALID_DECLARATION,
                      "a trait block may contain only function declarations");
@@ -604,10 +648,15 @@ void freya_parser_parse_implement(Parser *parser, FreyaProgram *program, int is_
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         int is_pub;
-        freya_parser_parse_annotations(parser);
-        if (check(parser, FREYA_TOK_END)) {
+        size_t member_offset;
+        freya_parser_parse_doc_prefix(parser, program);
+        if (check(parser, FREYA_TOK_END) ||
+            check(parser, FREYA_TOK_EOF)) {
+            freya_parser_reject_pending_doc(
+                parser, "the end of the implement block");
             break;
         }
+        member_offset = peek(parser)->span.offset;
         {
             FreyaSpan visibility_span = peek(parser)->span;
             int written =
@@ -633,9 +682,18 @@ void freya_parser_parse_implement(Parser *parser, FreyaProgram *program, int is_
                 is_pub = 1;
             }
         }
-        freya_parser_parse_annotations(parser);
-        if (!parse_method_into(parser, &decl.methods, is_pub, 0,
-                               0)) {
+        freya_parser_parse_doc_prefix(parser, program);
+        if (parse_method_into(parser, &decl.methods, is_pub, 0,
+                              0)) {
+            const FreyaFunction *method =
+                (const FreyaFunction *)freya_vec_get(
+                    &decl.methods, decl.methods.count - 1);
+            freya_parser_attach_member_doc(
+                parser, program, member_offset,
+                implement_end_name(decl.receiver),
+                method_display_name(method));
+        } else {
+            freya_parser_clear_pending_doc(parser);
             freya_parser_error_at(parser, peek(parser)->span,
                 FREYA_DIAG_PARSE_INVALID_DECLARATION,
                      "an implement block may contain only function declarations");
@@ -844,10 +902,17 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
     while (!check(parser, FREYA_TOK_END) && !check(parser, FREYA_TOK_EOF)) {
         int member_pub;
         int member_generic = 0;
-        freya_parser_parse_annotations(parser);
-        if (check(parser, FREYA_TOK_END)) {
+        size_t member_offset;
+        size_t fields_before = decl.fields.count;
+        size_t methods_before = implement.methods.count;
+        freya_parser_parse_doc_prefix(parser, program);
+        if (check(parser, FREYA_TOK_END) ||
+            check(parser, FREYA_TOK_EOF)) {
+            freya_parser_reject_pending_doc(
+                parser, "the end of the class");
             break;
         }
+        member_offset = peek(parser)->span.offset;
         {
             FreyaSpan member_span = peek(parser)->span;
             int written =
@@ -865,7 +930,7 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
                     "CONSTRUCTOR");
             }
         }
-        freya_parser_parse_annotations(parser);
+        freya_parser_parse_doc_prefix(parser, program);
         if (member_is(parser, "GENERIC") &&
             (peek_at(parser, 1)->kind == FREYA_TOK_FUNCTION ||
              peek_at(parser, 1)->kind == FREYA_TOK_ASYNC ||
@@ -1059,6 +1124,22 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
                 FREYA_DIAG_PARSE_INVALID_DECLARATION,
                      "a class body may contain fields, methods, "
                      "static methods, properties, and a constructor");
+        }
+        if (implement.methods.count > methods_before) {
+            freya_parser_attach_member_doc(
+                parser, program, member_offset, decl.name,
+                method_display_name(
+                    last_method(&implement.methods)));
+        } else if (decl.fields.count > fields_before) {
+            const FreyaStructField *field =
+                (const FreyaStructField *)freya_vec_get(
+                    &decl.fields, decl.fields.count - 1);
+            freya_parser_attach_member_doc(parser, program,
+                                           member_offset,
+                                           decl.name,
+                                           field->name);
+        } else {
+            freya_parser_clear_pending_doc(parser);
         }
         if (check(parser, FREYA_TOK_NEWLINE)) {
             skip_newlines(parser);

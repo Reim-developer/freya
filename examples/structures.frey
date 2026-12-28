@@ -4,6 +4,17 @@
 // Run with: freya run examples/structures.frey
 
 PRIVATE STRUCTURE Point:
+	COMMENT
+	DESCRIPTION
+	The horizontal coordinate.
+	END DESCRIPTION
+	EXAMPLE
+	print(NEW Point(x: 1, y: 2).x)
+	END EXAMPLE
+	OUTPUT
+	1
+	END OUTPUT
+	END COMMENT
 	PUBLIC FIELD x: integer
 	PUBLIC FIELD y: integer
 END STRUCTURE Point

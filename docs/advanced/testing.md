@@ -174,6 +174,23 @@ Values display as Freya literals: strings quoted and escaped,
 arrays as `[1, 2]`, structures as `NEW Point(x: 1, y: 2)`, enumerations as
 `Some(1)`, maps as `{"a": 1}`. Long values are truncated.
 
+## Example tests
+
+A structured `COMMENT` block before a declaration or a member
+declaration may carry an `EXAMPLE` section and an `OUTPUT`
+section; see [Lexical structure](../reference/lexical.md). The
+example is then an example test: `freya test` executes it as a
+test named for its declaration, for example `example for add`
+or `example for Point.x`, and compares its stdout exactly
+with the `OUTPUT` text, each line terminated by a newline,
+blank lines included. The long form `OUTPUT WITHOUT TRAILING
+NEWLINE`, closed by `END OUTPUT WITHOUT TRAILING NEWLINE`,
+compares exactly with no final newline. A mismatch fails the
+test and shows the expected and actual stdout. An example
+without an `OUTPUT` section is type-checked on every build
+and never executed, and an ordinary run never executes an
+example.
+
 ## Setup and teardown
 
 A file may declare one `SETUP:` block and one `TEARDOWN:` block.

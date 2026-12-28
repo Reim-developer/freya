@@ -164,13 +164,17 @@ in the superseded 0.2.0 section.
   parentheses. The symbolic conditional form is a plain
   error, and `CHOOSE` and `WHEN` are reserved keywords.
 
-- Structured documentation blocks stand before a top-level
-  declaration: `COMMENT`, then optional `DESCRIPTION`,
-  `EXAMPLE`, and `RETURNS` sections each closed by its
-  `END` line, then `END COMMENT`. The `EXAMPLE` statements
-  are syntax- and type-checked in module scope on every
-  build and are never executed. Hover, completion, and
-  `freya doc` render the sections. The standard library
+- Structured documentation blocks stand before a
+  declaration or a member declaration (a structure or
+  class field, a class, trait, or implement method, a
+  property, a constructor, or an enumeration variant):
+  `COMMENT`, then optional `DESCRIPTION`, `EXAMPLE`, and
+  `RETURNS` sections each closed by its `END` line, then
+  `END COMMENT`. The `EXAMPLE` statements are syntax- and
+  type-checked in module scope on every build and are
+  never executed without an `OUTPUT` section. Hover,
+  completion, and `freya doc` render the sections for
+  declarations and members alike. The standard library
   documentation uses the block form.
 
 - The asynchronous keyword is spelled in full:
@@ -405,11 +409,15 @@ in the superseded 0.2.0 section.
 
 - A `COMMENT` `EXAMPLE` may carry an `OUTPUT` section
   closed by `END OUTPUT`: `freya test` executes the example
-  as a test named for its declaration and compares its
-  stdout exactly with the `OUTPUT` text, each line
-  terminated by a newline. An example without `OUTPUT` is
-  checked and never executed, as before, and an ordinary
-  run never executes an example.
+  as a test named for its declaration, or for its member
+  as `example for Point.x`, and compares its stdout
+  exactly with the `OUTPUT` text, each line terminated by
+  a newline, blank lines included. The long form `OUTPUT
+  WITHOUT TRAILING NEWLINE`, closed by `END OUTPUT
+  WITHOUT TRAILING NEWLINE`, compares exactly with no
+  final newline. An example without `OUTPUT` is checked
+  and never executed, as before, and an ordinary run never
+  executes an example.
 
 - Function overloading: free functions, class methods, and
   inherent `IMPLEMENT` methods may form an overload set

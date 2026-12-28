@@ -376,18 +376,31 @@ void freya_parser_parse_annotation_decl(Parser *parser,
                                         FreyaProgram *program,
                                         int is_pub);
 
-/* Structured COMMENT blocks (parser_comment.c). */
+/* Structured COMMENT blocks (parser_comment.c). A block
+   stands before a top-level or member declaration, in
+   either order with an ANNOTATIONS block; the prefix
+   helper consumes both forms. The caller attaches the
+   pending block to the declaration it parsed, or rejects
+   it when no declaration follows. */
 int freya_parser_at_comment_block(const Parser *parser);
 int freya_parser_doc_pending(const Parser *parser);
 void freya_parser_name_comment_examples(Parser *parser,
                                         FreyaProgram *program);
 void freya_parser_parse_comment_block(Parser *parser,
                                       FreyaProgram *program);
+void freya_parser_parse_doc_prefix(Parser *parser,
+                                   FreyaProgram *program);
 void freya_parser_attach_doc(Parser *parser,
                              FreyaProgram *program,
                              size_t decl_offset);
+void freya_parser_attach_member_doc(Parser *parser,
+                                    FreyaProgram *program,
+                                    size_t decl_offset,
+                                    const char *container,
+                                    const char *member);
 void freya_parser_reject_pending_doc(Parser *parser,
                                      const char *what);
+void freya_parser_clear_pending_doc(Parser *parser);
 
 FreyaPattern *freya_parser_new_pattern(Parser *parser,
                                       FreyaPatternKind kind,
