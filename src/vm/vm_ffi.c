@@ -1,6 +1,8 @@
 #include "vm/platform.h"
 #include "vm/internal.h"
 
+#include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -47,6 +49,117 @@
 
 #include "vm/vm_ffi_dispatch.inc"
 
+
+/* The static C library registry.
+ *
+ * LIBRARY "c" promises the process C library, but a static
+ * binary (musl or glibc tier 2) has no dynamic symbol table
+ * for dlsym to search: dlopen(NULL) fails or resolves
+ * nothing the linker did not export. The registry is the
+ * finite, documented set of C library symbols that resolve
+ * in every build, static or dynamic: each entry is an
+ * explicit reference, so the linker retains the symbol in a
+ * static binary instead of garbage-collecting it. Lookup
+ * consults the registry before the platform loader for
+ * LIBRARY "c" and LIBRARY "m"; any other symbol still
+ * resolves through the loader where one exists, and in a
+ * static build fails with a plain error naming this limit.
+ * The documented list lives in docs/guide/ffi-and-embedding.md
+ * and must match this table. */
+typedef struct {
+    const char *name;
+    void *address;
+} FfiRegistryEntry;
+
+#define FREYA_FFI_REGISTRY_ENTRY(symbol) \
+    {#symbol, (void *)(uintptr_t) & (symbol)}
+
+static const FfiRegistryEntry ffi_c_registry[] = {
+    FREYA_FFI_REGISTRY_ENTRY(abs),
+    FREYA_FFI_REGISTRY_ENTRY(labs),
+    FREYA_FFI_REGISTRY_ENTRY(llabs),
+    FREYA_FFI_REGISTRY_ENTRY(div),
+    FREYA_FFI_REGISTRY_ENTRY(ldiv),
+    FREYA_FFI_REGISTRY_ENTRY(atoi),
+    FREYA_FFI_REGISTRY_ENTRY(atof),
+    FREYA_FFI_REGISTRY_ENTRY(strtol),
+    FREYA_FFI_REGISTRY_ENTRY(strtoll),
+    FREYA_FFI_REGISTRY_ENTRY(strtod),
+    FREYA_FFI_REGISTRY_ENTRY(malloc),
+    FREYA_FFI_REGISTRY_ENTRY(calloc),
+    FREYA_FFI_REGISTRY_ENTRY(realloc),
+    FREYA_FFI_REGISTRY_ENTRY(free),
+    FREYA_FFI_REGISTRY_ENTRY(qsort),
+    FREYA_FFI_REGISTRY_ENTRY(bsearch),
+    FREYA_FFI_REGISTRY_ENTRY(rand),
+    FREYA_FFI_REGISTRY_ENTRY(srand),
+    FREYA_FFI_REGISTRY_ENTRY(getenv),
+    FREYA_FFI_REGISTRY_ENTRY(strlen),
+    FREYA_FFI_REGISTRY_ENTRY(strcmp),
+    FREYA_FFI_REGISTRY_ENTRY(strncmp),
+    FREYA_FFI_REGISTRY_ENTRY(strcpy),
+    FREYA_FFI_REGISTRY_ENTRY(strncpy),
+    FREYA_FFI_REGISTRY_ENTRY(strcat),
+    FREYA_FFI_REGISTRY_ENTRY(strchr),
+    FREYA_FFI_REGISTRY_ENTRY(strrchr),
+    FREYA_FFI_REGISTRY_ENTRY(strstr),
+    FREYA_FFI_REGISTRY_ENTRY(memcpy),
+    FREYA_FFI_REGISTRY_ENTRY(memmove),
+    FREYA_FFI_REGISTRY_ENTRY(memset),
+    FREYA_FFI_REGISTRY_ENTRY(memcmp),
+    FREYA_FFI_REGISTRY_ENTRY(memchr),
+    FREYA_FFI_REGISTRY_ENTRY(sqrt),
+    FREYA_FFI_REGISTRY_ENTRY(fabs),
+    FREYA_FFI_REGISTRY_ENTRY(floor),
+    FREYA_FFI_REGISTRY_ENTRY(ceil),
+    FREYA_FFI_REGISTRY_ENTRY(round),
+    FREYA_FFI_REGISTRY_ENTRY(trunc),
+    FREYA_FFI_REGISTRY_ENTRY(exp),
+    FREYA_FFI_REGISTRY_ENTRY(log),
+    FREYA_FFI_REGISTRY_ENTRY(log10),
+    FREYA_FFI_REGISTRY_ENTRY(pow),
+    FREYA_FFI_REGISTRY_ENTRY(sin),
+    FREYA_FFI_REGISTRY_ENTRY(cos),
+    FREYA_FFI_REGISTRY_ENTRY(tan),
+    FREYA_FFI_REGISTRY_ENTRY(asin),
+    FREYA_FFI_REGISTRY_ENTRY(acos),
+    FREYA_FFI_REGISTRY_ENTRY(atan),
+    FREYA_FFI_REGISTRY_ENTRY(atan2),
+    FREYA_FFI_REGISTRY_ENTRY(sinh),
+    FREYA_FFI_REGISTRY_ENTRY(cosh),
+    FREYA_FFI_REGISTRY_ENTRY(tanh),
+    FREYA_FFI_REGISTRY_ENTRY(fmod),
+    FREYA_FFI_REGISTRY_ENTRY(hypot),
+#if !defined(_WIN32)
+    /* The MSVC runtime inlines the stdio entry points over
+       __stdio_common_* and exports no linkable sprintf-class
+       symbol; on Windows they resolve through the CRT DLL
+       search in ffi_lookup instead. */
+    FREYA_FFI_REGISTRY_ENTRY(sprintf),
+    FREYA_FFI_REGISTRY_ENTRY(snprintf),
+    FREYA_FFI_REGISTRY_ENTRY(printf),
+    FREYA_FFI_REGISTRY_ENTRY(fprintf),
+    FREYA_FFI_REGISTRY_ENTRY(puts),
+    FREYA_FFI_REGISTRY_ENTRY(putchar),
+#endif
+};
+
+static void *ffi_registry_lookup(const char *library,
+                                 const char *symbol) {
+    size_t i;
+    if (strcmp(library, "c") != 0 && strcmp(library, "m") != 0) {
+        return NULL;
+    }
+    for (i = 0;
+         i < sizeof ffi_c_registry / sizeof ffi_c_registry[0];
+         i++) {
+        if (strcmp(ffi_c_registry[i].name, symbol) == 0) {
+            return ffi_c_registry[i].address;
+        }
+    }
+    return NULL;
+}
+
 static void *ffi_open_library(FreyaVm *vm, const char *name,
                               FreyaSpan span) {
     size_t i;
@@ -57,7 +170,7 @@ static void *ffi_open_library(FreyaVm *vm, const char *name,
         }
     }
 #if defined(_WIN32)
-    if (strcmp(name, "c") == 0) {
+    if (strcmp(name, "c") == 0 || strcmp(name, "m") == 0) {
         handle = (void *)GetModuleHandleA("ucrtbase.dll");
         if (handle == NULL) {
             handle = (void *)GetModuleHandleA("msvcrt.dll");
@@ -69,14 +182,18 @@ static void *ffi_open_library(FreyaVm *vm, const char *name,
         handle = (void *)LoadLibraryA(name);
     }
 #else
-    if (strcmp(name, "c") == 0) {
+    if (strcmp(name, "c") == 0 || strcmp(name, "m") == 0) {
+        /* Both names mean the process image: the math
+           library is linked into it where it is separate. */
         handle = dlopen(NULL, RTLD_NOW | RTLD_LOCAL);
         if (handle == NULL) {
             /* Static binaries (musl) cannot dlopen the main
-               program; RTLD_DEFAULT lookup still resolves
-               process symbols where the platform supports it.
-               The sentinel distinguishes this from failure and
-               is never dlclosed. */
+               program; the static registry still
+               resolves its documented symbols, and
+               RTLD_DEFAULT lookup resolves process symbols
+               where the platform supports it. The sentinel
+               distinguishes this from failure and is never
+               dlclosed. */
             handle = (void *)(uintptr_t)1;
         }
     } else {
@@ -134,7 +251,10 @@ void freya_vm_ffi_finish(FreyaVm *vm) {
 
 static void *ffi_lookup(FreyaVm *vm, void *handle, const char *library,
                         const char *symbol, FreyaSpan span) {
-    void *address;
+    void *address = ffi_registry_lookup(library, symbol);
+    if (address != NULL) {
+        return address;
+    }
 #if defined(_WIN32)
     address = (void *)GetProcAddress((HMODULE)handle, symbol);
     if (address == NULL && strcmp(library, "c") == 0) {
@@ -166,10 +286,20 @@ static void *ffi_lookup(FreyaVm *vm, void *handle, const char *library,
                     symbol);
 #endif
     if (address == NULL) {
-        char message[256];
-        snprintf(message, sizeof message,
-                 "FFI: library '%s' has no symbol '%s'", library,
-                 symbol);
+        char message[512];
+        if (strcmp(library, "c") == 0 ||
+            strcmp(library, "m") == 0) {
+            snprintf(message, sizeof message,
+                     "FFI: library '%s' has no symbol '%s'; in a "
+                     "static build only the documented C library "
+                     "registry resolves for LIBRARY \"c\" and "
+                     "\"m\"",
+                     library, symbol);
+        } else {
+            snprintf(message, sizeof message,
+                     "FFI: library '%s' has no symbol '%s'",
+                     library, symbol);
+        }
         freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_NATIVE, message);
     }
     return address;

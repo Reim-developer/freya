@@ -23,7 +23,12 @@
    a bare FOREIGN declaration without UNSAFE is a plain
    error, a missing library clause is a compile error, and
    calling an unregistered native function is a runtime
-   error naming it. On the previous surface the accepted
+   error naming it. LIBRARY "c" and "m" resolve the
+   documented static registry (labs, strlen, sqrt, div,
+   sprintf-class) with no dynamic loader at all, so the
+   static tier-2 binaries run the same check; a symbol
+   outside the registry is a plain error naming the static
+   limit. On the previous surface the accepted
    program did not parse, and the bare FOREIGN form was
    accepted. */
 
@@ -80,8 +85,63 @@ static void check_foreign_calls(void) {
 }
 #endif
 
+
+/* LIBRARY "c" / "m" through the static registry: no
+   dlopen gate, so static musl and glibc tier-2 binaries
+   exercise exactly this path. */
+static void check_c_library_registry(void) {
+    RunResult result = run_source(
+        "IMPORT std::ffi FROM std AS ffi\n"
+        "PRIVATE REPR(c) STRUCTURE DivResult:\n"
+        "\tPUBLIC FIELD quot: i32\n"
+        "\tPUBLIC FIELD rem: i32\n"
+        "END STRUCTURE DivResult\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION labs(x: integer) RETURNS integer FROM LIBRARY \"c\" SYMBOL \"labs\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(s: string) RETURNS u64 FROM LIBRARY \"c\" SYMBOL \"strlen\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_sqrt(x: float) RETURNS float FROM LIBRARY \"m\" SYMBOL \"sqrt\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_div(numer: i32, denom: i32) RETURNS DivResult FROM LIBRARY \"c\" SYMBOL \"div\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(UNSAFE labs(-42))\n"
+        "\tprint(UNSAFE c_strlen(\"hello\"))\n"
+        "\tprint(UNSAFE c_sqrt(16.0))\n"
+        "\tVARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)\n"
+        "\tprint(d.quot)\n"
+        "\tprint(d.rem)\n"
+        "END FUNCTION main\n");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("42\n5\n4\n3\n2\n", result.output);
+#if !defined(_WIN32)
+    result = run_source(
+        "IMPORT std::ffi FROM std AS ffi\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_sprintf(buf: pointer, fmt: string, ...) RETURNS i32 FROM LIBRARY \"c\" SYMBOL \"sprintf\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE buf: pointer = UNSAFE ffi::alloc(64)\n"
+        "\tprint(UNSAFE c_sprintf(buf, \"%d-%s\", 42 AS i32, \"freya\"))\n"
+        "\tUNSAFE ffi::free(buf)\n"
+        "END FUNCTION main\n");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("8\n", result.output);
+#endif
+    /* Outside the registry: a plain error naming the static
+       limit, never a crash or a silent zero. */
+    result = run_source(
+        "PRIVATE UNSAFE FOREIGN FUNCTION missing(x: integer) RETURNS integer FROM LIBRARY \"c\" SYMBOL \"freya_no_such_c_symbol_xyz\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(UNSAFE missing(1))\n"
+        "END FUNCTION main\n");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_NOT_NULL_MESSAGE(
+        strstr(result.diagnostics, "documented C library "
+                                   "registry"),
+        result.diagnostics);
+}
+
 void test_regression_164_native_foreign_functions(void) {
     check_foreign_calls();
+    check_c_library_registry();
 
     {
         RunResult result = run_source(
