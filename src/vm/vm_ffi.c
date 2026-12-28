@@ -74,6 +74,13 @@ typedef struct {
 #define FREYA_FFI_REGISTRY_ENTRY(symbol) \
     {#symbol, (void *)(uintptr_t) & (symbol)}
 
+#if defined(_MSC_VER)
+/* The CRT functions are dllimport on Windows; taking their
+   address in a static initializer is the registry's whole
+   point, and identity of the pointer is never compared. */
+#pragma warning(push)
+#pragma warning(disable : 4232)
+#endif
 static const FfiRegistryEntry ffi_c_registry[] = {
     FREYA_FFI_REGISTRY_ENTRY(abs),
     FREYA_FFI_REGISTRY_ENTRY(labs),
@@ -143,6 +150,9 @@ static const FfiRegistryEntry ffi_c_registry[] = {
     FREYA_FFI_REGISTRY_ENTRY(putchar),
 #endif
 };
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 static void *ffi_registry_lookup(const char *library,
                                  const char *symbol) {
