@@ -1,6 +1,10 @@
-// The core::net::http module, declared in
-// ../../../build.frey and imported by that name from
-// anywhere in the project.
+COMMENT
+DESCRIPTION
+The core::net::http module, declared in
+../../../build.frey and imported by that name from
+anywhere in the project.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION status() RETURNS integer:
 	RETURN 200
 END FUNCTION status

@@ -19,8 +19,12 @@ EXPORT GENERIC FUNCTION lower_bound(xs: ARRAY OF T, target: T) WHERE T: Ord RETU
 	RETURN low
 END FUNCTION lower_bound
 
-// First index whose element is greater than target, in a sorted
-// array. Returns len(xs) when no element is greater.
+COMMENT
+DESCRIPTION
+First index whose element is greater than target, in a sorted
+array. Returns len(xs) when no element is greater.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION upper_bound(xs: ARRAY OF T, target: T) WHERE T: Ord RETURNS integer:
 	MUTABLE VARIABLE low: integer = 0
 	MUTABLE VARIABLE high: integer = len(xs)
@@ -35,8 +39,12 @@ EXPORT GENERIC FUNCTION upper_bound(xs: ARRAY OF T, target: T) WHERE T: Ord RETU
 	RETURN low
 END FUNCTION upper_bound
 
-// Index of target in a sorted array, or None. With duplicates the
-// first matching index is returned.
+COMMENT
+DESCRIPTION
+Index of target in a sorted array, or None. With duplicates the
+first matching index is returned.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION binary_search(xs: ARRAY OF T,
 	target: T) WHERE T: Ord RETURNS Maybe OF integer:
 	VARIABLE at: integer = lower_bound OF T(xs, target)
@@ -46,7 +54,11 @@ EXPORT GENERIC FUNCTION binary_search(xs: ARRAY OF T,
 	RETURN None
 END FUNCTION binary_search
 
-// A binary max-heap. push and pop are O(log n); peek is O(1).
+COMMENT
+DESCRIPTION
+A binary max-heap. push and pop are O(log n); peek is O(1).
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC STRUCTURE Heap WHERE T: Ord:
 	EXPORT FIELD items: ARRAY OF T
 END STRUCTURE Heap
@@ -120,10 +132,14 @@ GENERIC IMPLEMENT Heap OF T WHERE T: Ord:
 	END FUNCTION pop
 END IMPLEMENT Heap
 
-// A double-ended queue over an array with a head offset.
-// push_back, pop_front, and pop_back are amortized O(1);
-// push_front is O(n). The backing array compacts when the dead
-// prefix grows past half of it.
+COMMENT
+DESCRIPTION
+A double-ended queue over an array with a head offset.
+push_back, pop_front, and pop_back are amortized O(1);
+push_front is O(n). The backing array compacts when the dead
+prefix grows past half of it.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC STRUCTURE Deque WHERE T: typing::AnyType:
 	EXPORT FIELD items: ARRAY OF T
 	EXPORT FIELD head: integer
@@ -197,7 +213,11 @@ GENERIC IMPLEMENT Deque OF T WHERE T: typing::AnyType:
 	END FUNCTION clear
 END IMPLEMENT Deque
 
-// Counts occurrences of each element, in first-seen order.
+COMMENT
+DESCRIPTION
+Counts occurrences of each element, in first-seen order.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION frequencies(xs: ARRAY OF T) WHERE T: Hash RETURNS Map OF T TO integer:
 	VARIABLE counts: Map OF T TO integer = Map OF T TO integer {}
 	FOR x: T IN xs:
@@ -206,8 +226,12 @@ EXPORT GENERIC FUNCTION frequencies(xs: ARRAY OF T) WHERE T: Hash RETURNS Map OF
 	RETURN counts
 END FUNCTION frequencies
 
-// Groups elements by a key function, preserving first-seen key
-// order and element order within each group.
+COMMENT
+DESCRIPTION
+Groups elements by a key function, preserving first-seen key
+order and element order within each group.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION group_by(xs: ARRAY OF T,
 	key: Function(T) RETURNS K) WHERE T: typing::AnyType, K: Hash RETURNS Map OF K TO (ARRAY OF T):
 	VARIABLE groups: Map OF K TO (ARRAY OF T) = Map OF K TO (ARRAY OF T) {}

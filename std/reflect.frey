@@ -138,9 +138,13 @@ PRIVATE FUNCTION annotation_list(value: JsonValue) RETURNS ARRAY OF AnnotationIn
 	RETURN result
 END FUNCTION annotation_list
 
-// Runtime-retention annotations named `name` on a type, in
-// declaration order. The name is the registry name ("Route"
-// or "mod.Route"); a unique unqualified suffix also matches.
+COMMENT
+DESCRIPTION
+Runtime-retention annotations named `name` on a type, in
+declaration order. The name is the registry name ("Route"
+or "mod.Route"); a unique unqualified suffix also matches.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION annotations(info: TypeInfo, name: string) RETURNS ARRAY OF AnnotationInfo:
 	MUTABLE VARIABLE result: ARRAY OF AnnotationInfo = ARRAY END
 	FOR entry: AnnotationInfo IN info.annotations:
@@ -151,7 +155,11 @@ EXPORT FUNCTION annotations(info: TypeInfo, name: string) RETURNS ARRAY OF Annot
 	RETURN result
 END FUNCTION annotations
 
-// Every registry name, in deterministic declaration order.
+COMMENT
+DESCRIPTION
+Every registry name, in deterministic declaration order.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION type_names() RETURNS ARRAY OF string:
 	RETURN builtin::reflect_type_names()
 END FUNCTION type_names
@@ -214,8 +222,12 @@ EXPORT FUNCTION type_info(name: string) RETURNS Maybe OF TypeInfo:
 	END
 END FUNCTION type_info
 
-// Field of a type by name, or None. Private class fields are
-// listed; reading their values is denied by get_field.
+COMMENT
+DESCRIPTION
+Field of a type by name, or None. Private class fields are
+listed; reading their values is denied by get_field.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION field(info: TypeInfo, name: string) RETURNS Maybe OF FieldInfo:
 	FOR entry: FieldInfo IN info.fields:
 		IF entry.name EQUAL name:
@@ -225,7 +237,11 @@ EXPORT FUNCTION field(info: TypeInfo, name: string) RETURNS Maybe OF FieldInfo:
 	RETURN None
 END FUNCTION field
 
-// Variant of an enumeration type by name, or None.
+COMMENT
+DESCRIPTION
+Variant of an enumeration type by name, or None.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION variant(info: TypeInfo, name: string) RETURNS Maybe OF VariantInfo:
 	FOR entry: VariantInfo IN info.variants:
 		IF entry.name EQUAL name:
@@ -235,9 +251,13 @@ EXPORT FUNCTION variant(info: TypeInfo, name: string) RETURNS Maybe OF VariantIn
 	RETURN None
 END FUNCTION variant
 
-// Method of a type by name, walking supertraits for trait types.
-// For a structure or class, trait implementation methods are part of
-// its own method list, with declaring_trait set.
+COMMENT
+DESCRIPTION
+Method of a type by name, walking supertraits for trait types.
+For a structure or class, trait implementation methods are part of
+its own method list, with declaring_trait set.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION method(info: TypeInfo, name: string) RETURNS Maybe OF MethodInfo:
 	FOR entry: MethodInfo IN info.methods:
 		IF entry.name EQUAL name:
@@ -264,8 +284,12 @@ EXPORT FUNCTION method(info: TypeInfo, name: string) RETURNS Maybe OF MethodInfo
 	RETURN None
 END FUNCTION method
 
-// Declared type name of a value. A dynamic value reports its concrete
-// type; a generic instantiation reports "Box OF integer".
+COMMENT
+DESCRIPTION
+Declared type name of a value. A dynamic value reports its concrete
+type; a generic instantiation reports "Box OF integer".
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION type_name(value: T) WHERE T: typing::AnyType RETURNS string:
 	RETURN builtin::reflect_type_name(value)
 END FUNCTION type_name

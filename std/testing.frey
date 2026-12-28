@@ -26,9 +26,13 @@ EXPORT FUNCTION assert_false(condition: boolean, label: string) RETURNS void:
 	assert(NOT condition, label)
 END FUNCTION assert_false
 
-// A counting harness: check records a result and prints only
-// failures; summary prints the totals and returns the exit code
-// main should return (0 when everything passed).
+COMMENT
+DESCRIPTION
+A counting harness: check records a result and prints only
+failures; summary prints the totals and returns the exit code
+main should return (0 when everything passed).
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE Harness:
 	EXPORT FIELD passed: integer
 	EXPORT FIELD failed: integer

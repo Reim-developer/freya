@@ -6,8 +6,12 @@ PRIVATE FUNCTION two_digits(value: integer) RETURNS string:
 	RETURN CHOOSE "0{value}" WHEN value LESS THAN 10 OTHERWISE "{value}"
 END FUNCTION two_digits
 
-// "1h 02m 03s", "2m 05s", or "7s" for a non-negative duration.
-// A negative duration formats as "0s".
+COMMENT
+DESCRIPTION
+"1h 02m 03s", "2m 05s", or "7s" for a non-negative duration.
+A negative duration formats as "0s".
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION format_duration_ms(ms: integer) RETURNS string:
 	VARIABLE total_seconds: integer = max(ms, 0) / 1000
 	VARIABLE hours: integer = total_seconds / 3600
@@ -22,18 +26,30 @@ EXPORT FUNCTION format_duration_ms(ms: integer) RETURNS string:
 	RETURN "{seconds}s"
 END FUNCTION format_duration_ms
 
-// Milliseconds elapsed since a now() reading.
+COMMENT
+DESCRIPTION
+Milliseconds elapsed since a now() reading.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION elapsed_ms(since: float) RETURNS integer:
 	RETURN ((builtin::time_now() - since) * 1000.0 AS integer)
 END FUNCTION elapsed_ms
 
-// Seconds since the Unix epoch, wall clock.
+COMMENT
+DESCRIPTION
+Seconds since the Unix epoch, wall clock.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION now() RETURNS float:
 	RETURN builtin::time_now()
 END FUNCTION now
 
-// Sleeps at least ms milliseconds. A negative duration is a
-// runtime error.
+COMMENT
+DESCRIPTION
+Sleeps at least ms milliseconds. A negative duration is a
+runtime error.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION sleep_ms(ms: integer) RETURNS void:
 	builtin::sleep_ms(ms)
 END FUNCTION sleep_ms

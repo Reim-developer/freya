@@ -53,7 +53,11 @@ EXPORT GENERIC FUNCTION is_success_and(value: Result OF T AND E,
 	END
 END FUNCTION is_success_and
 
-// Result<Maybe<T>, E> becomes Maybe<Result<T, E>>.
+COMMENT
+DESCRIPTION
+Result<Maybe<T>, E> becomes Maybe<Result<T, E>>.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION transpose(value: Result OF (Maybe OF T) AND
 	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Maybe OF (Result OF T AND E):
 	MATCH value:
@@ -69,8 +73,12 @@ EXPORT GENERIC FUNCTION transpose(value: Result OF (Maybe OF T) AND
 	END
 END FUNCTION transpose
 
-// Collects results into one Result of an array, stopping at the
-// first Failure.
+COMMENT
+DESCRIPTION
+Collects results into one Result of an array, stopping at the
+first Failure.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION collect(values: ARRAY OF (Result OF T AND
 	E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF (ARRAY OF T) AND E:
 	MUTABLE VARIABLE collected: ARRAY OF T = ARRAY END

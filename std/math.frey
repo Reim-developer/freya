@@ -27,7 +27,17 @@ EXPORT FUNCTION sign(value: integer) RETURNS integer:
 	RETURN 0
 END FUNCTION sign
 
-// Greatest common divisor of the absolute values. gcd(0, 0) is 0.
+COMMENT
+DESCRIPTION
+Greatest common divisor of the absolute values. gcd(0, 0) is 0.
+END DESCRIPTION
+EXAMPLE
+print(gcd(12, 18))
+END EXAMPLE
+RETURNS
+The greatest common divisor, never negative.
+END RETURNS
+END COMMENT
 EXPORT FUNCTION gcd(a: integer, b: integer) RETURNS integer:
 	MUTABLE VARIABLE x: integer = abs(a)
 	MUTABLE VARIABLE y: integer = abs(b)
@@ -39,8 +49,12 @@ EXPORT FUNCTION gcd(a: integer, b: integer) RETURNS integer:
 	RETURN x
 END FUNCTION gcd
 
-// Least common multiple; 0 when either input is 0. Overflow of
-// the result is a runtime error, like all integer arithmetic.
+COMMENT
+DESCRIPTION
+Least common multiple; 0 when either input is 0. Overflow of
+the result is a runtime error, like all integer arithmetic.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION lcm(a: integer, b: integer) RETURNS integer:
 	IF a EQUAL 0 OR b EQUAL 0:
 		RETURN 0
@@ -48,8 +62,12 @@ EXPORT FUNCTION lcm(a: integer, b: integer) RETURNS integer:
 	RETURN abs(a / gcd(a, b) * b)
 END FUNCTION lcm
 
-// Integer power by squaring. A negative exponent is a runtime
-// error through the checked arithmetic of the loop guard below.
+COMMENT
+DESCRIPTION
+Integer power by squaring. A negative exponent is a runtime
+error through the checked arithmetic of the loop guard below.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION pow_integer(base: integer, exponent: integer) RETURNS integer:
 	assert(exponent GREATER THAN OR EQUAL 0, "pow_integer exponent is negative")
 	MUTABLE VARIABLE result: integer = 1
@@ -117,8 +135,12 @@ EXPORT FUNCTION average(xs: ARRAY OF integer) RETURNS Maybe OF float:
 	RETURN Some((xs.sum() AS float) / (len(xs) AS float))
 END FUNCTION average
 
-// Median of a copy; the input order is preserved. For an even
-// count the mean of the two middle values is returned.
+COMMENT
+DESCRIPTION
+Median of a copy; the input order is preserved. For an even
+count the mean of the two middle values is returned.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION median(xs: ARRAY OF integer) RETURNS Maybe OF float:
 	IF len(xs) EQUAL 0:
 		RETURN None

@@ -2,9 +2,13 @@
 // codepoint-based, matching the core string semantics.
 // Import with: IMPORT std::strings FROM std AS strings
 
-// Pads on the left with the pad string (repeated, then truncated)
-// until the result has at least width codepoints. An empty pad
-// returns the original string.
+COMMENT
+DESCRIPTION
+Pads on the left with the pad string (repeated, then truncated)
+until the result has at least width codepoints. An empty pad
+returns the original string.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION pad_left(text: string, width: integer, pad: string) RETURNS string:
 	IF len(text) GREATER THAN OR EQUAL width OR len(pad) EQUAL 0:
 		RETURN text
@@ -27,8 +31,12 @@ EXPORT FUNCTION pad_right(text: string, width: integer, pad: string) RETURNS str
 	RETURN text + filler AT 0..(width - len(text))
 END FUNCTION pad_right
 
-// Centers text in width codepoints; the extra codepoint of an odd
-// margin goes on the right.
+COMMENT
+DESCRIPTION
+Centers text in width codepoints; the extra codepoint of an odd
+margin goes on the right.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION center(text: string, width: integer, pad: string) RETURNS string:
 	IF len(text) GREATER THAN OR EQUAL width:
 		RETURN text
@@ -37,8 +45,12 @@ EXPORT FUNCTION center(text: string, width: integer, pad: string) RETURNS string
 	RETURN pad_right(pad_left(text, len(text) + left, pad), width, pad)
 END FUNCTION center
 
-// Splits into lines on "\n", stripping a trailing "\r" from each.
-// A trailing newline does not produce a final empty line.
+COMMENT
+DESCRIPTION
+Splits into lines on "\n", stripping a trailing "\r" from each.
+A trailing newline does not produce a final empty line.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION lines(text: string) RETURNS ARRAY OF string:
 	IF len(text) EQUAL 0:
 		RETURN ARRAY END
@@ -58,7 +70,11 @@ EXPORT FUNCTION lines(text: string) RETURNS ARRAY OF string:
 	RETURN result
 END FUNCTION lines
 
-// Splits on runs of whitespace, dropping empty parts.
+COMMENT
+DESCRIPTION
+Splits on runs of whitespace, dropping empty parts.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION words(text: string) RETURNS ARRAY OF string:
 	MUTABLE VARIABLE result: ARRAY OF string = ARRAY END
 	MUTABLE VARIABLE current: string = EMPTY STRING
@@ -78,8 +94,12 @@ EXPORT FUNCTION words(text: string) RETURNS ARRAY OF string:
 	RETURN result
 END FUNCTION words
 
-// Uppercases the first codepoint (full mapping, so it may
-// expand, as sharp s to SS), leaving the rest unchanged.
+COMMENT
+DESCRIPTION
+Uppercases the first codepoint (full mapping, so it may
+expand, as sharp s to SS), leaving the rest unchanged.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION capitalize(text: string) RETURNS string:
 	IF len(text) EQUAL 0:
 		RETURN text
@@ -87,13 +107,21 @@ EXPORT FUNCTION capitalize(text: string) RETURNS string:
 	RETURN text AT 0..1.upper() + text AT 1..
 END FUNCTION capitalize
 
-// Reverses by codepoint, not by byte. Native hot path.
+COMMENT
+DESCRIPTION
+Reverses by codepoint, not by byte. Native hot path.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION reverse(text: string) RETURNS string:
 	RETURN builtin::string_reverse(text)
 END FUNCTION reverse
 
-// Non-overlapping occurrences of needle. An empty needle counts 0.
-// Native hot path.
+COMMENT
+DESCRIPTION
+Non-overlapping occurrences of needle. An empty needle counts 0.
+Native hot path.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION count_occurrences(text: string, needle: string) RETURNS integer:
 	RETURN builtin::string_count(text, needle)
 END FUNCTION count_occurrences
@@ -116,8 +144,12 @@ EXPORT FUNCTION is_blank(text: string) RETURNS boolean:
 	RETURN len(text.trim()) EQUAL 0
 END FUNCTION is_blank
 
-// Truncates to at most width codepoints, ending with an ellipsis
-// when truncation happened and width leaves room for it.
+COMMENT
+DESCRIPTION
+Truncates to at most width codepoints, ending with an ellipsis
+when truncation happened and width leaves room for it.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION truncate(text: string, width: integer) RETURNS string:
 	IF width LESS THAN OR EQUAL 0:
 		RETURN EMPTY STRING

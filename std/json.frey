@@ -71,8 +71,12 @@ EXPORT FUNCTION is_null(value: JsonValue) RETURNS boolean:
 	END
 END FUNCTION is_null
 
-// Field of an object value, or None when the value is not an
-// object or the field is absent.
+COMMENT
+DESCRIPTION
+Field of an object value, or None when the value is not an
+object or the field is absent.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION get(value: JsonValue, field: string) RETURNS Maybe OF JsonValue:
 	MATCH as_object(value):
 		CASE Some(fields):
@@ -106,7 +110,11 @@ EXPORT FUNCTION number_field(value: JsonValue, field: string) RETURNS Maybe OF f
 	END
 END FUNCTION number_field
 
-// Builds a JsonValue array from strings.
+COMMENT
+DESCRIPTION
+Builds a JsonValue array from strings.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION from_strings(values: ARRAY OF string) RETURNS JsonValue:
 	MUTABLE VARIABLE items: ARRAY OF JsonValue = ARRAY END
 	FOR value: string IN values:
@@ -115,8 +123,12 @@ EXPORT FUNCTION from_strings(values: ARRAY OF string) RETURNS JsonValue:
 	RETURN JsonValue::Array(items)
 END FUNCTION from_strings
 
-// Builds a JsonValue object from parallel key/value arrays.
-// Later duplicate keys win, matching the parser.
+COMMENT
+DESCRIPTION
+Builds a JsonValue object from parallel key/value arrays.
+Later duplicate keys win, matching the parser.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION from_pairs(keys: ARRAY OF string, values: ARRAY OF JsonValue) RETURNS JsonValue:
 	VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}
 	VARIABLE count: integer = min(len(keys), len(values))

@@ -43,10 +43,14 @@ EXPORT FUNCTION run_shell(SHADOW command: string) RETURNS Result OF integer AND 
 	RETURN builtin::process_run(command)
 END FUNCTION run_shell
 
-// One finished child: status is the exit code, or -1 when
-// signal names the terminating signal (POSIX) or the wait
-// timed out. stdout and stderr are empty when the streams
-// were inherited instead of captured.
+COMMENT
+DESCRIPTION
+One finished child: status is the exit code, or -1 when
+signal names the terminating signal (POSIX) or the wait
+timed out. stdout and stderr are empty when the streams
+were inherited instead of captured.
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE Output:
 	EXPORT FIELD status: integer
 	EXPORT FIELD signal: integer
@@ -55,12 +59,16 @@ EXPORT STRUCTURE Output:
 	EXPORT FIELD timed_out: boolean
 END STRUCTURE Output
 
-// One incremental pipe read from read_stdout or read_stderr.
-// Exactly one outcome holds: data is non-empty, eof is true
-// (the stream is closed and drained), or timed_out is true
-// (the deadline passed with no data). Data is raw bytes and
-// may split a multi-byte UTF-8 sequence; frame by length or
-// accumulate before decoding.
+COMMENT
+DESCRIPTION
+One incremental pipe read from read_stdout or read_stderr.
+Exactly one outcome holds: data is non-empty, eof is true
+(the stream is closed and drained), or timed_out is true
+(the deadline passed with no data). Data is raw bytes and
+may split a multi-byte UTF-8 sequence; frame by length or
+accumulate before decoding.
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE PipeRead:
 	EXPORT FIELD data: string
 	EXPORT FIELD eof: boolean
@@ -75,9 +83,13 @@ PRIVATE FUNCTION output_from(raw: (integer, integer, string, string, boolean)) R
 	RETURN NEW Output(status: raw.0, signal: raw.1, stdout: raw.2, stderr: raw.3, timed_out: raw.4)
 END FUNCTION output_from
 
-// A child process specification, built by mutation and run
-// with output, status, or spawn. A Command may be run more
-// than once; each run spawns a fresh child.
+COMMENT
+DESCRIPTION
+A child process specification, built by mutation and run
+with output, status, or spawn. A Command may be run more
+than once; each run spawns a fresh child.
+END DESCRIPTION
+END COMMENT
 EXPORT CLASS Command:
 	PRIVATE FIELD program: string
 	PRIVATE FIELD arguments: ARRAY OF string
@@ -311,9 +323,13 @@ EXPORT CLASS Command:
 	END FUNCTION spawn_piped_asynchronous
 END CLASS Command
 
-// A running child from Command::spawn or spawn_asynchronous.
-// Values copy like other class values, so a copy names the
-// same child; waiting twice is a Failure, never a crash.
+COMMENT
+DESCRIPTION
+A running child from Command::spawn or spawn_asynchronous.
+Values copy like other class values, so a copy names the
+same child; waiting twice is a Failure, never a crash.
+END DESCRIPTION
+END COMMENT
 EXPORT CLASS Child:
 	PRIVATE FIELD handle: integer
 	// The handle is opaque: obtain children from spawn.
@@ -472,9 +488,13 @@ EXPORT CLASS Child:
 	END FUNCTION wait_timeout_asynchronous
 END CLASS Child
 
-// Starts a Command for program, resolved against the
-// effective PATH at spawn time. A program containing a path
-// separator is used as given.
+COMMENT
+DESCRIPTION
+Starts a Command for program, resolved against the
+effective PATH at spawn time. A program containing a path
+separator is used as given.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION command(program: string) RETURNS Command:
 	RETURN NEW Command(program)
 END FUNCTION command

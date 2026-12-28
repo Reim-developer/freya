@@ -22,24 +22,40 @@ EXPORT FUNCTION is_null(p: pointer) RETURNS boolean:
 	RETURN builtin::ffi_is_null(p)
 END FUNCTION is_null
 
-// Zeroed owned memory, 1 byte to 256 MiB; other sizes are
-// runtime errors. Release with free.
+COMMENT
+DESCRIPTION
+Zeroed owned memory, 1 byte to 256 MiB; other sizes are
+runtime errors. Release with free.
+END DESCRIPTION
+END COMMENT
 EXPORT UNSAFE FUNCTION alloc(bytes: integer) RETURNS pointer:
 	RETURN UNSAFE builtin::ffi_alloc(bytes)
 END FUNCTION alloc
 
-// Releases alloc memory. Freeing any other pointer, or freeing
-// twice, is undefined behavior at the C boundary.
+COMMENT
+DESCRIPTION
+Releases alloc memory. Freeing any other pointer, or freeing
+twice, is undefined behavior at the C boundary.
+END DESCRIPTION
+END COMMENT
 EXPORT UNSAFE FUNCTION free(p: pointer) RETURNS void:
 	UNSAFE builtin::ffi_free(p)
 END FUNCTION free
 
-// Byte offset from p; a null base is a runtime error.
+COMMENT
+DESCRIPTION
+Byte offset from p; a null base is a runtime error.
+END DESCRIPTION
+END COMMENT
 EXPORT UNSAFE FUNCTION pointer_add(p: pointer, offset: integer) RETURNS pointer:
 	RETURN UNSAFE builtin::ffi_pointer_add(p, offset)
 END FUNCTION pointer_add
 
-// 8-byte integer at p; null is a runtime error.
+COMMENT
+DESCRIPTION
+8-byte integer at p; null is a runtime error.
+END DESCRIPTION
+END COMMENT
 EXPORT UNSAFE FUNCTION read_integer(p: pointer) RETURNS integer:
 	RETURN UNSAFE builtin::ffi_read_integer(p)
 END FUNCTION read_integer
@@ -48,7 +64,11 @@ EXPORT UNSAFE FUNCTION write_integer(p: pointer, value: integer) RETURNS void:
 	UNSAFE builtin::ffi_write_integer(p, value)
 END FUNCTION write_integer
 
-// 8-byte float at p; null is a runtime error.
+COMMENT
+DESCRIPTION
+8-byte float at p; null is a runtime error.
+END DESCRIPTION
+END COMMENT
 EXPORT UNSAFE FUNCTION read_float(p: pointer) RETURNS float:
 	RETURN UNSAFE builtin::ffi_read_float(p)
 END FUNCTION read_float
@@ -57,7 +77,11 @@ EXPORT UNSAFE FUNCTION write_float(p: pointer, value: float) RETURNS void:
 	UNSAFE builtin::ffi_write_float(p, value)
 END FUNCTION write_float
 
-// One byte at p; null is a runtime error.
+COMMENT
+DESCRIPTION
+One byte at p; null is a runtime error.
+END DESCRIPTION
+END COMMENT
 EXPORT UNSAFE FUNCTION read_byte(p: pointer) RETURNS integer:
 	RETURN UNSAFE builtin::ffi_read_byte(p)
 END FUNCTION read_byte
@@ -66,10 +90,14 @@ EXPORT UNSAFE FUNCTION write_byte(p: pointer, value: integer) RETURNS void:
 	UNSAFE builtin::ffi_write_byte(p, value)
 END FUNCTION write_byte
 
-// A persistent C callback from a closure whose parameters and
-// result have C ABI mappings. The callback value keeps the
-// closure alive; its pointer() method exposes the C function
-// pointer for foreign calls.
+COMMENT
+DESCRIPTION
+A persistent C callback from a closure whose parameters and
+result have C ABI mappings. The callback value keeps the
+closure alive; its pointer() method exposes the C function
+pointer for foreign calls.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC UNSAFE FUNCTION callback(closure: F) WHERE F: typing::AnyType RETURNS Callback OF F:
 	RETURN UNSAFE builtin::ffi_callback(closure)
 END FUNCTION callback
