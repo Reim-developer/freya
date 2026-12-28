@@ -1,0 +1,455 @@
+#include <stdio.h>
+#include "unity.h"
+#include "../test_util.h"
+
+/* Regression: generic overload members are usable end to
+   end. A free call without type arguments selects only
+   non-generic members and a call with type arguments only
+   generic members of that arity; parameter scoring uses the
+   substituted types, including dynamic coercion and
+   deferred arguments. Method sets match a generic receiver
+   pattern against a concrete receiver and take combined
+   implement-first type arguments; a static set on a generic
+   class keeps the class type arguments for
+   monomorphization. A function value is selected by its
+   substituted expected type. Alpha-equivalent members are
+   duplicates regardless of bounds, return type, or
+   asynchronous form, and a bound-only difference is a
+   duplicate. Ambiguity and no-match diagnostics name the
+   generic candidates, and a lone applicable candidate that
+   fails its bounds reports the bound. */
+
+void test_regression_176_generic_overloads(void) {
+    const char *decls =
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE TRAIT Show:\n"
+        "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
+        "END TRAIT Show\n"
+        "PRIVATE STRUCTURE Vec:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Vec\n"
+        "IMPLEMENT Show FOR Vec:\n"
+        "\tPUBLIC FUNCTION show(SELF: Vec) RETURNS string:\n"
+        "\t\tRETURN \"vec\"\n"
+        "\tEND FUNCTION show\n"
+        "END IMPLEMENT Vec\n"
+        "PRIVATE OVERLOAD FUNCTION render(value: integer) "
+        "RETURNS string:\n"
+        "\tRETURN \"plain integer\"\n"
+        "END FUNCTION render\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION render(value: T) "
+        "WHERE T: typing::AnyType RETURNS string:\n"
+        "\tRETURN \"generic\"\n"
+        "END FUNCTION render\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION render"
+        "(value: ARRAY OF T) WHERE T: typing::AnyType "
+        "RETURNS string:\n"
+        "\tRETURN \"generic array\"\n"
+        "END FUNCTION render\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION pick(value: T, "
+        "shown: DYNAMIC Show) WHERE T: typing::AnyType "
+        "RETURNS string:\n"
+        "\tRETURN \"dynamic\"\n"
+        "END FUNCTION pick\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION pick(value: T, "
+        "other: Vec) WHERE T: typing::AnyType RETURNS string:\n"
+        "\tRETURN \"exact\"\n"
+        "END FUNCTION pick\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION choose(value: T, "
+        "maybe: Maybe OF T) WHERE T: typing::AnyType "
+        "RETURNS string:\n"
+        "\tRETURN \"maybe\"\n"
+        "END FUNCTION choose\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION choose(value: T, "
+        "items: ARRAY OF T) WHERE T: typing::AnyType "
+        "RETURNS string:\n"
+        "\tRETURN \"array\"\n"
+        "END FUNCTION choose\n"
+        "PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:\n"
+        "\tPRIVATE FIELD value: T\n"
+        "\tPUBLIC CONSTRUCTOR(value: T)\n"
+        "\tPUBLIC OVERLOAD FUNCTION get(SELF: SELF, "
+        "key: integer) RETURNS integer:\n"
+        "\t\tRETURN key\n"
+        "\tEND FUNCTION get\n"
+        "\tPUBLIC OVERLOAD FUNCTION get(SELF: SELF, "
+        "key: string) RETURNS integer:\n"
+        "\t\tRETURN len(key)\n"
+        "\tEND FUNCTION get\n"
+        "\tPUBLIC GENERIC OVERLOAD FUNCTION show(SELF: SELF, "
+        "value: U) WHERE U: typing::AnyType RETURNS string:\n"
+        "\t\tRETURN \"show generic\"\n"
+        "\tEND FUNCTION show\n"
+        "\tPUBLIC GENERIC OVERLOAD FUNCTION show(SELF: SELF, "
+        "value: ARRAY OF U) WHERE U: typing::AnyType "
+        "RETURNS string:\n"
+        "\t\tRETURN \"show array\"\n"
+        "\tEND FUNCTION show\n"
+        "\tPUBLIC STATIC OVERLOAD FUNCTION make(value: T) "
+        "RETURNS Box OF T:\n"
+        "\t\tRETURN NEW Box OF T(value)\n"
+        "\tEND FUNCTION make\n"
+        "\tPUBLIC STATIC OVERLOAD FUNCTION make"
+        "(value: ARRAY OF T) RETURNS Box OF (ARRAY OF T):\n"
+        "\t\tRETURN NEW Box OF (ARRAY OF T)(value)\n"
+        "\tEND FUNCTION make\n"
+        "END CLASS Box\n"
+        "PRIVATE GENERIC STRUCTURE Duo "
+        "WHERE T: typing::AnyType, U: typing::AnyType:\n"
+        "\tPUBLIC FIELD first: T\n"
+        "\tPUBLIC FIELD second: U\n"
+        "END STRUCTURE Duo\n"
+        "GENERIC IMPLEMENT Duo OF T AND U "
+        "WHERE T: typing::AnyType, U: typing::AnyType:\n"
+        "\tPUBLIC OVERLOAD FUNCTION pick(SELF: Duo OF T AND U, "
+        "key: T) RETURNS string:\n"
+        "\t\tRETURN \"first\"\n"
+        "\tEND FUNCTION pick\n"
+        "\tPUBLIC OVERLOAD FUNCTION pick(SELF: Duo OF T AND U, "
+        "key: U) RETURNS string:\n"
+        "\t\tRETURN \"second\"\n"
+        "\tEND FUNCTION pick\n"
+        "END IMPLEMENT Duo\n"
+        "PRIVATE GENERIC STRUCTURE Wrap "
+        "WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "END STRUCTURE Wrap\n"
+        "GENERIC IMPLEMENT Wrap OF T "
+        "WHERE T: typing::AnyType:\n"
+        "\tPUBLIC OVERLOAD FUNCTION get(SELF: Wrap OF T, "
+        "key: T) RETURNS string:\n"
+        "\t\tRETURN \"generic receiver\"\n"
+        "\tEND FUNCTION get\n"
+        "\tPUBLIC OVERLOAD FUNCTION get(SELF: Wrap OF T, "
+        "key: boolean) RETURNS string:\n"
+        "\t\tRETURN \"generic boolean\"\n"
+        "\tEND FUNCTION get\n"
+        "END IMPLEMENT Wrap\n"
+        "IMPLEMENT Wrap OF integer:\n"
+        "\tPUBLIC OVERLOAD FUNCTION get"
+        "(SELF: Wrap OF integer, key: string) RETURNS string:\n"
+        "\t\tRETURN \"concrete receiver\"\n"
+        "\tEND FUNCTION get\n"
+        "\tPUBLIC OVERLOAD FUNCTION get"
+        "(SELF: Wrap OF integer, key: float) RETURNS string:\n"
+        "\t\tRETURN \"concrete float\"\n"
+        "\tEND FUNCTION get\n"
+        "END IMPLEMENT Wrap\n"
+        "PRIVATE OVERLOAD ASYNCHRONOUS FUNCTION fetch"
+        "(value: integer) RETURNS Future OF string:\n"
+        "\tRETURN \"plain fetch\"\n"
+        "END FUNCTION fetch\n"
+        "PRIVATE GENERIC OVERLOAD ASYNCHRONOUS FUNCTION fetch"
+        "(value: T) WHERE T: typing::AnyType "
+        "RETURNS Future OF string:\n"
+        "\tRETURN \"generic fetch\"\n"
+        "END FUNCTION fetch\n"
+        "PRIVATE OVERLOAD GENERATOR FUNCTION seq"
+        "(value: integer) RETURNS Iterator OF string:\n"
+        "\tYIELD \"plain seq\"\n"
+        "END FUNCTION seq\n"
+        "PRIVATE GENERIC OVERLOAD GENERATOR FUNCTION seq"
+        "(value: T) WHERE T: typing::AnyType "
+        "RETURNS Iterator OF string:\n"
+        "\tYIELD \"generic seq\"\n"
+        "END FUNCTION seq\n";
+    const char *main_body =
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(render(1))\n"
+        "\tprint(render OF integer(1))\n"
+        "\tprint(render OF string(\"x\"))\n"
+        "\tprint(render OF integer(ARRAY 1, 2 END))\n"
+        "\tVARIABLE v: Vec = NEW Vec(x: 1)\n"
+        "\tprint(pick OF integer(1, v))\n"
+        "\tVARIABLE shown: DYNAMIC Show = v\n"
+        "\tprint(pick OF integer(1, shown))\n"
+        "\tprint(choose OF integer(1, None))\n"
+        "\tprint(choose OF integer(1, ARRAY END))\n"
+        "\tVARIABLE box: Box OF integer = "
+        "NEW Box OF integer(41)\n"
+        "\tprint(box.get(7))\n"
+        "\tprint(box.get(\"abcd\"))\n"
+        "\tprint(box.get OF integer(8))\n"
+        "\tprint(box.show OF integer AND string(\"x\"))\n"
+        "\tprint(box.show OF integer AND integer"
+        "(ARRAY 1 END))\n"
+        "\tVARIABLE made: Box OF integer = "
+        "Box::make OF integer(9)\n"
+        "\tprint(made.get(1))\n"
+        "\tVARIABLE made_array: Box OF (ARRAY OF integer) = "
+        "Box::make OF integer(ARRAY 1, 2 END)\n"
+        "\tprint(made_array.get(\"abc\"))\n"
+        "\tVARIABLE duo: Duo OF integer AND string = "
+        "NEW Duo OF integer AND string(first: 1, "
+        "second: \"x\")\n"
+        "\tprint(duo.pick(1))\n"
+        "\tprint(duo.pick(\"x\"))\n"
+        "\tprint(duo.pick OF integer AND string(2))\n"
+        "\tVARIABLE wrap_int: Wrap OF integer = "
+        "NEW Wrap OF integer(value: 1)\n"
+        "\tprint(wrap_int.get(1))\n"
+        "\tprint(wrap_int.get(\"x\"))\n"
+        "\tprint(wrap_int.get(TRUE))\n"
+        "\tVARIABLE wrap_str: Wrap OF string = "
+        "NEW Wrap OF string(value: \"x\")\n"
+        "\tprint(wrap_str.get(\"x\"))\n"
+        "\tVARIABLE plain_value: Function(integer) "
+        "RETURNS string = render\n"
+        "\tprint(plain_value(1))\n"
+        "\tVARIABLE generic_value: Function(string) "
+        "RETURNS string = render OF string\n"
+        "\tprint(generic_value(\"x\"))\n"
+        "\tVARIABLE generic_int: Function(integer) "
+        "RETURNS string = render OF integer\n"
+        "\tprint(generic_int(1))\n"
+        "\tprint(block_on(fetch(1)))\n"
+        "\tprint(block_on(fetch OF string(\"x\")))\n"
+        "\tFOR item: string IN seq(1):\n"
+        "\t\tprint(item)\n"
+        "\tEND\n"
+        "\tFOR item: string IN seq OF string(\"x\"):\n"
+        "\t\tprint(item)\n"
+        "\tEND\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tWHILE i LESS THAN 200:\n"
+        "\t\tBIND total + len(render OF integer(i)) "
+        "TO total\n"
+        "\t\tBIND total + len(box.show OF integer AND "
+        "string(\"x\")) TO total\n"
+        "\t\tBIND i + 1 TO i\n"
+        "\tEND\n"
+        "\tprint(total)\n"
+        "END FUNCTION main\n";
+    char program[16384];
+    snprintf(program, sizeof(program), "%s%s", decls,
+             main_body);
+    RunResult vm = run_source_options(program, 0, 1);
+    RunResult jit = run_source_options(program, 1, 1);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, vm.status,
+                                  vm.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(
+        "plain integer\ngeneric\ngeneric\ngeneric array\n"
+        "exact\ndynamic\nmaybe\narray\n7\n4\n8\n"
+        "show generic\nshow array\n1\n3\nfirst\nsecond\n"
+        "first\ngeneric receiver\nconcrete receiver\n"
+        "generic boolean\ngeneric receiver\nplain integer\n"
+        "generic\ngeneric\nplain fetch\ngeneric fetch\n"
+        "plain seq\ngeneric seq\n3800\n",
+        vm.output);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status,
+                                  jit.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
+
+    /* Alpha-equivalent members duplicate regardless of
+       bounds, return type, and asynchronous form. */
+    expect_error(
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
+        "WHERE T: Ord RETURNS integer:\n"
+        "\tRETURN 1\n"
+        "END FUNCTION f\n"
+        "PRIVATE GENERIC OVERLOAD ASYNCHRONOUS FUNCTION f"
+        "(x: U) WHERE U: typing::AnyType "
+        "RETURNS Future OF string:\n"
+        "\tRETURN \"s\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(f OF integer(1))\n"
+        "END FUNCTION main\n",
+        "duplicates the parameter types");
+    /* A bound-only difference is a duplicate. */
+    expect_error(
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f(x: integer) "
+        "WHERE T: Ord RETURNS Maybe OF T:\n"
+        "\tRETURN None\n"
+        "END FUNCTION f\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f(x: integer) "
+        "WHERE T: typing::AnyType RETURNS Maybe OF T:\n"
+        "\tRETURN None\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(f OF integer(1).value_or(0))\n"
+        "END FUNCTION main\n",
+        "duplicates the parameter types");
+    /* Ambiguity lists the generic candidates with their
+       type parameters and bounds. */
+    expect_error(
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE TRAIT A:\n"
+        "\tPUBLIC FUNCTION a(SELF: SELF) RETURNS string\n"
+        "END TRAIT A\n"
+        "PRIVATE TRAIT B:\n"
+        "\tPUBLIC FUNCTION b(SELF: SELF) RETURNS string\n"
+        "END TRAIT B\n"
+        "PRIVATE STRUCTURE S:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE S\n"
+        "IMPLEMENT A FOR S:\n"
+        "\tPUBLIC FUNCTION a(SELF: S) RETURNS string:\n"
+        "\t\tRETURN \"a\"\n"
+        "\tEND FUNCTION a\n"
+        "END IMPLEMENT S\n"
+        "IMPLEMENT B FOR S:\n"
+        "\tPUBLIC FUNCTION b(SELF: S) RETURNS string:\n"
+        "\t\tRETURN \"b\"\n"
+        "\tEND FUNCTION b\n"
+        "END IMPLEMENT S\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T, "
+        "y: DYNAMIC A) WHERE T: typing::AnyType "
+        "RETURNS string:\n"
+        "\tRETURN \"A\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T, "
+        "y: DYNAMIC B) WHERE T: typing::AnyType "
+        "RETURNS string:\n"
+        "\tRETURN \"B\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE s: S = NEW S(x: 1)\n"
+        "\tprint(f OF integer(1, s))\n"
+        "END FUNCTION main\n",
+        "more than one overload applies: "
+        "f OF T WHERE T: typing.AnyType");
+    /* No match lists the generic candidates. */
+    expect_error(
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
+        "WHERE T: typing::AnyType RETURNS string:\n"
+        "\tRETURN \"generic\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f"
+        "(x: ARRAY OF T) WHERE T: typing::AnyType "
+        "RETURNS string:\n"
+        "\tRETURN \"array\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(f OF integer(1.5))\n"
+        "END FUNCTION main\n",
+        "no overload of 'f' matches");
+    /* Without type arguments only non-generic members
+       apply, so a generic-only set does not match. */
+    expect_error(
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
+        "WHERE T: typing::AnyType RETURNS string:\n"
+        "\tRETURN \"generic\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f"
+        "(x: ARRAY OF T) WHERE T: typing::AnyType "
+        "RETURNS string:\n"
+        "\tRETURN \"array\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(f(1))\n"
+        "END FUNCTION main\n",
+        "generic candidates require explicit type arguments");
+    /* With type arguments only generic members of that
+       arity apply. */
+    expect_error(
+        "PRIVATE OVERLOAD FUNCTION f(x: integer) "
+        "RETURNS string:\n"
+        "\tRETURN \"integer\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE OVERLOAD FUNCTION f(x: string) "
+        "RETURNS string:\n"
+        "\tRETURN \"string\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(f OF integer(1))\n"
+        "END FUNCTION main\n",
+        "type arguments select generic candidates");
+    expect_error(
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
+        "WHERE T: typing::AnyType RETURNS string:\n"
+        "\tRETURN \"generic\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f"
+        "(x: ARRAY OF T) WHERE T: typing::AnyType "
+        "RETURNS string:\n"
+        "\tRETURN \"array\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(f OF integer AND string(1))\n"
+        "END FUNCTION main\n",
+        "no overload of 'f' matches");
+    /* The lone applicable candidate failing its bound
+       reports the bound, not a bare no-match. */
+    expect_error(
+        "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
+        "WHERE T: Ord RETURNS string:\n"
+        "\tRETURN \"generic\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f"
+        "(x: ARRAY OF T) WHERE T: Ord RETURNS string:\n"
+        "\tRETURN \"array\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(f OF boolean(TRUE))\n"
+        "END FUNCTION main\n",
+        "does not satisfy bound Ord");
+    /* An implement bound failure on a method set reports
+       the bound. */
+    expect_error(
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC STRUCTURE Box "
+        "WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "END STRUCTURE Box\n"
+        "GENERIC IMPLEMENT Box OF T WHERE T: Ord:\n"
+        "\tPUBLIC OVERLOAD FUNCTION get(SELF: Box OF T, "
+        "key: integer) RETURNS integer:\n"
+        "\t\tRETURN key\n"
+        "\tEND FUNCTION get\n"
+        "\tPUBLIC OVERLOAD FUNCTION get(SELF: Box OF T, "
+        "key: string) RETURNS integer:\n"
+        "\t\tRETURN len(key)\n"
+        "\tEND FUNCTION get\n"
+        "END IMPLEMENT Box\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE box: Box OF boolean = "
+        "NEW Box OF boolean(value: TRUE)\n"
+        "\tprint(box.get(1))\n"
+        "END FUNCTION main\n",
+        "does not satisfy bound Ord");
+    /* A generic function value with a mismatched expected
+       type lists the generic candidates. */
+    expect_error(
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
+        "WHERE T: typing::AnyType RETURNS string:\n"
+        "\tRETURN \"generic\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f"
+        "(x: ARRAY OF T) WHERE T: typing::AnyType "
+        "RETURNS string:\n"
+        "\tRETURN \"array\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE g: Function(boolean) RETURNS string = "
+        "f OF string\n"
+        "\tprint(g(TRUE))\n"
+        "END FUNCTION main\n",
+        "no overload of 'f' has type");
+    /* A plain member sharing the name of a generic set
+       still needs the marker. */
+    expect_error(
+        "IMPORT std::typing FROM std AS typing\n"
+        "PRIVATE FUNCTION f(x: integer) RETURNS string:\n"
+        "\tRETURN \"plain\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
+        "WHERE T: typing::AnyType RETURNS string:\n"
+        "\tRETURN \"generic\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE OVERLOAD FUNCTION f(x: string) "
+        "RETURNS string:\n"
+        "\tRETURN \"string\"\n"
+        "END FUNCTION f\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(f(1))\n"
+        "END FUNCTION main\n",
+        "every member of an overload set must carry");
+}

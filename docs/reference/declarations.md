@@ -237,10 +237,31 @@ names, defaults, and the return type are not part of the
 signature, so two members differing only in those are an
 error. For methods the receiver type is part of the set
 identity and `SELF` is excluded from the signature; instance
-and static methods form separate sets. Generic members,
-default parameters, variadic parameters, constructors, trait
-methods, trait-implementation methods, native functions, and
+and static methods form separate sets. Default parameters,
+variadic parameters, constructors, trait methods,
+trait-implementation methods, native functions, and
 `UNSAFE FOREIGN` functions cannot carry the marker.
+
+Members may be generic, and a set may mix generic and
+non-generic members. Two generic members whose parameter
+types agree after renaming their type parameters by position
+are duplicates, even when their bounds, return types, or
+`ASYNCHRONOUS` and `GENERATOR` forms differ; a bound-only
+difference is a duplicate. A call without type arguments
+selects only non-generic members, and a call with type
+arguments selects only generic members of that arity, so
+`render(1)` and `render OF integer(1)` can select different
+members. Parameter matching uses the substituted parameter
+types, including coercion to a substituted `DYNAMIC Trait`
+parameter and deferred arguments such as `None` and an empty
+array. When the only applicable member fails its bounds, the
+error names the bound. A method set on a generic receiver
+pattern such as `Box OF T` matches a concrete receiver such
+as `Box OF integer`; method type arguments are combined
+implement-first, as in `box.show OF integer AND string("x")`
+for a `Box OF integer` receiver and a method parameter `U`.
+A static set on a generic class takes the class type
+arguments, as in `Box::make OF integer(7)`.
 
 A call selects the member whose parameter types match the
 argument types exactly. Resolution performs no implicit
@@ -252,9 +273,40 @@ no member is strictly more specific than another applicable
 member, is ambiguous (E2102) and lists the candidates. A
 call matching no member is E2103 and lists the set. Named
 arguments select by the member's parameter names. As a
-value, a set name is selected by an expected `Function` type;
-with no expected type, or with one no member has, it is an
-error listing the candidates.
+value, type arguments select the generic members of that
+arity and no type arguments the non-generic members; among
+those, an expected `Function` type selects by the substituted
+member type, as in
+`VARIABLE f: Function(string) RETURNS string = render OF string`.
+With no expected type and more than one eligible member, or
+with an expected type no eligible member has, it is an error
+listing the candidates with their type parameters and bounds.
+
+```freya run
+IMPORT std::typing FROM std AS typing
+
+PRIVATE OVERLOAD FUNCTION render(value: integer) RETURNS string:
+    RETURN "plain integer"
+END FUNCTION render
+
+PRIVATE GENERIC OVERLOAD FUNCTION render(value: T) WHERE T: typing::AnyType RETURNS string:
+    RETURN "generic"
+END FUNCTION render
+
+PRIVATE GENERIC OVERLOAD FUNCTION render(value: ARRAY OF T) WHERE T: typing::AnyType RETURNS string:
+    RETURN "generic array"
+END FUNCTION render
+
+PRIVATE FUNCTION main() RETURNS void:
+    print(render(1))
+    print(render OF integer(1))
+    print(render OF integer(ARRAY 1, 2 END))
+END FUNCTION main
+// output:
+// plain integer
+// generic
+// generic array
+```
 
 ```freya compile-error
 PRIVATE OVERLOAD FUNCTION render(value: integer) RETURNS string:

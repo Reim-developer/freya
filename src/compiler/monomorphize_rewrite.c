@@ -629,8 +629,13 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
     }
     if (expr->kind == FREYA_EXPR_FUNCTION_REF && expr->type_args.count > 0) {
         size_t index = 0;
-        const FreyaFunction *decl =
-            freya_mono_find_function_decl(mono, expr->text, &index);
+        /* An overload member is named by its resolved
+           mangled name; the written text is the set name. */
+        const FreyaFunction *decl = freya_mono_find_function_decl(
+            mono,
+            expr->resolved_name != NULL ? expr->resolved_name
+                                        : expr->text,
+            &index);
         if (decl != NULL && decl->type_params.count > 0 &&
             expr->type_args.count == decl->type_params.count) {
             expr->resolved_name = freya_mono_request_instantiation(

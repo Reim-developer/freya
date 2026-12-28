@@ -346,6 +346,9 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
 typedef struct {
     FreyaFunction *function;
     const FreyaImplementDecl *implement; /* NULL for a free function */
+    /* Combined implement-first type arguments, filled by
+       resolution on the chosen candidate. */
+    FreyaVec type_args;
 } FreyaOverloadCandidate;
 
 const char *freya_checker_function_display_name(
@@ -357,13 +360,25 @@ size_t freya_checker_overload_candidates(FreyaChecker *checker,
 size_t freya_checker_method_overload_candidates(
     FreyaChecker *checker, const FreyaType *receiver,
     const char *name, int is_static, FreyaVec *out);
+/* receiver is NULL for a free call; for a static call the
+   expression type arguments are the class type arguments. */
 const FreyaOverloadCandidate *freya_checker_resolve_overload(
     FreyaChecker *checker, FreyaExpr *expr,
-    const FreyaVec *candidates, const char *display_name);
-const FreyaFunction *freya_checker_select_overload_value(
+    FreyaVec *candidates, const char *display_name,
+    const FreyaType *receiver, int is_static);
+const FreyaOverloadCandidate *freya_checker_select_overload_value(
     FreyaChecker *checker, FreyaExpr *expr,
-    const FreyaVec *candidates, const char *display_name,
+    FreyaVec *candidates, const char *display_name,
     FreyaType *expected);
+/* A candidate signature type with its combined type
+   arguments substituted. */
+FreyaType *freya_checker_overload_substituted(
+    FreyaChecker *checker,
+    const FreyaOverloadCandidate *candidate,
+    const FreyaType *type);
+/* Appends the bound expression text to buffer. */
+void freya_checker_bound_expr_name(const FreyaBoundExpr *expr,
+                                   char *buffer, size_t size);
 int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                                     FreyaType *receiver, FreyaType **result_out);
 int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,

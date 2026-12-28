@@ -736,7 +736,7 @@ static FreyaBoundExpr *substitute_bound_expr(
     return result;
 }
 
-static void bound_expr_name(const FreyaBoundExpr *expr, char *buffer,
+void freya_checker_bound_expr_name(const FreyaBoundExpr *expr, char *buffer,
                             size_t size) {
     size_t used = strlen(buffer);
     if (expr == NULL || used + 1 >= size) {
@@ -758,14 +758,14 @@ static void bound_expr_name(const FreyaBoundExpr *expr, char *buffer,
     case FREYA_BOUND_EXPR_AND:
     case FREYA_BOUND_EXPR_OR:
         snprintf(buffer + used, size - used, "(");
-        bound_expr_name(expr->left, buffer, size);
+        freya_checker_bound_expr_name(expr->left, buffer, size);
         used = strlen(buffer);
         if (used + 1 < size) {
             snprintf(buffer + used, size - used, " %s ",
                      expr->kind == FREYA_BOUND_EXPR_AND ? "AND"
                                                         : "OR");
         }
-        bound_expr_name(expr->right, buffer, size);
+        freya_checker_bound_expr_name(expr->right, buffer, size);
         used = strlen(buffer);
         if (used + 1 < size) {
             snprintf(buffer + used, size - used, ")");
@@ -946,7 +946,7 @@ void freya_checker_check_bounds(FreyaChecker *checker,
                 char type_buffer[160];
                 char bound_buffer[256];
                 bound_buffer[0] = '\0';
-                bound_expr_name(needed, bound_buffer,
+                freya_checker_bound_expr_name(needed, bound_buffer,
                                 sizeof bound_buffer);
                 freya_checker_diag(
                     checker, span, FREYA_DIAG_TYPE_BOUND,

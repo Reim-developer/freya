@@ -393,12 +393,18 @@ in the superseded 0.2.0 section.
 - Function overloading: free functions, class methods, and
   inherent `IMPLEMENT` methods may form an overload set
   sharing one name, visibility, and module, each declared
-  with the `OVERLOAD` marker (`public overload function
-  render(value: integer) -> string:`; `static`, `async`,
-  and `GENERATOR` forms included). Members differ in their
-  parameter types, no other module extends the set, and a
-  plain function or method sharing the set name, or a lone
-  member with no partner, is an error.
+  with the `OVERLOAD` marker (`PUBLIC OVERLOAD FUNCTION
+  render(value: integer) RETURNS string:`; `STATIC`,
+  `ASYNCHRONOUS`, and `GENERATOR` forms included). Members
+  differ in their parameter types, no other module extends
+  the set, and a plain function or method sharing the set
+  name, or a lone member with no partner, is an error.
+  Members may be generic: a call without type arguments
+  selects only non-generic members and a call with type
+  arguments only generic members of that arity, matched by
+  substituted parameter types, including method sets on a
+  generic receiver, static sets on a generic class, and
+  members used as values.
 
 - The `TcpStream`, `TcpListener`, `TlsStream`, `TlsListener`,
   and `Child` constructors are private, so an arbitrary

@@ -125,16 +125,19 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
             FreyaMethodMatch chosen_match;
             FreyaVec chosen_params;
             const char *chosen_name = NULL;
-            if (expr->type_args.count > 0) {
-                freya_checker_diag(
-                    checker, expr->span,
-                    FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                    "overload set '%s' is not generic; remove "
-                    "the type arguments",
-                    expr->text);
+            {
+                size_t t;
+                for (t = 0; t < expr->type_args.count; t++) {
+                    freya_checker_validate_type(
+                        checker,
+                        *(FreyaType **)freya_vec_get(
+                            &expr->type_args, t),
+                        0, "a type argument");
+                }
             }
             chosen = freya_checker_resolve_overload(
-                checker, expr, &overload_candidates, expr->text);
+                checker, expr, &overload_candidates, expr->text,
+                receiver, 0);
             if (chosen == NULL) {
                 return freya_checker_error_type(checker,
                                                 expr->span);
@@ -162,12 +165,14 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                 checker, &chosen_match, &chosen_params,
                 &chosen_name);
             expr->resolved_name = chosen_name;
+            expr->type_args = chosen->type_args;
             expr->callee_function = chosen->function;
             freya_checker_annotation_use_site(
                 checker, expr->span,
                 &chosen->function->annotations, "METHOD",
                 expr->text, chosen_name);
-            return chosen->function->return_type;
+            return freya_checker_overload_substituted(
+                checker, chosen, chosen->function->return_type);
         }
     }
     if (!freya_checker_find_method(checker, receiver, expr->text, &match)) {

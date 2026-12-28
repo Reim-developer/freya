@@ -146,6 +146,18 @@ arguments work and select by the member's parameter names.
 Used as a value, the set name needs an expected `Function`
 type to select one member; without one it is ambiguous.
 
+Members may be generic. A call without type arguments
+selects only non-generic members, and a call with type
+arguments only generic members of that arity, matched by
+their substituted parameter types: with a plain
+`render(value: integer)` member and a generic
+`render(value: T)` member, `render(1)` selects the plain
+member and `render OF integer(1)` the generic one. The same
+selection applies to a member used as a value, as in
+`render OF string`. Method sets on a generic receiver match
+the concrete receiver and take combined implement-first type
+arguments.
+
 Every member declares the marker, one visibility, and one
 module: a lone member, a plain function or method sharing the
 name, and a set extended from another module are errors. Two
@@ -153,9 +165,9 @@ members with the same parameter types are an error even when
 their parameter names or return types differ, because the
 return type is not part of the signature. Methods overload
 within their receiver type, static methods form their own
-set, and `SELF` is not part of a method signature. Generic
-members, default and variadic parameters, constructors, trait
-methods, and `UNSAFE FOREIGN` functions cannot be overloaded.
+set, and `SELF` is not part of a method signature. Default
+and variadic parameters, constructors, trait methods, and
+`UNSAFE FOREIGN` functions cannot be overloaded.
 The full rules are in
 [Declarations](../reference/declarations.md#overloading).
 

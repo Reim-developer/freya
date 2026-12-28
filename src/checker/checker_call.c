@@ -516,16 +516,16 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                 checker, name, &overload_candidates) > 0) {
             const FreyaOverloadCandidate *chosen;
             const FreyaFunction *function;
-            if (expr->type_args.count > 0) {
-                freya_checker_diag(
-                    checker, expr->span,
-                    FREYA_DIAG_TYPE_ARGUMENT_COUNT,
-                    "overload set '%s' is not generic; remove "
-                    "the type arguments",
-                    name);
+            size_t t;
+            for (t = 0; t < expr->type_args.count; t++) {
+                freya_checker_validate_type(
+                    checker,
+                    *(FreyaType **)freya_vec_get(&expr->type_args,
+                                                 t),
+                    0, "a type argument");
             }
             chosen = freya_checker_resolve_overload(
-                checker, expr, &overload_candidates, name);
+                checker, expr, &overload_candidates, name, NULL, 0);
             if (chosen == NULL) {
                 return freya_checker_error_type(checker,
                                                 expr->span);
@@ -552,7 +552,8 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                     "%s(...) at the unsafe boundary",
                     shown, shown);
             }
-            return function->return_type;
+            return freya_checker_overload_substituted(
+                checker, chosen, function->return_type);
         }
         const FreyaFunction *function = freya_checker_find_function(checker, name);
         if (function == NULL) {

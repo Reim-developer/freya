@@ -63,9 +63,24 @@ END FUNCTION main
 ```
 
 Generic methods take explicit type arguments at the call site, implement
-parameters first: `heap.push OF integer(3)`, `repeat.peek<string,
-integer>(7)`. The exceptions to explicit type arguments are stated once
-in [Types](types.md#inference-exceptions).
+parameters first: `heap.push OF integer(3)`,
+`repeat.peek OF string AND integer(7)`. The exceptions to explicit
+type arguments are stated once in
+[Types](types.md#inference-exceptions).
+
+Generic overload members follow the same rule. A call without
+type arguments selects only non-generic members of the set,
+and a call with type arguments only generic members of that
+arity; matching uses the substituted parameter types. Method
+sets match a generic receiver pattern against the concrete
+receiver and take combined implement-first type arguments,
+and a static set on a generic class takes the class type
+arguments. A generic member used as a value is written with
+its type arguments and selected by its substituted expected
+`Function` type. Members whose parameter types agree after
+renaming type parameters by position are duplicates regardless
+of bounds, return type, or asynchronous form. See
+[Declarations](declarations.md#overloading).
 
 ## Checking generic declarations
 
