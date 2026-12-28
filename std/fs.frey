@@ -1,11 +1,15 @@
-// Filesystem access. File contents are text: read and write move
-// the exact string bytes with no newline translation on any
-// platform, and the text pair is the explicit translation.
-// Import with: IMPORT std::fs FROM std AS fs
+COMMENT
+DESCRIPTION
+Filesystem access. File contents are text: read and write move
+the exact string bytes with no newline translation on any
+platform, and the text pair is the explicit translation.
+Import with: IMPORT std::fs FROM std AS fs
 
-// Whole file, exact bytes. Failure is Failure("path: os error"),
-// never a runtime error; invalid UTF-8 content is
-// Failure("path: invalid UTF-8"). Files over 64 MiB are Failure.
+Whole file, exact bytes. Failure is Failure("path: os error"),
+never a runtime error; invalid UTF-8 content is
+Failure("path: invalid UTF-8"). Files over 64 MiB are Failure.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -13,8 +17,12 @@ EXPORT FUNCTION read(path: string) RETURNS Result OF string AND string:
 	RETURN builtin::read_file(path)
 END FUNCTION read
 
-// Like read, then CRLF and CR line endings are normalized to LF.
-// The only newline translation on read, explicit in the name.
+COMMENT
+DESCRIPTION
+Like read, then CRLF and CR line endings are normalized to LF.
+The only newline translation on read, explicit in the name.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -22,8 +30,12 @@ EXPORT FUNCTION read_text(path: string) RETURNS Result OF string AND string:
 	RETURN builtin::read_text_file(path)
 END FUNCTION read_text
 
-// Creates or truncates and writes the exact string bytes; Success is
-// bytes written. Failure is Failure as in read.
+COMMENT
+DESCRIPTION
+Creates or truncates and writes the exact string bytes; Success is
+bytes written. Failure is Failure as in read.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -31,10 +43,14 @@ EXPORT FUNCTION write(path: string, content: string) RETURNS Result OF integer A
 	RETURN builtin::write_file(path, content)
 END FUNCTION write
 
-// Like write, but LF line endings are written as CRLF, the
-// Windows text convention, on every platform. An existing CRLF
-// stays one CRLF and a lone CR is written as data. Success is the
-// byte count on disk, after translation.
+COMMENT
+DESCRIPTION
+Like write, but LF line endings are written as CRLF, the
+Windows text convention, on every platform. An existing CRLF
+stays one CRLF and a lone CR is written as data. Success is the
+byte count on disk, after translation.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -42,7 +58,11 @@ EXPORT FUNCTION write_text(path: string, content: string) RETURNS Result OF inte
 	RETURN builtin::write_text_file(path, content)
 END FUNCTION write_text
 
-// Whether the path exists.
+COMMENT
+DESCRIPTION
+Whether the path exists.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	inline()
 END
@@ -50,7 +70,11 @@ EXPORT FUNCTION exists(path: string) RETURNS boolean:
 	RETURN builtin::fs_exists(path)
 END FUNCTION exists
 
-// Removes a file or empty directory.
+COMMENT
+DESCRIPTION
+Removes a file or empty directory.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -58,7 +82,11 @@ EXPORT FUNCTION remove(path: string) RETURNS Result OF integer AND string:
 	RETURN builtin::fs_remove(path)
 END FUNCTION remove
 
-// Creates one directory. The parent must already exist.
+COMMENT
+DESCRIPTION
+Creates one directory. The parent must already exist.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -66,7 +94,11 @@ EXPORT FUNCTION mkdir(path: string) RETURNS Result OF integer AND string:
 	RETURN builtin::fs_mkdir(path)
 END FUNCTION mkdir
 
-// Entry names in a directory, excluding dot entries.
+COMMENT
+DESCRIPTION
+Entry names in a directory, excluding dot entries.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -74,8 +106,12 @@ EXPORT FUNCTION read_dir(path: string) RETURNS Result OF (ARRAY OF string) AND s
 	RETURN builtin::fs_read_dir(path)
 END FUNCTION read_dir
 
-// Asynchronous read: the read runs off the event loop and the future
-// completes with the same Result as read.
+COMMENT
+DESCRIPTION
+Asynchronous read: the read runs off the event loop and the future
+completes with the same Result as read.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -84,8 +120,12 @@ EXPORT ASYNCHRONOUS FUNCTION read_asynchronous(path: string) RETURNS Future OF (
 	RETURN AWAIT builtin::asynchronous_read_file(path)
 END FUNCTION read_asynchronous
 
-// Asynchronous write: the write runs off the event loop and the future
-// completes with the same Result as write.
+COMMENT
+DESCRIPTION
+Asynchronous write: the write runs off the event loop and the future
+completes with the same Result as write.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -173,13 +213,17 @@ EXPORT FUNCTION set_modified_ms(path: string, milliseconds: integer) RETURNS Res
 	RETURN builtin::fs_set_modified_ms(path, milliseconds)
 END FUNCTION set_modified_ms
 
-// Creates a fresh directory under the system temporary
-// directory (TMPDIR, else TEMP, else TMP, else /tmp) named
-// "<prefix>-<random hex>" and returns its path. The prefix
-// is one path component: a separator in it is Failure. The
-// caller owns the directory and removes it, typically with
-// remove_all. Creation retries on a name collision and
-// fails after sixteen attempts.
+COMMENT
+DESCRIPTION
+Creates a fresh directory under the system temporary
+directory (TMPDIR, else TEMP, else TMP, else /tmp) named
+"<prefix>-<random hex>" and returns its path. The prefix
+is one path component: a separator in it is Failure. The
+caller owns the directory and removes it, typically with
+remove_all. Creation retries on a name collision and
+fails after sixteen attempts.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -213,9 +257,13 @@ EXPORT FUNCTION temp_dir(prefix: string) RETURNS Result OF string AND string:
 	RETURN Failure("temp_dir: could not create a unique directory under {base}")
 END FUNCTION temp_dir
 
-// Collapses runs of "*" to one star. The native matcher
-// also collapses, but doing it once here keeps a pattern
-// of nothing but stars from being rescanned per name.
+COMMENT
+DESCRIPTION
+Collapses runs of "*" to one star. The native matcher
+also collapses, but doing it once here keeps a pattern
+of nothing but stars from being rescanned per name.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION glob_normalize(pattern: string) RETURNS string:
 	MUTABLE VARIABLE out: string = EMPTY STRING
 	MUTABLE VARIABLE previous_star: boolean = FALSE
@@ -233,10 +281,14 @@ PRIVATE FUNCTION glob_normalize(pattern: string) RETURNS string:
 	RETURN out
 END FUNCTION glob_normalize
 
-// Entry names in dir matching pattern, where "*" matches
-// any run of characters and "?" exactly one. Names only:
-// the pattern never crosses a directory boundary, and the
-// result order is the directory order read_dir returns.
+COMMENT
+DESCRIPTION
+Entry names in dir matching pattern, where "*" matches
+any run of characters and "?" exactly one. Names only:
+the pattern never crosses a directory boundary, and the
+result order is the directory order read_dir returns.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -258,17 +310,21 @@ EXPORT FUNCTION glob(dir: string, pattern: string) RETURNS Result OF (ARRAY OF s
 	END
 END FUNCTION glob
 
-// Every non-directory entry under dir, recursively, as
-// paths joined onto dir with "/". Entries are visited in
-// sorted name order, depth-first, so the result order is
-// deterministic; directories themselves are not listed.
-// max_depth is the explicit bound on descent: 0 lists
-// only entries directly in dir, 1 also lists entries one
-// directory below, and so on; a negative bound is Failure.
-// Symlinked directories are followed, so max_depth is
-// also what bounds a symlink cycle. An unreadable
-// directory at any visited level is Failure, never silently
-// skipped; dir itself must be a directory.
+COMMENT
+DESCRIPTION
+Every non-directory entry under dir, recursively, as
+paths joined onto dir with "/". Entries are visited in
+sorted name order, depth-first, so the result order is
+deterministic; directories themselves are not listed.
+max_depth is the explicit bound on descent: 0 lists
+only entries directly in dir, 1 also lists entries one
+directory below, and so on; a negative bound is Failure.
+Symlinked directories are followed, so max_depth is
+also what bounds a symlink cycle. An unreadable
+directory at any visited level is Failure, never silently
+skipped; dir itself must be a directory.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END

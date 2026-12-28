@@ -1,16 +1,19 @@
-// Reference binding: a binding property, not a type. A
-// reference alias names the same place as its source, so
-// mutation through either name is visible through both,
-// while a plain copy still copies. Mutable governs
-// rebinding only; mutation through an alias is always
-// allowed. Run with: freya run examples/reference_binding.frey
-// Expected output:
-// 42
-// 41
-// true
-// 2
-// 99
-
+COMMENT
+DESCRIPTION
+Reference binding: a binding property, not a type. A
+reference alias names the same place as its source, so
+mutation through either name is visible through both,
+while a plain copy still copies. Mutable governs
+rebinding only; mutation through an alias is always
+allowed. Run with: freya run examples/reference_binding.frey
+Expected output:
+42
+41
+true
+2
+99
+END DESCRIPTION
+END COMMENT
 PRIVATE STRUCTURE Counter:
 	PUBLIC FIELD value: integer
 END STRUCTURE Counter

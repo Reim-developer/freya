@@ -1,8 +1,12 @@
-// std/result tests. Run with:
-//   freya test tests/freya/result_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::result FROM std AS result
 
+COMMENT
+DESCRIPTION
+std/result tests. Run with:
+  freya test tests/freya/result_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 TEST "result map_err":
 	assert_eq(result::value_or_else OF integer AND
 		string(result::map_err OF integer AND string AND

@@ -19,7 +19,12 @@ TEST "strings":
 	assert_true(3 GREATER THAN 2)
 	assert_false(3 LESS THAN 2)
 END
-// output-contains: 2 passed, 0 failed, 0 skipped
+```
+
+**Results**
+
+```text
+2 passed, 0 failed, 0 skipped
 ```
 
 ```sh
@@ -212,7 +217,12 @@ END
 TEST "seeded":
 	assert_true(random::integer(0, 1000000) GREATER THAN OR EQUAL 0)
 END
-// output-contains: 1 passed, 0 failed, 0 skipped
+```
+
+**Results**
+
+```text
+1 passed, 0 failed, 0 skipped
 ```
 
 A setup failure skips the test body; teardown always runs, and a

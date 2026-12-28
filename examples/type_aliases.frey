@@ -1,6 +1,10 @@
-// Type aliases name another type without creating a new one:
-// an alias and its target are interchangeable, aliases may
-// chain, and an alias may name a Function type or a structure.
+COMMENT
+DESCRIPTION
+Type aliases name another type without creating a new one:
+an alias and its target are interchangeable, aliases may
+chain, and an alias may name a Function type or a structure.
+END DESCRIPTION
+END COMMENT
 PRIVATE TYPE Scores = ARRAY OF integer
 PRIVATE TYPE IntegerFunction = Function(integer) RETURNS integer
 PRIVATE TYPE Transform = IntegerFunction

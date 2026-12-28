@@ -1,8 +1,11 @@
-// Pattern matching depth: nested variant patterns, guards, tuple and
-// structure destructuring, literal and range patterns, binding and
-// at-patterns. Exhaustiveness and unreachable arms are checked.
-// Run with: freya run examples/patterns.frey
-
+COMMENT
+DESCRIPTION
+Pattern matching depth: nested variant patterns, guards, tuple and
+structure destructuring, literal and range patterns, binding and
+at-patterns. Exhaustiveness and unreachable arms are checked.
+Run with: freya run examples/patterns.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE STRUCTURE Point:
 	PUBLIC FIELD x: integer
 	PUBLIC FIELD y: integer

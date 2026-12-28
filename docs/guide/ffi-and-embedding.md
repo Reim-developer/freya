@@ -21,9 +21,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(UNSAFE labs(-42))
     print(UNSAFE c_strlen("hello"))
 END FUNCTION main
-// output:
-// 42
-// 5
+```
+
+**Results**
+
+```text
+42
+5
 ```
 
 The library `"c"` is the process C library, and `"m"` is the
@@ -99,9 +103,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(d.quot)
     print(d.rem)
 END FUNCTION main
-// output:
-// 3
-// 2
+```
+
+**Results**
+
+```text
+3
+2
 ```
 
 An ordinary structure has no C layout guarantee and is rejected
@@ -171,12 +179,16 @@ PRIVATE FUNCTION main() RETURNS void:
     END
     UNSAFE ffi::free(p)
 END FUNCTION main
-// output:
-// 1
-// 2
-// 5
-// 7
-// 9
+```
+
+**Results**
+
+```text
+1
+2
+5
+7
+9
 ```
 
 Callback parameters and results may be integer-class,
@@ -220,12 +232,16 @@ PRIVATE FUNCTION main() RETURNS void:
     print(cmp.is_released())
     UNSAFE ffi::free(p)
 END FUNCTION main
-// output:
-// 1
-// 2
-// 3
-// true
-// true
+```
+
+**Results**
+
+```text
+1
+2
+3
+true
+true
 ```
 
 The handle owns the closure until `release()`; dropping the
@@ -297,7 +313,12 @@ PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer
 PRIVATE FUNCTION main() RETURNS void:
     print(native_add(20, 22))
 END FUNCTION main
-// error: native function 'native_add' is not registered
+```
+
+**Error**
+
+```text
+native function 'native_add' is not registered
 ```
 
 - Under the embedding API, registering a native of the same

@@ -1,9 +1,13 @@
-// Iterator helpers beyond the core adapters, written in Freya.
-// Import with: IMPORT std::iter FROM std AS iter
-
-// Yields elements while the predicate holds, then stops.
 IMPORT std::typing FROM std AS typing
 
+COMMENT
+DESCRIPTION
+Iterator helpers beyond the core adapters, written in Freya.
+Import with: IMPORT std::iter FROM std AS iter
+
+Yields elements while the predicate holds, then stops.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC GENERATOR FUNCTION take_while(MUTABLE VARIABLE source: Iterator OF T,
 	keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS Iterator OF T:
 	FOR value: T IN source:

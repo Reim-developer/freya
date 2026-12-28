@@ -1,6 +1,9 @@
-// Threads and channels: isolated heaps, deep-copy messages.
-// Run with: freya run examples/threads.frey
-
+COMMENT
+DESCRIPTION
+Threads and channels: isolated heaps, deep-copy messages.
+Run with: freya run examples/threads.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
 	VARIABLE handle: JoinHandle OF integer =

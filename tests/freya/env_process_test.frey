@@ -1,14 +1,18 @@
-// std/env and std/process tests. Run with:
-//   freya test tests/freya/env_process_test.frey
-// or the whole suite: freya test tests/freya
-// The Command tests spawn the freya binary itself, named by
-// FREYA_TEST_BINARY (the std_native driver sets it); without
-// it they pass without spawning, so a bare `freya test` of
-// this file still works from any directory.
 IMPORT std::env FROM std AS env
 IMPORT std::fs FROM std AS fs
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+std/env and std/process tests. Run with:
+  freya test tests/freya/env_process_test.frey
+or the whole suite: freya test tests/freya
+The Command tests spawn the freya binary itself, named by
+FREYA_TEST_BINARY (the std_native driver sets it); without
+it they pass without spawning, so a bare `freya test` of
+this file still works from any directory.
+END DESCRIPTION
+END COMMENT
 TEST "env set and process run_shell":
 	env::set("FREYA_STD_TEST_MODE", "on")
 	assert_eq(env("FREYA_STD_TEST_MODE").value_or("off"), "on")
@@ -16,9 +20,6 @@ TEST "env set and process run_shell":
 END
 
 TEST "env platform identity":
-	// The documented name sets, never a probed variable:
-	// exactly one of these holds on every platform, and
-	//
 	VARIABLE os_name: string = env::os()
 	assert_true(os_name EQUAL "windows" OR os_name EQUAL "macos" OR os_name EQUAL "linux" OR
 		os_name EQUAL "freebsd" OR os_name EQUAL "netbsd" OR os_name EQUAL "openbsd" OR
@@ -92,9 +93,6 @@ TEST "command env clear and remove":
 	cleared.args(ARRAY "run", child, "y" END)
 	cleared.env_clear()
 	cleared.env("FREYA_CHILD_ENV", "only")
-	// The child is freya itself: when this process names
-	// its std tree by environment, the cleared child needs
-	// the same explicit pointer to import std::io.
 	MATCH env("FREYA_STD"):
 		CASE Some(std_dir):
 			cleared.env("FREYA_STD", std_dir)
@@ -201,8 +199,6 @@ TEST "spawn_piped writes then reads interactively":
 	cmd.args(ARRAY "run", child END)
 	MATCH cmd.spawn_piped():
 		CASE Success(running):
-			// No output yet: the bounded read times out
-			// instead of blocking.
 			MATCH running.read_stdout(65536, 200):
 				CASE Success(chunk):
 					assert_true(chunk.timed_out)

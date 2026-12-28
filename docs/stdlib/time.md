@@ -26,13 +26,17 @@ PRIVATE FUNCTION main() RETURNS void:
     time::sleep_ms(1)
     print(time::elapsed_ms(start) GREATER THAN OR EQUAL 0)
 END FUNCTION main
-// output:
-// 1h 02m 03s
-// 2m 05s
-// 7s
-// 0s
-// 0s
-// true
+```
+
+**Results**
+
+```text
+1h 02m 03s
+2m 05s
+7s
+0s
+0s
+true
 ```
 
 ---

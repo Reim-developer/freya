@@ -35,9 +35,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(pair.first)
     print(identity OF integer(pair.second))
 END FUNCTION main
-// output:
-// freya
-// 7
+```
+
+**Results**
+
+```text
+freya
+7
 ```
 
 ## Explicit type arguments
@@ -59,7 +63,12 @@ END FUNCTION identity
 PRIVATE FUNCTION main() RETURNS void:
     print(identity(42))
 END FUNCTION main
-// error: type argument
+```
+
+**Error**
+
+```text
+type argument
 ```
 
 Generic methods take explicit type arguments at the call site, implement

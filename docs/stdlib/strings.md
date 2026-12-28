@@ -43,19 +43,23 @@ PRIVATE FUNCTION main() RETURNS void:
     print(strings::is_blank("   "))
     print(strings::truncate("hello world", 8))
 END FUNCTION main
-// output:
-// 00042
-// 42...
-// --hi--
-// 2
-// two
-// Freya
-// cba
-// 1
-// lang
-// file
-// true
-// hello...
+```
+
+**Results**
+
+```text
+00042
+42...
+--hi--
+2
+two
+Freya
+cba
+1
+lang
+file
+true
+hello...
 ```
 
 ---

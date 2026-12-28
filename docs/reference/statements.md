@@ -140,10 +140,14 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE (_, only: integer) = divmod(20, 6)
     print(only)
 END FUNCTION main
-// output:
-// 4
-// 2
-// 2
+```
+
+**Results**
+
+```text
+4
+2
+2
 ```
 
 ## Binding a new value
@@ -175,9 +179,13 @@ PRIVATE FUNCTION main() RETURNS void:
     BIND pair.0 + 41 TO pair.0
     print(pair.0)
 END FUNCTION main
-// output:
-// 62
-// 42
+```
+
+**Results**
+
+```text
+62
+42
 ```
 
 Mutating array methods (`push`, `pop`, `insert`, `remove`, `sort`,
@@ -220,10 +228,14 @@ PRIVATE FUNCTION main() RETURNS void:
         print(x)
     END
 END FUNCTION main
-// output:
-// 1
-// 20
-// 3
+```
+
+**Results**
+
+```text
+1
+20
+3
 ```
 
 ## Match statements
@@ -245,8 +257,12 @@ PRIVATE FUNCTION main() RETURNS void:
         CASE None THEN print(0)
     END
 END FUNCTION main
-// output:
-// 42
+```
+
+**Results**
+
+```text
+42
 ```
 
 ## Select statements
@@ -303,8 +319,12 @@ PRIVATE FUNCTION main() RETURNS void:
         END
     END
 END FUNCTION main
-// output:
-// closed and drained
+```
+
+**Results**
+
+```text
+closed and drained
 ```
 
 ## Return and yield
@@ -346,12 +366,16 @@ PRIVATE FUNCTION main() RETURNS void:
     END
     print("after block")
 END FUNCTION main
-// output:
-// using db
-// block cleanup
-// closed db
-// after block
-// main cleanup
+```
+
+**Results**
+
+```text
+using db
+block cleanup
+closed db
+after block
+main cleanup
 ```
 
 Cleanups run last-registered first (LIFO) on every exit path:

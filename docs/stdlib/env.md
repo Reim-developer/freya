@@ -24,10 +24,14 @@ PRIVATE FUNCTION main() RETURNS void:
     print(env::os() NOT EQUAL EMPTY STRING)
     print(env::arch() NOT EQUAL EMPTY STRING)
 END FUNCTION main
-// output:
-// on
-// true
-// true
+```
+
+**Results**
+
+```text
+on
+true
+true
 ```
 
 ---

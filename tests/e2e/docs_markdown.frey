@@ -1,43 +1,32 @@
-// Markdown extraction for the documentation suite
-// (docs_test.frey): fenced Freya examples with their
-// declared checking mode, internal link targets, heading
-// anchors, and the ASCII-prose rule. Pure text in, values
-// out; the suite owns the filesystem and the binary.
-//
-// Every fenced Freya block must declare how it is checked
-// in its info string:
-//
-//     ```freya run                 complete program; stdout must
-//     // output:                   match the "// output:"
-//     // hello                     section at the end of the
-//     ```                          block, one "// " line per
-//                                  output line
-//
-//     ```freya check               declarations or a program
-//     ```                          that must type-check (the
-//                                  suite adds an empty main
-//                                  when the block declares
-//                                  none)
-//
-//     ```freya compile-error       must fail checking; the
-//     // error: expected integer       required diagnostic
-//     ```                          substring is given by a
-//                                  "// error:" line
-//
-//     ```freya runtime-error       must fail at runtime,
-//                                  likewise
-//     ```freya test                native tests that must
-//                                  pass; "// output-contains:"
-//                                  lines, when present, must
-//                                  appear in stdout
-//
-// Multi-file examples use a group: companion blocks are
-// marked "freya file group=<name> file=<path>" and the
-// single entry block carries the same group plus its own
-// file name.
-
 IMPORT std::strings FROM std AS strings
 
+COMMENT
+DESCRIPTION
+Markdown extraction for the documentation suite
+(docs_test.frey): fenced Freya examples with their
+declared checking mode, internal link targets, heading
+anchors, and the ASCII-prose rule. Pure text in, values
+out; the suite owns the filesystem and the binary.
+
+Every fenced Freya block declares how it is checked in
+its info string. A run block is a complete program and
+is followed below the code by a Results block: the
+word Results in bold, then a text fence holding the
+exact stdout, one line per output line. A check block
+must type-check; the suite adds an empty main when the
+block declares none. A compile-error or runtime-error
+block is followed by an Error block in the same shape,
+holding the required diagnostic substring. A test
+block holds native tests that must pass; its Results
+block, when present, lists lines that must appear in
+stdout.
+
+Multi-file examples use a group: companion blocks are
+marked "freya file group=<name> file=<path>" and the
+single entry block carries the same group plus its own
+file name.
+END DESCRIPTION
+END COMMENT
 PUBLIC STRUCTURE Example:
 	PUBLIC FIELD where: string
 	PUBLIC FIELD mode: string
@@ -48,9 +37,13 @@ PUBLIC STRUCTURE Example:
 	PUBLIC FIELD output: ARRAY OF string
 	PUBLIC FIELD error: string
 	PUBLIC FIELD contains: ARRAY OF string
-	// Declaration problems found while parsing and
-	// validating this block; empty is a well-formed
-	// declaration.
+	COMMENT
+	DESCRIPTION
+	Declaration problems found while parsing and
+	validating this block; empty is a well-formed
+	declaration.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FIELD issues: ARRAY OF string
 END STRUCTURE Example
 
@@ -62,18 +55,30 @@ END STRUCTURE Link
 PUBLIC STRUCTURE Page:
 	PUBLIC FIELD examples: ARRAY OF Example
 	PUBLIC FIELD links: ARRAY OF Link
-	// One entry per forbidden character per line, spelled
-	// "path:line: non-ASCII <name> in repo prose".
+	COMMENT
+	DESCRIPTION
+	One entry per forbidden character per line, spelled
+	"path:line: non-ASCII <name> in repo prose".
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FIELD prose_issues: ARRAY OF string
-	// Structural problems with no example to attach to
-	// (unclosed fence, missing mode), same spelling.
+	COMMENT
+	DESCRIPTION
+	Structural problems with no example to attach to
+	(unclosed fence, missing mode), same spelling.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC FIELD parse_issues: ARRAY OF string
 END STRUCTURE Page
 
 PRIVATE CONSTANT MODES: string = "check, compile-error, file, run, runtime-error, test"
 
-// Parses one Markdown page. rel is the repo-relative path
-// used in issue spellings.
+COMMENT
+DESCRIPTION
+Parses one Markdown page. rel is the repo-relative path
+used in issue spellings.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION parse_page(rel: string, text: string) RETURNS Page:
 	VARIABLE lines: ARRAY OF string = strings::lines(text)
 	MUTABLE VARIABLE page: Page =
@@ -111,7 +116,24 @@ PUBLIC FUNCTION parse_page(rel: string, text: string) RETURNS Page:
 				IF len(info) LESS THAN 2 OR NOT is_mode(info AT 1):
 					parse_issues.push("{where}: freya block must declare a mode: {MODES}")
 				ELSE:
-					examples.push(make_example(where, info, body))
+					MUTABLE VARIABLE block_kind: string = EMPTY STRING
+					MUTABLE VARIABLE block_lines: ARRAY OF string = ARRAY END
+					IF index + 4 LESS THAN len(lines) AND lines AT (index + 1) EQUAL
+						EMPTY STRING AND
+						(lines AT (index + 2) EQUAL "**Results**" OR lines AT (index + 2) EQUAL
+						"**Error**") AND lines AT (index + 3) EQUAL EMPTY STRING AND
+						lines AT (index + 4) EQUAL "```text":
+						BIND lines AT (index + 2) TO block_kind
+						BIND index + 5 TO index
+						WHILE index LESS THAN len(lines) AND NOT lines AT index.starts_with("```"):
+							block_lines.push(lines AT index)
+							BIND index + 1 TO index
+						END
+						IF index GREATER THAN OR EQUAL len(lines):
+							parse_issues.push("{where}: unclosed Results or Error block")
+						END
+					END
+					examples.push(make_example(where, info, body, block_kind, block_lines))
 				END
 			END
 		ELSE:
@@ -127,10 +149,14 @@ PUBLIC FUNCTION parse_page(rel: string, text: string) RETURNS Page:
 	RETURN page
 END FUNCTION parse_page
 
-// Heading anchors of one page, GitHub slug spelling:
-// lowercased, punctuation dropped, spaces become hyphens,
-// and repeated headings gain -1, -2, ... suffixes.
-// Headings inside fenced blocks do not count.
+COMMENT
+DESCRIPTION
+Heading anchors of one page, GitHub slug spelling:
+lowercased, punctuation dropped, spaces become hyphens,
+and repeated headings gain -1, -2, ... suffixes.
+Headings inside fenced blocks do not count.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION anchors(text: string) RETURNS ARRAY OF string:
 	MUTABLE VARIABLE result: ARRAY OF string = ARRAY END
 	MUTABLE VARIABLE bases: ARRAY OF string = ARRAY END
@@ -171,8 +197,12 @@ PRIVATE FUNCTION is_mode(mode: string) RETURNS boolean:
 	RETURN modes.contains(mode)
 END FUNCTION is_mode
 
-// Repo prose uses ASCII quotes and hyphens. One issue per
-// forbidden character present on the line.
+COMMENT
+DESCRIPTION
+Repo prose uses ASCII quotes and hyphens. One issue per
+forbidden character present on the line.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION prose_issues(rel: string, number: integer, line: string) RETURNS ARRAY OF string:
 	VARIABLE characters: ARRAY OF string =
 		ARRAY "\u{2018}", "\u{2019}", "\u{201c}", "\u{201d}", "\u{2013}", "\u{2014}", "\u{2026}" END
@@ -188,8 +218,12 @@ PRIVATE FUNCTION prose_issues(rel: string, number: integer, line: string) RETURN
 	RETURN issues
 END FUNCTION prose_issues
 
-// Link targets on one non-fence line: the "(target)" of
-// every "](target)" whose target holds no whitespace.
+COMMENT
+DESCRIPTION
+Link targets on one non-fence line: the "(target)" of
+every "](target)" whose target holds no whitespace.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION link_targets(line: string) RETURNS ARRAY OF string:
 	MUTABLE VARIABLE targets: ARRAY OF string = ARRAY END
 	MUTABLE VARIABLE i: integer = 0
@@ -211,9 +245,13 @@ PRIVATE FUNCTION link_targets(line: string) RETURNS ARRAY OF string:
 	RETURN targets
 END FUNCTION link_targets
 
-// The heading text of an ATX heading line ("## Title" is
-// "Title"), or "" when the line is not a heading. One to
-// six "#" followed by whitespace; seven is not a heading.
+COMMENT
+DESCRIPTION
+The heading text of an ATX heading line ("## Title" is
+"Title"), or "" when the line is not a heading. One to
+six "#" followed by whitespace; seven is not a heading.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION heading_text(line: string) RETURNS string:
 	MUTABLE VARIABLE hashes: integer = 0
 	WHILE hashes LESS THAN len(line) AND line AT hashes..(hashes + 1) EQUAL "#":
@@ -244,12 +282,15 @@ PRIVATE FUNCTION slug(heading: string) RETURNS string:
 	RETURN result
 END FUNCTION slug
 
-// Builds one example from its info string and body: the
-// "// output:", "// error:", and "// output-contains:"
-// directives are lifted out of the source, then the
-// declaration is validated against its mode.
-PRIVATE FUNCTION make_example(where: string, info: ARRAY OF string,
-	body: ARRAY OF string) RETURNS Example:
+COMMENT
+DESCRIPTION
+Builds one example from its info string, body, and the
+Results or Error block below the code, then validates
+the declaration against its mode.
+END DESCRIPTION
+END COMMENT
+PRIVATE FUNCTION make_example(where: string, info: ARRAY OF string, body: ARRAY OF string,
+	block_kind: string, block_lines: ARRAY OF string) RETURNS Example:
 	VARIABLE mode: string = info AT 1
 	MUTABLE VARIABLE group: string = EMPTY STRING
 	MUTABLE VARIABLE file: string = EMPTY STRING
@@ -264,48 +305,28 @@ PRIVATE FUNCTION make_example(where: string, info: ARRAY OF string,
 		ELSE IF token AT 0..at EQUAL "file":
 			BIND token AT (at + 1)..TO file
 		END
-		// Other key=value options are not read; group and
-		// file are the only options the checker defines,
-		// and a misspelled one still fails validation
-		// below for want of the real option.
 	END
-	MUTABLE VARIABLE source_lines: ARRAY OF string = ARRAY END
 	MUTABLE VARIABLE output: ARRAY OF string = ARRAY END
 	MUTABLE VARIABLE has_output: boolean = FALSE
-	MUTABLE VARIABLE in_output: boolean = FALSE
 	MUTABLE VARIABLE error: string = EMPTY STRING
 	MUTABLE VARIABLE contains: ARRAY OF string = ARRAY END
-	FOR line: string IN body:
-		IF line EQUAL "// output:":
-			IF has_output:
-				issues.push("duplicate // output: section")
-			END
-			BIND ARRAY END TO output
+	IF block_kind EQUAL "**Results**":
+		IF mode EQUAL "run":
+			BIND block_lines TO output
 			BIND TRUE TO has_output
-			BIND TRUE TO in_output
-		ELSE IF line EQUAL "// output: (none)":
-			BIND ARRAY END TO output
-			BIND TRUE TO has_output
-			BIND FALSE TO in_output
-		ELSE IF in_output:
-			IF line.starts_with("// "):
-				output.push(line AT 3..)
-			ELSE IF line EQUAL "//":
-				output.push(EMPTY STRING)
-			ELSE:
-				issues.push("// output: section must end the block")
-				BIND FALSE TO in_output
-				source_lines.push(line)
-			END
-		ELSE IF line.starts_with("// error: "):
-			BIND line AT 10..TO error
-		ELSE IF line.starts_with("// output-contains: "):
-			contains.push(line AT 20..)
+		ELSE IF mode EQUAL "test":
+			BIND block_lines TO contains
 		ELSE:
-			source_lines.push(line)
+			issues.push("Results block only belongs below run and test examples")
+		END
+	ELSE IF block_kind EQUAL "**Error**":
+		IF mode EQUAL "compile-error" OR mode EQUAL "runtime-error":
+			BIND block_lines.join("\n") TO error
+		ELSE:
+			issues.push("Error block only belongs below error examples")
 		END
 	END
-	VARIABLE source: string = source_lines.join("\n") + "\n"
+	VARIABLE source: string = body.join("\n") + "\n"
 	FOR issue: string IN validate(mode, group, file, source, has_output, error, contains):
 		issues.push(issue)
 	END
@@ -317,20 +338,20 @@ PRIVATE FUNCTION validate(mode: string, group: string, file: string, source: str
 	has_output: boolean, error: string, contains: ARRAY OF string) RETURNS ARRAY OF string:
 	MUTABLE VARIABLE issues: ARRAY OF string = ARRAY END
 	IF mode EQUAL "run" AND NOT has_output:
-		issues.push("run example needs a // output: section")
+		issues.push("run example needs a Results block below the code")
 	END
 	IF (mode EQUAL "check" OR mode EQUAL "compile-error" OR mode EQUAL "file") AND has_output:
 		issues.push("{mode} example must not declare output")
 	END
 	IF (mode EQUAL "compile-error" OR mode EQUAL "runtime-error") AND error EQUAL EMPTY STRING:
-		issues.push("{mode} example needs a // error: line")
+		issues.push("{mode} example needs an Error block below the code")
 	END
 	IF mode NOT EQUAL "compile-error" AND mode NOT EQUAL "runtime-error" AND error NOT EQUAL
 		EMPTY STRING:
-		issues.push("// error: only belongs in error examples")
+		issues.push("Error block only belongs below error examples")
 	END
 	IF mode NOT EQUAL "test" AND len(contains) GREATER THAN 0:
-		issues.push("// output-contains: only belongs in tests")
+		issues.push("Results lines only belong below run and test examples")
 	END
 	IF mode EQUAL "file" AND (group EQUAL EMPTY STRING OR file EQUAL EMPTY STRING):
 		issues.push("file example needs group= and file=")

@@ -1,10 +1,14 @@
-// The build graph declares the targets and the module
-// tree: every crate and module node names its files
-// explicitly. core::net is split across two files that
-// form one module. There is no lib.frey convention, and a
-// file no declaration names is not part of any crate.
 IMPORT std::build FROM std AS build
 
+COMMENT
+DESCRIPTION
+The build graph declares the targets and the module
+tree: every crate and module node names its files
+explicitly. core::net is split across two files that
+form one module. There is no lib.frey convention, and a
+file no declaration names is not part of any crate.
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
 	b.crate("core", root: "lib/core.frey")
 	b.public_module("core::net", files: ARRAY "lib/core/net.frey", "lib/core/net/extra.frey" END)

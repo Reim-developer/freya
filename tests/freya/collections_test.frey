@@ -1,8 +1,12 @@
-// std/collections tests. Run with:
-//   freya test tests/freya/collections_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::collections FROM std AS collections
 
+COMMENT
+DESCRIPTION
+std/collections tests. Run with:
+  freya test tests/freya/collections_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION sorted_ints() RETURNS ARRAY OF integer:
 	RETURN ARRAY 1, 3, 3, 7, 9 END
 END FUNCTION sorted_ints

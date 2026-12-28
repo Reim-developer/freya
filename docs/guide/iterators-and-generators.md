@@ -30,11 +30,15 @@ PRIVATE FUNCTION main() RETURNS void:
     END
     print(countdown.current)
 END FUNCTION main
-// output:
-// 3
-// 2
-// 1
-// 0
+```
+
+**Results**
+
+```text
+3
+2
+1
+0
 ```
 
 A named iterator variable advances in place through `MUTABLE VARIABLE
@@ -66,14 +70,18 @@ PRIVATE FUNCTION main() RETURNS void:
     END
     print(ARRAY "x", "y" END.zip(ARRAY 10, 20 END).collect() AT 1.second)
 END FUNCTION main
-// output:
-// 56
-// 6
-// 0
-// a
-// 1
-// b
-// 20
+```
+
+**Results**
+
+```text
+56
+6
+0
+a
+1
+b
+20
 ```
 
 An `Iterator OF T` value is a shared cursor. Aliasing it shares the
@@ -115,12 +123,16 @@ PRIVATE FUNCTION main() RETURNS void:
         print(x)
     END
 END FUNCTION main
-// output:
-// 20
-// 0
-// 1
-// 4
-// 9
+```
+
+**Results**
+
+```text
+20
+0
+1
+4
+9
 ```
 
 Bare `RETURN` or falling off the end ends iteration; returning a

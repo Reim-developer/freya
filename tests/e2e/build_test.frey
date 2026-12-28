@@ -1,12 +1,16 @@
-// freya build: the declared graph check. Build analyzes
-// build.frey, validates the module tree and package
-// locks, and checks the declared test targets; it
-// produces no artifact. Programs run with freya run.
-// Removed build forms are plain errors.
 IMPORT e2e FROM e2e AS harness
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+freya build: the declared graph check. Build analyzes
+build.frey, validates the module tree and package
+locks, and checks the declared test targets; it
+produces no artifact. Programs run with freya run.
+Removed build forms are plain errors.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
 	VARIABLE work: string = h.temp_dir("build-forms")

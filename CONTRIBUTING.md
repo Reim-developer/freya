@@ -185,9 +185,10 @@ Signed-off-by: Your Name <you@example.com>
   (`freya run`, `freya check`, `freya compile-error`,
   `freya runtime-error`, or `freya test`), and
   `bazel test //:docs_examples` verifies each one with the real
-  binary. A `freya run` block ends with a `// output:` section
-  giving its exact stdout. Syntax fragments use a `text` fence and
-  shell commands a `sh` fence.
+  binary. A `freya run` block is followed below the code by a
+  Results block giving its exact stdout, and an error block by
+  an Error block giving the diagnostic substring. Syntax
+  fragments use a `text` fence and shell commands a `sh` fence.
 - The documentation builds as a book with `mdbook build`, after
   `npm ci --prefix editors/shiki` installs the Shiki
   preprocessor that highlights Freya code blocks (Node.js 22 or

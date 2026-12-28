@@ -44,8 +44,12 @@ END FUNCTION greet
 PRIVATE FUNCTION main() RETURNS void:
     greet("freya")
 END FUNCTION main
-// output:
-// hello, freya
+```
+
+**Results**
+
+```text
+hello, freya
 ```
 
 Run it, check it without running, or inspect its bytecode:
@@ -86,8 +90,12 @@ PRIVATE FUNCTION main() RETURNS void:
     END
     print("sum 1..={limit} is {total}")
 END FUNCTION main
-// output:
-// sum 1..=5 is 15
+```
+
+**Results**
+
+```text
+sum 1..=5 is 15
 ```
 
 `1..=limit` is an inclusive range; `1..limit` would stop before
@@ -105,7 +113,12 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE count: integer = "three"
     print(count)
 END FUNCTION main
-// error: expected integer, found string
+```
+
+**Error**
+
+```text
+expected integer, found string
 ```
 
 Runtime errors are reported the same way and exit with status 1:
@@ -114,7 +127,12 @@ Runtime errors are reported the same way and exit with status 1:
 PRIVATE FUNCTION main() RETURNS void:
     print(1 / 0)
 END FUNCTION main
-// error: division by zero
+```
+
+**Error**
+
+```text
+division by zero
 ```
 
 There is no implicit numeric conversion either: `1 + 2.5` is a type

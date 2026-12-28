@@ -1,9 +1,13 @@
-// The package declaration for this example: no
-// dependencies, declared in the deps.frey sandbox.
-// Build it from this directory:
-//   freya build
 IMPORT std::deps FROM std AS deps
 
+COMMENT
+DESCRIPTION
+The package declaration for this example: no
+dependencies, declared in the deps.frey sandbox.
+Build it from this directory:
+  freya build
+END DESCRIPTION
+END COMMENT
 PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
 	d.package("build-system", version: "0.1.0")
 	RETURN d.manifest(ARRAY END)

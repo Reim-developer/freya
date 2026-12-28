@@ -31,10 +31,14 @@ PRIVATE FUNCTION main() RETURNS void:
     channel.send(7)
     print(channel.recv().value_or(0))
 END FUNCTION main
-// output:
-// 0
-// true
-// 7
+```
+
+**Results**
+
+```text
+0
+true
+7
 ```
 
 ---

@@ -1,13 +1,16 @@
-// Controlled reflection: the compile-time registry of declared
-// types, field and method lookup by name, dynamic calls through
-// trait objects, and serialization to JSON and back. Private
-// class fields are listed in metadata but never read or
-// serialized. Run with: freya run examples/reflection.frey
-
 IMPORT std::json FROM std AS json
 
 IMPORT std::reflect FROM std AS reflect
 
+COMMENT
+DESCRIPTION
+Controlled reflection: the compile-time registry of declared
+types, field and method lookup by name, dynamic calls through
+trait objects, and serialization to JSON and back. Private
+class fields are listed in metadata but never read or
+serialized. Run with: freya run examples/reflection.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE TRAIT Named:
 	PUBLIC FUNCTION name(SELF: SELF) RETURNS string
 END TRAIT Named

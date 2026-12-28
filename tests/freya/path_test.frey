@@ -1,8 +1,12 @@
-// std/path tests. Run with:
-//   freya test tests/freya/path_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::path FROM std AS path
 
+COMMENT
+DESCRIPTION
+std/path tests. Run with:
+  freya test tests/freya/path_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 TEST "basename":
 	assert_eq(path::basename("a/b/c.txt"), "c.txt")
 END

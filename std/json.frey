@@ -1,7 +1,10 @@
-// JsonValue helpers, written in Freya. Parsing and
-// stringifying are the native parse and stringify below.
-// Import with: IMPORT std::json FROM std AS json
-
+COMMENT
+DESCRIPTION
+JsonValue helpers, written in Freya. Parsing and
+stringifying are the native parse and stringify below.
+Import with: IMPORT std::json FROM std AS json
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION as_string(value: JsonValue) RETURNS Maybe OF string:
 	MATCH value:
 		CASE JsonValue::String(text):

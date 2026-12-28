@@ -1,30 +1,34 @@
-// Installed-artifact smoke test.
-//
-// The subject path is the distribution archive. The suite
-// extracts it with the host tar (the one archive tool every
-// supported platform ships; std has no tar reader, and the
-// archive layout is the contract under test, not the
-// extractor) and runs the installed binary the way a user
-// does, in both shipped layouts:
-//
-// - archive layout: bin/freya beside share/freya/std
-// - MSI layout: freya(.exe) at the install root, std under
-//   share/freya/std (the Windows installer shape, reproduced
-//   here so every platform's CI covers it)
-//
-// Each layout runs with FREYA_STD unset and with FREYA_STD
-// empty: std discovery must come from the installed layout,
-// never from the environment or the working directory. The
-// checks are a program importing std modules and a
-// scaffolded project built with `freya build`, whose
-// build.frey imports std/build. This is the class of
-// failure unit tests cannot see: the loader was correct for
-// every layout except the one the installer produces.
 IMPORT e2e FROM e2e AS harness
 IMPORT std::fs FROM std AS fs
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+Installed-artifact smoke test.
+
+The subject path is the distribution archive. The suite
+extracts it with the host tar (the one archive tool every
+supported platform ships; std has no tar reader, and the
+archive layout is the contract under test, not the
+extractor) and runs the installed binary the way a user
+does, in both shipped layouts:
+
+- archive layout: bin/freya beside share/freya/std
+- MSI layout: freya(.exe) at the install root, std under
+  share/freya/std (the Windows installer shape, reproduced
+  here so every platform's CI covers it)
+
+Each layout runs with FREYA_STD unset and with FREYA_STD
+empty: std discovery must come from the installed layout,
+never from the environment or the working directory. The
+checks are a program importing std modules and a
+scaffolded project built with `freya build`, whose
+build.frey imports std/build. This is the class of
+failure unit tests cannot see: the loader was correct for
+every layout except the one the installer produces.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
 	VARIABLE exe_name: string = CHOOSE "freya.exe" WHEN h.is_windows() OTHERWISE "freya"
@@ -48,12 +52,6 @@ PRIVATE FUNCTION main() RETURNS integer:
 	ELSE:
 		BIND skipped_layout(h, "archive", shape_detail) TO h
 	END
-	// MSI layout: executable at the install root, std under
-	// share/freya/std, DLL beside the executable. Assembled
-	// from a second extraction by renaming, never by byte
-	// copy: the sanitizer executable exceeds the fs
-	// byte-array size cap, and rename keeps the execute bit
-	// tar preserved.
 	VARIABLE second: (harness::Harness, integer, string, string) = extract_archive(h, "msi-extract")
 	BIND second.0 TO h
 	VARIABLE staging: string = second.2
@@ -78,10 +76,14 @@ PRIVATE FUNCTION main() RETURNS integer:
 	RETURN h.finish("archive_smoke", 13)
 END FUNCTION main
 
-// Extracts the subject archive into a fresh directory and
-// returns the tar status, the single extracted root (""
-// when the archive does not hold exactly one), and tar's
-// stderr for the failure detail.
+COMMENT
+DESCRIPTION
+Extracts the subject archive into a fresh directory and
+returns the tar status, the single extracted root (""
+when the archive does not hold exactly one), and tar's
+stderr for the failure detail.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION extract_archive(MUTABLE VARIABLE h: harness::Harness,
 	label: string) RETURNS(harness::Harness, integer, string, string):
 	VARIABLE extract: string = h.temp_dir(label)
@@ -103,11 +105,15 @@ PRIVATE FUNCTION rename_ok(from_file: string, to_file: string) RETURNS boolean:
 	RETURN NOT fs::rename(from_file, to_file).is_failure()
 END FUNCTION rename_ok
 
-// One layout under FREYA_STD unset and empty: a std-import
-// program, `freya new`, and `freya build` on the scaffold,
-// six checks in all. A failed `freya new` records the build
-// check as failed instead of skipping it, so the pinned
-// total holds on every path.
+COMMENT
+DESCRIPTION
+One layout under FREYA_STD unset and empty: a std-import
+program, `freya new`, and `freya build` on the scaffold,
+six checks in all. A failed `freya new` records the build
+check as failed instead of skipping it, so the pinned
+total holds on every path.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION smoke_layout(MUTABLE VARIABLE h: harness::Harness, label: string,
 	exe: string) RETURNS harness::Harness:
 	VARIABLE program: string = "IMPORT std::strings FROM std AS strings\n" +
@@ -146,9 +152,13 @@ PRIVATE FUNCTION smoke_layout(MUTABLE VARIABLE h: harness::Harness, label: strin
 	RETURN h
 END FUNCTION smoke_layout
 
-// The six checks of a layout whose executable never
-// materialized, recorded as failures so the pinned total
-// holds and the shape check above carries the cause.
+COMMENT
+DESCRIPTION
+The six checks of a layout whose executable never
+materialized, recorded as failures so the pinned total
+holds and the shape check above carries the cause.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION skipped_layout(MUTABLE VARIABLE h: harness::Harness, label: string,
 	cause: string) RETURNS harness::Harness:
 	FOR env_label: string IN ARRAY "unset", "empty" END:
@@ -160,10 +170,14 @@ PRIVATE FUNCTION skipped_layout(MUTABLE VARIABLE h: harness::Harness, label: str
 	RETURN h
 END FUNCTION skipped_layout
 
-// The extracted and copied executables need their execute
-// bit on POSIX (tar preserves it, a byte copy does not);
-// Windows has no such bit. std/fs has no chmod, so the host
-// chmod is the explicit tool, as tar is for extraction.
+COMMENT
+DESCRIPTION
+The extracted and copied executables need their execute
+bit on POSIX (tar preserves it, a byte copy does not);
+Windows has no such bit. std/fs has no chmod, so the host
+chmod is the explicit tool, as tar is for extraction.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION make_executable(h: harness::Harness, file: string) RETURNS boolean:
 	IF h.is_windows():
 		RETURN TRUE
@@ -171,12 +185,16 @@ PRIVATE FUNCTION make_executable(h: harness::Harness, file: string) RETURNS bool
 	RETURN h.run_program("chmod", ARRAY "+x", file END).status EQUAL 0
 END FUNCTION make_executable
 
-// The tar to extract with. On Windows the system tar is
-// named explicitly: PATH there can resolve a GNU tar (the
-// one Git for Windows ships), which reads the archive
-// path's drive letter as a remote host name and refuses
-// the file, while the system bsdtar takes the drive path
-// as given. Elsewhere the PATH tar is the platform tar.
+COMMENT
+DESCRIPTION
+The tar to extract with. On Windows the system tar is
+named explicitly: PATH there can resolve a GNU tar (the
+one Git for Windows ships), which reads the archive
+path's drive letter as a remote host name and refuses
+the file, while the system bsdtar takes the drive path
+as given. Elsewhere the PATH tar is the platform tar.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION tar_program(h: harness::Harness) RETURNS string:
 	IF h.is_windows():
 		VARIABLE system_root: string = env("SystemRoot").value_or(EMPTY STRING)

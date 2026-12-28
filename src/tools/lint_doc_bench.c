@@ -17,7 +17,7 @@
    whitespace, lines over 100 columns, unused variable bindings
    named once). doc: Markdown API reference from public
    declarations and public members and their preceding
-   COMMENT blocks (or // comments). bench: run
+   COMMENT blocks. bench: run
    main repeatedly and report wall time per run. */
 
 int freya_lint_command(int argc, char **argv, FILE *out, FILE *err) {
@@ -96,12 +96,12 @@ int freya_lint_command(int argc, char **argv, FILE *out, FILE *err) {
 }
 
 /* One documented declaration or member as Markdown: the
-   heading, the DESCRIPTION (or the // comment text), the
-   EXAMPLE as a fenced block, its OUTPUT under its label,
+   heading, the DESCRIPTION, the EXAMPLE as a fenced
+   block, its OUTPUT under a Results label,
    and the RETURNS prose. */
 static void doc_emit(FILE *out, int level, const char *heading,
                      const char *description,
-                     const char *comment, const char *example,
+                     const char *example,
                      const char *output,
                      int output_without_trailing_newline,
                      const char *returns) {
@@ -109,8 +109,6 @@ static void doc_emit(FILE *out, int level, const char *heading,
             heading);
     if (description[0] != '\0') {
         fprintf(out, "%s\n", description);
-    } else if (comment[0] != '\0') {
-        fprintf(out, "%s\n", comment);
     }
     if (example[0] != '\0') {
         fprintf(out, "```freya\n%s```\n\n", example);
@@ -118,9 +116,9 @@ static void doc_emit(FILE *out, int level, const char *heading,
     if (output[0] != '\0') {
         fprintf(out,
                 output_without_trailing_newline
-                    ? "Output (without trailing newline):\n\n"
+                    ? "**Results** (without trailing newline)\n\n"
                       "```text\n%s```\n\n"
-                    : "Output:\n\n```text\n%s```\n\n",
+                    : "**Results**\n\n```text\n%s```\n\n",
                 output);
     }
     if (returns[0] != '\0') {
@@ -132,7 +130,6 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
     size_t length = 0;
     char *text;
     char *cursor;
-    char comment[4096] = "";
     char description[8192] = "";
     char example[8192] = "";
     char output[8192] = "";
@@ -274,15 +271,6 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
             example[0] = '\0';
             output[0] = '\0';
             returns[0] = '\0';
-        } else if (strncmp(trimmed, "//", 2) == 0) {
-            const char *body = trimmed + 2;
-            while (*body == ' ') {
-                body++;
-            }
-            strncat(comment, body,
-                    sizeof comment - strlen(comment) - 2);
-            strncat(comment, "\n",
-                    sizeof comment - strlen(comment) - 1);
         } else if (!indented &&
                    (strncmp(line, "PUBLIC ", 7) == 0 ||
                     strncmp(line, "EXPORT ", 7) == 0 ||
@@ -292,10 +280,9 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
                     strncmp(line, "TRAIT ", 6) == 0 ||
                     strncmp(line, "TEMPLATE ", 9) == 0 ||
                     strncmp(line, "MACRO ", 6) == 0)) {
-            doc_emit(out, 2, line, description, comment,
+            doc_emit(out, 2, line, description,
                      example, output,
                      output_without_trailing_newline, returns);
-            comment[0] = '\0';
             description[0] = '\0';
             example[0] = '\0';
             output[0] = '\0';
@@ -321,7 +308,6 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
             container_public =
                 strncmp(line, "IMPLEMENT ", 10) == 0 ||
                 strncmp(line, "GENERIC IMPLEMENT ", 18) == 0;
-            comment[0] = '\0';
             description[0] = '\0';
             example[0] = '\0';
             output[0] = '\0';
@@ -329,7 +315,6 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
         } else if (!indented && strncmp(line, "END ", 4) == 0) {
             in_enum = 0;
             container_public = 0;
-            comment[0] = '\0';
             description[0] = '\0';
             example[0] = '\0';
             output[0] = '\0';
@@ -343,7 +328,7 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
         } else if (indented && container_public &&
                    (description[0] != '\0' ||
                     example[0] != '\0' || output[0] != '\0' ||
-                    returns[0] != '\0' || comment[0] != '\0') &&
+                    returns[0] != '\0') &&
                    (strncmp(trimmed, "PUBLIC ", 7) == 0 ||
                     strncmp(trimmed, "EXPORT ", 7) == 0 ||
                     strncmp(trimmed, "FIELD ", 6) == 0 ||
@@ -365,16 +350,14 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
                variant of a public enumeration. A private
                member falls through and its documentation
                is dropped, as a private declaration is. */
-            doc_emit(out, 3, trimmed, description, comment,
+            doc_emit(out, 3, trimmed, description,
                      example, output,
                      output_without_trailing_newline, returns);
-            comment[0] = '\0';
             description[0] = '\0';
             example[0] = '\0';
             output[0] = '\0';
             returns[0] = '\0';
         } else if (trimmed[0] != '\0') {
-            comment[0] = '\0';
             description[0] = '\0';
             example[0] = '\0';
             output[0] = '\0';

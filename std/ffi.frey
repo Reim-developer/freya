@@ -1,12 +1,16 @@
-// Raw pointer operations for the FFI boundary. Every operation
-// except null and is_null is an unsafe function: each call site
-// must be written inside an unsafe expression, exactly like an
-// foreign call. The unsafe boundary is named, never implied.
-// Import with: IMPORT std::ffi FROM std AS ffi
-
-// The null pointer. Needs no unsafe.
 IMPORT std::typing FROM std AS typing
 
+COMMENT
+DESCRIPTION
+Raw pointer operations for the FFI boundary. Every operation
+except null and is_null is an unsafe function: each call site
+must be written inside an unsafe expression, exactly like an
+foreign call. The unsafe boundary is named, never implied.
+Import with: IMPORT std::ffi FROM std AS ffi
+
+The null pointer. Needs no unsafe.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	inline()
 END
@@ -14,7 +18,11 @@ EXPORT FUNCTION null() RETURNS pointer:
 	RETURN builtin::ffi_null()
 END FUNCTION null
 
-// Whether p is null. Needs no unsafe.
+COMMENT
+DESCRIPTION
+Whether p is null. Needs no unsafe.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	inline()
 END

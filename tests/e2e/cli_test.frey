@@ -1,10 +1,14 @@
-// CLI contract, native-test runner, stdlib argv/env/stdin,
-// and byte-exact IO through the real binary.
 IMPORT e2e FROM e2e AS harness
 IMPORT std::fs FROM std AS fs
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+CLI contract, native-test runner, stdlib argv/env/stdin,
+and byte-exact IO through the real binary.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
 	BIND stdlib_io(h) TO h
@@ -15,8 +19,6 @@ PRIVATE FUNCTION main() RETURNS integer:
 END FUNCTION main
 
 PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
-	// Stdlib through the real binary: argv, env, stdin, file
-	// round-trip, file error as Result, and exit code.
 	VARIABLE dir: string = h.temp_dir("stdlib")
 	VARIABLE data_path: string = path::join(dir, "data.txt")
 	VARIABLE source: string =
@@ -38,11 +40,6 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 		"\texit(5)\n" + "END FUNCTION main\n", "run")
 	h.check("std exit code", exited.status EQUAL 5 AND exited.stdout EQUAL "before\n" AND exited
 		.stderr EQUAL EMPTY STRING, "rc={exited.status} out={exited.stdout} err={exited.stderr}")
-	// Newline translation is explicit. The plain file pair
-	// moves exact bytes; the text pair normalizes to LF on
-	// read and writes CRLF on every platform, simulating
-	// Windows text semantics on Linux too. The on-disk bytes
-	// are compared through read_bytes, byte for byte.
 	VARIABLE exact_path: string = path::join(dir, "exact.bin")
 	VARIABLE text_path: string = path::join(dir, "text.txt")
 	VARIABLE content: string = "a\\r\\nb\\nc\\rd"
@@ -66,13 +63,6 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 		bytes_equal(exact_bytes, ARRAY 97, 13, 10, 98, 10, 99, 13, 100 END) AND
 		bytes_equal(text_bytes, ARRAY 97, 13, 10, 98, 13, 10, 99, 13, 100 END),
 		"rc={newline_run.status} out={newline_run.stdout} err={newline_run.stderr}")
-	// UV_THREADPOOL_SIZE sizes the libuv threadpool behind
-	// asynchronous file work, default 4, read once when
-	// the pool initializes in each child process. Values
-	// outside decimal digits forming 1 to 1024 fail the
-	// operation explicitly instead of reaching libuv,
-	// where 0 and non-numeric text would silently become 1
-	// and a negative value would wrap to 1024.
 	VARIABLE pool_path: string = path::join(dir, "pool.txt")
 	VARIABLE pool_source: string =
 		"IMPORT std::fs FROM std AS fs\nPRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n\tMATCH AWAIT fs::write_asynchronous(" +
@@ -103,10 +93,6 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 		END
 	END
 	h.check("UV_THREADPOOL_SIZE validation", pool_ok, pool_detail)
-	// Asynchronous HTTPS runs on libcurl's multi handle in the
-	// reactor, never the threadpool: an invalid
-	// UV_THREADPOOL_SIZE does not fail a fetch, which
-	// reaches the connection attempt instead.
 	VARIABLE https_source: string = "IMPORT std::https FROM std AS https\n" +
 		"PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n" +
 		"\tMATCH AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:1/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 5000, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n" +
@@ -121,16 +107,11 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 	h.check("asynchronous https ignores UV_THREADPOOL_SIZE", https_run.status EQUAL 0 AND https_run
 		.stdout EQUAL "true\n",
 		"rc={https_run.status} out={https_run.stdout} err={https_run.stderr}")
-	// print writes string bytes exactly and terminates with
-	// one LF, even when the string itself contains CRLF.
 	VARIABLE printed: process::Output =
 		h.program("PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(\"a\\r\\nb\")\n" +
 		"END FUNCTION main\n", "run")
 	h.check("print exact bytes, LF terminator", printed.status EQUAL 0 AND printed.stdout EQUAL
 		"a\r\nb\n", "rc={printed.status} out={printed.stdout} err={printed.stderr}")
-	// io::read_line accepts LF, CRLF, and CR terminators, a
-	// final line without one, and reports end of input as
-	// None.
 	VARIABLE reader: string = path::join(dir, "reader.frey")
 	h.write(reader, "IMPORT std::io FROM std AS io\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
 		"\tprint(io::read_line().value_or(\"<eof>\"))\n" +
@@ -149,20 +130,12 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 	h.check("read_line empty lines", empty_lines.status EQUAL 0 AND empty_lines.stdout EQUAL
 		"\n\n<eof>\n<eof>\n<eof>\n",
 		"rc={empty_lines.status} out={empty_lines.stdout} err={empty_lines.stderr}")
-	// main returning integer sets the exit status.
 	VARIABLE main_integer: process::Output =
 		h.program("PRIVATE FUNCTION main() RETURNS integer:\n" + "\tRETURN 7\n" +
 		"END FUNCTION main\n", "run")
 	h.check("main integer exit", main_integer.status EQUAL 7, "rc={main_integer.status}")
-	// The per-module Freya test suite run from a foreign
-	// working directory: std imports resolve through the
-	// executable, not the cwd.
 	VARIABLE foreign: string = h.temp_dir("foreign")
 	VARIABLE suite: string = path::join(path::dirname(h.subject), "tests/freya")
-	// Explicit files, not directory discovery: the point
-	// here is std resolution from a foreign cwd, not
-	// discovery (covered below, and by the std_native gate
-	// running the whole directory).
 	VARIABLE std_tests: process::Output =
 		h.run_full(ARRAY "test", path::join(suite, "asynchronous_test.frey"),
 		path::join(suite, "collections_test.frey"), path::join(suite, "crypto_test.frey"),
@@ -178,8 +151,6 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 	h.check("std tests from foreign cwd", std_tests.status EQUAL 0 AND std_tests.stdout
 		.ends_with("119 passed, 0 failed, 0 skipped\n") AND NOT std_tests.stdout.contains("FAILED"),
 		"rc={std_tests.status} out={std_tests.stdout} err={std_tests.stderr}")
-	// A string is not an import path, and the diagnostic
-	// offers no migration spelling.
 	VARIABLE escape: process::Output =
 		h.program("IMPORT \"std/../examples/hello.frey\" AS escape\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(1)\n" + "END FUNCTION main\n", "run")
@@ -211,9 +182,13 @@ PRIVATE FUNCTION bytes_equal(left: ARRAY OF integer, right: ARRAY OF integer) RE
 	RETURN TRUE
 END FUNCTION bytes_equal
 
-// Native testing: discovery, isolation, capture, filter,
-// list, skip, setup/teardown, exit codes, and entry-file-only
-// tests.
+COMMENT
+DESCRIPTION
+Native testing: discovery, isolation, capture, filter,
+list, skip, setup/teardown, exit codes, and entry-file-only
+tests.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION native_testing(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
 	VARIABLE root: string = h.temp_dir("native-testing")
 	h.write(path::join(root, "math_test.frey"),
@@ -252,8 +227,6 @@ PRIVATE FUNCTION native_testing(MUTABLE VARIABLE h: harness::Harness) RETURNS ha
 	VARIABLE no_jit: process::Output =
 		h.run(ARRAY "test", "--no-jit", "--filter", "other", root END)
 	h.check("freya test no-jit", no_jit.status EQUAL 0, "rc={no_jit.status} out={no_jit.stdout}")
-	// An explicit file is tested whatever its name; a compile
-	// error in one file does not stop the next file.
 	h.write(path::join(root, "broken_test.frey"),
 		"TEST \"broken\":\n\tVARIABLE x: integer = \"nope\"\nEND\n")
 	VARIABLE explicit: process::Output =
@@ -270,9 +243,6 @@ PRIVATE FUNCTION native_testing(MUTABLE VARIABLE h: harness::Harness) RETURNS ha
 		.contains("no tests found"), "rc={empty_run.status} err={empty_run.stderr}")
 	VARIABLE missing_path: process::Output = h.run(ARRAY "test", "/nonexistent/freya-test" END)
 	h.check("freya test missing path", missing_path.status EQUAL 2, "rc={missing_path.status}")
-	// A COMMENT EXAMPLE with OUTPUT runs as an example test
-	// named for its declaration; a mismatch names it and
-	// shows expected and actual stdout.
 	h.write(path::join(root, "example_test.frey"),
 		"COMMENT\n" + "EXAMPLE\n" + "print(add(2, 3))\n" + "END EXAMPLE\n" +
 		"OUTPUT\n" + "5\n" + "END OUTPUT\n" + "END COMMENT\n" +
@@ -297,8 +267,6 @@ PRIVATE FUNCTION native_testing(MUTABLE VARIABLE h: harness::Harness) RETURNS ha
 		example_mismatch.stdout.contains("expected stdout:\n6\n") AND
 		example_mismatch.stdout.contains("actual stdout:\n5\n"),
 		"rc={example_mismatch.status} out={example_mismatch.stdout} err={example_mismatch.stderr}")
-	// A COMMENT block before a member declaration documents
-	// the member; its example test is named for the member.
 	h.write(path::join(root, "member_example_test.frey"),
 		"PUBLIC STRUCTURE Point:\n" + "\tCOMMENT\n" + "\tEXAMPLE\n" +
 		"\tprint(NEW Point(x: 1, y: 2).x)\n" + "\tEND EXAMPLE\n" + "\tOUTPUT\n" +
@@ -309,11 +277,6 @@ PRIVATE FUNCTION native_testing(MUTABLE VARIABLE h: harness::Harness) RETURNS ha
 	h.check("freya test member comment example", member_example.status EQUAL 0 AND
 		member_example.stdout.contains("::example for Point.x ... ok"),
 		"rc={member_example.status} out={member_example.stdout} err={member_example.stderr}")
-	// OUTPUT WITHOUT TRAILING NEWLINE compares stdout with
-	// no final newline exactly, in both directions: a
-	// foreign putchar writes no newline and matches, print
-	// writes one and fails, and plain OUTPUT against the
-	// putchar fails the other way.
 	h.write(path::join(root, "without_newline_test.frey"),
 		"COMMENT\n" + "EXAMPLE\n" + "UNSAFE putchar(53)\n" + "END EXAMPLE\n" +
 		"OUTPUT WITHOUT TRAILING NEWLINE\n" + "5\n" +
@@ -354,8 +317,6 @@ PRIVATE FUNCTION native_testing(MUTABLE VARIABLE h: harness::Harness) RETURNS ha
 	h.check("freya test unknown option", unknown.status EQUAL 2, "rc={unknown.status}")
 	VARIABLE no_value: process::Output = h.run(ARRAY "test", "--filter" END)
 	h.check("freya test filter without value", no_value.status EQUAL 2, "rc={no_value.status}")
-	// Imported modules' tests are not run, main is not run,
-	// and a broken test does not affect freya run.
 	VARIABLE entry_only: process::Output =
 		h.module_program(ARRAY "lib.frey", "main_test.frey" END,
 		ARRAY "PUBLIC FUNCTION answer() RETURNS integer:\n" + "\tRETURN 42\n" +
@@ -376,8 +337,12 @@ PRIVATE FUNCTION native_testing(MUTABLE VARIABLE h: harness::Harness) RETURNS ha
 	RETURN h
 END FUNCTION native_testing
 
-// Declared test targets: in a project, freya test with no
-// path runs exactly the build.frey freya_test entries.
+COMMENT
+DESCRIPTION
+Declared test targets: in a project, freya test with no
+path runs exactly the build.frey freya_test entries.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION declared_test_targets(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
 	VARIABLE root: string = h.temp_dir("declared-tests")
 	h.write(path::join(root, "src/main.frey"), "PRIVATE FUNCTION main() RETURNS void:\n" +
@@ -400,8 +365,6 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VARIABLE h: harness::Harness) RET
 	h.check("freya test declared project filter", filtered.status EQUAL 0 AND filtered.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
 		"rc={filtered.status} out={filtered.stdout} err={filtered.stderr}")
-	// An undeclared test file is a diagnostic, never a
-	// silent skip, and nothing runs.
 	h.write(path::join(root, "tests/extra_test.frey"),
 		"TEST \"extra\":\n\tassert_true(TRUE)\nEND\n")
 	VARIABLE undeclared: process::Output =
@@ -411,8 +374,6 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VARIABLE h: harness::Harness) RET
 		.contains("adds"), "rc={undeclared.status} out={undeclared.stdout} err={undeclared.stderr}")
 	VARIABLE removed_extra: Result OF integer AND string =
 		fs::remove(path::join(root, "tests/extra_test.frey"))
-	// A declared entry that does not exist is a diagnostic
-	// naming the target and counts as a file error.
 	VARIABLE removed_math: Result OF integer AND string =
 		fs::remove(path::join(root, "tests/math_test.frey"))
 	VARIABLE missing: process::Output =
@@ -422,7 +383,6 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VARIABLE h: harness::Harness) RET
 		.contains("test target 'app-tests' entry 'tests/math_test.frey' does not exist") AND missing
 		.stdout.contains("1 file error(s)"),
 		"rc={missing.status} out={missing.stdout} err={missing.stderr}")
-	// Explicit paths still discover, project or not.
 	h.write(path::join(root, "tests/math_test.frey"),
 		"TEST \"adds\":\n\tassert_eq(1 + 1, 2)\nEND\n")
 	VARIABLE explicit: process::Output =
@@ -430,13 +390,11 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VARIABLE h: harness::Harness) RET
 	h.check("freya test explicit directory in project", explicit.status EQUAL 0 AND explicit.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
 		"rc={explicit.status} out={explicit.stdout} err={explicit.stderr}")
-	// Selecting a test target to build checks it.
 	VARIABLE build_test: process::Output =
 		h.run_full(ARRAY "build", "app-tests" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
 	h.check("freya build checks the selected test target", build_test.status EQUAL 0 AND build_test
 		.stdout.contains("checked app-tests"),
 		"rc={build_test.status} out={build_test.stdout} err={build_test.stderr}")
-	// A removed target kind is a plain analysis error.
 	h.write(path::join(root, "build.frey"), "IMPORT std::build FROM std AS build\n" +
 		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tVARIABLE tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n" +
@@ -447,8 +405,6 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VARIABLE h: harness::Harness) RET
 	h.check("removed target kind diagnosed", dependent.status EQUAL 1 AND dependent.stderr
 		.contains("freya_" + "binary"),
 		"rc={dependent.status} out={dependent.stdout} err={dependent.stderr}")
-	// A project declaring no test target says so instead of
-	// discovering whatever the filesystem holds.
 	h.write(path::join(root, "build.frey"), "IMPORT std::build FROM std AS build\n" +
 		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
@@ -464,11 +420,6 @@ END FUNCTION declared_test_targets
 
 PRIVATE FUNCTION cli_contract(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
 	VARIABLE version: process::Output = h.run(ARRAY "--version" END)
-	// The expected version comes from MODULE.bazel through
-	// the py_test environment (see FREYA_VERSION in
-	// BUILD.bazel), so this pin cannot drift from the shipped
-	// version. Run outside Bazel it falls back to checking
-	// the output shape only.
 	VARIABLE expected: string = env("FREYA_VERSION").value_or(EMPTY STRING)
 	MUTABLE VARIABLE version_ok: boolean = FALSE
 	IF expected NOT EQUAL EMPTY STRING:

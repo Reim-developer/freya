@@ -31,8 +31,12 @@ END FUNCTION run
 PRIVATE FUNCTION main() RETURNS void:
     print(block_on(run()))
 END FUNCTION main
-// output:
-// 42
+```
+
+**Results**
+
+```text
+42
 ```
 
 ---

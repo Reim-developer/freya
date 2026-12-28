@@ -1,8 +1,12 @@
-// String workload: build, join, split, search, replace, and
-// reverse over a few thousand words. Prints a checksum so the
-// runner can prove the work happened.
 IMPORT std::strings FROM std AS strings
 
+COMMENT
+DESCRIPTION
+String workload: build, join, split, search, replace, and
+reverse over a few thousand words. Prints a checksum so the
+runner can prove the work happened.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS void:
 	MUTABLE VARIABLE words: ARRAY OF string = ARRAY END
 	MUTABLE VARIABLE i: integer = 0

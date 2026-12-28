@@ -45,8 +45,12 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE rows: ARRAY OF (ARRAY OF integer) = grid!(ARRAY 1, 2 END, ARRAY 3, 4, 5 END)
     print(rows AT 0 AT 1 + rows AT 1 AT 2)
 END FUNCTION main
-// output:
-// 7
+```
+
+**Results**
+
+```text
+7
 ```
 
 Rules are tried in order; the first whose matcher matches the
@@ -85,9 +89,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(twice!(21))
     print(sum_all!(1, 2, 3, 4))
 END FUNCTION main
-// output:
-// 42
-// 10
+```
+
+**Results**
+
+```text
+42
+10
 ```
 
 A template with a return type expands to a value; `RETURN` in its body
@@ -110,8 +118,12 @@ make_getter!(answer, 42)
 PRIVATE FUNCTION main() RETURNS void:
     print(answer())
 END FUNCTION main
-// output:
-// 42
+```
+
+**Results**
+
+```text
+42
 ```
 
 ## AST macros
@@ -176,9 +188,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(doubled!(21))
     print(answer())
 END FUNCTION main
-// output:
-// 42
-// 42
+```
+
+**Results**
+
+```text
+42
+42
 ```
 
 A `COMPTIME FUNCTION` is a helper callable only from AST
@@ -228,9 +244,13 @@ PRIVATE FUNCTION main() RETURNS void:
         END
     END
 END FUNCTION main
-// output:
-// 7
-// 9
+```
+
+**Results**
+
+```text
+7
+9
 ```
 
 ## Hygiene
@@ -259,9 +279,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(with_temp!(temp + 1))
     print(temp)
 END FUNCTION main
-// output:
-// 202
-// 100
+```
+
+**Results**
+
+```text
+202
+100
 ```
 
 Free identifiers in a macro body - names the body uses but

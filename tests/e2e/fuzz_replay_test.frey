@@ -1,22 +1,26 @@
-// Replay every fuzz corpus through its standalone harness.
-//
-// The libFuzzer workflow fuzzes the front end on a schedule;
-// this suite is the deterministic half: every checked-in
-// seed for every surface (front end, VM execution,
-// build/deps sandbox, HTTP framing, LSP protocol) runs
-// through the same entry point libFuzzer calls, in the
-// ordinary test suite and therefore under the ASan/UBSan
-// configurations too. A seed that crashes is a regression
-// with a file name.
-//
-// Arguments are binary:corpus-directory pairs, relative to
-// the launcher root. The seed count per corpus is pinned in
-// argument order, so a dropped seed cannot pass silently;
-// adding a seed updates the pin on purpose.
 IMPORT e2e FROM e2e AS harness
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+Replay every fuzz corpus through its standalone harness.
+
+The libFuzzer workflow fuzzes the front end on a schedule;
+this suite is the deterministic half: every checked-in
+seed for every surface (front end, VM execution,
+build/deps sandbox, HTTP framing, LSP protocol) runs
+through the same entry point libFuzzer calls, in the
+ordinary test suite and therefore under the ASan/UBSan
+configurations too. A seed that crashes is a regression
+with a file name.
+
+Arguments are binary:corpus-directory pairs, relative to
+the launcher root. The seed count per corpus is pinned in
+argument order, so a dropped seed cannot pass silently;
+adding a seed updates the pin on purpose.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
 	VARIABLE expected_seeds: ARRAY OF integer = ARRAY 29, 4, 4, 6, 4 END

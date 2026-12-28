@@ -1,8 +1,12 @@
-// JSON workload: parse and stringify a generated array of
-// objects, the shape of a typical API response. Prints a
-// checksum of the round-tripped lengths.
 IMPORT std::json FROM std AS json
 
+COMMENT
+DESCRIPTION
+JSON workload: parse and stringify a generated array of
+objects, the shape of a typical API response. Prints a
+checksum of the round-tripped lengths.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS void:
 	MUTABLE VARIABLE parts: ARRAY OF string = ARRAY END
 	MUTABLE VARIABLE i: integer = 0

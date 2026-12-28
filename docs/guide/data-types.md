@@ -26,8 +26,12 @@ PRIVATE FUNCTION main() RETURNS void:
     END
     print(total)
 END FUNCTION main
-// output:
-// 10
+```
+
+**Results**
+
+```text
+10
 ```
 
 Methods live in `IMPLEMENT` blocks. The first parameter is `SELF`; a `MUTABLE
@@ -57,10 +61,14 @@ PRIVATE FUNCTION main() RETURNS void:
     print(counter.advance())
     print(counter.remaining())
 END FUNCTION main
-// output:
-// 0
-// 1
-// 1
+```
+
+**Results**
+
+```text
+0
+1
+1
 ```
 
 ## Classes
@@ -93,9 +101,13 @@ PRIVATE FUNCTION main() RETURNS void:
     print(account.describe())
     print(duo.first + duo.second)
 END FUNCTION main
-// output:
-// ada: 7
-// 3
+```
+
+**Results**
+
+```text
+ada: 7
+3
 ```
 
 ## Tuples
@@ -118,11 +130,15 @@ PRIVATE FUNCTION main() RETURNS void:
     print(q)
     print(r)
 END FUNCTION main
-// output:
-// 42
-// freya
-// 3
-// 2
+```
+
+**Results**
+
+```text
+42
+freya
+3
+2
 ```
 
 ## Enumerations and Maybe
@@ -147,10 +163,14 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE maybe: Maybe OF integer = Some(41)
     print(maybe.value_or(0) + 1)
 END FUNCTION main
-// output:
-// 4
-// 0
-// 42
+```
+
+**Results**
+
+```text
+4
+0
+42
 ```
 
 ## Match
@@ -186,12 +206,16 @@ PRIVATE FUNCTION main() RETURNS void:
     print(MATCH point { CASE Point { x: 0, y } THEN y, CASE Point { x, .. } THEN x })
     print(MATCH 5 { CASE 0 THEN "zero", CASE 1..5 THEN "low", CASE 5..=10 THEN "mid", CASE _ THEN "high" })
 END FUNCTION main
-// output:
-// zero
-// big
-// none
-// 7
-// mid
+```
+
+**Results**
+
+```text
+zero
+big
+none
+7
+mid
 ```
 
 A guarded arm contributes no coverage to exhaustiveness, because
@@ -204,7 +228,12 @@ Forgetting a case is caught before the program runs:
 PRIVATE FUNCTION describe(value: Maybe OF integer) RETURNS string:
     RETURN MATCH value { CASE Some(n) THEN "some" }
 END FUNCTION describe
-// error: not exhaustive
+```
+
+**Error**
+
+```text
+not exhaustive
 ```
 
 ## Maps and sets
@@ -226,13 +255,17 @@ PRIVATE FUNCTION main() RETURNS void:
     print(scores.get("b").value_or(0) + 1)
     print(scores.get("missing").is_none())
 END FUNCTION main
-// output:
-// 2
-// b
-// a
-// true
-// 3
-// true
+```
+
+**Results**
+
+```text
+2
+b
+a
+true
+3
+true
 ```
 
 Indexing a map with an absent key is a runtime error; `get` is the

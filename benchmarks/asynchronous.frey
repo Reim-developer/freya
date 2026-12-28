@@ -1,8 +1,12 @@
-// Async workload: spawn many tasks that yield and exchange
-// values over a channel, driven by one block_on. Prints the
-// summed result as a checksum.
 IMPORT std::asynchronous FROM std AS asynchronous
 
+COMMENT
+DESCRIPTION
+Async workload: spawn many tasks that yield and exchange
+values over a channel, driven by one block_on. Prints the
+summed result as a checksum.
+END DESCRIPTION
+END COMMENT
 PRIVATE ASYNCHRONOUS FUNCTION worker(channel: Channel OF integer,
 	value: integer) RETURNS Future OF void:
 	AWAIT asynchronous::yield_now()

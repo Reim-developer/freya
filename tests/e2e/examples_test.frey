@@ -1,8 +1,12 @@
-// Examples run with exact output, and check cleanly.
 IMPORT e2e FROM e2e AS harness
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+Examples run with exact output, and check cleanly.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
 	VARIABLE names: ARRAY OF string =
@@ -20,7 +24,6 @@ PRIVATE FUNCTION main() RETURNS integer:
 			"rc={checked.status} err={checked.stderr}")
 		BIND i + 1 TO i
 	END
-	// Multi-file generic example across modules.
 	VARIABLE generics: string = path::join(h.subject, "generics/main.frey")
 	VARIABLE generics_run: process::Output = h.run(ARRAY "run", generics END)
 	h.check("example generics/main.frey", generics_run.status EQUAL 0 AND generics_run.stdout EQUAL
@@ -36,31 +39,23 @@ PRIVATE FUNCTION main() RETURNS integer:
 		h.run(ARRAY "run", "--no-jit", path::join(h.subject, "hello.frey") END)
 	h.check("no-jit hello", no_jit.status EQUAL 0 AND no_jit.stdout EQUAL "hello, freya\n", no_jit
 		.stdout)
-	// Re-export example: public use chain through a middle module.
 	VARIABLE reexport: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "reexport/main.frey") END)
 	h.check("example reexport", reexport.status EQUAL 0 AND reexport.stdout EQUAL "3\n7\n42\n",
 		"rc={reexport.status} out={reexport.stdout} err={reexport.stderr}")
-	// Spread import example: public use lib::* and use mid::*
-	// bind every public declaration under its own name.
 	VARIABLE glob_import: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "glob_import/main.frey") END)
 	h.check("example glob_import", glob_import.status EQUAL 0 AND glob_import.stdout EQUAL
 		"3\n42\n", "rc={glob_import.status} out={glob_import.stdout} err={glob_import.stderr}")
-	// Crate-qualified imports resolve through the module tree
-	// declared in build.frey, not relative to the importing file.
 	VARIABLE crate_modules: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "crate-modules/src/main.frey") END)
 	h.check("example crate-modules", crate_modules.status EQUAL 0 AND crate_modules.stdout EQUAL
 		"242\n207\nFreya\n",
 		"rc={crate_modules.status} out={crate_modules.stdout} err={crate_modules.stderr}")
-	// The build-system example imports its library crate by its
-	// module-tree name; the entry runs through the real binary.
 	VARIABLE build_system: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "build-system/src/main.frey") END)
 	h.check("example build-system", build_system.status EQUAL 0 AND build_system.stdout EQUAL
 		"42\n", "rc={build_system.status} out={build_system.stdout} err={build_system.stderr}")
-	// Standard library modules written in Freya: the tour example.
 	VARIABLE tour: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "stdlib_modules.frey") END)
 	h.check("example stdlib_modules", tour.status EQUAL 0 AND tour.stdout EQUAL

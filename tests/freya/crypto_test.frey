@@ -1,9 +1,13 @@
-// std/crypto tests. Run with:
-//   freya test tests/freya/crypto_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::crypto FROM std AS crypto
 IMPORT std::fs FROM std AS fs
 
+COMMENT
+DESCRIPTION
+std/crypto tests. Run with:
+  freya test tests/freya/crypto_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 TEST "crypto hashes and random bytes":
 	assert_eq(len(crypto::sha256("freya")), 64)
 	VARIABLE digest_path: string = "freya-std-test-digest.txt"

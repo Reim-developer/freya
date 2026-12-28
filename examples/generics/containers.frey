@@ -1,7 +1,10 @@
-// Generic containers shared by the example program.
-
 IMPORT std::typing FROM std AS typing
 
+COMMENT
+DESCRIPTION
+Generic containers shared by the example program.
+END DESCRIPTION
+END COMMENT
 PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:
 	PUBLIC FIELD value: T
 END STRUCTURE Box

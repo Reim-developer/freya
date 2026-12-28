@@ -142,9 +142,12 @@ static int scaffold_project(FILE *out, FILE *err,
     }
     if (!freya_pkg_make_dir(tests_dir) ||
         !freya_pkg_write_file(test_file,
-                    "// Native tests for this project, declared in build.frey\n"
-                    "// as a freya_test target. Run them with: freya test\n"
-                    "\n"
+                    "COMMENT\n"
+                    "DESCRIPTION\n"
+                    "Native tests for this project, declared in build.frey\n"
+                    "as a freya_test target. Run them with: freya test\n"
+                    "END DESCRIPTION\n"
+                    "END COMMENT\n"
                     "TEST \"arithmetic\":\n"
                     "\tassert_eq(1 + 1, 2)\n"
                     "END\n")) {

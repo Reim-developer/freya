@@ -16,11 +16,15 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE missing: Maybe OF integer = None
     print(missing.is_none())
 END FUNCTION main
-// output:
-// 43
-// true
-// 42
-// true
+```
+
+**Results**
+
+```text
+43
+true
+42
+true
 ```
 
 Parsing is strict and whole-string: surrounding spaces, trailing
@@ -57,10 +61,14 @@ PRIVATE FUNCTION main() RETURNS void:
     print(parse_positive("x").value_or(-1))
     print(parse_positive("-3").is_failure())
 END FUNCTION main
-// output:
-// 42
-// -1
-// true
+```
+
+**Results**
+
+```text
+42
+-1
+true
 ```
 
 An `OTHERWISE` expression has the lowest expression precedence: it
@@ -93,8 +101,12 @@ PRIVATE FUNCTION main() RETURNS void:
     assert_false(3 LESS THAN 2)
     print("all assertions passed")
 END FUNCTION main
-// output:
-// all assertions passed
+```
+
+**Results**
+
+```text
+all assertions passed
 ```
 
 ## Native tests
@@ -126,7 +138,12 @@ END
 TEST "not yet" skip:
     assert_eq(clamp(1, 0, 10), 2)
 END
-// output-contains: 2 passed, 0 failed, 1 skipped
+```
+
+**Results**
+
+```text
+2 passed, 0 failed, 1 skipped
 ```
 
 ```sh
@@ -156,7 +173,12 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3 END
     print(values AT 10)
 END FUNCTION main
-// error: out of bounds
+```
+
+**Error**
+
+```text
+out of bounds
 ```
 
 The full list of runtime error conditions is in

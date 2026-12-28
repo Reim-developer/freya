@@ -155,7 +155,12 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE count: integer = "three"
     print(count)
 END FUNCTION main
-// error: expected integer, found string
+```
+
+**Error**
+
+```text
+expected integer, found string
 ```
 
 Exhaustiveness failures name a witness pattern, bound violations
@@ -207,7 +212,12 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE biggest: integer = 9223372036854775807
     print(biggest + 1)
 END FUNCTION main
-// error: overflow
+```
+
+**Error**
+
+```text
+overflow
 ```
 
 A runtime error inside a generator propagates to the pull that

@@ -1,9 +1,13 @@
-// std/reflect tests. Run with:
-//   freya test tests/freya/reflect_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::reflect FROM std AS reflect
 IMPORT std::json FROM std AS json
 
+COMMENT
+DESCRIPTION
+std/reflect tests. Run with:
+  freya test tests/freya/reflect_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 PRIVATE STRUCTURE ReflectPoint:
 	PUBLIC FIELD x: integer
 	PUBLIC FIELD y: integer

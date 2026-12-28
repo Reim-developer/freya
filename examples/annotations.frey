@@ -1,13 +1,16 @@
-// Annotations: enforced builtins and custom declarations.
-// must_use() warns when a result is discarded, inline() and
-// noinline() hint the JIT inliner, and a
-// runtime-retention custom annotation is visible through
-// std/reflect. Run with: freya run examples/annotations.frey
-
 IMPORT std::json FROM std AS json
 
 IMPORT std::reflect FROM std AS reflect
 
+COMMENT
+DESCRIPTION
+Annotations: enforced builtins and custom declarations.
+must_use() warns when a result is discarded, inline() and
+noinline() hint the JIT inliner, and a
+runtime-retention custom annotation is visible through
+std/reflect. Run with: freya run examples/annotations.frey
+END DESCRIPTION
+END COMMENT
 PUBLIC ANNOTATION Route(target = ARRAY TYPE, METHOD END, retention = runtime, repeatable = TRUE):
 	path: string
 	priority: integer = 0

@@ -1,7 +1,11 @@
-// Native tests for the core crate, declared in ../build.frey
-// as a freya_test target. Run them with: freya test
 IMPORT core FROM core
 
+COMMENT
+DESCRIPTION
+Native tests for the core crate, declared in ../build.frey
+as a freya_test target. Run them with: freya test
+END DESCRIPTION
+END COMMENT
 TEST "answer":
 	assert_eq(core::answer(), 42)
 END

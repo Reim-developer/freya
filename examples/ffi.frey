@@ -1,9 +1,12 @@
-// FFI: typed extern declarations into the C library, called
-// only inside an unsafe expression.
-// Run with: freya run examples/ffi.frey
-
 IMPORT std::ffi FROM std AS ffi
 
+COMMENT
+DESCRIPTION
+FFI: typed extern declarations into the C library, called
+only inside an unsafe expression.
+Run with: freya run examples/ffi.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE UNSAFE FOREIGN FUNCTION labs(x: integer) RETURNS integer FROM LIBRARY "c" SYMBOL "labs"
 PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(s: string) RETURNS u64 FROM LIBRARY "c" SYMBOL "strlen"
 

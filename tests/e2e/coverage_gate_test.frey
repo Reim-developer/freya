@@ -1,46 +1,42 @@
-// Behavior checks for tools/coverage_gate.py.
-//
-// The gate is the summarizer of record for the coverage
-// tracefile: lcov 2.x rejects the negative hit counts gcov
-// can derive, and an empty report once shipped green. These
-// checks pin the truth-telling behavior on synthetic
-// tracefiles: a zero-byte or record-free tracefile fails, a
-// negative count is clamped to uncovered and reported (never
-// counted as covered, never silently absorbed), the same
-// file under different path spellings merges into one
-// denominator entry, test sources stay out of the
-// denominator, and the audit threshold fails the run below it
-// and passes at or above it. The subject path is the
-// repository root.
 IMPORT e2e FROM e2e AS harness
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+Behavior checks for tools/coverage_gate.py.
+
+The gate is the summarizer of record for the coverage
+tracefile: lcov 2.x rejects the negative hit counts gcov
+can derive, and an empty report once shipped green. These
+checks pin the truth-telling behavior on synthetic
+tracefiles: a zero-byte or record-free tracefile fails, a
+negative count is clamped to uncovered and reported (never
+counted as covered, never silently absorbed), the same
+file under different path spellings merges into one
+denominator entry, test sources stay out of the
+denominator, and the audit threshold fails the run below it
+and passes at or above it. The subject path is the
+repository root.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
 	VARIABLE gate: string = path::join(h.subject, "tools/coverage_gate.py")
-	// A bare python3 resolves through PATH; Windows has no
-	// python3 guarantee and python3 may be a store stub, so
-	// it keeps the launcher interpreter, named through
-	// FREYA_E2E_PYTHON.
 	VARIABLE python: string = CHOOSE env("FREYA_E2E_PYTHON").value_or("python3") WHEN h
 		.is_windows() OTHERWISE "python3"
 
-	// Zero bytes is a broken coverage run, never a pass.
 	VARIABLE zero: (harness::Harness, process::Output) = run_gate(h, python, gate, EMPTY STRING)
 	BIND zero.0 TO h
 	h.check("zero-byte tracefile fails by name", zero.1.status NOT EQUAL 0 AND combined(zero.1)
 		.contains("zero bytes"), detail(zero.1))
 
-	// Records only outside src/ and include/ are no evidence.
 	VARIABLE test_only: (harness::Harness, process::Output) =
 		run_gate(h, python, gate, record("tests/test_vm.c", lines(1, 2, 5)))
 	BIND test_only.0 TO h
 	h.check("TEST-only tracefile fails, tests are NOT the denominator", test_only.1.status NOT EQUAL
 		0 AND combined(test_only.1).contains("no implementation records"), detail(test_only.1))
 
-	// Nine of ten implementation lines covered clears the
-	// threshold; the uncovered test file must not dilute it.
 	VARIABLE ninety: (harness::Harness, process::Output) =
 		run_gate(h, python, gate, record("src/vm/vm_core.c", lines(1, 9, 3) + "DA:10,0\n") +
 		record("tests/test_vm.c", lines(1, 100, 0)))
@@ -48,7 +44,6 @@ PRIVATE FUNCTION main() RETURNS integer:
 	h.check("90% of src/ passes and tests/ stays excluded", ninety.1.status EQUAL 0 AND
 		combined(ninety.1).contains("90.00%"), detail(ninety.1))
 
-	// Below the threshold fails even with real records.
 	VARIABLE seventy: (harness::Harness, process::Output) =
 		run_gate(h, python, gate, record("src/vm/vm_core.c", lines(1, 7, 3) + lines(8, 10, 0)))
 	BIND seventy.0 TO h
@@ -56,10 +51,6 @@ PRIVATE FUNCTION main() RETURNS integer:
 		combined(seventy.1).contains("below the") AND combined(seventy.1).contains("70.00%"),
 		detail(seventy.1))
 
-	// A negative gcov count is reported and clamped to
-	// uncovered: 8 covered of 10 with one negative is 80.00%,
-	// not the 90.00% counting it as covered would claim, and
-	// the run does not die the way lcov --summary does.
 	VARIABLE negative: (harness::Harness, process::Output) =
 		run_gate(h, python, gate,
 		record("src/vm/vm_core.c", lines(1, 8, 3) + "DA:9,-19\nDA:10,0\n"))
@@ -70,8 +61,6 @@ PRIVATE FUNCTION main() RETURNS integer:
 		.contains("1 negative hit count(s)") AND combined(negative.1)
 		.contains("src/vm/vm_core.c:9 (-19)"), detail(negative.1))
 
-	// The same file under relative, ./-prefixed, and absolute
-	// spellings is one denominator entry, merged by line.
 	VARIABLE merged: (harness::Harness, process::Output) =
 		run_gate(h, python, gate, record("src/a.c", "DA:1,1\nDA:2,0\n") +
 		record("./src/a.c", "DA:2,4\nDA:3,0\n") +
@@ -84,9 +73,13 @@ PRIVATE FUNCTION main() RETURNS integer:
 	RETURN h.finish("coverage_gate", 7)
 END FUNCTION main
 
-// Writes the tracefile text to a fresh file and runs the
-// gate on it, threading the harness so each run gets its
-// own work directory.
+COMMENT
+DESCRIPTION
+Writes the tracefile text to a fresh file and runs the
+gate on it, threading the harness so each run gets its
+own work directory.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION run_gate(MUTABLE VARIABLE h: harness::Harness, python: string, gate: string,
 	tracefile: string) RETURNS(harness::Harness, process::Output):
 	VARIABLE dir: string = h.temp_dir("coverage-gate")
@@ -108,8 +101,12 @@ PRIVATE FUNCTION record(file: string, body: string) RETURNS string:
 	RETURN "TN:\nSF:{file}\n{body}end_of_record\n"
 END FUNCTION record
 
-// DA records for lines first..last, each with the same hit
-// count.
+COMMENT
+DESCRIPTION
+DA records for lines first..last, each with the same hit
+count.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION lines(first: integer, last: integer, hits: integer) RETURNS string:
 	MUTABLE VARIABLE body: string = EMPTY STRING
 	MUTABLE VARIABLE number: integer = first

@@ -1,8 +1,11 @@
-// Lexical path utilities, written in Freya. Both "/" and "\\"
-// are treated as separators on input; join and normalize emit
-// "/". These functions never touch the filesystem.
-// Import with: IMPORT std::path FROM std AS path
-
+COMMENT
+DESCRIPTION
+Lexical path utilities, written in Freya. Both "/" and "\\"
+are treated as separators on input; join and normalize emit
+"/". These functions never touch the filesystem.
+Import with: IMPORT std::path FROM std AS path
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION last_separator(text: string) RETURNS integer:
 	MUTABLE VARIABLE found: integer = -1
 	VARIABLE characters: ARRAY OF character = text.characters()
@@ -92,7 +95,6 @@ EXPORT FUNCTION is_absolute(path: string) RETURNS boolean:
 	IF path.starts_with("/") OR path.starts_with("\\"):
 		RETURN TRUE
 	END
-	// Windows drive form "C:/..." or "C:\\...".
 	VARIABLE characters: ARRAY OF character = path.characters()
 	IF len(characters) GREATER THAN OR EQUAL 3 AND characters AT 1 EQUAL ':' AND
 		(characters AT 2 EQUAL '/' OR characters AT 2 EQUAL '\\'):

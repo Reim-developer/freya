@@ -1,19 +1,23 @@
-// Controlled reflection over the declared types of the program,
-// written in Freya over the native registry.
-// Import with: IMPORT std::reflect FROM std AS reflect
-//
-// Reflection is controlled: only structure, class, enumeration, and trait
-// declarations of the compiled program are in the registry, in
-// declaration order (generic instantiations follow in
-// monomorphization order). There is no arbitrary memory access,
-// and private class fields are never read or serialized: their
-// metadata is visible, their values are not.
-
-// One runtime-retention custom annotation. Arguments are
-// materialized: declared defaults fill omitted arguments.
-// Source-retention and builtin annotations never appear.
 IMPORT std::typing FROM std AS typing
 
+COMMENT
+DESCRIPTION
+Controlled reflection over the declared types of the program,
+written in Freya over the native registry.
+Import with: IMPORT std::reflect FROM std AS reflect
+
+Reflection is controlled: only structure, class, enumeration, and trait
+declarations of the compiled program are in the registry, in
+declaration order (generic instantiations follow in
+monomorphization order). There is no arbitrary memory access,
+and private class fields are never read or serialized: their
+metadata is visible, their values are not.
+
+One runtime-retention custom annotation. Arguments are
+materialized: declared defaults fill omitted arguments.
+Source-retention and builtin annotations never appear.
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE AnnotationInfo:
 	EXPORT FIELD name: string
 	EXPORT FIELD arguments: Map OF string TO JsonValue
@@ -164,9 +168,13 @@ EXPORT FUNCTION type_names() RETURNS ARRAY OF string:
 	RETURN builtin::reflect_type_names()
 END FUNCTION type_names
 
-// Registry entry for a declared type, by exact registry name
-// ("Point", "mod.Box", "Box OF integer") or by a unique unqualified
-// name. Unknown or ambiguous names return None.
+COMMENT
+DESCRIPTION
+Registry entry for a declared type, by exact registry name
+("Point", "mod.Box", "Box OF integer") or by a unique unqualified
+name. Unknown or ambiguous names return None.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -294,9 +302,13 @@ EXPORT GENERIC FUNCTION type_name(value: T) WHERE T: typing::AnyType RETURNS str
 	RETURN builtin::reflect_type_name(value)
 END FUNCTION type_name
 
-// Public field of a structure or class value by name, as JsonValue.
-// Private class fields, unknown fields, dynamic values, and
-// non-structure values are Failure values, never crashes.
+COMMENT
+DESCRIPTION
+Public field of a structure or class value by name, as JsonValue.
+Private class fields, unknown fields, dynamic values, and
+non-structure values are Failure values, never crashes.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -305,10 +317,14 @@ EXPORT GENERIC FUNCTION get_field(value: T,
 	RETURN builtin::reflect_get_field(value, name)
 END FUNCTION get_field
 
-// Trait method of a dynamic value by name, with JsonValue arguments
-// converted by the registry signature. A mutable variable self method writes
-// back into the dynamic value. Unknown methods and argument shape
-// mismatches are Failure values.
+COMMENT
+DESCRIPTION
+Trait method of a dynamic value by name, with JsonValue arguments
+converted by the registry signature. A mutable variable self method writes
+back into the dynamic value. Unknown methods and argument shape
+mismatches are Failure values.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -317,12 +333,16 @@ EXPORT GENERIC FUNCTION call_dynamic(value: T, name: string,
 	RETURN builtin::reflect_call_dynamic(value, name, args)
 END FUNCTION call_dynamic
 
-// Serialize a value to JsonValue by reflection. Struct and class
-// values become objects of their public fields; enumerations become
-// {"variant": name, "payload": value} (Maybe is null or its
-// payload); arrays, tuples, and sets become arrays; a
-// Map<string, V> becomes an object. Function, iterator, and
-// cyclic values are Failure values.
+COMMENT
+DESCRIPTION
+Serialize a value to JsonValue by reflection. Struct and class
+values become objects of their public fields; enumerations become
+{"variant": name, "payload": value} (Maybe is null or its
+payload); arrays, tuples, and sets become arrays; a
+Map<string, V> becomes an object. Function, iterator, and
+cyclic values are Failure values.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END
@@ -331,10 +351,14 @@ EXPORT GENERIC FUNCTION to_json(value: T) WHERE T: typing::AnyType RETURNS Resul
 	RETURN builtin::reflect_to_json(value)
 END FUNCTION to_json
 
-// Deserialize a JsonValue into T by reflection, the inverse of
-// to_json. A class with private fields cannot be deserialized,
-// and neither can dynamic, function, or iterator types; shape
-// mismatches are Failure values naming the expected form.
+COMMENT
+DESCRIPTION
+Deserialize a JsonValue into T by reflection, the inverse of
+to_json. A class with private fields cannot be deserialized,
+and neither can dynamic, function, or iterator types; shape
+mismatches are Failure values naming the expected form.
+END DESCRIPTION
+END COMMENT
 ANNOTATIONS
 	must_use()
 END

@@ -1,6 +1,3 @@
-// Standard library modules, imported from the std crate. Algorithms
-// are Freya; native hot paths sit behind typed module surfaces.
-// Run with: freya run examples/stdlib_modules.frey
 IMPORT std::collections FROM std AS collections
 IMPORT std::strings FROM std AS strings
 IMPORT std::math FROM std AS math
@@ -10,6 +7,13 @@ IMPORT std::crypto FROM std AS crypto
 IMPORT std::env FROM std AS env
 IMPORT std::time FROM std AS time
 
+COMMENT
+DESCRIPTION
+Standard library modules, imported from the std crate. Algorithms
+are Freya; native hot paths sit behind typed module surfaces.
+Run with: freya run examples/stdlib_modules.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS void:
 	MUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
 	FOR n: integer IN ARRAY 5, 1, 9, 3 END:

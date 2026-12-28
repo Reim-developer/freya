@@ -1,6 +1,9 @@
-// Default, named, and variadic arguments.
-// Run with: freya run examples/arguments.frey
-
+COMMENT
+DESCRIPTION
+Default, named, and variadic arguments.
+Run with: freya run examples/arguments.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION greet(name: string = "world", punct: string = "!") RETURNS string:
 	RETURN "hello, " + name + punct
 END FUNCTION greet

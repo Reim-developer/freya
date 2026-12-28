@@ -1,7 +1,10 @@
-// Operators: bitwise, exponent, compound assignment, ternary,
-// membership, slicing, and range values.
-// Run with: freya run examples/operators.frey
-
+COMMENT
+DESCRIPTION
+Operators: bitwise, exponent, compound assignment, ternary,
+membership, slicing, and range values.
+Run with: freya run examples/operators.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS void:
 	print(6 & 3)
 	print(1 << 10)

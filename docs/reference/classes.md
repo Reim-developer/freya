@@ -44,12 +44,16 @@ PRIVATE FUNCTION main() RETURNS void:
     print(counter.get())
     print(copy.get())
 END FUNCTION main
-// output:
-// 10
-// 25
-// 3
-// 25
-// 1
+```
+
+**Results**
+
+```text
+10
+25
+3
+25
+1
 ```
 
 ## Desugaring
@@ -118,7 +122,12 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE point: Point = NEW Point(1)
     print(point.x)
 END FUNCTION main
-// error: field 'x' of class 'Point' is private
+```
+
+**Error**
+
+```text
+field 'x' of class 'Point' is private
 ```
 
 ## Constructor

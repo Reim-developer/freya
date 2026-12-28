@@ -1,9 +1,12 @@
-// Language builtins in std (args, env) beside the seeded
-// random module: host surface is visible in the imports.
-// Run with: freya run examples/stdlib.frey
-
 IMPORT std::random FROM std AS random
 
+COMMENT
+DESCRIPTION
+Language builtins in std (args, env) beside the seeded
+random module: host surface is visible in the imports.
+Run with: freya run examples/stdlib.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS void:
 	random::seed(42)
 	print(random::integer(1, 100))

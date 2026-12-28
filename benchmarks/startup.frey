@@ -1,7 +1,11 @@
-// Startup workload: the smallest useful program. The runner
-// times whole-process runs of this file, so the number covers
-// process start, lexing, parsing, checking, compiling, and
-// running main.
+COMMENT
+DESCRIPTION
+Startup workload: the smallest useful program. The runner
+times whole-process runs of this file, so the number covers
+process start, lexing, parsing, checking, compiling, and
+running main.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS void:
 	print("ready")
 END FUNCTION main

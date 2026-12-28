@@ -1,7 +1,10 @@
-// Tuples: a pair return value, numeric field access, and
-// destructuring into named bindings.
-// Run with: freya run examples/tuples.frey
-
+COMMENT
+DESCRIPTION
+Tuples: a pair return value, numeric field access, and
+destructuring into named bindings.
+Run with: freya run examples/tuples.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS(integer, integer):
 	RETURN (a / b, a % b)
 END FUNCTION divmod

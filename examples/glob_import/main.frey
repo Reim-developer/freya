@@ -1,10 +1,13 @@
-// Multi-file example: private use mid::* binds every public
-// declaration mid exports under its own name. Private
-// declarations of lib are never bound.
-// Run with: freya run examples/glob_import/main.frey
-
 IMPORT mid FROM mid
 
+COMMENT
+DESCRIPTION
+Multi-file example: private use mid::* binds every public
+declaration mid exports under its own name. Private
+declarations of lib are never bound.
+Run with: freya run examples/glob_import/main.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE USE mid::*
 
 PRIVATE FUNCTION main() RETURNS void:

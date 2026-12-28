@@ -1,13 +1,16 @@
-// Explicit test declaration. A suite is a value: a name,
-// setup and teardown functions, and the list of tests.
-// Registration is the list itself, written in the suite
-// program; nothing is discovered by scanning, naming
-// convention, or import side effect. The runner half of
-// this module lives in runner.frey; the two files form
-// the one hippo::suite module.
-
 IMPORT hippo::assert FROM hippo AS assert
 
+COMMENT
+DESCRIPTION
+Explicit test declaration. A suite is a value: a name,
+setup and teardown functions, and the list of tests.
+Registration is the list itself, written in the suite
+program; nothing is discovered by scanning, naming
+convention, or import side effect. The runner half of
+this module lives in runner.frey; the two files form
+the one hippo::suite module.
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE TestCase:
 	EXPORT FIELD name: string
 	EXPORT FIELD run: Function() RETURNS assert::Outcome
@@ -19,10 +22,14 @@ END FUNCTION test_case
 
 EXPORT STRUCTURE Suite:
 	EXPORT FIELD name: string
-	// Setup returns the empty string on success or the
-	// failure message; teardown always runs after setup
-	// was attempted, so fixtures release what they took
-	// even when a test or the setup itself failed.
+	COMMENT
+	DESCRIPTION
+	Setup returns the empty string on success or the
+	failure message; teardown always runs after setup
+	was attempted, so fixtures release what they took
+	even when a test or the setup itself failed.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FIELD setup: Function() RETURNS string
 	EXPORT FIELD teardown: Function() RETURNS void
 	EXPORT FIELD tests: ARRAY OF TestCase

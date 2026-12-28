@@ -1,16 +1,19 @@
-// The suite runner: filter, list, shard, report, exit
-// code. This file and suite.frey form the one
-// hippo::suite module; declarations merge across them.
-//
-// Sharding is selection, not scheduling: --shard k/n runs
-// every n-th test starting at k (1-based), so n processes
-// launched in parallel by the caller (CI targets, a shell
-// loop) cover the suite exactly once. Hippo itself runs
-// the selected tests sequentially in declaration order,
-// which keeps output deterministic.
-
 IMPORT hippo::assert FROM hippo AS assert
 
+COMMENT
+DESCRIPTION
+The suite runner: filter, list, shard, report, exit
+code. This file and suite.frey form the one
+hippo::suite module; declarations merge across them.
+
+Sharding is selection, not scheduling: --shard k/n runs
+every n-th test starting at k (1-based), so n processes
+launched in parallel by the caller (CI targets, a shell
+loop) cover the suite exactly once. Hippo itself runs
+the selected tests sequentially in declaration order,
+which keeps output deterministic.
+END DESCRIPTION
+END COMMENT
 PRIVATE STRUCTURE Selection:
 	PRIVATE FIELD list_only: boolean
 	PRIVATE FIELD filter: string
@@ -27,8 +30,6 @@ PRIVATE FUNCTION parse_args(args: ARRAY OF string) RETURNS Selection:
 	WHILE i LESS THAN len(args):
 		VARIABLE arg: string = args AT i
 		IF arg EQUAL "--" AND i EQUAL 0:
-			// The separator freya run puts before program
-			// arguments.
 			DO NOTHING
 		ELSE:
 			IF arg EQUAL "--list":
@@ -86,12 +87,16 @@ PRIVATE FUNCTION selected(selection: Selection, suite_name: string, test_name: s
 	RETURN (position % selection.shard_count) EQUAL (selection.shard_index - 1)
 END FUNCTION selected
 
-// Runs the suites under the given arguments and returns
-// the process exit code: 0 when every selected check
-// passed, 1 on any failure, 2 on a bad argument. Each
-// failure prints as it is found; the summary line is
-// "<passed>/<checks> checks passed, <failed> failed" over
-// the selected tests, plus the selected test count.
+COMMENT
+DESCRIPTION
+Runs the suites under the given arguments and returns
+the process exit code: 0 when every selected check
+passed, 1 on any failure, 2 on a bad argument. Each
+failure prints as it is found; the summary line is
+"<passed>/<checks> checks passed, <failed> failed" over
+the selected tests, plus the selected test count.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURNS integer:
 	VARIABLE selection: Selection = parse_args(args)
 	IF selection.error NOT EQUAL EMPTY STRING:
@@ -155,8 +160,12 @@ EXPORT FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURN
 	RETURN CHOOSE 0 WHEN len(total.failures) EQUAL 0 OTHERWISE 1
 END FUNCTION run_suites
 
-// run with the process arguments: the suite program's
-// main is `return hippo::run_main(suites)`.
+COMMENT
+DESCRIPTION
+run with the process arguments: the suite program's
+main is `return hippo::run_main(suites)`.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION run_main(suites: ARRAY OF Suite) RETURNS integer:
 	RETURN run_suites(suites, args())
 END FUNCTION run_main

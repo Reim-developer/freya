@@ -1,6 +1,9 @@
-// Select: wait on several channel operations at once.
-// Run with: freya run examples/select.frey
-
+COMMENT
+DESCRIPTION
+Select: wait on several channel operations at once.
+Run with: freya run examples/select.frey
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE jobs: Channel OF integer = NEW Channel OF integer(capacity: 0)
 	VARIABLE results: Channel OF integer = NEW Channel OF integer(capacity: unbounded)

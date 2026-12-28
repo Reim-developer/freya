@@ -1,11 +1,13 @@
-// std/tls tests. Run with:
-//   freya test tests/freya/tls_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::tls FROM std AS tls
 
+COMMENT
+DESCRIPTION
+std/tls tests. Run with:
+  freya test tests/freya/tls_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 TEST "tls bind validation":
-	// No implicit certificate discovery: empty PEM text
-	// is refused, and garbage is refused before binding.
 	MATCH tls::TlsListener::bind(49441, EMPTY STRING, EMPTY STRING):
 		CASE Success(listener):
 			listener.close()

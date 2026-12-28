@@ -581,7 +581,7 @@ void test_regression_182_comment_member_output_exact(void) {
         TEST_ASSERT_NOT_NULL(
             strstr(page, "The horizontal coordinate."));
         TEST_ASSERT_NOT_NULL(strstr(
-            page, "Output (without trailing newline):"));
+            page, "**Results** (without trailing newline)"));
         TEST_ASSERT_NOT_NULL(
             strstr(page, "### `Circle(float)`"));
         TEST_ASSERT_NOT_NULL(strstr(page, "A round shape."));

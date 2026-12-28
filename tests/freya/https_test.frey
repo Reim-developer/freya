@@ -1,9 +1,13 @@
-// std/https tests. Run with:
-//   freya test tests/freya/https_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::https FROM std AS https
 IMPORT std::json FROM std AS json
 
+COMMENT
+DESCRIPTION
+std/https tests. Run with:
+  freya test tests/freya/https_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 TEST "https session defaults and json helpers":
 	MUTABLE VARIABLE session: https::Session =
 		https::session(headers: ARRAY "X-App: test" END, total_timeout_ms: 5000)

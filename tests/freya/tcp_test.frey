@@ -1,13 +1,14 @@
-// std/tcp tests. Run with:
-//   freya test tests/freya/tcp_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::tcp FROM std AS tcp
 IMPORT std::asynchronous FROM std AS asynchronous
 
+COMMENT
+DESCRIPTION
+std/tcp tests. Run with:
+  freya test tests/freya/tcp_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION bind_ephemeral() RETURNS(tcp::TcpListener, integer):
-	// Port 0 plus local_port: a guessed fixed port in
-	// the ephemeral range can already be another
-	// process's assigned port.
 	VARIABLE listener: tcp::TcpListener =
 		MATCH tcp::TcpListener::bind(0) { CASE Success(value) THEN value,
 		CASE Failure(message) THEN panic(message) }
@@ -57,10 +58,6 @@ TEST "tcp loopback":
 END
 
 TEST "tcp byte loopback":
-	// Binary payloads move as byte values, including the
-	// bytes UTF-8 text cannot spell; an out-of-range value
-	// is Failure and sends nothing, so the stream stays in sync
-	// for the next write.
 	VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
 	VARIABLE listener: tcp::TcpListener = bound.0
 	VARIABLE handle: JoinHandle OF (ARRAY OF integer) =
@@ -146,8 +143,6 @@ END
 
 PRIVATE ASYNCHRONOUS FUNCTION cancel_and_close(listener: tcp::TcpListener,
 	port: integer) RETURNS Future OF (Result OF string AND string):
-	// A cancelled accept takes no connection: the accept
-	// after it still gets the client.
 	VARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn(accept_once(listener))
 	AWAIT asynchronous::sleep(50)
 	assert_true(pending.cancel())
@@ -157,7 +152,6 @@ PRIVATE ASYNCHRONOUS FUNCTION cancel_and_close(listener: tcp::TcpListener,
 		AWAIT tcp::TcpStream::connect_asynchronous("127.0.0.1", port) OTHERWISE ERROR
 	VARIABLE accepted: Result OF tcp::TcpStream AND string = AWAIT server
 	assert_true(accepted.is_success())
-	// Closing a stream fails its pending read promptly.
 	VARIABLE pending_read: Task OF (Result OF string AND string) = spawn(read_once(client))
 	AWAIT asynchronous::sleep(50)
 	client.close()

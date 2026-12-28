@@ -1,6 +1,9 @@
-// Multi-file example: the defining module of the re-export
-// chain. Run examples/reexport/main.frey.
-
+COMMENT
+DESCRIPTION
+Multi-file example: the defining module of the re-export
+chain. Run examples/reexport/main.frey.
+END DESCRIPTION
+END COMMENT
 PUBLIC CONSTANT ANSWER: integer = 42
 
 PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:

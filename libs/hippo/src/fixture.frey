@@ -1,12 +1,15 @@
-// Fixture helpers: temporary directories a test owns and
-// removes, and file comparisons that name the first
-// differing byte. Setup and teardown stay explicit
-// functions on the suite; these are the pieces they are
-// built from.
-
 IMPORT std::fs FROM std AS fs
 IMPORT hippo::assert FROM hippo AS assert
 
+COMMENT
+DESCRIPTION
+Fixture helpers: temporary directories a test owns and
+removes, and file comparisons that name the first
+differing byte. Setup and teardown stay explicit
+functions on the suite; these are the pieces they are
+built from.
+END DESCRIPTION
+END COMMENT
 EXPORT CLASS TempDir:
 	EXPORT FIELD path: string
 	EXPORT CONSTRUCTOR(path: string):
@@ -29,8 +32,12 @@ EXPORT CLASS TempDir:
 	EXPORT FUNCTION join(SELF: SELF, name: string) RETURNS string:
 		RETURN "{SELF.path}/{name}"
 	END FUNCTION join
-	// Removes the tree. A missing tree is Success, so teardown
-	// may call it unconditionally.
+	COMMENT
+	DESCRIPTION
+	Removes the tree. A missing tree is Success, so teardown
+	may call it unconditionally.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION cleanup(SELF: SELF) RETURNS Result OF integer AND string:
 		RETURN fs::remove_all(SELF.path)
 	END FUNCTION cleanup
@@ -47,8 +54,12 @@ EXPORT FUNCTION temp_dir(prefix: string) RETURNS Result OF TempDir AND string:
 	END
 END FUNCTION temp_dir
 
-// The empty string when both files hold identical bytes,
-// else the first difference or the read failure.
+COMMENT
+DESCRIPTION
+The empty string when both files hold identical bytes,
+else the first difference or the read failure.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION files_message(actual_path: string, expected_path: string) RETURNS string:
 	MATCH fs::read_bytes(actual_path):
 		CASE Success(actual):

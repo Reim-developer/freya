@@ -1,10 +1,14 @@
-// Collection algorithms and containers, written in Freya.
-// Import with: IMPORT std::collections FROM std AS collections
-
-// First index whose element is not less than target, in a sorted
-// array. Returns len(xs) when every element is less.
 IMPORT std::typing FROM std AS typing
 
+COMMENT
+DESCRIPTION
+Collection algorithms and containers, written in Freya.
+Import with: IMPORT std::collections FROM std AS collections
+
+First index whose element is not less than target, in a sorted
+array. Returns len(xs) when every element is less.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION lower_bound(xs: ARRAY OF T, target: T) WHERE T: Ord RETURNS integer:
 	MUTABLE VARIABLE low: integer = 0
 	MUTABLE VARIABLE high: integer = len(xs)

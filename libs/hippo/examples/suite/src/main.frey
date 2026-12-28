@@ -1,16 +1,20 @@
-// A small Hippo suite: explicit registration, a fixture
-// with setup and teardown, assertions that report every
-// failure, and the runner's filter/list/shard arguments.
-//
-//   freya pkg install
-//   freya run src/main.frey
-//   freya run src/main.frey -- --list
-//   freya run src/main.frey -- --filter fixture
-//   freya run src/main.frey -- --shard 1/2
 IMPORT hippo FROM hippo
 IMPORT std::env FROM std AS env
 IMPORT std::fs FROM std AS fs
 
+COMMENT
+DESCRIPTION
+A small Hippo suite: explicit registration, a fixture
+with setup and teardown, assertions that report every
+failure, and the runner's filter/list/shard arguments.
+
+  freya pkg install
+  freya run src/main.frey
+  freya run src/main.frey -- --list
+  freya run src/main.frey -- --filter fixture
+  freya run src/main.frey -- --shard 1/2
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION setup() RETURNS string:
 	MATCH hippo::temp_dir("hippo-example"):
 		CASE Success(dir):

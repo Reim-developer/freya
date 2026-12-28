@@ -33,6 +33,8 @@ TokenClass tokenClass(FreyaTokenKind kind) {
         return TokenClass::Keyword;
     }
     switch (kind) {
+    case FREYA_TOK_COMMENT_BLOCK:
+        return TokenClass::Comment;
     case FREYA_TOK_IDENT:
         return TokenClass::Identifier;
     case FREYA_TOK_INTEGER:

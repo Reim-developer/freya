@@ -1,34 +1,34 @@
-// Declarative package manifest for deps.frey files. A deps
-// file imports only this module and returns a Manifest from
-// its manifest function:
-//
-//   IMPORT std::deps FROM std AS deps
-//
-//   public function manifest(d: deps::Deps) returns deps::Manifest:
-//       d.package("app", version: "0.1.0")
-//       variable greeter: deps::Dependency = d.path("greeter", "../greeter")
-//       variable helper: deps::Dependency = d.git("helper",
-//           "https://example.com/helper.git", tag: "v1.0.0")
-//       variable hippo: deps::Dependency = d.git("hippo",
-//           "https://github.com/Reim-developer/freya.git",
-//           rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
-//           subdir: "libs/hippo")
-//       variable json: deps::Dependency = d.registry("json", "^1.2.0")
-//       return d.manifest([greeter, helper, hippo, json])
-//   end
-//
-// The manifest is data, not a program: analysis runs in a
-// sandbox with no file, environment, process, or network
-// capability, exactly like build.frey. Every dependency
-// names its source kind explicitly -- path, git, or
-// registry -- and declares only the fields that kind
-// needs; there is no implicit source and no field a kind
-// does not use. Resolution, store installation, and
-// the lockfile are the package manager's phase, after analysis.
-// Import with: IMPORT std::deps FROM std AS deps
-
 COMMENT
 DESCRIPTION
+Declarative package manifest for deps.frey files. A deps
+file imports only this module and returns a Manifest from
+its manifest function:
+
+  IMPORT std::deps FROM std AS deps
+
+  public function manifest(d: deps::Deps) returns deps::Manifest:
+      d.package("app", version: "0.1.0")
+      variable greeter: deps::Dependency = d.path("greeter", "../greeter")
+      variable helper: deps::Dependency = d.git("helper",
+          "https://example.com/helper.git", tag: "v1.0.0")
+      variable hippo: deps::Dependency = d.git("hippo",
+          "https://github.com/Reim-developer/freya.git",
+          rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
+          subdir: "libs/hippo")
+      variable json: deps::Dependency = d.registry("json", "^1.2.0")
+      return d.manifest([greeter, helper, hippo, json])
+  end
+
+The manifest is data, not a program: analysis runs in a
+sandbox with no file, environment, process, or network
+capability, exactly like build.frey. Every dependency
+names its source kind explicitly -- path, git, or
+registry -- and declares only the fields that kind
+needs; there is no implicit source and no field a kind
+does not use. Resolution, store installation, and
+the lockfile are the package manager's phase, after analysis.
+Import with: IMPORT std::deps FROM std AS deps
+
 One declared dependency. The fields are the manifest
 data the host validates; declare dependencies through
 Deps methods, not literals, so kind and fields stay
@@ -73,19 +73,27 @@ deps file receives a Deps, it does not make one.
 END DESCRIPTION
 END COMMENT
 EXPORT CLASS Deps:
-	// Package name and version, in that order; empty
-	// until package() declares them. The array is shared
-	// state the methods write through, like the build
-	// builder's settings.
+	COMMENT
+	DESCRIPTION
+	Package name and version, in that order; empty
+	until package() declares them. The array is shared
+	state the methods write through, like the build
+	builder's settings.
+	END DESCRIPTION
+	END COMMENT
 	PRIVATE FIELD identity: ARRAY OF string
 	PRIVATE FIELD declared: Map OF string TO integer
 	PRIVATE CONSTRUCTOR():
 		BIND ARRAY EMPTY STRING, EMPTY STRING END TO SELF.identity
 		BIND Map OF string TO integer {} TO SELF.declared
 	END CONSTRUCTOR
-	// Declares the package identity, exactly once. The
-	// version is explicit: a package without one cannot
-	// be depended on or locked.
+	COMMENT
+	DESCRIPTION
+	Declares the package identity, exactly once. The
+	version is explicit: a package without one cannot
+	be depended on or locked.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION package(SELF: SELF, name: string, version: string) RETURNS void:
 		assert(len(name) GREATER THAN 0, "package declares no name")
 		assert(len(version) GREATER THAN 0, "package '" + name + "' declares no version")
@@ -94,26 +102,34 @@ EXPORT CLASS Deps:
 		BIND name TO identity AT 0
 		BIND version TO identity AT 1
 	END FUNCTION package
-	// Declares a dependency on the package directory at
-	// path, relative to this package's root. The path is
-	// the whole source declaration: no version constraint
-	// applies to a directory the developer controls.
+	COMMENT
+	DESCRIPTION
+	Declares a dependency on the package directory at
+	path, relative to this package's root. The path is
+	the whole source declaration: no version constraint
+	applies to a directory the developer controls.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION path(SELF: SELF, name: string, path: string) RETURNS Dependency:
 		assert(len(path) GREATER THAN 0, "dependency '" + name + "' declares no path")
 		RETURN SELF.declare(NEW Dependency(name: name, kind: "path", constraint: EMPTY STRING,
 			path: path, git: EMPTY STRING, rev: EMPTY STRING, subdir: EMPTY STRING))
 	END FUNCTION path
-	// Declares a dependency cloned from a git URL,
-	// checked out at tag or rev when one is named. Naming
-	// both is ambiguous and rejected; naming neither
-	// tracks the default branch explicitly. subdir names
-	// the package directory inside the repository, for a
-	// package that lives in a subdirectory of a larger
-	// repository (Hippo is libs/hippo in the Freya
-	// repository); it is a
-	// relative path with no absolute prefix, "..", ".",
-	// or ".git" segment, and only that directory is
-	// installed and locked. EMPTY STRING is the repository root.
+	COMMENT
+	DESCRIPTION
+	Declares a dependency cloned from a git URL,
+	checked out at tag or rev when one is named. Naming
+	both is ambiguous and rejected; naming neither
+	tracks the default branch explicitly. subdir names
+	the package directory inside the repository, for a
+	package that lives in a subdirectory of a larger
+	repository (Hippo is libs/hippo in the Freya
+	repository); it is a
+	relative path with no absolute prefix, "..", ".",
+	or ".git" segment, and only that directory is
+	installed and locked. EMPTY STRING is the repository root.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION git(SELF: SELF, name: string, url: string, tag: string = EMPTY STRING,
 		rev: string = EMPTY STRING, subdir: string = EMPTY STRING) RETURNS Dependency:
 		assert(len(url) GREATER THAN 0, "dependency '" + name + "' declares no git url")
@@ -123,21 +139,29 @@ EXPORT CLASS Deps:
 			path: EMPTY STRING, git: url, rev: CHOOSE tag WHEN
 			len(tag) GREATER THAN 0 OTHERWISE rev, subdir: subdir))
 	END FUNCTION git
-	// Declares a registry dependency with an explicit
-	// version constraint: exact, caret, tilde, minimum,
-	// or "*" for any version. The constraint is required;
-	// an unpinned registry dependency is written "*",
-	// never implied.
+	COMMENT
+	DESCRIPTION
+	Declares a registry dependency with an explicit
+	version constraint: exact, caret, tilde, minimum,
+	or "*" for any version. The constraint is required;
+	an unpinned registry dependency is written "*",
+	never implied.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION registry(SELF: SELF, name: string, constraint: string) RETURNS Dependency:
 		assert(len(constraint) GREATER THAN 0, "dependency '" + name +
 			"' declares no version constraint; write \"*\" for any version")
 		RETURN SELF.declare(NEW Dependency(name: name, kind: "registry", constraint: constraint,
 			path: EMPTY STRING, git: EMPTY STRING, rev: EMPTY STRING, subdir: EMPTY STRING))
 	END FUNCTION registry
-	// Assembles the manifest from the declared identity
-	// and the dependencies to include, in declaration
-	// order. Every dependency in the list must have been
-	// declared through this declarator.
+	COMMENT
+	DESCRIPTION
+	Assembles the manifest from the declared identity
+	and the dependencies to include, in declaration
+	order. Every dependency in the list must have been
+	declared through this declarator.
+	END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION manifest(SELF: SELF, dependencies: ARRAY OF Dependency) RETURNS Manifest:
 		assert(len(SELF.identity AT 0) GREATER THAN 0,
 			"deps file declares no package; call d.package(name, version: ...) first")

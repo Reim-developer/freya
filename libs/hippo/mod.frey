@@ -1,33 +1,36 @@
-// Hippo, the Freya testing framework. This root file is
-// declarations and re-exports only; the implementation
-// lives in the named module files under src/, declared
-// in build.frey:
-//
-//   hippo::assert   Context, Outcome, byte comparison
-//   hippo::suite    TestCase, Suite, the runner
-//                     (suite.frey and runner.frey form
-//                     the one module)
-//   hippo::process  spawning the program under test
-//   hippo::fixture  temporary directories, file compare
-//
-// Import the crate and use the re-exported surface:
-//
-//   import hippo from hippo
-//
-//   private function main() returns integer:
-//       return hippo::run_main([hippo::suite("example", [
-//           hippo::test_case("adds", adds),
-//       ])])
-//   end
-//
-// or import one module directly, for example
-// `import hippo::assert from hippo as assert`.
-
 IMPORT hippo::assert FROM hippo AS assert_module
 IMPORT hippo::suite FROM hippo AS suite_module
 IMPORT hippo::process FROM hippo AS process_module
 IMPORT hippo::fixture FROM hippo AS fixture_module
 
+COMMENT
+DESCRIPTION
+Hippo, the Freya testing framework. This root file is
+declarations and re-exports only; the implementation
+lives in the named module files under src/, declared
+in build.frey:
+
+  hippo::assert   Context, Outcome, byte comparison
+  hippo::suite    TestCase, Suite, the runner
+                    (suite.frey and runner.frey form
+                    the one module)
+  hippo::process  spawning the program under test
+  hippo::fixture  temporary directories, file compare
+
+Import the crate and use the re-exported surface:
+
+  import hippo from hippo
+
+  private function main() returns integer:
+      return hippo::run_main([hippo::suite("example", [
+          hippo::test_case("adds", adds),
+      ])])
+  end
+
+or import one module directly, for example
+`import hippo::assert from hippo as assert`.
+END DESCRIPTION
+END COMMENT
 EXPORT USE assert_module::*
 EXPORT USE suite_module::*
 EXPORT USE process_module::*

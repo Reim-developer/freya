@@ -1,8 +1,12 @@
-// std/iter tests. Run with:
-//   freya test tests/freya/iter_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::iter FROM std AS iter
 
+COMMENT
+DESCRIPTION
+std/iter tests. Run with:
+  freya test tests/freya/iter_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 TEST "take_while":
 	assert_eq(iter::take_while OF integer((0..100)
 		.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x),

@@ -1,16 +1,19 @@
-// Explicit function overloading: every member of a set
-// carries the overload marker, and a call resolves by the
-// exact argument types. An exact concrete member beats an
-// implicit coercion to dynamic Trait, named arguments select
-// by the member's parameter names, and a function value is
-// selected by its expected Function type. Generic members
-// are selected by explicit type arguments: a call without
-// type arguments selects only non-generic members, and a
-// call with type arguments only generic members of that
-// arity, matched by their substituted parameter types.
-
 IMPORT std::typing FROM std AS typing
 
+COMMENT
+DESCRIPTION
+Explicit function overloading: every member of a set
+carries the overload marker, and a call resolves by the
+exact argument types. An exact concrete member beats an
+implicit coercion to dynamic Trait, named arguments select
+by the member's parameter names, and a function value is
+selected by its expected Function type. Generic members
+are selected by explicit type arguments: a call without
+type arguments selects only non-generic members, and a
+call with type arguments only generic members of that
+arity, matched by their substituted parameter types.
+END DESCRIPTION
+END COMMENT
 PRIVATE TRAIT Show:
 	PUBLIC FUNCTION show(SELF: SELF) RETURNS string
 END TRAIT Show

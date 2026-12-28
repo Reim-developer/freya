@@ -87,13 +87,17 @@ PRIVATE FUNCTION main() RETURNS void:
         END
     END
 END FUNCTION main
-// output:
-// freya
-// 3
-// true
-// true
-// ["x","y"]
-// {"a":1}
+```
+
+**Results**
+
+```text
+freya
+3
+true
+true
+["x","y"]
+{"a":1}
 ```
 
 ---

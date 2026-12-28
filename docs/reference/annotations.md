@@ -69,8 +69,12 @@ END FUNCTION greet
 PRIVATE FUNCTION main() RETURNS void:
     print(greet())
 END FUNCTION main
-// output:
-// hello
+```
+
+**Results**
+
+```text
+hello
 ```
 
 ### `must_use()` and `must_use(reason)`
@@ -137,9 +141,13 @@ PRIVATE FUNCTION main() RETURNS void:
         END
     END
 END FUNCTION main
-// output:
-// 1
-// Route
+```
+
+**Results**
+
+```text
+1
+Route
 ```
 
 - `target` (or `targets`) is one target name or a list of
@@ -185,7 +193,12 @@ END STRUCTURE Point
 PRIVATE FUNCTION main() RETURNS void:
     print(1)
 END FUNCTION main
-// error: annotation 'must_use' cannot be applied to a type
+```
+
+**Error**
+
+```text
+annotation 'must_use' cannot be applied to a type
 ```
 
 ## Reflection

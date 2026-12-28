@@ -70,7 +70,11 @@ static void frame(std::FILE *in, const std::string &body) {
 }
 
 static const char *LIB =
-    "// Adds two numbers.\n"
+    "COMMENT\n"
+    "DESCRIPTION\n"
+    "Adds two numbers.\n"
+    "END DESCRIPTION\n"
+    "END COMMENT\n"
     "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
     "\tRETURN left + right\n"
     "END FUNCTION add\n"
@@ -121,7 +125,11 @@ static bool write_file(const std::string &path, const char *text) {
    Assertions name the symbols and messages the answers
    must carry, so a walk that drops a form fails. */
 static const char *RICH =
-    "// Shapes and vectors.\n"
+    "COMMENT\n"
+    "DESCRIPTION\n"
+    "Shapes and vectors.\n"
+    "END DESCRIPTION\n"
+    "END COMMENT\n"
     "PRIVATE ENUMERATION Shape:\n"
     "\tCircle(float)\n"
     "\tPoint\n"

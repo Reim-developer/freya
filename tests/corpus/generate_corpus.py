@@ -1503,8 +1503,8 @@ def main():
         return 0
     if args.case is not None:
         case_id, source, kind, expected = generate(args.case)
-        print(f"// {case_id} expect-{kind}: "
-              f"{expected!r}")
+        print(f"{case_id} expect-{kind}: {expected!r}",
+              file=sys.stderr)
         print(source, end="")
         return 0
     if args.coverage:

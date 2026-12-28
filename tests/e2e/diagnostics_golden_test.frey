@@ -1,18 +1,22 @@
-// Golden snapshot corpus for structured diagnostics.
-//
-// Each case in the subject directory (tests/diagnostics/) is
-// a .frey program that fails with one diagnostic class, plus
-// a .txt snapshot of the exact exit status and stderr
-// rendering (code, span, caret label, expected/found, help).
-// The snapshot is the contract: a change to a code, label,
-// help line, or span fails here and must be reviewed case by
-// case, never regenerated blindly. The check total pins the
-// corpus size, so adding a case updates the pin on purpose.
 IMPORT e2e FROM e2e AS harness
 IMPORT std::fs FROM std AS fs
 IMPORT std::path FROM std AS path
 IMPORT std::process FROM std AS process
 
+COMMENT
+DESCRIPTION
+Golden snapshot corpus for structured diagnostics.
+
+Each case in the subject directory (tests/diagnostics/) is
+a .frey program that fails with one diagnostic class, plus
+a .txt snapshot of the exact exit status and stderr
+rendering (code, span, caret label, expected/found, help).
+The snapshot is the contract: a change to a code, label,
+help line, or span fails here and must be reviewed case by
+case, never regenerated blindly. The check total pins the
+corpus size, so adding a case updates the pin on purpose.
+END DESCRIPTION
+END COMMENT
 PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
 	FOR name: string IN h.list_dir(h.subject):

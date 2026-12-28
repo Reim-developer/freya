@@ -476,9 +476,9 @@ FreyaExpr *freya_parser_parse_binary(Parser *parser, int min_precedence) {
         } else if (op == NULL && check(parser, FREYA_TOK_IDENT) &&
             strcmp(peek(parser)->text, "DIV") == 0) {
             /* Floor division is the contextual infix keyword
-               div (as in Nim): // is the line comment, so the
-               Python spelling cannot survive. div remains an
-               ordinary identifier outside infix position. */
+               DIV, a full word like every operator spelling.
+               DIV remains an ordinary identifier outside
+               infix position. */
             actual_op = FREYA_OP_FLOOR_DIV;
             precedence = 11;
             if (precedence < min_precedence) {

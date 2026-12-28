@@ -1,8 +1,12 @@
-// std/asynchronous tests. Run with:
-//   freya test tests/freya/asynchronous_test.frey
-// or the whole suite: freya test tests/freya
 IMPORT std::asynchronous FROM std AS asynchronous
 
+COMMENT
+DESCRIPTION
+std/asynchronous tests. Run with:
+  freya test tests/freya/asynchronous_test.frey
+or the whole suite: freya test tests/freya
+END DESCRIPTION
+END COMMENT
 TEST "asynchronous sleep yield recv send":
 	VARIABLE run: Function() RETURNS Future OF integer =
 		ASYNCHRONOUS ANONYMOUS FUNCTION () RETURNS Future OF integer:

@@ -1,7 +1,10 @@
-// Multi-file example: public use re-exports lib declarations
-// through this module. Run examples/reexport/main.frey.
-
 IMPORT lib FROM lib
 
+COMMENT
+DESCRIPTION
+Multi-file example: public use re-exports lib declarations
+through this module. Run examples/reexport/main.frey.
+END DESCRIPTION
+END COMMENT
 PUBLIC USE lib::add
 PUBLIC USE lib::ANSWER
