@@ -1,8 +1,0 @@
-// expect-error: empty body
-PRIVATE FUNCTION noop() RETURNS void:
-END FUNCTION noop
-
-PRIVATE FUNCTION main() RETURNS void:
-	noop()
-	print(92)
-END FUNCTION main

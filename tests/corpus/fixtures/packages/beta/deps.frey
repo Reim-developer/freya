@@ -1,0 +1,6 @@
+IMPORT std::deps FROM std AS deps
+
+PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
+	d.package("beta", version: "0.1.0")
+	RETURN d.manifest(ARRAY END)
+END FUNCTION manifest

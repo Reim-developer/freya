@@ -162,6 +162,8 @@ void test_regression_174_structured_comment_blocks(void);
 void test_regression_175_generic_convert_as(void);
 void test_regression_176_generic_overloads(void);
 void test_regression_177_comment_example_output(void);
+void test_regression_178_jit_outermost_call_result(void);
+void test_regression_179_jit_reference_writeback(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -326,5 +328,7 @@ int main(void) {
     RUN_TEST(test_regression_175_generic_convert_as);
     RUN_TEST(test_regression_176_generic_overloads);
     RUN_TEST(test_regression_177_comment_example_output);
+    RUN_TEST(test_regression_178_jit_outermost_call_result);
+    RUN_TEST(test_regression_179_jit_reference_writeback);
     return UNITY_END();
 }

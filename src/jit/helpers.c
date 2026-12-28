@@ -391,15 +391,19 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
     if (frame->writeback_value != NULL && frame->locals > 0) {
         FreyaValue self_value = vm->stack[0];
         FreyaValue self_copy;
-        if (self_value.kind == FREYA_TYPE_CELL) {
+        FreyaValue *target = frame->writeback_value;
+        FreyaValue old;
+        while (self_value.kind == FREYA_TYPE_CELL ||
+               self_value.kind == FREYA_TYPE_REFERENCE) {
             self_value = self_value.array->items[0];
         }
         self_copy = freya_value_retain(self_value);
-        {
-            FreyaValue old = *frame->writeback_value;
-            *frame->writeback_value = self_copy;
-            freya_value_release(old);
+        while (target->kind == FREYA_TYPE_REFERENCE) {
+            target = &target->array->items[0];
         }
+        old = *target;
+        *target = self_copy;
+        freya_value_release(old);
     }
     for (i = 0; i < vm->stack_count; i++) {
         FreyaValue old = vm->stack[i];

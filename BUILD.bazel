@@ -1772,23 +1772,52 @@ py_test(
     size = "large",
 )
 
-# Generated end-to-end corpus: 28000 Freya programs in
-# fourteen categories under tests/corpus/programs, each
-# stating its expected outcome on its first line, run
-# against the real binary. Regenerate deterministically
-# with tests/corpus/generate_corpus.py.
+# In-process corpus runner: loads, checks, compiles, and
+# runs generated corpus cases through the same loader,
+# checker, compiler, and VM as the CLI, differentially with
+# the JIT forced on and off. Process-per-case execution of
+# the shipped binary cannot reach the corpus case space;
+# run_corpus.py drives this runner over generated shards
+# and still runs the special families through the binary.
+cc_binary(
+    name = "corpus_runner",
+    srcs = ["tests/corpus/corpus_runner.c"],
+    copts = COPTS,
+    data = [":std_files"],
+    defines = DEFINES,
+    linkopts = STACK_LINKOPTS,
+    linkstatic = True,
+    deps = FREYA_LIBRARIES,
+)
+
+# Combinatorial corpus: generate_corpus.py defines a
+# deterministic case space of tens of millions of programs
+# as full cross products of feature axes, addressed by id
+# and generated on demand, never committed as files. This
+# test runs a stratified shard of 60000 generated cases
+# differentially (VM and JIT) through the in-process
+# corpus runner, plus the asynchronous, foreign, and
+# multi-package special families through the shipped
+# binary. Larger shards run locally by id range; see
+# tests/corpus/README.md.
 py_test(
     name = "e2e_corpus",
-    srcs = ["tests/corpus/run_corpus.py"],
+    srcs = [
+        "tests/corpus/generate_corpus.py",
+        "tests/corpus/run_corpus.py",
+    ],
     args = [
         "$(rootpath :freya)",
-        "tests/corpus/programs",
+        "$(rootpath :corpus_runner)",
+        "--count",
+        "60000",
     ],
     data = [
+        ":corpus_runner",
         ":freya",
     ] + glob([
         "std/*.frey",
-        "tests/corpus/programs/**/*.frey",
+        "tests/corpus/fixtures/**/*.frey",
     ]),
     env_inherit = [
         "PATH",

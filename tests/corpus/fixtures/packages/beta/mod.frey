@@ -1,0 +1,3 @@
+EXPORT FUNCTION base() RETURNS integer:
+	RETURN 20
+END FUNCTION base

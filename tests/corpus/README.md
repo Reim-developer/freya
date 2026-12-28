@@ -1,26 +1,55 @@
-# Generated end-to-end corpus
+# Combinatorial corpus
 
-28000 Freya programs in fourteen categories, generated
-deterministically from structured templates by
-`generate_corpus.py`. Each program states its expected
-outcome on its first line: exact stdout for a program that
-runs, or a stderr substring for a program that must fail.
+The corpus is a deterministic case space, not a directory
+of committed programs. `generate_corpus.py` defines eight
+families as full cross products of feature axes (source,
+transform, sink, control, and a boundary value set), for a
+space of 45,835,920 cases over 42,640 distinct structures.
+A case is addressed by one integer id; the id is permuted
+inside its family before mixed-radix decomposition, so a
+contiguous shard samples the whole axis space instead of
+varying only the fastest axis. The seed is 20261228.
+Expected outcomes are computed beside the templates in
+Python, never copied from a run.
 
-Run the whole corpus against a built binary:
+Inspect the space, one case, or the interaction coverage
+of a shard:
 
-    python3 tests/corpus/run_corpus.py ./bazel-bin/freya tests/corpus/programs
+    python3 tests/corpus/generate_corpus.py --space
+    python3 tests/corpus/generate_corpus.py --case 12345
+    python3 tests/corpus/generate_corpus.py --coverage 60000
 
-Run one shard of four:
+Run a shard. Generated cases execute in process through
+`corpus_runner`, each twice, once with the JIT forced on
+and once with it off, compared against the oracle and
+against each other. The special families (live
+asynchronous sleep, spawn, channel, and TCP loopback;
+real `LIBRARY "c"` and `LIBRARY "m"` foreign calls; and
+the multi-package fixture under `fixtures/packages`,
+where the app path-depends on alpha and alpha
+path-depends on beta) run through the shipped binary.
 
-    python3 tests/corpus/run_corpus.py ./bazel-bin/freya tests/corpus/programs 0/4
+    python3 tests/corpus/run_corpus.py ./bazel-bin/freya \
+        ./bazel-bin/corpus_runner --count 60000
 
-Regenerate after changing a template:
+The default shard is stratified: the count splits evenly
+across the eight families. At 60,000 cases every pair of
+axis values interacts in every family. Triple interaction
+is complete in the float and declaration families and
+nearly complete in the integer (2555 of 2560 on its
+weakest axis triple) and string (659 of 768) families;
+the boolean and container families cover 416 of 960 and
+416 of 576 triples. `--coverage 60000` prints the exact
+pair and triple counts per family. CI runs that
+60,000-case shard on every job that runs the corpus
+test. It does not run the whole space.
 
-    python3 tests/corpus/generate_corpus.py
+A local run over one family's raw id range drives the
+tens-of-millions scale:
 
-Categories cover arithmetic, word comparisons, strings and
-EMPTY STRING, ARRAY and AT, Map and Set typed empties,
-Maybe and Result with nested OF, structures, classes,
-generics, Convert and AS, channels, shadow and reference
-identity, ANNOTATIONS and DO NOTHING, and hostile programs
-that must fail with a plain error.
+    python3 tests/corpus/run_corpus.py ./bazel-bin/freya \
+        ./bazel-bin/corpus_runner --family integer \
+        --start 200000 --count 12000000 --no-special
+
+A failure names the case id; `--case <id>` regenerates
+the exact program.

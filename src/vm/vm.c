@@ -277,6 +277,12 @@ static void run_cleanup_closure(FreyaVm *vm, FreyaValue closure,
     if (vm->failed || vm->exited) {
         unwind_failed_call(vm, stop, defer_floor, stack_floor,
                            span);
+    } else if (vm->frame_count == stop && stop == 0 &&
+               vm->stack_count == stack_floor) {
+        /* Outermost frame: the result is in vm->result. */
+        freya_value_release(vm->result);
+        vm->result = freya_value_void();
+        freya_vm_drain_finalizers(vm);
     } else if (vm->frame_count == stop && vm->stack_count > 0) {
         freya_value_release(freya_vm_pop(vm));
         freya_vm_drain_finalizers(vm);
@@ -675,7 +681,17 @@ FreyaValue freya_vm_call_sync(FreyaVm *vm, size_t index, FreyaValue *args,
         return freya_value_void();
     }
     if (vm->frame_count > saved_frames) {
+        int outermost = saved_frames == 0;
         freya_vm_execute(vm, saved_frames);
+        if (!vm->failed && !vm->exited && outermost) {
+            /* The outermost RETURN records its value in
+               vm->result instead of pushing it; a caller
+               with no VM frame (scalar JIT code, a host
+               callback) reads it from there. */
+            FreyaValue result = vm->result;
+            vm->result = freya_value_void();
+            return result;
+        }
     }
     if (vm->failed || vm->exited) {
         unwind_failed_call(vm, saved_frames, defer_floor,

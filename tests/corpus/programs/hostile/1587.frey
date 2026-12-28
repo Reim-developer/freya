@@ -1,6 +1,0 @@
-// expect-error: error[
-PRIVATE FUNCTION main() RETURNS void:
-	MUTABLE VARIABLE x: integer = 38
-	x = 39
-	print(x)
-END FUNCTION main

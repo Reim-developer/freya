@@ -144,7 +144,7 @@ static void emit_scalar_call_args(FreyaJitEmit *gen, uint16_t argc) {
     FREYA_JIT_EMIT(gen, 0x48, 0x89, 0xd9);     /* mov rcx, rbx */
 #else
     if (argc == 0) {
-        FREYA_JIT_EMIT(gen, 0x49, 0x89, 0xe6); /* mov rsi, r12 */
+        FREYA_JIT_EMIT(gen, 0x4c, 0x89, 0xe6); /* mov rsi, r12 */
     } else {
         FREYA_JIT_EMIT(gen, 0x49, 0x8d, 0xb4, 0x24); /* lea rsi, [r12-n] */
         freya_emit_u32(&gen->code, (uint32_t)(-(int32_t)(argc * 8)));
