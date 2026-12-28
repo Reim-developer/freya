@@ -1120,7 +1120,7 @@ static FreyaJitCode *compile_common(
         return NULL;
     }
     if (kind == FREYA_JIT_SCALAR) {
-        FreyaJitInlined inlined;
+        FreyaJitInlined inlined = {0};
         const FreyaJitInlined *inlined_ptr = NULL;
         if (!osr &&
             freya_jit_inline_small_callees(program, function_index,
@@ -1151,7 +1151,7 @@ static FreyaJitCode *compile_common(
            entry map, so OSR code needs no separate form. */
         const FreyaCompiledFunction *function =
             &program->functions[function_index];
-        FreyaJitInlined inlined;
+        FreyaJitInlined inlined = {0};
         const FreyaJitInlined *inlined_ptr = NULL;
         if (!function->is_generator && !function->is_async &&
             freya_jit_inline_general_callees(program, function_index,
