@@ -1,5 +1,7 @@
 // Enumerations, match, Maybe, and the iterator protocol: for-in over
-// arrays, strings, ranges, and a user-defined iterator.
+// arrays, strings, ranges, and a user-defined iterator. A binding
+// named after an enumeration variant declares the shadow with
+// SHADOW; the variant stays available qualified.
 // Run with: freya run examples/iterators.frey
 
 PRIVATE ENUMERATION Shape:
@@ -26,6 +28,8 @@ END IMPLEMENT Counter
 PRIVATE FUNCTION main() RETURNS void:
 	VARIABLE shape: Shape = Shape::Circle(2.0)
 	print(MATCH shape { CASE Circle(radius) THEN radius * radius, CASE Point THEN 0.0 })
+	SHADOW VARIABLE Circle: integer = 9
+	print(Circle)
 	VARIABLE maybe: Maybe OF integer = Some(41)
 	MATCH maybe:
 		CASE Some(value):

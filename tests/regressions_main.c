@@ -164,6 +164,8 @@ void test_regression_176_generic_overloads(void);
 void test_regression_177_comment_example_output(void);
 void test_regression_178_jit_outermost_call_result(void);
 void test_regression_179_jit_reference_writeback(void);
+void test_regression_180_convert_two_targets(void);
+void test_regression_181_shadow_enum_variant(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -330,5 +332,7 @@ int main(void) {
     RUN_TEST(test_regression_177_comment_example_output);
     RUN_TEST(test_regression_178_jit_outermost_call_result);
     RUN_TEST(test_regression_179_jit_reference_writeback);
+    RUN_TEST(test_regression_180_convert_two_targets);
+    RUN_TEST(test_regression_181_shadow_enum_variant);
     return UNITY_END();
 }

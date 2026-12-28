@@ -140,7 +140,11 @@ FOR Source` with a `convert` method; without it, `AS` is a
 compile error naming both types. The implement may be
 generic: its parameters unify from the source type, and the
 substituted target must equal the written target, with the
-implement bounds checked at the conversion. A parameter
+implement bounds checked at the conversion. One source type
+may implement Convert for several targets at once; the written
+target selects the implement, and two implements that could
+convert the same source to the same target are a
+duplicate-implement error. A parameter
 bounded by `typing::Convert OF Target` converts to `Target`,
 and a `DYNAMIC typing::Convert OF Target` value converts
 through its vtable:

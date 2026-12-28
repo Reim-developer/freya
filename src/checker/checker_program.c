@@ -777,6 +777,248 @@ static void validate_traits(FreyaChecker *checker) {
     freya_name_index_free(&seen);
 }
 
+
+/* Convert implement overlap: a receiver may implement Convert
+   once per target, so two Convert implements for one receiver
+   are duplicates only when some instantiation of both would
+   convert the same source to the same target. That is a
+   unification of the two receivers and trait arguments, with
+   each implement's type parameters as variables: Convert OF T
+   FOR Box OF T overlaps Convert OF integer FOR Box OF T at
+   Box OF integer, while Convert OF integer and Convert OF
+   string for one receiver never overlap. Bounds do not narrow
+   the overlap; coherence is decided on the shapes alone. */
+typedef struct {
+    int side;
+    size_t index;
+    const FreyaType *type;
+    int type_side;
+} ConvertBinding;
+
+typedef struct {
+    const FreyaImplementDecl *implement[2];
+    FreyaVec bindings; /* ConvertBinding */
+} ConvertOverlap;
+
+static int convert_param_index(const FreyaImplementDecl *implement,
+                               const FreyaType *type,
+                               size_t *index_out) {
+    size_t i;
+    if (type == NULL || type->kind != FREYA_TYPE_PARAM ||
+        type->struct_name == NULL) {
+        return 0;
+    }
+    for (i = 0; i < implement->type_params.count; i++) {
+        const FreyaTypeParam *param =
+            (const FreyaTypeParam *)freya_vec_get(
+                &implement->type_params, i);
+        if (strcmp(param->name, type->struct_name) == 0) {
+            *index_out = i;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static const ConvertBinding *convert_binding_for(
+    const ConvertOverlap *overlap, int side, size_t index) {
+    size_t i;
+    for (i = 0; i < overlap->bindings.count; i++) {
+        const ConvertBinding *binding =
+            (const ConvertBinding *)freya_vec_get(
+                &overlap->bindings, i);
+        if (binding->side == side && binding->index == index) {
+            return binding;
+        }
+    }
+    return NULL;
+}
+
+/* Follows variable bindings to the type a variable stands for,
+   or the type itself when it is not a bound variable. */
+static const FreyaType *convert_deref(ConvertOverlap *overlap,
+                                      const FreyaType *type,
+                                      int *side_io, int depth) {
+    size_t index;
+    const ConvertBinding *binding;
+    if (depth > 512 ||
+        !convert_param_index(overlap->implement[*side_io], type,
+                             &index)) {
+        return type;
+    }
+    binding = convert_binding_for(overlap, *side_io, index);
+    if (binding == NULL) {
+        return type;
+    }
+    *side_io = binding->type_side;
+    return convert_deref(overlap, binding->type, side_io,
+                         depth + 1);
+}
+
+static int convert_occurs(ConvertOverlap *overlap, int side,
+                          size_t index, const FreyaType *type,
+                          int type_side, int depth) {
+    size_t found;
+    size_t i;
+    if (type == NULL || depth > 512) {
+        return 0;
+    }
+    type = convert_deref(overlap, type, &type_side, depth);
+    if (convert_param_index(overlap->implement[type_side], type,
+                            &found)) {
+        return type_side == side && found == index;
+    }
+    if (convert_occurs(overlap, side, index, type->elem,
+                       type_side, depth + 1) ||
+        convert_occurs(overlap, side, index, type->return_type,
+                       type_side, depth + 1)) {
+        return 1;
+    }
+    for (i = 0; i < type->type_args.count; i++) {
+        if (convert_occurs(
+                overlap, side, index,
+                *(FreyaType *const *)freya_vec_get(
+                    &type->type_args, i),
+                type_side, depth + 1)) {
+            return 1;
+        }
+    }
+    for (i = 0; i < type->params.count; i++) {
+        if (convert_occurs(
+                overlap, side, index,
+                *(FreyaType *const *)freya_vec_get(&type->params, i),
+                type_side, depth + 1)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int convert_unify(FreyaChecker *checker,
+                         ConvertOverlap *overlap,
+                         const FreyaType *left, int left_side,
+                         const FreyaType *right, int right_side,
+                         int depth) {
+    size_t left_index;
+    size_t right_index;
+    size_t i;
+    if (left == NULL || right == NULL) {
+        return left == right;
+    }
+    if (depth > 512) {
+        return 0;
+    }
+    left = convert_deref(overlap, left, &left_side, depth);
+    right = convert_deref(overlap, right, &right_side, depth);
+    if (convert_param_index(overlap->implement[left_side], left,
+                            &left_index)) {
+        ConvertBinding binding;
+        if (convert_param_index(overlap->implement[right_side],
+                                right, &right_index) &&
+            left_side == right_side && left_index == right_index) {
+            return 1;
+        }
+        if (convert_occurs(overlap, left_side, left_index, right,
+                           right_side, depth)) {
+            return 0;
+        }
+        binding.side = left_side;
+        binding.index = left_index;
+        binding.type = right;
+        binding.type_side = right_side;
+        FREYA_VEC_PUSH(checker->arena, &overlap->bindings,
+                       ConvertBinding, binding);
+        return 1;
+    }
+    if (convert_param_index(overlap->implement[right_side], right,
+                            &right_index)) {
+        return convert_unify(checker, overlap, right, right_side,
+                             left, left_side, depth + 1);
+    }
+    if (left->kind != right->kind ||
+        left->type_args.count != right->type_args.count ||
+        left->params.count != right->params.count) {
+        return 0;
+    }
+    if ((left->struct_name == NULL) !=
+            (right->struct_name == NULL) ||
+        (left->struct_name != NULL &&
+         strcmp(left->struct_name, right->struct_name) != 0) ||
+        (left->module_alias == NULL) !=
+            (right->module_alias == NULL) ||
+        (left->module_alias != NULL &&
+         strcmp(left->module_alias, right->module_alias) != 0)) {
+        return 0;
+    }
+    if (!convert_unify(checker, overlap, left->elem, left_side,
+                       right->elem, right_side, depth + 1) ||
+        !convert_unify(checker, overlap, left->return_type,
+                       left_side, right->return_type, right_side,
+                       depth + 1)) {
+        return 0;
+    }
+    for (i = 0; i < left->type_args.count; i++) {
+        if (!convert_unify(
+                checker, overlap,
+                *(FreyaType *const *)freya_vec_get(
+                    &left->type_args, i),
+                left_side,
+                *(FreyaType *const *)freya_vec_get(
+                    &right->type_args, i),
+                right_side, depth + 1)) {
+            return 0;
+        }
+    }
+    for (i = 0; i < left->params.count; i++) {
+        if (!convert_unify(
+                checker, overlap,
+                *(FreyaType *const *)freya_vec_get(&left->params, i),
+                left_side,
+                *(FreyaType *const *)freya_vec_get(&right->params,
+                                                   i),
+                right_side, depth + 1)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int convert_implements_overlap(
+    FreyaChecker *checker, const FreyaImplementDecl *left,
+    const FreyaImplementDecl *right) {
+    ConvertOverlap overlap;
+    size_t i;
+    if (strcmp(left->trait_name, right->trait_name) != 0 ||
+        left->receiver->kind != right->receiver->kind ||
+        left->receiver->struct_name == NULL ||
+        right->receiver->struct_name == NULL ||
+        strcmp(left->receiver->struct_name,
+               right->receiver->struct_name) != 0 ||
+        left->trait_args.count != right->trait_args.count) {
+        return 0;
+    }
+    overlap.implement[0] = left;
+    overlap.implement[1] = right;
+    freya_vec_init(&overlap.bindings, sizeof(ConvertBinding));
+    if (!convert_unify(checker, &overlap, left->receiver, 0,
+                       right->receiver, 1, 0)) {
+        return 0;
+    }
+    for (i = 0; i < left->trait_args.count; i++) {
+        if (!convert_unify(
+                checker, &overlap,
+                *(FreyaType *const *)freya_vec_get(
+                    &left->trait_args, i),
+                0,
+                *(FreyaType *const *)freya_vec_get(
+                    &right->trait_args, i),
+                1, 0)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static void validate_impls(FreyaChecker *checker) {
     size_t i;
     size_t j;
@@ -784,6 +1026,13 @@ static void validate_impls(FreyaChecker *checker) {
     freya_name_index_init(&seen, checker->program->implement_blocks.count);
     FreyaNameIndex inherent_seen;
     freya_name_index_init(&inherent_seen, 64);
+    /* Earlier Convert implements, for the per-target
+       duplicate check: one receiver may convert to several
+       targets, so Convert duplicates are overlaps, not a
+       second implement of the trait. */
+    FreyaVec convert_seen;
+    freya_vec_init(&convert_seen,
+                   sizeof(const FreyaImplementDecl *));
     const char **receiver_names = (const char **)freya_arena_alloc(
         checker->arena, sizeof(const char *) *
                    (checker->program->implement_blocks.count == 0 ? 1
@@ -936,7 +1185,56 @@ static void validate_impls(FreyaChecker *checker) {
                 freya_checker_check_implement_supertraits(checker, implement,
                                                      trait);
             }
-            if (implement->receiver->struct_name != NULL) {
+            if (implement->receiver->struct_name != NULL &&
+                trait != NULL &&
+                freya_checker_is_convert_trait_name(
+                    implement->trait_name)) {
+                size_t earlier_index;
+                for (earlier_index = 0;
+                     earlier_index < convert_seen.count;
+                     earlier_index++) {
+                    const FreyaImplementDecl *earlier =
+                        *(const FreyaImplementDecl *const *)
+                            freya_vec_get(&convert_seen,
+                                          earlier_index);
+                    if (convert_implements_overlap(
+                            checker, earlier, implement)) {
+                        char name_buffer[160];
+                        char trait_buffer[192];
+                        char target_buffer[160];
+                        const char *target_name =
+                            implement->trait_args.count == 1
+                                ? freya_type_name(
+                                      *(FreyaType *const *)
+                                          freya_vec_get(
+                                              &implement
+                                                   ->trait_args,
+                                              0),
+                                      target_buffer,
+                                      sizeof target_buffer)
+                                : "?";
+                        freya_checker_diag(
+                            checker, implement->span,
+                            FREYA_DIAG_NAME_DUPLICATE,
+                            "duplicate implement of trait '%s' "
+                            "for type %s converting to %s; a "
+                            "type implements Convert at most "
+                            "once per target",
+                            freya_display_qualified_name(
+                                implement->trait_name,
+                                trait_buffer,
+                                sizeof trait_buffer),
+                            freya_type_name(
+                                implement->receiver, name_buffer,
+                                sizeof name_buffer),
+                            target_name);
+                        break;
+                    }
+                }
+                FREYA_VEC_PUSH(checker->arena, &convert_seen,
+                               const FreyaImplementDecl *,
+                               implement);
+            } else if (implement->receiver->struct_name != NULL) {
                 char kind_text[16];
                 size_t dups;
                 snprintf(kind_text, sizeof kind_text, "%d",

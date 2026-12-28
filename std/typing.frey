@@ -12,7 +12,9 @@
 //
 // Convert OF Target is the custom conversion contract:
 // IMPLEMENT typing::Convert OF Target FOR Source with a
-// convert method makes source AS Target valid. Primitive
+// convert method makes source AS Target valid. One source
+// may implement Convert for several targets; the written
+// AS target selects the implement. Primitive
 // conversions (numeric to numeric, integer to character
 // and back) are defined by the language and range-checked;
 // every other AS conversion needs a Convert implement, and

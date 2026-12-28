@@ -54,7 +54,20 @@ parameters by the implement trait arguments) and no method the trait
 does not declare. There is at most one implement of a given trait per
 receiver declaration, even with different trait arguments: a second
 implement is a duplicate-implement error, so a type cannot implement
-`Iterator OF integer` and `Iterator OF string` at once. There is no orphan
+`Iterator OF integer` and `Iterator OF string` at once. `Convert` is
+the one exception, because `AS` states the target: a receiver may
+implement `typing::Convert OF Fahrenheit` and
+`typing::Convert OF string` at once, and each `AS` runs the implement
+for its written target. Two Convert implements that could convert
+the same source to the same target are a duplicate-implement error,
+including overlapping generic implements such as
+`Convert OF T FOR Box OF T` beside `Convert OF integer FOR Box OF T`.
+An unqualified `convert()` call on a receiver that converts to more
+than one target is ambiguous; state the target with `AS`. A type
+parameter may carry Convert bounds for several targets, written
+`WHERE T: (typing::Convert OF integer) AND (typing::Convert OF string)`,
+and a trait may declare Convert supertraits for several targets.
+There is no orphan
 rule: an implement may live in any module, and the duplicate check is
 program-wide. A trait implement for a primitive type is an error;
 primitives already implement the builtin traits below.

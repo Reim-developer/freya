@@ -108,10 +108,13 @@ position before `!`, and remains an ordinary identifier elsewhere. The
 `$` token and the `!` token appear only in macro declarations and
 invocations.
 
-The names `Maybe`, `Result`, `Pair`, `Iterator`, `Map`, `Set`,
-`JsonValue`, `Some`, `None`, `Success`, and `Failure` are reserved for the
-builtin types and variants, as are the builtin trait names `Add`,
-`Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`, `Ord`, and `Hash`.
+The names `Maybe`, `Result`, `Pair`, `Iterator`, `Map`, `Set`, and
+`JsonValue` are reserved for the builtin types, as are the builtin
+trait names `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`, `Ord`,
+and `Hash`. The builtin variant names `Some`, `None`, `Success`, and
+`Failure` name the variants bare; a scoped binding with one of those
+names must declare the shadow with `SHADOW`, and the variant then
+stays available qualified, as `Maybe::Some`.
 
 `NATIVE` and `FOREIGN` are contextual: `NATIVE` introduces a
 native declaration only in declaration position before

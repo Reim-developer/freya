@@ -259,7 +259,12 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
                 (const FreyaBound *)freya_vec_get(&trait->supertraits,
                                                   j);
             if (other->trait_name != NULL &&
-                strcmp(other->trait_name, bound->trait_name) == 0) {
+                strcmp(other->trait_name, bound->trait_name) == 0 &&
+                (freya_checker_bound_equal(other, bound) ||
+                 !freya_checker_is_convert_trait_name(
+                     bound->trait_name))) {
+                /* Convert supertraits for different targets
+                   are distinct: AS states the target. */
                 freya_checker_diag(
                     checker, bound->span, FREYA_DIAG_NAME_DUPLICATE,
                     "supertrait '%s' is declared twice on trait '%s'",
@@ -319,7 +324,12 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
                 const FreyaFunction *own =
                     (const FreyaFunction *)freya_vec_get(
                         &trait->methods, k);
-                if (strcmp(own->name, method->name) == 0) {
+                if (strcmp(own->name, method->name) == 0 &&
+                    !(strcmp(method->name, "convert") == 0 &&
+                      freya_checker_is_convert_trait_name(
+                          trait->name) &&
+                      freya_checker_is_convert_trait_name(
+                          super->name))) {
                     freya_checker_diag(
                         checker, own->span, FREYA_DIAG_NAME_DUPLICATE,
                         "method '%s' of trait '%s' collides with "
@@ -344,7 +354,16 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
                         (const FreyaFunction *)freya_vec_get(
                             &other->methods, n);
                     if (strcmp(other_method->name, method->name) ==
-                        0) {
+                            0 &&
+                        !(strcmp(method->name, "convert") == 0 &&
+                          freya_checker_is_convert_trait_name(
+                              super->name) &&
+                          freya_checker_is_convert_trait_name(
+                              other->name))) {
+                        /* Convert supertraits for different
+                           targets both provide convert; AS
+                           states the target and an unqualified
+                           convert call is ambiguous there. */
                         freya_checker_diag(
                             checker, trait->span, FREYA_DIAG_TYPE_INVALID,
                             "method '%s' is provided by both "
@@ -500,77 +519,162 @@ static int primitive_satisfies(const FreyaType *type,
 static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
                            const FreyaBound *bound, int depth);
 
+int freya_checker_is_convert_trait_name(const char *trait_name) {
+    size_t trait_length;
+    if (trait_name == NULL) {
+        return 0;
+    }
+    trait_length = strlen(trait_name);
+    return strcmp(trait_name, "Convert") == 0 ||
+           (trait_length > 8 &&
+            strcmp(trait_name + trait_length - 8, ".Convert") == 0);
+}
+
+static int trait_args_equal(const FreyaVec *left,
+                            const FreyaVec *right) {
+    size_t i;
+    if (left->count != right->count) {
+        return 0;
+    }
+    for (i = 0; i < left->count; i++) {
+        if (!freya_type_equal(
+                *(FreyaType *const *)freya_vec_get(left, i),
+                *(FreyaType *const *)freya_vec_get(right, i))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* Finds the implement of a trait for a struct/enum receiver type.
    On success trait_args_out receives the implement trait arguments with
    implement parameters unified from the receiver, and implement_args_out the
    unified implement parameter arguments (empty for a non-generic implement).
-   Either out vec may be NULL. */
-const FreyaImplementDecl *freya_checker_find_trait_implement(
+   Either out vec may be NULL. When wanted_args is given, only an
+   implement whose substituted trait arguments equal them matches:
+   a receiver may implement Convert once per target, and the
+   target selects the implement. Without wanted_args, several
+   matching implements with different trait arguments set
+   ambiguous_out, because an unqualified method call could not
+   choose between them. */
+const FreyaImplementDecl *freya_checker_find_trait_implement_for(
     FreyaChecker *checker, const FreyaType *receiver,
-    const char *trait_name, FreyaVec *trait_args_out,
-    FreyaVec *implement_args_out) {
+    const char *trait_name, const FreyaVec *wanted_args,
+    FreyaVec *trait_args_out, FreyaVec *implement_args_out,
+    int *ambiguous_out) {
+    const FreyaImplementDecl *found = NULL;
+    FreyaVec found_trait_args;
+    FreyaVec found_implement_args;
     size_t i;
     size_t j;
+    if (ambiguous_out != NULL) {
+        *ambiguous_out = 0;
+    }
     if ((receiver->kind != FREYA_TYPE_STRUCT &&
          receiver->kind != FREYA_TYPE_ENUM) ||
         receiver->struct_name == NULL || trait_name == NULL) {
         return NULL;
     }
+    freya_vec_init(&found_trait_args, sizeof(FreyaType *));
+    freya_vec_init(&found_implement_args, sizeof(FreyaType *));
     for (i = 0; i < checker->program->implement_blocks.count; i++) {
-        const FreyaImplementDecl *implement = (const FreyaImplementDecl *)freya_vec_get(
-            &checker->program->implement_blocks, i);
+        const FreyaImplementDecl *implement =
+            (const FreyaImplementDecl *)freya_vec_get(
+                &checker->program->implement_blocks, i);
+        FreyaVec candidate_trait_args;
+        FreyaVec candidate_implement_args;
         if (implement->trait_name == NULL ||
             strcmp(implement->trait_name, trait_name) != 0 ||
             implement->receiver->kind != receiver->kind ||
             implement->receiver->struct_name == NULL ||
-            strcmp(implement->receiver->struct_name, receiver->struct_name) !=
-                0) {
+            strcmp(implement->receiver->struct_name,
+                   receiver->struct_name) != 0) {
             continue;
         }
+        freya_vec_init(&candidate_trait_args, sizeof(FreyaType *));
+        freya_vec_init(&candidate_implement_args,
+                       sizeof(FreyaType *));
         if (implement->type_params.count == 0) {
             if (!freya_type_equal(implement->receiver, receiver)) {
                 continue;
             }
-            if (trait_args_out != NULL) {
-                freya_vec_init(trait_args_out, sizeof(FreyaType *));
-                for (j = 0; j < implement->trait_args.count; j++) {
-                    FREYA_VEC_PUSH(
-                        checker->arena, trait_args_out, FreyaType *,
-                        *(FreyaType **)freya_vec_get(&implement->trait_args,
-                                                     j));
-                }
-            }
-            if (implement_args_out != NULL) {
-                freya_vec_init(implement_args_out, sizeof(FreyaType *));
-            }
-            return implement;
-        }
-        if (receiver->type_args.count != implement->type_params.count) {
-            continue;
-        }
-        if (trait_args_out != NULL) {
-            freya_vec_init(trait_args_out, sizeof(FreyaType *));
             for (j = 0; j < implement->trait_args.count; j++) {
                 FREYA_VEC_PUSH(
-                    checker->arena, trait_args_out, FreyaType *,
+                    checker->arena, &candidate_trait_args, FreyaType *,
+                    *(FreyaType **)freya_vec_get(
+                        &implement->trait_args, j));
+            }
+        } else {
+            if (receiver->type_args.count !=
+                implement->type_params.count) {
+                continue;
+            }
+            for (j = 0; j < implement->trait_args.count; j++) {
+                FREYA_VEC_PUSH(
+                    checker->arena, &candidate_trait_args, FreyaType *,
                     freya_checker_substitute_type(
                         checker,
-                        *(FreyaType **)freya_vec_get(&implement->trait_args, j),
-                        &implement->type_params, &receiver->type_args));
+                        *(FreyaType **)freya_vec_get(
+                            &implement->trait_args, j),
+                        &implement->type_params,
+                        &receiver->type_args));
             }
-        }
-        if (implement_args_out != NULL) {
-            freya_vec_init(implement_args_out, sizeof(FreyaType *));
             for (j = 0; j < receiver->type_args.count; j++) {
                 FREYA_VEC_PUSH(
-                    checker->arena, implement_args_out, FreyaType *,
-                    *(FreyaType **)freya_vec_get(&receiver->type_args,
-                                                 j));
+                    checker->arena, &candidate_implement_args,
+                    FreyaType *,
+                    *(FreyaType **)freya_vec_get(
+                        &receiver->type_args, j));
             }
         }
-        return implement;
+        if (wanted_args != NULL &&
+            !trait_args_equal(&candidate_trait_args, wanted_args)) {
+            continue;
+        }
+        if (found == NULL) {
+            found = implement;
+            found_trait_args = candidate_trait_args;
+            found_implement_args = candidate_implement_args;
+            if (wanted_args == NULL &&
+                ambiguous_out == NULL) {
+                break;
+            }
+            continue;
+        }
+        /* A second match: ambiguous when the caller did not
+           name the trait arguments and they differ, and also
+           when two implements claim the wanted arguments
+           exactly (overlapping generic implements are
+           rejected at declaration, so this is the different
+           Convert traits case reaching one lookup). */
+        if (ambiguous_out != NULL &&
+            (wanted_args != NULL ||
+             !trait_args_equal(&candidate_trait_args,
+                               &found_trait_args))) {
+            *ambiguous_out = 1;
+        }
+        if (wanted_args != NULL) {
+            break;
+        }
     }
-    return NULL;
+    if (found != NULL) {
+        if (trait_args_out != NULL) {
+            *trait_args_out = found_trait_args;
+        }
+        if (implement_args_out != NULL) {
+            *implement_args_out = found_implement_args;
+        }
+    }
+    return found;
+}
+
+const FreyaImplementDecl *freya_checker_find_trait_implement(
+    FreyaChecker *checker, const FreyaType *receiver,
+    const char *trait_name, FreyaVec *trait_args_out,
+    FreyaVec *implement_args_out) {
+    return freya_checker_find_trait_implement_for(
+        checker, receiver, trait_name, NULL, trait_args_out,
+        implement_args_out, NULL);
 }
 
 
@@ -853,8 +957,11 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
     {
         FreyaVec trait_args;
         FreyaVec implement_args;
-        const FreyaImplementDecl *implement = freya_checker_find_trait_implement(
-            checker, type, bound->trait_name, &trait_args, &implement_args);
+        const FreyaImplementDecl *implement =
+            freya_checker_find_trait_implement_for(
+                checker, type, bound->trait_name,
+                &bound->type_args, &trait_args, &implement_args,
+                NULL);
         if (implement == NULL ||
             trait_args.count != bound->type_args.count) {
             return 0;
@@ -1088,7 +1195,12 @@ static void validate_bound_leaf(FreyaChecker *checker,
             const FreyaBound *other =
                 (const FreyaBound *)freya_vec_get(and_leaves, k);
             if (other->trait_name != NULL &&
-                strcmp(other->trait_name, bound->trait_name) == 0) {
+                strcmp(other->trait_name, bound->trait_name) == 0 &&
+                (freya_checker_bound_equal(other, bound) ||
+                 !freya_checker_is_convert_trait_name(
+                     bound->trait_name))) {
+                /* Convert bounds for different targets are
+                   distinct: AS states the target. */
                 freya_checker_diag(
                     checker, bound->span, FREYA_DIAG_NAME_DUPLICATE,
                     "bound '%s' is declared twice on type "
@@ -1210,16 +1322,24 @@ static const FreyaFunction *find_trait_method_decl(
 
 /* Finds a method of one named trait for a receiver: a bound on an
    abstract parameter, a trait implement for a struct/enum, or a builtin
-   trait method on a primitive. */
-int freya_checker_find_trait_method_in(FreyaChecker *checker,
-                                       const FreyaType *receiver,
-                                       const char *trait_name,
-                                       const char *method_name,
-                                       FreyaTraitMethodMatch *out) {
+   trait method on a primitive. wanted_args, when given, selects
+   the bound or implement with exactly those trait arguments:
+   a parameter may be bounded by Convert OF integer and Convert
+   OF string at once, and a receiver may implement both, so the
+   AS target chooses. Without wanted_args, matches with
+   different trait arguments set ambiguous_out. */
+int freya_checker_find_trait_method_in_for(
+    FreyaChecker *checker, const FreyaType *receiver,
+    const char *trait_name, const char *method_name,
+    const FreyaVec *wanted_args, FreyaTraitMethodMatch *out,
+    int *ambiguous_out) {
     const FreyaTraitDecl *trait =
         freya_checker_find_trait(checker, trait_name);
     const FreyaFunction *method;
     size_t i;
+    if (ambiguous_out != NULL) {
+        *ambiguous_out = 0;
+    }
     if (trait == NULL) {
         return 0;
     }
@@ -1233,56 +1353,66 @@ int freya_checker_find_trait_method_in(FreyaChecker *checker,
     freya_vec_init(&out->trait_args, sizeof(FreyaType *));
     if (receiver->kind == FREYA_TYPE_PARAM) {
         const FreyaTypeParam *param =
-            freya_checker_find_type_param(checker, receiver->struct_name);
+            freya_checker_find_type_param(checker,
+                                         receiver->struct_name);
+        int found = 0;
         if (param == NULL) {
             return 0;
         }
         for (i = 0; i < param->bounds.count; i++) {
             const FreyaBound *bound =
                 (const FreyaBound *)freya_vec_get(&param->bounds, i);
-            const FreyaBound *matched = NULL;
+            FreyaVec closure;
             size_t j;
-            if (bound->trait_name != NULL &&
-                strcmp(bound->trait_name, trait_name) == 0) {
-                matched = bound;
-            } else {
-                /* The bound trait may reach the wanted trait
-                   through its supertraits. */
-                FreyaVec closure;
-                freya_vec_init(&closure, sizeof(FreyaBound));
-                freya_checker_trait_supertrait_bounds(
-                    checker,
-                    freya_checker_find_trait(checker,
-                                             bound->trait_name),
-                    &bound->type_args, &closure);
-                for (j = 0; j < closure.count; j++) {
-                    const FreyaBound *super =
-                        (const FreyaBound *)freya_vec_get(&closure, j);
-                    if (super->trait_name != NULL &&
-                        strcmp(super->trait_name, trait_name) == 0) {
-                        matched = super;
-                        break;
+            /* The bound itself, then every supertrait bound it
+               implies: a bound trait may reach the wanted trait
+               through its supertraits, with the arguments
+               substituted. */
+            freya_vec_init(&closure, sizeof(FreyaBound));
+            FREYA_VEC_PUSH(checker->arena, &closure, FreyaBound,
+                           *bound);
+            freya_checker_trait_supertrait_bounds(
+                checker,
+                freya_checker_find_trait(checker,
+                                         bound->trait_name),
+                &bound->type_args, &closure);
+            for (j = 0; j < closure.count; j++) {
+                const FreyaBound *matched =
+                    (const FreyaBound *)freya_vec_get(&closure, j);
+                if (matched->trait_name == NULL ||
+                    strcmp(matched->trait_name, trait_name) != 0) {
+                    continue;
+                }
+                if (wanted_args != NULL &&
+                    !trait_args_equal(&matched->type_args,
+                                      wanted_args)) {
+                    continue;
+                }
+                if (!found) {
+                    size_t k;
+                    for (k = 0; k < matched->type_args.count; k++) {
+                        FREYA_VEC_PUSH(
+                            checker->arena, &out->trait_args,
+                            FreyaType *,
+                            *(FreyaType **)freya_vec_get(
+                                &matched->type_args, k));
                     }
+                    found = 1;
+                } else if (ambiguous_out != NULL &&
+                           !trait_args_equal(&matched->type_args,
+                                             &out->trait_args)) {
+                    *ambiguous_out = 1;
                 }
             }
-            if (matched == NULL) {
-                continue;
-            }
-            for (j = 0; j < matched->type_args.count; j++) {
-                FREYA_VEC_PUSH(checker->arena, &out->trait_args,
-                               FreyaType *,
-                               *(FreyaType **)freya_vec_get(
-                                   &matched->type_args, j));
-            }
-            return 1;
         }
-        return 0;
+        return found;
     }
     if (receiver->kind == FREYA_TYPE_STRUCT ||
         receiver->kind == FREYA_TYPE_ENUM) {
         FreyaVec implement_args;
-        out->implement = freya_checker_find_trait_implement(
-            checker, receiver, trait_name, &out->trait_args, &implement_args);
+        out->implement = freya_checker_find_trait_implement_for(
+            checker, receiver, trait_name, wanted_args,
+            &out->trait_args, &implement_args, ambiguous_out);
         if (out->implement == NULL) {
             return 0;
         }
@@ -1298,6 +1428,16 @@ int freya_checker_find_trait_method_in(FreyaChecker *checker,
         return 1;
     }
     return primitive_satisfies(receiver, trait_name);
+}
+
+int freya_checker_find_trait_method_in(FreyaChecker *checker,
+                                       const FreyaType *receiver,
+                                       const char *trait_name,
+                                       const char *method_name,
+                                       FreyaTraitMethodMatch *out) {
+    return freya_checker_find_trait_method_in_for(
+        checker, receiver, trait_name, method_name, NULL, out,
+        NULL);
 }
 
 /* Finds a trait method by name across every trait available on the
@@ -1337,12 +1477,20 @@ int freya_checker_find_trait_method(FreyaChecker *checker,
                 for (k = 0; k < closure.count; k++) {
                     const FreyaBound *each =
                         (const FreyaBound *)freya_vec_get(&closure, k);
-                    if (!freya_checker_find_trait_method_in(
+                    int candidate_ambiguous = 0;
+                    if (!freya_checker_find_trait_method_in_for(
                             checker, receiver, each->trait_name,
-                            method_name, &candidate)) {
+                            method_name, NULL, &candidate,
+                            &candidate_ambiguous)) {
                         continue;
                     }
-                    if (found && out->trait != candidate.trait) {
+                    if (candidate_ambiguous) {
+                        *ambiguous_out = 1;
+                    }
+                    if (found &&
+                        (out->trait != candidate.trait ||
+                         !trait_args_equal(&out->trait_args,
+                                           &candidate.trait_args))) {
                         *ambiguous_out = 1;
                     } else if (!found) {
                         *out = candidate;
@@ -1381,14 +1529,21 @@ int freya_checker_find_trait_method(FreyaChecker *checker,
             if (already) {
                 continue;
             }
-            if (freya_checker_find_trait_method_in(
-                    checker, receiver, implement->trait_name, method_name,
-                    &candidate)) {
-                if (found) {
-                    *ambiguous_out = 1;
-                } else {
-                    *out = candidate;
-                    found = 1;
+            {
+                int candidate_ambiguous = 0;
+                if (freya_checker_find_trait_method_in_for(
+                        checker, receiver, implement->trait_name,
+                        method_name, NULL, &candidate,
+                        &candidate_ambiguous)) {
+                    if (candidate_ambiguous) {
+                        *ambiguous_out = 1;
+                    }
+                    if (found) {
+                        *ambiguous_out = 1;
+                    } else {
+                        *out = candidate;
+                        found = 1;
+                    }
                 }
             }
         }
@@ -1425,6 +1580,18 @@ void freya_checker_annotate_trait_dispatch(
     const FreyaTraitMethodMatch *match, const FreyaType *receiver,
     const char *method_name) {
     expr->trait_name = match->trait->name;
+    if (match->implement == NULL &&
+        strcmp(method_name, "convert") == 0 &&
+        freya_checker_is_convert_trait_name(match->trait->name) &&
+        match->trait_args.count == 1 &&
+        expr->kind != FREYA_EXPR_CONVERT) {
+        /* An abstract convert call records its target where an
+           AS conversion records its own, so the monomorphizer
+           can select the implement for that target when the
+           concrete receiver converts to several. */
+        expr->convert_type =
+            *(FreyaType **)freya_vec_get(&match->trait_args, 0);
+    }
     if (match->implement != NULL) {
         char receiver_name[512];
         char buffer[1536];
