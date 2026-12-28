@@ -89,6 +89,7 @@ static int load_program_common(FreyaArena *arena,
                    sizeof(FreyaAnnotationDecl));
     freya_vec_init(&program_out->module_bindings,
                    sizeof(FreyaModuleBinding));
+    freya_vec_init(&program_out->docs, sizeof(FreyaDocComment));
     freya_comptime_register();
 
     loader.entry_path =

@@ -175,6 +175,22 @@ void freya_format_build_elements(const char *source, size_t length,
             element.token = token;
             elements_push(elements, element);
             prev_elem_line = token->span.line;
+            if (token->kind == FREYA_TOK_COMMENT_BLOCK) {
+                /* The block token spans many lines; the
+                   declaration after END COMMENT is adjacent,
+                   not separated by a blank line. */
+                size_t k;
+                for (k = 0; k < token->span.length; k++) {
+                    char ch = source[token->span.offset + k];
+                    if (ch == '\n' ||
+                        (ch == '\r' &&
+                         (k + 1 >= token->span.length ||
+                          source[token->span.offset + k + 1] !=
+                              '\n'))) {
+                        prev_elem_line++;
+                    }
+                }
+            }
             have_prev = 1;
             last_token_line = token->span.line;
             current_line = token->span.line;

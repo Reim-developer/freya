@@ -16,7 +16,8 @@
    lint: checker diagnostics plus style warnings (trailing
    whitespace, lines over 100 columns, unused variable bindings
    named once). doc: Markdown API reference from public
-   declarations and their preceding // comments. bench: run
+   declarations and their preceding COMMENT blocks (or //
+   comments). bench: run
    main repeatedly and report wall time per run. */
 
 int freya_lint_command(int argc, char **argv, FILE *out, FILE *err) {
@@ -99,6 +100,11 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
     char *text;
     char *cursor;
     char comment[4096] = "";
+    char description[8192] = "";
+    char example[8192] = "";
+    char returns[4096] = "";
+    int in_comment = 0;
+    int section = 0; /* 1 description, 2 example, 3 returns */
     if (argc < 3) {
         fputs("freya doc: error[E1902]: expected a file\n",
               err);
@@ -165,7 +171,37 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
                 line[line_length - 1] == '\t')) {
             line[--line_length] = '\0';
         }
-        if (strncmp(line, "//", 2) == 0) {
+        if (in_comment) {
+            char *target = section == 1   ? description
+                           : section == 2 ? example
+                           : section == 3 ? returns
+                                          : NULL;
+            size_t capacity = section == 3 ? sizeof returns
+                                           : sizeof description;
+            if (strcmp(line, "END COMMENT") == 0) {
+                in_comment = 0;
+                section = 0;
+            } else if (strcmp(line, "DESCRIPTION") == 0) {
+                section = 1;
+            } else if (strcmp(line, "EXAMPLE") == 0) {
+                section = 2;
+            } else if (strcmp(line, "RETURNS") == 0) {
+                section = 3;
+            } else if (strncmp(line, "END ", 4) == 0) {
+                section = 0;
+            } else if (target != NULL) {
+                strncat(target, line,
+                        capacity - strlen(target) - 2);
+                strncat(target, "\n",
+                        capacity - strlen(target) - 1);
+            }
+        } else if (strcmp(line, "COMMENT") == 0) {
+            in_comment = 1;
+            section = 0;
+            description[0] = '\0';
+            example[0] = '\0';
+            returns[0] = '\0';
+        } else if (strncmp(line, "//", 2) == 0) {
             const char *body = line + 2;
             while (*body == ' ') {
                 body++;
@@ -175,6 +211,7 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
             strncat(comment, "\n",
                     sizeof comment - strlen(comment) - 1);
         } else if (strncmp(line, "PUBLIC ", 7) == 0 ||
+                   strncmp(line, "EXPORT ", 7) == 0 ||
                    strncmp(line, "FUNCTION ", 9) == 0 ||
                    strncmp(line, "STRUCTURE ", 10) == 0 ||
                    strncmp(line, "ENUMERATION ", 12) == 0 ||
@@ -182,12 +219,27 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
                    strncmp(line, "TEMPLATE ", 9) == 0 ||
                    strncmp(line, "MACRO ", 6) == 0) {
             fprintf(out, "## `%s`\n\n", line);
-            if (comment[0] != '\0') {
+            if (description[0] != '\0') {
+                fprintf(out, "%s\n", description);
+            } else if (comment[0] != '\0') {
                 fprintf(out, "%s\n", comment);
             }
+            if (example[0] != '\0') {
+                fprintf(out, "```freya\n%s```\n\n", example);
+            }
+            if (returns[0] != '\0') {
+                fprintf(out, "**Returns:** %s\n", returns);
+            }
             comment[0] = '\0';
-        } else if (line[0] != '\0') {
+            description[0] = '\0';
+            example[0] = '\0';
+            returns[0] = '\0';
+        } else if (line[0] != '\0' &&
+                   strncmp(line, "ANNOTATIONS", 11) != 0) {
             comment[0] = '\0';
+            description[0] = '\0';
+            example[0] = '\0';
+            returns[0] = '\0';
         }
         if (end == NULL) {
             break;

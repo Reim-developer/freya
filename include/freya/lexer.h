@@ -70,6 +70,7 @@ typedef enum {
     FREYA_TOK_EXPORT,
     FREYA_TOK_CHOOSE,
     FREYA_TOK_WHEN,
+    FREYA_TOK_COMMENT_BLOCK,
     /* Symbols */
     FREYA_TOK_COLON,
     FREYA_TOK_COMMA,

@@ -75,6 +75,10 @@ typedef struct {
     FreyaVec pending_annotations; /* FreyaAnnotation parsed before
                                      the next declaration, which
                                      takes them (parser_annotation.c) */
+    FreyaDocComment pending_doc; /* COMMENT block parsed before
+                                    the next declaration */
+    int has_pending_doc;
+    size_t pending_doc_offset;
 } Parser;
 
 static inline const FreyaToken *peek(const Parser *parser) {
@@ -371,6 +375,17 @@ void freya_parser_reject_pending_annotations(Parser *parser,
 void freya_parser_parse_annotation_decl(Parser *parser,
                                         FreyaProgram *program,
                                         int is_pub);
+
+/* Structured COMMENT blocks (parser_comment.c). */
+int freya_parser_at_comment_block(const Parser *parser);
+int freya_parser_doc_pending(const Parser *parser);
+void freya_parser_parse_comment_block(Parser *parser,
+                                      FreyaProgram *program);
+void freya_parser_attach_doc(Parser *parser,
+                             FreyaProgram *program,
+                             size_t decl_offset);
+void freya_parser_reject_pending_doc(Parser *parser,
+                                     const char *what);
 
 FreyaPattern *freya_parser_new_pattern(Parser *parser,
                                       FreyaPatternKind kind,

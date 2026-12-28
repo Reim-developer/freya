@@ -142,8 +142,155 @@ struct Builder {
         return line.substr(first, last - first + 1);
     }
 
-    /* Contiguous // lines directly above offset. */
+    /* Renders one COMMENT block token as Markdown: the
+       DESCRIPTION prose, the EXAMPLE as a fenced code
+       block, and the RETURNS prose under its label. */
+    static std::string renderCommentBlock(const std::string &block) {
+        std::vector<std::string> lines;
+        std::size_t pos = 0;
+        while (pos <= block.size()) {
+            std::size_t end = block.find('\n', pos);
+            if (end == std::string::npos) {
+                end = block.size();
+            }
+            std::string line = block.substr(pos, end - pos);
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+            lines.push_back(line);
+            if (end == block.size()) {
+                break;
+            }
+            pos = end + 1;
+        }
+        auto trimmed = [](const std::string &line) {
+            std::size_t first = line.find_first_not_of(" \t\r");
+            if (first == std::string::npos) {
+                return std::string();
+            }
+            std::size_t last = line.find_last_not_of(" \t\r");
+            return line.substr(first, last - first + 1);
+        };
+        std::string description;
+        std::string example;
+        std::string returns;
+        std::string *section = nullptr;
+        for (std::size_t i = 1; i < lines.size(); i++) {
+            std::string word = trimmed(lines[i]);
+            if (word == "END COMMENT") {
+                break;
+            }
+            if (word == "DESCRIPTION") {
+                section = &description;
+                continue;
+            }
+            if (word == "EXAMPLE") {
+                section = &example;
+                continue;
+            }
+            if (word == "RETURNS") {
+                section = &returns;
+                continue;
+            }
+            if (word.rfind("END ", 0) == 0) {
+                section = nullptr;
+                continue;
+            }
+            if (section != nullptr) {
+                if (!section->empty()) {
+                    section->push_back('\n');
+                }
+                *section += lines[i];
+            }
+        }
+        auto strip = [](std::string value) {
+            while (!value.empty() &&
+                   (value.back() == '\n' || value.back() == ' ' ||
+                    value.back() == '\t' || value.back() == '\r')) {
+                value.pop_back();
+            }
+            std::size_t first = value.find_first_not_of("\n");
+            return first == std::string::npos
+                       ? std::string()
+                       : value.substr(first);
+        };
+        description = strip(description);
+        example = strip(example);
+        returns = strip(returns);
+        std::string result = description;
+        if (!example.empty()) {
+            if (!result.empty()) {
+                result += "\n\n";
+            }
+            result += "```freya\n" + example + "\n```";
+        }
+        if (!returns.empty()) {
+            if (!result.empty()) {
+                result += "\n\n";
+            }
+            result += "**Returns:** " + returns;
+        }
+        return result;
+    }
+
+    /* The COMMENT block documenting the declaration at
+       offset, when only visibility, annotation, and
+       declaration-prefix tokens stand between the block
+       and the declaration. Empty when there is none. */
+    std::string commentBlockDoc(std::size_t offset) const {
+        for (std::size_t i = tokens.size(); i-- > 0;) {
+            const FreyaToken &token = tokens[i];
+            if (token.span.offset >= offset) {
+                continue;
+            }
+            if (token.kind != FREYA_TOK_COMMENT_BLOCK) {
+                continue;
+            }
+            for (std::size_t j = i + 1; j < tokens.size(); j++) {
+                const FreyaToken &between = tokens[j];
+                if (between.span.offset >= offset) {
+                    break;
+                }
+                switch (between.kind) {
+                case FREYA_TOK_NEWLINE:
+                case FREYA_TOK_PUBLIC:
+                case FREYA_TOK_PRIVATE:
+                case FREYA_TOK_EXPORT:
+                case FREYA_TOK_ASYNC:
+                case FREYA_TOK_UNSAFE:
+                case FREYA_TOK_ANNOTATIONS:
+                case FREYA_TOK_END:
+                case FREYA_TOK_IDENT:
+                case FREYA_TOK_STRING:
+                case FREYA_TOK_INTEGER:
+                case FREYA_TOK_FLOAT:
+                case FREYA_TOK_CHARACTER:
+                case FREYA_TOK_LPAREN:
+                case FREYA_TOK_RPAREN:
+                case FREYA_TOK_LBRACKET:
+                case FREYA_TOK_RBRACKET:
+                case FREYA_TOK_COMMA:
+                case FREYA_TOK_COLON:
+                case FREYA_TOK_ASSIGN:
+                case FREYA_TOK_AT:
+                case FREYA_TOK_MINUS:
+                    break;
+                default:
+                    return std::string();
+                }
+            }
+            return renderCommentBlock(tokenTexts[i]);
+        }
+        return std::string();
+    }
+
+    /* Contiguous // lines directly above offset, or the
+       structured COMMENT block before the declaration. */
     std::string docComment(std::size_t offset) const {
+        std::string block = commentBlockDoc(offset);
+        if (!block.empty()) {
+            return block;
+        }
         const std::string &source = text();
         std::size_t lineStart = source.rfind(
             '\n', offset == 0 ? 0 : offset - 1);

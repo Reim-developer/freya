@@ -158,6 +158,7 @@ void test_regression_170_explicit_empty_named_ends(void);
 void test_regression_171_export_visibility_tier(void);
 void test_regression_172_convert_as_conversion(void);
 void test_regression_173_choose_when_otherwise(void);
+void test_regression_174_structured_comment_blocks(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -318,5 +319,6 @@ int main(void) {
     RUN_TEST(test_regression_171_export_visibility_tier);
     RUN_TEST(test_regression_172_convert_as_conversion);
     RUN_TEST(test_regression_173_choose_when_otherwise);
+    RUN_TEST(test_regression_174_structured_comment_blocks);
     return UNITY_END();
 }

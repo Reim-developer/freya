@@ -252,7 +252,7 @@
           "name": "keyword.control.flow.freya"
         },
         {
-          "match": "\\b(CHOOSE|WHEN|OTHERWISE)\\b",
+          "match": "\\b(CHOOSE|WHEN|OTHERWISE|COMMENT|DESCRIPTION|EXAMPLE)\\b",
           "name": "keyword.control.flow.freya"
         },
         {
