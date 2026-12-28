@@ -21,6 +21,7 @@ enum {
     FREYA_A64_NE = 1,
     FREYA_A64_HS = 2, /* unsigned >= */
     FREYA_A64_LO = 3, /* unsigned < */
+    FREYA_A64_MI = 4, /* negative */
     FREYA_A64_VS = 6, /* overflow */
     FREYA_A64_HI = 8, /* unsigned > */
     FREYA_A64_LS = 9, /* unsigned <= */
@@ -387,6 +388,46 @@ static inline void freya_a64_fcmp(FreyaJitEmit *gen, int rn, int rm) {
 
 static inline void freya_a64_fcmp_zero(FreyaJitEmit *gen, int rn) {
     freya_a64_insn(gen, UINT32_C(0x1e602008) | ((uint32_t)rn << 5));
+}
+
+/* csel rd, rn, rm, cond: rd is rn when cond holds, else rm. */
+static inline void freya_a64_csel(FreyaJitEmit *gen, int rd, int rn,
+                                  int rm, int cond) {
+    freya_a64_insn(gen, UINT32_C(0x9a800000) | ((uint32_t)rm << 16) |
+                            ((uint32_t)cond << 12) |
+                            ((uint32_t)rn << 5) | (uint32_t)rd);
+}
+
+/* fcsel rd, rn, rm, cond, the double-precision form. */
+static inline void freya_a64_fcsel(FreyaJitEmit *gen, int rd, int rn,
+                                   int rm, int cond) {
+    freya_a64_insn(gen, UINT32_C(0x1e600c00) | ((uint32_t)rm << 16) |
+                            ((uint32_t)cond << 12) |
+                            ((uint32_t)rn << 5) | (uint32_t)rd);
+}
+
+static inline void freya_a64_fabs(FreyaJitEmit *gen, int rd, int rn) {
+    freya_a64_insn(gen, UINT32_C(0x1e60c000) | ((uint32_t)rn << 5) |
+                            (uint32_t)rd);
+}
+
+static inline void freya_a64_fsqrt(FreyaJitEmit *gen, int rd, int rn) {
+    freya_a64_insn(gen, UINT32_C(0x1e61c000) | ((uint32_t)rn << 5) |
+                            (uint32_t)rd);
+}
+
+/* frintm and frintp, the double-precision round toward
+   negative and positive infinity forms. */
+static inline void freya_a64_frintm(FreyaJitEmit *gen, int rd,
+                                    int rn) {
+    freya_a64_insn(gen, UINT32_C(0x1e654000) | ((uint32_t)rn << 5) |
+                            (uint32_t)rd);
+}
+
+static inline void freya_a64_frintp(FreyaJitEmit *gen, int rd,
+                                    int rn) {
+    freya_a64_insn(gen, UINT32_C(0x1e64c000) | ((uint32_t)rn << 5) |
+                            (uint32_t)rd);
 }
 
 #endif

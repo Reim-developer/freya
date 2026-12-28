@@ -131,9 +131,12 @@ static FreyaDiagCode jit_error_diag_code(int code) {
     case FREYA_JIT_ERROR_DIVISION_BY_ZERO:
     case FREYA_JIT_ERROR_MODULO_BY_ZERO:
     case FREYA_JIT_ERROR_SHIFT:
+    case FREYA_JIT_ERROR_SQRT_NEGATIVE:
         return FREYA_DIAG_RUNTIME_ARITHMETIC;
     case FREYA_JIT_ERROR_RECURSION_LIMIT:
         return FREYA_DIAG_RUNTIME_RECURSION;
+    case FREYA_JIT_ERROR_ASSERTION:
+        return FREYA_DIAG_RUNTIME_ASSERTION;
     default:
         return FREYA_DIAG_RUNTIME_FAILURE;
     }
@@ -149,6 +152,10 @@ static const char *jit_error_message(int code) {
         return "modulo by zero";
     case FREYA_JIT_ERROR_SHIFT:
         return "shift count out of range";
+    case FREYA_JIT_ERROR_SQRT_NEGATIVE:
+        return "sqrt of a negative float";
+    case FREYA_JIT_ERROR_ASSERTION:
+        return "assertion failed";
     case FREYA_JIT_ERROR_RECURSION_LIMIT:
         return "recursion limit exceeded (256 nested calls)";
     default:
@@ -689,3 +696,48 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
 
 
 
+
+/* Called from scalar native code for print, the one scalar
+   builtin that observes the program. Eligibility proved the
+   operand kind (packed above the builtin id), so the value is
+   materialized exactly as the VM builtin handler would see it
+   and that handler runs unchanged: formatting and the
+   per-print flush are the VM semantics by construction, not a
+   second implementation. Finalizers drain before and after,
+   at the same points the VM drains between instructions and
+   a scalar call boundary drains. A recorded failure (a
+   finalizer that failed or exited) reports through the
+   context error fields exactly as the call helper reports it.
+   Assert needs no helper: eligibility proved a boolean
+   operand with no message, so native code tests the bits and
+   records the assertion error directly, exactly as a direct
+   scalar call already relies on the finalizer queue being
+   drained at the boundary that entered scalar code. */
+void freya_jit_scalar_builtin_helper(FreyaJitContext *context,
+                                     int64_t bits, int packed,
+                                     int caller_index,
+                                     int call_offset) {
+    FreyaVm *vm = (FreyaVm *)context->vm;
+    FreyaBuiltin builtin = (FreyaBuiltin)(packed & 0xff);
+    FreyaTypeKind kind = (FreyaTypeKind)((packed >> 8) & 0xff);
+    FreyaSpan span = vm->program->functions[caller_index]
+                         .chunk.spans[call_offset];
+    freya_vm_drain_finalizers(vm);
+    if (vm->failed || vm->exited) {
+        context->error_code = FREYA_JIT_ERROR_VM_FAILED;
+        context->error_function = caller_index;
+        context->error_offset = call_offset;
+        return;
+    }
+    freya_vm_push(vm, vm->options.jit->bits_value(kind, bits));
+    freya_vm_call_builtin(vm, builtin, 1, span);
+    /* The builtin pushed its void result; scalar native code
+       holds the result as bits, so the value slot is dropped. */
+    freya_value_release(freya_vm_pop(vm));
+    freya_vm_drain_finalizers(vm);
+    if (vm->failed || vm->exited) {
+        context->error_code = FREYA_JIT_ERROR_VM_FAILED;
+        context->error_function = caller_index;
+        context->error_offset = call_offset;
+    }
+}

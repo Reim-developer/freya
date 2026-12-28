@@ -334,6 +334,7 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         case FREYA_OPCODE_JUMP_IF_FALSE_KEEP:
         case FREYA_OPCODE_JUMP_IF_TRUE_KEEP:
         case FREYA_OPCODE_CALL:
+        case FREYA_OPCODE_CALL_BUILTIN:
         case FREYA_OPCODE_RETURN:
             break;
         default:
@@ -522,7 +523,10 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     }
     case FREYA_OPCODE_CALL_BUILTIN:
         if (!builtin_argc_ok(chunk->code[offset + 1],
-                             chunk->code[offset + 2])) {
+                             chunk->code[offset + 2]) ||
+            (analyze->scalar_only &&
+             !freya_jit_scalar_builtin_shape(chunk->code[offset + 1],
+                                   chunk->code[offset + 2]))) {
             return 0;
         }
         need = chunk->code[offset + 2];
@@ -900,6 +904,11 @@ static int analyze_path(const FreyaCompiledProgram *program,
     }
     if (function->max_locals + max_depth > 8192) {
         goto done;
+    }
+    if (scalar_only &&
+        !freya_jit_scalar_builtin_kinds(program, function, NULL,
+                                        max_depth, NULL)) {
+        goto done; /* builtin operand kind not proven */
     }
     ok = 1;
     if (max_stack_out != NULL) {

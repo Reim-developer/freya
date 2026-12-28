@@ -35,7 +35,9 @@
  *
  * Scalar path: functions whose signature and body stay inside the
  * scalar subset (integer/float/boolean/void, typed arithmetic, jumps, calls
- * to scalar-signature functions) compile to native code over 8-byte
+ * to scalar-signature functions, and the print, assert, abs, min, max,
+ * sqrt, floor, and ceil builtins over proven scalar operands) compile
+ * to native code over 8-byte
  * scalar slots. A reference parameter or return looks like its
  * pointee kind in that signature, so the scalar path always
  * declines a reference signature and every reference opcode:
@@ -124,6 +126,16 @@
 int64_t freya_jit_call_helper(FreyaJitContext *context,
                               const int64_t *args, int callee_index,
                               int caller_index, int call_offset);
+
+/* Implemented by the VM; scalar generated code calls it for the
+   print builtin. Packed is the builtin id in the
+   low byte and the eligibility-proven operand kind above it;
+   bits is the operand bit pattern. On failure the context
+   error fields describe the diagnostic. */
+void freya_jit_scalar_builtin_helper(FreyaJitContext *context,
+                                     int64_t bits, int packed,
+                                     int caller_index,
+                                     int call_offset);
 
 /* Eligibility and validation scan. Reports the path a function
    would take, its maximum operand-stack depth, and optionally the

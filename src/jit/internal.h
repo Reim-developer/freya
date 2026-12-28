@@ -59,6 +59,26 @@ int freya_jit_inline_general_callees(
 void freya_jit_inlined_free(FreyaJitInlined *inlined);
 
 int freya_jit_scalar_signature(const FreyaCompiledFunction *function);
+/* Operand kind inference for the scalar builtins: proves, by
+   dataflow over locals and the operand stack, the kind of the
+   first operand at every reachable CALL_BUILTIN in a scalar
+   chunk, and that every reachable builtin is one the scalar
+   path emits (print, assert, abs, min, max, sqrt, floor,
+   ceil) over operands of the proven kind. kinds_out, when
+   non-NULL, receives that kind per bytecode offset (integer
+   at offsets that are not a reachable builtin, which emission
+   still emits but execution cannot reach). inline_check is
+   the inlining transform's flagged-call map, or NULL for an
+   ordinary chunk: a flagged call has no stack effect, because
+   its arguments stay for the splice stores. Returns 0 when a
+   builtin or operand kind is not proven, and the function
+   then compiles on the general path instead. */
+int freya_jit_scalar_builtin_shape(uint8_t builtin, uint8_t argc);
+int freya_jit_scalar_builtin_kinds(
+    const FreyaCompiledProgram *program,
+    const FreyaCompiledFunction *function,
+    const uint8_t *inline_check, size_t max_stack,
+    uint8_t *kinds_out);
 uint16_t freya_jit_read_u16(const FreyaChunk *chunk, size_t offset);
 int32_t freya_jit_read_i32(const FreyaChunk *chunk, size_t offset);
 

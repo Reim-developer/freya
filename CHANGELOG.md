@@ -24,6 +24,21 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- The scalar JIT path emits the `print`, `assert`, `abs`,
+  `min`, `max`, `sqrt`, `floor`, and `ceil` builtins on
+  x86-64 and ARM64 when eligibility proves the operand kind
+  by dataflow over locals and the operand stack, with the VM
+  semantics exactly: `print` formats and flushes through the
+  shared handler, a failed `assert` reports at its own span,
+  `abs` of the smallest integer overflows, `min` and `max`
+  take the second operand unless the first strictly wins,
+  and `sqrt` of a negative float is a runtime error. A hot
+  `main` whose only non-scalar operation was printing its
+  result now compiles on the scalar path; a `print` of a
+  string, character, or sized numeric value, an `assert`
+  with a message, and every other builtin still compile on
+  the general path.
+
 - There is no line comment. Two slashes are two division
   tokens and a plain parse error; documentation is a
   structured `COMMENT` block, which may also stand before
