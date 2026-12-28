@@ -172,6 +172,7 @@ void test_regression_184_no_line_comment(void);
 void test_regression_185_jit_general_inline_leaf(void);
 void test_regression_186_jit_scalar_builtin(void);
 void test_regression_187_jit_load_path(void);
+void test_regression_188_jit_array_store(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -346,5 +347,6 @@ int main(void) {
     RUN_TEST(test_regression_185_jit_general_inline_leaf);
     RUN_TEST(test_regression_186_jit_scalar_builtin);
     RUN_TEST(test_regression_187_jit_load_path);
+    RUN_TEST(test_regression_188_jit_array_store);
     return UNITY_END();
 }

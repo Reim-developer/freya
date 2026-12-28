@@ -29,10 +29,12 @@ in the superseded 0.2.0 section.
   `LOAD_PATH` walk from the root local and retains only the
   final value, in the VM and on the general JIT path (x86-64
   and ARM64 inline for field walks and a single index step),
-  and a one-step field store is emitted inline on both. The
-  borrow is restricted to shapes where the old load-then-step
-  sequence could not observe a difference: a computed index
-  keeps the old sequence and its snapshot, bounds errors keep
+  and a one-step field or array element store is emitted
+  inline on both, with the shared handler as the bounds
+  error path. The borrow is restricted to shapes where
+  the old load-then-step sequence could not observe a
+  difference: a computed index keeps the old sequence
+  and its snapshot, bounds errors keep
   their exact span and diagnostic, and reference fields,
   aliases, pattern bindings, and compound assignment observe
   the same places as before.

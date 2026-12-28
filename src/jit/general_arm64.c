@@ -215,27 +215,33 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     freya_a64_patch_here(gen, next);
 }
 
-/* Store the operand top into the slot in x9 and pop it,
-   mirroring emit_store_top_rcx in general.c. */
-static void emit_store_top_x9(Gen *gen) {
+/* Store the value at [x20+value_disp] into the slot in x9
+   and pop pop_bytes of operands, mirroring
+   emit_store_value_rcx in general.c. */
+static void emit_store_value_x9(Gen *gen, int value_disp,
+                                int pop_bytes) {
     size_t slow;
     size_t next;
     freya_a64_ldr_w(gen, 10, 9, 0);
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
     slow = freya_a64_b_cond(gen, FREYA_A64_HS);
-    /* Copy [x20-32] to [x9]; ownership transfers. */
-    freya_a64_ldp(gen, 10, 11, TOP, -32);
+    /* Copy the value to [x9]; ownership transfers. */
+    freya_a64_ldp(gen, 10, 11, TOP, value_disp);
     freya_a64_stp(gen, 10, 11, 9, 0);
-    freya_a64_ldp(gen, 10, 11, TOP, -16);
+    freya_a64_ldp(gen, 10, 11, TOP, value_disp + 16);
     freya_a64_stp(gen, 10, 11, 9, 16);
-    freya_a64_sub_imm(gen, TOP, TOP, 32, 17);
+    freya_a64_sub_imm(gen, TOP, TOP, (uint64_t)pop_bytes, 17);
     next = freya_a64_b_local(gen);
     freya_a64_patch_here(gen, slow);
     freya_a64_mov_reg(gen, 0, 9);
-    freya_a64_sub_imm(gen, 1, TOP, 32, 17);
+    freya_a64_sub_imm(gen, 1, TOP, (uint64_t)-value_disp, 17);
     emit_call(gen, (uintptr_t)&freya_jit_store_slot);
-    freya_a64_sub_imm(gen, TOP, TOP, 32, 17);
+    freya_a64_sub_imm(gen, TOP, TOP, (uint64_t)pop_bytes, 17);
     freya_a64_patch_here(gen, next);
+}
+
+static void emit_store_top_x9(Gen *gen) {
+    emit_store_value_x9(gen, -32, 32);
 }
 
 /* LOAD_PATH inline, mirroring emit_load_path in general.c: a
@@ -292,26 +298,69 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
     return 0;
 }
 
-/* One-step field store inline, mirroring emit_store_field in
-   general.c. */
-static int emit_store_field(Gen *gen, const FreyaChunk *chunk,
-                            size_t offset, FreyaOpcode opcode) {
+/* One-step store inline, mirroring emit_store_path in
+   general.c: a field step stores the operand top, an index
+   step checks the root and index kinds and the bounds and
+   stores the value below the index, with the shared handler
+   as the fallback for any failed check. */
+static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
+                           size_t offset, FreyaOpcode opcode,
+                           size_t locals, long depth) {
     uint16_t root = freya_jit_read_u16(chunk, offset + 1);
     uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
-    uint16_t field;
-    if (steps != 1 || chunk->code[offset + 5] != 0) {
+    if (steps != 1) {
         return 0;
     }
-    field = freya_jit_read_u16(chunk, offset + 6);
-    freya_a64_add_imm(gen, 9, SLOTS, (uint64_t)root * 32, 17);
-    emit_deref_x9(gen);
-    freya_a64_ldr(gen, 9, 9, 16); /* field array */
-    freya_a64_add_imm(gen, 9, 9, (uint64_t)field * 32, 17);
-    if (opcode != FREYA_OPCODE_STORE_PATH_RAW) {
+    if (chunk->code[offset + 5] == 0) {
+        uint16_t field = freya_jit_read_u16(chunk, offset + 6);
+        freya_a64_add_imm(gen, 9, SLOTS, (uint64_t)root * 32,
+                          17);
         emit_deref_x9(gen);
+        freya_a64_ldr(gen, 9, 9, 16); /* field array */
+        freya_a64_add_imm(gen, 9, 9, (uint64_t)field * 32, 17);
+        if (opcode != FREYA_OPCODE_STORE_PATH_RAW) {
+            emit_deref_x9(gen);
+        }
+        emit_store_top_x9(gen);
+        return 1;
     }
-    emit_store_top_x9(gen);
-    return 1;
+    if (chunk->code[offset + 5] == 1) {
+        size_t helper[3];
+        size_t next;
+        size_t i;
+        freya_a64_add_imm(gen, 9, SLOTS, (uint64_t)root * 32,
+                          17);
+        emit_deref_x9(gen);
+        freya_a64_ldr_w(gen, 10, 9, 0); /* root kind */
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
+        helper[0] = freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_ldur_w(gen, 10, TOP, -32); /* index kind */
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_INTEGER);
+        helper[1] = freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_ldr(gen, 10, 9, 8);       /* array object */
+        freya_a64_ldur(gen, 11, TOP, -24);  /* index payload */
+        freya_a64_ldr(gen, 12, 10, 8);      /* length */
+        freya_a64_cmp_reg(gen, 11, 12);
+        helper[2] = freya_a64_b_cond(gen, FREYA_A64_HS);
+        freya_a64_add_imm(gen, 9, 10, 40, 17); /* items */
+        freya_a64_lsl_imm(gen, 11, 11, 5);
+        freya_a64_alu_reg(gen, FREYA_A64_ADD, 9, 9, 11);
+        if (opcode != FREYA_OPCODE_STORE_PATH_RAW) {
+            emit_deref_x9(gen);
+        }
+        emit_store_value_x9(gen, -64, 64);
+        next = freya_a64_b_local(gen);
+        for (i = 0; i < 3; i++) {
+            freya_a64_patch_here(gen, helper[i]);
+        }
+        emit_helper_call(
+            gen, (uintptr_t)&freya_jit_op_build,
+            pack_op(opcode, root, steps, 0), offset, locals,
+            depth);
+        freya_a64_patch_here(gen, next);
+        return 1;
+    }
+    return 0;
 }
 
 static void emit_push_scalar(Gen *gen, FreyaTypeKind kind,
@@ -1290,7 +1339,8 @@ FreyaJitCode *freya_jit_compile_general(
         }
         case FREYA_OPCODE_STORE_PATH:
         case FREYA_OPCODE_STORE_PATH_RAW:
-            if (!emit_store_field(&gen, chunk, offset, opcode)) {
+            if (!emit_store_path(&gen, chunk, offset, opcode,
+                                 locals, depth)) {
                 emit_helper_call(
                     &gen, (uintptr_t)&freya_jit_op_build,
                     pack_op(opcode,
