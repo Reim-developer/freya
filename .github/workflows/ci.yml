@@ -92,6 +92,12 @@ jobs:
             os: windows-11-arm
             cc: ""
             apt: ""
+          - name: Windows x86-64 release (MSVC 2025, optimized)
+            slug: windows-x64-msvc2025-release
+            os: windows-2025
+            cc: ""
+            apt: ""
+            bazel-flags: -c opt
     steps:
       - uses: actions/checkout@v7
         with:
@@ -115,17 +121,17 @@ jobs:
         shell: bash
         run: |
           if [ -n "${{ matrix.cc }}" ]; then
-            bazel build --repo_env=CC=${{ matrix.cc }} //...
+            bazel build ${{ matrix.bazel-flags }} --repo_env=CC=${{ matrix.cc }} //...
           else
-            bazel build //...
+            bazel build ${{ matrix.bazel-flags }} //...
           fi
       - name: Test
         shell: bash
         run: |
           if [ -n "${{ matrix.cc }}" ]; then
-            bazel test --repo_env=CC=${{ matrix.cc }} //...
+            bazel test ${{ matrix.bazel-flags }} --repo_env=CC=${{ matrix.cc }} //...
           else
-            bazel test //...
+            bazel test ${{ matrix.bazel-flags }} //...
           fi
 
   tier2:
@@ -310,6 +316,15 @@ jobs:
           repository-cache: true
       - name: Verify documentation examples and std tests
         run: bazel test //:docs_examples //:std_native //:e2e_freya
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: editors/shiki/package-lock.json
+      - name: Test Freya highlighting preprocessor
+        run: |
+          npm ci --prefix editors/shiki
+          npm test --prefix editors/shiki
       - name: Install mdBook
         run: |
           curl -fsSL -o mdbook.tar.gz \
