@@ -40,9 +40,10 @@
  *
  * kind is "output" (exact stdout, exit 0) or "error"
  * (diagnostics contain the expected substring, exit 1).
- * Every case runs twice by default: once with the JIT
- * forced on at threshold 1 and once with the JIT off, and
- * the two runs must agree with each other and with the
+ * Every case is loaded, checked, and compiled once, then
+ * executed twice by default: once with the JIT forced on
+ * at threshold 1 and once with the JIT off, and the two
+ * executions must agree with each other and with the
  * stated outcome. A failure names the case id, which
  * regenerates the exact program:
  *
@@ -55,38 +56,133 @@ typedef struct {
     char *diagnostics;
 } Outcome;
 
-static char *read_stream(FILE *stream, long *length_out) {
+/* Output capture. A tmpfile per run costs an open, writes,
+   seeks, and a read back through the filesystem for a few
+   bytes of output; at tens of millions of cases that is a
+   measurable share of the runner. POSIX captures into
+   memory instead; Windows keeps the tmpfile. */
+typedef struct {
+    FILE *stream;
+    char *buffer;
+    size_t length;
+} Capture;
+
+static void capture_open(Capture *capture) {
+    capture->buffer = NULL;
+    capture->length = 0;
+#if defined(_WIN32)
+    capture->stream = tmpfile();
+#else
+    capture->stream =
+        open_memstream(&capture->buffer, &capture->length);
+#endif
+    if (capture->stream == NULL) {
+        fprintf(stderr, "corpus runner: capture failed\n");
+        exit(2);
+    }
+}
+
+static char *capture_finish(Capture *capture) {
+#if defined(_WIN32)
     long length;
     char *buffer;
-    fflush(stream);
-    length = ftell(stream);
-    rewind(stream);
+    fflush(capture->stream);
+    length = ftell(capture->stream);
+    rewind(capture->stream);
     buffer = (char *)malloc((size_t)length + 1);
     if (buffer == NULL) {
         fprintf(stderr, "corpus runner: out of memory\n");
         exit(2);
     }
     if (length > 0 &&
-        fread(buffer, 1, (size_t)length, stream) !=
+        fread(buffer, 1, (size_t)length, capture->stream) !=
             (size_t)length) {
         fprintf(stderr, "corpus runner: short capture\n");
         exit(2);
     }
     buffer[length] = '\0';
-    *length_out = length;
+    fclose(capture->stream);
+    return buffer;
+#else
+    fclose(capture->stream);
+    if (capture->buffer == NULL) {
+        capture->buffer = (char *)malloc(1);
+        if (capture->buffer == NULL) {
+            fprintf(stderr, "corpus runner: out of memory\n");
+            exit(2);
+        }
+        capture->buffer[0] = '\0';
+    }
+    return capture->buffer;
+#endif
+}
+
+static char *empty_text(void) {
+    char *buffer = (char *)malloc(1);
+    if (buffer == NULL) {
+        fprintf(stderr, "corpus runner: out of memory\n");
+        exit(2);
+    }
+    buffer[0] = '\0';
     return buffer;
 }
 
-static Outcome run_case(const char *source, size_t source_length,
-                        int jit_enabled) {
+static char *duplicate_text(const char *text) {
+    char *buffer = (char *)malloc(strlen(text) + 1);
+    if (buffer == NULL) {
+        fprintf(stderr, "corpus runner: out of memory\n");
+        exit(2);
+    }
+    strcpy(buffer, text);
+    return buffer;
+}
+
+static Outcome execute(FreyaArena *arena,
+                       FreyaCompiledProgram *compiled,
+                       int jit_enabled) {
     Outcome outcome;
+    FreyaDiagList diags;
+    FreyaVmOptions options;
+    FreyaVmStats stats;
+    Capture capture;
+
+    memset(&outcome, 0, sizeof outcome);
+    freya_diag_init(&diags);
+    memset(&options, 0, sizeof options);
+    options.jit_enabled = jit_enabled;
+    options.jit_threshold = 1;
+    options.jit = jit_enabled ? freya_jit_interface() : NULL;
+    capture_open(&capture);
+    outcome.status = freya_vm_run_with_options(
+        arena, compiled, &diags, capture.stream, options,
+        &stats);
+    outcome.output = capture_finish(&capture);
+    if (freya_diag_has_errors(&diags)) {
+        capture_open(&capture);
+        freya_diag_print(&diags, "CORPUS.frey", capture.stream);
+        outcome.diagnostics = capture_finish(&capture);
+        outcome.status = 1;
+    } else {
+        outcome.diagnostics = empty_text();
+    }
+    return outcome;
+}
+
+/* Load, check, and compile once, then execute the compiled
+   program with the JIT forced on and, in differential mode,
+   again with it off. The differential is over execution:
+   the two runs share one frontend pass, which each case
+   still exercises exactly once, and the compiled program is
+   treated as read-only by both the VM and the JIT. A
+   frontend failure is the outcome of both runs. */
+static void run_case(const char *source, size_t source_length,
+                     int differential, Outcome *jit_out,
+                     Outcome *vm_out) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaParseResult parsed;
-    FILE *capture;
-    long length;
+    FreyaCompiledProgram *compiled = NULL;
 
-    memset(&outcome, 0, sizeof outcome);
     freya_diag_init(&diags);
     freya_comptime_register();
     memset(&parsed, 0, sizeof parsed);
@@ -96,47 +192,37 @@ static Outcome run_case(const char *source, size_t source_length,
     if (!freya_diag_has_errors(&diags)) {
         freya_check(arena, &parsed.program, &diags);
     }
-    capture = tmpfile();
-    if (capture == NULL) {
-        fprintf(stderr, "corpus runner: tmpfile failed\n");
-        exit(2);
+    if (!freya_diag_has_errors(&diags)) {
+        compiled = freya_compile(arena, &parsed.program, &diags);
     }
-    if (freya_diag_has_errors(&diags)) {
-        outcome.status = 1;
-    } else {
-        FreyaCompiledProgram *compiled =
-            freya_compile(arena, &parsed.program, &diags);
-        if (compiled == NULL) {
-            outcome.status = 1;
-        } else {
-            FreyaVmOptions options;
-            FreyaVmStats stats;
-            memset(&options, 0, sizeof options);
-            options.jit_enabled = jit_enabled;
-            options.jit_threshold = 1;
-            options.jit =
-                jit_enabled ? freya_jit_interface() : NULL;
-            outcome.status = freya_vm_run_with_options(
-                arena, compiled, &diags, capture, options,
-                &stats);
+    if (compiled == NULL || freya_diag_has_errors(&diags)) {
+        Capture capture;
+        if (compiled != NULL) {
             freya_compiled_program_free(compiled);
         }
+        memset(jit_out, 0, sizeof *jit_out);
+        jit_out->status = 1;
+        jit_out->output = empty_text();
+        capture_open(&capture);
+        freya_diag_print(&diags, "CORPUS.frey", capture.stream);
+        jit_out->diagnostics = capture_finish(&capture);
+        memset(vm_out, 0, sizeof *vm_out);
+        vm_out->status = jit_out->status;
+        vm_out->output = empty_text();
+        vm_out->diagnostics =
+            duplicate_text(jit_out->diagnostics);
+    } else {
+        *jit_out = execute(arena, compiled, 1);
+        if (differential) {
+            *vm_out = execute(arena, compiled, 0);
+        } else {
+            memset(vm_out, 0, sizeof *vm_out);
+            vm_out->output = empty_text();
+            vm_out->diagnostics = empty_text();
+        }
+        freya_compiled_program_free(compiled);
     }
-    outcome.output = read_stream(capture, &length);
-    fclose(capture);
-    capture = tmpfile();
-    if (capture == NULL) {
-        fprintf(stderr, "corpus runner: tmpfile failed\n");
-        exit(2);
-    }
-    if (freya_diag_has_errors(&diags)) {
-        freya_diag_print(&diags, "CORPUS.frey", capture);
-        outcome.status = 1;
-    }
-    outcome.diagnostics = read_stream(capture, &length);
-    fclose(capture);
     freya_arena_free(arena);
-    return outcome;
 }
 
 static int outcome_matches(const Outcome *outcome,
@@ -188,6 +274,7 @@ int main(int argc, char **argv) {
         char *expected;
         char *source;
         Outcome jit;
+        Outcome vm;
         int ok;
 
         if (sscanf(header, "CASE %127s %15s %zu %zu", id, kind,
@@ -199,10 +286,10 @@ int main(int argc, char **argv) {
         expected = read_exact(expected_length);
         source = read_exact(source_length);
         cases++;
-        jit = run_case(source, source_length, 1);
+        run_case(source, source_length, differential, &jit,
+                 &vm);
         ok = outcome_matches(&jit, kind, expected);
         if (differential) {
-            Outcome vm = run_case(source, source_length, 0);
             if (!outcome_matches(&vm, kind, expected) ||
                 vm.status != jit.status ||
                 strcmp(vm.output, jit.output) != 0) {
@@ -219,8 +306,6 @@ int main(int argc, char **argv) {
                             expected, jit.diagnostics);
                 }
             }
-            free(vm.output);
-            free(vm.diagnostics);
         } else if (!ok && failures < 20) {
             fprintf(stderr,
                     "FAIL %s: status %d stdout %.200s "
@@ -231,6 +316,8 @@ int main(int argc, char **argv) {
         if (!ok) {
             failures++;
         }
+        free(vm.output);
+        free(vm.diagnostics);
         free(jit.output);
         free(jit.diagnostics);
         free(expected);
