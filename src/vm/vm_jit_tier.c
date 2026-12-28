@@ -642,7 +642,18 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
         context->error_code = FREYA_JIT_ERROR_VM_FAILED;
         return 0;
     }
-    value = freya_vm_pop(vm);
+    /* The RETURN opcode pushes the result for the caller,
+       except for the outermost frame, whose result lands in
+       vm->result. A scalar-JIT caller has no VM frame, so
+       the callee frame entered here is outermost and its
+       result must be read from vm->result, never popped
+       from the empty stack. */
+    if (saved_frames == 0) {
+        value = vm->result;
+        vm->result = freya_value_void();
+    } else {
+        value = freya_vm_pop(vm);
+    }
     bits = vm->options.jit->value_bits(value);
     freya_value_release(value);
     return bits;

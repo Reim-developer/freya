@@ -994,6 +994,14 @@ builds carried the `0.2.0-nightly.<date>` stamp until the
   generated header. Reference cycles in generated code are
   collected instead of leaking until process exit.
 
+- Fix three JIT defects found by the combinatorial corpus:
+  a scalar-JIT caller with no VM frame read a VM callee
+  result from below the stack buffer, a zero-argument
+  scalar call overwrote a hot local with the stack pointer
+  through a wrong REX prefix, and a mutating method called
+  through a reference alias lost its writeback on the
+  general JIT path.
+
 ## 0.1.1
 
 - Fix a JIT generator error-path defect that could release an
