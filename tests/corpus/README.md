@@ -34,11 +34,15 @@ path-depends on beta) run through the shipped binary.
 
 The default shard is stratified: the count splits evenly
 across the eight families. At 60,000 cases every pair of
-axis values interacts in every family, and every triple
-interacts except in the boolean and container families,
-where the shard covers 416 of 960 and 416 of 576 triples.
-CI runs that 60,000-case shard on every job that runs the
-corpus test. It does not run the whole space.
+axis values interacts in every family. Triple interaction
+is complete in the float and declaration families and
+nearly complete in the integer (2555 of 2560 on its
+weakest axis triple) and string (659 of 768) families;
+the boolean and container families cover 416 of 960 and
+416 of 576 triples. `--coverage 60000` prints the exact
+pair and triple counts per family. CI runs that
+60,000-case shard on every job that runs the corpus
+test. It does not run the whole space.
 
 A local run over one family's raw id range drives the
 tens-of-millions scale:
