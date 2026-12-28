@@ -143,11 +143,22 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     size_t next;
     size_t i;
     if (deref_cell) {
+        /* LOAD_LOCAL dereferences capture and reference cells
+           to the pointee, exactly as the VM handler does; a
+           captured mutable reference nests both. */
+        size_t loop = gen->code.count;
+        size_t deref;
         size_t have;
+        size_t back;
         EMIT(gen, 0x83, 0x3e, FREYA_TYPE_CELL); /* cmp dword [rsi], cell */
+        deref = emit_jcc(gen, 0x84);            /* je deref */
+        EMIT(gen, 0x83, 0x3e, FREYA_TYPE_REFERENCE);
         have = emit_jcc(gen, 0x85);             /* jne have */
+        patch_here(gen, deref);
         EMIT(gen, 0x48, 0x8b, 0x76, 0x08);      /* mov rsi, [rsi+8] */
         EMIT(gen, 0x48, 0x83, 0xc6, 0x28);      /* add rsi, 40 (items) */
+        back = emit_jmp(gen);
+        freya_emit_patch_rel32(&gen->code, back, loop);
         patch_here(gen, have);
     }
     /* Copy [rsi] to [r12] first, then classify the copied kind:
@@ -676,13 +687,28 @@ FreyaJitCode *freya_jit_compile_general(
             size_t next;
             EMIT(&gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+slot*32] */
             freya_emit_u32(&gen.code, (uint32_t)(slot * 32));
-            EMIT(&gen, 0x83, 0x39, FREYA_TYPE_CELL);
-            plain = emit_jcc(&gen, 0x85); /* jne plain */
-            EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_CELL);
             {
-                size_t plain2 = emit_jcc(&gen, 0x84); /* je plain */
-                EMIT(&gen, 0x48, 0x8b, 0x49, 0x08);   /* mov rcx, [rcx+8] */
-                EMIT(&gen, 0x48, 0x83, 0xc1, 0x28);   /* add rcx, 40 (items) */
+                /* An ordinary store writes through capture and
+                   reference cells while the stored value is not
+                   a cell of the same kind, mirroring the VM
+                   STORE_LOCAL handler. */
+                size_t loop = gen.code.count;
+                size_t maybe;
+                size_t plain2;
+                size_t back;
+                EMIT(&gen, 0x8b, 0x01);       /* mov eax, [rcx] */
+                EMIT(&gen, 0x83, 0xf8, FREYA_TYPE_CELL);
+                maybe = emit_jcc(&gen, 0x84); /* je maybe */
+                EMIT(&gen, 0x83, 0xf8, FREYA_TYPE_REFERENCE);
+                plain = emit_jcc(&gen, 0x85); /* jne plain */
+                patch_here(&gen, maybe);
+                EMIT(&gen, 0x41, 0x3b, 0x44, 0x24, 0xe0);
+                /* cmp eax, dword [r12-32] (stored kind) */
+                plain2 = emit_jcc(&gen, 0x84); /* je plain */
+                EMIT(&gen, 0x48, 0x8b, 0x49, 0x08); /* mov rcx, [rcx+8] */
+                EMIT(&gen, 0x48, 0x83, 0xc1, 0x28); /* add rcx, 40 */
+                back = emit_jmp(&gen);
+                freya_emit_patch_rel32(&gen.code, back, loop);
                 patch_here(&gen, plain2);
             }
             patch_here(&gen, plain);
@@ -743,13 +769,22 @@ FreyaJitCode *freya_jit_compile_general(
         }
         case FREYA_OPCODE_INC_LOCAL: {
             uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            size_t loop;
+            size_t deref;
             size_t plain;
+            size_t back;
             EMIT(&gen, 0x49, 0x8d, 0x8e);
             freya_emit_u32(&gen.code, (uint32_t)(slot * 32));
+            loop = gen.code.count;
             EMIT(&gen, 0x83, 0x39, FREYA_TYPE_CELL);
-            plain = emit_jcc(&gen, 0x85);
+            deref = emit_jcc(&gen, 0x84); /* je deref */
+            EMIT(&gen, 0x83, 0x39, FREYA_TYPE_REFERENCE);
+            plain = emit_jcc(&gen, 0x85); /* jne plain */
+            patch_here(&gen, deref);
             EMIT(&gen, 0x48, 0x8b, 0x49, 0x08);
             EMIT(&gen, 0x48, 0x83, 0xc1, 0x28);   /* add rcx, 40 (items) */
+            back = emit_jmp(&gen);
+            freya_emit_patch_rel32(&gen.code, back, loop);
             patch_here(&gen, plain);
             EMIT(&gen, 0x48, 0xff, 0x41, 0x08); /* inc qword [rcx+8] */
             break;
@@ -1214,6 +1249,8 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         case FREYA_OPCODE_STORE_PATH:
+        case FREYA_OPCODE_STORE_PATH_RAW:
+        case FREYA_OPCODE_LOAD_REFERENCE_PATH:
             emit_helper_call(
                 &gen, (uintptr_t)&freya_jit_op_build,
                 pack_op(opcode, freya_jit_read_u16(chunk, offset + 1),
@@ -1271,6 +1308,17 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         case FREYA_OPCODE_MAKE_CELL:
             emit_sp_call_none(&gen, (uintptr_t)&freya_jit_make_cell);
+            break;
+        case FREYA_OPCODE_MAKE_REFERENCE:
+        case FREYA_OPCODE_DEREF_REFERENCE:
+            emit_helper_call(
+                &gen, (uintptr_t)&freya_jit_op_unary,
+                pack_op(opcode, 0, 0, 0), offset, locals, depth);
+            break;
+        case FREYA_OPCODE_EQ_IDENTITY:
+        case FREYA_OPCODE_NE_IDENTITY:
+            emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,
+                             (uint64_t)opcode, offset, locals, depth);
             break;
         case FREYA_OPCODE_CONCAT:
             /* s += chunk / s = s + chunk: CONCAT directly
@@ -1405,9 +1453,10 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         default:
-            /* Remaining binary and unary opcodes: sized arithmetic
-               fallbacks are handled above; everything else here is
-               a binary handler operation or a unary one. */
+            /* Remaining opcodes are the binary handler
+               operations and the TO_STRING unary operations.
+               The reference opcodes are named cases above and
+               never reach this default. */
             if (opcode == FREYA_OPCODE_TO_STRING_INTEGER ||
                 opcode == FREYA_OPCODE_TO_STRING_FLOAT ||
                 opcode == FREYA_OPCODE_TO_STRING_BOOLEAN ||
