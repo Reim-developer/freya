@@ -375,7 +375,7 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
                     FreyaVec args;
                     FreyaTypeParam self_param;
                     char receiver_name[512];
-                    char buffer[768];
+                    char buffer[1536];
                     size_t k;
                     int provided = 0;
                     if (!method->has_body) {
@@ -450,9 +450,27 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
                     freya_type_mangled_name(implement->receiver,
                                             receiver_name,
                                             sizeof receiver_name);
-                    snprintf(buffer, sizeof buffer, "%s.%s.%s",
-                             receiver_name, implement->trait_name,
-                             method->name);
+                    if (implement->trait_args.count == 1 &&
+                        strcmp(method->name, "convert") == 0) {
+                        /* Convert OF Target: the target is
+                           part of the lowered name, matching
+                           the implement method lowering. */
+                        char target_name[512];
+                        freya_type_mangled_name(
+                            *(FreyaType **)freya_vec_get(
+                                &implement->trait_args, 0),
+                            target_name, sizeof target_name);
+                        snprintf(buffer, sizeof buffer,
+                                 "%s.%s.convert OF %s",
+                                 receiver_name,
+                                 implement->trait_name,
+                                 target_name);
+                    } else {
+                        snprintf(buffer, sizeof buffer, "%s.%s.%s",
+                                 receiver_name,
+                                 implement->trait_name,
+                                 method->name);
+                    }
                     lowered.name = freya_arena_strdup(arena, buffer);
                     FREYA_VEC_PUSH(arena, &program->functions,
                                    FreyaFunction, lowered);

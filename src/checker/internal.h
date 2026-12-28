@@ -501,6 +501,13 @@ void freya_checker_check_bounds(FreyaChecker *checker,
                                 const FreyaVec *params,
                                 const FreyaVec *args, FreyaSpan span,
                                 const char *owner);
+/* Whether every bound of params holds for the corresponding
+   argument, without diagnosing. Callers that choose among
+   candidates test first and diagnose the chosen failure
+   with freya_checker_check_bounds. */
+int freya_checker_bounds_satisfied(FreyaChecker *checker,
+                                   const FreyaVec *params,
+                                   const FreyaVec *args);
 int freya_checker_type_is_hashable(FreyaChecker *checker,
                                    const FreyaType *type);
 int freya_checker_type_satisfies(FreyaChecker *checker,

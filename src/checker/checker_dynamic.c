@@ -359,7 +359,7 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
                 (const FreyaDynamicMethod *)freya_vec_get(&methods, i);
             FreyaTraitMethodMatch match;
             char receiver_name[512];
-            char buffer[768];
+            char buffer[1536];
             FreyaDynamicVtableEntry *pushed;
             size_t j;
             if (!freya_checker_find_trait_method_in(
@@ -378,8 +378,24 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
             freya_type_mangled_name(match.implement->receiver,
                                     receiver_name,
                                     sizeof receiver_name);
-            snprintf(buffer, sizeof buffer, "%s.%s.%s", receiver_name,
-                     entry->trait->name, entry->method->name);
+            if (strcmp(entry->method->name, "convert") == 0 &&
+                match.implement->trait_args.count == 1) {
+                /* Convert OF Target: the target is part of
+                   the lowered name, matching monomorphize
+                   lowering. */
+                char target_name[512];
+                freya_type_mangled_name(
+                    *(FreyaType **)freya_vec_get(
+                        &match.implement->trait_args, 0),
+                    target_name, sizeof target_name);
+                snprintf(buffer, sizeof buffer,
+                         "%s.%s.convert OF %s", receiver_name,
+                         entry->trait->name, target_name);
+            } else {
+                snprintf(buffer, sizeof buffer, "%s.%s.%s",
+                         receiver_name, entry->trait->name,
+                         entry->method->name);
+            }
             push_entry(checker, expr,
                        freya_arena_strdup(checker->arena, buffer),
                        entry->trait->name, -1);

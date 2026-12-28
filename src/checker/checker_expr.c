@@ -5,9 +5,44 @@
    calls in checker_call.c, methods in checker_method.c, and
    statements in checker_stmt.c. */
 
-/* Finds an implement method for a receiver type. A generic implement matches
-   a concrete receiver of the same declaration; the caller supplies
-   explicit type arguments for implement plus method parameters. */
+/* A Convert trait is typing::Convert or a local trait named
+   Convert; both drive AS, as they did before generic
+   implements converted through it. */
+static int is_convert_trait_name(const char *trait) {
+    size_t trait_length;
+    if (trait == NULL) {
+        return 0;
+    }
+    trait_length = strlen(trait);
+    return strcmp(trait, "Convert") == 0 ||
+           (trait_length > 8 &&
+            strcmp(trait + trait_length - 8, ".Convert") == 0);
+}
+
+/* Records a chosen Convert match on an AS expression: the
+   pattern lowered name and implement arguments for a
+   concrete receiver, trait dispatch alone for an abstract
+   receiver the monomorphizer resolves later. */
+static void annotate_convert_match(FreyaChecker *checker,
+                                   FreyaExpr *expr,
+                                   const FreyaTraitMethodMatch *match,
+                                   FreyaType *source) {
+    expr->callee_function =
+        match->implement_method != NULL ? match->implement_method
+                                        : match->method;
+    freya_checker_annotation_use_site(
+        checker, expr->span, &expr->callee_function->annotations,
+        "METHOD", "convert", NULL);
+    if (match->implement_method != NULL) {
+        freya_checker_annotation_use_site(
+            checker, expr->span, &match->method->annotations,
+            "METHOD", "convert", NULL);
+    }
+    freya_checker_annotate_trait_dispatch(checker, expr, match,
+                                          source, "convert");
+    expr->convert_method = expr->resolved_name;
+}
+
 static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                    FreyaType *expected) {
     FreyaType *result;
@@ -157,53 +192,111 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             break;
         }
         {
-            size_t block_index;
+            /* The convert method of a Convert trait whose
+               substituted trait argument is the target. The
+               implement lookup pattern-matches a generic
+               receiver (Box OF T for Box OF integer) and
+               substitutes the trait argument (T becomes
+               integer); an abstract source matches through
+               its Convert bound and a dynamic source through
+               its vtable. A candidate whose implement bounds
+               fail is remembered so the diagnostic names the
+               bound instead of claiming no conversion. */
+            size_t trait_index;
             int found = 0;
-            for (block_index = 0;
-                 block_index <
-                     checker->program->implement_blocks.count;
-                 block_index++) {
-                const FreyaImplementDecl *implement =
-                    (const FreyaImplementDecl *)freya_vec_get(
-                        &checker->program->implement_blocks,
-                        block_index);
-                const char *trait = implement->trait_name;
-                size_t trait_length;
-                if (trait == NULL ||
-                    implement->trait_args.count != 1) {
-                    continue;
+            int bound_failed = 0;
+            FreyaTraitMethodMatch failed_match;
+            expr->convert_method = NULL;
+            expr->trait_name = NULL;
+            expr->resolved_name = NULL;
+            expr->type_args.count = 0;
+            memset(&failed_match, 0, sizeof failed_match);
+            if (source->kind == FREYA_TYPE_DYNAMIC &&
+                source->struct_name != NULL) {
+                const FreyaTraitDecl *trait =
+                    freya_checker_find_trait(checker,
+                                             source->struct_name);
+                if (trait != NULL) {
+                    FreyaVec methods;
+                    size_t method_index;
+                    freya_vec_init(&methods,
+                                   sizeof(FreyaDynamicMethod));
+                    freya_checker_dynamic_methods(
+                        checker, trait, &source->type_args,
+                        &methods);
+                    for (method_index = 0;
+                         method_index < methods.count;
+                         method_index++) {
+                        const FreyaDynamicMethod *entry =
+                            (const FreyaDynamicMethod *)
+                                freya_vec_get(&methods,
+                                              method_index);
+                        if (!is_convert_trait_name(
+                                entry->trait->name) ||
+                            strcmp(entry->method->name,
+                                   "convert") != 0 ||
+                            entry->trait_args.count != 1 ||
+                            !freya_type_equal(
+                                *(FreyaType **)freya_vec_get(
+                                    &entry->trait_args, 0),
+                                target)) {
+                            continue;
+                        }
+                        expr->trait_name = entry->trait->name;
+                        expr->variant_index = method_index;
+                        expr->callee_function = entry->method;
+                        if (entry->method->params.count > 0) {
+                            expr->inclusive =
+                                ((const FreyaParam *)freya_vec_get(
+                                     &entry->method->params, 0))
+                                    ->is_mutable;
+                        }
+                        found = 1;
+                        break;
+                    }
                 }
-                trait_length = strlen(trait);
-                if (!(strcmp(trait, "Convert") == 0 ||
-                      (trait_length > 8 &&
-                       strcmp(trait + trait_length - 8,
-                              ".Convert") == 0))) {
-                    continue;
-                }
-                if (!freya_type_equal(implement->receiver, source) ||
+            }
+            for (trait_index = 0;
+                 !found &&
+                 trait_index < checker->program->traits.count;
+                 trait_index++) {
+                const FreyaTraitDecl *trait =
+                    (const FreyaTraitDecl *)freya_vec_get(
+                        &checker->program->traits, trait_index);
+                FreyaTraitMethodMatch match;
+                if (!is_convert_trait_name(trait->name) ||
+                    !freya_checker_find_trait_method_in(
+                        checker, source, trait->name, "convert",
+                        &match) ||
+                    match.trait_args.count != 1 ||
                     !freya_type_equal(
                         *(FreyaType **)freya_vec_get(
-                            &implement->trait_args, 0),
+                            &match.trait_args, 0),
                         target)) {
                     continue;
                 }
-                {
-                    char receiver_name[512];
-                    char target_name[512];
-                    char buffer[1280];
-                    freya_type_mangled_name(implement->receiver,
-                                            receiver_name,
-                                            sizeof receiver_name);
-                    freya_type_mangled_name(target, target_name,
-                                            sizeof target_name);
-                    snprintf(buffer, sizeof buffer,
-                             "%s.%s.convert OF %s", receiver_name,
-                             trait, target_name);
-                    expr->convert_method =
-                        freya_arena_strdup(checker->arena, buffer);
+                if (match.implement != NULL &&
+                    match.implement->type_params.count > 0 &&
+                    !freya_checker_bounds_satisfied(
+                        checker, &match.implement->type_params,
+                        &source->type_args)) {
+                    if (!bound_failed) {
+                        failed_match = match;
+                        bound_failed = 1;
+                    }
+                    continue;
                 }
+                annotate_convert_match(checker, expr, &match,
+                                       source);
                 found = 1;
-                break;
+            }
+            if (!found && bound_failed) {
+                freya_checker_check_bounds(
+                    checker, &failed_match.implement->type_params,
+                    &source->type_args, expr->span, "convert");
+                annotate_convert_match(checker, expr,
+                                       &failed_match, source);
+                found = 1;
             }
             if (!found) {
                 char source_buffer[160];

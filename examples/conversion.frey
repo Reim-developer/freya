@@ -1,0 +1,35 @@
+// Conversion with AS: a generic Convert implement converts
+// Box OF T to T, a parameter bounded by Convert converts to
+// the bound target, and a dynamic Convert value converts
+// through its vtable. No conversion is implicit.
+// Expected output:
+// 41
+// boxed
+// 41
+// 41
+
+IMPORT std::typing FROM std AS typing
+
+PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
+	PUBLIC FIELD value: T
+END STRUCTURE Box
+
+GENERIC IMPLEMENT typing::Convert OF T FOR Box OF T WHERE T: typing::AnyType:
+	PUBLIC FUNCTION convert(SELF: Box OF T) RETURNS T:
+		RETURN SELF.value
+	END FUNCTION convert
+END IMPLEMENT Box
+
+PRIVATE GENERIC FUNCTION to_integer(value: T) WHERE T: typing::Convert OF integer RETURNS integer:
+	RETURN value AS integer
+END FUNCTION to_integer
+
+PRIVATE FUNCTION main() RETURNS void:
+	VARIABLE box: Box OF integer = NEW Box OF integer(value: 41)
+	print(box AS integer)
+	VARIABLE named: Box OF string = NEW Box OF string(value: "boxed")
+	print(named AS string)
+	print(to_integer OF (Box OF integer)(box))
+	VARIABLE dynamic_box: DYNAMIC typing::Convert OF integer = box
+	print(dynamic_box AS integer)
+END FUNCTION main
