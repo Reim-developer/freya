@@ -94,48 +94,80 @@ EXPORT ASYNCHRONOUS FUNCTION write_asynchronous(path: string,
 	RETURN AWAIT builtin::asynchronous_write_file(path, content)
 END FUNCTION write_asynchronous
 
-// Whole file as byte values 0..255, exact bytes with no UTF-8
-// validation. Files over 64 MiB are Failure.
+COMMENT
+DESCRIPTION
+Whole file as byte values 0..255, exact bytes with no UTF-8
+validation. Files over 64 MiB are Failure.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION read_bytes(path: string) RETURNS Result OF (ARRAY OF integer) AND string:
 	RETURN builtin::fs_read_bytes(path)
 END FUNCTION read_bytes
 
-// Creates or truncates and writes byte values 0..255; a value
-// outside that range is Failure. Success is bytes written.
+COMMENT
+DESCRIPTION
+Creates or truncates and writes byte values 0..255; a value
+outside that range is Failure. Success is bytes written.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION write_bytes(path: string, bytes: ARRAY OF integer) RETURNS Result OF integer AND
 	string:
 	RETURN builtin::fs_write_bytes(path, bytes)
 END FUNCTION write_bytes
 
-// Removes a file or a directory tree. A missing path is Success.
+COMMENT
+DESCRIPTION
+Removes a file or a directory tree. A missing path is Success.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION remove_all(path: string) RETURNS Result OF integer AND string:
 	RETURN builtin::fs_remove_all(path)
 END FUNCTION remove_all
 
-// Renames a file or directory. Replacing an existing file is
-// platform rename semantics.
+COMMENT
+DESCRIPTION
+Renames a file or directory. Replacing an existing file is
+platform rename semantics.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION rename(source: string, destination: string) RETURNS Result OF integer AND string:
 	RETURN builtin::fs_rename(source, destination)
 END FUNCTION rename
 
-// Whether the path exists and is a directory.
+COMMENT
+DESCRIPTION
+Whether the path exists and is a directory.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION is_dir(path: string) RETURNS boolean:
 	RETURN builtin::fs_is_dir(path)
 END FUNCTION is_dir
 
-// Creates a directory and every missing parent. An existing
-// directory is Success.
+COMMENT
+DESCRIPTION
+Creates a directory and every missing parent. An existing
+directory is Success.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION mkdir_all(path: string) RETURNS Result OF integer AND string:
 	RETURN builtin::fs_mkdir_all(path)
 END FUNCTION mkdir_all
 
-// Modification time in milliseconds since the Unix epoch.
+COMMENT
+DESCRIPTION
+Modification time in milliseconds since the Unix epoch.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION modified_ms(path: string) RETURNS Result OF integer AND string:
 	RETURN builtin::fs_modified_ms(path)
 END FUNCTION modified_ms
 
-// Sets the modification time, in milliseconds since the Unix
-// epoch.
+COMMENT
+DESCRIPTION
+Sets the modification time, in milliseconds since the Unix
+epoch.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION set_modified_ms(path: string, milliseconds: integer) RETURNS Result OF integer AND
 	string:
 	RETURN builtin::fs_set_modified_ms(path, milliseconds)

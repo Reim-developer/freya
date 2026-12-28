@@ -22,7 +22,9 @@ IMPORT std::path FROM std AS path
 IMPORT std::time FROM std AS time
 
 PRIVATE FUNCTION lib_text() RETURNS string:
-	RETURN "// Adds two numbers.\n" +
+	RETURN "COMMENT\n" + "DESCRIPTION\n" + "Adds two numbers.\n" + "END DESCRIPTION\n" +
+		"EXAMPLE\n" + "print(add(2, 3))\n" + "END EXAMPLE\n" + "RETURNS\n" + "The sum.\n" +
+		"END RETURNS\n" + "END COMMENT\n" +
 		"PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n" +
 		"\tRETURN left + right\n" + "END FUNCTION add\n" + "\n" + "PUBLIC STRUCTURE Point:\n" +
 		"\tPUBLIC FIELD x: integer\n" + "\tPUBLIC FIELD y: integer\n" + "END STRUCTURE Point\n" +
@@ -238,8 +240,8 @@ PRIVATE FUNCTION main() RETURNS integer:
 		run_suite(freya_lsp, ARRAY "--stdio" END, path::join(work, "binary"))
 	VARIABLE hostile: hippo::Outcome = run_hostile(freya_lsp, path::join(work, "hostile"))
 	VARIABLE total: integer = via_cli.checks + via_binary.checks + hostile.checks
-	IF total NOT EQUAL 238:
-		print("lsp harness: check count {total} does not match the pinned total 238")
+	IF total NOT EQUAL 242:
+		print("lsp harness: check count {total} does not match the pinned total 242")
 		RETURN 1
 	END
 	RETURN hippo::run_suites(ARRAY hippo::suite("lsp",
@@ -394,6 +396,9 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check("hover add signature", hovered.1
 		.contains("PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer"), hovered.1)
 	s.check("hover add doc comment", hovered.1.contains("Adds two numbers."), hovered.1)
+	s.check("hover add example", hovered.1.contains("print(add(2, 3))"), hovered.1)
+	s.check("hover add returns", hovered.1.contains("Returns:") AND hovered.1.contains("The sum."),
+		hovered.1)
 	BIND hover_value(s, s.main_uri, main_text(), "lib::render", 0, 6) TO hovered
 	BIND hovered.0 TO s
 	s.check("hover overload set lists every member", hovered.1
@@ -405,7 +410,7 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		s.lib_uri, json::stringify(defined.1))
 	VARIABLE start: JsonValue =
 		client::jget(client::jget(client::jat(defined.1, 0), "range"), "start")
-	VARIABLE wanted: (integer, integer) = client::pos_of(lib_text(), "add(", 0, 0)
+	VARIABLE wanted: (integer, integer) = client::pos_of(lib_text(), "add(", 1, 0)
 	s.check("definition add range start", client::jnum(client::jget(start, "line")) EQUAL
 		(wanted.0 AS float) AND client::jnum(client::jget(start, "character")) EQUAL
 		(wanted.1 AS float), json::stringify(defined.1))
@@ -430,7 +435,7 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	WHILE time::now() LESS THAN deadline:
 		BIND s.request("textDocument/references",
 			client::obj(ARRAY "textDocument", "position", "context" END, ARRAY td(s.lib_uri),
-			client::at_json(lib_text(), "add(", 0, 1),
+			client::at_json(lib_text(), "add(", 1, 1),
 			client::obj(ARRAY "includeDeclaration" END,
 			ARRAY JsonValue::Boolean(TRUE) END) END)) TO references
 		IF client::jlen(references) GREATER THAN OR EQUAL 3:
@@ -871,7 +876,12 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	BIND leaked.0 TO s
 	s.check("body edit republishes nothing for importer", leaked.1 EQUAL 0, "{leaked.1} queued")
 	BIND rename_lib(s, 3, "add", "add2") TO s
-	s.check_no_diagnostics("signature edit lib diagnostics", s.lib_uri)
+	// The EXAMPLE section still calls add, so the checked
+	// example reports the rename inside the COMMENT block.
+	VARIABLE example_diags: JsonValue = s.diagnostics(s.lib_uri)
+	s.check("signature edit example diagnostics", client::jlen(example_diags) EQUAL 1 AND
+		json::stringify(example_diags).contains("unknown function 'add'"),
+		json::stringify(example_diags))
 	// Workspace symbol search reflects the rename at once:
 	// the cached linkage set must not pin stale symbols, and
 	// the old name is gone while the new one is found.

@@ -27,15 +27,19 @@
 // the lockfile are the package manager's phase, after analysis.
 // Import with: IMPORT std::deps FROM std AS deps
 
-// One declared dependency. The fields are the manifest
-// data the host validates; declare dependencies through
-// Deps methods, not literals, so kind and fields stay
-// consistent. Exactly the fields of the declared kind are
-// set: path for "path", git plus rev and subdir for
-// "git" (rev is the tag or revision to check out, EMPTY STRING
-// for the default branch; subdir is the package
-// directory inside the repository, EMPTY STRING for its root),
-// constraint for "registry".
+COMMENT
+DESCRIPTION
+One declared dependency. The fields are the manifest
+data the host validates; declare dependencies through
+Deps methods, not literals, so kind and fields stay
+consistent. Exactly the fields of the declared kind are
+set: path for "path", git plus rev and subdir for
+"git" (rev is the tag or revision to check out, EMPTY STRING
+for the default branch; subdir is the package
+directory inside the repository, EMPTY STRING for its root),
+constraint for "registry".
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE Dependency:
 	EXPORT FIELD name: string
 	EXPORT FIELD kind: string
@@ -46,20 +50,28 @@ EXPORT STRUCTURE Dependency:
 	EXPORT FIELD subdir: string
 END STRUCTURE Dependency
 
-// The declarative manifest a deps file returns: the
-// package identity plus every dependency it declares, in
-// declaration order.
+COMMENT
+DESCRIPTION
+The declarative manifest a deps file returns: the
+package identity plus every dependency it declares, in
+declaration order.
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE Manifest:
 	EXPORT FIELD name: string
 	EXPORT FIELD version: string
 	EXPORT FIELD dependencies: ARRAY OF Dependency
 END STRUCTURE Manifest
 
-// The declarator the host hands to manifest(). It records
-// the package identity and the declared dependencies so a
-// duplicate declaration fails during analysis. The fields
-// are host-seeded state, not a construction surface: a
-// deps file receives a Deps, it does not make one.
+COMMENT
+DESCRIPTION
+The declarator the host hands to manifest(). It records
+the package identity and the declared dependencies so a
+duplicate declaration fails during analysis. The fields
+are host-seeded state, not a construction surface: a
+deps file receives a Deps, it does not make one.
+END DESCRIPTION
+END COMMENT
 EXPORT CLASS Deps:
 	// Package name and version, in that order; empty
 	// until package() declares them. The array is shared

@@ -29,9 +29,13 @@
 // request; nothing is persisted or negotiated implicitly
 // beyond the version and encoding the caller accepted.
 
-// The redirect budget request and request_asynchronous use when the
-// caller does not name one. Zero disables following: the 3xx
-// body is returned like any other response body.
+COMMENT
+DESCRIPTION
+The redirect budget request and request_asynchronous use when the
+caller does not name one. Zero disables following: the 3xx
+body is returned like any other response body.
+END DESCRIPTION
+END COMMENT
 EXPORT CONSTANT DEFAULT_MAX_REDIRECTS: integer = 10
 
 // GET an https:// URL, verified against the system root store
@@ -54,14 +58,22 @@ EXPORT FUNCTION get_ca(url: string, ca_pem: string) RETURNS Result OF string AND
 	RETURN builtin::https_get_ca(url, ca_pem)
 END FUNCTION get_ca
 
-// Asynchronous form of get: the fetch runs off the event loop and the
-// future completes with the same Result.
+COMMENT
+DESCRIPTION
+Asynchronous form of get: the fetch runs off the event loop and the
+future completes with the same Result.
+END DESCRIPTION
+END COMMENT
 EXPORT ASYNCHRONOUS FUNCTION get_asynchronous(url: string) RETURNS Future OF (Result OF string AND
 	string):
 	RETURN AWAIT builtin::asynchronous_https_get(url)
 END FUNCTION get_asynchronous
 
-// Asynchronous form of get_ca.
+COMMENT
+DESCRIPTION
+Asynchronous form of get_ca.
+END DESCRIPTION
+END COMMENT
 EXPORT ASYNCHRONOUS FUNCTION get_ca_asynchronous(url: string,
 	ca_pem: string) RETURNS Future OF (Result OF string AND string):
 	RETURN AWAIT builtin::asynchronous_https_get_ca(url, ca_pem)
@@ -133,9 +145,13 @@ EXPORT FUNCTION request(method: string, url: string, headers: ARRAY OF string, b
 		client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth)
 END FUNCTION request
 
-// Asynchronous form of request: the whole redirect chain runs off
-// the event loop and the future completes with the same
-// Result.
+COMMENT
+DESCRIPTION
+Asynchronous form of request: the whole redirect chain runs off
+the event loop and the future completes with the same
+Result.
+END DESCRIPTION
+END COMMENT
 EXPORT ASYNCHRONOUS FUNCTION request_asynchronous(method: string, url: string,
 	headers: ARRAY OF string, body: string = EMPTY STRING, max_redirects: integer = 10,
 	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
@@ -175,7 +191,11 @@ EXPORT FUNCTION get_follow(url: string, max_redirects: integer = 10,
 		allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
 END FUNCTION get_follow
 
-// Asynchronous form of get_follow.
+COMMENT
+DESCRIPTION
+Asynchronous form of get_follow.
+END DESCRIPTION
+END COMMENT
 EXPORT ASYNCHRONOUS FUNCTION get_follow_asynchronous(url: string, max_redirects: integer = 10,
 	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
 	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
@@ -195,13 +215,17 @@ EXPORT ASYNCHRONOUS FUNCTION get_follow_asynchronous(url: string, max_redirects:
 		allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
 END FUNCTION get_follow_asynchronous
 
-// The final response as typed values: the status code, the
-// response headers as "Name: value" lines in wire order
-// (duplicates preserved), the decoded body, the updated
-// cookie jar entries (empty unless the jar was opted in),
-// and the negotiated protocol, "HTTP/1.1" or "HTTP/2".
-// request_full returns this; request returns the body
-// alone.
+COMMENT
+DESCRIPTION
+The final response as typed values: the status code, the
+response headers as "Name: value" lines in wire order
+(duplicates preserved), the decoded body, the updated
+cookie jar entries (empty unless the jar was opted in),
+and the negotiated protocol, "HTTP/1.1" or "HTTP/2".
+request_full returns this; request returns the body
+alone.
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE HttpResponse:
 	EXPORT FIELD status: integer
 	EXPORT FIELD headers: ARRAY OF string
@@ -242,7 +266,11 @@ EXPORT FUNCTION request_full(method: string, url: string, headers: ARRAY OF stri
 	END
 END FUNCTION request_full
 
-// Asynchronous form of request_full.
+COMMENT
+DESCRIPTION
+Asynchronous form of request_full.
+END DESCRIPTION
+END COMMENT
 EXPORT ASYNCHRONOUS FUNCTION request_full_asynchronous(method: string, url: string,
 	headers: ARRAY OF string, body: string = EMPTY STRING, max_redirects: integer = 10,
 	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
@@ -268,8 +296,12 @@ EXPORT ASYNCHRONOUS FUNCTION request_full_asynchronous(method: string, url: stri
 	END
 END FUNCTION request_full_asynchronous
 
-// Every value of the named response header, in wire order.
-// The name matches case-insensitively; values are trimmed.
+COMMENT
+DESCRIPTION
+Every value of the named response header, in wire order.
+The name matches case-insensitively; values are trimmed.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION headers_all(response: HttpResponse, name: string) RETURNS ARRAY OF string:
 	MUTABLE VARIABLE values: ARRAY OF string = ARRAY END
 	FOR line: string IN response.headers:
@@ -287,9 +319,13 @@ EXPORT FUNCTION headers_all(response: HttpResponse, name: string) RETURNS ARRAY 
 	RETURN values
 END FUNCTION headers_all
 
-// The last value of the named response header, or None when
-// the response does not carry it. Use headers_all when
-// duplicates matter.
+COMMENT
+DESCRIPTION
+The last value of the named response header, or None when
+the response does not carry it. Use headers_all when
+duplicates matter.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION header(response: HttpResponse, name: string) RETURNS Maybe OF string:
 	VARIABLE values: ARRAY OF string = headers_all(response, name)
 	IF len(values) EQUAL 0:
@@ -298,13 +334,17 @@ EXPORT FUNCTION header(response: HttpResponse, name: string) RETURNS Maybe OF st
 	RETURN Some(values AT (len(values) - 1))
 END FUNCTION header
 
-// A requests-style session: explicit policy named once, then
-// verb methods reuse it. The session owns its cookie jar:
-// every response updates session.cookies, and matching
-// cookies are sent on later requests. Nothing is persisted
-// beyond the session value the caller holds. Headers named
-// on the session are sent on every request; per-request
-// headers are appended after them.
+COMMENT
+DESCRIPTION
+A requests-style session: explicit policy named once, then
+verb methods reuse it. The session owns its cookie jar:
+every response updates session.cookies, and matching
+cookies are sent on later requests. Nothing is persisted
+beyond the session value the caller holds. Headers named
+on the session are sent on every request; per-request
+headers are appended after them.
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE Session:
 	EXPORT FIELD headers: ARRAY OF string
 	EXPORT FIELD cookies: ARRAY OF string
@@ -442,8 +482,12 @@ EXPORT FUNCTION response_json(response: HttpResponse) RETURNS Result OF JsonValu
 	RETURN builtin::json_parse(response.body)
 END FUNCTION response_json
 
-// Whether the status is 2xx, the requests-style success
-// check. Transport success alone does not imply this.
+COMMENT
+DESCRIPTION
+Whether the status is 2xx, the requests-style success
+check. Transport success alone does not imply this.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION ok(response: HttpResponse) RETURNS boolean:
 	RETURN response.status GREATER THAN OR EQUAL 200 AND response.status LESS THAN 300
 END FUNCTION ok

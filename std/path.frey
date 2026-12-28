@@ -14,8 +14,12 @@ PRIVATE FUNCTION last_separator(text: string) RETURNS integer:
 	RETURN found
 END FUNCTION last_separator
 
-// Final component: basename("a/b/c.txt") is "c.txt". A trailing
-// separator is ignored; the root has an empty basename.
+COMMENT
+DESCRIPTION
+Final component: basename("a/b/c.txt") is "c.txt". A trailing
+separator is ignored; the root has an empty basename.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION basename(path: string) RETURNS string:
 	MUTABLE VARIABLE text: string = path
 	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
@@ -28,8 +32,12 @@ EXPORT FUNCTION basename(path: string) RETURNS string:
 	RETURN text AT (at + 1)..
 END FUNCTION basename
 
-// Everything before the final component: dirname("a/b") is "a",
-// dirname("b") is ".", dirname("/b") is "/".
+COMMENT
+DESCRIPTION
+Everything before the final component: dirname("a/b") is "a",
+dirname("b") is ".", dirname("/b") is "/".
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION dirname(path: string) RETURNS string:
 	MUTABLE VARIABLE text: string = path
 	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
@@ -45,8 +53,12 @@ EXPORT FUNCTION dirname(path: string) RETURNS string:
 	RETURN text AT 0..at
 END FUNCTION dirname
 
-// Extension without the dot, or EMPTY STRING when there is none. A leading
-// dot in the basename does not start an extension.
+COMMENT
+DESCRIPTION
+Extension without the dot, or EMPTY STRING when there is none. A leading
+dot in the basename does not start an extension.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION extension(path: string) RETURNS string:
 	VARIABLE base: string = basename(path)
 	MUTABLE VARIABLE found: integer = -1
@@ -62,7 +74,11 @@ EXPORT FUNCTION extension(path: string) RETURNS string:
 	RETURN base AT (found + 1)..
 END FUNCTION extension
 
-// Basename without its extension.
+COMMENT
+DESCRIPTION
+Basename without its extension.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION stem(path: string) RETURNS string:
 	VARIABLE base: string = basename(path)
 	VARIABLE ext: string = extension(path)
@@ -87,7 +103,11 @@ EXPORT FUNCTION is_absolute(path: string) RETURNS boolean:
 	RETURN FALSE
 END FUNCTION is_absolute
 
-// Joins with "/". An absolute right side replaces the left.
+COMMENT
+DESCRIPTION
+Joins with "/". An absolute right side replaces the left.
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION join(left: string, right: string) RETURNS string:
 	IF len(right) EQUAL 0:
 		RETURN left
@@ -101,9 +121,13 @@ EXPORT FUNCTION join(left: string, right: string) RETURNS string:
 	RETURN left + "/" + right
 END FUNCTION join
 
-// Lexical normalization: "." components drop, ".." cancels a
-// preceding normal component and is kept only when it would
-// escape a relative path::The result uses "/".
+COMMENT
+DESCRIPTION
+Lexical normalization: "." components drop, ".." cancels a
+preceding normal component and is kept only when it would
+escape a relative path::The result uses "/".
+END DESCRIPTION
+END COMMENT
 EXPORT FUNCTION normalize(path: string) RETURNS string:
 	VARIABLE absolute: boolean = is_absolute(path)
 	MUTABLE VARIABLE parts: ARRAY OF string = ARRAY END

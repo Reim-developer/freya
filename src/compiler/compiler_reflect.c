@@ -679,7 +679,8 @@ size_t freya_compiler_reflect_descriptor_index(Compiler *compiler,
 int freya_compiler_test_block_compiled(FreyaCompileOptions options,
                                const FreyaFunction *function) {
     if (!function->is_test && !function->is_setup &&
-        !function->is_teardown) {
+        !function->is_teardown &&
+        !function->is_comment_example) {
         return 1;
     }
     if (!options.include_tests) {

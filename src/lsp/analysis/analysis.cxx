@@ -480,6 +480,11 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
     for (std::size_t i = 0; i < program.functions.count; i++) {
         const FreyaFunction *fn =
             vecAt<FreyaFunction>(program.functions, i);
+        if (fn->is_comment_example) {
+            /* Documentation text, not navigable code: no
+               symbol and no references from the example. */
+            continue;
+        }
         if (fn->is_test || fn->is_setup || fn->is_teardown) {
             bodies.push_back({fn, ""});
             continue;

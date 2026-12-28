@@ -45,7 +45,11 @@ EXPORT GENERIC FUNCTION filter(value: Maybe OF T,
 	END
 END FUNCTION filter
 
-// The value, or the lazily computed alternative.
+COMMENT
+DESCRIPTION
+The value, or the lazily computed alternative.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION or_else(value: Maybe OF T,
 	fallback: Function() RETURNS Maybe OF T) WHERE T: typing::AnyType RETURNS Maybe OF T:
 	IF value.is_some():
@@ -77,7 +81,11 @@ EXPORT GENERIC FUNCTION contains(value: Maybe OF T, target: T) WHERE T: Eq RETUR
 	END
 END FUNCTION contains
 
-// Maybe<Result<T, E>> becomes Result<Maybe<T>, E>.
+COMMENT
+DESCRIPTION
+Maybe<Result<T, E>> becomes Result<Maybe<T>, E>.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION transpose(value: Maybe OF (Result OF T AND
 	E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF (Maybe OF T) AND E:
 	MATCH value:

@@ -151,6 +151,15 @@ in the superseded 0.2.0 section.
   parentheses. The symbolic conditional form is a plain
   error, and `CHOOSE` and `WHEN` are reserved keywords.
 
+- Structured documentation blocks stand before a top-level
+  declaration: `COMMENT`, then optional `DESCRIPTION`,
+  `EXAMPLE`, and `RETURNS` sections each closed by its
+  `END` line, then `END COMMENT`. The `EXAMPLE` statements
+  are syntax- and type-checked in module scope on every
+  build and are never executed. Hover, completion, and
+  `freya doc` render the sections. The standard library
+  documentation uses the block form.
+
 - The asynchronous keyword is spelled in full:
   `PRIVATE ASYNCHRONOUS FUNCTION`, `ASYNCHRONOUS ANONYMOUS
   FUNCTION`, and the `std/asynchronous` module imported with

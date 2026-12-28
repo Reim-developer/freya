@@ -27,6 +27,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.suppress_dot = 0;
     parser.allow_otherwise = 0;
     parser.test_count = 0;
+    parser.has_pending_doc = 0;
+    memset(&parser.pending_doc, 0, sizeof parser.pending_doc);
     freya_vec_init(&parser.pending_annotations,
                    sizeof(FreyaAnnotation));
     freya_vec_init(&result.program.imports, sizeof(FreyaImport));
@@ -46,6 +48,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                    sizeof(FreyaAnnotationDecl));
     freya_vec_init(&result.program.module_bindings,
                    sizeof(FreyaModuleBinding));
+    freya_vec_init(&result.program.docs, sizeof(FreyaDocComment));
     {
         /* Builtin Maybe OF T: Some(T) | None. Declared here so every
            module sees the same generic enum; the loader keeps one
@@ -182,10 +185,33 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         int visibility_written;
         int is_generic = 0;
         int test_kind = 0;
-        freya_parser_parse_annotations(&parser);
-        visibility_written =
-            freya_parser_parse_visibility(&parser, &is_pub);
-        freya_parser_parse_annotations(&parser);
+        {
+            /* COMMENT blocks and ANNOTATIONS blocks, in
+               either order, before the declaration. */
+            int progressed = 1;
+            while (progressed) {
+                progressed = 0;
+                if (freya_parser_at_comment_block(&parser)) {
+                    freya_parser_parse_comment_block(
+                        &parser, &result.program);
+                    progressed = 1;
+                }
+                if (freya_parser_parse_annotations(&parser)) {
+                    progressed = 1;
+                }
+            }
+        }
+        {
+            size_t decl_offset = peek(&parser)->span.offset;
+            visibility_written =
+                freya_parser_parse_visibility(&parser, &is_pub);
+            freya_parser_parse_annotations(&parser);
+            if (freya_parser_at_comment_block(&parser)) {
+                freya_parser_parse_comment_block(&parser,
+                                                 &result.program);
+            }
+            parser.pending_doc_offset = decl_offset;
+        }
         /* The contextual generic marker follows visibility:
            public generic function, generic implement. It is
            special only before a declaration that can declare
@@ -302,6 +328,20 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                     FREYA_DIAG_PARSE_VISIBILITY,
                     "no visibility here", no_visibility,
                     no_visibility);
+            }
+            if (freya_parser_doc_pending(&parser)) {
+                if (what != NULL ||
+                    check(&parser, FREYA_TOK_IMPLEMENT)) {
+                    freya_parser_attach_doc(
+                        &parser, &result.program,
+                        parser.pending_doc_offset);
+                } else {
+                    freya_parser_reject_pending_doc(
+                        &parser,
+                        check(&parser, FREYA_TOK_EOF)
+                            ? "the end of the file"
+                            : "this item");
+                }
             }
         }
         {
@@ -482,6 +522,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         }
         skip_newlines(&parser);
     }
+    freya_parser_reject_pending_doc(&parser, "the end of the file");
     return result;
 }
 

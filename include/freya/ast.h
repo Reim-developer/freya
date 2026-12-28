@@ -967,6 +967,8 @@ struct FreyaFunction {
        no source identifier can spell. test_name is the display name
        from test "...":; test_skip marks test "..." skip:. */
     int is_test;
+    int is_comment_example; /* EXAMPLE section body: checked,
+                               never called */
     int test_skip;
     const char *test_name;
     int is_setup;
@@ -1258,6 +1260,23 @@ typedef struct {
     int depth;
 } FreyaItemMacro;
 
+/* One structured COMMENT block before a top-level
+   declaration. Sections are the raw text between their
+   header and END lines, or NULL when the section is
+   absent. decl_offset is the byte offset of the
+   declaration the block documents. The EXAMPLE section is
+   also parsed into a synthetic is_comment_example
+   function, so it is syntax- and type-checked in module
+   scope and never executed. */
+typedef struct {
+    FreyaSpan span;
+    size_t decl_offset;
+    const char *description;
+    const char *example;
+    const char *returns;
+    const char *file;
+} FreyaDocComment;
+
 typedef struct {
     FreyaVec imports;   /* FreyaImport */
     FreyaVec uses;      /* FreyaUse */
@@ -1276,6 +1295,7 @@ typedef struct {
        the loader on the merged program; empty in a parsed
        single-module program. */
     FreyaVec module_bindings; /* FreyaModuleBinding */
+    FreyaVec docs; /* FreyaDocComment, in source order */
 } FreyaProgram;
 
 #ifdef __cplusplus

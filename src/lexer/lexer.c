@@ -674,6 +674,115 @@ static const Symbol SYMBOLS[] = {
     {";", FREYA_TOK_SEMICOLON},
 };
 
+/* A structured COMMENT block: the word COMMENT alone on a
+   line, section lines, and END COMMENT alone on a line. The
+   whole block is one token carrying its source text; the
+   parser splits and validates the sections, so DESCRIPTION
+   and RETURNS prose is never tokenized as code. Returns 1
+   when a block was consumed. COMMENT in any other position
+   stays an ordinary identifier. */
+static int lex_comment_block(Lexer *lx) {
+    size_t start = lx->pos;
+    size_t start_line = lx->line;
+    size_t i;
+    size_t line_start;
+    if (lx->interp_count > 0 || lx->length - start < 7 ||
+        memcmp(lx->source + start, "COMMENT", 7) != 0) {
+        return 0;
+    }
+    for (i = lx->line_start; i < start; i++) {
+        if (lx->source[i] != ' ' && lx->source[i] != '\t') {
+            return 0;
+        }
+    }
+    i = start + 7;
+    while (i < lx->length &&
+           (lx->source[i] == ' ' || lx->source[i] == '\t')) {
+        i++;
+    }
+    if (i < lx->length && !is_newline_character(lx->source[i])) {
+        return 0;
+    }
+    /* Scan whole lines for the END COMMENT line. */
+    line_start = i;
+    while (line_start < lx->length) {
+        size_t line_end = line_start;
+        size_t first;
+        size_t last;
+        if (is_newline_character(lx->source[line_start])) {
+            line_start += newline_length(lx, line_start);
+            continue;
+        }
+        while (line_end < lx->length &&
+               !is_newline_character(lx->source[line_end])) {
+            line_end++;
+        }
+        first = line_start;
+        while (first < line_end &&
+               (lx->source[first] == ' ' ||
+                lx->source[first] == '\t')) {
+            first++;
+        }
+        last = line_end;
+        while (last > first &&
+               (lx->source[last - 1] == ' ' ||
+                lx->source[last - 1] == '\t')) {
+            last--;
+        }
+        if (last - first == 11 &&
+            memcmp(lx->source + first, "END COMMENT", 11) == 0) {
+            FreyaToken token;
+            memset(&token, 0, sizeof token);
+            token.kind = FREYA_TOK_COMMENT_BLOCK;
+            token.span = freya_span_make(
+                start, line_end - start, start_line,
+                start - lx->line_start + 1);
+            token.text = freya_arena_intern(
+                lx->arena, lx->source + start, line_end - start);
+            token.text_length = line_end - start;
+            FREYA_VEC_PUSH(lx->arena, &lx->tokens, FreyaToken,
+                           token);
+            /* Advance line bookkeeping to the END COMMENT
+               line; its newline stays for the main loop. */
+            while (lx->pos < line_start) {
+                if (is_newline_character(lx->source[lx->pos])) {
+                    advance_newline(lx);
+                } else {
+                    lx->pos++;
+                }
+            }
+            lx->pos = line_end;
+            return 1;
+        }
+        line_start = line_end;
+    }
+    freya_diag_add(lx->arena, lx->diags,
+                   freya_span_make(start, 7, start_line,
+                                   start - lx->line_start + 1),
+                   FREYA_DIAG_LEX_UNTERMINATED,
+                   "unterminated COMMENT block");
+    {
+        FreyaToken token;
+        memset(&token, 0, sizeof token);
+        token.kind = FREYA_TOK_COMMENT_BLOCK;
+        token.span = freya_span_make(start, lx->length - start,
+                                     start_line,
+                                     start - lx->line_start + 1);
+        token.text = freya_arena_intern(
+            lx->arena, lx->source + start, lx->length - start);
+        token.text_length = lx->length - start;
+        FREYA_VEC_PUSH(lx->arena, &lx->tokens, FreyaToken, token);
+    }
+    while (lx->pos < lx->length) {
+        if (is_newline_character(lx->source[lx->pos])) {
+            advance_newline(lx);
+        } else {
+            lx->pos++;
+        }
+    }
+    return 1;
+}
+
 FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
                          FreyaDiagList *diags) {
     Lexer lx;
@@ -808,6 +917,9 @@ FreyaLexResult freya_lex(FreyaArena *arena, const char *source, size_t length,
             continue;
         }
         if (is_ident_start(c)) {
+            if (lex_comment_block(&lx)) {
+                continue;
+            }
             lex_ident(&lx);
             continue;
         }
@@ -920,7 +1032,7 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "OF", "AT", "EQUAL", "GREATER", "LESS", "THAN",
         "IDENTICAL", "ANNOTATIONS", "DO", "NOTHING", "EMPTY",
         "STRING",
-        "EXPORT", "CHOOSE", "WHEN",
+        "EXPORT", "CHOOSE", "WHEN", "COMMENT",
         "':'", "','",
         "'.'", "'..'",
         "'('", "')'", "'['", "']'", "'{'",

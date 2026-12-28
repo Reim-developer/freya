@@ -25,6 +25,44 @@ whitespace; one spanning a newline terminates the statement like
 the line break it spans. An unterminated block comment is a
 diagnostic at its opening span. There is no `#` comment.
 
+A structured documentation block stands before a top-level
+declaration. The word `COMMENT` alone on a line opens it and
+`END COMMENT` alone on a line closes it. Inside, the sections
+`DESCRIPTION`, `EXAMPLE`, and `RETURNS` are each optional, at
+most once, and closed by `END DESCRIPTION`, `END EXAMPLE`, and
+`END RETURNS`. `COMMENT` in any other position is an ordinary
+identifier. The `EXAMPLE` section holds statements in the
+documented module's scope: the compiler syntax-checks and
+type-checks them on every build, so a broken example is a
+compile error at the example line, and the example is never
+executed. A block that does not precede a declaration is a
+plain error. The language server shows the sections in hover
+and completion documentation, and `freya doc` emits them as
+Markdown. Line comments remain for internal notes and for
+members, which take no documentation block.
+
+```freya run
+COMMENT
+DESCRIPTION
+Adds two integers.
+END DESCRIPTION
+EXAMPLE
+print(add(2, 3))
+END EXAMPLE
+RETURNS
+The sum.
+END RETURNS
+END COMMENT
+PRIVATE FUNCTION add(a: integer, b: integer) RETURNS integer:
+    RETURN a + b
+END FUNCTION add
+PRIVATE FUNCTION main() RETURNS void:
+    print(add(1, 2))
+END FUNCTION main
+// output:
+// 3
+```
+
 ```freya run
 PRIVATE FUNCTION main() RETURNS void:
     // A line comment runs to the end of the line.

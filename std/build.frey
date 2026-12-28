@@ -26,16 +26,24 @@
 // here. There is no glob and no environment read.
 // Import with: IMPORT std::build FROM std AS build
 
-// One declared test target. The fields are the graph data
-// the host validates; construct targets through Builder
-// methods, not literals.
+COMMENT
+DESCRIPTION
+One declared test target. The fields are the graph data
+the host validates; construct targets through Builder
+methods, not literals.
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE Target:
 	EXPORT FIELD name: string
 	EXPORT FIELD entry: string
 END STRUCTURE Target
 
-// The declarative graph a build file returns: every test
-// target and the declared module tree.
+COMMENT
+DESCRIPTION
+The declarative graph a build file returns: every test
+target and the declared module tree.
+END DESCRIPTION
+END COMMENT
 EXPORT STRUCTURE Graph:
 	EXPORT FIELD targets: ARRAY OF Target
 	// The module tree, one entry per declared crate or
@@ -49,11 +57,15 @@ EXPORT STRUCTURE Graph:
 	EXPORT FIELD modules: ARRAY OF string
 END STRUCTURE Graph
 
-// The builder the host hands to targets(). It records
-// declared target names so a duplicate declaration fails
-// during analysis. The fields are host-seeded state, not
-// a construction surface: a build file receives a
-// Builder, it does not make one.
+COMMENT
+DESCRIPTION
+The builder the host hands to targets(). It records
+declared target names so a duplicate declaration fails
+during analysis. The fields are host-seeded state, not
+a construction surface: a build file receives a
+Builder, it does not make one.
+END DESCRIPTION
+END COMMENT
 EXPORT CLASS Builder:
 	PRIVATE FIELD declared: Map OF string TO integer
 	// Declared tree entries by module path, in declaration

@@ -14,7 +14,11 @@ EXPORT GENERIC GENERATOR FUNCTION take_while(MUTABLE VARIABLE source: Iterator O
 	END
 END FUNCTION take_while
 
-// Skips elements while the predicate holds, then yields the rest.
+COMMENT
+DESCRIPTION
+Skips elements while the predicate holds, then yields the rest.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC GENERATOR FUNCTION drop_while(MUTABLE VARIABLE source: Iterator OF T,
 	skip: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS Iterator OF T:
 	MUTABLE VARIABLE dropping: boolean = TRUE
@@ -27,7 +31,11 @@ EXPORT GENERIC GENERATOR FUNCTION drop_while(MUTABLE VARIABLE source: Iterator O
 	END
 END FUNCTION drop_while
 
-// Running fold: yields the accumulator after each element.
+COMMENT
+DESCRIPTION
+Running fold: yields the accumulator after each element.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC GENERATOR FUNCTION scan(MUTABLE VARIABLE source: Iterator OF T, init: A,
 	step: Function(A,
 	T) RETURNS A) WHERE T: typing::AnyType, A: typing::AnyType RETURNS Iterator OF A:
@@ -38,8 +46,12 @@ EXPORT GENERIC GENERATOR FUNCTION scan(MUTABLE VARIABLE source: Iterator OF T, i
 	END
 END FUNCTION scan
 
-// Integers from start toward end (exclusive) by step, which may
-// be negative. A zero step yields nothing.
+COMMENT
+DESCRIPTION
+Integers from start toward end (exclusive) by step, which may
+be negative. A zero step yields nothing.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERATOR FUNCTION range_step(start: integer, stop: integer,
 	step: integer) RETURNS Iterator OF integer:
 	IF step EQUAL 0:
@@ -53,15 +65,23 @@ EXPORT GENERATOR FUNCTION range_step(start: integer, stop: integer,
 	END
 END FUNCTION range_step
 
-// The same value forever; consume through take.
+COMMENT
+DESCRIPTION
+The same value forever; consume through take.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC GENERATOR FUNCTION repeat(value: T) WHERE T: typing::AnyType RETURNS Iterator OF T:
 	WHILE TRUE:
 		YIELD value
 	END
 END FUNCTION repeat
 
-// Cycles through a non-empty array forever; an empty array
-// yields nothing.
+COMMENT
+DESCRIPTION
+Cycles through a non-empty array forever; an empty array
+yields nothing.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC GENERATOR FUNCTION cycle(xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS Iterator OF T:
 	IF len(xs) EQUAL 0:
 		RETURN
@@ -73,8 +93,12 @@ EXPORT GENERIC GENERATOR FUNCTION cycle(xs: ARRAY OF T) WHERE T: typing::AnyType
 	END
 END FUNCTION cycle
 
-// Consecutive non-overlapping chunks; the last may be short.
-// A non-positive size yields an empty array of chunks.
+COMMENT
+DESCRIPTION
+Consecutive non-overlapping chunks; the last may be short.
+A non-positive size yields an empty array of chunks.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION chunks(xs: ARRAY OF T,
 	size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF (ARRAY OF T):
 	MUTABLE VARIABLE result: ARRAY OF (ARRAY OF T) = ARRAY END
@@ -90,7 +114,11 @@ EXPORT GENERIC FUNCTION chunks(xs: ARRAY OF T,
 	RETURN result
 END FUNCTION chunks
 
-// Overlapping windows of the given size, in order.
+COMMENT
+DESCRIPTION
+Overlapping windows of the given size, in order.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION windows(xs: ARRAY OF T,
 	size: integer) WHERE T: typing::AnyType RETURNS ARRAY OF (ARRAY OF T):
 	MUTABLE VARIABLE result: ARRAY OF (ARRAY OF T) = ARRAY END
@@ -103,7 +131,11 @@ EXPORT GENERIC FUNCTION windows(xs: ARRAY OF T,
 	RETURN result
 END FUNCTION windows
 
-// First occurrence of each element, order preserved.
+COMMENT
+DESCRIPTION
+First occurrence of each element, order preserved.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION unique(xs: ARRAY OF T) WHERE T: Hash RETURNS ARRAY OF T:
 	VARIABLE seen: Set OF T = Set OF T {}
 	MUTABLE VARIABLE result: ARRAY OF T = ARRAY END
@@ -115,7 +147,11 @@ EXPORT GENERIC FUNCTION unique(xs: ARRAY OF T) WHERE T: Hash RETURNS ARRAY OF T:
 	RETURN result
 END FUNCTION unique
 
-// Splits into (matching, not matching), order preserved in both.
+COMMENT
+DESCRIPTION
+Splits into (matching, not matching), order preserved in both.
+END DESCRIPTION
+END COMMENT
 EXPORT GENERIC FUNCTION partition(xs: ARRAY OF T,
 	keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS(ARRAY OF T, ARRAY OF T):
 	MUTABLE VARIABLE yes: ARRAY OF T = ARRAY END
