@@ -378,12 +378,25 @@ void test_regression_156_curl_multi_reactor(void) {
            of serializing in pool-size batches. The
            pending transfers are also the deadlock
            readiness source: block_on parks, never
-           reports a deadlock. */
+           reports a deadlock. The elapsed budget is
+           measured inside the program, around the spawn
+           and await only: a C-side budget also pays for
+           compiling the source and creating the VM, which
+           on a slow runner can exceed the slack by itself
+           (the Windows ARM64 job failed this phase at a
+           1600 ms C-side bound while every transfer still
+           hit its deadline). One shared 700 ms deadline lands
+           well under 1400 ms; even the smallest
+           serialization, two pool-size batches, needs
+           over 1400 ms, so the bound keeps its teeth at
+           every pool size. */
         int count = pool + 8;
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
+            "IMPORT std::time FROM std AS time\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer, count: integer) RETURNS Future OF void:\n"
+            "\tVARIABLE began: float = time::now()\n"
             "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF string) = ARRAY END\n"
             "\tMUTABLE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN count:\n"
@@ -397,6 +410,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\t\tEND\n"
             "\tEND\n"
             "\tprint(timeouts)\n"
+            "\tprint(time::elapsed_ms(began) LESS THAN 1400)\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run(%d, %d))\n"
@@ -405,12 +419,11 @@ void test_regression_156_curl_multi_reactor(void) {
         timespec_get(&start, TIME_UTC);
         {
             char expected[64];
-            snprintf(expected, sizeof expected, "%d\n", count);
+            snprintf(expected, sizeof expected,
+                     "%d\ntrue\n", count);
             expect_output(source, expected);
         }
-        if (pool <= 8) {
-            TEST_ASSERT_TRUE(elapsed_ms_since(start) < 1600);
-        }
+        TEST_ASSERT_TRUE(elapsed_ms_since(start) < 10000);
     }
 
     {
@@ -493,7 +506,11 @@ void test_regression_156_curl_multi_reactor(void) {
         /* Destroy with a transfer in flight: main returns
            while the fetch is held open, destroy removes
            the handle instead of waiting out the total
-           timeout, and the next VM fetches normally. */
+           timeout, and the next VM fetches normally. The
+           C-side budget includes compiling the source, so
+           it sits at half the 10000 ms total timeout:
+           prompt destroy passes on a slow runner, waiting
+           the timeout out does not. */
         RegressionServer server;
         const char *responses[1];
         responses[0] =
@@ -514,7 +531,7 @@ void test_regression_156_curl_multi_reactor(void) {
             hold.port);
         timespec_get(&start, TIME_UTC);
         expect_output(source, "main done\n");
-        TEST_ASSERT_TRUE(elapsed_ms_since(start) < 2000);
+        TEST_ASSERT_TRUE(elapsed_ms_since(start) < 5000);
         TEST_ASSERT_TRUE(
             regression_server_start(&server, 1, responses));
         snprintf(
