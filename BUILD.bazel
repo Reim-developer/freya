@@ -1416,7 +1416,7 @@ py_test(
         ],
         legacy_create_init = 0,
         main = "tests/e2e/launcher.py",
-        size = "large" if shard == "build_system" else "medium",
+        size = "large" if shard in ("build_system", "language") else "medium",
     )
     for shard in (
         "examples",

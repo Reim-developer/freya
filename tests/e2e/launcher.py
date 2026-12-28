@@ -46,7 +46,14 @@ def check(name, condition, detail=""):
         failures.append(f"{name}: {detail}")
 
 
-def run_with_peak_rss_kib(freya, path):
+def is_asan_build():
+    """The asan Bazel config sets FREYA_TEST_ASAN through
+    --test_env (see .bazelrc); the launcher never guesses
+    from binary bytes."""
+    return os.environ.get("FREYA_TEST_ASAN") == "1"
+
+
+def run_with_peak_rss_kib(freya, path, timeout=TIMEOUT_SECONDS):
     """Run a program file; return (exit code, stdout, peak RSS KiB).
 
     ru_maxrss is KiB on Linux but bytes on macOS, so convert
@@ -59,7 +66,7 @@ def run_with_peak_rss_kib(freya, path):
         done = subprocess.run([freya, "run", path],
                               capture_output=True, text=True,
                               encoding="utf-8", errors="replace",
-                              timeout=TIMEOUT_SECONDS)
+                              timeout=timeout)
         return done.returncode, done.stdout, 0
     pid = os.fork()
     if pid == 0:
@@ -67,7 +74,7 @@ def run_with_peak_rss_kib(freya, path):
                       | os.O_TRUNC)
         os.dup2(out, 1)
         os.execv(freya, [freya, "run", path])
-    deadline = time.monotonic() + TIMEOUT_SECONDS
+    deadline = time.monotonic() + timeout
     while True:
         done_pid, status, usage = os.wait4(pid, os.WNOHANG)
         if done_pid == pid:
@@ -78,7 +85,7 @@ def run_with_peak_rss_kib(freya, path):
             output = Path(path + ".out").read_text(
                 encoding="utf-8")
             return 124, output + (
-                f"timed out after {TIMEOUT_SECONDS} seconds\n"), 0
+                f"timed out after {timeout} seconds\n"), 0
         time.sleep(0.01)
     output = Path(path + ".out").read_text(encoding="utf-8")
     rss_kib = usage.ru_maxrss // 1024 if sys.platform == "darwin" \
@@ -116,29 +123,39 @@ def host_side_checks(freya, work):
     proportion to allocation volume, so the flatness
     assertion only applies to normal builds.
     """
-    is_asan = b"__asan_init" in Path(freya).read_bytes()
+    is_asan = is_asan_build()
+    # ASan + UBSan in a debug build runs the churn loop an
+    # order of magnitude slower and its quarantine inflates
+    # RSS with allocation volume, so the sanitizer build
+    # churns fewer cycles under a longer timeout and skips
+    # only the flatness assertion. The cycle shape and the
+    # exact total are checked identically.
+    scales = (10000, 100000) if is_asan else (100000, 1000000)
+    timeout = 180 if is_asan else TIMEOUT_SECONDS
 
     def churn(label, source_template):
         results = []
-        for iterations in (100000, 1000000):
+        for iterations in scales:
             path = str(work / f"{label}-{iterations}.frey")
             Path(path).write_text(
                 source_template % iterations, encoding="utf-8")
-            results.append(run_with_peak_rss_kib(freya, path))
+            results.append(
+                run_with_peak_rss_kib(freya, path, timeout))
         (rc_small, out_small, rss_small), \
             (rc_large, out_large, rss_large) = results
-        check(f"{label} 100k",
-              rc_small == 0 and out_small == "4999950000\n",
-              f"rc={rc_small} out={out_small!r}")
-        check(f"{label} 1M",
-              rc_large == 0 and out_large == "499999500000\n",
-              f"rc={rc_large} out={out_large!r}")
+        for scale, rc, out in ((scales[0], rc_small, out_small),
+                               (scales[1], rc_large, out_large)):
+            expected = f"{scale * (scale - 1) // 2}\n"
+            check(f"{label} {scale}",
+                  rc == 0 and out == expected,
+                  f"rc={rc} out={out!r} expected={expected!r}")
         if not is_asan and hasattr(os, "fork"):
             check(f"{label} RSS flat",
                   rss_large <= rss_small + 4096,
-                  f"rss 100k={rss_small} KiB 1M={rss_large} KiB")
-        print(f"{label} peak RSS: 100k={rss_small} KiB "
-              f"1M={rss_large} KiB")
+                  f"rss {scales[0]}={rss_small} KiB "
+                  f"{scales[1]}={rss_large} KiB")
+        print(f"{label} peak RSS: {scales[0]}={rss_small} KiB "
+              f"{scales[1]}={rss_large} KiB")
 
     churn("cycle churn",
           "PRIVATE STRUCTURE Node:\n"
@@ -258,8 +275,7 @@ def main():
                 # exactly two.
                 expected = HOST_CHECKS[shard] \
                     if hasattr(os, "fork") \
-                    and b"__asan_init" not in \
-                    Path(freya).read_bytes() \
+                    and not is_asan_build() \
                     else HOST_CHECKS[shard] - 2
             if checks != expected:
                 print(f"e2e host: check count {checks} does not "

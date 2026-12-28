@@ -54,6 +54,9 @@ build:asan --copt=-fno-sanitize-recover=all
 build:asan --copt=-fno-omit-frame-pointer
 build:asan --linkopt=-fsanitize=address,undefined
 build:asan --strip=never
+# Tests that scale work under the sanitizers read this
+# instead of byte-searching the binary for ASan symbols.
+build:asan --test_env=FREYA_TEST_ASAN=1
 
 build:ubsan --compilation_mode=dbg
 build:ubsan --copt=-fsanitize=undefined
