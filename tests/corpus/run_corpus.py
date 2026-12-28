@@ -9,10 +9,12 @@ Usage:
 The generated space is defined by generate_corpus.py: tens
 of millions of cases addressed by global integer id, never
 committed as files. The default shard is stratified: the
-count is split evenly across the eight families, each
-family contributing cases from --start onward, so a small
-CI shard still exercises every family and, through the
-generator permutation, spreads across every axis. With
+count is split evenly across the eight families, and each
+family's share starts with a deterministic covering core
+(generate_corpus.shard_indices), so every pair and every
+triple of structural axis values interacts in every family
+whenever the share reaches the core size; the rest of the
+share is the permuted id range from --start onward. With
 --family, --start and --count address one family's raw
 range instead, which is how a local tens-of-millions run
 is driven.
@@ -89,29 +91,41 @@ def run_batch(job):
 
 
 def materialize(job):
-    runner, family, start, count = job
+    """job: (runner, family, start, count, indices). A raw
+    range has indices None and runs start..start+count; a
+    stratified share carries its explicit local ids. The
+    raw form keeps a tens-of-millions run from building an
+    id list per chunk in the parent process."""
+    runner, family, start, count, indices = job
     offset = family_offset(family)
+    if indices is None:
+        indices = range(start, start + count)
     cases = []
-    for i in range(start, start + count):
+    for i in indices:
         case_id, source, kind, expected = gen.generate(
             offset + i)
         cases.append(Case(case_id, kind, expected, source))
     return run_batch((runner, cases))
 
 
-def run_generated(runner, ranges, workers):
-    """ranges: list of (family, start, count)."""
+def run_generated(runner, selections, workers):
+    """selections: list of (family, start, count, indices),
+    indices a tuple of local ids or None for a raw range."""
     jobs = []
     total = 0
-    for family, start, count in ranges:
+    for family, start, count, indices in selections:
         if count <= 0:
             continue
         total += count
         chunk = max(1, min(20000, count // (workers * 4)))
-        pos = start
-        while pos < start + count:
-            take = min(chunk, start + count - pos)
-            jobs.append((family, pos, take))
+        pos = 0
+        while pos < count:
+            take = min(chunk, count - pos)
+            if indices is None:
+                jobs.append((family, start + pos, take, None))
+            else:
+                jobs.append((family, start, take,
+                             indices[pos:pos + take]))
             pos += take
 
     failures = []
@@ -122,6 +136,31 @@ def run_generated(runner, ranges, workers):
             if failure:
                 failures.append(failure)
     return total, failures
+
+
+def check_coverage(count):
+    """Fail the run if a stratified shard large enough to
+    hold every family's covering core does not interact
+    every pair and triple of structural axis values. A
+    smaller shard is a partial sample and is not gated."""
+    per = count // len(gen.FAMILIES)
+    core = max(len(gen.covering_core(sizes))
+               for _, sizes, _ in gen.FAMILIES)
+    if per < core:
+        return ""
+    missing = []
+    for name, info in gen.coverage(count).items():
+        for kind in ("pairs", "triples"):
+            for axes, (hit, total) in info[kind].items():
+                if hit != total:
+                    missing.append(
+                        f"{name} {kind} {axes} {hit}/{total}")
+    if missing:
+        return ("corpus coverage incomplete: "
+                + ", ".join(missing))
+    print("corpus coverage: every pair and triple of "
+          "structural axis values interacts in every family")
+    return ""
 
 
 def run_binary_case(freya, case, env, cwd=None):
@@ -247,18 +286,31 @@ def main():
     if std.is_dir():
         env.setdefault("FREYA_STD", str(std))
 
+    failures = []
     if args.family:
-        ranges = [(args.family, args.start, args.count)]
+        selections = [(args.family, args.start, args.count,
+                       None)]
     else:
         per = args.count // len(gen.FAMILIES)
-        ranges = []
+        selections = []
         for name, sizes, _ in gen.FAMILIES:
             space = gen.family_space(sizes)
-            take = min(per, space - args.start)
-            ranges.append((name, args.start, max(0, take)))
-    total, failures = run_generated(runner, ranges,
-                                    args.workers)
-    for family, start, count in ranges:
+            if args.start == 0:
+                indices = tuple(gen.shard_indices(name, per))
+                selections.append(
+                    (name, 0, len(indices), indices))
+            else:
+                take = min(per, space - args.start)
+                selections.append(
+                    (name, args.start, max(0, take), None))
+        if args.start == 0:
+            coverage_failure = check_coverage(args.count)
+            if coverage_failure:
+                failures.append(coverage_failure)
+    total, generated_failures = run_generated(
+        runner, selections, args.workers)
+    failures.extend(generated_failures)
+    for family, start, count, _ in selections:
         print(f"corpus {family}: {count} cases from {start}")
     print(f"corpus generated: {total} cases, differential "
           f"VM/JIT")

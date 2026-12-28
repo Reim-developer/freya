@@ -1173,13 +1173,24 @@ def structural_templates():
                for _, sizes, _ in FAMILIES)
 
 
-def permute(index, space):
-    """Multiplicative permutation inside one family so a
-    contiguous id shard spreads over every axis."""
+def permute_step(space):
     step = 2654435761 % space
     while math.gcd(step, space) != 1:
         step += 2
-    return (index * step + SEED % space) % space
+    return step
+
+
+def permute(index, space):
+    """Multiplicative permutation inside one family so a
+    contiguous id shard spreads over every axis."""
+    return (index * permute_step(space) + SEED % space) % space
+
+
+def unpermute(permuted, space):
+    """Inverse of permute: the local id whose permuted
+    decomposition is the given mixed-radix index."""
+    inverse = pow(permute_step(space), -1, space)
+    return ((permuted - SEED % space) * inverse) % space
 
 
 def decompose(index, axis_sizes):
@@ -1188,6 +1199,81 @@ def decompose(index, axis_sizes):
         axes.append(index % size)
         index //= size
     return list(reversed(axes))
+
+
+def compose(axes, axis_sizes):
+    """Inverse of decompose."""
+    index = 0
+    for axis, size in zip(axes, axis_sizes):
+        index = index * size + axis
+    return index
+
+
+def covering_core(axis_sizes):
+    """Structural axis tuples covering every pair and every
+    triple of axis values, deterministically.
+
+    Families with at most three structural axes enumerate
+    the full cross product. A four-axis family enumerates
+    its first three axes and sets the fourth to the sum of
+    the first three modulo its size: fixing any two of the
+    first three axes, the remaining one ranges over at
+    least as many values as the fourth axis has, so the
+    sum reaches every fourth-axis value, which covers the
+    three triples that include the fourth axis; the fourth
+    triple is the enumeration itself. That argument needs
+    each of the first three axes to be at least as large
+    as the fourth, which is checked, not assumed: if the
+    axes change shape, this raises instead of silently
+    losing triple coverage.
+    """
+    structural = axis_sizes[:-1]
+    if len(structural) <= 3:
+        rows = [()]
+        for size in structural:
+            rows = [row + (value,) for row in rows
+                    for value in range(size)]
+        return rows
+    if len(structural) != 4 or any(
+            size < structural[3] for size in structural[:3]):
+        raise ValueError(
+            "covering core needs four structural axes with "
+            f"the fourth no larger than the rest: {structural}")
+    return [(first, second, third,
+             (first + second + third) % structural[3])
+            for first in range(structural[0])
+            for second in range(structural[1])
+            for third in range(structural[2])]
+
+
+def shard_indices(name, count):
+    """Local ids of one family's share of the stratified
+    shard: the covering core first, so every pair and
+    triple of structural axis values interacts whenever
+    the share reaches the core size, then the permuted
+    id range from zero, skipping ids the core already
+    used. The boundary value axis of a core case is the
+    permuted core position, so core cases do not all draw
+    the same boundary values. Deterministic in the seed.
+    """
+    sizes = next(s for n, s, _ in FAMILIES if n == name)
+    space = family_space(sizes)
+    count = min(count, space)
+    indices = []
+    seen = set()
+    for position, row in enumerate(covering_core(sizes)):
+        if len(indices) >= count:
+            return indices
+        axes = row + (permute(position, sizes[-1]),)
+        index = unpermute(compose(axes, sizes), space)
+        indices.append(index)
+        seen.add(index)
+    candidate = 0
+    while len(indices) < count:
+        if candidate not in seen:
+            indices.append(candidate)
+        candidate += 1
+    return indices
 
 
 def case_axes(global_index):
@@ -1213,17 +1299,17 @@ def generate(global_index):
 def coverage(count):
     """Exact pair/triple axis coverage of the stratified
     shard run_corpus.py runs for `count`: count split evenly
-    across families, each from local id zero."""
+    across families, each family's share selected by
+    shard_indices (covering core first)."""
     report = {}
     seen = {name: [] for name, _, _ in FAMILIES}
     per = count // len(FAMILIES)
     offset = 0
     for name, sizes, _ in FAMILIES:
-        space = family_space(sizes)
-        for index in range(min(per, space)):
+        for index in shard_indices(name, per):
             _, axes = case_axes(offset + index)
             seen[name].append(axes)
-        offset += space
+        offset += family_space(sizes)
     for name, sizes, _ in FAMILIES:
         rows = seen[name]
         pairs = {}
