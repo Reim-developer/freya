@@ -3,7 +3,13 @@
 // exact argument types. An exact concrete member beats an
 // implicit coercion to dynamic Trait, named arguments select
 // by the member's parameter names, and a function value is
-// selected by its expected Function type.
+// selected by its expected Function type. Generic members
+// are selected by explicit type arguments: a call without
+// type arguments selects only non-generic members, and a
+// call with type arguments only generic members of that
+// arity, matched by their substituted parameter types.
+
+IMPORT std::typing FROM std AS typing
 
 PRIVATE TRAIT Show:
 	PUBLIC FUNCTION show(SELF: SELF) RETURNS string
@@ -34,6 +40,39 @@ END FUNCTION describe
 PRIVATE OVERLOAD FUNCTION describe(value: DYNAMIC Show) RETURNS string:
 	RETURN "dynamic {value.show()}"
 END FUNCTION describe
+
+PRIVATE GENERIC OVERLOAD FUNCTION render(value: T) WHERE T: typing::AnyType RETURNS string:
+	RETURN "generic"
+END FUNCTION render
+
+PRIVATE GENERIC OVERLOAD FUNCTION render(value: ARRAY OF T) WHERE T: typing::AnyType RETURNS string:
+	RETURN "generic array"
+END FUNCTION render
+
+PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:
+	PRIVATE FIELD value: T
+	PUBLIC CONSTRUCTOR(value: T)
+	PUBLIC OVERLOAD FUNCTION get(SELF: SELF, key: integer) RETURNS integer:
+		RETURN key
+	END FUNCTION get
+	PUBLIC OVERLOAD FUNCTION get(SELF: SELF, key: string) RETURNS integer:
+		RETURN len(key)
+	END FUNCTION get
+	PUBLIC GENERIC OVERLOAD FUNCTION show(SELF: SELF,
+		value: U) WHERE U: typing::AnyType RETURNS string:
+		RETURN "show generic"
+	END FUNCTION show
+	PUBLIC GENERIC OVERLOAD FUNCTION show(SELF: SELF,
+		value: ARRAY OF U) WHERE U: typing::AnyType RETURNS string:
+		RETURN "show array"
+	END FUNCTION show
+	PUBLIC STATIC OVERLOAD FUNCTION make(value: T) RETURNS Box OF T:
+		RETURN NEW Box OF T(value)
+	END FUNCTION make
+	PUBLIC STATIC OVERLOAD FUNCTION make(value: ARRAY OF T) RETURNS Box OF (ARRAY OF T):
+		RETURN NEW Box OF (ARRAY OF T)(value)
+	END FUNCTION make
+END CLASS Box
 
 PRIVATE CLASS Counter:
 	PRIVATE FIELD n: integer
@@ -68,4 +107,15 @@ PRIVATE FUNCTION main() RETURNS void:
 	print(Counter::make("abcd"))
 	VARIABLE render_integer: Function(integer) RETURNS string = render
 	print(render_integer(1))
+	print(render OF integer(1))
+	print(render OF integer(ARRAY 1, 2 END))
+	VARIABLE render_string: Function(string) RETURNS string = render OF string
+	print(render_string("x"))
+	VARIABLE box: Box OF integer = Box::make OF integer(9)
+	print(box.get(1))
+	print(box.get("abc"))
+	print(box.show OF integer AND string("x"))
+	print(box.show OF integer AND integer(ARRAY 1 END))
+	VARIABLE made_array: Box OF (ARRAY OF integer) = Box::make OF integer(ARRAY 1, 2 END)
+	print(made_array.get("abcd"))
 END FUNCTION main

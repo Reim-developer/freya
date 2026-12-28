@@ -158,7 +158,10 @@ void test_regression_141_function_overloading(void) {
         "\tprint(f(1))\n"
         "END FUNCTION main\n",
         "same visibility");
-    expect_error(
+    /* A generic member beside a non-generic member: the
+       call without type arguments selects the non-generic
+       member, the call with type arguments the generic. */
+    expect_output(
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) WHERE T: typing::AnyType RETURNS integer:\n"
         "\tRETURN 1\n"
@@ -167,9 +170,11 @@ void test_regression_141_function_overloading(void) {
         "\tRETURN len(x)\n"
         "END FUNCTION f\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(f(\"a\"))\n"
+        "\tprint(f(\"abc\"))\n"
+        "\tprint(f OF string(\"abc\"))\n"
+        "\tprint(f OF integer(7))\n"
         "END FUNCTION main\n",
-        "cannot be overloaded");
+        "3\n1\n1\n");
     expect_error(
         "PRIVATE OVERLOAD FUNCTION f(x: integer = 1) RETURNS integer:\n"
         "\tRETURN x\n"
@@ -317,7 +322,9 @@ void test_regression_141_function_overloading(void) {
         "\tprint(s.get(1))\n"
         "END FUNCTION main\n",
         "has no partner");
-    expect_error(
+    /* An overload set on a generic class: the receiver
+       pattern matches the concrete receiver. */
+    expect_output(
         "IMPORT std::typing FROM std AS typing\n"
         "PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:\n"
         "\tPRIVATE FIELD value: T\n"
@@ -332,8 +339,9 @@ void test_regression_141_function_overloading(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE b: Box OF integer = NEW Box OF integer(7)\n"
         "\tprint(b.get(1))\n"
+        "\tprint(b.get(\"abc\"))\n"
         "END FUNCTION main\n",
-        "cannot be overloaded");
+        "1\n3\n");
     expect_error(
         "PRIVATE OVERLOAD FUNCTION main(x: integer) RETURNS void:\n"
         "\tprint(x)\n"

@@ -26,21 +26,21 @@ IMPORT std::process FROM std AS process
 
 PRIVATE CONSTANT PIN_PAGES: integer = 69
 PRIVATE CONSTANT PIN_DOCS_PAGES: integer = 67
-PRIVATE CONSTANT PIN_EXAMPLES: integer = 150
-PRIVATE CONSTANT PIN_RUN: integer = 115
+PRIVATE CONSTANT PIN_EXAMPLES: integer = 151
+PRIVATE CONSTANT PIN_RUN: integer = 116
 PRIVATE CONSTANT PIN_CHECK: integer = 9
 PRIVATE CONSTANT PIN_COMPILE_ERROR: integer = 11
 PRIVATE CONSTANT PIN_RUNTIME_ERROR: integer = 5
 PRIVATE CONSTANT PIN_TEST: integer = 3
 PRIVATE CONSTANT PIN_FILE: integer = 7
-PRIVATE CONSTANT PIN_LINKS: integer = 416
-PRIVATE CONSTANT PIN_ANCHORS: integer = 44
+PRIVATE CONSTANT PIN_LINKS: integer = 417
+PRIVATE CONSTANT PIN_ANCHORS: integer = 45
 // Hippo checks recorded by a clean run: ASCII prose per
 // page, declaration per example, one per internal link,
 // one per anchor, SUMMARY listing and navigation per docs
 // page, one per group, companion file, and executed
 // example, and the eleven count pins above.
-PRIVATE CONSTANT PIN_TOTAL: integer = 974
+PRIVATE CONSTANT PIN_TOTAL: integer = 978
 
 PRIVATE CLASS Docs:
 	PRIVATE FIELD h: harness::Harness

@@ -448,7 +448,7 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                 const FreyaOverloadCandidate *chosen =
                     freya_checker_resolve_overload(
                         checker, expr, &overload_candidates,
-                        expr->text);
+                        expr->text, receiver, 1);
                 if (chosen == NULL) {
                     return freya_checker_error_type(checker,
                                                     expr->span);
@@ -502,8 +502,10 @@ FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker, FreyaExpr *ex
                 expr->left = name_expr;
                 expr->module_alias = NULL;
                 expr->resolved_name = internal_name;
-                expr->type_args.count = 0;
-                return match.method->return_type;
+                /* The class type arguments stay: they
+                   instantiate the chosen member. */
+                return freya_checker_overload_substituted(
+                    checker, chosen, match.method->return_type);
             }
         }
         if (!freya_checker_find_method(checker, receiver, expr->text,

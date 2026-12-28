@@ -48,6 +48,140 @@ static const FreyaParam *param_at(const FreyaFunction *function,
                                              index);
 }
 
+
+/* The type parameters a candidate is instantiated with:
+   implement parameters first, then the member's own. */
+static void combined_params(FreyaChecker *checker,
+                            const FreyaFunction *function,
+                            const FreyaImplementDecl *implement,
+                            FreyaVec *out) {
+    size_t i;
+    freya_vec_init(out, sizeof(FreyaTypeParam));
+    if (implement != NULL) {
+        for (i = 0; i < implement->type_params.count; i++) {
+            FREYA_VEC_PUSH(checker->arena, out, FreyaTypeParam,
+                           *(const FreyaTypeParam *)freya_vec_get(
+                               &implement->type_params, i));
+        }
+    }
+    for (i = 0; i < function->type_params.count; i++) {
+        FREYA_VEC_PUSH(checker->arena, out, FreyaTypeParam,
+                       *(const FreyaTypeParam *)freya_vec_get(
+                           &function->type_params, i));
+    }
+}
+
+static int param_index(const FreyaVec *params, const char *name) {
+    size_t i;
+    if (name == NULL) {
+        return -1;
+    }
+    for (i = 0; i < params->count; i++) {
+        const FreyaTypeParam *param =
+            (const FreyaTypeParam *)freya_vec_get(params, i);
+        if (param->name != NULL && strcmp(param->name, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+/* Type equality up to renaming the combined type parameters
+   by position: T against U at the same position is equal,
+   T against a concrete type or another position is not.
+   Bounds, return types, and asynchronous form never enter
+   the comparison, so members differing only in those are
+   alpha-equivalent duplicates. */
+static int type_alpha_equal(const FreyaType *a, const FreyaVec *a_params,
+                            const FreyaType *b,
+                            const FreyaVec *b_params) {
+    size_t i;
+    int a_index;
+    int b_index;
+    if (a == NULL || b == NULL) {
+        return a == b;
+    }
+    a_index = a->kind == FREYA_TYPE_PARAM
+                  ? param_index(a_params, a->struct_name)
+                  : -1;
+    b_index = b->kind == FREYA_TYPE_PARAM
+                  ? param_index(b_params, b->struct_name)
+                  : -1;
+    if (a_index >= 0 || b_index >= 0) {
+        return a_index >= 0 && a_index == b_index;
+    }
+    if (a->kind != b->kind) {
+        return 0;
+    }
+    if ((a->struct_name == NULL) != (b->struct_name == NULL) ||
+        (a->struct_name != NULL &&
+         strcmp(a->struct_name, b->struct_name) != 0)) {
+        return 0;
+    }
+    if ((a->elem == NULL) != (b->elem == NULL) ||
+        (a->elem != NULL &&
+         !type_alpha_equal(a->elem, a_params, b->elem, b_params))) {
+        return 0;
+    }
+    if (a->type_args.count != b->type_args.count ||
+        a->params.count != b->params.count) {
+        return 0;
+    }
+    for (i = 0; i < a->type_args.count; i++) {
+        if (!type_alpha_equal(
+                *(FreyaType *const *)freya_vec_get(&a->type_args, i),
+                a_params,
+                *(FreyaType *const *)freya_vec_get(&b->type_args, i),
+                b_params)) {
+            return 0;
+        }
+    }
+    for (i = 0; i < a->params.count; i++) {
+        if (!type_alpha_equal(
+                *(FreyaType *const *)freya_vec_get(&a->params, i),
+                a_params,
+                *(FreyaType *const *)freya_vec_get(&b->params, i),
+                b_params)) {
+            return 0;
+        }
+    }
+    if ((a->return_type == NULL) != (b->return_type == NULL) ||
+        (a->return_type != NULL &&
+         !type_alpha_equal(a->return_type, a_params, b->return_type,
+                           b_params))) {
+        return 0;
+    }
+    return 1;
+}
+
+/* Two receiver patterns name the same set when they agree up
+   to renaming the implement parameters: Box OF T and
+   Box OF U group together, Box OF integer does not. */
+static int receiver_alpha_equal(const FreyaImplementDecl *a,
+                                const FreyaImplementDecl *b) {
+    if (a->type_params.count != b->type_params.count) {
+        return 0;
+    }
+    return type_alpha_equal(a->receiver, &a->type_params, b->receiver,
+                            &b->type_params);
+}
+
+FreyaType *freya_checker_overload_substituted(
+    FreyaChecker *checker, const FreyaOverloadCandidate *candidate,
+    const FreyaType *type) {
+    FreyaVec params;
+    if (type == NULL || candidate->type_args.count == 0) {
+        return (FreyaType *)type;
+    }
+    combined_params(checker, candidate->function,
+                    candidate->implement, &params);
+    if (params.count != candidate->type_args.count) {
+        return (FreyaType *)type;
+    }
+    return freya_checker_substitute_type(checker, type, &params,
+                                         &candidate->type_args);
+}
+
 /* "render(value: integer) returns string" for candidate listings. The
    receiver self parameter is not shown for methods. */
 static const char *signature_text(FreyaChecker *checker,
@@ -60,6 +194,43 @@ static const char *signature_text(FreyaChecker *checker,
     char buffer[256];
     freya_vec_init(&text, sizeof(char));
     freya_vec_append(checker->arena, &text, name, strlen(name));
+    {
+        FreyaVec params;
+        combined_params(checker, function, implement, &params);
+        if (params.count > 0) {
+            freya_vec_append(checker->arena, &text, " OF ", 4);
+            for (i = 0; i < params.count; i++) {
+                const FreyaTypeParam *param =
+                    (const FreyaTypeParam *)freya_vec_get(&params, i);
+                if (i > 0) {
+                    freya_vec_append(checker->arena, &text,
+                                     " AND ", 5);
+                }
+                freya_vec_append(checker->arena, &text, param->name,
+                                 strlen(param->name));
+            }
+            freya_vec_append(checker->arena, &text, " WHERE ", 7);
+            for (i = 0; i < params.count; i++) {
+                const FreyaTypeParam *param =
+                    (const FreyaTypeParam *)freya_vec_get(&params, i);
+                char bound_buffer[256];
+                if (i > 0) {
+                    freya_vec_append(checker->arena, &text, ", ", 2);
+                }
+                freya_vec_append(checker->arena, &text, param->name,
+                                 strlen(param->name));
+                freya_vec_append(checker->arena, &text, ": ", 2);
+                bound_buffer[0] = '\0';
+                if (param->bound_expr != NULL) {
+                    freya_checker_bound_expr_name(
+                        param->bound_expr, bound_buffer,
+                        sizeof bound_buffer);
+                }
+                freya_vec_append(checker->arena, &text, bound_buffer,
+                                 strlen(bound_buffer));
+            }
+        }
+    }
     freya_vec_append(checker->arena, &text, "(", 1);
     for (i = offset; i < function->params.count; i++) {
         const FreyaParam *param = param_at(function, i);
@@ -80,11 +251,13 @@ static const char *signature_text(FreyaChecker *checker,
         freya_vec_append(checker->arena, &text, buffer,
                          strlen(buffer));
     }
-    freya_vec_append(checker->arena, &text,
-                     function->return_is_reference
-                         ? ") returns reference "
-                         : ") returns ",
-                     function->return_is_reference ? 15 : 5);
+    {
+        const char *returns_text = function->return_is_reference
+                                       ? ") returns reference "
+                                       : ") returns ";
+        freya_vec_append(checker->arena, &text, returns_text,
+                         strlen(returns_text));
+    }
     freya_type_name(function->return_type, buffer, sizeof buffer);
     freya_vec_append(checker->arena, &text, buffer, strlen(buffer));
     FREYA_VEC_PUSH(checker->arena, &text, char, '\0');
@@ -98,21 +271,27 @@ static int same_module_name(const char *a, const char *b) {
     return strcmp(a, b) == 0;
 }
 
-static int signatures_equal(const FreyaFunction *a,
+static int signatures_equal(FreyaChecker *checker,
+                            const FreyaFunction *a,
                             const FreyaImplementDecl *a_implement,
                             const FreyaFunction *b,
                             const FreyaImplementDecl *b_implement) {
     size_t a_offset = param_offset(a, a_implement);
     size_t b_offset = param_offset(b, b_implement);
+    FreyaVec a_params;
+    FreyaVec b_params;
     size_t i;
-    if (a->params.count - a_offset != b->params.count - b_offset) {
+    combined_params(checker, a, a_implement, &a_params);
+    combined_params(checker, b, b_implement, &b_params);
+    if (a_params.count != b_params.count ||
+        a->params.count - a_offset != b->params.count - b_offset) {
         return 0;
     }
     for (i = 0; i < a->params.count - a_offset; i++) {
         const FreyaType *a_type = param_at(a, a_offset + i)->type;
         const FreyaType *b_type = param_at(b, b_offset + i)->type;
         if (a_type == NULL || b_type == NULL ||
-            !freya_type_equal(a_type, b_type)) {
+            !type_alpha_equal(a_type, &a_params, b_type, &b_params)) {
             return 0;
         }
     }
@@ -158,6 +337,8 @@ static void validate_set(FreyaChecker *checker, const char *name,
             FreyaOverloadCandidate candidate;
             candidate.function = member->function;
             candidate.implement = member->implement;
+            freya_vec_init(&candidate.type_args,
+                           sizeof(FreyaType *));
             FREYA_VEC_PUSH(checker->arena,
                            &checker->overload_methods,
                            FreyaOverloadCandidate, candidate);
@@ -214,7 +395,7 @@ static void validate_set(FreyaChecker *checker, const char *name,
             if (!other->function->is_overload) {
                 continue;
             }
-            if (signatures_equal(function, member->implement,
+            if (signatures_equal(checker, function, member->implement,
                                  other->function, other->implement)) {
                 freya_checker_diag(
                     checker, function->span,
@@ -281,13 +462,6 @@ static void validate_excluded(FreyaChecker *checker,
                            "is one concrete signature",
                            function->name);
     }
-    if (function->type_params.count > 0 ||
-        (implement != NULL && implement->type_params.count > 0)) {
-        freya_checker_diag(checker, function->span,
-                           FREYA_DIAG_OVERLOAD_INVALID,
-                           "generic function or method '%s' cannot be overloaded",
-                           function->name);
-    }
     if (implement == NULL && trait == NULL &&
         strcmp(function->name, "main") == 0) {
         freya_checker_diag(checker, function->span,
@@ -330,6 +504,19 @@ static const char *mangled_name(FreyaChecker *checker,
                      strlen(function->name));
     if (implement != NULL && function->is_static) {
         freya_vec_append(checker->arena, &text, "$static", 7);
+    }
+    {
+        FreyaVec params;
+        combined_params(checker, function, implement, &params);
+        if (params.count > 0) {
+            /* A generic member and a non-generic member can
+               share the written parameter types; the arity
+               keeps their lowered names apart. */
+            char arity[32];
+            snprintf(arity, sizeof arity, "$of%zu", params.count);
+            freya_vec_append(checker->arena, &text, arity,
+                             strlen(arity));
+        }
     }
     for (i = offset; i < function->params.count; i++) {
         char buffer[512];
@@ -441,8 +628,8 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
                     (const FreyaImplementDecl *)freya_vec_get(
                         &checker->program->implement_blocks, a);
                 if (other_implement->trait_name != NULL ||
-                    !freya_type_equal(other_implement->receiver,
-                                      implement->receiver)) {
+                    !receiver_alpha_equal(other_implement,
+                                          implement)) {
                     continue;
                 }
                 for (b = 0; b < other_implement->methods.count; b++) {
@@ -474,8 +661,8 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
                     (FreyaImplementDecl *)freya_vec_get(
                         &checker->program->implement_blocks, a);
                 if (candidate_implement->trait_name != NULL ||
-                    !freya_type_equal(candidate_implement->receiver,
-                                      implement->receiver)) {
+                    !receiver_alpha_equal(candidate_implement,
+                                          implement)) {
                     continue;
                 }
                 for (b = 0; b < candidate_implement->methods.count;
@@ -498,11 +685,13 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
             validate_set(checker, method->name, &members);
         }
     }
-    /* A plain method on a generic receiver pattern shares
-       its name with a concrete overload set on an
-       instantiation of that receiver: calls on the
-       instantiation would silently lose the plain member,
-       so the mixed set is diagnosed at the plain member. */
+    /* A plain method whose receiver pattern overlaps an
+       overload set on another pattern of the same receiver
+       (a generic pattern against a concrete instantiation,
+       in either direction): calls on the overlap would
+       silently lose one side, so the mixed set is diagnosed
+       at the plain member. The same alpha pattern is one
+       group and validate_set already reports it. */
     for (i = 0; i < checker->program->implement_blocks.count; i++) {
         FreyaImplementDecl *implement = (FreyaImplementDecl *)freya_vec_get(
             &checker->program->implement_blocks, i);
@@ -530,8 +719,10 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
                            implement->receiver->struct_name) != 0 ||
                     other_implement->receiver->type_args.count !=
                         implement->receiver->type_args.count ||
-                    freya_type_equal(other_implement->receiver,
-                                     implement->receiver)) {
+                    receiver_alpha_equal(other_implement,
+                                         implement) ||
+                    (other_implement->type_params.count == 0 &&
+                     implement->type_params.count == 0)) {
                     continue;
                 }
                 for (b = 0; b < other_implement->methods.count; b++) {
@@ -616,11 +807,30 @@ size_t freya_checker_overload_candidates(FreyaChecker *checker,
             FreyaOverloadCandidate candidate;
             candidate.function = function;
             candidate.implement = NULL;
+            freya_vec_init(&candidate.type_args,
+                           sizeof(FreyaType *));
             FREYA_VEC_PUSH(checker->arena, out,
                            FreyaOverloadCandidate, candidate);
         }
     }
     return out->count;
+}
+
+/* Whether an inherent implement applies to a call receiver:
+   a concrete receiver must equal it, a generic receiver
+   pattern matches any instantiation of the same type. */
+static int receiver_matches(const FreyaImplementDecl *implement,
+                            const FreyaType *receiver) {
+    if (implement->type_params.count == 0) {
+        return freya_type_equal(implement->receiver, receiver);
+    }
+    return implement->receiver->kind == receiver->kind &&
+           implement->receiver->struct_name != NULL &&
+           receiver->struct_name != NULL &&
+           strcmp(implement->receiver->struct_name,
+                  receiver->struct_name) == 0 &&
+           receiver->type_args.count ==
+               implement->type_params.count;
 }
 
 /* Collects the inherent method set for a receiver type, name,
@@ -641,9 +851,12 @@ size_t freya_checker_method_overload_candidates(
                 : member->function->name;
         if (strcmp(set_name, name) == 0 &&
             member->function->is_static == is_static &&
-            freya_type_equal(member->implement->receiver, receiver)) {
+            receiver_matches(member->implement, receiver)) {
+            FreyaOverloadCandidate candidate = *member;
+            freya_vec_init(&candidate.type_args,
+                           sizeof(FreyaType *));
             FREYA_VEC_PUSH(checker->arena, out,
-                           FreyaOverloadCandidate, *member);
+                           FreyaOverloadCandidate, candidate);
         }
     }
     return out->count;
@@ -812,9 +1025,24 @@ static int arg_score(FreyaChecker *checker, const FreyaExpr *arg,
                 const FreyaOverloadCandidate *candidate =
                     (const FreyaOverloadCandidate *)
                         freya_vec_get(&candidates, i);
-                FreyaType *member_type =
-                    freya_checker_function_type(
-                        checker, candidate->function, NULL);
+                FreyaType *member_type;
+                /* The same selection as a function value:
+                   type arguments pick generic members of that
+                   arity, none pick non-generic members, and
+                   the member type is substituted. */
+                if (arg->type_args.count == 0 &&
+                    candidate->function->type_params.count != 0) {
+                    continue;
+                }
+                if (arg->type_args.count > 0 &&
+                    candidate->function->type_params.count !=
+                        arg->type_args.count) {
+                    continue;
+                }
+                member_type = freya_checker_function_type(
+                    checker, candidate->function,
+                    arg->type_args.count > 0 ? &arg->type_args
+                                             : NULL);
                 if (freya_type_equal(member_type, param_type)) {
                     return 0;
                 }
@@ -836,12 +1064,102 @@ static int arg_score(FreyaChecker *checker, const FreyaExpr *arg,
 }
 
 typedef struct {
-    const FreyaOverloadCandidate *candidate;
+    FreyaOverloadCandidate *candidate;
     FreyaExpr **slots; /* per parameter, NULL for a default */
     int *scores;       /* per argument position in slots */
+    FreyaType **param_types; /* substituted, per parameter */
+    FreyaType *variadic_type; /* substituted element type */
+    FreyaVec combined_params;
+    FreyaVec combined_args;
     size_t param_count;
+    int eligible;
+    int bound_ok;
     int applicable;
 } Scored;
+
+/* Whether a candidate can be selected by this call, and the
+   combined type arguments it would be instantiated with.
+   A free call without type arguments selects only
+   non-generic members and a call with type arguments only
+   generic members of that arity. An instance call without
+   type arguments selects only method-non-generic members,
+   taking the implement arguments from the receiver; with
+   type arguments the combined implement-first arity must
+   match and the implement prefix must equal the receiver
+   arguments. A static call always supplies the class type
+   arguments. */
+static int candidate_eligible(FreyaChecker *checker,
+                              FreyaExpr *expr,
+                              const FreyaType *receiver,
+                              int is_static,
+                              const FreyaOverloadCandidate *candidate,
+                              FreyaVec *combined_args) {
+    size_t implement_arity = candidate->implement == NULL
+                                 ? 0
+                                 : candidate->implement
+                                       ->type_params.count;
+    size_t function_arity = candidate->function->type_params.count;
+    size_t supplied = expr->type_args.count;
+    size_t i;
+    freya_vec_init(combined_args, sizeof(FreyaType *));
+    if (receiver == NULL) {
+        if (supplied == 0) {
+            return function_arity == 0;
+        }
+        if (function_arity != supplied) {
+            return 0;
+        }
+        for (i = 0; i < supplied; i++) {
+            FREYA_VEC_PUSH(checker->arena, combined_args,
+                           FreyaType *,
+                           *(FreyaType **)freya_vec_get(
+                               &expr->type_args, i));
+        }
+        return 1;
+    }
+    if (is_static) {
+        if (implement_arity + function_arity != supplied) {
+            return 0;
+        }
+        for (i = 0; i < supplied; i++) {
+            FREYA_VEC_PUSH(checker->arena, combined_args,
+                           FreyaType *,
+                           *(FreyaType **)freya_vec_get(
+                               &expr->type_args, i));
+        }
+        return 1;
+    }
+    if (supplied == 0) {
+        if (function_arity != 0) {
+            return 0;
+        }
+        for (i = 0; i < implement_arity; i++) {
+            FREYA_VEC_PUSH(checker->arena, combined_args,
+                           FreyaType *,
+                           *(FreyaType **)freya_vec_get(
+                               &receiver->type_args, i));
+        }
+        return 1;
+    }
+    if (implement_arity + function_arity != supplied) {
+        return 0;
+    }
+    for (i = 0; i < implement_arity; i++) {
+        FreyaType *want = *(FreyaType **)freya_vec_get(
+            &receiver->type_args, i);
+        FreyaType *given =
+            *(FreyaType **)freya_vec_get(&expr->type_args, i);
+        if (!freya_type_equal(want, given)) {
+            return 0;
+        }
+    }
+    for (i = 0; i < supplied; i++) {
+        FREYA_VEC_PUSH(checker->arena, combined_args, FreyaType *,
+                       *(FreyaType **)freya_vec_get(
+                           &expr->type_args, i));
+    }
+    return 1;
+}
 
 /* Maps the call arguments onto one candidate's parameters.
    Returns 0 when the argument count or names cannot apply. */
@@ -924,7 +1242,8 @@ static const char *candidate_list(FreyaChecker *checker,
             (const FreyaOverloadCandidate *)freya_vec_get(
                 candidates, i);
         const char *signature;
-        if (only_applicable && !scored[i].applicable) {
+        if (only_applicable &&
+            !(scored[i].applicable && scored[i].bound_ok)) {
             continue;
         }
         if (!first) {
@@ -948,7 +1267,8 @@ static const char *candidate_list(FreyaChecker *checker,
    no-match diagnostic listing the candidates. */
 const FreyaOverloadCandidate *freya_checker_resolve_overload(
     FreyaChecker *checker, FreyaExpr *expr,
-    const FreyaVec *candidates, const char *display_name) {
+    FreyaVec *candidates, const char *display_name,
+    const FreyaType *receiver, int is_static) {
     size_t i;
     size_t j;
     FreyaType **actuals = (FreyaType **)freya_arena_alloc(
@@ -961,7 +1281,7 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
             sizeof *deferred);
     Scored *scored = (Scored *)freya_arena_alloc(
         checker->arena, candidates->count * sizeof *scored);
-    const FreyaOverloadCandidate *chosen = NULL;
+    FreyaOverloadCandidate *chosen = NULL;
     size_t chosen_at = 0;
     size_t best_count = 0;
     for (i = 0; i < expr->args.count; i++) {
@@ -977,14 +1297,51 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
         const FreyaFunction *function;
         size_t offset;
         scored[i].candidate =
-            (const FreyaOverloadCandidate *)freya_vec_get(
-                candidates, i);
-        scored[i].applicable = map_args(checker, expr, &scored[i]);
+            (FreyaOverloadCandidate *)freya_vec_get(candidates, i);
+        scored[i].eligible = candidate_eligible(
+            checker, expr, receiver, is_static, scored[i].candidate,
+            &scored[i].combined_args);
+        combined_params(checker, scored[i].candidate->function,
+                        scored[i].candidate->implement,
+                        &scored[i].combined_params);
+        scored[i].bound_ok =
+            scored[i].eligible &&
+            freya_checker_bounds_satisfied(
+                checker, &scored[i].combined_params,
+                &scored[i].combined_args);
+        scored[i].applicable =
+            scored[i].eligible && map_args(checker, expr, &scored[i]);
         if (!scored[i].applicable) {
             continue;
         }
         function = scored[i].candidate->function;
         offset = param_offset(function, scored[i].candidate->implement);
+        scored[i].param_types = (FreyaType **)freya_arena_alloc(
+            checker->arena,
+            (scored[i].param_count == 0 ? 1 : scored[i].param_count) *
+                sizeof *scored[i].param_types);
+        for (j = 0; j < scored[i].param_count; j++) {
+            const FreyaType *written =
+                param_at(function, offset + j)->type;
+            scored[i].param_types[j] =
+                scored[i].combined_args.count > 0
+                    ? freya_checker_substitute_type(
+                          checker, written, &scored[i].combined_params,
+                          &scored[i].combined_args)
+                    : (FreyaType *)written;
+        }
+        if (function->params.count > offset &&
+            param_at(function, function->params.count - 1)
+                ->is_variadic) {
+            const FreyaType *written =
+                param_at(function, function->params.count - 1)->type;
+            scored[i].variadic_type =
+                scored[i].combined_args.count > 0
+                    ? freya_checker_substitute_type(
+                          checker, written, &scored[i].combined_params,
+                          &scored[i].combined_args)
+                    : (FreyaType *)written;
+        }
         for (j = 0; j < scored[i].param_count; j++) {
             FreyaExpr *arg = scored[i].slots[j];
             size_t at;
@@ -1000,7 +1357,7 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
             }
             scored[i].scores[j] = arg_score(
                 checker, arg, actuals[at], deferred[at],
-                param_at(function, offset + j)->type);
+                scored[i].param_types[j]);
             if (scored[i].scores[j] < 0) {
                 scored[i].applicable = 0;
                 break;
@@ -1011,9 +1368,7 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
             function->params.count > offset &&
             param_at(function, function->params.count - 1)
                 ->is_variadic) {
-            const FreyaType *elem =
-                param_at(function, function->params.count - 1)
-                    ->type;
+            const FreyaType *elem = scored[i].variadic_type;
             size_t fixed = scored[i].param_count;
             size_t positional = 0;
             size_t k;
@@ -1042,7 +1397,7 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
        applicable candidate dominates argument by argument. */
     for (i = 0; i < candidates->count; i++) {
         int dominated = 0;
-        if (!scored[i].applicable) {
+        if (!scored[i].applicable || !scored[i].bound_ok) {
             continue;
         }
         for (j = 0; j < candidates->count && !dominated; j++) {
@@ -1050,6 +1405,7 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
             int all_le = 1;
             int any_lt = 0;
             if (j == i || !scored[j].applicable ||
+                !scored[j].bound_ok ||
                 scored[j].param_count != scored[i].param_count) {
                 continue;
             }
@@ -1083,13 +1439,61 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
             }
         }
         if (best_count == 0) {
-            freya_checker_diag(
-                checker, expr->span,
-                FREYA_DIAG_OVERLOAD_NO_MATCH,
-                "no overload of '%s' matches the argument "
-                "types; candidates are %s",
-                display_name,
-                candidate_list(checker, candidates, scored, 0));
+            int bound_failures = 0;
+            for (i = 0; i < candidates->count; i++) {
+                if (scored[i].applicable && !scored[i].bound_ok) {
+                    bound_failures++;
+                }
+            }
+            if (bound_failures > 0) {
+                /* An applicable candidate exists but its
+                   bounds fail: name the bound instead of a
+                   bare no-match. */
+                for (i = 0; i < candidates->count; i++) {
+                    if (scored[i].applicable &&
+                        !scored[i].bound_ok) {
+                        freya_checker_check_bounds(
+                            checker, &scored[i].combined_params,
+                            &scored[i].combined_args, expr->span,
+                            display_name);
+                    }
+                }
+            } else {
+                const char *note = "";
+                int any_eligible = 0;
+                int any_generic = 0;
+                for (i = 0; i < candidates->count; i++) {
+                    if (scored[i].eligible) {
+                        any_eligible = 1;
+                    }
+                    if (scored[i].candidate->function
+                                ->type_params.count > 0 ||
+                        (scored[i].candidate->implement != NULL &&
+                         scored[i].candidate->implement
+                                     ->type_params.count > 0)) {
+                        any_generic = 1;
+                    }
+                }
+                if (!any_eligible && expr->type_args.count == 0 &&
+                    any_generic && !is_static) {
+                    note = "; generic candidates require explicit "
+                           "type arguments";
+                } else if (!any_eligible &&
+                           expr->type_args.count > 0 && !is_static) {
+                    note = "; type arguments select generic "
+                           "candidates of matching arity, and "
+                           "method type arguments start with the "
+                           "receiver type arguments";
+                }
+                freya_checker_diag(
+                    checker, expr->span,
+                    FREYA_DIAG_OVERLOAD_NO_MATCH,
+                    "no overload of '%s' matches the argument "
+                    "types; candidates are %s%s",
+                    display_name,
+                    candidate_list(checker, candidates, scored, 0),
+                    note);
+            }
         } else {
             freya_checker_diag(
                 checker, expr->span,
@@ -1101,6 +1505,7 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
         }
         return NULL;
     }
+    chosen->type_args = scored[chosen_at].combined_args;
     {
         const FreyaFunction *function = chosen->function;
         size_t offset = param_offset(function, chosen->implement);
@@ -1121,8 +1526,9 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
                     checker->arena, sizeof *clone);
                 *clone = *param->default_value;
                 clone->type = NULL;
-                freya_checker_check_expr(checker, clone,
-                                         param->type);
+                freya_checker_check_expr(
+                    checker, clone,
+                    scored[chosen_at].param_types[j]);
                 FREYA_VEC_PUSH(checker->arena, &ordered,
                                FreyaExpr *, clone);
                 continue;
@@ -1135,21 +1541,25 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
             }
             if (deferred[at]) {
                 FreyaType *actual = freya_checker_check_expr(
-                    checker, arg, param->type);
+                    checker, arg,
+                    scored[chosen_at].param_types[j]);
                 freya_checker_expect_type(
-                    checker, arg->span, param->type, actual,
+                    checker, arg->span,
+                    scored[chosen_at].param_types[j], actual,
                     "argument type mismatch");
             } else if (scored[chosen_at].scores[j] == 1 &&
                        !param->is_reference) {
                 freya_checker_maybe_coerce_dynamic(
-                    checker, arg, param->type, actuals[at]);
+                    checker, arg,
+                    scored[chosen_at].param_types[j], actuals[at]);
             }
             if (param->is_reference) {
                 freya_checker_reference_kind_allowed(
-                    checker, param->type, arg->span,
-                    "a reference parameter");
+                    checker, scored[chosen_at].param_types[j],
+                    arg->span, "a reference parameter");
                 freya_checker_mark_reference_place(
-                    checker, arg, param->type, 0,
+                    checker, arg,
+                    scored[chosen_at].param_types[j], 0,
                     "an argument to a reference parameter");
             }
             FREYA_VEC_PUSH(checker->arena, &ordered, FreyaExpr *,
@@ -1158,8 +1568,6 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
         if (function->params.count > offset &&
             param_at(function, function->params.count - 1)
                 ->is_variadic) {
-            const FreyaParam *last =
-                param_at(function, function->params.count - 1);
             for (i = 0; i < expr->args.count; i++) {
                 const char *name =
                     i < expr->arg_names.count
@@ -1176,11 +1584,14 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
                 }
                 arg = *(FreyaExpr **)freya_vec_get(&expr->args, i);
                 if (deferred[i]) {
-                    freya_checker_check_expr(checker, arg,
-                                             last->type);
+                    freya_checker_check_expr(
+                        checker, arg,
+                        scored[chosen_at].variadic_type);
                 } else {
                     freya_checker_maybe_coerce_dynamic(
-                        checker, arg, last->type, actuals[i]);
+                        checker, arg,
+                        scored[chosen_at].variadic_type,
+                        actuals[i]);
                 }
                 FREYA_VEC_PUSH(checker->arena, &trailing,
                                FreyaExpr *, arg);
@@ -1203,47 +1614,80 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
     return chosen;
 }
 
-/* Function-as-value selection: the expected Function type
-   picks the one member whose type it equals. Without an
-   expected Function type the set is ambiguous. Returns the
-   member, or NULL after a diagnostic listing the set. */
-const FreyaFunction *freya_checker_select_overload_value(
+/* Function-as-value selection: type arguments select the
+   generic members of that arity and no type arguments the
+   non-generic members; among those, the expected Function
+   type picks the one member whose substituted type it
+   equals. A single eligible member needs no expected type.
+   Returns the member, or NULL after a diagnostic listing
+   the set. */
+const FreyaOverloadCandidate *freya_checker_select_overload_value(
     FreyaChecker *checker, FreyaExpr *expr,
-    const FreyaVec *candidates, const char *display_name,
+    FreyaVec *candidates, const char *display_name,
     FreyaType *expected) {
     size_t i;
-    if (expected != NULL &&
-        expected->kind == FREYA_TYPE_FUNCTION) {
-        for (i = 0; i < candidates->count; i++) {
-            const FreyaOverloadCandidate *candidate =
-                (const FreyaOverloadCandidate *)freya_vec_get(
-                    candidates, i);
-            FreyaType *member_type = freya_checker_function_type(
-                checker, candidate->function, NULL);
-            if (freya_type_equal(member_type, expected)) {
-                return candidate->function;
-            }
+    FreyaOverloadCandidate *match = NULL;
+    size_t match_count = 0;
+    size_t eligible_count = 0;
+    for (i = 0; i < candidates->count; i++) {
+        FreyaOverloadCandidate *candidate =
+            (FreyaOverloadCandidate *)freya_vec_get(candidates, i);
+        FreyaVec combined_args;
+        FreyaType *member_type;
+        if (!candidate_eligible(checker, expr, NULL, 0, candidate,
+                                &combined_args)) {
+            continue;
         }
-        {
-            char expected_name[192];
-            freya_checker_diag(
-                checker, expr->span,
-                FREYA_DIAG_OVERLOAD_NO_MATCH,
-                "no overload of '%s' has type %s; candidates "
-                "are %s",
-                display_name,
-                freya_type_name(expected, expected_name,
-                                sizeof expected_name),
-                candidate_list(checker, candidates, NULL, 0));
+        eligible_count++;
+        candidate->type_args = combined_args;
+        if (expected == NULL ||
+            expected->kind != FREYA_TYPE_FUNCTION) {
+            match = candidate;
+            match_count++;
+            continue;
         }
+        member_type = freya_checker_function_type(
+            checker, candidate->function,
+            combined_args.count > 0 ? &combined_args : NULL);
+        if (freya_type_equal(member_type, expected)) {
+            match = candidate;
+            match_count++;
+        }
+    }
+    if (expected != NULL && expected->kind == FREYA_TYPE_FUNCTION &&
+        match_count == 0) {
+        char expected_name[192];
+        freya_checker_diag(
+            checker, expr->span, FREYA_DIAG_OVERLOAD_NO_MATCH,
+            "no overload of '%s' has type %s; candidates are %s",
+            display_name,
+            freya_type_name(expected, expected_name,
+                            sizeof expected_name),
+            candidate_list(checker, candidates, NULL, 0));
         return NULL;
     }
-    freya_checker_diag(
-        checker, expr->span, FREYA_DIAG_OVERLOAD_AMBIGUOUS,
-        "'%s' is an overload set and cannot be used as a "
-        "value without an expected Function type; candidates "
-        "are %s",
-        display_name,
-        candidate_list(checker, candidates, NULL, 0));
-    return NULL;
+    if (match_count != 1) {
+        freya_checker_diag(
+            checker, expr->span, FREYA_DIAG_OVERLOAD_AMBIGUOUS,
+            "'%s' is an overload set and cannot be used as a "
+            "value without an expected Function type; "
+            "candidates are %s",
+            display_name,
+            candidate_list(checker, candidates, NULL, 0));
+        (void)eligible_count;
+        return NULL;
+    }
+    {
+        FreyaVec params;
+        combined_params(checker, match->function, match->implement,
+                        &params);
+        if (!freya_checker_bounds_satisfied(checker, &params,
+                                            &match->type_args)) {
+            freya_checker_check_bounds(checker, &params,
+                                       &match->type_args,
+                                       expr->span, display_name);
+            return NULL;
+        }
+    }
+    return match;
 }
