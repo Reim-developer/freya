@@ -24,6 +24,18 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Reading a field or element through a local no longer copies
+  every intermediate structure: the compiler emits one borrowed
+  `LOAD_PATH` walk from the root local and retains only the
+  final value, in the VM and on the general JIT path (x86-64
+  and ARM64 inline for field walks and a single index step),
+  and a one-step field store is emitted inline on both. The
+  borrow is restricted to shapes where the old load-then-step
+  sequence could not observe a difference: a computed index
+  keeps the old sequence and its snapshot, bounds errors keep
+  their exact span and diagnostic, and reference fields,
+  aliases, pattern bindings, and compound assignment observe
+  the same places as before.
 - The scalar JIT path emits the `print`, `assert`, `abs`,
   `min`, `max`, `sqrt`, `floor`, and `ceil` builtins on
   x86-64 and ARM64 when eligibility proves the operand kind

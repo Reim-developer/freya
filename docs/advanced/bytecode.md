@@ -65,6 +65,9 @@ on the right.
 | INDEX_LOAD | | `array integer -> value` | Bounds-checked element load, retained. |
 | FIELD_LOAD | u16 field | `STRUCTURE - GREATER THAN value` | Field load, retained (structures copy). |
 | STORE_PATH | u16 root slot, u16 step count, steps | `value index... ->` | Store value through a field/index path from a root local. Each step is a kind byte (0 field, 1 index) plus a u16 field index; index values are consumed from the stack in path order. Bounds are checked during traversal. |
+| LOAD_PATH | u16 root slot, u16 step count, steps | `index... -> value` | Borrowed place load through a field/index/payload path from a root local: intermediate structures, tuples, and payloads are walked by slot pointer and never copied, and only the final value is retained, dereferencing a reference field. Step kinds are 0 field, 1 index, 2 enum payload; index values are consumed from the stack in path order and bounds are checked during traversal. Zero steps loads the root local itself. The compiler emits it only where the load-then-step sequence could not observe a difference: field and payload steps evaluate nothing, and an index step carries a literal or plain local index. |
+| LOAD_REFERENCE_PATH | u16 root slot, u16 step count, steps | `index... -> reference` | Promote the place named by the path to a reference cell in place and push a retained copy of the cell. |
+| STORE_PATH_RAW | u16 root slot, u16 step count, steps | `value index... ->` | Store value into the final slot itself instead of writing through a reference cell there; a mutable reference field rebind. |
 | BIT_AND_INTEGER, BIT_OR_INTEGER, BIT_XOR_INTEGER | | `integer integer -> integer` | Bitwise operations on the 64-bit pattern. |
 | BIT_NOT_INTEGER | | `integer -> integer` | Bitwise negation. |
 | SHL_INTEGER, SHR_INTEGER | | `integer integer -> integer` | Shift; count outside 0..63 is a runtime error. Right shift is arithmetic. |
@@ -115,9 +118,14 @@ on the right.
   offset 0) records its slot and the half-open instruction range
   in which the name is in scope, closing at scope exit, match-arm
   exit, or the end of the function. Hidden slots have no entry.
-- Assignment evaluates the value first, then index expressions left
-  to right, matching the language evaluation order. Construction
-  fields also evaluate in source order.
+- Assignment evaluates target index expressions first, left to
+  right, into hidden locals, then the value, then stores through
+  the saved path, matching the language evaluation order.
+  Construction fields evaluate in source order. A field or index
+  read rooted at a local compiles to one borrowed LOAD_PATH when
+  its index, if any, is a literal or a plain local; a computed
+  index keeps the load-then-step sequence so its side effects
+  observe the snapshot that sequence took.
 - Arithmetic and comparison opcodes are typed: the compiler selects
   them from the checked operand types, so the VM never branches on
   value kind for operators.
