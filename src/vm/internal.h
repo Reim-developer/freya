@@ -422,6 +422,9 @@ void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
                                      uint16_t root_slot,
                                      uint16_t step_count,
                                      FreyaSpan span);
+void freya_vm_op_make_reference(FreyaVm *vm);
+void freya_vm_op_deref_reference(FreyaVm *vm);
+void freya_vm_op_identity(FreyaVm *vm, FreyaOpcode opcode);
 void freya_vm_op_collection_compare(FreyaVm *vm, FreyaOpcode opcode);
 int freya_vm_has_capability(FreyaVm *vm, unsigned capability,
                             FreyaSpan span, const char *what);

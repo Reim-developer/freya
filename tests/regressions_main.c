@@ -167,6 +167,7 @@ void test_regression_179_jit_reference_writeback(void);
 void test_regression_180_convert_two_targets(void);
 void test_regression_181_shadow_enum_variant(void);
 void test_regression_182_comment_member_output_exact(void);
+void test_regression_183_jit_general_reference(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -336,5 +337,6 @@ int main(void) {
     RUN_TEST(test_regression_180_convert_two_targets);
     RUN_TEST(test_regression_181_shadow_enum_variant);
     RUN_TEST(test_regression_182_comment_member_output_exact);
+    RUN_TEST(test_regression_183_jit_general_reference);
     return UNITY_END();
 }

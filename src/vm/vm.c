@@ -824,40 +824,16 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             freya_vm_push(vm, cell);
             break;
         }
-        case FREYA_OPCODE_MAKE_REFERENCE: {
-            FreyaValue value = freya_vm_pop(vm);
-            FreyaValue cell =
-                freya_value_heap(FREYA_TYPE_REFERENCE, 1);
-            cell.array->items[0] = value;
-            freya_vm_push(vm, cell);
+        case FREYA_OPCODE_MAKE_REFERENCE:
+            freya_vm_op_make_reference(vm);
             break;
-        }
-        case FREYA_OPCODE_DEREF_REFERENCE: {
-            FreyaValue value = freya_vm_pop(vm);
-            while (value.kind == FREYA_TYPE_REFERENCE) {
-                FreyaValue pointee =
-                    freya_value_retain(value.array->items[0]);
-                freya_value_release(value);
-                value = pointee;
-            }
-            freya_vm_push(vm, value);
+        case FREYA_OPCODE_DEREF_REFERENCE:
+            freya_vm_op_deref_reference(vm);
             break;
-        }
         case FREYA_OPCODE_EQ_IDENTITY:
-        case FREYA_OPCODE_NE_IDENTITY: {
-            FreyaValue right = freya_vm_pop(vm);
-            FreyaValue left = freya_vm_pop(vm);
-            int same = left.kind == FREYA_TYPE_REFERENCE &&
-                       right.kind == FREYA_TYPE_REFERENCE &&
-                       left.array == right.array;
-            freya_value_release(left);
-            freya_value_release(right);
-            freya_vm_push(
-                vm, freya_value_boolean(
-                        opcode == FREYA_OPCODE_EQ_IDENTITY ? same
-                                                           : !same));
+        case FREYA_OPCODE_NE_IDENTITY:
+            freya_vm_op_identity(vm, opcode);
             break;
-        }
         case FREYA_OPCODE_STORE_LOCAL: {
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
             FreyaValue value = freya_vm_pop(vm);

@@ -36,15 +36,27 @@
  * Scalar path: functions whose signature and body stay inside the
  * scalar subset (integer/float/boolean/void, typed arithmetic, jumps, calls
  * to scalar-signature functions) compile to native code over 8-byte
- * scalar slots. Eligible frames hold only scalars, so they contain
- * no heap references and need no GC roots by construction.
+ * scalar slots. A reference parameter or return looks like its
+ * pointee kind in that signature, so the scalar path always
+ * declines a reference signature and every reference opcode:
+ * copying the scalar would lose the alias. Eligible frames hold
+ * only scalars, so they contain no heap references and need no
+ * GC roots by construction.
  *
  * General path: every other function compiles whole, whatever its
  * signature and body: strings, arrays, structs, tuples, enums,
- * maps, sets, closures and cells, method and core-method calls,
+ * maps, sets, closures and cells, reference parameters, returns,
+ * locals, fields, and identity, method and core-method calls,
  * iterator adapters, builtins, std calls, sized numerics, character,
  * ranges, slicing, membership, exponent, floor division, and string
- * interpolation. The native frame holds FreyaValue locals and
+ * interpolation. The reference opcodes (make, dereference,
+ * identity, reference path load, raw path store) call the shared
+ * VM handlers through the runtime helpers, and local load, store,
+ * and increment dereference capture and reference cells inline
+ * exactly as the VM handlers do, so an alias in a native frame
+ * names the same place as on the VM. A closure capturing a
+ * reference still runs its body on the VM. The native frame holds
+ * FreyaValue locals and
  * operand-stack slots in a heap buffer that is also the VM value
  * stack while the function runs, so shared VM opcode handlers and
  * nested VM frames operate on exactly the values native code sees.

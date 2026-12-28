@@ -109,18 +109,24 @@ inside scalar bytecode (scalar constants, local load/store/release,
 increment, pop, duplicate, typed integer/float arithmetic, bitwise and
 shift operations, negation, logical not, typed integer/float/boolean
 comparison, jumps including short-circuit forms, calls to
-scalar-signature functions, and return). Native frames hold 8-byte
+scalar-signature functions, and return). A `REFERENCE` parameter or
+return always declines the scalar path, even when the pointee is a
+scalar: copying the value would lose the alias, so such a function
+compiles on the general path instead. Native frames hold 8-byte
 scalar slots and no heap references.
 
 The general path compiles every other function, including generator
 bodies, whatever its signature and body: strings and interpolation,
 arrays, structures, tuples, enumerations including `Maybe`, `Result`, and `?`
 propagation, maps and sets, closures and captured `MUTABLE VARIABLE`
-cells, method calls with `MUTABLE VARIABLE SELF` writeback, iterator
-adapters, core methods, builtins, std calls including JSON, sized
-numeric types (`i32`, `u32`, `u64`, `f32`), `character`, ranges as values,
-slicing, membership, exponent, and floor division. Default, named, and
-variadic arguments compile to ordinary positional calls and do not
+cells, `REFERENCE` parameters, returns, locals, fields, and
+`IDENTICAL TO` place identity, method calls with `MUTABLE VARIABLE SELF`
+writeback, iterator adapters, core methods, builtins, std calls
+including JSON, sized numeric types (`i32`, `u32`, `u64`, `f32`),
+`character`, ranges as values, slicing, membership, exponent, and
+floor division. A closure that captures a reference still runs its
+body on the VM; every other reference shape above compiles. Default,
+named, and variadic arguments compile to ordinary positional calls and do not
 affect eligibility. Monomorphized generic instantiations compile like
 any other function.
 
@@ -157,8 +163,9 @@ buffer may move when a helper grows the stack; native code
 reloads its base and top pointers after every helper call.
 
 Simple operations are emitted natively: constant retain, local
-load/store/release (including cell dereference), pop, duplicate,
-`integer`/`float`/`boolean` arithmetic and comparison with the same
+load/store/release (including capture-cell and reference-cell
+dereference, so a store through an alias updates the aliased place),
+pop, duplicate, `integer`/`float`/`boolean` arithmetic and comparison with the same
 overflow, division-by-zero, and shift checks as the VM, jumps,
 range construction, and range parts. Sized-numeric operations
 take the same native sequences when the operands are plain `integer`

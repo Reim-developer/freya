@@ -103,6 +103,20 @@ static uint64_t pack_op(FreyaOpcode opcode, uint16_t first,
            ((uint64_t)second << 32) | ((uint64_t)third << 48);
 }
 
+/* Patches a local unconditional branch at pos to land on the
+   native offset target, for the backward edge of a dereference
+   loop. Forward local branches use freya_a64_patch_here. */
+static void emit_branch_back(Gen *gen, size_t pos, size_t target) {
+    int64_t delta = ((int64_t)target - (int64_t)pos) / 4;
+    uint32_t word = UINT32_C(0x14000000) |
+                    ((uint32_t)delta & UINT32_C(0x03ffffff));
+    int byte;
+    for (byte = 0; byte < 4; byte++) {
+        gen->code.bytes[pos + (size_t)byte] =
+            (uint8_t)(word >> (byte * 8));
+    }
+}
+
 /* Copy the 32-byte value at x9 to the operand top and retain it.
    Struct/tuple/enum values copy through the helper; strings and
    array-like values retain by incrementing the refcount inline. */
@@ -113,12 +127,22 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     size_t next;
     size_t i;
     if (deref_cell) {
+        /* LOAD_LOCAL dereferences capture and reference cells
+           to the pointee, mirroring general.c. */
+        size_t loop = gen->code.count;
+        size_t deref;
         size_t have;
+        size_t back;
         freya_a64_ldr_w(gen, 10, 9, 0);
         freya_a64_cmp_imm(gen, 10, FREYA_TYPE_CELL);
+        deref = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_REFERENCE);
         have = freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_patch_here(gen, deref);
         freya_a64_ldr(gen, 9, 9, 8);
         freya_a64_add_imm(gen, 9, 9, 40, 17); /* items offset */
+        back = freya_a64_b_local(gen);
+        emit_branch_back(gen, back, loop);
         freya_a64_patch_here(gen, have);
     }
     /* Copy [x9] to [x20] first, then classify the copied kind,
@@ -625,15 +649,28 @@ FreyaJitCode *freya_jit_compile_general(
             size_t next;
             emit_local_addr(&gen,
                             freya_jit_read_u16(chunk, offset + 1));
-            freya_a64_ldr_w(&gen, 10, 9, 0);
-            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_CELL);
-            plain = freya_a64_b_cond(&gen, FREYA_A64_NE);
-            freya_a64_ldur_w(&gen, 10, TOP, -32);
-            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_CELL);
-            plain2 = freya_a64_b_cond(&gen, FREYA_A64_EQ);
-            freya_a64_ldr(&gen, 9, 9, 8);
-            freya_a64_add_imm(&gen, 9, 9, 40, 17); /* items offset */
-            freya_a64_patch_here(&gen, plain2);
+            {
+                /* Write through capture and reference cells
+                   while the stored value is not a cell of the
+                   same kind, mirroring general.c. */
+                size_t loop = gen.code.count;
+                size_t maybe;
+                size_t back;
+                freya_a64_ldur_w(&gen, 11, TOP, -32); /* stored kind */
+                freya_a64_ldr_w(&gen, 10, 9, 0);
+                freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_CELL);
+                maybe = freya_a64_b_cond(&gen, FREYA_A64_EQ);
+                freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_REFERENCE);
+                plain = freya_a64_b_cond(&gen, FREYA_A64_NE);
+                freya_a64_patch_here(&gen, maybe);
+                freya_a64_cmp_reg(&gen, 10, 11);
+                plain2 = freya_a64_b_cond(&gen, FREYA_A64_EQ);
+                freya_a64_ldr(&gen, 9, 9, 8);
+                freya_a64_add_imm(&gen, 9, 9, 40, 17); /* items */
+                back = freya_a64_b_local(&gen);
+                emit_branch_back(&gen, back, loop);
+                freya_a64_patch_here(&gen, plain2);
+            }
             freya_a64_patch_here(&gen, plain);
             freya_a64_ldr_w(&gen, 10, 9, 0);
             freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_STRING);
@@ -675,14 +712,23 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         case FREYA_OPCODE_INC_LOCAL: {
+            size_t loop;
+            size_t deref;
             size_t plain;
+            size_t back;
             emit_local_addr(&gen,
                             freya_jit_read_u16(chunk, offset + 1));
+            loop = gen.code.count;
             freya_a64_ldr_w(&gen, 10, 9, 0);
             freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_CELL);
+            deref = freya_a64_b_cond(&gen, FREYA_A64_EQ);
+            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_REFERENCE);
             plain = freya_a64_b_cond(&gen, FREYA_A64_NE);
+            freya_a64_patch_here(&gen, deref);
             freya_a64_ldr(&gen, 9, 9, 8);
             freya_a64_add_imm(&gen, 9, 9, 40, 17); /* items offset */
+            back = freya_a64_b_local(&gen);
+            emit_branch_back(&gen, back, loop);
             freya_a64_patch_here(&gen, plain);
             freya_a64_ldr(&gen, 10, 9, 8);
             freya_a64_add_imm(&gen, 10, 10, 1, 17);
@@ -1085,6 +1131,8 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         case FREYA_OPCODE_STORE_PATH:
+        case FREYA_OPCODE_STORE_PATH_RAW:
+        case FREYA_OPCODE_LOAD_REFERENCE_PATH:
             emit_helper_call(
                 &gen, (uintptr_t)&freya_jit_op_build,
                 pack_op(opcode, freya_jit_read_u16(chunk, offset + 1),
@@ -1142,6 +1190,17 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         case FREYA_OPCODE_MAKE_CELL:
             emit_sp_call_none(&gen, (uintptr_t)&freya_jit_make_cell);
+            break;
+        case FREYA_OPCODE_MAKE_REFERENCE:
+        case FREYA_OPCODE_DEREF_REFERENCE:
+            emit_helper_call(
+                &gen, (uintptr_t)&freya_jit_op_unary,
+                pack_op(opcode, 0, 0, 0), offset, locals, depth);
+            break;
+        case FREYA_OPCODE_EQ_IDENTITY:
+        case FREYA_OPCODE_NE_IDENTITY:
+            emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,
+                             (uint64_t)opcode, offset, locals, depth);
             break;
         case FREYA_OPCODE_CONCAT:
             /* Store-back concat, mirroring general.c: the
@@ -1273,9 +1332,10 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         default:
-            /* Remaining binary and unary opcodes: sized arithmetic
-               fallbacks are handled above; everything else here is
-               a binary handler operation or a unary one. */
+            /* Remaining opcodes are the binary handler
+               operations and the TO_STRING unary operations.
+               The reference opcodes are named cases above and
+               never reach this default, mirroring general.c. */
             if (opcode == FREYA_OPCODE_TO_STRING_INTEGER ||
                 opcode == FREYA_OPCODE_TO_STRING_FLOAT ||
                 opcode == FREYA_OPCODE_TO_STRING_BOOLEAN ||

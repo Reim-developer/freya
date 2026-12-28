@@ -7,10 +7,13 @@
 
 /* Eligibility and validation for both JIT paths.
  *
- * The scalar path accepts only the scalar subset (see jit.h) and
- * never a generator. The general path accepts every opcode,
- * including YIELD: a generator body compiles as a native state
- * machine whose resume entry dispatches on the saved bytecode
+ * The scalar path accepts only the scalar subset (see jit.h),
+ * never a generator, and never a reference signature or opcode:
+ * its slots copy scalar values and would lose the alias. The
+ * general path accepts the reference opcodes and reference
+ * signatures through the shared VM handlers, and every other
+ * opcode it emits, including YIELD: a generator body compiles
+ * as a native state machine whose resume entry dispatches on the saved bytecode
  * offset after the suspending YIELD (see jit.h).
  *
  * Validation is a dataflow over instruction boundaries: every
@@ -452,6 +455,8 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     case FREYA_OPCODE_NE_TUPLE:
     case FREYA_OPCODE_EQ_COLLECTION:
     case FREYA_OPCODE_CONTAINS_COLLECTION:
+    case FREYA_OPCODE_EQ_IDENTITY:
+    case FREYA_OPCODE_NE_IDENTITY:
     case FREYA_OPCODE_INDEX_LOAD:
     case FREYA_OPCODE_BUILD_RANGE:
         need = 2;
@@ -467,6 +472,8 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     case FREYA_OPCODE_RANGE_END:
     case FREYA_OPCODE_RANGE_INCLUSIVE:
     case FREYA_OPCODE_MAKE_CELL:
+    case FREYA_OPCODE_MAKE_REFERENCE:
+    case FREYA_OPCODE_DEREF_REFERENCE:
     case FREYA_OPCODE_TO_STRING_INTEGER:
     case FREYA_OPCODE_TO_STRING_FLOAT:
     case FREYA_OPCODE_TO_STRING_BOOLEAN:
@@ -554,12 +561,20 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         delta = 1 - (long)count;
         break;
     }
-    case FREYA_OPCODE_STORE_PATH: {
+    case FREYA_OPCODE_STORE_PATH:
+    case FREYA_OPCODE_STORE_PATH_RAW:
+    case FREYA_OPCODE_LOAD_REFERENCE_PATH: {
         uint16_t root = freya_jit_read_u16(chunk, offset + 1);
         uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
         size_t i;
         long indexes = 0;
-        if (root >= function->max_locals || steps == 0) {
+        /* A reference load may name the root local itself
+           (zero steps); a path store always steps into the
+           root. Step kinds above index (enum payload) stay on
+           the VM, exactly as for STORE_PATH. */
+        if (root >= function->max_locals ||
+            (opcode != FREYA_OPCODE_LOAD_REFERENCE_PATH &&
+             steps == 0)) {
             return 0;
         }
         for (i = 0; i < steps; i++) {
@@ -569,8 +584,13 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
             }
             indexes += is_index;
         }
-        need = 1 + indexes;
-        delta = -need;
+        if (opcode == FREYA_OPCODE_LOAD_REFERENCE_PATH) {
+            need = indexes;
+            delta = 1 - indexes;
+        } else {
+            need = 1 + indexes;
+            delta = -need;
+        }
         break;
     }
     case FREYA_OPCODE_SLICE_ARRAY:
@@ -748,12 +768,13 @@ static int analyze_path(const FreyaCompiledProgram *program,
          function->capture_count != 0)) {
         return 0;
     }
-    /* The general path does not emit the reference opcodes or
-       dereference reference locals yet: a reference signature
-       or capture stays on the VM, where aliasing is exact.
-       Reference fields and promoted elements reached through
-       plain values are handled by the shared helpers. */
-    if (function->has_reference_signature) {
+    /* A reference signature compiles only on the general
+       path: the scalar signature check above already declined
+       it, and the general frame holds the reference cell as an
+       owned value exactly as the VM stack does. A reference
+       capture stays on the VM for now; the closure body is
+       the only frame that would need the captured alias. */
+    if (scalar_only && function->has_reference_signature) {
         return 0;
     }
     if (function->decl != NULL) {

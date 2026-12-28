@@ -24,6 +24,16 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- The general JIT path compiles `REFERENCE` parameters,
+  returns, locals, and fields, including `IDENTICAL TO`
+  place identity, on x86-64 and ARM64. The reference
+  opcodes run through the shared VM handlers, and local
+  load and store dereference reference cells inline, so a
+  hot alias loop or `REFERENCE` parameter call no longer
+  stays on the VM. The scalar path still declines every
+  reference signature, and a closure capturing a reference
+  still runs its body on the VM.
+
 - `LIBRARY "c"` and `LIBRARY "m"` resolve a finite,
   documented registry of C library symbols (the
   `labs`/`strlen`/`sqrt`/`qsort`/`div`/`sprintf` class,

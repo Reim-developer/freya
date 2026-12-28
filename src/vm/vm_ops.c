@@ -186,6 +186,37 @@ void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
     freya_vm_push(vm, freya_value_retain(*slot));
 }
 
+/* MAKE_REFERENCE: wrap the owned top value in a fresh reference
+   cell. Ownership of the pointee moves into the cell. */
+void freya_vm_op_make_reference(FreyaVm *vm) {
+    FreyaValue value = freya_vm_pop(vm);
+    FreyaValue cell = freya_value_heap(FREYA_TYPE_REFERENCE, 1);
+    cell.array->items[0] = value;
+    freya_vm_push(vm, cell);
+}
+
+/* DEREF_REFERENCE: value-context dereference of the owned top
+   value, through every nested reference cell. */
+void freya_vm_op_deref_reference(FreyaVm *vm) {
+    freya_vm_push(vm, deref_value(freya_vm_pop(vm)));
+}
+
+/* EQ_IDENTITY / NE_IDENTITY: place identity. Two references are
+   identical only when they name the same cell; anything else,
+   including equal values in different places, is not. */
+void freya_vm_op_identity(FreyaVm *vm, FreyaOpcode opcode) {
+    FreyaValue right = freya_vm_pop(vm);
+    FreyaValue left = freya_vm_pop(vm);
+    int same = left.kind == FREYA_TYPE_REFERENCE &&
+               right.kind == FREYA_TYPE_REFERENCE &&
+               left.array == right.array;
+    freya_value_release(left);
+    freya_value_release(right);
+    freya_vm_push(vm, freya_value_boolean(
+                          opcode == FREYA_OPCODE_EQ_IDENTITY ? same
+                                                             : !same));
+}
+
 /* Opcode handler groups. vm_execute is dispatch only; each group
    below owns one category of instruction semantics. Helpers are
    static inline so dispatch stays a single switch with no handler

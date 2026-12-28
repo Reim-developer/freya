@@ -116,8 +116,10 @@ static uint16_t packed_u16(uint64_t packed, unsigned shift) {
 /* Binary operations whose semantics live in the shared handlers:
    sized-numeric arithmetic, exponent, floor division, string
    repeat and comparison, membership, slicing is unary-packed,
-   concatenation, and enum/range/tuple/collection comparison. The
-   packed operand is the opcode. */
+   concatenation, enum/range/tuple/collection comparison, and
+   reference identity. The packed operand is the opcode. Every
+   opcode is named: an unlisted opcode is invalid bytecode, never
+   a comparison by default. */
 int freya_jit_op_binary(FreyaJitContext *context, FreyaJitFrame *frame,
                         uint64_t packed, int offset) {
     FreyaVm *vm = helper_vm(context);
@@ -173,8 +175,42 @@ int freya_jit_op_binary(FreyaJitContext *context, FreyaJitFrame *frame,
     case FREYA_OPCODE_INDEX_LOAD:
         freya_vm_op_index_load(vm, span);
         break;
-    default:
+    case FREYA_OPCODE_EQ_IDENTITY:
+    case FREYA_OPCODE_NE_IDENTITY:
+        freya_vm_op_identity(vm, opcode);
+        break;
+    case FREYA_OPCODE_EQ_INTEGER:
+    case FREYA_OPCODE_NE_INTEGER:
+    case FREYA_OPCODE_LT_INTEGER:
+    case FREYA_OPCODE_LE_INTEGER:
+    case FREYA_OPCODE_GT_INTEGER:
+    case FREYA_OPCODE_GE_INTEGER:
+    case FREYA_OPCODE_EQ_FLOAT:
+    case FREYA_OPCODE_NE_FLOAT:
+    case FREYA_OPCODE_LT_FLOAT:
+    case FREYA_OPCODE_LE_FLOAT:
+    case FREYA_OPCODE_GT_FLOAT:
+    case FREYA_OPCODE_GE_FLOAT:
+    case FREYA_OPCODE_EQ_BOOLEAN:
+    case FREYA_OPCODE_NE_BOOLEAN:
+    case FREYA_OPCODE_EQ_STRING:
+    case FREYA_OPCODE_NE_STRING:
+    case FREYA_OPCODE_LT_STRING:
+    case FREYA_OPCODE_LE_STRING:
+    case FREYA_OPCODE_GT_STRING:
+    case FREYA_OPCODE_GE_STRING:
+    case FREYA_OPCODE_EQ_ENUM:
+    case FREYA_OPCODE_NE_ENUM:
+    case FREYA_OPCODE_EQ_RANGE:
+    case FREYA_OPCODE_NE_RANGE:
+    case FREYA_OPCODE_EQ_TUPLE:
+    case FREYA_OPCODE_NE_TUPLE:
         freya_vm_op_comparison(vm, opcode);
+        break;
+    default:
+        freya_vm_runtime_error(vm, span,
+            FREYA_DIAG_RUNTIME_INVALID, "invalid bytecode instruction");
+        freya_vm_push(vm, freya_value_void());
         break;
     }
     return helper_finish(vm, frame);
@@ -214,6 +250,12 @@ int freya_jit_op_unary(FreyaJitContext *context, FreyaJitFrame *frame,
         freya_vm_push(vm, cell);
         break;
     }
+    case FREYA_OPCODE_MAKE_REFERENCE:
+        freya_vm_op_make_reference(vm);
+        break;
+    case FREYA_OPCODE_DEREF_REFERENCE:
+        freya_vm_op_deref_reference(vm);
+        break;
     case FREYA_OPCODE_TO_STRING_INTEGER:
     case FREYA_OPCODE_TO_STRING_FLOAT:
     case FREYA_OPCODE_TO_STRING_BOOLEAN:
@@ -261,10 +303,13 @@ int freya_jit_op_unary(FreyaJitContext *context, FreyaJitFrame *frame,
     return helper_finish(vm, frame);
 }
 
-/* Aggregate construction and path stores. Packed layout: opcode,
-   then operands; BUILD_STRUCT and STORE_PATH also carry the chunk
-   offset of their trailing operand list, which the shared handler
-   reads through the shared decoding. */
+/* Aggregate construction and path operations. Packed layout:
+   opcode, then operands; BUILD_STRUCT and the path operations
+   also carry the chunk offset of their trailing operand list,
+   which the shared handler reads through the shared decoding.
+   The general frame is at base 0 in its own buffer, so the path
+   handlers take base 0 exactly as the VM dispatch passes the
+   frame base. */
 int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
                        uint64_t packed, int offset) {
     FreyaVm *vm = helper_vm(context);
@@ -295,6 +340,15 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
     case FREYA_OPCODE_STORE_PATH:
         freya_vm_op_store_path(vm, 0, chunk, (size_t)offset + 5, first,
                                second, span);
+        break;
+    case FREYA_OPCODE_STORE_PATH_RAW:
+        freya_vm_op_store_path_raw(vm, 0, chunk, (size_t)offset + 5,
+                                   first, second, span);
+        break;
+    case FREYA_OPCODE_LOAD_REFERENCE_PATH:
+        freya_vm_op_load_reference_path(vm, 0, chunk,
+                                        (size_t)offset + 5, first,
+                                        second, span);
         break;
     case FREYA_OPCODE_MAKE_DYNAMIC:
         freya_vm_make_dynamic(vm, (uint8_t)first, chunk,
@@ -565,9 +619,11 @@ void freya_jit_concat_storeback(FreyaValue *sp, FreyaValue *target) {
        copies, exactly as the VM does. The store that follows
        writes the result into the voided slot; no Freya code
        runs between here and that store. */
-    FreyaValue *held = target->kind == FREYA_TYPE_CELL
-                           ? &target->array->items[0]
-                           : target;
+    FreyaValue *held = target;
+    while (held->kind == FREYA_TYPE_CELL ||
+           held->kind == FREYA_TYPE_REFERENCE) {
+        held = &held->array->items[0];
+    }
     FreyaValue left = sp[-2];
     if (left.kind == FREYA_TYPE_STRING &&
         left.string->refcount == 2 &&
