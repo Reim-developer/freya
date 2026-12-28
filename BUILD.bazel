@@ -696,6 +696,7 @@ cc_library(
         "src/jit/helpers.c",
         "src/jit/inline.c",
         "src/jit/jit.c",
+        "src/jit/kinds.c",
         "src/jit/platform.c",
         "src/jit/scalar_arm64.c",
     ],

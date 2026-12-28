@@ -109,7 +109,12 @@ inside scalar bytecode (scalar constants, local load/store/release,
 increment, pop, duplicate, typed integer/float arithmetic, bitwise and
 shift operations, negation, logical not, typed integer/float/boolean
 comparison, jumps including short-circuit forms, calls to
-scalar-signature functions, and return). A `REFERENCE` parameter or
+scalar-signature functions, the `print`, `assert`, `abs`, `min`,
+`max`, `sqrt`, `floor`, and `ceil` builtins over operands whose
+scalar kind eligibility proves by dataflow, and return). A `print`
+of a string, character, or sized numeric value, an `assert` with a
+message, and every other builtin keep the function on the general
+path. A `REFERENCE` parameter or
 return always declines the scalar path, even when the pointee is a
 scalar: copying the value would lose the alias, so such a function
 compiles on the general path instead. Native frames hold 8-byte

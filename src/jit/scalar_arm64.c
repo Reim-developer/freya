@@ -433,6 +433,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
     size_t osr_patch = 0; /* cbnz to the OSR entry, if emitted */
     FreyaJitCode *code;
     uint8_t *is_target;
+    uint8_t *builtin_kinds;
     int16_t *slot_reg = (int16_t *)malloc(
         (function->max_locals == 0 ? 1 : function->max_locals) *
         sizeof *slot_reg);
@@ -455,6 +456,23 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
         gen.error_function = inlined->error_function;
         gen.error_offset = inlined->error_offset;
         max_stack = inlined->max_stack;
+    }
+    /* The proven operand kind at every scalar builtin in the
+       chunk being emitted, inlined callees included; a chunk
+       whose kinds cannot be proven here declines and the
+       caller retries without inlining, mirroring jit.c. */
+    builtin_kinds =
+        (uint8_t *)malloc(chunk->count == 0 ? 1 : chunk->count);
+    if (builtin_kinds == NULL ||
+        !freya_jit_scalar_builtin_kinds(
+            program, function,
+            inlined != NULL ? inlined->inline_check : NULL,
+            max_stack, builtin_kinds)) {
+        free(builtin_kinds);
+        freya_jit_emit_free(&gen);
+        free(slot_reg);
+        free(is_target);
+        return NULL;
     }
     /* Saved registers (64 bytes), then locals, then operand
        slots; the whole frame keeps sp 16-byte aligned. */
@@ -498,6 +516,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
         if (!emit_osr_entry(&gen, function, chunk, slot_reg,
                             osr_depths)) {
             freya_jit_emit_free(&gen);
+            free(builtin_kinds);
             free(slot_reg);
             free(is_target);
             return NULL;
@@ -891,6 +910,129 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
             freya_a64_patch_here(&gen, over_pos);
             break;
         }
+        case FREYA_OPCODE_CALL_BUILTIN: {
+            /* The scalar builtins eligibility admits, mirroring
+               the x86-64 emitter and the VM handler semantics:
+               print calls the VM helper on the materialized
+               operand, assert tests the boolean bits inline,
+               abs of INT64_MIN overflows,
+               min and max take the second operand unless the
+               first is strictly smaller or greater (a compare
+               and select, never fmin or fmax, whose NaN rule
+               differs), sqrt of a negative float is a runtime
+               error while sqrt of NaN is NaN, and floor and
+               ceil are frintm and frintp. */
+            FreyaBuiltin builtin =
+                (FreyaBuiltin)chunk->code[offset + 1];
+            if (builtin == FREYA_BUILTIN_PRINT) {
+                uint32_t error_function;
+                uint32_t error_offset;
+                uint32_t packed =
+                    (uint32_t)builtin |
+                    ((uint32_t)builtin_kinds[offset] << 8);
+                size_t fail_pos;
+                size_t over_pos;
+                freya_jit_error_site(&gen, offset, &error_function,
+                                     &error_offset);
+                pop_reg(&gen, 9);
+                freya_a64_mov_reg(&gen, 1, 9);
+                freya_a64_mov_reg(&gen, 0, CTX);
+                freya_a64_mov_imm32(&gen, 2, packed);
+                freya_a64_mov_imm32(&gen, 3, error_function);
+                freya_a64_mov_imm32(&gen, 4, error_offset);
+                freya_a64_mov_imm64(
+                    &gen, 9,
+                    (uint64_t)(uintptr_t)
+                        &freya_jit_scalar_builtin_helper);
+                freya_a64_blr(&gen, 9);
+                freya_a64_ldr_w(&gen, 10, CTX, 8);
+                fail_pos = freya_a64_cbnz_w(&gen, 10);
+                freya_a64_mov_imm64(&gen, 9, 0);
+                emit_result(&gen, chunk, &ip, is_target, slot_reg);
+                over_pos = freya_a64_b_local(&gen);
+                freya_a64_patch_here(&gen, fail_pos);
+                freya_a64_mov_imm64(&gen, 0, 0);
+                freya_a64_b_to(&gen, SIZE_MAX);
+                freya_a64_patch_here(&gen, over_pos);
+            } else if (builtin == FREYA_BUILTIN_ASSERT) {
+                pop_reg(&gen, 9);
+                freya_a64_cmp_imm(&gen, 9, 0);
+                emit_cond_error(&gen, FREYA_A64_EQ,
+                                FREYA_JIT_ERROR_ASSERTION, offset);
+                freya_a64_mov_imm64(&gen, 9, 0);
+                emit_result(&gen, chunk, &ip, is_target, slot_reg);
+            } else if (builtin == FREYA_BUILTIN_ABS_INTEGER) {
+                size_t ok;
+                pop_reg(&gen, 9);
+                freya_a64_mov_imm64(&gen, 11, (uint64_t)INT64_MIN);
+                freya_a64_cmp_reg(&gen, 9, 11);
+                ok = freya_a64_b_cond(&gen, FREYA_A64_NE);
+                emit_error_stub(&gen, FREYA_JIT_ERROR_OVERFLOW,
+                                offset);
+                freya_a64_patch_here(&gen, ok);
+                freya_a64_alu_reg(&gen, FREYA_A64_SUB, 10, 31, 9);
+                freya_a64_cmp_imm(&gen, 9, 0);
+                freya_a64_csel(&gen, 9, 10, 9, FREYA_A64_LT);
+                emit_result(&gen, chunk, &ip, is_target, slot_reg);
+            } else if (builtin == FREYA_BUILTIN_ABS_FLOAT) {
+                pop_reg(&gen, 9);
+                freya_a64_fmov_d_x(&gen, 0, 9);
+                freya_a64_fabs(&gen, 0, 0);
+                freya_a64_fmov_x_d(&gen, 9, 0);
+                emit_result(&gen, chunk, &ip, is_target, slot_reg);
+            } else if (builtin == FREYA_BUILTIN_MIN_INTEGER ||
+                       builtin == FREYA_BUILTIN_MAX_INTEGER) {
+                pop_reg(&gen, 10);
+                pop_reg(&gen, 9);
+                freya_a64_cmp_reg(&gen, 9, 10);
+                freya_a64_csel(&gen, 9, 9, 10,
+                               builtin == FREYA_BUILTIN_MIN_INTEGER
+                                   ? FREYA_A64_LT
+                                   : FREYA_A64_GT);
+                emit_result(&gen, chunk, &ip, is_target, slot_reg);
+            } else if (builtin == FREYA_BUILTIN_MIN_FLOAT ||
+                       builtin == FREYA_BUILTIN_MAX_FLOAT) {
+                pop_reg(&gen, 10);
+                pop_reg(&gen, 9);
+                freya_a64_fmov_d_x(&gen, 1, 10);
+                freya_a64_fmov_d_x(&gen, 0, 9);
+                freya_a64_fcmp(&gen, 0, 1);
+                /* The unsigned LO form is strict less-than with
+                   NaN unordered reading false, and signed GT is
+                   false for NaN, so either select keeps the
+                   second operand exactly when the VM does. */
+                freya_a64_fcsel(&gen, 0, 0, 1,
+                                builtin == FREYA_BUILTIN_MIN_FLOAT
+                                    ? FREYA_A64_LO
+                                    : FREYA_A64_GT);
+                freya_a64_fmov_x_d(&gen, 9, 0);
+                emit_result(&gen, chunk, &ip, is_target, slot_reg);
+            } else if (builtin == FREYA_BUILTIN_SQRT) {
+                size_t ok;
+                pop_reg(&gen, 9);
+                freya_a64_fmov_d_x(&gen, 0, 9);
+                freya_a64_fcmp_zero(&gen, 0);
+                ok = freya_a64_b_cond(&gen, FREYA_A64_VS);
+                emit_cond_error(&gen, FREYA_A64_MI,
+                                FREYA_JIT_ERROR_SQRT_NEGATIVE,
+                                offset);
+                freya_a64_patch_here(&gen, ok);
+                freya_a64_fsqrt(&gen, 0, 0);
+                freya_a64_fmov_x_d(&gen, 9, 0);
+                emit_result(&gen, chunk, &ip, is_target, slot_reg);
+            } else { /* floor or ceil */
+                pop_reg(&gen, 9);
+                freya_a64_fmov_d_x(&gen, 0, 9);
+                if (builtin == FREYA_BUILTIN_FLOOR) {
+                    freya_a64_frintm(&gen, 0, 0);
+                } else {
+                    freya_a64_frintp(&gen, 0, 0);
+                }
+                freya_a64_fmov_x_d(&gen, 9, 0);
+                emit_result(&gen, chunk, &ip, is_target, slot_reg);
+            }
+            break;
+        }
         case FREYA_OPCODE_RETURN:
             pop_reg(&gen, 0);
             freya_a64_b_to(&gen, SIZE_MAX);
@@ -918,6 +1060,7 @@ FreyaJitCode *freya_jit_compile_scalar_arm64(
                                           max_stack, unwind);
     }
     freya_jit_emit_free(&gen);
+    free(builtin_kinds);
     free(slot_reg);
     free(is_target);
     return code;
