@@ -8,6 +8,7 @@
 #define _DARWIN_C_SOURCE 1
 #endif
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -90,28 +91,56 @@ static void check_foreign_calls(void) {
    dlopen gate, so static musl and glibc tier-2 binaries
    exercise exactly this path. */
 static void check_c_library_registry(void) {
+    /* Declared widths match the platform C library: long
+       and size_t are 32-bit on the armv7 tier. Structure
+       and variadic foreign calls are a plain error on
+       32-bit platforms, so div and sprintf run only where
+       the dispatch supports them. */
+#if UINTPTR_MAX < UINT64_MAX
+#define REGISTRY_LONG "i32"
+#define REGISTRY_SIZE "u32"
+#else
+#define REGISTRY_LONG "integer"
+#define REGISTRY_SIZE "u64"
+#endif
     RunResult result = run_source(
         "IMPORT std::ffi FROM std AS ffi\n"
-        "PRIVATE REPR(c) STRUCTURE DivResult:\n"
-        "\tPUBLIC FIELD quot: i32\n"
-        "\tPUBLIC FIELD rem: i32\n"
-        "END STRUCTURE DivResult\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION labs(x: integer) RETURNS integer FROM LIBRARY \"c\" SYMBOL \"labs\"\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(s: string) RETURNS u64 FROM LIBRARY \"c\" SYMBOL \"strlen\"\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION c_sqrt(x: float) RETURNS float FROM LIBRARY \"m\" SYMBOL \"sqrt\"\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION c_div(numer: i32, denom: i32) RETURNS DivResult FROM LIBRARY \"c\" SYMBOL \"div\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION labs(x: " REGISTRY_LONG
+        ") RETURNS " REGISTRY_LONG " FROM LIBRARY \"c\" "
+        "SYMBOL \"labs\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(s: string) "
+        "RETURNS " REGISTRY_SIZE " FROM LIBRARY \"c\" "
+        "SYMBOL \"strlen\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_sqrt(x: float) "
+        "RETURNS float FROM LIBRARY \"m\" SYMBOL \"sqrt\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(UNSAFE labs(-42))\n"
         "\tprint(UNSAFE c_strlen(\"hello\"))\n"
         "\tprint(UNSAFE c_sqrt(16.0))\n"
-        "\tVARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)\n"
+        "END FUNCTION main\n");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("42\n5\n4\n", result.output);
+#if UINTPTR_MAX >= UINT64_MAX
+    result = run_source(
+        "PRIVATE REPR(c) STRUCTURE DivResult:\n"
+        "\tPUBLIC FIELD quot: i32\n"
+        "\tPUBLIC FIELD rem: i32\n"
+        "END STRUCTURE DivResult\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_div(numer: i32, "
+        "denom: i32) RETURNS DivResult FROM LIBRARY \"c\" "
+        "SYMBOL \"div\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE d: DivResult = UNSAFE c_div(17 AS i32, "
+        "5 AS i32)\n"
         "\tprint(d.quot)\n"
         "\tprint(d.rem)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("42\n5\n4\n3\n2\n", result.output);
-#if !defined(_WIN32)
+    TEST_ASSERT_EQUAL_STRING("3\n2\n", result.output);
+#endif
+#if !defined(_WIN32) && UINTPTR_MAX >= UINT64_MAX
     result = run_source(
         "IMPORT std::ffi FROM std AS ffi\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION c_sprintf(buf: pointer, fmt: string, ...) RETURNS i32 FROM LIBRARY \"c\" SYMBOL \"sprintf\"\n"

@@ -54,7 +54,13 @@ entry points; on Windows they resolve through the CRT DLLs
 above). A symbol outside the registry still resolves
 through the platform loader in a dynamic build; in a static
 build it is a plain runtime error naming this limit. Any
-other library name requires a dynamic loader.
+other library name requires a dynamic loader. On 32-bit
+platforms a scalar signature calls correctly when the
+declared widths match the C function (`long` and `size_t`
+are 32-bit there, so declare `i32` and `u32`), but a
+structure passed or returned by value and a variadic
+foreign call are a plain runtime error: the dispatch slots
+are 64-bit and those shapes do not travel in them.
 The declared signature is trusted, never verified against the
 real function: a wrong declaration is undefined behavior, as in
 C. That is what `UNSAFE` marks.

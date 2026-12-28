@@ -2,6 +2,7 @@
 #include "vm/internal.h"
 
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1149,6 +1150,43 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
         args[i] = vm->stack[vm->stack_count - argc + i];
     }
     vm->stack_count -= argc;
+#if UINTPTR_MAX < UINT64_MAX
+    /* The dispatch slots are 64-bit. On a 32-bit platform a
+       scalar signature still calls correctly when the
+       declared widths match the C function, but a structure
+       by value (hidden result pointer, composite argument
+       placement) and a variadic tail (default promotions at
+       32-bit widths) do not travel in 64-bit slots. Refuse
+       those shapes with a plain error instead of crashing
+       inside the callee. */
+    if (decl->return_type->kind == FREYA_TYPE_STRUCT ||
+        decl->is_foreign_variadic) {
+        freya_vm_runtime_error(
+            vm, span, FREYA_DIAG_RUNTIME_NATIVE,
+            "FFI: structure and variadic foreign calls are "
+            "not supported on 32-bit platforms");
+        for (i = 0; i < argc; i++) {
+            freya_value_release(args[i]);
+        }
+        freya_vm_push(vm, freya_value_void());
+        return;
+    }
+    for (i = 0; i < decl->params.count; i++) {
+        const FreyaParam *param =
+            (const FreyaParam *)freya_vec_get(&decl->params, i);
+        if (param->type->kind == FREYA_TYPE_STRUCT) {
+            freya_vm_runtime_error(
+                vm, span, FREYA_DIAG_RUNTIME_NATIVE,
+                "FFI: structure and variadic foreign calls "
+                "are not supported on 32-bit platforms");
+            for (i = 0; i < argc; i++) {
+                freya_value_release(args[i]);
+            }
+            freya_vm_push(vm, freya_value_void());
+            return;
+        }
+    }
+#endif
     memset(slots, 0, sizeof slots);
     memset(result_slots, 0, sizeof result_slots);
     memset(struct_buffers, 0, sizeof struct_buffers);
