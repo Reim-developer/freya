@@ -131,7 +131,12 @@ def host_side_checks(freya, work):
     # only the flatness assertion. The cycle shape and the
     # exact total are checked identically.
     scales = (10000, 100000) if is_asan else (100000, 1000000)
-    timeout = 180 if is_asan else TIMEOUT_SECONDS
+    # The churn timeout is generous on every build: a slow
+    # shared runner (macOS x86-64) needs over 30 seconds for
+    # the 1M generic cycle churn while RSS stays flat, and
+    # the assertion is the exact total and flatness, not
+    # wall time.
+    timeout = 180
 
     def churn(label, source_template):
         results = []
