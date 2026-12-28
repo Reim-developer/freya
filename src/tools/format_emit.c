@@ -246,71 +246,6 @@ void freya_format_block_push(FreyaFormatBlockStack *stack, FreyaFormatBlockKind 
     stack->items[stack->count++] = kind;
 }
 
-/* Whether the statement's last colon is the conditional's colon:
-   an unmatched spaced '?' at the colon's bracket depth. */
-static int is_ternary_colon(const FreyaToken *tokens, size_t count) {
-    int bracket = 0;
-    int colon_bracket = 0;
-    size_t i;
-    /* Bracket depth before the last token. */
-    for (i = 0; i + 1 < count; i++) {
-        if (freya_format_is_open_bracket(tokens[i].kind)) {
-            colon_bracket++;
-        } else if (freya_format_is_close_bracket(tokens[i].kind)) {
-            colon_bracket--;
-        }
-    }
-    {
-        int unmatched = 0;
-        bracket = 0;
-        for (i = 0; i + 1 < count; i++) {
-            if (tokens[i].kind == FREYA_TOK_QUESTION &&
-                bracket == colon_bracket &&
-                !freya_format_token_adjacent(tokens, i)) {
-                unmatched++;
-            } else if (tokens[i].kind == FREYA_TOK_COLON &&
-                       bracket == colon_bracket && unmatched > 0) {
-                unmatched--;
-            }
-            if (freya_format_is_open_bracket(tokens[i].kind)) {
-                bracket++;
-            } else if (freya_format_is_close_bracket(tokens[i].kind)) {
-                bracket--;
-            }
-        }
-        return unmatched > 0;
-    }
-}
-
-static int has_unmatched_ternary(const FreyaToken *tokens,
-                                 size_t count) {
-    int bracket = 0;
-    int unmatched[64];
-    size_t i;
-    memset(unmatched, 0, sizeof unmatched);
-    for (i = 0; i < count; i++) {
-        int depth = bracket < 0 ? 0 : bracket > 63 ? 63 : bracket;
-        if (tokens[i].kind == FREYA_TOK_QUESTION &&
-            !freya_format_token_adjacent(tokens, i)) {
-            unmatched[depth]++;
-        } else if (tokens[i].kind == FREYA_TOK_COLON &&
-                   unmatched[depth] > 0) {
-            unmatched[depth]--;
-        }
-        if (freya_format_is_open_bracket(tokens[i].kind)) {
-            bracket++;
-        } else if (freya_format_is_close_bracket(tokens[i].kind)) {
-            bracket--;
-        }
-    }
-    for (i = 0; i < 64; i++) {
-        if (unmatched[i] > 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 /* Tentative generic depth at the end of a partial statement,
    counting only angle brackets that are surely generic: after
    implement, after a declaration name, after a capitalized type name,
@@ -427,7 +362,7 @@ static int is_lambda_colon(const FreyaToken *tokens, size_t count) {
 }
 
 /* Whether the statement ends with a colon opening a block, as
-   opposed to a ternary, bound, named-argument, struct-field, or
+   opposed to a bound, named-argument, struct-field, or
    map colon, after which the statement continues. */
 int freya_format_is_block_colon(const FreyaToken *tokens, size_t count,
                           const FreyaFormatBlockStack *stack, int rel_bracket,
@@ -435,9 +370,6 @@ int freya_format_is_block_colon(const FreyaToken *tokens, size_t count,
     size_t head;
     FreyaTokenKind first;
     if (count == 0 || tokens[count - 1].kind != FREYA_TOK_COLON) {
-        return 0;
-    }
-    if (is_ternary_colon(tokens, count)) {
         return 0;
     }
     head = freya_format_statement_head(tokens, count);
@@ -528,9 +460,9 @@ int freya_format_statement_continues(const FreyaFormatStatement *stmt, int rel_b
     if (freya_format_is_close_bracket(next->kind) && outer_bracket + rel_bracket > 0) {
         return 1; /* a closing bracket of an outer construct */
     }
-    if (next->kind == FREYA_TOK_COLON &&
-        has_unmatched_ternary(tokens, count)) {
-        return 1;
+    if (next->kind == FREYA_TOK_WHEN ||
+        freya_format_ident_is(next, "OTHERWISE")) {
+        return 1; /* a conditional split before WHEN/OTHERWISE */
     }
     if (freya_format_is_break_operator(tokens, count - 1)) {
         if (last == FREYA_TOK_GT || last == FREYA_TOK_SHR) {

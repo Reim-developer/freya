@@ -11,7 +11,7 @@ TEST "asynchronous sleep yield recv send":
 		AWAIT asynchronous::sleep(1)
 		AWAIT asynchronous::yield_now()
 		VARIABLE value: Maybe OF integer = AWAIT asynchronous::recv OF integer(channel)
-		RETURN sent ? value.value_or(0) + 1 : 0
+		RETURN CHOOSE value.value_or(0) + 1 WHEN sent OTHERWISE 0
 	END
 	assert_eq(block_on(run()), 42)
 END

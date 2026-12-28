@@ -31,10 +31,10 @@ PRIVATE FUNCTION main() RETURNS integer:
 		BIND rendered.replace(case_file.replace("\\", "/"), name) TO rendered
 		BIND rendered.replace(case_file.replace("/", "\\"), name) TO rendered
 		VARIABLE actual: string = "exit: {ran.status}\n{rendered}"
-		VARIABLE expected: string = snapshot_exists ? fs::read_text(snapshot_file)
-			.value_or(EMPTY STRING) : EMPTY STRING
-		VARIABLE detail: string =
-			snapshot_exists ? "--- expected ---\n{expected}--- actual ---\n{actual}" : "missing snapshot {snapshot_name}"
+		VARIABLE expected: string = CHOOSE fs::read_text(snapshot_file).value_or(EMPTY STRING) WHEN
+			snapshot_exists OTHERWISE EMPTY STRING
+		VARIABLE detail: string = CHOOSE "--- expected ---\n{expected}--- actual ---\n{actual}" WHEN
+			snapshot_exists OTHERWISE "missing snapshot {snapshot_name}"
 		h.check(name, snapshot_exists AND actual EQUAL expected, detail)
 	END
 	RETURN h.finish("diagnostics_golden", 27)

@@ -12,7 +12,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 	BIND declared_project(h, work) TO h
 	BIND scaffold_and_deps(h, work) TO h
 	BIND git_subdir_checks(h, work) TO h
-	RETURN h.finish("build_system", h.is_windows() ? 47 : 48)
+	RETURN h.finish("build_system", CHOOSE 47 WHEN h.is_windows() OTHERWISE 48)
 END FUNCTION main
 
 // Sandboxed analysis and the declared graph check: the
@@ -384,9 +384,10 @@ END FUNCTION greeter_consumer
 // the read-only state.
 PRIVATE FUNCTION set_writable(h: harness::Harness, file: string, writable: boolean) RETURNS void:
 	MUTABLE VARIABLE ran: process::Output =
-		h.run_program("chmod", ARRAY writable ? "644" : "444", file END)
+		h.run_program("chmod", ARRAY CHOOSE "644" WHEN writable OTHERWISE "444", file END)
 	IF h.is_windows():
-		BIND h.run_program("attrib", ARRAY writable ? "-R" : "+R", file END) TO ran
+		BIND h.run_program("attrib", ARRAY CHOOSE "-R" WHEN writable OTHERWISE "+R",
+			file END) TO ran
 	END
 	IF ran.status NOT EQUAL 0:
 		print("harness: cannot change permissions on {file}: {ran.stderr}")

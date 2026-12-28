@@ -4,7 +4,8 @@
 
 ```text
 expr        = conditional ;
-conditional = or-expr [ "?" expr ":" expr ] ;
+conditional = "CHOOSE" or-expr "WHEN" or-expr
+              "OTHERWISE" or-expr | or-expr ;
 or-expr     = and-expr { "OR" and-expr } ;
 and-expr    = equality { "AND" equality } ;
 equality    = comparison { ( "EQUAL" | "NOT EQUAL"
@@ -93,7 +94,7 @@ Loosest to tightest:
 
 | Precedence | Operators | Associativity |
 | --- | --- | --- |
-| 1 | `cond ? a : b` | right |
+| 1 | `CHOOSE a WHEN cond OTHERWISE b` | non-associative |
 | 2 | `OR` | left |
 | 3 | `AND` | left |
 | 4 | `EQUAL` `NOT EQUAL` | left |
@@ -114,11 +115,12 @@ and `r EQUAL 2..5` group the range first. Exponent binds tighter than
 a leading unary sign: `-2 ** 2` is `-(2 ** 2)` = -4, `(-2) ** 2`
 is 4, `2 ** -2` is allowed for float, and `2 ** 3 ** 2` is
 `2 ** (3 ** 2)`. `AND`, `OR`, and the conditional short-circuit:
-only the selected branch of `cond ? a : b` evaluates. The
-conditional branches must have the same type and the condition must
-be `boolean`. In a context already ending with a colon, the
-conditional colon is consumed first: `IF cond ? a : b:` needs both
-colons.
+only the selected branch of
+`CHOOSE a WHEN cond OTHERWISE b` evaluates: `a` when `cond`
+holds, `b` otherwise. The branches must have the same type and
+the condition must be `boolean`. Each part is a plain
+expression, so a nested conditional groups in parentheses:
+`CHOOSE a WHEN cond OTHERWISE (CHOOSE b WHEN other OTHERWISE c)`.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS void:
@@ -126,7 +128,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(2 ** 3 ** 2)
     print(TRUE OR FALSE AND FALSE)
     print(3 IN 1..4)
-    print(FALSE ? 1 / 0 : 42)
+    print(CHOOSE 1 / 0 WHEN FALSE OTHERWISE 42)
 END FUNCTION main
 // output:
 // 14

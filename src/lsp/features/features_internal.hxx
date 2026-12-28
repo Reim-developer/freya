@@ -44,7 +44,7 @@ inline const std::vector<std::string> &keywords() {
     static const std::vector<std::string> words = {
         "ABSENT", "AFTER", "AND", "ANNOTATION", "ANNOTATIONS",
         "ANONYMOUS", "ARRAY", "AS", "ASYNCHRONOUS", "AT", "AUTO",
-        "AWAIT", "BIND", "BREAK", "CAPTURE", "CASE", "CLASS",
+        "AWAIT", "BIND", "BREAK", "CAPTURE", "CASE", "CHOOSE", "CLASS",
         "COMPTIME", "CONSTANT", "CONSTRUCTOR", "CONTINUE",
         "DEFAULT", "DEFER", "DIV", "DO", "DYNAMIC", "ELSE", "END",
         "ENUMERATION", "EQUAL", "ERROR", "FALSE", "FIELD",
@@ -58,7 +58,7 @@ inline const std::vector<std::string> &keywords() {
         "RETURNS", "SELECT", "SELF", "SETUP", "SHADOW", "STATIC",
         "STRING", "STRUCTURE", "SYMBOL", "TEARDOWN", "TEMPLATE", "TEST",
         "THAN", "THEN", "TO", "TRAIT", "TRUE", "TYPE", "UNSAFE",
-        "USE", "USES", "USING", "VARIABLE", "WHERE", "WHILE",
+        "USE", "USES", "USING", "VARIABLE", "WHEN", "WHERE", "WHILE",
         "YIELD",
     };
     return words;

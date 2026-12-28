@@ -37,7 +37,7 @@ EXPORT GENERIC FUNCTION filter(value: Maybe OF T,
 	keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS Maybe OF T:
 	MATCH value:
 		CASE Some(inner):
-			RETURN keep(inner) ? Some(inner) : None
+			RETURN CHOOSE Some(inner) WHEN keep(inner) OTHERWISE None
 		END
 		CASE None:
 			RETURN None

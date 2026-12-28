@@ -129,7 +129,7 @@ END FUNCTION main
 of the trait's methods (supertrait methods first, in supertrait
 declaration order, then the trait's own). Coercion is implicit
 only where a `DYNAMIC` type is expected -- a declaration, `BIND` statement,
-return, argument, structure field, array or tuple element, ternary
+return, argument, structure field, array or tuple element, conditional
 branch, match arm, or enumeration payload -- and the value must implement
 the trait; a missing implement is an error naming the type and trait.
 A bounded type parameter coerces (`T: Show` to `DYNAMIC Show`), a
@@ -235,9 +235,9 @@ END STRUCTURE Vec
 IMPLEMENT Ord FOR Vec:
     PUBLIC FUNCTION cmp(SELF: Vec, other: Vec) RETURNS integer:
         IF SELF.x NOT EQUAL other.x:
-            RETURN SELF.x LESS THAN other.x ? -1 : 1
+            RETURN CHOOSE -1 WHEN SELF.x LESS THAN other.x OTHERWISE 1
         END
-        RETURN SELF.y LESS THAN other.y ? -1 : (SELF.y GREATER THAN other.y ? 1 : 0)
+        RETURN CHOOSE -1 WHEN SELF.y LESS THAN other.y OTHERWISE (CHOOSE 1 WHEN SELF.y GREATER THAN other.y OTHERWISE 0)
     END FUNCTION cmp
 END IMPLEMENT Vec
 

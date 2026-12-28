@@ -410,7 +410,7 @@ static void test_ast_node_shapes(void) {
         "\tprint(describe!((1, \"x\")))\n"
         "\tprint(describe!(0..10))\n"
         "\tprint(describe!(0..=10))\n"
-        "\tprint(describe!(ready ? 1 : 2))\n"
+        "\tprint(describe!(CHOOSE 1 WHEN ready OTHERWISE 2))\n"
         "\tprint(describe!(NEW Point(x: 1, y: 2)))\n"
         "\tprint(describe!(compute() OTHERWISE ERROR))\n"
         "\tprint(describe!(AWAIT fetch()))\n"
@@ -434,7 +434,7 @@ static void test_ast_node_shapes(void) {
         "tuple::2\n"
         "range:..:2\n"
         "range:..=:2\n"
-        "ternary::3\n"
+        "conditional::3\n"
         "structure:Point:2\n"
         "otherwise:ERROR:1\n"
         "await::1\n"
@@ -477,7 +477,7 @@ static void test_ast_constructors_evaluate(void) {
         "\t\tast_unary(\"-\", ast_integer(5)),\n"
         "\t\tast_unary(\"~\", ast_integer(5)),\n"
         "\t\tast_index(ast_array(ARRAY ast_integer(10), ast_integer(20) END), ast_integer(1)),\n"
-        "\t\tast_node(\"ternary\", EMPTY STRING, ARRAY ast_boolean(TRUE), ast_integer(1), ast_integer(2) END),\n"
+        "\t\tast_node(\"conditional\", EMPTY STRING, ARRAY ast_boolean(TRUE), ast_integer(1), ast_integer(2) END),\n"
         "\t\tast_binary(\"*\", ast_node(\"group\", EMPTY STRING, ARRAY\n"
         "\t\t\tast_binary(\"+\", ast_integer(1), ast_integer(2)) END),\n"
         "\t\t\tast_integer(10)),\n"
@@ -642,7 +642,7 @@ static void test_ast_malformed_nodes(void) {
         {"RETURN ast_node(\"field\", \"x\", "
          "ARRAY ast_integer(1), ast_integer(2) END)",
          "needs 1 children, found 2"},
-        {"RETURN ast_node(\"ternary\", EMPTY STRING, ARRAY ast_boolean(TRUE) END)",
+        {"RETURN ast_node(\"conditional\", EMPTY STRING, ARRAY ast_boolean(TRUE) END)",
          "needs 3 children, found 1"},
         {"RETURN ast_node(\"integer\", \"12x\", ARRAY END)",
          "invalid integer literal '12x'"},

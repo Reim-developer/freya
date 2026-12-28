@@ -296,7 +296,7 @@ and names itself in its own capture list:
 ```freya run
 PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE fact: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE fact (n: integer) RETURNS integer THEN
-        n LESS THAN OR EQUAL 1 ? 1 : n * fact(n - 1)
+        CHOOSE 1 WHEN n LESS THAN OR EQUAL 1 OTHERWISE n * fact(n - 1)
     print(fact(5))
 END FUNCTION main
 // output:

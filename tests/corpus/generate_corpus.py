@@ -56,9 +56,11 @@ BIND total + {b} * 3 - {c} TO total
 BIND total % 1000 TO total
 print(total)
 print(total GREATER THAN OR EQUAL 0)
-print(total LESS THAN 1000 AND total NOT EQUAL -1)""")
+print(total LESS THAN 1000 AND total NOT EQUAL -1)
+print(CHOOSE total WHEN total GREATER THAN OR EQUAL 0 OTHERWISE -total)""")
     return ok(body, f"{value}\n{str(value >= 0).lower()}\n"
-                    f"{str(value < 1000 and value != -1).lower()}\n")
+                    f"{str(value < 1000 and value != -1).lower()}\n"
+                    f"{abs(value)}\n")
 
 
 def comparisons(rng):

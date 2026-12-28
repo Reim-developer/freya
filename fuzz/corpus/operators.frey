@@ -15,7 +15,7 @@ PRIVATE FUNCTION main() RETURNS void:
 	BIND total << 2 TO total
 	BIND total + 1 TO total
 	print(total)
-	print(total GREATER THAN 50 ? "big" : "small")
+	print(CHOOSE "big" WHEN total GREATER THAN 50 OTHERWISE "small")
 	VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
 	print(3 IN xs)
 	print("ell" IN "hello")

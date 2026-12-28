@@ -132,7 +132,7 @@ limit is a diagnostic at the invocation, never a hung build.
 expression arrives structured - kinds include `integer`, `float`,
 `string`, `boolean`, `ident`, `binary`, `unary`, `call`,
 `method`, `field`, `index`, `array`, `tuple`, `range`,
-`ternary`, `STRUCTURE`, `try`, `AWAIT`, and `UNSAFE` - and any
+`conditional`, `STRUCTURE`, `try`, `AWAIT`, and `UNSAFE` - and any
 other argument arrives as a `tokens` node whose children are
 `token` nodes, preserved exactly. A `STRUCTURE` node is a
 `NEW Type(...)` construction: its text is the type name,

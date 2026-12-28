@@ -850,7 +850,7 @@ static void test_embed_value_tree_kinds(void) {
             "PRIVATE FUNCTION area(shape: Shape) RETURNS integer:\n"
             "\tMATCH shape:\n"
             "\t\tCASE Circle(r):\n"
-            "\t\t\tRETURN r GREATER THAN 1.5 ? 4 : 1\n"
+            "\t\t\tRETURN CHOOSE 4 WHEN r GREATER THAN 1.5 OTHERWISE 1\n"
             "\t\tEND\n"
             "\t\tCASE Point:\n"
             "\t\t\tRETURN 0\n"

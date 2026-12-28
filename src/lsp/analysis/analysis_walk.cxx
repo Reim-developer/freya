@@ -182,7 +182,7 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
             return "boolean";
         }
         return inferType(builder, expr->left, scope);
-    case FREYA_EXPR_TERNARY: {
+    case FREYA_EXPR_CONDITIONAL: {
         std::string then = inferType(builder, expr->left, scope);
         if (!then.empty()) {
             return then;

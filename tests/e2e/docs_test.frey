@@ -179,11 +179,12 @@ PRIVATE CLASS Docs:
 		END
 		BIND SELF.links_checked + 1 TO SELF.links_checked
 		VARIABLE hash: integer = index_of(target, "#")
-		VARIABLE path_part: string = hash LESS THAN 0 ? target : target AT 0..hash
-		VARIABLE anchor: string = hash LESS THAN 0 ? EMPTY STRING : target AT (hash + 1)..
+		VARIABLE path_part: string = CHOOSE target WHEN hash LESS THAN 0 OTHERWISE target AT 0..hash
+		VARIABLE anchor: string = CHOOSE EMPTY STRING WHEN
+			hash LESS THAN 0 OTHERWISE target AT (hash + 1)..
 		VARIABLE page_path: string = "{SELF.root}/{rel}"
-		VARIABLE resolved: string = path_part EQUAL
-			EMPTY STRING ? page_path : path::join(path::dirname(page_path), path_part)
+		VARIABLE resolved: string = CHOOSE page_path WHEN path_part EQUAL
+			EMPTY STRING OTHERWISE path::join(path::dirname(page_path), path_part)
 		VARIABLE exists: boolean = path_part EQUAL EMPTY STRING OR fs::exists(resolved)
 		VARIABLE line: integer = link.line
 		SELF.check("{rel}:{line}", exists, "dead link '{target}'")
@@ -239,7 +240,8 @@ PRIVATE CLASS Docs:
 				CONTINUE
 			END
 			VARIABLE hash: integer = index_of(link.target, "#")
-			VARIABLE path_part: string = hash LESS THAN 0 ? link.target : link.target AT 0..hash
+			VARIABLE path_part: string = CHOOSE link.target WHEN hash LESS THAN 0 OTHERWISE link
+				.target AT 0..hash
 			listed.push(path::normalize(path::join("{SELF.root}/docs", path_part)))
 		END
 		FOR rel: string IN SELF.docs_pages:
@@ -351,9 +353,9 @@ PRIVATE CLASS Docs:
 			// already failed it, and there is nothing to run.
 			RETURN
 		END
-		VARIABLE command: string =
-			(example.mode EQUAL "run" OR example.mode EQUAL "runtime-error") ? "run" : (example
-			.mode EQUAL "test" ? "test" : "check")
+		VARIABLE command: string = CHOOSE "run" WHEN example.mode EQUAL "run" OR example.mode EQUAL
+			"runtime-error" OTHERWISE(CHOOSE "test" WHEN example.mode EQUAL
+			"test" OTHERWISE "check")
 		VARIABLE h: harness::Harness = SELF.h
 		VARIABLE ran: process::Output =
 			h.run_full(ARRAY command, entry END, ARRAY END, EMPTY STRING, FALSE, cwd, 15000)

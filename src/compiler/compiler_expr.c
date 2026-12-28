@@ -816,7 +816,7 @@ static void compile_expr_inner(Compiler *compiler,
         }
         break;
     }
-    case FREYA_EXPR_TERNARY: {
+    case FREYA_EXPR_CONDITIONAL: {
         size_t else_jump;
         size_t end_jump;
         freya_compiler_compile_expr(compiler, expr->left);

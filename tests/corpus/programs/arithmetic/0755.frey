@@ -1,4 +1,4 @@
-// expect-output: -267\nfalse\ntrue\n
+// expect-output: -267\nfalse\ntrue\n267\n
 PRIVATE FUNCTION main() RETURNS void:
 	MUTABLE VARIABLE total: integer = -413
 	BIND total + 50 * 3 - 4 TO total
@@ -6,4 +6,5 @@ PRIVATE FUNCTION main() RETURNS void:
 	print(total)
 	print(total GREATER THAN OR EQUAL 0)
 	print(total LESS THAN 1000 AND total NOT EQUAL -1)
+	print(CHOOSE total WHEN total GREATER THAN OR EQUAL 0 OTHERWISE -total)
 END FUNCTION main

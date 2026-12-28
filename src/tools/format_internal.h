@@ -38,9 +38,6 @@ typedef struct {
     int *bracket_depth; /* absolute, including outer brackets */
     int *last_interp;   /* nearest interp token kind before index */
     unsigned char *generic_lt;
-    unsigned char *ternary_question; /* spaced '?' with a
-                                        colon at its depth */
-    unsigned char *ternary_colon;    /* ':' answering a '?' */
     int *match_open; /* matching opener index for a closer,
                         else -1 */
     unsigned char *space_before;

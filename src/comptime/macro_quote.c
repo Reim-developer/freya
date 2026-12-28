@@ -184,6 +184,7 @@ const char *freya_macro_token_spelling(FreyaArena *arena,
             {FREYA_TOK_EMPTY, "EMPTY"},
             {FREYA_TOK_STRING_KW, "STRING"},
             {FREYA_TOK_EXPORT, "EXPORT"},
+            {FREYA_TOK_CHOOSE, "CHOOSE"}, {FREYA_TOK_WHEN, "WHEN"},
             {FREYA_TOK_COLON, ":"}, {FREYA_TOK_COMMA, ","},
             {FREYA_TOK_DOT, "."}, {FREYA_TOK_DOTDOT, ".."},
             {FREYA_TOK_LPAREN, "("}, {FREYA_TOK_RPAREN, ")"},
@@ -286,7 +287,7 @@ const char *FREYA_MACRO_AST_PRELUDE =
     "\tRETURN ast_node(\"string\", value, ARRAY END)\n"
     "END FUNCTION ast_string\n"
     "PRIVATE FUNCTION ast_boolean(value: boolean) RETURNS Ast:\n"
-    "\tRETURN ast_node(\"boolean\", value ? \"TRUE\" : \"FALSE\", ARRAY END)\n"
+    "\tRETURN ast_node(\"boolean\", CHOOSE \"TRUE\" WHEN value OTHERWISE \"FALSE\", ARRAY END)\n"
     "END FUNCTION ast_boolean\n"
     "PRIVATE FUNCTION ast_binary(op: string, left: Ast, right: Ast) RETURNS Ast:\n"
     "\tRETURN ast_node(\"binary\", op, ARRAY left, right END)\n"
@@ -429,7 +430,7 @@ int freya_macro_expr_supported(const FreyaExpr *expr) {
             }
         }
         return 1;
-    case FREYA_EXPR_TERNARY:
+    case FREYA_EXPR_CONDITIONAL:
         for (i = 0; i < expr->args.count; i++) {
             if (!freya_macro_expr_supported(*(FreyaExpr *const *)freya_vec_get(
                     &expr->args, i))) {
@@ -585,13 +586,13 @@ void freya_macro_emit_expr_ast(QuoteEmit *quote, TokenVec *out,
     case FREYA_EXPR_METHOD_CALL:
     case FREYA_EXPR_ARRAY_LITERAL:
     case FREYA_EXPR_TUPLE:
-    case FREYA_EXPR_TERNARY: {
+    case FREYA_EXPR_CONDITIONAL: {
         const char *kind =
             expr->kind == FREYA_EXPR_CALL ? "call"
             : expr->kind == FREYA_EXPR_METHOD_CALL ? "method"
             : expr->kind == FREYA_EXPR_ARRAY_LITERAL ? "array"
             : expr->kind == FREYA_EXPR_TUPLE ? "tuple"
-                                             : "ternary";
+                                             : "conditional";
         const char *text =
             expr->kind == FREYA_EXPR_METHOD_CALL ? expr->text : "";
         size_t total = expr->args.count +

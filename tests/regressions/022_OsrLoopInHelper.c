@@ -112,7 +112,7 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tMUTABLE VARIABLE counts: Map OF string TO integer = Map OF string TO integer { \"k\": 0 }\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..20000:\n"
-        "\t\tVARIABLE shape: Shape = i % 2 EQUAL 0 ? Shape::Circle(i % 5) : Shape::Square(i % 3)\n"
+        "\t\tVARIABLE shape: Shape = CHOOSE Shape::Circle(i % 5) WHEN i % 2 EQUAL 0 OTHERWISE Shape::Square(i % 3)\n"
         "\t\tBIND total + (MATCH shape { CASE Circle(r) THEN r, CASE Square(s) THEN s }) TO total\n"
         "\t\titems.push(i % 13)\n"
         "\t\tIF len(items) GREATER THAN 64:\n"

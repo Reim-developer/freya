@@ -43,9 +43,9 @@ static const char *VEC =
     "IMPLEMENT Ord FOR Vec:\n"
     "\tPUBLIC FUNCTION cmp(SELF: Vec, other: Vec) RETURNS integer:\n"
     "\t\tIF SELF.x NOT EQUAL other.x:\n"
-    "\t\t\tRETURN SELF.x LESS THAN other.x ? -1 : 1\n"
+    "\t\t\tRETURN CHOOSE -1 WHEN SELF.x LESS THAN other.x OTHERWISE 1\n"
     "\t\tEND\n"
-    "\t\tRETURN SELF.y LESS THAN other.y ? -1 : (SELF.y GREATER THAN other.y ? 1 : 0)\n"
+    "\t\tRETURN CHOOSE -1 WHEN SELF.y LESS THAN other.y OTHERWISE (CHOOSE 1 WHEN SELF.y GREATER THAN other.y OTHERWISE 0)\n"
     "\tEND FUNCTION cmp\n"
     "END IMPLEMENT Vec\n";
 

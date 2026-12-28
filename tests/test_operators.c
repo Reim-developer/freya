@@ -139,7 +139,7 @@ static void test_compound_assignment(void) {
                  "expected");
 }
 
-static void test_ternary_short_circuit(void) {
+static void test_conditional_short_circuit(void) {
     expect_output(
         "PRIVATE FUNCTION bump(MUTABLE VARIABLE state: ARRAY OF integer) RETURNS integer:\n"
         "\tBIND state AT 0 + 1 TO state AT 0\n"
@@ -147,18 +147,18 @@ static void test_ternary_short_circuit(void) {
         "END FUNCTION bump\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE state: ARRAY OF integer = ARRAY 0 END\n"
-        "\tprint(TRUE ? bump(state) : bump(state))\n"
-        "\tprint(FALSE ? bump(state) : bump(state))\n"
+        "\tprint(CHOOSE bump(state) WHEN TRUE OTHERWISE bump(state))\n"
+        "\tprint(CHOOSE bump(state) WHEN FALSE OTHERWISE bump(state))\n"
         "\tprint(state AT 0)\n"
-        "\tprint(1 LESS THAN 2 ? 3 LESS THAN 4 ? \"a\" : \"b\" : \"c\")\n"
+        "\tprint(CHOOSE (CHOOSE \"a\" WHEN 3 LESS THAN 4 OTHERWISE \"b\") WHEN 1 LESS THAN 2 OTHERWISE \"c\")\n"
         "END FUNCTION main\n",
         "1\n2\n2\na\n");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(TRUE ? 1 : \"x\")\n"
+    	"\tprint(CHOOSE 1 WHEN TRUE OTHERWISE \"x\")\n"
     	"END FUNCTION main\n",
                  "conditional branch type mismatch");
     expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(1 ? 2 : 3)\n"
+    	"\tprint(CHOOSE 2 WHEN 1 OTHERWISE 3)\n"
     	"END FUNCTION main\n",
                  "conditional condition must be boolean");
 }
@@ -242,7 +242,7 @@ int main(void) {
     RUN_TEST(test_exponent_and_floor_division);
     RUN_TEST(test_string_repeat_and_index);
     RUN_TEST(test_compound_assignment);
-    RUN_TEST(test_ternary_short_circuit);
+    RUN_TEST(test_conditional_short_circuit);
     RUN_TEST(test_membership);
     RUN_TEST(test_slicing);
     RUN_TEST(test_range_values);

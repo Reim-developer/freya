@@ -46,10 +46,10 @@ PRIVATE FUNCTION main() RETURNS integer:
 	VARIABLE nightly_exists: boolean = h.exists(nightly_file) AND NOT h.is_dir(nightly_file)
 	h.check(".github/workflows/release.yml exists", release_exists, release_file)
 	h.check(".github/workflows/nightly.yml exists", nightly_exists, nightly_file)
-	VARIABLE release: string = release_exists ? fs::read(release_file)
-		.value_or(EMPTY STRING) : EMPTY STRING
-	VARIABLE nightly: string = nightly_exists ? fs::read(nightly_file)
-		.value_or(EMPTY STRING) : EMPTY STRING
+	VARIABLE release: string = CHOOSE fs::read(release_file).value_or(EMPTY STRING) WHEN
+		release_exists OTHERWISE EMPTY STRING
+	VARIABLE nightly: string = CHOOSE fs::read(nightly_file).value_or(EMPTY STRING) WHEN
+		nightly_exists OTHERWISE EMPTY STRING
 	VARIABLE release_needles: ARRAY OF string =
 		ARRAY "WixToolset.UI.wixext/5.0.2", "-ext WixToolset.UI.wixext", "smoke-msi.ps1", "mv \"freya-$version.pkg\" \"freya-${{{{ matrix.slug }}.pkg\"", "-nightly.$(date -u +%Y%m%d)", END
 	VARIABLE release_messages: ARRAY OF string =
@@ -91,7 +91,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 		BIND i + 1 TO i
 	END
 	BIND checksum_checks(h, release, nightly) TO h
-	RETURN h.finish("release_assets", h.is_windows() ? 20 : 27)
+	RETURN h.finish("release_assets", CHOOSE 20 WHEN h.is_windows() OTHERWISE 27)
 END FUNCTION main
 
 PRIVATE FUNCTION checksum_checks(MUTABLE VARIABLE h: harness::Harness, release: string,

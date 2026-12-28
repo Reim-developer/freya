@@ -100,7 +100,8 @@ PRIVATE CLASS Suite:
 			END
 		END
 		MUTABLE VARIABLE context: hippo::Context = SELF.context
-		context.check(name, condition, len(shown) GREATER THAN 2000 ? shown AT 0..2000 : shown)
+		context.check(name, condition, CHOOSE shown AT 0..2000 WHEN
+			len(shown) GREATER THAN 2000 OTHERWISE shown)
 		BIND context TO SELF.context
 	END FUNCTION check
 	PUBLIC FUNCTION outcome(SELF: SELF) RETURNS hippo::Outcome:
@@ -406,8 +407,8 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		client::jget(client::jget(client::jat(defined.1, 0), "range"), "start")
 	VARIABLE wanted: (integer, integer) = client::pos_of(lib_text(), "add(", 0, 0)
 	s.check("definition add range start", client::jnum(client::jget(start, "line")) EQUAL
-		(wanted.0 AS float) AND client::jnum(client::jget(start, "character")) EQUAL (wanted.1 AS float),
-		json::stringify(defined.1))
+		(wanted.0 AS float) AND client::jnum(client::jget(start, "character")) EQUAL
+		(wanted.1 AS float), json::stringify(defined.1))
 	BIND definition_uri(s, "lib::render", 6) TO defined
 	BIND defined.0 TO s
 	s.check("definition overload set returns every member", client::jlen(defined.1) EQUAL 2,
@@ -597,8 +598,8 @@ PRIVATE FUNCTION phase_rename(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		VARIABLE start: JsonValue = client::jget(client::jget(edit, "range"), "start")
 		VARIABLE line_no: integer = (client::jnum(client::jget(start, "line")) AS integer)
 		VARIABLE character: integer = (client::jnum(client::jget(start, "character")) AS integer)
-		VARIABLE line: string = line_no GREATER THAN OR EQUAL 0 AND
-			line_no LESS THAN len(lines) ? lines AT line_no : EMPTY STRING
+		VARIABLE line: string = CHOOSE lines AT line_no WHEN line_no GREATER THAN OR EQUAL 0 AND
+			line_no LESS THAN len(lines) OTHERWISE EMPTY STRING
 		s.check("rename greet spares comment", NOT line.contains("comment"), line)
 		MUTABLE VARIABLE quote_at: integer = -1
 		MUTABLE VARIABLE i: integer = 0
@@ -819,12 +820,11 @@ END FUNCTION change_lib
 // Rename a lib function in one full-text change, so the
 // declaration and its END FUNCTION name move together and
 // no intermediate mismatched state is ever published.
-PRIVATE FUNCTION rename_lib(MUTABLE VARIABLE s: Suite, version: integer,
-	from_name: string, to_name: string) RETURNS Suite:
-	BIND s.lib_now.replace("PUBLIC FUNCTION {from_name}(",
-		"PUBLIC FUNCTION {to_name}(") TO s.lib_now
-	BIND s.lib_now.replace("END FUNCTION {from_name}",
-		"END FUNCTION {to_name}") TO s.lib_now
+PRIVATE FUNCTION rename_lib(MUTABLE VARIABLE s: Suite, version: integer, from_name: string,
+	to_name: string) RETURNS Suite:
+	BIND s.lib_now.replace("PUBLIC FUNCTION {from_name}(", "PUBLIC FUNCTION {to_name}(") TO s
+		.lib_now
+	BIND s.lib_now.replace("END FUNCTION {from_name}", "END FUNCTION {to_name}") TO s.lib_now
 	BIND did_change(s, s.lib_uri, version,
 		JsonValue::Array(ARRAY client::obj(ARRAY "text" END,
 		ARRAY JsonValue::String(s.lib_now) END) END)) TO s

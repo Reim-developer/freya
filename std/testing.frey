@@ -68,6 +68,6 @@ IMPLEMENT Harness:
 	END FUNCTION check_eq_string
 	EXPORT FUNCTION summary(SELF: Harness) RETURNS integer:
 		print("{SELF.passed} passed, {SELF.failed} failed")
-		RETURN SELF.failed EQUAL 0 ? 0 : 1
+		RETURN CHOOSE 0 WHEN SELF.failed EQUAL 0 OTHERWISE 1
 	END FUNCTION summary
 END IMPLEMENT Harness

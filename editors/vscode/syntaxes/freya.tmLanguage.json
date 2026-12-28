@@ -252,7 +252,7 @@
           "name": "keyword.control.flow.freya"
         },
         {
-          "match": "\\b(OTHERWISE)\\s+(ERROR|ABSENT)\\b",
+          "match": "\\b(CHOOSE|WHEN|OTHERWISE)\\b",
           "name": "keyword.control.flow.freya"
         },
         {
@@ -314,10 +314,6 @@
         {
           "match": "<<|>>|\\.\\.|::",
           "name": "keyword.operator.shift.freya"
-        },
-        {
-          "match": "\\?",
-          "name": "keyword.operator.conditional.freya"
         }
       ]
     },

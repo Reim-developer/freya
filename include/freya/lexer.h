@@ -68,6 +68,8 @@ typedef enum {
     FREYA_TOK_EMPTY,
     FREYA_TOK_STRING_KW,
     FREYA_TOK_EXPORT,
+    FREYA_TOK_CHOOSE,
+    FREYA_TOK_WHEN,
     /* Symbols */
     FREYA_TOK_COLON,
     FREYA_TOK_COMMA,

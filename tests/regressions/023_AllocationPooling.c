@@ -52,7 +52,7 @@ void test_regression_023_allocation_pooling(void) {
         "PRIVATE FUNCTION helper() RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..20000:\n"
-        "\t\tVARIABLE s: Shape = i % 2 EQUAL 0 ? Shape::Circle(i % 5) : Shape::Square(i % 3)\n"
+        "\t\tVARIABLE s: Shape = CHOOSE Shape::Circle(i % 5) WHEN i % 2 EQUAL 0 OTHERWISE Shape::Square(i % 3)\n"
         "\t\tBIND total + (MATCH s { CASE Circle(r) THEN r, CASE Square(q) THEN q }) TO total\n"
         "\t\tVARIABLE p: Point = NEW Point(x: i % 7, y: i % 11, name: \"pt\")\n"
         "\t\tVARIABLE q: Point = p\n"

@@ -105,7 +105,8 @@ EXPORT CLASS Builder:
 		assert(SELF.module_entries.get(path).is_none(), "module '" + path +
 			"' is declared twice in the tree")
 		MUTABLE VARIABLE entry: string =
-			(tier EQUAL 2 ? "EXPORT" : tier EQUAL 1 ? "PUBLIC" : "mod") + "\t" + path
+			(CHOOSE "EXPORT" WHEN tier EQUAL
+			2 OTHERWISE(CHOOSE "PUBLIC" WHEN tier EQUAL 1 OTHERWISE "mod")) + "\t" + path
 		FOR file: string IN files:
 			assert(len(file) GREATER THAN 0, "module '" + path + "' declares an empty file name")
 			BIND entry + "\t" + file TO entry

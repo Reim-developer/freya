@@ -294,8 +294,8 @@ PUBLIC CLASS Client:
 				CASE Success(chunk):
 					IF chunk.eof OR chunk.timed_out:
 						BIND TRUE TO SELF.dead
-						BIND chunk.eof ? "server closed stdout" : "no response within 240s" TO SELF
-							.failure_reason
+						BIND CHOOSE "server closed stdout" WHEN chunk
+							.eof OTHERWISE "no response within 240s" TO SELF.failure_reason
 
 						RETURN JsonValue::Null
 					END
@@ -461,7 +461,7 @@ PRIVATE FUNCTION describe(message: JsonValue) RETURNS string:
 	VARIABLE method: string = jstr(jget(message, "method"))
 	IF method NOT EQUAL EMPTY STRING:
 		VARIABLE uri: string = jstr(jget(jget(message, "params"), "uri"))
-		RETURN uri EQUAL EMPTY STRING ? method : method + " " + uri
+		RETURN CHOOSE method WHEN uri EQUAL EMPTY STRING OTHERWISE method + " " + uri
 	END
 	RETURN "response id=" + json::stringify(jget(message, "id"))
 END FUNCTION describe

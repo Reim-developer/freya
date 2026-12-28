@@ -144,6 +144,13 @@ in the superseded 0.2.0 section.
   `SHADOW` on a binding that shadows nothing is a compile
   error. Same-scope redeclaration remains a duplicate.
 
+- The conditional expression is spelled in full:
+  `CHOOSE value WHEN condition OTHERWISE other`. Only the
+  selected branch evaluates, both branches must have the
+  same type, and a nested conditional groups in
+  parentheses. The symbolic conditional form is a plain
+  error, and `CHOOSE` and `WHEN` are reserved keywords.
+
 - The asynchronous keyword is spelled in full:
   `PRIVATE ASYNCHRONOUS FUNCTION`, `ASYNCHRONOUS ANONYMOUS
   FUNCTION`, and the `std/asynchronous` module imported with

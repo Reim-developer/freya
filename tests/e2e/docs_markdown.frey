@@ -158,7 +158,7 @@ PUBLIC FUNCTION anchors(text: string) RETURNS ARRAY OF string:
 					bases.push(base)
 					counts.push(1)
 				END
-				result.push(seen EQUAL 0 ? base : "{base}-{seen}")
+				result.push(CHOOSE base WHEN seen EQUAL 0 OTHERWISE "{base}-{seen}")
 			END
 		END
 	END

@@ -554,8 +554,8 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
             if (check(parser, FREYA_TOK_COLON)) {
                 /* Format spec {expr:width}, {expr:width.precision},
                    or {expr:.precision}; stored on the chunk before
-                   this expression. A colon inside a nested ternary
-                   or match was consumed by freya_parser_parse_expr itself. */
+                   this expression. A colon inside a nested match
+                   was consumed by freya_parser_parse_expr itself. */
                 FreyaInterpPart *spec = (FreyaInterpPart *)freya_vec_get(
                     &expr->interp_parts, expr->interp_parts.count - 1);
                 advance(parser); /* : */
