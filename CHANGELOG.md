@@ -390,6 +390,14 @@ in the superseded 0.2.0 section.
   `xs.map(...)`, partial application through an anonymous
   function, `>>` as right shift, and macro `$` forms.
 
+- A `COMMENT` `EXAMPLE` may carry an `OUTPUT` section
+  closed by `END OUTPUT`: `freya test` executes the example
+  as a test named for its declaration and compares its
+  stdout exactly with the `OUTPUT` text, each line
+  terminated by a newline. An example without `OUTPUT` is
+  checked and never executed, as before, and an ordinary
+  run never executes an example.
+
 - Function overloading: free functions, class methods, and
   inherent `IMPLEMENT` methods may form an overload set
   sharing one name, visibility, and module, each declared

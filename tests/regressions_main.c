@@ -161,6 +161,7 @@ void test_regression_173_choose_when_otherwise(void);
 void test_regression_174_structured_comment_blocks(void);
 void test_regression_175_generic_convert_as(void);
 void test_regression_176_generic_overloads(void);
+void test_regression_177_comment_example_output(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -324,5 +325,6 @@ int main(void) {
     RUN_TEST(test_regression_174_structured_comment_blocks);
     RUN_TEST(test_regression_175_generic_convert_as);
     RUN_TEST(test_regression_176_generic_overloads);
+    RUN_TEST(test_regression_177_comment_example_output);
     return UNITY_END();
 }

@@ -265,6 +265,8 @@ typedef struct {
     int setup_index;
     int teardown_index;
     int skip;
+    const char *expected_output; /* COMMENT EXAMPLE OUTPUT
+                                    section, or NULL */
 } FreyaCompiledTest;
 
 /* Controlled reflection registry: a compile-time snapshot of the

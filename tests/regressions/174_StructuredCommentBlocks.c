@@ -126,7 +126,7 @@ void test_regression_174_structured_comment_blocks(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
-        "expected DESCRIPTION, EXAMPLE, RETURNS");
+        "expected DESCRIPTION, EXAMPLE, OUTPUT, RETURNS");
     /* A block must precede a declaration, not an import
        or the end of the file. */
     expect_comment_rejected(

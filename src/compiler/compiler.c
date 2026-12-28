@@ -860,6 +860,7 @@ FreyaCompiledProgram *freya_compile_with_options(
                           ? (int)at
                           : -1;
             test->skip = function->test_skip;
+            test->expected_output = function->comment_output;
         }
         freya_name_index_free(&setup_by_file);
         freya_name_index_free(&teardown_by_file);

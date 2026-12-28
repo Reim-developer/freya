@@ -102,9 +102,11 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
     char comment[4096] = "";
     char description[8192] = "";
     char example[8192] = "";
+    char output[8192] = "";
     char returns[4096] = "";
     int in_comment = 0;
-    int section = 0; /* 1 description, 2 example, 3 returns */
+    /* 1 description, 2 example, 3 returns, 4 output */
+    int section = 0;
     if (argc < 3) {
         fputs("freya doc: error[E1902]: expected a file\n",
               err);
@@ -175,6 +177,7 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
             char *target = section == 1   ? description
                            : section == 2 ? example
                            : section == 3 ? returns
+                           : section == 4 ? output
                                           : NULL;
             size_t capacity = section == 3 ? sizeof returns
                                            : sizeof description;
@@ -187,6 +190,8 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
                 section = 2;
             } else if (strcmp(line, "RETURNS") == 0) {
                 section = 3;
+            } else if (strcmp(line, "OUTPUT") == 0) {
+                section = 4;
             } else if (strncmp(line, "END ", 4) == 0) {
                 section = 0;
             } else if (target != NULL) {
@@ -200,6 +205,7 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
             section = 0;
             description[0] = '\0';
             example[0] = '\0';
+            output[0] = '\0';
             returns[0] = '\0';
         } else if (strncmp(line, "//", 2) == 0) {
             const char *body = line + 2;
@@ -227,18 +233,24 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
             if (example[0] != '\0') {
                 fprintf(out, "```freya\n%s```\n\n", example);
             }
+            if (output[0] != '\0') {
+                fprintf(out, "Output:\n\n```text\n%s```\n\n",
+                        output);
+            }
             if (returns[0] != '\0') {
                 fprintf(out, "**Returns:** %s\n", returns);
             }
             comment[0] = '\0';
             description[0] = '\0';
             example[0] = '\0';
+            output[0] = '\0';
             returns[0] = '\0';
         } else if (line[0] != '\0' &&
                    strncmp(line, "ANNOTATIONS", 11) != 0) {
             comment[0] = '\0';
             description[0] = '\0';
             example[0] = '\0';
+            output[0] = '\0';
             returns[0] = '\0';
         }
         if (end == NULL) {

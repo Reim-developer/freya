@@ -11,7 +11,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 	BIND native_testing(h) TO h
 	BIND declared_test_targets(h) TO h
 	BIND cli_contract(h) TO h
-	RETURN h.finish("cli", 37)
+	RETURN h.finish("cli", 39)
 END FUNCTION main
 
 PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
@@ -270,6 +270,33 @@ PRIVATE FUNCTION native_testing(MUTABLE VARIABLE h: harness::Harness) RETURNS ha
 		.contains("no tests found"), "rc={empty_run.status} err={empty_run.stderr}")
 	VARIABLE missing_path: process::Output = h.run(ARRAY "test", "/nonexistent/freya-test" END)
 	h.check("freya test missing path", missing_path.status EQUAL 2, "rc={missing_path.status}")
+	// A COMMENT EXAMPLE with OUTPUT runs as an example test
+	// named for its declaration; a mismatch names it and
+	// shows expected and actual stdout.
+	h.write(path::join(root, "example_test.frey"),
+		"COMMENT\n" + "EXAMPLE\n" + "print(add(2, 3))\n" + "END EXAMPLE\n" +
+		"OUTPUT\n" + "5\n" + "END OUTPUT\n" + "END COMMENT\n" +
+		"PRIVATE FUNCTION add(a: integer, b: integer) RETURNS integer:\n" +
+		"\tRETURN a + b\n" + "END FUNCTION add\n")
+	VARIABLE example_match: process::Output =
+		h.run(ARRAY "test", path::join(root, "example_test.frey") END)
+	h.check("freya test comment example output match", example_match.status EQUAL 0 AND
+		example_match.stdout.contains("::example for add ... ok") AND
+		example_match.stdout.contains("1 passed, 0 failed"),
+		"rc={example_match.status} out={example_match.stdout} err={example_match.stderr}")
+	h.write(path::join(root, "example_mismatch_test.frey"),
+		"COMMENT\n" + "EXAMPLE\n" + "print(add(2, 3))\n" + "END EXAMPLE\n" +
+		"OUTPUT\n" + "6\n" + "END OUTPUT\n" + "END COMMENT\n" +
+		"PRIVATE FUNCTION add(a: integer, b: integer) RETURNS integer:\n" +
+		"\tRETURN a + b\n" + "END FUNCTION add\n")
+	VARIABLE example_mismatch: process::Output =
+		h.run(ARRAY "test", path::join(root, "example_mismatch_test.frey") END)
+	h.check("freya test comment example output mismatch", example_mismatch.status EQUAL 1 AND
+		example_mismatch.stdout.contains("::example for add ... FAILED") AND
+		example_mismatch.stdout.contains("example output mismatch for 'example for add'") AND
+		example_mismatch.stdout.contains("expected stdout:\n6\n") AND
+		example_mismatch.stdout.contains("actual stdout:\n5\n"),
+		"rc={example_mismatch.status} out={example_mismatch.stdout} err={example_mismatch.stderr}")
 	VARIABLE unknown: process::Output = h.run(ARRAY "test", "--bogus" END)
 	h.check("freya test unknown option", unknown.status EQUAL 2, "rc={unknown.status}")
 	VARIABLE no_value: process::Output = h.run(ARRAY "test", "--filter" END)

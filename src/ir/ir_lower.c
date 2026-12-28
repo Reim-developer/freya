@@ -653,6 +653,7 @@ static void lower_function(Lower *lower, const FreyaFunction *from,
     to->is_test = from->is_test;
     to->test_skip = from->test_skip;
     to->test_name = from->test_name;
+    to->comment_output = from->comment_output;
     to->is_setup = from->is_setup;
     to->is_teardown = from->is_teardown;
     to->is_class_member = from->is_class_member;

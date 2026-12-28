@@ -12,6 +12,9 @@
  *   EXAMPLE
  *   print(add(2, 3))
  *   END EXAMPLE
+ *   OUTPUT
+ *   5
+ *   END OUTPUT
  *   RETURNS
  *   The sum.
  *   END RETURNS
@@ -20,17 +23,23 @@
  *
  * The lexer delivers the whole block as one token; this
  * file splits and validates the sections. DESCRIPTION,
- * EXAMPLE, and RETURNS are each optional, at most once,
- * and closed by END <section>. The EXAMPLE section holds
- * statements: they are parsed into a synthetic
+ * EXAMPLE, OUTPUT, and RETURNS are each optional, at most
+ * once, and closed by END <section>. The EXAMPLE section
+ * holds statements: they are parsed into a synthetic
  * is_comment_example function in the same module, so the
  * checker syntax- and type-checks them in module scope.
- * The example is never executed. A block that does not
- * precede a declaration is a plain error. */
+ * OUTPUT requires EXAMPLE: with it, the example is a test
+ * the example runner executes, comparing stdout exactly
+ * with the OUTPUT text, each line terminated by a newline.
+ * Without OUTPUT the example is never executed. A block
+ * that does not precede a declaration is a plain error. */
 
 static const char *const SECTION_NAMES[] = {
-    "DESCRIPTION", "EXAMPLE", "RETURNS",
+    "DESCRIPTION", "EXAMPLE", "OUTPUT", "RETURNS",
 };
+#define SECTION_COUNT 4
+#define SECTION_EXAMPLE 1
+#define SECTION_OUTPUT 2
 
 static void comment_error(Parser *parser, FreyaSpan span,
                           const char *message) {
@@ -54,7 +63,7 @@ static int line_is(const BlockLine *line, const char *word) {
 
 static int section_index(const BlockLine *line) {
     size_t i;
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < SECTION_COUNT; i++) {
         if (line_is(line, SECTION_NAMES[i])) {
             return (int)i;
         }
@@ -106,6 +115,7 @@ int freya_parser_doc_pending(const Parser *parser) {
 static void parse_example(Parser *parser, FreyaProgram *program,
                           const FreyaToken *block,
                           const char *example,
+                          const char *output,
                           size_t example_line,
                           size_t example_offset) {
     FreyaDiagList diags;
@@ -146,6 +156,20 @@ static void parse_example(Parser *parser, FreyaProgram *program,
     freya_parser_init_function(&function, NULL, block->span);
     function.name = freya_arena_strdup(parser->arena, internal);
     function.is_comment_example = 1;
+    if (output != NULL) {
+        /* Expected stdout: the OUTPUT lines, each terminated
+           by a newline. An empty section expects empty
+           stdout. */
+        size_t length = strlen(output);
+        char *expected = (char *)freya_arena_alloc(
+            parser->arena, length + 2);
+        memcpy(expected, output, length);
+        if (length > 0) {
+            expected[length++] = '\n';
+        }
+        expected[length] = '\0';
+        function.comment_output = expected;
+    }
     function.return_type =
         freya_parser_new_type(parser, FREYA_TYPE_VOID, block->span);
     function.body = body;
@@ -163,8 +187,8 @@ void freya_parser_parse_comment_block(Parser *parser,
     size_t capacity = 16;
     size_t pos = 0;
     size_t i;
-    int seen[3] = {0, 0, 0};
-    const char *sections[3] = {NULL, NULL, NULL};
+    int seen[SECTION_COUNT] = {0, 0, 0, 0};
+    const char *sections[SECTION_COUNT] = {NULL, NULL, NULL, NULL};
     size_t example_line = 0;
     size_t example_offset = 0;
     if (parser->has_pending_doc) {
@@ -227,8 +251,9 @@ void freya_parser_parse_comment_block(Parser *parser,
         if (section < 0) {
             char message[160];
             snprintf(message, sizeof message,
-                     "expected DESCRIPTION, EXAMPLE, RETURNS, "
-                     "or END COMMENT in the COMMENT block");
+                     "expected DESCRIPTION, EXAMPLE, OUTPUT, "
+                     "RETURNS, or END COMMENT in the COMMENT "
+                     "block");
             comment_error(
                 parser,
                 freya_span_make(block->span.offset +
@@ -281,22 +306,39 @@ void freya_parser_parse_comment_block(Parser *parser,
         }
         sections[section] =
             section_text(parser, text, lines, first, i);
-        if (section == 1) {
+        if (section == SECTION_EXAMPLE) {
             example_line = block->span.line + first;
             example_offset =
                 block->span.offset + lines[first].raw_offset;
         }
         i++; /* END <section> */
     }
+    if (sections[SECTION_OUTPUT] != NULL &&
+        sections[SECTION_EXAMPLE] == NULL) {
+        comment_error(parser, block->span,
+                      "an OUTPUT section requires an EXAMPLE "
+                      "section in the COMMENT block");
+    }
     memset(&parser->pending_doc, 0, sizeof parser->pending_doc);
     parser->pending_doc.span = block->span;
     parser->pending_doc.description = sections[0];
-    parser->pending_doc.example = sections[1];
-    parser->pending_doc.returns = sections[2];
+    parser->pending_doc.example = sections[SECTION_EXAMPLE];
+    parser->pending_doc.output = sections[SECTION_OUTPUT];
+    parser->pending_doc.returns = sections[3];
     parser->has_pending_doc = 1;
-    if (sections[1] != NULL && sections[1][0] != '\0') {
-        parse_example(parser, program, block, sections[1],
-                      example_line, example_offset);
+    if (sections[SECTION_EXAMPLE] != NULL &&
+        sections[SECTION_EXAMPLE][0] != '\0') {
+        parse_example(parser, program, block,
+                      sections[SECTION_EXAMPLE],
+                      sections[SECTION_OUTPUT], example_line,
+                      example_offset);
+    } else if (sections[SECTION_OUTPUT] != NULL &&
+               sections[SECTION_EXAMPLE] != NULL) {
+        /* An empty EXAMPLE with OUTPUT still runs: it prints
+           nothing, so only an empty OUTPUT matches. */
+        parse_example(parser, program, block, "",
+                      sections[SECTION_OUTPUT], example_line,
+                      example_offset);
     }
     skip_newlines(parser);
 }
@@ -327,4 +369,156 @@ void freya_parser_reject_pending_doc(Parser *parser,
              what);
     comment_error(parser, parser->pending_doc.span, message);
     parser->has_pending_doc = 0;
+}
+
+/* Names each OUTPUT example as a test for its declaration.
+   The declaration is the one starting at or after the
+   block's decl_offset with the smallest span offset; the
+   synthetic example function is found by its internal name.
+   A second example for the same declaration name (an
+   overload set) is disambiguated by its line. */
+void freya_parser_name_comment_examples(Parser *parser,
+                                        FreyaProgram *program) {
+    size_t d;
+    size_t i;
+    for (d = 0; d < program->docs.count; d++) {
+        const FreyaDocComment *doc =
+            (const FreyaDocComment *)freya_vec_get(&program->docs,
+                                                   d);
+        char internal[40];
+        const char *decl_name = NULL;
+        size_t best_offset = (size_t)-1;
+        int duplicate = 0;
+        if (doc->output == NULL) {
+            continue;
+        }
+        snprintf(internal, sizeof internal, "$COMMENT$%zu",
+                 doc->span.line);
+        for (i = 0; i < program->functions.count; i++) {
+            const FreyaFunction *function =
+                (const FreyaFunction *)freya_vec_get(
+                    &program->functions, i);
+            if (!function->is_comment_example &&
+                function->name != NULL &&
+                function->name[0] != '$' &&
+                function->span.offset >= doc->decl_offset &&
+                function->span.offset < best_offset) {
+                best_offset = function->span.offset;
+                decl_name = function->name;
+            }
+        }
+        for (i = 0; i < program->structs.count; i++) {
+            const FreyaStructDecl *decl =
+                (const FreyaStructDecl *)freya_vec_get(
+                    &program->structs, i);
+            if (decl->span.offset >= doc->decl_offset &&
+                decl->span.offset < best_offset) {
+                best_offset = decl->span.offset;
+                decl_name = decl->name;
+            }
+        }
+        for (i = 0; i < program->enums.count; i++) {
+            const FreyaEnumDecl *decl =
+                (const FreyaEnumDecl *)freya_vec_get(
+                    &program->enums, i);
+            if (decl->span.offset >= doc->decl_offset &&
+                decl->span.offset < best_offset) {
+                best_offset = decl->span.offset;
+                decl_name = decl->name;
+            }
+        }
+        for (i = 0; i < program->traits.count; i++) {
+            const FreyaTraitDecl *decl =
+                (const FreyaTraitDecl *)freya_vec_get(
+                    &program->traits, i);
+            if (decl->span.offset >= doc->decl_offset &&
+                decl->span.offset < best_offset) {
+                best_offset = decl->span.offset;
+                decl_name = decl->name;
+            }
+        }
+        for (i = 0; i < program->aliases.count; i++) {
+            const FreyaAliasDecl *decl =
+                (const FreyaAliasDecl *)freya_vec_get(
+                    &program->aliases, i);
+            if (decl->span.offset >= doc->decl_offset &&
+                decl->span.offset < best_offset) {
+                best_offset = decl->span.offset;
+                decl_name = decl->name;
+            }
+        }
+        for (i = 0; i < program->constants.count; i++) {
+            const FreyaConstantDecl *decl =
+                (const FreyaConstantDecl *)freya_vec_get(
+                    &program->constants, i);
+            if (decl->span.offset >= doc->decl_offset &&
+                decl->span.offset < best_offset) {
+                best_offset = decl->span.offset;
+                decl_name = decl->name;
+            }
+        }
+        for (i = 0; i < program->implement_blocks.count; i++) {
+            const FreyaImplementDecl *decl =
+                (const FreyaImplementDecl *)freya_vec_get(
+                    &program->implement_blocks, i);
+            if (decl->receiver != NULL &&
+                decl->receiver->struct_name != NULL &&
+                decl->span.offset >= doc->decl_offset &&
+                decl->span.offset < best_offset) {
+                best_offset = decl->span.offset;
+                decl_name = decl->receiver->struct_name;
+            }
+        }
+        for (i = 0; i < d; i++) {
+            const FreyaDocComment *earlier =
+                (const FreyaDocComment *)freya_vec_get(
+                    &program->docs, i);
+            if (earlier->output != NULL &&
+                earlier->decl_offset <= doc->decl_offset &&
+                decl_name != NULL) {
+                /* Same-name declarations are told apart by
+                   line only when an earlier example test
+                   already took the plain name; the checker
+                   duplicate-test rule is the backstop. */
+                size_t f;
+                for (f = 0; f < program->functions.count; f++) {
+                    const FreyaFunction *function =
+                        (const FreyaFunction *)freya_vec_get(
+                            &program->functions, f);
+                    char plain[256];
+                    snprintf(plain, sizeof plain, "example for %s",
+                             decl_name);
+                    if (function->is_comment_example &&
+                        function->test_name != NULL &&
+                        strcmp(function->test_name, plain) == 0) {
+                        duplicate = 1;
+                    }
+                }
+            }
+        }
+        for (i = 0; i < program->functions.count; i++) {
+            FreyaFunction *function = (FreyaFunction *)freya_vec_get(
+                &program->functions, i);
+            char name[320];
+            if (!function->is_comment_example ||
+                function->name == NULL ||
+                strcmp(function->name, internal) != 0) {
+                continue;
+            }
+            if (decl_name != NULL && duplicate) {
+                snprintf(name, sizeof name,
+                         "example for %s (line %zu)", decl_name,
+                         doc->span.line);
+            } else if (decl_name != NULL) {
+                snprintf(name, sizeof name, "example for %s",
+                         decl_name);
+            } else {
+                snprintf(name, sizeof name,
+                         "example at line %zu", doc->span.line);
+            }
+            function->is_test = 1;
+            function->test_name =
+                freya_arena_strdup(parser->arena, name);
+        }
+    }
 }

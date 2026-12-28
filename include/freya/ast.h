@@ -967,8 +967,12 @@ struct FreyaFunction {
        no source identifier can spell. test_name is the display name
        from test "...":; test_skip marks test "..." skip:. */
     int is_test;
-    int is_comment_example; /* EXAMPLE section body: checked,
-                               never called */
+    int is_comment_example; /* EXAMPLE section body: checked
+                               on every build; executed only
+                               by the example runner when an
+                               OUTPUT section is present */
+    const char *comment_output; /* expected stdout of the
+                                   example, or NULL */
     int test_skip;
     const char *test_name;
     int is_setup;
@@ -1267,12 +1271,16 @@ typedef struct {
    declaration the block documents. The EXAMPLE section is
    also parsed into a synthetic is_comment_example
    function, so it is syntax- and type-checked in module
-   scope and never executed. */
+   scope. With an OUTPUT section the example is also a
+   test: the example runner executes it and compares its
+   stdout exactly with the OUTPUT text, each line
+   terminated by a newline. */
 typedef struct {
     FreyaSpan span;
     size_t decl_offset;
     const char *description;
     const char *example;
+    const char *output;
     const char *returns;
     const char *file;
 } FreyaDocComment;

@@ -523,6 +523,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         skip_newlines(&parser);
     }
     freya_parser_reject_pending_doc(&parser, "the end of the file");
+    freya_parser_name_comment_examples(&parser, &result.program);
     return result;
 }
 

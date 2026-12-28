@@ -43,8 +43,9 @@ static int fold_constant_string(FreyaChecker *checker,
 
 static int test_block_included(const FreyaChecker *checker,
                                const FreyaFunction *function) {
-    if (!function->is_test && !function->is_setup &&
-        !function->is_teardown) {
+    if (function->is_comment_example ||
+        (!function->is_test && !function->is_setup &&
+         !function->is_teardown)) {
         return 1;
     }
     if (!checker->options.include_tests) {
