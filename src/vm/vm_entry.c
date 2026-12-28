@@ -130,6 +130,8 @@ static void vm_init(FreyaVm *vm, FreyaArena *arena,
     vm->jit_ctx.scalar_entries = vm->jit_scalar_entries;
     vm->jit_ctx.jit_calls_ptr =
         stats != NULL ? &stats->jit_calls : NULL;
+    vm->jit_ctx.finalizers_ptr =
+        freya_gc_finalizer_pending_count();
 }
 
 /* Runs one zero-argument entry function (main, a test, setup, or

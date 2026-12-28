@@ -123,6 +123,10 @@ static void visit_array_edges(FreyaArray *array, EdgeVisit visit,
    stack and cleanups. */
 static FREYA_TLS FreyaGeneratorFinalizer *finalizers;
 FREYA_TLS size_t freya_gc_finalizer_pending;
+
+size_t *freya_gc_finalizer_pending_count(void) {
+    return &freya_gc_finalizer_pending;
+}
 static FREYA_TLS size_t finalizer_capacity;
 
 static int generator_finalizer_candidate(FreyaArray *array) {

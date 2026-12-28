@@ -45,6 +45,13 @@ in the superseded 0.2.0 section.
   reference signature, and a closure capturing a reference
   still runs its body on the VM.
 
+- Small leaf callees inline into general JIT callers, as they
+  already did into scalar callers, so a hot `REFERENCE`
+  parameter leaf pays no per-call native frame setup. The
+  finalizer drain and recursion depth check still run at the
+  call site, errors report the callee span, and on-stack
+  replacement enters inlined code through an entry map.
+
 - `LIBRARY "c"` and `LIBRARY "m"` resolve a finite,
   documented registry of C library symbols (the
   `labs`/`strlen`/`sqrt`/`qsort`/`div`/`sprintf` class,

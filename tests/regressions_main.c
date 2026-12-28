@@ -169,6 +169,7 @@ void test_regression_181_shadow_enum_variant(void);
 void test_regression_182_comment_member_output_exact(void);
 void test_regression_183_jit_general_reference(void);
 void test_regression_184_no_line_comment(void);
+void test_regression_185_jit_general_inline_leaf(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -340,5 +341,6 @@ int main(void) {
     RUN_TEST(test_regression_182_comment_member_output_exact);
     RUN_TEST(test_regression_183_jit_general_reference);
     RUN_TEST(test_regression_184_no_line_comment);
+    RUN_TEST(test_regression_185_jit_general_inline_leaf);
     return UNITY_END();
 }

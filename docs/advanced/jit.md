@@ -266,23 +266,30 @@ General path:
   and scalar entries from the VM use a fixed argument buffer
   for up to 16 arguments.
 
-Small scalar leaf callees are inlined into a scalar caller at
-compile time: the callee body is spliced into the caller chunk
-with its locals remapped into an inline frame area, its constants
+Small leaf callees are inlined into a caller at compile time on
+both paths: the callee body is spliced into the caller chunk with
+its locals remapped into an inline frame area, its constants
 appended, and each return rewritten as a jump past the splice, so
 both emitters share one transform. Only leaf callees inline (no
-calls of their own, so inlining cannot nest or recurse), bounded
-by callee size, local count, and a total spliced-byte budget per
-caller. Semantics are unchanged: the recursion depth check still
-runs at the call site, and an error inside an inlined body is
-reported in the callee at the callee's own span. The one visible
-difference is accounting: an inlined call does not increment the
-JIT call counter, because no call happens. Heap (general-path)
-callees are not inlined. A function compiled for on-stack
-replacement is not inlined into either: inlining remaps locals
-and offsets, and a live VM frame must transfer into the native
-frame slot for slot, so OSR-compiled scalar code keeps the
-function's own chunk layout and calls its callees normally.
+call-like instruction of their own, so inlining cannot nest or
+recurse), bounded by callee size, local count, and a total
+spliced-byte budget per caller. A general caller inlines scalar
+and heap callees alike, including a `REFERENCE` parameter leaf,
+whose alias names the same place as on the VM; the splice exit
+releases every callee local, so no owned value lingers in the
+inline area between calls. Semantics are unchanged: queued
+finalizers drain and the recursion depth check still runs at the
+call site, and an error inside an inlined body is reported in the
+callee at the callee's own span. The one visible difference is
+accounting: an inlined call does not increment the JIT call
+counter, because no call happens. A generator or async body
+never inlines, because its suspended slots keep the function's
+own layout. Scalar code compiled for on-stack replacement is not
+inlined into, because a live VM frame must transfer slot for
+slot; general code inlines under both entries, with the resume
+dispatch mapping each original loop head to its transformed
+offset and the transfer zeroing the inline area below the
+operand stack.
 
 ---
 

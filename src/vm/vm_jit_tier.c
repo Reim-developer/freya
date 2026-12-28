@@ -236,6 +236,22 @@ static void jit_frame_buffer_release(FreyaVm *vm, FreyaValue *slots,
     }
 }
 
+/* Local slots the compiled general frame expects below its
+   operand stack: the function's own, plus the inline area when
+   small callees were inlined into it. An embedder table without
+   code_locals never inlines, so max_locals is exact there. */
+static size_t jit_code_locals(FreyaVm *vm, size_t index) {
+    const FreyaCompiledFunction *function =
+        &vm->program->functions[index];
+    size_t locals;
+    if (vm->options.jit->code_locals == NULL) {
+        return function->max_locals;
+    }
+    locals = vm->options.jit->code_locals(vm->jit_codes[index]);
+    return locals < function->max_locals ? function->max_locals
+                                         : locals;
+}
+
 FREYA_CALLS_GENERATED_CODE
 FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index, size_t argc,
                                  FreyaValue *closure_env,
@@ -248,20 +264,20 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index, size_t argc,
     size_t saved_capacity = vm->stack_capacity;
     size_t saved_frames = vm->frame_count;
     size_t saved_depth = vm->call_depth;
-    size_t capacity = callee->max_locals +
+    size_t locals = jit_code_locals(vm, index);
+    size_t capacity = locals +
                       vm->options.jit->code_max_stack(vm->jit_codes[index]) + 64;
     size_t i;
     FreyaValue result = freya_value_void();
     memset(&frame, 0, sizeof frame);
     frame.slots = jit_frame_buffer_acquire(vm, capacity, &capacity);
     frame.capacity = capacity;
-    frame.locals = callee->max_locals;
+    frame.locals = locals;
     frame.function_index = index;
     frame.result = freya_value_void();
     frame.count_ptr = &vm->stack_count;
     /* A void value is all zero bytes (kind 0). */
-    memset(frame.slots, 0,
-           callee->max_locals * sizeof *frame.slots);
+    memset(frame.slots, 0, locals * sizeof *frame.slots);
     if (argc > 0) {
         memcpy(frame.slots, vm->stack + vm->stack_count - argc,
                argc * sizeof *frame.slots);
@@ -280,9 +296,9 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index, size_t argc,
             &saved_stack[vm->frames[saved_frames - 1].base +
                          writeback_slot];
     }
-    frame.sp = frame.slots + callee->max_locals;
+    frame.sp = frame.slots + locals;
     vm->stack = frame.slots;
-    vm->stack_count = callee->max_locals;
+    vm->stack_count = locals;
     vm->stack_capacity = capacity;
     vm->frames[vm->frame_count].function = callee;
     vm->frames[vm->frame_count].ip = 0;
@@ -370,7 +386,9 @@ static void osr_transfer_general(FreyaVm *vm, size_t index, size_t target) {
     FreyaVmFrame *frame = &vm->frames[vm->frame_count - 1];
     size_t base = frame->base;
     size_t copied = vm->stack_count - base;
-    size_t capacity = function->max_locals +
+    size_t locals = jit_code_locals(vm, index);
+    size_t depth = copied - function->max_locals;
+    size_t capacity = locals +
                       vm->options.jit->code_max_stack(
                           vm->jit_codes[index]) +
                       64;
@@ -382,8 +400,8 @@ static void osr_transfer_general(FreyaVm *vm, size_t index, size_t target) {
     FreyaJitFrame jit_frame;
     FreyaValue result = freya_value_void();
     size_t i;
-    if (capacity < copied + 64) {
-        capacity = copied + 64;
+    if (capacity < locals + depth + 64) {
+        capacity = locals + depth + 64;
     }
     if (writeback_value == NULL &&
         frame->writeback_slot != (size_t)-1 && saved_frames > 1) {
@@ -394,18 +412,27 @@ static void osr_transfer_general(FreyaVm *vm, size_t index, size_t target) {
     memset(&jit_frame, 0, sizeof jit_frame);
     jit_frame.slots = jit_frame_buffer_acquire(vm, capacity, &capacity);
     jit_frame.capacity = capacity;
-    jit_frame.locals = function->max_locals;
+    jit_frame.locals = locals;
     jit_frame.function_index = index;
     jit_frame.writeback_value = writeback_value;
     jit_frame.result = freya_value_void();
     jit_frame.yield_value = freya_value_void();
     jit_frame.count_ptr = &vm->stack_count;
     jit_frame.resume_offset = target;
+    /* The function's own locals copy slot for slot, the inline
+       locals area (when small callees were inlined) starts void,
+       and the operand stack sits above both. */
     memcpy(jit_frame.slots, saved_stack + base,
-           copied * sizeof *jit_frame.slots);
-    jit_frame.sp = jit_frame.slots + copied;
+           function->max_locals * sizeof *jit_frame.slots);
+    memset(jit_frame.slots + function->max_locals, 0,
+           (locals - function->max_locals) *
+               sizeof *jit_frame.slots);
+    memcpy(jit_frame.slots + locals,
+           saved_stack + base + function->max_locals,
+           depth * sizeof *jit_frame.slots);
+    jit_frame.sp = jit_frame.slots + locals + depth;
     vm->stack = jit_frame.slots;
-    vm->stack_count = copied;
+    vm->stack_count = locals + depth;
     vm->stack_capacity = capacity;
     frame->base = 0;
     frame->ip = target;
