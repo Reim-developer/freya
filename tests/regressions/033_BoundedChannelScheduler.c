@@ -16,7 +16,12 @@
    The assertion is a scaling ratio, not an absolute bound:
    quadrupling the senders must cost well under the sixteen
    times a quadratic scheduler pays, on any machine, including
-   emulated CI runners where an absolute bound is meaningless. */
+   emulated CI runners where an absolute bound is meaningless.
+   Each size runs three times and the ratio uses the minima:
+   the test binary runs beside dozens of parallel Bazel tests,
+   and a single contended run inflates one side of the ratio
+   (the Windows MSVC 2022 job failed exactly that way), while
+   the minimum of three tracks the uncontended cost. */
 static double run_senders(int count, RunResult *result) {
     char source[2048];
     clock_t start;
@@ -58,16 +63,27 @@ static double run_senders(int count, RunResult *result) {
 }
 
 void test_regression_033_bounded_channel_scheduler(void) {
-    RunResult small;
-    RunResult large;
-    double small_time = run_senders(1000, &small);
-    double large_time = run_senders(4000, &large);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, small.status,
-                                  small.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("499500\n", small.output);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, large.status,
-                                  large.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("7998000\n", large.output);
+    double small_time = 0.0;
+    double large_time = 0.0;
+    int attempt;
+    for (attempt = 0; attempt < 3; attempt++) {
+        RunResult small;
+        RunResult large;
+        double elapsed = run_senders(1000, &small);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, small.status,
+                                      small.diagnostics);
+        TEST_ASSERT_EQUAL_STRING("499500\n", small.output);
+        if (attempt == 0 || elapsed < small_time) {
+            small_time = elapsed;
+        }
+        elapsed = run_senders(4000, &large);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, large.status,
+                                      large.diagnostics);
+        TEST_ASSERT_EQUAL_STRING("7998000\n", large.output);
+        if (attempt == 0 || elapsed < large_time) {
+            large_time = elapsed;
+        }
+    }
     /* Linear scaling costs about four times the small run;
        quadratic costs about sixteen. Ten is the midpoint, with
        a second of slack for fixed startup and timer noise. */
