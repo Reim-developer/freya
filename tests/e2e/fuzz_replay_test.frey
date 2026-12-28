@@ -36,8 +36,8 @@ PRIVATE FUNCTION main() RETURNS integer:
 		END
 		VARIABLE ran: process::Output =
 			h.run_program_full(binary, files, ARRAY END, ARRAY END, work, 300000)
-		VARIABLE expected: integer =
-			index LESS THAN len(expected_seeds) ? expected_seeds AT index : -1
+		VARIABLE expected: integer = CHOOSE expected_seeds AT index WHEN
+			index LESS THAN len(expected_seeds) OTHERWISE - 1
 		h.check("{path::basename(binary)} replays {corpus_name}", len(files) EQUAL expected AND
 			ran.status EQUAL 0,
 			"seeds={len(files)} expected={expected} rc={ran.status} out={ran.stdout} err={ran.stderr}")

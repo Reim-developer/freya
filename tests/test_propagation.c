@@ -102,8 +102,8 @@ static void test_conditional_still_works(void) {
     RunResult result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE flag: boolean = TRUE\n"
-        "\tprint(flag ? \"yes\" : \"no\")\n"
-        "\tprint(1 LESS THAN 2 ? 10 : 20)\n"
+        "\tprint(CHOOSE \"yes\" WHEN flag OTHERWISE \"no\")\n"
+        "\tprint(CHOOSE 10 WHEN 1 LESS THAN 2 OTHERWISE 20)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("yes\n10\n", result.output);

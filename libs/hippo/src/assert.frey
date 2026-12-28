@@ -100,7 +100,8 @@ END FUNCTION context
 // The empty string when the byte lists are equal, else a
 // message naming the first difference.
 EXPORT FUNCTION bytes_message(actual: ARRAY OF integer, expected: ARRAY OF integer) RETURNS string:
-	VARIABLE shared: integer = len(actual) LESS THAN len(expected) ? len(actual) : len(expected)
+	VARIABLE shared: integer = CHOOSE len(actual) WHEN
+		len(actual) LESS THAN len(expected) OTHERWISE len(expected)
 	FOR i: integer IN 0..shared:
 		IF actual AT i NOT EQUAL expected AT i:
 			RETURN "bytes differ at offset {i}: expected {expected AT i}, got {actual AT i} (lengths {len(expected)} and {len(actual)})"

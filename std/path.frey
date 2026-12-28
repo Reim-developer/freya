@@ -126,5 +126,5 @@ EXPORT FUNCTION normalize(path: string) RETURNS string:
 	IF absolute:
 		RETURN "/" + joined
 	END
-	RETURN len(joined) EQUAL 0 ? "." : joined
+	RETURN CHOOSE "." WHEN len(joined) EQUAL 0 OTHERWISE joined
 END FUNCTION normalize

@@ -46,8 +46,9 @@ PRIVATE FUNCTION main() RETURNS integer:
 		END
 		VARIABLE ran: process::Output =
 			h.run_full(argv, env_pairs, EMPTY STRING, FALSE, example, 300000)
-		VARIABLE want: integer = extras AT i.contains("--bogus") ? 2 : 0
-		VARIABLE label: string = extras AT i EQUAL EMPTY STRING ? "full" : extras AT i
+		VARIABLE want: integer = CHOOSE 2 WHEN extras AT i.contains("--bogus") OTHERWISE 0
+		VARIABLE label: string = CHOOSE "full" WHEN extras AT i EQUAL
+			EMPTY STRING OTHERWISE extras AT i
 		h.check("example {label}", ran.status EQUAL want AND ran.stdout.contains(expected AT i),
 			"rc={ran.status} want={want} out={ran.stdout} err={ran.stderr}")
 		BIND i + 1 TO i

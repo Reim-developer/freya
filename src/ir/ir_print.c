@@ -11,7 +11,7 @@
 
 static const char *const EXPR_KIND_NAMES[] = {
     "integer", "float", "boolean", "string", "name", "unary", "binary",
-    "call", "index", "field", "array", "structure", "ternary",
+    "call", "index", "field", "array", "structure", "conditional",
     "slice", "range", "variant", "match", "method_call",
     "lambda", "function_ref", "tuple", "try", "interpolate",
     "collection", "dynamic_coerce", "await", "unsafe", "macro_call",

@@ -108,7 +108,8 @@ EXPORT CLASS Deps:
 		assert(len(tag) EQUAL 0 OR len(rev) EQUAL 0, "dependency '" + name +
 			"' declares both a tag and a rev; name one")
 		RETURN SELF.declare(NEW Dependency(name: name, kind: "git", constraint: EMPTY STRING,
-			path: EMPTY STRING, git: url, rev: len(tag) GREATER THAN 0 ? tag : rev, subdir: subdir))
+			path: EMPTY STRING, git: url, rev: CHOOSE tag WHEN
+			len(tag) GREATER THAN 0 OTHERWISE rev, subdir: subdir))
 	END FUNCTION git
 	// Declares a registry dependency with an explicit
 	// version constraint: exact, caret, tilde, minimum,

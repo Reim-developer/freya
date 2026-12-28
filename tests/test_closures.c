@@ -99,7 +99,7 @@ static void test_recursive_closure_and_generic_hof(void) {
         "END FUNCTION apply\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE fact: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE fact (n: integer) RETURNS integer THEN\n"
-        "\t\tn LESS THAN OR EQUAL 1 ? 1 : n * fact(n - 1)\n"
+        "\t\tCHOOSE 1 WHEN n LESS THAN OR EQUAL 1 OTHERWISE n * fact(n - 1)\n"
         "\tprint(fact(6))\n"
         "\tVARIABLE id: Function(integer) RETURNS integer = identity OF integer\n"
         "\tprint(apply OF integer(id, 42))\n"

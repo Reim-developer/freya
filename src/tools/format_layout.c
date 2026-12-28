@@ -70,6 +70,8 @@ static int is_binary_operator(FreyaTokenKind kind) {
     case FREYA_TOK_SHL:
     case FREYA_TOK_SHR:
     case FREYA_TOK_STARSTAR:
+    case FREYA_TOK_CHOOSE:
+    case FREYA_TOK_WHEN:
     case FREYA_TOK_FAT_ARROW:
     case FREYA_TOK_PLUS_ASSIGN:
     case FREYA_TOK_MINUS_ASSIGN:
@@ -169,8 +171,6 @@ void freya_format_layout_free(FreyaFormatLayout *layout) {
     free(layout->bracket_depth);
     free(layout->last_interp);
     free(layout->generic_lt);
-    free(layout->ternary_question);
-    free(layout->ternary_colon);
     free(layout->match_open);
     free(layout->space_before);
     free(layout->break_depth);
@@ -191,19 +191,11 @@ static int space_between(const FreyaToken *tokens, size_t count,
                          size_t at, const FreyaFormatLayout *layout) {
     FreyaTokenKind prev = tokens[at - 1].kind;
     FreyaTokenKind cur = tokens[at].kind;
-    /* Ternary ? and its colon space like binary operators; the
-       postfix propagation ? hugs its operand (the parser requires
-       adjacency, so a spaced ? is the conditional or an optional
-       type). A colon later in the statement at the same bracket
-       depth marks the ternary form. */
-    if (cur == FREYA_TOK_QUESTION) {
-        if (freya_format_token_adjacent(tokens, at)) {
-            return 0;
-        }
-        return layout->ternary_question[at] != 0;
-    }
-    if (cur == FREYA_TOK_COLON) {
-        return layout->ternary_colon[at] != 0;
+    /* A '?' is a macro repetition quantifier or separator and
+       hugs what it follows; a colon hugs what it follows too
+       (type, field, and header colons). */
+    if (cur == FREYA_TOK_QUESTION || cur == FREYA_TOK_COLON) {
+        return 0;
     }
     if ((cur == FREYA_TOK_DOTDOT || cur == FREYA_TOK_DOTDOTEQ) &&
         (prev == FREYA_TOK_COMMA || prev == FREYA_TOK_LBRACE)) {
@@ -365,6 +357,8 @@ static int space_between(const FreyaToken *tokens, size_t count,
             before == FREYA_TOK_ASSIGN || before == FREYA_TOK_YIELD ||
             before == FREYA_TOK_MATCH ||
             before == FREYA_TOK_QUESTION ||
+            before == FREYA_TOK_CHOOSE ||
+            before == FREYA_TOK_WHEN ||
             before == FREYA_TOK_NOT ||
             before == FREYA_TOK_MINUS) {
             return 0;
@@ -426,10 +420,6 @@ int freya_format_layout_build(const char *source, const FreyaToken *tokens,
         (int *)malloc((count + 1) * sizeof *layout->last_interp);
     layout->generic_lt =
         (unsigned char *)malloc(count + 1);
-    layout->ternary_question =
-        (unsigned char *)malloc(count + 1);
-    layout->ternary_colon =
-        (unsigned char *)malloc(count + 1);
     layout->match_open =
         (int *)malloc((count + 1) * sizeof *layout->match_open);
     layout->space_before =
@@ -440,8 +430,7 @@ int freya_format_layout_build(const char *source, const FreyaToken *tokens,
     if (layout->generic_depth == NULL || layout->interp_depth == NULL ||
         layout->bracket_depth == NULL || layout->last_interp == NULL ||
         layout->generic_lt == NULL || layout->space_before == NULL ||
-        layout->ternary_question == NULL ||
-        layout->ternary_colon == NULL || layout->match_open == NULL ||
+        layout->match_open == NULL ||
         layout->break_depth == NULL || layout->prefix == NULL) {
         freya_format_layout_free(layout);
         return 0;
@@ -484,69 +473,18 @@ int freya_format_layout_build(const char *source, const FreyaToken *tokens,
     layout->interp_depth[count] = interp;
     layout->bracket_depth[count] = bracket;
     layout->last_interp[count] = last_interp;
-    /* Ternary spacing facts and bracket matching, each in
-       one sweep. Asking per '?' scanned the statement tail
-       for a colon and per ':' scanned back for a '?', both
-       quadratic on a long conditional chain; asking per
-       repetition quantifier scanned back for its opener.
-       bracket_depth[i] is the depth before token i, so a
-       colon answers a '?' when the colon sits at the depth
-       just after the '?', and the nearest '?' or ':' to
-       the left at a colon's depth decides the colon. */
+    /* Bracket matching in one sweep: asking per repetition
+       quantifier scanned back for its opener. */
     {
-        int min_depth = layout->bracket_depth[0];
-        int max_depth = layout->bracket_depth[0];
-        size_t range;
-        unsigned char *colon_at_depth;
-        int *last_at_depth;
-        size_t *open_stack;
-        size_t open_depth = 0;
-        for (i = 0; i <= count; i++) {
-            if (layout->bracket_depth[i] < min_depth) {
-                min_depth = layout->bracket_depth[i];
-            }
-            if (layout->bracket_depth[i] > max_depth) {
-                max_depth = layout->bracket_depth[i];
-            }
-        }
-        range = (size_t)(max_depth - min_depth) + 1;
-        colon_at_depth =
-            (unsigned char *)calloc(range, sizeof *colon_at_depth);
-        last_at_depth =
-            (int *)malloc(range * sizeof *last_at_depth);
-        open_stack = (size_t *)malloc(
+        size_t *open_stack = (size_t *)malloc(
             (count == 0 ? 1 : count) * sizeof *open_stack);
-        if (colon_at_depth == NULL || last_at_depth == NULL ||
-            open_stack == NULL) {
-            free(colon_at_depth);
-            free(last_at_depth);
-            free(open_stack);
+        size_t open_depth = 0;
+        if (open_stack == NULL) {
             freya_format_layout_free(layout);
             return 0;
         }
-        for (i = 0; i < range; i++) {
-            last_at_depth[i] = -1;
-        }
-        layout->ternary_question[count] = 0;
-        layout->ternary_colon[count] = 0;
         layout->match_open[count] = -1;
-        for (i = count; i-- > 0;) {
-            layout->ternary_question[i] = colon_at_depth
-                [layout->bracket_depth[i + 1] - min_depth];
-            if (tokens[i].kind == FREYA_TOK_COLON) {
-                colon_at_depth[layout->bracket_depth[i] -
-                               min_depth] = 1;
-            }
-        }
         for (i = 0; i < count; i++) {
-            layout->ternary_colon[i] =
-                last_at_depth[layout->bracket_depth[i] -
-                              min_depth] == FREYA_TOK_QUESTION;
-            if (tokens[i].kind == FREYA_TOK_QUESTION ||
-                tokens[i].kind == FREYA_TOK_COLON) {
-                last_at_depth[layout->bracket_depth[i + 1] -
-                              min_depth] = tokens[i].kind;
-            }
             layout->match_open[i] = -1;
             if (freya_format_is_open_bracket(tokens[i].kind)) {
                 open_stack[open_depth++] = i;
@@ -557,8 +495,6 @@ int freya_format_layout_build(const char *source, const FreyaToken *tokens,
                     (int)open_stack[--open_depth];
             }
         }
-        free(colon_at_depth);
-        free(last_at_depth);
         free(open_stack);
     }
     /* Break candidates and their effective depth. A dot that is
@@ -657,9 +593,8 @@ static int can_end_operand(FreyaTokenKind kind) {
 /* Whether the parser skips newlines after tokens[at] as a binary
    operator or assignment, so a line may break after it. The
    returns keyword is excluded: no newline may follow it before
-   a type. Ternary ?
-   and : are excluded by design; the conditional wraps at the
-   operators inside its branches. */
+   a type. CHOOSE and WHEN are break operators: the parser
+   skips the newline after each, and after OTHERWISE. */
 int freya_format_is_break_operator(const FreyaToken *tokens, size_t at) {
     switch (tokens[at].kind) {
     case FREYA_TOK_ASSIGN:
@@ -694,6 +629,8 @@ int freya_format_is_break_operator(const FreyaToken *tokens, size_t at) {
         /* A slice end must stay on the line of its '..':
            the parser does not skip the newline there. */
         return 0;
+    case FREYA_TOK_CHOOSE:
+    case FREYA_TOK_WHEN:
     case FREYA_TOK_FAT_ARROW:
     case FREYA_TOK_AND:
     case FREYA_TOK_IN:

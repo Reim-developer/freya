@@ -11,7 +11,7 @@
 
 void test_regression_093_anonymous_function_captures(void) {
     /* Declared captures in argument, return, array, struct
-       field, ternary, match arm, and immediately-called
+       field, conditional, match arm, and immediately-called
        positions; variable by value, mutable variable by shared cell. */
     expect_output(
         "PRIVATE STRUCTURE Box:\n"
@@ -28,7 +28,7 @@ void test_regression_093_anonymous_function_captures(void) {
         "\t\tRETURN count\n"
         "\tEND\n"
         "\tVARIABLE boxes: ARRAY OF Box = ARRAY NEW Box(f: make(total)) END\n"
-        "\tVARIABLE picked: Function(integer) RETURNS integer = TRUE ? boxes AT 0.f : ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
+        "\tVARIABLE picked: Function(integer) RETURNS integer = CHOOSE boxes AT 0.f WHEN TRUE OTHERWISE ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
         "\tVARIABLE matched: integer = MATCH Some(1) { CASE Some(n) THEN (ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total)(n), CASE None THEN 0 }\n"
         "\tprint(picked(2))\n"
         "\tprint(matched)\n"

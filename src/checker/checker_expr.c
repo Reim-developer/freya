@@ -809,7 +809,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         }
         break;
     }
-    case FREYA_EXPR_TERNARY: {
+    case FREYA_EXPR_CONDITIONAL: {
         FreyaType *condition = freya_checker_check_expr(checker, expr->left, NULL);
         FreyaType *then_type;
         FreyaType *else_type;
@@ -1114,7 +1114,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
    the expected type is a trait object and the value coerces, the
    expression is wrapped in place. This one boundary covers variable
    and variable initializers, assignments, returns, call arguments,
-   struct fields, array and tuple elements, ternary branches,
+   struct fields, array and tuple elements, conditional branches,
    match arms, and enum payloads, because all of them thread an
    expected type through here. */
 FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,

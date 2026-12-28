@@ -120,6 +120,7 @@ static const Keyword KEYWORDS[] = {
     {"EMPTY", 5, FREYA_TOK_EMPTY},
     {"STRING", 6, FREYA_TOK_STRING_KW},
     {"EXPORT", 6, FREYA_TOK_EXPORT},
+    {"CHOOSE", 6, FREYA_TOK_CHOOSE}, {"WHEN", 4, FREYA_TOK_WHEN},
 };
 
 /* Identifiers are ASCII-only. A run mixing ASCII identifier
@@ -919,7 +920,7 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "OF", "AT", "EQUAL", "GREATER", "LESS", "THAN",
         "IDENTICAL", "ANNOTATIONS", "DO", "NOTHING", "EMPTY",
         "STRING",
-        "EXPORT",
+        "EXPORT", "CHOOSE", "WHEN",
         "':'", "','",
         "'.'", "'..'",
         "'('", "')'", "'['", "']'", "'{'",

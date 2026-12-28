@@ -3,7 +3,7 @@
 // Import with: IMPORT std::time FROM std AS time
 
 PRIVATE FUNCTION two_digits(value: integer) RETURNS string:
-	RETURN value LESS THAN 10 ? "0{value}" : "{value}"
+	RETURN CHOOSE "0{value}" WHEN value LESS THAN 10 OTHERWISE "{value}"
 END FUNCTION two_digits
 
 // "1h 02m 03s", "2m 05s", or "7s" for a non-negative duration.

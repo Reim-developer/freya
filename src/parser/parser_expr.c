@@ -173,9 +173,9 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
             peek(parser)->span.offset ==
                 parser->tokens[parser->pos - 1].span.offset +
                     parser->tokens[parser->pos - 1].span.length) {
-            /* A '?' adjacent to its operand is not an operator:
-               the conditional operator keeps whitespace before
-               its '?' (cond ? a : b). */
+            /* A '?' adjacent to its operand is not an operator
+               in an expression; it belongs to macro repetition
+               patterns. */
             FreyaSpan span = advance(parser)->span;
             freya_parser_error_at(parser, span,
                                   FREYA_DIAG_PARSE_UNEXPECTED,
@@ -339,8 +339,8 @@ typedef struct {
 
 /* Loosest to tightest: or, and, equality, comparison/membership,
    range, bitwise or, bitwise xor, bitwise and, shift, additive,
-   multiplicative. Exponent and unary are handled above; ternary is
-   looser than all of these. Range binds tighter than membership so
+   multiplicative. Exponent and unary are handled above; the conditional
+   is looser than all of these. Range binds tighter than membership so
    3 in 1..4 and r == 2..5 group the range first. */
 static const BinaryOp BINARY_OPS[] = {
     {FREYA_TOK_OR, FREYA_OP_OR, 1},     {FREYA_TOK_AND, FREYA_OP_AND, 2},
@@ -598,53 +598,54 @@ static FreyaExpr *parse_otherwise_tail(Parser *parser,
     return left;
 }
 
-FreyaExpr *freya_parser_parse_conditional_no_range(Parser *parser) {
-    FreyaExpr *left;
-    parser->no_range++;
-    left = freya_parser_parse_binary(parser, 1);
-    parser->no_range--;
-    if (match(parser, FREYA_TOK_QUESTION)) {
-        FreyaExpr *expr = freya_parser_new_expr(parser, FREYA_EXPR_TERNARY, left->span);
-        expr->left = left;
-        skip_newlines(parser);
-        parser->depth++;
-        FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
-                       freya_parser_parse_conditional_no_range(parser));
-        parser->depth--;
-        skip_newlines(parser);
-        freya_parser_expect(parser, FREYA_TOK_COLON, "':' in the conditional expression");
-        skip_newlines(parser);
-        parser->depth++;
-        FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
-                       freya_parser_parse_conditional_no_range(parser));
-        parser->depth--;
-        return parse_otherwise_tail(parser, expr, 0);
-    }
-    return parse_otherwise_tail(parser, left, 0);
+/* The conditional expression: CHOOSE value WHEN condition
+   OTHERWISE other. The value is taken when the condition
+   holds, the other branch otherwise; only the selected
+   branch evaluates, and both branches must have the same
+   type. Each part is a plain expression, so a nested
+   conditional groups in parentheses:
+   CHOOSE a WHEN c OTHERWISE (CHOOSE b WHEN d OTHERWISE e).
+   The condition is stored in left, the branches in args. */
+static FreyaExpr *parse_choose(Parser *parser, int allowed) {
+    FreyaSpan span = advance(parser)->span; /* CHOOSE */
+    FreyaExpr *expr = freya_parser_new_expr(
+        parser, FREYA_EXPR_CONDITIONAL, span);
+    FreyaExpr *value;
+    FreyaExpr *condition;
+    FreyaExpr *other;
+    skip_newlines(parser);
+    parser->depth++;
+    value = parse_range(parser);
+    parser->depth--;
+    skip_newlines(parser);
+    freya_parser_expect(parser, FREYA_TOK_WHEN,
+                        "'WHEN' in the conditional expression");
+    skip_newlines(parser);
+    parser->depth++;
+    condition = parse_range(parser);
+    parser->depth--;
+    skip_newlines(parser);
+    freya_parser_expect_word(parser, "OTHERWISE",
+                             "'OTHERWISE' in the conditional "
+                             "expression");
+    skip_newlines(parser);
+    parser->depth++;
+    other = parse_range(parser);
+    parser->depth--;
+    expr->left = condition;
+    FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *, value);
+    FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *, other);
+    return parse_otherwise_tail(parser, expr, allowed);
 }
 
 FreyaExpr *freya_parser_parse_expr(Parser *parser) {
     int allowed = parser->allow_otherwise;
     FreyaExpr *left;
     parser->allow_otherwise = 0;
-    left = parse_range(parser);
-    if (match(parser, FREYA_TOK_QUESTION)) {
-        FreyaExpr *expr = freya_parser_new_expr(parser, FREYA_EXPR_TERNARY, left->span);
-        expr->left = left;
-        skip_newlines(parser);
-        parser->depth++;
-        FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
-                       freya_parser_parse_expr(parser));
-        parser->depth--;
-        skip_newlines(parser);
-        freya_parser_expect(parser, FREYA_TOK_COLON, "':' in the conditional expression");
-        skip_newlines(parser);
-        parser->depth++;
-        FREYA_VEC_PUSH(parser->arena, &expr->args, FreyaExpr *,
-                       freya_parser_parse_expr(parser));
-        parser->depth--;
-        return parse_otherwise_tail(parser, expr, allowed);
+    if (check(parser, FREYA_TOK_CHOOSE)) {
+        return parse_choose(parser, allowed);
     }
+    left = parse_range(parser);
     return parse_otherwise_tail(parser, left, allowed);
 }
 

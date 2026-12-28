@@ -22,7 +22,7 @@ PRIVATE FUNCTION main() RETURNS void:
 	print(apply(ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total, 2))
 	print(apply(ANONYMOUS FUNCTION AUTO CAPTURE (x: integer) RETURNS integer THEN x + total, 1))
 	MUTABLE VARIABLE fact: Function(integer) RETURNS integer =
-		ANONYMOUS FUNCTION CAPTURE fact (n: integer) RETURNS integer THEN n LESS THAN OR EQUAL 1 ? 1 : n *
-		fact(n - 1)
+		ANONYMOUS FUNCTION CAPTURE fact (n: integer) RETURNS integer THEN CHOOSE 1 WHEN
+		n LESS THAN OR EQUAL 1 OTHERWISE n * fact(n - 1)
 	print(fact(5))
 END FUNCTION main

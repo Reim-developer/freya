@@ -395,7 +395,6 @@ FreyaExpr *freya_parser_parse_expr(Parser *parser);
 FreyaExpr *freya_parser_parse_expr_otherwise(Parser *parser);
 FreyaExpr *freya_parser_parse_binary(Parser *parser,
                                      int min_precedence);
-FreyaExpr *freya_parser_parse_conditional_no_range(Parser *parser);
 FreyaExpr *freya_parser_parse_postfix(Parser *parser);
 FreyaExpr *freya_parser_parse_unary(Parser *parser);
 FreyaPattern *freya_parser_parse_pattern(Parser *parser);

@@ -21,7 +21,7 @@ PRIVATE FUNCTION main() RETURNS void:
     VARIABLE parsed: Result OF integer AND string = "42".parse_integer()
     print(parsed.map(ANONYMOUS FUNCTION (n: integer) RETURNS integer THEN n + 1).value_or(0))
     print(parsed.and_then(ANONYMOUS FUNCTION (n: integer) RETURNS Result OF integer AND string THEN
-        n GREATER THAN 0 ? Success(n) : Failure("not positive")).is_success())
+        CHOOSE Success(n) WHEN n GREATER THAN 0 OTHERWISE Failure("not positive")).is_success())
     VARIABLE maybe: Maybe OF integer = Some(41)
     VARIABLE present: integer = maybe OTHERWISE ABSENT
     print(present + 1)

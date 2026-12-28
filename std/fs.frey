@@ -254,8 +254,8 @@ PRIVATE FUNCTION walk_files_depth(dir: string,
 	names.sort()
 	MUTABLE VARIABLE files: ARRAY OF string = ARRAY END
 	FOR name: string IN names:
-		VARIABLE path: string =
-			(dir.ends_with("/") OR dir.ends_with("\\")) ? "{dir}{name}" : "{dir}/{name}"
+		VARIABLE path: string = CHOOSE "{dir}{name}" WHEN dir.ends_with("/") OR dir
+			.ends_with("\\") OTHERWISE "{dir}/{name}"
 		IF is_dir(path):
 			IF depth GREATER THAN 0:
 				VARIABLE nested: ARRAY OF string = walk_files_depth(path, depth - 1) OTHERWISE ERROR

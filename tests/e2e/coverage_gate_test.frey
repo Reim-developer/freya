@@ -23,8 +23,8 @@ PRIVATE FUNCTION main() RETURNS integer:
 	// python3 guarantee and python3 may be a store stub, so
 	// it keeps the launcher interpreter, named through
 	// FREYA_E2E_PYTHON.
-	VARIABLE python: string = h.is_windows() ? env("FREYA_E2E_PYTHON")
-		.value_or("python3") : "python3"
+	VARIABLE python: string = CHOOSE env("FREYA_E2E_PYTHON").value_or("python3") WHEN h
+		.is_windows() OTHERWISE "python3"
 
 	// Zero bytes is a broken coverage run, never a pass.
 	VARIABLE zero: (harness::Harness, process::Output) = run_gate(h, python, gate, EMPTY STRING)

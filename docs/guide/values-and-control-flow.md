@@ -125,8 +125,8 @@ testing](errors-and-testing.md) explains `Maybe` properly.
 
 `IF`/`ELSE IF`/`ELSE`, `WHILE`, and `FOR` are statements. Conditions
 must be `boolean`; there is no truthiness. The conditional expression
-`cond ? a : b` picks one of two values of the same type and
-evaluates only the chosen branch.
+`CHOOSE a WHEN cond OTHERWISE b` picks one of two values of
+the same type and evaluates only the chosen branch.
 
 ```freya run
 PRIVATE FUNCTION classify(n: integer) RETURNS string:
@@ -135,7 +135,7 @@ PRIVATE FUNCTION classify(n: integer) RETURNS string:
     ELSE IF n EQUAL 0:
         RETURN "zero"
     ELSE:
-        RETURN n GREATER THAN 100 ? "big" : "positive"
+        RETURN CHOOSE "big" WHEN n GREATER THAN 100 OTHERWISE "positive"
     END
 END FUNCTION classify
 

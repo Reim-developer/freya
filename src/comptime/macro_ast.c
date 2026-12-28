@@ -131,7 +131,7 @@ static FreyaValue expr_ast_value(FreyaArena *arena,
             break;
         case FREYA_EXPR_ARRAY_LITERAL: kind = "array"; break;
         case FREYA_EXPR_TUPLE: kind = "tuple"; break;
-        case FREYA_EXPR_TERNARY: kind = "ternary"; break;
+        case FREYA_EXPR_CONDITIONAL: kind = "conditional"; break;
         case FREYA_EXPR_OTHERWISE:
             kind = "otherwise";
             text = expr->otherwise_absent ? "ABSENT" : "ERROR";
@@ -611,15 +611,19 @@ void freya_macro_emit_ast_value(AstEmit *emit, TokenVec *out,
                 span);
         freya_macro_emit_ast_value(emit, out, &children->array->items[1],
                        depth + 1);
-    } else if (string_is(kind, kind_length, "ternary")) {
+    } else if (string_is(kind, kind_length, "conditional")) {
         NEED(3);
+        /* Children are condition, value, other; the written
+           form is CHOOSE value WHEN condition OTHERWISE
+           other, grouped so it nests as one operand. */
         freya_macro_tv_kind(out, FREYA_TOK_LPAREN, span);
-        freya_macro_emit_ast_value(emit, out, &children->array->items[0],
-                       depth + 1);
-        freya_macro_tv_kind(out, FREYA_TOK_QUESTION, span);
+        freya_macro_tv_kind(out, FREYA_TOK_CHOOSE, span);
         freya_macro_emit_ast_value(emit, out, &children->array->items[1],
                        depth + 1);
-        freya_macro_tv_kind(out, FREYA_TOK_COLON, span);
+        freya_macro_tv_kind(out, FREYA_TOK_WHEN, span);
+        freya_macro_emit_ast_value(emit, out, &children->array->items[0],
+                       depth + 1);
+        freya_macro_tv_ident(out, "OTHERWISE", span);
         freya_macro_emit_ast_value(emit, out, &children->array->items[2],
                        depth + 1);
         freya_macro_tv_kind(out, FREYA_TOK_RPAREN, span);

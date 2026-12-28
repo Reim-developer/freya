@@ -174,10 +174,11 @@ END FUNCTION main
 
 ## Operators as tokens
 
-The conditional `?` keeps
-whitespace before it (`cond ? a : b`); an adjacent `?` such as
-`f()?` is a parse error, because propagation is spelled
-`f() OTHERWISE ERROR`. The words `CASE`, `OTHERWISE`, `ERROR`, and
+The `?` token appears only in macro repetition patterns; in an
+expression it is a parse error, because propagation is spelled
+`f() OTHERWISE ERROR` and the conditional is spelled
+`CHOOSE a WHEN cond OTHERWISE b`. `CHOOSE` and `WHEN` are
+reserved keywords. The words `CASE`, `OTHERWISE`, `ERROR`, and
 `ABSENT` are contextual: they keep working as ordinary identifiers
 outside the positions that introduce them. The full operator
 table is in [Expressions](expressions.md#operator-precedence).

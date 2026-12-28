@@ -435,7 +435,7 @@ PRIVATE FUNCTION differentials(MUTABLE VARIABLE h: harness::Harness) RETURNS har
 		"END FUNCTION main\n")
 	h.differential("try propagation",
 		"PRIVATE FUNCTION half(n: integer) RETURNS Maybe OF integer:\n" +
-		"\tRETURN n % 2 EQUAL 0 ? Some(n / 2) : None\n" + "END FUNCTION half\n" +
+		"\tRETURN CHOOSE Some(n / 2) WHEN n % 2 EQUAL 0 OTHERWISE None\n" + "END FUNCTION half\n" +
 		"PRIVATE FUNCTION quarter(n: integer) RETURNS Maybe OF integer:\n" +
 		"\tVARIABLE h: integer = half(n) OTHERWISE ABSENT\n" + "\tRETURN half(h)\n" +
 		"END FUNCTION quarter\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
