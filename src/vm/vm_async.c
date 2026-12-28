@@ -585,6 +585,9 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         int closed = 0;
         size_t enum_index =
             (size_t)future.array->items[FUT_ENUM_INDEX].integer_value;
+        if (vm->stats != NULL) {
+            vm->stats->channel_primitive_polls++;
+        }
         if (freya_vm_channel_try_recv_value(vm, channel, &value,
                                             &closed)) {
             freya_vm_future_complete(
@@ -614,6 +617,9 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
         void *pending =
             (void *)(uintptr_t)aux.array->items[2].integer_value;
         int sent;
+        if (vm->stats != NULL) {
+            vm->stats->channel_primitive_polls++;
+        }
         if (pending == NULL) {
             sent = freya_vm_channel_send_begin(
                 vm, aux.array->items[0], aux.array->items[1], span,

@@ -247,6 +247,23 @@ typedef struct {
 typedef struct {
     size_t jit_compiled; /* functions compiled to native code */
     size_t jit_calls;    /* native entries executed */
+    /* Polls of async channel send and receive primitives.
+       Waiting senders and receivers sit in per-channel FIFO
+       queues and only each queue head is rechecked, so this
+       count grows linearly in the number of channel
+       operations, never with the square of the waiter
+       count. */
+    size_t channel_primitive_polls;
+    /* The most async HTTPS transfers active on the
+       reactor's libcurl multi handle at once. Concurrent
+       transfers are bounded by sockets, never by the
+       threadpool size, so this reaches the spawned
+       transfer count however large it is. */
+    size_t https_max_active_transfers;
+    /* Work items queued on the libuv threadpool (async
+       file work and async TCP name resolution). Async
+       HTTPS never queues here. */
+    size_t threadpool_work_queued;
 } FreyaVmStats;
 
 /* Executes main() on the stack VM, with hot scalar functions

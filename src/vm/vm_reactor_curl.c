@@ -266,6 +266,9 @@ static void https_wait_unlink(FreyaHttpsWait *wait) {
         }
     }
     wait->next = NULL;
+    if (reactor->https_active > 0) {
+        reactor->https_active--;
+    }
     if (!wait->accounted) {
         wait->accounted = 1;
         if (reactor->pending_io > 0) {
@@ -306,6 +309,13 @@ int freya_vm_reactor_https_start(FreyaVm *vm, FreyaValue future,
     wait->next = reactor->https_waits;
     reactor->https_waits = wait;
     reactor->pending_io++;
+    reactor->https_active++;
+    if (vm->stats != NULL &&
+        reactor->https_active >
+            vm->stats->https_max_active_transfers) {
+        vm->stats->https_max_active_transfers =
+            reactor->https_active;
+    }
     if (!freya_http_multi_add(reactor->http_multi, transfer)) {
         https_wait_unlink(wait);
         freya_value_release(wait->future);

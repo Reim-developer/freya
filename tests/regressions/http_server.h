@@ -402,7 +402,13 @@ static inline int regression_hold_listener_start(
    FIFO for writing blocks until a reader opens it, so a
    write_async to each FIFO parks one pool thread in
    fopen. The reader thread opens every FIFO after the
-   delay and drains it, releasing the writers. Paths are
+   delay and drains it, releasing the writers. The gated
+   form instead waits for a release flag file to appear,
+   so the program under test releases the writers by an
+   event it causes, never by a delay expiring; its delay
+   is only a safety bound that releases the writers if
+   the event never comes, so a regression ends in an
+   assertion instead of a hang. Paths are
    freya-regression-fifo-<tag>-<i> in the working
    directory, the shape the Freya programs build by
    interpolation. POSIX only; Windows has no FIFO file
@@ -411,6 +417,7 @@ typedef struct {
     char paths[64][64];
     int count;
     int delay_ms;
+    char release_path[128];
     volatile int done;
     pthread_t thread;
 } RegressionFifoBlockers;
@@ -420,9 +427,20 @@ static void *regression_fifo_reader_main(void *argument) {
         (RegressionFifoBlockers *)argument;
     struct timeval delay;
     int i;
-    delay.tv_sec = blockers->delay_ms / 1000;
-    delay.tv_usec = (blockers->delay_ms % 1000) * 1000;
-    select(0, NULL, NULL, NULL, &delay);
+    if (blockers->release_path[0] != '\0') {
+        int64_t deadline =
+            regression_now_ms() + blockers->delay_ms;
+        while (access(blockers->release_path, F_OK) != 0 &&
+               regression_now_ms() < deadline) {
+            delay.tv_sec = 0;
+            delay.tv_usec = 5000;
+            select(0, NULL, NULL, NULL, &delay);
+        }
+    } else {
+        delay.tv_sec = blockers->delay_ms / 1000;
+        delay.tv_usec = (blockers->delay_ms % 1000) * 1000;
+        select(0, NULL, NULL, NULL, &delay);
+    }
     for (i = 0; i < blockers->count; i++) {
         /* O_RDWR never blocks and pairs with the blocked
            writer; a plain O_RDONLY open would wait forever
@@ -450,9 +468,9 @@ static void *regression_fifo_reader_main(void *argument) {
     return NULL;
 }
 
-static inline int regression_fifo_blockers_start(
+static inline int regression_fifo_blockers_start_common(
     RegressionFifoBlockers *blockers, const char *tag,
-    int count, int delay_ms) {
+    int count, int delay_ms, const char *release_path) {
     int i;
     memset(blockers, 0, sizeof *blockers);
     if (count < 1 || count > 64) {
@@ -460,6 +478,11 @@ static inline int regression_fifo_blockers_start(
     }
     blockers->count = count;
     blockers->delay_ms = delay_ms;
+    if (release_path != NULL) {
+        snprintf(blockers->release_path,
+                 sizeof blockers->release_path, "%s",
+                 release_path);
+    }
     for (i = 0; i < count; i++) {
         snprintf(blockers->paths[i],
                  sizeof blockers->paths[i],
@@ -472,6 +495,24 @@ static inline int regression_fifo_blockers_start(
     return pthread_create(&blockers->thread, NULL,
                           regression_fifo_reader_main,
                           blockers) == 0;
+}
+
+static inline int regression_fifo_blockers_start(
+    RegressionFifoBlockers *blockers, const char *tag,
+    int count, int delay_ms) {
+    return regression_fifo_blockers_start_common(
+        blockers, tag, count, delay_ms, NULL);
+}
+
+/* Gated form: readers wait for release_path to appear,
+   bounded by safety_ms so a program that never releases
+   them still ends. The release path is set before the
+   reader thread starts, so its first check sees it. */
+static inline int regression_fifo_blockers_start_gated(
+    RegressionFifoBlockers *blockers, const char *tag,
+    int count, const char *release_path, int safety_ms) {
+    return regression_fifo_blockers_start_common(
+        blockers, tag, count, safety_ms, release_path);
 }
 
 static inline void regression_fifo_blockers_join(
