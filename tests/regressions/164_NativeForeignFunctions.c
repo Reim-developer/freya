@@ -99,9 +99,11 @@ static void check_c_library_registry(void) {
 #if UINTPTR_MAX < UINT64_MAX
 #define REGISTRY_LONG "i32"
 #define REGISTRY_SIZE "u32"
+#define REGISTRY_CAST " AS i32"
 #else
 #define REGISTRY_LONG "integer"
 #define REGISTRY_SIZE "u64"
+#define REGISTRY_CAST ""
 #endif
     RunResult result = run_source(
         "IMPORT std::ffi FROM std AS ffi\n"
@@ -114,7 +116,7 @@ static void check_c_library_registry(void) {
         "PRIVATE UNSAFE FOREIGN FUNCTION c_sqrt(x: float) "
         "RETURNS float FROM LIBRARY \"m\" SYMBOL \"sqrt\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(UNSAFE labs(-42))\n"
+        "\tprint(UNSAFE labs(-42" REGISTRY_CAST "))\n"
         "\tprint(UNSAFE c_strlen(\"hello\"))\n"
         "\tprint(UNSAFE c_sqrt(16.0))\n"
         "END FUNCTION main\n");
