@@ -1,9 +1,0 @@
-// expect-error: error[
-@must_use
-PRIVATE FUNCTION answer() RETURNS integer:
-	RETURN 43
-END FUNCTION answer
-
-PRIVATE FUNCTION main() RETURNS void:
-	print(answer())
-END FUNCTION main

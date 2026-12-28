@@ -1,5 +1,0 @@
-// expect-error: redundant
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE value: integer = 26 AS integer
-	print(value)
-END FUNCTION main

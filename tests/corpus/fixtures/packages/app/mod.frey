@@ -1,0 +1,3 @@
+PUBLIC FUNCTION placeholder() RETURNS integer:
+	RETURN 0
+END FUNCTION placeholder

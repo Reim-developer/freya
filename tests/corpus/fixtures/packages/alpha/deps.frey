@@ -1,0 +1,7 @@
+IMPORT std::deps FROM std AS deps
+
+PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
+	d.package("alpha", version: "0.1.0")
+	VARIABLE beta: deps::Dependency = d.path("beta", "../beta")
+	RETURN d.manifest(ARRAY beta END)
+END FUNCTION manifest

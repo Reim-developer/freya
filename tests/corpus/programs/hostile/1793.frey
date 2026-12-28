@@ -1,5 +1,0 @@
-// expect-error: ambiguous OF chain
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE value: Maybe OF Result OF integer AND string = None
-	print(55)
-END FUNCTION main

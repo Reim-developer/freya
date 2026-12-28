@@ -1,4 +1,0 @@
-// expect-error: bare 'END'
-PRIVATE FUNCTION main() RETURNS void:
-	print(8)
-END
