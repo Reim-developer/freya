@@ -343,15 +343,15 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     constant_capacity = capacity;
                 }
                 if (callee_chunk->constant_count > 0) {
-                    size_t i;
+                    size_t ci;
                     memcpy(constants + constant_count,
                            callee_chunk->constants,
                            callee_chunk->constant_count *
                                sizeof *constants);
-                    for (i = 0; i < callee_chunk->constant_count;
-                         i++) {
-                        constant_ptrs[constant_count + i] =
-                            &callee_chunk->constants[i];
+                    for (ci = 0; ci < callee_chunk->constant_count;
+                         ci++) {
+                        constant_ptrs[constant_count + ci] =
+                            &callee_chunk->constants[ci];
                     }
                 }
                 constant_count += callee_chunk->constant_count;
