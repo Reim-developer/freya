@@ -88,6 +88,7 @@ typedef struct {
     void **scalar_entries;
     size_t *jit_calls_ptr;
     size_t osr_offset;
+    size_t *finalizers_ptr;
 } FreyaJitContext;
 
 typedef int64_t (*FreyaJitEntry)(FreyaJitContext *context,
@@ -124,6 +125,14 @@ typedef struct {
     size_t resume_offset;
     int suspended;
     FreyaValue yield_value;
+    /* Helper attribution for a small callee inlined into this
+       frame: generated code stores the callee function index
+       plus one here before a helper call from the inlined body
+       (0, the zero-initialized value, means the frame's own
+       function), and the helper reads and clears it, so spans
+       and chunk operands resolve in the callee exactly as a
+       real frame would resolve them. Field offset 144. */
+    size_t helper_function;
 } FreyaJitFrame;
 
 typedef int (*FreyaJitGeneralEntry)(FreyaJitContext *context,
@@ -135,11 +144,14 @@ typedef struct {
     FreyaJitCode *(*compile)(const FreyaCompiledProgram *program,
                              size_t function_index);
     /* Compiles code the VM may also enter mid-execution at a loop
-       head (on-stack replacement). The bytecode-to-native mapping
-       is the function's own chunk with no inlining transform, so
-       a live VM frame transfers slot for slot. May be NULL, in
-       which case the VM never tiers a running frame up; ordinary
-       call-count compilation is unaffected. */
+       head (on-stack replacement). Scalar code compiled this way
+       carries no inlining transform, so a live VM frame transfers
+       slot for slot; general code may inline small callees, and
+       its resume dispatch maps each original loop head to the
+       transformed offset, with the inline locals area below the
+       operand stack (see code_locals). May be NULL, in which case
+       the VM never tiers a running frame up; ordinary call-count
+       compilation is unaffected. */
     FreyaJitCode *(*compile_osr)(const FreyaCompiledProgram *program,
                                  size_t function_index);
     FreyaJitKind (*code_kind)(const FreyaJitCode *code);
@@ -150,6 +162,12 @@ typedef struct {
     void (*code_free)(FreyaJitCode *code);
     int64_t (*value_bits)(FreyaValue value);
     FreyaValue (*bits_value)(FreyaTypeKind kind, int64_t bits);
+    /* Local slots the native frame expects below its operand
+       stack. Equal to the function's max_locals unless small
+       callees were inlined into the general path, whose locals
+       live in an inline area after the function's own. May be
+       NULL in an embedder table, meaning max_locals. */
+    size_t (*code_locals)(const FreyaJitCode *code);
 } FreyaJitInterface;
 
 /* Debugger hook: invoked on the bytecode VM at every source-line

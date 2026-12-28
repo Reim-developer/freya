@@ -129,6 +129,10 @@ int freya_gc_extract_generator_drop(FreyaArray *array,
 int freya_gc_take_generator_finalizer(
     const void *program, FreyaGeneratorFinalizer *out);
 int freya_gc_has_generator_finalizer(const void *program);
+/* Address of this thread's queued-finalizer count, for the JIT
+   context's pending check. Valid on the calling thread, which
+   is the thread the VM run executes on. */
+size_t *freya_gc_finalizer_pending_count(void);
 /* Releases queued finalizers for program without running
    them. Only for memory-cap recovery, where the embedding VM
    is poisoned and cleanup allocation could breach again. */

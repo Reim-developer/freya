@@ -42,6 +42,8 @@ _Static_assert(offsetof(FreyaJitFrame, suspended) == 104,
                "frame layout");
 _Static_assert(offsetof(FreyaJitFrame, yield_value) == 112,
                "frame layout");
+_Static_assert(offsetof(FreyaJitFrame, helper_function) == 144,
+               "frame layout");
 _Static_assert(offsetof(FreyaValue, kind) == 0, "value layout");
 _Static_assert(offsetof(FreyaArray, refcount) == 0, "array layout");
 _Static_assert(offsetof(FreyaArray, length) == 8, "array layout");
@@ -57,6 +59,8 @@ _Static_assert(offsetof(FreyaJitContext, scalar_entries) == 32,
 _Static_assert(offsetof(FreyaJitContext, jit_calls_ptr) == 40,
                "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, osr_offset) == 48,
+               "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, finalizers_ptr) == 56,
                "ctx layout");
 #endif /* FREYA_JIT_SUPPORTED */
 
@@ -86,9 +90,22 @@ static FreyaVm *helper_vm(FreyaJitContext *context) {
     return (FreyaVm *)context->vm;
 }
 
+/* The function a helper call is attributed to: the inlined
+   callee when generated code stored its index plus one in the
+   frame (see vm.h), otherwise the frame's own function. The
+   attribution is consumed here so a later helper call from the
+   caller body can never inherit a stale callee. */
+static size_t helper_function(FreyaJitFrame *frame) {
+    size_t function = frame->helper_function == 0
+                          ? frame->function_index
+                          : frame->helper_function - 1;
+    frame->helper_function = 0;
+    return function;
+}
+
 static FreyaSpan helper_span(FreyaVm *vm, FreyaJitFrame *frame,
                              int offset) {
-    return vm->program->functions[frame->function_index]
+    return vm->program->functions[helper_function(frame)]
         .chunk.spans[offset];
 }
 
@@ -317,9 +334,10 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
     uint16_t first = packed_u16(packed, 16);
     uint16_t second = packed_u16(packed, 32);
     uint16_t third = packed_u16(packed, 48);
+    size_t function = helper_function(frame);
     const FreyaChunk *chunk =
-        &vm->program->functions[frame->function_index].chunk;
-    FreyaSpan span = helper_span(vm, frame, offset);
+        &vm->program->functions[function].chunk;
+    FreyaSpan span = chunk->spans[offset];
     if (helper_begin(vm, frame) != 0) {
         return -1;
     }
@@ -388,6 +406,19 @@ int freya_jit_op_call(FreyaJitContext *context, FreyaJitFrame *frame,
         freya_vm_execute(vm, saved_frames);
     }
     return helper_finish(vm, frame);
+}
+
+/* Inlined call site: drain queued finalizers before the spliced
+   body can observe the program, exactly as op_call's begin
+   drain does before entering a real frame. The arguments stay
+   on the operand stack; a drain failure or exit reports through
+   the synchronized owned top, which still holds them. */
+int freya_jit_op_drain(FreyaJitContext *context, FreyaJitFrame *frame,
+                       uint64_t packed, int offset) {
+    FreyaVm *vm = helper_vm(context);
+    (void)packed;
+    (void)offset;
+    return helper_begin(vm, frame);
 }
 
 int freya_jit_op_call_value(FreyaJitContext *context,

@@ -1086,8 +1086,10 @@ static FreyaJitCode *compile_scalar(const FreyaCompiledProgram *program,
 /* Shared compilation. osr selects code the VM may enter at a
    loop head with a live frame: scalar code then skips the
    inlining transform (which remaps locals and offsets) and
-   gains the OSR prologue entry; general code always carries the
-   resume dispatch, so both entries compile it identically. */
+   gains the OSR prologue entry; general code inlines under both
+   entries, because its resume dispatch maps original loop
+   heads to transformed offsets and the transfer zeroes the
+   inline locals area below the operand stack. */
 static FreyaJitCode *compile_common(
     const FreyaCompiledProgram *program, size_t function_index,
     int osr) {
@@ -1133,12 +1135,41 @@ static FreyaJitCode *compile_common(
             program, function_index, max_stack, inlined_ptr,
             osr ? depths : NULL);
 #endif
+        if (code != NULL) {
+            code->locals =
+                program->functions[function_index].max_locals;
+        }
         if (inlined_ptr != NULL) {
             freya_jit_inlined_free(&inlined);
         }
     } else {
+        /* General inlining applies to ordinary callers only: a
+           generator or async body suspends with its slots in
+           the function's own layout, so it never inlines. An
+           ordinary caller inlines under both entries; the
+           resume dispatch maps original loop heads through the
+           entry map, so OSR code needs no separate form. */
+        const FreyaCompiledFunction *function =
+            &program->functions[function_index];
+        FreyaJitInlined inlined;
+        const FreyaJitInlined *inlined_ptr = NULL;
+        if (!function->is_generator && !function->is_async &&
+            freya_jit_inline_general_callees(program, function_index,
+                                             max_stack, depths,
+                                             &inlined)) {
+            inlined_ptr = &inlined;
+        }
         code = freya_jit_compile_general(program, function_index,
-                                         max_stack, depths);
+                                         max_stack, depths,
+                                         inlined_ptr);
+        if (code != NULL) {
+            code->locals = inlined_ptr != NULL
+                               ? inlined.function.max_locals
+                               : function->max_locals;
+        }
+        if (inlined_ptr != NULL) {
+            freya_jit_inlined_free(&inlined);
+        }
     }
     free(depths);
     return code;
@@ -1177,6 +1208,10 @@ size_t freya_jit_code_max_stack(const FreyaJitCode *code) {
     return code == NULL ? 0 : code->max_stack;
 }
 
+size_t freya_jit_code_locals(const FreyaJitCode *code) {
+    return code == NULL ? 0 : code->locals;
+}
+
 int freya_jit_code_has_unwind(const FreyaJitCode *code) {
     return code != NULL && code->unwind_table != NULL;
 }
@@ -1195,7 +1230,7 @@ const FreyaJitInterface *freya_jit_interface(void) {
         freya_jit_code_kind, freya_jit_code_entry,
         freya_jit_code_general_entry, freya_jit_code_max_stack,
         freya_jit_code_free, freya_jit_value_bits,
-        freya_jit_bits_value,
+        freya_jit_bits_value, freya_jit_code_locals,
     };
     return &interface;
 }

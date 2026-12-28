@@ -97,6 +97,21 @@
  * the VM. Calls cross the boundary in both directions under one
  * shared limit of 256 nested calls.
  *
+ * Small leaf callees inline into both paths as a bytecode
+ * transform (inline.c): the callee locals live in an inline area
+ * after the caller's, its RETURN becomes a jump to the splice
+ * exit, and the call site keeps only the finalizer drain and the
+ * shared depth check, so a hot reference-parameter leaf pays no
+ * per-call frame setup and its alias names the same place as on
+ * the VM. Diagnostics map back to the callee through the error
+ * map, and helper calls from an inlined body attribute their
+ * span and chunk operands to the callee through the frame. A
+ * general caller that is a generator or async body never
+ * inlines, because its suspended slots are the function's own
+ * layout; an ordinary general caller inlines and its resume
+ * dispatch maps original loop heads to transformed offsets, so
+ * on-stack replacement still transfers exactly.
+ *
  * On unsupported platforms every function is ineligible and
  * execution is exactly the VM path; executable-memory allocation
  * failure also falls back to the VM. See docs/advanced/jit.md for the
@@ -136,6 +151,10 @@ FreyaJitEntry freya_jit_code_entry(const FreyaJitCode *code);
 FreyaJitGeneralEntry
 freya_jit_code_general_entry(const FreyaJitCode *code);
 size_t freya_jit_code_max_stack(const FreyaJitCode *code);
+/* Local slots below the native operand stack: the function's
+   max_locals, plus the inline area when small callees were
+   inlined into general-path code. */
+size_t freya_jit_code_locals(const FreyaJitCode *code);
 void freya_jit_code_free(FreyaJitCode *code);
 /* 1 when Windows unwind information is registered for this code
    with RtlAddFunctionTable, so RtlLookupFunctionEntry finds it
@@ -166,6 +185,11 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
                        uint64_t packed, int offset);
 int freya_jit_op_call(FreyaJitContext *context, FreyaJitFrame *frame,
                       uint64_t packed, int offset);
+/* Finalizer drain at an inlined call site: the drain a real call
+   performs before the callee body can observe the program,
+   without entering a frame. Packed is unused. */
+int freya_jit_op_drain(FreyaJitContext *context, FreyaJitFrame *frame,
+                       uint64_t packed, int offset);
 int freya_jit_op_call_value(FreyaJitContext *context,
                             FreyaJitFrame *frame, uint64_t packed,
                             int offset);

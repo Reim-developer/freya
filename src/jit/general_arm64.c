@@ -53,9 +53,13 @@ static void emit_call(Gen *gen, uintptr_t target) {
 static void emit_error_stub(Gen *gen, FreyaJitError error,
                             size_t bc_offset, size_t locals,
                             long depth) {
-    freya_a64_mov_imm32(gen, 10, (uint32_t)gen->function_index);
+    uint32_t error_function;
+    uint32_t error_offset;
+    freya_jit_error_site(gen, bc_offset, &error_function,
+                         &error_offset);
+    freya_a64_mov_imm32(gen, 10, error_function);
     freya_a64_str_w(gen, 10, CTX, 12);
-    freya_a64_mov_imm32(gen, 10, (uint32_t)bc_offset);
+    freya_a64_mov_imm32(gen, 10, error_offset);
     freya_a64_str_w(gen, 10, CTX, 16);
     freya_a64_mov_imm32(gen, 10, (uint32_t)error);
     freya_a64_str_w(gen, 10, CTX, 8);
@@ -82,6 +86,18 @@ static void emit_helper_call(Gen *gen, uintptr_t helper,
                              uint64_t packed, size_t bc_offset,
                              size_t locals, long depth) {
     size_t ok_pos;
+    uint32_t error_function;
+    uint32_t error_offset;
+    freya_jit_error_site(gen, bc_offset, &error_function,
+                         &error_offset);
+    if (error_function != gen->function_index) {
+        /* Inlined body: attribute the helper's span and chunk
+           operands to the callee (frame field at 144, index
+           plus one; the helper consumes and clears it). */
+        freya_a64_mov_imm64(gen, 10, error_function + 1);
+        freya_a64_str(gen, 10, FRAME, 144);
+    }
+    bc_offset = error_offset;
     freya_a64_ldr(gen, 9, FRAME, 88);
     freya_a64_mov_imm64(gen, 10, locals + (size_t)depth);
     freya_a64_str(gen, 10, 9, 0);
@@ -509,11 +525,17 @@ static void emit_top_adjust(Gen *gen, long slots) {
 
 FreyaJitCode *freya_jit_compile_general(
     const FreyaCompiledProgram *program, size_t function_index,
-    size_t max_stack, const int32_t *depths) {
+    size_t max_stack, const int32_t *depths,
+    const FreyaJitInlined *inlined) {
     const FreyaCompiledFunction *function =
-        &program->functions[function_index];
+        inlined != NULL ? &inlined->function
+                        : &program->functions[function_index];
     const FreyaChunk *chunk = &function->chunk;
     size_t locals = function->max_locals;
+    if (inlined != NULL) {
+        depths = inlined->depths;
+        max_stack = inlined->max_stack;
+    }
     Gen gen;
     size_t ip = 0;
     FreyaJitCode *code;
@@ -526,6 +548,10 @@ FreyaJitCode *freya_jit_compile_general(
     if (!freya_jit_emit_init(&gen, chunk->count, function_index)) {
         free(is_target);
         return NULL;
+    }
+    if (inlined != NULL) {
+        gen.error_function = inlined->error_function;
+        gen.error_offset = inlined->error_offset;
     }
     /* Prologue. Register saves are in reverse epilogue order so
        the Windows ARM64 unwind codes, which map 1:1 onto prologue
@@ -550,17 +576,22 @@ FreyaJitCode *freya_jit_compile_general(
            below the top hold the locals and operand stack at
            exactly the proven depth of the entry offset, as owned
            references. */
+        /* With inlined callees the VM still passes original
+           caller offsets, so the dispatch scans the original
+           chunk and jumps through the entry map. */
+        const FreyaChunk *entry_chunk =
+            &program->functions[function_index].chunk;
         uint8_t *is_head = (uint8_t *)malloc(
-            chunk->count == 0 ? 1 : chunk->count);
+            entry_chunk->count == 0 ? 1 : entry_chunk->count);
         size_t scan = 0;
         if (is_head == NULL) {
             free(is_target);
             freya_jit_emit_free(&gen);
             return NULL;
         }
-        freya_jit_back_edge_targets(chunk, is_head);
+        freya_jit_back_edge_targets(entry_chunk, is_head);
         freya_a64_ldr(&gen, 9, FRAME, 96);
-        while (scan < chunk->count) {
+        while (scan < entry_chunk->count) {
             size_t resumes[2];
             size_t resume_count = 0;
             size_t r;
@@ -568,12 +599,12 @@ FreyaJitCode *freya_jit_compile_general(
                 resumes[resume_count++] = scan;
             }
             if (((function->is_generator &&
-                  (FreyaOpcode)chunk->code[scan] ==
+                  (FreyaOpcode)entry_chunk->code[scan] ==
                       FREYA_OPCODE_YIELD) ||
                  (function->is_async &&
-                  (FreyaOpcode)chunk->code[scan] ==
+                  (FreyaOpcode)entry_chunk->code[scan] ==
                       FREYA_OPCODE_AWAIT)) &&
-                scan + 1 < chunk->count) {
+                scan + 1 < entry_chunk->count) {
                 resumes[resume_count++] = scan + 1;
             }
             for (r = 0; r < resume_count; r++) {
@@ -581,10 +612,13 @@ FreyaJitCode *freya_jit_compile_general(
                 freya_a64_mov_imm64(&gen, 10, resumes[r]);
                 freya_a64_cmp_reg(&gen, 9, 10);
                 over = freya_a64_b_cond(&gen, FREYA_A64_NE);
-                freya_a64_b_to(&gen, resumes[r]);
+                freya_a64_b_to(&gen, inlined != NULL
+                                         ? inlined->entry_map[resumes[r]]
+                                         : resumes[r]);
                 freya_a64_patch_here(&gen, over);
             }
-            scan += freya_bytecode_instruction_length(chunk, scan);
+            scan +=
+                freya_bytecode_instruction_length(entry_chunk, scan);
         }
         free(is_head);
     }
@@ -612,7 +646,9 @@ FreyaJitCode *freya_jit_compile_general(
             } else {
                 freya_a64_mov_imm64(
                     &gen, 9,
-                    (uint64_t)(uintptr_t)&chunk->constants[index]);
+                    (uint64_t)(uintptr_t)(inlined != NULL
+                                              ? inlined->constant_ptrs[index]
+                                              : &chunk->constants[index]));
                 emit_load_retain(&gen, 0);
             }
             break;
@@ -1078,7 +1114,32 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         case FREYA_OPCODE_CALL:
         case FREYA_OPCODE_CALL_METHOD: {
-            uint16_t callee = freya_jit_read_u16(chunk, offset + 1);
+            uint16_t callee;
+            if (inlined != NULL && inlined->inline_check[offset]) {
+                /* Inlined leaf callee: drain queued finalizers
+                   and check the shared depth limit, exactly as
+                   entering a real frame would; the body follows
+                   inline and the arguments stay on the stack
+                   for its argument stores. */
+                {
+                    size_t skip_drain;
+                    freya_a64_ldr(&gen, 9, CTX, 56);
+                    freya_a64_ldr(&gen, 10, 9, 0);
+                    skip_drain = freya_a64_cbz(&gen, 10);
+                    emit_helper_call(&gen,
+                                     (uintptr_t)&freya_jit_op_drain,
+                                     0, offset, locals, depth);
+                    freya_a64_patch_here(&gen, skip_drain);
+                }
+                freya_a64_ldr(&gen, 9, CTX, 24);
+                freya_a64_ldr(&gen, 10, 9, 0);
+                freya_a64_cmp_imm(&gen, 10, 256);
+                emit_cond_error(&gen, FREYA_A64_HS,
+                                FREYA_JIT_ERROR_RECURSION_LIMIT,
+                                offset, locals, depth);
+                break;
+            }
+            callee = freya_jit_read_u16(chunk, offset + 1);
             uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
             uint16_t writeback =
                 opcode == FREYA_OPCODE_CALL_METHOD
@@ -1124,21 +1185,59 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_BUILD_STRUCT: {
             uint16_t index = freya_jit_read_u16(chunk, offset + 1);
             uint16_t count = freya_jit_read_u16(chunk, offset + 3);
-            emit_sp_call_struct(
-                &gen, (uintptr_t)program->structs[index],
-                (uintptr_t)(chunk->code + offset + 5), count);
-            emit_top_adjust(&gen, (long)count - 1);
+            if (inlined != NULL) {
+                /* The field list pointer would name the
+                   transformed chunk, which is freed after
+                   compilation; the build helper reads it from
+                   the attributed original chunk instead. */
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_build,
+                    pack_op(opcode, index, count, 0), offset,
+                    locals, depth);
+            } else {
+                emit_sp_call_struct(
+                    &gen, (uintptr_t)program->structs[index],
+                    (uintptr_t)(chunk->code + offset + 5), count);
+                emit_top_adjust(&gen, (long)count - 1);
+            }
             break;
         }
         case FREYA_OPCODE_STORE_PATH:
         case FREYA_OPCODE_STORE_PATH_RAW:
-        case FREYA_OPCODE_LOAD_REFERENCE_PATH:
             emit_helper_call(
                 &gen, (uintptr_t)&freya_jit_op_build,
                 pack_op(opcode, freya_jit_read_u16(chunk, offset + 1),
                         freya_jit_read_u16(chunk, offset + 3), 0),
                 offset, locals, depth);
             break;
+        case FREYA_OPCODE_LOAD_REFERENCE_PATH: {
+            uint16_t root = freya_jit_read_u16(chunk, offset + 1);
+            uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
+            if (steps == 0) {
+                /* Already promoted: retained copy of the root
+                   reference cell, mirroring general.c. */
+                size_t helper;
+                size_t next;
+                emit_local_addr(&gen, root);
+                freya_a64_ldr_w(&gen, 10, 9, 0);
+                freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_REFERENCE);
+                helper = freya_a64_b_cond(&gen, FREYA_A64_NE);
+                emit_load_retain(&gen, 0);
+                next = freya_a64_b_local(&gen);
+                freya_a64_patch_here(&gen, helper);
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_build,
+                    pack_op(opcode, root, steps, 0), offset, locals,
+                    depth);
+                freya_a64_patch_here(&gen, next);
+            } else {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_build,
+                    pack_op(opcode, root, steps, 0), offset, locals,
+                    depth);
+            }
+            break;
+        }
         case FREYA_OPCODE_BUILD_COLLECTION:
             emit_helper_call(
                 &gen, (uintptr_t)&freya_jit_op_build,

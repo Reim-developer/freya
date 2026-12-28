@@ -20,14 +20,29 @@ int freya_jit_analyze(const FreyaCompiledProgram *program,
                       size_t function_index, FreyaJitKind *kind_out,
                       size_t *max_stack_out, int32_t *depths);
 
-/* A scalar caller chunk with small leaf callees spliced in; see
-   inline.c for the rules and the diagnostic mapping. */
+/* A caller chunk with small leaf callees spliced in; see
+   inline.c for the rules and the diagnostic mapping. The
+   general-path form also carries the proven operand depth at
+   every transformed offset and the entry map from each original
+   caller offset to its transformed offset (SIZE_MAX where the
+   offset is not an instruction boundary), which the resume
+   dispatch uses for on-stack replacement loop heads. Both are
+   NULL for the scalar form, whose emitter needs neither. */
 typedef struct {
     FreyaChunk chunk;
     FreyaCompiledFunction function;
     uint32_t *error_function;
     uint32_t *error_offset;
     uint8_t *inline_check;
+    int32_t *depths;
+    size_t *entry_map;
+    /* Per transformed constant index, the original constant in
+       the caller or callee chunk. General emission bakes the
+       constant address into native code, and the transformed
+       constants array is freed after compilation, so the baked
+       address must name the program-owned original. NULL for
+       the scalar form, which bakes scalar bits instead. */
+    const FreyaValue **constant_ptrs;
     size_t max_stack;
 } FreyaJitInlined;
 
@@ -35,6 +50,12 @@ int freya_jit_inline_small_callees(const FreyaCompiledProgram *program,
                                    size_t function_index,
                                    size_t caller_max_stack,
                                    FreyaJitInlined *out);
+/* General-path form: caller_depths is the proven operand depth
+   at every caller bytecode offset. */
+int freya_jit_inline_general_callees(
+    const FreyaCompiledProgram *program, size_t function_index,
+    size_t caller_max_stack, const int32_t *caller_depths,
+    FreyaJitInlined *out);
 void freya_jit_inlined_free(FreyaJitInlined *inlined);
 
 int freya_jit_scalar_signature(const FreyaCompiledFunction *function);
@@ -47,6 +68,7 @@ struct FreyaJitCode {
     size_t size;
     FreyaJitKind kind;
     size_t max_stack;
+    size_t locals;
     FreyaJitEntry entry;
     FreyaJitGeneralEntry general_entry;
     /* Windows only: the RUNTIME_FUNCTION table registered with
@@ -91,7 +113,8 @@ void freya_jit_code_release_mapping(FreyaJitCode *code);
    proved eligibility and operand depths. */
 FreyaJitCode *freya_jit_compile_general(
     const FreyaCompiledProgram *program, size_t function_index,
-    size_t max_stack, const int32_t *depths);
+    size_t max_stack, const int32_t *depths,
+    const FreyaJitInlined *inlined);
 #endif
 #if FREYA_JIT_ARM64
 /* Scalar-path ARM64 emission; the caller proved eligibility.

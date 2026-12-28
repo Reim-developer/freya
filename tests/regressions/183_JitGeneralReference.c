@@ -110,11 +110,13 @@ void test_regression_183_jit_general_reference(void) {
     TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
     TEST_ASSERT_EQUAL_STRING(vm.diagnostics, jit.diagnostics);
 #if FREYA_JIT_SUPPORTED
-    /* bump, bump_int, local_ref, gen, and main. Before this
-       change every one of them declined and ran on the VM. */
-    TEST_ASSERT_TRUE_MESSAGE(jit.stats.jit_compiled >= 5,
+    /* Main and gen compile; bump, bump_int, and local_ref are
+       small leaves inlined into main (regression 185), so they
+       neither compile nor count native calls. Before reference
+       support every one of them declined and ran on the VM. */
+    TEST_ASSERT_TRUE_MESSAGE(jit.stats.jit_compiled >= 2,
                              "reference functions did not compile");
-    TEST_ASSERT_TRUE(jit.stats.jit_calls > 100);
+    TEST_ASSERT_TRUE(jit.stats.jit_calls >= 2);
 #else
     TEST_ASSERT_EQUAL_UINT(0, jit.stats.jit_compiled);
 #endif
