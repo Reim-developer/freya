@@ -3,7 +3,11 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Structured COMMENT blocks before a top-level declaration:
+/* Structured COMMENT blocks before a declaration: a
+ * top-level declaration, or a member declaration (a
+ * structure or class field, a class, trait, or implement
+ * method, a property, a constructor, or an enumeration
+ * variant).
  *
  *   COMMENT
  *   DESCRIPTION
@@ -30,9 +34,26 @@
  * checker syntax- and type-checks them in module scope.
  * OUTPUT requires EXAMPLE: with it, the example is a test
  * the example runner executes, comparing stdout exactly
- * with the OUTPUT text, each line terminated by a newline.
- * Without OUTPUT the example is never executed. A block
- * that does not precede a declaration is a plain error. */
+ * with the OUTPUT text, each line terminated by a newline,
+ * blank lines included. The long section form states the
+ * other exact ending in full:
+ *
+ *   OUTPUT WITHOUT TRAILING NEWLINE
+ *   5
+ *   END OUTPUT WITHOUT TRAILING NEWLINE
+ *
+ * compares stdout exactly with the section lines joined
+ * by newlines and no final newline, so output that does
+ * not end in a newline is expressible exactly. Section
+ * content loses the section header's indent, the block
+ * indent a member COMMENT carries, so OUTPUT text is the
+ * stdout itself; whitespace past the block indent is
+ * data. The two
+ * OUTPUT forms are one section: writing both is a
+ * duplicate-section error, and the END line must spell
+ * the form the header spelled. Without OUTPUT the example
+ * is never executed. A block that does not precede a
+ * declaration is a plain error. */
 
 static const char *const SECTION_NAMES[] = {
     "DESCRIPTION", "EXAMPLE", "OUTPUT", "RETURNS",
@@ -63,6 +84,9 @@ static int line_is(const BlockLine *line, const char *word) {
 
 static int section_index(const BlockLine *line) {
     size_t i;
+    if (line_is(line, "OUTPUT WITHOUT TRAILING NEWLINE")) {
+        return SECTION_OUTPUT;
+    }
     for (i = 0; i < SECTION_COUNT; i++) {
         if (line_is(line, SECTION_NAMES[i])) {
             return (int)i;
@@ -71,16 +95,31 @@ static int section_index(const BlockLine *line) {
     return -1;
 }
 
-/* Joins the content lines of one section with newlines,
-   trailing blank lines dropped. */
+/* Joins the content lines of one section with newlines.
+   Prose sections drop trailing blank lines; an OUTPUT
+   section keeps them, because a trailing blank line is
+   exact stdout data. Content lines lose the section
+   header's indent, the block indent a member COMMENT
+   carries, so OUTPUT text is the stdout itself and a
+   line that means to start with whitespace writes it
+   past the block indent. EXAMPLE lines keep their
+   indent: it is ordinary statement indentation, and
+   keeping it keeps example diagnostic spans exact. */
 static const char *section_text(Parser *parser, const char *text,
                                 const BlockLine *lines,
-                                size_t first, size_t last) {
+                                size_t header, size_t first,
+                                size_t last,
+                                int keep_trailing_blank,
+                                int dedent) {
+    const char *indent = text + lines[header].raw_offset;
+    size_t indent_length =
+        dedent ? (size_t)(lines[header].start - indent) : 0;
     size_t total = 0;
     size_t i;
     char *out;
     char *at;
-    while (last > first && lines[last - 1].raw_length == 0) {
+    while (!keep_trailing_blank && last > first &&
+           lines[last - 1].raw_length == 0) {
         last--;
     }
     for (i = first; i < last; i++) {
@@ -89,12 +128,18 @@ static const char *section_text(Parser *parser, const char *text,
     out = (char *)freya_arena_alloc(parser->arena, total + 1);
     at = out;
     for (i = first; i < last; i++) {
+        const char *body = text + lines[i].raw_offset;
+        size_t length = lines[i].raw_length;
+        if (indent_length > 0 && length >= indent_length &&
+            memcmp(body, indent, indent_length) == 0) {
+            body += indent_length;
+            length -= indent_length;
+        }
         if (i > first) {
             *at++ = '\n';
         }
-        memcpy(at, text + lines[i].raw_offset,
-               lines[i].raw_length);
-        at += lines[i].raw_length;
+        memcpy(at, body, length);
+        at += length;
     }
     *at = '\0';
     return out;
@@ -115,7 +160,7 @@ int freya_parser_doc_pending(const Parser *parser) {
 static void parse_example(Parser *parser, FreyaProgram *program,
                           const FreyaToken *block,
                           const char *example,
-                          const char *output,
+                          const char *expected_output,
                           size_t example_line,
                           size_t example_offset) {
     FreyaDiagList diags;
@@ -156,20 +201,9 @@ static void parse_example(Parser *parser, FreyaProgram *program,
     freya_parser_init_function(&function, NULL, block->span);
     function.name = freya_arena_strdup(parser->arena, internal);
     function.is_comment_example = 1;
-    if (output != NULL) {
-        /* Expected stdout: the OUTPUT lines, each terminated
-           by a newline. An empty section expects empty
-           stdout. */
-        size_t length = strlen(output);
-        char *expected = (char *)freya_arena_alloc(
-            parser->arena, length + 2);
-        memcpy(expected, output, length);
-        if (length > 0) {
-            expected[length++] = '\n';
-        }
-        expected[length] = '\0';
-        function.comment_output = expected;
-    }
+    /* Expected stdout, exact as the OUTPUT form states it;
+       NULL when the block carries no OUTPUT section. */
+    function.comment_output = expected_output;
     function.return_type =
         freya_parser_new_type(parser, FREYA_TYPE_VOID, block->span);
     function.body = body;
@@ -191,6 +225,9 @@ void freya_parser_parse_comment_block(Parser *parser,
     const char *sections[SECTION_COUNT] = {NULL, NULL, NULL, NULL};
     size_t example_line = 0;
     size_t example_offset = 0;
+    int output_without_trailing_newline = 0;
+    int output_has_lines = 0;
+    const char *expected_output = NULL;
     if (parser->has_pending_doc) {
         comment_error(parser, block->span,
                       "a COMMENT block must precede a "
@@ -242,7 +279,8 @@ void freya_parser_parse_comment_block(Parser *parser,
     while (i < line_count) {
         int section;
         size_t first;
-        char closer[24];
+        char closer[48];
+        const char *other_output_closer = NULL;
         if (line_is(&lines[i], "END COMMENT")) {
             i++;
             break;
@@ -252,7 +290,8 @@ void freya_parser_parse_comment_block(Parser *parser,
             char message[160];
             snprintf(message, sizeof message,
                      "expected DESCRIPTION, EXAMPLE, OUTPUT, "
-                     "RETURNS, or END COMMENT in the COMMENT "
+                     "RETURNS, OUTPUT WITHOUT TRAILING "
+                     "NEWLINE, or END COMMENT in the COMMENT "
                      "block");
             comment_error(
                 parser,
@@ -279,15 +318,32 @@ void freya_parser_parse_comment_block(Parser *parser,
                 message);
         }
         seen[section] = 1;
+        if (section == SECTION_OUTPUT &&
+            line_is(&lines[i],
+                    "OUTPUT WITHOUT TRAILING NEWLINE")) {
+            output_without_trailing_newline = 1;
+            snprintf(closer, sizeof closer,
+                     "END OUTPUT WITHOUT TRAILING NEWLINE");
+            other_output_closer = "END OUTPUT";
+        } else {
+            snprintf(closer, sizeof closer, "END %s",
+                     SECTION_NAMES[section]);
+            if (section == SECTION_OUTPUT) {
+                other_output_closer =
+                    "END OUTPUT WITHOUT TRAILING NEWLINE";
+            }
+        }
         i++;
         first = i;
-        snprintf(closer, sizeof closer, "END %s",
-                 SECTION_NAMES[section]);
         while (i < line_count && !line_is(&lines[i], closer) &&
-               !line_is(&lines[i], "END COMMENT")) {
+               !line_is(&lines[i], "END COMMENT") &&
+               (other_output_closer == NULL ||
+                !line_is(&lines[i], other_output_closer))) {
             i++;
         }
-        if (i >= line_count || line_is(&lines[i], "END COMMENT")) {
+        if (i >= line_count || line_is(&lines[i], "END COMMENT") ||
+            (other_output_closer != NULL &&
+             line_is(&lines[i], other_output_closer))) {
             char message[96];
             snprintf(message, sizeof message,
                      "unclosed %s section in the COMMENT block",
@@ -304,8 +360,13 @@ void freya_parser_parse_comment_block(Parser *parser,
             }
             break;
         }
-        sections[section] =
-            section_text(parser, text, lines, first, i);
+        sections[section] = section_text(
+            parser, text, lines, first - 1, first, i,
+            section == SECTION_OUTPUT,
+            section != SECTION_EXAMPLE);
+        if (section == SECTION_OUTPUT) {
+            output_has_lines = i > first;
+        }
         if (section == SECTION_EXAMPLE) {
             example_line = block->span.line + first;
             example_offset =
@@ -319,28 +380,82 @@ void freya_parser_parse_comment_block(Parser *parser,
                       "an OUTPUT section requires an EXAMPLE "
                       "section in the COMMENT block");
     }
+    if (sections[SECTION_OUTPUT] != NULL) {
+        /* Exact expected stdout. The section text joins its
+           lines with newlines and keeps trailing blank
+           lines, so OUTPUT adds the final newline each of
+           its lines carries (an empty section expects empty
+           stdout, one blank line expects one newline), and
+           OUTPUT WITHOUT TRAILING NEWLINE adds nothing. */
+        if (output_without_trailing_newline ||
+            !output_has_lines) {
+            expected_output = sections[SECTION_OUTPUT];
+        } else {
+            size_t output_length =
+                strlen(sections[SECTION_OUTPUT]);
+            char *expected = (char *)freya_arena_alloc(
+                parser->arena, output_length + 2);
+            memcpy(expected, sections[SECTION_OUTPUT],
+                   output_length);
+            expected[output_length++] = '\n';
+            expected[output_length] = '\0';
+            expected_output = expected;
+        }
+    }
     memset(&parser->pending_doc, 0, sizeof parser->pending_doc);
     parser->pending_doc.span = block->span;
     parser->pending_doc.description = sections[0];
     parser->pending_doc.example = sections[SECTION_EXAMPLE];
     parser->pending_doc.output = sections[SECTION_OUTPUT];
+    parser->pending_doc.output_without_trailing_newline =
+        output_without_trailing_newline;
     parser->pending_doc.returns = sections[3];
     parser->has_pending_doc = 1;
     if (sections[SECTION_EXAMPLE] != NULL &&
         sections[SECTION_EXAMPLE][0] != '\0') {
         parse_example(parser, program, block,
-                      sections[SECTION_EXAMPLE],
-                      sections[SECTION_OUTPUT], example_line,
-                      example_offset);
+                      sections[SECTION_EXAMPLE], expected_output,
+                      example_line, example_offset);
     } else if (sections[SECTION_OUTPUT] != NULL &&
                sections[SECTION_EXAMPLE] != NULL) {
         /* An empty EXAMPLE with OUTPUT still runs: it prints
            nothing, so only an empty OUTPUT matches. */
         parse_example(parser, program, block, "",
-                      sections[SECTION_OUTPUT], example_line,
+                      expected_output, example_line,
                       example_offset);
     }
     skip_newlines(parser);
+}
+
+/* COMMENT blocks and ANNOTATIONS blocks, in either order,
+   before a declaration or member declaration. A block may
+   also stand after the visibility word, on the next line:
+   newlines are skipped only when a block follows them, so
+   an ordinary wrapped declaration keeps its errors. */
+void freya_parser_parse_doc_prefix(Parser *parser,
+                                   FreyaProgram *program) {
+    int progressed = 1;
+    while (progressed) {
+        size_t ahead = 0;
+        progressed = 0;
+        while (peek_at(parser, ahead)->kind ==
+               FREYA_TOK_NEWLINE) {
+            ahead++;
+        }
+        if (peek_at(parser, ahead)->kind ==
+                FREYA_TOK_COMMENT_BLOCK ||
+            peek_at(parser, ahead)->kind ==
+                FREYA_TOK_ANNOTATIONS) {
+            skip_newlines(parser);
+        }
+        if (freya_parser_at_comment_block(parser)) {
+            freya_parser_parse_comment_block(parser, program);
+            progressed = 1;
+        }
+        if (freya_parser_parse_annotations(parser)) {
+            progressed = 1;
+        }
+    }
 }
 
 /* Attaches the pending block to the declaration starting
@@ -357,6 +472,30 @@ void freya_parser_attach_doc(Parser *parser,
     parser->has_pending_doc = 0;
 }
 
+/* Attaches the pending block to a member declaration,
+   named container.member so its example test and its
+   documentation name the member, not the container. A
+   missing container or member name (a member declaration
+   the parser already diagnosed) leaves decl_name NULL and
+   the offset resolution in the example namer applies. */
+void freya_parser_attach_member_doc(Parser *parser,
+                                    FreyaProgram *program,
+                                    size_t decl_offset,
+                                    const char *container,
+                                    const char *member) {
+    if (!parser->has_pending_doc) {
+        return;
+    }
+    if (container != NULL && member != NULL) {
+        size_t length = strlen(container) + strlen(member) + 2;
+        char *name =
+            (char *)freya_arena_alloc(parser->arena, length);
+        snprintf(name, length, "%s.%s", container, member);
+        parser->pending_doc.decl_name = name;
+    }
+    freya_parser_attach_doc(parser, program, decl_offset);
+}
+
 void freya_parser_reject_pending_doc(Parser *parser,
                                      const char *what) {
     char message[160];
@@ -371,12 +510,21 @@ void freya_parser_reject_pending_doc(Parser *parser,
     parser->has_pending_doc = 0;
 }
 
+/* Drops the pending block without a second diagnostic:
+   the member it preceded was already diagnosed as an
+   invalid member, and that error stands alone. */
+void freya_parser_clear_pending_doc(Parser *parser) {
+    parser->has_pending_doc = 0;
+}
+
 /* Names each OUTPUT example as a test for its declaration.
-   The declaration is the one starting at or after the
-   block's decl_offset with the smallest span offset; the
-   synthetic example function is found by its internal name.
-   A second example for the same declaration name (an
-   overload set) is disambiguated by its line. */
+   A member block carries its container.member name. A
+   top-level block resolves to the declaration starting at
+   or after the block's decl_offset with the smallest span
+   offset; the synthetic example function is found by its
+   internal name. A second example for the same declaration
+   name (an overload set, a property getter and setter) is
+   disambiguated by its line. */
 void freya_parser_name_comment_examples(Parser *parser,
                                         FreyaProgram *program) {
     size_t d;
@@ -386,8 +534,11 @@ void freya_parser_name_comment_examples(Parser *parser,
             (const FreyaDocComment *)freya_vec_get(&program->docs,
                                                    d);
         char internal[40];
-        const char *decl_name = NULL;
-        size_t best_offset = (size_t)-1;
+        const char *decl_name = doc->decl_name;
+        /* A named member needs no offset resolution: no
+           declaration span beats the zero bound below. */
+        size_t best_offset =
+            decl_name != NULL ? 0 : (size_t)-1;
         int duplicate = 0;
         if (doc->output == NULL) {
             continue;

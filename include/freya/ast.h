@@ -1272,23 +1272,34 @@ typedef struct {
     int depth;
 } FreyaItemMacro;
 
-/* One structured COMMENT block before a top-level
-   declaration. Sections are the raw text between their
+/* One structured COMMENT block before a declaration: a
+   top-level declaration, or a member declaration (a
+   structure or class field, a class, trait, or implement
+   method, a property, a constructor, or an enumeration
+   variant). Sections are the raw text between their
    header and END lines, or NULL when the section is
    absent. decl_offset is the byte offset of the
-   declaration the block documents. The EXAMPLE section is
-   also parsed into a synthetic is_comment_example
-   function, so it is syntax- and type-checked in module
-   scope. With an OUTPUT section the example is also a
-   test: the example runner executes it and compares its
-   stdout exactly with the OUTPUT text, each line
-   terminated by a newline. */
+   declaration the block documents. decl_name names a
+   documented member as container.member (Point.x,
+   Counter.CONSTRUCTOR, Shape.Circle) and is NULL for a
+   top-level declaration, whose name the parser resolves
+   from decl_offset. The EXAMPLE section is also parsed
+   into a synthetic is_comment_example function, so it is
+   syntax- and type-checked in module scope. With an
+   OUTPUT section the example is also a test: the example
+   runner executes it and compares its stdout exactly
+   with the OUTPUT text, each line terminated by a
+   newline. The OUTPUT WITHOUT TRAILING NEWLINE section
+   form compares exactly with no final newline instead,
+   and sets output_without_trailing_newline. */
 typedef struct {
     FreyaSpan span;
     size_t decl_offset;
+    const char *decl_name;
     const char *description;
     const char *example;
     const char *output;
+    int output_without_trailing_newline;
     const char *returns;
     const char *file;
 } FreyaDocComment;

@@ -13,6 +13,11 @@ END TRAIT Show
 PRIVATE CLASS Counter:
 	PRIVATE FIELD n: integer
 	PUBLIC FIELD name: string
+	COMMENT
+	DESCRIPTION
+	A counter starting at ten, named for its owner.
+	END DESCRIPTION
+	END COMMENT
 	PUBLIC CONSTRUCTOR(name: string):
 		BIND 10 TO SELF.n
 	END CONSTRUCTOR
