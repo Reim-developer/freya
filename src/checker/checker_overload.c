@@ -536,6 +536,456 @@ static const char *mangled_name(FreyaChecker *checker,
     return (const char *)text.items;
 }
 
+/* One overload set being grouped: its source name and its
+   members in declaration order. Groups themselves are kept
+   in first-occurrence order, where the first occurrence is
+   any member of the set, plain or marked, so diagnostics
+   keep the order a scan of every declaration produced. */
+typedef struct {
+    const char *name;
+    FreyaVec members; /* SetMember */
+} SetGroup;
+
+static size_t group_create(FreyaChecker *checker, FreyaVec *groups,
+                           const char *name) {
+    SetGroup *group =
+        (SetGroup *)freya_vec_push(checker->arena, groups);
+    group->name = name;
+    freya_vec_init(&group->members, sizeof(SetMember));
+    return groups->count - 1;
+}
+
+static void group_add(FreyaChecker *checker, FreyaVec *groups,
+                      size_t group_index, FreyaFunction *function,
+                      const FreyaImplementDecl *implement) {
+    SetGroup *group =
+        (SetGroup *)freya_vec_get(groups, group_index);
+    SetMember member;
+    member.function = function;
+    member.implement = implement;
+    FREYA_VEC_PUSH(checker->arena, &group->members, SetMember,
+                   member);
+}
+
+static void validate_groups(FreyaChecker *checker,
+                            const FreyaVec *groups) {
+    size_t i;
+    for (i = 0; i < groups->count; i++) {
+        const SetGroup *group =
+            (const SetGroup *)freya_vec_get(groups, i);
+        validate_set(checker, group->name, &group->members);
+    }
+}
+
+/* Free-function sets, grouped by qualified name. Only a name
+   some member marks OVERLOAD can be a set, so the index
+   holds exactly those names: a program with no overloads
+   pays one scan, and a program with few pays one hash
+   lookup per function instead of a scan of every earlier
+   and later function per function. The index value is the
+   group index plus one, or zero while the group has not
+   been created; creating it at the first member of the
+   name, plain or marked, preserves group order. */
+static void validate_free_sets(FreyaChecker *checker) {
+    FreyaNameIndex index;
+    FreyaVec groups;
+    size_t i;
+    freya_name_index_init(&index, 64);
+    for (i = 0; i < checker->program->functions.count; i++) {
+        const FreyaFunction *function =
+            (const FreyaFunction *)freya_vec_get(
+                &checker->program->functions, i);
+        if (function->is_overload) {
+            freya_name_index_put_first(&index, function->name, 0,
+                                       NULL);
+        }
+    }
+    if (index.count == 0) {
+        freya_name_index_free(&index);
+        return;
+    }
+    freya_vec_init(&groups, sizeof(SetGroup));
+    for (i = 0; i < checker->program->functions.count; i++) {
+        FreyaFunction *function = (FreyaFunction *)freya_vec_get(
+            &checker->program->functions, i);
+        size_t value;
+        size_t group_index;
+        if (!freya_name_index_get(&index, function->name,
+                                  &value)) {
+            continue;
+        }
+        if (value == 0) {
+            group_index =
+                group_create(checker, &groups, function->name);
+            freya_name_index_put(&index, function->name,
+                                 group_index + 1, NULL, NULL);
+        } else {
+            group_index = value - 1;
+        }
+        group_add(checker, &groups, group_index, function, NULL);
+    }
+    validate_groups(checker, &groups);
+    freya_name_index_free(&index);
+}
+
+static void key_append(FreyaChecker *checker, FreyaVec *text,
+                       const char *part) {
+    freya_vec_append(checker->arena, text, part, strlen(part));
+}
+
+static void key_append_size(FreyaChecker *checker, FreyaVec *text,
+                            size_t value) {
+    char buffer[32];
+    snprintf(buffer, sizeof buffer, "%zu;", value);
+    key_append(checker, text, buffer);
+}
+
+static void key_append_name(FreyaChecker *checker, FreyaVec *text,
+                            const char *name) {
+    char buffer[32];
+    if (name == NULL) {
+        key_append(checker, text, "-;");
+        return;
+    }
+    snprintf(buffer, sizeof buffer, "%zu:", strlen(name));
+    key_append(checker, text, buffer);
+    key_append(checker, text, name);
+    key_append(checker, text, ";");
+}
+
+/* The alpha-canonical encoding of a receiver type: exactly
+   the fields type_alpha_equal compares, with a type
+   parameter that names an implement parameter encoded by
+   position, so Box OF T and Box OF U encode alike and
+   Box OF integer does not. Two receivers encode alike
+   exactly when receiver_alpha_equal holds. */
+static void receiver_type_key(FreyaChecker *checker, FreyaVec *text,
+                              const FreyaType *type,
+                              const FreyaVec *type_params) {
+    size_t i;
+    int index;
+    if (type == NULL) {
+        key_append(checker, text, "null;");
+        return;
+    }
+    index = type->kind == FREYA_TYPE_PARAM
+                ? param_index(type_params, type->struct_name)
+                : -1;
+    if (index >= 0) {
+        key_append(checker, text, "param");
+        key_append_size(checker, text, (size_t)index);
+        return;
+    }
+    key_append_size(checker, text, (size_t)type->kind);
+    key_append_name(checker, text, type->struct_name);
+    if (type->elem == NULL) {
+        key_append(checker, text, "elem0;");
+    } else {
+        key_append(checker, text, "elem1;");
+        receiver_type_key(checker, text, type->elem, type_params);
+    }
+    key_append_size(checker, text, type->type_args.count);
+    for (i = 0; i < type->type_args.count; i++) {
+        receiver_type_key(
+            checker, text,
+            *(FreyaType *const *)freya_vec_get(&type->type_args, i),
+            type_params);
+    }
+    key_append_size(checker, text, type->params.count);
+    for (i = 0; i < type->params.count; i++) {
+        receiver_type_key(
+            checker, text,
+            *(FreyaType *const *)freya_vec_get(&type->params, i),
+            type_params);
+    }
+    if (type->return_type == NULL) {
+        key_append(checker, text, "return0;");
+    } else {
+        key_append(checker, text, "return1;");
+        receiver_type_key(checker, text, type->return_type,
+                          type_params);
+    }
+}
+
+static const char *receiver_key(FreyaChecker *checker,
+                                const FreyaImplementDecl *implement) {
+    FreyaVec text;
+    freya_vec_init(&text, sizeof(char));
+    key_append_size(checker, &text, implement->type_params.count);
+    receiver_type_key(checker, &text, implement->receiver,
+                      &implement->type_params);
+    FREYA_VEC_PUSH(checker->arena, &text, char, '\0');
+    return (const char *)text.items;
+}
+
+static const char *method_group_key(FreyaChecker *checker,
+                                    const char *receiver,
+                                    const FreyaFunction *method) {
+    FreyaVec text;
+    freya_vec_init(&text, sizeof(char));
+    key_append(checker, &text, receiver);
+    key_append_name(checker, &text, method->name);
+    key_append(checker, &text,
+               method->is_static ? "static;" : "instance;");
+    FREYA_VEC_PUSH(checker->arena, &text, char, '\0');
+    return (const char *)text.items;
+}
+
+/* The overload methods sharing one overlap bucket: one
+   receiver kind, name, type argument count, method name,
+   and static category. Only whether a second alpha pattern
+   exists matters beside one representative pattern, for
+   the plain-method overlap diagnostic below. */
+typedef struct {
+    size_t generic_distinct; /* capped at two */
+    const FreyaImplementDecl *generic_rep;
+    size_t all_distinct; /* capped at two */
+    const FreyaImplementDecl *all_rep;
+} OverlapBucket;
+
+static const char *overlap_key(FreyaChecker *checker,
+                               const FreyaImplementDecl *implement,
+                               const FreyaFunction *method) {
+    FreyaVec text;
+    freya_vec_init(&text, sizeof(char));
+    key_append_size(checker, &text,
+                    (size_t)implement->receiver->kind);
+    key_append_name(checker, &text,
+                    implement->receiver->struct_name);
+    key_append_size(checker, &text,
+                    implement->receiver->type_args.count);
+    key_append_name(checker, &text, method->name);
+    key_append(checker, &text,
+               method->is_static ? "static;" : "instance;");
+    FREYA_VEC_PUSH(checker->arena, &text, char, '\0');
+    return (const char *)text.items;
+}
+
+static void overlap_record(OverlapBucket *bucket,
+                           const FreyaImplementDecl *implement) {
+    if (bucket->all_distinct == 0) {
+        bucket->all_distinct = 1;
+        bucket->all_rep = implement;
+    } else if (bucket->all_distinct == 1 &&
+               !receiver_alpha_equal(bucket->all_rep, implement)) {
+        bucket->all_distinct = 2;
+    }
+    if (implement->type_params.count == 0) {
+        return;
+    }
+    if (bucket->generic_distinct == 0) {
+        bucket->generic_distinct = 1;
+        bucket->generic_rep = implement;
+    } else if (bucket->generic_distinct == 1 &&
+               !receiver_alpha_equal(bucket->generic_rep,
+                                     implement)) {
+        bucket->generic_distinct = 2;
+    }
+}
+
+/* Inherent method sets, grouped by receiver pattern, name,
+   and static category across every inherent implement,
+   then the plain-method overlap diagnostic. Only a method
+   name some inherent member marks OVERLOAD can form or
+   overlap a set, so both passes index those names and skip
+   every other method after one hash lookup; the group key
+   carries the alpha-canonical receiver, so many receivers
+   sharing one overload name group in expected linear time
+   too. Group and member order are declaration order, and
+   the overlap diagnostic keeps plain-method order. */
+static void validate_method_sets(FreyaChecker *checker) {
+    FreyaNameIndex overload_names;
+    FreyaNameIndex group_index;
+    FreyaVec groups;
+    const char **receiver_keys;
+    size_t i;
+    size_t j;
+    freya_name_index_init(&overload_names, 64);
+    for (i = 0; i < checker->program->implement_blocks.count; i++) {
+        const FreyaImplementDecl *implement =
+            (const FreyaImplementDecl *)freya_vec_get(
+                &checker->program->implement_blocks, i);
+        if (implement->trait_name != NULL) {
+            continue;
+        }
+        for (j = 0; j < implement->methods.count; j++) {
+            const FreyaFunction *method =
+                (const FreyaFunction *)freya_vec_get(
+                    &implement->methods, j);
+            if (method->is_overload) {
+                freya_name_index_put_first(&overload_names,
+                                           method->name, 1, NULL);
+            }
+        }
+    }
+    if (overload_names.count == 0) {
+        freya_name_index_free(&overload_names);
+        return;
+    }
+    receiver_keys = (const char **)freya_arena_alloc(
+        checker->arena,
+        sizeof(const char *) *
+            (checker->program->implement_blocks.count == 0
+                 ? 1
+                 : checker->program->implement_blocks.count));
+    memset(receiver_keys, 0,
+           sizeof(const char *) *
+               (checker->program->implement_blocks.count == 0
+                    ? 1
+                    : checker->program->implement_blocks.count));
+    freya_vec_init(&groups, sizeof(SetGroup));
+    freya_name_index_init(&group_index, 64);
+    for (i = 0; i < checker->program->implement_blocks.count; i++) {
+        FreyaImplementDecl *implement =
+            (FreyaImplementDecl *)freya_vec_get(
+                &checker->program->implement_blocks, i);
+        if (implement->trait_name != NULL) {
+            continue;
+        }
+        for (j = 0; j < implement->methods.count; j++) {
+            FreyaFunction *method = (FreyaFunction *)freya_vec_get(
+                &implement->methods, j);
+            const char *key;
+            size_t value;
+            size_t at;
+            if (!freya_name_index_get(&overload_names,
+                                      method->name, NULL)) {
+                continue;
+            }
+            if (receiver_keys[i] == NULL) {
+                receiver_keys[i] =
+                    receiver_key(checker, implement);
+            }
+            key = method_group_key(checker, receiver_keys[i],
+                                   method);
+            if (freya_name_index_get(&group_index, key, &value)) {
+                at = value - 1;
+            } else {
+                at = group_create(checker, &groups, method->name);
+                freya_name_index_put(&group_index, key, at + 1,
+                                     NULL, NULL);
+            }
+            group_add(checker, &groups, at, method, implement);
+        }
+    }
+    validate_groups(checker, &groups);
+    freya_name_index_free(&group_index);
+    /* A plain method whose receiver pattern overlaps an
+       overload set on another pattern of the same receiver
+       (a generic pattern against a concrete instantiation,
+       in either direction): calls on the overlap would
+       silently lose one side, so the mixed set is diagnosed
+       at the plain member. The same alpha pattern is one
+       group and validate_set already reports it. Bucketing
+       the overload methods first makes each plain method
+       one lookup: a second alpha pattern in its bucket, or
+       a representative pattern that is not its own, is the
+       overlapping set, with the generic side required on
+       the overload member when the plain side is concrete. */
+    {
+        FreyaNameIndex bucket_index;
+        FreyaVec buckets;
+        freya_vec_init(&buckets, sizeof(OverlapBucket));
+        freya_name_index_init(&bucket_index, 64);
+        for (i = 0; i < checker->program->implement_blocks.count;
+             i++) {
+            const FreyaImplementDecl *implement =
+                (const FreyaImplementDecl *)freya_vec_get(
+                    &checker->program->implement_blocks, i);
+            if (implement->trait_name != NULL ||
+                implement->receiver == NULL ||
+                implement->receiver->struct_name == NULL) {
+                continue;
+            }
+            for (j = 0; j < implement->methods.count; j++) {
+                const FreyaFunction *method =
+                    (const FreyaFunction *)freya_vec_get(
+                        &implement->methods, j);
+                const char *key;
+                size_t value;
+                OverlapBucket *bucket;
+                if (!method->is_overload) {
+                    continue;
+                }
+                key = overlap_key(checker, implement, method);
+                if (freya_name_index_get(&bucket_index, key,
+                                         &value)) {
+                    bucket = (OverlapBucket *)freya_vec_get(
+                        &buckets, value - 1);
+                } else {
+                    bucket = (OverlapBucket *)freya_vec_push(
+                        checker->arena, &buckets);
+                    memset(bucket, 0, sizeof *bucket);
+                    freya_name_index_put(&bucket_index, key,
+                                         buckets.count, NULL,
+                                         NULL);
+                }
+                overlap_record(bucket, implement);
+            }
+        }
+        for (i = 0; i < checker->program->implement_blocks.count;
+             i++) {
+            const FreyaImplementDecl *implement =
+                (const FreyaImplementDecl *)freya_vec_get(
+                    &checker->program->implement_blocks, i);
+            if (implement->trait_name != NULL ||
+                implement->receiver == NULL ||
+                implement->receiver->struct_name == NULL) {
+                continue;
+            }
+            for (j = 0; j < implement->methods.count; j++) {
+                const FreyaFunction *method =
+                    (const FreyaFunction *)freya_vec_get(
+                        &implement->methods, j);
+                const char *key;
+                size_t value;
+                const OverlapBucket *bucket;
+                int overlaps;
+                if (method->is_overload ||
+                    !freya_name_index_get(&overload_names,
+                                          method->name, NULL)) {
+                    continue;
+                }
+                key = overlap_key(checker, implement, method);
+                if (!freya_name_index_get(&bucket_index, key,
+                                          &value)) {
+                    continue;
+                }
+                bucket = (const OverlapBucket *)freya_vec_get(
+                    &buckets, value - 1);
+                if (implement->type_params.count > 0) {
+                    overlaps =
+                        bucket->all_distinct >= 2 ||
+                        (bucket->all_distinct == 1 &&
+                         !receiver_alpha_equal(bucket->all_rep,
+                                               implement));
+                } else {
+                    overlaps =
+                        bucket->generic_distinct >= 2 ||
+                        (bucket->generic_distinct == 1 &&
+                         !receiver_alpha_equal(
+                             bucket->generic_rep, implement));
+                }
+                if (!overlaps) {
+                    continue;
+                }
+                checker->diags->current_file = method->file;
+                freya_checker_diag(
+                    checker, method->span,
+                    FREYA_DIAG_OVERLOAD_INVALID,
+                    "'%s' shares its name with an "
+                    "overload set on an instantiation "
+                    "of its receiver; every member of "
+                    "an overload set must carry the "
+                    "'OVERLOAD' marker",
+                    method->name);
+            }
+        }
+        freya_name_index_free(&bucket_index);
+    }
+    freya_name_index_free(&overload_names);
+}
+
 void freya_checker_validate_overloads(FreyaChecker *checker) {
     size_t i;
     size_t j;
@@ -571,185 +1021,8 @@ void freya_checker_validate_overloads(FreyaChecker *checker) {
                               implement, NULL);
         }
     }
-    /* Free-function sets, grouped by qualified name. The
-       first member of each name drives its group; groups are
-       small and names are indexed by the ordinary duplicate
-       machinery, so grouping scans only same-name members
-       after a first-occurrence test. */
-    for (i = 0; i < checker->program->functions.count; i++) {
-        FreyaFunction *function = (FreyaFunction *)freya_vec_get(
-            &checker->program->functions, i);
-        FreyaVec members;
-        int first = 1;
-        for (j = 0; j < i; j++) {
-            const FreyaFunction *other =
-                (const FreyaFunction *)freya_vec_get(
-                    &checker->program->functions, j);
-            if (strcmp(other->name, function->name) == 0) {
-                first = 0;
-                break;
-            }
-        }
-        if (!first) {
-            continue;
-        }
-        freya_vec_init(&members, sizeof(SetMember));
-        for (j = i; j < checker->program->functions.count; j++) {
-            FreyaFunction *candidate =
-                (FreyaFunction *)freya_vec_get(
-                    &checker->program->functions, j);
-            if (strcmp(candidate->name, function->name) == 0) {
-                SetMember member;
-                member.function = candidate;
-                member.implement = NULL;
-                FREYA_VEC_PUSH(checker->arena, &members,
-                               SetMember, member);
-            }
-        }
-        validate_set(checker, function->name, &members);
-    }
-    /* Inherent method sets, grouped by receiver type, name,
-       and static category across every inherent implement. */
-    for (i = 0; i < checker->program->implement_blocks.count; i++) {
-        FreyaImplementDecl *implement = (FreyaImplementDecl *)freya_vec_get(
-            &checker->program->implement_blocks, i);
-        if (implement->trait_name != NULL) {
-            continue;
-        }
-        for (j = 0; j < implement->methods.count; j++) {
-            FreyaFunction *method = (FreyaFunction *)freya_vec_get(
-                &implement->methods, j);
-            FreyaVec members;
-            size_t a;
-            size_t b;
-            int first = 1;
-            for (a = 0; a < i && first; a++) {
-                const FreyaImplementDecl *other_implement =
-                    (const FreyaImplementDecl *)freya_vec_get(
-                        &checker->program->implement_blocks, a);
-                if (other_implement->trait_name != NULL ||
-                    !receiver_alpha_equal(other_implement,
-                                          implement)) {
-                    continue;
-                }
-                for (b = 0; b < other_implement->methods.count; b++) {
-                    const FreyaFunction *other =
-                        (const FreyaFunction *)freya_vec_get(
-                            &other_implement->methods, b);
-                    if (strcmp(other->name, method->name) == 0 &&
-                        other->is_static == method->is_static) {
-                        first = 0;
-                        break;
-                    }
-                }
-            }
-            for (b = 0; b < j && first; b++) {
-                const FreyaFunction *other =
-                    (const FreyaFunction *)freya_vec_get(
-                        &implement->methods, b);
-                if (strcmp(other->name, method->name) == 0 &&
-                    other->is_static == method->is_static) {
-                    first = 0;
-                }
-            }
-            if (!first) {
-                continue;
-            }
-            freya_vec_init(&members, sizeof(SetMember));
-            for (a = i; a < checker->program->implement_blocks.count; a++) {
-                FreyaImplementDecl *candidate_implement =
-                    (FreyaImplementDecl *)freya_vec_get(
-                        &checker->program->implement_blocks, a);
-                if (candidate_implement->trait_name != NULL ||
-                    !receiver_alpha_equal(candidate_implement,
-                                          implement)) {
-                    continue;
-                }
-                for (b = 0; b < candidate_implement->methods.count;
-                     b++) {
-                    FreyaFunction *candidate =
-                        (FreyaFunction *)freya_vec_get(
-                            &candidate_implement->methods, b);
-                    if (strcmp(candidate->name, method->name) ==
-                            0 &&
-                        candidate->is_static ==
-                            method->is_static) {
-                        SetMember member;
-                        member.function = candidate;
-                        member.implement = candidate_implement;
-                        FREYA_VEC_PUSH(checker->arena, &members,
-                                       SetMember, member);
-                    }
-                }
-            }
-            validate_set(checker, method->name, &members);
-        }
-    }
-    /* A plain method whose receiver pattern overlaps an
-       overload set on another pattern of the same receiver
-       (a generic pattern against a concrete instantiation,
-       in either direction): calls on the overlap would
-       silently lose one side, so the mixed set is diagnosed
-       at the plain member. The same alpha pattern is one
-       group and validate_set already reports it. */
-    for (i = 0; i < checker->program->implement_blocks.count; i++) {
-        FreyaImplementDecl *implement = (FreyaImplementDecl *)freya_vec_get(
-            &checker->program->implement_blocks, i);
-        if (implement->trait_name != NULL) {
-            continue;
-        }
-        for (j = 0; j < implement->methods.count; j++) {
-            FreyaFunction *method = (FreyaFunction *)freya_vec_get(
-                &implement->methods, j);
-            size_t a;
-            size_t b;
-            if (method->is_overload) {
-                continue;
-            }
-            for (a = 0; a < checker->program->implement_blocks.count; a++) {
-                const FreyaImplementDecl *other_implement =
-                    (const FreyaImplementDecl *)freya_vec_get(
-                        &checker->program->implement_blocks, a);
-                if (other_implement->trait_name != NULL ||
-                    other_implement->receiver->kind !=
-                        implement->receiver->kind ||
-                    other_implement->receiver->struct_name == NULL ||
-                    implement->receiver->struct_name == NULL ||
-                    strcmp(other_implement->receiver->struct_name,
-                           implement->receiver->struct_name) != 0 ||
-                    other_implement->receiver->type_args.count !=
-                        implement->receiver->type_args.count ||
-                    receiver_alpha_equal(other_implement,
-                                         implement) ||
-                    (other_implement->type_params.count == 0 &&
-                     implement->type_params.count == 0)) {
-                    continue;
-                }
-                for (b = 0; b < other_implement->methods.count; b++) {
-                    const FreyaFunction *other =
-                        (const FreyaFunction *)freya_vec_get(
-                            &other_implement->methods, b);
-                    if (other->is_overload &&
-                        strcmp(other->name, method->name) == 0 &&
-                        other->is_static == method->is_static) {
-                        checker->diags->current_file =
-                            method->file;
-                        freya_checker_diag(
-                            checker, method->span,
-                            FREYA_DIAG_OVERLOAD_INVALID,
-                            "'%s' shares its name with an "
-                            "overload set on an instantiation "
-                            "of its receiver; every member of "
-                            "an overload set must carry the "
-                            "'OVERLOAD' marker",
-                            method->name);
-                        a = checker->program->implement_blocks.count;
-                        break;
-                    }
-                }
-            }
-        }
-    }
+    validate_free_sets(checker);
+    validate_method_sets(checker);
     /* Mangle every overload member that later phases resolve
        by name. Trait and trait-implement methods keep their name:
        trait conformance matching is by name and the excluded
