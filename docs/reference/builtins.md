@@ -37,7 +37,13 @@ zero. `c AS integer` is the codepoint of a `character`, and
 runtime error when `n` is not a Unicode scalar value. A
 conversion between unrelated types is declared with
 `IMPLEMENT typing::Convert OF Target FOR Source` and its
-`convert` method; `x AS Target` then runs that method. A
+`convert` method; `x AS Target` then runs that method. The
+implement may be generic (`GENERIC IMPLEMENT
+typing::Convert OF T FOR Box OF T` converts `Box OF integer`
+to `integer`), a parameter bounded by
+`typing::Convert OF Target` converts to `Target`, and a
+`DYNAMIC typing::Convert OF Target` value converts through
+its vtable. A
 same-type `AS` is an error: bind the value directly. See
 [Types](types.md#numeric-types).
 

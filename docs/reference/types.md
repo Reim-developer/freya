@@ -137,9 +137,38 @@ Float to integer truncates toward zero. `x AS f32` rounds
 to the nearest binary32 value. A conversion between
 unrelated types needs `IMPLEMENT typing::Convert OF Target
 FOR Source` with a `convert` method; without it, `AS` is a
-compile error naming both types. The dynamic coercion to
-`DYNAMIC Trait` is not a conversion: it states the trait
-view explicitly in the annotation and boxes the value.
+compile error naming both types. The implement may be
+generic: its parameters unify from the source type, and the
+substituted target must equal the written target, with the
+implement bounds checked at the conversion. A parameter
+bounded by `typing::Convert OF Target` converts to `Target`,
+and a `DYNAMIC typing::Convert OF Target` value converts
+through its vtable:
+
+```freya run
+IMPORT std::typing FROM std AS typing
+
+PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
+    PUBLIC FIELD value: T
+END STRUCTURE Box
+
+GENERIC IMPLEMENT typing::Convert OF T FOR Box OF T WHERE T: typing::AnyType:
+    PUBLIC FUNCTION convert(SELF: Box OF T) RETURNS T:
+        RETURN SELF.value
+    END FUNCTION convert
+END IMPLEMENT Box
+
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE box: Box OF integer = NEW Box OF integer(value: 41)
+    print(box AS integer)
+END FUNCTION main
+// output:
+// 41
+```
+
+The dynamic coercion to `DYNAMIC Trait` is not a conversion:
+it states the trait view explicitly in the annotation and
+boxes the value.
 
 Integer arithmetic is checked for every integer type, including
 `integer`: overflow in `+`, `-`, `*`, `**`, negation, `abs`, and the

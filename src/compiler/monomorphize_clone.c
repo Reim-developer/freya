@@ -152,6 +152,10 @@ FreyaExpr *freya_mono_clone_expr(Mono *mono, const FreyaExpr *expr,
         result->reflect_type =
             freya_mono_clone_type(mono, expr->reflect_type, params, args);
     }
+    if (expr->convert_type != NULL) {
+        result->convert_type =
+            freya_mono_clone_type(mono, expr->convert_type, params, args);
+    }
     for (i = 0; i < expr->captures.count; i++) {
         FreyaCapture capture =
             *(FreyaCapture *)freya_vec_get(&expr->captures, i);

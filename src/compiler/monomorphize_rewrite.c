@@ -487,7 +487,9 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
                 ? "next"
                 : expr->kind == FREYA_EXPR_METHOD_CALL
                       ? expr->text
-                      : operator_method_name(expr->op);
+                      : expr->kind == FREYA_EXPR_CONVERT
+                            ? "convert"
+                            : operator_method_name(expr->op);
         if (expr->left->type != NULL &&
             expr->left->type->kind == FREYA_TYPE_DYNAMIC &&
             method_name != NULL) {
@@ -501,10 +503,14 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
                 expr->inclusive = mutable_self;
             }
         } else {
-            resolve_trait_dispatch(mono, expr->trait_name, method_name,
-                                   expr->left->type,
-                                   &expr->resolved_name,
-                                   &expr->type_args);
+            /* An AS conversion records its lowered name in
+               convert_method, not resolved_name. */
+            resolve_trait_dispatch(
+                mono, expr->trait_name, method_name, expr->left->type,
+                expr->kind == FREYA_EXPR_CONVERT
+                    ? &expr->convert_method
+                    : &expr->resolved_name,
+                &expr->type_args);
         }
     }
     /* Every expression type is rewritten so generic instantiations
@@ -565,6 +571,20 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
             expr->resolved_name = freya_mono_request_instantiation(
                 mono, 0, index, decl->name, &expr->type_args, expr->span,
                 file);
+            expr->type_args.count = 0;
+        }
+    }
+    if (expr->kind == FREYA_EXPR_CONVERT &&
+        expr->convert_method != NULL && expr->type_args.count > 0) {
+        size_t index = 0;
+        const FreyaFunction *decl =
+            freya_mono_find_function_decl(mono, expr->convert_method,
+                                         &index);
+        if (decl != NULL && decl->type_params.count > 0 &&
+            expr->type_args.count == decl->type_params.count) {
+            expr->convert_method = freya_mono_request_instantiation(
+                mono, 0, index, decl->name, &expr->type_args,
+                expr->span, file);
             expr->type_args.count = 0;
         }
     }

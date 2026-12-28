@@ -73,7 +73,11 @@ in the superseded 0.2.0 section.
   conversion is `IMPLEMENT typing::Convert OF Target FOR
   Source` with a `convert` method, and `source AS Target`
   runs it; unrelated types are a compile error naming both
-  types. The conversion calls `float(x)`, `integer(x)`, and
+  types. The implement may be generic, a parameter bounded
+  by `typing::Convert OF Target` converts to `Target`, and
+  a `DYNAMIC typing::Convert OF Target` value converts
+  through its vtable. The conversion calls `float(x)`,
+  `integer(x)`, and
   `character(x)` are plain errors.
 
 - Visibility is three tiers, one per declaration:

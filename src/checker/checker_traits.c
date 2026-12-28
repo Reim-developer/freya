@@ -977,6 +977,39 @@ void freya_checker_check_bounds(FreyaChecker *checker,
     }
 }
 
+int freya_checker_bounds_satisfied(FreyaChecker *checker,
+                                   const FreyaVec *params,
+                                   const FreyaVec *args) {
+    size_t i;
+    size_t j;
+    if (params->count != args->count) {
+        return 0;
+    }
+    for (i = 0; i < params->count; i++) {
+        const FreyaTypeParam *param =
+            (const FreyaTypeParam *)freya_vec_get(params, i);
+        FreyaType *arg = *(FreyaType **)freya_vec_get(args, i);
+        if (param->bound_expr != NULL) {
+            FreyaBoundExpr *needed = substitute_bound_expr(
+                checker, param->bound_expr, params, args);
+            if (!bound_expr_satisfies(checker, arg, needed, 0)) {
+                return 0;
+            }
+            continue;
+        }
+        for (j = 0; j < param->bounds.count; j++) {
+            FreyaBound needed = substitute_bound(
+                checker,
+                (const FreyaBound *)freya_vec_get(&param->bounds, j),
+                params, args);
+            if (!freya_checker_type_satisfies(checker, arg, &needed)) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
 /* One trait leaf of a bound expression. A leaf naming a
    struct or enum type is a closed-set member and is
    reclassified in place; AnyType is accepted as the

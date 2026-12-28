@@ -1128,6 +1128,22 @@ static void compile_expr_inner(Compiler *compiler,
             freya_compiler_emit_u16(compiler, (size_t)index,
                                     expr->span);
             freya_compiler_emit_u16(compiler, 1, expr->span);
+        } else if (expr->trait_name != NULL &&
+                   expr->left->type != NULL &&
+                   expr->left->type->kind == FREYA_TYPE_DYNAMIC) {
+            /* A dynamic Convert value, or an abstract Convert
+               parameter instantiated with one: dispatch
+               through the vtable slot the checker or the
+               monomorphizer recorded. */
+            freya_compiler_emit_op(compiler,
+                                   FREYA_OPCODE_CALL_DYNAMIC,
+                                   expr->span);
+            freya_compiler_emit_u16(compiler, expr->variant_index,
+                                    expr->span);
+            freya_compiler_emit_u16(compiler, 0, expr->span);
+            freya_compiler_emit_byte(compiler,
+                                     expr->inclusive ? 1 : 0,
+                                     expr->span);
         } else {
             FreyaBuiltin builtin =
                 expr->convert_type->kind == FREYA_TYPE_INTEGER
