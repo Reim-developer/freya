@@ -551,9 +551,12 @@ typedef struct {
 /* One vtable entry of a dynamic coercion. In concrete mode name is
    the lowered implement function (Receiver.Trait.method) and type_args
    its instantiation arguments. In abstract mode (coercing a
-   bounded type parameter) name is the method name and trait_name
-   the declaring trait; the monomorphizer resolves both. In
-   dynamic-to-dynamic mode slot is the entry index in the source vtable. */
+   bounded type parameter) name is the method name, trait_name
+   the declaring trait, and type_args the declaring trait
+   arguments; the monomorphizer resolves the implement for
+   those arguments and replaces type_args with its
+   instantiation arguments. In dynamic-to-dynamic mode slot is
+   the entry index in the source vtable. */
 typedef struct {
     const char *name;
     const char *trait_name;
@@ -643,12 +646,17 @@ struct FreyaExpr {
     int is_constructor_construction; /* class init desugaring: omitted
                                    fields take their zero value */
     FreyaType *reflect_type; /* reflect.from_json<T>: the T */
-    FreyaType *convert_type; /* CONVERT: the AS target type */
+    FreyaType *convert_type; /* CONVERT: the AS target type; an abstract convert
+                           method call records its target here too */
     const char *convert_method; /* CONVERT: lowered Convert method
                                    name for a custom conversion,
                                    NULL for a primitive conversion */
     const void *macro_tokens; /* FreyaToken array, MACRO_CALL */
     size_t macro_token_count;
+    int bare_builtin_variant; /* parser: Some/None/Success/
+                                 Failure written bare, not
+                                 qualified Maybe::Some; a SHADOW
+                                 binding of that name wins */
     int qualified_call; /* parser: A::B(...) carried call parens;
                            the loader uses it to tell a module
                            function call from a bare module
@@ -1264,23 +1272,34 @@ typedef struct {
     int depth;
 } FreyaItemMacro;
 
-/* One structured COMMENT block before a top-level
-   declaration. Sections are the raw text between their
+/* One structured COMMENT block before a declaration: a
+   top-level declaration, or a member declaration (a
+   structure or class field, a class, trait, or implement
+   method, a property, a constructor, or an enumeration
+   variant). Sections are the raw text between their
    header and END lines, or NULL when the section is
    absent. decl_offset is the byte offset of the
-   declaration the block documents. The EXAMPLE section is
-   also parsed into a synthetic is_comment_example
-   function, so it is syntax- and type-checked in module
-   scope. With an OUTPUT section the example is also a
-   test: the example runner executes it and compares its
-   stdout exactly with the OUTPUT text, each line
-   terminated by a newline. */
+   declaration the block documents. decl_name names a
+   documented member as container.member (Point.x,
+   Counter.CONSTRUCTOR, Shape.Circle) and is NULL for a
+   top-level declaration, whose name the parser resolves
+   from decl_offset. The EXAMPLE section is also parsed
+   into a synthetic is_comment_example function, so it is
+   syntax- and type-checked in module scope. With an
+   OUTPUT section the example is also a test: the example
+   runner executes it and compares its stdout exactly
+   with the OUTPUT text, each line terminated by a
+   newline. The OUTPUT WITHOUT TRAILING NEWLINE section
+   form compares exactly with no final newline instead,
+   and sets output_without_trailing_newline. */
 typedef struct {
     FreyaSpan span;
     size_t decl_offset;
+    const char *decl_name;
     const char *description;
     const char *example;
     const char *output;
+    int output_without_trailing_newline;
     const char *returns;
     const char *file;
 } FreyaDocComment;

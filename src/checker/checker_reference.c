@@ -270,7 +270,9 @@ FreyaType *freya_checker_check_reference_expr(FreyaChecker *checker,
          expr->args.count == 0) ||
         (expr->kind == FREYA_EXPR_ENUM_VARIANT &&
          expr->text != NULL && strcmp(expr->text, "None") == 0 &&
-         expr->type_args.count == 0 && expr->args.count == 0);
+         expr->type_args.count == 0 && expr->args.count == 0 &&
+         !(expr->bare_builtin_variant &&
+           freya_checker_find_symbol(checker, "None") != NULL));
     FreyaType *actual = freya_checker_check_expr(
         checker, expr, deferred ? expected : NULL);
     freya_checker_mark_reference_place(checker, expr, expected,
@@ -424,6 +426,23 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
     const FreyaCheckerSymbol *symbol;
     int capability;
     stmt->is_rebind = 0;
+    if (target->kind == FREYA_EXPR_ENUM_VARIANT &&
+        target->bare_builtin_variant && target->text != NULL) {
+        if (freya_checker_find_symbol(checker, target->text) ==
+            NULL) {
+            freya_checker_diag(
+                checker, target->span, FREYA_DIAG_TYPE_INVALID,
+                "the left side of an assignment must start from "
+                "a VARIABLE");
+            return freya_checker_error_type(checker,
+                                            target->span);
+        }
+        /* A SHADOW binding named Some is the assignment
+           target; the bare variant spelling reads as it. */
+        target->kind = FREYA_EXPR_NAME;
+        target->resolved_name = NULL;
+        root = target;
+    }
     while (root->kind == FREYA_EXPR_FIELD ||
            root->kind == FREYA_EXPR_INDEX) {
         if (step_count < sizeof steps / sizeof steps[0]) {

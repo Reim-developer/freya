@@ -100,10 +100,19 @@ in: its own constants and functions (an overload set under its
 shared name) and its `USE` and `USES` bindings of functions and
 constants. A binding named after one of those must carry `SHADOW`
 exactly as a binding shadowing an enclosing local must, and the
-module-level name is visible again at scope exit. Another
-module's private names are not visible and are not shadowed, and
-neither are builtin functions or type names. Shadowing without
-`SHADOW` is a compile error naming the shadowed binding and its
+module-level name is visible again at scope exit. The visible
+outer names also include enumeration variant names: the variants
+of enumerations declared in the same module and the builtin
+variants `Some`, `None`, `Success`, `Failure`, and the `JsonValue`
+variants. A local variable, parameter, loop variable, or pattern
+binding named `Circle` where the module declares
+`ENUMERATION Shape: Circle(float)` must carry `SHADOW`, and so
+must a binding named `Some`; with `SHADOW`, the name reads as the
+binding and the variant stays available qualified, as in
+`Shape::Circle(2.0)` and `Maybe::Some(7)`. Another
+module's private names and variants are not visible and are not
+shadowed, and neither are builtin functions or type names.
+Shadowing without `SHADOW` is a compile error naming the shadowed binding and its
 declaration position, `SHADOW` on a binding that shadows nothing
 is a compile error, and redeclaration in the same scope is a
 duplicate even with `SHADOW`. Macro-generated bindings are

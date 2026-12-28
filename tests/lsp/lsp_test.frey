@@ -27,10 +27,16 @@ PRIVATE FUNCTION lib_text() RETURNS string:
 		"END RETURNS\n" + "END COMMENT\n" +
 		"PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n" +
 		"\tRETURN left + right\n" + "END FUNCTION add\n" + "\n" + "PUBLIC STRUCTURE Point:\n" +
+		"\tCOMMENT\n" + "\tDESCRIPTION\n" + "\tThe horizontal coordinate.\n" +
+		"\tEND DESCRIPTION\n" + "\tEND COMMENT\n" +
 		"\tPUBLIC FIELD x: integer\n" + "\tPUBLIC FIELD y: integer\n" + "END STRUCTURE Point\n" +
-		"\n" + "IMPLEMENT Point:\n" + "\tPUBLIC FUNCTION norm2(SELF: Point) RETURNS integer:\n" +
+		"\n" + "IMPLEMENT Point:\n" + "\tCOMMENT\n" + "\tDESCRIPTION\n" +
+		"\tThe squared length.\n" + "\tEND DESCRIPTION\n" + "\tEND COMMENT\n" +
+		"\tPUBLIC FUNCTION norm2(SELF: Point) RETURNS integer:\n" +
 		"\t\tRETURN SELF.x * SELF.x + SELF.y * SELF.y\n" + "\tEND FUNCTION norm2\n" +
-		"END IMPLEMENT Point\n" + "\n" + "PUBLIC ENUMERATION Shape:\n" + "\tCircle(float)\n" +
+		"END IMPLEMENT Point\n" + "\n" + "PUBLIC ENUMERATION Shape:\n" +
+		"\tCOMMENT\n" + "\tDESCRIPTION\n" + "\tA round shape.\n" + "\tEND DESCRIPTION\n" +
+		"\tEND COMMENT\n" + "\tCircle(float)\n" +
 		"\tSquare(float)\n" + "END ENUMERATION Shape\n" + "\n" +
 		"PUBLIC CONSTANT ANSWER: integer = 42\n" + "\n" +
 		"PUBLIC OVERLOAD FUNCTION render(value: integer) RETURNS string:\n" +
@@ -240,8 +246,8 @@ PRIVATE FUNCTION main() RETURNS integer:
 		run_suite(freya_lsp, ARRAY "--stdio" END, path::join(work, "binary"))
 	VARIABLE hostile: hippo::Outcome = run_hostile(freya_lsp, path::join(work, "hostile"))
 	VARIABLE total: integer = via_cli.checks + via_binary.checks + hostile.checks
-	IF total NOT EQUAL 242:
-		print("lsp harness: check count {total} does not match the pinned total 242")
+	IF total NOT EQUAL 252:
+		print("lsp harness: check count {total} does not match the pinned total 252")
 		RETURN 1
 	END
 	RETURN hippo::run_suites(ARRAY hippo::suite("lsp",
@@ -398,6 +404,24 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	s.check("hover add doc comment", hovered.1.contains("Adds two numbers."), hovered.1)
 	s.check("hover add example", hovered.1.contains("print(add(2, 3))"), hovered.1)
 	s.check("hover add returns", hovered.1.contains("Returns:") AND hovered.1.contains("The sum."),
+		hovered.1)
+	BIND hover_value(s, s.lib_uri, lib_text(), "FIELD x", 0, 6) TO hovered
+	BIND hovered.0 TO s
+	s.check("hover field doc comment", hovered.1.contains("The horizontal coordinate."),
+		hovered.1)
+	BIND hover_value(s, s.lib_uri, lib_text(), "FIELD y", 0, 6) TO hovered
+	BIND hovered.0 TO s
+	s.check("hover next field has no doc comment",
+		NOT hovered.1.contains("The horizontal coordinate."), hovered.1)
+	BIND hover_value(s, s.main_uri, main_text(), "point.norm2", 0, 8) TO hovered
+	BIND hovered.0 TO s
+	s.check("hover method doc comment", hovered.1.contains("The squared length."), hovered.1)
+	BIND hover_value(s, s.lib_uri, lib_text(), "Circle(float)", 0, 1) TO hovered
+	BIND hovered.0 TO s
+	s.check("hover variant doc comment", hovered.1.contains("A round shape."), hovered.1)
+	BIND hover_value(s, s.lib_uri, lib_text(), "Square(float)", 0, 1) TO hovered
+	BIND hovered.0 TO s
+	s.check("hover next variant has no doc comment", NOT hovered.1.contains("A round shape."),
 		hovered.1)
 	BIND hover_value(s, s.main_uri, main_text(), "lib::render", 0, 6) TO hovered
 	BIND hovered.0 TO s

@@ -3,35 +3,38 @@
 #include "unity.h"
 #include "vm/internal.h"
 
-#include <time.h>
-
 /* Regression: async HTTPS drives libcurl's multi handle
    through the reactor (socket interest as uv_poll, one
    uv_timer for libcurl's timeout and the Freya policy
    deadlines) instead of queueing the whole transfer on
-   the libuv threadpool. The phases pin the consequences:
-   a file write lands while pool-size transfers are held
-   open, and a fetch lands while every pool thread is
-   saturated by FIFO file writes, so HTTPS neither
-   consumes nor waits for the pool; concurrent transfers
-   beyond the pool size all run at once; cancelling
-   mid-transfer closes the socket the server is holding,
-   so the next fetch is served at once; a stalled body
-   fails on the read inactivity deadline while a slow
-   drip inside it succeeds; a redirect loop exhausts the
-   budget with the established text; and VM destroy with
-   a transfer in flight returns promptly and leaves the
-   next VM able to fetch. Before the multi drive, the
-   held transfers occupied the pool, the concurrent
-   transfers serialized in pool-size batches, and a
-   cancelled transfer kept its socket until its timeout. */
-
-static int64_t elapsed_ms_since(struct timespec start) {
-    struct timespec now;
-    timespec_get(&now, TIME_UTC);
-    return (int64_t)(now.tv_sec - start.tv_sec) * 1000 +
-           (now.tv_nsec - start.tv_nsec) / 1000000;
-}
+   the libuv threadpool. The phases pin the consequences
+   by counts and events, never by elapsed time:
+   FreyaVmStats counts threadpool work queued and the
+   most HTTPS transfers active at once, so a fetch that
+   queued on the pool or transfers that serialized in
+   pool-size batches change a count on any machine,
+   however loaded. A file write lands while pool-size
+   transfers are held open and every one is still
+   cancellable afterwards; a fetch lands while every
+   pool thread is saturated by FIFO file writes, and
+   only its landing releases the FIFO readers;
+   concurrent transfers beyond the pool size are all
+   active at once; cancelling mid-transfer closes the
+   socket the server is holding, so the next fetch is
+   served; a stalled body fails on the read inactivity
+   deadline while a slow drip inside it succeeds (the
+   one inherently timed phase: the assertion is the
+   outcome against a server that never releases the
+   stall, with drip gaps a quarter of the deadline and
+   a total drip longer than it); a redirect loop
+   exhausts the budget with the established text; and
+   dropping a spawned transfer the server is holding
+   open, with no deadline to wait out, closes its
+   socket and leaves the next VM able to fetch. Before
+   the multi drive, the held transfers occupied the
+   pool, the concurrent transfers serialized in
+   pool-size batches, and a cancelled transfer kept its
+   socket until its timeout. */
 
 static void sleep_ms(int64_t ms) {
 #if defined(_WIN32)
@@ -66,6 +69,10 @@ typedef struct {
     volatile int done;
     volatile int accepted;
     volatile int partial_closed;
+    /* Created once the partial body is on the wire, so
+       the program cancels a transfer the server is
+       provably holding instead of sleeping and hoping. */
+    const char *partial_flag;
 #if defined(_WIN32)
     HANDLE thread;
 #else
@@ -136,7 +143,7 @@ static void *drip_server_main(void *argument)
             int byte;
             regression_send_all(client, head, strlen(head));
             for (byte = 0; byte < 5; byte++) {
-                drip_sleep_ms(150);
+                drip_sleep_ms(250);
                 if (!regression_send_all(
                         client, letters + byte, 1)) {
                     break;
@@ -149,6 +156,13 @@ static void *drip_server_main(void *argument)
             char buffer[64];
             int got;
             regression_send_all(client, head, strlen(head));
+            if (server->partial_flag != NULL) {
+                FILE *flag = fopen(server->partial_flag, "wb");
+                if (flag != NULL) {
+                    fputs("partial", flag);
+                    fclose(flag);
+                }
+            }
             regression_set_timeouts(client, 5000);
             got = (int)recv(client, buffer, sizeof buffer, 0);
             if (got <= 0) {
@@ -172,7 +186,8 @@ static void *drip_server_main(void *argument)
 }
 
 static int drip_server_start(DripServer *server,
-                             int connections) {
+                             int connections,
+                             const char *partial_flag) {
     struct sockaddr_in address;
     socklen_t address_length = sizeof address;
 #if defined(_WIN32)
@@ -181,6 +196,7 @@ static int drip_server_start(DripServer *server,
 #endif
     memset(server, 0, sizeof *server);
     server->connections = connections;
+    server->partial_flag = partial_flag;
     server->listener = socket(AF_INET, SOCK_STREAM, 0);
     if (server->listener == REGRESSION_INVALID_SOCKET) {
         return 0;
@@ -252,11 +268,41 @@ static void drip_server_join(DripServer *server) {
     "\tEND\n"                                                           \
     "END FUNCTION fetch\n"
 
+/* expect_output that also returns the run, so phases can
+   assert the instrumentation counts. */
+static RunResult expect_output_stats(const char *source,
+                                     const char *expected) {
+    RunResult result = run_source(source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("", result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(expected, result.output);
+    return result;
+}
+
+/* Scheduler turns, not time: spawned frames are queued
+   ahead of the first yield, their primitives are queued
+   ahead of the woken caller, so a few yields guarantee
+   every spawned operation has started (transfer added
+   to the multi handle, file work queued) before the
+   caller proceeds, on any machine. Eight turns is
+   margin over the two the queue order needs. */
+#define SETTLE_SOURCE                                                   \
+    "IMPORT std::asynchronous FROM std AS asynchronous\n"              \
+    "PRIVATE ASYNCHRONOUS FUNCTION settle() RETURNS Future OF void:\n"  \
+    "\tMUTABLE VARIABLE turn: integer = 0\n"                           \
+    "\tWHILE turn LESS THAN 8:\n"                                      \
+    "\t\tAWAIT asynchronous::yield_now()\n"                           \
+    "\t\tBIND turn + 1 TO turn\n"                                     \
+    "\tEND\n"                                                          \
+    "END FUNCTION settle\n"
+
 void test_regression_156_curl_multi_reactor(void) {
     RegressionHoldListener hold;
     int pool = pool_size_for_test();
     char source[16384];
-    struct timespec start;
+    char message[160];
+    RunResult result;
 
     TEST_ASSERT_TRUE(regression_hold_listener_start(&hold));
     remove("freya-regression-156-write.txt");
@@ -264,17 +310,22 @@ void test_regression_156_curl_multi_reactor(void) {
     if (pool <= 64) {
         /* Pool independence, held transfers: pool-size
            fetches to a listener that never answers stay
-           in flight, a file write lands at once, and the
-           held fetches then cancel for real. On the
-           threadpool drive the write queued behind the
-           fetches until their total timeout and the
-           cancels found them already done. */
+           in flight, a file write lands while they are
+           held, and every held fetch is still cancellable
+           afterwards. The counts pin the mechanism: all
+           pool transfers active at once, and exactly one
+           threadpool work item queued (the write), so no
+           fetch ever queued on the pool. On the
+           threadpool drive the queued count includes the
+           fetches, the write lands only after their total
+           timeout (the safety bound that lets this phase
+           end at all on that drive), and the cancels find
+           them already done. */
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "IMPORT std::asynchronous FROM std AS asynchronous\n"
+            SETTLE_SOURCE
             "IMPORT std::fs FROM std AS fs\n"
-            "IMPORT std::time FROM std AS time\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer, blockers: integer) RETURNS Future OF void:\n"
             "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF string) = ARRAY END\n"
             "\tMUTABLE VARIABLE i: integer = 0\n"
@@ -282,11 +333,9 @@ void test_regression_156_curl_multi_reactor(void) {
             "\t\ttasks.push(spawn(fetch(port, \"/hold\", 0, 10000)))\n"
             "\t\tBIND i + 1 TO i\n"
             "\tEND\n"
-            "\tAWAIT asynchronous::sleep(200)\n"
-            "\tVARIABLE began: float = time::now()\n"
+            "\tAWAIT settle()\n"
             "\tVARIABLE written: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-156-write.txt\", \"landed\")\n"
             "\tprint(written.value_or(0))\n"
-            "\tprint(time::elapsed_ms(began) LESS THAN 1000)\n"
             "\tMUTABLE VARIABLE cancels: integer = 0\n"
             "\tFOR task: Task OF string IN tasks:\n"
             "\t\tIF task.cancel():\n"
@@ -299,14 +348,28 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tblock_on(run(%d, %d))\n"
             "END FUNCTION main\n",
             hold.port, pool);
-        timespec_get(&start, TIME_UTC);
         {
             char expected[128];
-            snprintf(expected, sizeof expected,
-                     "6\ntrue\n%d\n", pool);
-            expect_output(source, expected);
+            snprintf(expected, sizeof expected, "6\n%d\n",
+                     pool);
+            result = expect_output_stats(source, expected);
         }
-        TEST_ASSERT_TRUE(elapsed_ms_since(start) < 5000);
+        snprintf(message, sizeof message,
+                 "held transfers were not all active at "
+                 "once: max %zu of %d",
+                 result.stats.https_max_active_transfers,
+                 pool);
+        TEST_ASSERT_TRUE_MESSAGE(
+            result.stats.https_max_active_transfers ==
+                (size_t)pool,
+            message);
+        snprintf(message, sizeof message,
+                 "a held fetch queued on the threadpool: "
+                 "%zu work items queued, want 1 (the write)",
+                 result.stats.threadpool_work_queued);
+        TEST_ASSERT_TRUE_MESSAGE(
+            result.stats.threadpool_work_queued == 1,
+            message);
         remove("freya-regression-156-write.txt");
     }
 
@@ -314,9 +377,18 @@ void test_regression_156_curl_multi_reactor(void) {
     if (pool <= 64) {
         /* Pool independence, saturated pool: every pool
            thread blocked in a FIFO write, a fetch still
-           lands at once. On the threadpool drive the
-           fetch queued behind the writes until a reader
-           released them. */
+           lands, and only the landed fetch releases the
+           FIFO readers (the program writes the release
+           flag synchronously after the fetch, so the
+           writers cannot complete before it). The counts
+           pin the mechanism: exactly pool work items
+           queued (the FIFO writes), so the fetch never
+           queued behind them. On the threadpool drive
+           the fetch queues behind the writes, the queued
+           count is pool plus one, and the readers'
+           safety bound is what eventually releases the
+           writers so the phase ends and the count
+           assertion can fail. */
         RegressionServer server;
         RegressionFifoBlockers fifos;
         const char *responses[1];
@@ -325,14 +397,15 @@ void test_regression_156_curl_multi_reactor(void) {
             "Connection: close\r\n\r\nok";
         TEST_ASSERT_TRUE(
             regression_server_start(&server, 1, responses));
-        TEST_ASSERT_TRUE(regression_fifo_blockers_start(
-            &fifos, "156", pool, 2500));
+        remove("freya-regression-156-release.txt");
+        TEST_ASSERT_TRUE(regression_fifo_blockers_start_gated(
+            &fifos, "156", pool,
+            "freya-regression-156-release.txt", 30000));
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "IMPORT std::asynchronous FROM std AS asynchronous\n"
+            SETTLE_SOURCE
             "IMPORT std::fs FROM std AS fs\n"
-            "IMPORT std::time FROM std AS time\n"
             "PRIVATE ASYNCHRONOUS FUNCTION fifo_writer(n: integer) RETURNS Future OF boolean:\n"
             "\tVARIABLE result: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-fifo-156-{n}\", \"fifo\")\n"
             "\tRETURN result.is_success()\n"
@@ -344,10 +417,10 @@ void test_regression_156_curl_multi_reactor(void) {
             "\t\ttasks.push(spawn(fifo_writer(i)))\n"
             "\t\tBIND i + 1 TO i\n"
             "\tEND\n"
-            "\tAWAIT asynchronous::sleep(200)\n"
-            "\tVARIABLE began: float = time::now()\n"
+            "\tAWAIT settle()\n"
             "\tprint(AWAIT fetch(port, \"/ok\", 0, 0))\n"
-            "\tprint(time::elapsed_ms(began) LESS THAN 1000)\n"
+            "\tVARIABLE released: Result OF integer AND string = fs::write(\"freya-regression-156-release.txt\", \"go\")\n"
+            "\tprint(released.value_or(0))\n"
             "\tMUTABLE VARIABLE successes: integer = 0\n"
             "\tFOR task: Task OF boolean IN tasks:\n"
             "\t\tIF AWAIT task:\n"
@@ -363,89 +436,132 @@ void test_regression_156_curl_multi_reactor(void) {
         {
             char expected[128];
             snprintf(expected, sizeof expected,
-                     "ok\ntrue\n%d\n", pool);
-            expect_output(source, expected);
+                     "ok\n2\n%d\n", pool);
+            result = expect_output_stats(source, expected);
         }
+        snprintf(message, sizeof message,
+                 "the fetch queued on the saturated "
+                 "threadpool: %zu work items queued, want "
+                 "%d (the FIFO writes)",
+                 result.stats.threadpool_work_queued, pool);
+        TEST_ASSERT_TRUE_MESSAGE(
+            result.stats.threadpool_work_queued ==
+                (size_t)pool,
+            message);
+        TEST_ASSERT_TRUE(
+            result.stats.https_max_active_transfers == 1);
         regression_fifo_blockers_join(&fifos);
         regression_server_join(&server);
+        remove("freya-regression-156-release.txt");
     }
 #endif
 
     {
         /* Concurrent transfers beyond the pool size: all
-           of them wait on the multi handle at once and
-           hit the same total deadline together, instead
-           of serializing in pool-size batches. The
-           pending transfers are also the deadlock
-           readiness source: block_on parks, never
-           reports a deadlock. The elapsed budget is
-           measured inside the program, around the spawn
-           and await only: a C-side budget also pays for
-           compiling the source and creating the VM, which
-           on a slow runner can exceed the slack by itself
-           (the Windows ARM64 job failed this phase at a
-           1600 ms C-side bound while every transfer still
-           hit its deadline). One shared 700 ms deadline lands
-           well under 1400 ms; even the smallest
-           serialization, two pool-size batches, needs
-           over 1400 ms, so the bound keeps its teeth at
-           every pool size. */
+           of them are active on the multi handle at once,
+           instead of serializing in pool-size batches.
+           The count is the proof: the maximum active
+           transfers equals the spawned count, which a
+           pool-capped drive cannot reach however fast it
+           runs, and no transfer queued on the pool. The
+           transfers carry no deadline and the listener
+           never answers, so every one is still
+           cancellable after the settle turns, and every
+           cancellation completes within the next settle. */
         int count = pool + 8;
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "IMPORT std::time FROM std AS time\n"
+            SETTLE_SOURCE
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer, count: integer) RETURNS Future OF void:\n"
-            "\tVARIABLE began: float = time::now()\n"
             "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF string) = ARRAY END\n"
             "\tMUTABLE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN count:\n"
-            "\t\ttasks.push(spawn(fetch(port, \"/hold\", 0, 700)))\n"
+            "\t\ttasks.push(spawn(fetch(port, \"/hold\", 0, 0)))\n"
             "\t\tBIND i + 1 TO i\n"
             "\tEND\n"
-            "\tMUTABLE VARIABLE timeouts: integer = 0\n"
+            "\tAWAIT settle()\n"
+            "\tMUTABLE VARIABLE cancels: integer = 0\n"
             "\tFOR task: Task OF string IN tasks:\n"
-            "\t\tIF AWAIT task EQUAL \"total timeout exceeded\":\n"
-            "\t\t\tBIND timeouts + 1 TO timeouts\n"
+            "\t\tIF task.cancel():\n"
+            "\t\t\tBIND cancels + 1 TO cancels\n"
             "\t\tEND\n"
             "\tEND\n"
-            "\tprint(timeouts)\n"
-            "\tprint(time::elapsed_ms(began) LESS THAN 1400)\n"
+            "\tprint(cancels)\n"
+            "\tAWAIT settle()\n"
+            "\tMUTABLE VARIABLE dones: integer = 0\n"
+            "\tFOR task: Task OF string IN tasks:\n"
+            "\t\tIF task.is_done():\n"
+            "\t\t\tBIND dones + 1 TO dones\n"
+            "\t\tEND\n"
+            "\tEND\n"
+            "\tprint(dones)\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run(%d, %d))\n"
             "END FUNCTION main\n",
             hold.port, count);
-        timespec_get(&start, TIME_UTC);
         {
             char expected[64];
-            snprintf(expected, sizeof expected,
-                     "%d\ntrue\n", count);
-            expect_output(source, expected);
+            snprintf(expected, sizeof expected, "%d\n%d\n",
+                     count, count);
+            result = expect_output_stats(source, expected);
         }
-        TEST_ASSERT_TRUE(elapsed_ms_since(start) < 10000);
+        snprintf(message, sizeof message,
+                 "transfers serialized below the spawned "
+                 "count: max %zu active of %d spawned "
+                 "(pool %d)",
+                 result.stats.https_max_active_transfers,
+                 count, pool);
+        TEST_ASSERT_TRUE_MESSAGE(
+            result.stats.https_max_active_transfers ==
+                (size_t)count,
+            message);
+        snprintf(message, sizeof message,
+                 "a concurrent fetch queued on the "
+                 "threadpool: %zu work items queued",
+                 result.stats.threadpool_work_queued);
+        TEST_ASSERT_TRUE_MESSAGE(
+            result.stats.threadpool_work_queued == 0,
+            message);
     }
 
     {
         /* Cancellation mid-transfer, read deadline, and
            slow drip on one scripted server: the stalled
-           body fails on read inactivity, the drip inside
-           the deadline succeeds byte by byte, and the
-           cancelled partial transfer closes its socket
-           so the server serves the next fetch at once. */
+           body fails on read inactivity against a server
+           that never releases it, the drip inside the
+           deadline succeeds byte by byte over a total
+           longer than the deadline (gaps of 250 ms
+           against a 1000 ms deadline), and the cancelled
+           partial transfer closes its socket so the
+           server serves the next fetch. The program
+           waits for the server's partial-body flag, an
+           event, before cancelling, and waits for the
+           task to report done, a condition, after it. */
         DripServer drip;
-        TEST_ASSERT_TRUE(drip_server_start(&drip, 4));
+        remove("freya-regression-156-partial.txt");
+        TEST_ASSERT_TRUE(drip_server_start(
+            &drip, 4, "freya-regression-156-partial.txt"));
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
             "IMPORT std::asynchronous FROM std AS asynchronous\n"
+            "IMPORT std::fs FROM std AS fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
-            "\tprint(AWAIT fetch(port, \"/stall\", 400, 0))\n"
-            "\tprint(AWAIT fetch(port, \"/drip\", 400, 0))\n"
-            "\tVARIABLE task: Task OF string = spawn(fetch(port, \"/partial\", 0, 10000))\n"
-            "\tAWAIT asynchronous::sleep(300)\n"
+            "\tprint(AWAIT fetch(port, \"/stall\", 1000, 0))\n"
+            "\tprint(AWAIT fetch(port, \"/drip\", 1000, 0))\n"
+            "\tVARIABLE task: Task OF string = spawn(fetch(port, \"/partial\", 0, 0))\n"
+            "\tWHILE NOT fs::exists(\"freya-regression-156-partial.txt\"):\n"
+            "\t\tIF task.is_done():\n"
+            "\t\t\tBREAK\n"
+            "\t\tEND\n"
+            "\t\tAWAIT asynchronous::sleep(5)\n"
+            "\tEND\n"
             "\tprint(task.cancel())\n"
-            "\tAWAIT asynchronous::sleep(100)\n"
+            "\tWHILE NOT task.is_done():\n"
+            "\t\tAWAIT asynchronous::sleep(5)\n"
+            "\tEND\n"
             "\tprint(task.is_done())\n"
             "\tprint(AWAIT fetch(port, \"/ok\", 0, 0))\n"
             "END FUNCTION run\n"
@@ -453,16 +569,17 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tblock_on(run(%d))\n"
             "END FUNCTION main\n",
             drip.port);
-        timespec_get(&start, TIME_UTC);
-        expect_output(source,
-                      "read timeout exceeded\n"
-                      "abcde\n"
-                      "true\n"
-                      "true\n"
-                      "ok\n");
-        TEST_ASSERT_TRUE(elapsed_ms_since(start) < 6000);
+        result = expect_output_stats(source,
+                                     "read timeout exceeded\n"
+                                     "abcde\n"
+                                     "true\n"
+                                     "true\n"
+                                     "ok\n");
+        TEST_ASSERT_TRUE(
+            result.stats.threadpool_work_queued == 0);
         drip_server_join(&drip);
         TEST_ASSERT_TRUE(drip.partial_closed);
+        remove("freya-regression-156-partial.txt");
     }
 
     {
@@ -498,51 +615,66 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tprint(block_on(fetch(%d)))\n"
             "END FUNCTION main\n",
             server.port);
-        expect_output(source, "too many redirects (max 3)\n");
+        result = expect_output_stats(
+            source, "too many redirects (max 3)\n");
+        TEST_ASSERT_TRUE(
+            result.stats.https_max_active_transfers == 1);
+        TEST_ASSERT_TRUE(
+            result.stats.threadpool_work_queued == 0);
         regression_server_join(&server);
     }
 
     {
-        /* Destroy with a transfer in flight: main returns
-           while the fetch is held open, destroy removes
-           the handle instead of waiting out the total
-           timeout, and the next VM fetches normally. The
-           C-side budget includes compiling the source, so
-           it sits at half the 10000 ms total timeout:
-           prompt destroy passes on a slow runner, waiting
-           the timeout out does not. */
-        RegressionServer server;
-        const char *responses[1];
-        responses[0] =
-            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
-            "Connection: close\r\n\r\nok";
+        /* Drop and destroy with a transfer in flight: the
+           server sends a partial body and holds the
+           socket, the program waits for that event, then
+           main returns while the fetch is still held
+           open. The transfer carries no deadline and the
+           server never completes it, so returning at all
+           proves the outermost block_on drop and VM
+           destroy remove the handle instead of waiting
+           for the transfer; the server observing its
+           socket close is the event proof, and the next
+           VM fetches normally on the same server. */
+        DripServer drip;
+        remove("freya-regression-156-partial.txt");
+        TEST_ASSERT_TRUE(drip_server_start(
+            &drip, 2, "freya-regression-156-partial.txt"));
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
             "IMPORT std::asynchronous FROM std AS asynchronous\n"
+            "IMPORT std::fs FROM std AS fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
-            "\tVARIABLE held: Task OF string = spawn(fetch(port, \"/hold\", 0, 10000))\n"
-            "\tAWAIT asynchronous::sleep(200)\n"
+            "\tVARIABLE held: Task OF string = spawn(fetch(port, \"/partial\", 0, 0))\n"
+            "\tWHILE NOT fs::exists(\"freya-regression-156-partial.txt\"):\n"
+            "\t\tIF held.is_done():\n"
+            "\t\t\tBREAK\n"
+            "\t\tEND\n"
+            "\t\tAWAIT asynchronous::sleep(5)\n"
+            "\tEND\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tblock_on(run(%d))\n"
             "\tprint(\"main done\")\n"
             "END FUNCTION main\n",
-            hold.port);
-        timespec_get(&start, TIME_UTC);
-        expect_output(source, "main done\n");
-        TEST_ASSERT_TRUE(elapsed_ms_since(start) < 5000);
+            drip.port);
+        result = expect_output_stats(source, "main done\n");
         TEST_ASSERT_TRUE(
-            regression_server_start(&server, 1, responses));
+            result.stats.https_max_active_transfers == 1);
+        TEST_ASSERT_TRUE(
+            result.stats.threadpool_work_queued == 0);
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(block_on(fetch(%d, \"/ok\", 0, 0)))\n"
             "END FUNCTION main\n",
-            server.port);
+            drip.port);
         expect_output(source, "ok\n");
-        regression_server_join(&server);
+        drip_server_join(&drip);
+        TEST_ASSERT_TRUE(drip.partial_closed);
+        remove("freya-regression-156-partial.txt");
     }
 
     regression_close(hold.listener);

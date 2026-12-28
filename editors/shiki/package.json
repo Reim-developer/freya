@@ -1,31 +1,65 @@
 {
-  "name": "freya-shiki-grammar",
-  "version": "0.2.0",
-  "private": true,
+  "author": "Scheherazade <contact.kaxtr@gmail.com>",
+  "bugs": {
+    "url": "https://github.com/Reim-developer/freya/issues"
+  },
+  "dependencies": {
+    "shiki": "^3.0.0"
+  },
   "description": "Freya TextMate grammar packaged for Shiki syntax highlighting, with the mdBook preprocessor that highlights the Freya documentation.",
-  "license": "Apache-2.0",
-  "type": "module",
-  "main": "./index.mjs",
-  "types": "./index.d.ts",
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  },
+  "engines": {
+    "node": ">=20.10"
+  },
   "exports": {
     ".": {
       "types": "./index.d.ts",
       "default": "./index.mjs"
     },
-    "./grammar.json": "./freya.tmLanguage.json",
+    "./grammar.json": {
+      "types": "./grammar.d.ts",
+      "default": "./freya.tmLanguage.json"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "index.mjs",
     "index.d.ts",
+    "grammar.d.ts",
     "freya.tmLanguage.json",
     "mdbook-preprocessor.mjs",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "NOTICE"
   ],
-  "scripts": {
-    "test": "node --test \"test/*.test.mjs\""
+  "homepage": "https://github.com/Reim-developer/freya/tree/master/editors/shiki",
+  "keywords": [
+    "freya",
+    "shiki",
+    "textmate",
+    "grammar",
+    "syntax-highlighting"
+  ],
+  "license": "Apache-2.0",
+  "main": "./index.mjs",
+  "name": "freya-shiki-grammar",
+  "publishConfig": {
+    "access": "public"
   },
-  "dependencies": {
-    "shiki": "^3.0.0"
-  }
+  "repository": {
+    "directory": "editors/shiki",
+    "type": "git",
+    "url": "git+https://github.com/Reim-developer/freya.git"
+  },
+  "scripts": {
+    "prepublishOnly": "npm test && npm run typecheck",
+    "test": "node --test \"test/*.test.mjs\"",
+    "typecheck": "tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext --moduleResolution nodenext test/typecheck.mts"
+  },
+  "sideEffects": false,
+  "type": "module",
+  "types": "./index.d.ts",
+  "version": "0.3.0"
 }

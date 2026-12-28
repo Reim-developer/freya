@@ -202,7 +202,8 @@ struct FreyaIrExpr {
     int is_constructor_construction; /* class init desugaring: omitted
                                    fields take their zero value */
     FreyaIrType *reflect_type; /* reflect.from_json<T>: the T */
-    FreyaIrType *convert_type; /* CONVERT: the AS target type */
+    FreyaIrType *convert_type; /* CONVERT: the AS target type; an abstract convert
+                           method call records its target here too */
     const char *convert_method; /* CONVERT: lowered Convert
                                    method, NULL when primitive */
     int qualified_call; /* parser: A::B(...) carried call parens;

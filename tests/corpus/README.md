@@ -33,16 +33,20 @@ path-depends on beta) run through the shipped binary.
         ./bazel-bin/corpus_runner --count 60000
 
 The default shard is stratified: the count splits evenly
-across the eight families. At 60,000 cases every pair of
-axis values interacts in every family. Triple interaction
-is complete in the float and declaration families and
-nearly complete in the integer (2555 of 2560 on its
-weakest axis triple) and string (659 of 768) families;
-the boolean and container families cover 416 of 960 and
-416 of 576 triples. `--coverage 60000` prints the exact
-pair and triple counts per family. CI runs that
-60,000-case shard on every job that runs the corpus
-test. It does not run the whole space.
+across the eight families, and each family's share starts
+with a deterministic covering core before the permuted id
+range fills the rest. At 60,000 cases (7,500 per family)
+every pair and every triple of structural axis values
+interacts in every family: integer triples 3840/3840,
+2560/2560, 1920/1920, and 1536/1536; string 1152/1152,
+1152/1152, 768/768, and 768/768; boolean 960/960;
+float 800/800; container 576/576; declaration 288/288;
+hostile and runtime-error have two structural axes and
+cover all 48 and 32 pairs. `--coverage 60000` prints the
+exact pair and triple counts per family, and the runner
+fails a shard at least that large if coverage regresses.
+CI runs that 60,000-case shard on every job that runs the
+corpus test. It does not run the whole space.
 
 A local run over one family's raw id range drives the
 tens-of-millions scale:

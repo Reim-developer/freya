@@ -185,31 +185,16 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         int visibility_written;
         int is_generic = 0;
         int test_kind = 0;
-        {
-            /* COMMENT blocks and ANNOTATIONS blocks, in
-               either order, before the declaration. */
-            int progressed = 1;
-            while (progressed) {
-                progressed = 0;
-                if (freya_parser_at_comment_block(&parser)) {
-                    freya_parser_parse_comment_block(
-                        &parser, &result.program);
-                    progressed = 1;
-                }
-                if (freya_parser_parse_annotations(&parser)) {
-                    progressed = 1;
-                }
-            }
-        }
+        /* COMMENT blocks and ANNOTATIONS blocks, in either
+           order, before the declaration and again after its
+           visibility, as before a member declaration. */
+        freya_parser_parse_doc_prefix(&parser, &result.program);
         {
             size_t decl_offset = peek(&parser)->span.offset;
             visibility_written =
                 freya_parser_parse_visibility(&parser, &is_pub);
-            freya_parser_parse_annotations(&parser);
-            if (freya_parser_at_comment_block(&parser)) {
-                freya_parser_parse_comment_block(&parser,
-                                                 &result.program);
-            }
+            freya_parser_parse_doc_prefix(&parser,
+                                          &result.program);
             parser.pending_doc_offset = decl_offset;
         }
         /* The contextual generic marker follows visibility:

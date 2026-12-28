@@ -2,7 +2,6 @@
 #include "../test_util.h"
 
 #include <stdio.h>
-#include <time.h>
 
 /* Regression: block_on polled every waiting async_send on
    every turn, and requeueing by retain/release buffered each
@@ -13,18 +12,18 @@
    rechecked, and queue references move instead of
    retain/release.
 
-   The assertion is a scaling ratio, not an absolute bound:
-   quadrupling the senders must cost well under the sixteen
-   times a quadratic scheduler pays, on any machine, including
-   emulated CI runners where an absolute bound is meaningless.
-   Each size runs three times and the ratio uses the minima:
-   the test binary runs beside dozens of parallel Bazel tests,
-   and a single contended run inflates one side of the ratio
-   (the Windows MSVC 2022 job failed exactly that way), while
-   the minimum of three tracks the uncontended cost. */
-static double run_senders(int count, RunResult *result) {
+   The proof is a poll count, not a clock. FreyaVmStats
+   counts every async channel send and receive primitive
+   poll, and this program has no timers or reactor races,
+   so the count is the same on every run and machine.
+   Quadrupling the senders must roughly quadruple the
+   polls (linear scheduling), never multiply them by
+   sixteen (the quadratic scheduler, which repolled every
+   waiting sender on every turn). The absolute bound pins
+   the same fact at one size: a constant number of polls
+   per sender, where the old scheduler paid thousands. */
+static RunResult run_senders(int count) {
     char source[2048];
-    clock_t start;
     snprintf(source, sizeof source,
              "IMPORT std::asynchronous FROM std AS asynchronous\n"
              "PRIVATE ASYNCHRONOUS FUNCTION worker(channel: Channel OF integer, value: integer) RETURNS Future OF void:\n"
@@ -57,37 +56,44 @@ static double run_senders(int count, RunResult *result) {
              "\tprint(block_on(run()))\n"
              "END FUNCTION main\n",
              count, count);
-    start = clock();
-    *result = run_source(source);
-    return (double)(clock() - start) / (double)CLOCKS_PER_SEC;
+    return run_source(source);
 }
 
 void test_regression_033_bounded_channel_scheduler(void) {
-    double small_time = 0.0;
-    double large_time = 0.0;
-    int attempt;
-    for (attempt = 0; attempt < 3; attempt++) {
-        RunResult small;
-        RunResult large;
-        double elapsed = run_senders(1000, &small);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(0, small.status,
-                                      small.diagnostics);
-        TEST_ASSERT_EQUAL_STRING("499500\n", small.output);
-        if (attempt == 0 || elapsed < small_time) {
-            small_time = elapsed;
-        }
-        elapsed = run_senders(4000, &large);
-        TEST_ASSERT_EQUAL_INT_MESSAGE(0, large.status,
-                                      large.diagnostics);
-        TEST_ASSERT_EQUAL_STRING("7998000\n", large.output);
-        if (attempt == 0 || elapsed < large_time) {
-            large_time = elapsed;
-        }
-    }
-    /* Linear scaling costs about four times the small run;
-       quadratic costs about sixteen. Ten is the midpoint, with
-       a second of slack for fixed startup and timer noise. */
+    RunResult small = run_senders(1000);
+    RunResult large;
+    char message[160];
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, small.status,
+                                  small.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("499500\n", small.output);
+    large = run_senders(4000);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, large.status,
+                                  large.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("7998000\n", large.output);
+    /* Linear scaling costs about four times the polls;
+       quadratic costs about sixteen. Six is clear of the
+       linear constant (the capacity-64 fill is a fixed
+       offset at both sizes) and far below quadratic. */
+    snprintf(message, sizeof message,
+             "channel polls grew superlinearly: %zu polls "
+             "for 1000 senders, %zu for 4000",
+             small.stats.channel_primitive_polls,
+             large.stats.channel_primitive_polls);
     TEST_ASSERT_TRUE_MESSAGE(
-        large_time < small_time * 10.0 + 1.0,
-        "bounded-channel scheduler regressed to quadratic");
+        large.stats.channel_primitive_polls <
+            small.stats.channel_primitive_polls * 6,
+        message);
+    /* Ten polls per sender and receiver pair is a loose
+       linear constant: each send polls once at first, once
+       when its queue head is rechecked after a receive, and
+       the failed head rechecks charge one per turn, with
+       the receives counted the same way. The quadratic
+       scheduler paid roughly the waiter count per turn. */
+    snprintf(message, sizeof message,
+             "channel polls are not a linear constant: %zu "
+             "polls for 4000 senders",
+             large.stats.channel_primitive_polls);
+    TEST_ASSERT_TRUE_MESSAGE(
+        large.stats.channel_primitive_polls < 4000 * 10,
+        message);
 }

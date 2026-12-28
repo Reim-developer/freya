@@ -11,7 +11,7 @@ PRIVATE FUNCTION main() RETURNS integer:
 	BIND native_testing(h) TO h
 	BIND declared_test_targets(h) TO h
 	BIND cli_contract(h) TO h
-	RETURN h.finish("cli", 39)
+	RETURN h.finish("cli", 43)
 END FUNCTION main
 
 PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::Harness:
@@ -297,6 +297,59 @@ PRIVATE FUNCTION native_testing(MUTABLE VARIABLE h: harness::Harness) RETURNS ha
 		example_mismatch.stdout.contains("expected stdout:\n6\n") AND
 		example_mismatch.stdout.contains("actual stdout:\n5\n"),
 		"rc={example_mismatch.status} out={example_mismatch.stdout} err={example_mismatch.stderr}")
+	// A COMMENT block before a member declaration documents
+	// the member; its example test is named for the member.
+	h.write(path::join(root, "member_example_test.frey"),
+		"PUBLIC STRUCTURE Point:\n" + "\tCOMMENT\n" + "\tEXAMPLE\n" +
+		"\tprint(NEW Point(x: 1, y: 2).x)\n" + "\tEND EXAMPLE\n" + "\tOUTPUT\n" +
+		"\t1\n" + "\tEND OUTPUT\n" + "\tEND COMMENT\n" + "\tPUBLIC FIELD x: integer\n" +
+		"\tPUBLIC FIELD y: integer\n" + "END STRUCTURE Point\n")
+	VARIABLE member_example: process::Output =
+		h.run(ARRAY "test", path::join(root, "member_example_test.frey") END)
+	h.check("freya test member comment example", member_example.status EQUAL 0 AND
+		member_example.stdout.contains("::example for Point.x ... ok"),
+		"rc={member_example.status} out={member_example.stdout} err={member_example.stderr}")
+	// OUTPUT WITHOUT TRAILING NEWLINE compares stdout with
+	// no final newline exactly, in both directions: a
+	// foreign putchar writes no newline and matches, print
+	// writes one and fails, and plain OUTPUT against the
+	// putchar fails the other way.
+	h.write(path::join(root, "without_newline_test.frey"),
+		"COMMENT\n" + "EXAMPLE\n" + "UNSAFE putchar(53)\n" + "END EXAMPLE\n" +
+		"OUTPUT WITHOUT TRAILING NEWLINE\n" + "5\n" +
+		"END OUTPUT WITHOUT TRAILING NEWLINE\n" + "END COMMENT\n" +
+		"PRIVATE UNSAFE FOREIGN FUNCTION putchar(c: integer) RETURNS integer " +
+		"FROM LIBRARY \"c\" SYMBOL \"putchar\"\n")
+	VARIABLE without_match: process::Output =
+		h.run(ARRAY "test", path::join(root, "without_newline_test.frey") END)
+	h.check("freya test output without trailing newline match", without_match.status EQUAL 0 AND
+		without_match.stdout.contains("::example for putchar ... ok"),
+		"rc={without_match.status} out={without_match.stdout} err={without_match.stderr}")
+	h.write(path::join(root, "without_newline_mismatch_test.frey"),
+		"COMMENT\n" + "EXAMPLE\n" + "print(5)\n" + "END EXAMPLE\n" +
+		"OUTPUT WITHOUT TRAILING NEWLINE\n" + "5\n" +
+		"END OUTPUT WITHOUT TRAILING NEWLINE\n" + "END COMMENT\n" +
+		"PRIVATE FUNCTION five() RETURNS void:\n" + "\tprint(5)\n" + "END FUNCTION five\n")
+	VARIABLE without_mismatch: process::Output =
+		h.run(ARRAY "test", path::join(root, "without_newline_mismatch_test.frey") END)
+	h.check("freya test output without trailing newline mismatch",
+		without_mismatch.status EQUAL 1 AND
+		without_mismatch.stdout.contains("::example for five ... FAILED") AND
+		without_mismatch.stdout.contains("expected stdout:\n5\n(no trailing newline)\n") AND
+		without_mismatch.stdout.contains("actual stdout:\n5\n"),
+		"rc={without_mismatch.status} out={without_mismatch.stdout} " +
+		"err={without_mismatch.stderr}")
+	h.write(path::join(root, "plain_output_no_newline_test.frey"),
+		"COMMENT\n" + "EXAMPLE\n" + "UNSAFE putchar(53)\n" + "END EXAMPLE\n" +
+		"OUTPUT\n" + "5\n" + "END OUTPUT\n" + "END COMMENT\n" +
+		"PRIVATE UNSAFE FOREIGN FUNCTION putchar(c: integer) RETURNS integer " +
+		"FROM LIBRARY \"c\" SYMBOL \"putchar\"\n")
+	VARIABLE plain_mismatch: process::Output =
+		h.run(ARRAY "test", path::join(root, "plain_output_no_newline_test.frey") END)
+	h.check("freya test plain output against no newline", plain_mismatch.status EQUAL 1 AND
+		plain_mismatch.stdout.contains("::example for putchar ... FAILED") AND
+		plain_mismatch.stdout.contains("actual stdout:\n5\n(no trailing newline)\n"),
+		"rc={plain_mismatch.status} out={plain_mismatch.stdout} err={plain_mismatch.stderr}")
 	VARIABLE unknown: process::Output = h.run(ARRAY "test", "--bogus" END)
 	h.check("freya test unknown option", unknown.status EQUAL 2, "rc={unknown.status}")
 	VARIABLE no_value: process::Output = h.run(ARRAY "test", "--filter" END)

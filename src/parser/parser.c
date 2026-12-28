@@ -1271,7 +1271,12 @@ FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
         stmt->target = freya_parser_parse_postfix(parser);
         if (stmt->target->kind != FREYA_EXPR_NAME &&
             stmt->target->kind != FREYA_EXPR_FIELD &&
-            stmt->target->kind != FREYA_EXPR_INDEX) {
+            stmt->target->kind != FREYA_EXPR_INDEX &&
+            !(stmt->target->kind == FREYA_EXPR_ENUM_VARIANT &&
+              stmt->target->bare_builtin_variant &&
+              !stmt->target->qualified_call &&
+              stmt->target->args.count == 0 &&
+              stmt->target->type_args.count == 0)) {
             freya_parser_error_at(parser, stmt->target->span,
                 FREYA_DIAG_PARSE_UNEXPECTED,
                      "the target of bind must be a variable, "

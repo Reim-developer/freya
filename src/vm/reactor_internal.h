@@ -53,6 +53,8 @@ struct FreyaReactor {
                                       0 for none */
     FreyaCurlPoll *http_polls; /* cached uv_poll per socket */
     FreyaHttpsWait *https_waits; /* every live https wait */
+    size_t https_active; /* live https waits, for the
+                            FreyaVmStats maximum */
     FreyaProcChild *proc_children; /* every async child not
                                       yet freed, for destroy */
     void **selects; /* tracked async selects, for destroy */

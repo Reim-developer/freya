@@ -227,7 +227,10 @@ freya test --nocapture
 freya test --no-jit
 ```
 
-Discovers and runs native `TEST "...":` blocks. A directory
+Discovers and runs native `TEST "...":` blocks and `COMMENT`
+example tests: an `EXAMPLE` section with an `OUTPUT` section,
+or with `OUTPUT WITHOUT TRAILING NEWLINE` for stdout with no
+final newline, compared exactly. A directory
 argument is searched recursively for files whose name ends in
 `_test.frey`; hidden directories are skipped and symlinked
 directories are not followed. An explicit `.frey` file argument is
@@ -325,9 +328,13 @@ freya doc lib.frey > lib.md
 
 Prints a Markdown API reference for one file to stdout: a
 heading naming the file, then each public declaration with
-its signature and the `//` comments immediately preceding
-it. Private declarations are omitted. Exactly one file is
-accepted; a second argument is an `E1902` usage error. A
+its signature and the structured `COMMENT` block or `//`
+comments immediately preceding it, and each documented
+public member (a field, method, property, constructor, or
+enumeration variant) under its container. Private
+declarations and private members are omitted. Exactly one
+file is accepted; a second argument is an `E1902` usage
+error. A
 file that does not lex or parse is refused the way
 `freya fmt` refuses it: diagnostics on stderr, no page
 emitted, exit status 1. A file that cannot be read exits 2

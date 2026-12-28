@@ -144,7 +144,10 @@ struct Builder {
 
     /* Renders one COMMENT block token as Markdown: the
        DESCRIPTION prose, the EXAMPLE as a fenced code
-       block, and the RETURNS prose under its label. */
+       block, its OUTPUT under its label, and the RETURNS
+       prose under its label. A member block is indented
+       with its member; the section headers carry that
+       indent, and it is stripped from every line. */
     static std::string renderCommentBlock(const std::string &block) {
         std::vector<std::string> lines;
         std::size_t pos = 0;
@@ -171,9 +174,33 @@ struct Builder {
             std::size_t last = line.find_last_not_of(" \t\r");
             return line.substr(first, last - first + 1);
         };
+        std::string indent;
+        for (std::size_t i = 1; i < lines.size(); i++) {
+            std::string word = trimmed(lines[i]);
+            if (word == "DESCRIPTION" || word == "EXAMPLE" ||
+                word == "OUTPUT" ||
+                word == "OUTPUT WITHOUT TRAILING NEWLINE" ||
+                word == "RETURNS") {
+                std::size_t first =
+                    lines[i].find_first_not_of(" \t");
+                indent = first == std::string::npos
+                             ? std::string()
+                             : lines[i].substr(0, first);
+                break;
+            }
+        }
+        if (!indent.empty()) {
+            for (std::string &line : lines) {
+                if (line.rfind(indent, 0) == 0) {
+                    line.erase(0, indent.size());
+                }
+            }
+        }
         std::string description;
         std::string example;
+        std::string output;
         std::string returns;
+        bool outputWithoutTrailingNewline = false;
         std::string *section = nullptr;
         for (std::size_t i = 1; i < lines.size(); i++) {
             std::string word = trimmed(lines[i]);
@@ -186,6 +213,15 @@ struct Builder {
             }
             if (word == "EXAMPLE") {
                 section = &example;
+                continue;
+            }
+            if (word == "OUTPUT") {
+                section = &output;
+                continue;
+            }
+            if (word == "OUTPUT WITHOUT TRAILING NEWLINE") {
+                section = &output;
+                outputWithoutTrailingNewline = true;
                 continue;
             }
             if (word == "RETURNS") {
@@ -216,6 +252,7 @@ struct Builder {
         };
         description = strip(description);
         example = strip(example);
+        output = strip(output);
         returns = strip(returns);
         std::string result = description;
         if (!example.empty()) {
@@ -223,6 +260,16 @@ struct Builder {
                 result += "\n\n";
             }
             result += "```freya\n" + example + "\n```";
+        }
+        if (!output.empty()) {
+            if (!result.empty()) {
+                result += "\n\n";
+            }
+            result += outputWithoutTrailingNewline
+                          ? "Output (without trailing "
+                            "newline):\n\n```text\n"
+                          : "Output:\n\n```text\n";
+            result += output + "\n```";
         }
         if (!returns.empty()) {
             if (!result.empty()) {
@@ -233,10 +280,15 @@ struct Builder {
         return result;
     }
 
-    /* The COMMENT block documenting the declaration at
-       offset, when only visibility, annotation, and
-       declaration-prefix tokens stand between the block
-       and the declaration. Empty when there is none. */
+    /* The COMMENT block documenting the declaration or
+       member declaration at offset, when only blank lines,
+       an ANNOTATIONS block, visibility, and declaration-
+       prefix words stand between the block and it. A
+       complete declaration line between the block and the
+       offset means the block documents that declaration,
+       not this one: an undocumented field or variant after
+       a documented one inherits nothing. Empty when there
+       is none. */
     std::string commentBlockDoc(std::size_t offset) const {
         for (std::size_t i = tokens.size(); i-- > 0;) {
             const FreyaToken &token = tokens[i];
@@ -246,38 +298,90 @@ struct Builder {
             if (token.kind != FREYA_TOK_COMMENT_BLOCK) {
                 continue;
             }
+            bool seenPrefix = false;
+            bool inAnnotations = false;
+            bool afterAnnotations = false;
             for (std::size_t j = i + 1; j < tokens.size(); j++) {
                 const FreyaToken &between = tokens[j];
                 if (between.span.offset >= offset) {
                     break;
                 }
+                if (inAnnotations) {
+                    /* The closing END stands alone on its
+                       line; an ARRAY ... END target list
+                       inside the block is followed by a
+                       comma or a closing parenthesis. */
+                    if (between.kind == FREYA_TOK_END &&
+                        j + 1 < tokens.size() &&
+                        tokens[j + 1].kind ==
+                            FREYA_TOK_NEWLINE) {
+                        inAnnotations = false;
+                        afterAnnotations = true;
+                    }
+                    continue;
+                }
+                if (between.kind == FREYA_TOK_NEWLINE) {
+                    if (seenPrefix && !afterAnnotations) {
+                        /* The prefix line ended. Only blank
+                           lines may follow before the
+                           declaration itself; any further
+                           token is another declaration. */
+                        for (std::size_t k = j + 1;
+                             k < tokens.size() &&
+                             tokens[k].span.offset < offset;
+                             k++) {
+                            if (tokens[k].kind !=
+                                FREYA_TOK_NEWLINE) {
+                                return std::string();
+                            }
+                        }
+                        break;
+                    }
+                    continue;
+                }
+                if (between.kind == FREYA_TOK_ANNOTATIONS) {
+                    inAnnotations = true;
+                    seenPrefix = true;
+                    afterAnnotations = false;
+                    continue;
+                }
                 switch (between.kind) {
-                case FREYA_TOK_NEWLINE:
                 case FREYA_TOK_PUBLIC:
                 case FREYA_TOK_PRIVATE:
                 case FREYA_TOK_EXPORT:
                 case FREYA_TOK_ASYNC:
+                case FREYA_TOK_GENERATOR:
                 case FREYA_TOK_UNSAFE:
-                case FREYA_TOK_ANNOTATIONS:
-                case FREYA_TOK_END:
-                case FREYA_TOK_IDENT:
-                case FREYA_TOK_STRING:
-                case FREYA_TOK_INTEGER:
-                case FREYA_TOK_FLOAT:
-                case FREYA_TOK_CHARACTER:
+                case FREYA_TOK_MUTABLE:
                 case FREYA_TOK_LPAREN:
                 case FREYA_TOK_RPAREN:
-                case FREYA_TOK_LBRACKET:
-                case FREYA_TOK_RBRACKET:
-                case FREYA_TOK_COMMA:
-                case FREYA_TOK_COLON:
-                case FREYA_TOK_ASSIGN:
-                case FREYA_TOK_AT:
-                case FREYA_TOK_MINUS:
+                    seenPrefix = true;
+                    afterAnnotations = false;
                     break;
+                case FREYA_TOK_IDENT: {
+                    /* Only the contextual declaration-prefix
+                       words may stand here. Any other
+                       identifier is a declaration the block
+                       already documents: a variant name, a
+                       field name, a container name. */
+                    const std::string &word = tokenTexts[j];
+                    if (word != "FIELD" && word != "GENERIC" &&
+                        word != "OVERLOAD" && word != "STATIC" &&
+                        word != "REFERENCE" &&
+                        word != "NATIVE" && word != "FOREIGN" &&
+                        word != "REPR" && word != "c") {
+                        return std::string();
+                    }
+                    seenPrefix = true;
+                    afterAnnotations = false;
+                    break;
+                }
                 default:
                     return std::string();
                 }
+            }
+            if (inAnnotations) {
+                return std::string();
             }
             return renderCommentBlock(tokenTexts[i]);
         }

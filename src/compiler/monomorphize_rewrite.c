@@ -243,14 +243,26 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
 /* Resolves trait dispatch recorded by the checker on an abstract
    receiver, now that monomorphization has substituted a concrete
    receiver type. Primitive receivers keep resolved_name NULL; the
-   compiler emits the builtin operator for them. */
+   compiler emits the builtin operator for them. wanted_args,
+   when given, are the trait arguments the checker recorded for
+   the dispatch (a Convert target, a dynamic entry's trait
+   arguments): only the implement whose substituted trait
+   arguments equal them resolves, because one receiver may
+   implement Convert once per target. */
 static void resolve_trait_dispatch(Mono *mono, const char *trait_name,
                                    const char *method_name,
                                    const FreyaType *receiver,
+                                   const FreyaVec *wanted_args,
                                    const char **resolved_name,
                                    FreyaVec *type_args) {
     size_t i;
     size_t j;
+    if (wanted_args != NULL && *resolved_name == NULL) {
+        /* A dynamic entry carries its wanted trait arguments
+           in type_args until resolution replaces them with the
+           implement instantiation arguments. */
+        type_args->count = 0;
+    }
     if (trait_name == NULL || method_name == NULL ||
         *resolved_name != NULL || receiver == NULL ||
         (receiver->kind != FREYA_TYPE_STRUCT &&
@@ -263,6 +275,7 @@ static void resolve_trait_dispatch(Mono *mono, const char *trait_name,
             (const FreyaImplementDecl *)freya_vec_get(&mono->implement_blocks, i);
         char receiver_name[512];
         char buffer[1536];
+        FreyaVec receiver_args;
         {
             /* The receiver name may already be mangled with its
                type arguments (Box OF Vec); compare the base name. */
@@ -277,6 +290,64 @@ static void resolve_trait_dispatch(Mono *mono, const char *trait_name,
                 strlen(implement->receiver->struct_name) != base_length ||
                 strncmp(implement->receiver->struct_name,
                         receiver->struct_name, base_length) != 0) {
+                continue;
+            }
+        }
+        freya_vec_init(&receiver_args, sizeof(FreyaType *));
+        if (implement->type_params.count > 0) {
+            if (receiver->type_args.count > 0) {
+                receiver_args = receiver->type_args;
+            } else {
+                const char *cursor = receiver->struct_name;
+                FreyaType *parsed =
+                    parse_mangled_type(mono, &cursor);
+                if (parsed != NULL) {
+                    receiver_args = parsed->type_args;
+                }
+            }
+            if (receiver_args.count !=
+                implement->type_params.count) {
+                continue;
+            }
+        } else {
+            /* A non-generic implement matches only its exact
+               receiver instantiation. */
+            char wanted_receiver[512];
+            freya_type_mangled_name(implement->receiver,
+                                    receiver_name,
+                                    sizeof receiver_name);
+            if (receiver->type_args.count > 0) {
+                freya_type_mangled_name(receiver,
+                                        wanted_receiver,
+                                        sizeof wanted_receiver);
+            } else {
+                snprintf(wanted_receiver,
+                         sizeof wanted_receiver, "%s",
+                         receiver->struct_name);
+            }
+            if (strcmp(receiver_name, wanted_receiver) != 0) {
+                continue;
+            }
+        }
+        if (wanted_args != NULL) {
+            int matches =
+                implement->trait_args.count == wanted_args->count;
+            for (j = 0; matches && j < wanted_args->count; j++) {
+                FreyaType *substituted = freya_mono_clone_type(
+                    mono,
+                    *(FreyaType **)freya_vec_get(
+                        &implement->trait_args, j),
+                    &implement->type_params, &receiver_args);
+                char have_name[512];
+                char want_name[512];
+                freya_type_mangled_name(substituted, have_name,
+                                        sizeof have_name);
+                freya_type_mangled_name(
+                    *(FreyaType **)freya_vec_get(wanted_args, j),
+                    want_name, sizeof want_name);
+                matches = strcmp(have_name, want_name) == 0;
+            }
+            if (!matches) {
                 continue;
             }
         }
@@ -298,27 +369,19 @@ static void resolve_trait_dispatch(Mono *mono, const char *trait_name,
         }
         *resolved_name = freya_arena_strdup(mono->arena, buffer);
         type_args->count = 0;
-        if (implement->type_params.count > 0) {
-            if (receiver->type_args.count > 0) {
-                for (j = 0; j < receiver->type_args.count; j++) {
-                    FREYA_VEC_PUSH(mono->arena, type_args, FreyaType *,
-                                   *(FreyaType **)freya_vec_get(
-                                       &receiver->type_args, j));
-                }
-            } else {
-                const char *cursor = receiver->struct_name;
-                FreyaType *parsed = parse_mangled_type(mono, &cursor);
-                if (parsed != NULL) {
-                    for (j = 0; j < parsed->type_args.count; j++) {
-                        FREYA_VEC_PUSH(
-                            mono->arena, type_args, FreyaType *,
-                            *(FreyaType **)freya_vec_get(
-                                &parsed->type_args, j));
-                    }
-                }
-            }
+        for (j = 0; j < receiver_args.count; j++) {
+            FREYA_VEC_PUSH(mono->arena, type_args, FreyaType *,
+                           *(FreyaType **)freya_vec_get(
+                               &receiver_args, j));
         }
         return;
+    }
+    if (wanted_args != NULL) {
+        /* The wanted arguments rode in type_args for a dynamic
+           entry; they are not instantiation arguments, so a
+           dispatch that resolves to no implement (a primitive
+           receiver) must not keep them. */
+        type_args->count = 0;
     }
 }
 
@@ -342,12 +405,18 @@ static const char *operator_method_name(FreyaOp op) {
 
 /* Vtable slot of a trait method in a dynamic type, mirroring the
    checker's flattening: supertrait methods first in declaration
-   order (transitively, deduplicated by trait name), then the
-   trait's own methods. Returns -1 when absent. Needed when an
-   abstract receiver is instantiated with a dynamic type, so dispatch
-   recorded as trait dispatch becomes a vtable call. */
+   order (transitively, deduplicated by trait name and
+   arguments), then the trait's own methods. Returns -1 when
+   absent. Needed when an abstract receiver is instantiated with
+   a dynamic type, so dispatch recorded as trait dispatch becomes
+   a vtable call. wanted_target selects between Convert entries
+   for different targets: a trait with Convert supertraits for
+   integer and string has two convert slots, and the AS target
+   (or the convert call's recorded target) chooses. */
 static int dynamic_slot_walk(Mono *mono, const char *trait_name,
+                         const FreyaVec *trait_args,
                          const char *declaring, const char *method,
+                         const FreyaType *wanted_target,
                          const char **seen, size_t *seen_count,
                          int *slot, int *mutable_self_out, int depth) {
     size_t i;
@@ -371,9 +440,34 @@ static int dynamic_slot_walk(Mono *mono, const char *trait_name,
     for (i = 0; i < trait->supertraits.count; i++) {
         const FreyaBound *super = (const FreyaBound *)freya_vec_get(
             &trait->supertraits, i);
+        FreyaVec super_args;
+        char key[1024];
+        size_t used;
         int duplicate = 0;
+        freya_vec_init(&super_args, sizeof(FreyaType *));
+        for (j = 0; j < super->type_args.count; j++) {
+            FREYA_VEC_PUSH(
+                mono->arena, &super_args, FreyaType *,
+                freya_mono_clone_type(
+                    mono,
+                    *(FreyaType **)freya_vec_get(
+                        &super->type_args, j),
+                    &trait->type_params, trait_args));
+        }
+        snprintf(key, sizeof key, "%s", super->trait_name);
+        for (j = 0; j < super_args.count; j++) {
+            char arg_name[512];
+            freya_type_mangled_name(
+                *(FreyaType **)freya_vec_get(&super_args, j),
+                arg_name, sizeof arg_name);
+            used = strlen(key);
+            if (used + 1 < sizeof key) {
+                snprintf(key + used, sizeof key - used, " OF %s",
+                         arg_name);
+            }
+        }
         for (j = 0; j < *seen_count; j++) {
-            if (strcmp(seen[j], super->trait_name) == 0) {
+            if (strcmp(seen[j], key) == 0) {
                 duplicate = 1;
             }
         }
@@ -381,19 +475,33 @@ static int dynamic_slot_walk(Mono *mono, const char *trait_name,
             continue;
         }
         if (*seen_count < 64) {
-            seen[(*seen_count)++] = super->trait_name;
+            seen[(*seen_count)++] =
+                freya_arena_strdup(mono->arena, key);
         }
-        if (dynamic_slot_walk(mono, super->trait_name, declaring, method,
-                          seen, seen_count, slot, mutable_self_out,
-                          depth + 1)) {
+        if (dynamic_slot_walk(mono, super->trait_name, &super_args,
+                              declaring, method, wanted_target,
+                              seen, seen_count, slot,
+                              mutable_self_out, depth + 1)) {
             return 1;
         }
     }
     for (j = 0; j < trait->methods.count; j++) {
         const FreyaFunction *candidate =
             (const FreyaFunction *)freya_vec_get(&trait->methods, j);
+        int target_matches = wanted_target == NULL;
+        if (!target_matches && trait_args->count == 1) {
+            char have_name[512];
+            char want_name[512];
+            freya_type_mangled_name(
+                *(FreyaType **)freya_vec_get(trait_args, 0),
+                have_name, sizeof have_name);
+            freya_type_mangled_name(wanted_target, want_name,
+                                    sizeof want_name);
+            target_matches = strcmp(have_name, want_name) == 0;
+        }
         if (strcmp(trait->name, declaring) == 0 &&
-            strcmp(candidate->name, method) == 0) {
+            strcmp(candidate->name, method) == 0 &&
+            target_matches) {
             if (mutable_self_out != NULL && candidate->params.count > 0) {
                 *mutable_self_out = ((const FreyaParam *)freya_vec_get(
                                      &candidate->params, 0))
@@ -407,7 +515,9 @@ static int dynamic_slot_walk(Mono *mono, const char *trait_name,
 }
 
 static int dynamic_method_slot(Mono *mono, const char *dynamic_trait,
+                           const FreyaVec *dynamic_args,
                            const char *declaring, const char *method,
+                           const FreyaType *wanted_target,
                            int *mutable_self_out) {
     const char *seen[64];
     size_t seen_count = 0;
@@ -415,8 +525,10 @@ static int dynamic_method_slot(Mono *mono, const char *dynamic_trait,
     if (mutable_self_out != NULL) {
         *mutable_self_out = 0;
     }
-    if (!dynamic_slot_walk(mono, dynamic_trait, declaring, method, seen,
-                       &seen_count, &slot, mutable_self_out, 0)) {
+    if (!dynamic_slot_walk(mono, dynamic_trait, dynamic_args,
+                           declaring, method, wanted_target, seen,
+                           &seen_count, &slot, mutable_self_out,
+                           0)) {
         return -1;
     }
     return slot;
@@ -439,9 +551,11 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
             if (expr->dynamic_mode == FREYA_DYNAMIC_ABSTRACT &&
                 entry->name != NULL) {
                 const char *resolved = NULL;
+                FreyaVec wanted_args = entry->type_args;
                 resolve_trait_dispatch(mono, entry->trait_name,
                                        entry->name,
-                                       expr->left->type, &resolved,
+                                       expr->left->type,
+                                       &wanted_args, &resolved,
                                        &entry->type_args);
                 if (resolved != NULL) {
                     entry->name = resolved;
@@ -494,19 +608,37 @@ static void rewrite_expr(Mono *mono, FreyaExpr *expr, const char *file) {
             expr->left->type->kind == FREYA_TYPE_DYNAMIC &&
             method_name != NULL) {
             int mutable_self = 0;
-            int slot = dynamic_method_slot(mono,
-                                       expr->left->type->struct_name,
-                                       expr->trait_name, method_name,
-                                       &mutable_self);
+            int slot = dynamic_method_slot(
+                mono, expr->left->type->struct_name,
+                &expr->left->type->type_args, expr->trait_name,
+                method_name,
+                strcmp(method_name, "convert") == 0
+                    ? expr->convert_type
+                    : NULL,
+                &mutable_self);
             if (slot >= 0) {
                 expr->variant_index = (size_t)slot;
                 expr->inclusive = mutable_self;
             }
         } else {
             /* An AS conversion records its lowered name in
-               convert_method, not resolved_name. */
+               convert_method, not resolved_name. A convert
+               dispatch records its target in convert_type, so
+               the implement for that target resolves when the
+               concrete receiver converts to several. */
+            FreyaVec wanted_args;
+            const FreyaVec *wanted = NULL;
+            freya_vec_init(&wanted_args, sizeof(FreyaType *));
+            if (method_name != NULL &&
+                strcmp(method_name, "convert") == 0 &&
+                expr->convert_type != NULL) {
+                FREYA_VEC_PUSH(mono->arena, &wanted_args,
+                               FreyaType *, expr->convert_type);
+                wanted = &wanted_args;
+            }
             resolve_trait_dispatch(
                 mono, expr->trait_name, method_name, expr->left->type,
+                wanted,
                 expr->kind == FREYA_EXPR_CONVERT
                     ? &expr->convert_method
                     : &expr->resolved_name,
@@ -698,15 +830,16 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
         stmt->expr != NULL) {
         if (stmt->expr->type != NULL &&
             stmt->expr->type->kind == FREYA_TYPE_DYNAMIC) {
-            int slot = dynamic_method_slot(mono,
-                                       stmt->expr->type->struct_name,
-                                       "Iterator", "next", NULL);
+            int slot = dynamic_method_slot(
+                mono, stmt->expr->type->struct_name,
+                &stmt->expr->type->type_args, "Iterator", "next",
+                NULL, NULL);
             stmt->iterable_kind = FREYA_ITERABLE_DYNAMIC;
             stmt->dynamic_slot = slot >= 0 ? (size_t)slot : 0;
             stmt->type_args.count = 0;
         } else {
             resolve_trait_dispatch(mono, stmt->trait_name, "next",
-                                   stmt->expr->type,
+                                   stmt->expr->type, NULL,
                                    &stmt->resolved_name,
                                    &stmt->type_args);
         }
@@ -715,7 +848,8 @@ static void rewrite_stmt(Mono *mono, FreyaStmt *stmt, const char *file) {
         stmt->target != NULL) {
         resolve_trait_dispatch(mono, stmt->trait_name,
                                operator_method_name(stmt->op),
-                               stmt->target->type, &stmt->resolved_name,
+                               stmt->target->type, NULL,
+                               &stmt->resolved_name,
                                &stmt->type_args);
     }
     rewrite_type(mono, stmt->declared, file);

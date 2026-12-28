@@ -414,6 +414,9 @@ int freya_vm_reactor_queue_work(FreyaVm *vm, FreyaValue future,
                            work_run, work_after) == 0;
     if (queued) {
         pool_initialized = 1;
+        if (vm->stats != NULL) {
+            vm->stats->threadpool_work_queued++;
+        }
     }
     uv_mutex_unlock(&pool_gate_lock);
     if (!queued) {
