@@ -551,9 +551,12 @@ typedef struct {
 /* One vtable entry of a dynamic coercion. In concrete mode name is
    the lowered implement function (Receiver.Trait.method) and type_args
    its instantiation arguments. In abstract mode (coercing a
-   bounded type parameter) name is the method name and trait_name
-   the declaring trait; the monomorphizer resolves both. In
-   dynamic-to-dynamic mode slot is the entry index in the source vtable. */
+   bounded type parameter) name is the method name, trait_name
+   the declaring trait, and type_args the declaring trait
+   arguments; the monomorphizer resolves the implement for
+   those arguments and replaces type_args with its
+   instantiation arguments. In dynamic-to-dynamic mode slot is
+   the entry index in the source vtable. */
 typedef struct {
     const char *name;
     const char *trait_name;
@@ -643,7 +646,8 @@ struct FreyaExpr {
     int is_constructor_construction; /* class init desugaring: omitted
                                    fields take their zero value */
     FreyaType *reflect_type; /* reflect.from_json<T>: the T */
-    FreyaType *convert_type; /* CONVERT: the AS target type */
+    FreyaType *convert_type; /* CONVERT: the AS target type; an abstract convert
+                           method call records its target here too */
     const char *convert_method; /* CONVERT: lowered Convert method
                                    name for a custom conversion,
                                    NULL for a primitive conversion */

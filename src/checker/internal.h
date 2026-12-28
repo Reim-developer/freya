@@ -528,15 +528,36 @@ int freya_checker_type_is_hashable(FreyaChecker *checker,
 int freya_checker_type_satisfies(FreyaChecker *checker,
                                  const FreyaType *type,
                                  const FreyaBound *bound);
+/* A Convert trait is typing::Convert or a local trait named
+   Convert; both drive AS. A receiver may implement Convert
+   once per target, so every lookup that knows the target
+   passes it as the wanted trait arguments. */
+int freya_checker_is_convert_trait_name(const char *trait_name);
 const FreyaImplementDecl *freya_checker_find_trait_implement(
     FreyaChecker *checker, const FreyaType *receiver,
     const char *trait_name, FreyaVec *trait_args_out,
     FreyaVec *implement_args_out);
+/* As above, selecting the implement whose substituted trait
+   arguments equal wanted_args (NULL accepts any). Sets
+   ambiguous_out when more than one implement matches with
+   different substituted trait arguments, or when two match
+   the wanted arguments exactly. The first match is returned
+   either way so callers can still diagnose against it. */
+const FreyaImplementDecl *freya_checker_find_trait_implement_for(
+    FreyaChecker *checker, const FreyaType *receiver,
+    const char *trait_name, const FreyaVec *wanted_args,
+    FreyaVec *trait_args_out, FreyaVec *implement_args_out,
+    int *ambiguous_out);
 int freya_checker_find_trait_method_in(FreyaChecker *checker,
                                        const FreyaType *receiver,
                                        const char *trait_name,
                                        const char *method_name,
                                        FreyaTraitMethodMatch *out);
+int freya_checker_find_trait_method_in_for(
+    FreyaChecker *checker, const FreyaType *receiver,
+    const char *trait_name, const char *method_name,
+    const FreyaVec *wanted_args, FreyaTraitMethodMatch *out,
+    int *ambiguous_out);
 int freya_checker_find_trait_method(FreyaChecker *checker,
                                     const FreyaType *receiver,
                                     const char *method_name,

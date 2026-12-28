@@ -63,6 +63,22 @@ void freya_checker_dynamic_methods(FreyaChecker *checker,
     }
 }
 
+static int dynamic_trait_args_equal(const FreyaVec *left,
+                                    const FreyaVec *right) {
+    size_t i;
+    if (left->count != right->count) {
+        return 0;
+    }
+    for (i = 0; i < left->count; i++) {
+        if (!freya_type_equal(
+                *(FreyaType *const *)freya_vec_get(left, i),
+                *(FreyaType *const *)freya_vec_get(right, i))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static int type_mentions_self(const FreyaType *type) {
     size_t i;
     if (type == NULL) {
@@ -333,7 +349,12 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
                         &source_methods, j);
                 if (have->trait == want->trait &&
                     strcmp(have->method->name, want->method->name) ==
-                        0) {
+                        0 &&
+                    dynamic_trait_args_equal(&have->trait_args,
+                                             &want->trait_args)) {
+                    /* Trait arguments distinguish the two
+                       Convert entries of a trait with Convert
+                       supertraits for different targets. */
                     slot = (int)j;
                 }
             }
@@ -362,9 +383,10 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
             char buffer[1536];
             FreyaDynamicVtableEntry *pushed;
             size_t j;
-            if (!freya_checker_find_trait_method_in(
+            if (!freya_checker_find_trait_method_in_for(
                     checker, actual, entry->trait->name,
-                    entry->method->name, &match) ||
+                    entry->method->name, &entry->trait_args,
+                    &match, NULL) ||
                 match.implement == NULL) {
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_TYPE_BOUND,
@@ -427,8 +449,25 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
         for (i = 0; i < methods.count; i++) {
             const FreyaDynamicMethod *entry =
                 (const FreyaDynamicMethod *)freya_vec_get(&methods, i);
+            FreyaDynamicVtableEntry *pushed;
+            size_t j;
             push_entry(checker, expr, entry->method->name,
                        entry->trait->name, -1);
+            /* The entry trait arguments ride in type_args
+               until the monomorphizer resolves the abstract
+               receiver: a Convert entry must select the
+               implement for its target when the concrete
+               receiver converts to several. Resolution
+               replaces them with the implement arguments. */
+            pushed = (FreyaDynamicVtableEntry *)freya_vec_get(
+                &expr->dynamic_vtable,
+                expr->dynamic_vtable.count - 1);
+            for (j = 0; j < entry->trait_args.count; j++) {
+                FREYA_VEC_PUSH(
+                    checker->arena, &pushed->type_args, FreyaType *,
+                    *(FreyaType **)freya_vec_get(
+                        &entry->trait_args, j));
+            }
         }
         return expected;
     }
@@ -494,6 +533,60 @@ int freya_checker_check_dynamic_method_call(FreyaChecker *checker,
     freya_vec_init(&methods, sizeof(FreyaDynamicMethod));
     freya_checker_dynamic_methods(checker, trait, &receiver->type_args,
                               &methods);
+    {
+        /* A dynamic trait with Convert supertraits for two
+           targets has two convert entries; an unqualified
+           convert call cannot choose between them. */
+        const FreyaDynamicMethod *first = NULL;
+        int ambiguous = 0;
+        for (i = 0; i < methods.count; i++) {
+            const FreyaDynamicMethod *entry =
+                (const FreyaDynamicMethod *)freya_vec_get(
+                    &methods, i);
+            if (strcmp(entry->method->name, expr->text) != 0) {
+                continue;
+            }
+            if (first == NULL) {
+                first = entry;
+            } else if (first->trait != entry->trait ||
+                       !dynamic_trait_args_equal(
+                           &first->trait_args,
+                           &entry->trait_args)) {
+                ambiguous = 1;
+            }
+        }
+        if (ambiguous) {
+            char name_buffer[160];
+            if (strcmp(expr->text, "convert") == 0) {
+                freya_checker_diag_ex(
+                    checker, expr->span, FREYA_DIAG_TYPE_INVALID,
+                    "ambiguous convert method",
+                    "state the target with 'AS', as in "
+                    "'value AS Target'",
+                    "method 'convert' is ambiguous for type %s: "
+                    "it converts to more than one target",
+                    freya_type_name(receiver, name_buffer,
+                                    sizeof name_buffer));
+            } else {
+                freya_checker_diag(
+                    checker, expr->span, FREYA_DIAG_TYPE_INVALID,
+                    "method '%s' is ambiguous for type %s: more "
+                    "than one trait implement provides it",
+                    expr->text,
+                    freya_type_name(receiver, name_buffer,
+                                    sizeof name_buffer));
+            }
+            for (i = 0; i < expr->args.count; i++) {
+                freya_checker_check_expr(
+                    checker,
+                    *(FreyaExpr **)freya_vec_get(&expr->args, i),
+                    NULL);
+            }
+            *result_out =
+                freya_checker_error_type(checker, expr->span);
+            return 1;
+        }
+    }
     for (i = 0; i < methods.count; i++) {
         const FreyaDynamicMethod *entry =
             (const FreyaDynamicMethod *)freya_vec_get(&methods, i);
@@ -541,6 +634,13 @@ int freya_checker_check_dynamic_method_call(FreyaChecker *checker,
                                      "method", expr->text, 0);
         expr->trait_name = entry->trait->name;
         expr->variant_index = i;
+        if (strcmp(entry->method->name, "convert") == 0 &&
+            freya_checker_is_convert_trait_name(
+                entry->trait->name) &&
+            entry->trait_args.count == 1) {
+            expr->convert_type = *(FreyaType **)freya_vec_get(
+                &entry->trait_args, 0);
+        }
         *result_out = freya_checker_substitute_trait_type(
             checker, &match, receiver, entry->method->return_type);
         return 1;

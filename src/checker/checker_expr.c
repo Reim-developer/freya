@@ -5,20 +5,6 @@
    calls in checker_call.c, methods in checker_method.c, and
    statements in checker_stmt.c. */
 
-/* A Convert trait is typing::Convert or a local trait named
-   Convert; both drive AS, as they did before generic
-   implements converted through it. */
-static int is_convert_trait_name(const char *trait) {
-    size_t trait_length;
-    if (trait == NULL) {
-        return 0;
-    }
-    trait_length = strlen(trait);
-    return strcmp(trait, "Convert") == 0 ||
-           (trait_length > 8 &&
-            strcmp(trait + trait_length - 8, ".Convert") == 0);
-}
-
 /* Records a chosen Convert match on an AS expression: the
    pattern lowered name and implement arguments for a
    concrete receiver, trait dispatch alone for an abstract
@@ -204,13 +190,20 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                bound instead of claiming no conversion. */
             size_t trait_index;
             int found = 0;
+            int ambiguous = 0;
             int bound_failed = 0;
+            FreyaTraitMethodMatch chosen_match;
             FreyaTraitMethodMatch failed_match;
+            FreyaVec wanted_args;
             expr->convert_method = NULL;
             expr->trait_name = NULL;
             expr->resolved_name = NULL;
             expr->type_args.count = 0;
+            memset(&chosen_match, 0, sizeof chosen_match);
             memset(&failed_match, 0, sizeof failed_match);
+            freya_vec_init(&wanted_args, sizeof(FreyaType *));
+            FREYA_VEC_PUSH(checker->arena, &wanted_args,
+                           FreyaType *, target);
             if (source->kind == FREYA_TYPE_DYNAMIC &&
                 source->struct_name != NULL) {
                 const FreyaTraitDecl *trait =
@@ -231,7 +224,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                             (const FreyaDynamicMethod *)
                                 freya_vec_get(&methods,
                                               method_index);
-                        if (!is_convert_trait_name(
+                        if (!freya_checker_is_convert_trait_name(
                                 entry->trait->name) ||
                             strcmp(entry->method->name,
                                    "convert") != 0 ||
@@ -240,6 +233,10 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                 *(FreyaType **)freya_vec_get(
                                     &entry->trait_args, 0),
                                 target)) {
+                            continue;
+                        }
+                        if (found) {
+                            ambiguous = 1;
                             continue;
                         }
                         expr->trait_name = entry->trait->name;
@@ -252,28 +249,28 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                     ->is_mutable;
                         }
                         found = 1;
-                        break;
                     }
                 }
             }
             for (trait_index = 0;
-                 !found &&
+                 source->kind != FREYA_TYPE_DYNAMIC &&
                  trait_index < checker->program->traits.count;
                  trait_index++) {
                 const FreyaTraitDecl *trait =
                     (const FreyaTraitDecl *)freya_vec_get(
                         &checker->program->traits, trait_index);
                 FreyaTraitMethodMatch match;
-                if (!is_convert_trait_name(trait->name) ||
-                    !freya_checker_find_trait_method_in(
+                int candidate_ambiguous = 0;
+                if (!freya_checker_is_convert_trait_name(
+                        trait->name) ||
+                    !freya_checker_find_trait_method_in_for(
                         checker, source, trait->name, "convert",
-                        &match) ||
-                    match.trait_args.count != 1 ||
-                    !freya_type_equal(
-                        *(FreyaType **)freya_vec_get(
-                            &match.trait_args, 0),
-                        target)) {
+                        &wanted_args, &match,
+                        &candidate_ambiguous)) {
                     continue;
+                }
+                if (candidate_ambiguous) {
+                    ambiguous = 1;
                 }
                 if (match.implement != NULL &&
                     match.implement->type_params.count > 0 &&
@@ -286,9 +283,16 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                     }
                     continue;
                 }
-                annotate_convert_match(checker, expr, &match,
-                                       source);
+                if (found) {
+                    ambiguous = 1;
+                    continue;
+                }
+                chosen_match = match;
                 found = 1;
+            }
+            if (found && source->kind != FREYA_TYPE_DYNAMIC) {
+                annotate_convert_match(checker, expr,
+                                       &chosen_match, source);
             }
             if (!found && bound_failed) {
                 freya_checker_check_bounds(
@@ -298,7 +302,18 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                                        &failed_match, source);
                 found = 1;
             }
-            if (!found) {
+            if (ambiguous) {
+                char source_buffer[160];
+                char target_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span, FREYA_DIAG_TYPE_INVALID,
+                    "conversion from %s to %s is ambiguous: more "
+                    "than one Convert implement provides it",
+                    freya_type_name(source, source_buffer,
+                                    sizeof source_buffer),
+                    freya_type_name(target, target_buffer,
+                                    sizeof target_buffer));
+            } else if (!found) {
                 char source_buffer[160];
                 char target_buffer[160];
                 freya_checker_diag(

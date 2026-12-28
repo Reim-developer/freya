@@ -718,7 +718,20 @@ static int bounds_contain(const FreyaVec *bounds,
     for (i = 0; i < bounds->count; i++) {
         const FreyaBound *other =
             (const FreyaBound *)freya_vec_get(bounds, i);
-        if (other->trait_name != NULL &&
+        size_t j;
+        int same_args =
+            other->type_args.count == bound->type_args.count;
+        for (j = 0; same_args && j < bound->type_args.count; j++) {
+            same_args = freya_type_equal(
+                *(FreyaType *const *)freya_vec_get(
+                    &other->type_args, j),
+                *(FreyaType *const *)freya_vec_get(
+                    &bound->type_args, j));
+        }
+        /* Exact bound identity, arguments included: Convert OF
+           integer and Convert OF string are two bounds, and an
+           or of the two guarantees neither. */
+        if (same_args && other->trait_name != NULL &&
             bound->trait_name != NULL &&
             strcmp(other->trait_name, bound->trait_name) == 0 &&
             ((other->module_alias == NULL &&

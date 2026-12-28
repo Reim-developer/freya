@@ -1,12 +1,16 @@
 // Conversion with AS: a generic Convert implement converts
 // Box OF T to T, a parameter bounded by Convert converts to
-// the bound target, and a dynamic Convert value converts
-// through its vtable. No conversion is implicit.
+// the bound target, a dynamic Convert value converts through
+// its vtable, and one source type implements Convert for two
+// targets, selected by the written AS target. No conversion
+// is implicit.
 // Expected output:
 // 41
 // boxed
 // 41
 // 41
+// 212
+// celsius
 
 IMPORT std::typing FROM std AS typing
 
@@ -20,6 +24,26 @@ GENERIC IMPLEMENT typing::Convert OF T FOR Box OF T WHERE T: typing::AnyType:
 	END FUNCTION convert
 END IMPLEMENT Box
 
+PRIVATE STRUCTURE Celsius:
+	PUBLIC FIELD degrees: float
+END STRUCTURE Celsius
+
+PRIVATE STRUCTURE Fahrenheit:
+	PUBLIC FIELD degrees: float
+END STRUCTURE Fahrenheit
+
+IMPLEMENT typing::Convert OF Fahrenheit FOR Celsius:
+	PUBLIC FUNCTION convert(SELF: Celsius) RETURNS Fahrenheit:
+		RETURN NEW Fahrenheit(degrees: SELF.degrees * 1.8 + 32.0)
+	END FUNCTION convert
+END IMPLEMENT Celsius
+
+IMPLEMENT typing::Convert OF string FOR Celsius:
+	PUBLIC FUNCTION convert(SELF: Celsius) RETURNS string:
+		RETURN "celsius"
+	END FUNCTION convert
+END IMPLEMENT Celsius
+
 PRIVATE GENERIC FUNCTION to_integer(value: T) WHERE T: typing::Convert OF integer RETURNS integer:
 	RETURN value AS integer
 END FUNCTION to_integer
@@ -32,4 +56,7 @@ PRIVATE FUNCTION main() RETURNS void:
 	print(to_integer OF (Box OF integer)(box))
 	VARIABLE dynamic_box: DYNAMIC typing::Convert OF integer = box
 	print(dynamic_box AS integer)
+	VARIABLE boiling: Celsius = NEW Celsius(degrees: 100.0)
+	print((boiling AS Fahrenheit).degrees)
+	print(boiling AS string)
 END FUNCTION main

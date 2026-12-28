@@ -43,7 +43,8 @@ typing::Convert OF T FOR Box OF T` converts `Box OF integer`
 to `integer`), a parameter bounded by
 `typing::Convert OF Target` converts to `Target`, and a
 `DYNAMIC typing::Convert OF Target` value converts through
-its vtable. A
+its vtable. One source type may implement Convert for several
+targets; the written target selects the implement. A
 same-type `AS` is an error: bind the value directly. See
 [Types](types.md#numeric-types).
 

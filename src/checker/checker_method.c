@@ -183,13 +183,29 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                                             &ambiguous)) {
             if (ambiguous) {
                 char name_buffer[160];
-                freya_checker_diag(
-                    checker, expr->span, FREYA_DIAG_TYPE_INVALID,
-                    "method '%s' is ambiguous for type %s: more than "
-                    "one trait provides it",
-                    expr->text,
-                    freya_type_name(receiver, name_buffer,
-                                    sizeof name_buffer));
+                if (strcmp(expr->text, "convert") == 0 &&
+                    freya_checker_is_convert_trait_name(
+                        tmatch.trait->name)) {
+                    freya_checker_diag_ex(
+                        checker, expr->span,
+                        FREYA_DIAG_TYPE_INVALID,
+                        "ambiguous convert method",
+                        "state the target with 'AS', as in "
+                        "'value AS Target'",
+                        "method 'convert' is ambiguous for type "
+                        "%s: it converts to more than one target",
+                        freya_type_name(receiver, name_buffer,
+                                        sizeof name_buffer));
+                } else {
+                    freya_checker_diag(
+                        checker, expr->span,
+                        FREYA_DIAG_TYPE_INVALID,
+                        "method '%s' is ambiguous for type %s: "
+                        "more than one trait implement provides it",
+                        expr->text,
+                        freya_type_name(receiver, name_buffer,
+                                        sizeof name_buffer));
+                }
                 for (i = 0; i < expr->args.count; i++) {
                     freya_checker_check_expr(
                         checker,
