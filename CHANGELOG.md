@@ -117,13 +117,19 @@ in the superseded 0.2.0 section.
   abbreviated spellings are plain errors.
 
 - The bodyless declarations are `NATIVE FUNCTION` and
-  `FOREIGN FUNCTION`: `PRIVATE NATIVE FUNCTION add(x:
+  `UNSAFE FOREIGN FUNCTION`: `PRIVATE NATIVE FUNCTION add(x:
   integer, y: integer) RETURNS integer` is registered by the
-  embedder through the C embedding API, and `PRIVATE FOREIGN
-  FUNCTION sqrt(value: float) RETURNS float FROM LIBRARY
-  "m"` names a library symbol, with an optional `SYMBOL
-  "..."` clause after the mandatory library clause renaming
-  it. The `host` and `extern` spellings are plain errors.
+  embedder through the C embedding API, and `PRIVATE UNSAFE
+  FOREIGN FUNCTION sqrt(value: float) RETURNS float FROM
+  LIBRARY "m"` names a library symbol, with an optional
+  `SYMBOL "..."` clause after the mandatory library clause
+  renaming it. The `host` and `extern` spellings are plain
+  errors.
+
+- The `UNSAFE` marker before `FOREIGN` is mandatory: a bare
+  `FOREIGN FUNCTION` declaration is a plain error. The trust
+  boundary is named at the declaration exactly as it is at
+  every call site.
 
 - Shadowing a visible outer binding must be declared with
   the `SHADOW` keyword, in modifier order mutable, shadow,
