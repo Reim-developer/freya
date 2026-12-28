@@ -129,8 +129,12 @@ in the superseded 0.2.0 section.
   the `SHADOW` keyword, in modifier order mutable, shadow,
   reference, variable: `SHADOW VARIABLE count: integer =
   count + 1`, `FOR SHADOW item: string IN items:`, `CASE
-  Success(SHADOW value):`. Shadowing without `SHADOW` is a
-  compile error naming the original declaration, and
+  Success(SHADOW value):`. The visible outer names include
+  the module-level value names of the binding's own
+  module: its constants and functions (an overload set
+  under its shared name) and its `USE` and `USES` bindings
+  of functions and constants. Shadowing without `SHADOW`
+  is a compile error naming the original declaration, and
   `SHADOW` on a binding that shadows nothing is a compile
   error. Same-scope redeclaration remains a duplicate.
 

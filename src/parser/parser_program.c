@@ -44,6 +44,8 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                    sizeof(FreyaComptimeDecl));
     freya_vec_init(&result.program.annotation_decls,
                    sizeof(FreyaAnnotationDecl));
+    freya_vec_init(&result.program.module_bindings,
+                   sizeof(FreyaModuleBinding));
     {
         /* Builtin Maybe OF T: Some(T) | None. Declared here so every
            module sees the same generic enum; the loader keeps one

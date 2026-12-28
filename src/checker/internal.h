@@ -110,6 +110,16 @@ typedef struct {
        the module that declares them. */
     const char *current_file;
     const char *current_package;
+    /* Defining module qualifier of the function being
+       checked, from FreyaFunction.module_name: NULL in a
+       single-module program, "" in the entry module, the
+       internal name prefix in an imported module. The
+       module-level names visible bare in the body are the
+       constants, functions, and resolved USE bindings whose
+       merged name is this qualifier and the written name
+       joined by a dot, or the written name alone when the
+       qualifier is empty. */
+    const char *current_module;
     /* Name indexes over the program declaration lists, built
        once when checking starts (the lists do not grow while
        checking): name to first declaration position. A linear
@@ -124,6 +134,10 @@ typedef struct {
     FreyaNameIndex trait_index;
     FreyaNameIndex alias_index;
     FreyaNameIndex constant_index;
+    /* Resolved USE value bindings by merged name (qualifier
+       and bound name joined by a dot), to first binding
+       position. */
+    FreyaNameIndex module_binding_index;
     FreyaNameIndex symbol_index;
     FreyaVec symbol_undo; /* FreyaCheckerSymbolUndo */
     /* Overload set members collected by validation, so call

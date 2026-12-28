@@ -103,7 +103,7 @@ EXPORT FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURN
 	MUTABLE VARIABLE total: assert::Outcome = assert::outcome_new()
 	FOR current: Suite IN suites:
 		MUTABLE VARIABLE suite_selected: boolean = FALSE
-		FOR test_case: TestCase IN current.tests:
+		FOR SHADOW test_case: TestCase IN current.tests:
 			IF selected(selection, current.name, test_case.name, position):
 				BIND TRUE TO suite_selected
 			END
@@ -114,7 +114,7 @@ EXPORT FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURN
 		END
 		IF selection.list_only:
 			BIND position - len(current.tests) TO position
-			FOR test_case: TestCase IN current.tests:
+			FOR SHADOW test_case: TestCase IN current.tests:
 				IF selected(selection, current.name, test_case.name, position):
 					print("{current.name}::{test_case.name}")
 					BIND selected_tests + 1 TO selected_tests
@@ -132,7 +132,7 @@ EXPORT FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURN
 			print("FAIL {current.name} setup: {setup_error}")
 		ELSE:
 			BIND position - len(current.tests) TO position
-			FOR test_case: TestCase IN current.tests:
+			FOR SHADOW test_case: TestCase IN current.tests:
 				IF selected(selection, current.name, test_case.name, position):
 					BIND selected_tests + 1 TO selected_tests
 					VARIABLE outcome: assert::Outcome = test_case.run()

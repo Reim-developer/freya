@@ -554,6 +554,31 @@ static void diag_unknown_type(FreyaChecker *checker, FreyaSpan span,
     }
 }
 
+/* The merged name of a module-level declaration: the module
+   qualifier and the written name joined by a dot, or the
+   written name alone in the entry module and in a
+   single-module program. This is the name the loader stamps
+   on constants and functions, and the key a resolved USE
+   binding is indexed by. */
+static const char *module_qualified_name(FreyaChecker *checker,
+                                         const char *module_name,
+                                         const char *name) {
+    size_t module_length;
+    size_t name_length;
+    char *joined;
+    if (module_name == NULL || module_name[0] == '\0') {
+        return name;
+    }
+    module_length = strlen(module_name);
+    name_length = strlen(name);
+    joined = (char *)freya_arena_alloc(
+        checker->arena, module_length + 1 + name_length + 1);
+    memcpy(joined, module_name, module_length);
+    joined[module_length] = '.';
+    memcpy(joined + module_length + 1, name, name_length + 1);
+    return joined;
+}
+
 /* Declaration name indexes: built once per check over lists
    that do not grow while checking. Every declaration struct
    indexed here carries its name as the first field. */
@@ -582,6 +607,26 @@ void freya_checker_build_indexes(FreyaChecker *checker) {
                      &checker->program->aliases);
     build_decl_index(&checker->constant_index,
                      &checker->program->constants);
+    {
+        size_t i;
+        freya_name_index_init(&checker->module_binding_index,
+                              checker->program->module_bindings
+                                  .count);
+        for (i = 0; i < checker->program->module_bindings.count;
+             i++) {
+            const FreyaModuleBinding *binding =
+                (const FreyaModuleBinding *)freya_vec_get(
+                    &checker->program->module_bindings, i);
+            if (binding->name != NULL) {
+                freya_name_index_put_first(
+                    &checker->module_binding_index,
+                    module_qualified_name(checker,
+                                          binding->module_name,
+                                          binding->name),
+                    i, NULL);
+            }
+        }
+    }
     freya_name_index_init(&checker->symbol_index, 64);
     freya_vec_init(&checker->symbol_undo,
                    sizeof(FreyaCheckerSymbolUndo));
@@ -601,6 +646,7 @@ void freya_checker_free_indexes(FreyaChecker *checker) {
     freya_name_index_free(&checker->trait_index);
     freya_name_index_free(&checker->alias_index);
     freya_name_index_free(&checker->constant_index);
+    freya_name_index_free(&checker->module_binding_index);
     freya_name_index_free(&checker->symbol_index);
     suggest_trie_free(&checker->function_trie);
     suggest_trie_free(&checker->type_trie);
@@ -1535,13 +1581,108 @@ int freya_checker_type_is_result(const FreyaType *type) {
            type->type_args.count == 2;
 }
 
+/* The module-level value name a scoped binding of name
+   would shadow in the current module, as a kind word for
+   the diagnostic, or NULL when the module binds no such
+   name bare. The visible module-level value names are the
+   module's own constants and functions (an overload set
+   under its shared name) and its resolved USE and USES
+   bindings of functions and constants. Builtin functions
+   are not declarations, and type, macro, annotation, and
+   import-alias names live outside the value namespace, so
+   none of those is shadowed by a scoped binding. The probe
+   is by merged name through the declaration indexes: a
+   bare-name probe would match another module's private
+   declaration, and a scan would make checking quadratic
+   in the declaration count. */
+static const char *module_level_shadow(FreyaChecker *checker,
+                                       const char *name,
+                                       FreyaSpan *span_out,
+                                       const char **file_out) {
+    const char *qualified = module_qualified_name(
+        checker, checker->current_module, name);
+    const FreyaConstantDecl *constant =
+        freya_checker_find_constant(checker, qualified);
+    const FreyaFunction *function;
+    size_t at;
+    size_t i;
+    if (constant != NULL) {
+        *span_out = constant->name_span.line != 0
+                        ? constant->name_span
+                        : constant->span;
+        *file_out = constant->file;
+        return "constant";
+    }
+    /* Through the index, not freya_checker_find_function:
+       the index is built before overload validation mangles
+       member names, so an overload set is present under its
+       shared name, and a miss stays a miss instead of
+       scanning every overload member per binding. */
+    function = (const FreyaFunction *)freya_checker_find_decl(
+        &checker->function_index, &checker->program->functions,
+        qualified);
+    if (function == NULL &&
+        checker->function_index.capacity == 0) {
+        for (i = 0; i < checker->overload_functions.count; i++) {
+            const FreyaFunction *member =
+                *(FreyaFunction *const *)freya_vec_get(
+                    &checker->overload_functions, i);
+            if (member->overload_name != NULL &&
+                strcmp(member->overload_name, qualified) == 0) {
+                function = member;
+                break;
+            }
+        }
+    }
+    if (function != NULL) {
+        *span_out = function->span;
+        *file_out = function->file;
+        return "function";
+    }
+    if (checker->module_binding_index.capacity != 0) {
+        if (freya_name_index_get(&checker->module_binding_index,
+                                 qualified, &at)) {
+            const FreyaModuleBinding *binding =
+                (const FreyaModuleBinding *)freya_vec_get(
+                    &checker->program->module_bindings, at);
+            *span_out = binding->span;
+            *file_out = binding->file;
+            return "USE binding";
+        }
+        return NULL;
+    }
+    for (i = 0; i < checker->program->module_bindings.count;
+         i++) {
+        const FreyaModuleBinding *binding =
+            (const FreyaModuleBinding *)freya_vec_get(
+                &checker->program->module_bindings, i);
+        const char *module_name = binding->module_name;
+        const char *current = checker->current_module;
+        if (binding->name != NULL &&
+            strcmp(binding->name, name) == 0 &&
+            ((module_name == NULL || module_name[0] == '\0') ==
+                 (current == NULL || current[0] == '\0')) &&
+            (module_name == NULL || module_name[0] == '\0' ||
+             (current != NULL &&
+              strcmp(module_name, current) == 0))) {
+            *span_out = binding->span;
+            *file_out = binding->file;
+            return "USE binding";
+        }
+    }
+    return NULL;
+}
+
 /* Declares one scoped symbol. is_shadow is 1 for a binding
-   written with 'shadow', 0 for a binding written without it,
-   and -1 for a synthetic binding the shadow rule does not
-   govern. A binding that shadows a visible outer name must
-   be written with 'shadow', and 'shadow' on a binding that
-   shadows nothing is an error; macro-generated bindings are
-   exempt because the writer did not type them. */
+   written with 'SHADOW', 0 for a binding written without
+   it, and -1 for a synthetic binding the shadow rule does
+   not govern. A binding that shadows a visible outer name
+   must be written with 'SHADOW', and 'SHADOW' on a binding
+   that shadows nothing is an error; macro-generated
+   bindings are exempt because the writer did not type
+   them. The visible outer names are the enclosing scoped
+   bindings and the module-level value names of the current
+   module. */
 void freya_checker_declare_symbol_shadow(
     FreyaChecker *checker, const char *name, FreyaType *type,
     int mutable, int is_reference, int is_shadow, FreyaSpan span,
@@ -1562,16 +1703,54 @@ void freya_checker_declare_symbol_shadow(
         return;
     }
     if (is_shadow >= 0 && !span.macro_origin) {
-        int shadows = existing != NULL &&
-                      existing->depth < checker->scope_depth;
+        int shadows_local = existing != NULL &&
+                            existing->depth < checker->scope_depth;
+        /* A binding shadowing an enclosing scoped binding
+           shadows the module-level name behind it too, and
+           one SHADOW declares both; the diagnostic names
+           the nearer binding, so the module probe runs only
+           when no scoped binding is shadowed. */
+        const char *module_kind = NULL;
+        FreyaSpan module_span = span;
+        const char *module_file = NULL;
+        int shadows;
+        if (!shadows_local) {
+            module_kind = module_level_shadow(
+                checker, name, &module_span, &module_file);
+        }
+        shadows = shadows_local || module_kind != NULL;
         if (shadows && !is_shadow) {
-            freya_checker_diag_ex(checker, span,
-                FREYA_DIAG_NAME_SHADOW,
-                "shadowing must be declared with 'SHADOW'",
-                "write 'SHADOW' on the binding, or rename it",
-                "'%s' shadows the binding declared at line %zu, "
-                "column %zu",
-                name, existing->span.line, existing->span.column);
+            if (shadows_local) {
+                freya_checker_diag_ex(checker, span,
+                    FREYA_DIAG_NAME_SHADOW,
+                    "shadowing must be declared with 'SHADOW'",
+                    "write 'SHADOW' on the binding, or rename it",
+                    "'%s' shadows the binding declared at line "
+                    "%zu, column %zu",
+                    name, existing->span.line,
+                    existing->span.column);
+            } else if (module_file != NULL &&
+                       checker->current_file != NULL &&
+                       !freya_path_equal(module_file,
+                                         checker->current_file)) {
+                freya_checker_diag_ex(checker, span,
+                    FREYA_DIAG_NAME_SHADOW,
+                    "shadowing must be declared with 'SHADOW'",
+                    "write 'SHADOW' on the binding, or rename it",
+                    "'%s' shadows the module-level %s declared "
+                    "at line %zu, column %zu in '%s'",
+                    name, module_kind, module_span.line,
+                    module_span.column, module_file);
+            } else {
+                freya_checker_diag_ex(checker, span,
+                    FREYA_DIAG_NAME_SHADOW,
+                    "shadowing must be declared with 'SHADOW'",
+                    "write 'SHADOW' on the binding, or rename it",
+                    "'%s' shadows the module-level %s declared "
+                    "at line %zu, column %zu",
+                    name, module_kind, module_span.line,
+                    module_span.column);
+            }
         } else if (!shadows && is_shadow) {
             freya_checker_diag_ex(checker, span,
                 FREYA_DIAG_NAME_SHADOW,

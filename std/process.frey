@@ -39,7 +39,7 @@
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION run_shell(command: string) RETURNS Result OF integer AND string:
+EXPORT FUNCTION run_shell(SHADOW command: string) RETURNS Result OF integer AND string:
 	RETURN builtin::process_run(command)
 END FUNCTION run_shell
 

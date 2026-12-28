@@ -33,7 +33,7 @@ EXPORT FUNCTION spec(program: string, args: ARRAY OF string) RETURNS Spec:
 		clear_env: FALSE, stdin: EMPTY STRING, timeout_ms: 0)
 END FUNCTION spec
 
-EXPORT FUNCTION run(spec: Spec) RETURNS Result OF Ran AND string:
+EXPORT FUNCTION run(SHADOW spec: Spec) RETURNS Result OF Ran AND string:
 	MUTABLE VARIABLE cmd: process::Command = process::command(spec.program)
 	cmd.args(spec.args)
 	IF spec.cwd NOT EQUAL EMPTY STRING:

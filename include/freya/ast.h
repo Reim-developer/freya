@@ -1129,6 +1129,13 @@ typedef struct {
     int annotation_missing;
     FreyaExpr *value;
     FreyaVec annotations; /* FreyaAnnotation */
+    /* Defining module qualifier stamped by the loader, as on
+       FreyaFunction: NULL in a single-module program, "" in
+       the entry module, the internal name prefix in an
+       imported module. The merged name is the qualifier and
+       the written name joined by a dot, or the written name
+       alone when the qualifier is empty. */
+    const char *module_name;
 } FreyaConstantDecl;
 
 typedef struct {
@@ -1141,12 +1148,32 @@ typedef struct {
        until the loader expands the binding into one use per
        public declaration of the target module. */
     int is_glob;
-    /* The crate-qualified module path of a uses binding
-       (uses build from std::build), or NULL for a use binding
-       through an import alias. The target module loads through
-       a synthetic import; this path is what diagnostics name. */
+    /* The crate-qualified module path of a USES binding
+       (USES Builder FROM std::build), or NULL for a USE
+       binding through an import alias. The target module
+       loads through a synthetic import; this path is what
+       diagnostics name. */
     const char *from_path;
+    /* The file that wrote the binding, stamped by the loader
+       as on FreyaImport. NULL until the loader stamps it. */
+    const char *file;
 } FreyaUse;
+
+/* One resolved USE or USES binding of a value name (a
+   function or a constant) in the merged program, stamped by
+   the loader: the bound name is visible bare in every
+   function of the module named by module_name (the defining
+   qualifier, "" for the entry module), so a scoped binding
+   of the same name shadows it and the SHADOW rule governs
+   the binding. Type, macro, and annotation bindings are not
+   stamped: those names live outside the value namespace a
+   scoped binding shadows. */
+typedef struct {
+    const char *name; /* bound name, as written after AS */
+    FreyaSpan span;
+    const char *module_name;
+    const char *file;
+} FreyaModuleBinding;
 
 /* Macros come in three explicit forms, all invoked name!(...)
    in expression, statement, item, type, or pattern position:
@@ -1245,6 +1272,10 @@ typedef struct {
     FreyaVec item_macros; /* FreyaItemMacro, expanded in place */
     FreyaVec comptime_functions; /* FreyaComptimeDecl */
     FreyaVec annotation_decls; /* FreyaAnnotationDecl */
+    /* Resolved value bindings from USE and USES, stamped by
+       the loader on the merged program; empty in a parsed
+       single-module program. */
+    FreyaVec module_bindings; /* FreyaModuleBinding */
 } FreyaProgram;
 
 #ifdef __cplusplus
