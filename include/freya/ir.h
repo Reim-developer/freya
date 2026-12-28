@@ -328,6 +328,7 @@ struct FreyaIrFunction {
     int is_test;
     int test_skip;
     const char *test_name;
+    const char *comment_output; /* expected example stdout */
     int is_setup;
     int is_teardown;
     /* Class sugar: a method declared in a class body. is_pub is

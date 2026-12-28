@@ -379,6 +379,8 @@ void freya_parser_parse_annotation_decl(Parser *parser,
 /* Structured COMMENT blocks (parser_comment.c). */
 int freya_parser_at_comment_block(const Parser *parser);
 int freya_parser_doc_pending(const Parser *parser);
+void freya_parser_name_comment_examples(Parser *parser,
+                                        FreyaProgram *program);
 void freya_parser_parse_comment_block(Parser *parser,
                                       FreyaProgram *program);
 void freya_parser_attach_doc(Parser *parser,

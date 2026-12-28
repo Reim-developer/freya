@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import { createHighlighter } from "shiki";
+
+import { freyaGrammar, freyaLanguage } from "../index.mjs";
+
+const SAMPLE = `COMMENT
+DESCRIPTION
+Adds two integers.
+END DESCRIPTION
+EXAMPLE
+print(add(2, 3))
+END EXAMPLE
+OUTPUT
+5
+END OUTPUT
+END COMMENT
+ANNOTATIONS
+\tmust_use(reason = "the point")
+END
+EXPORT GENERIC FUNCTION add(value: T) WHERE T: Ord RETURNS Maybe OF T:
+\tBIND CHOOSE value WHEN value GREATER THAN 0 OTHERWISE value TO result
+\tVARIABLE empty: string = EMPTY STRING
+\tRETURN Some(result)
+END FUNCTION add
+GENERIC IMPLEMENT Convert OF T FOR Box OF T WHERE T: Ord:
+\tPUBLIC FUNCTION convert(SELF: Box OF T) RETURNS T:
+\t\tRETURN SELF.value
+\tEND FUNCTION convert
+END IMPLEMENT Box
+`;
+
+async function tokenScopes() {
+  const highlighter = await createHighlighter({
+    themes: ["github-dark"],
+    langs: [freyaLanguage],
+  });
+  const { tokens } = highlighter.codeToTokens(SAMPLE, {
+    lang: "freya",
+    theme: "github-dark",
+    includeExplanation: true,
+  });
+  const scopes = new Map();
+  for (const line of tokens) {
+    for (const token of line) {
+      const names = (token.explanation ?? []).flatMap((part) =>
+        part.scopes.map((scope) => scope.scopeName),
+      );
+      if (!scopes.has(token.content)) {
+        scopes.set(token.content, []);
+      }
+      scopes.get(token.content).push(names);
+    }
+  }
+  return { highlighter, scopes };
+}
+
+function assertScope(scopes, content, scope) {
+  const entries = scopes.get(content) ?? [];
+  assert.ok(
+    entries.some((names) => names.includes(scope)),
+    `${JSON.stringify(content)} should carry ${scope}, got ` +
+      JSON.stringify(entries),
+  );
+}
+
+test("grammar copy matches the VS Code grammar", async () => {
+  const vscode = JSON.parse(
+    await readFile(
+      new URL(
+        "../../vscode/syntaxes/freya.tmLanguage.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(freyaGrammar, vscode);
+  assert.equal(freyaLanguage.name, "freya");
+  assert.equal(freyaLanguage.scopeName, "source.freya");
+});
+
+test("token scopes cover the current syntax", async () => {
+  const { scopes } = await tokenScopes();
+  assertScope(scopes, "COMMENT", "keyword.control.documentation.freya");
+  assertScope(
+    scopes,
+    "DESCRIPTION",
+    "keyword.control.documentation.section.freya",
+  );
+  assertScope(
+    scopes,
+    "EXAMPLE",
+    "keyword.control.documentation.section.freya",
+  );
+  assertScope(
+    scopes,
+    "OUTPUT",
+    "keyword.control.documentation.section.freya",
+  );
+  assertScope(scopes, "5", "markup.raw.output.freya");
+  assertScope(scopes, "ANNOTATIONS", "keyword.declaration.annotation.freya");
+  assertScope(scopes, "must_use", "entity.name.function.annotation.freya");
+  assertScope(scopes, "EXPORT", "keyword.declaration.freya");
+  assertScope(scopes, "GENERIC", "keyword.declaration.freya");
+  assertScope(scopes, "FUNCTION", "keyword.declaration.function.freya");
+  assertScope(scopes, "add", "entity.name.function.freya");
+  assertScope(scopes, "WHERE", "keyword.declaration.freya");
+  assertScope(scopes, "Maybe", "support.type.builtin.freya");
+  assertScope(scopes, "OF", "keyword.declaration.freya");
+  assertScope(scopes, "BIND", "keyword.operator.assignment.freya");
+  assertScope(scopes, "TO", "keyword.operator.assignment.freya");
+  assertScope(scopes, "CHOOSE", "keyword.control.flow.freya");
+  assertScope(scopes, "WHEN", "keyword.control.flow.freya");
+  assertScope(scopes, "OTHERWISE", "keyword.control.flow.freya");
+  assertScope(scopes, "EMPTY", "keyword.declaration.empty.freya");
+  assertScope(scopes, "STRING", "support.type.builtin.freya");
+  assertScope(scopes, "Some", "constant.language.variant.freya");
+  assertScope(scopes, "END", "keyword.control.flow.freya");
+  assertScope(scopes, "Convert", "entity.name.type.trait.freya");
+  assertScope(scopes, "FOR", "keyword.control.freya");
+  assertScope(scopes, "Box", "entity.name.type.freya");
+});
+
+test("shiki renders highlighted HTML", async () => {
+  const { highlighter } = await tokenScopes();
+  const html = highlighter.codeToHtml(SAMPLE, {
+    lang: "freya",
+    theme: "github-dark",
+  });
+  assert.match(html, /<pre class="shiki/);
+  assert.match(html, /COMMENT/);
+  assert.match(html, /OUTPUT/);
+  assert.ok((html.match(/<span style=/g) ?? []).length > 20);
+});

@@ -239,6 +239,23 @@ static void print_captured(FILE *capture) {
     }
 }
 
+/* Reads a capture file into a NUL-terminated buffer. */
+static char *read_capture(FILE *capture) {
+    long size;
+    char *text;
+    size_t got;
+    fflush(capture);
+    size = ftell(capture);
+    if (size < 0) {
+        size = 0;
+    }
+    text = (char *)freya_xrealloc(NULL, (size_t)size + 1);
+    rewind(capture);
+    got = size > 0 ? fread(text, 1, (size_t)size, capture) : 0;
+    text[got] = '\0';
+    return text;
+}
+
 /* Loads, checks, and compiles one file in test mode, then lists
    or runs its selected tests. A file that fails to load, check,
    or compile counts as one file error and the suite continues
@@ -306,7 +323,13 @@ static void run_file(const char *path, const FreyaTestOptions *options,
             FreyaDiagList test_diags;
             FreyaVmOptions vm_options;
             memset(&vm_options, 0, sizeof vm_options);
-            FILE *capture = options->nocapture ? stdout : tmpfile();
+            /* An example test is always captured: its stdout
+               is compared exactly with the OUTPUT section. */
+            FILE *capture =
+                options->nocapture &&
+                        test->expected_output == NULL
+                    ? stdout
+                    : tmpfile();
             int result;
             if (capture == NULL) {
                 capture = stdout;
@@ -322,10 +345,41 @@ static void run_file(const char *path, const FreyaTestOptions *options,
             result = freya_vm_run_test(arena, compiled, i,
                                        &test_diags, capture,
                                        vm_options);
+            if (result == 0 && test->expected_output != NULL &&
+                capture != stdout) {
+                char *actual = read_capture(capture);
+                if (strcmp(actual, test->expected_output) != 0) {
+                    printf("TEST %s::%s ... FAILED\n", path,
+                           test->name);
+                    totals->failed++;
+                    printf("%s: example output mismatch for "
+                           "'%s'\n",
+                           path, test->name);
+                    printf("expected stdout:\n%s",
+                           test->expected_output);
+                    if (test->expected_output[0] == '\0' ||
+                        test->expected_output
+                                [strlen(test->expected_output) -
+                                 1] != '\n') {
+                        printf("\n");
+                    }
+                    printf("actual stdout:\n%s", actual);
+                    if (actual[0] == '\0' ||
+                        actual[strlen(actual) - 1] != '\n') {
+                        printf("\n");
+                    }
+                    result = 1;
+                }
+                free(actual);
+            }
             if (result == 0) {
                 printf("TEST %s::%s ... ok\n", path, test->name);
                 totals->passed++;
-            } else {
+                if (options->nocapture && capture != stdout) {
+                    print_captured(capture);
+                }
+            } else if (test->expected_output == NULL ||
+                       freya_diag_has_errors(&test_diags)) {
                 printf("TEST %s::%s ... FAILED\n", path, test->name);
                 totals->failed++;
                 if (!options->nocapture && capture != stdout) {
@@ -333,7 +387,7 @@ static void run_file(const char *path, const FreyaTestOptions *options,
                 }
                 freya_diag_print(&test_diags, path, stdout);
             }
-            if (!options->nocapture && capture != stdout) {
+            if (capture != stdout) {
                 fclose(capture);
             }
             /* Flush per test: stdout is fully buffered when

@@ -28,18 +28,27 @@ diagnostic at its opening span. There is no `#` comment.
 A structured documentation block stands before a top-level
 declaration. The word `COMMENT` alone on a line opens it and
 `END COMMENT` alone on a line closes it. Inside, the sections
-`DESCRIPTION`, `EXAMPLE`, and `RETURNS` are each optional, at
-most once, and closed by `END DESCRIPTION`, `END EXAMPLE`, and
-`END RETURNS`. `COMMENT` in any other position is an ordinary
-identifier. The `EXAMPLE` section holds statements in the
-documented module's scope: the compiler syntax-checks and
-type-checks them on every build, so a broken example is a
-compile error at the example line, and the example is never
-executed. A block that does not precede a declaration is a
-plain error. The language server shows the sections in hover
-and completion documentation, and `freya doc` emits them as
-Markdown. Line comments remain for internal notes and for
-members, which take no documentation block.
+`DESCRIPTION`, `EXAMPLE`, `OUTPUT`, and `RETURNS` are each
+optional, at most once, and closed by `END DESCRIPTION`,
+`END EXAMPLE`, `END OUTPUT`, and `END RETURNS`. `COMMENT` in
+any other position is an ordinary identifier. The `EXAMPLE`
+section holds statements in the documented module's scope:
+the compiler syntax-checks and type-checks them on every
+build, so a broken example is a compile error at the example
+line. An example without an `OUTPUT` section is never
+executed. With an `OUTPUT` section, which requires an
+`EXAMPLE` section, the example is an example test: `freya
+test` executes it as a test named for its declaration, for
+example `example for add`, and compares its stdout exactly
+with the `OUTPUT` text, each `OUTPUT` line terminated by a
+newline; an empty `OUTPUT` section expects empty stdout. A
+mismatch fails the test and names the declaration, with the
+expected and actual stdout. An ordinary run never executes
+the example. A block that does not precede a declaration is
+a plain error. The language server shows the sections in
+hover and completion documentation, and `freya doc` emits
+them as Markdown. Line comments remain for internal notes
+and for members, which take no documentation block.
 
 ```freya run
 COMMENT
@@ -49,6 +58,9 @@ END DESCRIPTION
 EXAMPLE
 print(add(2, 3))
 END EXAMPLE
+OUTPUT
+5
+END OUTPUT
 RETURNS
 The sum.
 END RETURNS
