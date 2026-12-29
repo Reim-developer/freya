@@ -560,7 +560,12 @@ static void cache_session(const std::string &root) {
                      "\tRETURN b.graph(ARRAY app END)\n"
                      "END FUNCTION targets\n"),
           "cache write build");
-    std::string root_uri = "file://" + dir;
+    /* A well-formed file URI: file:///D:/... on Windows,
+       file:///tmp/... elsewhere. The two-slash form leaves
+       the drive letter in the path the loader searches. */
+    std::string root_uri =
+        "file:///" +
+        (dir[0] == '/' ? dir.substr(1) : dir);
     std::string main_uri = root_uri + "/main.frey";
     std::string lib_uri = root_uri + "/lib.frey";
     std::FILE *in = std::tmpfile();
