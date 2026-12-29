@@ -178,7 +178,7 @@ def host_side_checks(freya, work):
           "\tprint(total)\n"
           "END FUNCTION main\n")
     churn("generic cycle churn",
-          "IMPORT std::typing FROM std AS typing\nPRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n\tPUBLIC FIELD value: T\nEND STRUCTURE Box\n"
+          "FROM std IMPORT typing\nPRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n\tPUBLIC FIELD value: T\nEND STRUCTURE Box\n"
           "PRIVATE STRUCTURE Node:\n\tPUBLIC FIELD items: ARRAY OF (Box OF Node)\n\tPUBLIC FIELD value: integer\nEND STRUCTURE Node\n"
           "PRIVATE FUNCTION main() RETURNS void:\n"
           "\tMUTABLE VARIABLE total: integer = 0\n"
@@ -195,7 +195,7 @@ def host_side_checks(freya, work):
     bad_data.write_bytes(b"hello \xff\xfe")
     program = work / "read-invalid.frey"
     program.write_text(
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT fs\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         f"\tprint(fs::read({freya_string_literal(str(bad_data))})"
         ".is_failure())\n"

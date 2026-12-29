@@ -14,7 +14,7 @@
 
 void test_regression_152_async_deadlock_reactor(void) {
     expect_error_after_output(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF integer) = ARRAY END\n"
         "\tVARIABLE stuck: Function() RETURNS Future OF integer = ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE tasks () RETURNS Future OF integer:\n"
@@ -30,7 +30,7 @@ void test_regression_152_async_deadlock_reactor(void) {
         "never run");
 
     expect_error_after_output(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION sleeper() RETURNS Future OF void:\n"
         "\tAWAIT asynchronous::sleep(30)\n"
         "\tprint(\"sleeper done\")\n"

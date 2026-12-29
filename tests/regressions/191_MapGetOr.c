@@ -26,7 +26,7 @@
    payload slot per lookup and cannot meet it. */
 
 static const char *VALUE_SOURCE =
-    "IMPORT std::typing FROM std AS typing\n"
+    "FROM std IMPORT typing\n"
     "PRIVATE GENERIC FUNCTION lookup(m: Map OF K TO V, key: K, "
     "fallback: V) WHERE K: Hash, V: typing::AnyType RETURNS V:\n"
     "\tRETURN m.get_or(key, fallback)\n"

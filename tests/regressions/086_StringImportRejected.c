@@ -103,7 +103,7 @@ void test_regression_086_string_import_rejected(void) {
     test_make_dir_in(work_dir, "lib");
     test_make_dir_in(work_dir, "lib/core");
     test_write_file_in(work_dir, "build.frey",
-               "IMPORT std::build FROM std AS build\n"
+               "FROM std IMPORT build\n"
                "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
                "\tb.public_module(\"core::net\", files: ARRAY \"lib/core/net.frey\" END)\n"
@@ -132,22 +132,22 @@ void test_regression_086_string_import_rejected(void) {
        extension, to a private module, and to a file no
        declaration names. */
     expect_string_import_rejected(
-        "IMPORT \"../lib/core\" AS core\n");
+        "FROM \"../lib\" IMPORT core\n");
     expect_string_import_rejected(
-        "IMPORT \"../lib/core/net\" AS net\n");
+        "FROM \"../lib/core\" IMPORT net\n");
     expect_string_import_rejected(
-        "IMPORT \"./../lib/core.frey\" AS core\n");
+        "FROM \"./../lib\" IMPORT core\n");
     expect_string_import_rejected(
-        "IMPORT \"../lib/core/helper\" AS helper\n");
+        "FROM \"../lib/core\" IMPORT helper\n");
     expect_string_import_rejected(
-        "IMPORT \"../lib/util\" AS util\n");
+        "FROM \"../lib\" IMPORT util\n");
 
     /* The declared import loads, root and submodule. */
     test_write_file_in(work_dir, "src/main.frey",
-               "IMPORT core FROM core\n"
-               "IMPORT core::net FROM core\n"
+               "FROM core IMPORT core\n"
+               "FROM core IMPORT net\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
-               "\tprint(core::answer() + core::net::NET)\n"
+               "\tprint(core::answer() + net::NET)\n"
                "END FUNCTION main\n");
     result = load_entry("src/main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -156,7 +156,7 @@ void test_regression_086_string_import_rejected(void) {
     /* A private module stays private through the declared
        import from outside its crate. */
     test_write_file_in(work_dir, "src/main.frey",
-               "IMPORT core::helper FROM core AS helper\n"
+               "FROM core IMPORT helper\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(helper::bonus())\n"
                "END FUNCTION main\n");
@@ -171,7 +171,7 @@ void test_regression_086_string_import_rejected(void) {
     /* A file no declaration names is not a crate, however
        it is laid out in the project. */
     test_write_file_in(work_dir, "src/main.frey",
-               "IMPORT util FROM util\n"
+               "FROM util IMPORT util\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(util::util())\n"
                "END FUNCTION main\n");

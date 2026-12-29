@@ -15,7 +15,7 @@ API are written in Freya, and native hot paths sit behind the
 module's typed surface. Import one by crate and module:
 
 ```freya run
-IMPORT std::collections FROM std AS collections
+FROM std IMPORT collections
 
 PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()

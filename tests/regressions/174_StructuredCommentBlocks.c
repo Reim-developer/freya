@@ -127,19 +127,19 @@ void test_regression_174_structured_comment_blocks(void) {
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "expected DESCRIPTION, EXAMPLE, OUTPUT, RETURNS");
-    /* A block must precede a declaration, not an import
-       or the end of the file. */
-    expect_comment_rejected(
+    /* A block may precede an import, which binds names
+       like a declaration; it must not end the file. */
+    expect_output(
         "COMMENT\n"
         "DESCRIPTION\n"
-        "Orphan.\n"
+        "The math module.\n"
         "END DESCRIPTION\n"
         "END COMMENT\n"
-        "IMPORT std::math FROM std AS math\n"
+        "FROM std IMPORT math\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(1)\n"
+        "\tprint(math::gcd(4, 6))\n"
         "END FUNCTION main\n",
-        "must precede a declaration");
+        "2\n");
     expect_comment_rejected(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"

@@ -10,8 +10,8 @@ extern "C" {
 
 /* Loads an entry .frey file and its transitive imports into one
    merged program. An import names a crate and a module in its
-   declared tree (import core::net::http from core, import
-   std::strings from std, uses capitalize from std::strings):
+   declared tree (FROM core::net IMPORT http, FROM std
+   IMPORT strings, FROM std::strings IMPORT capitalize):
    the tree is declared in the nearest build.frey, std is the
    builtin crate resolved through the standard library
    directory ($FREYA_STD, the executable directory layouts,

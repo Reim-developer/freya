@@ -1144,8 +1144,8 @@ static void validate_bound_leaf(FreyaChecker *checker,
                loader left the qualifier unresolved. */
             freya_checker_diag(
                 checker, bound->span, FREYA_DIAG_MODULE_NOT_FOUND,
-                "unknown module '%s'; import it with 'IMPORT "
-                "std::typing FROM std AS typing'",
+                "unknown module '%s'; import it with 'FROM std "
+                "IMPORT typing'",
                 bound->module_alias);
         }
         if (bound->type_args.count != 0) {

@@ -1,10 +1,10 @@
-IMPORT core FROM core
-IMPORT core::net::http FROM core
-IMPORT core::net FROM core AS net
-USES capitalize FROM std::strings
+FROM core IMPORT core
+FROM core::net IMPORT http
+FROM core IMPORT net
+FROM std::strings IMPORT capitalize
 
 PRIVATE FUNCTION main() RETURNS void:
-	print(core::ANSWER + core::net::http::status())
+	print(core::ANSWER + http::status())
 	print(net::net_status())
 	print(capitalize("freya"))
 END FUNCTION main

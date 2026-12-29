@@ -49,7 +49,7 @@ void test_regression_136_glob_stack_buffers(void) {
         fclose(file);
     }
     result = run_source_options(
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT fs\n"
         "PRIVATE FUNCTION show(pattern: string) RETURNS void:\n"
         "\tMATCH fs::glob(\"freya-regression-136-glob\", pattern):\n"
         "\t\tCASE Success(names):\n"

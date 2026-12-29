@@ -365,7 +365,8 @@
           "match": "^\\s*(TEST|SETUP|TEARDOWN)\\b"
         },
         {
-          "captures": {
+          "begin": "\\b(FROM)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\\s+(IMPORT)\\b",
+          "beginCaptures": {
             "1": {
               "name": "keyword.control.import.freya"
             },
@@ -373,36 +374,21 @@
               "name": "entity.name.namespace.freya"
             },
             "3": {
-              "name": "keyword.control.freya"
-            },
-            "4": {
-              "name": "entity.name.namespace.freya"
-            },
-            "5": {
-              "name": "keyword.control.freya"
-            },
-            "6": {
-              "name": "entity.name.namespace.freya"
-            }
-          },
-          "match": "\\b(IMPORT)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\\s+(FROM)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(AS)\\s+([A-Za-z_][A-Za-z0-9_]*))?"
-        },
-        {
-          "captures": {
-            "1": {
               "name": "keyword.control.import.freya"
-            },
-            "2": {
-              "name": "entity.name.function.freya"
-            },
-            "3": {
-              "name": "keyword.control.freya"
-            },
-            "4": {
-              "name": "entity.name.namespace.freya"
             }
           },
-          "match": "\\b(USES)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(FROM)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)"
+          "end": "$",
+          "name": "meta.import.freya",
+          "patterns": [
+            {
+              "match": "\\b(AS)\\b",
+              "name": "keyword.control.freya"
+            },
+            {
+              "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\b",
+              "name": "entity.name.type.freya"
+            }
+          ]
         }
       ]
     },
@@ -445,7 +431,7 @@
           "name": "keyword.declaration.freya"
         },
         {
-          "match": "\\b(FUNCTION|STRUCTURE|ENUMERATION|FIELD|IMPLEMENT|TRAIT|CLASS|TYPE|CONSTANT|RETURNS|GENERIC|WHERE|VARIABLE|MUTABLE|SHADOW|NEW|GENERATOR|ASYNCHRONOUS|FOREIGN|NATIVE|UNSAFE|USING|USE|PUBLIC|PRIVATE|EXPORT|EMPTY|STATIC|OVERLOAD|PROPERTY|CONSTRUCTOR|LIBRARY|SYMBOL|ANNOTATION|ANNOTATIONS|DYNAMIC|REPRESENTATION|ARRAY|OF|AT|FOR)\\b",
+          "match": "\\b(FUNCTION|STRUCTURE|ENUMERATION|FIELD|IMPLEMENT|TRAIT|CLASS|TYPE|CONSTANT|RETURNS|GENERIC|WHERE|VARIABLE|MUTABLE|SHADOW|NEW|GENERATOR|ASYNCHRONOUS|FOREIGN|NATIVE|UNSAFE|USING|PUBLIC|PRIVATE|EXPORT|EMPTY|STATIC|OVERLOAD|PROPERTY|CONSTRUCTOR|LIBRARY|SYMBOL|ANNOTATION|ANNOTATIONS|DYNAMIC|REPRESENTATION|ARRAY|OF|AT|FOR)\\b",
           "name": "keyword.declaration.freya"
         },
         {

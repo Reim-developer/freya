@@ -10,7 +10,7 @@ accept_asynchronous) carry the same Result contract and deadlines
 as the synchronous forms and wait on the event loop instead
 of blocking it; a stream moves between the two forms
 freely.
-Import with: IMPORT std::tcp FROM std AS tcp
+Import with: FROM std IMPORT tcp
 END DESCRIPTION
 END COMMENT
 EXPORT CLASS TcpStream:

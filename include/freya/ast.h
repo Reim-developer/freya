@@ -1099,22 +1099,44 @@ typedef struct {
 } FreyaTraitDecl;
 
 typedef struct {
-    /* Full crate-qualified module path, segments joined by
-       "::" (std::build, core::net::http, hippo). Resolution
-       goes through the module tree declared in build.frey, or
-       the builtin std crate, never relative to the importing
-       file. Empty when the declaration was malformed and the
-       parser already recorded the diagnostic. */
+    /* One item of a FROM ... IMPORT declaration, as parsed:
+       path is the crate-qualified parent the item is named
+       from (std, std::build, core::net), item_name the name
+       written after IMPORT, and alias the name it binds in
+       this module (the AS alias, or item_name itself). The
+       loader resolves the item: a submodule path::item_name
+       binds the whole module under alias (winning over a
+       same-named declaration of the parent, which stays
+       reachable through the whole parent module), and any
+       other item binds a declaration of the module path
+       through the matching FreyaUse. After resolution path
+       is the module actually loaded (path::item_name for a
+       whole-module binding, path itself behind a declaration
+       binding) and from_path keeps the written parent.
+       Resolution goes through the module tree declared in
+       build.frey, or the builtin std crate, never relative
+       to the importing file. Empty when the declaration was
+       malformed and the parser already recorded the
+       diagnostic. */
     const char *path;
     const char *crate_name;
-    /* The name qualified access binds: the written alias in
-       "import std::build from std as build", or the full path
-       itself in "import std::build from std", which binds no
-       short name. A uses declaration synthesizes an import
-       whose alias no source identifier can spell. */
     const char *alias;
-    FreyaSpan span;
-    int is_synthetic; /* implicit import behind a uses binding */
+    const char *item_name;
+    const char *from_path;
+    /* Visibility written before FROM: 0 private (also the
+       bare form), 1 PUBLIC, 2 EXPORT. It re-exports a
+       declaration item; a whole-module item may not carry
+       it, because a module binding is never re-exported. */
+    int is_pub;
+    FreyaSpan span;         /* the item name */
+    FreyaSpan name_span;    /* the item name */
+    FreyaSpan alias_span;   /* the AS alias, or the item name */
+    FreyaSpan statement_span; /* the FROM keyword */
+    FreyaSpan parent_span;    /* the written parent path */
+    /* Synthetic import behind a declaration binding: its
+       alias no source identifier can spell, so binding one
+       declaration never binds the module name beside it. */
+    int is_synthetic;
     /* The file that wrote the import, stamped by the loader.
        The same import in two files of one multi-file module
        binds once; written twice in one file it is an error.
@@ -1154,24 +1176,26 @@ typedef struct {
     const char *module_alias;
     const char *name;    /* declaration name in the target module */
     const char *as_name; /* name bound in this module */
-    FreyaSpan span;
-    int is_pub; /* public use re-exports; private use binds locally */
-    /* Spread import (use alias::*): name and as_name are "*"
-       until the loader expands the binding into one use per
-       public declaration of the target module. */
-    int is_glob;
-    /* The crate-qualified module path of a USES binding
-       (USES Builder FROM std::build), or NULL for a USE
-       binding through an import alias. The target module
-       loads through a synthetic import; this path is what
-       diagnostics name. */
+    FreyaSpan span;      /* the item name */
+    FreyaSpan alias_span; /* the AS alias, or the item name */
+    int is_pub; /* PUBLIC/EXPORT re-exports; private binds locally */
+    /* Pending until the loader resolves the FROM ... IMPORT
+       item this binding was parsed from: the item may name a
+       submodule instead of a declaration, in which case the
+       loader clears the binding (name and as_name NULL) and
+       the matching FreyaImport binds the whole module. */
+    int is_pending;
+    /* The crate-qualified parent path of the FROM ... IMPORT
+       item (FROM std::build IMPORT Builder). The target
+       module loads through a synthetic import; this path is
+       what diagnostics name. */
     const char *from_path;
     /* The file that wrote the binding, stamped by the loader
        as on FreyaImport. NULL until the loader stamps it. */
     const char *file;
 } FreyaUse;
 
-/* One resolved USE or USES binding of a value name (a
+/* One resolved FROM ... IMPORT binding of a value name (a
    function or a constant) in the merged program, stamped by
    the loader: the bound name is visible bare in every
    function of the module named by module_name (the defining
@@ -1230,7 +1254,7 @@ typedef struct {
     FreyaVec aliases;   /* FreyaAliasDecl */
     FreyaVec constants; /* FreyaConstantDecl */
     FreyaVec annotation_decls; /* FreyaAnnotationDecl */
-    /* Resolved value bindings from USE and USES, stamped by
+    /* Resolved value bindings from FROM ... IMPORT, stamped by
        the loader on the merged program; empty in a parsed
        single-module program. */
     FreyaVec module_bindings; /* FreyaModuleBinding */

@@ -12,9 +12,9 @@
    legacy alias. */
 void test_regression_056_module_access_colon_colon(void) {
     RunResult result = run_source(
-        "IMPORT std::math FROM std AS math\n"
-        "IMPORT std::collections FROM std AS collections\n"
-        "PRIVATE USE math::gcd AS greatest\n"
+        "FROM std IMPORT math\n"
+        "FROM std IMPORT collections\n"
+        "PRIVATE FROM std::math IMPORT gcd AS greatest\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(math::gcd(48, 36))\n"
         "\tprint(greatest(48, 36))\n"
@@ -30,7 +30,7 @@ void test_regression_056_module_access_colon_colon(void) {
     TEST_ASSERT_EQUAL_STRING("12\n12\n7\ntrue\n0\n", result.output);
 
     result = run_source(
-        "IMPORT std::math FROM std AS math\n"
+        "FROM std IMPORT math\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(math.gcd(48, 36))\n"
         "END FUNCTION main\n");
@@ -54,7 +54,7 @@ void test_regression_056_module_access_colon_colon(void) {
         strstr(result.diagnostics, "help: write 'exit(...)'"));
 
     result = run_source(
-        "IMPORT std::math FROM std AS math\n"
+        "FROM std IMPORT math\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE value: math.Box OF integer = NEW math::Box OF integer(value: 1)\n"
         "\tprint(value.value)\n"

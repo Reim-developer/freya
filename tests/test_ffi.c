@@ -19,7 +19,7 @@ static void test_c_library_calls(void) {
 
 static void test_pointer_primitives(void) {
     expect_output(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE p: pointer = UNSAFE ffi::alloc(16)\n"
         "\tprint(ffi::is_null(p))\n"
@@ -44,7 +44,7 @@ static void test_unsafe_boundary_required(void) {
         "END FUNCTION main\n",
         "unsafe");
     expect_error(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE p: pointer = ffi::alloc(8)\n"
         "\tprint(ffi::is_null(p))\n"
@@ -54,20 +54,20 @@ static void test_unsafe_boundary_required(void) {
 
 static void test_hostile_inputs_are_errors(void) {
     expect_error(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(UNSAFE ffi::read_integer(ffi::null()))\n"
         "END FUNCTION main\n",
         "null");
     expect_error(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE p: pointer = UNSAFE ffi::alloc(-8)\n"
         "\tprint(ffi::is_null(p))\n"
         "END FUNCTION main\n",
         "ffi::alloc");
     expect_error(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE p: pointer = UNSAFE ffi::alloc(1099511627776)\n"
         "\tprint(ffi::is_null(p))\n"
@@ -108,7 +108,7 @@ static void test_signature_rejections(void) {
 static void test_qsort_callback(void) {
     /* C calls back into Freya during the extern call. */
     expect_output(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) RETURNS integer) RETURNS void FROM LIBRARY \"c\" SYMBOL \"qsort\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE p: pointer = UNSAFE ffi::alloc(40)\n"
@@ -140,7 +140,7 @@ static void test_callback_error_propagates(void) {
        a thread so the allocation can still be freed after the
        join reports the failure as a value. */
     expect_output(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) RETURNS integer) RETURNS void FROM LIBRARY \"c\" SYMBOL \"qsort\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE p: pointer = UNSAFE ffi::alloc(16)\n"
@@ -169,7 +169,7 @@ static void test_variadic_extern(void) {
        exported variadic function. It has no float format, so
        the tail stays integer and string. */
     expect_output(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION wsprintf(buf: pointer, fmt: string, ...) RETURNS i32 FROM LIBRARY \"user32.dll\" SYMBOL \"wsprintfA\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE buf: pointer = UNSAFE ffi::alloc(128)\n"
@@ -181,7 +181,7 @@ static void test_variadic_extern(void) {
         "11\n52\n");
 #else
     expect_output(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION sprintf(buf: pointer, fmt: string, ...) RETURNS i32 FROM LIBRARY \"c\" SYMBOL \"sprintf\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE buf: pointer = UNSAFE ffi::alloc(128)\n"
@@ -193,7 +193,7 @@ static void test_variadic_extern(void) {
         "16\n52\n");
 #endif
     expect_error(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION sprintf(buf: pointer, fmt: string, ...) RETURNS i32 FROM LIBRARY \"c\" SYMBOL \"sprintf\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE buf: pointer = UNSAFE ffi::alloc(8)\n"
@@ -292,7 +292,7 @@ static void test_representation_c_struct_by_value(void) {
 
 static void test_persistent_callback_handle(void) {
     expect_output(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) RETURNS integer) RETURNS void FROM LIBRARY \"c\" SYMBOL \"qsort\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE cmp: Callback OF Function(pointer, pointer) RETURNS integer = UNSAFE ffi::callback OF Function(pointer, pointer) RETURNS integer(ANONYMOUS FUNCTION (a: pointer, b: pointer) RETURNS integer:\n"
@@ -324,7 +324,7 @@ static void test_persistent_callback_handle(void) {
         "END FUNCTION main\n",
         "false\nfalse\n1\n2\n3\ntrue\nfalse\ntrue\n");
     expect_error(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE cb: Callback OF Function() RETURNS void = ffi::callback OF Function() RETURNS void(ANONYMOUS FUNCTION () RETURNS void:\n"
         "\t\tprint(1)\n"

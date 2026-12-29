@@ -194,8 +194,6 @@ static int is_declaration_start(FreyaTokenKind kind) {
     case FREYA_TOK_ENUM:
     case FREYA_TOK_TRAIT:
     case FREYA_TOK_IMPLEMENT:
-    case FREYA_TOK_IMPORT:
-    case FREYA_TOK_USE:
     case FREYA_TOK_TYPE:
     case FREYA_TOK_PUBLIC:
     case FREYA_TOK_PRIVATE:
@@ -366,6 +364,7 @@ static void eval_chunk(FreyaReplSession *session, const char *chunk, FILE *in,
         chunk_starts_word(chunk, "NATIVE", FREYA_TOK_FUNCTION) ||
         chunk_starts_word(chunk, "FOREIGN", FREYA_TOK_FUNCTION) ||
         chunk_starts_word(chunk, "CONSTANT", FREYA_TOK_IDENT) ||
+        chunk_starts_word(chunk, "FROM", FREYA_TOK_IDENT) ||
         (first == FREYA_TOK_IDENT &&
          strncmp(chunk, "CLASS", 5) == 0)) {
         status = freya_repl_compile_attempt(session, chunk, NULL, &attempt);

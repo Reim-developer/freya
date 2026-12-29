@@ -116,7 +116,7 @@ static void test_multiple_bounds_and_marker(void) {
 
 static void test_generic_trait_and_struct_bounds(void) {
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC TRAIT Convert WHERE T: typing::AnyType:\n"
         "\tPUBLIC FUNCTION convert(SELF: SELF) RETURNS T\n"
         "END TRAIT Convert\n"

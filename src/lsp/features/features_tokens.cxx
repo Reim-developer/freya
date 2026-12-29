@@ -563,11 +563,10 @@ JsonBuilder::Value Features::codeActions(
                         cut == std::string::npos
                             ? importPath
                             : importPath.substr(cut + 2);
-                    std::string crate =
+                    std::string parent =
                         cut == std::string::npos
                             ? importPath
-                            : importPath.substr(
-                                  0, importPath.find("::"));
+                            : importPath.substr(0, cut);
                     if (!isValidIdentifier(stem)) {
                         continue;
                     }
@@ -575,19 +574,25 @@ JsonBuilder::Value Features::codeActions(
                     for (const Import &import :
                          snapshot->file().imports) {
                         if (import.alias == stem ||
-                            import.alias == importPath) {
+                            (import.path == importPath &&
+                             import.itemName == name)) {
                             alreadyImported = true;
                         }
                     }
                     if (alreadyImported) {
                         continue;
                     }
+                    addAction("Import '" + name + "' from " +
+                                  importPath,
+                              "quickfix", {0, 0},
+                              "FROM " + importPath + " IMPORT " +
+                                  name + "\n");
                     addAction("Import '" + name + "' from library " +
                                   importPath + " as " + stem +
                                   " and qualify the use",
                               "quickfix", {0, 0},
-                              "IMPORT " + importPath + " FROM " +
-                                  crate + " AS " + stem + "\n");
+                              "FROM " + parent + " IMPORT " +
+                                  stem + "\n");
                     addAction("Qualify as " + stem + "::" + name,
                               "quickfix", word, stem + "::" + name);
                     goto nextDiagnostic;

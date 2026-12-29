@@ -17,7 +17,7 @@
 
 void test_regression_121_run_shell_status(void) {
     RunResult result = run_source(
-        "IMPORT std::process FROM std AS process\n"
+        "FROM std IMPORT process\n"
         "PRIVATE FUNCTION show(command: string) RETURNS void:\n"
         "\tMATCH process::run_shell(command):\n"
         "\t\tCASE Success(status):\n"

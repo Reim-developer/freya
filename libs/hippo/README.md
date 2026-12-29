@@ -35,7 +35,7 @@ declared dependency resolves through the store. Then
 import it by crate name:
 
 ```text
-import hippo from hippo
+FROM hippo IMPORT hippo
 
 private function adds() returns hippo::Outcome:
     mutable variable ctx: hippo::Context = hippo::context()
@@ -70,7 +70,7 @@ through `std::process` Command, with captured output,
 environment control, and timeout), and `hippo::fixture`
 (temporary directories and file comparison). The root
 `mod.frey` re-exports all of them; import one module
-directly with `IMPORT hippo::assert FROM hippo AS assert`.
+directly with `FROM hippo IMPORT assert`.
 
 The full guide is
 [docs/guide/hippo.md](../../docs/guide/hippo.md). The

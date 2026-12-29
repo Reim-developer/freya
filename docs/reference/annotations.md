@@ -174,7 +174,7 @@ required, explicit options and typed constant parameters.
 Parameters without a default are required at every use site.
 
 ```freya run
-IMPORT std::reflect FROM std AS reflect
+FROM std IMPORT reflect
 
 PUBLIC ANNOTATION Route(target = ARRAY TYPE, METHOD END, retention = runtime, repeatable = TRUE):
     path: string
@@ -226,9 +226,8 @@ Route
   accepted for a `float` parameter.
 
 A `PUBLIC` annotation may be used from another module as
-`alias::Name(...)` or `crate::module::Name(...)`, or bound into
-scope with `USES Name FROM crate::module` or
-`PRIVATE USE alias::Name`. A private annotation used from
+`alias::Name(...)`, or bound into scope with
+`FROM crate::module IMPORT Name`. A private annotation used from
 another module is an error.
 Redeclaring a builtin or reserved name as a custom annotation
 is an error.

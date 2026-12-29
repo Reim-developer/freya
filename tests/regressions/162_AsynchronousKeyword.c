@@ -11,8 +11,8 @@
 
 void test_regression_162_asynchronous_keyword(void) {
     expect_output(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT asynchronous\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE ASYNCHRONOUS FUNCTION later() RETURNS Future OF integer:\n"
         "\tAWAIT asynchronous::sleep(1)\n"
         "\tRETURN 42\n"
@@ -54,7 +54,7 @@ void test_regression_162_asynchronous_keyword(void) {
     }
     {
         RunResult result = run_source(
-            "IMPORT std::async FROM std AS async\n"
+            "FROM std IMPORT async\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(1)\n"
             "END FUNCTION main\n");

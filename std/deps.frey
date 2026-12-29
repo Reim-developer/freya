@@ -4,7 +4,7 @@ Declarative package manifest for deps.frey files. A deps
 file imports only this module and returns a Manifest from
 its manifest function:
 
-  IMPORT std::deps FROM std AS deps
+  FROM std IMPORT deps
 
   public function manifest(d: deps::Deps) returns deps::Manifest:
       d.package("app", version: "0.1.0")
@@ -27,7 +27,7 @@ registry -- and declares only the fields that kind
 needs; there is no implicit source and no field a kind
 does not use. Resolution, store installation, and
 the lockfile are the package manager's phase, after analysis.
-Import with: IMPORT std::deps FROM std AS deps
+Import with: FROM std IMPORT deps
 
 One declared dependency. The fields are the manifest
 data the host validates; declare dependencies through

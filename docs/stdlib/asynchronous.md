@@ -6,7 +6,7 @@ channel waits are explicit imports. See
 [Asynchronous and await](../guide/asynchronous.md) for the model.
 
 ```text
-IMPORT std::asynchronous FROM std AS asynchronous
+FROM std IMPORT asynchronous
 ```
 
 | Function | Type | Semantics |
@@ -17,7 +17,7 @@ IMPORT std::asynchronous FROM std AS asynchronous
 | `send(channel, value) WHERE T: typing::AnyType` | `Future OF boolean` | Completes with `TRUE` once the value is queued or taken, parking while a bounded channel is full or a rendezvous channel has no receiver; `FALSE` when the channel is closed. |
 
 ```freya run
-IMPORT std::asynchronous FROM std AS asynchronous
+FROM std IMPORT asynchronous
 
 PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:
     VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: unbounded)

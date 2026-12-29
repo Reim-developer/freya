@@ -25,7 +25,7 @@ operation on that same value is the caller's
 synchronization.
 
 ```text
-IMPORT std::tls FROM std AS tls
+FROM std IMPORT tls
 ```
 
 | Function | Type | Semantics |
@@ -51,8 +51,8 @@ diagnostic instead of retrying on a dead socket. Nothing
 is ever answered in plaintext on a TLS listener.
 
 ```freya check
-IMPORT std::fs FROM std AS fs
-IMPORT std::tls FROM std AS tls
+FROM std IMPORT fs
+FROM std IMPORT tls
 
 PRIVATE FUNCTION serve_once(port: integer) RETURNS Result OF string AND string:
     VARIABLE cert_pem: string = fs::read("cert.pem") OTHERWISE ERROR

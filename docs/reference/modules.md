@@ -9,7 +9,7 @@ This example is three files. First `containers.frey`, the root
 of the `containers` crate:
 
 ```freya file group=reference-modules file=containers.frey
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:
     PUBLIC FIELD value: T
@@ -27,7 +27,7 @@ END FUNCTION wrap
 The crate is declared in `build.frey`, beside the targets:
 
 ```freya file group=reference-modules file=build.frey
-IMPORT std::build FROM std AS build
+FROM std IMPORT build
 
 PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
     b.crate("containers", root: "containers.frey")
@@ -38,7 +38,7 @@ END FUNCTION targets
 Then `main.frey` imports the crate by name:
 
 ```freya run group=reference-modules file=main.frey
-IMPORT containers FROM containers
+FROM containers IMPORT containers
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
@@ -56,27 +56,33 @@ END FUNCTION main
 
 ## Import rules
 
-- An import names a crate and a module in its declared tree,
-  never a file or a path relative to the importing file.
-  There are three forms:
+- An import names a parent module or crate in its declared
+  tree, never a file or a path relative to the importing
+  file, and then the names it binds:
 
   ```text
-  IMPORT std::build FROM std
-  IMPORT std::build FROM std AS build
-  USES Builder FROM std::build
+  FROM std::build IMPORT Builder
+  FROM std::build IMPORT Builder AS BuildBuilder
+  FROM std::build IMPORT Builder, Runner AS BuildRunner
+  FROM std IMPORT build
+  FROM std IMPORT build AS b
+  FROM core IMPORT core
   ```
 
-  The first binds the full path and no short name: access is
-  `std::build::Builder`, `std::build::Target`. The
-  second binds the alias: access is `build::Builder`. The
-  third binds that one declaration directly: access is
-  `Builder`. The module path may omit the crate prefix it
-  repeats after `FROM`, so `IMPORT build FROM std` and
-  `IMPORT net::http FROM core` name the same modules as
-  `IMPORT std::build FROM std` and
-  `IMPORT core::net::http FROM core`. A crate root imports
-  as `IMPORT core FROM core`, and its declarations are
-  reached as `core::answer`.
+  Each item after `IMPORT` names a declaration of the
+  parent module, or a submodule of it. A declaration item
+  binds that one declaration directly: access is `Builder`,
+  or `BuildBuilder` under its `AS` alias, and the module
+  name itself stays unbound. A submodule item binds the
+  whole module: access is `build::Builder`, or
+  `b::Builder` under its alias, and no longer path is bound
+  beside it. A crate root binds whole by naming itself from
+  itself, as in `FROM core IMPORT core`, and its
+  declarations are reached as `core::answer`. A submodule
+  wins over a declaration of the same name in the parent
+  module; that declaration stays reachable through the
+  whole parent module. There is no star item: every bound
+  name is written, however many names one statement binds.
 - Resolution is explicit only. The module tree is declared
   in the nearest `build.frey` at or above the importing
   file (see [Crates and the module tree](#crates-and-the-module-tree));
@@ -112,9 +118,9 @@ END FUNCTION main
   type, so an `EXPORT STRUCTURE` iterator can be used by
   importing modules outside the package.
 - Imported declarations are reached through the bound name:
-  the full path (`std::build::Builder`), the alias
-  (`build::Builder`), or the single declaration a `USES`
-  binding names (`Builder`). The same qualification works in
+  the module name (`build::Builder`), its alias
+  (`b::Builder`), or the single declaration an import item
+  names (`Builder`). The same qualification works in
   every position: `math::add(1, 2)`, `math::Box OF integer`,
   `NEW math::Box OF integer(value: 1)`, `NEW math::Counter("main")`,
   `math::LIMIT`, `VARIABLE f: math::IntegerFunction = math::double`,
@@ -123,15 +129,18 @@ END FUNCTION main
   Unqualified imported names do not leak into the importing
   module on their own. Functions, constants, and type
   aliases cross modules the same way.
-- A bound module name (the full path, or an `AS` alias) must not
-  collide with a declaration in the importing module, and one
-  module must not bind the same name twice.
+- A bound name must not collide with a declaration in the
+  importing module or with another bound name: an item whose
+  name collides is renamed with `AS`, and an alias that
+  itself collides is an error. One module must not bind the
+  same name twice; the same item written in two files of
+  one module binds once.
 - Each file is loaded and checked once, however many modules import
   it. Two bound names for the same file denote the same module,
   and its generic instantiations are shared.
 - Import cycles are an error. The diagnostic names the cycle, for
-  example `IMPORT cycle: a.frey - GREATER THAN b.frey - GREATER THAN a.frey` with full
-  paths.
+  example `import cycle: a.frey -> b.frey -> a.frey` with
+  full paths.
 - A parse or type error in an imported module is reported
   with that file's path and location. Any error in any module
   prevents execution.
@@ -142,11 +151,11 @@ A crate import names a crate and the modules under it, with
 no path relative to the importing file:
 
 ```text
-IMPORT core FROM core
-IMPORT core::net::http FROM core
-IMPORT core::net::http FROM core AS http
-IMPORT std::strings FROM std AS strings
-USES capitalize FROM std::strings
+FROM core IMPORT core
+FROM core::net IMPORT http
+FROM core::net IMPORT http AS web
+FROM std IMPORT strings
+FROM std::strings IMPORT capitalize
 ```
 
 The module tree is declared explicitly in `build.frey`, in
@@ -200,13 +209,12 @@ Resolution uses the nearest `build.frey` at or above the
 importing file, so an installed package carrying its own
 `build.frey` resolves its imports against its own tree.
 `std` is the one builtin crate and may not be redeclared:
-`IMPORT std::strings FROM std` resolves against the
-standard library locations, and `IMPORT std FROM std` is an
+`FROM std IMPORT strings` resolves against the
+standard library locations, and `FROM std IMPORT std` is an
 error, because `std` is a crate of modules, not a module.
 A dependency package needs no crate declaration in the
 consumer `build.frey`: `deps.frey` declaring it and
-`freya.lock` pinning its version make `IMPORT greeter
-FROM greeter` reach the package in the FreyaPackages
+`freya.lock` pinning its version make `FROM greeter IMPORT greeter` reach the package in the FreyaPackages
 store (or in place, for a consumer path dependency),
 through its own declared tree when it has a `build.frey`
 and as the single root module `mod.frey` when it does
@@ -228,46 +236,45 @@ error says so and names the declaration to write. An import
 from inside a crate naming its own tree is not a cycle; a
 cycle across crates is diagnosed as a cycle.
 
-## Use and re-export
+## Re-export
 
-`USES add FROM math` binds one declaration of a crate module
-directly under its own name, without binding the module.
-`PRIVATE USE math::add` does the same through a module name
-already bound in this module (an `AS` alias or a full path),
-and `PRIVATE USE math::add AS plus` binds it under a new name.
-Functions, structures, classes, enumerations, type aliases, and
-constants can be bound. The target must
-be `PUBLIC` in its module (or itself re-exported, below); binding
-a private or unknown declaration is an
-error, as is a bound name colliding with a declaration, a bound
-module name, or another use binding.
+An import binds locally by default: bare and `PRIVATE`
+mean the same thing, and nothing an import binds is
+visible to modules importing this one. A visibility before
+`FROM` re-exports a declaration item at that tier:
 
-`PUBLIC USE math::add` also re-exports the declaration
+```text
+FROM math IMPORT add
+PRIVATE FROM math IMPORT add AS plus
+PUBLIC FROM math IMPORT add
+EXPORT FROM math IMPORT add
+```
+
+Functions, structures, classes, enumerations, traits, type
+aliases, constants, and annotations can be bound. The
+target must be visible at the tier the binding claims (or
+itself re-exported, below); binding a private or unknown
+declaration is an error, as is a bound name colliding with
+a declaration or another bound name.
+
+`PUBLIC FROM math IMPORT add` re-exports the declaration
 within the project: modules importing this one reach it as
-`mid::add`, bind it with their own `PRIVATE USE mid::add`,
-or re-export it again with `PUBLIC USE mid::add`.
-`EXPORT USE math::add` re-exports it outside the package,
-and re-exports only `EXPORT` declarations: a `PUBLIC`
-declaration cannot be promoted across the package
+`mid::add`, bind it with their own `FROM mid IMPORT add`,
+or re-export it again with `PUBLIC FROM mid IMPORT add`.
+`EXPORT FROM math IMPORT add` re-exports it outside the
+package, and re-exports only `EXPORT` declarations: a
+`PUBLIC` declaration cannot be promoted across the package
 boundary, so a package root (`mod.frey`) re-exports only
 `EXPORT` items. Chains resolve to the defining
-declaration, so types and generic instantiations are identical
-however they were reached. A `PRIVATE USE` does not re-export.
-Re-exporting a private declaration is an error: no `USE`
-form widens visibility.
+declaration, so types and generic instantiations are
+identical however they were reached. A private import does
+not re-export, and re-exporting a private declaration is
+an error: no import form widens visibility.
 
-`PRIVATE USE math::*` is a spread import: it binds every
-declaration of `math` visible at the importing tier -
-including names `math` itself re-exports - under its own
-name, exactly as if each had been written as its own
-`PRIVATE USE`. `PUBLIC USE math::*` re-exports them all
-within the project, and `EXPORT USE math::*` re-exports
-the `EXPORT` declarations outside the package. Private
-declarations are never bound, and a spread import across
-the package boundary binds only `EXPORT` declarations. A spread import cannot be renamed with `AS`,
-and a name it binds colliding with a declaration, a module
-alias, or another use binding is the same error as for a
-written `USE`.
+A whole-module item carries no visibility: a module
+binding is always local, so `PUBLIC FROM std IMPORT
+strings` is an error. Re-export the declarations one by
+one, each named.
 
 This example is four files. `lib.frey` defines the declarations:
 
@@ -282,7 +289,7 @@ END FUNCTION add
 `build.frey` declares the `lib` and `mid` crates:
 
 ```freya file group=reference-reexport file=build.frey
-IMPORT std::build FROM std AS build
+FROM std IMPORT build
 
 PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
     b.crate("lib", root: "lib.frey")
@@ -294,18 +301,14 @@ END FUNCTION targets
 `mid.frey` re-exports them:
 
 ```freya file group=reference-reexport file=mid.frey
-IMPORT lib FROM lib
-
-PUBLIC USE lib::add
-PUBLIC USE lib::ANSWER
+PUBLIC FROM lib IMPORT add, ANSWER
 ```
 
 `main.frey` reaches them through `mid`:
 
 ```freya run group=reference-reexport file=main.frey
-IMPORT mid FROM mid
-
-PRIVATE USE mid::add AS sum
+FROM mid IMPORT mid
+FROM mid IMPORT add AS sum
 
 PRIVATE FUNCTION main() RETURNS void:
     print(mid::add(1, 2))

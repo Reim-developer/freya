@@ -281,7 +281,7 @@ void test_regression_112_package_hash_verify_on_load(void) {
     TEST_ASSERT_TRUE(test_make_dir("registry/greeter/0.1.0"));
     TEST_ASSERT_TRUE(write_text(
         "registry/greeter/0.1.0/deps.frey",
-        "IMPORT std::deps FROM std AS deps\n"
+        "FROM std IMPORT deps\n"
         "\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"greeter\", version: \"0.1.0\")\n"
@@ -294,7 +294,7 @@ void test_regression_112_package_hash_verify_on_load(void) {
     TEST_ASSERT_TRUE(test_make_dir("src"));
     TEST_ASSERT_TRUE(write_text(
         "build.frey",
-        "IMPORT std::build FROM std AS build\n"
+        "FROM std IMPORT build\n"
         "\n"
         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
         "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
@@ -302,7 +302,7 @@ void test_regression_112_package_hash_verify_on_load(void) {
         "END FUNCTION targets\n"));
     TEST_ASSERT_TRUE(write_text(
         "deps.frey",
-        "IMPORT std::deps FROM std AS deps\n"
+        "FROM std IMPORT deps\n"
         "\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
@@ -311,7 +311,7 @@ void test_regression_112_package_hash_verify_on_load(void) {
         "END FUNCTION manifest\n"));
     TEST_ASSERT_TRUE(write_text(
         "src/main.frey",
-        "IMPORT greeter FROM greeter\n"
+        "FROM greeter IMPORT greeter\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(greeter::greet())\n"

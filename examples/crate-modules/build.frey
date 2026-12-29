@@ -1,4 +1,4 @@
-IMPORT std::build FROM std AS build
+FROM std IMPORT build
 
 COMMENT
 DESCRIPTION

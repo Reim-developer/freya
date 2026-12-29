@@ -108,7 +108,7 @@ static void test_function_value_arity(void) {
 
 static void test_generic_with_default_and_variadic(void) {
     RunResult result = run_source(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION count(label: string = \"n\", values: T...) WHERE T: typing::AnyType RETURNS integer:\n"
         "\tprint(label)\n"
         "\tRETURN len(values)\n"

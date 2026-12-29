@@ -1,4 +1,4 @@
-IMPORT core FROM core
+FROM core IMPORT core
 
 COMMENT
 DESCRIPTION

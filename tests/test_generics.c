@@ -5,7 +5,7 @@ void setUp(void) {}
 void tearDown(void) {}
 
 static void test_identity_and_box(void) {
-    expect_output("IMPORT std::typing FROM std AS typing\n"
+    expect_output("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
     	"\tPUBLIC FIELD value: T\n"
     	"END STRUCTURE Box\n"
@@ -21,7 +21,7 @@ static void test_identity_and_box(void) {
 }
 
 static void test_multiple_type_parameters(void) {
-    expect_output("IMPORT std::typing FROM std AS typing\n"
+    expect_output("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC STRUCTURE Duo WHERE A: typing::AnyType, B: typing::AnyType:\n"
     	"\tPUBLIC FIELD first: A\n"
     	"\tPUBLIC FIELD second: B\n"
@@ -39,7 +39,7 @@ static void test_multiple_type_parameters(void) {
 }
 
 static void test_nested_generics_and_arrays(void) {
-    expect_output("IMPORT std::typing FROM std AS typing\n"
+    expect_output("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
     	"\tPUBLIC FIELD value: T\n"
     	"END STRUCTURE Box\n"
@@ -60,7 +60,7 @@ static void test_nested_generics_and_arrays(void) {
 }
 
 static void test_generic_recursion_same_instantiation(void) {
-    expect_output("IMPORT std::typing FROM std AS typing\n"
+    expect_output("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC FUNCTION count(value: T, n: integer) WHERE T: typing::AnyType RETURNS T:\n"
     	"\tIF n LESS THAN OR EQUAL 0:\n"
     	"\t\tRETURN value\n"
@@ -74,7 +74,7 @@ static void test_generic_recursion_same_instantiation(void) {
 }
 
 static void test_explicit_type_arguments_required(void) {
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
     	"\tRETURN value\n"
     	"END FUNCTION identity\n"
@@ -82,7 +82,7 @@ static void test_explicit_type_arguments_required(void) {
     	"\tprint(identity(42))\n"
     	"END FUNCTION main\n",
                  "requires 1 explicit type argument");
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
     	"\tPUBLIC FIELD value: T\n"
     	"END STRUCTURE Box\n"
@@ -94,7 +94,7 @@ static void test_explicit_type_arguments_required(void) {
 }
 
 static void test_wrong_type_argument_count(void) {
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
     	"\tRETURN value\n"
     	"END FUNCTION identity\n"
@@ -105,7 +105,7 @@ static void test_wrong_type_argument_count(void) {
 }
 
 static void test_unknown_type_argument(void) {
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
     	"\tRETURN value\n"
     	"END FUNCTION identity\n"
@@ -116,7 +116,7 @@ static void test_unknown_type_argument(void) {
 }
 
 static void test_operations_on_bare_type_parameter(void) {
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC FUNCTION add(a: T, b: T) WHERE T: typing::AnyType RETURNS T:\n"
     	"\tRETURN a + b\n"
     	"END FUNCTION add\n"
@@ -124,7 +124,7 @@ static void test_operations_on_bare_type_parameter(void) {
     	"\tprint(add OF integer(1, 2))\n"
     	"END FUNCTION main\n",
                  "found T and T");
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC FUNCTION same(a: T, b: T) WHERE T: typing::AnyType RETURNS boolean:\n"
     	"\tRETURN a EQUAL b\n"
     	"END FUNCTION same\n"
@@ -132,7 +132,7 @@ static void test_operations_on_bare_type_parameter(void) {
     	"\tprint(same OF integer(1, 1))\n"
     	"END FUNCTION main\n",
                  "equality requires");
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC FUNCTION get(value: T) WHERE T: typing::AnyType RETURNS integer:\n"
     	"\tRETURN value.x\n"
     	"END FUNCTION get\n"
@@ -140,7 +140,7 @@ static void test_operations_on_bare_type_parameter(void) {
     	"\tprint(get OF integer(1))\n"
     	"END FUNCTION main\n",
                  "field access requires a structure, found T");
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC FUNCTION show(value: T) WHERE T: typing::AnyType RETURNS void:\n"
     	"\tprint(value)\n"
     	"END FUNCTION show\n"
@@ -151,7 +151,7 @@ static void test_operations_on_bare_type_parameter(void) {
 }
 
 static void test_duplicate_and_shadowing_type_parameter(void) {
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC FUNCTION f(value: T) WHERE T: typing::AnyType, T: typing::AnyType RETURNS T:\n"
     	"\tRETURN value\n"
     	"END FUNCTION f\n"
@@ -159,7 +159,7 @@ static void test_duplicate_and_shadowing_type_parameter(void) {
     	"\tprint(f OF integer AND integer(1))\n"
     	"END FUNCTION main\n",
                  "declared twice");
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE STRUCTURE Box:\n"
     	"\tPUBLIC FIELD value: integer\n"
     	"END STRUCTURE Box\n"
@@ -183,7 +183,7 @@ static void test_non_generic_with_type_arguments(void) {
 }
 
 static void test_instantiation_explosion_is_bounded(void) {
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
     	"\tPUBLIC FIELD value: T\n"
     	"END STRUCTURE Box\n"
@@ -198,7 +198,7 @@ static void test_instantiation_explosion_is_bounded(void) {
 }
 
 static void test_generic_container_cycle(void) {
-    expect_output("IMPORT std::typing FROM std AS typing\n"
+    expect_output("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
     	"\tPUBLIC FIELD value: T\n"
     	"END STRUCTURE Box\n"

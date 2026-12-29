@@ -90,7 +90,7 @@ static void test_escaping_and_storage(void) {
 
 static void test_recursive_closure_and_generic_hof(void) {
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN value\n"
         "END FUNCTION identity\n"
@@ -140,7 +140,7 @@ static void test_closure_type_errors(void) {
     	"\tprint(f(\"x\"))\n"
     	"END FUNCTION main\n",
                  "argument type mismatch");
-    expect_error("IMPORT std::typing FROM std AS typing\n"
+    expect_error("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
     	"\tRETURN value\n"
     	"END FUNCTION identity\n"

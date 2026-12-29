@@ -141,7 +141,7 @@ packed C structure needs `REPRESENTATION(PACKED)`, not `C`. A variadic C functio
 with `...`:
 
 ```freya check
-IMPORT std::ffi FROM std AS ffi
+FROM std IMPORT ffi
 
 PRIVATE UNSAFE FOREIGN FUNCTION sprintf(buf: pointer, fmt: string, ...) RETURNS i32 FROM LIBRARY "c" SYMBOL "sprintf"
 
@@ -174,7 +174,7 @@ closure as a C function pointer, so C code can call back during
 the foreign call:
 
 ```freya run
-IMPORT std::ffi FROM std AS ffi
+FROM std IMPORT ffi
 
 PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) RETURNS integer) RETURNS void FROM LIBRARY "c" SYMBOL "qsort"
 
@@ -224,7 +224,7 @@ For a callback C keeps beyond one call - an `atexit` handler,
 a comparator stored by a library - create an explicit handle:
 
 ```freya run
-IMPORT std::ffi FROM std AS ffi
+FROM std IMPORT ffi
 
 PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) RETURNS integer) RETURNS void FROM LIBRARY "c" SYMBOL "qsort"
 

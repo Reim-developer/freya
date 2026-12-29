@@ -652,7 +652,7 @@ static void test_random_integer_uniform_chi_square(void) {
        Chi-square with 9 degrees of freedom exceeds 27.877
        with probability 0.001 under uniformity. */
     RunResult result = run_source(
-        "IMPORT std::random FROM std AS random\n"
+        "FROM std IMPORT random\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\trandom::seed(20261223)\n"
         "\tMUTABLE VARIABLE counts: ARRAY OF integer = ARRAY 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 END\n"
@@ -686,7 +686,7 @@ static void test_random_boolean_fair(void) {
        250; a fair generator lands outside with probability
        below 1e-6 over seed choice. */
     RunResult result = run_source(
-        "IMPORT std::random FROM std AS random\n"
+        "FROM std IMPORT random\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\trandom::seed(987654321)\n"
         "\tMUTABLE VARIABLE heads: integer = 0\n"
@@ -714,7 +714,7 @@ static void test_random_shuffle_is_permutation(void) {
        degrees of freedom exceeds 88.4 with probability
        0.001 under uniformity. */
     RunResult result = run_source(
-        "IMPORT std::random FROM std AS random\n"
+        "FROM std IMPORT random\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\trandom::seed(424242)\n"
         "\tMUTABLE VARIABLE positions: ARRAY OF integer = ARRAY END\n"
@@ -922,7 +922,7 @@ static void test_generated_json_round_trip(void) {
         }
         escape_for_freya(json, escaped, sizeof escaped);
         snprintf(source, sizeof source,
-                 "IMPORT std::json FROM std AS json\n"
+                 "FROM std IMPORT json\n"
                  "PRIVATE FUNCTION main() RETURNS void:\n"
                  "\tMATCH json::parse(\"%s\"):\n"
                  "\t\tCASE Success(value):\n"
@@ -965,7 +965,7 @@ static void test_generated_json_round_trip(void) {
                              "EMPTY STRING");
                 }
                 snprintf(source, sizeof source,
-                     "IMPORT std::json FROM std AS json\n"
+                     "FROM std IMPORT json\n"
                      "PRIVATE FUNCTION main() RETURNS void:\n"
                      "\tprint(json::parse(%s).is_failure())\n"
                      "END FUNCTION main\n",

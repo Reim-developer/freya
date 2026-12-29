@@ -7,16 +7,18 @@ named on the command line; it imports other modules with `IMPORT`.
 Every declaration states its visibility explicitly:
 `PUBLIC` exports it to importing modules and `PRIVATE`
 keeps it inside its module.
-An import names a crate and a module in its declared tree.
-`IMPORT std::build FROM std` binds the full path, so access
-is `std::build::Builder` and no short name is created;
-`IMPORT std::build FROM std AS build` binds the alias, so
-access is `build::Builder`; and `USES Builder FROM
-std::build` binds that one declaration directly. Unqualified
-names never leak on their own. The alias may be `asynchronous`, a
-contextual keyword, so `IMPORT std::asynchronous FROM std AS asynchronous`
-keeps the module's natural name beside `ASYNCHRONOUS FUNCTION`
-declarations.
+An import names a parent module or crate in its declared
+tree, then the names it binds. `FROM std IMPORT build`
+binds the whole module, so access is `build::Builder`;
+`FROM std IMPORT build AS b` binds it under an alias, so
+access is `b::Builder`; and `FROM std::build IMPORT
+Builder` binds that one declaration directly, without
+binding the module. Several names bind in one statement,
+each with its own optional `AS` alias, and there is no
+star item. Unqualified names never leak on their own. An
+item may be `asynchronous`, a contextual keyword, so
+`FROM std IMPORT asynchronous` keeps the module's natural
+name beside `ASYNCHRONOUS FUNCTION` declarations.
 
 This example is three files. First `math.frey`, the root of
 the `math` crate:
@@ -36,7 +38,7 @@ END FUNCTION hidden
 The crate is declared in `build.frey`:
 
 ```freya file group=guide-modules file=build.frey
-IMPORT std::build FROM std AS build
+FROM std IMPORT build
 
 PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
     b.crate("math", root: "math.frey")
@@ -47,9 +49,9 @@ END FUNCTION targets
 Then `main.frey` imports it by crate name:
 
 ```freya run group=guide-modules file=main.frey
-IMPORT math FROM math
+FROM math IMPORT math
 
-PRIVATE USE math::add AS sum
+FROM math IMPORT add AS sum
 
 PRIVATE FUNCTION main() RETURNS void:
     print(math::add(1, 2))
@@ -66,17 +68,19 @@ END FUNCTION main
 42
 ```
 
-`PRIVATE USE math::add AS sum` binds one imported declaration
-under a local name, and `USES add FROM math` binds it directly
-without binding the module. `PUBLIC USE` also re-exports a
-declaration, so importers reach it through this module;
-re-exporting a private declaration is an error, because
-visibility never widens. An import names a crate and a module,
-never a file: `IMPORT math FROM math`,
-`IMPORT core::net::http FROM core` (access through the full
-path), `IMPORT core::net::http FROM core AS http` (access
-through the alias), and `IMPORT std::strings FROM std AS
-strings` for the builtin `std` crate. Resolution is explicit
+`FROM math IMPORT add AS sum` binds one imported
+declaration under a local name, without binding the
+module. A visibility before `FROM` re-exports a
+declaration item, so `PUBLIC FROM math IMPORT add` lets
+importers reach it through this module; re-exporting a
+private declaration is an error, because visibility never
+widens, and a whole-module item carries no visibility. An
+import names a parent and the names it binds, never a
+file: `FROM math IMPORT math` binds a crate root whole,
+`FROM core::net IMPORT http` binds a submodule, and
+`FROM std IMPORT strings` binds a module of the builtin
+`std` crate. A bound name that collides with a declaration
+or another bound name is renamed with `AS`. Resolution is explicit
 only, through the module tree declared in `build.frey`, a
 dependency declared in `deps.frey` and pinned in
 `freya.lock` (installed in the FreyaPackages store, or in
@@ -99,7 +103,7 @@ language builtins: `args`, `env`, `exit`,
 program's native surface is visible in its imports.
 
 ```freya run
-IMPORT std::random FROM std AS random
+FROM std IMPORT random
 
 PRIVATE FUNCTION main() RETURNS void:
     random::seed(42)
@@ -138,11 +142,11 @@ Freya; native hot paths sit behind each module's typed
 surface:
 
 ```freya run
-IMPORT std::collections FROM std AS collections
-IMPORT std::strings FROM std AS strings
-IMPORT std::math FROM std AS math
-IMPORT std::iter FROM std AS iter
-IMPORT std::path FROM std AS path
+FROM std IMPORT collections
+FROM std IMPORT strings
+FROM std IMPORT math
+FROM std IMPORT iter
+FROM std IMPORT path
 
 PRIVATE FUNCTION main() RETURNS void:
     MUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
@@ -183,7 +187,7 @@ enumeration. Parsing returns a `Result`; stringifying is compact and
 preserves object insertion order.
 
 ```freya run
-IMPORT std::json FROM std AS json
+FROM std IMPORT json
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"

@@ -39,7 +39,7 @@
 static char test_dir[256];
 
 static const char *LIB =
-    "IMPORT std::typing FROM std AS typing\n"
+    "FROM std IMPORT typing\n"
     "\n"
     "PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
     "\tPUBLIC FIELD value: T\n"
@@ -78,8 +78,8 @@ static const char *LIB =
     "END FUNCTION add\n";
 
 static const char *MAIN =
-    "IMPORT lib FROM lib\n"
-    "IMPORT std::strings FROM std AS strings\n"
+    "FROM lib IMPORT lib\n"
+    "FROM std IMPORT strings\n"
     "\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tVARIABLE box: lib::Box OF integer = NEW lib::Box OF integer(value: lib::add(20, 22))\n"
@@ -237,7 +237,7 @@ static void begin_case(void) {
 #endif
     test_write_file_in(
         test_dir, "build.frey",
-        "IMPORT std::build FROM std AS build\n"
+        "FROM std IMPORT build\n"
         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
         "\tb.crate(\"lib\", root: \"lib.frey\")\n"
         "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
@@ -367,14 +367,14 @@ void test_regression_193_lsp_module_cache(void) {
        new module and hits for the rest. */
     {
         static const char *no_lib =
-            "IMPORT std::strings FROM std AS strings\n"
+            "FROM std IMPORT strings\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(strings::pad_left(\"7\", 3, \"0\"))\n"
             "END FUNCTION main\n";
         static const char *with_json =
-            "IMPORT lib FROM lib\n"
-            "IMPORT std::strings FROM std AS strings\n"
-            "IMPORT std::json FROM std AS json\n"
+            "FROM lib IMPORT lib\n"
+            "FROM std IMPORT strings\n"
+            "FROM std IMPORT json\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(lib::add(1, 2))\n"
             "\tprint(strings::pad_left(\"7\", 3, \"0\"))\n"
@@ -408,7 +408,7 @@ void test_regression_193_lsp_module_cache(void) {
        byte for byte, for a broken entry. */
     {
         static const char *broken_main =
-            "IMPORT lib FROM lib\n"
+            "FROM lib IMPORT lib\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tVARIABLE total: string = lib::add(1, 2)\n"
             "\tprint(lib::missing(total))\n"

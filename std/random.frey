@@ -1,4 +1,4 @@
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 COMMENT
 DESCRIPTION
@@ -7,7 +7,7 @@ with a fixed default seed: an unseeded program draws the same
 sequence on every run, and seed makes a sequence reproducible.
 It is not cryptographic; use std/crypto random_bytes for
 secrets.
-Import with: IMPORT std::random FROM std AS random
+Import with: FROM std IMPORT random
 
 Fisher-Yates shuffle in place; the caller observes the new
 order through the shared array.

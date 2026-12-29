@@ -155,7 +155,7 @@ void test_regression_051_dns_resolution_timeout(void) {
     /* Connect budget expires during connection
        establishment (the stalled TLS handshake). */
     snprintf(source, sizeof source,
-             "IMPORT std::https FROM std AS https\n"
+             "FROM std IMPORT https\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tMATCH https::request(\"GET\", \"https://127.0.0.1:%d/\", ARRAY END, connect_timeout_ms: 300, read_timeout_ms: 30000):\n"
              "\t\tCASE Success(body):\n"
@@ -181,7 +181,7 @@ void test_regression_051_dns_resolution_timeout(void) {
 
     /* Total deadline expires first during establishment. */
     snprintf(source, sizeof source,
-             "IMPORT std::https FROM std AS https\n"
+             "FROM std IMPORT https\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tMATCH https::request(\"GET\", \"https://127.0.0.1:%d/\", ARRAY END, connect_timeout_ms: 30000, read_timeout_ms: 30000, total_timeout_ms: 300):\n"
              "\t\tCASE Success(body):\n"

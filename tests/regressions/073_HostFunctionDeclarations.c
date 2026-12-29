@@ -37,7 +37,7 @@ void test_regression_073_host_function_declarations(void) {
         const char *source;
         const char *needle;
     } rejected[] = {
-        {"IMPORT std::typing FROM std AS typing\n"
+        {"FROM std IMPORT typing\n"
         	"PRIVATE GENERIC NATIVE FUNCTION f(x: T) WHERE T: typing::AnyType RETURNS T\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
         	"\tprint(1)\n"

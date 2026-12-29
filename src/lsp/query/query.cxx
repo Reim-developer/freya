@@ -54,13 +54,14 @@ std::uint64_t Database::signatureOf(const ParsedAst &snapshot) {
         print.add("IMPORT");
         print.add(import.path);
         print.add(import.crateName);
+        print.add(import.itemName);
         print.add(import.alias);
     }
     for (const FileSymbols::Use &use : file.uses) {
         if (!use.isPublic) {
             continue;
         }
-        print.add("USE");
+        print.add("IMPORT-ITEM");
         print.add(use.moduleAlias);
         print.add(use.fromPath);
         print.add(use.name);

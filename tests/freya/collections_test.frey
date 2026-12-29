@@ -1,4 +1,4 @@
-IMPORT std::collections FROM std AS collections
+FROM std IMPORT collections
 
 COMMENT
 DESCRIPTION

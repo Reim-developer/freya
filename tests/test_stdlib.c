@@ -41,7 +41,7 @@ static void test_env_and_args(void) {
 
 static void test_random_deterministic(void) {
     RunResult result = run_source(
-        "IMPORT std::random FROM std AS random\n"
+        "FROM std IMPORT random\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\trandom::seed(42)\n"
         "\tprint(random::integer(1, 100))\n"
@@ -58,7 +58,7 @@ static void test_random_deterministic(void) {
 
 static void test_time_and_sleep(void) {
     RunResult result = run_source(
-        "IMPORT std::time FROM std AS time\n"
+        "FROM std IMPORT time\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE start: float = time::now()\n"
         "\ttime::sleep_ms(1)\n"
@@ -71,7 +71,7 @@ static void test_time_and_sleep(void) {
 
 static void test_file_error_is_result(void) {
     RunResult result = run_source(
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT fs\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMATCH fs::read(\"/nonexistent/freya-test-file\"):\n"
         "\t\tCASE Success(content):\n"
@@ -127,7 +127,7 @@ static void test_text_file_functions_jit_and_vm_agree(void) {
        on the new std ids and their Result shapes. The paths do not
        exist, so every call is a Failure on every platform. */
     const char *source =
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT fs\n"
         "PRIVATE FUNCTION probe() RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..200:\n"

@@ -234,10 +234,10 @@ const Module *freya_loader_find_import_in(Loader *loader, const Module *module,
     return (const Module *)freya_vec_get(&loader->modules, at - 1);
 }
 
-/* Declaration resolution through use/public use chains. Internal
+/* Declaration resolution through import binding chains. Internal
    resolution (external = 0) sees the module's own declarations and
-   every use binding. External resolution sees own public declarations
-   and public use re-exports only. The result names the defining
+   every import binding. External resolution sees own public
+   declarations and PUBLIC/EXPORT re-exports only. The result names the defining
    module and the declaration's name there; is_pub is 0 when the
    declaration exists but is not visible externally. Import cycles
    are rejected during loading, so chains terminate; the depth
@@ -270,7 +270,7 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader,
     result.module = NULL;
     result.name = NULL;
     result.is_pub = 0;
-    if (depth > 64) {
+    if (depth > 64 || name == NULL) {
         return result;
     }
     {
@@ -392,8 +392,8 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader,
                     loader, module, target, use->name, 1,
                     depth + 1);
                 /* A re-export caps visibility at its own
-                   tier: EXPORT USE of a PUBLIC declaration
-                   stays PUBLIC, PUBLIC USE of an EXPORT
+                   tier: an EXPORT import of a PUBLIC declaration
+                   stays PUBLIC, a PUBLIC import of an EXPORT
                    declaration is PUBLIC outside this module. */
                 if (inner.is_pub > use->is_pub) {
                     inner.is_pub = use->is_pub;
@@ -407,145 +407,6 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader,
         }
     }
     return result;
-}
-
-/* Spread import expansion: use alias::* (and public use
-   alias::*) becomes one ordinary use binding per public
-   declaration of the target module, including names the
-   target re-exports with public use, so every later rule -
-   collisions, privacy, re-export chains, rewriting - is
-   the existing single-name machinery with no second
-   resolution path. Private declarations are not bound.
-   Expansion runs after every module is loaded and before
-   use validation; a target's own spread imports expand
-   first, so its re-exported names are already single
-   bindings when they are enumerated here. Import cycles
-   are rejected during loading, so the recursion
-   terminates; the depth guard is defensive. */
-
-/* Names one glob expansion has already bound. Dedup was a
-   scan of the bindings pushed so far, quadratic in the
-   target module's export count. */
-typedef struct {
-    FreyaNameIndex names;
-} GlobPushed;
-
-static int glob_name_pushed(GlobPushed *pushed, const char *name) {
-    return freya_name_index_get(&pushed->names, name, NULL);
-}
-
-static void expand_module_glob_uses(Loader *loader, Module *module,
-                                    int depth);
-
-static void push_glob_binding(Loader *loader, FreyaVec *uses,
-                              const FreyaUse *glob,
-                              GlobPushed *pushed,
-                              const char *name) {
-    FreyaUse binding;
-    if (name == NULL || name[0] == '\0' || name[0] == '$' ||
-        glob_name_pushed(pushed, name)) {
-        return;
-    }
-    freya_name_index_put_first(&pushed->names, name, 1, NULL);
-    memset(&binding, 0, sizeof binding);
-    binding.module_alias = glob->module_alias;
-    binding.name = name;
-    binding.as_name = name;
-    binding.span = glob->span;
-    binding.is_pub = glob->is_pub;
-    binding.file = glob->file;
-    FREYA_VEC_PUSH(loader->arena, uses, FreyaUse, binding);
-}
-
-static void expand_module_glob_uses(Loader *loader, Module *module,
-                                    int depth) {
-    FreyaVec expanded;
-    size_t i;
-    int has_glob = 0;
-    for (i = 0; i < module->program.uses.count; i++) {
-        const FreyaUse *use =
-            (const FreyaUse *)freya_vec_get(&module->program.uses, i);
-        if (use->is_glob) {
-            has_glob = 1;
-            break;
-        }
-    }
-    if (!has_glob || depth > 64) {
-        return;
-    }
-    freya_vec_init(&expanded, sizeof(FreyaUse));
-    for (i = 0; i < module->program.uses.count; i++) {
-        const FreyaUse *use =
-            (const FreyaUse *)freya_vec_get(&module->program.uses, i);
-        const Module *target;
-        GlobPushed pushed;
-        DeclKind kind;
-        size_t j;
-        if (!use->is_glob) {
-            FREYA_VEC_PUSH(loader->arena, &expanded, FreyaUse, *use);
-            continue;
-        }
-        target = freya_loader_find_import_in(loader, module,
-                                             use->module_alias);
-        if (target == NULL) {
-            loader->diags->current_file = module->path;
-            freya_diag_add(loader->arena, loader->diags, use->span,
-                           FREYA_DIAG_MODULE_NOT_FOUND,
-                           "use refers to unknown module alias '%s'",
-                           use->module_alias);
-            loader->diags->current_file = NULL;
-            loader->failed = 1;
-            continue;
-        }
-        expand_module_glob_uses(
-            loader, (Module *)target, depth + 1);
-        freya_name_index_init_arena(&pushed.names, 64,
-                                    loader->arena);
-        for (kind = DECL_FUNCTION; kind <= DECL_ANNOTATION;
-             kind = (DeclKind)(kind + 1)) {
-            const OwnDeclTable *table = own_decl_table(kind);
-            const FreyaVec *vec = (const FreyaVec *)(
-                (const char *)&target->program + table->vec_offset);
-            for (j = 0; j < vec->count; j++) {
-                const void *decl = freya_vec_get(vec, j);
-                if (table->builtin_offset >= 0 &&
-                    *(const int *)((const char *)decl +
-                                   table->builtin_offset)) {
-                    continue;
-                }
-                if (!*(const int *)((const char *)decl +
-                                    table->is_pub_offset)) {
-                    continue;
-                }
-                if (*(const int *)((const char *)decl +
-                                   table->is_pub_offset) < 2 &&
-                    crosses_package(module, target)) {
-                    continue;
-                }
-                push_glob_binding(loader, &expanded, use, &pushed,
-                                  *(const char *const *)decl);
-            }
-        }
-        for (j = 0; j < target->program.uses.count; j++) {
-            const FreyaUse *reexport = (const FreyaUse *)freya_vec_get(
-                &target->program.uses, j);
-            if (reexport->is_pub &&
-                !(reexport->is_pub < 2 &&
-                  crosses_package(module, target))) {
-                push_glob_binding(loader, &expanded, use, &pushed,
-                                  reexport->as_name);
-            }
-        }
-    }
-    module->program.uses = expanded;
-}
-
-void freya_loader_expand_glob_uses(Loader *loader) {
-    size_t i;
-    for (i = 0; i < loader->modules.count; i++) {
-        expand_module_glob_uses(
-            loader, (Module *)freya_vec_get(&loader->modules, i), 0);
-    }
 }
 
 static int is_param_name_in(Rewrite *rewrite,

@@ -163,7 +163,7 @@ void test_regression_067_generator_drop_defer(void) {
 
     check_both(
         "067g",
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION work() RETURNS Future OF void:\n"
         "\tDEFER print(\"task cleanup\")\n"
         "\tAWAIT asynchronous::sleep(1000)\n"

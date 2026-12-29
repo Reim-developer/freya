@@ -1,9 +1,9 @@
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 COMMENT
 DESCRIPTION
 Collection algorithms and containers, written in Freya.
-Import with: IMPORT std::collections FROM std AS collections
+Import with: FROM std IMPORT collections
 
 First index whose element is not less than target, in a sorted
 array. Returns len(xs) when every element is less.

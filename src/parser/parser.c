@@ -538,8 +538,6 @@ static int at_item_starter(Parser *parser) {
     case FREYA_TOK_IMPLEMENT:
     case FREYA_TOK_TRAIT:
     case FREYA_TOK_TYPE:
-    case FREYA_TOK_IMPORT:
-    case FREYA_TOK_USE:
     case FREYA_TOK_GENERATOR:
     case FREYA_TOK_ASYNC:
     case FREYA_TOK_UNSAFE:
@@ -547,13 +545,13 @@ static int at_item_starter(Parser *parser) {
         return 1;
     case FREYA_TOK_IDENT: {
         static const char *const DECLARATION_WORDS[] = {
-            "CLASS", "TEST", "SETUP", "TEARDOWN",
+            "CLASS", "TEST", "SETUP", "TEARDOWN", "FROM",
         };
         if (FREYA_PARSER_TEXT_IN(peek(parser)->text,
                                  DECLARATION_WORDS)) {
             return 1;
         }
-        return freya_parser_at_uses(parser);
+        return 0;
     }
     default:
         return 0;

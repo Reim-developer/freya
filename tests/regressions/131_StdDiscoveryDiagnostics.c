@@ -16,7 +16,7 @@
    from the executable-ancestor search. */
 void test_regression_131_std_discovery_diagnostics(void) {
     RunResult result = run_source(
-        "IMPORT std::fss FROM std AS fss\n"
+        "FROM std IMPORT fss\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
@@ -48,7 +48,7 @@ void test_regression_131_std_discovery_diagnostics(void) {
     }
 
     result = run_source(
-        "IMPORT std::string FROM std AS string\n"
+        "FROM std IMPORT string\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"

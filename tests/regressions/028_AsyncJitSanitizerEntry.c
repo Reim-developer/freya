@@ -10,7 +10,7 @@
    the async body natively at threshold one. */
 void test_regression_028_async_jit_sanitizer_entry(void) {
     const char *source =
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION step(x: integer) RETURNS Future OF integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..x:\n"

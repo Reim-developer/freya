@@ -1,9 +1,9 @@
-IMPORT hippo FROM hippo
-IMPORT lsp FROM lsp AS client
-IMPORT std::fs FROM std AS fs
-IMPORT std::json FROM std AS json
-IMPORT std::path FROM std AS path
-IMPORT std::time FROM std AS time
+FROM hippo IMPORT hippo
+FROM lsp IMPORT lsp AS client
+FROM std IMPORT fs
+FROM std IMPORT json
+FROM std IMPORT path
+FROM std IMPORT time
 
 COMMENT
 DESCRIPTION
@@ -49,7 +49,7 @@ PRIVATE FUNCTION lib_text() RETURNS string:
 END FUNCTION lib_text
 
 PRIVATE FUNCTION main_text() RETURNS string:
-	RETURN "IMPORT lib FROM lib\n" + "IMPORT std::strings FROM std\n" + "\n" +
+	RETURN "FROM lib IMPORT lib\n" + "FROM std IMPORT strings\n" + "\n" +
 		"/* greet is mentioned in a comment and a string below. */\n" +
 		"PRIVATE FUNCTION greet(name: string) RETURNS string:\n" + "\tRETURN \"hi \" + name\n" +
 		"END FUNCTION greet\n" + "\n" + "PRIVATE FUNCTION bump(value: integer) RETURNS integer:\n" +
@@ -58,13 +58,13 @@ PRIVATE FUNCTION main_text() RETURNS string:
 		"\tVARIABLE total: integer = lib::add(20, 22)\n" +
 		"\tVARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n" +
 		"\tVARIABLE shape: lib::Shape = lib::Shape::Circle(1.5)\n" +
-		"\tprint(std::strings::capitalize(greet(\"greet\")))\n" +
+		"\tprint(strings::capitalize(greet(\"greet\")))\n" +
 		"\tprint(total + point.norm2() + lib::ANSWER)\n" + "\tprint(bump(total))\n" +
 		"\tprint(lib::render(total))\n" + "END FUNCTION main\n"
 END FUNCTION main_text
 
 PRIVATE FUNCTION other_text() RETURNS string:
-	RETURN "IMPORT lib FROM lib\n" + "\n" + "PRIVATE FUNCTION helper() RETURNS integer:\n" +
+	RETURN "FROM lib IMPORT lib\n" + "\n" + "PRIVATE FUNCTION helper() RETURNS integer:\n" +
 		"\tRETURN lib::add(1, 2)\n" + "END FUNCTION helper\n" + "\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(helper())\n" + "END FUNCTION main\n"
 END FUNCTION other_text
@@ -294,7 +294,7 @@ PRIVATE FUNCTION run_suite(program: string, arguments: ARRAY OF string,
 	client::write_file(path::join(root, "lib.frey"), lib_text())
 	client::write_file(path::join(root, "main.frey"), main_text())
 	client::write_file(path::join(root, "other.frey"), other_text())
-	client::write_file(path::join(root, "build.frey"), "IMPORT std::build FROM std AS build\n\n" +
+	client::write_file(path::join(root, "build.frey"), "FROM std IMPORT build\n\n" +
 		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"lib.frey\")\n" +
 		"\tb.crate(\"orphan\", root: \"orphan.frey\")\n" +
@@ -591,11 +591,11 @@ PRIVATE FUNCTION completion_checks(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		END
 	END
 	s.check("completion overload set offers every member", render_items EQUAL 2, done.1.join(","))
-	BIND completion_labels(s, s.main_uri, main_text(), "std::strings::", 14) TO done
+	BIND completion_labels(s, s.main_uri, main_text(), "strings::", 14) TO done
 	BIND done.0 TO s
 	s.check("completion full-path qualified", client::contains_str(done.1, "capitalize") AND
 		client::contains_str(done.1, "reverse"), done.1.join(","))
-	BIND completion_labels(s, s.main_uri, main_text(), "std::strings::", 5) TO done
+	BIND completion_labels(s, s.main_uri, main_text(), "strings::", 5) TO done
 	BIND done.0 TO s
 	s.check("completion path prefix segment", client::contains_str(done.1, "strings") AND
 		NOT client::contains_str(done.1, "capitalize"), done.1.join(","))
@@ -1081,7 +1081,7 @@ PRIVATE FUNCTION phase_orphan(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		0, json::stringify(found))
 	BIND did_change(s, s.main_uri, 2,
 		JsonValue::Array(ARRAY client::obj(ARRAY "text" END,
-		ARRAY JsonValue::String("IMPORT orphan FROM orphan\n" + main_text()) END) END)) TO s
+		ARRAY JsonValue::String("FROM orphan IMPORT orphan\n" + main_text()) END) END)) TO s
 	s.check_no_diagnostics("IMPORT orphan main diagnostics", s.main_uri)
 	s.check_no_diagnostics("IMPORT orphan clears orphan diagnostics", orphan_uri)
 	MUTABLE VARIABLE hovered: (Suite, string) = hover_value(s, orphan_uri, orphan, "stranded", 0, 1)
@@ -1111,12 +1111,12 @@ END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION phase_project(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE project: string = path::join(s.root, "project")
-	client::write_file(path::join(project, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+	client::write_file(path::join(project, "build.frey"), "FROM std IMPORT build\n" +
 		"\n" + "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
 		"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n" +
 		"\tRETURN b.graph(ARRAY app END)\n" + "END FUNCTION targets\n")
-	VARIABLE entry: string = "IMPORT lib FROM lib\n" + "\n" +
+	VARIABLE entry: string = "FROM lib IMPORT lib\n" + "\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(lib::answer())\n" +
 		"END FUNCTION main\n"
 	VARIABLE project_lib: string = "PUBLIC FUNCTION answer() RETURNS integer:\n" + "\tRETURN 42\n" +
@@ -1153,7 +1153,7 @@ END COMMENT
 PRIVATE FUNCTION phase_multifile(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 	VARIABLE multifile: string = path::join(s.root, "multifile")
 	client::write_file(path::join(multifile, "build.frey"),
-		"IMPORT std::build FROM std AS build\n" + "\n" +
+		"FROM std IMPORT build\n" + "\n" +
 		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
 		"\tb.public_module(\"lib::net\", files: ARRAY \"src/net_a.frey\", \"src/net_b.frey\" END)\n" +
@@ -1167,7 +1167,7 @@ PRIVATE FUNCTION phase_multifile(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		"PUBLIC CONSTANT ANSWER: integer = 42\n")
 	client::write_file(path::join(multifile, "src/net_a.frey"), net_a)
 	client::write_file(path::join(multifile, "src/net_b.frey"), net_b)
-	client::write_file(path::join(multifile, "src/main.frey"), "IMPORT lib::net FROM lib AS net\n" +
+	client::write_file(path::join(multifile, "src/main.frey"), "FROM lib IMPORT net\n" +
 		"\n" + "PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(net::status())\n" +
 		"END FUNCTION main\n")
 	VARIABLE net_b_uri: string = client::uri_of(path::join(multifile, "src/net_b.frey"))

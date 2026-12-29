@@ -1,8 +1,8 @@
-IMPORT e2e FROM e2e AS harness
-IMPORT std::fs FROM std AS fs
-IMPORT std::path FROM std AS path
-IMPORT std::process FROM std AS process
-IMPORT std::strings FROM std AS strings
+FROM e2e IMPORT e2e AS harness
+FROM std IMPORT fs
+FROM std IMPORT path
+FROM std IMPORT process
+FROM std IMPORT strings
 
 COMMENT
 DESCRIPTION
@@ -60,11 +60,11 @@ PRIVATE FUNCTION host_declaration(MUTABLE VARIABLE h: harness::Harness) RETURNS 
 	VARIABLE dir: string = h.temp_dir("host")
 	h.write(path::join(dir, "lib.frey"),
 		"PUBLIC NATIVE FUNCTION host_add(x: integer, y: integer) RETURNS integer\n")
-	h.write(path::join(dir, "build.frey"), "IMPORT std::build FROM std AS build\n" + "\n" +
+	h.write(path::join(dir, "build.frey"), "FROM std IMPORT build\n" + "\n" +
 		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"lib.frey\")\n" + "\tRETURN b.graph(ARRAY END)\n" +
 		"END FUNCTION targets\n")
-	h.write(path::join(dir, "main.frey"), "IMPORT lib FROM lib\n" + "\n" +
+	h.write(path::join(dir, "main.frey"), "FROM lib IMPORT lib\n" + "\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(lib::host_add(20, 22))\n" +
 		"END FUNCTION main\n")
 	VARIABLE checked: process::Output = h.run(ARRAY "check", path::join(dir, "main.frey") END)
@@ -83,12 +83,12 @@ PRIVATE FUNCTION host_declaration(MUTABLE VARIABLE h: harness::Harness) RETURNS 
 		"rc={no_jit.status} out={no_jit.stdout} err={no_jit.stderr}")
 	h.write(path::join(dir, "other.frey"),
 		"PUBLIC NATIVE FUNCTION host_add(x: integer, y: integer) RETURNS integer\n")
-	h.write(path::join(dir, "build.frey"), "IMPORT std::build FROM std AS build\n" + "\n" +
+	h.write(path::join(dir, "build.frey"), "FROM std IMPORT build\n" + "\n" +
 		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"lib.frey\")\n" +
 		"\tb.crate(\"other\", root: \"other.frey\")\n" + "\tRETURN b.graph(ARRAY END)\n" +
 		"END FUNCTION targets\n")
-	h.write(path::join(dir, "dup.frey"), "IMPORT lib FROM lib\n" + "IMPORT other FROM other\n" +
+	h.write(path::join(dir, "dup.frey"), "FROM lib IMPORT lib\n" + "FROM other IMPORT other\n" +
 		"\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
 		"\tprint(lib::host_add(1, 2) + other::host_add(3, 4))\n" + "END FUNCTION main\n")
 	VARIABLE dup: process::Output = h.run(ARRAY "check", path::join(dir, "dup.frey") END)
@@ -147,7 +147,7 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 	VARIABLE private_access: process::Output =
 		h.module_program(ARRAY "math.frey", "main.frey" END,
 		ARRAY "PRIVATE FUNCTION secret() RETURNS integer:\n" + "\tRETURN 99\n" +
-		"END FUNCTION secret\n", "IMPORT math FROM math\n" +
+		"END FUNCTION secret\n", "FROM math IMPORT math\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(math::secret())\n" +
 		"END FUNCTION main\n" END, "main.frey", "run")
 	h.check("PRIVATE access rejected", private_access.status EQUAL 1 AND private_access.stdout EQUAL
@@ -163,7 +163,7 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 		"\t\tIF SELF.current GREATER THAN OR EQUAL SELF.limit:\n" + "\t\t\tRETURN None\n" +
 		"\t\tEND\n" + "\t\tVARIABLE value: integer = SELF.current\n" +
 		"\t\tBIND SELF.current + 1 TO SELF.current\n" + "\t\tRETURN Some(value)\n" +
-		"\tEND FUNCTION next\n" + "END IMPLEMENT Counter\n", "IMPORT shapes FROM shapes\n" +
+		"\tEND FUNCTION next\n" + "END IMPLEMENT Counter\n", "FROM shapes IMPORT shapes\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" +
 		"\tVARIABLE shape: shapes::Shape = shapes::Shape::Circle(3.0)\n" +
 		"\tprint(MATCH shape {{ CASE shapes::Shape::Circle(r) THEN r, CASE shapes::Shape::Point THEN 0.0 })\n" +
@@ -178,7 +178,7 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 		"\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n" +
 		"\tPUBLIC FUNCTION label(SELF: SELF) RETURNS string:\n" +
 		"\t\tRETURN \"[\" + SELF.show() + \"]\"\n" + "\tEND FUNCTION label\n" + "END TRAIT Show\n",
-		"IMPORT show FROM show\n" + "PRIVATE STRUCTURE Vec:\n" + "\tPUBLIC FIELD x: integer\n" +
+		"FROM show IMPORT show\n" + "PRIVATE STRUCTURE Vec:\n" + "\tPUBLIC FIELD x: integer\n" +
 		"END STRUCTURE Vec\n" + "IMPLEMENT show::Show FOR Vec:\n" +
 		"\tPUBLIC FUNCTION show(SELF: Vec) RETURNS string:\n" + "\t\tRETURN \"vec\"\n" +
 		"\tEND FUNCTION show\n" + "END IMPLEMENT Vec\n" +
@@ -189,10 +189,10 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 	h.check("module trait", module_trait.status EQUAL 0 AND module_trait.stdout EQUAL "[vec]\n",
 		"rc={module_trait.status} out={module_trait.stdout} err={module_trait.stderr}")
 	VARIABLE cycle: process::Output =
-		h.module_program(ARRAY "a.frey", "b.frey" END, ARRAY "IMPORT b FROM b\n" +
+		h.module_program(ARRAY "a.frey", "b.frey" END, ARRAY "FROM b IMPORT b\n" +
 		"PUBLIC FUNCTION a() RETURNS integer:\n" + "\tRETURN b::b()\n" + "END FUNCTION a\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(a())\n" + "END FUNCTION main\n",
-		"IMPORT a FROM a\n" + "PUBLIC FUNCTION b() RETURNS integer:\n" + "\tRETURN a::a()\n" +
+		"FROM a IMPORT a\n" + "PUBLIC FUNCTION b() RETURNS integer:\n" + "\tRETURN a::a()\n" +
 		"END FUNCTION b\n" END, "a.frey", "run")
 	h.check("import cycle diagnosed", cycle.status EQUAL 1 AND cycle.stderr
 		.contains("import cycle:") AND cycle.stderr.contains("a.frey") AND cycle.stderr
@@ -200,7 +200,7 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 	VARIABLE imported: process::Output =
 		h.module_program(ARRAY "bad.frey", "main.frey" END,
 		ARRAY "PUBLIC FUNCTION f() RETURNS integer:\n" + "\tVARIABLE x: integer = \"nope\"\n" +
-		"\tRETURN x\n" + "END FUNCTION f\n", "IMPORT bad FROM bad\n" +
+		"\tRETURN x\n" + "END FUNCTION f\n", "FROM bad IMPORT bad\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(\"before\")\n" +
 		"\tprint(bad::f())\n" + "END FUNCTION main\n" END, "main.frey", "run")
 	h.check("imported type error blocks execution", imported.status EQUAL 1 AND imported
@@ -211,7 +211,7 @@ PRIVATE FUNCTION modules(MUTABLE VARIABLE h: harness::Harness) RETURNS harness::
 		ARRAY "PUBLIC CONSTANT LIMIT: integer = 40\n" +
 		"PUBLIC TYPE IntegerFunction = Function(integer) RETURNS integer\n" +
 		"PUBLIC FUNCTION double(n: integer) RETURNS integer:\n" + "\tRETURN n * 2\n" +
-		"END FUNCTION double\n", "IMPORT lib FROM lib\n" +
+		"END FUNCTION double\n", "FROM lib IMPORT lib\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" +
 		"\tVARIABLE f: lib::IntegerFunction = lib::double\n" + "\tprint(f(1) + lib::LIMIT)\n" +
 		"END FUNCTION main\n" END, "main.frey", "run")
@@ -457,7 +457,7 @@ PRIVATE CONSTANT DYNAMIC_SOURCE: string = "PRIVATE TRAIT Show:\n" +
 	"\tFOR n: integer IN it:\n" + "\t\tprint(n)\n" + "\tEND\n" +
 	"\tMUTABLE VARIABLE g: DYNAMIC Iterator OF integer = gen()\n" + "\tprint(len(g.collect()))\n" +
 	"END FUNCTION main\n"
-PRIVATE CONSTANT CLASS_SOURCE: string = "IMPORT std::typing FROM std AS typing\n" +
+PRIVATE CONSTANT CLASS_SOURCE: string = "FROM std IMPORT typing\n" +
 	"PRIVATE CLASS Counter:\n" + "\tPRIVATE FIELD n: integer\n" + "\tPUBLIC FIELD name: string\n" +
 	"\tPUBLIC CONSTRUCTOR(name: string):\n" + "\t\tBIND 10 TO SELF.n\n" + "\tEND CONSTRUCTOR\n" +
 	"\tPUBLIC FUNCTION get(SELF: SELF) RETURNS integer:\n" + "\t\tRETURN SELF.n\n" +
@@ -476,8 +476,8 @@ PRIVATE CONSTANT CLASS_SOURCE: string = "IMPORT std::typing FROM std AS typing\n
 	"\tprint(NEW Box OF integer(7).get())\n" + "\tMUTABLE VARIABLE copy: Counter = c\n" +
 	"\tBIND 2 TO copy.doubled\n" + "\tprint(c.get())\n" + "\tprint(copy.get())\n" +
 	"END FUNCTION main\n"
-PRIVATE CONSTANT REFLECT_SOURCE: string = "IMPORT std::json FROM std AS json\n" +
-	"IMPORT std::reflect FROM std AS reflect\n" + "IMPORT std::typing FROM std AS typing\n" +
+PRIVATE CONSTANT REFLECT_SOURCE: string = "FROM std IMPORT json\n" +
+	"FROM std IMPORT reflect\n" + "FROM std IMPORT typing\n" +
 	"PRIVATE TRAIT Bump:\n" +
 	"\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: SELF, by: integer) RETURNS integer\n" +
 	"END TRAIT Bump\n" + "PRIVATE CLASS Counter:\n" + "\tPUBLIC FIELD n: integer\n" +

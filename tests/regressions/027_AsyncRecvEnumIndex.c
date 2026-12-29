@@ -9,7 +9,7 @@
    bounds. The index comes from the Future element type. */
 void test_regression_027_async_recv_enum_index(void) {
     RunResult result = run_source(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION produce(ch: Channel OF integer) RETURNS Future OF void:\n"
         "\tAWAIT asynchronous::sleep(1)\n"
         "\tch.send(7)\n"

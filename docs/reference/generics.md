@@ -9,7 +9,7 @@ declared by a `WHERE` entry with an explicit bound, and a generic
 declaration without a `WHERE` clause, or a `WHERE` clause without
 `GENERIC`, is an error. The explicitly unconstrained bound is
 `typing::AnyType` from `std/typing`, imported with
-`IMPORT std::typing FROM std AS typing`; every type satisfies it and
+`FROM std IMPORT typing`; every type satisfies it and
 it grants no capability. Type arguments at use sites follow `OF`, joined by `AND`, or by
 `TO` for `Map`. A nested generic argument is parenthesized, so the
 grouping is explicit and a flat chain never appears:
@@ -19,7 +19,7 @@ grouping is explicit and a flat chain never appears:
 takes no parentheses: `Maybe OF integer`.
 
 ```freya run
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 PRIVATE GENERIC STRUCTURE Duo WHERE A: typing::AnyType, B: typing::AnyType:
     PUBLIC FIELD first: A
@@ -54,7 +54,7 @@ error. A generic function used as a value requires explicit type
 arguments: `identity OF integer`.
 
 ```freya compile-error
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
     RETURN value

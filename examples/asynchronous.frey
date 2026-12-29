@@ -1,4 +1,4 @@
-IMPORT std::asynchronous FROM std AS asynchronous
+FROM std IMPORT asynchronous
 
 COMMENT
 DESCRIPTION

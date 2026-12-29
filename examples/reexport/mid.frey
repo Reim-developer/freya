@@ -1,4 +1,4 @@
-IMPORT lib FROM lib
+FROM lib IMPORT lib
 
 COMMENT
 DESCRIPTION
@@ -6,5 +6,5 @@ Multi-file example: public use re-exports lib declarations
 through this module. Run examples/reexport/main.frey.
 END DESCRIPTION
 END COMMENT
-PUBLIC USE lib::add
-PUBLIC USE lib::ANSWER
+PUBLIC FROM lib IMPORT add
+PUBLIC FROM lib IMPORT ANSWER

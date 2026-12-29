@@ -59,7 +59,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     snprintf(path, sizeof path, "%s/left.frey", pattern);
     file = fopen(path, "w");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("IMPORT math FROM math\n"
+    fputs("FROM math IMPORT math\n"
     	"PUBLIC FUNCTION left() RETURNS integer:\n"
     	"\tRETURN math::add(1, 2)\n"
     	"END FUNCTION left\n",
@@ -69,8 +69,8 @@ void test_regression_006_diamond_import_rename_order(void) {
     snprintf(path, sizeof path, "%s/main.frey", pattern);
     file = fopen(path, "w");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("IMPORT math FROM math\n"
-    	"IMPORT left FROM left\n"
+    fputs("FROM math IMPORT math\n"
+    	"FROM left IMPORT left\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(math::add(left::left(), 4))\n"
     	"END FUNCTION main\n",
@@ -80,7 +80,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     snprintf(path, sizeof path, "%s/build.frey", pattern);
     file = fopen(path, "w");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("IMPORT std::build FROM std AS build\n"
+    fputs("FROM std IMPORT build\n"
     	"\n"
     	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     	"\tb.crate(\"math\", root: \"math.frey\")\n"

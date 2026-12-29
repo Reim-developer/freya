@@ -303,15 +303,13 @@ void freya_parser_parse_implement(Parser *parser, FreyaProgram *program,
                                   int is_generic);
 void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
                               int is_pub, int is_generic);
-void freya_parser_parse_import(Parser *parser,
-                               FreyaProgram *program);
-void freya_parser_parse_use(Parser *parser, FreyaProgram *program,
-                            int is_pub);
-/* A uses binding ahead of the cursor: uses name from
-   crate::module. uses and from are contextual, so both stay
-   ordinary identifiers everywhere else. */
-int freya_parser_at_uses(const Parser *parser);
-void freya_parser_parse_uses(Parser *parser, FreyaProgram *program);
+/* An import declaration ahead of the cursor: FROM
+   crate::module IMPORT name. FROM is contextual, so it
+   stays an ordinary identifier everywhere else. */
+int freya_parser_at_from_import(const Parser *parser);
+void freya_parser_parse_from_import(Parser *parser,
+                                    FreyaProgram *program,
+                                    int is_pub);
 /* Joins two qualified-name parts with "::" in the arena.
    One-shot joins only: building a chain segment by segment
    with this copies the accumulated prefix per segment and

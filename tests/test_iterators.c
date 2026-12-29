@@ -164,7 +164,7 @@ static void test_user_iterator(void) {
 
 static void test_generic_iterator_and_method(void) {
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Repeat WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
         "\tPUBLIC FIELD remaining: integer\n"

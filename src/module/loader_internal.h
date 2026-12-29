@@ -300,6 +300,11 @@ int freya_loader_load_crate_import(Loader *loader,
                                    const char *importer_path,
                                    const FreyaImport *import,
                                    size_t *target_out);
+/* Whether parent::item names a declared submodule, probed
+   without loading or diagnosing. */
+int freya_loader_submodule_declared(Loader *loader,
+                                    const char *parent_path,
+                                    const char *item_name);
 
 /* Module loading (loader.c). */
 int freya_loader_load_module(Loader *loader, const char *path,
@@ -354,10 +359,6 @@ ResolvedDecl freya_loader_resolve_decl(Loader *loader,
                                        const Module *module,
                                        const char *name, int external,
                                        int depth);
-/* Expands every spread import (private use alias::* / public use
-   alias::*) into one single-name use binding per public
-   declaration of its target module. */
-void freya_loader_expand_glob_uses(Loader *loader);
 void freya_loader_invalidate_decl_indexes(Module *module);
 void freya_loader_rewrite_type(Rewrite *rewrite, FreyaType *type);
 void freya_loader_rewrite_trait_ref(Rewrite *rewrite,

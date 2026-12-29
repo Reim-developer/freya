@@ -111,7 +111,7 @@ void test_regression_189_checker_overload_grouping(void) {
     /* Box OF T and Box OF U are one set: the parameter
        name does not split it into two partnerless sets. */
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: "
         "typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
@@ -140,7 +140,7 @@ void test_regression_189_checker_overload_grouping(void) {
     /* A plain member on a concrete instantiation still
        overlaps the generic set. */
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: "
         "typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"

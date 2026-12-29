@@ -1,4 +1,4 @@
-IMPORT std::math FROM std AS math
+FROM std IMPORT math
 
 COMMENT
 DESCRIPTION

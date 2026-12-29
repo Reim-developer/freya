@@ -58,7 +58,7 @@ inline const std::vector<std::string> &keywords() {
         "RETURNS", "SELECT", "SELF", "SETUP", "SHADOW", "STATIC",
         "STRING", "STRUCTURE", "SYMBOL", "TEARDOWN", "TEST",
         "THAN", "THEN", "TO", "TRAIT", "TRUE", "TYPE", "UNSAFE",
-        "USE", "USES", "USING", "VARIABLE", "WHEN", "WHERE", "WHILE",
+        "USING", "VARIABLE", "WHEN", "WHERE", "WHILE",
         "YIELD",
     };
     return words;
@@ -269,16 +269,26 @@ struct FeatureResolver {
         if (import == nullptr) {
             return nullptr;
         }
-        std::string path =
-            index.resolveImport(snapshot.path(), import->path);
+        /* The item is a submodule under the written parent
+           or a declaration of it: try the submodule path
+           first, then the parent module, mirroring the
+           loader resolution. */
+        std::string path = index.resolveImport(
+            snapshot.path(),
+            import->path + "::" + import->itemName);
+        if (path.empty()) {
+            path = index.resolveImport(snapshot.path(),
+                                       import->path);
+        }
         if (path.empty()) {
             return nullptr;
         }
         return index.loadPath(path);
     }
 
-    /* Top-level declaration in one file, following public use
-       re-exports. Depth-bounded against use cycles. */
+    /* Top-level declaration in one file, following import
+       bindings and re-exports. Depth-bounded against
+       import cycles. */
     std::vector<Symbol> topLevelIn(
         const std::shared_ptr<const ParsedAst> &snapshot,
         const std::string &name, int depth = 0) {

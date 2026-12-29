@@ -6,9 +6,9 @@
 /* Crate-qualified module resolution through the module tree
    declared in build.frey.
 
-       import core::net::http from core
-       import hippo from hippo as hippo
-       uses status from core::net::http
+       FROM core::net IMPORT http
+       FROM hippo IMPORT hippo
+       FROM core::net::http IMPORT status
 
    The tree is declared explicitly in build.frey, beside the
    targets that import it:
@@ -33,7 +33,7 @@
    installed package carrying its own build.frey resolves its
    imports against its own tree, and moving a module file is
    one build.frey edit, never an import rewrite. std is the
-   one builtin crate: import std::strings from std resolves
+   one builtin crate: FROM std IMPORT strings resolves
    against the standard library locations.
 
    The loader reads the tree without executing the build
@@ -1427,6 +1427,63 @@ static int load_dependency_crate(Loader *loader,
         return load_from_graph(loader, graph, crate_name, rest,
                                import, importer_path, target_out);
     }
+}
+
+
+/* Whether parent::item names a declared submodule, without
+   loading it or diagnosing: the FROM ... IMPORT item
+   resolution asks this beside the declaration lookup in the
+   parent module, and a name that is both is ambiguous. The
+   parent module has already loaded when this is asked, so
+   its tree is parsed and registered; std answers from the
+   installed tree. A dependency package with no build.frey
+   declares no submodules, and its synthetic tree is not
+   registered, so it answers no here. */
+int freya_loader_submodule_declared(Loader *loader,
+                                    const char *parent_path,
+                                    const char *item_name) {
+    const char *separator = strstr(parent_path, "::");
+    const char *crate_name =
+        separator == NULL
+            ? parent_path
+            : freya_arena_strndup(loader->arena, parent_path,
+                                  (size_t)(separator - parent_path));
+    char *joined;
+    size_t i;
+    if (strcmp(crate_name, "std") == 0) {
+        ModuleFiles files;
+        FreyaStdSearch search;
+        const char *rest = separator == NULL ? item_name : NULL;
+        char *rest_path;
+        if (rest == NULL) {
+            const char *full = freya_loader_arena_join(
+                loader, parent_path, strlen(parent_path), '\0',
+                "::", 2);
+            full = freya_loader_arena_join(loader, full,
+                                           strlen(full), '\0',
+                                           item_name,
+                                           strlen(item_name));
+            rest = full + strlen("std::");
+        }
+        rest_path = segments_to_path(loader, rest);
+        return freya_loader_resolve_std_path(loader, rest_path,
+                                             &files, &search) != 0;
+    }
+    joined = freya_loader_arena_join(loader, parent_path,
+                                     strlen(parent_path), '\0',
+                                     "::", 2);
+    joined = freya_loader_arena_join(loader, joined,
+                                     strlen(joined), '\0',
+                                     item_name,
+                                     strlen(item_name));
+    for (i = 0; i < loader->graphs.count; i++) {
+        const CrateGraph *graph =
+            *(CrateGraph *const *)freya_vec_get(&loader->graphs, i);
+        if (find_module_decl(graph, joined) != NULL) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* Resolves and loads a crate-qualified import through the

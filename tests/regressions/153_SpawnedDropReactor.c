@@ -23,7 +23,7 @@ void test_regression_153_spawned_drop_reactor(void) {
     struct timespec start;
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF void:\n"
         "\tDEFER print(\"defer dropped\")\n"
         "\tAWAIT asynchronous::sleep(60000)\n"

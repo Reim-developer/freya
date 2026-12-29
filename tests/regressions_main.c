@@ -180,6 +180,7 @@ void test_regression_195_jit_typed_slot_len(void);
 void test_regression_196_json_parse_happy_path_scan(void);
 void test_regression_197_macro_template_removed(void);
 void test_regression_198_json_conversion_ownership(void);
+void test_regression_199_from_import_syntax(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -362,5 +363,6 @@ int main(void) {
     RUN_TEST(test_regression_196_json_parse_happy_path_scan);
     RUN_TEST(test_regression_197_macro_template_removed);
     RUN_TEST(test_regression_198_json_conversion_ownership);
+    RUN_TEST(test_regression_199_from_import_syntax);
     return UNITY_END();
 }

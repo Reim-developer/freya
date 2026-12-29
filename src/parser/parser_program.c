@@ -251,8 +251,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             } else if (at_word(&parser, 0, "CONSTANT") &&
                        peek_at(&parser, 1)->kind == FREYA_TOK_IDENT) {
                 what = "constant declaration";
-            } else if (check(&parser, FREYA_TOK_USE)) {
-                what = "use binding";
             } else if (check(&parser, FREYA_TOK_IDENT) &&
                        strcmp(peek(&parser)->text,
                               "ANNOTATION") == 0 &&
@@ -263,14 +261,10 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 no_visibility =
                     "an implement block declares no visibility; its "
                     "methods declare 'PRIVATE', 'PUBLIC', or 'EXPORT'";
-            } else if (check(&parser, FREYA_TOK_IMPORT)) {
-                no_visibility =
-                    "an import declares no visibility; write "
-                    "'PRIVATE USE' to bind a name locally or "
-                    "'PUBLIC USE' to re-export it";
-            } else if (freya_parser_at_uses(&parser)) {
-                no_visibility =
-                    "a uses binding declares no visibility";
+            } else if (freya_parser_at_from_import(&parser)) {
+                /* An import binds locally bare or PRIVATE, and
+                   re-exports a declaration item PUBLIC or
+                   EXPORT; no visibility is required. */
             } else if (freya_parser_at_test_block(&parser,
                                                    &test_kind)) {
                 no_visibility =
@@ -294,6 +288,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             }
             if (freya_parser_doc_pending(&parser)) {
                 if (what != NULL ||
+                    freya_parser_at_from_import(&parser) ||
                     check(&parser, FREYA_TOK_IMPLEMENT) ||
                     freya_parser_at_test_block(&parser,
                                                &test_kind)) {
@@ -399,14 +394,11 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
         } else if (at_word(&parser, 0, "CONSTANT") &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_IDENT) {
             freya_parser_parse_constant(&parser, &result.program, is_pub);
-        } else if (check(&parser, FREYA_TOK_IMPORT)) {
-            freya_parser_parse_import(&parser, &result.program);
-        } else if (freya_parser_at_uses(&parser)) {
-            freya_parser_parse_uses(&parser, &result.program);
+        } else if (freya_parser_at_from_import(&parser)) {
+            freya_parser_parse_from_import(&parser, &result.program,
+                                           is_pub);
         } else if (freya_parser_at_test_block(&parser, &test_kind)) {
             freya_parser_parse_test_block(&parser, &result.program, test_kind);
-        } else if (check(&parser, FREYA_TOK_USE)) {
-            freya_parser_parse_use(&parser, &result.program, is_pub);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
                    strcmp(peek(&parser)->text, "ANNOTATION") == 0 &&
                    peek_at(&parser, 1)->kind == FREYA_TOK_IDENT) {
@@ -439,11 +431,29 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                     arena, diags, peek(&parser)->span,
                         FREYA_DIAG_PARSE_EXPECTED,
                     "expected a declaration", NULL,
-                    "expected an import, uses, use, function, native function, unsafe foreign function, structure, class, enumeration, trait, type, constant, test, setup, teardown, or "
+                    "expected an import, function, native function, unsafe foreign function, structure, class, enumeration, trait, type, constant, test, setup, teardown, or "
                     "implement declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }
-            advance(&parser);
+            /* One plain error for the whole line: a stray
+               IMPORT, USE, or USES line is not a declaration,
+               and its remaining tokens are not declarations
+               either. */
+            if (check(&parser, FREYA_TOK_IMPORT) ||
+                at_word(&parser, 0, "USE") ||
+                at_word(&parser, 0, "USES")) {
+                while (!check(&parser, FREYA_TOK_NEWLINE) &&
+                       !check(&parser, FREYA_TOK_EOF)) {
+                    advance(&parser);
+                }
+                /* The line is consumed whole, so recovery is
+                   complete: the next line reports its own
+                   error instead of synchronizing into the
+                   FROM of a following old-form line. */
+                parser.suppress = 0;
+            } else {
+                advance(&parser);
+            }
         }
         }
         freya_parser_reject_pending_annotations(

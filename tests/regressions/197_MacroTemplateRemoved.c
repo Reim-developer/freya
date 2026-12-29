@@ -120,7 +120,7 @@ void test_regression_197_macro_template_removed(void) {
     /* The old keywords are ordinary identifiers, and an
        explicit generic still works beside them. */
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN value\n"
         "END FUNCTION identity\n"

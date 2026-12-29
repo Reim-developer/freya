@@ -67,7 +67,7 @@ static int check_with_lib(const char *dir, const char *lib_source,
     snprintf(path, sizeof path, "%s/build.frey", dir);
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("IMPORT std::build FROM std AS build\n"
+    fputs("FROM std IMPORT build\n"
     	"\n"
     	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     	"\tb.crate(\"lib\", root: \"lib.frey\")\n"
@@ -201,13 +201,14 @@ void test_regression_103_explicit_visibility(void) {
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "an implement method must declare");
-    expect_error_contains(
-        "IMPORT std::math FROM std AS math\n"
-        "USE math::gcd\n"
+    /* An import binds locally bare or PRIVATE; only a
+       re-export declares PUBLIC or EXPORT. */
+    expect_output_is(
+        "FROM std::math IMPORT gcd\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(gcd(4, 6))\n"
         "END FUNCTION main\n",
-        "a use binding must declare");
+        "2\n");
     expect_error_contains(
         "PUBLIC IMPLEMENT Point:\n"
         "END IMPLEMENT Point\n"
@@ -339,7 +340,7 @@ void test_regression_103_explicit_visibility(void) {
     TEST_ASSERT_EQUAL_INT(
         0, check_with_lib(
                dir, lib,
-               "IMPORT lib FROM lib\n"
+               "FROM lib IMPORT lib\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.total() + lib::Box::make(0).get() + lib::answer())\n"
@@ -348,7 +349,7 @@ void test_regression_103_explicit_visibility(void) {
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "IMPORT lib FROM lib\n"
+               "FROM lib IMPORT lib\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.y)\n"
@@ -359,7 +360,7 @@ void test_regression_103_explicit_visibility(void) {
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "IMPORT lib FROM lib\n"
+               "FROM lib IMPORT lib\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.secret())\n"
@@ -370,7 +371,7 @@ void test_regression_103_explicit_visibility(void) {
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "IMPORT lib FROM lib\n"
+               "FROM lib IMPORT lib\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(NEW lib::Box(1).get())\n"
                "END FUNCTION main\n",
@@ -380,7 +381,7 @@ void test_regression_103_explicit_visibility(void) {
     TEST_ASSERT_EQUAL_INT(
         1, check_with_lib(
                dir, lib,
-               "IMPORT lib FROM lib\n"
+               "FROM lib IMPORT lib\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(lib::helper())\n"
                "END FUNCTION main\n",

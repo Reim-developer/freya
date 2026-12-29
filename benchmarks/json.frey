@@ -1,4 +1,4 @@
-IMPORT std::json FROM std AS json
+FROM std IMPORT json
 
 COMMENT
 DESCRIPTION

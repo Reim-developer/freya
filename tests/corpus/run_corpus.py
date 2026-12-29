@@ -219,10 +219,28 @@ def package_cases():
     ]
     cases = []
     for index, (body, expected) in enumerate(variants):
-        source = ("IMPORT alpha FROM alpha\n\n"
+        source = ("FROM alpha IMPORT alpha\n\n"
                   "PRIVATE FUNCTION main() RETURNS void:\n\t"
                   + body + "\nEND FUNCTION main\n")
         cases.append(Case(f"package-{index}", "output",
+                              expected, source))
+    # The import forms over the same fixture: a declaration
+    # item, a whole-module alias, and a name alpha
+    # re-exports from beta.
+    forms = [
+        ("FROM alpha IMPORT value\n\n"
+         "PRIVATE FUNCTION main() RETURNS void:\n"
+         "\tprint(value())\nEND FUNCTION main\n", "42\n"),
+        ("FROM alpha IMPORT alpha AS a\n\n"
+         "PRIVATE FUNCTION main() RETURNS void:\n"
+         "\tprint(a::value())\nEND FUNCTION main\n", "42\n"),
+        ("FROM alpha IMPORT base, value AS v\n\n"
+         "PRIVATE FUNCTION main() RETURNS void:\n"
+         "\tprint(base() + v())\nEND FUNCTION main\n",
+         "62\n"),
+    ]
+    for index, (source, expected) in enumerate(forms):
+        cases.append(Case(f"package-import-{index}", "output",
                               expected, source))
     return cases
 

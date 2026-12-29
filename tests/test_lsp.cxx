@@ -100,7 +100,7 @@ static const char *LIB =
     "PUBLIC CONSTANT ANSWER: integer = 42\n";
 
 static const char *MAIN =
-    "IMPORT lib FROM lib\n"
+    "FROM lib IMPORT lib\n"
     "\n"
     "PRIVATE FUNCTION greet(name: string) RETURNS string:\n"
     "\tRETURN \"hi \" + name\n"
@@ -267,7 +267,7 @@ static void rich_session(const std::string &root) {
     /* The rich document is its own declared project, so the
        parent session's build.frey does not detach it. */
     check(write_file(dir + "/build.frey",
-                     "IMPORT std::build FROM std AS build\n"
+                     "FROM std IMPORT build\n"
                      "\n"
                      "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                      "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"rich.frey\")\n"
@@ -560,7 +560,7 @@ static void cache_session(const std::string &root) {
     check(write_file(dir + "/main.frey", MAIN),
           "cache write main");
     check(write_file(dir + "/build.frey",
-                     "IMPORT std::build FROM std AS build\n"
+                     "FROM std IMPORT build\n"
                      "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                      "\tb.crate(\"lib\", root: \"lib.frey\")\n"
                      "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
@@ -829,14 +829,14 @@ static const char *STAMP_ALT =
     "\tRETURN left + right + extra\n"
     "END FUNCTION add\n";
 static const char *STAMP_MAIN =
-    "IMPORT lib FROM lib\n"
+    "FROM lib IMPORT lib\n"
     "\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tprint(lib::add(20, 22))\n"
     "END FUNCTION main\n";
 
 static std::string stamp_build(const char *lib_file) {
-    return "IMPORT std::build FROM std AS build\n"
+    return "FROM std IMPORT build\n"
            "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
            "\tb.crate(\"lib\", root: \"" +
            std::string(lib_file) +
@@ -993,14 +993,14 @@ static void stamp_cache_session(const std::string &root) {
     check(write_file(deps_main, STAMP_MAIN),
           "stamp deps write main");
     check(write_file(deps_dir + "/build.frey",
-                     "IMPORT std::build FROM std AS build\n"
+                     "FROM std IMPORT build\n"
                      "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                      "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
                      "\tRETURN b.graph(ARRAY app END)\n"
                      "END FUNCTION targets\n"),
           "stamp deps write build");
     auto deps_text = [](const char *where) {
-        return "IMPORT std::deps FROM std AS deps\n"
+        return "FROM std IMPORT deps\n"
                "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
                "\td.package(\"stamp-deps\", version: \"0.1.0\")\n"
                "\tVARIABLE dep: deps::Dependency = d.path(\"dep\", \"" +
@@ -1020,7 +1020,7 @@ static void stamp_cache_session(const std::string &root) {
     for (const char *where : {"dep", "alt"}) {
         std::string package = deps_dir + "/vendor/" + where;
         check(write_file(package + "/build.frey",
-                         "IMPORT std::build FROM std AS build\n"
+                         "FROM std IMPORT build\n"
                          "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                          "\tb.crate(\"dep\", root: \"dep.frey\")\n"
                          "\tRETURN b.graph(ARRAY END)\n"
@@ -1110,26 +1110,26 @@ static const char *PROTO_DEEP_V2 =
     "\tRETURN \"x\"\n"
     "END FUNCTION value\n";
 static const char *PROTO_LIB =
-    "IMPORT deep FROM deep\n"
+    "FROM deep IMPORT deep\n"
     "\n"
     "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
     "\tRETURN left + right + deep::value()\n"
     "END FUNCTION add\n";
 static const char *PROTO_LIB_BUFFER =
-    "IMPORT deep FROM deep\n"
+    "FROM deep IMPORT deep\n"
     "\n"
     "PUBLIC FUNCTION add(left: integer) RETURNS integer:\n"
     "\tRETURN left + deep::value()\n"
     "END FUNCTION add\n";
 static const char *PROTO_ALT =
-    "IMPORT deep FROM deep\n"
+    "FROM deep IMPORT deep\n"
     "\n"
     "PUBLIC FUNCTION add(left: integer, right: integer, extra: integer) RETURNS integer:\n"
     "\tRETURN left + right + extra + deep::value()\n"
     "END FUNCTION add\n";
 static const char *PROTO_MAIN =
-    "IMPORT lib FROM lib\n"
-    "IMPORT deep FROM deep\n"
+    "FROM lib IMPORT lib\n"
+    "FROM deep IMPORT deep\n"
     "\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tVARIABLE total: integer = lib::add(20, 22) + deep::value()\n"
@@ -1137,7 +1137,7 @@ static const char *PROTO_MAIN =
     "END FUNCTION main\n";
 
 static std::string proto_build(const char *lib_file) {
-    return "IMPORT std::build FROM std AS build\n"
+    return "FROM std IMPORT build\n"
            "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
            "\tb.crate(\"lib\", root: \"" +
            std::string(lib_file) +
@@ -1448,7 +1448,7 @@ int main() {
     check(write_file(root + "/lib.frey", LIB), "write lib.frey");
     check(write_file(root + "/main.frey", MAIN), "write main.frey");
     check(write_file(root + "/build.frey",
-                     "IMPORT std::build FROM std AS build\n"
+                     "FROM std IMPORT build\n"
                      "\n"
                      "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                      "\tb.crate(\"lib\", root: \"lib.frey\")\n"

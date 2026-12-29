@@ -25,7 +25,7 @@ void test_regression_150_destroy_pending_reactor(void) {
     struct timespec start;
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF void:\n"
         "\tDEFER print(\"defer sleep\")\n"
         "\tAWAIT asynchronous::sleep(60000)\n"
@@ -64,8 +64,8 @@ void test_regression_150_destroy_pending_reactor(void) {
        still gets the value, and VM finish then clears the
        leftover waiter and its interest. */
     expect_output(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
-        "IMPORT std::time FROM std AS time\n"
+        "FROM std IMPORT asynchronous\n"
+        "FROM std IMPORT time\n"
         "PRIVATE ASYNCHRONOUS FUNCTION waiter(ch: Channel OF integer) RETURNS Future OF integer:\n"
         "\tVARIABLE value: Maybe OF integer = AWAIT asynchronous::recv OF integer(ch)\n"
         "\tRETURN value.value_or(-1)\n"

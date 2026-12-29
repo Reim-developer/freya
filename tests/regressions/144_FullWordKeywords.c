@@ -34,7 +34,7 @@ static void expect_rejected_plain(const char *source,
 
 void test_regression_144_full_word_keywords(void) {
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE TRAIT Show:\n"
         "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
         "END TRAIT Show\n"

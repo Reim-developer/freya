@@ -21,7 +21,7 @@
 
 void test_regression_176_generic_overloads(void) {
     const char *decls =
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE TRAIT Show:\n"
         "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
         "END TRAIT Show\n"
@@ -244,7 +244,7 @@ void test_regression_176_generic_overloads(void) {
     /* Alpha-equivalent members duplicate regardless of
        bounds, return type, and asynchronous form. */
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
         "WHERE T: Ord RETURNS integer:\n"
         "\tRETURN 1\n"
@@ -260,7 +260,7 @@ void test_regression_176_generic_overloads(void) {
         "duplicates the parameter types");
     /* A bound-only difference is a duplicate. */
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC OVERLOAD FUNCTION f(x: integer) "
         "WHERE T: Ord RETURNS Maybe OF T:\n"
         "\tRETURN None\n"
@@ -276,7 +276,7 @@ void test_regression_176_generic_overloads(void) {
     /* Ambiguity lists the generic candidates with their
        type parameters and bounds. */
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE TRAIT A:\n"
         "\tPUBLIC FUNCTION a(SELF: SELF) RETURNS string\n"
         "END TRAIT A\n"
@@ -314,7 +314,7 @@ void test_regression_176_generic_overloads(void) {
         "f OF T WHERE T: typing.AnyType");
     /* No match lists the generic candidates. */
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
         "WHERE T: typing::AnyType RETURNS string:\n"
         "\tRETURN \"generic\"\n"
@@ -331,7 +331,7 @@ void test_regression_176_generic_overloads(void) {
     /* Without type arguments only non-generic members
        apply, so a generic-only set does not match. */
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
         "WHERE T: typing::AnyType RETURNS string:\n"
         "\tRETURN \"generic\"\n"
@@ -361,7 +361,7 @@ void test_regression_176_generic_overloads(void) {
         "END FUNCTION main\n",
         "type arguments select generic candidates");
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
         "WHERE T: typing::AnyType RETURNS string:\n"
         "\tRETURN \"generic\"\n"
@@ -393,7 +393,7 @@ void test_regression_176_generic_overloads(void) {
     /* An implement bound failure on a method set reports
        the bound. */
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box "
         "WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
@@ -417,7 +417,7 @@ void test_regression_176_generic_overloads(void) {
     /* A generic function value with a mismatched expected
        type lists the generic candidates. */
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) "
         "WHERE T: typing::AnyType RETURNS string:\n"
         "\tRETURN \"generic\"\n"
@@ -436,7 +436,7 @@ void test_regression_176_generic_overloads(void) {
     /* A plain member sharing the name of a generic set
        still needs the marker. */
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE FUNCTION f(x: integer) RETURNS string:\n"
         "\tRETURN \"plain\"\n"
         "END FUNCTION f\n"

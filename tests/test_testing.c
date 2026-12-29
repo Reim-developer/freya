@@ -184,7 +184,7 @@ static void test_setup_and_teardown(void) {
     char output[1024];
     char diagnostics[1024];
     size_t count = run_tests(
-        "IMPORT std::random FROM std AS random\n"
+        "FROM std IMPORT random\n"
         "SETUP:\n"
         "\tprint(\"setup\")\n"
         "\trandom::seed(7)\n"
@@ -495,7 +495,7 @@ static void test_generic_code_from_tests(void) {
     char output[256];
     char diagnostics[1024];
     size_t count = run_tests(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN value\n"
         "END FUNCTION identity\n"

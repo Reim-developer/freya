@@ -1,4 +1,4 @@
-IMPORT std::deps FROM std AS deps
+FROM std IMPORT deps
 
 PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
 	d.package("hippo-example-suite", version: "0.1.0")

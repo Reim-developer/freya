@@ -209,7 +209,7 @@ static void check_foreign_calls(const char *library) {
     escaped[at] = '\0';
     source[0] = '\0';
     append_text(source, sizeof source,
-                "IMPORT std::typing FROM std AS typing\n"
+                "FROM std IMPORT typing\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(C)\n"
                 "END\n"
@@ -615,7 +615,7 @@ static void check_rejections(void) {
         "END FUNCTION main\n",
         "has no foreign layout");
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "ANNOTATIONS\n"
         "\tREPRESENTATION(TRANSPARENT)\n"
         "END\n"

@@ -27,7 +27,9 @@ asynchronous sleep, spawn, channel, and TCP loopback;
 real `LIBRARY "c"` and `LIBRARY "m"` foreign calls; and
 the multi-package fixture under `fixtures/packages`,
 where the app path-depends on alpha and alpha
-path-depends on beta) run through the shipped binary.
+path-depends on beta, covering whole-module, declaration,
+alias, and re-export import forms) run through the shipped
+binary.
 
     python3 tests/corpus/run_corpus.py ./bazel-bin/freya \
         ./bazel-bin/corpus_runner --count 60000

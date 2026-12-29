@@ -1,7 +1,7 @@
-IMPORT e2e FROM e2e AS harness
-IMPORT std::fs FROM std AS fs
-IMPORT std::path FROM std AS path
-IMPORT std::process FROM std AS process
+FROM e2e IMPORT e2e AS harness
+FROM std IMPORT fs
+FROM std IMPORT path
+FROM std IMPORT process
 
 COMMENT
 DESCRIPTION

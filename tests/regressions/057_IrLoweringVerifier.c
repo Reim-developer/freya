@@ -34,7 +34,7 @@ static char *print_ir(const FreyaIrProgram *ir) {
 
 void test_regression_057_ir_lowering_verifier(void) {
     const char *source =
-        "IMPORT std::math FROM std AS math\n"
+        "FROM std IMPORT math\n"
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD y: integer\n"

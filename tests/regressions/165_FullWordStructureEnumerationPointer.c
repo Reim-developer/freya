@@ -18,8 +18,8 @@ static void expect_rejected_plain(const char *source) {
 
 void test_regression_165_full_word_structure_enumeration_pointer(void) {
     expect_output(
-        "IMPORT std::ffi FROM std AS ffi\n"
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT ffi\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
         "END STRUCTURE Box\n"

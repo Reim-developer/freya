@@ -27,8 +27,8 @@
    includes PRIVATE for access: an exported item is usable
    in its module, in the project, and outside the package.
    Stacked tiers (EXPORT PUBLIC, EXPORT PRIVATE, PUBLIC
-   EXPORT) are compile errors. EXPORT USE re-exports only
-   EXPORT declarations; PUBLIC USE re-exports within the
+   EXPORT) are compile errors. An EXPORT import re-exports only
+   EXPORT declarations; a PUBLIC import re-exports within the
    project. Cross-package access to a PUBLIC declaration
    is rejected; the std surface is EXPORT. */
 
@@ -104,7 +104,7 @@ void test_regression_171_export_visibility_tier(void) {
     test_make_dir_in(tier_work_dir, "lib");
     test_write_file_in(
         tier_work_dir, "build.frey",
-        "IMPORT std::build FROM std AS build\n"
+        "FROM std IMPORT build\n"
         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tb.export_module(\"core::api\", files: ARRAY \"lib/api.frey\" END)\n"
@@ -114,9 +114,9 @@ void test_regression_171_export_visibility_tier(void) {
         "END FUNCTION targets\n");
     test_write_file_in(
         tier_work_dir, "lib/core.frey",
-        "IMPORT core::api FROM core AS api\n"
-        "EXPORT USE api::exported\n"
-        "PUBLIC USE api::project\n"
+        "FROM core IMPORT api\n"
+        "EXPORT FROM core::api IMPORT exported\n"
+        "PUBLIC FROM core::api IMPORT project\n"
         "EXPORT CONSTANT ANSWER: integer = 42\n");
     test_write_file_in(
         tier_work_dir, "lib/api.frey",
@@ -143,15 +143,15 @@ void test_regression_171_export_visibility_tier(void) {
        module, PUBLIC and EXPORT are usable from another
        module of the project, and re-exports carry their
        tier. */
-    expect_tier_ok("IMPORT core FROM core\n"
-              "IMPORT core::api FROM core AS api\n"
-              "IMPORT core::inner FROM core AS inner\n"
+    expect_tier_ok("FROM core IMPORT core\n"
+              "FROM core IMPORT api\n"
+              "FROM core IMPORT inner\n"
               "PRIVATE FUNCTION main() RETURNS void:\n"
               "\tprint(api::project() + api::exported() + "
               "core::exported() + core::project() + "
               "inner::inner() + core::ANSWER)\n"
               "END FUNCTION main\n");
-    expect_tier_error("IMPORT core::api FROM core AS api\n"
+    expect_tier_error("FROM core IMPORT api\n"
                  "PRIVATE FUNCTION main() RETURNS void:\n"
                  "\tprint(api::hidden())\n"
                  "END FUNCTION main\n",
@@ -159,7 +159,7 @@ void test_regression_171_export_visibility_tier(void) {
 
     /* The std surface is EXPORT: usable outside its
        package. */
-    expect_tier_ok("IMPORT std::math FROM std AS math\n"
+    expect_tier_ok("FROM std IMPORT math\n"
               "PRIVATE FUNCTION main() RETURNS void:\n"
               "\tprint(math::gcd(12, 18))\n"
               "END FUNCTION main\n");
@@ -187,16 +187,16 @@ void test_regression_171_export_visibility_tier(void) {
                  "END FUNCTION main\n",
                  "visibility is declared more than once");
 
-    /* EXPORT USE re-exports only EXPORT declarations: the
-       root re-exporting the PUBLIC project function with
-       EXPORT USE is rejected. */
+    /* An EXPORT import re-exports only EXPORT
+       declarations: the root re-exporting the PUBLIC
+       project function with EXPORT is rejected. */
     test_write_file_in(
         tier_work_dir, "lib/core.frey",
-        "IMPORT core::api FROM core AS api\n"
-        "EXPORT USE api::project\n");
-    expect_tier_error("IMPORT core FROM core\n"
+        "FROM core IMPORT api\n"
+        "EXPORT FROM core::api IMPORT project\n");
+    expect_tier_error("FROM core IMPORT core\n"
                  "PRIVATE FUNCTION main() RETURNS void:\n"
                  "\tprint(core::project())\n"
                  "END FUNCTION main\n",
-                 "EXPORT USE re-exports only EXPORT");
+                 "EXPORT import re-exports only EXPORT");
 }

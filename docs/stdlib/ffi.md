@@ -7,7 +7,7 @@ like an foreign call. The unsafe boundary is named, never
 implied. See [FFI and embedding](../guide/ffi-and-embedding.md).
 
 ```text
-IMPORT std::ffi FROM std AS ffi
+FROM std IMPORT ffi
 ```
 
 | Function | Type | Semantics |
@@ -29,7 +29,7 @@ not implicitly unsafe: each unsafe operation inside it is
 written with its own `UNSAFE`.
 
 ```freya run
-IMPORT std::ffi FROM std AS ffi
+FROM std IMPORT ffi
 
 PRIVATE FUNCTION main() RETURNS void:
     print(ffi::is_null(ffi::null()))

@@ -17,7 +17,7 @@
    compile errors naming the problem. */
 
 static const char *const box_program =
-    "IMPORT std::typing FROM std AS typing\n"
+    "FROM std IMPORT typing\n"
     "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
     "\tPUBLIC FIELD value: T\n"
     "END STRUCTURE Box\n"
@@ -34,7 +34,7 @@ void test_regression_175_generic_convert_as(void) {
        one program, run on the VM and under forced JIT. */
     {
         const char *source =
-            "IMPORT std::typing FROM std AS typing\n"
+            "FROM std IMPORT typing\n"
             "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
             "\tPUBLIC FIELD value: T\n"
             "END STRUCTURE Box\n"
@@ -162,7 +162,7 @@ void test_regression_175_generic_convert_as(void) {
         "6\n6\n");
     /* A generic enumeration receiver converts the same way. */
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC ENUMERATION Outcome "
         "WHERE T: typing::AnyType:\n"
         "\tOk(T)\n"
@@ -208,7 +208,7 @@ void test_regression_175_generic_convert_as(void) {
     /* The implement bound is checked at the conversion:
        boolean does not satisfy Ord. */
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
         "END STRUCTURE Box\n"

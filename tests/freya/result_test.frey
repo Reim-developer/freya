@@ -1,4 +1,4 @@
-IMPORT std::result FROM std AS result
+FROM std IMPORT result
 
 COMMENT
 DESCRIPTION

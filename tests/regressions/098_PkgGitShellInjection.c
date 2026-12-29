@@ -69,7 +69,7 @@ static int write_text(const char *path, const char *text) {
 }
 
 static const char *BUILD_FILE =
-    "IMPORT std::build FROM std AS build\n"
+    "FROM std IMPORT build\n"
     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
     "\tRETURN b.graph(ARRAY app END)\n"
@@ -109,7 +109,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
 
     /* Command substitution in the URL. */
     expect_install_refused(
-        "IMPORT std::deps FROM std AS deps\n"
+        "FROM std IMPORT deps\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tVARIABLE evil: deps::Dependency = d.git(\"evil\", \"$(touch pwned)\")\n"
@@ -118,7 +118,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "pwned");
     /* Backticks and a quote breakout in the URL. */
     expect_install_refused(
-        "IMPORT std::deps FROM std AS deps\n"
+        "FROM std IMPORT deps\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tVARIABLE evil: deps::Dependency = d.git(\"evil\", \"x\\\"; touch pwned2; echo \\\"\")\n"
@@ -127,7 +127,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "pwned2");
     /* Git option injection through the URL. */
     expect_install_refused(
-        "IMPORT std::deps FROM std AS deps\n"
+        "FROM std IMPORT deps\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tVARIABLE evil: deps::Dependency = d.git(\"evil\", \"--upload-pack=touch pwned3\")\n"
@@ -139,7 +139,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
        checkout either way; validation refuses the rev
        spelling itself. */
     expect_install_refused(
-        "IMPORT std::deps FROM std AS deps\n"
+        "FROM std IMPORT deps\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tVARIABLE evil: deps::Dependency = d.git(\"evil\", \"./no-such-repo\", rev: \"$(touch pwned4)\")\n"

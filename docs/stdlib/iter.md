@@ -5,7 +5,7 @@ core adapters (`map`, `filter`, `take`, `fold`, and the rest) are
 in [Core methods](core-methods.md#iterator-adapters).
 
 ```text
-IMPORT std::iter FROM std AS iter
+FROM std IMPORT iter
 ```
 
 ## Generators
@@ -36,7 +36,7 @@ likewise.
 | `partition(xs: ARRAY OF T, keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS (ARRAY OF T, ARRAY OF T)` | Splits into (matching, not matching), order preserved in both. |
 
 ```freya run
-IMPORT std::iter FROM std AS iter
+FROM std IMPORT iter
 
 PRIVATE FUNCTION main() RETURNS void:
     print(iter::take_while OF integer(

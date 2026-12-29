@@ -20,7 +20,7 @@
    1000 key strings and cannot meet it. */
 
 static const char *SHOW =
-    "IMPORT std::json FROM std AS json\n"
+    "FROM std IMPORT json\n"
     "PRIVATE FUNCTION show(text: string) RETURNS void:\n"
     "\tMATCH json::parse(text):\n"
     "\t\tCASE Success(value):\n"
@@ -56,7 +56,7 @@ static const char *SEMANTICS_TAIL =
     "END FUNCTION main\n";
 
 static const char *LOOP_SOURCE =
-    "IMPORT std::json FROM std AS json\n"
+    "FROM std IMPORT json\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tMUTABLE VARIABLE parts: ARRAY OF string = ARRAY END\n"
     "\tMUTABLE VARIABLE i: integer = 0\n"
@@ -81,7 +81,7 @@ static const char *LOOP_SOURCE =
    second object: the cache grows to the heap and still
    releases every reference it owns. */
 static const char *DISTINCT_SOURCE =
-    "IMPORT std::json FROM std AS json\n"
+    "FROM std IMPORT json\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tMUTABLE VARIABLE parts: ARRAY OF string = ARRAY END\n"
     "\tMUTABLE VARIABLE i: integer = 0\n"

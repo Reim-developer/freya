@@ -24,6 +24,22 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Imports have one form: `FROM std::build IMPORT Builder`,
+  several names in one statement with an `AS` alias each
+  (`FROM std::build IMPORT Builder, Runner AS
+  BuildRunner`), and a whole module by naming it from its
+  parent (`FROM std IMPORT build`, a crate root as `FROM
+  core IMPORT core`). A visibility before `FROM` re-exports
+  a declaration item (`PUBLIC FROM math IMPORT add`,
+  `EXPORT FROM math IMPORT add`); a whole-module binding is
+  always local. There is no star item, and nothing is
+  imported or re-exported implicitly. A bound name that
+  collides with a declaration or another bound name is
+  renamed with `AS`. The old `IMPORT ... FROM ...`,
+  `USES ... FROM ...`, and `USE alias::name` forms,
+  including the spread `USE alias::*`, are plain parse
+  errors with no migration hint, and `USE` is an ordinary
+  identifier.
 - The macro system is removed: `MACRO_RULES`, `MACRO` with
   `COMPTIME` helpers and quote forms, and the `TEMPLATE`
   typed macro no longer exist, because expansion hides the
@@ -281,7 +297,7 @@ in the superseded 0.2.0 section.
 - The asynchronous keyword is spelled in full:
   `PRIVATE ASYNCHRONOUS FUNCTION`, `ASYNCHRONOUS ANONYMOUS
   FUNCTION`, and the `std/asynchronous` module imported with
-  `IMPORT std::asynchronous FROM std AS asynchronous`. The
+  `FROM std IMPORT asynchronous`. The
   asynchronous standard library functions carry the full
   suffix, as in `fs::read_asynchronous`. The abbreviated
   spelling is a plain error.
@@ -638,11 +654,10 @@ in the superseded 0.2.0 section.
   reserve instead of committing 8 MiB per thread.
 
 - Imports name a crate and a module in its declared tree,
-  in exactly three forms: `IMPORT std::build FROM std`
-  binds the full path (`std::build::Builder`, no short
-  name), `IMPORT std::build FROM std AS build` binds the
-  alias (`build::Builder`), and `uses Builder from
-  std::build` binds that one declaration directly. String
+  in exactly three forms: `FROM std IMPORT build`
+  binds the full path (`build::Builder`, no short
+  name), `FROM std IMPORT build` binds the
+  alias (`build::Builder`), and `FROM std::build IMPORT Builder` binds that one declaration directly. String
   imports are removed and are a plain error. Resolution is
   explicit only, through the tree declared in `build.frey`,
   a dependency declared in `deps.frey` and pinned in

@@ -4,7 +4,7 @@ Names for bounds that state a type parameter constraint
 explicitly.
 
 ```text
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 ```
 
 | Name | Semantics |
@@ -12,7 +12,7 @@ IMPORT std::typing FROM std AS typing
 | `typing::AnyType` | The explicitly unconstrained bound: every type satisfies it and it grants no capability. Written in a `WHERE` clause where no narrower bound applies. It cannot be implemented by hand. |
 
 ```freya run
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
     RETURN value

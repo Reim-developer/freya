@@ -1,11 +1,11 @@
-IMPORT std::collections FROM std AS collections
-IMPORT std::strings FROM std AS strings
-IMPORT std::math FROM std AS math
-IMPORT std::iter FROM std AS iter
-IMPORT std::path FROM std AS path
-IMPORT std::crypto FROM std AS crypto
-IMPORT std::env FROM std AS env
-IMPORT std::time FROM std AS time
+FROM std IMPORT collections
+FROM std IMPORT strings
+FROM std IMPORT math
+FROM std IMPORT iter
+FROM std IMPORT path
+FROM std IMPORT crypto
+FROM std IMPORT env
+FROM std IMPORT time
 
 COMMENT
 DESCRIPTION

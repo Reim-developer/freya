@@ -1,6 +1,6 @@
-IMPORT e2e FROM e2e AS harness
-IMPORT std::path FROM std AS path
-IMPORT std::process FROM std AS process
+FROM e2e IMPORT e2e AS harness
+FROM std IMPORT path
+FROM std IMPORT process
 
 COMMENT
 DESCRIPTION
@@ -43,10 +43,10 @@ PRIVATE FUNCTION main() RETURNS integer:
 		h.run(ARRAY "run", path::join(h.subject, "reexport/main.frey") END)
 	h.check("example reexport", reexport.status EQUAL 0 AND reexport.stdout EQUAL "3\n7\n42\n",
 		"rc={reexport.status} out={reexport.stdout} err={reexport.stderr}")
-	VARIABLE glob_import: process::Output =
-		h.run(ARRAY "run", path::join(h.subject, "glob_import/main.frey") END)
-	h.check("example glob_import", glob_import.status EQUAL 0 AND glob_import.stdout EQUAL
-		"3\n42\n", "rc={glob_import.status} out={glob_import.stdout} err={glob_import.stderr}")
+	VARIABLE explicit_import: process::Output =
+		h.run(ARRAY "run", path::join(h.subject, "explicit_import/main.frey") END)
+	h.check("example explicit_import", explicit_import.status EQUAL 0 AND explicit_import.stdout EQUAL
+		"3\n42\n", "rc={explicit_import.status} out={explicit_import.stdout} err={explicit_import.stderr}")
 	VARIABLE crate_modules: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "crate-modules/src/main.frey") END)
 	h.check("example crate-modules", crate_modules.status EQUAL 0 AND crate_modules.stdout EQUAL

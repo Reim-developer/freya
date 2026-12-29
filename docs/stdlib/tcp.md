@@ -14,7 +14,7 @@ closing a stream or listener concurrently with an operation on that same
 value is the caller's synchronization.
 
 ```text
-IMPORT std::tcp FROM std AS tcp
+FROM std IMPORT tcp
 ```
 
 | Function | Type | Semantics |
@@ -105,7 +105,7 @@ found`. Name resolution for `std/https` is separate: it belongs to
 libcurl, the HTTP client engine.
 
 ```freya check
-IMPORT std::tcp FROM std AS tcp
+FROM std IMPORT tcp
 
 PRIVATE FUNCTION fetch() RETURNS Result OF string AND string:
     VARIABLE stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080) OTHERWISE ERROR

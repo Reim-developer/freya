@@ -27,7 +27,7 @@ static void expect_rejected_plain(const char *source,
 
 void test_regression_143_variable_integer_new_construction(void) {
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD y: integer\n"
@@ -152,7 +152,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "END FUNCTION main\n",
         "expected a newline after the statement, found '{'");
     expect_rejected_plain(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
         "END STRUCTURE Box\n"

@@ -99,7 +99,6 @@ static const Keyword KEYWORDS[] = {
     {"FALSE", 5, FREYA_TOK_FALSE},       {"AND", 3, FREYA_TOK_AND},
     {"OR", 2, FREYA_TOK_OR},             {"NOT", 3, FREYA_TOK_NOT},
     {"TYPE", 4, FREYA_TOK_TYPE},
-    {"USE", 3, FREYA_TOK_USE},
     {"TRAIT", 5, FREYA_TOK_TRAIT}, {"YIELD", 5, FREYA_TOK_YIELD},
     {"GENERATOR", 9, FREYA_TOK_GENERATOR},
     {"ASYNCHRONOUS", 12, FREYA_TOK_ASYNC},
@@ -1038,7 +1037,7 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "'=>'", "'++'", "'--'", "'+='", "'-='",
         "'*='", "'/='", "'%='", "'&='", "'|='",
         "'^='", "'<<='", "'>>='", "'**='",
-        "'...'", "'@'", "'USE'", "string interpolation", "string interpolation",
+        "'...'", "'@'", "string interpolation", "string interpolation",
         "string interpolation", "';'",
     };
     if ((size_t)kind < sizeof NAMES / sizeof NAMES[0]) {

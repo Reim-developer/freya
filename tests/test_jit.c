@@ -454,7 +454,7 @@ static void test_jit_calls_vm_callee(void) {
 
 static void test_generic_instantiation_jit(void) {
     const char *source =
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN value\n"
         "END FUNCTION identity\n"
@@ -816,8 +816,8 @@ static void test_heap_adapters_core_methods(void) {
 
 static void test_heap_builtins_std_json(void) {
     expect_heap_differential(
-        "IMPORT std::json FROM std AS json\n"
-        "IMPORT std::random FROM std AS random\n"
+        "FROM std IMPORT json\n"
+        "FROM std IMPORT random\n"
         "PRIVATE FUNCTION render(n: integer) RETURNS string:\n"
         "\tVARIABLE text: string = \"{n}\"\n"
         "\tMATCH json::parse(\"[1, 2]\"):\n"

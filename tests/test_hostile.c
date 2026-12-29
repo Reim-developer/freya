@@ -305,7 +305,7 @@ static void test_checker_hostile(void) {
     	"END FUNCTION main\n");
     /* Mutually recursive generics expanding without bound. */
     expect_rejected(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Wrap WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD inner: Wrap OF (Wrap OF T)\n"
         "END STRUCTURE Wrap\n"
@@ -405,7 +405,7 @@ static void test_std_hostile(void) {
     /* Deeply nested JSON is a Failure value, not a crash. */
     {
         char *source = repeat_join(
-            "IMPORT std::json FROM std AS json\n"
+            "FROM std IMPORT json\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tprint(json::parse(\"",
             "[", 5000, "\").is_failure())\n"
@@ -415,7 +415,7 @@ static void test_std_hostile(void) {
     }
     /* JSON numbers past float range, trailing content. */
     expect_accepted(
-        "IMPORT std::json FROM std AS json\n"
+        "FROM std IMPORT json\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(json::parse(\"1e9999\").is_failure())\n"
         "\tprint(json::parse(\"[1] garbage\").is_failure())\n"
@@ -423,13 +423,13 @@ static void test_std_hostile(void) {
         "END FUNCTION main\n",
         "true\ntrue\ntrue\n");
     /* random::integer with min > max is a runtime error. */
-    expect_rejected("IMPORT std::random FROM std AS random\n"
+    expect_rejected("FROM std IMPORT random\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(random::integer(10, 1))\n"
     	"END FUNCTION main\n");
     /* Importing a module that does not exist, and a path
        traversal spelling of a std module. */
-    expect_rejected("IMPORT std::does_not_exist FROM std AS nope\n"
+    expect_rejected("FROM std IMPORT does_not_exist AS nope\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
     	"END FUNCTION main\n");
@@ -527,7 +527,7 @@ static void test_vm_error_diagnostics(void) {
    paths, and writes into absent directories. */
 static void test_net_and_fs_error_values(void) {
     expect_accepted(
-        "IMPORT std::tcp FROM std AS tcp\n"
+        "FROM std IMPORT tcp\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 1).is_failure())\n"
         "\tprint(tcp::TcpStream::connect(\"127.0.0.1\", 0).is_failure())\n"
@@ -538,7 +538,7 @@ static void test_net_and_fs_error_values(void) {
         "END FUNCTION main\n",
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\n");
     expect_accepted(
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT fs\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fs::read(\"test_hostile_absent.txt\").is_failure())\n"
         "\tprint(fs::read_text(\"test_hostile_absent.txt\").is_failure())\n"
@@ -551,7 +551,7 @@ static void test_net_and_fs_error_values(void) {
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n");
     /* The error message names the path that failed. */
     expect_accepted(
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT fs\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMATCH fs::read(\"test_hostile_absent.txt\"):\n"
         "\t\tCASE Success(text):\n"
@@ -566,7 +566,7 @@ static void test_net_and_fs_error_values(void) {
     /* A write/read/remove round trip in the working
        directory, then the path is absent again. */
     expect_accepted(
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT fs\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fs::write(\"test_hostile_roundtrip.txt\", \"freya\").value_or(-1))\n"
         "\tprint(fs::read(\"test_hostile_roundtrip.txt\").value_or(\"absent\"))\n"

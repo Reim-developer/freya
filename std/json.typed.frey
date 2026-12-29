@@ -8,7 +8,7 @@ while hot paths are native C exposed through a typed stub like
 this one. Parsing and stringifying run in yyjson; this
 module is the user-facing typed declaration of that
 native surface.
-Import with: IMPORT std::json FROM std AS json
+Import with: FROM std IMPORT json
 END DESCRIPTION
 END COMMENT
 ANNOTATIONS

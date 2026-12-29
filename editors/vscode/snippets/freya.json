@@ -88,24 +88,24 @@
   },
   "Import": {
     "body": [
-      "IMPORT ${1:crate}::${2:module} FROM $1"
+      "FROM ${1:crate} IMPORT ${2:module}"
     ],
-    "description": "Module import, full path bound",
+    "description": "Bind a whole module",
     "prefix": "import"
   },
   "Import as": {
     "body": [
-      "IMPORT ${1:crate}::${2:module} FROM $1 AS ${3:module}"
+      "FROM ${1:crate}::${2:module} IMPORT ${3:name} AS ${4:alias}"
     ],
-    "description": "Module import with alias",
+    "description": "Bind one declaration under an alias",
     "prefix": "importas"
   },
-  "Uses": {
+  "Import names": {
     "body": [
-      "USES ${1:name} FROM ${2:crate}::${3:module}"
+      "FROM ${1:crate}::${2:module} IMPORT ${3:name}, ${4:other}"
     ],
-    "description": "Bind one declaration directly",
-    "prefix": "uses"
+    "description": "Bind several declarations directly",
+    "prefix": "importnames"
   },
   "Main": {
     "body": [

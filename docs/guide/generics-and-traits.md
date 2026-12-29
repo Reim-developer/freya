@@ -10,7 +10,7 @@ arguments are always explicit at call, construction, and
 annotation sites; there is no inference to guess what was meant.
 
 ```freya run
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
     PUBLIC FIELD value: T
@@ -50,7 +50,7 @@ field access, and `print` on a bare `T` are type errors unless a
 trait bound grants the operation.
 
 ```freya compile-error
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 PRIVATE GENERIC FUNCTION show(value: T) WHERE T: typing::AnyType RETURNS void:
     print(value)
@@ -183,7 +183,7 @@ Methods may declare their own type parameters with `GENERIC` and a
 at the call site. Implement parameters come first:
 
 ```freya run
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 PRIVATE STRUCTURE Repeat:
     PUBLIC FIELD value: integer

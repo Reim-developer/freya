@@ -116,8 +116,8 @@
 /* The Freya prelude every phase shares: command_for builds
    the platform shell command for one script. */
 #define PRELUDE                                                        \
-    "IMPORT std::process FROM std AS process\n"                         \
-    "IMPORT std::asynchronous FROM std AS asynchronous\n"                             \
+    "FROM std IMPORT process\n"                         \
+    "FROM std IMPORT asynchronous\n"                             \
     "PRIVATE FUNCTION command_for(script: string) RETURNS "                 \
     "process::Command:\n"                                              \
     "\tMUTABLE VARIABLE cmd: process::Command = "                      \

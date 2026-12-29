@@ -14,8 +14,9 @@ function, never an entry point.
 
 ```text
 module      = { import | declaration | test-block } ;
-import      = "IMPORT" module-path "FROM" ident [ "AS" ident ]
-            | "USES" ident "FROM" module-path ;
+import      = [ visibility ] "FROM" module-path "IMPORT"
+              import-item { "," import-item } ;
+import-item = ident [ "AS" ident ] ;
 module-path = ident { "::" ident } ;
 visibility  = "PRIVATE" | "PUBLIC" | "EXPORT" ;
 declaration = visibility [ "GENERIC" ] ( function
@@ -24,9 +25,7 @@ declaration = visibility [ "GENERIC" ] ( function
             | native-function
             | structure | class | enumeration | trait | alias
             | constant | annotation )
-            | implement | visibility use ;
-use         = "USE" ident "::"
-              ( ident [ "AS" ident ] | "*" ) ;
+            | implement ;
 test-block  = "TEST" string-literal [ "SKIP" ] ":" block "END"
             | "SETUP" ":" block "END"
             | "TEARDOWN" ":" block "END" ;
@@ -111,22 +110,25 @@ method is declared with exactly one visibility tier:
 omitting the keyword is an error naming the three choices,
 and stacking tiers (`EXPORT PUBLIC`, `PUBLIC EXPORT`) is
 an error.
-`IMPORT`, `IMPLEMENT`, and test blocks carry no
-visibility of their own: an implement block's methods declare
+`IMPLEMENT` and test blocks carry no visibility of their
+own, and an import binds locally unless a visibility
+before `FROM` re-exports a declaration item: an implement
+block's methods declare
 theirs, and a trait method is always `PUBLIC`, because a trait
 is a public contract; a `PRIVATE` trait method or
 trait-implementation method is an error.
 
 The tiers nest: `EXPORT` includes `PUBLIC` includes
 `PRIVATE` for access. `PRIVATE` names the smallest
-enclosing scope: a private top-level declaration,
-`PRIVATE USE` binding, or `USES` binding is visible only
-in its module. `PUBLIC` is visible across the project,
-the defining package: importing modules of the same
-package reach it, and `PUBLIC USE` re-exports it there.
+enclosing scope: a private top-level declaration or a
+private import binding is visible only in its module.
+`PUBLIC` is visible across the project, the defining
+package: importing modules of the same package reach it,
+and a `PUBLIC` import re-exports a declaration there.
 `EXPORT` is the stable API outside the package: only
 `EXPORT` declarations are reachable from another package,
-and `EXPORT USE` re-exports only `EXPORT` declarations
+and an `EXPORT` import re-exports only `EXPORT`
+declarations
 (see [Modules](modules.md)). The standard library surface
 is `EXPORT`. A
 private structure field or inherent implement method is accessible
@@ -275,7 +277,7 @@ with an expected type no eligible member has, it is an error
 listing the candidates with their type parameters and bounds.
 
 ```freya run
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 PRIVATE OVERLOAD FUNCTION render(value: integer) RETURNS string:
     RETURN "plain integer"

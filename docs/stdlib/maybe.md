@@ -5,7 +5,7 @@ The core methods (`is_some`, `is_none`, `value_or`, `map`,
 `and_then`) are in [Core methods](core-methods.md#maybe-and-result).
 
 ```text
-IMPORT std::maybe FROM std AS maybe
+FROM std IMPORT maybe
 ```
 
 | Function | Semantics |
@@ -19,7 +19,7 @@ IMPORT std::maybe FROM std AS maybe
 | `transpose(value: Maybe OF (Result OF T AND E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF (Maybe OF T) AND E` | `Some(Failure(e))` becomes `Failure(e)`; `None` becomes `Success(None)`. |
 
 ```freya run
-IMPORT std::maybe FROM std AS maybe
+FROM std IMPORT maybe
 
 PRIVATE FUNCTION main() RETURNS void:
     print(maybe::zip OF integer AND integer(Some(2), Some(3))

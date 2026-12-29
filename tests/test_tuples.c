@@ -58,7 +58,7 @@ static void test_tuple_mutation_and_equality(void) {
 
 static void test_tuple_in_containers(void) {
     RunResult result = run_source(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE STRUCTURE Entry:\n"
         "\tPUBLIC FIELD key: (string, integer)\n"
         "END STRUCTURE Entry\n"

@@ -30,7 +30,7 @@ static int count_occurrences(const char *text,
 
 void test_regression_139_diagnostic_cascade_poisoning(void) {
     RunResult result = run_source(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
         "END STRUCTURE Box\n"

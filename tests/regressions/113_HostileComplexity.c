@@ -190,7 +190,7 @@ void test_regression_113_hostile_complexity(void) {
         }
         memset(&source, 0, sizeof source);
         source_add(&source,
-                   "IMPORT std::fs FROM std AS fs\n"
+                   "FROM std IMPORT fs\n"
                    "PRIVATE FUNCTION main() RETURNS void:\n"
                    "\tMATCH fs::glob(\"freya-regression-113-glob\", \"*");
         for (i = 0; i < 40; i++) {
@@ -254,8 +254,8 @@ void test_regression_113_hostile_complexity(void) {
         TEST_ASSERT_TRUE(regression_server_start_chunked(
             &proxy, 1, responses, 1));
         snprintf(program, sizeof program,
-                 "IMPORT std::env FROM std AS env\n"
-                 "IMPORT std::https FROM std AS https\n"
+                 "FROM std IMPORT env\n"
+                 "FROM std IMPORT https\n"
                  "PRIVATE FUNCTION main() RETURNS void:\n"
                  "\tenv::set(\"HTTP_PROXY\", \"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"http_proxy\", \"http://127.0.0.1:%d\")\n"

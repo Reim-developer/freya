@@ -67,7 +67,7 @@ static void begin_case(void) {
 static void declare_crates(const char *declarations) {
     char buffer[2048];
     snprintf(buffer, sizeof buffer,
-             "IMPORT std::build FROM std AS build\n"
+             "FROM std IMPORT build\n"
              "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
              "%s\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
              "\tRETURN b.graph(ARRAY app END)\n"
@@ -182,7 +182,7 @@ static void test_diamond_imports_share_one_module(void) {
                    "\tb.crate(\"left\", root: \"sub/left.frey\")\n"
                    "\tb.crate(\"right\", root: \"sub/right.frey\")\n");
     test_write_file_in(test_dir, "math.frey",
-               "IMPORT std::typing FROM std AS typing\n"
+               "FROM std IMPORT typing\n"
                "PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
                "\tPUBLIC FIELD value: T\n"
                "END STRUCTURE Box\n"
@@ -196,19 +196,19 @@ static void test_diamond_imports_share_one_module(void) {
                "\tRETURN a + b + secret() - 99\n"
                "END FUNCTION add\n");
     test_write_file_in(test_dir, "sub/left.frey",
-               "IMPORT math FROM math\n"
+               "FROM math IMPORT math\n"
                "PUBLIC FUNCTION left() RETURNS integer:\n"
                "\tRETURN math::add(1, 2)\n"
                "END FUNCTION left\n");
     test_write_file_in(test_dir, "sub/right.frey",
-               "IMPORT math FROM math AS m\n"
+               "FROM math IMPORT math AS m\n"
                "PUBLIC FUNCTION right() RETURNS integer:\n"
                "\tRETURN m::identity OF integer(40)\n"
                "END FUNCTION right\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT math FROM math\n"
-               "IMPORT left FROM left\n"
-               "IMPORT right FROM right\n"
+               "FROM math IMPORT math\n"
+               "FROM left IMPORT left\n"
+               "FROM right IMPORT right\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tVARIABLE b: math::Box OF integer = NEW math::Box OF integer( value: left::left() + right::right() )\n"
                "\tprint(math::identity OF integer(b.value))\n"
@@ -234,7 +234,7 @@ static void test_private_declarations_are_hidden(void) {
                "\tPUBLIC FIELD value: integer\n"
                "END STRUCTURE Hidden\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT math FROM math\n"
+               "FROM math IMPORT math\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(math::secret())\n"
                "END FUNCTION main\n");
@@ -243,7 +243,7 @@ static void test_private_declarations_are_hidden(void) {
     TEST_ASSERT_EQUAL_STRING("", result.output);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "is private"));
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT math FROM math\n"
+               "FROM math IMPORT math\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tVARIABLE h: math::Hidden = NEW math::Hidden(value: 1)\n"
                "\tprint(h.value)\n"
@@ -262,7 +262,7 @@ static void test_unqualified_imported_names_do_not_leak(void) {
                "\tRETURN a + b\n"
                "END FUNCTION add\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT math FROM math\n"
+               "FROM math IMPORT math\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(add(1, 2))\n"
                "END FUNCTION main\n");
@@ -278,7 +278,7 @@ static void test_import_cycle_is_diagnosed(void) {
     declare_crates("\tb.crate(\"a\", root: \"a.frey\")\n"
                    "\tb.crate(\"b\", root: \"b.frey\")\n");
     test_write_file_in(test_dir, "a.frey",
-               "IMPORT b FROM b\n"
+               "FROM b IMPORT b\n"
                "PUBLIC FUNCTION a() RETURNS integer:\n"
                "\tRETURN b::b()\n"
                "END FUNCTION a\n"
@@ -286,7 +286,7 @@ static void test_import_cycle_is_diagnosed(void) {
                "\tprint(a())\n"
                "END FUNCTION main\n");
     test_write_file_in(test_dir, "b.frey",
-               "IMPORT a FROM a\n"
+               "FROM a IMPORT a\n"
                "PUBLIC FUNCTION b() RETURNS integer:\n"
                "\tRETURN a::a()\n"
                "END FUNCTION b\n");
@@ -302,7 +302,7 @@ static void test_missing_import_is_diagnosed(void) {
     ModuleResult result;
     begin_case();
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT nope FROM nope\n"
+               "FROM nope IMPORT nope\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(nope::f())\n"
                "END FUNCTION main\n");
@@ -323,7 +323,7 @@ static void test_type_error_in_imported_module_blocks_execution(void) {
                "\tRETURN x\n"
                "END FUNCTION f\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT bad FROM bad\n"
+               "FROM bad IMPORT bad\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(\"before\")\n"
                "\tprint(bad::f())\n"
@@ -345,7 +345,7 @@ static void test_imported_main_is_not_an_entry_point(void) {
                "\tprint(\"other\")\n"
                "END FUNCTION main\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT other FROM other\n"
+               "FROM other IMPORT other\n"
                "PRIVATE FUNCTION helper() RETURNS integer:\n"
                "\tRETURN 1\n"
                "END FUNCTION helper\n");
@@ -363,17 +363,17 @@ static void test_duplicate_alias_and_string_import(void) {
                "\tRETURN a + b\n"
                "END FUNCTION add\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT math FROM math\n"
-               "IMPORT math FROM math\n"
+               "FROM math IMPORT math\n"
+               "FROM math IMPORT math\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(math::add(1, 2))\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "imported twice"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "bound twice"));
     /* One import binds the crate root under its own name. */
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT math FROM math\n"
+               "FROM math IMPORT math\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(math::add(1, 2))\n"
                "END FUNCTION main\n");
@@ -381,7 +381,7 @@ static void test_duplicate_alias_and_string_import(void) {
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("3\n", result.output);
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT \"math.txt\" AS math\n"
+               "FROM \"math.txt\" IMPORT math\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
@@ -414,27 +414,27 @@ static void write_lib(void) {
                "PUBLIC TYPE Meters = float\n");
 }
 
-static void test_use_and_pub_use_chain(void) {
+static void test_import_and_reexport_chain(void) {
     ModuleResult result;
     begin_case();
     declare_crates("\tb.crate(\"lib\", root: \"lib.frey\")\n"
                    "\tb.crate(\"mid\", root: \"mid.frey\")\n");
     write_lib();
     test_write_file_in(test_dir, "mid.frey",
-               "IMPORT lib FROM lib\n"
-               "PUBLIC USE lib::add\n"
-               "PUBLIC USE lib::ANSWER\n"
-               "PUBLIC USE lib::Point\n"
-               "PUBLIC USE lib::Shape\n"
-               "PUBLIC USE lib::Meters\n"
-               "PRIVATE USE lib::add AS plus\n"
+               "FROM lib IMPORT lib\n"
+               "PUBLIC FROM lib IMPORT add\n"
+               "PUBLIC FROM lib IMPORT ANSWER\n"
+               "PUBLIC FROM lib IMPORT Point\n"
+               "PUBLIC FROM lib IMPORT Shape\n"
+               "PUBLIC FROM lib IMPORT Meters\n"
+               "PRIVATE FROM lib IMPORT add AS plus\n"
                "PUBLIC FUNCTION via_plus(a: integer, b: integer) RETURNS integer:\n"
                "\tRETURN plus(a, b)\n"
                "END FUNCTION via_plus\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT mid FROM mid\n"
-               "PRIVATE USE mid::add AS sum\n"
-               "PRIVATE USE mid::Point\n"
+               "FROM mid IMPORT mid\n"
+               "PRIVATE FROM mid IMPORT add AS sum\n"
+               "PRIVATE FROM mid IMPORT Point\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(mid::add(1, 2))\n"
                "\tprint(sum(3, 4))\n"
@@ -460,33 +460,33 @@ static void test_use_and_pub_use_chain(void) {
                              result.output);
 }
 
-static void test_pub_use_private_rejected(void) {
+static void test_public_import_private_rejected(void) {
     ModuleResult result;
     begin_case();
     declare_crates("\tb.crate(\"lib\", root: \"lib.frey\")\n"
                    "\tb.crate(\"mid\", root: \"mid.frey\")\n");
     write_lib();
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT lib FROM lib\n"
-               "PUBLIC USE lib::secret\n"
+               "FROM lib IMPORT lib\n"
+               "PUBLIC FROM lib IMPORT secret\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(1)\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
-                                "private in module 'lib'; PUBLIC USE cannot re-export it"));
+                                "private in module 'lib'"));
 }
 
-static void test_use_unknown_and_collision(void) {
+static void test_import_unknown_and_collision(void) {
     ModuleResult result;
     begin_case();
     declare_crates("\tb.crate(\"lib\", root: \"lib.frey\")\n"
                    "\tb.crate(\"mid\", root: \"mid.frey\")\n");
     write_lib();
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT lib FROM lib\n"
-               "PRIVATE USE lib::nope\n"
+               "FROM lib IMPORT lib\n"
+               "PRIVATE FROM lib IMPORT nope\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(1)\n"
                "END FUNCTION main\n");
@@ -495,8 +495,8 @@ static void test_use_unknown_and_collision(void) {
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "has no declaration 'nope'"));
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT lib FROM lib\n"
-               "PRIVATE USE lib::add\n"
+               "FROM lib IMPORT lib\n"
+               "PRIVATE FROM lib IMPORT add\n"
                "PRIVATE FUNCTION add(a: integer, b: integer) RETURNS integer:\n"
                "\tRETURN a - b\n"
                "END FUNCTION add\n"
@@ -506,31 +506,33 @@ static void test_use_unknown_and_collision(void) {
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "collides"));
+    /* A declaration import stands alone: no whole-module
+       import beside it is needed, and none is implied. */
     test_write_file_in(test_dir, "main.frey",
-               "PRIVATE USE lib::add\n"
+               "PRIVATE FROM lib IMPORT add\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(add(1, 2))\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
-    TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(
-        strstr(result.diagnostics, "unknown module alias"));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("3\n", result.output);
 }
 
-static void test_plain_use_does_not_reexport(void) {
+static void test_private_import_does_not_reexport(void) {
     ModuleResult result;
     begin_case();
     declare_crates("\tb.crate(\"lib\", root: \"lib.frey\")\n"
                    "\tb.crate(\"mid\", root: \"mid.frey\")\n");
     write_lib();
     test_write_file_in(test_dir, "mid.frey",
-               "IMPORT lib FROM lib\n"
-               "PRIVATE USE lib::add\n"
+               "FROM lib IMPORT lib\n"
+               "PRIVATE FROM lib IMPORT add\n"
                "PUBLIC FUNCTION call(a: integer, b: integer) RETURNS integer:\n"
                "\tRETURN add(a, b)\n"
                "END FUNCTION call\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT mid FROM mid\n"
+               "FROM mid IMPORT mid\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(mid::add(1, 2))\n"
                "END FUNCTION main\n");
@@ -542,24 +544,23 @@ static void test_plain_use_does_not_reexport(void) {
                "or constant 'add'"));
 }
 
-static void test_glob_use_spread_import(void) {
+static void test_explicit_multiple_imports_and_star_rejected(void) {
     ModuleResult result;
     begin_case();
     declare_crates("\tb.crate(\"lib\", root: \"lib.frey\")\n"
                    "\tb.crate(\"mid\", root: \"mid.frey\")\n");
     write_lib();
-    /* public use lib::* re-exports every public declaration;
-       private use mid::* binds them all under their own names.
-       The private secret is never bound. */
+    /* One statement binds several named declarations, and a
+       PUBLIC statement re-exports each named one. The
+       private secret is never bound. */
     test_write_file_in(test_dir, "mid.frey",
-               "IMPORT lib FROM lib\n"
-               "PUBLIC USE lib::*\n"
+               "PUBLIC FROM lib IMPORT add, ANSWER, Point, Shape, Meters\n"
                "PUBLIC FUNCTION via(a: integer, b: integer) RETURNS integer:\n"
                "\tRETURN add(a, b)\n"
                "END FUNCTION via\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT mid FROM mid\n"
-               "PRIVATE USE mid::*\n"
+               "FROM mid IMPORT mid\n"
+               "FROM mid IMPORT add, ANSWER, Point, Shape, Meters\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(add(1, 2))\n"
                "\tprint(ANSWER)\n"
@@ -583,22 +584,20 @@ static void test_glob_use_spread_import(void) {
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("3\n42\n7\n0\n1.5\n11\n",
                              result.output);
-    /* A private declaration is not spread-bound. */
+    /* A private declaration cannot be imported by name. */
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT lib FROM lib\n"
-               "PRIVATE USE lib::*\n"
+               "FROM lib IMPORT secret\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(secret())\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
-        strstr(result.diagnostics, "unknown function 'secret'"));
-    /* A spread-bound name colliding with an own declaration
-       is the ordinary use collision. */
+        strstr(result.diagnostics, "private in module 'lib'"));
+    /* A bound name colliding with an own declaration is an
+       error; renaming with AS is the way out. */
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT lib FROM lib\n"
-               "PRIVATE USE lib::*\n"
+               "FROM lib IMPORT add\n"
                "PRIVATE FUNCTION add(a: integer, b: integer) RETURNS integer:\n"
                "\tRETURN a - b\n"
                "END FUNCTION add\n"
@@ -608,26 +607,16 @@ static void test_glob_use_spread_import(void) {
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "collides"));
-    /* An unknown alias and a renamed spread are diagnosed. */
+    /* There is no star item. */
     test_write_file_in(test_dir, "main.frey",
-               "PRIVATE USE lib::*\n"
+               "FROM lib IMPORT *\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(1)\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
-        strstr(result.diagnostics, "unknown module alias"));
-    test_write_file_in(test_dir, "main.frey",
-               "IMPORT lib FROM lib\n"
-               "PRIVATE USE lib::* AS everything\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
-               "\tprint(1)\n"
-               "END FUNCTION main\n");
-    result = run_entry("main.frey");
-    TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(
-        strstr(result.diagnostics, "cannot be renamed"));
+        strstr(result.diagnostics, "a star is not an import item"));
 }
 
 static void test_module_resolution_forms(void) {
@@ -646,8 +635,8 @@ static void test_module_resolution_forms(void) {
                "\tRETURN 2\n"
                "END FUNCTION typed_answer\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT helper FROM helper\n"
-               "IMPORT helper FROM helper AS again\n"
+               "FROM helper IMPORT helper\n"
+               "FROM helper IMPORT helper AS again\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(helper::answer() + helper::typed_answer() +\n"
                "\t      again::answer())\n"
@@ -687,8 +676,8 @@ static void test_module_resolution_forms(void) {
                "\tRETURN 1\n"
                "END FUNCTION one\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT greeter FROM greeter\n"
-               "IMPORT local FROM local\n"
+               "FROM greeter IMPORT greeter\n"
+               "FROM local IMPORT local\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(greeter::bonus() + local::one())\n"
                "END FUNCTION main\n");
@@ -705,7 +694,7 @@ static void test_module_resolution_forms(void) {
                "\tRETURN 9\n"
                "END FUNCTION extra\n");
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT local::extra FROM local\n"
+               "FROM local IMPORT extra\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
@@ -713,10 +702,9 @@ static void test_module_resolution_forms(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "module 'local::extra' is not in the declared "
-        "module tree"));
+        "module 'local' has no declaration 'extra'"));
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT nope FROM nope\n"
+               "FROM nope IMPORT nope\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
@@ -733,7 +721,7 @@ static void test_alias_name_collisions(void) {
                    "\tb.crate(\"mid\", root: \"mid.frey\")\n");
     write_lib();
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT lib FROM lib AS Point\n"
+               "FROM lib IMPORT lib AS Point\n"
                "PRIVATE STRUCTURE Point:\n"
                "\tPUBLIC FIELD x: integer\n"
                "END STRUCTURE Point\n"
@@ -744,10 +732,10 @@ static void test_alias_name_collisions(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "module alias 'Point' collides with a declaration"));
+        "import name 'Point' collides with a declaration"));
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT lib FROM lib\n"
-               "PRIVATE USE lib::ANSWER AS ANSWER\n"
+               "FROM lib IMPORT lib\n"
+               "PRIVATE FROM lib IMPORT ANSWER AS ANSWER\n"
                "PRIVATE CONSTANT ANSWER: integer = 1\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(ANSWER)\n"
@@ -756,7 +744,7 @@ static void test_alias_name_collisions(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "use name 'ANSWER' collides with a declaration"));
+        "import name 'ANSWER' collides with a declaration"));
 }
 
 /* A crate project: build.frey at the root declares the
@@ -771,7 +759,7 @@ static void write_crate_project(void) {
     test_make_dir_in(test_dir, "src");
     test_make_dir_in(test_dir, "src/deep");
     test_write_file_in(test_dir, "build.frey",
-               "IMPORT std::build FROM std AS build\n"
+               "FROM std IMPORT build\n"
                "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
                "\tb.public_module(\"core::net\", files: ARRAY \"lib/core/net.frey\" END)\n"
@@ -781,7 +769,7 @@ static void write_crate_project(void) {
                "\tRETURN b.graph(ARRAY app END)\n"
                "END FUNCTION targets\n");
     test_write_file_in(test_dir, "lib/core.frey",
-               "IMPORT core::helper FROM core AS helper\n"
+               "FROM core IMPORT helper\n"
                "PUBLIC CONSTANT ANSWER: integer = 42\n"
                "PUBLIC FUNCTION bonus() RETURNS integer:\n"
                "\tRETURN helper::bonus()\n"
@@ -807,8 +795,8 @@ static void test_crate_imports_resolve_through_build_tree(void) {
     begin_case();
     write_crate_project();
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT core FROM core\n"
-               "IMPORT core::net::http FROM core AS http\n"
+               "FROM core IMPORT core\n"
+               "FROM core::net IMPORT http\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(core::ANSWER + core::bonus() +\n"
                "\t      http::status() + http::typed_status() - 1)\n"
@@ -822,13 +810,13 @@ static void test_crate_imports_resolve_through_build_tree(void) {
        module: its generic instantiation is shared, not
        duplicated. */
     test_write_file_in(test_dir, "lib/core.frey",
-               "IMPORT std::typing FROM std AS typing\n"
+               "FROM std IMPORT typing\n"
                "PUBLIC GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
                "\tRETURN value\n"
                "END FUNCTION identity\n");
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT core FROM core\n"
-               "IMPORT core FROM core AS again\n"
+               "FROM core IMPORT core\n"
+               "FROM core IMPORT core AS again\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(core::identity OF integer(40) +\n"
                "\t      again::identity OF integer(2))\n"
@@ -844,7 +832,7 @@ static void test_crate_imports_resolve_through_build_tree(void) {
     /* A string path does not bypass the tree: it is a plain
        error, with no suggested spelling. */
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT \"../../lib/core\" AS relative\n"
+               "FROM \"../../lib/core\" IMPORT relative\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(relative::identity OF integer(2))\n"
                "END FUNCTION main\n");
@@ -863,7 +851,7 @@ static void test_crate_import_diagnostics(void) {
     /* Unknown crate: the diagnostic lists the declared
        crates and the declaration to add. */
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT nope FROM nope\n"
+               "FROM nope IMPORT nope\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
@@ -881,7 +869,7 @@ static void test_crate_import_diagnostics(void) {
                "\tRETURN 9\n"
                "END FUNCTION extra\n");
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT core::net::extra FROM core AS extra\n"
+               "FROM core::net IMPORT extra\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
@@ -889,14 +877,13 @@ static void test_crate_import_diagnostics(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "module 'core::net::extra' is not in the declared "
-        "module tree"));
+        "module 'core::net' has no declaration 'extra'"));
 
     /* A private module is importable only from inside the
        crate; the root reaches helper, an outside importer
        may not. */
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT core::helper FROM core AS helper\n"
+               "FROM core IMPORT helper\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
@@ -914,7 +901,7 @@ static void test_crate_import_diagnostics(void) {
                "\tRETURN 201\n"
                "END FUNCTION status\n");
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT core::net::http FROM core AS http\n"
+               "FROM core::net IMPORT http\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(http::status())\n"
                "END FUNCTION main\n");
@@ -926,7 +913,7 @@ static void test_crate_import_diagnostics(void) {
     /* A string import is a plain error, whether or not a
        file beside the importer would have matched it. */
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT \"core/net/http\" AS http\n"
+               "FROM \"core/net/http\" IMPORT http\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
@@ -949,7 +936,7 @@ static void test_crate_import_diagnostics(void) {
     /* No build.frey anywhere above the importer. */
     begin_case();
     test_write_file_in(test_dir, "main.frey",
-               "IMPORT core FROM core\n"
+               "FROM core IMPORT core\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
@@ -963,7 +950,7 @@ static void test_crate_import_diagnostics(void) {
 static void write_build_tree(const char *declarations) {
     char buffer[2048];
     snprintf(buffer, sizeof buffer,
-             "IMPORT std::build FROM std AS build\n"
+             "FROM std IMPORT build\n"
              "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
              "%s\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/deep/main.frey\")\n"
              "\tRETURN b.graph(ARRAY app END)\n"
@@ -977,7 +964,7 @@ static void test_build_tree_validation(void) {
     begin_case();
     write_crate_project();
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT core FROM core\n"
+               "FROM core IMPORT core\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(core::ANSWER)\n"
                "END FUNCTION main\n");
@@ -1065,14 +1052,14 @@ static void test_nested_build_tree_and_crate_cycle(void) {
         "\tb.module(\"core::helper\", files: ARRAY "
         "\"lib/core/helper.frey\" END)\n");
     test_write_file_in(test_dir, "deps.frey",
-               "IMPORT std::deps FROM std AS deps\n"
+               "FROM std IMPORT deps\n"
                "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
                "\td.package(\"app\", version: \"0.1.0\")\n"
                "\tVARIABLE greeter: deps::Dependency = d.git(\"greeter\", \"https://example.com/greeter.git\", tag: \"v0.1.0\")\n"
                "\tRETURN d.manifest(ARRAY greeter END)\n"
                "END FUNCTION manifest\n");
     test_write_file_in(test_dir, "store/greeter@0.1.0/build.frey",
-               "IMPORT std::build FROM std AS build\n"
+               "FROM std IMPORT build\n"
                "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                "\tb.crate(\"greeter\", root: \"src/greeter.frey\")\n"
                "\tb.module(\"greeter::helper\", files: ARRAY \"src/helper.frey\" END)\n"
@@ -1083,7 +1070,7 @@ static void test_nested_build_tree_and_crate_cycle(void) {
                "\tRETURN 1\n"
                "END FUNCTION bonus\n");
     test_write_file_in(test_dir, "store/greeter@0.1.0/src/greeter.frey",
-               "IMPORT greeter::helper FROM greeter AS helper\n"
+               "FROM greeter IMPORT helper\n"
                "EXPORT FUNCTION greet() RETURNS integer:\n"
                "\tRETURN 40 + helper::bonus()\n"
                "END FUNCTION greet\n");
@@ -1109,8 +1096,8 @@ static void test_nested_build_tree_and_crate_cycle(void) {
         test_write_file_in(test_dir, "freya.lock", lock_text);
     }
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT greeter FROM greeter\n"
-               "IMPORT core FROM core\n"
+               "FROM greeter IMPORT greeter\n"
+               "FROM core IMPORT core\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(greeter::greet() + core::ANSWER - 41)\n"
                "END FUNCTION main\n");
@@ -1132,13 +1119,13 @@ static void test_nested_build_tree_and_crate_cycle(void) {
         "\tb.crate(\"a\", root: \"lib/a.frey\")\n"
         "\tb.crate(\"b\", root: \"lib/b.frey\")\n");
     test_write_file_in(test_dir, "lib/a.frey",
-               "IMPORT b FROM b\n"
+               "FROM b IMPORT b\n"
                "PUBLIC CONSTANT A: integer = 1\n");
     test_write_file_in(test_dir, "lib/b.frey",
-               "IMPORT a FROM a\n"
+               "FROM a IMPORT a\n"
                "PUBLIC CONSTANT B: integer = 2\n");
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT a FROM a\n"
+               "FROM a IMPORT a\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(a::A)\n"
                "END FUNCTION main\n");
@@ -1148,68 +1135,70 @@ static void test_nested_build_tree_and_crate_cycle(void) {
                                 "import cycle:"));
 }
 
-/* The three import forms over one declared tree: a full-path
-   import binds no short name, an as import binds the alias,
-   and uses binds one declaration directly. */
+/* The import forms over one declared tree: a whole-module
+   item binds the module name, an AS item binds the alias,
+   and a declaration item binds one declaration directly.
+   Nothing else is bound implicitly. */
 static void test_import_forms(void) {
     ModuleResult result;
     begin_case();
     write_crate_project();
 
-    /* Full path: access is core::net::http::status, and the
-       short name http is not bound. */
+    /* Whole module: access is http::status. The full path
+       core::net::http is not bound beside it. */
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT core::net::http FROM core\n"
+               "FROM core::net IMPORT http\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "\tprint(http::status())\n"
+               "END FUNCTION main\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("200\n", result.output);
+    test_write_file_in(test_dir, "src/deep/main.frey",
+               "FROM core::net IMPORT http\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(core::net::http::status())\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT(1, result.status);
+
+    /* Alias: access is web::status, and http stays unbound. */
+    test_write_file_in(test_dir, "src/deep/main.frey",
+               "FROM core::net IMPORT http AS web\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "\tprint(web::status())\n"
+               "END FUNCTION main\n");
+    result = run_entry("src/deep/main.frey");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                  result.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("200\n", result.output);
+
+    /* Declaration items: one declaration bound directly,
+       from a submodule and from a crate root, several in
+       one statement; the module name stays unbound. */
+    test_write_file_in(test_dir, "src/deep/main.frey",
+               "FROM core::net::http IMPORT status, typed_status AS extra\n"
+               "FROM core IMPORT ANSWER\n"
+               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "\tprint(status() + extra() + ANSWER - 43)\n"
+               "END FUNCTION main\n");
+    result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);
     TEST_ASSERT_EQUAL_STRING("200\n", result.output);
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT core::net::http FROM core\n"
+               "FROM core::net::http IMPORT status\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(http::status())\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
 
-    /* Alias: access is http::status. */
+    /* An unknown declaration and a private module are
+       diagnosed by the full path. */
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "IMPORT core::net::http FROM core AS http\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
-               "\tprint(http::status())\n"
-               "END FUNCTION main\n");
-    result = run_entry("src/deep/main.frey");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("200\n", result.output);
-
-    /* Uses: one declaration bound directly, from a submodule
-       and from a crate root; the module name stays unbound. */
-    test_write_file_in(test_dir, "src/deep/main.frey",
-               "USES status FROM core::net::http\n"
-               "USES ANSWER FROM core\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
-               "\tprint(status() + ANSWER - 42)\n"
-               "END FUNCTION main\n");
-    result = run_entry("src/deep/main.frey");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
-                                  result.diagnostics);
-    TEST_ASSERT_EQUAL_STRING("200\n", result.output);
-    test_write_file_in(test_dir, "src/deep/main.frey",
-               "USES status FROM core::net::http\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
-               "\tprint(http::status())\n"
-               "END FUNCTION main\n");
-    result = run_entry("src/deep/main.frey");
-    TEST_ASSERT_EQUAL_INT(1, result.status);
-
-    /* Uses of an unknown declaration and of a private module
-       are diagnosed by the full path. */
-    test_write_file_in(test_dir, "src/deep/main.frey",
-               "USES nope FROM core::net::http\n"
+               "FROM core::net::http IMPORT nope\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
@@ -1219,7 +1208,7 @@ static void test_import_forms(void) {
         result.diagnostics,
         "module 'core::net::http' has no declaration 'nope'"));
     test_write_file_in(test_dir, "src/deep/main.frey",
-               "USES bonus FROM core::helper\n"
+               "FROM core::helper IMPORT bonus\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
@@ -1240,11 +1229,11 @@ int main(void) {
     RUN_TEST(test_type_error_in_imported_module_blocks_execution);
     RUN_TEST(test_imported_main_is_not_an_entry_point);
     RUN_TEST(test_duplicate_alias_and_string_import);
-    RUN_TEST(test_use_and_pub_use_chain);
-    RUN_TEST(test_pub_use_private_rejected);
-    RUN_TEST(test_use_unknown_and_collision);
-    RUN_TEST(test_plain_use_does_not_reexport);
-    RUN_TEST(test_glob_use_spread_import);
+    RUN_TEST(test_import_and_reexport_chain);
+    RUN_TEST(test_public_import_private_rejected);
+    RUN_TEST(test_import_unknown_and_collision);
+    RUN_TEST(test_private_import_does_not_reexport);
+    RUN_TEST(test_explicit_multiple_imports_and_star_rejected);
     RUN_TEST(test_module_resolution_forms);
     RUN_TEST(test_alias_name_collisions);
     RUN_TEST(test_crate_imports_resolve_through_build_tree);

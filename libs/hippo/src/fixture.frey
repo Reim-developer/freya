@@ -1,5 +1,5 @@
-IMPORT std::fs FROM std AS fs
-IMPORT hippo::assert FROM hippo AS assert
+FROM std IMPORT fs
+FROM hippo IMPORT assert
 
 COMMENT
 DESCRIPTION

@@ -7,7 +7,7 @@ primary mechanism; see [Native testing](../advanced/testing.md).
 This module is kept for programs already using the harness.
 
 ```text
-IMPORT std::testing FROM std AS testing
+FROM std IMPORT testing
 ```
 
 ## Assertions with labels
@@ -36,7 +36,7 @@ string, expected: string) RETURNS void`, and `summary(SELF) RETURNS integer`. Th
 fields `passed` and `failed` are readable.
 
 ```freya run
-IMPORT std::testing FROM std AS testing
+FROM std IMPORT testing
 
 PRIVATE FUNCTION main() RETURNS integer:
     testing::assert_eq_integer(42, 42, "answer")

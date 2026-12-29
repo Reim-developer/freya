@@ -16,7 +16,7 @@ void test_regression_101_function_type_spelling(void) {
        in reflect output. Function(integer) returns integer[] returns an
        array; (Function(integer) returns integer)[] is the array form. */
     expect_output(
-        "IMPORT std::reflect FROM std AS reflect\n"
+        "FROM std IMPORT reflect\n"
         "PRIVATE STRUCTURE Handler:\n"
         "\tPUBLIC FIELD f: Function(integer) RETURNS integer\n"
         "END STRUCTURE Handler\n"
@@ -52,7 +52,7 @@ void test_regression_101_function_type_spelling(void) {
        spelling inside nested generics, and an extern callback
        parameter is a Function type. */
     expect_output(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) RETURNS integer) RETURNS void FROM LIBRARY \"c\" SYMBOL \"qsort\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE cmp: Callback OF Function(pointer, pointer) RETURNS integer = UNSAFE ffi::callback OF Function(pointer, pointer) RETURNS integer(ANONYMOUS FUNCTION (a: pointer, b: pointer) RETURNS integer THEN 0)\n"
@@ -134,7 +134,7 @@ void test_regression_101_function_type_spelling(void) {
         "END FUNCTION main\n",
         "'Function' is reserved for the function type");
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION identity(x: Function) WHERE Function: typing::AnyType RETURNS Function:\n"
         "\tRETURN x\n"
         "END FUNCTION identity\n"

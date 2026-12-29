@@ -67,9 +67,9 @@ static int pool_size_for_test(void) {
 }
 
 #define BLOCKER_SOURCE                                                    \
-    "IMPORT std::asynchronous FROM std AS asynchronous\n"                               \
-    "IMPORT std::fs FROM std AS fs\n"                                     \
-    "IMPORT std::https FROM std AS https\n"                               \
+    "FROM std IMPORT asynchronous\n"                               \
+    "FROM std IMPORT fs\n"                                     \
+    "FROM std IMPORT https\n"                               \
     "PRIVATE ASYNCHRONOUS FUNCTION blocker(port: integer) "                      \
     "RETURNS Future OF boolean:\n"                                               \
     "\tVARIABLE result: Result OF string AND string = AWAIT "                  \
@@ -126,8 +126,8 @@ void test_regression_154_threadpool_queue_work(void) {
             &fifos, "154", pool, 1500));
         snprintf(
             source, sizeof source,
-            "IMPORT std::asynchronous FROM std AS asynchronous\n"
-            "IMPORT std::fs FROM std AS fs\n"
+            "FROM std IMPORT asynchronous\n"
+            "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION fifo_writer(n: integer) RETURNS Future OF boolean:\n"
             "\tVARIABLE result: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-fifo-154-{n}\", \"fifo\")\n"
             "\tRETURN result.is_success()\n"
@@ -229,8 +229,8 @@ void test_regression_154_threadpool_queue_work(void) {
             regression_server_start(&server, 4, responses));
         snprintf(
             source, sizeof source,
-            "IMPORT std::fs FROM std AS fs\n"
-            "IMPORT std::https FROM std AS https\n"
+            "FROM std IMPORT fs\n"
+            "FROM std IMPORT https\n"
             "PRIVATE ASYNCHRONOUS FUNCTION writer(n: integer) RETURNS Future OF integer:\n"
             "\tVARIABLE written: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-154-{n}.txt\", \"data-{n}\")\n"
             "\tVARIABLE read_back: Result OF string AND string = AWAIT fs::read_asynchronous(\"freya-regression-154-{n}.txt\")\n"
@@ -293,8 +293,8 @@ void test_regression_154_threadpool_queue_work(void) {
             &fifos, "154d", pool, 1500));
         snprintf(
             source, sizeof source,
-            "IMPORT std::asynchronous FROM std AS asynchronous\n"
-            "IMPORT std::fs FROM std AS fs\n"
+            "FROM std IMPORT asynchronous\n"
+            "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION fifo_writer(n: integer) RETURNS Future OF boolean:\n"
             "\tVARIABLE result: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-fifo-154d-{n}\", \"fifo\")\n"
             "\tRETURN result.is_success()\n"
@@ -329,7 +329,7 @@ void test_regression_154_threadpool_queue_work(void) {
             TEST_ASSERT_NULL(file);
         }
         expect_output(
-            "IMPORT std::fs FROM std AS fs\n"
+            "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
             "\tMATCH AWAIT fs::write_asynchronous(\"freya-regression-154-destroy.txt\", \"after\"):\n"
             "\t\tCASE Success(bytes):\n"

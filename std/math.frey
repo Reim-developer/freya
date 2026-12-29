@@ -1,7 +1,7 @@
 COMMENT
 DESCRIPTION
 Math utilities, written in Freya.
-Import with: IMPORT std::math FROM std AS math
+Import with: FROM std IMPORT math
 END DESCRIPTION
 END COMMENT
 ANNOTATIONS

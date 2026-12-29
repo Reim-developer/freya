@@ -88,7 +88,7 @@ static void test_character_type(void) {
 
 static void test_invalid_utf8_explicit(void) {
     expect_output(
-        "IMPORT std::strings FROM std AS strings\n"
+        "FROM std IMPORT strings\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(strings::from_bytes(ARRAY 104, 195, 169 END).value_or(\"bad\"))\n"
         "\tprint(strings::from_bytes(ARRAY 255 END).is_failure())\n"

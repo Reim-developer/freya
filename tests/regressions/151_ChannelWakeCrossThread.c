@@ -23,8 +23,8 @@ void test_regression_151_channel_wake_cross_thread(void) {
     struct timespec start;
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
-        "IMPORT std::time FROM std AS time\n"
+        "FROM std IMPORT asynchronous\n"
+        "FROM std IMPORT time\n"
         "PRIVATE ASYNCHRONOUS FUNCTION waiter(ch: Channel OF integer) RETURNS Future OF integer:\n"
         "\tVARIABLE value: Maybe OF integer = AWAIT asynchronous::recv OF integer(ch)\n"
         "\tRETURN value.value_or(-1)\n"
@@ -50,8 +50,8 @@ void test_regression_151_channel_wake_cross_thread(void) {
 
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
-        "IMPORT std::time FROM std AS time\n"
+        "FROM std IMPORT asynchronous\n"
+        "FROM std IMPORT time\n"
         "PRIVATE ASYNCHRONOUS FUNCTION sender(ch: Channel OF integer) RETURNS Future OF boolean:\n"
         "\tRETURN AWAIT asynchronous::send OF integer(ch, 5)\n"
         "END FUNCTION sender\n"

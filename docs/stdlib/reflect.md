@@ -5,7 +5,7 @@ written in Freya over the native type registry,
 imported as the one module `std::reflect`.
 
 ```text
-IMPORT std::reflect FROM std AS reflect
+FROM std IMPORT reflect
 ```
 
 ## The registry
@@ -114,9 +114,9 @@ whose concrete form JSON alone does not name. Every mismatch is
 a `Failure` naming the expected form.
 
 ```freya run
-IMPORT std::json FROM std AS json
+FROM std IMPORT json
 
-IMPORT std::reflect FROM std AS reflect
+FROM std IMPORT reflect
 
 PRIVATE STRUCTURE Config:
     PUBLIC FIELD host: string

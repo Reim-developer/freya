@@ -9,7 +9,7 @@ which owns HTTP transfer semantics end to end, exposed
 through a typed stub like this one. Certificate
 verification is always required;
 there is no insecure mode. Import with:
-IMPORT std::https FROM std AS https
+FROM std IMPORT https
 
 Policy is explicit: get and get_ca never follow redirects
 and always connect directly. request and request_asynchronous

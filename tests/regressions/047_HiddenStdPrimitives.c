@@ -23,7 +23,7 @@ void test_regression_047_hidden_std_primitives(void) {
         "'std.json_parse' is not valid: module access uses '::'"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "IMPORT std::json FROM std AS json and call json::parse(...)"));
+        "FROM std IMPORT json and call json::parse(...)"));
 
     result = run_source(
         "PRIVATE FUNCTION main() RETURNS void:\n"
@@ -42,11 +42,11 @@ void test_regression_047_hidden_std_primitives(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "IMPORT std::https FROM std AS https and call https::request(...)"));
+        "FROM std IMPORT https and call https::request(...)"));
 
     /* The wrapper surface works, and the listed builtins stay. */
     result = run_source(
-        "IMPORT std::json FROM std AS json\n"
+        "FROM std IMPORT json\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(json::parse(\"[1, 2]\").is_success())\n"
         "\tprint(len(args()))\n"
@@ -59,7 +59,7 @@ void test_regression_047_hidden_std_primitives(void) {
     /* An unsafe function requires unsafe at the call site and
        cannot be used as a value. */
     result = run_source(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE p: pointer = ffi::alloc(8)\n"
         "\tprint(ffi::is_null(p))\n"

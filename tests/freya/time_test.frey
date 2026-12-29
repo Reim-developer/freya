@@ -1,4 +1,4 @@
-IMPORT std::time FROM std AS time
+FROM std IMPORT time
 
 COMMENT
 DESCRIPTION

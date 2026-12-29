@@ -12,7 +12,7 @@
 
 void test_regression_097_select_closed_drained(void) {
     expect_output(
-		"IMPORT std::time FROM std AS time\n"
+		"FROM std IMPORT time\n"
 		"PRIVATE FUNCTION main() RETURNS void:\n"
 		"\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 0)\n"
 		"\tVARIABLE done: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"

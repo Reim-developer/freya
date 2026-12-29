@@ -1,6 +1,6 @@
-IMPORT std::json FROM std AS json
+FROM std IMPORT json
 
-IMPORT std::reflect FROM std AS reflect
+FROM std IMPORT reflect
 
 COMMENT
 DESCRIPTION

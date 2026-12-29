@@ -1,5 +1,5 @@
-IMPORT std::crypto FROM std AS crypto
-IMPORT std::fs FROM std AS fs
+FROM std IMPORT crypto
+FROM std IMPORT fs
 
 COMMENT
 DESCRIPTION

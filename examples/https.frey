@@ -1,4 +1,4 @@
-IMPORT std::https FROM std AS https
+FROM std IMPORT https
 
 COMMENT
 DESCRIPTION

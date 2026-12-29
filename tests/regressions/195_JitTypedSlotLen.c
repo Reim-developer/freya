@@ -315,7 +315,7 @@ void test_regression_195_jit_typed_slot_len(void) {
     /* Reference, capture, generic, and dynamic operands keep
        the shared path and observe every mutation. */
     assert_same_as_vm(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE TRAIT Show:\n"
         "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
         "END TRAIT Show\n"
@@ -375,7 +375,7 @@ void test_regression_195_jit_typed_slot_len(void) {
        across suspension, and an inlined leaf len keeps the
        callee span attribution for its errors. */
     assert_same_as_vm(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE GENERATOR FUNCTION lengths(MUTABLE VARIABLE "
         "xs: ARRAY OF integer) RETURNS Iterator OF integer:\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"

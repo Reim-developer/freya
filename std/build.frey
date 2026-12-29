@@ -4,7 +4,7 @@ Declarative project graph for build.frey files. A build
 file imports only this module and returns a Graph from
 its targets function:
 
-  IMPORT std::build FROM std AS build
+  FROM std IMPORT build
 
   PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
       b.crate("core", root: "lib/core.frey")
@@ -26,7 +26,7 @@ freya run. The graph is data, not a program: analysis
 runs in a sandbox with no file, environment, process,
 or network capability, and every input is declared
 here. There is no glob and no environment read.
-Import with: IMPORT std::build FROM std AS build
+Import with: FROM std IMPORT build
 
 One declared test target. The fields are the graph data
 the host validates; construct targets through Builder
@@ -90,7 +90,7 @@ EXPORT CLASS Builder:
 	Declares a crate: the root of one module tree. The
 	root file is explicit; there is no lib.frey
 	convention. Imports name the crate and its declared
-	modules (import core::net::http from core), never a
+	modules (FROM core::net IMPORT http), never a
 	path relative to the importing file. The root file
 	stays thin: declarations and re-exports, with logic
 	in the named module files below it.

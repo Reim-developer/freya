@@ -1,4 +1,4 @@
-IMPORT hippo::assert FROM hippo AS assert
+FROM hippo IMPORT assert
 
 COMMENT
 DESCRIPTION
