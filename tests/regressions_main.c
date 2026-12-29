@@ -182,6 +182,7 @@ void test_regression_197_macro_template_removed(void);
 void test_regression_198_json_conversion_ownership(void);
 void test_regression_199_from_import_syntax(void);
 void test_regression_200_jit_load_path_borrow(void);
+void test_regression_201_spawn_task_import(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -366,5 +367,6 @@ int main(void) {
     RUN_TEST(test_regression_198_json_conversion_ownership);
     RUN_TEST(test_regression_199_from_import_syntax);
     RUN_TEST(test_regression_200_jit_load_path_borrow);
+    RUN_TEST(test_regression_201_spawn_task_import);
     return UNITY_END();
 }
