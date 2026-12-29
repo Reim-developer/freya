@@ -42,11 +42,16 @@ static FreyaValue deref_value(FreyaValue value) {
 /* Walks path steps from a root slot to the destination slot.
    Index operands sit on the stack from index_pos in path order.
    Step kinds: 0 field/tuple, 1 index, 2 enum payload. Returns
-   NULL after recording a bounds error. */
+   NULL after recording a bounds error. A mutating walk (a
+   store, or reference promotion of the destination) first
+   materializes a private payload slot when an enum step
+   crosses a shared void/boolean slot, so the write that
+   follows can never reach the shared slot or any alias of the
+   enum; a read-only walk borrows the shared slot as it is. */
 static FreyaValue *walk_path(FreyaVm *vm, const FreyaChunk *chunk,
                              size_t steps_offset, FreyaValue *slot,
                              uint16_t step_count, size_t index_pos,
-                             FreyaSpan span) {
+                             FreyaSpan span, int mutating) {
     uint16_t i;
     for (i = 0; i < step_count; i++) {
         uint8_t kind = chunk->code[steps_offset + i * 3];
@@ -70,6 +75,9 @@ static FreyaValue *walk_path(FreyaVm *vm, const FreyaChunk *chunk,
             }
             slot = &slot->array->items[index.integer_value];
         } else if (kind == 2) {
+            if (mutating) {
+                freya_value_enum_materialize_payload(slot);
+            }
             slot = slot->enum_payload;
         } else if (slot->kind == FREYA_TYPE_TUPLE) {
             slot = &slot->tuple_fields[field];
@@ -108,7 +116,7 @@ static void store_path(FreyaVm *vm, size_t base, const FreyaChunk *chunk,
     value_pos = vm->stack_count - 1 - index_count;
     slot = walk_path(vm, chunk, steps_offset,
                      &vm->stack[base + root_slot], step_count,
-                     value_pos + 1, span);
+                     value_pos + 1, span, 1);
     if (slot != NULL) {
         FreyaValue value = vm->stack[value_pos];
         FreyaValue old;
@@ -167,7 +175,7 @@ void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
     index_pos = vm->stack_count - index_count;
     slot = walk_path(vm, chunk, steps_offset,
                      &vm->stack[base + root_slot], step_count,
-                     index_pos, span);
+                     index_pos, span, 1);
     while (vm->stack_count > index_pos) {
         freya_value_release(freya_vm_pop(vm));
     }
@@ -216,7 +224,7 @@ void freya_vm_op_load_path(FreyaVm *vm, size_t base,
     index_pos = vm->stack_count - index_count;
     slot = walk_path(vm, chunk, steps_offset,
                      &vm->stack[base + root_slot], step_count,
-                     index_pos, span);
+                     index_pos, span, 0);
     if (slot == NULL) {
         while (vm->stack_count > index_pos) {
             freya_value_release(freya_vm_pop(vm));

@@ -30,7 +30,12 @@
  *   field and frees the field array. A struct value therefore owns
  *   its field array exclusively.
  * - Scalars (integer, float, boolean, void) own nothing; retain and release
- *   are no-ops for them.
+ *   are no-ops for them. An enum with a void or boolean payload
+ *   may share one of three immutable process-wide payload slots
+ *   (freya_value_enum_shared_payload): retain returns it
+ *   unchanged, release is a no-op, and a mutating path walk
+ *   materializes a private slot before writing through it, so
+ *   the sharing is never observable.
  * - Reference cycles are collected automatically by the cycle
  *   collector in freya/gc.h (Bacon-Rajan trial deletion) on top of
  *   the counts: acyclic objects still free deterministically at
@@ -219,6 +224,32 @@ FreyaValue freya_value_struct(const FreyaIrStructDecl *decl);
 FreyaValue freya_value_tuple(size_t length); /* elements are void */
 FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
+/* Enum whose payload slot is one of three process-wide shared
+   slots (void, boolean true, boolean false) instead of a fresh
+   allocation. Only a void or boolean payload qualifies; any
+   other payload falls back to freya_value_enum. The shared
+   slots are immutable: retaining such an enum returns it
+   unchanged (the payload owns nothing, so sharing it aliases
+   no heap state), releasing it is a no-op, and the cycle
+   collector never frees the slot. The one place that writes
+   through an enum payload slot, a mutating path walk, first
+   materializes a private slot with
+   freya_value_enum_materialize_payload, so no write ever
+   reaches a shared slot and aliases never observe each
+   other's stores. JSON conversion builds every Null and
+   Boolean this way: a document of 60000 scalars allocates no
+   payload slots at all. */
+FreyaValue freya_value_enum_shared_payload(
+    const FreyaIrEnumDecl *decl, size_t variant,
+    FreyaValue payload); /* takes payload */
+/* Whether this payload slot is a shared slot above. The
+   collector and the mutating path walk ask before freeing or
+   writing through the slot. */
+int freya_value_enum_payload_is_shared(const FreyaValue *payload);
+/* Gives an enum value a private payload slot if it currently
+   shares one, copying the payload; a no-op otherwise. The
+   caller owns the enum slot being updated in place. */
+void freya_value_enum_materialize_payload(FreyaValue *value);
 static inline FreyaValue freya_value_range(int64_t start, int64_t end,
                                            int inclusive) {
     FreyaValue value = freya_value_void();
