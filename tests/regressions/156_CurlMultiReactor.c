@@ -251,6 +251,7 @@ static void drip_server_join(DripServer *server) {
 
 #define FETCH_SOURCE                                                    \
     "FROM std IMPORT https\n"                              \
+    "FROM std::asynchronous IMPORT spawn_task, block_on_task\n" \
     "PRIVATE ASYNCHRONOUS FUNCTION fetch(port: integer, path: string, "        \
     "read_ms: integer, total_ms: integer) RETURNS Future OF string:\n"         \
     "\tVARIABLE result: Result OF string AND string = AWAIT "                \
@@ -330,7 +331,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF string) = ARRAY END\n"
             "\tMUTABLE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN blockers:\n"
-            "\t\ttasks.push(spawn(fetch(port, \"/hold\", 0, 10000)))\n"
+            "\t\ttasks.push(spawn_task(fetch(port, \"/hold\", 0, 10000)))\n"
             "\t\tBIND i + 1 TO i\n"
             "\tEND\n"
             "\tAWAIT settle()\n"
@@ -345,7 +346,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tprint(cancels)\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tblock_on(run(%d, %d))\n"
+            "\tblock_on_task(run(%d, %d))\n"
             "END FUNCTION main\n",
             hold.port, pool);
         {
@@ -414,7 +415,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF boolean) = ARRAY END\n"
             "\tMUTABLE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN blockers:\n"
-            "\t\ttasks.push(spawn(fifo_writer(i)))\n"
+            "\t\ttasks.push(spawn_task(fifo_writer(i)))\n"
             "\t\tBIND i + 1 TO i\n"
             "\tEND\n"
             "\tAWAIT settle()\n"
@@ -430,7 +431,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tprint(successes)\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tblock_on(run(%d, %d))\n"
+            "\tblock_on_task(run(%d, %d))\n"
             "END FUNCTION main\n",
             server.port, pool);
         {
@@ -477,7 +478,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF string) = ARRAY END\n"
             "\tMUTABLE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN count:\n"
-            "\t\ttasks.push(spawn(fetch(port, \"/hold\", 0, 0)))\n"
+            "\t\ttasks.push(spawn_task(fetch(port, \"/hold\", 0, 0)))\n"
             "\t\tBIND i + 1 TO i\n"
             "\tEND\n"
             "\tAWAIT settle()\n"
@@ -498,7 +499,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tprint(dones)\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tblock_on(run(%d, %d))\n"
+            "\tblock_on_task(run(%d, %d))\n"
             "END FUNCTION main\n",
             hold.port, count);
         {
@@ -547,11 +548,12 @@ void test_regression_156_curl_multi_reactor(void) {
             source, sizeof source,
             FETCH_SOURCE
             "FROM std IMPORT asynchronous\n"
+            "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
             "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
             "\tprint(AWAIT fetch(port, \"/stall\", 1000, 0))\n"
             "\tprint(AWAIT fetch(port, \"/drip\", 1000, 0))\n"
-            "\tVARIABLE task: Task OF string = spawn(fetch(port, \"/partial\", 0, 0))\n"
+            "\tVARIABLE task: Task OF string = spawn_task(fetch(port, \"/partial\", 0, 0))\n"
             "\tWHILE NOT fs::exists(\"freya-regression-156-partial.txt\"):\n"
             "\t\tIF task.is_done():\n"
             "\t\t\tBREAK\n"
@@ -566,7 +568,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tprint(AWAIT fetch(port, \"/ok\", 0, 0))\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tblock_on(run(%d))\n"
+            "\tblock_on_task(run(%d))\n"
             "END FUNCTION main\n",
             drip.port);
         result = expect_output_stats(source,
@@ -599,6 +601,7 @@ void test_regression_156_curl_multi_reactor(void) {
             regression_server_start(&server, 4, responses));
         snprintf(
             source, sizeof source,
+            "FROM std::asynchronous IMPORT block_on_task\n"
             "FROM std IMPORT https\n"
             "PRIVATE ASYNCHRONOUS FUNCTION fetch(port: integer) RETURNS Future OF string:\n"
             "\tVARIABLE result: Result OF string AND string = AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:{port}/loop\", ARRAY END, EMPTY STRING, 3, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END)\n"
@@ -612,7 +615,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tEND\n"
             "END FUNCTION fetch\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tprint(block_on(fetch(%d)))\n"
+            "\tprint(block_on_task(fetch(%d)))\n"
             "END FUNCTION main\n",
             server.port);
         result = expect_output_stats(
@@ -644,9 +647,10 @@ void test_regression_156_curl_multi_reactor(void) {
             source, sizeof source,
             FETCH_SOURCE
             "FROM std IMPORT asynchronous\n"
+            "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
             "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
-            "\tVARIABLE held: Task OF string = spawn(fetch(port, \"/partial\", 0, 0))\n"
+            "\tVARIABLE held: Task OF string = spawn_task(fetch(port, \"/partial\", 0, 0))\n"
             "\tWHILE NOT fs::exists(\"freya-regression-156-partial.txt\"):\n"
             "\t\tIF held.is_done():\n"
             "\t\t\tBREAK\n"
@@ -655,7 +659,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tEND\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tblock_on(run(%d))\n"
+            "\tblock_on_task(run(%d))\n"
             "\tprint(\"main done\")\n"
             "END FUNCTION main\n",
             drip.port);
@@ -668,7 +672,7 @@ void test_regression_156_curl_multi_reactor(void) {
             source, sizeof source,
             FETCH_SOURCE
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tprint(block_on(fetch(%d, \"/ok\", 0, 0)))\n"
+            "\tprint(block_on_task(fetch(%d, \"/ok\", 0, 0)))\n"
             "END FUNCTION main\n",
             drip.port);
         expect_output(source, "ok\n");

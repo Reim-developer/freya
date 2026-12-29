@@ -427,6 +427,7 @@ static void test_reference_kind_allowlist(void) {
 static void test_reference_async_generator_reference(void) {
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION bump(REFERENCE x: integer) RETURNS Future OF void:\n"
         "\tAWAIT asynchronous::sleep(1)\n"
         "\tBIND x + 1 TO x\n"
@@ -446,7 +447,7 @@ static void test_reference_async_generator_reference(void) {
         "\tprint(n)\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tblock_on(run())\n"
+        "\tblock_on_task(run())\n"
         "END FUNCTION main\n",
         "2\n2\n12\n12\n");
 }

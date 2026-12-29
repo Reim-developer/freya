@@ -24,6 +24,7 @@ void test_regression_151_channel_wake_cross_thread(void) {
     timespec_get(&start, TIME_UTC);
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "FROM std IMPORT time\n"
         "PRIVATE ASYNCHRONOUS FUNCTION waiter(ch: Channel OF integer) RETURNS Future OF integer:\n"
         "\tVARIABLE value: Maybe OF integer = AWAIT asynchronous::recv OF integer(ch)\n"
@@ -35,7 +36,7 @@ void test_regression_151_channel_wake_cross_thread(void) {
         "\t\ttime::sleep_ms(50)\n"
         "\t\tRETURN ch.send(99)\n"
         "\tEND)\n"
-        "\tprint(block_on(waiter(ch)))\n"
+        "\tprint(block_on_task(waiter(ch)))\n"
         "\tMATCH producer.join():\n"
         "\t\tCASE Success(sent):\n"
         "\t\t\tprint(sent)\n"
@@ -51,6 +52,7 @@ void test_regression_151_channel_wake_cross_thread(void) {
     timespec_get(&start, TIME_UTC);
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "FROM std IMPORT time\n"
         "PRIVATE ASYNCHRONOUS FUNCTION sender(ch: Channel OF integer) RETURNS Future OF boolean:\n"
         "\tRETURN AWAIT asynchronous::send OF integer(ch, 5)\n"
@@ -64,7 +66,7 @@ void test_regression_151_channel_wake_cross_thread(void) {
         "\t\tVARIABLE second: Maybe OF integer = ch.recv()\n"
         "\t\tRETURN first.value_or(0) * 10 + second.value_or(0)\n"
         "\tEND)\n"
-        "\tprint(block_on(sender(ch)))\n"
+        "\tprint(block_on_task(sender(ch)))\n"
         "\tMATCH receiver.join():\n"
         "\t\tCASE Success(value):\n"
         "\t\t\tprint(value)\n"

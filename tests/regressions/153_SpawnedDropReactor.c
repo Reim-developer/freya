@@ -24,6 +24,7 @@ void test_regression_153_spawned_drop_reactor(void) {
     timespec_get(&start, TIME_UTC);
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF void:\n"
         "\tDEFER print(\"defer dropped\")\n"
         "\tAWAIT asynchronous::sleep(60000)\n"
@@ -34,9 +35,9 @@ void test_regression_153_spawned_drop_reactor(void) {
         "\tRETURN 7\n"
         "END FUNCTION quick\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE task: Task OF void = spawn(slow())\n"
-        "\tprint(block_on(quick()))\n"
-        "\tprint(block_on(quick()))\n"
+        "\tVARIABLE task: Task OF void = spawn_task(slow())\n"
+        "\tprint(block_on_task(quick()))\n"
+        "\tprint(block_on_task(quick()))\n"
         "\tprint(\"main done\")\n"
         "END FUNCTION main\n",
         "defer dropped\n"

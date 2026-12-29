@@ -26,6 +26,7 @@ static RunResult run_senders(int count) {
     char source[2048];
     snprintf(source, sizeof source,
              "FROM std IMPORT asynchronous\n"
+             "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
              "PRIVATE ASYNCHRONOUS FUNCTION worker(channel: Channel OF integer, value: integer) RETURNS Future OF void:\n"
              "\tAWAIT asynchronous::yield_now()\n"
              "\tVARIABLE sent: boolean = AWAIT asynchronous::send OF integer(channel, value)\n"
@@ -34,7 +35,7 @@ static RunResult run_senders(int count) {
              "\tVARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 64)\n"
              "\tMUTABLE VARIABLE i: integer = 0\n"
              "\tWHILE i LESS THAN %d:\n"
-             "\t\tVARIABLE task: Task OF void = spawn(worker(channel, i))\n"
+             "\t\tVARIABLE task: Task OF void = spawn_task(worker(channel, i))\n"
              "\t\tBIND i + 1 TO i\n"
              "\tEND\n"
              "\tMUTABLE VARIABLE total: integer = 0\n"
@@ -53,7 +54,7 @@ static RunResult run_senders(int count) {
              "\tRETURN total\n"
              "END FUNCTION run\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tprint(block_on(run()))\n"
+             "\tprint(block_on_task(run()))\n"
              "END FUNCTION main\n",
              count, count);
     return run_source(source);

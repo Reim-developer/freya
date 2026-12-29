@@ -247,6 +247,7 @@ void test_regression_155_async_tcp_reactor(void) {
     /* Echo, byte forms, hostname connect, partial read, and
        synchronous and async forms on one stream. */
     expect_output(
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "FROM std IMPORT tcp\n"
         "PRIVATE ASYNCHRONOUS FUNCTION echo(listener: tcp::TcpListener) RETURNS Future OF (Result OF void AND string):\n"
         "\tVARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR\n"
@@ -259,7 +260,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
         "\tVARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR\n"
         "\tVARIABLE port: integer = listener.local_port() OTHERWISE ERROR\n"
-        "\tVARIABLE server: Task OF (Result OF void AND string)  = spawn(echo(listener))\n"
+        "\tVARIABLE server: Task OF (Result OF void AND string)  = spawn_task(echo(listener))\n"
         "\tVARIABLE stream: tcp::TcpStream = AWAIT tcp::TcpStream::connect_asynchronous(\"localhost\", port) OTHERWISE ERROR\n"
         "\tVARIABLE sent: integer = AWAIT stream.write_asynchronous(\"ping\") OTHERWISE ERROR\n"
         "\tprint(sent)\n"
@@ -275,7 +276,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tRETURN Success(\"done\")\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(run()).value_or(\"failed\"))\n"
+        "\tprint(block_on_task(run()).value_or(\"failed\"))\n"
         "END FUNCTION main\n",
         "4\n4\npi\nng\ntrue\ndone\n");
 
@@ -284,6 +285,7 @@ void test_regression_155_async_tcp_reactor(void) {
     expect_output(
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION accept_once(listener: tcp::TcpListener) RETURNS Future OF (Result OF tcp::TcpStream AND string):\n"
         "\tRETURN AWAIT listener.accept_asynchronous()\n"
         "END FUNCTION accept_once\n"
@@ -293,15 +295,15 @@ void test_regression_155_async_tcp_reactor(void) {
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
         "\tVARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR\n"
         "\tVARIABLE port: integer = listener.local_port() OTHERWISE ERROR\n"
-        "\tVARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn(accept_once(listener))\n"
+        "\tVARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn_task(accept_once(listener))\n"
         "\tAWAIT asynchronous::sleep(50)\n"
         "\tprint(pending.cancel())\n"
         "\tAWAIT asynchronous::sleep(50)\n"
-        "\tVARIABLE server: Task OF (Result OF tcp::TcpStream AND string) = spawn(accept_once(listener))\n"
+        "\tVARIABLE server: Task OF (Result OF tcp::TcpStream AND string) = spawn_task(accept_once(listener))\n"
         "\tVARIABLE client: tcp::TcpStream = AWAIT tcp::TcpStream::connect_asynchronous(\"127.0.0.1\", port) OTHERWISE ERROR\n"
         "\tVARIABLE accepted: Result OF tcp::TcpStream AND string = AWAIT server\n"
         "\tprint(accepted.is_success())\n"
-        "\tVARIABLE pending_read: Task OF (Result OF string AND string) = spawn(read_once(client))\n"
+        "\tVARIABLE pending_read: Task OF (Result OF string AND string) = spawn_task(read_once(client))\n"
         "\tAWAIT asynchronous::sleep(50)\n"
         "\tclient.close()\n"
         "\tclient.close()\n"
@@ -316,7 +318,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tRETURN Success(\"done\")\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(run()).value_or(\"failed\"))\n"
+        "\tprint(block_on_task(run()).value_or(\"failed\"))\n"
         "END FUNCTION main\n",
         "true\ntrue\ntrue\ntrue\ntrue\ndone\n");
 
@@ -327,6 +329,7 @@ void test_regression_155_async_tcp_reactor(void) {
     expect_output(
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION write_loop(stream: tcp::TcpStream, text: string) RETURNS Future OF string:\n"
         "\tMUTABLE VARIABLE rounds: integer = 0\n"
         "\tWHILE rounds LESS THAN 64:\n"
@@ -352,8 +355,8 @@ void test_regression_155_async_tcp_reactor(void) {
         "\t\tBIND big + big TO big\n"
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
-        "\tVARIABLE pending_write: Task OF string = spawn(write_loop(client, big))\n"
-        "\tVARIABLE pending_read: Task OF (Result OF string AND string) = spawn(read_once(client))\n"
+        "\tVARIABLE pending_write: Task OF string = spawn_task(write_loop(client, big))\n"
+        "\tVARIABLE pending_read: Task OF (Result OF string AND string) = spawn_task(read_once(client))\n"
         "\tAWAIT asynchronous::sleep(100)\n"
         "\tprint(pending_write.is_done())\n"
         "\tprint(accepted.write(\"hello\").value_or(-1))\n"
@@ -368,13 +371,14 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tRETURN Success(\"done\")\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(run()).value_or(\"failed\"))\n"
+        "\tprint(block_on_task(run()).value_or(\"failed\"))\n"
         "END FUNCTION main\n",
         "false\n5\nhello\ntrue\ntrue\ndone\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 15000);
 
     /* Concurrent echo clients on one listener. */
     expect_output(
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "FROM std IMPORT tcp\n"
         "PRIVATE ASYNCHRONOUS FUNCTION echo_one(listener: tcp::TcpListener) RETURNS Future OF (Result OF void AND string):\n"
         "\tVARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR\n"
@@ -397,8 +401,8 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tMUTABLE VARIABLE clients: ARRAY OF (Task OF (Result OF boolean AND string))  = ARRAY END\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 16:\n"
-        "\t\tservers.push(spawn(echo_one(listener)))\n"
-        "\t\tclients.push(spawn(client_one(port, i)))\n"
+        "\t\tservers.push(spawn_task(echo_one(listener)))\n"
+        "\t\tclients.push(spawn_task(client_one(port, i)))\n"
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tMUTABLE VARIABLE ok_count: integer = 0\n"
@@ -415,7 +419,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tRETURN Success(ok_count)\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(run()).value_or(-1))\n"
+        "\tprint(block_on_task(run()).value_or(-1))\n"
         "END FUNCTION main\n",
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n"
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n16\n");
@@ -427,6 +431,7 @@ void test_regression_155_async_tcp_reactor(void) {
     timespec_get(&start, TIME_UTC);
     {
         RunResult result = run_source(
+            "FROM std::asynchronous IMPORT block_on_task\n"
             "FROM std IMPORT tcp\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
             "\tVARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR\n"
@@ -451,7 +456,7 @@ void test_regression_155_async_tcp_reactor(void) {
             "\tRETURN Success(\"done\")\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tprint(block_on(run()).value_or(\"failed\"))\n"
+            "\tprint(block_on_task(run()).value_or(\"failed\"))\n"
             "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                       result.diagnostics);
@@ -474,6 +479,7 @@ void test_regression_155_async_tcp_reactor(void) {
         source, sizeof source,
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION connect_once(port: integer) RETURNS Future OF string:\n"
         "\tVARIABLE result: Result OF tcp::TcpStream AND string = AWAIT tcp::TcpStream::connect_asynchronous(\"127.0.0.1\", port)\n"
         "\tMATCH result:\n"
@@ -487,7 +493,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tEND\n"
         "END FUNCTION connect_once\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF string:\n"
-        "\tVARIABLE pending: Task OF string = spawn(connect_once(port))\n"
+        "\tVARIABLE pending: Task OF string = spawn_task(connect_once(port))\n"
         "\tAWAIT asynchronous::sleep(100)\n"
         "\tprint(pending.cancel())\n"
         "\tAWAIT asynchronous::sleep(100)\n"
@@ -495,7 +501,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tRETURN \"done\"\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(run(%d)))\n"
+        "\tprint(block_on_task(run(%d)))\n"
         "END FUNCTION main\n",
         filled.port);
     timespec_get(&start, TIME_UTC);
@@ -510,6 +516,7 @@ void test_regression_155_async_tcp_reactor(void) {
     freya_vm_tcp_async_set_timeout_for_test(300);
     snprintf(
         source, sizeof source,
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "FROM std IMPORT tcp\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF string:\n"
         "\tVARIABLE result: Result OF tcp::TcpStream AND string = AWAIT tcp::TcpStream::connect_asynchronous(\"127.0.0.1\", port)\n"
@@ -524,7 +531,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tEND\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(run(%d)))\n"
+        "\tprint(block_on_task(run(%d)))\n"
         "END FUNCTION main\n",
         filled.port);
     timespec_get(&start, TIME_UTC);
@@ -550,6 +557,7 @@ void test_regression_155_async_tcp_reactor(void) {
     expect_output(
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION accept_once(listener: tcp::TcpListener) RETURNS Future OF (Result OF tcp::TcpStream AND string):\n"
         "\tDEFER print(\"defer accept\")\n"
         "\tRETURN AWAIT listener.accept_asynchronous()\n"
@@ -560,8 +568,8 @@ void test_regression_155_async_tcp_reactor(void) {
         "END FUNCTION quick\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR\n"
-        "\tVARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn(accept_once(listener))\n"
-        "\tprint(block_on(quick()))\n"
+        "\tVARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn_task(accept_once(listener))\n"
+        "\tprint(block_on_task(quick()))\n"
         "\tprint(pending.is_done())\n"
         "\tlistener.close()\n"
         "\tprint(\"main done\")\n"
@@ -582,6 +590,7 @@ void test_regression_155_async_tcp_reactor(void) {
             source, sizeof source,
             "FROM std IMPORT tcp\n"
             "FROM std IMPORT asynchronous\n"
+            "FROM std::asynchronous IMPORT block_on_task\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF (Result OF string AND string):\n"
             "\tVARIABLE client: tcp::TcpStream = AWAIT tcp::TcpStream::connect_asynchronous(\"127.0.0.1\", port) OTHERWISE ERROR\n"
             "\tAWAIT asynchronous::sleep(100)\n"
@@ -600,7 +609,7 @@ void test_regression_155_async_tcp_reactor(void) {
             "\tEND\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tprint(block_on(run(%d)).value_or(\"failed\"))\n"
+            "\tprint(block_on_task(run(%d)).value_or(\"failed\"))\n"
             "END FUNCTION main\n",
             server.port);
         timespec_get(&start, TIME_UTC);
@@ -624,6 +633,7 @@ void test_regression_155_async_tcp_reactor(void) {
     expect_output(
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION connect_once(port: integer) RETURNS Future OF (Result OF tcp::TcpStream AND string):\n"
         "\tDEFER print(\"defer connect\")\n"
         "\tRETURN AWAIT tcp::TcpStream::connect_asynchronous(\"localhost\", port)\n"
@@ -635,8 +645,8 @@ void test_regression_155_async_tcp_reactor(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR\n"
         "\tVARIABLE port: integer = listener.local_port() OTHERWISE ERROR\n"
-        "\tVARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn(connect_once(port))\n"
-        "\tprint(block_on(quick()))\n"
+        "\tVARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn_task(connect_once(port))\n"
+        "\tprint(block_on_task(quick()))\n"
         "\tprint(pending.is_done())\n"
         "\tlistener.close()\n"
         "\tprint(\"main done\")\n"
@@ -653,6 +663,7 @@ void test_regression_155_async_tcp_reactor(void) {
     expect_output(
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION read_once(stream: tcp::TcpStream) RETURNS Future OF (Result OF string AND string):\n"
         "\tRETURN AWAIT stream.read_asynchronous(64)\n"
         "END FUNCTION read_once\n"
@@ -664,7 +675,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tWHILE i LESS THAN 50:\n"
         "\t\tVARIABLE client: tcp::TcpStream = AWAIT tcp::TcpStream::connect_asynchronous(\"127.0.0.1\", port) OTHERWISE ERROR\n"
         "\t\tVARIABLE accepted: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR\n"
-        "\t\tVARIABLE pending: Task OF (Result OF string AND string) = spawn(read_once(client))\n"
+        "\t\tVARIABLE pending: Task OF (Result OF string AND string) = spawn_task(read_once(client))\n"
         "\t\tBIND writes + accepted.write(\"x\").value_or(-1) TO writes\n"
         "\t\tVARIABLE cancelled: boolean = pending.cancel()\n"
         "\t\tAWAIT asynchronous::sleep(1)\n"
@@ -677,7 +688,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tRETURN Success(\"done\")\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(run()).value_or(\"failed\"))\n"
+        "\tprint(block_on_task(run()).value_or(\"failed\"))\n"
         "END FUNCTION main\n",
         "50\ndone\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 15000);

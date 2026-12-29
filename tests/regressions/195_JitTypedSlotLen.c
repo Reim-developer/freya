@@ -376,6 +376,7 @@ void test_regression_195_jit_typed_slot_len(void) {
        callee span attribution for its errors. */
     assert_same_as_vm(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE GENERATOR FUNCTION lengths(MUTABLE VARIABLE "
         "xs: ARRAY OF integer) RETURNS Iterator OF integer:\n"
         "\tMUTABLE VARIABLE i: integer = 0\n"
@@ -402,7 +403,7 @@ void test_regression_195_jit_typed_slot_len(void) {
         "\t\tprint(value)\n"
         "\tEND\n"
         "\tprint(len(xs))\n"
-        "\tprint(block_on(total_len(xs)))\n"
+        "\tprint(block_on_task(total_len(xs)))\n"
         "END FUNCTION main\n",
         0);
 

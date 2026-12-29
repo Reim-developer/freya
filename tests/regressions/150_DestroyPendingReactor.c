@@ -26,6 +26,7 @@ void test_regression_150_destroy_pending_reactor(void) {
     timespec_get(&start, TIME_UTC);
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF void:\n"
         "\tDEFER print(\"defer sleep\")\n"
         "\tAWAIT asynchronous::sleep(60000)\n"
@@ -48,9 +49,9 @@ void test_regression_150_destroy_pending_reactor(void) {
         "END FUNCTION quick\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"
-        "\tVARIABLE a: Task OF void = spawn(slow())\n"
-        "\tVARIABLE b: Task OF void = spawn(selecting(ch))\n"
-        "\tprint(block_on(quick()))\n"
+        "\tVARIABLE a: Task OF void = spawn_task(slow())\n"
+        "\tVARIABLE b: Task OF void = spawn_task(selecting(ch))\n"
+        "\tprint(block_on_task(quick()))\n"
         "\tprint(\"main done\")\n"
         "END FUNCTION main\n",
         "defer sleep\n"
@@ -65,6 +66,7 @@ void test_regression_150_destroy_pending_reactor(void) {
        leftover waiter and its interest. */
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "FROM std IMPORT time\n"
         "PRIVATE ASYNCHRONOUS FUNCTION waiter(ch: Channel OF integer) RETURNS Future OF integer:\n"
         "\tVARIABLE value: Maybe OF integer = AWAIT asynchronous::recv OF integer(ch)\n"
@@ -79,8 +81,8 @@ void test_regression_150_destroy_pending_reactor(void) {
         "\t\ttime::sleep_ms(100)\n"
         "\t\tRETURN ch.send(77)\n"
         "\tEND)\n"
-        "\tVARIABLE task: Task OF integer = spawn(waiter(ch))\n"
-        "\tblock_on(quick())\n"
+        "\tVARIABLE task: Task OF integer = spawn_task(waiter(ch))\n"
+        "\tblock_on_task(quick())\n"
         "\tprint(\"dropped\")\n"
         "\tVARIABLE value: Maybe OF integer = ch.recv()\n"
         "\tprint(value.value_or(-1))\n"

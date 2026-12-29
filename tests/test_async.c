@@ -16,43 +16,45 @@ static void expect_differential(const char *source) {
     TEST_ASSERT_EQUAL_STRING(vm.diagnostics, jit.diagnostics);
 }
 
-static void test_await_sleep_and_spawn(void) {
+static void test_await_sleep_and_spawn_task(void) {
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) RETURNS Future OF integer:\n"
         "\tAWAIT asynchronous::sleep(5)\n"
         "\tRETURN x * 2\n"
         "END FUNCTION fetch\n"
         "PRIVATE ASYNCHRONOUS FUNCTION both() RETURNS Future OF integer:\n"
         "\tVARIABLE a: integer = AWAIT fetch(21)\n"
-        "\tVARIABLE task: Task OF integer = spawn(fetch(100))\n"
+        "\tVARIABLE task: Task OF integer = spawn_task(fetch(100))\n"
         "\tVARIABLE b: integer = AWAIT task\n"
         "\tRETURN a + b\n"
         "END FUNCTION both\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(both()))\n"
+        "\tprint(block_on_task(both()))\n"
         "END FUNCTION main\n",
         "242\n");
 }
 
 static void test_yield_interleaving(void) {
-    /* Spawned tasks run only inside block_on, in FIFO order;
+    /* Spawned tasks run only inside block_on_task, in FIFO order;
        a yield requeues behind the other task. */
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION worker(name: string) RETURNS Future OF void:\n"
         "\tprint(name + \"1\")\n"
         "\tAWAIT asynchronous::yield_now()\n"
         "\tprint(name + \"2\")\n"
         "END FUNCTION worker\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
-        "\tVARIABLE a: Task OF void = spawn(worker(\"a\"))\n"
-        "\tVARIABLE b: Task OF void = spawn(worker(\"b\"))\n"
+        "\tVARIABLE a: Task OF void = spawn_task(worker(\"a\"))\n"
+        "\tVARIABLE b: Task OF void = spawn_task(worker(\"b\"))\n"
         "\tAWAIT a\n"
         "\tAWAIT b\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tblock_on(run())\n"
+        "\tblock_on_task(run())\n"
         "END FUNCTION main\n",
         "a1\nb1\na2\nb2\n");
 }
@@ -60,13 +62,14 @@ static void test_yield_interleaving(void) {
 static void test_error_propagation(void) {
     expect_error(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION boom() RETURNS Future OF integer:\n"
         "\tAWAIT asynchronous::yield_now()\n"
         "\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
         "\tRETURN xs AT 5\n"
         "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(boom()))\n"
+        "\tprint(block_on_task(boom()))\n"
         "END FUNCTION main\n",
         "out of bounds");
 }
@@ -74,33 +77,35 @@ static void test_error_propagation(void) {
 static void test_cancellation(void) {
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF integer:\n"
         "\tAWAIT asynchronous::sleep(10000)\n"
         "\tRETURN 1\n"
         "END FUNCTION slow\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
-        "\tVARIABLE task: Task OF integer = spawn(slow())\n"
+        "\tVARIABLE task: Task OF integer = spawn_task(slow())\n"
         "\tprint(task.cancel())\n"
         "\tprint(task.cancel())\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tblock_on(run())\n"
+        "\tblock_on_task(run())\n"
         "END FUNCTION main\n",
         "true\nfalse\n");
     /* Awaiting a cancelled task fails at the await point. */
     expect_error(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF integer:\n"
         "\tAWAIT asynchronous::sleep(10000)\n"
         "\tRETURN 1\n"
         "END FUNCTION slow\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:\n"
-        "\tVARIABLE task: Task OF integer = spawn(slow())\n"
+        "\tVARIABLE task: Task OF integer = spawn_task(slow())\n"
         "\ttask.cancel()\n"
         "\tRETURN AWAIT task\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(run()))\n"
+        "\tprint(block_on_task(run()))\n"
         "END FUNCTION main\n",
         "task cancelled");
 }
@@ -112,15 +117,16 @@ static void test_deadlock_diagnostic(void) {
        deadlock diagnostic, so that stdout is pinned. */
     expect_error_after_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF integer) = ARRAY END\n"
         "\tVARIABLE stuck: Function() RETURNS Future OF integer = ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE tasks () RETURNS Future OF integer:\n"
         "\t\tAWAIT asynchronous::yield_now()\n"
         "\t\tRETURN AWAIT tasks AT 0\n"
         "\tEND\n"
-        "\tVARIABLE task: Task OF integer = spawn(stuck())\n"
+        "\tVARIABLE task: Task OF integer = spawn_task(stuck())\n"
         "\ttasks.push(task)\n"
-        "\tprint(block_on(task))\n"
+        "\tprint(block_on_task(task))\n"
         "END FUNCTION main\n",
         "\n",
         "deadlock");
@@ -134,26 +140,28 @@ static void test_await_outside_async_rejected(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(AWAIT f())\n"
         "END FUNCTION main\n",
-        "block_on");
+        "block_on_task");
 }
 
-static void test_block_on_inside_async_rejected(void) {
+static void test_block_on_task_inside_async_rejected(void) {
     expect_error(
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION f() RETURNS Future OF integer:\n"
         "\tRETURN 1\n"
         "END FUNCTION f\n"
         "PRIVATE ASYNCHRONOUS FUNCTION g() RETURNS Future OF integer:\n"
-        "\tRETURN block_on(f())\n"
+        "\tRETURN block_on_task(f())\n"
         "END FUNCTION g\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(g()))\n"
+        "\tprint(block_on_task(g()))\n"
         "END FUNCTION main\n",
-        "block_on");
+        "block_on_task");
 }
 
 static void test_async_lambda_and_is_done(void) {
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE f: Function(integer) RETURNS Future OF integer = ASYNCHRONOUS ANONYMOUS FUNCTION (x: integer) RETURNS Future OF integer:\n"
         "\t\tAWAIT asynchronous::yield_now()\n"
@@ -161,7 +169,7 @@ static void test_async_lambda_and_is_done(void) {
         "\tEND\n"
         "\tVARIABLE future: Future OF integer = f(41)\n"
         "\tprint(future.is_done())\n"
-        "\tprint(block_on(future))\n"
+        "\tprint(block_on_task(future))\n"
         "\tprint(future.is_done())\n"
         "END FUNCTION main\n",
         "false\n42\ntrue\n");
@@ -170,6 +178,7 @@ static void test_async_lambda_and_is_done(void) {
 static void test_channel_async_recv(void) {
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION produce(ch: Channel OF integer) RETURNS Future OF void:\n"
         "\tAWAIT asynchronous::sleep(1)\n"
         "\tch.send(7)\n"
@@ -177,7 +186,7 @@ static void test_channel_async_recv(void) {
         "END FUNCTION produce\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"
-        "\tVARIABLE task: Task OF void = spawn(produce(ch))\n"
+        "\tVARIABLE task: Task OF void = spawn_task(produce(ch))\n"
         "\tMATCH AWAIT asynchronous::recv OF integer(ch):\n"
         "\t\tCASE Some(v):\n"
         "\t\t\tprint(v)\n"
@@ -189,7 +198,7 @@ static void test_channel_async_recv(void) {
         "\tAWAIT task\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tblock_on(run())\n"
+        "\tblock_on_task(run())\n"
         "END FUNCTION main\n",
         "7\n");
 }
@@ -197,6 +206,7 @@ static void test_channel_async_recv(void) {
 static void test_jit_differential(void) {
     expect_differential(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION step(x: integer) RETURNS Future OF integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..x:\n"
@@ -208,18 +218,19 @@ static void test_jit_differential(void) {
         "\tRETURN total\n"
         "END FUNCTION step\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(step(10)))\n"
-        "\tprint(block_on(step(0)))\n"
+        "\tprint(block_on_task(step(10)))\n"
+        "\tprint(block_on_task(step(0)))\n"
         "END FUNCTION main\n");
     expect_differential(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION boom() RETURNS Future OF integer:\n"
         "\tAWAIT asynchronous::yield_now()\n"
         "\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
         "\tRETURN xs AT 9\n"
         "END FUNCTION boom\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(boom()))\n"
+        "\tprint(block_on_task(boom()))\n"
         "END FUNCTION main\n");
 }
 
@@ -228,6 +239,7 @@ static void test_gc_pressure_and_cycles(void) {
     size_t previous = freya_gc_set_root_threshold(1);
     RunResult result = run_source(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD next: ARRAY OF Node\n"
         "END STRUCTURE Node\n"
@@ -241,7 +253,7 @@ static void test_gc_pressure_and_cycles(void) {
         "\t\tMUTABLE VARIABLE a: Node = NEW Node(next: ARRAY END)\n"
         "\t\tVARIABLE b: Node = NEW Node(next: ARRAY a END)\n"
         "\t\tBIND ARRAY b END TO a.next\n"
-        "\t\tBIND total + block_on(hold(a)) TO total\n"
+        "\t\tBIND total + block_on_task(hold(a)) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
         "END FUNCTION main\n");
@@ -258,6 +270,7 @@ static void test_gc_pressure_and_cycles(void) {
 static void test_async_methods(void) {
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
         "END STRUCTURE Counter\n"
@@ -284,7 +297,7 @@ static void test_async_methods(void) {
         "\tprint(AWAIT greeter.greet())\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tblock_on(run())\n"
+        "\tblock_on_task(run())\n"
         "END FUNCTION main\n",
         "42\nfreya\n");
 }
@@ -294,10 +307,11 @@ static void test_async_send_backpressure(void) {
        receive frees the slot, then completes with true. */
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tVARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 1)\n"
         "\tprint(AWAIT asynchronous::send OF integer(channel, 7))\n"
-        "\tVARIABLE sender: Task OF boolean = spawn(asynchronous::send OF integer(channel, 8))\n"
+        "\tVARIABLE sender: Task OF boolean = spawn_task(asynchronous::send OF integer(channel, 8))\n"
         "\tMATCH AWAIT asynchronous::recv OF integer(channel):\n"
         "\t\tCASE Some(value):\n"
         "\t\t\tprint(value)\n"
@@ -317,23 +331,25 @@ static void test_async_send_backpressure(void) {
         "\tEND\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tblock_on(run())\n"
+        "\tblock_on_task(run())\n"
         "END FUNCTION main\n",
         "true\n7\ntrue\n8\n");
     expect_error(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tVARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 1)\n"
         "\tprint(AWAIT asynchronous::send OF integer(channel, \"nope\"))\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tblock_on(run())\n"
+        "\tblock_on_task(run())\n"
         "END FUNCTION main\n",
         "argument type mismatch: expected integer, found string");
 }
 
 static void test_async_write_then_read_file(void) {
     expect_output(
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "FROM std IMPORT fs\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tMATCH AWAIT fs::write_asynchronous(\"freya-async-test.txt\", \"hello async\"):\n"
@@ -354,7 +370,7 @@ static void test_async_write_then_read_file(void) {
         "\tEND\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tblock_on(run())\n"
+        "\tblock_on_task(run())\n"
         "END FUNCTION main\n",
         "11\nhello async\n");
     remove("freya-async-test.txt");
@@ -366,6 +382,7 @@ static void test_channel_wake_from_thread(void) {
        a polling interval. */
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "FROM std IMPORT time\n"
         "PRIVATE ASYNCHRONOUS FUNCTION waiter(channel: Channel OF integer) RETURNS Future OF integer:\n"
         "\tMATCH AWAIT asynchronous::recv OF integer(channel):\n"
@@ -383,7 +400,7 @@ static void test_channel_wake_from_thread(void) {
         "\t\ttime::sleep_ms(50)\n"
         "\t\tRETURN channel.send(99)\n"
         "\tEND)\n"
-        "\tprint(block_on(waiter(channel)))\n"
+        "\tprint(block_on_task(waiter(channel)))\n"
         "\tMATCH producer.join():\n"
         "\t\tCASE Success(sent):\n"
         "\t\t\tprint(sent)\n"
@@ -401,9 +418,10 @@ static void test_async_rendezvous_channel(void) {
        receiver takes the value; neither blocks the loop. */
     expect_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 0)\n"
-        "\tVARIABLE sender: Task OF boolean = spawn(asynchronous::send OF integer(ch, 7))\n"
+        "\tVARIABLE sender: Task OF boolean = spawn_task(asynchronous::send OF integer(ch, 7))\n"
         "\tVARIABLE value: Maybe OF integer = AWAIT asynchronous::recv OF integer(ch)\n"
         "\tVARIABLE sent: boolean = AWAIT sender\n"
         "\tIF sent:\n"
@@ -412,7 +430,7 @@ static void test_async_rendezvous_channel(void) {
         "\tRETURN -1\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(run()))\n"
+        "\tprint(block_on_task(run()))\n"
         "END FUNCTION main\n",
         "7\n");
 }
@@ -423,13 +441,14 @@ static void test_async_select_suspends_and_timeout(void) {
 	   the after arm bounds a receive nobody sends to. */
 	expect_output(
 		"FROM std IMPORT asynchronous\n"
+		"FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
 		"PRIVATE ASYNCHRONOUS FUNCTION sender(ch: Channel OF integer) RETURNS Future OF boolean:\n"
 		"\tAWAIT asynchronous::sleep(20)\n"
 		"\tRETURN AWAIT asynchronous::send OF integer(ch, 33)\n"
 		"END FUNCTION sender\n"
 		"PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:\n"
 		"\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 0)\n"
-		"\tVARIABLE task: Task OF boolean = spawn(sender(ch))\n"
+		"\tVARIABLE task: Task OF boolean = spawn_task(sender(ch))\n"
 		"\tMUTABLE VARIABLE got: integer = -1\n"
 		"\tSELECT:\n"
 		"\t\tCASE value = ch.recv():\n"
@@ -459,8 +478,8 @@ static void test_async_select_suspends_and_timeout(void) {
 		"\tRETURN got\n"
 		"END FUNCTION timeout_run\n"
 		"PRIVATE FUNCTION main() RETURNS void:\n"
-		"\tprint(block_on(run()))\n"
-		"\tprint(block_on(timeout_run()))\n"
+		"\tprint(block_on_task(run()))\n"
+		"\tprint(block_on_task(timeout_run()))\n"
 		"END FUNCTION main\n",
 		"33\n44\n");
 }
@@ -471,6 +490,7 @@ static void test_async_select_cancellation(void) {
 	   nothing and takes the default arm. */
 	expect_output(
 		"FROM std IMPORT asynchronous\n"
+		"FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
 		"PRIVATE ASYNCHRONOUS FUNCTION blocked(ch: Channel OF integer) RETURNS Future OF integer:\n"
 		"\tSELECT:\n"
 		"\t\tCASE ok = ch.send(99):\n"
@@ -484,7 +504,7 @@ static void test_async_select_cancellation(void) {
 		"END FUNCTION blocked\n"
 		"PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:\n"
 		"\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 0)\n"
-		"\tVARIABLE task: Task OF integer = spawn(blocked(ch))\n"
+		"\tVARIABLE task: Task OF integer = spawn_task(blocked(ch))\n"
 		"\tAWAIT asynchronous::sleep(20)\n"
 		"\ttask.cancel()\n"
 		"\tAWAIT asynchronous::sleep(20)\n"
@@ -499,20 +519,20 @@ static void test_async_select_cancellation(void) {
 		"\tRETURN -2\n"
 		"END FUNCTION run\n"
 		"PRIVATE FUNCTION main() RETURNS void:\n"
-		"\tprint(block_on(run()))\n"
+		"\tprint(block_on_task(run()))\n"
 		"END FUNCTION main\n",
 		"5\n");
 }
 
 int main(void) {
     UNITY_BEGIN();
-    RUN_TEST(test_await_sleep_and_spawn);
+    RUN_TEST(test_await_sleep_and_spawn_task);
     RUN_TEST(test_yield_interleaving);
     RUN_TEST(test_error_propagation);
     RUN_TEST(test_cancellation);
     RUN_TEST(test_deadlock_diagnostic);
     RUN_TEST(test_await_outside_async_rejected);
-    RUN_TEST(test_block_on_inside_async_rejected);
+    RUN_TEST(test_block_on_task_inside_async_rejected);
     RUN_TEST(test_async_lambda_and_is_done);
     RUN_TEST(test_channel_async_recv);
     RUN_TEST(test_jit_differential);

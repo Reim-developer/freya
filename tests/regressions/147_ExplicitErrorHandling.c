@@ -56,6 +56,7 @@ void test_regression_147_explicit_error_handling(void) {
 
     /* Maybe propagation and async propagation. */
     expect_output(
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE FUNCTION head(xs: ARRAY OF integer) RETURNS Maybe OF integer:\n"
         "\tMUTABLE VARIABLE copy: ARRAY OF integer = xs\n"
         "\tVARIABLE first: integer = copy.pop() OTHERWISE ABSENT\n"
@@ -74,8 +75,8 @@ void test_regression_147_explicit_error_handling(void) {
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(head(ARRAY 9 END).value_or(-1))\n"
         "\tprint(head(ARRAY END).value_or(-1))\n"
-        "\tprint(block_on(load(TRUE)).value_or(-1))\n"
-        "\tprint(block_on(load(FALSE)).is_failure())\n"
+        "\tprint(block_on_task(load(TRUE)).value_or(-1))\n"
+        "\tprint(block_on_task(load(FALSE)).is_failure())\n"
         "END FUNCTION main\n",
         "9\n-1\n8\ntrue\n");
 
