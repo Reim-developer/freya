@@ -411,7 +411,6 @@ struct Builder {
             }
             return renderCommentBlock(tokenTexts[i]);
         }
-        return std::string();
     }
 
     /* Contiguous // lines directly above offset, or the
