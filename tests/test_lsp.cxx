@@ -534,6 +534,218 @@ static void rich_session(const std::string &root) {
 #endif
 }
 
+/* Module cache invalidation over the protocol: an edit to
+   an open imported buffer, a signature change, restoring
+   it, and removing and re-adding the import must each move
+   the importer's diagnostics exactly as an uncached server
+   would, while hover, completion, and document symbols
+   keep answering from the current text. Diagnostics events
+   are read in order, so a stale cache serving the previous
+   signature fails the sequence, not just a substring. */
+static void cache_session(const std::string &root) {
+    std::string dir = root + "/cache";
+#if defined(_WIN32)
+    _mkdir(dir.c_str());
+#else
+    mkdir(dir.c_str(), 0777);
+#endif
+    check(write_file(dir + "/lib.frey", LIB), "cache write lib");
+    check(write_file(dir + "/main.frey", MAIN),
+          "cache write main");
+    check(write_file(dir + "/build.frey",
+                     "IMPORT std::build FROM std AS build\n"
+                     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+                     "\tb.crate(\"lib\", root: \"lib.frey\")\n"
+                     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+                     "\tRETURN b.graph(ARRAY app END)\n"
+                     "END FUNCTION targets\n"),
+          "cache write build");
+    /* A well-formed file URI: file:///D:/... on Windows,
+       file:///tmp/... elsewhere. The two-slash form leaves
+       the drive letter in the path the loader searches. */
+    std::string root_uri =
+        "file:///" +
+        (dir[0] == '/' ? dir.substr(1) : dir);
+    std::string main_uri = root_uri + "/main.frey";
+    std::string lib_uri = root_uri + "/lib.frey";
+    std::FILE *in = std::tmpfile();
+    std::FILE *out = std::tmpfile();
+    std::FILE *err = std::tmpfile();
+    if (in == nullptr || out == nullptr || err == nullptr) {
+        check(false, "cache session tmpfiles");
+        return;
+    }
+    frame(in, "{\"jsonrpc\":\"2.0\",\"id\":300,\"method\":"
+              "\"initialize\",\"params\":{\"rootUri\":\"" +
+                  root_uri +
+                  "\",\"capabilities\":{},"
+                  "\"initializationOptions\":{"
+                  "\"backgroundIndex\":false}}}");
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"initialized\",\"params\":{}}");
+    auto open_doc = [&](const std::string &uri,
+                        const char *text) {
+        frame(in,
+              "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"textDocument/didOpen\",\"params\":"
+              "{\"textDocument\":{\"uri\":\"" +
+                  uri +
+                  "\",\"languageId\":\"freya\",\"version\":1,"
+                  "\"text\":\"" +
+                  json_escape(text) + "\"}}}");
+    };
+    auto change_doc = [&](const std::string &uri, int version,
+                          const std::string &text) {
+        frame(in,
+              "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"textDocument/didChange\",\"params\":"
+              "{\"textDocument\":{\"uri\":\"" +
+                  uri + "\",\"version\":" +
+                  std::to_string(version) +
+                  "},\"contentChanges\":[{\"text\":\"" +
+                  json_escape(text) + "\"}]}}");
+    };
+    auto request = [&](int id, const char *method,
+                       const std::string &params) {
+        frame(in, "{\"jsonrpc\":\"2.0\",\"id\":" +
+                      std::to_string(id) + ",\"method\":\"" +
+                      method + "\",\"params\":" + params + "}");
+    };
+    open_doc(main_uri, MAIN);
+    open_doc(lib_uri, LIB);
+    /* Body edit in the importer: clean, cached imports. */
+    std::string main_v2 = MAIN;
+    main_v2.replace(main_v2.find("add(20, 22)"), 11,
+                    "add(21, 22)");
+    change_doc(main_uri, 2, main_v2);
+    int line = 0;
+    int character = 0;
+    position_of(MAIN, "lib::add", 0, &line, &character);
+    std::string at_add =
+        "{\"textDocument\":{\"uri\":\"" + main_uri +
+        "\"},\"position\":{\"line\":" + std::to_string(line) +
+        ",\"character\":" + std::to_string(character + 6) +
+        "}}";
+    request(301, "textDocument/hover", at_add);
+    request(302, "textDocument/completion", at_add);
+    request(303, "textDocument/documentSymbol",
+            "{\"textDocument\":{\"uri\":\"" + main_uri +
+                "\"}}");
+    /* Signature change in the open imported buffer: the
+       importer's diagnostics must move. */
+    std::string lib_v2 = LIB;
+    lib_v2.replace(lib_v2.find(
+                       "add(left: integer, right: integer)"),
+                   34, "add(left: integer)               ");
+    lib_v2.replace(lib_v2.find("RETURN left + right"), 19,
+                   "RETURN left        ");
+    change_doc(lib_uri, 2, lib_v2);
+    /* A request between edits: pipelined didChange writes
+       for one file coalesce into the latest version, by
+       design, so each version needs a read after it. */
+    request(305, "textDocument/hover", at_add);
+    /* Restoring the buffer restores clean diagnostics. */
+    change_doc(lib_uri, 3, LIB);
+    request(306, "textDocument/hover", at_add);
+    /* Removing the import, then re-adding it with a call
+       to a missing member, then fixing the call. */
+    change_doc(main_uri, 3,
+               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "\tprint(1)\n"
+               "END FUNCTION main\n");
+    request(307, "textDocument/documentSymbol",
+            "{\"textDocument\":{\"uri\":\"" + main_uri +
+                "\"}}");
+    std::string main_broken = MAIN;
+    main_broken.replace(main_broken.find("lib::add"), 8,
+                        "lib::nope");
+    change_doc(main_uri, 4, main_broken);
+    request(308, "textDocument/hover", at_add);
+    change_doc(main_uri, 5, MAIN);
+    request(304, "textDocument/hover", at_add);
+    frame(in, "{\"jsonrpc\":\"2.0\",\"id\":399,\"method\":"
+              "\"shutdown\"}");
+    std::rewind(in);
+    freya::lsp::Server server(in, out, err);
+    int status = server.run();
+    check(status == 0, "cache session exits 0 after shutdown");
+    std::fflush(out);
+    std::rewind(out);
+    std::string output;
+    char buffer[8192];
+    std::size_t got;
+    while ((got = std::fread(buffer, 1, sizeof buffer, out)) >
+           0) {
+        output.append(buffer, got);
+    }
+    std::fclose(in);
+    std::fclose(out);
+    std::fclose(err);
+    for (int id = 301; id <= 308; id++) {
+        check(contains(output,
+                       ("\"id\":" + std::to_string(id)).c_str()),
+              ("cache request " + std::to_string(id) +
+               " answered")
+                  .c_str());
+    }
+    check(contains(output, "add"),
+          "cache hover and completion name add");
+    check(contains(output, "greet"),
+          "cache document symbols name greet");
+    /* The diagnostics sequence for main: clean on open and
+       on the body edit, dirty after the imported signature
+       moved, clean after it moved back, clean without the
+       import, dirty on the missing member, clean fixed. */
+    std::string sequence;
+    std::size_t at = 0;
+    while (true) {
+        std::size_t found = output.find(
+            "publishDiagnostics", at);
+        if (found == std::string::npos) {
+            break;
+        }
+        std::size_t end = output.find("Content-Length",
+                                      found);
+        std::string event = output.substr(
+            found, end == std::string::npos
+                       ? std::string::npos
+                       : end - found);
+        if (event.find("/main.frey") != std::string::npos) {
+            bool empty =
+                event.find("\"diagnostics\":[]") !=
+                std::string::npos;
+            sequence += empty ? "." : "X";
+        }
+        at = found + 1;
+    }
+    std::string first_message;
+    {
+        std::size_t at_message =
+            output.find("\"message\":\"");
+        if (at_message != std::string::npos) {
+            std::size_t begin = at_message + 11;
+            std::size_t end_message =
+                output.find("\"", begin);
+            first_message = output.substr(
+                begin, end_message == std::string::npos
+                           ? std::string::npos
+                           : end_message - begin);
+        }
+    }
+    check(sequence.find("..X..X.") != std::string::npos,
+          ("cache diagnostics sequence " + sequence + " " +
+           first_message)
+              .c_str());
+    std::remove((dir + "/lib.frey").c_str());
+    std::remove((dir + "/main.frey").c_str());
+    std::remove((dir + "/build.frey").c_str());
+#if defined(_WIN32)
+    _rmdir(dir.c_str());
+#else
+    rmdir(dir.c_str());
+#endif
+}
+
 int main() {
     char directory[512];
 #if defined(_WIN32)
@@ -744,6 +956,7 @@ int main() {
           "request after shutdown answered with error");
 
     rich_session(root);
+    cache_session(root);
     std::remove((root + "/lib.frey").c_str());
     std::remove((root + "/main.frey").c_str());
     std::remove((root + "/build.frey").c_str());

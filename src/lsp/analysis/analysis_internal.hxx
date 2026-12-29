@@ -57,6 +57,13 @@ struct Builder {
     std::size_t indexedSymbols = 0;
     std::vector<std::size_t> newlineOffsets;
     bool newlineOffsetsBuilt = false;
+    /* Indices of COMMENT block tokens in source order,
+       built once: finding the block before a declaration
+       used to scan the token stream backwards from the end
+       of the file per declaration, quadratic in a file
+       with no comment blocks at all. */
+    mutable std::vector<std::size_t> commentTokens;
+    mutable bool commentTokensBuilt = false;
 
     void ensureSymbolIndexes() {
         while (indexedSymbols < out.file_.symbols.size()) {
@@ -290,14 +297,33 @@ struct Builder {
        a documented one inherits nothing. Empty when there
        is none. */
     std::string commentBlockDoc(std::size_t offset) const {
-        for (std::size_t i = tokens.size(); i-- > 0;) {
-            const FreyaToken &token = tokens[i];
-            if (token.span.offset >= offset) {
-                continue;
+        if (!commentTokensBuilt) {
+            for (std::size_t i = 0; i < tokens.size(); i++) {
+                if (tokens[i].kind ==
+                    FREYA_TOK_COMMENT_BLOCK) {
+                    commentTokens.push_back(i);
+                }
             }
-            if (token.kind != FREYA_TOK_COMMENT_BLOCK) {
-                continue;
+            commentTokensBuilt = true;
+        }
+        /* The nearest comment block before the declaration,
+           exactly the one the backward scan found first. */
+        std::size_t lo = 0;
+        std::size_t hi = commentTokens.size();
+        while (lo < hi) {
+            std::size_t mid = lo + (hi - lo) / 2;
+            if (tokens[commentTokens[mid]].span.offset <
+                offset) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
             }
+        }
+        if (lo == 0) {
+            return std::string();
+        }
+        {
+            std::size_t i = commentTokens[lo - 1];
             bool seenPrefix = false;
             bool inAnnotations = false;
             bool afterAnnotations = false;
@@ -385,7 +411,6 @@ struct Builder {
             }
             return renderCommentBlock(tokenTexts[i]);
         }
-        return std::string();
     }
 
     /* Contiguous // lines directly above offset, or the

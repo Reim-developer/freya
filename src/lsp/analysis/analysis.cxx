@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <set>
+#include <unordered_map>
 #include <utility>
 
 #include "freya/checker.h"
@@ -840,9 +841,110 @@ void collectDiagnostics(ParsedAst &out, const FreyaDiagList &diags,
 
 } // namespace
 
+namespace {
+
+/* The checker configuration every checked snapshot uses,
+   as the module cache options key: a body recorded clean
+   under one configuration is never skipped under another. */
+constexpr std::uint64_t kCheckOptionsKey =
+    (1ull << 0) /* include_tests */ |
+    (1ull << 1) /* entry_tests_only */;
+    /* require_main is 0. */
+
+/* Marks bodies the module cache has already seen check
+   clean against this exact import closure. Declaration
+   validation still runs over every declaration; only the
+   body walk is skipped, and only for imported files. */
+void markCheckedBodies(FreyaModuleCache *cache,
+                       const FreyaLoadInfo &info,
+                       FreyaProgram &program) {
+    std::unordered_map<std::string, const FreyaLoadedFile *>
+        byPath;
+    for (std::size_t i = 0; i < info.files.count; i++) {
+        const FreyaLoadedFile *file =
+            vecAt<FreyaLoadedFile>(info.files, i);
+        byPath[normalizePath(file->path)] = file;
+    }
+    auto mark = [&](FreyaFunction *function,
+                    const char *fallbackFile) {
+        const char *file = function->file != nullptr
+                               ? function->file
+                               : fallbackFile;
+        if (file == nullptr) {
+            return;
+        }
+        auto found = byPath.find(normalizePath(file));
+        if (found != byPath.end() &&
+            freya_module_cache_body_checked(
+                cache, found->second, kCheckOptionsKey)) {
+            function->body_checked = 1;
+        }
+    };
+    for (std::size_t i = 0; i < program.functions.count; i++) {
+        mark(static_cast<FreyaFunction *>(
+                 freya_vec_get(&program.functions, i)),
+             nullptr);
+    }
+    for (std::size_t i = 0;
+         i < program.implement_blocks.count; i++) {
+        const FreyaImplementDecl *implement =
+            vecAt<FreyaImplementDecl>(program.implement_blocks,
+                                      i);
+        for (std::size_t j = 0; j < implement->methods.count;
+             j++) {
+            mark(static_cast<FreyaFunction *>(freya_vec_get(
+                     &implement->methods, j)),
+                 implement->file);
+        }
+    }
+    for (std::size_t i = 0; i < program.traits.count; i++) {
+        const FreyaTraitDecl *decl =
+            vecAt<FreyaTraitDecl>(program.traits, i);
+        for (std::size_t j = 0; j < decl->methods.count; j++) {
+            mark(static_cast<FreyaFunction *>(
+                     freya_vec_get(&decl->methods, j)),
+                 decl->file);
+        }
+    }
+}
+
+/* Records every imported file that produced no diagnostic
+   in this load and check. A diagnostic with no file is
+   unattributable, so it records nothing: the next load
+   rechecks bodies rather than trusting a guess. */
+void recordCheckedFiles(FreyaModuleCache *cache,
+                        const FreyaLoadInfo &info,
+                        const FreyaDiagList &diags) {
+    std::set<std::string> dirty;
+    for (std::size_t i = 0; i < diags.items.count; i++) {
+        const FreyaDiag *diag =
+            vecAt<FreyaDiag>(diags.items, i);
+        if (diag->file == nullptr) {
+            return;
+        }
+        dirty.insert(normalizePath(diag->file));
+    }
+    if (diags.suppressed_errors > 0 ||
+        diags.suppressed_warnings > 0) {
+        return;
+    }
+    for (std::size_t i = 0; i < info.files.count; i++) {
+        const FreyaLoadedFile *file =
+            vecAt<FreyaLoadedFile>(info.files, i);
+        if (!file->in_entry_module &&
+            dirty.count(normalizePath(file->path)) == 0) {
+            freya_module_cache_record_checked(
+                cache, file, kCheckOptionsKey);
+        }
+    }
+}
+
+} // namespace
+
 std::shared_ptr<const ParsedAst> ParsedAst::build(
     std::string uri, std::string path, std::string text,
-    std::int64_t version, bool check, const Overlay &overlay) {
+    std::int64_t version, bool check, const Overlay &overlay,
+    FreyaModuleCache *cache, const ParsedAst *syntax) {
     auto parsed = std::make_shared<ParsedAst>();
     parsed->uri_ = uri;
     parsed->path_ = path;
@@ -852,7 +954,18 @@ std::shared_ptr<const ParsedAst> ParsedAst::build(
     parsed->file_.path = path;
 
     Builder builder(*parsed);
-    {
+    if (check && syntax != nullptr &&
+        syntax->text_ == parsed->text_ &&
+        syntax->uri_ == parsed->uri_) {
+        /* The syntax snapshot of this exact text already
+           carries the symbols, references, and tokens; a
+           checked build adds only loader and checker
+           diagnostics. Lexing, parsing, and extracting the
+           entry file again was the largest repeated cost of
+           every edit. */
+        parsed->file_ = syntax->file_;
+        parsed->tokens_ = syntax->tokens_;
+    } else {
         Arena arena;
         FreyaDiagList diags;
         freya_diag_init(&diags);
@@ -928,12 +1041,16 @@ std::shared_ptr<const ParsedAst> ParsedAst::build(
                 return (*ctx->text)->data();
             },
             &context};
-        int status = freya_load_program_source_overlay(
+        FreyaLoadInfo info;
+        int status = freya_load_program_source_overlay_cached(
             arena.value, name.c_str(), parsed->text_.data(),
             parsed->text_.size(),
-            overlay ? &sourceOverlay : nullptr, &program,
-            &diags);
+            overlay ? &sourceOverlay : nullptr, cache,
+            &program, &diags, cache != nullptr ? &info : nullptr);
         if (status == 0) {
+            if (cache != nullptr) {
+                markCheckedBodies(cache, info, program);
+            }
             FreyaCheckOptions options;
             options.include_tests = 1;
             options.entry_tests_only = 1;
@@ -942,6 +1059,9 @@ std::shared_ptr<const ParsedAst> ParsedAst::build(
             options.require_main = 0;
             freya_check_with_options(arena.value, &program, &diags,
                                      options);
+            if (cache != nullptr) {
+                recordCheckedFiles(cache, info, diags);
+            }
         }
         collectDiagnostics(*parsed, diags, path);
     }

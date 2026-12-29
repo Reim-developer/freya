@@ -73,7 +73,8 @@ struct QueryStats {
 
 class Database {
 public:
-    Database() = default;
+    Database();
+    ~Database();
     Database(const Database &) = delete;
     Database &operator=(const Database &) = delete;
 
@@ -144,6 +145,12 @@ private:
         const std::string &uri, bool check,
         std::vector<Dependency> dependencies);
 
+    /* Parsed imported modules and checked-body records,
+       shared by every checked query in this process: an
+       edit reloads the entry file against cached imports
+       instead of reparsing and rechecking the standard
+       library on every keystroke. */
+    FreyaModuleCache *moduleCache_ = nullptr;
     mutable std::mutex mutex_;
     Revision revision_ = 1;
     /* Last revision at which an input of each durability

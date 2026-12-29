@@ -1827,9 +1827,10 @@ static void check_bodies(FreyaChecker *checker) {
             FreyaFunction *method =
                 (FreyaFunction *)freya_vec_get(&decl->methods, j);
             FreyaVec saved_params;
-            if (!method->has_body) {
+            if (!method->has_body || method->body_checked) {
                 continue;
             }
+            method->body_checked = 1;
             /* Default bodies are checked once, abstractly, with
                Self bounded by the trait itself. */
             saved_params = method->type_params;
