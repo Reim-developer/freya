@@ -53,6 +53,20 @@ typedef struct {
    type reaches the rest of the VM. */
 typedef struct FreyaReactor FreyaReactor;
 
+/* Per-function compiled-code facts, resolved once when the
+   function compiles so a hot call reads plain fields instead
+   of querying the JIT interface for the kind, entry, locals,
+   and operand depth on every entry. kind is FREYA_JIT_NONE
+   until compilation succeeds; entry, locals, and capacity
+   are set for general code, capacity being the exact frame
+   buffer size (locals plus operand depth plus slack). */
+typedef struct {
+    FreyaJitGeneralEntry entry;
+    size_t locals;
+    size_t capacity;
+    uint8_t kind;
+} FreyaVmJitCache;
+
 typedef struct {
     FreyaArena *arena;
     const FreyaCompiledProgram *program;
@@ -80,6 +94,7 @@ typedef struct {
        compile_osr, because ordinary scalar compilation may have
        inlined callees and remapped locals and offsets. */
     uint8_t *jit_osr_ready;
+    FreyaVmJitCache *jit_cache;
     FreyaJitContext jit_ctx;
     /* Recycled general-path frame buffers (see invoke_general). */
     FreyaValue *jit_frame_pool[8];

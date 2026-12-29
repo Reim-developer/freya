@@ -120,16 +120,28 @@ static int helper_sync(FreyaVm *vm, FreyaJitFrame *frame) {
     return vm->failed || vm->exited ? -1 : 0;
 }
 
+/* Drain only when a finalizer is actually queued: the
+   pending count is the same one generated code checks at
+   inlined call sites, and an empty queue makes the drain a
+   no-op, so the common helper entry pays one load instead
+   of a call into the VM. */
+static void helper_drain(FreyaVm *vm) {
+    if (vm->jit_ctx.finalizers_ptr == NULL ||
+        *vm->jit_ctx.finalizers_ptr != 0) {
+        freya_vm_drain_finalizers(vm);
+    }
+}
+
 static int helper_begin(FreyaVm *vm, FreyaJitFrame *frame) {
     if (vm->stats != NULL) {
         vm->stats->jit_helper_calls++;
     }
-    freya_vm_drain_finalizers(vm);
+    helper_drain(vm);
     return helper_sync(vm, frame);
 }
 
 static int helper_finish(FreyaVm *vm, FreyaJitFrame *frame) {
-    freya_vm_drain_finalizers(vm);
+    helper_drain(vm);
     return helper_sync(vm, frame);
 }
 

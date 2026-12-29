@@ -27,13 +27,43 @@ void freya_vm_make_closure(FreyaVm *vm, uint16_t index,
 void freya_vm_call_value(FreyaVm *vm, uint16_t argc, FreyaSpan span) {
     FreyaValue closure = vm->stack[vm->stack_count - argc - 1];
     size_t index = (size_t)closure.array->items[0].integer_value;
+    const FreyaCompiledFunction *callee =
+        &vm->program->functions[index];
     size_t i;
+    /* Hot closure call: a normal callee already compiled on
+       the general path enters directly, skipping the shared
+       enter chain (async, foreign, native, and generator
+       packaging checks, the compile check, and the code-kind
+       queries). Depth, call counting, capture retention, and
+       closure release match enter_function exactly; anything
+       else, including the recursion limit, takes the shared
+       path below so its diagnostic span is unchanged. */
+    if (vm->jit_cache[index].kind == FREYA_JIT_GENERAL &&
+        !callee->is_async && !callee->is_foreign &&
+        !callee->is_native && !callee->is_generator &&
+        vm->call_depth < FREYA_MAX_CALL_DEPTH) {
+        FreyaValue result;
+        vm->call_counts[index]++;
+        if (argc > 0) {
+            memmove(vm->stack + vm->stack_count - argc - 1,
+                    vm->stack + vm->stack_count - argc,
+                    argc * sizeof *vm->stack);
+        }
+        vm->stack_count--;
+        result = freya_vm_invoke_general(vm, index, argc, &closure,
+                                         (size_t)-1, NULL);
+        freya_vm_push(vm, result);
+        freya_value_release(closure);
+        return;
+    }
     /* Move args down over the callee slot, then enter the frame.
        The closure value is released after its captures are retained
        by enter_function. */
-    memmove(vm->stack + vm->stack_count - argc - 1,
-            vm->stack + vm->stack_count - argc,
-            argc * sizeof *vm->stack);
+    if (argc > 0) {
+        memmove(vm->stack + vm->stack_count - argc - 1,
+                vm->stack + vm->stack_count - argc,
+                argc * sizeof *vm->stack);
+    }
     vm->stack_count--;
     if (!freya_vm_enter_function(vm, index, argc, &closure, (size_t)-1,
                                  NULL, span)) {

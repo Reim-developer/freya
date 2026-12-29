@@ -96,6 +96,10 @@ static void vm_init(FreyaVm *vm, FreyaArena *arena,
         NULL, (program->function_count == 0 ? 1
                                             : program->function_count) *
                   sizeof *vm->jit_osr_ready);
+    vm->jit_cache = (FreyaVmJitCache *)freya_vm_xrealloc(
+        NULL, (program->function_count == 0 ? 1
+                                            : program->function_count) *
+                  sizeof *vm->jit_cache);
     /* Zero bytes are 0 counts, NULL code pointers, and state 0. */
     memset(vm->call_counts, 0,
            program->function_count * sizeof *vm->call_counts);
@@ -109,6 +113,8 @@ static void vm_init(FreyaVm *vm, FreyaArena *arena,
            program->function_count * sizeof *vm->back_edge_counts);
     memset(vm->jit_osr_ready, 0,
            program->function_count * sizeof *vm->jit_osr_ready);
+    memset(vm->jit_cache, 0,
+           program->function_count * sizeof *vm->jit_cache);
     vm->capabilities = options.capabilities == 0
                            ? FREYA_CAP_ALL
                            : options.capabilities;
@@ -157,7 +163,7 @@ static int vm_run_entry(FreyaVm *vm, size_t index, int is_main) {
         freya_vm_jit_compile_main_eagerly(vm, index);
     }
     freya_vm_maybe_compile(vm, index);
-    if (freya_vm_jit_code_kind(vm, vm->jit_codes[index]) == FREYA_JIT_GENERAL) {
+    if (vm->jit_cache[index].kind == FREYA_JIT_GENERAL) {
         vm->result = freya_vm_invoke_general(vm, index, 0, NULL, (size_t)-1,
                                     NULL);
     } else if (vm->jit_codes[index] != NULL) {
@@ -270,6 +276,7 @@ static int vm_finish(FreyaVm *vm, int status, int suppress) {
     free(vm->jit_scalar_entries);
     free(vm->jit_state);
     free(vm->jit_osr_ready);
+    free(vm->jit_cache);
     free(vm->back_edge_counts);
     free(vm->call_counts);
     free(vm->spawned);
