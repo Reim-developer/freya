@@ -138,6 +138,65 @@ void test_regression_203_closure_call_overhead(void) {
         TEST_ASSERT_EQUAL_STRING(failing_vm.diagnostics,
                                  failing.diagnostics);
     }
+    /* Generator and async function values called through a
+       variable still package an Iterator and a Future on
+       the shared enter path, never the lean direct entry,
+       and a self-recursive closure still stops at the
+       shared recursion limit with the VM diagnostic. */
+    {
+        const char *packaged =
+            "FROM std::asynchronous IMPORT block_on_task\n"
+            "PRIVATE GENERATOR FUNCTION squares(limit: integer) "
+            "RETURNS Iterator OF integer:\n"
+            "\tFOR i: integer IN 0..limit:\n"
+            "\t\tYIELD i * i\n"
+            "\tEND\n"
+            "END FUNCTION squares\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) "
+            "RETURNS Future OF integer:\n"
+            "\tRETURN x * 2\n"
+            "END FUNCTION fetch\n"
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tVARIABLE gen: Function(integer) RETURNS "
+            "Iterator OF integer = squares\n"
+            "\tMUTABLE VARIABLE total: integer = 0\n"
+            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "\tWHILE i LESS THAN 100:\n"
+            "\t\tBIND total + gen(4).sum() TO total\n"
+            "\t\tBIND i + 1 TO i\n"
+            "\tEND\n"
+            "\tprint(total)\n"
+            "\tVARIABLE fut: Function(integer) RETURNS "
+            "Future OF integer = fetch\n"
+            "\tprint(block_on_task(fut(21)))\n"
+            "END FUNCTION main\n";
+        RunResult jit = run_source_options(packaged, 1, 1);
+        RunResult vm = run_source_options(packaged, 0, 1);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status,
+                                      jit.diagnostics);
+        TEST_ASSERT_EQUAL_STRING("1400\n42\n", jit.output);
+        TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
+        TEST_ASSERT_EQUAL_STRING(vm.diagnostics,
+                                 jit.diagnostics);
+    }
+    {
+        const char *recursive =
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tMUTABLE VARIABLE dive: Function(integer) "
+            "RETURNS integer = ANONYMOUS FUNCTION CAPTURE dive "
+            "(n: integer) RETURNS integer THEN dive(n + 1)\n"
+            "\tprint(dive(0))\n"
+            "END FUNCTION main\n";
+        RunResult jit = run_source_options(recursive, 1, 1);
+        RunResult vm = run_source_options(recursive, 0, 1);
+        TEST_ASSERT_EQUAL_INT(1, jit.status);
+        TEST_ASSERT_EQUAL_INT(vm.status, jit.status);
+        TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
+        TEST_ASSERT_EQUAL_STRING(vm.diagnostics,
+                                 jit.diagnostics);
+        TEST_ASSERT_NOT_NULL(strstr(jit.diagnostics,
+                                    "recursion limit"));
+    }
     TEST_ASSERT_EQUAL_UINT_MESSAGE(
         baseline, freya_runtime_live_objects(),
         "heap objects leaked");

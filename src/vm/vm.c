@@ -608,15 +608,17 @@ int freya_vm_enter_function(FreyaVm *vm, size_t index, size_t argc,
         freya_vm_make_generator(vm, index, argc, closure_env);
         return 1;
     }
-    freya_vm_maybe_compile(vm, index);
-    if (freya_vm_jit_code_kind(vm, vm->jit_codes[index]) == FREYA_JIT_GENERAL) {
+    if (vm->jit_state[index] == 0) {
+        freya_vm_maybe_compile(vm, index);
+    }
+    if (vm->jit_cache[index].kind == FREYA_JIT_GENERAL) {
         FreyaValue value = freya_vm_invoke_general(vm, index, argc, closure_env,
                                           writeback_slot,
                                           writeback_value);
         freya_vm_push(vm, value);
         return 1;
     }
-    if (freya_vm_jit_code_kind(vm, vm->jit_codes[index]) == FREYA_JIT_SCALAR &&
+    if (vm->jit_cache[index].kind == FREYA_JIT_SCALAR &&
         callee->capture_count == 0) {
         {
             int64_t args_buffer[16];
