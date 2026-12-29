@@ -1622,7 +1622,7 @@ FreyaJitCode *freya_jit_compile_general(
                         opcode == FREYA_OPCODE_NE_BOOLEAN
                     ? FREYA_TYPE_BOOLEAN
                     : FREYA_TYPE_INTEGER;
-            size_t helper[1];
+            size_t helper[2];
             size_t helper_count = 0;
             size_t next;
             size_t hi;
@@ -1751,7 +1751,7 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_GT_FLOAT:
         case FREYA_OPCODE_GE_FLOAT: {
             int is_compare = opcode >= FREYA_OPCODE_EQ_FLOAT;
-            size_t helper[1];
+            size_t helper[2];
             size_t helper_count = 0;
             size_t next;
             size_t hi;
