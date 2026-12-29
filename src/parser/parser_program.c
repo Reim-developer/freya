@@ -215,8 +215,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
               (strcmp(peek_at(&parser, 1)->text, "OVERLOAD") == 0 ||
                (strcmp(peek_at(&parser, 1)->text, "NATIVE") == 0 ||
                 strcmp(peek_at(&parser, 1)->text, "FOREIGN") == 0) ||
-               strcmp(peek_at(&parser, 1)->text, "CLASS") == 0 ||
-               strcmp(peek_at(&parser, 1)->text, "REPR") == 0)))) {
+               strcmp(peek_at(&parser, 1)->text, "CLASS") == 0)))) {
             advance(&parser); /* generic */
             is_generic = 1;
         }
@@ -246,9 +245,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                    peek_at(&parser, 1)->kind ==
                        FREYA_TOK_FUNCTION)))) {
                 what = "function declaration";
-            } else if (check(&parser, FREYA_TOK_STRUCT) ||
-                       (check(&parser, FREYA_TOK_IDENT) &&
-                        strcmp(peek(&parser)->text, "REPR") == 0)) {
+            } else if (check(&parser, FREYA_TOK_STRUCT)) {
                 what = "structure declaration";
             } else if (check(&parser, FREYA_TOK_IDENT) &&
                        strcmp(peek(&parser)->text, "CLASS") == 0) {
@@ -407,18 +404,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                                 is_pub, 0, 0, 0, 0, is_overload, is_generic);
         } else if (check(&parser, FREYA_TOK_STRUCT)) {
             freya_parser_parse_struct(&parser, &result.program, is_pub, is_generic);
-        } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "REPR") == 0 &&
-                   peek_at(&parser, 1)->kind == FREYA_TOK_LPAREN &&
-                   peek_at(&parser, 2)->kind == FREYA_TOK_IDENT &&
-                   strcmp(peek_at(&parser, 2)->text, "c") == 0 &&
-                   peek_at(&parser, 3)->kind == FREYA_TOK_RPAREN &&
-                   peek_at(&parser, 4)->kind == FREYA_TOK_STRUCT) {
-            advance(&parser); /* repr */
-            advance(&parser); /* ( */
-            advance(&parser); /* c */
-            advance(&parser); /* ) */
-            freya_parser_parse_struct_repr(&parser, &result.program, is_pub, 1, is_generic);
         } else if (check(&parser, FREYA_TOK_IDENT) &&
                    strcmp(peek(&parser)->text, "CLASS") == 0) {
             freya_parser_parse_class(&parser, &result.program, is_pub, is_generic);

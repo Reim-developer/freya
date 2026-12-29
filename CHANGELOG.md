@@ -24,6 +24,23 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Structures declare their foreign layout with the builtin
+  `REPRESENTATION(C)`, `REPRESENTATION(PACKED)`, or
+  `REPRESENTATION(TRANSPARENT)` annotation, replacing the
+  `REPR(c)` prefix, which is now a plain parse error. Every
+  structure crossing a `FOREIGN` boundary must declare a
+  layout, including nested structure fields and generic
+  structures at their concrete instantiation; a missing
+  layout is a compile error. `C` is the C field order,
+  alignment, padding, and size, `PACKED` is sequential
+  fields with alignment 1 and no padding, and
+  `TRANSPARENT` requires exactly one field and shares its
+  representation and ABI. Marshaling covers structures up
+  to 64 bytes on the SysV, AAPCS64, and Win64 ABIs,
+  including MEMORY-class packed structures, register
+  exhaustion, variadic fixed parameters, and homogeneous
+  float aggregates, verified against a real compiled C
+  library on the VM and under forced JIT.
 - Maps gain `get_or(key, default)`, and
   `map.get(key).value_or(default)` compiles to the same fused
   probe-and-select sequence instead of allocating a `Maybe`

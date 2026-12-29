@@ -1265,6 +1265,16 @@ UNITY_TESTS = [
     for test_name in UNITY_TESTS
 ]
 
+# Real C counterpart for the REPRESENTATION regression: a
+# shared library compiled by the platform C compiler, loaded
+# through the FOREIGN boundary by the regression test.
+cc_binary(
+    name = "freya_representation_helper",
+    srcs = ["tests/ffi_helper/representation_helper.c"],
+    copts = COPTS,
+    linkshared = True,
+)
+
 cc_test(
     name = "test_regressions",
     srcs = [
@@ -1273,7 +1283,10 @@ cc_test(
         "tests/test_util.h",
     ] + glob(["tests/regressions/*.c"]),
     copts = COPTS,
-    data = [":std_files"],
+    data = [
+        ":freya_representation_helper",
+        ":std_files",
+    ],
     env_inherit = [
         "CC",
         "CXX",

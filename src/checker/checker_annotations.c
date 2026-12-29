@@ -9,6 +9,10 @@
  *       a W2003 warning when a call result is discarded
  *   inline() / noinline()
  *       hints the JIT inliner and the emitter honor
+ *   REPRESENTATION(C | PACKED | TRANSPARENT)
+ *       the declared memory layout of a structure; the
+ *       checker requires it on every structure crossing a
+ *       FOREIGN boundary and the FFI marshals by it
  * Reserved names (pure, thread_safe, stable, experimental)
  * are diagnosed, never silently accepted: the checker cannot
  * verify purity or thread safety today, and stability is
@@ -22,6 +26,7 @@
 
 static const char *const BUILTIN_NAMES[] = {
     "deprecated", "must_use", "inline", "noinline",
+    "REPRESENTATION",
 };
 static const char *const RESERVED_NAMES[] = {
     "pure", "thread_safe", "stable", "experimental",
@@ -311,7 +316,8 @@ static void diag_misapplied(FreyaChecker *checker,
 static void validate_one(FreyaChecker *checker,
                          const FreyaVec *annotations, size_t index,
                          int target, const char *owner,
-                         const FreyaFunction *function) {
+                         const FreyaFunction *function,
+                         const FreyaStructDecl *structure) {
     const FreyaAnnotation *annotation =
         (const FreyaAnnotation *)freya_vec_get(annotations, index);
     const char *name = annotation->name != NULL
@@ -340,6 +346,98 @@ static void validate_one(FreyaChecker *checker,
             checker, annotation->span, FREYA_DIAG_ANNOTATION_INVALID, "reserved annotation", help,
             "annotation '%s' is reserved and not implemented: %s",
             name, why);
+        return;
+    }
+
+    if (strcmp(name, "REPRESENTATION") == 0) {
+        static const FreyaAnnotationParam params[] = {
+            {"layout", {0, 0, 0, 0, 0}, "name", 0, {0}},
+        };
+        const FreyaAnnotationArg *layout;
+        size_t earlier;
+        if (structure == NULL || structure->is_class) {
+            freya_checker_diag_ex(
+                checker, annotation->span,
+                FREYA_DIAG_ANNOTATION_INVALID,
+                "misapplied annotation",
+                "REPRESENTATION declares the layout of a "
+                "structure",
+                "annotation 'REPRESENTATION' cannot be applied "
+                "to %s: only a structure declares a layout",
+                owner);
+            return;
+        }
+        for (earlier = 0; earlier < index; earlier++) {
+            const FreyaAnnotation *other =
+                (const FreyaAnnotation *)freya_vec_get(
+                    annotations, earlier);
+            if (other->name != NULL &&
+                strcmp(other->name, "REPRESENTATION") == 0) {
+                freya_checker_diag_ex(
+                    checker, annotation->span,
+                    FREYA_DIAG_ANNOTATION_INVALID,
+                    "duplicate representation",
+                    "declare one layout for the structure",
+                    "structure '%s' declares REPRESENTATION "
+                    "twice; the layouts conflict",
+                    short_name(structure->name));
+                return;
+            }
+        }
+        if (annotation->args.count == 1) {
+            const FreyaAnnotationArg *only =
+                (const FreyaAnnotationArg *)freya_vec_get(
+                    &annotation->args, 0);
+            if (only->name != NULL) {
+                freya_checker_diag_ex(
+                    checker, only->span,
+                    FREYA_DIAG_ANNOTATION_INVALID,
+                    "representation layout is positional",
+                    "write REPRESENTATION(C), "
+                    "REPRESENTATION(PACKED), or "
+                    "REPRESENTATION(TRANSPARENT)",
+                    "annotation 'REPRESENTATION' takes its "
+                    "layout as a positional name, not as "
+                    "'%s = ...'",
+                    only->name);
+                return;
+            }
+        }
+        validate_args(checker, annotation, params, 1, owner);
+        layout = NULL;
+        if (annotation->args.count == 1) {
+            layout = (const FreyaAnnotationArg *)freya_vec_get(
+                &annotation->args, 0);
+        }
+        if (layout != NULL &&
+            layout->kind == FREYA_ANNOTATION_CONST_NAME &&
+            layout->text != NULL &&
+            strcmp(layout->text, "C") != 0 &&
+            strcmp(layout->text, "PACKED") != 0 &&
+            strcmp(layout->text, "TRANSPARENT") != 0) {
+            freya_checker_diag_ex(
+                checker, layout->span,
+                FREYA_DIAG_ANNOTATION_INVALID,
+                "unknown representation layout",
+                "layouts are C, PACKED, and TRANSPARENT",
+                "unknown REPRESENTATION layout '%s': layouts "
+                "are C, PACKED, and TRANSPARENT",
+                layout->text);
+            return;
+        }
+        if (structure->representation == FREYA_REPR_TRANSPARENT &&
+            structure->fields.count != 1) {
+            freya_checker_diag_ex(
+                checker, annotation->span,
+                FREYA_DIAG_ANNOTATION_INVALID,
+                "transparent representation arity",
+                "a TRANSPARENT structure wraps exactly one "
+                "field",
+                "TRANSPARENT structure '%s' has %zu fields; "
+                "it must have exactly one",
+                short_name(structure->name),
+                structure->fields.count);
+        }
         return;
     }
     if (strcmp(name, "deprecated") == 0 ||
@@ -524,7 +622,8 @@ static void validate_one(FreyaChecker *checker,
         } else {
             snprintf(help, sizeof help,
                      "builtins are deprecated, must_use, "
-                     "inline, and noinline; declare a custom "
+                     "inline, noinline, and REPRESENTATION; "
+                     "declare a custom "
                      "annotation with 'annotation Name(target "
                      "= ..., retention = ..., repeatable = "
                      "...):' or import its module");
@@ -538,7 +637,8 @@ static void validate_one(FreyaChecker *checker,
 static void validate_list(FreyaChecker *checker,
                           const FreyaVec *annotations, int target,
                           const char *owner, const char *file,
-                          const FreyaFunction *function) {
+                          const FreyaFunction *function,
+                          const FreyaStructDecl *structure) {
     size_t i;
     const char *saved_file;
     if (annotations == NULL || annotations->count == 0) {
@@ -560,7 +660,7 @@ static void validate_list(FreyaChecker *checker,
     }
     for (i = 0; i < annotations->count; i++) {
         validate_one(checker, annotations, i, target, owner,
-                     function);
+                     function, structure);
     }
     checker->diags->current_file = saved_file;
 }
@@ -577,7 +677,7 @@ static void validate_function_annotations(
     validate_list(checker, &function->annotations,
                   is_method ? FREYA_ANNOTATION_TARGET_METHOD
                             : FREYA_ANNOTATION_TARGET_FUNCTION,
-                  owner, function->file, function);
+                  owner, function->file, function, NULL);
     for (i = 0; i < function->params.count; i++) {
         const FreyaParam *param =
             (const FreyaParam *)freya_vec_get(&function->params, i);
@@ -586,7 +686,7 @@ static void validate_function_annotations(
                  "parameter '%s' of %s", param->name, owner);
         validate_list(checker, &param->annotations,
                       FREYA_ANNOTATION_TARGET_PARAMETER,
-                      param_owner, function->file, NULL);
+                      param_owner, function->file, NULL, NULL);
     }
 }
 
@@ -746,7 +846,7 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
                  short_name(decl->name));
         validate_list(checker, &decl->annotations,
                       FREYA_ANNOTATION_TARGET_TYPE, owner,
-                      decl->file, NULL);
+                      decl->file, NULL, NULL);
         for (j = 0; j < decl->methods.count; j++) {
             validate_function_annotations(
                 checker,
@@ -768,7 +868,7 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
                  short_name(decl->name));
         validate_list(checker, &decl->annotations,
                       FREYA_ANNOTATION_TARGET_TYPE, owner,
-                      decl->file, NULL);
+                      decl->file, NULL, decl);
         for (j = 0; j < decl->fields.count; j++) {
             const FreyaStructField *field =
                 (const FreyaStructField *)freya_vec_get(
@@ -778,7 +878,7 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
                      "field '%s' of %s", field->name, owner);
             validate_list(checker, &field->annotations,
                           FREYA_ANNOTATION_TARGET_FIELD,
-                          field_owner, decl->file, NULL);
+                          field_owner, decl->file, NULL, NULL);
         }
     }
     for (i = 0; i < program->enums.count; i++) {
@@ -793,7 +893,7 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
                  short_name(decl->name));
         validate_list(checker, &decl->annotations,
                       FREYA_ANNOTATION_TARGET_TYPE, owner,
-                      decl->file, NULL);
+                      decl->file, NULL, NULL);
         for (j = 0; j < decl->variants.count; j++) {
             const FreyaEnumVariant *variant =
                 (const FreyaEnumVariant *)freya_vec_get(
@@ -803,7 +903,7 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
                      "variant '%s' of %s", variant->name, owner);
             validate_list(checker, &variant->annotations,
                           FREYA_ANNOTATION_TARGET_VARIANT,
-                          variant_owner, decl->file, NULL);
+                          variant_owner, decl->file, NULL, NULL);
         }
     }
     for (i = 0; i < program->aliases.count; i++) {
@@ -815,7 +915,7 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
                  short_name(decl->name));
         validate_list(checker, &decl->annotations,
                       FREYA_ANNOTATION_TARGET_TYPE, owner,
-                      decl->file, NULL);
+                      decl->file, NULL, NULL);
     }
     for (i = 0; i < program->constants.count; i++) {
         const FreyaConstantDecl *decl =
@@ -826,7 +926,7 @@ void freya_checker_validate_annotations(FreyaChecker *checker) {
                  short_name(decl->name));
         validate_list(checker, &decl->annotations,
                       FREYA_ANNOTATION_TARGET_CONSTANT, owner,
-                      decl->file, NULL);
+                      decl->file, NULL, NULL);
     }
 }
 

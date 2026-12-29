@@ -1,0 +1,640 @@
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE 1
+#endif
+#ifndef _DARWIN_C_SOURCE
+#define _DARWIN_C_SOURCE 1
+#endif
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "unity.h"
+#include "../test_util.h"
+
+/* Regression: REPRESENTATION(C), REPRESENTATION(PACKED), and
+   REPRESENTATION(TRANSPARENT) declare the layout of a
+   structure, and every structure crossing a FOREIGN
+   boundary, directly or nested inside another represented
+   structure, must declare one. The foreign calls below run
+   against a real shared library compiled from
+   tests/ffi_helper/representation_helper.c by the platform
+   C compiler, so the offsets and padding observed are the C
+   compiler's: boolean/integer/boolean is 24 bytes with the
+   integer at offset 8 under C and 10 bytes with the integer
+   at offset 1 under PACKED, a TRANSPARENT wrapper travels
+   exactly as its one field, nested represented structures
+   keep their own layout inside the outer one, and a generic
+   wrapper is validated at its concrete instantiation.
+   Removing the annotation requirement lets the missing
+   layout programs compile and fails this test; marshaling
+   PACKED with C padding (or the reverse) changes the sums
+   the C helper computes and fails it too. The same program
+   runs on the VM and under forced JIT. */
+
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+
+static const char *const HELPER_NAMES[] = {
+    "libfreya_representation_helper.so",
+    "libfreya_representation_helper.dylib",
+    "freya_representation_helper.dll",
+    "libfreya_representation_helper.dll",
+};
+
+static int helper_loadable(const char *path) {
+#if defined(_WIN32)
+    HMODULE handle = LoadLibraryA(path);
+    if (handle == NULL) {
+        return 0;
+    }
+    if (GetProcAddress(handle, "freya_repr_c24_offsets") ==
+        NULL) {
+        FreeLibrary(handle);
+        return 0;
+    }
+    FreeLibrary(handle);
+    return 1;
+#else
+    void *handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (handle == NULL) {
+        return 0;
+    }
+    if (dlsym(handle, "freya_repr_c24_offsets") == NULL) {
+        dlclose(handle);
+        return 0;
+    }
+    dlclose(handle);
+    return 1;
+#endif
+}
+
+static int file_exists(const char *path) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        return 0;
+    }
+    fclose(file);
+    return 1;
+}
+
+/* Bazel runfiles: POSIX materializes the helper under
+   TEST_SRCDIR/_main; Windows runfiles are manifest-only, so
+   the manifest beside TEST_SRCDIR maps the logical path to
+   the real DLL. */
+static int resolve_helper(char *out, size_t size) {
+    const char *srcdir = getenv("TEST_SRCDIR");
+    const char *manifest = getenv("RUNFILES_MANIFEST_FILE");
+    size_t i;
+    for (i = 0; i < sizeof HELPER_NAMES / sizeof HELPER_NAMES[0];
+         i++) {
+        char candidate[2048];
+        /* A bare file name would make dlopen search the
+           library path instead of the working directory, so
+           every candidate carries a directory. */
+        snprintf(candidate, sizeof candidate, "./%s",
+                 HELPER_NAMES[i]);
+        if (srcdir == NULL && file_exists(candidate)) {
+            snprintf(out, size, "%s", candidate);
+            return 1;
+        }
+        if (srcdir != NULL) {
+            snprintf(candidate, sizeof candidate, "%s/_main/%s",
+                     srcdir, HELPER_NAMES[i]);
+            if (file_exists(candidate)) {
+                snprintf(out, size, "%s", candidate);
+                return 1;
+            }
+            snprintf(candidate, sizeof candidate, "%s/%s", srcdir,
+                     HELPER_NAMES[i]);
+            if (file_exists(candidate)) {
+                snprintf(out, size, "%s", candidate);
+                return 1;
+            }
+        }
+    }
+    {
+        char manifest_path[2048];
+        const char *paths[2];
+        size_t p;
+        paths[0] = manifest;
+        manifest_path[0] = '\0';
+        if (srcdir != NULL) {
+            snprintf(manifest_path, sizeof manifest_path,
+                     "%s_manifest", srcdir);
+        }
+        paths[1] = manifest_path[0] != '\0' ? manifest_path : NULL;
+        for (p = 0; p < 2; p++) {
+            FILE *file;
+            char line[4096];
+            if (paths[p] == NULL) {
+                continue;
+            }
+            file = fopen(paths[p], "rb");
+            if (file == NULL) {
+                continue;
+            }
+            while (fgets(line, sizeof line, file) != NULL) {
+                for (i = 0;
+                     i < sizeof HELPER_NAMES /
+                             sizeof HELPER_NAMES[0];
+                     i++) {
+                    char key[512];
+                    size_t key_length;
+                    snprintf(key, sizeof key, "_main/%s ",
+                             HELPER_NAMES[i]);
+                    key_length = strlen(key);
+                    if (strncmp(line, key, key_length) == 0) {
+                        char *real = line + key_length;
+                        size_t length = strlen(real);
+                        while (length > 0 &&
+                               (real[length - 1] == '\n' ||
+                                real[length - 1] == '\r')) {
+                            real[--length] = '\0';
+                        }
+                        if (file_exists(real)) {
+                            snprintf(out, size, "%s", real);
+                            fclose(file);
+                            return 1;
+                        }
+                    }
+                }
+            }
+            fclose(file);
+        }
+    }
+    return 0;
+}
+
+static void check_foreign_calls(const char *library) {
+    static char source[16384];
+    static char escaped[2048];
+    size_t at = 0;
+    size_t i;
+    RunResult vm;
+    RunResult jit;
+    for (i = 0; library[i] != '\0' && at + 2 < sizeof escaped;
+         i++) {
+        if (library[i] == '\\' || library[i] == '"') {
+            escaped[at++] = '\\';
+        }
+        escaped[at++] = library[i];
+    }
+    escaped[at] = '\0';
+    snprintf(source, sizeof source,
+        "IMPORT std::typing FROM std AS typing\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE C24:\n"
+        "\tPUBLIC FIELD a: boolean\n"
+        "\tPUBLIC FIELD b: integer\n"
+        "\tPUBLIC FIELD c: boolean\n"
+        "END STRUCTURE C24\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(PACKED)\n"
+        "END\n"
+        "PRIVATE STRUCTURE P10:\n"
+        "\tPUBLIC FIELD a: boolean\n"
+        "\tPUBLIC FIELD b: integer\n"
+        "\tPUBLIC FIELD c: boolean\n"
+        "END STRUCTURE P10\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(TRANSPARENT)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Meters:\n"
+        "\tPUBLIC FIELD value: float\n"
+        "END STRUCTURE Meters\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(TRANSPARENT)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Ratio:\n"
+        "\tPUBLIC FIELD value: f32\n"
+        "END STRUCTURE Ratio\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(TRANSPARENT)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Count:\n"
+        "\tPUBLIC FIELD value: integer\n"
+        "END STRUCTURE Count\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Inner:\n"
+        "\tPUBLIC FIELD x: i32\n"
+        "\tPUBLIC FIELD y: i32\n"
+        "END STRUCTURE Inner\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(TRANSPARENT)\n"
+        "END\n"
+        "PRIVATE STRUCTURE InnerBox:\n"
+        "\tPUBLIC FIELD inner: Inner\n"
+        "END STRUCTURE InnerBox\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Outer:\n"
+        "\tPUBLIC FIELD tag: boolean\n"
+        "\tPUBLIC FIELD inner: Inner\n"
+        "\tPUBLIC FIELD tail: integer\n"
+        "END STRUCTURE Outer\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(PACKED)\n"
+        "END\n"
+        "PRIVATE STRUCTURE PackedOuter:\n"
+        "\tPUBLIC FIELD tag: boolean\n"
+        "\tPUBLIC FIELD inner: Inner\n"
+        "\tPUBLIC FIELD tail: boolean\n"
+        "END STRUCTURE PackedOuter\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE OuterPackedInner:\n"
+        "\tPUBLIC FIELD tag: boolean\n"
+        "\tPUBLIC FIELD inner: P10\n"
+        "\tPUBLIC FIELD tail: integer\n"
+        "END STRUCTURE OuterPackedInner\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(PACKED)\n"
+        "END\n"
+        "PRIVATE STRUCTURE PackedFloat:\n"
+        "\tPUBLIC FIELD tag: boolean\n"
+        "\tPUBLIC FIELD value: f32\n"
+        "END STRUCTURE PackedFloat\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE FloatPair:\n"
+        "\tPUBLIC FIELD a: f32\n"
+        "\tPUBLIC FIELD b: f32\n"
+        "END STRUCTURE FloatPair\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(TRANSPARENT)\n"
+        "END\n"
+        "PRIVATE GENERIC STRUCTURE Wrapper WHERE T: "
+        "typing::AnyType:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "END STRUCTURE Wrapper\n");
+    snprintf(source + strlen(source),
+             sizeof source - strlen(source),
+        "PRIVATE UNSAFE FOREIGN FUNCTION c24_offsets() RETURNS "
+        "integer FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_c24_offsets\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c24_sum(v: C24) RETURNS "
+        "integer FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_c24_sum\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c24_make(b: integer) "
+        "RETURNS C24 FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_c24_make\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION p10_offsets() RETURNS "
+        "integer FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_p10_offsets\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION p10_sum(v: P10) RETURNS "
+        "integer FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_p10_sum\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION p10_make(b: integer) "
+        "RETURNS P10 FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_p10_make\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION td(v: Meters) RETURNS "
+        "Meters FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_transparent_double\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION tf(v: Ratio) RETURNS "
+        "Ratio FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_transparent_float\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION ti(v: Count) RETURNS "
+        "Count FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_transparent_int\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION inner_sum(v: InnerBox) "
+        "RETURNS integer FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_inner_sum\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION outer_sum(v: Outer) "
+        "RETURNS integer FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_outer_sum\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION outer_make(t: integer) "
+        "RETURNS Outer FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_outer_make\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION packed_outer_sum(v: "
+        "PackedOuter) RETURNS integer FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_packed_outer_sum\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION outer_packed_inner_sum"
+        "(v: OuterPackedInner) RETURNS integer FROM LIBRARY "
+        "\"%s\" SYMBOL \"freya_repr_outer_packed_inner_sum\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION packed_float_sum(v: "
+        "PackedFloat) RETURNS float FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_packed_float_sum\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION packed_float_make(x: "
+        "f32) RETURNS PackedFloat FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_packed_float_make\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION float_pair_sum(v: "
+        "FloatPair) RETURNS float FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_float_pair_sum\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION float_pair_make(x: f32) "
+        "RETURNS FloatPair FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_float_pair_make\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION wrapper_int(v: Wrapper "
+        "OF integer) RETURNS integer FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_wrapper_int\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION wrapper_double(v: "
+        "Wrapper OF float) RETURNS float FROM LIBRARY \"%s\" "
+        "SYMBOL \"freya_repr_wrapper_double\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION spill_packed(a: "
+        "integer, b: integer, c: integer, d: integer, e: "
+        "integer, f: integer, g: integer, h: integer, v: P10, "
+        "flag: boolean, tail: integer) RETURNS integer FROM "
+        "LIBRARY \"%s\" SYMBOL \"freya_repr_spill_packed\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION spill_float_pair(a: "
+        "float, b: float, c: float, d: float, e: float, f: "
+        "float, v: FloatPair) RETURNS "
+        "float FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_spill_float_pair\"\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION variadic_packed(v: P10, "
+        "...) RETURNS integer FROM LIBRARY \"%s\" SYMBOL "
+        "\"freya_repr_variadic_packed\"\n"        ,
+        escaped, escaped, escaped, escaped, escaped, escaped,
+        escaped, escaped, escaped, escaped, escaped, escaped,
+        escaped, escaped, escaped, escaped, escaped, escaped,
+        escaped, escaped, escaped, escaped, escaped);
+    snprintf(source + strlen(source),
+             sizeof source - strlen(source),
+        "PRIVATE FUNCTION work() RETURNS integer:\n"
+        "\tRETURN UNSAFE p10_sum(NEW P10(a: TRUE, b: 1, c: "
+        "TRUE)) + UNSAFE c24_sum(NEW C24(a: TRUE, b: 2, c: "
+        "FALSE))\n"
+        "END FUNCTION work\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(UNSAFE c24_offsets())\n"
+        "\tprint(UNSAFE c24_sum(NEW C24(a: TRUE, b: 42, c: "
+        "TRUE)))\n"
+        "\tVARIABLE c: C24 = UNSAFE c24_make(7)\n"
+        "\tprint(c.a)\n"
+        "\tprint(c.b)\n"
+        "\tprint(c.c)\n"
+        "\tprint(UNSAFE p10_offsets())\n"
+        "\tprint(UNSAFE p10_sum(NEW P10(a: TRUE, b: 42, c: "
+        "TRUE)))\n"
+        "\tVARIABLE p: P10 = UNSAFE p10_make(9)\n"
+        "\tprint(p.a)\n"
+        "\tprint(p.b)\n"
+        "\tprint(p.c)\n"
+        "\tprint((UNSAFE td(NEW Meters(value: 2.5))).value)\n"
+        "\tprint((UNSAFE tf(NEW Ratio(value: 1.25 AS f32)))"
+        ".value)\n"
+        "\tprint((UNSAFE ti(NEW Count(value: 41))).value)\n"
+        "\tprint(UNSAFE inner_sum(NEW InnerBox(inner: NEW "
+        "Inner(x: 3 AS i32, y: 4 AS i32))))\n"
+        "\tprint(UNSAFE outer_sum(NEW Outer(tag: TRUE, inner: "
+        "NEW Inner(x: 3 AS i32, y: 4 AS i32), tail: 5)))\n"
+        "\tVARIABLE o: Outer = UNSAFE outer_make(11)\n"
+        "\tprint(o.inner.x)\n"
+        "\tprint(o.tail)\n"
+        "\tprint(UNSAFE packed_outer_sum(NEW PackedOuter(tag: "
+        "TRUE, inner: NEW Inner(x: 3 AS i32, y: 4 AS i32), "
+        "tail: TRUE)))\n"
+        "\tprint(UNSAFE outer_packed_inner_sum(NEW "
+        "OuterPackedInner(tag: TRUE, inner: NEW P10(a: TRUE, "
+        "b: 42, c: TRUE), tail: 5)))\n"
+        "\tprint(UNSAFE packed_float_sum(NEW PackedFloat(tag: "
+        "TRUE, value: 2.5 AS f32)))\n"
+        "\tVARIABLE pf: PackedFloat = UNSAFE "
+        "packed_float_make(3.5 AS f32)\n"
+        "\tprint(pf.tag)\n"
+        "\tprint(pf.value)\n"
+        "\tprint(UNSAFE float_pair_sum(NEW FloatPair(a: 1.5 AS "
+        "f32, b: 2.5 AS f32)))\n"
+        "\tVARIABLE fp: FloatPair = UNSAFE float_pair_make(1.5 "
+        "AS f32)\n"
+        "\tprint(fp.a)\n"
+        "\tprint(fp.b)\n"
+        "\tprint(UNSAFE wrapper_int(NEW Wrapper OF integer"
+        "(value: 14)))\n"
+        "\tprint(UNSAFE wrapper_double(NEW Wrapper OF float"
+        "(value: 2.5)))\n"
+        "\tprint(UNSAFE spill_packed(1, 2, 3, 4, 5, 6, 7, 8, "
+        "NEW P10(a: TRUE, b: 42, c: TRUE), TRUE, 99))\n"
+        "\tprint(UNSAFE spill_float_pair(1.0, 2.0, 3.0, 4.0, "
+        "5.0, 6.0, NEW FloatPair(a: 1.5 AS f32, b: "
+        "2.5 AS f32)))\n"
+        "\tprint(UNSAFE variadic_packed(NEW P10(a: TRUE, b: "
+        "42, c: TRUE), 5 AS i32, 2.0))\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tFOR i: integer IN 0..50:\n"
+        "\t\tBIND total + work() TO total\n"
+        "\tEND\n"
+        "\tprint(total)\n"
+        "END FUNCTION main\n");
+    vm = run_source_options(source, 0, 1);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, vm.status, vm.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(
+        "984\n"
+        "101042\n"
+        "true\n"
+        "7\n"
+        "true\n"
+        "200\n"
+        "101042\n"
+        "true\n"
+        "9\n"
+        "false\n"
+        "5\n"
+        "1.75\n"
+        "42\n"
+        "304\n"
+        "100333\n"
+        "3\n"
+        "11\n"
+        "101314\n"
+        "111071\n"
+        "8.5\n"
+        "true\n"
+        "3.5\n"
+        "4\n"
+        "1.5\n"
+        "2.5\n"
+        "42\n"
+        "7.5\n"
+        "1177\n"
+        "25\n"
+        "49\n"
+        "10050150\n",
+        vm.output);
+    jit = run_source_options(source, 1, 1);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
+    TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
+}
+
+static void check_rejections(void) {
+    expect_error(
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Point\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(p: Point) RETURNS "
+        "integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "declares no REPRESENTATION layout");
+    expect_error(
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Point\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION f() RETURNS Point "
+        "FROM LIBRARY \"c\" SYMBOL \"f\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "declares no REPRESENTATION layout");
+    expect_error(
+        "PRIVATE STRUCTURE Inner:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Inner\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Outer:\n"
+        "\tPUBLIC FIELD inner: Inner\n"
+        "END STRUCTURE Outer\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(p: Outer) RETURNS "
+        "integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "structure 'Inner' at field 'inner'");
+    expect_error(
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(RUST)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Point\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "unknown REPRESENTATION layout 'RUST'");
+    expect_error(
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "\tAND REPRESENTATION(PACKED)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "END STRUCTURE Point\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "declares REPRESENTATION twice");
+    expect_error(
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(TRANSPARENT)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Pair2:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC FIELD y: integer\n"
+        "END STRUCTURE Pair2\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "must have exactly one");
+    expect_error(
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(TRANSPARENT)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Empty:\n"
+        "END STRUCTURE Empty\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "must have exactly one");
+    expect_error(
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "only a structure declares a layout");
+    expect_error(
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE CLASS Server:\n"
+        "\tPUBLIC FIELD port: integer\n"
+        "END CLASS Server\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "only a structure declares a layout");
+    expect_error(
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Named:\n"
+        "\tPUBLIC FIELD name: string\n"
+        "END STRUCTURE Named\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(p: Named) RETURNS "
+        "integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "has no foreign layout");
+    expect_error(
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(PACKED)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Bag:\n"
+        "\tPUBLIC FIELD items: ARRAY OF integer\n"
+        "END STRUCTURE Bag\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(p: Bag) RETURNS "
+        "integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "has no foreign layout");
+    expect_error(
+        "IMPORT std::typing FROM std AS typing\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(TRANSPARENT)\n"
+        "END\n"
+        "PRIVATE GENERIC STRUCTURE Wrapper WHERE T: "
+        "typing::AnyType:\n"
+        "\tPUBLIC FIELD value: T\n"
+        "END STRUCTURE Wrapper\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(p: Wrapper OF "
+        "string) RETURNS integer FROM LIBRARY \"c\" SYMBOL "
+        "\"f\"\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1)\n"
+        "END FUNCTION main\n",
+        "has no foreign layout");
+    /* An ordinary structure keeps its internal semantics:
+       no annotation is needed until it crosses. */
+    expect_output(
+        "PRIVATE STRUCTURE Point:\n"
+        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC FIELD y: integer\n"
+        "END STRUCTURE Point\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE p: Point = NEW Point(x: 3, y: 4)\n"
+        "\tprint(p.x + p.y)\n"
+        "END FUNCTION main\n",
+        "7\n");
+}
+
+void test_regression_194_structure_representation(void) {
+    char helper[2048];
+    check_rejections();
+#if UINTPTR_MAX >= UINT64_MAX
+    if (resolve_helper(helper, sizeof helper) &&
+        helper_loadable(helper)) {
+        check_foreign_calls(helper);
+    }
+    /* A static binary cannot load the helper; the dynamic
+       platforms cover the calls, as in regression 164. */
+#endif
+}

@@ -16,28 +16,258 @@
    (floating-point callback arguments have no portable
    trampoline and are rejected). */
 
-static const FreyaStructDecl *checker_struct_lookup(
-    const void *context, const char *name) {
-    return freya_checker_find_struct((const FreyaChecker *)context,
-                                     name);
+/* A structure crossing a FOREIGN boundary must declare its
+   layout with REPRESENTATION(C), REPRESENTATION(PACKED), or
+   REPRESENTATION(TRANSPARENT), and every nested structure
+   field reachable from the boundary must declare its own.
+   The walk validates the concrete field types: a generic
+   structure is checked at its monomorphized instantiation,
+   so Wrapper OF string is rejected even though Wrapper OF
+   integer crosses. Fields are scalar, pointer, or nested
+   represented structures only; heap, reference, dynamic,
+   class, string, container, function, and callback fields
+   have no declared foreign layout and are rejected. */
+typedef struct {
+    size_t size;
+    size_t align;
+    /* Leaves when every leaf is the same float kind (a
+       homogeneous float aggregate), else 0. */
+    size_t float_leaves;
+    FreyaTypeKind float_kind;
+} ForeignStructInfo;
+
+static const char *foreign_short_name(const char *name) {
+    const char *dot = name != NULL ? strrchr(name, '.') : NULL;
+    return dot != NULL ? dot + 1 : (name != NULL ? name : "?");
 }
 
-/* A repr(c) struct of at most 16 bytes passes by value. */
-static int extern_struct_ok(FreyaChecker *checker,
-                            const FreyaType *type) {
+/* Returns 1 when the type has a declared foreign layout.
+   With emit set, each rejection is diagnosed once at the
+   boundary span; without it, the walk only measures, for
+   slot accounting after validation already spoke. */
+static int foreign_struct_info(FreyaChecker *checker,
+                               const FreyaType *type,
+                               FreyaSpan span, const char *path,
+                               int depth, int emit,
+                               ForeignStructInfo *info) {
     const FreyaStructDecl *decl;
-    size_t size;
+    size_t offset = 0;
+    size_t align = 1;
+    size_t i;
+    int ok = 1;
+    memset(info, 0, sizeof *info);
+    info->align = 1;
+    info->float_kind = FREYA_TYPE_VOID;
     if (type == NULL || type->kind != FREYA_TYPE_STRUCT ||
-        type->type_args.count > 0) {
+        depth > 32) {
+        if (emit && depth > 32) {
+            freya_checker_diag(
+                checker, span, FREYA_DIAG_FFI_SIGNATURE,
+                "structure nesting at %s is too deep to cross "
+                "a FOREIGN boundary",
+                path);
+        }
         return 0;
     }
     decl = freya_checker_find_struct(checker, type->struct_name);
-    if (decl == NULL || !decl->is_repr_c) {
+    if (decl == NULL) {
         return 0;
     }
-    size = freya_c_struct_layout(decl, checker_struct_lookup,
-                                 checker, NULL, NULL, 0);
-    return size > 0 && size <= 16;
+    if (decl->is_class) {
+        if (emit) {
+            freya_checker_diag(
+                checker, span, FREYA_DIAG_FFI_SIGNATURE,
+                "class '%s' at %s cannot cross a FOREIGN "
+                "boundary; a class has no declared layout",
+                foreign_short_name(decl->name), path);
+        }
+        return 0;
+    }
+    if (decl->representation == FREYA_REPR_NONE) {
+        if (emit &&
+            freya_annotation_find(&decl->annotations,
+                                  "REPRESENTATION") == NULL) {
+            freya_checker_diag(
+                checker, span, FREYA_DIAG_FFI_SIGNATURE,
+                "structure '%s' at %s crosses a FOREIGN "
+                "boundary but declares no REPRESENTATION "
+                "layout",
+                foreign_short_name(decl->name), path);
+        }
+        return 0;
+    }
+    if (decl->representation == FREYA_REPR_TRANSPARENT &&
+        decl->fields.count != 1) {
+        /* The annotation validation names the arity. */
+        return 0;
+    }
+    if (type->type_args.count != decl->type_params.count) {
+        return 0;
+    }
+    for (i = 0; i < decl->fields.count; i++) {
+        const FreyaStructField *field =
+            (const FreyaStructField *)freya_vec_get(
+                &decl->fields, i);
+        FreyaType *field_type = field->type;
+        size_t field_size;
+        size_t field_align;
+        size_t field_leaves = 0;
+        FreyaTypeKind field_float_kind = FREYA_TYPE_VOID;
+        char field_path[256];
+        if (decl->type_params.count > 0) {
+            field_type = freya_checker_substitute_type(
+                checker, field->type, &decl->type_params,
+                &type->type_args);
+        }
+        snprintf(field_path, sizeof field_path,
+                 "field '%s' of structure '%s'", field->name,
+                 foreign_short_name(decl->name));
+        if (field->is_reference) {
+            if (emit) {
+                freya_checker_diag(
+                    checker, span, FREYA_DIAG_FFI_SIGNATURE,
+                    "%s is a reference field; a reference has "
+                    "no foreign layout",
+                    field_path);
+            }
+            ok = 0;
+            continue;
+        }
+        if (field_type->kind == FREYA_TYPE_STRUCT) {
+            ForeignStructInfo nested;
+            if (!foreign_struct_info(checker, field_type, span,
+                                     field_path, depth + 1,
+                                     emit, &nested)) {
+                ok = 0;
+                continue;
+            }
+            field_size = nested.size;
+            field_align = nested.align;
+            field_leaves = nested.float_leaves;
+            field_float_kind = nested.float_kind;
+        } else {
+            field_size = freya_c_scalar_size(field_type->kind);
+            if (field_size == 0) {
+                if (emit) {
+                    char name_buffer[160];
+                    freya_checker_diag(
+                        checker, span, FREYA_DIAG_FFI_SIGNATURE,
+                        "%s has type %s, which has no foreign "
+                        "layout; fields crossing a FOREIGN "
+                        "boundary are scalar, pointer, or a "
+                        "nested represented structure",
+                        field_path,
+                        freya_type_name(field_type, name_buffer,
+                                        sizeof name_buffer));
+                }
+                ok = 0;
+                continue;
+            }
+            field_align = field_size;
+            if (field_type->kind == FREYA_TYPE_FLOAT ||
+                field_type->kind == FREYA_TYPE_F32) {
+                field_leaves = 1;
+                field_float_kind = field_type->kind;
+            }
+        }
+        if (decl->representation == FREYA_REPR_C) {
+            offset = (offset + field_align - 1) / field_align *
+                     field_align;
+            if (field_align > align) {
+                align = field_align;
+            }
+        } else if (decl->representation ==
+                   FREYA_REPR_TRANSPARENT) {
+            align = field_align;
+        }
+        offset += field_size;
+        if (offset > 4096) {
+            if (emit) {
+                freya_checker_diag(
+                    checker, span, FREYA_DIAG_FFI_SIGNATURE,
+                    "structure '%s' at %s is larger than %d "
+                    "bytes and cannot cross a FOREIGN boundary",
+                    foreign_short_name(decl->name), path,
+                    FREYA_FOREIGN_STRUCT_MAX_BYTES);
+            }
+            return 0;
+        }
+        if (field_leaves == 0) {
+            info->float_leaves = 0;
+            info->float_kind = FREYA_TYPE_VOID;
+        } else if (i == 0 || info->float_kind ==
+                                 FREYA_TYPE_VOID) {
+            if (i == 0) {
+                info->float_leaves = field_leaves;
+                info->float_kind = field_float_kind;
+            } else if (info->float_leaves != 0) {
+                info->float_leaves = 0;
+                info->float_kind = FREYA_TYPE_VOID;
+            }
+        } else if (info->float_kind == field_float_kind &&
+                   info->float_leaves != 0) {
+            info->float_leaves += field_leaves;
+        } else {
+            info->float_leaves = 0;
+            info->float_kind = FREYA_TYPE_VOID;
+        }
+    }
+    if (!ok) {
+        return 0;
+    }
+    info->align = align;
+    info->size = decl->representation == FREYA_REPR_C
+                     ? (offset + align - 1) / align * align
+                     : offset;
+    if (depth == 0 &&
+        info->size > FREYA_FOREIGN_STRUCT_MAX_BYTES) {
+        if (emit) {
+            freya_checker_diag(
+                checker, span, FREYA_DIAG_FFI_SIGNATURE,
+                "structure '%s' at %s is %zu bytes; a "
+                "structure crossing a FOREIGN boundary is at "
+                "most %d bytes",
+                foreign_short_name(decl->name), path, info->size,
+                FREYA_FOREIGN_STRUCT_MAX_BYTES);
+        }
+        return 0;
+    }
+    return 1;
+}
+
+/* Register slots one foreign parameter occupies, for the
+   signature limits: a homogeneous float aggregate takes one
+   float slot per leaf, any other structure takes one
+   integer slot per eight bytes up to two, and a larger
+   structure travels by pointer or on the stack as one
+   integer slot at the boundary. */
+static void foreign_param_slots(FreyaChecker *checker,
+                                const FreyaType *type,
+                                size_t *integer_slots,
+                                size_t *float_slots) {
+    ForeignStructInfo info;
+    if (type == NULL) {
+        (*integer_slots)++;
+        return;
+    }
+    if (type->kind == FREYA_TYPE_FLOAT ||
+        type->kind == FREYA_TYPE_F32) {
+        (*float_slots)++;
+        return;
+    }
+    if (type->kind == FREYA_TYPE_STRUCT &&
+        foreign_struct_info(checker, type, type->span, "a "
+                            "foreign parameter", 0, 0, &info)) {
+        if (info.float_leaves >= 1 && info.float_leaves <= 4) {
+            *float_slots += info.float_leaves;
+        } else if (info.size > 16) {
+            (*integer_slots)++;
+        } else {
+            *integer_slots += (info.size + 7) / 8;
+        }
+        return;
+    }
+    (*integer_slots)++;
 }
 
 int freya_checker_extern_type_ok(const FreyaType *type, int is_return) {
@@ -313,13 +543,9 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 const FreyaParam *param =
                     (const FreyaParam *)freya_vec_get(
                         &function->params, e);
-                if (param->type != NULL &&
-                    (param->type->kind == FREYA_TYPE_FLOAT ||
-                     param->type->kind == FREYA_TYPE_F32)) {
-                    float_params++;
-                } else {
-                    integer_params++;
-                }
+                foreign_param_slots(checker, param->type,
+                                    &integer_params,
+                                    &float_params);
             }
             if (float_params > 8 || integer_params > 12) {
                 freya_checker_diag(
@@ -343,30 +569,64 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     "a variadic C function",
                     param->name);
             }
-            if (!freya_checker_extern_type_ok(param->type, 0) &&
-                !extern_struct_ok(checker, param->type)) {
+            if (param->type != NULL &&
+                param->type->kind == FREYA_TYPE_STRUCT) {
+                char path[256];
+                ForeignStructInfo info;
+                snprintf(path, sizeof path,
+                         "foreign parameter '%s'", param->name);
+                (void)foreign_struct_info(
+                    checker, param->type, param->span, path, 0,
+                    1, &info);
+            } else if (!freya_checker_extern_type_ok(
+                           param->type, 0)) {
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, param->span, FREYA_DIAG_FFI_SIGNATURE,
                     "foreign parameter '%s' has type %s, which has "
                     "no C ABI mapping; use integer, i32, u32, u64, "
                     "float, f32, boolean, character, string, pointer, a "
-                    "repr(c) structure of at most 16 bytes, or a "
-                    "callback Function type",
+                    "structure declaring a REPRESENTATION layout, "
+                    "or a callback Function type",
                     param->name,
                     freya_type_name(param->type, name_buffer,
                                     sizeof name_buffer));
             }
         }
-        if (!freya_checker_extern_type_ok(function->return_type, 1) &&
-            !extern_struct_ok(checker, function->return_type)) {
+        if (function->return_type != NULL &&
+            function->return_type->kind == FREYA_TYPE_STRUCT) {
+            char path[256];
+            ForeignStructInfo info;
+            snprintf(path, sizeof path,
+                     "the return type of foreign function '%s'",
+                     function->name);
+            (void)foreign_struct_info(
+                checker, function->return_type, function->span,
+                path, 0, 1, &info);
+#if defined(_WIN32) && defined(_M_ARM64)
+            /* MSVC on ARM64 has no inline assembly for the
+               indirect-result register, so a structure
+               returned by hidden pointer is a plain error on
+               this platform instead of a wrong call. */
+            if (info.size > 16) {
+                freya_checker_diag(
+                    checker, function->span,
+                    FREYA_DIAG_FFI_SIGNATURE,
+                    "foreign function '%s' returns a %zu-byte "
+                    "structure; on Windows ARM64 a returned "
+                    "structure is at most 16 bytes",
+                    function->name, info.size);
+            }
+#endif
+        } else if (!freya_checker_extern_type_ok(
+                       function->return_type, 1)) {
             char name_buffer[160];
             freya_checker_diag(
                 checker, function->span, FREYA_DIAG_FFI_SIGNATURE,
                 "foreign function '%s' returns %s, which has no C "
                 "ABI mapping; use void, integer, i32, u32, u64, float, "
-                "f32, boolean, character, string, pointer, or a repr(c) "
-                "structure of at most 16 bytes",
+                "f32, boolean, character, string, pointer, or a "
+                "structure declaring a REPRESENTATION layout",
                 function->name,
                 freya_type_name(function->return_type, name_buffer,
                                 sizeof name_buffer));

@@ -54,7 +54,7 @@ inline const std::vector<std::string> &keywords() {
         "MACRO_RULES", "MATCH", "MUTABLE", "NEW", "NOT",
         "EMPTY", "EXPORT", "NATIVE", "NOTHING", "OF", "OTHERWISE", "OVERLOAD",
         "OR", "PRIVATE",
-        "PROPERTY", "PUBLIC", "REFERENCE", "REPR", "RETURN",
+        "PROPERTY", "PUBLIC", "REFERENCE", "RETURN",
         "RETURNS", "SELECT", "SELF", "SETUP", "SHADOW", "STATIC",
         "STRING", "STRUCTURE", "SYMBOL", "TEARDOWN", "TEMPLATE", "TEST",
         "THAN", "THEN", "TO", "TRAIT", "TRUE", "TYPE", "UNSAFE",
@@ -112,6 +112,8 @@ inline const std::vector<Builtin> &builtinAnnotations() {
         {"must_use", "must_use(reason)"},
         {"inline", "inline()"},
         {"noinline", "noinline()"},
+        {"REPRESENTATION",
+         "REPRESENTATION(C | PACKED | TRANSPARENT)"},
         {"ANNOTATIONS", "ANNOTATIONS ... END"},
     };
     return items;

@@ -224,13 +224,14 @@ static void validate_structs(FreyaChecker *checker) {
                     freya_checker_reference_kind_allowed(
                         checker, field->type, field->span,
                         "a reference field");
-                    if (decl->is_repr_c) {
+                    if (decl->representation != FREYA_REPR_NONE) {
                         freya_checker_diag(
                             checker, field->span,
                             FREYA_DIAG_FFI_SIGNATURE,
-                            "repr(c) structure '%s' cannot have "
-                            "reference field '%s'; a reference "
-                            "cell has no C layout",
+                            "represented structure '%s' cannot "
+                            "have reference field '%s'; a "
+                            "reference cell has no declared "
+                            "layout",
                             decl->name, field->name);
                     }
                 }

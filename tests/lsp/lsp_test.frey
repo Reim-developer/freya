@@ -269,8 +269,8 @@ PRIVATE FUNCTION main() RETURNS integer:
 		run_suite(freya_lsp, ARRAY "--stdio" END, path::join(work, "binary"))
 	VARIABLE hostile: hippo::Outcome = run_hostile(freya_lsp, path::join(work, "hostile"))
 	VARIABLE total: integer = via_cli.checks + via_binary.checks + hostile.checks
-	IF total NOT EQUAL 252:
-		print("lsp harness: check count {total} does not match the pinned total 252")
+	IF total NOT EQUAL 256:
+		print("lsp harness: check count {total} does not match the pinned total 256")
 		RETURN 1
 	END
 	RETURN hippo::run_suites(ARRAY hippo::suite("lsp",
@@ -768,7 +768,10 @@ PRIVATE FUNCTION annot_text() RETURNS string:
 		"PRIVATE FUNCTION fresh() RETURNS integer:\n" + "\tRETURN 2\n" + "END FUNCTION fresh\n" +
 		"\n" + "ANNOTATIONS\n" + "\tRoute(path = \"/health\")\n" + "END\n" +
 		"PRIVATE FUNCTION health() RETURNS integer:\n" + "\tRETURN 200\n" +
-		"END FUNCTION health\n" + "\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"END FUNCTION health\n" + "\n" + "ANNOTATIONS\n" +
+		"\tREPRESENTATION(PACKED)\n" + "END\n" +
+		"PRIVATE STRUCTURE Point:\n" + "\tPUBLIC FIELD x: integer\n" +
+		"END STRUCTURE Point\n" + "\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
 		"\tprint(stale())\n" + "\tfresh()\n" + "\tprint(health())\n" + "END FUNCTION main\n"
 END FUNCTION annot_text
 
@@ -817,6 +820,13 @@ PRIVATE FUNCTION phase_annotations(MUTABLE VARIABLE s: Suite) RETURNS Suite:
 		.1.join(","))
 	BIND completion_labels(s, annot_uri, annot, "Route(path", 0) TO done
 	BIND done.0 TO s
+	BIND hover_value(s, annot_uri, annot, "REPRESENTATION(PACKED)", 0, 2) TO hovered
+	BIND hovered.0 TO s
+	s.check("hover REPRESENTATION is builtin annotation",
+		hovered.1.contains("Builtin annotation") AND hovered.1.contains("REPRESENTATION(C"),
+		hovered.1)
+	s.check("completion in block offers REPRESENTATION",
+		client::contains_str(done.1, "REPRESENTATION"), done.1.join(","))
 	s.check("completion in annotations offers Route and noinline",
 		client::contains_str(done.1, "Route") AND client::contains_str(done.1, "noinline"), done.1
 		.join(","))

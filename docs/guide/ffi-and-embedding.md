@@ -83,15 +83,35 @@ The type mapping is exact, with no implicit conversions:
 | `pointer` | `void *` |
 | `void` return | `void` |
 
-At most 12 parameters, at most 8 of them `float`/`f32`, and no
+At most 12 parameters, at most 8 float-class slots, and no
 array or enumeration parameters; the checker rejects those
-declarations. A structure passes by value only when it is
-declared `REPR(c)`, which fixes its field layout to C rules
-and restricts fields to scalar, `pointer`, and nested `REPR(c)`
-structure types, at most 16 bytes in total:
+declarations. A structure passes by value only when it
+declares its layout with the `REPRESENTATION` annotation,
+and every nested structure field reachable from the
+boundary declares its own layout. A missing layout, on the
+outer structure or a nested one, is a compile error.
+
+- `REPRESENTATION(C)` is the C layout: declaration order,
+  natural field alignment, padding, and size rounded to the
+  strictest field alignment.
+- `REPRESENTATION(PACKED)` places fields sequentially with
+  alignment 1 and no padding, matching a packed C structure.
+- `REPRESENTATION(TRANSPARENT)` requires exactly one field
+  and crosses exactly as that field, representation and ABI
+  alike.
+
+Fields are scalar, `pointer`, or nested represented
+structures. String, container, class, dynamic, reference,
+function, and callback fields are rejected at the boundary,
+a generic structure is validated at its concrete
+instantiation, and a represented structure is at most 64
+bytes:
 
 ```freya run
-PRIVATE REPR(c) STRUCTURE DivResult:
+ANNOTATIONS
+	REPRESENTATION(C)
+END
+PRIVATE STRUCTURE DivResult:
     PUBLIC FIELD quot: i32
     PUBLIC FIELD rem: i32
 END STRUCTURE DivResult
@@ -112,11 +132,12 @@ END FUNCTION main
 2
 ```
 
-An ordinary structure has no C layout guarantee and is rejected
+An ordinary structure has no layout guarantee and is rejected
 at a foreign boundary. Declare the fields exactly as the C
-structure declares them, including widths: `long` is 64-bit on
-POSIX and 32-bit on Windows, so a structure mirroring `ldiv_t`
-differs by platform. A variadic C function ends its parameter list
+structure declares them, including widths and packing:
+`long` is 64-bit on POSIX and 32-bit on Windows, so a
+structure mirroring `ldiv_t` differs by platform, and a
+packed C structure needs `REPRESENTATION(PACKED)`, not `C`. A variadic C function ends its parameter list
 with `...`:
 
 ```freya check

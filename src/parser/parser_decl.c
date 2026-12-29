@@ -200,7 +200,7 @@ static const char *method_display_name(const FreyaFunction *function) {
    implementation by registering a callback under the
    declared name, values cross as checked embedding trees,
    and calls need no UNSAFE. NATIVE and FOREIGN are
-   contextual, like CLASS and REPR, so they stay ordinary
+   contextual, like CLASS, so they stay ordinary
    identifiers everywhere else. */
 void freya_parser_parse_bodyless_function(Parser *parser,
                                     FreyaProgram *program,
@@ -296,28 +296,18 @@ void freya_parser_parse_bodyless_function(Parser *parser,
                    FreyaFunction, function);
 }
 
-void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
-                              int is_pub, int is_repr_c,
-                              int is_generic);
-
 void freya_parser_parse_struct(Parser *parser, FreyaProgram *program,
                          int is_pub, int is_generic) {
-    freya_parser_parse_struct_repr(parser, program, is_pub, 0,
-                                   is_generic);
-}
-
-void freya_parser_parse_struct_repr(Parser *parser, FreyaProgram *program,
-                              int is_pub, int is_repr_c,
-                              int is_generic) {
-    FreyaSpan span = advance(parser)->span; /* struct */
+    FreyaSpan span = advance(parser)->span; /* STRUCTURE */
     const FreyaToken *name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a structure name");
     FreyaStructDecl decl;
     memset(&decl, 0, sizeof decl);
     decl.name = name->text;
     decl.span = span;
     decl.is_pub = is_pub;
-    decl.is_repr_c = is_repr_c;
     freya_parser_take_annotations(parser, &decl.annotations);
+    decl.representation =
+        freya_representation_from_annotations(&decl.annotations);
     freya_parser_parse_where_clause(parser, &decl.type_params,
                                     is_generic, span, "STRUCTURE");
     freya_vec_init(&decl.fields, sizeof(FreyaStructField));
@@ -887,6 +877,8 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
     decl.is_pub = is_pub;
     decl.is_class = 1;
     freya_parser_take_annotations(parser, &decl.annotations);
+    decl.representation =
+        freya_representation_from_annotations(&decl.annotations);
     freya_parser_parse_where_clause(parser, &decl.type_params,
                                     is_generic, span, "CLASS");
     freya_vec_init(&decl.fields, sizeof(FreyaStructField));

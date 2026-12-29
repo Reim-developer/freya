@@ -125,7 +125,10 @@ static void check_c_library_registry(void) {
     TEST_ASSERT_EQUAL_STRING("42\n5\n4\n", result.output);
 #if UINTPTR_MAX >= UINT64_MAX
     result = run_source(
-        "PRIVATE REPR(c) STRUCTURE DivResult:\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE DivResult:\n"
         "\tPUBLIC FIELD quot: i32\n"
         "\tPUBLIC FIELD rem: i32\n"
         "END STRUCTURE DivResult\n"
