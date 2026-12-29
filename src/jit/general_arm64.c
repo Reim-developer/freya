@@ -795,7 +795,7 @@ static void emit_copy_top_to_native_temp(Gen *gen) {
 }
 
 static void emit_release_native_temp(Gen *gen) {
-    freya_a64_mov_reg(gen, 0, SP);
+    freya_a64_add_imm(gen, 0, SP, 0, 17); /* mov x0, sp */
     emit_call(gen, (uintptr_t)&freya_jit_release_slot);
     freya_a64_add_imm(gen, SP, SP, 32, 17);
 }
@@ -813,7 +813,7 @@ static void emit_enum_tag_inline(Gen *gen) {
     freya_a64_stp(gen, 10, 11, SP, 0);
     freya_a64_ldp(gen, 10, 11, TOP, -16);
     freya_a64_stp(gen, 10, 11, SP, 16);
-    freya_a64_mov_reg(gen, 0, SP);
+    freya_a64_add_imm(gen, 0, SP, 0, 17); /* mov x0, sp */
     emit_call(gen, (uintptr_t)&freya_jit_release_slot);
     freya_a64_ldr(gen, 11, SP, 32); /* variant */
     freya_a64_add_imm(gen, SP, SP, 48, 17);
