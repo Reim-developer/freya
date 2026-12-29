@@ -114,8 +114,6 @@ typedef enum {
     FREYA_TYPE_JOIN_HANDLE,
     FREYA_TYPE_PTR,
     FREYA_TYPE_PARAM,
-    FREYA_TYPE_MACRO, /* macro invocation in type position;
-                         expanded before checking */
     FREYA_TYPE_CALLBACK, /* Callback<Function(...) returns T>: persistent
                             FFI callback handle */
     /* Runtime-only heap cell for a reference binding: one slot
@@ -139,16 +137,12 @@ static inline int freya_kind_is_numeric(FreyaTypeKind kind) {
     return freya_kind_is_integer(kind) || freya_kind_is_float(kind);
 }
 
-/* Source span: byte offset/length plus 1-based line and column.
-   macro_origin is 0 for source tokens and the expansion id for
-   tokens a macro transcriber introduced; hygiene renaming uses
-   it to tell macro-introduced bindings from call-site ones. */
+/* Source span: byte offset/length plus 1-based line and column. */
 typedef struct {
     size_t offset;
     size_t length;
     size_t line;
     size_t column;
-    int macro_origin;
 } FreyaSpan;
 
 static inline FreyaSpan freya_span_make(size_t offset, size_t length,
@@ -158,7 +152,6 @@ static inline FreyaSpan freya_span_make(size_t offset, size_t length,
     span.length = length;
     span.line = line;
     span.column = column;
-    span.macro_origin = 0;
     return span;
 }
 
@@ -319,8 +312,6 @@ typedef enum {
     FREYA_DIAG_BUILD_PACKAGE = 1104,
     FREYA_DIAG_BUILD_IO = 1105,
     FREYA_DIAG_BUILD_GRAPH = 1106,
-    FREYA_DIAG_MACRO_EXPANSION = 1201,
-    FREYA_DIAG_MACRO_COMPTIME = 1202,
     FREYA_DIAG_COMPILER_INTERNAL = 1302,
     FREYA_DIAG_IR_INVALID = 1303,
     FREYA_DIAG_CAPTURE_UNDECLARED = 1401,

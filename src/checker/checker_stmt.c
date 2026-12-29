@@ -860,10 +860,6 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         return 0;
     case FREYA_STMT_DO_NOTHING:
         return 0;
-    case FREYA_STMT_MACRO_CALL:
-        freya_checker_diag(checker, stmt->span, FREYA_DIAG_MACRO_EXPANSION,
-                           "macro invocation was not expanded");
-        return 0;
     case FREYA_STMT_YIELD:
         if (checker->yield_type == NULL) {
             freya_checker_diag(

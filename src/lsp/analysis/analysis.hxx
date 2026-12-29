@@ -56,8 +56,7 @@ public:
     /* check=true runs the loader and checker (open documents,
        for diagnostics). check=false is syntax only: lex,
        parse, extract (background index files, where running
-       the whole-program checker per file would be waste and
-       macro evaluation would be a side effect). */
+       the whole-program checker per file would be waste). */
     /* Source overlay for imports: given a normalized path,
        the current in-memory text for it (an open buffer), or
        nothing to fall through to disk. Checking an importer

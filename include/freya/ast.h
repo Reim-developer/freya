@@ -56,21 +56,17 @@ extern "C" {
  * AST, so neither needs a new kind. */
 
 /* Total AST depth budget for the recursive walks after
-   parsing (macro expansion, loader rewrite, checker,
-   compiler), counted in tree levels below the function
-   body: the same 512 as the parser's chain/block bound
-   (src/parser/internal.h), now applied to the whole tree
-   instead of each dimension alone. Combined maxima (512
-   nested blocks around a 512-term chain) and macro
-   amplification (a template nesting 60 deep expanded 64
-   levels) build trees far deeper than either parser bound,
-   and the walks overflow a small stack on them: the checker
-   frames alone are over a kilobyte per level. Macro
-   expansion refuses a tree past this total with a
-   diagnostic, and the checker enforces the same bound for
-   trees that reach it without expansion. A tree at the
-   bound in one dimension (a 512-term chain, 511 nested
-   blocks) still compiles. */
+   parsing (loader rewrite, checker, compiler), counted in
+   tree levels below the function body: the same 512 as the
+   parser's chain/block bound (src/parser/internal.h), now
+   applied to the whole tree instead of each dimension
+   alone. Combined maxima (512 nested blocks around a
+   512-term chain) build trees far deeper than either
+   parser bound, and the walks overflow a small stack on
+   them: the checker frames alone are over a kilobyte per
+   level. The checker enforces the bound with a diagnostic.
+   A tree at the bound in one dimension (a 512-term chain,
+   511 nested blocks) still compiles. */
 #define FREYA_MAX_AST_DEPTH 512
 
 typedef struct FreyaType {
@@ -82,13 +78,6 @@ typedef struct FreyaType {
     FreyaVec params; /* FreyaType* for function types */
     struct FreyaType *return_type; /* function types */
     FreyaSpan span;
-    /* Macro invocation in type position (FREYA_TYPE_MACRO):
-       name/module_alias plus argument tokens, expanded to a
-       type before checking. */
-    const char *macro_name;
-    const char *macro_module_alias;
-    const void *macro_tokens; /* FreyaToken array */
-    size_t macro_token_count;
 } FreyaType;
 
 int freya_type_equal(const FreyaType *a, const FreyaType *b);
@@ -139,8 +128,6 @@ typedef enum {
     FREYA_EXPR_CONVERT, /* source AS TargetType; operand in left,
                            target in convert_type, custom Convert
                            method in convert_method after checking */
-    FREYA_EXPR_MACRO_CALL /* name/module_alias + macro_tokens;
-                             expanded before checking */
 } FreyaExprKind;
 
 typedef enum {
@@ -492,9 +479,7 @@ typedef enum {
     FREYA_PATTERN_VARIANT, /* enum variant, optional payload pattern */
     FREYA_PATTERN_STRUCT, /* struct field patterns, optional rest */
     FREYA_PATTERN_TUPLE,
-    FREYA_PATTERN_AT, /* name @ subpattern */
-    FREYA_PATTERN_MACRO /* macro invocation; expanded before
-                           checking */
+    FREYA_PATTERN_AT /* name @ subpattern */
 } FreyaPatternKind;
 
 typedef struct FreyaPattern FreyaPattern;
@@ -535,10 +520,6 @@ struct FreyaPattern {
     int is_mutable; /* reference binding may rebind */
     int is_shadow; /* binding shadows a visible outer name */
     int is_captured; /* checker: mutable reference captured */
-    /* Macro invocation in pattern position (MACRO): name is the
-       macro name, module_alias its qualifier. */
-    const void *macro_tokens; /* FreyaToken array */
-    size_t macro_token_count;
 };
 
 typedef struct {
@@ -652,8 +633,6 @@ struct FreyaExpr {
     const char *convert_method; /* CONVERT: lowered Convert method
                                    name for a custom conversion,
                                    NULL for a primitive conversion */
-    const void *macro_tokens; /* FreyaToken array, MACRO_CALL */
-    size_t macro_token_count;
     int bare_builtin_variant; /* parser: Some/None/Success/
                                  Failure written bare, not
                                  qualified Maybe::Some; a SHADOW
@@ -711,8 +690,6 @@ typedef enum {
     FREYA_STMT_DEFER, /* expr: synthesized cleanup lambda */
     FREYA_STMT_USING, /* name/declared/expr + body; target: close lambda */
     FREYA_STMT_SELECT, /* select_arms */
-    FREYA_STMT_MACRO_CALL, /* name + macro_tokens; expanded to
-                             zero or more statements */
     FREYA_STMT_DO_NOTHING /* the explicit empty-body statement */
 } FreyaStmtKind;
 
@@ -782,9 +759,6 @@ struct FreyaStmt {
     const char *trait_name; /* checker: trait dispatch pending or done */
     FreyaVec bindings; /* FreyaBinding for destructuring variable */
     size_t dynamic_slot;   /* vtable slot of next for a dynamic iterator */
-    const char *macro_module_alias; /* MACRO_CALL qualifier */
-    const void *macro_tokens;       /* FreyaToken array */
-    size_t macro_token_count;
 };
 
 /* Annotations: compile-time metadata written @name or
@@ -1203,7 +1177,7 @@ typedef struct {
    function of the module named by module_name (the defining
    qualifier, "" for the entry module), so a scoped binding
    of the same name shadows it and the SHADOW rule governs
-   the binding. Type, macro, and annotation bindings are not
+   the binding. Type and annotation bindings are not
    stamped: those names live outside the value namespace a
    scoped binding shadows. */
 typedef struct {
@@ -1212,89 +1186,6 @@ typedef struct {
     const char *module_name;
     const char *file;
 } FreyaModuleBinding;
-
-/* Macros come in three explicit forms, all invoked name!(...)
-   in expression, statement, item, type, or pattern position:
-   macro_rules (declarative token-tree rules, after Rust),
-   template (typed parameters evaluated once, fragment
-   parameters spliced, after Nim templates), and macro (an AST
-   macro whose body runs at compile time over Ast nodes with
-   quote/unquote, after Nim macros). Rules and bodies hold
-   token slices copied from the defining module: token trees,
-   never source text, so expansion is structural. The token
-   type lives in freya/lexer.h; slices are stored as opaque
-   arena arrays with counts to keep this header free of a
-   lexer dependency. */
-typedef struct {
-    const void *matcher;     /* FreyaToken array */
-    size_t matcher_count;
-    const void *transcriber; /* FreyaToken array */
-    size_t transcriber_count;
-    FreyaSpan span;
-} FreyaMacroRule;
-
-typedef enum {
-    FREYA_MACRO_RULES,
-    FREYA_MACRO_TEMPLATE,
-    FREYA_MACRO_AST
-} FreyaMacroKind;
-
-/* One template or AST-macro parameter. A fragment parameter
-   (fragment_kind one of expr, ident, ty, stmt, literal, tt,
-   pat) splices the argument tokens at each use. A typed
-   parameter (fragment_kind NULL, type set) evaluates the
-   argument once and type-checks it against type. An AST-macro
-   parameter has fragment_kind "ast" and receives an Ast node;
-   a variadic AST parameter receives Ast[]. */
-typedef struct {
-    const char *name;
-    FreyaSpan span;
-    const char *fragment_kind;
-    FreyaType *type; /* typed template parameter, or NULL */
-    int is_variadic; /* trailing parameter collects arguments */
-} FreyaMacroParam;
-
-/* One comptime function: callable only from AST macros at
-   compile time, never at runtime. The whole declaration is
-   stored as tokens so each macro evaluation parses a fresh
-   copy. */
-typedef struct {
-    const char *name;
-    FreyaSpan span;
-    int is_pub;
-    const char *file;
-    const void *tokens; /* FreyaToken array, the declaration */
-    size_t token_count;
-} FreyaComptimeDecl;
-
-typedef struct {
-    const char *name;
-    FreyaSpan span;
-    int is_pub;
-    const char *file;
-    FreyaMacroKind kind;
-    FreyaVec rules;  /* FreyaMacroRule, RULES */
-    FreyaVec params; /* FreyaMacroParam, TEMPLATE and AST */
-    FreyaType *return_type; /* TEMPLATE result type; NULL is
-                               void or an item template */
-    const void *body; /* FreyaToken array, TEMPLATE and AST */
-    size_t body_count;
-    /* Comptime helpers of the defining module, attached by the
-       loader so a cross-module AST macro can call them. */
-    FreyaVec comptime_helpers; /* FreyaComptimeDecl */
-} FreyaMacroDecl;
-
-/* One macro invocation in item position, expanded to zero or
-   more declarations before name resolution. depth bounds
-   item macros generating item macros. */
-typedef struct {
-    const char *name;
-    const char *module_alias;
-    FreyaSpan span;
-    const void *tokens; /* FreyaToken array */
-    size_t token_count;
-    int depth;
-} FreyaItemMacro;
 
 /* One structured COMMENT block before a declaration: a
    top-level declaration, or a member declaration (a
@@ -1338,9 +1229,6 @@ typedef struct {
     FreyaVec traits;    /* FreyaTraitDecl */
     FreyaVec aliases;   /* FreyaAliasDecl */
     FreyaVec constants; /* FreyaConstantDecl */
-    FreyaVec macros;    /* FreyaMacroDecl */
-    FreyaVec item_macros; /* FreyaItemMacro, expanded in place */
-    FreyaVec comptime_functions; /* FreyaComptimeDecl */
     FreyaVec annotation_decls; /* FreyaAnnotationDecl */
     /* Resolved value bindings from USE and USES, stamped by
        the loader on the merged program; empty in a parsed

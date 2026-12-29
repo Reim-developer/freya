@@ -17,7 +17,7 @@
    suffixes are the one iterative form that grows the tree,
    so they check the invariant explicitly per suffix; without
    that, integer followed by 20000 [] built a 20000-deep type
-   iteratively and the recursive macro-expansion and checker
+   iteratively and the recursive checker
    type walks overflowed the stack on it. */
 static FreyaType *parse_type_depth(Parser *parser, int *depth_out);
 static FreyaType *parse_type_depth_of(Parser *parser, int *depth_out,
@@ -218,46 +218,6 @@ static FreyaType *parse_type_depth_of(Parser *parser, int *depth_out,
         parser->depth--;
         *depth_out = elem_depth + 1;
         return freya_parser_make_array_type(parser, elem, span);
-    }
-    if (freya_parser_at_macro_invocation(parser)) {
-        /* Macro invocation in type position: name!(...) expands
-           to a type before checking. An array suffix may follow
-           the invocation, as after any other type. */
-        const FreyaToken *first = advance(parser);
-        FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_MACRO,
-                                   first->span);
-        FreyaQualifiedName qualified;
-        size_t count;
-        freya_parser_qualified_init(&qualified);
-        freya_parser_qualified_push(parser, &qualified, first->text);
-        while ((check(parser, FREYA_TOK_COLONCOLON) ||
-                check(parser, FREYA_TOK_DOT)) &&
-               peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
-            int dotted = check(parser, FREYA_TOK_DOT);
-            const FreyaToken *member;
-            advance(parser); /* :: or . */
-            member = advance(parser);
-            if (dotted) {
-                freya_parser_error_module_dot(
-                    parser, first->span,
-                    freya_parser_qualified_segment(
-                        &qualified,
-                        freya_parser_qualified_count(&qualified) -
-                            1),
-                    member->text);
-            }
-            freya_parser_qualified_push(parser, &qualified,
-                                        member->text);
-        }
-        count = freya_parser_qualified_count(&qualified);
-        type->macro_module_alias = freya_parser_qualified_join(
-            parser, &qualified, count - 1);
-        type->macro_name =
-            freya_parser_qualified_segment(&qualified, count - 1);
-        freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
-        type->macro_tokens = freya_parser_collect_delimited(
-            parser, &type->macro_token_count, first->span);
-        return type;
     }
     if (check(parser, FREYA_TOK_LPAREN)) {
         FreyaType *type;

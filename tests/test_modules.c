@@ -726,7 +726,7 @@ static void test_module_resolution_forms(void) {
         strstr(result.diagnostics, "unknown crate 'nope'"));
 }
 
-static void test_alias_and_macro_name_collisions(void) {
+static void test_alias_name_collisions(void) {
     ModuleResult result;
     begin_case();
     declare_crates("\tb.crate(\"lib\", root: \"lib.frey\")\n"
@@ -746,10 +746,9 @@ static void test_alias_and_macro_name_collisions(void) {
         result.diagnostics,
         "module alias 'Point' collides with a declaration"));
     test_write_file_in(test_dir, "main.frey",
-               "PRIVATE CONSTANT ANSWER: integer = 42\n"
-               "PRIVATE MACRO_RULES! ANSWER:\n"
-               "\t() THEN { 1 }\n"
-               "END MACRO_RULES ANSWER\n"
+               "IMPORT lib FROM lib\n"
+               "PRIVATE USE lib::ANSWER AS ANSWER\n"
+               "PRIVATE CONSTANT ANSWER: integer = 1\n"
                "PRIVATE FUNCTION main() RETURNS void:\n"
                "\tprint(ANSWER)\n"
                "END FUNCTION main\n");
@@ -757,7 +756,7 @@ static void test_alias_and_macro_name_collisions(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "macro name collides with another declaration"));
+        "use name 'ANSWER' collides with a declaration"));
 }
 
 /* A crate project: build.frey at the root declares the
@@ -1247,7 +1246,7 @@ int main(void) {
     RUN_TEST(test_plain_use_does_not_reexport);
     RUN_TEST(test_glob_use_spread_import);
     RUN_TEST(test_module_resolution_forms);
-    RUN_TEST(test_alias_and_macro_name_collisions);
+    RUN_TEST(test_alias_name_collisions);
     RUN_TEST(test_crate_imports_resolve_through_build_tree);
     RUN_TEST(test_crate_import_diagnostics);
     RUN_TEST(test_build_tree_validation);

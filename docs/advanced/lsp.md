@@ -248,9 +248,6 @@ FreeBSD tier-2 builds, runs the full server.
 
 ## Limits
 
-- Names introduced only by macro expansion have no source
-  occurrence to navigate to; the macro invocation itself
-  resolves to its declaration.
 - A receiver whose type cannot be determined from a declared
   or inferred local type completes from member names in the
   file, and definition may offer every declaration with that

@@ -190,22 +190,6 @@ void test_regression_163_shadow_keyword(void) {
         "END FUNCTION main\n",
         "2\n1\n16\n10\n1\n2\n99\n8\n7\n7\n6\n6\n30\n2\n");
 
-    /* Macro-generated bindings are exempt: the writer did
-       not type them. */
-    expect_output(
-        "PRIVATE TEMPLATE bump():\n"
-        "\tVARIABLE total: integer = 100\n"
-        "\tprint(total)\n"
-        "END\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE total: integer = 1\n"
-        "\tIF total GREATER THAN 0:\n"
-        "\t\tbump!()\n"
-        "\tEND\n"
-        "\tprint(total)\n"
-        "END FUNCTION main\n",
-        "100\n1\n");
-
     {
         /* Shadowing without shadow names the binding and the
            original declaration position. */
@@ -680,20 +664,6 @@ void test_regression_163_shadow_keyword(void) {
         "\tprint(min(4, 5))\n"
         "END FUNCTION main\n",
         "6\n4\n");
-
-    /* Macro-generated bindings stay exempt against a
-       module-level name too. */
-    expect_output(
-        "PRIVATE CONSTANT limit: integer = 10\n"
-        "PRIVATE TEMPLATE bump():\n"
-        "\tVARIABLE limit: integer = 100\n"
-        "\tprint(limit)\n"
-        "END\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tbump!()\n"
-        "\tprint(limit)\n"
-        "END FUNCTION main\n",
-        "100\n10\n");
 
     /* An imported module: a binding shadowing its own
        constant is an error bare and accepted with SHADOW,

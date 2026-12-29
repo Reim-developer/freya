@@ -596,12 +596,6 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
     {FREYA_DIAG_BUILD_GRAPH, "E1106", "invalid build graph",
      "invalid build graph",
      "compare the declared targets with the build reference"},
-    {FREYA_DIAG_MACRO_EXPANSION, "E1201", "macro expansion error",
-     "macro error",
-     "check the macro invocation against the macro definition"},
-    {FREYA_DIAG_MACRO_COMPTIME, "E1202", "compile-time evaluation failure",
-     "compile-time evaluation failed",
-     "make the compile-time computation terminate within its limits"},
     {FREYA_DIAG_COMPILER_INTERNAL, "E1302", "compiler internal error",
      "internal error",
      "report this as a Freya bug with the smallest program that triggers it"},
@@ -1290,7 +1284,7 @@ void freya_diag_print_from(const FreyaDiagList *list,
                (LF, CRLF, or CR, matching the lexer). The span
                offset is authoritative when it lands on the
                recorded line; the column is the fallback for
-               spans a macro expansion relocated. */
+               spans a synthetic node relocated. */
             size_t at = 0;
             size_t current = 1;
             size_t line_start = 0;

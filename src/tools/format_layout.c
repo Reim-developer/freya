@@ -187,71 +187,18 @@ int freya_format_token_adjacent(const FreyaToken *tokens, size_t at) {
 /* Whether a space belongs between tokens[at - 1] and tokens[at] on
    one line. The whole statement is available where the pair alone
    is ambiguous (generics versus comparison, unary minus). */
-static int space_between(const FreyaToken *tokens, size_t count,
-                         size_t at, const FreyaFormatLayout *layout) {
+static int space_between(const FreyaToken *tokens, size_t at,
+                         const FreyaFormatLayout *layout) {
     FreyaTokenKind prev = tokens[at - 1].kind;
     FreyaTokenKind cur = tokens[at].kind;
-    /* A '?' is a macro repetition quantifier or separator and
-       hugs what it follows; a colon hugs what it follows too
-       (type, field, and header colons). */
-    if (cur == FREYA_TOK_QUESTION || cur == FREYA_TOK_COLON) {
+    /* A colon hugs what it follows (type, field, and header
+       colons). */
+    if (cur == FREYA_TOK_COLON) {
         return 0;
     }
     if ((cur == FREYA_TOK_DOTDOT || cur == FREYA_TOK_DOTDOTEQ) &&
         (prev == FREYA_TOK_COMMA || prev == FREYA_TOK_LBRACE)) {
         return 1; /* rest pattern: { x, .. } */
-    }
-    /* Macro forms hug: name!(...), macro_rules! name, $name,
-       $(...)*, and the fragment colon in $name:expr. */
-    if (cur == FREYA_TOK_BANG && prev == FREYA_TOK_IDENT) {
-        return 0;
-    }
-    if (prev == FREYA_TOK_BANG &&
-        (cur == FREYA_TOK_LPAREN || cur == FREYA_TOK_LBRACKET ||
-         cur == FREYA_TOK_LBRACE)) {
-        return 0;
-    }
-    if (prev == FREYA_TOK_DOLLAR) {
-        return 0;
-    }
-    if (prev == FREYA_TOK_COLON && at >= 3 &&
-        tokens[at - 3].kind == FREYA_TOK_DOLLAR) {
-        return 0; /* fragment kind: $name:expr */
-    }
-    if ((cur == FREYA_TOK_STAR || cur == FREYA_TOK_PLUS ||
-         cur == FREYA_TOK_QUESTION) &&
-        prev == FREYA_TOK_COMMA) {
-        return 0; /* repetition separator: $($e),* */
-    }
-    if ((cur == FREYA_TOK_STAR || cur == FREYA_TOK_PLUS ||
-         cur == FREYA_TOK_QUESTION) &&
-        (prev == FREYA_TOK_RPAREN || prev == FREYA_TOK_RBRACKET ||
-         prev == FREYA_TOK_RBRACE)) {
-        /* Repetition quantifier when the group it closes was
-           opened right after a '$'. Inside a quote, the same
-           shape is an unquote operand: a following operand
-           means the sign is a binary operator, not a
-           quantifier, and takes spaces. */
-        if (at + 1 < count) {
-            FreyaTokenKind next = tokens[at + 1].kind;
-            if (next == FREYA_TOK_IDENT || next == FREYA_TOK_INTEGER ||
-                next == FREYA_TOK_FLOAT ||
-                next == FREYA_TOK_STRING ||
-                next == FREYA_TOK_LPAREN ||
-                next == FREYA_TOK_LBRACKET ||
-                next == FREYA_TOK_DOLLAR ||
-                next == FREYA_TOK_TRUE || next == FREYA_TOK_FALSE) {
-                return 1;
-            }
-        }
-        {
-            int open = layout->match_open[at - 1];
-            if (open >= 0) {
-                return !(open > 0 &&
-                         tokens[open - 1].kind ==
-                             FREYA_TOK_DOLLAR);
-            }
-        }
     }
     /* A match arm keyword spaces before its pattern, even a
        tuple or range pattern: case (0, _), case ..0. A user
@@ -545,7 +492,7 @@ int freya_format_layout_build(const char *source, const FreyaToken *tokens,
     layout->prefix[0] = 0;
     layout->space_before[0] = 0;
     for (i = 0; i < count; i++) {
-        int space = i > 0 && space_between(tokens, count, i, layout);
+        int space = i > 0 && space_between(tokens, i, layout);
         layout->space_before[i] = (unsigned char)space;
         layout->prefix[i + 1] = layout->prefix[i] +
                                 (size_t)(space ? 1 : 0) +

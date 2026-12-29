@@ -402,7 +402,7 @@ void freya_parser_expect_named_end(Parser *parser,
         static const char *const kinds[] = {
             "FUNCTION", "CLASS",      "STRUCTURE", "ENUMERATION",
             "TRAIT",    "IMPLEMENT",  "CONSTRUCTOR", "PROPERTY",
-            "ANNOTATION", "MACRO_RULES", NULL};
+            "ANNOTATION", NULL};
         size_t i;
         const char *found = NULL;
         for (i = 0; kinds[i] != NULL; i++) {
@@ -547,15 +547,13 @@ static int at_item_starter(Parser *parser) {
         return 1;
     case FREYA_TOK_IDENT: {
         static const char *const DECLARATION_WORDS[] = {
-            "CLASS", "MACRO_RULES", "TEMPLATE", "MACRO",
-            "COMPTIME", "TEST", "SETUP", "TEARDOWN",
+            "CLASS", "TEST", "SETUP", "TEARDOWN",
         };
         if (FREYA_PARSER_TEXT_IN(peek(parser)->text,
                                  DECLARATION_WORDS)) {
             return 1;
         }
-        return freya_parser_at_uses(parser) ||
-               freya_parser_at_macro_invocation(parser);
+        return freya_parser_at_uses(parser);
     }
     default:
         return 0;
@@ -810,9 +808,6 @@ static FreyaStmt *parse_select(Parser *parser) {
 FreyaStmt *freya_parser_parse_stmt(Parser *parser) {
     const FreyaToken *token = peek(parser);
     FreyaStmt *stmt;
-    if (freya_parser_at_macro_invocation(parser)) {
-        return freya_parser_parse_macro_call_stmt(parser);
-    }
     if (token->kind == FREYA_TOK_IDENT && token->text != NULL &&
         strcmp(token->text, "SELECT") == 0 &&
         peek_at(parser, 1)->kind == FREYA_TOK_COLON) {

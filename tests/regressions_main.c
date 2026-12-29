@@ -29,12 +29,10 @@ void test_regression_021_jit_loop_in_main(void);
 void test_regression_022_osr_loop_in_helper(void);
 void test_regression_023_allocation_pooling(void);
 void test_regression_024_core_method_routing(void);
-void test_regression_025_macro_nested_repetition(void);
 void test_regression_026_jit_ptr_retain(void);
 void test_regression_027_async_recv_enum_index(void);
 void test_regression_028_async_jit_sanitizer_entry(void);
 void test_regression_029_nested_block_comment(void);
-void test_regression_030_quote_literal_text(void);
 void test_regression_031_random_bytes_hex(void);
 void test_regression_032_http_url_validation(void);
 void test_regression_033_bounded_channel_scheduler(void);
@@ -73,7 +71,6 @@ void test_regression_073_host_function_declarations(void);
 void test_regression_078_build_file_sandbox(void);
 void test_regression_080_loader_source_overlay(void);
 void test_regression_081_deps_file_sandbox(void);
-void test_regression_082_macro_token_string_spelling(void);
 void test_regression_084_pkg_write_failure(void);
 void test_regression_085_crate_import_malformed_segment(void);
 void test_regression_086_string_import_rejected(void);
@@ -181,6 +178,7 @@ void test_regression_193_lsp_module_cache(void);
 void test_regression_194_structure_representation(void);
 void test_regression_195_jit_typed_slot_len(void);
 void test_regression_196_json_parse_happy_path_scan(void);
+void test_regression_197_macro_template_removed(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -212,12 +210,10 @@ int main(void) {
     RUN_TEST(test_regression_022_osr_loop_in_helper);
     RUN_TEST(test_regression_023_allocation_pooling);
     RUN_TEST(test_regression_024_core_method_routing);
-    RUN_TEST(test_regression_025_macro_nested_repetition);
     RUN_TEST(test_regression_026_jit_ptr_retain);
     RUN_TEST(test_regression_027_async_recv_enum_index);
     RUN_TEST(test_regression_028_async_jit_sanitizer_entry);
     RUN_TEST(test_regression_029_nested_block_comment);
-    RUN_TEST(test_regression_030_quote_literal_text);
     RUN_TEST(test_regression_031_random_bytes_hex);
     RUN_TEST(test_regression_032_http_url_validation);
     RUN_TEST(test_regression_033_bounded_channel_scheduler);
@@ -256,7 +252,6 @@ int main(void) {
     RUN_TEST(test_regression_078_build_file_sandbox);
     RUN_TEST(test_regression_080_loader_source_overlay);
     RUN_TEST(test_regression_081_deps_file_sandbox);
-    RUN_TEST(test_regression_082_macro_token_string_spelling);
     RUN_TEST(test_regression_084_pkg_write_failure);
     RUN_TEST(test_regression_085_crate_import_malformed_segment);
     RUN_TEST(test_regression_086_string_import_rejected);
@@ -364,5 +359,6 @@ int main(void) {
     RUN_TEST(test_regression_194_structure_representation);
     RUN_TEST(test_regression_195_jit_typed_slot_len);
     RUN_TEST(test_regression_196_json_parse_happy_path_scan);
+    RUN_TEST(test_regression_197_macro_template_removed);
     return UNITY_END();
 }

@@ -23,7 +23,7 @@ const std::vector<std::string> &Features::semanticTokenTypes() {
         "struct", "typeParameter", "parameter", "variable",
         "property", "enumMember", "function", "method",
         "keyword", "modifier", "comment", "string", "number",
-        "operator", "macro",
+        "operator", "decorator",
     };
     return types;
 }
@@ -52,11 +52,10 @@ int semanticTypeFor(SymbolKind kind) {
     case SymbolKind::Field:
     case SymbolKind::Property: return 9;
     case SymbolKind::EnumVariant: return 10;
-    case SymbolKind::Function:
-    case SymbolKind::Macro: return 11;
+    case SymbolKind::Function: return 11;
     case SymbolKind::Method: return 12;
     case SymbolKind::Constant: return 8;
-    case SymbolKind::Annotation: return 19; /* macro */
+    case SymbolKind::Annotation: return 19; /* decorator */
     }
     return 8;
 }
@@ -127,8 +126,6 @@ JsonBuilder::Value Features::semanticTokens(
             type = ref.role == ReferenceRole::Field ? 9 : 12;
         } else if (ref.role == ReferenceRole::Variant) {
             type = 10;
-        } else if (ref.role == ReferenceRole::MacroCall) {
-            type = 19;
         } else if (ref.role == ReferenceRole::Call) {
             type = 11;
         } else if (ref.role == ReferenceRole::Qualified) {

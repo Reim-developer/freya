@@ -174,8 +174,7 @@ FreyaExpr *freya_parser_parse_postfix(Parser *parser) {
                 parser->tokens[parser->pos - 1].span.offset +
                     parser->tokens[parser->pos - 1].span.length) {
             /* A '?' adjacent to its operand is not an operator
-               in an expression; it belongs to macro repetition
-               patterns. */
+               in an expression. */
             FreyaSpan span = advance(parser)->span;
             freya_parser_error_at(parser, span,
                                   FREYA_DIAG_PARSE_UNEXPECTED,

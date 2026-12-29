@@ -1,0 +1,30 @@
+COMMENT
+DESCRIPTION
+Explicit functions: a variadic sum, a typed doubling
+function, and a plain getter. Every call names the
+function it runs and evaluates its arguments once.
+Run with: freya run examples/explicit_functions.frey
+END DESCRIPTION
+END COMMENT
+PRIVATE FUNCTION sum(values: integer...) RETURNS integer:
+	RETURN values.sum()
+END FUNCTION sum
+
+PRIVATE FUNCTION twice(value: integer) RETURNS integer:
+	RETURN value + value
+END FUNCTION twice
+
+PRIVATE FUNCTION doubled(value: integer) RETURNS integer:
+	RETURN twice(value)
+END FUNCTION doubled
+
+PRIVATE FUNCTION answer() RETURNS integer:
+	RETURN 42
+END FUNCTION answer
+
+PRIVATE FUNCTION main() RETURNS void:
+	print(sum(1, 2, 3, 4))
+	print(twice(21))
+	print(doubled(21))
+	print(answer())
+END FUNCTION main

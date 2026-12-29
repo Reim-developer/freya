@@ -487,5 +487,5 @@ and minor for a supported pairing.
 
 ---
 
-Previous: [Macros](macros.md) |
+Previous: [Threads and channels](threads-and-channels.md) |
 Next: [Errors and testing](errors-and-testing.md)

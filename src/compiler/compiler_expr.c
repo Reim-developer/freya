@@ -1167,12 +1167,6 @@ static void compile_expr_inner(Compiler *compiler,
         /* The boundary is a checker concept; no bytecode. */
         freya_compiler_compile_expr(compiler, expr->left);
         break;
-    case FREYA_EXPR_MACRO_CALL:
-        /* Expansion runs before checking; reaching the compiler
-           means a pipeline skipped it. Emit void rather than
-           crash; the checker already diagnosed it. */
-        freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
-        break;
     case FREYA_EXPR_OTHERWISE: {
         /* Evaluate the operand once into a hidden local.
            Some/Success yields the payload; None/Failure

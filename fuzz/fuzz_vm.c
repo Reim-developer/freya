@@ -7,7 +7,6 @@
 
 #include "freya/checker.h"
 #include "freya/compiler.h"
-#include "freya/comptime.h"
 #include "freya/core.h"
 #include "freya/loader.h"
 #include "freya/parser.h"
@@ -35,7 +34,6 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     memcpy(source, data, size);
     source[size] = '\0';
     freya_diag_init(&diags);
-    freya_comptime_register();
     memset(&parsed, 0, sizeof parsed);
     freya_load_program_source(arena, "fuzz.frey", source, size,
                               &parsed.program, &diags);

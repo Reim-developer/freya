@@ -14,13 +14,13 @@ static const char *const EXPR_KIND_NAMES[] = {
     "call", "index", "field", "array", "structure", "conditional",
     "slice", "range", "variant", "match", "method_call",
     "lambda", "function_ref", "tuple", "try", "interpolate",
-    "collection", "dynamic_coerce", "await", "unsafe", "macro_call",
+    "collection", "dynamic_coerce", "await", "unsafe", "convert",
 };
 
 static const char *const STMT_KIND_NAMES[] = {
     "variable", "assign", "expr", "if", "while", "for",
     "break", "continue", "return", "match", "yield", "defer",
-    "using", "select", "macro_call",
+    "using", "select", "do_nothing",
 };
 
 static void print_indent(FILE *out, int depth) {

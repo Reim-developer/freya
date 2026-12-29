@@ -65,8 +65,8 @@ For in-process repetition of a single program's `main`, the
 `freya bench` command exists. It loads, checks, and compiles
 the file once, before the clock starts, then executes the
 compiled program once per run on a fresh VM. Process startup
-and front-end cost (loading, checking, macro and comptime
-expansion, bytecode compilation) are excluded; everything a
+and front-end cost (loading, checking, and bytecode
+compilation) are excluded; everything a
 run itself does is included, JIT compilation of eager `main`
 and hot functions included, because each run starts with
 empty JIT state. It therefore answers a different question

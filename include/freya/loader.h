@@ -67,8 +67,8 @@ int freya_load_program_source_overlay(
    record of modules whose bodies already checked clean,
    keyed by canonical path and content hash. A cache hit
    deep-copies the pristine parse into the load arena, so
-   macro expansion, name rewriting, and checking mutate the
-   copy exactly as they mutate a fresh parse and no cached
+   name rewriting and checking mutate the copy exactly as
+   they mutate a fresh parse and no cached
    node is ever shared with a load. Only files that lex and
    parse without diagnostics are cached; a file with parse
    diagnostics is reparsed on every load, so its diagnostics

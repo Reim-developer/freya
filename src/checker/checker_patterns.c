@@ -270,12 +270,6 @@ static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,
         declare_pattern_binding(checker, pattern, type);
         validate_pattern(checker, pattern->sub, type);
         break;
-    case FREYA_PATTERN_MACRO:
-        /* Expansion runs before checking; reaching here means an
-           embedder skipped it. */
-        freya_checker_diag(checker, pattern->span, FREYA_DIAG_PATTERN_INVALID,
-                           "macro pattern was not expanded");
-        break;
     case FREYA_PATTERN_LITERAL:
         if (type->kind != pattern->literal_kind) {
             char name_buffer[160];

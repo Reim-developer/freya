@@ -2,8 +2,8 @@
 
 /* Deep copy of a pristine parsed program, for the module
    cache: the cached parse is never mutated by a load, so
-   every load copies it into its own arena and macro
-   expansion, rewriting, and checking mutate the copy.
+   every load copies it into its own arena and rewriting
+   and checking mutate the copy.
    Strings are interned into the destination arena, never
    shared with the source arena, whose lifetime the copy
    must not depend on. Checker-filled fields of a pristine
@@ -45,31 +45,6 @@ static const char *copy_text(FreyaArena *arena, const char *text,
         return NULL;
     }
     return freya_arena_intern(arena, text, length);
-}
-
-/* Macro token slices: token text is interned with its
-   length when the lexer recorded one (string literals,
-   whose bytes may contain NUL) and by its NUL terminator
-   otherwise (identifiers carry no length). */
-static const void *copy_tokens(FreyaArena *arena,
-                               const void *tokens, size_t count) {
-    FreyaToken *dst;
-    size_t i;
-    if (tokens == NULL || count == 0) {
-        return NULL;
-    }
-    dst = (FreyaToken *)freya_arena_alloc(
-        arena, count * sizeof *dst);
-    memcpy(dst, tokens, count * sizeof *dst);
-    for (i = 0; i < count; i++) {
-        if (dst[i].text != NULL) {
-            dst[i].text = dst[i].text_length > 0
-                              ? copy_text(arena, dst[i].text,
-                                          dst[i].text_length)
-                              : copy_str(arena, dst[i].text);
-        }
-    }
-    return dst;
 }
 
 static FreyaType *copy_type(FreyaArena *arena,
@@ -128,11 +103,6 @@ static FreyaType *copy_type(FreyaArena *arena,
                               copy_type_ptr);
     dst->params = copy_vec(arena, &src->params, copy_type_ptr);
     dst->return_type = copy_type(arena, src->return_type);
-    dst->macro_name = copy_str(arena, src->macro_name);
-    dst->macro_module_alias =
-        copy_str(arena, src->macro_module_alias);
-    dst->macro_tokens = copy_tokens(arena, src->macro_tokens,
-                                    src->macro_token_count);
     return dst;
 }
 
@@ -231,8 +201,6 @@ static FreyaPattern *copy_pattern(FreyaArena *arena,
     dst->elems = copy_vec(arena, &src->elems, copy_pattern_ptr);
     /* Checker-filled: a fresh parse has neither. */
     dst->type = NULL;
-    dst->macro_tokens = copy_tokens(arena, src->macro_tokens,
-                                    src->macro_token_count);
     return dst;
 }
 
@@ -320,8 +288,6 @@ static FreyaExpr *copy_expr(FreyaArena *arena,
        exactly as a fresh parse leaves it. */
     freya_vec_init(&dst->dynamic_vtable,
                    sizeof(FreyaDynamicVtableEntry));
-    dst->macro_tokens = copy_tokens(arena, src->macro_tokens,
-                                    src->macro_token_count);
     return dst;
 }
 
@@ -380,10 +346,6 @@ static FreyaStmt *copy_stmt(FreyaArena *arena,
     dst->trait_name = copy_str(arena, src->trait_name);
     dst->bindings = copy_vec(arena, &src->bindings,
                              copy_binding);
-    dst->macro_module_alias =
-        copy_str(arena, src->macro_module_alias);
-    dst->macro_tokens = copy_tokens(arena, src->macro_tokens,
-                                    src->macro_token_count);
     return dst;
 }
 
@@ -587,67 +549,6 @@ static void copy_module_binding(FreyaArena *arena, void *dst,
     out->file = copy_str(arena, in->file);
 }
 
-static void copy_macro_rule(FreyaArena *arena, void *dst,
-                            const void *src) {
-    FreyaMacroRule *out = (FreyaMacroRule *)dst;
-    const FreyaMacroRule *in = (const FreyaMacroRule *)src;
-    *out = *in;
-    out->matcher = copy_tokens(arena, in->matcher,
-                               in->matcher_count);
-    out->transcriber = copy_tokens(arena, in->transcriber,
-                                   in->transcriber_count);
-}
-
-static void copy_macro_param(FreyaArena *arena, void *dst,
-                             const void *src) {
-    FreyaMacroParam *out = (FreyaMacroParam *)dst;
-    const FreyaMacroParam *in = (const FreyaMacroParam *)src;
-    *out = *in;
-    out->name = copy_str(arena, in->name);
-    out->fragment_kind = copy_str(arena, in->fragment_kind);
-    out->type = copy_type(arena, in->type);
-}
-
-static void copy_comptime(FreyaArena *arena, void *dst,
-                          const void *src) {
-    FreyaComptimeDecl *out = (FreyaComptimeDecl *)dst;
-    const FreyaComptimeDecl *in =
-        (const FreyaComptimeDecl *)src;
-    *out = *in;
-    out->name = copy_str(arena, in->name);
-    out->file = copy_str(arena, in->file);
-    out->tokens = copy_tokens(arena, in->tokens,
-                              in->token_count);
-}
-
-static void copy_macro(FreyaArena *arena, void *dst,
-                       const void *src) {
-    FreyaMacroDecl *out = (FreyaMacroDecl *)dst;
-    const FreyaMacroDecl *in = (const FreyaMacroDecl *)src;
-    *out = *in;
-    out->name = copy_str(arena, in->name);
-    out->file = copy_str(arena, in->file);
-    out->rules = copy_vec(arena, &in->rules, copy_macro_rule);
-    out->params = copy_vec(arena, &in->params,
-                           copy_macro_param);
-    out->return_type = copy_type(arena, in->return_type);
-    out->body = copy_tokens(arena, in->body, in->body_count);
-    out->comptime_helpers = copy_vec(arena,
-                                     &in->comptime_helpers,
-                                     copy_comptime);
-}
-
-static void copy_item_macro(FreyaArena *arena, void *dst,
-                            const void *src) {
-    FreyaItemMacro *out = (FreyaItemMacro *)dst;
-    const FreyaItemMacro *in = (const FreyaItemMacro *)src;
-    *out = *in;
-    out->name = copy_str(arena, in->name);
-    out->module_alias = copy_str(arena, in->module_alias);
-    out->tokens = copy_tokens(arena, in->tokens,
-                              in->token_count);
-}
-
 static void copy_annotation_param(FreyaArena *arena, void *dst,
                                   const void *src) {
     FreyaAnnotationParam *out = (FreyaAnnotationParam *)dst;
@@ -701,11 +602,6 @@ FreyaProgram freya_loader_copy_program(
     dst.aliases = copy_vec(arena, &src->aliases, copy_alias);
     dst.constants = copy_vec(arena, &src->constants,
                              copy_constant);
-    dst.macros = copy_vec(arena, &src->macros, copy_macro);
-    dst.item_macros = copy_vec(arena, &src->item_macros,
-                               copy_item_macro);
-    dst.comptime_functions = copy_vec(
-        arena, &src->comptime_functions, copy_comptime);
     dst.annotation_decls = copy_vec(arena,
                                     &src->annotation_decls,
                                     copy_annotation_decl);

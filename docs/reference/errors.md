@@ -23,8 +23,8 @@ help line, and expected/found values are chosen where the error is
 known, never guessed from the message text. Codes are stable and grouped
 by class: `E01xx` lexer, `E02xx` parser, `E03xx` names, `E04xx` types,
 `E05xx` arguments, `E06xx` mutability, `E07xx` privacy, `E08xx`
-constructors, `E09xx` modules, `E10xx` runtime, `E11xx` build, `E12xx`
-macros and compile-time evaluation, `E13xx` compiler internals,
+constructors, `E09xx` modules, `E10xx` runtime, `E11xx` build,
+`E13xx` compiler internals,
 `E14xx` captures, `E15xx` FFI and unsafe, `E16xx` concurrency,
 `E17xx` patterns, `E18xx` generics, and `E19xx` tools, `E20xx`
 annotations. Every
@@ -104,8 +104,6 @@ same code, label, expected, found, and help for each diagnostic.
 | `E1104` | package or dependency error |
 | `E1105` | build input/output failure |
 | `E1106` | invalid build graph |
-| `E1201` | macro expansion error |
-| `E1202` | compile-time evaluation failure |
 | `E1302` | compiler internal error |
 | `E1303` | invalid intermediate representation |
 | `E1401` | capture not declared |

@@ -47,7 +47,6 @@ static std::vector<ByteRange> namedEndRanges(
     static const char *kinds[] = {
         "FUNCTION", "CLASS", "STRUCTURE", "ENUMERATION",
         "TRAIT", "IMPLEMENT", "PROPERTY", "ANNOTATION",
-        "MACRO_RULES",
     };
     std::vector<ByteRange> ranges;
     for (const char *kind : kinds) {

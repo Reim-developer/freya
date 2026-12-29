@@ -99,23 +99,6 @@ void test_regression_093_anonymous_function_captures(void) {
         "END FUNCTION main\n",
         "42\n");
 
-    /* A capture list in a macro transcriber renames with the
-       hygienic binding it names, not the call site's. */
-    expect_output(
-        "PRIVATE MACRO_RULES! with_total:\n"
-        "\t($e:EXPR) THEN { (ANONYMOUS FUNCTION () RETURNS integer:\n"
-        "\t\tVARIABLE total: integer = 40\n"
-        "\t\tVARIABLE f: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total\n"
-        "\t\tRETURN f($e)\n"
-        "\tEND)() }\n"
-        "END MACRO_RULES with_total\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE total: integer = 1\n"
-        "\tprint(with_total!(2))\n"
-        "\tprint(total)\n"
-        "END FUNCTION main\n",
-        "42\n1\n");
-
     /* Undeclared, unused, duplicate, unknown, global, self,
        and parameter-conflicting captures are E1402 with the
        exact list to write. */

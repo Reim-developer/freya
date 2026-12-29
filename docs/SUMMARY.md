@@ -12,7 +12,6 @@
 - [Iterators and generators](guide/iterators-and-generators.md)
 - [Asynchronous and await](guide/asynchronous.md)
 - [Threads and channels](guide/threads-and-channels.md)
-- [Macros](guide/macros.md)
 - [FFI and embedding](guide/ffi-and-embedding.md)
 - [Errors and testing](guide/errors-and-testing.md)
 - [Modules and the standard library](guide/modules-and-stdlib.md)

@@ -1,45 +1,7 @@
 #include "module/loader_internal.h"
 
-/* Whole-program validation, macro expansion, rewriting,
-   and the final merge into one program. */
-
-typedef struct {
-    Loader *loader;
-    Module *module;
-} MacroResolveContext;
-
-static const char *macro_resolver(void *context, const char *alias,
-                                  const char *name, FreyaSpan span) {
-    MacroResolveContext *resolve = (MacroResolveContext *)context;
-    Loader *loader = resolve->loader;
-    Module *module = resolve->module;
-    ResolvedDecl resolved;
-    if (alias != NULL) {
-        const Module *target = freya_loader_find_import_in(loader, module, alias);
-        if (target == NULL) {
-            freya_loader_diag(loader, module->path, span,
-                            FREYA_DIAG_MODULE_NOT_FOUND,
-                        "macro invocation refers to unknown module alias");
-            return NULL;
-        }
-        resolved = freya_loader_resolve_decl(loader, module, target, name, 1, 0);
-        if (resolved.kind != DECL_MACRO || !resolved.is_pub) {
-            freya_loader_diag_module_member(
-                loader, module->path, span, alias, "macro", name,
-                resolved.kind == DECL_MACRO);
-            return NULL;
-        }
-    } else {
-        resolved = freya_loader_resolve_decl(loader, module, module, name, 0, 0);
-        if (resolved.kind != DECL_MACRO) {
-            freya_loader_diag(loader, module->path, span,
-                FREYA_DIAG_MODULE_NOT_FOUND,
-                        "unknown macro");
-            return NULL;
-        }
-    }
-    return freya_loader_qualified_name(loader, resolved.module, resolved.name);
-}
+/* Whole-program validation, rewriting, and the final merge
+   into one program. */
 
 /* Closure fingerprint of one module: its own files and
    stamps plus, recursively, every module it imports. A
@@ -188,16 +150,11 @@ static int load_program_common(FreyaArena *arena,
     freya_vec_init(&program_out->traits, sizeof(FreyaTraitDecl));
     freya_vec_init(&program_out->aliases, sizeof(FreyaAliasDecl));
     freya_vec_init(&program_out->constants, sizeof(FreyaConstantDecl));
-    freya_vec_init(&program_out->macros, sizeof(FreyaMacroDecl));
-    freya_vec_init(&program_out->item_macros, sizeof(FreyaItemMacro));
-    freya_vec_init(&program_out->comptime_functions,
-                   sizeof(FreyaComptimeDecl));
     freya_vec_init(&program_out->annotation_decls,
                    sizeof(FreyaAnnotationDecl));
     freya_vec_init(&program_out->module_bindings,
                    sizeof(FreyaModuleBinding));
     freya_vec_init(&program_out->docs, sizeof(FreyaDocComment));
-    freya_comptime_register();
 
     loader.entry_path =
         freya_loader_normalize_path(&loader, entry_path);
@@ -243,7 +200,7 @@ static int load_program_common(FreyaArena *arena,
 
     /* Declaration kinds a new binding name may not collide
        with. The import alias check covers fewer kinds than
-       the use and macro name checks. */
+       the use name check. */
     static const DeclKind ALIAS_COLLISIONS[] = {
         DECL_FUNCTION, DECL_STRUCT, DECL_ENUM, DECL_TRAIT,
     };
@@ -394,80 +351,6 @@ static int load_program_common(FreyaArena *arena,
     }
     if (loader.failed) {
         return 1;
-    }
-
-    /* Merge macro declarations first, then expand invocations
-       in each module before rewriting: transcriber identifiers
-       resolve at the call site and qualify like source names,
-       and a public macro is invocable through an import alias or a
-       use binding. */
-    for (i = 0; i < loader.modules.count; i++) {
-        Module *module = (Module *)freya_vec_get(&loader.modules, i);
-        FreyaNameIndex macro_seen;
-        freya_name_index_init_arena(&macro_seen,
-                                    module->program.macros.count,
-                                    arena);
-        for (j = 0; j < module->program.macros.count; j++) {
-            FreyaMacroDecl *decl = (FreyaMacroDecl *)freya_vec_get(
-                &module->program.macros, j);
-            if (freya_loader_has_any_own_decl(
-                    module, decl->name, NAME_COLLISIONS,
-                    sizeof NAME_COLLISIONS /
-                        sizeof NAME_COLLISIONS[0])) {
-                freya_loader_diag(&loader, module->path, decl->span,
-                    FREYA_DIAG_MODULE_AMBIGUOUS,
-                            "macro name collides with another declaration in this module");
-            }
-            {
-                size_t earlier_count = 0;
-                (void)freya_name_index_get(&macro_seen, decl->name,
-                                           &earlier_count);
-                freya_name_index_put(&macro_seen, decl->name,
-                                     earlier_count + 1, NULL,
-                                     NULL);
-                while (earlier_count > 0) {
-                    earlier_count--;
-                    freya_loader_diag(&loader, module->path, decl->span,
-                        FREYA_DIAG_MODULE_NOT_FOUND,
-                                "macro is declared twice in this module");
-                }
-            }
-            {
-                /* The module copy keeps its written name for
-                   resolution; the merged copy is qualified. */
-                FreyaMacroDecl merged = *decl;
-                merged.name =
-                    freya_loader_qualified_name(&loader, module, decl->name);
-                merged.file = decl->file != NULL ? decl->file : module->path;
-                /* Comptime helpers of the defining module ride
-                   along so a cross-module AST macro can call
-                   them at expansion time. */
-                merged.comptime_helpers =
-                    module->program.comptime_functions;
-                FREYA_VEC_PUSH(arena, &program_out->macros,
-                               FreyaMacroDecl, merged);
-            }
-        }
-    }
-    if (loader.failed) {
-        return 1;
-    }
-    for (i = 0; i < loader.modules.count; i++) {
-        Module *module = (Module *)freya_vec_get(&loader.modules, i);
-        MacroResolveContext context;
-        context.loader = &loader;
-        context.module = module;
-        diags->current_file = module->path;
-        if (!freya_expand_macros_with(arena, &module->program,
-                                      program_out,
-                                      macro_resolver, &context,
-                                      diags)) {
-            loader.failed = 1;
-        }
-        diags->current_file = NULL;
-        if (loader.failed) {
-            return 1;
-        }
     }
 
     /* Rewrite references to internal qualified names, then merge. */

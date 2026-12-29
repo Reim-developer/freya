@@ -386,13 +386,6 @@ void walkExpr(Builder &builder, const FreyaExpr *expr,
         }
         break;
     }
-    case FREYA_EXPR_MACRO_CALL: {
-        std::string name = textOf(expr->text);
-        builder.addReference(name, rangeOf(expr->span, name.size()),
-                             ReferenceRole::MacroCall,
-                             textOf(expr->module_alias), scope);
-        break;
-    }
     case FREYA_EXPR_LAMBDA:
         if (expr->lambda != nullptr) {
             for (std::size_t i = 0;
@@ -836,15 +829,6 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
         }
         break;
     case FREYA_STMT_DO_NOTHING:
-        break;
-    case FREYA_STMT_MACRO_CALL:
-        if (stmt->name != nullptr) {
-            builder.addReference(
-                stmt->name,
-                rangeOf(stmt->span, std::strlen(stmt->name)),
-                ReferenceRole::MacroCall,
-                textOf(stmt->macro_module_alias), scope);
-        }
         break;
     default:
         walkExpr(builder, stmt->target, scope);

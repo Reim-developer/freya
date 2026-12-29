@@ -5,8 +5,8 @@
 /* AST to IR lowering: a field-by-field transcription of the
    checked, monomorphized tree. Resolution already happened
    (loader, checker, monomorphizer); this pass only changes
-   the representation, dropping macro invocations, imports,
-   and use bindings, which cannot exist after checking. It
+   the representation, dropping imports and use bindings,
+   which cannot exist after checking. It
    must never invent or drop semantics: every resolved field
    the compiler reads is copied, and the verifier rejects the
    result if a resolution field is missing. */

@@ -12,8 +12,8 @@
    tens of thousands of frames accumulated and the process
    segfaulted on a 1 MiB stack instead of diagnosing. Array
    suffixes built the same spine iteratively (integer followed
-   by 20000 []) and the recursive macro-expansion and
-   checker type walks overflowed on the result. Every form
+   by 20000 []) and the recursive checker type walks
+   overflowed on the result. Every form
    now checks the existing depth limit at entry, or counts
    its iterative spine against the same total, and refuses
    with the nested-too-deeply diagnostic. Nesting at the

@@ -8,7 +8,7 @@
    prelude names, and annotation omission are plain errors
    with no migration hint. Explicit forms keep working:
    method calls, partial application through an anonymous
-   function, right shift, and macro dollar forms. On the
+   function, and right shift. On the
    previous surface the first program below ran and printed
    42, so this test fails there. */
 
@@ -124,10 +124,9 @@ void test_regression_140_concise_mode_removed(void) {
 
     /* Explicit forms keep working. */
     result = run_source(
-        "PRIVATE MACRO_RULES! total:\n"
-        "\t() THEN { 0 }\n"
-        "\t($first:EXPR $(, $rest:EXPR)*) THEN { $first + total!($($rest),*) }\n"
-        "END MACRO_RULES total\n"
+        "PRIVATE FUNCTION total(values: integer...) RETURNS integer:\n"
+        "\tRETURN values.sum()\n"
+        "END FUNCTION total\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE base: integer = 40\n"
         "\tVARIABLE inc: Function(integer) RETURNS integer = ANONYMOUS FUNCTION AUTO CAPTURE (x: integer) RETURNS integer THEN x + base\n"
@@ -136,7 +135,7 @@ void test_regression_140_concise_mode_removed(void) {
         "\tprint(xs.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1).filter(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x GREATER THAN 0).sum())\n"
         "\tprint(8 >> 1)\n"
         "\tprint(5 ^ 3)\n"
-        "\tprint(total!(1, 2, 3))\n"
+        "\tprint(total(1, 2, 3))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
                                   result.diagnostics);

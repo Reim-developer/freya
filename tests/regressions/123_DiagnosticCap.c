@@ -50,7 +50,6 @@ static FreyaArena *check_source(const char *source,
     FreyaArena *arena = freya_arena_new();
     FreyaProgram program;
     freya_diag_init(diags);
-    freya_comptime_register();
     if (freya_load_program_source(arena, "TEST.frey", source,
                                   strlen(source), &program,
                                   diags) == 0) {

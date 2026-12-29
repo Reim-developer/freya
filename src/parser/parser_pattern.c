@@ -101,45 +101,6 @@ static FreyaPattern *parse_struct_pattern_fields(Parser *parser,
 FreyaPattern *freya_parser_parse_pattern(Parser *parser) {
     const FreyaToken *token = peek(parser);
     FreyaPattern *pattern;
-    if (freya_parser_at_macro_invocation(parser)) {
-        /* Macro invocation in pattern position: name!(...)
-           expands to a pattern before checking. */
-        const FreyaToken *first = advance(parser);
-        FreyaQualifiedName qualified;
-        size_t count;
-        pattern = freya_parser_new_pattern(parser, FREYA_PATTERN_MACRO,
-                              first->span);
-        freya_parser_qualified_init(&qualified);
-        freya_parser_qualified_push(parser, &qualified, first->text);
-        while ((check(parser, FREYA_TOK_COLONCOLON) ||
-                check(parser, FREYA_TOK_DOT)) &&
-               peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
-            int dotted = check(parser, FREYA_TOK_DOT);
-            const FreyaToken *member;
-            advance(parser); /* :: or . */
-            member = advance(parser);
-            if (dotted) {
-                freya_parser_error_module_dot(
-                    parser, first->span,
-                    freya_parser_qualified_segment(
-                        &qualified,
-                        freya_parser_qualified_count(&qualified) -
-                            1),
-                    member->text);
-            }
-            freya_parser_qualified_push(parser, &qualified,
-                                        member->text);
-        }
-        count = freya_parser_qualified_count(&qualified);
-        pattern->module_alias = freya_parser_qualified_join(
-            parser, &qualified, count - 1);
-        pattern->name =
-            freya_parser_qualified_segment(&qualified, count - 1);
-        freya_parser_expect(parser, FREYA_TOK_BANG, "'!' in a macro invocation");
-        pattern->macro_tokens = freya_parser_collect_delimited(
-            parser, &pattern->macro_token_count, first->span);
-        return pattern;
-    }
     if (parser->depth > FREYA_MAX_EXPR_DEPTH) {
         freya_parser_error_at(parser, token->span,
             FREYA_DIAG_PARSE_TOO_DEEP, "pattern is nested too deeply");

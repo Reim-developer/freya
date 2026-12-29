@@ -912,9 +912,6 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
         break;
     case FREYA_STMT_DO_NOTHING:
         break;
-    case FREYA_STMT_MACRO_CALL:
-        /* See FREYA_EXPR_MACRO_CALL: diagnosed by the checker. */
-        break;
     case FREYA_STMT_RETURN:
         if (stmt->expr != NULL) {
             freya_compiler_compile_expr(compiler, stmt->expr);

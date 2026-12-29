@@ -52,10 +52,6 @@ static void verify_type(Verify *verify, const FreyaIrType *type) {
                     "reference is a binding property and "
                     "reached the IR as a type");
     }
-    if (type->kind == FREYA_TYPE_MACRO) {
-        verify_fail(verify, type->span,
-                    "macro type reached the IR");
-    }
     /* Composite kinds carry their operands in fixed slots; a
        missing operand is a lowering bug the compiler would
        dereference. Map and set arguments live in type_args. */
@@ -157,10 +153,6 @@ static void verify_pattern(Verify *verify,
         verify_fail(verify, pattern->span,
                     "pattern kind is out of range or unresolved");
     }
-    if (pattern->kind == FREYA_PATTERN_MACRO) {
-        verify_fail(verify, pattern->span,
-                    "macro pattern reached the IR");
-    }
     if (pattern->kind == FREYA_PATTERN_NAME) {
         verify_fail(verify, pattern->span,
                     "unresolved name pattern reached the IR");
@@ -219,10 +211,6 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
         expr->kind > FREYA_EXPR_CONVERT) {
         verify_fail(verify, expr->span,
                     "expression kind is out of range");
-    }
-    if (expr->kind == FREYA_EXPR_MACRO_CALL) {
-        verify_fail(verify, expr->span,
-                    "macro call reached the IR");
     }
     if ((expr->kind == FREYA_EXPR_BINARY ||
          expr->kind == FREYA_EXPR_UNARY) &&
@@ -357,10 +345,6 @@ static void verify_stmt(Verify *verify, const FreyaIrStmt *stmt) {
         stmt->kind > FREYA_STMT_DO_NOTHING) {
         verify_fail(verify, stmt->span,
                     "statement kind is out of range");
-    }
-    if (stmt->kind == FREYA_STMT_MACRO_CALL) {
-        verify_fail(verify, stmt->span,
-                    "macro call reached the IR");
     }
     if ((stmt->kind == FREYA_STMT_VARIABLE ||
          stmt->kind == FREYA_STMT_FOR ||

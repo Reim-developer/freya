@@ -27,7 +27,6 @@ enum class SymbolKind {
     Property,
     Constant,
     Alias,
-    Macro,
     Annotation,
     Module,
     Parameter,
@@ -99,7 +98,6 @@ enum class ReferenceRole {
     Method,     /* method call after a dot */
     Variant,    /* Enum::Variant */
     Qualified,  /* alias::name or Type::name */
-    MacroCall,  /* name!(...) */
 };
 
 struct Reference {

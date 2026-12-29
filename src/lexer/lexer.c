@@ -670,7 +670,6 @@ static const Symbol SYMBOLS[] = {
     {"?", FREYA_TOK_QUESTION}, {"&", FREYA_TOK_AMP},
     {"|", FREYA_TOK_PIPE}, {"^", FREYA_TOK_CARET},
     {"~", FREYA_TOK_TILDE}, {"@", FREYA_TOK_AT},
-    {"$", FREYA_TOK_DOLLAR}, {"!", FREYA_TOK_BANG},
     {";", FREYA_TOK_SEMICOLON},
 };
 
@@ -1040,7 +1039,7 @@ const char *freya_token_kind_name(FreyaTokenKind kind) {
         "'*='", "'/='", "'%='", "'&='", "'|='",
         "'^='", "'<<='", "'>>='", "'**='",
         "'...'", "'@'", "'USE'", "string interpolation", "string interpolation",
-        "string interpolation", "'$'", "'!'", "';'",
+        "string interpolation", "';'",
     };
     if ((size_t)kind < sizeof NAMES / sizeof NAMES[0]) {
         return NAMES[kind];

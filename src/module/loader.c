@@ -37,10 +37,6 @@ static void stamp_program_files(FreyaProgram *program,
          offsetof(FreyaAliasDecl, file)},
         {offsetof(FreyaProgram, constants),
          offsetof(FreyaConstantDecl, file)},
-        {offsetof(FreyaProgram, macros),
-         offsetof(FreyaMacroDecl, file)},
-        {offsetof(FreyaProgram, comptime_functions),
-         offsetof(FreyaComptimeDecl, file)},
         {offsetof(FreyaProgram, annotation_decls),
          offsetof(FreyaAnnotationDecl, file)},
     };
@@ -136,10 +132,7 @@ static void check_merge_duplicates(Loader *loader,
     _Static_assert(offsetof(FreyaTraitDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaAliasDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaConstantDecl, name) == 0, "name first");
-    _Static_assert(offsetof(FreyaMacroDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaAnnotationDecl, name) == 0,
-                   "name first");
-    _Static_assert(offsetof(FreyaComptimeDecl, name) == 0,
                    "name first");
     /* Every declaration struct carries its span right after
        the name; the duplicate diagnostic points at the
@@ -162,13 +155,7 @@ static void check_merge_duplicates(Loader *loader,
     _Static_assert(offsetof(FreyaConstantDecl, span) ==
                        sizeof(const char *),
                    "span second");
-    _Static_assert(offsetof(FreyaMacroDecl, span) ==
-                       sizeof(const char *),
-                   "span second");
     _Static_assert(offsetof(FreyaAnnotationDecl, span) ==
-                       sizeof(const char *),
-                   "span second");
-    _Static_assert(offsetof(FreyaComptimeDecl, span) ==
                        sizeof(const char *),
                    "span second");
     static const struct {
@@ -192,12 +179,8 @@ static void check_merge_duplicates(Loader *loader,
          offsetof(FreyaAliasDecl, file), "type alias"},
         {offsetof(FreyaProgram, constants), -1,
          offsetof(FreyaConstantDecl, file), "constant"},
-        {offsetof(FreyaProgram, macros), -1,
-         offsetof(FreyaMacroDecl, file), "macro"},
         {offsetof(FreyaProgram, annotation_decls), -1,
          offsetof(FreyaAnnotationDecl, file), "annotation"},
-        {offsetof(FreyaProgram, comptime_functions), -1,
-         offsetof(FreyaComptimeDecl, file), "comptime function"},
     };
     size_t t;
     for (t = 0; t < sizeof tables / sizeof tables[0]; t++) {
@@ -304,9 +287,6 @@ static void merge_program(Loader *loader, FreyaProgram *into,
          (long)offsetof(FreyaTraitDecl, is_builtin)},
         {offsetof(FreyaProgram, aliases), -1},
         {offsetof(FreyaProgram, constants), -1},
-        {offsetof(FreyaProgram, macros), -1},
-        {offsetof(FreyaProgram, item_macros), -1},
-        {offsetof(FreyaProgram, comptime_functions), -1},
         {offsetof(FreyaProgram, annotation_decls), -1},
     };
     size_t t;

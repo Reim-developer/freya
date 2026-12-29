@@ -729,9 +729,6 @@ FreyaExpr *freya_parser_parse_primary(Parser *parser) {
         return expr;
     }
     case FREYA_TOK_IDENT: {
-        if (freya_parser_at_macro_invocation(parser)) {
-            return freya_parser_parse_macro_call_expr(parser);
-        }
         advance(parser);
         if (strcmp(token->text, "Some") == 0 ||
             strcmp(token->text, "None") == 0 ||

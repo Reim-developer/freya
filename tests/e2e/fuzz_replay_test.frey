@@ -23,7 +23,7 @@ END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS integer:
 	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
-	VARIABLE expected_seeds: ARRAY OF integer = ARRAY 29, 4, 4, 6, 4 END
+	VARIABLE expected_seeds: ARRAY OF integer = ARRAY 28, 4, 4, 6, 4 END
 	VARIABLE work: string = h.temp_dir("fuzz-replay")
 	MUTABLE VARIABLE index: integer = 0
 	FOR pair: string IN args():

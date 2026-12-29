@@ -119,7 +119,7 @@ END FUNCTION main
   `NEW math::Box OF integer(value: 1)`, `NEW math::Counter("main")`,
   `math::LIMIT`, `VARIABLE f: math::IntegerFunction = math::double`,
   `math::Shape::Circle(2.0)` as a value and as a pattern, a
-  trait bound, and a macro invocation `math::name!(...)`.
+  trait bound.
   Unqualified imported names do not leak into the importing
   module on their own. Functions, constants, and type
   aliases cross modules the same way.
@@ -235,15 +235,8 @@ directly under its own name, without binding the module.
 `PRIVATE USE math::add` does the same through a module name
 already bound in this module (an `AS` alias or a full path),
 and `PRIVATE USE math::add AS plus` binds it under a new name.
-Functions, structures, classes, enumerations, type aliases, constants,
-and macros can be bound. A `PUBLIC` macro
-declaration of any form
-(`macro_rules!`, `TEMPLATE`, or `MACRO`) is invoked
-through its bound module name as `alias::name!(...)` or
-`crate::module::name!(...)`, or bound with `USES` or
-`PRIVATE USE` and invoked unqualified; a private macro is an
-error from another module. Free identifiers in a transcriber resolve in the
-invoking module. See [Macros](../guide/macros.md). The target must
+Functions, structures, classes, enumerations, type aliases, and
+constants can be bound. The target must
 be `PUBLIC` in its module (or itself re-exported, below); binding
 a private or unknown declaration is an
 error, as is a bound name colliding with a declaration, a bound
