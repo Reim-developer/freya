@@ -129,8 +129,12 @@ cells, `REFERENCE` parameters, returns, locals, fields, and
 writeback, iterator adapters, core methods, builtins, std calls
 including JSON, sized numeric types (`i32`, `u32`, `u64`, `f32`),
 `character`, ranges as values, slicing, membership, exponent, and
-floor division. A closure that captures a reference still runs its
-body on the VM; every other reference shape above compiles. Default,
+floor division. A closure that captures a reference compiles like
+every other reference shape above: the captured slot holds the
+reference cell itself, inside a capture cell when the binding is
+mutable and can rebind, and loads, stores, and rebinding walk those
+cells exactly as the VM handlers do, so mutation and rebinding are
+visible through every alias. Default,
 named, and variadic arguments compile to ordinary positional calls and do not
 affect eligibility. Monomorphized generic instantiations compile like
 any other function.

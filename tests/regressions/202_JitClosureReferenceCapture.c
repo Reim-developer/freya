@@ -96,6 +96,54 @@ void test_regression_202_jit_closure_reference_capture(void) {
         "END FUNCTION main\n",
         "100\n1001\n1001\n1002\n1002\n1002\n7\n8\n8\n1002\n", 4);
 
+    /* Rebinding inside the closure retargets the shared
+       binding, and a constant store through the alias reads
+       back as the pointee, never as the cell: the capture
+       slot kind stays unproven across an ordinary store, so
+       the load after it still walks the cell. The same
+       store-then-load shape through a captured mutable cell
+       is covered here too, since both slots hold a cell the
+       kind inference must not prove away. */
+    expect_jit_matches_vm(
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE n: integer = 1\n"
+        "\tMUTABLE VARIABLE m: integer = 10\n"
+        "\tMUTABLE REFERENCE VARIABLE r: integer = n\n"
+        "\tVARIABLE read_r: Function() RETURNS integer = "
+        "ANONYMOUS FUNCTION CAPTURE r () RETURNS integer THEN r\n"
+        "\tVARIABLE retarget: Function() RETURNS integer = "
+        "ANONYMOUS FUNCTION CAPTURE r, m () RETURNS integer:\n"
+        "\t\tBIND m TO r\n"
+        "\t\tRETURN r\n"
+        "\tEND\n"
+        "\tprint(read_r())\n"
+        "\tprint(retarget())\n"
+        "\tBIND 11 TO m\n"
+        "\tprint(read_r())\n"
+        "\tprint(n)\n"
+        "\tREFERENCE VARIABLE alias: integer = n\n"
+        "\tVARIABLE set_alias: Function() RETURNS integer = "
+        "ANONYMOUS FUNCTION CAPTURE alias () RETURNS integer:\n"
+        "\t\tBIND 5 TO alias\n"
+        "\t\tRETURN alias\n"
+        "\tEND\n"
+        "\tVARIABLE set_cell: Function() RETURNS integer = "
+        "ANONYMOUS FUNCTION CAPTURE m () RETURNS integer:\n"
+        "\t\tBIND 6 TO m\n"
+        "\t\tRETURN m\n"
+        "\tEND\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tWHILE i LESS THAN 100:\n"
+        "\t\tBIND total + set_alias() + set_cell() TO total\n"
+        "\t\tBIND i + 1 TO i\n"
+        "\tEND\n"
+        "\tprint(total)\n"
+        "\tprint(n)\n"
+        "\tprint(m)\n"
+        "END FUNCTION main\n",
+        "1\n10\n11\n1\n1100\n5\n6\n", 4);
+
     /* Element and reference-field places: the captured cell
        aliases an array element and a REFERENCE FIELD, so a
        store through the container is visible in the closure

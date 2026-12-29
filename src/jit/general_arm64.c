@@ -1208,6 +1208,22 @@ FreyaJitCode *freya_jit_compile_general(
             emit_store_top_x9(&gen);
             break;
         }
+        case FREYA_OPCODE_STORE_RAW_LOCAL: {
+            /* Rebind a mutable reference, mirroring general.c:
+               replace the cell in the binding slot, inside its
+               capture cell when captured. */
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            size_t plain;
+            emit_local_addr(&gen, slot);
+            freya_a64_ldr_w(&gen, 10, 9, 0);
+            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_CELL);
+            plain = freya_a64_b_cond(&gen, FREYA_A64_NE);
+            freya_a64_ldr(&gen, 9, 9, 8);
+            freya_a64_add_imm(&gen, 9, 9, 40, 17); /* items */
+            freya_a64_patch_here(&gen, plain);
+            emit_store_top_x9(&gen);
+            break;
+        }
         case FREYA_OPCODE_RELEASE_LOCAL: {
             uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
             uint8_t slot_kind = freya_jit_slot_kind(

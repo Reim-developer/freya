@@ -142,8 +142,11 @@ in the superseded 0.2.0 section.
   load and store dereference reference cells inline, so a
   hot alias loop or `REFERENCE` parameter call no longer
   stays on the VM. The scalar path still declines every
-  reference signature, and a closure capturing a reference
-  still runs its body on the VM.
+  reference signature. A closure capturing a reference
+  compiles on the general path too: the captured slot holds
+  the reference cell, inside a capture cell when the binding
+  can rebind, and mutation and rebinding stay visible
+  through every alias.
 
 - Small leaf callees inline into general JIT callers, as they
   already did into scalar callers, so a hot `REFERENCE`
