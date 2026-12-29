@@ -137,6 +137,10 @@ void freya_compiler_patch_jump_to(Compiler *compiler, size_t offset,
                                   size_t target);
 void freya_compiler_emit_constant(Compiler *compiler,
                                   FreyaValue value, FreyaSpan span);
+/* Adds a constant without emitting CONST, for operands that name
+   constants directly (BUILD_STRING literal indexes). */
+size_t freya_compiler_add_constant(Compiler *compiler,
+                                   FreyaValue value, FreyaSpan span);
 size_t freya_compiler_declare_local(Compiler *compiler,
                                     const char *name);
 int freya_compiler_resolve_local(Compiler *compiler,

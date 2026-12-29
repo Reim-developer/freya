@@ -484,6 +484,25 @@ static int inline_callees(const FreyaCompiledProgram *program,
                             freya_jit_read_u16(callee_chunk, cip + 1));
                         bytes[1] = (uint8_t)(index & 0xff);
                         bytes[2] = (uint8_t)(index >> 8);
+                    } else if (cop == FREYA_OPCODE_BUILD_STRING) {
+                        /* Literal indexes name callee constants,
+                           like CONST: relocate each into the merged
+                           pool. Width/precision pairs follow and
+                           carry no indexes. */
+                        uint16_t count =
+                            freya_jit_read_u16(callee_chunk, cip + 1);
+                        size_t lit;
+                        for (lit = 0; lit <= (size_t)count; lit++) {
+                            uint16_t index = (uint16_t)(
+                                const_base +
+                                freya_jit_read_u16(
+                                    callee_chunk,
+                                    cip + 3 + lit * 2));
+                            bytes[3 + lit * 2] =
+                                (uint8_t)(index & 0xff);
+                            bytes[4 + lit * 2] =
+                                (uint8_t)(index >> 8);
+                        }
                     } else if (freya_opcode_is_jump(cop)) {
                         int64_t target =
                             (int64_t)cip + 5 +

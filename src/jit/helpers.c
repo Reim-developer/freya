@@ -359,6 +359,9 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
     case FREYA_OPCODE_BUILD_COLLECTION:
         freya_vm_build_collection(vm, (uint8_t)first, second);
         break;
+    case FREYA_OPCODE_BUILD_STRING:
+        freya_vm_build_string(vm, chunk, (size_t)offset + 1, span);
+        break;
     case FREYA_OPCODE_STORE_PATH:
         freya_vm_op_store_path(vm, 0, chunk, (size_t)offset + 5, first,
                                second, span);

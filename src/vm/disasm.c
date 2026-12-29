@@ -178,6 +178,25 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                         chunk->code[offset] ? "map" : "SET",
                         peek_u16(chunk, offset + 1));
                 break;
+            case FREYA_OPCODE_BUILD_STRING: {
+                uint16_t count = peek_u16(chunk, offset);
+                size_t i;
+                fprintf(out, " parts=%u literals=[", count);
+                for (i = 0; i <= (size_t)count; i++) {
+                    fprintf(out, "%s%u", i == 0 ? "" : " ",
+                            peek_u16(chunk, offset + 2 + i * 2));
+                }
+                fputs("] specs=[", out);
+                for (i = 0; i < (size_t)count; i++) {
+                    size_t at = offset + 2 +
+                                ((size_t)count + 1) * 2 + i * 4;
+                    fprintf(out, "%s%u.%u", i == 0 ? "" : " ",
+                            peek_u16(chunk, at),
+                            peek_u16(chunk, at + 2));
+                }
+                fputc(']', out);
+                break;
+            }
             case FREYA_OPCODE_FORMAT_VALUE:
                 fprintf(out, " width=%u precision=%u",
                         peek_u16(chunk, offset),

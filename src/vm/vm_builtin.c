@@ -16,11 +16,11 @@ static void format_scalar(const FreyaValue *value, char *buffer,
     case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
     case FREYA_TYPE_U32:
-        snprintf(buffer, size, "%lld", (long long)value->integer_value);
+        (void)size; /* every caller passes at least 64 bytes */
+        freya_vm_format_i64(buffer, value->integer_value);
         break;
     case FREYA_TYPE_U64:
-        snprintf(buffer, size, "%llu",
-                 (unsigned long long)value->uint_value);
+        freya_vm_format_u64(buffer, value->uint_value);
         break;
     case FREYA_TYPE_FLOAT:
         snprintf(buffer, size, "%.15g", value->float_value);
@@ -29,7 +29,8 @@ static void format_scalar(const FreyaValue *value, char *buffer,
         snprintf(buffer, size, "%.9g", value->float_value);
         break;
     case FREYA_TYPE_BOOLEAN:
-        snprintf(buffer, size, "%s", value->boolean_value ? "true" : "false");
+        memcpy(buffer, value->boolean_value ? "true" : "false",
+               value->boolean_value ? 5 : 6);
         break;
     case FREYA_TYPE_CHARACTER: {
         size_t length = freya_utf8_encode((uint32_t)value->integer_value,
@@ -38,7 +39,7 @@ static void format_scalar(const FreyaValue *value, char *buffer,
         break;
     }
     default:
-        snprintf(buffer, size, "%s", "");
+        if (size > 0) buffer[0] = '\0';
         break;
     }
 }
@@ -103,6 +104,226 @@ void freya_vm_format_value(FreyaVm *vm, unsigned width,
     freya_value_release(value);
     freya_vm_push(vm, freya_value_string(buffer, length));
     free(buffer);
+}
+
+/* One interpolated piece, sized before the single result
+   allocation. direct borrows bytes that outlive the build (a
+   string operand still on the stack, a boolean literal); temp
+   holds a formatted float or character, on the heap only when a
+   float precision outgrows the inline buffer; integers carry no
+   bytes here and format straight into the result. */
+typedef struct {
+    FreyaValue value;
+    const char *direct;
+    char *heap_temp;
+    char temp[64];
+    size_t length;
+    size_t pad;
+} BuildPiece;
+
+static void build_piece_size(BuildPiece *piece, const FreyaValue *value,
+                            unsigned width, int precision) {
+    size_t codepoints;
+    piece->direct = NULL;
+    piece->heap_temp = NULL;
+    piece->length = 0;
+    piece->pad = 0;
+    switch (value->kind) {
+    case FREYA_TYPE_INTEGER:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32: {
+        uint64_t magnitude = value->integer_value < 0
+                                 ? (uint64_t)(-(value->integer_value + 1)) + 1u
+                                 : (uint64_t)value->integer_value;
+        piece->length = freya_vm_u64_digits(magnitude) +
+                        (value->integer_value < 0 ? 1u : 0u);
+        codepoints = piece->length;
+        break;
+    }
+    case FREYA_TYPE_U64:
+        piece->length = freya_vm_u64_digits(value->uint_value);
+        codepoints = piece->length;
+        break;
+    case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_F32:
+        if (precision >= 0) {
+            size_t capacity = (size_t)precision + 64;
+            char *buffer = piece->temp;
+            if (capacity > sizeof piece->temp) {
+                buffer = (char *)freya_vm_xrealloc(NULL, capacity);
+                piece->heap_temp = buffer;
+            }
+            snprintf(buffer, capacity, "%.*f", precision,
+                     value->float_value);
+            piece->direct = buffer;
+        } else {
+            snprintf(piece->temp, sizeof piece->temp,
+                     value->kind == FREYA_TYPE_F32 ? "%.9g" : "%.15g",
+                     value->float_value);
+            piece->direct = piece->temp;
+        }
+        piece->length = strlen(piece->direct);
+        codepoints = piece->length;
+        break;
+    case FREYA_TYPE_BOOLEAN:
+        piece->direct = value->boolean_value ? "true" : "false";
+        piece->length = value->boolean_value ? 4 : 5;
+        codepoints = piece->length;
+        break;
+    case FREYA_TYPE_CHARACTER:
+        /* A NUL character formats empty, matching the strlen
+           length the unfused path measured. */
+        if (precision != 0 && value->integer_value != 0) {
+            piece->length = freya_utf8_encode(
+                (uint32_t)value->integer_value, piece->temp);
+            piece->direct = piece->temp;
+            codepoints = 1;
+        } else {
+            codepoints = 0;
+        }
+        break;
+    case FREYA_TYPE_STRING:
+        piece->direct = value->string->data;
+        piece->length = value->string->length;
+        if (precision >= 0) {
+            size_t keep = freya_utf8_offset(value->string->data,
+                                            piece->length,
+                                            (size_t)precision);
+            if (keep != (size_t)-1) piece->length = keep;
+        }
+        codepoints = width == 0
+                         ? width
+                         : freya_utf8_count(piece->direct,
+                                            piece->length);
+        break;
+    default:
+        codepoints = 0;
+        break;
+    }
+    if (width > codepoints) {
+        piece->pad = width - codepoints;
+    }
+}
+
+/* Fused string interpolation. The compiler evaluated every
+   interpolated expression left to right before this instruction,
+   so evaluation order, side effects, and the first runtime error
+   are the unfused sequence's; only the formatting and joining
+   fuse. Operands: u16 count, count + 1 u16 literal constant
+   indexes, then count (u16 width, u16 precision + 1) pairs.
+   The count values sit on the stack in source order. One
+   allocation holds literals, padding, and formatted pieces;
+   integers write straight into it. Width and precision keep the
+   FORMAT_VALUE rules exactly, including precision applying only
+   to float, f32, string, and character pieces. */
+void freya_vm_build_string(FreyaVm *vm, const FreyaChunk *chunk,
+                           size_t operands_offset, FreyaSpan span) {
+    uint16_t count = freya_bytecode_read_u16(chunk, operands_offset);
+    size_t literals = operands_offset + 2;
+    size_t specs = literals + ((size_t)count + 1) * 2;
+    FreyaValue *values = vm->stack + (vm->stack_count - count);
+    BuildPiece stack_pieces[64];
+    BuildPiece *pieces = stack_pieces;
+    size_t total = 0;
+    size_t sized = 0;
+    size_t i;
+    int too_large = 0;
+    FreyaValue result;
+    char *out;
+    char *at;
+    if (count > 64) {
+        pieces = (BuildPiece *)freya_vm_xrealloc(
+            NULL, (size_t)count * sizeof *pieces);
+    }
+    for (i = 0; i <= (size_t)count && !too_large; i++) {
+        const FreyaValue *literal = &chunk->constants[
+            freya_bytecode_read_u16(chunk, literals + i * 2)];
+        size_t length = literal->string->length;
+        if (total > SIZE_MAX - length) {
+            too_large = 1;
+        } else {
+            total += length;
+        }
+        if (i < (size_t)count) {
+            unsigned width =
+                freya_bytecode_read_u16(chunk, specs + i * 4);
+            unsigned precision_plus_one =
+                freya_bytecode_read_u16(chunk, specs + i * 4 + 2);
+            int precision = precision_plus_one == 0
+                                ? -1
+                                : (int)precision_plus_one - 1;
+            pieces[i].value = values[i];
+            build_piece_size(&pieces[i], &values[i], width, precision);
+            sized = i + 1;
+            if (total > SIZE_MAX - pieces[i].pad ||
+                total + pieces[i].pad > SIZE_MAX - pieces[i].length) {
+                too_large = 1;
+            } else {
+                total += pieces[i].pad + pieces[i].length;
+            }
+        }
+    }
+    if (too_large) {
+        for (i = 0; i < sized; i++) {
+            free(pieces[i].heap_temp);
+        }
+        if (pieces != stack_pieces) free(pieces);
+        vm->stack_count -= count;
+        for (i = 0; i < (size_t)count; i++) {
+            freya_value_release(values[i]);
+        }
+        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_RESOURCE,
+                               "interpolated string is too large");
+        freya_vm_push(vm, freya_value_void());
+        return;
+    }
+    result = freya_value_string_buffer(total, &out);
+    at = out;
+    for (i = 0; i <= (size_t)count; i++) {
+        const FreyaValue *literal = &chunk->constants[
+            freya_bytecode_read_u16(chunk, literals + i * 2)];
+        memcpy(at, literal->string->data, literal->string->length);
+        at += literal->string->length;
+        if (i < (size_t)count) {
+            const FreyaValue *value = &pieces[i].value;
+            if (pieces[i].pad > 0) {
+                memset(at, ' ', pieces[i].pad);
+                at += pieces[i].pad;
+            }
+            if (pieces[i].direct != NULL) {
+                memcpy(at, pieces[i].direct, pieces[i].length);
+            } else if (value->kind == FREYA_TYPE_U64) {
+                freya_vm_write_u64(at, pieces[i].length,
+                                   value->uint_value);
+            } else if (value->kind == FREYA_TYPE_INTEGER ||
+                       value->kind == FREYA_TYPE_I32 ||
+                       value->kind == FREYA_TYPE_U32) {
+                uint64_t magnitude =
+                    value->integer_value < 0
+                        ? (uint64_t)(-(value->integer_value + 1)) + 1u
+                        : (uint64_t)value->integer_value;
+                size_t digits = pieces[i].length;
+                if (value->integer_value < 0) {
+                    *at = '-';
+                    digits--;
+                    freya_vm_write_u64(at + 1, digits, magnitude);
+                } else {
+                    freya_vm_write_u64(at, digits, magnitude);
+                }
+            }
+            at += pieces[i].length;
+            free(pieces[i].heap_temp);
+        }
+    }
+    if (pieces != stack_pieces) free(pieces);
+    /* Operands release after the copy: a string piece borrows
+       its operand bytes, and the result is a fresh allocation no
+       operand release can reclaim. */
+    vm->stack_count -= count;
+    for (i = 0; i < (size_t)count; i++) {
+        freya_value_release(values[i]);
+    }
+    freya_vm_push(vm, result);
 }
 
 /* Structural equality and display for assert_eq/assert_ne. The
