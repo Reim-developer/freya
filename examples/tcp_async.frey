@@ -1,4 +1,5 @@
 FROM std IMPORT tcp
+FROM std::asynchronous IMPORT spawn_task, block_on_task
 
 COMMENT
 DESCRIPTION
@@ -29,7 +30,7 @@ END FUNCTION client
 PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):
 	VARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR
 	VARIABLE port: integer = listener.local_port() OTHERWISE ERROR
-	VARIABLE server: Task OF (Result OF void AND string) = spawn(echo_server(listener))
+	VARIABLE server: Task OF (Result OF void AND string) = spawn_task(echo_server(listener))
 	VARIABLE reply: string = AWAIT client(port) OTHERWISE ERROR
 	VARIABLE served: Result OF void AND string = AWAIT server
 	print(served.is_success())
@@ -38,5 +39,5 @@ PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND stri
 END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS void:
-	print(block_on(run()).value_or("failed"))
+	print(block_on_task(run()).value_or("failed"))
 END FUNCTION main

@@ -1,9 +1,10 @@
 FROM std IMPORT asynchronous
+FROM std::asynchronous IMPORT spawn_task, block_on_task
 
 COMMENT
 DESCRIPTION
 Async workload: spawn many tasks that yield and exchange
-values over a channel, driven by one block_on. Prints the
+values over a channel, driven by one block_on_task. Prints the
 summed result as a checksum.
 END DESCRIPTION
 END COMMENT
@@ -20,7 +21,7 @@ PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:
 	VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 64)
 	MUTABLE VARIABLE i: integer = 0
 	WHILE i LESS THAN 2000:
-		VARIABLE task: Task OF void = spawn(worker(channel, i))
+		VARIABLE task: Task OF void = spawn_task(worker(channel, i))
 		BIND i + 1 TO i
 	END
 	MUTABLE VARIABLE total: integer = 0
@@ -41,5 +42,5 @@ PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:
 END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS void:
-	print(block_on(run()))
+	print(block_on_task(run()))
 END FUNCTION main

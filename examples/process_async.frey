@@ -1,4 +1,5 @@
 FROM std IMPORT process
+FROM std::asynchronous IMPORT block_on_task
 
 COMMENT
 DESCRIPTION
@@ -18,5 +19,5 @@ PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND stri
 END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS void:
-	print(block_on(run()).value_or("failed"))
+	print(block_on_task(run()).value_or("failed"))
 END FUNCTION main

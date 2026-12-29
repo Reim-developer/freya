@@ -1,8 +1,9 @@
 FROM std IMPORT asynchronous
+FROM std::asynchronous IMPORT spawn_task, block_on_task
 
 COMMENT
 DESCRIPTION
-Asynchronous/await: futures, spawn, timers, and cancellation.
+Asynchronous/await: futures, spawn_task, timers, and cancellation.
 Run with: freya run examples/asynchronous.frey
 END DESCRIPTION
 END COMMENT
@@ -13,11 +14,11 @@ END FUNCTION fetch
 
 PRIVATE ASYNCHRONOUS FUNCTION both() RETURNS Future OF integer:
 	VARIABLE a: integer = AWAIT fetch(21)
-	VARIABLE task: Task OF integer = spawn(fetch(100))
+	VARIABLE task: Task OF integer = spawn_task(fetch(100))
 	VARIABLE b: integer = AWAIT task
 	RETURN a + b
 END FUNCTION both
 
 PRIVATE FUNCTION main() RETURNS void:
-	print(block_on(both()))
+	print(block_on_task(both()))
 END FUNCTION main

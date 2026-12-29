@@ -1,6 +1,7 @@
 FROM std IMPORT env
 FROM std IMPORT fs
 FROM std IMPORT process
+FROM std::asynchronous IMPORT block_on_task
 
 COMMENT
 DESCRIPTION
@@ -318,7 +319,7 @@ TEST "command output_asynchronous captures argv env stdin and status":
 		RETURN
 	END
 	VARIABLE child: string = write_child()
-	assert_eq(block_on(asynchronous_output_run(binary, child)).value_or("failed"), "done")
+	assert_eq(block_on_task(asynchronous_output_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 END
 
@@ -373,7 +374,7 @@ TEST "spawn_piped_asynchronous writes then reads interactively":
 		"\tWHILE line.is_some():\n" + "\t\tprint(\"got:\" + line.value_or(EMPTY STRING))\n" +
 		"\t\tBIND io::read_line() TO line\n" + "\tEND\n" + "\tprint(\"done\")\n" + "\tRETURN 7\n" +
 		"END FUNCTION main\n").is_success())
-	assert_eq(block_on(asynchronous_piped_run(binary, child)).value_or("failed"), "done")
+	assert_eq(block_on_task(asynchronous_piped_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 END
 
@@ -397,7 +398,7 @@ TEST "command output_asynchronous deadline kills the child":
 	assert_true(fs::write(child, "FROM std IMPORT time\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\ttime::sleep_ms(30000)\n" +
 		"END FUNCTION main\n").is_success())
-	assert_eq(block_on(asynchronous_deadline_run(binary, child)).value_or("failed"), "done")
+	assert_eq(block_on_task(asynchronous_deadline_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 END
 
@@ -429,6 +430,6 @@ TEST "command output_asynchronous bounds captured output":
 		"\tEND\n" + "\tMUTABLE VARIABLE i: integer = 0\n" + "\tWHILE i LESS THAN 65:\n" +
 		"\t\tprint(chunk)\n" + "\t\tBIND i + 1 TO i\n" + "\tEND\n" + "END FUNCTION main\n")
 		.is_success())
-	assert_eq(block_on(asynchronous_overflow_run(binary, child)).value_or("failed"), "done")
+	assert_eq(block_on_task(asynchronous_overflow_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 END
