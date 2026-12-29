@@ -548,7 +548,6 @@ void test_regression_156_curl_multi_reactor(void) {
             source, sizeof source,
             FETCH_SOURCE
             "FROM std IMPORT asynchronous\n"
-            "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
             "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
             "\tprint(AWAIT fetch(port, \"/stall\", 1000, 0))\n"
@@ -634,7 +633,7 @@ void test_regression_156_curl_multi_reactor(void) {
            main returns while the fetch is still held
            open. The transfer carries no deadline and the
            server never completes it, so returning at all
-           proves the outermost block_on drop and VM
+           proves the outermost block_on_task drop and VM
            destroy remove the handle instead of waiting
            for the transfer; the server observing its
            socket close is the event proof, and the next
@@ -647,7 +646,6 @@ void test_regression_156_curl_multi_reactor(void) {
             source, sizeof source,
             FETCH_SOURCE
             "FROM std IMPORT asynchronous\n"
-            "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
             "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
             "\tVARIABLE held: Task OF string = spawn_task(fetch(port, \"/partial\", 0, 0))\n"

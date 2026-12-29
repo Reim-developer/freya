@@ -51,7 +51,7 @@ static void regression_close(RegressionSocket sock) {
    read and connect through the test seam (the documented
    budget is 30 seconds); a cancelled connect to a filled
    backlog creating no stream; spawned operations dropped
-   at the outermost block_on exit; and cancel racing
+   at the outermost block_on_task exit; and cancel racing
    completion in a loop. */
 
 static int64_t elapsed_ms_since(struct timespec start) {
@@ -550,7 +550,7 @@ void test_regression_155_async_tcp_reactor(void) {
     freya_vm_tcp_async_set_timeout_for_test(0);
     filled_backlog_stop(&filled);
 
-    /* Spawned operations pending at the outermost block_on
+    /* Spawned operations pending at the outermost block_on_task
        exit drop with their tasks; the VM then destroys with
        no armed wait left, promptly. */
     timespec_get(&start, TIME_UTC);
@@ -626,7 +626,7 @@ void test_regression_155_async_tcp_reactor(void) {
         reset_server_join(&server);
     }
 
-    /* A spawned hostname connect dropped at block_on exit:
+    /* A spawned hostname connect dropped at block_on_task exit:
        resolution work is cancelled or discarded, no stream
        is created, and VM destroy does not wait on it. */
     timespec_get(&start, TIME_UTC);

@@ -3,7 +3,7 @@
 
 #include <stdio.h>
 
-/* Regression: block_on polled every waiting async_send on
+/* Regression: block_on_task polled every waiting async_send on
    every turn, and requeueing by retain/release buffered each
    waiting future as a possible cycle root, so senders on a
    bounded channel cost quadratic time in the sender count.

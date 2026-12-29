@@ -5,7 +5,7 @@
 
 /* Regression: cross-thread channel readiness wakes the
    parked VM through its registered uv_async interest, in
-   both directions. An async receive parked in block_on
+   both directions. An async receive parked in block_on_task
    wakes when a producer thread sends, and an async send
    parked on a full bounded channel wakes when a receiver
    thread takes a value. Neither direction polls and

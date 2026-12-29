@@ -6,7 +6,7 @@
    source reports the same diagnostic instead of parking
    forever, and a wait cycle beside an unrelated pending
    timer is not reported early: the pending-io count keeps
-   block_on parked until the sleeper finishes, and only
+   block_on_task parked until the sleeper finishes, and only
    then does the cycle report. A reactor that parked with
    UV_RUN_DEFAULT or lost the pending-io count would hang
    the first program or fail the second before the sleeper

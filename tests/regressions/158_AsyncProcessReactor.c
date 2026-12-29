@@ -37,7 +37,7 @@
    write to a child ignoring stdin reporting a short count
    at its deadline, then kill and wait collecting it; a
    multi-megabyte capture; a spawned command dropped at
-   the outermost block_on exit; and VM destroy with a
+   the outermost block_on_task exit; and VM destroy with a
    child still running killing and reaping it instead of
    hanging or stranding a zombie. The child is the
    platform shell in every phase, so the Windows jobs pin
@@ -352,7 +352,7 @@ void test_regression_158_async_process_reactor(void) {
         "true\ntrue\ntrue\nhostile done\n",
         240000);
 
-    /* A spawned command dropped at the outermost block_on
+    /* A spawned command dropped at the outermost block_on_task
        exit is killed and discarded, not left running. */
     {
         expect_phase(

@@ -16,7 +16,7 @@
    platforms. Drop cleanups now run exactly once, in local
    declaration order, with first-failure-wins semantics,
    including through cycle collection and resurrection, and
-   a started pending task dropped at the outermost block_on
+   a started pending task dropped at the outermost block_on_task
    runs its cleanups as cancellation. */
 
 static void check_both(const char *tag, const char *source,

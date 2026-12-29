@@ -185,7 +185,7 @@ void test_regression_154_threadpool_queue_work(void) {
     /* Running cancellation: cancelling completes the
        future at once, runs the deferred cleanup once, and
        removes the transfer from the multi handle.
-       block_on must not wait out the timeout. */
+       block_on_task must not wait out the timeout. */
     snprintf(
         source, sizeof source,
         BLOCKER_SOURCE

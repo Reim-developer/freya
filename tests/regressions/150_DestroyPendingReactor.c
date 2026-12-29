@@ -6,7 +6,7 @@
 /* Regression: VM destroy with pending reactor work. A
    spawned sleep and a spawned select with a minute-long
    after arm are still pending when main returns: their
-   deferred cleanups run once at the outermost block_on
+   deferred cleanups run once at the outermost block_on_task
    drop, the select unregisters its channel interest, every
    timer handle closes, and the loop closes clean instead
    of waiting out the deadlines or failing UV_EBUSY. A
@@ -60,7 +60,7 @@ void test_regression_150_destroy_pending_reactor(void) {
         "main done\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 10000);
 
-    /* The producer sends after block_on returned and the
+    /* The producer sends after block_on_task returned and the
        spawned receiver was dropped; the blocking receive
        still gets the value, and VM finish then clears the
        leftover waiter and its interest. */

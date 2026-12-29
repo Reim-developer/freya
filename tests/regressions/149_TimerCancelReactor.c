@@ -7,7 +7,7 @@
    stops its one-shot uv_timer instead of leaving the
    reactor parked until the deadline. The deferred cleanup
    runs exactly once at the cancellation point, the second
-   cancel reports false, block_on returns promptly, and a
+   cancel reports false, block_on_task returns promptly, and a
    sleep of INT64_MAX milliseconds neither overflows into
    the past nor completes at once. The elapsed bound is
    the teeth: a timer that is not cancelled makes the

@@ -4,11 +4,11 @@
 #include <time.h>
 
 /* Regression: pending spawned tasks still drop at
-   outermost block_on exit on the libuv reactor. A spawned
+   outermost block_on_task exit on the libuv reactor. A spawned
    minute-long sleep does not keep the loop alive, its
    deferred cleanup runs exactly once, no background
-   executor resumes it during a later block_on, and the
-   later block_on still runs its own timer. Parking with
+   executor resumes it during a later block_on_task, and the
+   later block_on_task still runs its own timer. Parking with
    UV_RUN_DEFAULT would swallow the spawned task and take
    a minute; the elapsed bound is the teeth. */
 
