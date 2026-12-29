@@ -2,11 +2,38 @@ FROM std IMPORT typing
 
 COMMENT
 DESCRIPTION
-Event-loop helpers. The runtime builtins spawn and
-block_on need no import; timers and
-channel waits are explicit imports.
-Import with: FROM std IMPORT asynchronous
+Event-loop helpers: scheduling and driving tasks, timers, and
+channel waits, all explicit imports.
+Import with: FROM std::asynchronous IMPORT spawn_task, block_on_task
+or the whole module with: FROM std IMPORT asynchronous
 
+Schedules a future on the current thread's scheduler and
+returns its task. The task runs only while block_on_task
+drives the event loop; awaiting the task yields its value or
+re-raises its error. The element type comes from the future,
+so a call writes no type argument: spawn_task(fetch()).
+END DESCRIPTION
+END COMMENT
+EXPORT GENERIC FUNCTION spawn_task(future: Future OF T) WHERE T: typing::AnyType RETURNS Task OF T:
+	RETURN builtin::asynchronous_spawn_task(future)
+END FUNCTION spawn_task
+
+COMMENT
+DESCRIPTION
+Drives the event loop until the future or task completes and
+returns its value, re-raising its error. A type error inside
+an asynchronous function: driving the loop from inside one
+would deadlock it, so await the future instead. The element
+type comes from the argument, so a call writes no type
+argument: block_on_task(run()).
+END DESCRIPTION
+END COMMENT
+EXPORT GENERIC FUNCTION block_on_task(future: Future OF T) WHERE T: typing::AnyType RETURNS T:
+	RETURN builtin::asynchronous_block_on_task(future)
+END FUNCTION block_on_task
+
+COMMENT
+DESCRIPTION
 Timer future; completes after at least ms milliseconds on the
 event loop. A negative duration is a runtime error.
 END DESCRIPTION

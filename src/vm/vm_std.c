@@ -907,10 +907,10 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
         freya_vm_push(vm, freya_vm_future_primitive(
                               vm, 2, freya_value_void(), enum_index));
         break;
-    case FREYA_STD_SPAWN:
+    case FREYA_STD_ASYNC_SPAWN_TASK:
         freya_vm_push(vm, freya_vm_spawn(vm, args[0], span));
         break;
-    case FREYA_STD_BLOCK_ON:
+    case FREYA_STD_ASYNC_BLOCK_ON_TASK:
         freya_vm_push(vm, freya_vm_block_on(vm, args[0], span));
         break;
     case FREYA_STD_CHANNEL:

@@ -23,6 +23,45 @@ static const char *display_qualified_name(char *buffer, size_t size,
            strlen(dot + 1) + 1);
     return buffer;
 }
+/* std::asynchronous spawn_task and block_on_task: the element
+   type comes from the future or task argument, block_on_task
+   accepts a Future OF T or a Task OF T, and driving the loop
+   inside an asynchronous function is rejected. No ordinary
+   generic Freya function expresses that surface (a generic
+   call writes its type arguments explicitly and takes one
+   parameter type), so a call that resolves to the standard
+   library declaration lowers to the hidden primitive here.
+   Identity is the resolved declaration itself: a standard
+   library function named spawn_task or block_on_task defined
+   in asynchronous.frey. A user declaration with either name,
+   imported or not, is an ordinary function. The explicit
+   generic form, spawn_task OF T(future), keeps the ordinary
+   generic path through the wrapper declaration. */
+static const char *task_primitive_name(const FreyaFunction *function) {
+    const char *member;
+    const char *file;
+    size_t file_length;
+    if (function == NULL || !function->in_stdlib_module ||
+        function->name == NULL || function->file == NULL) {
+        return NULL;
+    }
+    member = strrchr(function->name, '.');
+    member = member == NULL ? function->name : member + 1;
+    file = function->file;
+    file_length = strlen(file);
+    if (file_length < strlen("asynchronous.frey") ||
+        strcmp(file + file_length - strlen("asynchronous.frey"),
+               "asynchronous.frey") != 0) {
+        return NULL;
+    }
+    if (strcmp(member, "spawn_task") == 0) {
+        return "asynchronous_spawn_task";
+    }
+    if (strcmp(member, "block_on_task") == 0) {
+        return "asynchronous_block_on_task";
+    }
+    return NULL;
+}
 /* A substituted signature type carries spans from the generic
    declaration, possibly in another module; diagnostics about the
    instantiation belong at the call site. */
@@ -509,6 +548,33 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
             return freya_checker_make_type(checker, FREYA_TYPE_FLOAT, expr->span);
         }
         return left;
+    }
+    {
+        const FreyaFunction *function =
+            freya_checker_find_function(checker, name);
+        const char *primitive = task_primitive_name(function);
+        if (primitive != NULL && expr->type_args.count > 0 &&
+            checker->in_async &&
+            strcmp(primitive, "asynchronous_block_on_task") == 0) {
+            /* The explicit generic form keeps the ordinary
+               generic path below; the in-async ban still
+               applies to it. */
+            freya_checker_diag(
+                checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
+                "block_on_task inside an asynchronous function "
+                "would deadlock the event loop; await the future "
+                "instead");
+        }
+        if (primitive != NULL && expr->type_args.count == 0) {
+            FreyaType *result;
+            expr->module_alias = "builtin";
+            expr->left->text = primitive;
+            checker->in_task_primitive_call = 1;
+            result = freya_checker_check_std_call(checker, expr,
+                                                 expected);
+            checker->in_task_primitive_call = 0;
+            return result;
+        }
     }
     {
         FreyaVec overload_candidates;

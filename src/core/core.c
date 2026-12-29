@@ -622,7 +622,7 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "send data, strings, closures, channels, or join handles instead"},
     {FREYA_DIAG_CONCURRENCY_ASYNC, "E1602", "invalid asynchronous use",
      "invalid asynchronous use",
-     "await futures inside asynchronous functions, or drive them with block_on"},
+     "await futures inside asynchronous functions, or drive them with block_on_task"},
     {FREYA_DIAG_CONCURRENCY_SELECT, "E1603", "invalid select statement",
      "invalid select case",
      "write cases as 'CASE value = channel.recv():', "

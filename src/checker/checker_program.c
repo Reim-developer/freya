@@ -1752,9 +1752,9 @@ static void validate_main(FreyaChecker *checker) {
                 FREYA_DIAG_CONCURRENCY_ASYNC,
                 "invalid main signature",
                 "declare main as an ordinary function and "
-                "run the future explicitly with block_on",
+                "run the future explicitly with block_on_task",
                 "main cannot be an asynchronous function; run the future "
-                "explicitly with block_on");
+                "explicitly with block_on_task");
         }
         if (main_function->is_foreign || main_function->is_native) {
             freya_checker_diag_ex(

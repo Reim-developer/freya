@@ -259,4 +259,16 @@ void test_regression_201_spawn_task_import(void) {
         "\tprint(asynchronous::block_on_task(run()))\n"
         "END FUNCTION main\n",
         "block_on_task");
+    expect_error(
+        "FROM std::asynchronous IMPORT block_on_task\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION fetch() RETURNS Future OF integer:\n"
+        "\tRETURN 1\n"
+        "END FUNCTION fetch\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:\n"
+        "\tRETURN block_on_task OF integer(fetch())\n"
+        "END FUNCTION run\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(block_on_task(run()))\n"
+        "END FUNCTION main\n",
+        "block_on_task");
 }

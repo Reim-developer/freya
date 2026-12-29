@@ -119,7 +119,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 "await outside an asynchronous function or asynchronous anonymous function; "
                 "declare it with 'ASYNCHRONOUS FUNCTION' (or 'ASYNCHRONOUS ANONYMOUS FUNCTION') "
                 "returning Future OF T, or drive the future with "
-                "block_on");
+                "block_on_task");
         }
         if (operand->kind == FREYA_TYPE_FUTURE ||
             operand->kind == FREYA_TYPE_TASK) {

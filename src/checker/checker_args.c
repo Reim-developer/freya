@@ -257,8 +257,8 @@ typedef struct {
     /* Public replacement for a hidden primitive: the std::<module>
        to import and the call to write, with the conventional
        alias. Both NULL for the closed list of language builtins
-       that stay plain builtins (exit, args, env, block_on,
-       spawn, thread_spawn) and for the channel primitive behind
+       that stay plain builtins (exit, args, env, thread_spawn)
+       and for the channel primitive behind
        NEW Channel OF T(capacity: value). */
     const char *public_module;
     const char *public_call;
@@ -301,8 +301,8 @@ static const StdSignature STD_SIGNATURES[] = {
      {FREYA_TYPE_ENUM, 0, 0}, 0, "reflect", "reflect::from_json OF T"},
     {"asynchronous_sleep", FREYA_STD_ASYNC_SLEEP, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, "asynchronous", "asynchronous::sleep"},
     {"asynchronous_yield", FREYA_STD_ASYNC_YIELD, 0, {0, 0, 0}, 0, "asynchronous", "asynchronous::yield_now"},
-    {"spawn", FREYA_STD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
-    {"block_on", FREYA_STD_BLOCK_ON, 1, {0, 0, 0}, 1, NULL, NULL},
+    {"asynchronous_spawn_task", FREYA_STD_ASYNC_SPAWN_TASK, 1, {0, 0, 0}, 1, "asynchronous", "asynchronous::spawn_task"},
+    {"asynchronous_block_on_task", FREYA_STD_ASYNC_BLOCK_ON_TASK, 1, {0, 0, 0}, 1, "asynchronous", "asynchronous::block_on_task"},
     {"channel", FREYA_STD_CHANNEL, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, NULL, NULL},
     {"channel_unbounded", FREYA_STD_CHANNEL_UNBOUNDED, 0, {0, 0, 0}, 0, NULL, NULL},
     {"thread_spawn", FREYA_STD_THREAD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
@@ -735,7 +735,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             "'channel' is not a callable function");
     }
     if (signature->public_module != NULL &&
-        !checker->in_stdlib_module) {
+        !checker->in_stdlib_module &&
+        !checker->in_task_primitive_call) {
         char help[256];
         snprintf(help, sizeof help,
                  "FROM std IMPORT %s and call %s(...)",
@@ -762,9 +763,21 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         return freya_checker_error_type(checker, expr->span);
     }
     if (expr->args.count != signature->argc) {
+        /* A resolved spawn_task or block_on_task call reports
+           its public name, never the hidden primitive. */
+        char shown_buffer[128];
+        const char *shown = shown_buffer;
+        if (signature->id == FREYA_STD_ASYNC_SPAWN_TASK) {
+            shown = "spawn_task";
+        } else if (signature->id == FREYA_STD_ASYNC_BLOCK_ON_TASK) {
+            shown = "block_on_task";
+        } else {
+            snprintf(shown_buffer, sizeof shown_buffer,
+                     "builtin::%s", name);
+        }
         freya_checker_diag(checker, expr->span, FREYA_DIAG_ARG_COUNT,
-                           "builtin::%s expects %zu argument(s), found %zu",
-                           name, signature->argc, expr->args.count);
+                           "%s expects %zu argument(s), found %zu",
+                           shown, signature->argc, expr->args.count);
     }
     {
         FreyaType *arg_types[FREYA_STD_MAX_PARAMS] = {NULL};
@@ -1053,7 +1066,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             freya_checker_make_type(checker, FREYA_TYPE_VOID, expr->span);
         return type;
     }
-    case FREYA_STD_SPAWN: {
+    case FREYA_STD_ASYNC_SPAWN_TASK: {
         FreyaType *arg = arg_types[0];
         FreyaType *type;
         if (arg == NULL || arg->kind != FREYA_TYPE_FUTURE) {
@@ -1061,7 +1074,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-                    "spawn expects a Future OF T, found %s",
+                    "spawn_task expects a Future OF T, found %s",
                     freya_type_name(arg, name_buffer,
                                     sizeof name_buffer));
             }
@@ -1072,12 +1085,12 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         type->elem = arg->elem;
         return type;
     }
-    case FREYA_STD_BLOCK_ON: {
+    case FREYA_STD_ASYNC_BLOCK_ON_TASK: {
         FreyaType *arg = arg_types[0];
         if (checker->in_async) {
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-                "block_on inside an asynchronous function would "
+                "block_on_task inside an asynchronous function would "
                 "deadlock the event loop; await the future instead");
         }
         if (arg == NULL ||
@@ -1087,7 +1100,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                 char name_buffer[160];
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
-                    "block_on expects a Future OF T or Task OF T, "
+                    "block_on_task expects a Future OF T or Task OF T, "
                     "found %s",
                     freya_type_name(arg, name_buffer,
                                     sizeof name_buffer));
@@ -1463,8 +1476,7 @@ int freya_checker_is_plain_builtin(const char *name) {
         return 0;
     }
     static const char *const PLAIN_BUILTINS[] = {
-        "exit", "args", "env", "block_on",
-        "spawn", "thread_spawn",
+        "exit", "args", "env", "thread_spawn",
     };
     size_t i;
     for (i = 0; i < sizeof PLAIN_BUILTINS / sizeof PLAIN_BUILTINS[0];
