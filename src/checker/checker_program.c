@@ -57,7 +57,7 @@ static int test_block_included(const FreyaChecker *checker,
 
 /* Source native declarations carry no index until here. Assign
    each one past every index a synthesized declaration already
-   owns (embedding registrations, macro native functions), so an
+   owns (embedding registrations), so an
    unregistered declaration selects no callback and the VM
    reports it at the call site, and a registered declaration
    the embedding layer already matched keeps its index. */

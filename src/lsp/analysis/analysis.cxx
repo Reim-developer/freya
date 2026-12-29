@@ -708,23 +708,6 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         walkType(builder, decl->type, 0);
         walkExpr(builder, decl->value, 0);
     }
-    for (std::size_t i = 0; i < program.macros.count; i++) {
-        const FreyaMacroDecl *decl =
-            vecAt<FreyaMacroDecl>(program.macros, i);
-        Symbol symbol;
-        symbol.name = textOf(decl->name);
-        symbol.kind = SymbolKind::Macro;
-        symbol.uri = builder.out.uri_;
-        symbol.nameRange =
-            builder.findName(decl->span.offset, symbol.name);
-        symbol.fullRange = {decl->span.offset, symbol.name.size()};
-        symbol.detail = std::string(decl->is_pub ? "PUBLIC " : "PRIVATE ") +
-                        "MACRO " + symbol.name + "!(...)";
-        symbol.documentation = builder.docComment(decl->span.offset);
-        symbol.isPublic = decl->is_pub != 0;
-        file.symbols.push_back(symbol);
-    }
-
     for (std::size_t i = 0; i < program.annotation_decls.count;
          i++) {
         const FreyaAnnotationDecl *decl =

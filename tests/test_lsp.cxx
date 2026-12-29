@@ -124,7 +124,7 @@ static bool write_file(const std::string &path, const char *text) {
 /* A second session over one document that walks every
    declaration and expression form the analysis layer
    distinguishes -- enum, trait and implement, generics,
-   closures, match patterns, select, generators, macros,
+   closures, match patterns, select, generators,
    interpolation -- plus the protocol edges the first
    session does not reach: incremental edits, watched
    files, workspace folders, cancellation, invalid
@@ -176,9 +176,9 @@ static const char *RICH =
     "\tEND\n"
     "END FUNCTION squares\n"
     "\n"
-    "PRIVATE MACRO_RULES! twice:\n"
-    "\t($e:EXPR) THEN { $e + $e }\n"
-    "END MACRO_RULES twice\n"
+    "PRIVATE FUNCTION twice(value: integer) RETURNS integer:\n"
+    "\tRETURN value + value\n"
+    "END FUNCTION twice\n"
     "\n"
     "PRIVATE FUNCTION classify(shape: Shape) RETURNS integer:\n"
     "\tMATCH shape:\n"
@@ -196,7 +196,7 @@ static const char *RICH =
     "\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tVARIABLE vec: Vec = NEW Vec(x: 3, y: 4)\n"
-    "\tVARIABLE total: integer = twice!(vec.x) + vec.y\n"
+    "\tVARIABLE total: integer = twice(vec.x) + vec.y\n"
     "\tVARIABLE shapes: ARRAY OF Shape = ARRAY Circle(2.0), Point END\n"
     "\tVARIABLE pair: (integer, string) = (total, describe(vec))\n"
     "\tVARIABLE add: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE total (step: integer) RETURNS integer THEN total + step\n"

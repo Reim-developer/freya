@@ -130,8 +130,8 @@
           "interface": [
             "entity.name.type.interface.freya"
           ],
-          "macro": [
-            "entity.name.function.macro.freya"
+          "decorator": [
+            "entity.name.function.annotation.freya"
           ],
           "method": [
             "entity.name.function.method.freya"

@@ -24,6 +24,16 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- The macro system is removed: `MACRO_RULES`, `MACRO` with
+  `COMPTIME` helpers and quote forms, and the `TEMPLATE`
+  typed macro no longer exist, because expansion hides the
+  code a call site runs. Every old form is a plain parse
+  error with no migration hint, the `E1201` and `E1202`
+  diagnostic codes are retired, and `MACRO`, `TEMPLATE`,
+  `MACRO_RULES`, and `COMPTIME` are ordinary identifiers.
+  Write an explicit function or generic instead; the old
+  macro example is now `examples/explicit_functions.frey`
+  with the same output.
 - Structures declare their foreign layout with the builtin
   `REPRESENTATION(C)`, `REPRESENTATION(PACKED)`, or
   `REPRESENTATION(TRANSPARENT)` annotation, replacing the

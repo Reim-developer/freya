@@ -56,7 +56,6 @@ void test_regression_057_ir_lowering_verifier(void) {
     char *second;
 
     freya_diag_init(&diags);
-    freya_comptime_register();
     TEST_ASSERT_EQUAL_INT(
         0, freya_load_program_source(arena, "TEST.frey", source,
                                      strlen(source), &program,
@@ -78,9 +77,10 @@ void test_regression_057_ir_lowering_verifier(void) {
     free(first);
     free(second);
 
-    /* Hand-built invalid IR: a macro call, an unresolved module
-       qualifier, a missing expression type, and a variant with
-       no index must each be rejected with a diagnostic. */
+    /* Hand-built invalid IR: an out-of-range expression kind,
+       an unresolved module qualifier, a missing expression
+       type, and a variant with no index must each be rejected
+       with a diagnostic. */
     {
         FreyaIrProgram bad;
         FreyaIrFunction function;
@@ -100,7 +100,9 @@ void test_regression_057_ir_lowering_verifier(void) {
         freya_vec_init(&function.body, sizeof(FreyaIrStmt *));
         stmt = freya_ir_stmt_new(arena, FREYA_STMT_EXPR, span);
         stmt->expr =
-            freya_ir_expr_new(arena, FREYA_EXPR_MACRO_CALL, span);
+            freya_ir_expr_new(arena,
+                              (FreyaExprKind)(FREYA_EXPR_CONVERT + 1),
+                              span);
         stmt->expr->module_alias = "math";
         FREYA_VEC_PUSH(arena, &function.body, FreyaIrStmt *, stmt);
         FREYA_VEC_PUSH(arena, &bad.functions, FreyaIrFunction,

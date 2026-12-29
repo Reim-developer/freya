@@ -342,9 +342,7 @@ typedef struct {
     FreyaTypeKind kind;
 } NamedType;
 
-/* Builtin type names, shared by type parsing (name to kind)
-   and macro template type serialization (kind to name), so
-   the two directions cannot drift. */
+/* Builtin type names for type parsing (name to kind). */
 static const NamedType BUILTIN_TYPES[] = {
     {"void", FREYA_TYPE_VOID},     {"integer", FREYA_TYPE_INTEGER},
     {"float", FREYA_TYPE_FLOAT},   {"boolean", FREYA_TYPE_BOOLEAN},
@@ -381,18 +379,6 @@ static int named_type_kind(const NamedType *table, size_t count,
     return 0;
 }
 
-static const char *named_type_name(const NamedType *table,
-                                   size_t count,
-                                   FreyaTypeKind kind) {
-    size_t i;
-    for (i = 0; i < count; i++) {
-        if (table[i].kind == kind) {
-            return table[i].name;
-        }
-    }
-    return NULL;
-}
-
 int freya_parser_builtin_type_kind(const char *name,
                                    FreyaTypeKind *kind_out) {
     return named_type_kind(BUILTIN_TYPES,
@@ -401,24 +387,11 @@ int freya_parser_builtin_type_kind(const char *name,
                            name, kind_out);
 }
 
-const char *freya_parser_builtin_type_name(FreyaTypeKind kind) {
-    return named_type_name(BUILTIN_TYPES,
-                           sizeof BUILTIN_TYPES /
-                               sizeof BUILTIN_TYPES[0],
-                           kind);
-}
-
 int freya_parser_elem_type_kind(const char *name,
                                 FreyaTypeKind *kind_out) {
     return named_type_kind(ELEM_TYPES,
                            sizeof ELEM_TYPES / sizeof ELEM_TYPES[0],
                            name, kind_out);
-}
-
-const char *freya_parser_elem_type_name(FreyaTypeKind kind) {
-    return named_type_name(ELEM_TYPES,
-                           sizeof ELEM_TYPES / sizeof ELEM_TYPES[0],
-                           kind);
 }
 
 /* Annotation lookup helpers, shared by the checker, the

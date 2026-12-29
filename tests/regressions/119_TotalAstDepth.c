@@ -6,18 +6,12 @@
 
 /* Regression: the parser bounds each nesting dimension
    alone (64 nesting, 512 chain, 512 blocks), but combined
-   maxima and macro amplification build trees far deeper
-   than either bound. Five hundred nested blocks around a
-   400-term chain is legal in each dimension and segfaulted
-   the checker on a 1 MiB stack; a macro template nesting
-   60 deep that invokes itself expands 64 levels into a
-   tree thousands of levels deep and segfaulted macro
-   expansion the same way, in expression and in type
-   position. Total tree depth is now bounded at 512 levels
-   in macro expansion, the first recursive walk, and the
-   checker enforces the same total for trees that reach it
-   without expansion. A tree at the bound in one dimension
-   still compiles. */
+   maxima build trees far deeper than either bound. Five
+   hundred nested blocks around a 400-term chain is legal in
+   each dimension and segfaulted the checker on a 1 MiB
+   stack. Total tree depth is now bounded at 512 levels in
+   the checker, the first recursive walk past the parser.
+   A tree at the bound in one dimension still compiles. */
 
 static char *repeat_join(const char *prefix, const char *piece,
                          int count, const char *suffix) {
@@ -72,43 +66,6 @@ static void expect_runs(char *source, const char *output) {
 }
 
 void test_regression_119_total_ast_depth(void) {
-    /* Macro amplification in expression position: each
-       expansion wraps the next in 60 negations. */
-    expect_too_deep(repeat_join(
-        "PRIVATE MACRO_RULES! deep:\n"
-        "\t() THEN { ", "NOT ", 60,
-        "deep!() }\n"
-        "END MACRO_RULES deep\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(deep!())\n"
-        "END FUNCTION main\n"));
-
-    /* Macro amplification in type position. */
-    {
-        char *open = repeat_join(
-            "PRIVATE MACRO_RULES! deep:\n"
-            "\t() THEN { ", "Maybe OF (",
-            60, "deep!()");
-        char *close = repeat_join(
-            "", ")", 60,
-            " }\n"
-            "END MACRO_RULES deep\n"
-            "PRIVATE FUNCTION f(x: deep!()) RETURNS integer:\n"
-            "\tRETURN 1\n"
-            "END FUNCTION f\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tprint(1)\n"
-            "END FUNCTION main\n");
-        char *source =
-            (char *)malloc(strlen(open) + strlen(close) + 1);
-        TEST_ASSERT_NOT_NULL(source);
-        strcpy(source, open);
-        strcat(source, close);
-        free(open);
-        free(close);
-        expect_too_deep(source);
-    }
-
     /* Combined maxima: each dimension inside its parser
        bound, the total far past the walk budget. */
     expect_too_deep(nested_blocks(500, 400));
@@ -120,13 +77,10 @@ void test_regression_119_total_ast_depth(void) {
     expect_runs(nested_blocks(400, 100), "101\n");
     expect_runs(nested_blocks(500, 11), "12\n");
     expect_runs(repeat_join(
-                    "PRIVATE MACRO_RULES! deep:\n"
-                    "\t() THEN { ",
-                    "NOT ", 10,
-                    "TRUE }\n"
-                    "END MACRO_RULES deep\n"
                     "PRIVATE FUNCTION main() RETURNS void:\n"
-                    "\tprint(deep!())\n"
+                    "\tprint(",
+                    "NOT ", 10,
+                    "TRUE)\n"
                     "END FUNCTION main\n"),
                 "true\n");
 }

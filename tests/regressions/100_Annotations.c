@@ -23,7 +23,6 @@ static void check_diagnostics(const char *source, char *out,
     FILE *capture;
     long size;
     freya_diag_init(&diags);
-    freya_comptime_register();
     memset(&program, 0, sizeof program);
     if (freya_load_program_source(arena, "TEST.frey", source,
                                   strlen(source), &program,
@@ -227,7 +226,6 @@ void test_regression_100_annotations(void) {
         int small_hint = 0;
         int big_hint = 0;
         freya_diag_init(&diags);
-        freya_comptime_register();
         memset(&program, 0, sizeof program);
         TEST_ASSERT_EQUAL_INT(
             0, freya_load_program_source(arena, "TEST.frey",

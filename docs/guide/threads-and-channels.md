@@ -219,4 +219,4 @@ it; order between threads is not specified.
 ---
 
 Previous: [Asynchronous and await](asynchronous.md) |
-Next: [Macros](macros.md)
+Next: [FFI and embedding](ffi-and-embedding.md)

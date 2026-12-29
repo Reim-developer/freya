@@ -12,7 +12,6 @@
 
 #include "core/alloc.h"
 #include "core/name_index.h"
-#include "freya/comptime.h"
 #include "freya/lexer.h"
 #include "freya/parser.h"
 
@@ -22,7 +21,7 @@
      loader_crate.c   crate tree resolution from build.frey
      loader.c         reading, parsing, and merging modules
      loader_rewrite.c declaration resolution and name rewriting
-     loader_program.c validation, expansion, and final merge
+     loader_program.c validation and final merge
    Types keep their short names inside this header; functions
    crossing a file boundary carry a freya_loader_ prefix so no
    generic names leak into the static library symbol table. */
@@ -40,7 +39,6 @@ typedef enum {
     DECL_ALIAS,
     DECL_CONST,
     DECL_TRAIT,
-    DECL_MACRO,
     DECL_ANNOTATION,
     DECL_KIND_COUNT
 } DeclKind;

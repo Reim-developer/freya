@@ -1014,7 +1014,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
         type->struct_name != NULL &&
         strcmp(type->struct_name, "Function") == 0) {
         /* The parser diagnoses this in type position; a type
-           built by a macro or a declaration probe lands here. */
+           built by a declaration probe lands here. */
         freya_checker_diag(
             checker, type->span,
             FREYA_DIAG_PARSE_INVALID_DECLARATION,
@@ -1656,7 +1656,7 @@ int freya_checker_type_is_result(const FreyaType *type) {
    module's own constants and functions (an overload set
    under its shared name) and its resolved USE and USES
    bindings of functions and constants. Builtin functions
-   are not declarations, and type, macro, annotation, and
+   are not declarations, and type, annotation, and
    import-alias names live outside the value namespace, so
    none of those is shadowed by a scoped binding. The probe
    is by merged name through the declaration indexes: a
@@ -1828,9 +1828,8 @@ static int enum_variant_shadow(FreyaChecker *checker,
    it, and -1 for a synthetic binding the shadow rule does
    not govern. A binding that shadows a visible outer name
    must be written with 'SHADOW', and 'SHADOW' on a binding
-   that shadows nothing is an error; macro-generated
-   bindings are exempt because the writer did not type
-   them. The visible outer names are the enclosing scoped
+   that shadows nothing is an error. The visible outer
+   names are the enclosing scoped
    bindings, the module-level value names of the current
    module, and the enumeration variants of the current
    module and the builtin enumerations. */
@@ -1853,7 +1852,7 @@ void freya_checker_declare_symbol_shadow(
              name);
         return;
     }
-    if (is_shadow >= 0 && !span.macro_origin) {
+    if (is_shadow >= 0) {
         int shadows_local = existing != NULL &&
                             existing->depth < checker->scope_depth;
         /* A binding shadowing an enclosing scoped binding

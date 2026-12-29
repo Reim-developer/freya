@@ -21,7 +21,7 @@ visibility  = "PRIVATE" | "PUBLIC" | "EXPORT" ;
 declaration = visibility [ "GENERIC" ] ( function
             | generator-function | asynchronous-function
             | unsafe-function | foreign-function
-            | native-function | macro-decl
+            | native-function
             | structure | class | enumeration | trait | alias
             | constant | annotation )
             | implement | visibility use ;
@@ -40,9 +40,6 @@ foreign-function = "UNSAFE" "FOREIGN" "FUNCTION" ident
               [ "SYMBOL" string-literal ] ;
 native-function = "NATIVE" "FUNCTION" ident
               "(" [ params ] ")" "RETURNS" type ;
-macro-decl = "MACRO_RULES" "!" ident ":"
-              { matcher "THEN" transcriber }
-              "END" "MACRO_RULES" ident ;
 alias       = "TYPE" ident "=" type ;
 constant    = "CONSTANT" ident ":" type "=" [ "-" ] literal ;
 function    = [ "OVERLOAD" ] "FUNCTION" ident
@@ -203,12 +200,7 @@ must not be generic, and its parameters must not be variadic,
 defaulted, or `VARIABLE`. Calling one nobody registered is the
 runtime error `NATIVE FUNCTION is NOT registered` at the call
 site. The registration contract is specified
-in [FFI and embedding](../guide/ffi-and-embedding.md). A macro
-declaration is `macro_rules! name:` followed by
-matcher/transcriber rules and `END`, `TEMPLATE name(params)`
-with an optional `RETURNS TYPE`, or `MACRO name(params: AST) RETURNS AST`;
-a `COMPTIME FUNCTION` is callable only from AST macro bodies.
-See [Macros](../guide/macros.md).
+in [FFI and embedding](../guide/ffi-and-embedding.md).
 
 A generator function is declared `GENERATOR FUNCTION` (with
 `PUBLIC` or `PRIVATE`, and generic, with default, named, and variadic parameters

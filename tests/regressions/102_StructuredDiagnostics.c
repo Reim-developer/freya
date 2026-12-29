@@ -4,7 +4,7 @@
 /* Regression: diagnostics used to be classified by guessing
    from the message text in core.c, so a reworded message
    silently changed its code, label, and help, and whole
-   classes (build, macro, code generation, the language
+   classes (build, code generation, the language
    server) rendered with a generic code or none. Every call
    site now names a FreyaDiagCode; this test pins the code
    table itself (complete, unique, every row labelled with

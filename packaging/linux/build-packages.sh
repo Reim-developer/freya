@@ -29,7 +29,7 @@ Priority: optional
 Architecture: $arch
 Maintainer: Scheherazade <contact.kaxtr@gmail.com>
 Description: Freya programming language
- A statically typed language with a JIT, macros, async,
+ A statically typed language with a JIT, async,
  threads, and an FFI.
 CONTROL
 chmod 755 "$deb_root/DEBIAN"
@@ -72,7 +72,7 @@ Summary: Freya programming language
 License: Apache-2.0
 BuildArch: $rpm_arch
 %description
-A statically typed language with a JIT, macros, async,
+A statically typed language with a JIT, async,
 threads, and an FFI.
 %install
 cp -R $rpm_root/root/* %{buildroot}/

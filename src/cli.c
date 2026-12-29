@@ -732,8 +732,7 @@ static int cmd_bench(int argc, char **argv) {
     program_arg_count = 0;
     {
         /* The front end runs once, before the clock: load,
-           check, macro/comptime expansion, and bytecode
-           compilation are excluded from the measurement, as
+           check, and bytecode compilation are excluded from the measurement, as
            the documentation claims. Each timed run executes
            the same compiled program on a fresh VM, so JIT
            compilation of eager main and hot functions is

@@ -5,8 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Program entry point and token-slice parsing for macro
-   fragments. */
+/* Program entry point and token-slice parsing. */
 
 FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                              FreyaDiagList *diags) {
@@ -40,10 +39,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     freya_vec_init(&result.program.traits, sizeof(FreyaTraitDecl));
     freya_vec_init(&result.program.aliases, sizeof(FreyaAliasDecl));
     freya_vec_init(&result.program.constants, sizeof(FreyaConstantDecl));
-    freya_vec_init(&result.program.macros, sizeof(FreyaMacroDecl));
-    freya_vec_init(&result.program.item_macros, sizeof(FreyaItemMacro));
-    freya_vec_init(&result.program.comptime_functions,
-                   sizeof(FreyaComptimeDecl));
     freya_vec_init(&result.program.annotation_decls,
                    sizeof(FreyaAnnotationDecl));
     freya_vec_init(&result.program.module_bindings,
@@ -240,9 +235,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                  (((strcmp(peek(&parser)->text, "NATIVE") == 0 ||
                    strcmp(peek(&parser)->text, "FOREIGN") == 0) &&
                    peek_at(&parser, 1)->kind ==
-                       FREYA_TOK_FUNCTION) ||
-                  (strcmp(peek(&parser)->text, "COMPTIME") == 0 &&
-                   peek_at(&parser, 1)->kind ==
                        FREYA_TOK_FUNCTION)))) {
                 what = "function declaration";
             } else if (check(&parser, FREYA_TOK_STRUCT)) {
@@ -267,12 +259,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                        peek_at(&parser, 1)->kind ==
                            FREYA_TOK_IDENT) {
                 what = "annotation declaration";
-            } else if (check(&parser, FREYA_TOK_IDENT) &&
-                       (strcmp(peek(&parser)->text,
-                               "MACRO_RULES") == 0 ||
-                        strcmp(peek(&parser)->text, "TEMPLATE") == 0 ||
-                        strcmp(peek(&parser)->text, "MACRO") == 0)) {
-                what = "macro declaration";
             } else if (check(&parser, FREYA_TOK_IMPLEMENT)) {
                 no_visibility =
                     "an implement block declares no visibility; its "
@@ -290,11 +276,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 no_visibility =
                     "a test, setup, or teardown block declares "
                     "no visibility";
-            } else if (freya_parser_at_macro_invocation(&parser)) {
-                no_visibility =
-                    "a macro invocation declares no visibility; "
-                    "the declarations it expands to declare "
-                    "their own";
             }
             if (what != NULL) {
                 freya_parser_require_visibility(
@@ -434,25 +415,6 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_annotation_decl(&parser,
                                                &result.program,
                                                is_pub);
-        } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "MACRO_RULES") == 0) {
-            freya_parser_parse_macro_decl(&parser, &result.program, is_pub);
-        } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "TEMPLATE") == 0 &&
-                   peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
-                   peek_at(&parser, 2)->kind == FREYA_TOK_LPAREN) {
-            freya_parser_parse_template_decl(&parser, &result.program, is_pub, 0);
-        } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "MACRO") == 0 &&
-                   peek_at(&parser, 1)->kind == FREYA_TOK_IDENT &&
-                   peek_at(&parser, 2)->kind == FREYA_TOK_LPAREN) {
-            freya_parser_parse_template_decl(&parser, &result.program, is_pub, 1);
-        } else if (check(&parser, FREYA_TOK_IDENT) &&
-                   strcmp(peek(&parser)->text, "COMPTIME") == 0 &&
-                   peek_at(&parser, 1)->kind == FREYA_TOK_FUNCTION) {
-            freya_parser_parse_comptime_decl(&parser, &result.program, is_pub);
-        } else if (freya_parser_at_macro_invocation(&parser)) {
-            freya_parser_parse_item_macro(&parser, &result.program);
         } else if ((freya_parser_at_reference(&parser, 0) &&
                     peek_at(&parser, 1)->kind == FREYA_TOK_VARIABLE) ||
                    (check(&parser, FREYA_TOK_MUTABLE) &&
@@ -477,7 +439,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                     arena, diags, peek(&parser)->span,
                         FREYA_DIAG_PARSE_EXPECTED,
                     "expected a declaration", NULL,
-                    "expected an import, uses, use, function, native function, unsafe foreign function, structure, class, enumeration, trait, type, constant, test, setup, teardown, macro, template, or "
+                    "expected an import, uses, use, function, native function, unsafe foreign function, structure, class, enumeration, trait, type, constant, test, setup, teardown, or "
                     "implement declaration, found %s",
                     freya_token_kind_name(peek(&parser)->kind));
             }
@@ -499,11 +461,10 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     return result;
 }
 
-/* Token-slice sub-parsers for macro expansion. Each appends an
-   EOF token to a copy of the slice, parses one construct, and
-   succeeds only when the whole slice is consumed. Diagnostics
-   go to the caller's list; fragment matching passes a scratch
-   list and discards it on failure. */
+/* Token-slice sub-parsers. Each appends an EOF token to a
+   copy of the slice, parses one construct, and succeeds only
+   when the whole slice is consumed. Diagnostics go to the
+   caller's list. */
 static Parser slice_parser(FreyaArena *arena, const FreyaToken *tokens,
                            size_t count, FreyaDiagList *diags,
                            FreyaToken **copy_out) {
@@ -524,22 +485,6 @@ static Parser slice_parser(FreyaArena *arena, const FreyaToken *tokens,
     parser.diags = diags;
     *copy_out = copy;
     return parser;
-}
-
-FreyaExpr *freya_parse_expr_tokens(FreyaArena *arena,
-                                   const FreyaToken *tokens,
-                                   size_t count,
-                                   FreyaDiagList *diags) {
-    FreyaToken *copy;
-    Parser parser = slice_parser(arena, tokens, count, diags, &copy);
-    FreyaExpr *expr;
-    skip_newlines(&parser);
-    expr = freya_parser_parse_expr_otherwise(&parser);
-    skip_newlines(&parser);
-    if (parser.failed || !check(&parser, FREYA_TOK_EOF)) {
-        return NULL;
-    }
-    return expr;
 }
 
 FreyaType *freya_parse_type_tokens(FreyaArena *arena,
@@ -574,88 +519,4 @@ int freya_parse_stmts_tokens(FreyaArena *arena,
         }
     }
     return !parser.failed;
-}
-
-int freya_parse_stmt_tokens(FreyaArena *arena,
-                            const FreyaToken *tokens, size_t count,
-                            FreyaDiagList *diags,
-                            FreyaStmt **stmt_out) {
-    FreyaToken *copy;
-    Parser parser = slice_parser(arena, tokens, count, diags, &copy);
-    skip_newlines(&parser);
-    *stmt_out = freya_parser_parse_stmt(&parser);
-    skip_newlines(&parser);
-    return !parser.failed && check(&parser, FREYA_TOK_EOF);
-}
-
-FreyaPattern *freya_parse_pattern_tokens(FreyaArena *arena,
-                                        const FreyaToken *tokens,
-                                        size_t count,
-                                        FreyaDiagList *diags) {
-    FreyaToken *copy;
-    Parser parser = slice_parser(arena, tokens, count, diags, &copy);
-    FreyaPattern *pattern;
-    skip_newlines(&parser);
-    pattern = freya_parser_parse_pattern(&parser);
-    skip_newlines(&parser);
-    if (parser.failed || !check(&parser, FREYA_TOK_EOF)) {
-        return NULL;
-    }
-    return pattern;
-}
-
-int freya_parse_items_tokens(FreyaArena *arena,
-                             const FreyaToken *tokens, size_t count,
-                             FreyaDiagList *diags,
-                             FreyaProgram *program_out) {
-    FreyaToken *copy = (FreyaToken *)freya_arena_alloc(
-        arena, (count + 1) * sizeof *copy);
-    FreyaLexResult lexed;
-    FreyaParseResult parsed;
-    size_t i;
-    size_t kept;
-    memcpy(copy, tokens, count * sizeof *copy);
-    memset(&copy[count], 0, sizeof copy[count]);
-    copy[count].kind = FREYA_TOK_EOF;
-    copy[count].span =
-        count > 0 ? tokens[count - 1].span : freya_span_make(0, 0, 1, 1);
-    freya_vec_init(&lexed.tokens, sizeof(FreyaToken));
-    for (i = 0; i <= count; i++) {
-        FREYA_VEC_PUSH(arena, &lexed.tokens, FreyaToken, copy[i]);
-    }
-    parsed = freya_parse(arena, &lexed, diags);
-    *program_out = parsed.program;
-    /* The fragment parse inserted the builtin declarations;
-       the host program already has them, so drop the copies. */
-    kept = 0;
-    for (i = 0; i < program_out->enums.count; i++) {
-        FreyaEnumDecl *decl = (FreyaEnumDecl *)freya_vec_get(
-            &program_out->enums, i);
-        if (!decl->is_builtin) {
-            *(FreyaEnumDecl *)freya_vec_get(&program_out->enums,
-                                            kept++) = *decl;
-        }
-    }
-    program_out->enums.count = kept;
-    kept = 0;
-    for (i = 0; i < program_out->structs.count; i++) {
-        FreyaStructDecl *decl = (FreyaStructDecl *)freya_vec_get(
-            &program_out->structs, i);
-        if (!decl->is_builtin) {
-            *(FreyaStructDecl *)freya_vec_get(
-                &program_out->structs, kept++) = *decl;
-        }
-    }
-    program_out->structs.count = kept;
-    kept = 0;
-    for (i = 0; i < program_out->traits.count; i++) {
-        FreyaTraitDecl *decl = (FreyaTraitDecl *)freya_vec_get(
-            &program_out->traits, i);
-        if (!decl->is_builtin) {
-            *(FreyaTraitDecl *)freya_vec_get(&program_out->traits,
-                                             kept++) = *decl;
-        }
-    }
-    program_out->traits.count = kept;
-    return !freya_diag_has_errors(diags);
 }

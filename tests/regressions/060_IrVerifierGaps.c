@@ -7,7 +7,7 @@
 
 /* Regression: the IR verifier walked only functions, implement_blocks,
    traits, and constants, and within expressions only the
-   macro, qualifier, type, variant, and std-id invariants.
+   qualifier, type, variant, and std-id invariants.
    Struct, enum, and alias declarations, bounds, captures,
    bindings, parallel argument vectors, dynamic vtables, id
    ranges, and host or extern shape reached the compiler
@@ -73,7 +73,7 @@ static int verify(FreyaArena *arena, FreyaIrProgram *program,
 void test_regression_060_ir_verifier_gaps(void) {
     FreyaArena *arena = freya_arena_new();
 
-    /* A struct field carrying a macro type. */
+    /* A struct field carrying a reference type. */
     {
         FreyaIrProgram program;
         FreyaIrStructDecl decl;
@@ -89,12 +89,12 @@ void test_regression_060_ir_verifier_gaps(void) {
         field.name = "x";
         field.span = span();
         field.type =
-            freya_ir_type_new(arena, FREYA_TYPE_MACRO, span());
+            freya_ir_type_new(arena, FREYA_TYPE_REFERENCE, span());
         FREYA_VEC_PUSH(arena, &decl.fields, FreyaIrStructField,
                        field);
         FREYA_VEC_PUSH(arena, &program.structs, FreyaIrStructDecl,
                        decl);
-        EXPECT_REJECTED(program, "macro type");
+        EXPECT_REJECTED(program, "reference is a binding property");
     }
     /* An enum payload with an unresolved qualifier, and an
        alias with no type. */

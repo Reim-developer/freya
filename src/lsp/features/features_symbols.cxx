@@ -198,7 +198,6 @@ namespace {
 int completionKind(SymbolKind kind) {
     switch (kind) {
     case SymbolKind::Function:
-    case SymbolKind::Macro:
         return 3;
     case SymbolKind::Annotation:
         return 7;

@@ -765,15 +765,15 @@ static void test_random_shuffle_is_permutation(void) {
 }
 
 
-/* ---- Macros: generated argument lists through a
-   recursive macro_rules sum and an Ast macro fold. The
-   oracle is the sum computed here; expansion that drops,
-   duplicates, or reorders an argument changes it. ---- */
+/* ---- Variadic functions: generated argument lists
+   through a variadic sum and an array fold. The oracle is
+   the sum computed here; a call that drops, duplicates, or
+   reorders an argument changes it. ---- */
 
-static void test_generated_macro_sums(void) {
+static void test_generated_variadic_sums(void) {
     Rng rng;
     int i;
-    rng_seed(&rng, UINT64_C(0x4d4143524f), 5);
+    rng_seed(&rng, UINT64_C(0x56415249), 5);
     for (i = 0; i < 40; i++) {
         size_t count = rng_below(&rng, 20);
         size_t j;
@@ -791,20 +791,19 @@ static void test_generated_macro_sums(void) {
                 j == 0 ? "" : ", ", value);
         }
         snprintf(source, sizeof source,
-                 "PRIVATE MACRO_RULES! sum:\n"
-                 "\t() THEN { 0 }\n"
-                 "\t($first:EXPR $(, $rest:EXPR)*) THEN { $first + sum!($($rest),*) }\n"
-                 "END MACRO_RULES sum\n"
-                 "PRIVATE MACRO fold(items: AST...) RETURNS AST:\n"
-                 "\tMUTABLE VARIABLE total: Ast = ast_integer(0)\n"
-                 "\tFOR item: Ast IN items:\n"
-                 "\t\tBIND ast_binary(\"+\", total, item) TO total\n"
+                 "PRIVATE FUNCTION sum(values: integer...) RETURNS integer:\n"
+                 "\tRETURN values.sum()\n"
+                 "END FUNCTION sum\n"
+                 "PRIVATE FUNCTION fold(items: ARRAY OF integer) RETURNS integer:\n"
+                 "\tMUTABLE VARIABLE total: integer = 0\n"
+                 "\tFOR item: integer IN items:\n"
+                 "\t\tBIND total + item TO total\n"
                  "\tEND\n"
                  "\tRETURN total\n"
-                 "END\n"
+                 "END FUNCTION fold\n"
                  "PRIVATE FUNCTION main() RETURNS void:\n"
-                 "\tprint(sum!(%s))\n"
-                 "\tprint(fold!(%s))\n"
+                 "\tprint(sum(%s))\n"
+                 "\tprint(fold(ARRAY %s END))\n"
                  "END FUNCTION main\n",
                  args, args);
         snprintf(expected, sizeof expected,
@@ -1046,7 +1045,7 @@ int main(void) {
     RUN_TEST(test_random_integer_uniform_chi_square);
     RUN_TEST(test_random_boolean_fair);
     RUN_TEST(test_random_shuffle_is_permutation);
-    RUN_TEST(test_generated_macro_sums);
+    RUN_TEST(test_generated_variadic_sums);
     RUN_TEST(test_generated_json_round_trip);
     RUN_TEST(test_generated_format_fixed_point);
     return UNITY_END();

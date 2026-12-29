@@ -99,8 +99,6 @@ static const OwnDeclTable *own_decl_table(DeclKind kind) {
         {offsetof(FreyaProgram, traits),
          (long)offsetof(FreyaTraitDecl, is_builtin),
          offsetof(FreyaTraitDecl, is_pub)},
-        {offsetof(FreyaProgram, macros), -1,
-         offsetof(FreyaMacroDecl, is_pub)},
         {offsetof(FreyaProgram, annotation_decls), -1,
          offsetof(FreyaAnnotationDecl, is_pub)},
     };
@@ -111,7 +109,6 @@ static const OwnDeclTable *own_decl_table(DeclKind kind) {
     _Static_assert(offsetof(FreyaTraitDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaAliasDecl, name) == 0, "name first");
     _Static_assert(offsetof(FreyaConstantDecl, name) == 0, "name first");
-    _Static_assert(offsetof(FreyaMacroDecl, name) == 0, "name first");
     return &TABLES[kind];
 }
 
@@ -1277,12 +1274,6 @@ static void rewrite_stmt(Rewrite *rewrite, FreyaStmt *stmt) {
         rewrite_block(rewrite, &stmt->body);
     }
 }
-
-typedef struct {
-    Loader *loader;
-    Module *module;
-} MacroResolveContext;
-
 
 /* Custom annotation name resolution. @Name resolves in the
    module (own declaration or use binding); @alias::Name and

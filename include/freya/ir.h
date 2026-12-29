@@ -14,12 +14,11 @@
    its resolved callee (function name, std_id, core_method, or
    trait dispatch), every enum variant and pattern carries its
    variant index, and module qualifiers are gone: names are
-   the internal qualified names the loader produced. Macro
-   invocations, imports, and use bindings do not exist here;
-   they were expanded and resolved before lowering.
+   the internal qualified names the loader produced. Imports
+   and use bindings do not exist here; they were resolved
+   before lowering.
 
    Invariants (checked by freya_ir_verify):
-   - No macro node kinds, in any position.
    - Every expression carries a non-NULL checked type,
      except a callee name node, which carries resolution
      instead of a value type.
@@ -29,9 +28,8 @@
    - A function has a body unless it is extern, host, or a
      trait method signature; host and extern are exclusive,
      host indices are unique, and a variadic parameter is last.
-   - Type nodes carry no macro invocation and the operands
-     their kind requires; the error kind remains only as a
-     generic-template placeholder.
+   - Type nodes carry the operands their kind requires; the
+     error kind remains only as a generic placeholder.
    - Every declaration family is walked: structs, enums,
      aliases, implement_blocks, traits, bounds, captures, and bindings.
    - Parallel vectors stay parallel (interpolation parts,

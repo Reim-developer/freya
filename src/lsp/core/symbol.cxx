@@ -16,7 +16,6 @@ int lspSymbolKind(SymbolKind kind) {
     case SymbolKind::Property: return 7;
     case SymbolKind::Constant: return 14;
     case SymbolKind::Alias: return 26;
-    case SymbolKind::Macro: return 12;
     case SymbolKind::Annotation: return 5;
     case SymbolKind::Module: return 2;
     case SymbolKind::Parameter: return 13;
@@ -39,7 +38,6 @@ const char *symbolKindName(SymbolKind kind) {
     case SymbolKind::Property: return "property";
     case SymbolKind::Constant: return "constant";
     case SymbolKind::Alias: return "type alias";
-    case SymbolKind::Macro: return "macro";
     case SymbolKind::Annotation: return "annotation";
     case SymbolKind::Module: return "module";
     case SymbolKind::Parameter: return "parameter";

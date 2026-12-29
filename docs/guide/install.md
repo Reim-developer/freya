@@ -115,4 +115,4 @@ from the release that introduces them.
 ---
 
 Previous: [Packages](packages.md) |
-Next: [Macros](macros.md)
+Next: [FFI and embedding](ffi-and-embedding.md)

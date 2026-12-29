@@ -3,7 +3,7 @@
 
 /* Regression: return types are written with the returns
    keyword and constants with constant, in declarations,
-   anonymous functions, function types, templates, and macros.
+   anonymous functions, and function types.
    The arrow, const, pub, let, and fn forms are plain errors
    with no migration hint, and pub, let, fn, returns, and
    constant remain ordinary identifiers outside the positions
@@ -36,16 +36,6 @@ void test_regression_160_returns_constant_old_keywords(void) {
         "\tprint(apply(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * 2, 10))\n"
         "END FUNCTION main\n",
         "25\n");
-
-    /* Template and macro return declarations use returns. */
-    expect_output(
-        "PRIVATE TEMPLATE twice(value: integer) RETURNS integer:\n"
-        "\tRETURN value * 2\n"
-        "END\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(twice!(21))\n"
-        "END FUNCTION main\n",
-        "42\n");
 
     expect_plain_error(
         "PRIVATE FUNCTION main() -> void:\n"

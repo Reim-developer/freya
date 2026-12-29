@@ -159,11 +159,9 @@ mixed-case spelling is a plain parse error. The words `TEST`,
 position and remain ordinary identifiers elsewhere, so a function
 named `TEST` and a variable named `skip` keep working. The words
 `GENERATOR` and `YIELD` are reserved, as are `ASYNCHRONOUS`,
-`AWAIT`, and `UNSAFE`. `MACRO_RULES` is contextual: it introduces
-a macro declaration only in declaration
-position before `!`, and remains an ordinary identifier elsewhere. The
-`$` token and the `!` token appear only in macro declarations and
-invocations.
+`AWAIT`, and `UNSAFE`. The characters `$` and `!` are not
+tokens outside string literals and comments; writing one is
+a plain lexical error.
 
 The names `Maybe`, `Result`, `Pair`, `Iterator`, `Map`, `Set`, and
 `JsonValue` are reserved for the builtin types, as are the builtin
@@ -292,8 +290,8 @@ hello, freya! n=43
 
 ## Operators as tokens
 
-The `?` token appears only in macro repetition patterns; in an
-expression it is a parse error, because propagation is spelled
+The `?` token is not an operator; in an expression it is a
+parse error, because propagation is spelled
 `f() OTHERWISE ERROR` and the conditional is spelled
 `CHOOSE a WHEN cond OTHERWISE b`. `CHOOSE` and `WHEN` are
 reserved keywords. The words `CASE`, `OTHERWISE`, `ERROR`, and

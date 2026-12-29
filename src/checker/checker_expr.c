@@ -334,11 +334,6 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         }
         break;
     }
-    case FREYA_EXPR_MACRO_CALL:
-        freya_checker_diag(checker, expr->span, FREYA_DIAG_MACRO_EXPANSION,
-                           "macro invocation was not expanded");
-        result = freya_checker_error_type(checker, expr->span);
-        break;
     case FREYA_EXPR_UNSAFE: {
         int saved_unsafe = checker->in_unsafe;
         checker->in_unsafe = 1;

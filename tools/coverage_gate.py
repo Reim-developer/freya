@@ -47,7 +47,7 @@ from pathlib import Path
 # property, hostile, fuzz-replay, and in-process LSP tests;
 # 78.5% after them (49 of 50 tests, archive_smoke failing
 # only on the MSI layout until the loader searches
-# share/freya/std). The in-process CLI, macro AST, embed,
+# share/freya/std). The in-process CLI, embed,
 # LSP session, property, tools, and hostile error-path
 # tests then measured 81.17% (50298/61967 lines, all 54
 # tests passing under bazel coverage --config=coverage

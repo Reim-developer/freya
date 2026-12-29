@@ -12,7 +12,6 @@
 
 #include "freya/checker.h"
 #include "freya/compiler.h"
-#include "freya/comptime.h"
 #include "freya/core.h"
 #include "freya/jit.h"
 #include "freya/loader.h"
@@ -184,7 +183,6 @@ static void run_case(const char *source, size_t source_length,
     FreyaCompiledProgram *compiled = NULL;
 
     freya_diag_init(&diags);
-    freya_comptime_register();
     memset(&parsed, 0, sizeof parsed);
     freya_load_program_source_with_policy(
         arena, "CORPUS.frey", source, source_length, NULL,

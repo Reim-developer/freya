@@ -13,7 +13,6 @@
      parser_node.c       shared AST node constructors and tables
      parser_expr.c       expressions, patterns, match arms
      parser_type.c       type syntax and type arguments
-     parser_macro_decl.c macro/template/comptime declarations
    Cursor helpers are inline here; everything else is declared
    below with a freya_parser_ prefix so no generic names leak
    into the static library symbol table. */
@@ -270,10 +269,8 @@ int freya_parser_text_in(const char *text,
                          sizeof(names) / sizeof((names)[0]))
 int freya_parser_builtin_type_kind(const char *name,
                                    FreyaTypeKind *kind_out);
-const char *freya_parser_builtin_type_name(FreyaTypeKind kind);
 int freya_parser_elem_type_kind(const char *name,
                                 FreyaTypeKind *kind_out);
-const char *freya_parser_elem_type_name(FreyaTypeKind kind);
 int freya_parser_compound_op(FreyaTokenKind kind, FreyaOp *op_out);
 void freya_parser_expect_statement_end(Parser *parser);
 FreyaStmt *freya_parser_parse_stmt(Parser *parser);
@@ -440,24 +437,5 @@ void freya_parser_parse_trait_ref(Parser *parser, FreyaBound *bound);
 void freya_parser_parse_where_clause(Parser *parser, FreyaVec *out,
                                      int is_generic, FreyaSpan span,
                                      const char *what);
-
-/* Macro, template, and comptime declarations
-   (parser_macro_decl.c). */
-const FreyaToken *freya_parser_collect_delimited(Parser *parser,
-                                           size_t *count_out,
-                                           FreyaSpan span);
-int freya_parser_at_macro_invocation(const Parser *parser);
-FreyaExpr *freya_parser_parse_macro_call_expr(Parser *parser);
-FreyaStmt *freya_parser_parse_macro_call_stmt(Parser *parser);
-void freya_parser_parse_macro_decl(Parser *parser,
-                                   FreyaProgram *program, int is_pub);
-void freya_parser_parse_template_decl(Parser *parser,
-                                      FreyaProgram *program,
-                                      int is_pub, int is_ast_macro);
-void freya_parser_parse_comptime_decl(Parser *parser,
-                                      FreyaProgram *program,
-                                      int is_pub);
-void freya_parser_parse_item_macro(Parser *parser,
-                                   FreyaProgram *program);
 
 #endif

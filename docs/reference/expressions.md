@@ -48,8 +48,6 @@ primary     = integer-literal | float-literal | string-literal
             | "MATCH" expr "{" match-arm { "," match-arm } "}"
             | "ARRAY" [ expr { "," expr } ] "END"
             | anonymous-function
-            | ident "!" macro-delimited
-            | ident "." ident "!" macro-delimited
             | "(" expr ")"
             | "(" expr "," [ expr { "," expr } [ "," ] ] ")" ;
 match-arm   = "CASE" pattern [ "IF" expr ] "THEN" expr ;
@@ -61,7 +59,6 @@ anonymous-function
 capture-list
             = "CAPTURE" ident { "," ident }
             | "AUTO" "CAPTURE" ;
-macro-delimited = "(" tokens ")" | "{" tokens "}" ;
 type-args   = "OF" type { ( "AND" | "TO" ) type } ;
 args        = arg { "," arg } ;
 arg         = [ ident ":" ] expr ;
@@ -308,7 +305,7 @@ statement, or binding one and never reading the binding, is a
 compile error. Binding it and matching it later is the explicit
 deferred path. `Maybe` is not must-use.
 
-## Await, unsafe, and macro invocation
+## Await and unsafe
 
 `AWAIT EXPR` is a unary operator, valid only inside an asynchronous
 function or anonymous function; its operand is a
@@ -316,12 +313,8 @@ function or anonymous function; its operand is a
 and its type is `T`. `UNSAFE EXPR` marks the FFI boundary: an
 foreign call, an unsafe function call, or an `ffi` pointer
 operation is a type error outside it, and the expression itself has the operand's type.
-A macro invocation `name!(...)` (or through a bound module
-name, `alias::name!(...)` or `crate::module::name!(...)`) is
-expanded before name resolution; macros also expand in
-statement, item, type, and pattern position. See [Asynchronous and await](../guide/asynchronous.md),
-[FFI and embedding](../guide/ffi-and-embedding.md), and
-[Macros](../guide/macros.md).
+See [Asynchronous and await](../guide/asynchronous.md) and
+[FFI and embedding](../guide/ffi-and-embedding.md).
 
 ## Deliberately absent operators
 

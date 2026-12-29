@@ -277,9 +277,7 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
                     strncmp(line, "FUNCTION ", 9) == 0 ||
                     strncmp(line, "STRUCTURE ", 10) == 0 ||
                     strncmp(line, "ENUMERATION ", 12) == 0 ||
-                    strncmp(line, "TRAIT ", 6) == 0 ||
-                    strncmp(line, "TEMPLATE ", 9) == 0 ||
-                    strncmp(line, "MACRO ", 6) == 0)) {
+                    strncmp(line, "TRAIT ", 6) == 0)) {
             doc_emit(out, 2, line, description,
                      example, output,
                      output_without_trailing_newline, returns);

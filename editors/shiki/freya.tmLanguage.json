@@ -359,25 +359,6 @@
         {
           "captures": {
             "1": {
-              "name": "keyword.declaration.macro.freya"
-            },
-            "2": {
-              "name": "entity.name.function.macro.freya"
-            }
-          },
-          "match": "\\b(MACRO_RULES)\\s*!\\s*([A-Za-z_][A-Za-z0-9_]*)"
-        },
-        {
-          "captures": {
-            "1": {
-              "name": "entity.name.function.macro.freya"
-            }
-          },
-          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*!(?=\\s*[({])"
-        },
-        {
-          "captures": {
-            "1": {
               "name": "keyword.declaration.test.freya"
             }
           },
@@ -464,7 +445,7 @@
           "name": "keyword.declaration.freya"
         },
         {
-          "match": "\\b(FUNCTION|STRUCTURE|ENUMERATION|FIELD|IMPLEMENT|TRAIT|CLASS|TYPE|CONSTANT|RETURNS|GENERIC|WHERE|VARIABLE|MUTABLE|SHADOW|NEW|GENERATOR|ASYNCHRONOUS|FOREIGN|NATIVE|UNSAFE|USING|USE|PUBLIC|PRIVATE|EXPORT|EMPTY|STATIC|OVERLOAD|PROPERTY|CONSTRUCTOR|LIBRARY|SYMBOL|ANNOTATION|ANNOTATIONS|MACRO|TEMPLATE|COMPTIME|DYNAMIC|REPRESENTATION|ARRAY|OF|AT|FOR)\\b",
+          "match": "\\b(FUNCTION|STRUCTURE|ENUMERATION|FIELD|IMPLEMENT|TRAIT|CLASS|TYPE|CONSTANT|RETURNS|GENERIC|WHERE|VARIABLE|MUTABLE|SHADOW|NEW|GENERATOR|ASYNCHRONOUS|FOREIGN|NATIVE|UNSAFE|USING|USE|PUBLIC|PRIVATE|EXPORT|EMPTY|STATIC|OVERLOAD|PROPERTY|CONSTRUCTOR|LIBRARY|SYMBOL|ANNOTATION|ANNOTATIONS|DYNAMIC|REPRESENTATION|ARRAY|OF|AT|FOR)\\b",
           "name": "keyword.declaration.freya"
         },
         {

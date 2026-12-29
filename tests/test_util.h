@@ -15,7 +15,6 @@
 #include "unity.h"
 
 #include "freya/checker.h"
-#include "freya/comptime.h"
 #include "freya/core.h"
 #include "freya/compiler.h"
 #include "freya/jit.h"
@@ -41,7 +40,6 @@ static inline RunResult run_source_policy(
     long size;
     memset(&result, 0, sizeof result);
     freya_diag_init(&diags);
-    freya_comptime_register();
     /* Load through the module loader, exactly like the CLI, so a
        test program imports std/<module> the way user code does.
        The entry name is test.frey in the working directory;

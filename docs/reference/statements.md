@@ -11,7 +11,7 @@ closes with its kind and name (`END FUNCTION main`,
 `END CLASS Counter`, `END STRUCTURE Point`,
 `END ENUMERATION Shape`, `END TRAIT Named`,
 `END IMPLEMENT Point`, `END PROPERTY name`,
-`END ANNOTATION Name`, `END MACRO_RULES name`;
+`END ANNOTATION Name`;
 `END CONSTRUCTOR` takes no name). The closing name must
 match the opening name. Unnamed blocks (`IF`, `WHILE`,
 `FOR`, `MATCH`, `ANNOTATIONS`, `ARRAY`) close with plain
@@ -115,8 +115,7 @@ shadowed, and neither are builtin functions or type names.
 Shadowing without `SHADOW` is a compile error naming the shadowed binding and its
 declaration position, `SHADOW` on a binding that shadows nothing
 is a compile error, and redeclaration in the same scope is a
-duplicate even with `SHADOW`. Macro-generated bindings are
-exempt.
+duplicate even with `SHADOW`.
 
 A reference binding aliases a place instead of copying it:
 `REFERENCE VARIABLE name: T = place`, or `MUTABLE REFERENCE
