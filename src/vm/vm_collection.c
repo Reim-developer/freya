@@ -39,6 +39,27 @@
 #define COLLECTION_BUCKETS 1
 #define COLLECTION_COUNT 2
 
+/* Test/diagnostic counters, never shown in program output:
+   string key hashes computed and bucket slots examined by
+   find/insert probing on this thread. They let a regression
+   prove a parse hashes each object key once and probes each
+   bucket chain once, without measuring time. */
+#if defined(_MSC_VER)
+#define FREYA_TLS __declspec(thread)
+#else
+#define FREYA_TLS __thread
+#endif
+static FREYA_TLS size_t string_key_hashes;
+static FREYA_TLS size_t collection_probes;
+
+size_t freya_vm_string_key_hashes(void) {
+    return string_key_hashes;
+}
+
+size_t freya_vm_collection_probes(void) {
+    return collection_probes;
+}
+
 static uint64_t hash_mix(uint64_t hash) {
     hash ^= hash >> 30;
     hash *= UINT64_C(0xBF58476D1CE4E5B9);
@@ -107,6 +128,7 @@ static uint64_t hash_value(const FreyaValue *value) {
     hash = hash_mix(hash ^ (uint64_t)value->kind);
     switch (value->kind) {
     case FREYA_TYPE_STRING:
+        string_key_hashes++;
         hash = hash_bytes(hash, value->string->data,
                           value->string->length);
         break;
@@ -131,6 +153,19 @@ static uint64_t hash_value(const FreyaValue *value) {
         hash ^= (uint64_t)value->integer_value;
         break;
     }
+    return hash_mix(hash);
+}
+
+/* The map hash of a string key from its raw bytes, exactly as
+   hash_value computes it for a string value. JSON conversion
+   hashes each object key once for its intern cache and hands
+   the same hash to the map insert, so a key is never hashed
+   twice under two seeds. */
+uint64_t freya_vm_map_string_hash(const char *data, size_t length) {
+    uint64_t hash = UINT64_C(0xCBF29CE484222325);
+    string_key_hashes++;
+    hash = hash_mix(hash ^ (uint64_t)FREYA_TYPE_STRING);
+    hash = hash_bytes(hash, data, length);
     return hash_mix(hash);
 }
 
@@ -159,6 +194,7 @@ static size_t collection_find_hash(const FreyaValue *collection,
     for (;;) {
         int64_t slot = buckets.array->items[at].integer_value;
         size_t position;
+        collection_probes++;
         if (slot == 0) return (size_t)-1;
         position = (size_t)(uint32_t)slot - 1;
         if ((uint32_t)((uint64_t)slot >> 32) == (uint32_t)hash &&
@@ -180,7 +216,11 @@ static void buckets_insert_hash(FreyaValue *buckets, size_t position,
                                 uint64_t hash) {
     size_t mask = buckets->array->length - 1;
     size_t at = (size_t)hash & mask;
-    while (buckets->array->items[at].integer_value != 0) {
+    for (;;) {
+        collection_probes++;
+        if (buckets->array->items[at].integer_value == 0) {
+            break;
+        }
         at = (at + 1) & mask;
     }
     buckets->array->items[at] = freya_value_integer(
@@ -227,6 +267,18 @@ static FreyaValue collection_new_sized(FreyaTypeKind kind,
     size_t entries_capacity = kind == FREYA_TYPE_MAP ? 16 : 8;
     size_t bucket_count = 16;
     size_t i;
+    if (expected > 0) {
+        /* The caller knows the final count (a JSON object), so
+           size to it exactly: the smallest power-of-two
+           entries capacity and bucket count that hold it at
+           the 0.7 load point, instead of the 16-slot floor a
+           collection built by insertion starts from. A
+           one-entry object zeroes 2 buckets, not 16, and
+           inserting into it later grows through the ordinary
+           rehash and entries paths. */
+        entries_capacity = stride;
+        bucket_count = 2;
+    }
     while (entries_capacity < expected * stride) {
         entries_capacity *= 2;
     }
@@ -257,35 +309,55 @@ static FreyaValue collection_new(FreyaTypeKind kind) {
 /* Inserts or replaces; takes ownership of key and value (value is
    void for sets). Returns the previous value (owned), or void with
    *existed clear. For sets the return is void and *existed reports
-   whether the element was already present. */
-static FreyaValue collection_insert(FreyaValue *collection,
-                                    FreyaValue key, FreyaValue value,
-                                    int *existed) {
-    uint64_t hash = hash_value(&key);
-    size_t position = collection_find_hash(collection, &key, hash);
+   whether the element was already present. The hash is the
+   caller's: one bucket walk both finds an existing entry and,
+   when the key is new, names the empty bucket the packed slot
+   lands in, so an insert probes its chain once instead of
+   walking it to find and again to place. Only a growth rehash
+   invalidates that bucket, and then placement probes the new
+   table. */
+static FreyaValue collection_insert_hashed(FreyaValue *collection,
+                                           FreyaValue key,
+                                           FreyaValue value,
+                                           int *existed,
+                                           uint64_t hash) {
+    FreyaValue buckets =
+        collection->array->items[COLLECTION_BUCKETS];
+    size_t mask = buckets.array->length - 1;
+    size_t at = (size_t)hash & mask;
     size_t count = collection_count(collection);
     size_t stride = entry_stride(collection);
     FreyaValue previous = freya_value_void();
-    *existed = position != (size_t)-1;
-    if (*existed) {
-        freya_value_release(key);
-        if (collection->kind == FREYA_TYPE_MAP) {
-            previous =
-                collection_entries(collection)[position * stride + 1];
-            collection_entries(collection)[position * stride + 1] =
-                value;
+    int rehashed = 0;
+    for (;;) {
+        int64_t slot = buckets.array->items[at].integer_value;
+        size_t position;
+        collection_probes++;
+        if (slot == 0) {
+            break;
         }
-        return previous;
+        position = (size_t)(uint32_t)slot - 1;
+        if ((uint32_t)((uint64_t)slot >> 32) == (uint32_t)hash &&
+            freya_vm_scalar_equal(
+                &collection_entries(collection)[position * stride],
+                &key)) {
+            *existed = 1;
+            freya_value_release(key);
+            if (collection->kind == FREYA_TYPE_MAP) {
+                previous = collection_entries(
+                    collection)[position * stride + 1];
+                collection_entries(collection)
+                    [position * stride + 1] = value;
+            }
+            return previous;
+        }
+        at = (at + 1) & mask;
     }
-    if ((count + 1) * 10 >
-        collection->array->items[COLLECTION_BUCKETS].array->length *
-            7) {
-        collection_rehash(
-            collection,
-            collection->array->items[COLLECTION_BUCKETS]
-                    .array->length *
-                2,
-            (size_t)-1);
+    *existed = 0;
+    if ((count + 1) * 10 > buckets.array->length * 7) {
+        collection_rehash(collection, buckets.array->length * 2,
+                          (size_t)-1);
+        rehashed = 1;
     }
     if (count * stride >=
         collection->array->items[COLLECTION_ENTRIES].array->capacity) {
@@ -317,9 +389,24 @@ static FreyaValue collection_insert(FreyaValue *collection,
         (count + 1) * stride;
     collection->array->items[COLLECTION_COUNT].integer_value =
         (int64_t)count + 1;
-    buckets_insert_hash(&collection->array->items[COLLECTION_BUCKETS],
-                        count, hash);
+    if (rehashed) {
+        buckets_insert_hash(
+            &collection->array->items[COLLECTION_BUCKETS], count,
+            hash);
+    } else {
+        collection->array->items[COLLECTION_BUCKETS]
+            .array->items[at] = freya_value_integer(
+            (int64_t)(((uint64_t)(uint32_t)hash << 32) |
+                      (uint32_t)(count + 1)));
+    }
     return previous;
+}
+
+static FreyaValue collection_insert(FreyaValue *collection,
+                                    FreyaValue key, FreyaValue value,
+                                    int *existed) {
+    return collection_insert_hashed(collection, key, value, existed,
+                                    hash_value(&key));
 }
 
 /* Removes key; returns the previous value (owned) or void with
@@ -532,6 +619,18 @@ void freya_vm_map_insert_owned(FreyaValue *map, FreyaValue key,
                                FreyaValue value) {
     int existed = 0;
     FreyaValue previous = collection_insert(map, key, value, &existed);
+    freya_value_release(previous);
+}
+
+/* Insert with the key hash already computed by
+   freya_vm_map_string_hash: JSON conversion hashes each key
+   once for its intern cache and reuses that hash here. */
+void freya_vm_map_insert_owned_hashed(FreyaValue *map, FreyaValue key,
+                                      FreyaValue value,
+                                      uint64_t hash) {
+    int existed = 0;
+    FreyaValue previous =
+        collection_insert_hashed(map, key, value, &existed, hash);
     freya_value_release(previous);
 }
 

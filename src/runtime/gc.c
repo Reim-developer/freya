@@ -555,6 +555,13 @@ static void collect_value_contents(FreyaValue value) {
                                      value.tuple_length);
     }
     if (value.kind == FREYA_TYPE_ENUM) {
+        if (freya_value_enum_payload_is_shared(
+                value.enum_payload)) {
+            /* Shared void/boolean slot: no contents to release
+               and the slot is never pooled, even when the enum
+               sits inside a collected cycle. */
+            return;
+        }
         collect_value_contents(*value.enum_payload);
         cycle_objects_collected++;
         freya_runtime_pool_slots(value.enum_payload, 1);

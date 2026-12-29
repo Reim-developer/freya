@@ -534,6 +534,56 @@ FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
     return value;
 }
 
+/* The three shared payload slots. They are process-wide, not
+   thread-local: the payloads are immutable scalars, retain and
+   release never touch them, and the only writer through a
+   payload slot materializes a private copy first, so threads
+   sharing them share no mutable state. A void value is all
+   zero bytes, so the first slot needs no initializer beyond
+   its kind. */
+static FreyaValue shared_payload_void = {FREYA_TYPE_VOID, {0}};
+static FreyaValue shared_payload_false = {
+    FREYA_TYPE_BOOLEAN, {.boolean_value = 0}};
+static FreyaValue shared_payload_true = {
+    FREYA_TYPE_BOOLEAN, {.boolean_value = 1}};
+
+int freya_value_enum_payload_is_shared(const FreyaValue *payload) {
+    return payload == &shared_payload_void ||
+           payload == &shared_payload_false ||
+           payload == &shared_payload_true;
+}
+
+FreyaValue freya_value_enum_shared_payload(
+    const FreyaIrEnumDecl *decl, size_t variant,
+    FreyaValue payload) {
+    FreyaValue value = freya_value_void();
+    if (payload.kind == FREYA_TYPE_VOID) {
+        value.enum_payload = &shared_payload_void;
+    } else if (payload.kind == FREYA_TYPE_BOOLEAN) {
+        value.enum_payload = payload.boolean_value
+                                 ? &shared_payload_true
+                                 : &shared_payload_false;
+    } else {
+        return freya_value_enum(decl, variant, payload);
+    }
+    value.kind = FREYA_TYPE_ENUM;
+    value.enum_decl = decl;
+    value.enum_variant = variant;
+    return value;
+}
+
+void freya_value_enum_materialize_payload(FreyaValue *value) {
+    FreyaValue *slot;
+    if (value->kind != FREYA_TYPE_ENUM ||
+        !freya_value_enum_payload_is_shared(value->enum_payload)) {
+        return;
+    }
+    slot = pool_alloc_slots(1);
+    *slot = *value->enum_payload;
+    value->enum_payload = slot;
+    freya_gc_on_allocation();
+}
+
 FreyaValue freya_value_heap(FreyaTypeKind kind, size_t length) {
     FreyaValue value = freya_value_array(length);
     value.kind = kind;
@@ -554,6 +604,15 @@ FreyaValue freya_value_retain_slow(FreyaValue value) {
         return value;
     }
     if (value.kind == FREYA_TYPE_ENUM) {
+        if (freya_value_enum_payload_is_shared(
+                value.enum_payload)) {
+            /* The payload is an immutable scalar in a shared
+               slot and owns nothing, so the retained copy may
+               share the slot instead of allocating its own;
+               a mutating path walk materializes a private
+               slot before any write through it. */
+            return value;
+        }
         return freya_value_enum(value.enum_decl, value.enum_variant,
                                 freya_value_retain(*value.enum_payload));
     }
@@ -615,6 +674,12 @@ void freya_value_release_slow(FreyaValue value) {
         return;
     }
     if (value.kind == FREYA_TYPE_ENUM) {
+        if (freya_value_enum_payload_is_shared(
+                value.enum_payload)) {
+            /* Shared scalar slot: nothing to release and the
+               slot itself is never pooled or freed. */
+            return;
+        }
         freya_value_release(*value.enum_payload);
         freya_runtime_pool_slots(value.enum_payload, 1);
         return;

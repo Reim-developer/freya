@@ -37,7 +37,25 @@
      them all when the parse ends, so nothing outlives the
      parse except the keys the result itself holds. Escaped
      and literal spellings of one key decode to the same
-     bytes and therefore intern to the same string.
+     bytes and therefore intern to the same string. The cache
+     hashes a key with the map's own string hash and hands
+     that hash to the insert, so each key occurrence is
+     hashed once and its bucket chain probed once; the map
+     is presized to the object's entry count, so conversion
+     never rehashes or grows it either.
+   - Null and Boolean values share the runtime's immutable
+     void/boolean payload slots instead of allocating a
+     payload slot per scalar: retaining one returns it
+     unchanged, releasing one is a no-op, and a mutating
+     path walk materializes a private slot before writing
+     through it, so the sharing is never observable and
+     mutation independence between values and parses holds
+     exactly as with allocated payloads. Number, String,
+     Array, and Object payloads still allocate per node:
+     their payloads own heap state whose lifetime is the
+     value's own, and no per-parse arena can outlive values
+     that escape the parse, alias through maps, or enter
+     reference cycles the collector must walk.
    - Numbers are float: integers above 2^53 lose precision, a
      number that overflows float is a Failure, -0 keeps its sign,
      and stringifying a non-finite number is a runtime error
@@ -98,7 +116,10 @@ static FreyaValue json_value(const FreyaIrEnumDecl *decl, size_t variant,
    common repeated-shape document never allocates the table;
    only a document with more distinct keys moves it to the
    heap. An entry owns one reference to its key string; a hit
-   returns a retained reference to that shared string. */
+   returns a retained reference to that shared string. The
+   entry hash is the map's own string hash of the key bytes,
+   so the insert that follows reuses it instead of hashing
+   the key a second time under a second seed. */
 #define JSON_KEY_CACHE_STACK_SLOTS 32
 
 typedef struct {
@@ -112,61 +133,6 @@ typedef struct {
     size_t capacity;
     size_t count;
 } JsonKeyCache;
-
-static uint64_t json_key_hash_mix(uint64_t hash) {
-    hash ^= hash >> 30;
-    hash *= UINT64_C(0xBF58476D1CE4E5B9);
-    hash ^= hash >> 27;
-    hash *= UINT64_C(0x94D049BB133111EB);
-    hash ^= hash >> 31;
-    return hash;
-}
-
-/* Word-at-a-time hash of the key bytes, in the same shape as
-   the map hash in vm_collection.c: overlapping head and tail
-   loads cover short keys without reading outside
-   data[0..length), and the splitmix64 finalizer avalanches
-   the low bits the slot mask consumes. */
-static uint64_t json_key_hash(const char *data, size_t length) {
-    uint64_t hash = UINT64_C(0xCBF29CE484222325) ^
-                    (uint64_t)length *
-                        UINT64_C(0x9E3779B97F4A7C15);
-    if (length >= 16) {
-        size_t at = 0;
-        while (at + 16 <= length) {
-            uint64_t head;
-            uint64_t tail;
-            memcpy(&head, data + at, sizeof head);
-            memcpy(&tail, data + at + 8, sizeof tail);
-            hash = json_key_hash_mix(hash ^ head);
-            hash ^= tail;
-            at += 16;
-        }
-        if (at < length) {
-            uint64_t tail;
-            memcpy(&tail, data + length - 8, sizeof tail);
-            hash ^= tail;
-        }
-    } else if (length >= 8) {
-        uint64_t head;
-        uint64_t tail;
-        memcpy(&head, data, sizeof head);
-        memcpy(&tail, data + length - 8, sizeof tail);
-        hash = json_key_hash_mix(hash ^ head);
-        hash ^= tail;
-    } else if (length >= 4) {
-        uint32_t head;
-        uint32_t tail;
-        memcpy(&head, data, sizeof head);
-        memcpy(&tail, data + length - 4, sizeof tail);
-        hash ^= ((uint64_t)head << 32) | (uint64_t)tail;
-    } else if (length > 0) {
-        hash ^= ((uint64_t)(unsigned char)data[0] << 16) |
-                ((uint64_t)(unsigned char)data[length / 2] << 8) |
-                (uint64_t)(unsigned char)data[length - 1];
-    }
-    return json_key_hash_mix(hash);
-}
 
 static void json_key_cache_init(JsonKeyCache *cache) {
     memset(cache->stack_entries, 0, sizeof cache->stack_entries);
@@ -203,16 +169,19 @@ static void json_key_cache_grow(JsonKeyCache *cache) {
 
 /* The interned key for these bytes as an owned reference: the
    shared string retained on a hit, a fresh string the cache
-   also retains on a miss. */
+   also retains on a miss. The key hash, computed once here,
+   is handed back for the map insert. */
 static FreyaValue json_intern_key(JsonKeyCache *cache,
-                                  const char *data, size_t length) {
+                                  const char *data, size_t length,
+                                  uint64_t *hash_out) {
     uint64_t hash;
     size_t mask;
     size_t at;
     if ((cache->count + 1) * 10 > cache->capacity * 7) {
         json_key_cache_grow(cache);
     }
-    hash = json_key_hash(data, length);
+    hash = freya_vm_map_string_hash(data, length);
+    *hash_out = hash;
     mask = cache->capacity - 1;
     at = (size_t)hash & mask;
     for (;;) {
@@ -319,11 +288,13 @@ static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
                                 yyjson_val *value, size_t depth,
                                 int *too_deep) {
     if (yyjson_is_null(value)) {
-        return json_value(decl, JSON_NULL, freya_value_void());
+        return freya_value_enum_shared_payload(
+            decl, JSON_NULL, freya_value_void());
     }
     if (yyjson_is_bool(value)) {
-        return json_value(decl, JSON_BOOLEAN,
-                          freya_value_boolean(yyjson_get_bool(value)));
+        return freya_value_enum_shared_payload(
+            decl, JSON_BOOLEAN,
+            freya_value_boolean(yyjson_get_bool(value)));
     }
     if (yyjson_is_num(value)) {
         double number = yyjson_get_num(value);
@@ -346,7 +317,8 @@ static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
            cap in a document yyjson accepted; scalars return
            above at any depth their containers allowed. */
         *too_deep = 1;
-        return json_value(decl, JSON_NULL, freya_value_void());
+        return freya_value_enum_shared_payload(
+            decl, JSON_NULL, freya_value_void());
     }
     if (yyjson_is_arr(value)) {
         size_t count = yyjson_arr_size(value);
@@ -379,11 +351,14 @@ static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
                 freya_value_release(converted);
                 break;
             }
-            freya_vm_map_insert_owned(
-                &map,
-                json_intern_key(keys, yyjson_get_str(key),
-                                yyjson_get_len(key)),
-                converted);
+            {
+                uint64_t hash;
+                FreyaValue interned = json_intern_key(
+                    keys, yyjson_get_str(key), yyjson_get_len(key),
+                    &hash);
+                freya_vm_map_insert_owned_hashed(&map, interned,
+                                                 converted, hash);
+            }
         }
         return json_value(decl, JSON_OBJECT, map);
     }

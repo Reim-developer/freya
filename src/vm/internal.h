@@ -373,6 +373,18 @@ FreyaValue freya_vm_map_new(void);
 FreyaValue freya_vm_map_new_sized(size_t expected);
 void freya_vm_map_insert_owned(FreyaValue *map, FreyaValue key,
                                FreyaValue value);
+/* The map hash of a string key from its raw bytes, and insert
+   with that hash precomputed, so JSON conversion hashes each
+   object key once for its intern cache and the map together. */
+uint64_t freya_vm_map_string_hash(const char *data, size_t length);
+void freya_vm_map_insert_owned_hashed(FreyaValue *map, FreyaValue key,
+                                      FreyaValue value,
+                                      uint64_t hash);
+/* Test/diagnostic counters: string key hashes computed and
+   bucket slots examined by find/insert probing on this
+   thread, never shown in program output. */
+size_t freya_vm_string_key_hashes(void);
+size_t freya_vm_collection_probes(void);
 FreyaValue freya_vm_set_new(void);
 void freya_vm_set_insert_owned(FreyaValue *set, FreyaValue element);
 size_t freya_vm_map_count(const FreyaValue *map);
