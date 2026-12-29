@@ -118,7 +118,8 @@ END FUNCTION read_once
 
 PRIVATE ASYNCHRONOUS FUNCTION asynchronous_loopback(listener: tcp::TcpListener,
 	port: integer) RETURNS Future OF (Result OF string AND string):
-	VARIABLE server: Task OF (Result OF tcp::TcpStream AND string) = spawn_task(accept_once(listener))
+	VARIABLE server: Task OF (Result OF tcp::TcpStream AND string) =
+		spawn_task(accept_once(listener))
 	VARIABLE stream: tcp::TcpStream =
 		AWAIT tcp::TcpStream::connect_asynchronous("127.0.0.1", port) OTHERWISE ERROR
 	VARIABLE accepted: tcp::TcpStream = AWAIT server OTHERWISE ERROR
@@ -144,11 +145,13 @@ END
 
 PRIVATE ASYNCHRONOUS FUNCTION cancel_and_close(listener: tcp::TcpListener,
 	port: integer) RETURNS Future OF (Result OF string AND string):
-	VARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn_task(accept_once(listener))
+	VARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) =
+		spawn_task(accept_once(listener))
 	AWAIT asynchronous::sleep(50)
 	assert_true(pending.cancel())
 	AWAIT asynchronous::sleep(50)
-	VARIABLE server: Task OF (Result OF tcp::TcpStream AND string) = spawn_task(accept_once(listener))
+	VARIABLE server: Task OF (Result OF tcp::TcpStream AND string) =
+		spawn_task(accept_once(listener))
 	VARIABLE client: tcp::TcpStream =
 		AWAIT tcp::TcpStream::connect_asynchronous("127.0.0.1", port) OTHERWISE ERROR
 	VARIABLE accepted: Result OF tcp::TcpStream AND string = AWAIT server
