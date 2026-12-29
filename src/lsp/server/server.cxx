@@ -60,6 +60,31 @@ std::string uriOf(Json params) {
     return uri.has_value() ? std::string(*uri) : std::string();
 }
 
+/* Fingerprint of one file's import list: the part of its
+   syntax the dependency closure is a function of. The
+   public signature alone cannot key the memo, because a
+   private import moves the closure without moving the
+   signature an importer observes. */
+std::uint64_t importsHash(const ParsedAst &snapshot) {
+    std::uint64_t hash = 1469598103934665603ull;
+    auto add = [&hash](const std::string &text) {
+        for (unsigned char byte : text) {
+            hash ^= byte;
+            hash *= 1099511628211ull;
+        }
+        hash ^= 0xffu;
+        hash *= 1099511628211ull;
+    };
+    for (const Import &import : snapshot.file().imports) {
+        add(import.path);
+        add(import.crateName);
+        add(import.alias);
+        add(import.isPublic ? "1" : "0");
+        add(import.synthetic ? "1" : "0");
+    }
+    return hash;
+}
+
 } // namespace
 
 Server::Server(std::FILE *in, std::FILE *out, std::FILE *err)
@@ -238,30 +263,110 @@ std::vector<Dependency> Server::dependenciesOf(
        implicitly read. Resolution follows the index rules;
        unresolvable imports record nothing, matching the
        loader diagnostic the checker already reports. */
-    std::vector<Dependency> dependencies;
+    std::uint64_t rootImports = importsHash(*snapshot);
+    auto memo = dependencyMemos_.find(snapshot->uri());
+    if (memo != dependencyMemos_.end() &&
+        memo->second.rootPath == snapshot->path() &&
+        memo->second.importsHash == rootImports) {
+        bool fresh = true;
+        for (const auto &guard : memo->second.guards) {
+            if (!(index_.stampOf(guard.first) == guard.second)) {
+                fresh = false;
+                break;
+            }
+        }
+        /* Every dependency snapshot must still be the
+           object the closure recorded. loadPath verifies
+           the file stamp, or returns the open buffer's
+           current snapshot, so identity proves the text
+           and signature behind the recorded dependency
+           have not moved. A dependency that stopped
+           loading, or a root import that now resolves
+           elsewhere under moved guards, recomputes. */
+        for (const auto &file : memo->second.files) {
+            if (!fresh) {
+                break;
+            }
+            if (index_.loadPath(file.first) != file.second) {
+                fresh = false;
+            }
+        }
+        for (const auto &edge : memo->second.unresolved) {
+            if (!fresh) {
+                break;
+            }
+            if (!index_.resolveImport(edge.first, edge.second)
+                     .empty()) {
+                fresh = false;
+            }
+        }
+        if (fresh) {
+            return memo->second.dependencies;
+        }
+        dependencyMemos_.erase(memo);
+    }
+    DependencyMemo computed;
+    computed.rootPath = snapshot->path();
+    computed.importsHash = rootImports;
     std::set<std::string> visited{snapshot->uri()};
+    std::set<std::string> visitedPaths;
+    std::set<std::string> guardedDirs;
     std::vector<std::shared_ptr<const ParsedAst>> frontier{
         snapshot};
     Database &database = index_.database();
     while (!frontier.empty()) {
         auto current = frontier.back();
         frontier.pop_back();
+        /* Resolution for imports written in one directory
+           is governed by one build, manifest, and lock;
+           record their stamps once per directory so a
+           build file edit anywhere in the closure misses
+           the memo instead of serving the old tree. */
+        std::string dir = parentPath(current->path());
+        if (guardedDirs.insert(dir).second) {
+            for (auto &guard :
+                 index_.resolutionGuards(current->path())) {
+                bool known = false;
+                for (const auto &held : computed.guards) {
+                    if (held.first == guard.first) {
+                        known = true;
+                        break;
+                    }
+                }
+                if (!known) {
+                    computed.guards.push_back(std::move(guard));
+                }
+            }
+        }
         for (const Import &import : current->file().imports) {
             std::string path = index_.resolveImport(
                 current->path(), import.path);
             if (path.empty()) {
+                computed.unresolved.emplace_back(
+                    current->path(), import.path);
+                continue;
+            }
+            if (!visitedPaths.insert(normalizePath(path))
+                     .second) {
                 continue;
             }
             auto target = index_.loadPath(path);
-            if (target == nullptr ||
-                !visited.insert(target->uri()).second) {
+            if (target == nullptr) {
+                computed.files.emplace_back(path, nullptr);
                 continue;
             }
-            dependencies.push_back(
+            if (!visited.insert(target->uri()).second) {
+                continue;
+            }
+            computed.dependencies.push_back(
                 {target->uri(), database.signature(target->uri())});
+            computed.files.emplace_back(path, target);
             frontier.push_back(target);
         }
     }
+    std::vector<Dependency> dependencies =
+        computed.dependencies;
+    dependencyMemos_[snapshot->uri()] = std::move(computed);
     return dependencies;
 }
 
@@ -660,8 +765,10 @@ void Server::handleDidClose(Json params) {
     clearDiagnostics(uri);
     /* The background layer takes over again with the text on
        disk, which may differ from the last edited buffer.
-       loadPath hash-checks, so closing an unmodified buffer
-       invalidates nothing. */
+       loadPath verifies the disk stamp and restores the
+       disk text as the database input, so closing an
+       unmodified buffer invalidates nothing and closing a
+       modified one leaves no unsaved text behind. */
     bool loaded = false;
     if (auto path = uriToPath(uri)) {
         loaded = index_.loadPath(*path) != nullptr;
@@ -949,6 +1056,10 @@ void Server::handle(Json root) {
                 }
             }
             index_.setWorkspaceRoots(workspaceRoots_);
+            /* Roots feed std resolution and linkage; drop
+               the memos that recorded the old roots. */
+            index_.invalidateResolution();
+            dependencyMemos_.clear();
             if (options_.backgroundIndex) {
                 index_.startBackground(workspaceRoots_);
                 scanSettled_ = false;
@@ -969,13 +1080,36 @@ void Server::handle(Json root) {
                     database.hasInput(std::string(*uri))
                         ? database.signature(std::string(*uri))
                         : 0;
+                auto path = uriToPath(*uri);
                 if (*type == 3) {
                     index_.removeBackground(std::string(*uri));
                     database.removeInput(std::string(*uri));
-                } else if (auto path = uriToPath(*uri)) {
-                    /* Hash-checked reload: an event for
-                       unchanged content invalidates nothing. */
-                    index_.loadPath(*path);
+                }
+                if (path.has_value()) {
+                    /* The event forces a recheck: drop the
+                       stamp caches for this path before
+                       reloading, so an edit that preserved
+                       size and modification instant is still
+                       re-read and hash-checked. An event for
+                       unchanged content then invalidates
+                       nothing downstream, because the input
+                       hash does not move. Creation and
+                       deletion can also change which file an
+                       import names without moving any stamp
+                       a memo recorded, so resolution and the
+                       dependency closures drop wholesale. */
+                    index_.invalidatePath(*path);
+                    std::string base = baseName(*path);
+                    if (*type == 1 || *type == 3 ||
+                        base == "build.frey" ||
+                        base == "deps.frey" ||
+                        base == "freya.lock") {
+                        index_.invalidateResolution();
+                        dependencyMemos_.clear();
+                    }
+                    if (*type != 3) {
+                        index_.loadPath(*path);
+                    }
                 }
                 if (oldSignature != 0 &&
                     database.signature(std::string(*uri)) !=

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <set>
 #include <system_error>
 #include <utility>
@@ -53,16 +52,6 @@ std::string projectRootFor(const std::string &path) {
         dir = parent;
     }
     return "";
-}
-
-std::uint64_t hashFile(const std::string &path) {
-    std::ifstream input(path, std::ios::binary);
-    if (!input) {
-        return 0;
-    }
-    std::string text((std::istreambuf_iterator<char>(input)),
-                     std::istreambuf_iterator<char>());
-    return Database::hashText(text);
 }
 
 } // namespace
@@ -129,9 +118,10 @@ Index::reachablePaths(const std::string &forPath, bool &known) {
        every linkage query -- one per indexed file in
        allFiles() -- re-analyzed the whole declared graph
        and then threw the result away on a cache hit. The
-       key still hashes the build file text, so an external
-       edit misses and re-analyzes; the database revision
-       still invalidates on any document change. */
+       key carries the build file stamp, so an external
+       edit misses and re-analyzes for the cost of one stat
+       instead of a full read and hash; the database
+       revision still invalidates on any document change. */
     auto cached = [&]() -> std::shared_ptr<
         const std::set<std::string>> {
         Revision revision = database_.revision();
@@ -145,8 +135,13 @@ Index::reachablePaths(const std::string &forPath, bool &known) {
     };
     if (!projectRoot.empty()) {
         std::string buildFile = joinPath(projectRoot, "build.frey");
+        FileStamp stamp = stampOf(buildFile);
         key = "project:" + projectRoot + ":" +
-              std::to_string(hashFile(buildFile));
+              std::to_string(stamp.mtimeSeconds) + "." +
+              std::to_string(stamp.mtimeNanoseconds) + ":" +
+              std::to_string(stamp.size) + ":" +
+              std::to_string(stamp.inode) + ":" +
+              std::to_string(stamp.device);
         if (auto hit = cached()) {
             return hit;
         }
@@ -248,18 +243,16 @@ Index::reachablePaths(const std::string &forPath, bool &known) {
            to the first file, and its sibling files are the
            same module. */
         std::string modulePath;
-        /* One declaredModules call: each one re-reads the
-           build file to key its cache. */
-        std::vector<std::pair<std::string, std::string>>
-            declared = declaredModules(normalized);
-        for (const auto &entry : declared) {
+        /* One declaredModules call for the shared tree. */
+        auto declared = declaredModules(normalized);
+        for (const auto &entry : *declared) {
             if (entry.second == normalized) {
                 modulePath = entry.first;
                 break;
             }
         }
         if (!modulePath.empty()) {
-            for (const auto &entry : declared) {
+            for (const auto &entry : *declared) {
                 if (entry.first == modulePath) {
                     files.push_back(entry.second);
                 }

@@ -8,6 +8,9 @@
 #include <system_error>
 #include <utility>
 
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 #if defined(__linux__)
 #include <limits.h>
 #include <unistd.h>
@@ -207,9 +210,151 @@ std::string governingDirFor(const std::string &path,
     return "";
 }
 
+/* Records path and its current stamp as a resolution
+   guard, once per path. The stamp is taken before the
+   answer it guards is computed wherever the caller can
+   arrange it, so a file changing mid-resolution moves
+   the stamp the next verification sees and the answer is
+   recomputed instead of trusted. */
+void addGuard(
+    std::vector<std::pair<std::string, FileStamp>> &guards,
+    const std::string &path, const FileStamp &stamp) {
+    for (const auto &guard : guards) {
+        if (guard.first == path) {
+            return;
+        }
+    }
+    guards.emplace_back(path, stamp);
+}
+
 } // namespace
 
 Index::~Index() { stopBackground(); }
+
+FileStamp Index::stampOf(const std::string &path) const {
+    FileStamp stamp;
+#if defined(_WIN32)
+    /* The handle form reports the file index -- the inode
+       -- beside size and the write time; the attribute
+       form alone cannot name the file. Share everything:
+       an editor holding the file open must not make it
+       look absent. A path that cannot be opened stamps
+       absent, which only ever costs a re-read. */
+    HANDLE handle = CreateFileA(
+        path.c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS,
+        nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        return stamp;
+    }
+    BY_HANDLE_FILE_INFORMATION info;
+    BOOL ok = GetFileInformationByHandle(handle, &info);
+    CloseHandle(handle);
+    if (!ok ||
+        (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) !=
+            0) {
+        return stamp;
+    }
+    ULARGE_INTEGER ticks;
+    ticks.LowPart = info.ftLastWriteTime.dwLowDateTime;
+    ticks.HighPart = info.ftLastWriteTime.dwHighDateTime;
+    /* FILETIME counts 100ns ticks from 1601; split into
+       the same seconds and nanoseconds POSIX reports. */
+    std::uint64_t unixTicks =
+        ticks.QuadPart >= 116444736000000000ull
+            ? ticks.QuadPart - 116444736000000000ull
+            : 0;
+    stamp.present = true;
+    stamp.mtimeSeconds =
+        static_cast<std::int64_t>(unixTicks / 10000000ull);
+    stamp.mtimeNanoseconds = static_cast<std::int64_t>(
+        (unixTicks % 10000000ull) * 100ull);
+    stamp.size =
+        (static_cast<std::uint64_t>(info.nFileSizeHigh) << 32) |
+        info.nFileSizeLow;
+    stamp.inode =
+        (static_cast<std::uint64_t>(info.nFileIndexHigh) << 32) |
+        info.nFileIndexLow;
+    stamp.device = info.dwVolumeSerialNumber;
+#else
+    struct stat info;
+    if (::stat(path.c_str(), &info) != 0 ||
+        !S_ISREG(info.st_mode)) {
+        return stamp;
+    }
+    stamp.present = true;
+#if defined(__APPLE__)
+    stamp.mtimeSeconds = info.st_mtimespec.tv_sec;
+    stamp.mtimeNanoseconds = info.st_mtimespec.tv_nsec;
+#else
+    stamp.mtimeSeconds = info.st_mtim.tv_sec;
+    stamp.mtimeNanoseconds = info.st_mtim.tv_nsec;
+#endif
+    stamp.size = static_cast<std::uint64_t>(info.st_size);
+    stamp.inode = static_cast<std::uint64_t>(info.st_ino);
+    stamp.device = static_cast<std::uint64_t>(info.st_dev);
+#endif
+    return stamp;
+}
+
+void Index::invalidatePath(const std::string &path) {
+    std::string normalized = normalizePath(path);
+    {
+        std::lock_guard<std::mutex> lock(loadMutex_);
+        loadCache_.erase(normalized);
+    }
+    {
+        std::lock_guard<std::mutex> lock(declaredMutex_);
+        declaredCache_.erase(normalized);
+    }
+    std::lock_guard<std::mutex> lock(resolveMutex_);
+    std::erase_if(resolveCache_, [&](const auto &entry) {
+        if (normalizePath(entry.second.result) == normalized) {
+            return true;
+        }
+        for (const auto &guard : entry.second.guards) {
+            if (normalizePath(guard.first) == normalized) {
+                return true;
+            }
+        }
+        return false;
+    });
+}
+
+void Index::invalidateResolution() {
+    {
+        std::lock_guard<std::mutex> lock(declaredMutex_);
+        declaredCache_.clear();
+    }
+    std::lock_guard<std::mutex> lock(resolveMutex_);
+    resolveCache_.clear();
+}
+
+std::vector<std::pair<std::string, FileStamp>>
+Index::resolutionGuards(const std::string &fromPath) const {
+    std::vector<std::pair<std::string, FileStamp>> guards;
+    std::string root = projectRootFor(fromPath);
+    if (!root.empty()) {
+        std::string buildFile = joinPath(root, "build.frey");
+        addGuard(guards, buildFile, stampOf(buildFile));
+    }
+    std::string depsDir = governingDirFor(fromPath, "deps.frey");
+    if (!depsDir.empty()) {
+        std::string depsFile = joinPath(depsDir, "deps.frey");
+        addGuard(guards, depsFile, stampOf(depsFile));
+    }
+    std::string lockDir = governingDirFor(fromPath, "freya.lock");
+    if (lockDir.empty() && !depsDir.empty() &&
+        exists(joinPath(depsDir, "freya.lock"))) {
+        lockDir = depsDir;
+    }
+    if (!lockDir.empty()) {
+        std::string lockFile = joinPath(lockDir, "freya.lock");
+        addGuard(guards, lockFile, stampOf(lockFile));
+    }
+    return guards;
+}
 
 void Index::updateDynamic(std::shared_ptr<const ParsedAst> snapshot) {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -370,10 +515,12 @@ void Index::scan(std::vector<std::string> roots) {
                 return;
             }
             const std::string &path = paths[at];
+            FileStamp stamp = stampOf(path);
             std::string text;
             if (!readFile(path, text, kMaxBackgroundFileBytes)) {
                 continue;
             }
+            std::uint64_t textHash = Database::hashText(text);
             std::string uri = pathToUri(path);
             {
                 /* An open buffer owns its input; the scan must
@@ -392,6 +539,15 @@ void Index::scan(std::vector<std::string> roots) {
                                durabilityFor(path));
             if (auto snapshot = database_.syntax(uri)) {
                 updateBackground(snapshot);
+                /* Seed the stamp cache with the text just
+                   read, so the first request after the scan
+                   verifies stamps instead of re-reading the
+                   workspace the scan already read. */
+                if (stamp.present && stampOf(path) == stamp) {
+                    std::lock_guard<std::mutex> lock(loadMutex_);
+                    loadCache_[path] = {stamp, textHash,
+                                        snapshot};
+                }
             }
         }
     };
@@ -476,21 +632,36 @@ std::shared_ptr<const ParsedAst> Index::findByPath(
     return nullptr;
 }
 
-std::vector<std::pair<std::string, std::string>>
+std::shared_ptr<const std::vector<
+    std::pair<std::string, std::string>>>
 Index::declaredModules(const std::string &forPath) const {
+    static const auto kEmpty = std::make_shared<
+        const std::vector<std::pair<std::string, std::string>>>();
     std::string root = projectRootFor(forPath);
     if (root.empty()) {
-        return {};
+        return kEmpty;
     }
     std::string buildFile = joinPath(root, "build.frey");
+    /* Stamp before reading: a build file edited during the
+       analysis then carries a stamp the next call sees as
+       moved, never a fresh stamp over a stale tree. The
+       analysis is a pure function of the build file text,
+       so an unmoved stamp is the same tree. */
+    FileStamp stamp = stampOf(buildFile);
+    if (!stamp.present) {
+        return kEmpty;
+    }
+    {
+        std::lock_guard<std::mutex> lock(declaredMutex_);
+        auto found = declaredCache_.find(buildFile);
+        if (found != declaredCache_.end() &&
+            found->second.first == stamp) {
+            return found->second.second;
+        }
+    }
     std::string text;
     if (!readFile(buildFile, text, kMaxBackgroundFileBytes)) {
-        return {};
-    }
-    std::string key = buildFile + "\n" + text;
-    std::lock_guard<std::mutex> lock(declaredMutex_);
-    if (key == declaredKey_) {
-        return declaredCache_;
+        return kEmpty;
     }
     std::vector<std::pair<std::string, std::string>> result;
     FreyaArena *arena = freya_arena_new();
@@ -539,13 +710,48 @@ Index::declaredModules(const std::string &forPath) const {
     }
     freya_declared_graph_free(&graph);
     freya_arena_free(arena);
-    declaredKey_ = key;
-    declaredCache_ = result;
-    return result;
+    auto shared = std::make_shared<
+        const std::vector<std::pair<std::string, std::string>>>(
+        std::move(result));
+    if (stampOf(buildFile) == stamp) {
+        std::lock_guard<std::mutex> lock(declaredMutex_);
+        declaredCache_[buildFile] = {stamp, shared};
+    }
+    return shared;
 }
 
 std::string Index::resolveImport(const std::string &fromPath,
                                  const std::string &importPath)
+    const {
+    std::pair<std::string, std::string> key{fromPath, importPath};
+    {
+        std::lock_guard<std::mutex> lock(resolveMutex_);
+        auto found = resolveCache_.find(key);
+        if (found != resolveCache_.end()) {
+            bool fresh = true;
+            for (const auto &guard : found->second.guards) {
+                if (!(stampOf(guard.first) == guard.second)) {
+                    fresh = false;
+                    break;
+                }
+            }
+            if (fresh) {
+                return found->second.result;
+            }
+            resolveCache_.erase(found);
+        }
+    }
+    std::vector<std::pair<std::string, FileStamp>> guards;
+    std::string result =
+        resolveImportUncached(fromPath, importPath, guards);
+    std::lock_guard<std::mutex> lock(resolveMutex_);
+    resolveCache_[key] = {result, std::move(guards)};
+    return result;
+}
+
+std::string Index::resolveImportUncached(
+    const std::string &fromPath, const std::string &importPath,
+    std::vector<std::pair<std::string, FileStamp>> &guards)
     const {
     if (importPath.starts_with("std::")) {
         std::string leaf = importPath.substr(5);
@@ -605,21 +811,51 @@ std::string Index::resolveImport(const std::string &fromPath,
         for (const std::string &root : roots) {
             std::string candidate =
                 joinPath(root, leaf + ".frey");
-            if (exists(candidate)) {
+            FileStamp stamp = stampOf(candidate);
+            if (stamp.present) {
+                /* The resolved file's stamp alone guards a
+                   positive answer: deleting or replacing it
+                   moves the stamp and re-probes every root.
+                   A new file shadowing it from an earlier
+                   root is a create, and watched creates
+                   invalidate resolution wholesale. */
+                guards.clear();
+                addGuard(guards, candidate, stamp);
                 return candidate;
             }
+            /* A negative answer is guarded by every absent
+               candidate, so creating the module anywhere it
+               was probed for is seen without an event. */
+            addGuard(guards, candidate, stamp);
             std::string typed =
                 joinPath(root, leaf + ".typed.frey");
-            if (exists(typed)) {
+            FileStamp typedStamp = stampOf(typed);
+            if (typedStamp.present) {
+                guards.clear();
+                addGuard(guards, typed, typedStamp);
                 return typed;
             }
+            addGuard(guards, typed, typedStamp);
         }
         return "";
     }
     if (importPath.empty() || importPath == "std") {
         return "";
     }
-    for (const auto &declared : declaredModules(fromPath)) {
+    /* The nearest build file decides the declared tree
+       before any dependency is consulted, so its stamp
+       guards both a declared hit and the fallthrough: a
+       module declared there tomorrow moves the stamp and
+       outranks the dependency answer memoized today. */
+    {
+        std::string root = projectRootFor(fromPath);
+        if (!root.empty()) {
+            std::string buildFile =
+                joinPath(root, "build.frey");
+            addGuard(guards, buildFile, stampOf(buildFile));
+        }
+    }
+    for (const auto &declared : *declaredModules(fromPath)) {
         if (declared.first == importPath) {
             return declared.second;
         }
@@ -634,6 +870,11 @@ std::string Index::resolveImport(const std::string &fromPath,
         std::string crate = importPath.substr(0, split);
         std::string governing =
             governingDirFor(fromPath, "deps.frey");
+        if (!governing.empty()) {
+            std::string depsFile =
+                joinPath(governing, "deps.frey");
+            addGuard(guards, depsFile, stampOf(depsFile));
+        }
         std::string depsText;
         std::string kind;
         std::string value;
@@ -652,11 +893,18 @@ std::string Index::resolveImport(const std::string &fromPath,
             lockDir = governing;
         }
         if (lockDir.empty()) {
+            /* Guard the absent lock beside the manifest, so
+               installing the dependency is seen on the next
+               request even without a watched event. */
+            std::string lockPath =
+                joinPath(governing, "freya.lock");
+            addGuard(guards, lockPath, stampOf(lockPath));
             return "";
         }
         FreyaPackageLockEntry *entries = nullptr;
         std::size_t count = 0;
         std::string lockPath = joinPath(lockDir, "freya.lock");
+        addGuard(guards, lockPath, stampOf(lockPath));
         if (freya_package_lock_read(lockPath.c_str(), &entries,
                                     &count) != 1) {
             return "";
@@ -682,6 +930,10 @@ std::string Index::resolveImport(const std::string &fromPath,
             return "";
         }
         std::string buildFile = joinPath(packageDir, "build.frey");
+        /* The package build file, present or absent, decides
+           between a declared module file and the mod.frey
+           fallback; guard its stamp either way. */
+        addGuard(guards, buildFile, stampOf(buildFile));
         std::string buildText;
         if (readFile(buildFile, buildText,
                      kMaxBackgroundFileBytes)) {
@@ -695,9 +947,14 @@ std::string Index::resolveImport(const std::string &fromPath,
             }
             return "";
         }
-        if (importPath == crate &&
-            exists(joinPath(packageDir, "mod.frey"))) {
-            return joinPath(packageDir, "mod.frey");
+        if (importPath == crate) {
+            std::string modFile =
+                joinPath(packageDir, "mod.frey");
+            FileStamp modStamp = stampOf(modFile);
+            addGuard(guards, modFile, modStamp);
+            if (modStamp.present) {
+                return modFile;
+            }
         }
         return "";
     }
@@ -707,7 +964,7 @@ std::string Index::importPathForFile(
     const std::string &fromPath,
     const std::string &filePath) const {
     std::string target = normalizePath(filePath);
-    for (const auto &declared : declaredModules(fromPath)) {
+    for (const auto &declared : *declaredModules(fromPath)) {
         if (declared.second == target) {
             return declared.first;
         }
@@ -730,10 +987,48 @@ std::shared_ptr<const ParsedAst> Index::loadPath(
             }
         }
     }
+    /* Stamp before reading, rechecked after: the cached
+       snapshot is stored only under a stamp that held for
+       the whole read, so a file changing mid-read is
+       re-read next call instead of trusted. */
+    FileStamp stamp = stampOf(normalized);
+    if (stamp.present) {
+        std::shared_ptr<const ParsedAst> cached;
+        std::uint64_t textHash = 0;
+        {
+            std::lock_guard<std::mutex> lock(loadMutex_);
+            auto found = loadCache_.find(normalized);
+            if (found != loadCache_.end() &&
+                found->second.stamp == stamp) {
+                cached = found->second.snapshot;
+                textHash = found->second.textHash;
+            }
+        }
+        if (cached != nullptr) {
+            /* The database input is the overlay every
+               checked build reads imports through. It can
+               hold other text than the disk -- an unsaved
+               buffer that just closed, an input a watched
+               delete removed -- and a stamp hit must not
+               leave that text in place. The stored hash
+               proves sameness without re-hashing; only a
+               transition pays the setInput. */
+            if (database_.inputHash(uri) != textHash) {
+                database_.setInput(uri, normalized,
+                                   cached->text(), 0,
+                                   durabilityFor(normalized));
+                updateBackground(cached);
+            }
+            return cached;
+        }
+    }
     std::string text;
     if (!readFile(normalized, text, kMaxBackgroundFileBytes)) {
+        std::lock_guard<std::mutex> lock(loadMutex_);
+        loadCache_.erase(normalized);
         return nullptr;
     }
+    std::uint64_t textHash = Database::hashText(text);
     /* Hash-checked input: unchanged text verifies green and
        reuses the memo; an edit on disk advances the revision
        and the syntax query recomputes. No stale cache. */
@@ -742,6 +1037,10 @@ std::shared_ptr<const ParsedAst> Index::loadPath(
     auto snapshot = database_.syntax(uri);
     if (snapshot != nullptr) {
         updateBackground(snapshot);
+        if (stamp.present && stampOf(normalized) == stamp) {
+            std::lock_guard<std::mutex> lock(loadMutex_);
+            loadCache_[normalized] = {stamp, textHash, snapshot};
+        }
     }
     return snapshot;
 }

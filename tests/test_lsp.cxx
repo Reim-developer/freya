@@ -11,12 +11,19 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <string>
+#include <thread>
+#include <utility>
+#include <vector>
 
 #if defined(_WIN32)
 #include <direct.h>
+#include <fcntl.h>
+#include <io.h>
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -746,6 +753,674 @@ static void cache_session(const std::string &root) {
 #endif
 }
 
+/* Stamp cache teeth, driven at the index layer where file
+   mutations between calls are synchronous. The load and
+   resolution caches must prove both directions: a
+   same-size edit with the modification instant restored
+   is served from cache (a re-read would see the new text
+   and fail), invalidation then forces the re-read, and a
+   stamp that actually moves is seen with no invalidation
+   at all. Deleting and recreating an import, editing the
+   manifest and lock that govern a dependency, and an
+   unsaved buffer closing over the disk text each move
+   the answer exactly once. */
+static bool set_mtime(const std::string &path,
+                      std::int64_t seconds,
+                      std::int64_t nanoseconds) {
+#if defined(_WIN32)
+    HANDLE handle = CreateFileA(
+        path.c_str(), FILE_WRITE_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE |
+            FILE_SHARE_DELETE,
+        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS,
+        nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return false;
+    ULARGE_INTEGER ticks;
+    ticks.QuadPart =
+        (static_cast<std::uint64_t>(seconds) + 11644473600ull) *
+            10000000ull +
+        static_cast<std::uint64_t>(nanoseconds) / 100ull;
+    FILETIME written;
+    written.dwLowDateTime = ticks.LowPart;
+    written.dwHighDateTime = ticks.HighPart;
+    bool ok = SetFileTime(handle, nullptr, nullptr,
+                          &written) != 0;
+    CloseHandle(handle);
+    return ok;
+#else
+    struct timespec times[2];
+    times[0].tv_sec = static_cast<time_t>(seconds);
+    times[0].tv_nsec = static_cast<long>(nanoseconds);
+    times[1] = times[0];
+    return utimensat(AT_FDCWD, path.c_str(), times, 0) == 0;
+#endif
+}
+
+static void make_dir(const std::string &dir) {
+#if defined(_WIN32)
+    _mkdir(dir.c_str());
+#else
+    mkdir(dir.c_str(), 0777);
+#endif
+}
+
+static void remove_dir(const std::string &dir) {
+#if defined(_WIN32)
+    _rmdir(dir.c_str());
+#else
+    rmdir(dir.c_str());
+#endif
+}
+
+static const char *STAMP_LIB_V1 =
+    "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    "\tRETURN left + right\n"
+    "END FUNCTION add\n";
+static const char *STAMP_LIB_V2 =
+    "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    "\tRETURN left - right\n"
+    "END FUNCTION add\n";
+static const char *STAMP_LIB_V3 =
+    "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    "\tRETURN left * right\n"
+    "END FUNCTION add\n";
+static const char *STAMP_ALT =
+    "PUBLIC FUNCTION add(left: integer, right: integer, extra: integer) RETURNS integer:\n"
+    "\tRETURN left + right + extra\n"
+    "END FUNCTION add\n";
+static const char *STAMP_MAIN =
+    "IMPORT lib FROM lib\n"
+    "\n"
+    "PRIVATE FUNCTION main() RETURNS void:\n"
+    "\tprint(lib::add(20, 22))\n"
+    "END FUNCTION main\n";
+
+static std::string stamp_build(const char *lib_file) {
+    return "IMPORT std::build FROM std AS build\n"
+           "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+           "\tb.crate(\"lib\", root: \"" +
+           std::string(lib_file) +
+           "\")\n"
+           "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+           "\tRETURN b.graph(ARRAY app END)\n"
+           "END FUNCTION targets\n";
+}
+
+static void stamp_cache_session(const std::string &root) {
+    std::string dir = root + "/stamp";
+    make_dir(dir);
+    make_dir(dir + "/std");
+    std::string lib_path = dir + "/lib.frey";
+    std::string alt_path = dir + "/alt.frey";
+    std::string main_path = dir + "/main.frey";
+    std::string build_path = dir + "/build.frey";
+    std::string thing_path = dir + "/std/zzthing.frey";
+    check(write_file(lib_path, STAMP_LIB_V1), "stamp write lib");
+    check(write_file(alt_path, STAMP_ALT), "stamp write alt");
+    check(write_file(main_path, STAMP_MAIN), "stamp write main");
+    check(write_file(build_path, stamp_build("lib.frey").c_str()),
+          "stamp write build");
+    check(write_file(thing_path,
+                     "PUBLIC FUNCTION thing() RETURNS integer:\n"
+                     "\tRETURN 1\n"
+                     "END FUNCTION thing\n"),
+          "stamp write std thing");
+
+    freya::lsp::Index index;
+    index.setStdRoots({dir + "/std"});
+    auto loaded = index.loadPath(lib_path);
+    check(loaded != nullptr &&
+              contains(loaded->text(), "left + right"),
+          "stamp first load reads disk");
+    freya::lsp::FileStamp lib_stamp = index.stampOf(lib_path);
+    check(lib_stamp.present, "stamp present for lib");
+
+    /* Same size, same inode, modification instant restored:
+       only the stamp cache can still answer with the old
+       text, and only invalidation can move it. */
+    check(write_file(lib_path, STAMP_LIB_V2), "stamp edit lib");
+    check(set_mtime(lib_path, lib_stamp.mtimeSeconds,
+                    lib_stamp.mtimeNanoseconds),
+          "stamp restore lib mtime");
+    loaded = index.loadPath(lib_path);
+    check(loaded != nullptr &&
+              contains(loaded->text(), "left + right"),
+          "stamp hit serves cached text");
+    index.invalidatePath(lib_path);
+    loaded = index.loadPath(lib_path);
+    check(loaded != nullptr &&
+              contains(loaded->text(), "left - right"),
+          "stamp invalidation forces re-read");
+
+    /* A stamp that moves is seen with no invalidation. */
+    check(write_file(lib_path, STAMP_LIB_V3),
+          "stamp edit lib again");
+    check(set_mtime(lib_path, lib_stamp.mtimeSeconds + 5,
+                    lib_stamp.mtimeNanoseconds),
+          "stamp move lib mtime");
+    loaded = index.loadPath(lib_path);
+    check(loaded != nullptr &&
+              contains(loaded->text(), "left * right"),
+          "stamp move re-reads without invalidation");
+
+    /* An open buffer shadows the disk; closing it restores
+       the disk text as the database input, not the buffer. */
+    std::string lib_uri =
+        "file:///" +
+        (lib_path[0] == '/' ? lib_path.substr(1) : lib_path);
+    auto buffer = freya::lsp::ParsedAst::build(
+        lib_uri, lib_path, STAMP_LIB_V1, 7, false);
+    index.database().setInput(lib_uri, lib_path, STAMP_LIB_V1,
+                              7, freya::lsp::Durability::Low);
+    index.updateDynamic(buffer);
+    loaded = index.loadPath(lib_path);
+    check(loaded != nullptr &&
+              contains(loaded->text(), "left + right"),
+          "stamp open buffer shadows disk");
+    index.removeDynamic(lib_uri);
+    loaded = index.loadPath(lib_path);
+    check(loaded != nullptr &&
+              contains(loaded->text(), "left * right"),
+          "stamp close returns to disk text");
+    check(index.database().inputHash(lib_uri) ==
+              freya::lsp::Database::hashText(STAMP_LIB_V3),
+          "stamp close restores disk input");
+
+    /* Delete and recreate the imported file. */
+    std::remove(lib_path.c_str());
+    check(index.loadPath(lib_path) == nullptr,
+          "stamp deleted file does not load");
+    check(write_file(lib_path, STAMP_LIB_V1),
+          "stamp recreate lib");
+    loaded = index.loadPath(lib_path);
+    check(loaded != nullptr &&
+              contains(loaded->text(), "left + right"),
+          "stamp recreated file loads");
+
+    /* Declared resolution: same-size build edit with the
+       instant restored is a memo hit, invalidation moves
+       it, and a moved stamp moves it back unaided. */
+    check(index.resolveImport(main_path, "lib") == lib_path,
+          "stamp resolve declared lib");
+    freya::lsp::FileStamp build_stamp =
+        index.stampOf(build_path);
+    check(write_file(build_path,
+                     stamp_build("alt.frey").c_str()),
+          "stamp edit build");
+    check(set_mtime(build_path, build_stamp.mtimeSeconds,
+                    build_stamp.mtimeNanoseconds),
+          "stamp restore build mtime");
+    check(index.resolveImport(main_path, "lib") == lib_path,
+          "stamp resolve memo hit on restored build");
+    index.invalidatePath(build_path);
+    check(index.resolveImport(main_path, "lib") == alt_path,
+          "stamp build invalidation re-resolves");
+    check(write_file(build_path,
+                     stamp_build("lib.frey").c_str()),
+          "stamp restore build");
+    check(set_mtime(build_path, build_stamp.mtimeSeconds + 5,
+                    build_stamp.mtimeNanoseconds),
+          "stamp move build mtime");
+    check(index.resolveImport(main_path, "lib") == lib_path,
+          "stamp build move re-resolves unaided");
+
+    /* Std resolution: deleting the resolved file and
+       recreating it after a negative answer both move. */
+    check(index.resolveImport(main_path, "std::zzthing") ==
+              thing_path,
+          "stamp resolve std thing");
+    std::remove(thing_path.c_str());
+    check(index.resolveImport(main_path, "std::zzthing")
+              .empty(),
+          "stamp deleted std module unresolved");
+    check(write_file(thing_path,
+                     "PUBLIC FUNCTION thing() RETURNS integer:\n"
+                     "\tRETURN 2\n"
+                     "END FUNCTION thing\n"),
+          "stamp recreate std thing");
+    check(index.resolveImport(main_path, "std::zzthing") ==
+              thing_path,
+          "stamp recreated std module resolves");
+
+    /* Dependency resolution through deps.frey and
+       freya.lock: editing either moves the answer. */
+    std::string deps_dir = root + "/stamp-deps";
+    make_dir(deps_dir);
+    make_dir(deps_dir + "/vendor");
+    make_dir(deps_dir + "/vendor/dep");
+    make_dir(deps_dir + "/vendor/alt");
+    std::string deps_main = deps_dir + "/main.frey";
+    check(write_file(deps_main, STAMP_MAIN),
+          "stamp deps write main");
+    check(write_file(deps_dir + "/build.frey",
+                     "IMPORT std::build FROM std AS build\n"
+                     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+                     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+                     "\tRETURN b.graph(ARRAY app END)\n"
+                     "END FUNCTION targets\n"),
+          "stamp deps write build");
+    auto deps_text = [](const char *where) {
+        return "IMPORT std::deps FROM std AS deps\n"
+               "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+               "\td.package(\"stamp-deps\", version: \"0.1.0\")\n"
+               "\tVARIABLE dep: deps::Dependency = d.path(\"dep\", \"" +
+               std::string(where) +
+               "\")\n"
+               "\tRETURN d.manifest(ARRAY dep END)\n"
+               "END FUNCTION manifest\n";
+    };
+    check(write_file(deps_dir + "/deps.frey",
+                     deps_text("vendor/dep").c_str()),
+          "stamp deps write manifest");
+    check(write_file(deps_dir + "/freya.lock",
+                     "# Generated by freya pkg install. Do not edit.\n"
+                     "# name\tversion\tsource\thash\n"
+                     "dep\t0.1.0\tpath:vendor/dep\t-\n"),
+          "stamp deps write lock");
+    for (const char *where : {"dep", "alt"}) {
+        std::string package = deps_dir + "/vendor/" + where;
+        check(write_file(package + "/build.frey",
+                         "IMPORT std::build FROM std AS build\n"
+                         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+                         "\tb.crate(\"dep\", root: \"dep.frey\")\n"
+                         "\tRETURN b.graph(ARRAY END)\n"
+                         "END FUNCTION targets\n"),
+              "stamp deps write package build");
+        check(write_file(package + "/dep.frey", STAMP_LIB_V1),
+              "stamp deps write package lib");
+    }
+    check(index.resolveImport(deps_main, "dep") ==
+              deps_dir + "/vendor/dep/dep.frey",
+          "stamp resolve dependency");
+    freya::lsp::FileStamp deps_stamp =
+        index.stampOf(deps_dir + "/deps.frey");
+    check(write_file(deps_dir + "/deps.frey",
+                     deps_text("vendor/alt").c_str()),
+          "stamp deps edit manifest");
+    check(set_mtime(deps_dir + "/deps.frey",
+                    deps_stamp.mtimeSeconds + 5,
+                    deps_stamp.mtimeNanoseconds),
+          "stamp deps move manifest mtime");
+    check(index.resolveImport(deps_main, "dep") ==
+              deps_dir + "/vendor/alt/dep.frey",
+          "stamp manifest edit re-resolves dependency");
+    freya::lsp::FileStamp lock_stamp =
+        index.stampOf(deps_dir + "/freya.lock");
+    check(write_file(deps_dir + "/freya.lock",
+                     "# Generated by freya pkg install. Do not edit.\n"
+                     "# name\tversion\tsource\thash\n"),
+          "stamp deps empty lock");
+    check(set_mtime(deps_dir + "/freya.lock",
+                    lock_stamp.mtimeSeconds + 5,
+                    lock_stamp.mtimeNanoseconds),
+          "stamp deps move lock mtime");
+    check(index.resolveImport(deps_main, "dep").empty(),
+          "stamp lock edit unresolves dependency");
+    check(write_file(deps_dir + "/freya.lock",
+                     "# Generated by freya pkg install. Do not edit.\n"
+                     "# name\tversion\tsource\thash\n"
+                     "dep\t0.1.0\tpath:vendor/alt\t-\n"),
+          "stamp deps restore lock");
+    check(set_mtime(deps_dir + "/freya.lock",
+                    lock_stamp.mtimeSeconds + 10,
+                    lock_stamp.mtimeNanoseconds),
+          "stamp deps move lock mtime again");
+    check(index.resolveImport(deps_main, "dep") ==
+              deps_dir + "/vendor/alt/dep.frey",
+          "stamp lock restore re-resolves dependency");
+
+    for (const std::string &path :
+         {lib_path, alt_path, main_path, build_path,
+          thing_path}) {
+        std::remove(path.c_str());
+    }
+    remove_dir(dir + "/std");
+    remove_dir(dir);
+    for (const char *where : {"dep", "alt"}) {
+        std::string package = deps_dir + "/vendor/" + where;
+        std::remove((package + "/build.frey").c_str());
+        std::remove((package + "/dep.frey").c_str());
+        remove_dir(package);
+    }
+    remove_dir(deps_dir + "/vendor");
+    for (const char *name :
+         {"main.frey", "build.frey", "deps.frey",
+          "freya.lock"}) {
+        std::remove((deps_dir + "/" + name).c_str());
+    }
+    remove_dir(deps_dir);
+}
+
+/* The same invalidation over the protocol, with the file
+   mutations a real editor session interleaves: a deep
+   module edited on disk, watched events, a build file
+   edit retargeting an import, delete and recreate, and an
+   unsaved imported buffer opening and closing. A writer
+   thread drives the pipes and synchronizes on each
+   response, so no step depends on timing. Diagnostics
+   for main are read as a sequence: a stale stamp cache,
+   resolution memo, or dependency memo anywhere in the
+   chain leaves one event clean that must be dirty. */
+static const char *PROTO_DEEP_V1 =
+    "PUBLIC FUNCTION value() RETURNS integer:\n"
+    "\tRETURN 1\n"
+    "END FUNCTION value\n";
+static const char *PROTO_DEEP_V2 =
+    "PUBLIC FUNCTION value() RETURNS string:\n"
+    "\tRETURN \"x\"\n"
+    "END FUNCTION value\n";
+static const char *PROTO_LIB =
+    "IMPORT deep FROM deep\n"
+    "\n"
+    "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    "\tRETURN left + right + deep::value()\n"
+    "END FUNCTION add\n";
+static const char *PROTO_LIB_BUFFER =
+    "IMPORT deep FROM deep\n"
+    "\n"
+    "PUBLIC FUNCTION add(left: integer) RETURNS integer:\n"
+    "\tRETURN left + deep::value()\n"
+    "END FUNCTION add\n";
+static const char *PROTO_ALT =
+    "IMPORT deep FROM deep\n"
+    "\n"
+    "PUBLIC FUNCTION add(left: integer, right: integer, extra: integer) RETURNS integer:\n"
+    "\tRETURN left + right + extra + deep::value()\n"
+    "END FUNCTION add\n";
+static const char *PROTO_MAIN =
+    "IMPORT lib FROM lib\n"
+    "IMPORT deep FROM deep\n"
+    "\n"
+    "PRIVATE FUNCTION main() RETURNS void:\n"
+    "\tVARIABLE total: integer = lib::add(20, 22) + deep::value()\n"
+    "\tprint(total)\n"
+    "END FUNCTION main\n";
+
+static std::string proto_build(const char *lib_file) {
+    return "IMPORT std::build FROM std AS build\n"
+           "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+           "\tb.crate(\"lib\", root: \"" +
+           std::string(lib_file) +
+           "\")\n"
+           "\tb.crate(\"deep\", root: \"deep.frey\")\n"
+           "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+           "\tRETURN b.graph(ARRAY app END)\n"
+           "END FUNCTION targets\n";
+}
+
+static void stamp_protocol_session(const std::string &root) {
+    std::string dir = root + "/stamp-proto";
+    make_dir(dir);
+    check(write_file(dir + "/deep.frey", PROTO_DEEP_V1),
+          "proto write deep");
+    check(write_file(dir + "/lib.frey", PROTO_LIB),
+          "proto write lib");
+    check(write_file(dir + "/alt.frey", PROTO_ALT),
+          "proto write alt");
+    check(write_file(dir + "/main.frey", PROTO_MAIN),
+          "proto write main");
+    check(write_file(dir + "/build.frey",
+                     proto_build("lib.frey").c_str()),
+          "proto write build");
+    std::string root_uri =
+        "file:///" + (dir[0] == '/' ? dir.substr(1) : dir);
+    std::string main_uri = root_uri + "/main.frey";
+    std::string lib_uri = root_uri + "/lib.frey";
+    std::string alt_uri = root_uri + "/alt.frey";
+    std::string deep_uri = root_uri + "/deep.frey";
+    std::string build_uri = root_uri + "/build.frey";
+
+    int to_server[2];
+    int from_server[2];
+#if defined(_WIN32)
+    bool pipes = _pipe(to_server, 65536, _O_BINARY) == 0 &&
+                 _pipe(from_server, 65536, _O_BINARY) == 0;
+#else
+    bool pipes = pipe(to_server) == 0 &&
+                 pipe(from_server) == 0;
+#endif
+    check(pipes, "proto pipes");
+    if (!pipes) return;
+#if defined(_WIN32)
+    std::FILE *server_in = _fdopen(to_server[0], "rb");
+    std::FILE *client_out = _fdopen(to_server[1], "wb");
+    std::FILE *client_in = _fdopen(from_server[0], "rb");
+    std::FILE *server_out = _fdopen(from_server[1], "wb");
+#else
+    std::FILE *server_in = fdopen(to_server[0], "rb");
+    std::FILE *client_out = fdopen(to_server[1], "wb");
+    std::FILE *client_in = fdopen(from_server[0], "rb");
+    std::FILE *server_out = fdopen(from_server[1], "wb");
+#endif
+    std::FILE *err = std::tmpfile();
+    if (server_in == nullptr || client_out == nullptr ||
+        client_in == nullptr || server_out == nullptr ||
+        err == nullptr) {
+        check(false, "proto pipe streams");
+        return;
+    }
+
+    std::string output;
+    std::map<int, std::string> responses;
+    std::thread writer([&]() {
+        auto send = [&](const std::string &body) {
+            std::fprintf(client_out,
+                         "Content-Length: %zu\r\n\r\n%s",
+                         body.size(), body.c_str());
+            std::fflush(client_out);
+        };
+        auto read_message = [&]() {
+            std::size_t length = 0;
+            char line[256];
+            while (std::fgets(line, sizeof line, client_in) !=
+                   nullptr) {
+                if (std::strncmp(line, "Content-Length:", 15) ==
+                    0) {
+                    length = static_cast<std::size_t>(
+                        std::atol(line + 15));
+                }
+                if (line[0] == '\r' || line[0] == '\n') {
+                    break;
+                }
+            }
+            std::string body(length, '\0');
+            if (length > 0) {
+                std::size_t got = std::fread(
+                    body.data(), 1, length, client_in);
+                body.resize(got);
+            }
+            output += body;
+            output += "\n";
+            return body;
+        };
+        auto request = [&](int id, const char *method,
+                           const std::string &params) {
+            send("{\"jsonrpc\":\"2.0\",\"id\":" +
+                 std::to_string(id) + ",\"method\":\"" +
+                 method + "\",\"params\":" + params + "}");
+            std::string marker =
+                "\"id\":" + std::to_string(id) + ",";
+            for (;;) {
+                std::string body = read_message();
+                if (body.empty() ||
+                    body.find(marker) != std::string::npos) {
+                    responses[id] = body;
+                    return;
+                }
+            }
+        };
+        auto notify = [&](const char *method,
+                          const std::string &params) {
+            send("{\"jsonrpc\":\"2.0\",\"method\":\"" +
+                 std::string(method) + "\",\"params\":" +
+                 params + "}");
+        };
+        auto at = [&](const char *needle, int offset) {
+            int line = 0;
+            int character = 0;
+            position_of(PROTO_MAIN, needle, 0, &line,
+                        &character);
+            return "{\"textDocument\":{\"uri\":\"" +
+                   main_uri + "\"},\"position\":{\"line\":" +
+                   std::to_string(line) + ",\"character\":" +
+                   std::to_string(character + offset) + "}}";
+        };
+        auto watched = [&](const std::string &uri, int type) {
+            notify("workspace/didChangeWatchedFiles",
+                   "{\"changes\":[{\"uri\":\"" + uri +
+                       "\",\"type\":" + std::to_string(type) +
+                       "}]}");
+        };
+        auto change_main = [&](int version) {
+            notify("textDocument/didChange",
+                   "{\"textDocument\":{\"uri\":\"" + main_uri +
+                       "\",\"version\":" +
+                       std::to_string(version) +
+                       "},\"contentChanges\":[{\"text\":\"" +
+                       json_escape(PROTO_MAIN) + "\"}]}");
+        };
+
+        request(400, "initialize",
+                "{\"rootUri\":\"" + root_uri +
+                    "\",\"capabilities\":{},"
+                    "\"initializationOptions\":{"
+                    "\"backgroundIndex\":false}}");
+        notify("initialized", "{}");
+        notify("textDocument/didOpen",
+               "{\"textDocument\":{\"uri\":\"" + main_uri +
+                   "\",\"languageId\":\"freya\",\"version\":1,"
+                   "\"text\":\"" +
+                   json_escape(PROTO_MAIN) + "\"}}");
+        request(401, "textDocument/hover",
+                at("deep::value", 8));
+        request(402, "textDocument/hover", at("lib::add", 6));
+        /* Deep signature edit on disk plus its watched
+           event: the dependent republishes dirty. */
+        write_file(dir + "/deep.frey", PROTO_DEEP_V2);
+        watched(deep_uri, 2);
+        request(403, "textDocument/hover",
+                at("deep::value", 8));
+        write_file(dir + "/deep.frey", PROTO_DEEP_V1);
+        watched(deep_uri, 2);
+        request(404, "textDocument/hover",
+                at("deep::value", 8));
+        /* The same edit with no event at all: hover already
+           answers from the new text through the stamp. */
+        write_file(dir + "/deep.frey", PROTO_DEEP_V2);
+        request(405, "textDocument/hover",
+                at("deep::value", 8));
+        write_file(dir + "/deep.frey", PROTO_DEEP_V1);
+        watched(deep_uri, 2);
+        request(413, "textDocument/hover",
+                at("deep::value", 8));
+        /* Build edit retargets lib at alt.frey. */
+        write_file(dir + "/build.frey",
+                   proto_build("alt.frey").c_str());
+        watched(build_uri, 2);
+        request(406, "textDocument/hover", at("lib::add", 6));
+        change_main(2);
+        request(407, "textDocument/hover", at("lib::add", 6));
+        /* Delete and recreate the resolved import. */
+        std::remove((dir + "/alt.frey").c_str());
+        watched(alt_uri, 3);
+        request(408, "textDocument/hover", at("lib::add", 6));
+        write_file(dir + "/alt.frey", PROTO_ALT);
+        watched(alt_uri, 1);
+        request(409, "textDocument/hover", at("lib::add", 6));
+        /* Restore the build tree; diagnostics clean again. */
+        write_file(dir + "/build.frey",
+                   proto_build("lib.frey").c_str());
+        watched(build_uri, 2);
+        change_main(3);
+        request(410, "textDocument/hover", at("lib::add", 6));
+        /* Unsaved imported buffer, then close over disk. */
+        notify("textDocument/didOpen",
+               "{\"textDocument\":{\"uri\":\"" + lib_uri +
+                   "\",\"languageId\":\"freya\",\"version\":1,"
+                   "\"text\":\"" +
+                   json_escape(PROTO_LIB_BUFFER) + "\"}}");
+        request(411, "textDocument/hover", at("lib::add", 6));
+        notify("textDocument/didClose",
+               "{\"textDocument\":{\"uri\":\"" + lib_uri +
+                   "\"}}");
+        request(412, "textDocument/hover", at("lib::add", 6));
+        request(499, "shutdown", "null");
+        std::fclose(client_out);
+        std::fclose(client_in);
+    });
+
+    freya::lsp::Server server(server_in, server_out, err);
+    int status = server.run();
+    writer.join();
+    std::fclose(server_in);
+    std::fclose(server_out);
+    std::fclose(err);
+    check(status == 0, "proto session exits 0 after shutdown");
+    auto hover = [&](int id) {
+        auto found = responses.find(id);
+        return found == responses.end() ? std::string()
+                                        : found->second;
+    };
+    check(contains(hover(401), "RETURNS integer"),
+          "proto hover deep integer");
+    check(contains(hover(402), "right: integer") &&
+              !contains(hover(402), "extra"),
+          "proto hover lib before build edit");
+    check(contains(hover(403), "RETURNS string"),
+          "proto hover deep edit watched");
+    check(contains(hover(404), "RETURNS integer"),
+          "proto hover deep restored");
+    check(contains(hover(405), "RETURNS string"),
+          "proto hover deep edit without event");
+    check(contains(hover(413), "RETURNS integer"),
+          "proto hover deep restored again");
+    check(contains(hover(406), "extra: integer"),
+          "proto hover lib after build edit");
+    check(!contains(hover(408), "extra"),
+          "proto hover lib deleted");
+    check(contains(hover(409), "extra: integer"),
+          "proto hover lib recreated");
+    check(contains(hover(410), "right: integer") &&
+              !contains(hover(410), "extra"),
+          "proto hover lib after build restore");
+    check(contains(hover(411), "add(left: integer) RETURNS"),
+          "proto hover unsaved imported buffer");
+    check(contains(hover(412), "right: integer"),
+          "proto hover after buffer close");
+    std::string sequence;
+    std::size_t at = 0;
+    while (true) {
+        std::size_t found =
+            output.find("publishDiagnostics", at);
+        if (found == std::string::npos) break;
+        std::size_t end = output.find('\n', found);
+        std::string event = output.substr(
+            found, end == std::string::npos
+                       ? std::string::npos
+                       : end - found);
+        if (event.find("/main.frey") != std::string::npos) {
+            sequence +=
+                event.find("\"diagnostics\":[]") !=
+                        std::string::npos
+                    ? "."
+                    : "X";
+        }
+        at = found + 1;
+    }
+    /* Open clean, deep edit dirty, restore clean, the
+       no-event edit republishing clean on its watched
+       restore, build arity dirty, build restore clean,
+       unsaved buffer dirty, close clean. */
+    check(sequence == ".X..X.X.",
+          ("proto diagnostics sequence " + sequence).c_str());
+    for (const char *name :
+         {"deep.frey", "lib.frey", "alt.frey", "main.frey",
+          "build.frey"}) {
+        std::remove((dir + "/" + name).c_str());
+    }
+    remove_dir(dir);
+}
+
 int main() {
     char directory[512];
 #if defined(_WIN32)
@@ -957,6 +1632,8 @@ int main() {
 
     rich_session(root);
     cache_session(root);
+    stamp_cache_session(root);
+    stamp_protocol_session(root);
     std::remove((root + "/lib.frey").c_str());
     std::remove((root + "/main.frey").c_str());
     std::remove((root + "/build.frey").c_str());

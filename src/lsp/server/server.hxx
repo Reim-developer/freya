@@ -93,9 +93,36 @@ private:
        signature moved; body edits never reach here. */
     void recheckDependents(const std::string &changedUri);
     /* Current signature stamps of everything the snapshot
-       transitively imports, for the checked query. */
+       transitively imports, for the checked query. The
+       closure is memoized per document: a warm request
+       verifies the root import list, the identity of every
+       dependency snapshot through the stamp cache, and the
+       build, manifest, and lock stamps that governed
+       resolution, instead of walking the transitive graph
+       and re-resolving every import edge per request. */
     std::vector<Dependency> dependenciesOf(
         const std::shared_ptr<const ParsedAst> &snapshot);
+    struct DependencyMemo {
+        std::string rootPath;
+        std::uint64_t importsHash = 0;
+        std::vector<Dependency> dependencies;
+        /* Resolved path and the snapshot it loaded when the
+           closure was computed. Identity is the proof: the
+           stamp cache returns the same snapshot object for
+           an unmoved file and an open buffer replaces its
+           snapshot on edit, so a different object means the
+           text, signature, or imports may have moved. */
+        std::vector<std::pair<
+            std::string, std::shared_ptr<const ParsedAst>>>
+            files;
+        /* Imports that resolved nowhere when the closure was
+           computed, re-resolved on verification so creating
+           the module is seen; resolved paths that failed to
+           load ride in files with a null snapshot. */
+        std::vector<std::pair<std::string, std::string>>
+            unresolved;
+        std::vector<std::pair<std::string, FileStamp>> guards;
+    };
     void publishDiagnostics(
         const std::shared_ptr<const ParsedAst> &snapshot,
         std::int64_t version);
@@ -141,6 +168,7 @@ private:
     bool scanSettled_ = true;
     std::map<std::string, std::vector<Diagnostic>>
         lastDiagnostics_;
+    std::map<std::string, DependencyMemo> dependencyMemos_;
 };
 
 } // namespace freya::lsp

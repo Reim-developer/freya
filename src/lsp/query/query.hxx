@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -87,6 +88,13 @@ public:
                   Durability durability);
     void removeInput(const std::string &uri);
     bool hasInput(const std::string &uri) const;
+    /* Hash of the input text for uri, absent when the file
+       is unknown. Lets a caller holding a snapshot prove
+       the input still holds that snapshot's text -- after
+       a buffer closes over the disk text, say -- without
+       copying or re-hashing either text. */
+    std::optional<std::uint64_t> inputHash(
+        const std::string &uri) const;
 
     /* Memoized derived queries. Absent input, absent result. */
     std::shared_ptr<const ParsedAst> syntax(

@@ -3,6 +3,8 @@
 
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
+#include <map>
 #include <set>
 #include <memory>
 #include <mutex>
@@ -37,6 +39,34 @@ namespace freya::lsp {
    proof, and services are refused, as rust-analyzer
    refuses detached files outside every mod tree. */
 enum class Linkage { Linked, Unlinked, Unknown };
+
+/* Identity of one regular file on disk at one moment:
+   modification time at nanosecond resolution (100ns ticks
+   on Windows, the finest the filesystem reports), size,
+   and the inode and device naming it. Two stamps that
+   compare equal name the same file with the same size
+   last written at the same instant, so cached content
+   keyed by a stamp is re-read and re-hashed only when the
+   stamp moves. An edit that preserves size, inode, and
+   the exact modification instant is indistinguishable by
+   construction; a watched-files event for the path forces
+   a recheck through invalidatePath, which is what the
+   protocol provides for exactly that case. */
+struct FileStamp {
+    bool present = false;
+    std::int64_t mtimeSeconds = 0;
+    std::int64_t mtimeNanoseconds = 0;
+    std::uint64_t size = 0;
+    std::uint64_t inode = 0;
+    std::uint64_t device = 0;
+    bool operator==(const FileStamp &other) const {
+        return present == other.present &&
+               mtimeSeconds == other.mtimeSeconds &&
+               mtimeNanoseconds == other.mtimeNanoseconds &&
+               size == other.size && inode == other.inode &&
+               device == other.device;
+    }
+};
 
 class Index {
 public:
@@ -81,7 +111,14 @@ public:
        beside the workspace, every other crate only through
        the module tree declared in the nearest build.frey.
        Nothing resolves beside the importer or by directory
-       guessing. Returns an empty string when undeclared. */
+       guessing. Returns an empty string when undeclared.
+       The answer is memoized by (fromPath, importPath)
+       under the stamps of the files that decided it -- the
+       resolved std file, or the build.frey, deps.frey, and
+       freya.lock that governed a declared or dependency
+       answer -- and re-probed only when a guard stamp
+       moves or a watched create or delete invalidates
+       resolution. */
     std::string resolveImport(const std::string &fromPath,
                               const std::string &importPath) const;
     /* The declared crate-qualified path naming filePath in
@@ -92,15 +129,45 @@ public:
 
     /* Snapshot for a path, analyzing it on demand when the
        background scan has not reached it. This is how
-       definition jumps into a file nobody opened. The file
-       is re-read and hash-checked on every call, so an edit
-       on disk is seen without a watcher event, while an
-       unchanged file costs one read and no reparse. */
+       definition jumps into a file nobody opened. The
+       snapshot is cached by normalized path under the
+       file's stamp: an unchanged stamp returns the cached
+       snapshot for the cost of one stat, and a moved stamp
+       re-reads and hash-checks through the database, so an
+       edit on disk is seen without a watcher event. An
+       open buffer shadows the disk, as everywhere. */
     std::shared_ptr<const ParsedAst> loadPath(
         const std::string &path);
 
+    /* The stamp of one path right now; absent when the
+       path is not a regular file. */
+    FileStamp stampOf(const std::string &path) const;
+
+    /* Drops every cached answer that read the file at
+       path: its loaded snapshot, the declared tree when it
+       is a build file, and import resolutions guarded by
+       it. A watched-files event calls this so the event
+       forces a recheck even when the stamp did not move. */
+    void invalidatePath(const std::string &path);
+    /* Drops every memoized import resolution and declared
+       tree. A watched create or delete can change which
+       file an import names without moving any stamp the
+       memo recorded, so creation and deletion invalidate
+       resolution wholesale; both are rare beside requests. */
+    void invalidateResolution();
+
+    /* The files whose stamps decide import resolution for
+       a file at fromPath: the nearest build.frey, the
+       governing deps.frey, and the governing freya.lock,
+       each with its current stamp, for callers memoizing
+       over a whole import closure. */
+    std::vector<std::pair<std::string, FileStamp>>
+    resolutionGuards(const std::string &fromPath) const;
+
     void setStdRoots(std::vector<std::string> roots) {
         stdRoots_ = std::move(roots);
+        /* The roots are part of every std resolution. */
+        invalidateResolution();
     }
 
     Database &database() { return database_; }
@@ -124,9 +191,25 @@ private:
         const std::string &forPath, bool &known);
     /* Declared module tree governing forPath: crate-qualified
        path to absolute file, from the nearest build.frey.
-       Cached against the build file text. */
-    std::vector<std::pair<std::string, std::string>>
+       One shared immutable result per build file, cached
+       against the build file stamp and handed out by
+       pointer, never copied per caller. */
+    std::shared_ptr<const std::vector<
+        std::pair<std::string, std::string>>>
     declaredModules(const std::string &forPath) const;
+    /* One memoized resolution and the guard stamps that
+       decided it, verified before the answer is reused. */
+    struct ResolveEntry {
+        std::string result;
+        std::vector<std::pair<std::string, FileStamp>> guards;
+    };
+    /* Resolution without the memo, recording into guards
+       every stamp the answer depended on. */
+    std::string resolveImportUncached(
+        const std::string &fromPath,
+        const std::string &importPath,
+        std::vector<std::pair<std::string, FileStamp>> &guards)
+        const;
     Database database_;
     std::mutex linkageMutex_;
     std::vector<std::string> workspaceRoots_;
@@ -136,9 +219,27 @@ private:
     Revision reachableRevision_ = 0;
     bool reachableKnown_ = false;
     mutable std::mutex declaredMutex_;
-    mutable std::string declaredKey_;
-    mutable std::vector<std::pair<std::string, std::string>>
+    mutable std::map<std::string,
+                     std::pair<FileStamp,
+                               std::shared_ptr<const std::vector<
+                                   std::pair<std::string,
+                                             std::string>>>>>
         declaredCache_;
+    mutable std::mutex resolveMutex_;
+    mutable std::map<std::pair<std::string, std::string>,
+                     ResolveEntry>
+        resolveCache_;
+    /* Loaded snapshots by normalized path, each under the
+       stamp its text was read at and the hash of that text,
+       so a cache hit can prove the database input still
+       holds the same text without re-hashing it. */
+    struct LoadEntry {
+        FileStamp stamp;
+        std::uint64_t textHash = 0;
+        std::shared_ptr<const ParsedAst> snapshot;
+    };
+    std::mutex loadMutex_;
+    std::map<std::string, LoadEntry> loadCache_;
     mutable std::mutex mutex_;
     std::vector<std::shared_ptr<const ParsedAst>> dynamic_;
     std::vector<std::shared_ptr<const ParsedAst>> background_;

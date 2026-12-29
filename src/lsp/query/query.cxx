@@ -142,6 +142,16 @@ bool Database::hasInput(const std::string &uri) const {
     return inputs_.count(uri) > 0;
 }
 
+std::optional<std::uint64_t> Database::inputHash(
+    const std::string &uri) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto found = inputs_.find(uri);
+    if (found == inputs_.end()) {
+        return std::nullopt;
+    }
+    return found->second.hash;
+}
+
 Revision Database::revision() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return revision_;
