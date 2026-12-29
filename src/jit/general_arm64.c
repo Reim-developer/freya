@@ -1453,6 +1453,8 @@ FreyaJitCode *freya_jit_compile_general(
                 &gen, (uintptr_t)&freya_jit_op_unary,
                 pack_op(opcode, 0, 0, 0), offset, locals, depth);
             break;
+        case FREYA_OPCODE_MAP_GET_OR_PROBE:
+        case FREYA_OPCODE_MAP_GET_OR_SELECT:
         case FREYA_OPCODE_EQ_IDENTITY:
         case FREYA_OPCODE_NE_IDENTITY:
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,

@@ -24,6 +24,14 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Maps gain `get_or(key, default)`, and
+  `map.get(key).value_or(default)` compiles to the same fused
+  probe-and-select sequence instead of allocating a `Maybe`
+  for every lookup and dispatching `value_or` on it. The
+  lookup still happens before the default expression
+  evaluates, the default still evaluates whether or not the
+  key is present, and an error in the default still
+  propagates, in the VM and on the general JIT path.
 - String interpolation with at most 64 pieces compiles to one
   `BUILD_STRING` instruction instead of a formatted string and
   a concatenation per piece. Every interpolated expression

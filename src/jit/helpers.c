@@ -196,6 +196,12 @@ int freya_jit_op_binary(FreyaJitContext *context, FreyaJitFrame *frame,
     case FREYA_OPCODE_INDEX_LOAD:
         freya_vm_op_index_load(vm, span);
         break;
+    case FREYA_OPCODE_MAP_GET_OR_PROBE:
+        freya_vm_op_map_get_or_probe(vm);
+        break;
+    case FREYA_OPCODE_MAP_GET_OR_SELECT:
+        freya_vm_op_map_get_or_select(vm);
+        break;
     case FREYA_OPCODE_EQ_IDENTITY:
     case FREYA_OPCODE_NE_IDENTITY:
         freya_vm_op_identity(vm, opcode);

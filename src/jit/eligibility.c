@@ -459,6 +459,8 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     case FREYA_OPCODE_EQ_IDENTITY:
     case FREYA_OPCODE_NE_IDENTITY:
     case FREYA_OPCODE_INDEX_LOAD:
+    case FREYA_OPCODE_MAP_GET_OR_PROBE:
+    case FREYA_OPCODE_MAP_GET_OR_SELECT:
     case FREYA_OPCODE_BUILD_RANGE:
         need = 2;
         delta = -1;

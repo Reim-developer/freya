@@ -734,6 +734,14 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             *result_out = freya_checker_option_of(checker, value, expr->span);
             return 1;
         }
+        if (strcmp(name, "get_or") == 0) {
+            if (!arity(checker, expr, 2)) return 1;
+            arg_type(checker, expr, 0, key);
+            arg_type(checker, expr, 1, value);
+            expr->core_method = FREYA_CORE_MAP_GET_OR;
+            *result_out = value;
+            return 1;
+        }
         if (strcmp(name, "insert") == 0) {
             if (!arity(checker, expr, 2)) return 1;
             arg_type(checker, expr, 0, key);

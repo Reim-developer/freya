@@ -206,8 +206,56 @@ static size_t core_aux_index(Compiler *compiler, FreyaIrExpr *expr) {
     return 0;
 }
 
+/* Map get_or, and the fused form of map.get(key).value_or(d):
+   evaluate the receiver and the key, probe the map, then
+   evaluate the default, then select. The probe leaves the
+   stored value (retained) or void on the stack, so no Maybe
+   enumeration is allocated and no value_or dispatch runs, while
+   the observable order is exactly the unfused sequence's: the
+   lookup happens before the default evaluates (a default that
+   mutates the map cannot change the answer), the default
+   evaluates whether or not the key is present, and an error in
+   the default propagates with its own span. A stored void is
+   indistinguishable from the absent marker, which is sound
+   because the default of a void-valued map is void too. */
+static void compile_map_get_or(Compiler *compiler,
+                               FreyaIrExpr *receiver,
+                               FreyaIrExpr *key,
+                               FreyaIrExpr *fallback,
+                               FreyaSpan probe_span,
+                               FreyaSpan select_span) {
+    freya_compiler_compile_expr(compiler, receiver);
+    freya_compiler_compile_expr(compiler, key);
+    freya_compiler_emit_op(compiler, FREYA_OPCODE_MAP_GET_OR_PROBE,
+                           probe_span);
+    freya_compiler_compile_expr(compiler, fallback);
+    freya_compiler_emit_op(compiler, FREYA_OPCODE_MAP_GET_OR_SELECT,
+                           select_span);
+}
+
 static void compile_core_method(Compiler *compiler, FreyaIrExpr *expr) {
     size_t i;
+    if (expr->core_method == FREYA_CORE_MAP_GET_OR &&
+        expr->args.count == 2) {
+        compile_map_get_or(
+            compiler, expr->left,
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 0),
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 1),
+            expr->span, expr->span);
+        return;
+    }
+    if (expr->core_method == FREYA_CORE_OPTION_VALUE_OR &&
+        expr->args.count == 1 && expr->left != NULL &&
+        expr->left->kind == FREYA_EXPR_METHOD_CALL &&
+        expr->left->core_method == FREYA_CORE_MAP_GET &&
+        expr->left->args.count == 1) {
+        compile_map_get_or(
+            compiler, expr->left->left,
+            *(FreyaIrExpr **)freya_vec_get(&expr->left->args, 0),
+            *(FreyaIrExpr **)freya_vec_get(&expr->args, 0),
+            expr->left->span, expr->span);
+        return;
+    }
     size_t writeback = 0xFFFFu;
     size_t argc;
     size_t mark = compiler->local_count;

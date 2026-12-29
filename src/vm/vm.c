@@ -1260,6 +1260,12 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_INDEX_LOAD:
             freya_vm_op_index_load(vm, span);
             break;
+        case FREYA_OPCODE_MAP_GET_OR_PROBE:
+            freya_vm_op_map_get_or_probe(vm);
+            break;
+        case FREYA_OPCODE_MAP_GET_OR_SELECT:
+            freya_vm_op_map_get_or_select(vm);
+            break;
         case FREYA_OPCODE_FIELD_LOAD:
             freya_vm_op_field_load(
                 vm, freya_vm_read_u16(chunk, &frame->ip));
