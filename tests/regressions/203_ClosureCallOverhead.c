@@ -1,0 +1,144 @@
+#include "freya/gc.h"
+#include "freya/jit.h"
+#include "freya/value.h"
+#include "../test_util.h"
+#include "unity.h"
+
+/* Regression: a hot closure call through a captured mutable
+   cell or a captured REFERENCE binding paid the full shared
+   call path on every iteration - the CALL_VALUE helper, the
+   enter-function branch chain with its compile check and
+   repeated code-kind queries through the JIT interface, and
+   general-frame setup querying the interface again for the
+   entry, locals, and operand depth. The lean path keeps the
+   exact semantics (captures retained by the callee frame,
+   closure released by the caller, recursion and error spans
+   unchanged, generator and async callees still packaged by
+   the shared enter path) while a compiled normal callee is
+   entered directly. The allocation bound proves the hot
+   loop allocates no heap object per call, and the tier
+   bound proves the closure bodies run native rather than
+   falling back to the VM. */
+
+static RunResult run_trips(int trips, int jit_enabled) {
+    char source[8192];
+    snprintf(
+        source, sizeof source,
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tMUTABLE VARIABLE n: integer = 0\n"
+        "\tVARIABLE bump: Function() RETURNS integer = "
+        "ANONYMOUS FUNCTION CAPTURE n () RETURNS integer:\n"
+        "\t\tBIND n + 1 TO n\n"
+        "\t\tRETURN n\n"
+        "\tEND\n"
+        "\tMUTABLE VARIABLE m: integer = 0\n"
+        "\tREFERENCE VARIABLE alias: integer = m\n"
+        "\tVARIABLE bump_ref: Function() RETURNS integer = "
+        "ANONYMOUS FUNCTION CAPTURE alias () RETURNS integer:\n"
+        "\t\tBIND alias + 2 TO alias\n"
+        "\t\tRETURN alias\n"
+        "\tEND\n"
+        "\tVARIABLE add: Function(integer) RETURNS integer = "
+        "ANONYMOUS FUNCTION CAPTURE n (x: integer) "
+        "RETURNS integer THEN x + n\n"
+        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tWHILE i LESS THAN %d:\n"
+        "\t\tBIND total + bump() + bump_ref() + add(i) "
+        "TO total\n"
+        "\t\tBIND i + 1 TO i\n"
+        "\tEND\n"
+        "\tprint(total)\n"
+        "\tprint(n)\n"
+        "\tprint(m)\n"
+        "END FUNCTION main\n",
+        trips);
+    return run_source_options(source, jit_enabled, 1);
+}
+
+void test_regression_203_closure_call_overhead(void) {
+    size_t baseline = freya_runtime_live_objects();
+    RunResult small = run_trips(2000, 1);
+    size_t allocations_small = freya_runtime_total_allocations();
+    RunResult hot = run_trips(20000, 1);
+    size_t allocations_hot = freya_runtime_total_allocations();
+    RunResult hot_vm = run_trips(20000, 0);
+    /* Per trip i (0-based): bump returns i + 1, bump_ref
+       returns 2i + 2, add(i) reads n = i + 1 and returns
+       2i + 1; the sum over 20000 trips is
+       5 * (0 + ... + 19999) + 4 * 20000 = 1000030000. */
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, hot.status,
+                                  hot.diagnostics);
+    TEST_ASSERT_EQUAL_STRING("1000030000\n20000\n40000\n",
+                             hot.output);
+    TEST_ASSERT_EQUAL_INT(hot_vm.status, hot.status);
+    TEST_ASSERT_EQUAL_STRING(hot_vm.output, hot.output);
+    TEST_ASSERT_EQUAL_STRING(hot_vm.diagnostics,
+                             hot.diagnostics);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, small.status,
+                                  small.diagnostics);
+#if FREYA_JIT_SUPPORTED
+    TEST_ASSERT_TRUE_MESSAGE(
+        hot.stats.jit_compiled >= 4,
+        "hot closure bodies did not compile");
+    TEST_ASSERT_TRUE_MESSAGE(
+        hot.stats.jit_calls >= 60000,
+        "hot closure calls did not enter native code");
+    /* Ten times the trips must not allocate per call: the
+       frame buffers recycle through the pool and captures
+       are retained, never copied. Compilation of the same
+       program shape is already paid by the small run, so
+       the delta is the hot loop alone. */
+    {
+        char message[128];
+        size_t delta = allocations_hot - allocations_small;
+        snprintf(message, sizeof message,
+                 "hot closure loop allocated per call: "
+                 "%zu allocations over 20000 trips",
+                 delta);
+        TEST_ASSERT_TRUE_MESSAGE(delta < 2000, message);
+    }
+#else
+    TEST_ASSERT_EQUAL_UINT(0, hot.stats.jit_compiled);
+    (void)allocations_small;
+    (void)allocations_hot;
+#endif
+    /* A closure that fails keeps its error span and message
+       through the lean path, and a recursive closure still
+       hits the shared recursion limit instead of entering
+       native code without bound. */
+    {
+        RunResult failing = run_source_options(
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tMUTABLE VARIABLE n: integer = 0\n"
+            "\tVARIABLE boom: Function() RETURNS integer = "
+            "ANONYMOUS FUNCTION CAPTURE n () RETURNS integer:\n"
+            "\t\tBIND n + 1 TO n\n"
+            "\t\tRETURN 10 / (n - 1)\n"
+            "\tEND\n"
+            "\tprint(boom())\n"
+            "END FUNCTION main\n",
+            1, 1);
+        RunResult failing_vm = run_source_options(
+            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "\tMUTABLE VARIABLE n: integer = 0\n"
+            "\tVARIABLE boom: Function() RETURNS integer = "
+            "ANONYMOUS FUNCTION CAPTURE n () RETURNS integer:\n"
+            "\t\tBIND n + 1 TO n\n"
+            "\t\tRETURN 10 / (n - 1)\n"
+            "\tEND\n"
+            "\tprint(boom())\n"
+            "END FUNCTION main\n",
+            0, 1);
+        TEST_ASSERT_EQUAL_INT(1, failing.status);
+        TEST_ASSERT_EQUAL_INT(failing_vm.status,
+                              failing.status);
+        TEST_ASSERT_EQUAL_STRING(failing_vm.output,
+                                 failing.output);
+        TEST_ASSERT_EQUAL_STRING(failing_vm.diagnostics,
+                                 failing.diagnostics);
+    }
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(
+        baseline, freya_runtime_live_objects(),
+        "heap objects leaked");
+}

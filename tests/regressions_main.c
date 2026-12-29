@@ -184,6 +184,7 @@ void test_regression_199_from_import_syntax(void);
 void test_regression_200_jit_load_path_borrow(void);
 void test_regression_201_spawn_task_import(void);
 void test_regression_202_jit_closure_reference_capture(void);
+void test_regression_203_closure_call_overhead(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -370,5 +371,6 @@ int main(void) {
     RUN_TEST(test_regression_200_jit_load_path_borrow);
     RUN_TEST(test_regression_201_spawn_task_import);
     RUN_TEST(test_regression_202_jit_closure_reference_capture);
+    RUN_TEST(test_regression_203_closure_call_overhead);
     return UNITY_END();
 }
