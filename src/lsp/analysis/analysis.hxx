@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "freya/loader.h"
 #include "lsp/core/symbol.hxx"
 
 namespace freya::lsp {
@@ -65,10 +66,20 @@ public:
     using Overlay = std::function<std::optional<std::string>(
         const std::string &path)>;
 
+    /* A checked build may reuse the syntax snapshot of the
+       same text instead of lexing, parsing, and extracting
+       the entry file a second time, and may load through
+       the module cache so imported modules serve their
+       pristine parse and skip bodies already checked clean
+       against the same import closure. Both are pure
+       reuse: diagnostics, symbols, and tokens are exactly
+       what an uncached build of the same text produces. */
     static std::shared_ptr<const ParsedAst> build(
         std::string uri, std::string path, std::string text,
         std::int64_t version, bool check,
-        const Overlay &overlay = {});
+        const Overlay &overlay = {},
+        FreyaModuleCache *cache = nullptr,
+        const ParsedAst *syntax = nullptr);
 
     const std::string &uri() const { return uri_; }
     const std::string &path() const { return path_; }

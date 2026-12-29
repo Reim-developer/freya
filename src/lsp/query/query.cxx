@@ -29,6 +29,13 @@ std::size_t durabilityIndex(Durability durability) {
 
 } // namespace
 
+Database::Database()
+    : moduleCache_(freya_module_cache_new()) {}
+
+Database::~Database() {
+    freya_module_cache_free(moduleCache_);
+}
+
 std::uint64_t Database::hashText(const std::string &text) {
     Fingerprint hash;
     hash.add(text);
@@ -221,8 +228,17 @@ std::shared_ptr<const ParsedAst> Database::query(
         }
         return std::nullopt;
     };
-    auto value = ParsedAst::build(uri, input.path, input.text,
-                                  input.version, check, overlay);
+    /* A checked build reuses the syntax snapshot of the
+       same text: the entry file is lexed, parsed, and
+       extracted once per version, not once per query. */
+    std::shared_ptr<const ParsedAst> syntax;
+    if (check) {
+        syntax = query(uri, false, {});
+    }
+    auto value = ParsedAst::build(
+        uri, input.path, input.text, input.version, check,
+        overlay, check ? moduleCache_ : nullptr,
+        syntax.get());
     std::uint64_t signature = signatureOf(*value);
     std::lock_guard<std::mutex> lock(mutex_);
     if (check) {
