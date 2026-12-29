@@ -158,6 +158,8 @@ void test_regression_200_jit_load_path_borrow(void) {
 #if FREYA_JIT_SUPPORTED
     TEST_ASSERT_TRUE_MESSAGE(hot.stats.jit_compiled >= 1,
                              "hot load path did not compile");
+    /* The 200 array pushes and the print are the helper
+       entries left; a helper walk would add thousands. */
     {
         char message[96];
         snprintf(message, sizeof message,
@@ -165,7 +167,7 @@ void test_regression_200_jit_load_path_borrow(void) {
                  "%zu helper calls",
                  hot.stats.jit_helper_calls);
         TEST_ASSERT_TRUE_MESSAGE(
-            hot.stats.jit_helper_calls < 100, message);
+            hot.stats.jit_helper_calls < 300, message);
     }
 #else
     TEST_ASSERT_EQUAL_UINT(0, hot.stats.jit_compiled);
