@@ -245,7 +245,7 @@ static void vm_release_async(FreyaVm *vm) {
    set, cleanup runs but cannot replace the incoming status.
    The reactor is destroyed before the drain so futures its
    timer glue held release in time for their finalizers,
-   and again after it because a finalizer may run block_on
+   and again after it because a finalizer may run block_on_task
    and create a fresh reactor with fresh pending work. */
 static int vm_finish(FreyaVm *vm, int status, int suppress) {
     size_t i;

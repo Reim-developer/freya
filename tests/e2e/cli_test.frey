@@ -65,11 +65,11 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 		"rc={newline_run.status} out={newline_run.stdout} err={newline_run.stderr}")
 	VARIABLE pool_path: string = path::join(dir, "pool.txt")
 	VARIABLE pool_source: string =
-		"FROM std IMPORT fs\nPRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n\tMATCH AWAIT fs::write_asynchronous(" +
+		"FROM std IMPORT fs\nFROM std::asynchronous IMPORT block_on_task\nPRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n\tMATCH AWAIT fs::write_asynchronous(" +
 		harness::string_literal(pool_path) + ", \"pool\"):\n" + "\t\tCASE Success(bytes):\n" +
 		"\t\t\tprint(bytes)\n" + "\t\tEND\n" + "\t\tCASE Failure(message):\n" +
 		"\t\t\tprint(message)\n" + "\t\tEND\n" + "\tEND\n" + "END FUNCTION run\n" +
-		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tblock_on(run())\n" + "END FUNCTION main\n"
+		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tblock_on_task(run())\n" + "END FUNCTION main\n"
 	h.write(file, pool_source)
 	MUTABLE VARIABLE pool_ok: boolean = TRUE
 	MUTABLE VARIABLE pool_detail: string = EMPTY STRING
@@ -93,13 +93,13 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 		END
 	END
 	h.check("UV_THREADPOOL_SIZE validation", pool_ok, pool_detail)
-	VARIABLE https_source: string = "FROM std IMPORT https\n" +
+	VARIABLE https_source: string = "FROM std IMPORT https\nFROM std::asynchronous IMPORT block_on_task\n" +
 		"PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n" +
 		"\tMATCH AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:1/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 5000, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n" +
 		"\t\tCASE Success(body):\n" + "\t\t\tprint(body)\n" + "\t\tEND\n" +
 		"\t\tCASE Failure(message):\n" + "\t\t\tprint(message.contains(\"cannot connect\"))\n" +
 		"\t\tEND\n" + "\tEND\n" + "END FUNCTION run\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
-		"\tblock_on(run())\n" + "END FUNCTION main\n"
+		"\tblock_on_task(run())\n" + "END FUNCTION main\n"
 	h.write(file, https_source)
 	VARIABLE https_run: process::Output =
 		h.run_full(ARRAY "run", file END, ARRAY "UV_THREADPOOL_SIZE=abc" END, EMPTY STRING, TRUE,

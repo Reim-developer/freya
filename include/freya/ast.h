@@ -163,11 +163,10 @@ typedef enum {
 
 /* Native primitives, called as builtin::name(...) only from
    standard library modules. User programs see the closed list
-   of language builtins (exit, args, env, block_on, spawn,
-   thread_spawn) under std.*; every other primitive is
-   reachable only through its public std::<module> wrapper. The
-   checker resolves the name to one of these; NONE means not a
-   std call. */
+   of language builtins (exit, args, env, thread_spawn); every
+   other primitive is reachable only through its public
+   std::<module> wrapper. The checker resolves the name to one
+   of these; NONE means not a std call. */
 typedef enum {
     FREYA_STD_NONE = 0,
     FREYA_STD_READ_FILE,
@@ -194,13 +193,14 @@ typedef enum {
     FREYA_STD_REFLECT_TO_JSON,
     FREYA_STD_REFLECT_FROM_JSON,
     /* Async runtime, threads, channels, and the FFI pointer
-       primitives. Generic ones (spawn, block_on,
-       thread_spawn, async_recv) take their element type from the
-       argument or an explicit type argument; see checker_args.c. */
+       primitives. Generic ones (asynchronous_spawn_task,
+       asynchronous_block_on_task, thread_spawn, async_recv) take
+       their element type from the argument or an explicit type
+       argument; see checker_args.c. */
     FREYA_STD_ASYNC_SLEEP,
     FREYA_STD_ASYNC_YIELD,
-    FREYA_STD_SPAWN,
-    FREYA_STD_BLOCK_ON,
+    FREYA_STD_ASYNC_SPAWN_TASK,
+    FREYA_STD_ASYNC_BLOCK_ON_TASK,
     FREYA_STD_CHANNEL,
     FREYA_STD_THREAD_SPAWN,
     FREYA_STD_ASYNC_RECV,

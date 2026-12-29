@@ -5,11 +5,12 @@ produces a `T` from its `RETURN` statements, the same convention
 generators use with `Iterator OF T`. Calling it does not run the
 body; it creates a future. Inside an asynchronous function, `AWAIT`
 suspends until a `Future OF T` or `Task OF T` completes and evaluates
-to its `T`. Outside one, `block_on` drives a future to
+to its `T`. Outside one, `block_on_task` drives a future to
 completion and returns its value.
 
 ```freya run
 FROM std IMPORT asynchronous
+FROM std::asynchronous IMPORT spawn_task, block_on_task
 
 PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) RETURNS Future OF integer:
     AWAIT asynchronous::sleep(1)
@@ -18,13 +19,13 @@ END FUNCTION fetch
 
 PRIVATE ASYNCHRONOUS FUNCTION both() RETURNS Future OF integer:
     VARIABLE a: integer = AWAIT fetch(21)
-    VARIABLE task: Task OF integer = spawn(fetch(100))
+    VARIABLE task: Task OF integer = spawn_task(fetch(100))
     VARIABLE b: integer = AWAIT task
     RETURN a + b
 END FUNCTION both
 
 PRIVATE FUNCTION main() RETURNS void:
-    print(block_on(both()))
+    print(block_on_task(both()))
 END FUNCTION main
 ```
 
@@ -36,12 +37,14 @@ END FUNCTION main
 
 ## Spawning and the event loop
 
-`spawn(future)` turns a future into a `Task OF T`: the same
-computation, scheduled on the event loop. Tasks run only while a
-`block_on` call is driving the loop; there is no background
+`spawn_task(future)` turns a future into a `Task OF T`: the same
+computation, scheduled on the event loop. Both names are explicit
+imports from `std::asynchronous`, as the example shows; neither is
+a plain builtin. Tasks run only while a
+`block_on_task` call is driving the loop; there is no background
 thread quietly finishing work after `main` returns. A spawned
 task nobody awaits still runs while the loop is driven for other
-work, and a task still pending when the outermost `block_on`
+work, and a task still pending when the outermost `block_on_task`
 returns is dropped, releasing its locals. Awaiting a future that
 was never spawned schedules it the same way.
 
@@ -133,7 +136,7 @@ the body do not write back to the caller.
 ## Errors and cancellation
 
 A runtime error inside a task is captured into its future and
-re-raised at the `AWAIT` or `block_on` that observes it, with
+re-raised at the `AWAIT` or `block_on_task` that observes it, with
 the original location. `exit` is not captured; it ends the
 program.
 
@@ -168,6 +171,7 @@ tasks still await.
 
 ```freya run
 FROM std IMPORT asynchronous
+FROM std::asynchronous IMPORT spawn_task, block_on_task
 
 PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF integer:
     AWAIT asynchronous::sleep(10000)
@@ -175,13 +179,13 @@ PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF integer:
 END FUNCTION slow
 
 PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:
-    VARIABLE task: Task OF integer = spawn(slow())
+    VARIABLE task: Task OF integer = spawn_task(slow())
     print(task.cancel())
     print(task.cancel())
 END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS void:
-    block_on(run())
+    block_on_task(run())
 END FUNCTION main
 ```
 
@@ -192,21 +196,21 @@ true
 false
 ```
 
-A spawned task still pending when the outermost `block_on`
+A spawned task still pending when the outermost `block_on_task`
 returns is dropped as cancellation: its deferred cleanups run,
-their failure or `exit` is suppressed under the `block_on`
+their failure or `exit` is suppressed under the `block_on_task`
 result, and no background executor keeps it alive for a later
-`block_on`. Awaiting it afterwards fails with `task cancelled`.
+`block_on_task`. Awaiting it afterwards fails with `task cancelled`.
 
 A wait cycle with no readiness source - a task awaiting itself,
 directly or through others - is an `asynchronous deadlock` runtime
 error, never a spin. Waiting on a channel is not a deadlock: a
 send from another thread can satisfy it.
 
-`AWAIT` outside an asynchronous function and `block_on` inside one
+`AWAIT` outside an asynchronous function and `block_on_task` inside one
 are type errors; the diagnostic names the form to use instead.
 `main` cannot be asynchronous; drive the entry future with
-`block_on`.
+`block_on_task`.
 
 ---
 

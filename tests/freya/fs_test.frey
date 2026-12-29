@@ -1,4 +1,5 @@
 FROM std IMPORT fs
+FROM std::asynchronous IMPORT block_on_task
 
 COMMENT
 DESCRIPTION
@@ -26,7 +27,7 @@ TEST "fs asynchronous round trip":
 		VARIABLE read: Result OF string AND string = AWAIT fs::read_asynchronous(path)
 		RETURN written.is_success() AND read.value_or("?") EQUAL "asynchronous hello"
 	END
-	assert_true(block_on(run()))
+	assert_true(block_on_task(run()))
 	assert_true(fs::remove(path).is_success())
 END
 

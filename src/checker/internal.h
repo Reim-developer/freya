@@ -103,6 +103,12 @@ typedef struct {
        std.* primitives are callable only there. Lambdas inherit
        the defining function's context. */
     int in_stdlib_module;
+    /* Checking a call that resolved to std::asynchronous
+       spawn_task or block_on_task: the checker lowers it to
+       the hidden primitive, whose element type comes from the
+       future or task argument. Set only around that one call,
+       so writing the primitive name directly stays rejected. */
+    int in_task_primitive_call;
     const char *function_name;
     const FreyaVec *type_params;
     const FreyaVec *extra_type_params;

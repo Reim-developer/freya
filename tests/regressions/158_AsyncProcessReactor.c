@@ -37,7 +37,7 @@
    write to a child ignoring stdin reporting a short count
    at its deadline, then kill and wait collecting it; a
    multi-megabyte capture; a spawned command dropped at
-   the outermost block_on exit; and VM destroy with a
+   the outermost block_on_task exit; and VM destroy with a
    child still running killing and reaping it instead of
    hanging or stranding a zombie. The child is the
    platform shell in every phase, so the Windows jobs pin
@@ -118,6 +118,7 @@
 #define PRELUDE                                                        \
     "FROM std IMPORT process\n"                         \
     "FROM std IMPORT asynchronous\n"                             \
+    "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"   \
     "PRIVATE FUNCTION command_for(script: string) RETURNS "                 \
     "process::Command:\n"                                              \
     "\tMUTABLE VARIABLE cmd: process::Command = "                      \
@@ -202,7 +203,7 @@ void test_regression_158_async_process_reactor(void) {
         	"\tRETURN Success(\"basic done\")\n"
         	"END FUNCTION run\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
-        	"\tprint(block_on(run()).value_or(\"failed\"))\n"
+        	"\tprint(block_on_task(run()).value_or(\"failed\"))\n"
         	"END FUNCTION main\n",
         "3\ntrue\ntrue\ntrue\nfalse\n5\n\ntrue\ntrue\ntrue\n"
         "basic done\n",
@@ -246,7 +247,7 @@ void test_regression_158_async_process_reactor(void) {
         	"\tRETURN Success(\"piped done\")\n"
         	"END FUNCTION run\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
-        	"\tprint(block_on(run()).value_or(\"failed\"))\n"
+        	"\tprint(block_on_task(run()).value_or(\"failed\"))\n"
         	"END FUNCTION main\n",
         "true\ntrue\n" WRITTEN_HELLO "\ntrue\n" WRITTEN_BYE "\n" "true\ntrue\ntrue\ntrue\n"
         "true\n0\n0\ntrue\npiped done\n",
@@ -261,7 +262,7 @@ void test_regression_158_async_process_reactor(void) {
         "\tRETURN AWAIT command_for(\"" SCRIPT_SLEEP30 "\").output_asynchronous()\n"
         	"END FUNCTION slow\n"
         	"PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
-        	"\tVARIABLE task: Task OF (Result OF process::Output AND string) = spawn(slow())\n"
+        	"\tVARIABLE task: Task OF (Result OF process::Output AND string) = spawn_task(slow())\n"
         	"\tprint(task.cancel())\n"
         	"\tMUTABLE VARIABLE polls: integer = 0\n"
         	"\tWHILE NOT task.is_done() AND polls LESS THAN 600:\n"
@@ -270,12 +271,12 @@ void test_regression_158_async_process_reactor(void) {
         	"\tEND\n"
         	"\tprint(task.is_done())\n"
         	"\tVARIABLE child: process::Child = AWAIT command_for(\"" SCRIPT_LATER "\").spawn_asynchronous() OTHERWISE ERROR\n"
-        	"\tVARIABLE wait_task: Task OF (Result OF process::Output AND string) = spawn(child.wait_asynchronous())\n"
+        	"\tVARIABLE wait_task: Task OF (Result OF process::Output AND string) = spawn_task(child.wait_asynchronous())\n"
         	"\tprint(wait_task.cancel())\n"
         	"\tVARIABLE out: process::Output = AWAIT child.wait_timeout_asynchronous(10000) OTHERWISE ERROR\n"
         	"\tprint(out.stdout.contains(\"later\"))\n"
         	"\tVARIABLE piped: process::Child = AWAIT command_for(\"" SCRIPT_DATA "\").spawn_piped_asynchronous() OTHERWISE ERROR\n"
-        	"\tVARIABLE read_task: Task OF (Result OF process::PipeRead AND string) = spawn(piped.read_stdout_asynchronous(64, 10000))\n"
+        	"\tVARIABLE read_task: Task OF (Result OF process::PipeRead AND string) = spawn_task(piped.read_stdout_asynchronous(64, 10000))\n"
         	"\tprint(read_task.cancel())\n"
         	"\tVARIABLE out_chunk: process::PipeRead = AWAIT piped.read_stdout_asynchronous(64, 10000) OTHERWISE ERROR\n"
         	"\tprint(out_chunk.data.contains(\"data\"))\n"
@@ -291,7 +292,7 @@ void test_regression_158_async_process_reactor(void) {
         	"\tRETURN Success(\"cancel done\")\n"
         	"END FUNCTION run\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
-        	"\tprint(block_on(run()).value_or(\"failed\"))\n"
+        	"\tprint(block_on_task(run()).value_or(\"failed\"))\n"
         	"END FUNCTION main\n",
         "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n0\ntrue\n"
         "-1\ncancel done\n",
@@ -345,13 +346,13 @@ void test_regression_158_async_process_reactor(void) {
         	"\tRETURN Success(\"hostile done\")\n"
         	"END FUNCTION run\n"
         	"PRIVATE FUNCTION main() RETURNS void:\n"
-        	"\tprint(block_on(run()).value_or(\"failed\"))\n"
+        	"\tprint(block_on_task(run()).value_or(\"failed\"))\n"
         	"END FUNCTION main\n",
         CONCURRENT_CHILDREN "\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\n"
         "true\ntrue\ntrue\nhostile done\n",
         240000);
 
-    /* A spawned command dropped at the outermost block_on
+    /* A spawned command dropped at the outermost block_on_task
        exit is killed and discarded, not left running. */
     {
         expect_phase(
@@ -361,12 +362,12 @@ void test_regression_158_async_process_reactor(void) {
             "\").output_asynchronous()\n"
             "END FUNCTION slow\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF string:\n"
-            "\tVARIABLE task: Task OF (Result OF process::Output AND string) = spawn(slow())\n"
+            "\tVARIABLE task: Task OF (Result OF process::Output AND string) = spawn_task(slow())\n"
             "\tAWAIT asynchronous::sleep(100)\n"
             "\tRETURN \"dropped\"\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tprint(block_on(run()))\n"
+            "\tprint(block_on_task(run()))\n"
             "END FUNCTION main\n",
             "dropped\n", 60000);
     }
@@ -389,7 +390,7 @@ void test_regression_158_async_process_reactor(void) {
             	"\tRETURN Success(\"leaving\")\n"
             	"END FUNCTION run\n"
             	"PRIVATE FUNCTION main() RETURNS void:\n"
-            	"\tprint(block_on(run()).value_or(\"failed\"))\n"
+            	"\tprint(block_on_task(run()).value_or(\"failed\"))\n"
             	"END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(
             0, result.status, result.diagnostics);

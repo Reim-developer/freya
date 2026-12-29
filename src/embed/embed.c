@@ -1316,7 +1316,7 @@ FreyaEmbedStatus freya_embed_call(FreyaEmbedVm *vm, const char *name,
     function = &vm->compiled->functions[index];
     if (function->is_async || function->is_generator ||
         function->is_foreign || function->is_native) {
-        return set_error(vm, "function is asynchronous, a generator, foreign, or native; call a plain Freya function (block_on inside Freya for asynchronous)");
+        return set_error(vm, "function is asynchronous, a generator, foreign, or native; call a plain Freya function (block_on_task inside Freya for asynchronous)");
     }
     if (argc != function->arity || argc > 16) {
         return set_error(vm, "argument count does not match the "

@@ -32,7 +32,7 @@ typedef struct {
 
 /* Async channel waiters for one channel: FIFO queues of owned
    send/recv primitive futures that proved not ready. They wait
-   here, not in the run queue, so block_on rechecks only the
+   here, not in the run queue, so block_on_task rechecks only the
    head of each direction instead of polling every waiter on
    every turn. The queues live in the VM, never in the shared
    channel state, so no Freya value is touched off its thread;
@@ -116,7 +116,7 @@ typedef struct {
     size_t cap_root_capacity;
     /* Async event loop: FIFO of owned Future/Task values ready
        to poll. Spawned tasks and awaited futures enter here;
-       block_on drives it. */
+       block_on_task drives it. */
     FreyaValue *spawned;
     size_t spawned_count;
     size_t spawned_capacity;
@@ -128,7 +128,7 @@ typedef struct {
     /* Recycled poll_frame scratch: the operand-stack buffer a
        resumed frame runs on and the saved-frames copy. A poll
        takes each buffer (leaving NULL) and returns it at the
-       end, so a nested block_on poll allocates its own and the
+       end, so a nested block_on_task poll allocates its own and the
        outer poll frees instead of overwriting the cache. */
     FreyaValue *poll_stack;
     size_t poll_stack_capacity;
@@ -138,7 +138,7 @@ typedef struct {
     size_t channel_waiter_count;
     size_t channel_waiter_capacity;
     /* The libuv reactor for this VM, created lazily at the
-       first block_on and destroyed at VM finish. NULL until
+       first block_on_task and destroyed at VM finish. NULL until
        then, and again after destroy. */
     FreyaReactor *reactor;
     /* Deferred cleanups (defer/using): owned closure records in
@@ -545,7 +545,7 @@ void freya_vm_op_collection_compare(FreyaVm *vm, FreyaOpcode opcode);
 int freya_vm_has_capability(FreyaVm *vm, unsigned capability,
                             FreyaSpan span, const char *what);
 /* Async runtime (vm_async.c): future creation, the event loop,
-   spawn/block_on, cancellation, and core-method support. */
+   spawn_task/block_on_task, cancellation, and core-method support. */
 void freya_vm_make_future(FreyaVm *vm, size_t index, size_t argc,
                           FreyaValue *closure_env);
 FreyaValue freya_vm_future_primitive(FreyaVm *vm, int primitive,
@@ -640,7 +640,7 @@ int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
                                 void **pending_out);
 int freya_vm_channel_send_poll(void *pending);
 int freya_vm_channel_send_cancel(void *pending);
-/* Blocking-select signaling: a select outside block_on has
+/* Blocking-select signaling: a select outside block_on_task has
    no loop to park on, so it parks on this process-wide
    condition and channel state changes broadcast here. Async
    loops are not woken this way: they register per-channel
@@ -652,7 +652,7 @@ uint64_t freya_vm_reactor_generation(void);
    (negative waits without a deadline). */
 void freya_vm_reactor_wait(uint64_t generation, int64_t wait_ms);
 /* The libuv reactor (vm_reactor.c): one loop per VM, created
-   lazily, never the default loop. block_on drives it with
+   lazily, never the default loop. block_on_task drives it with
    UV_RUN_NOWAIT while work is runnable and UV_RUN_ONCE to
    park, never UV_RUN_DEFAULT. Callbacks only enqueue
    futures; they never run Freya code. */

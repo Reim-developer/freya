@@ -1,4 +1,5 @@
 FROM std IMPORT asynchronous
+FROM std::asynchronous IMPORT block_on_task
 
 COMMENT
 DESCRIPTION
@@ -17,5 +18,5 @@ TEST "asynchronous sleep yield recv send":
 		VARIABLE value: Maybe OF integer = AWAIT asynchronous::recv OF integer(channel)
 		RETURN CHOOSE value.value_or(0) + 1 WHEN sent OTHERWISE 0
 	END
-	assert_eq(block_on(run()), 42)
+	assert_eq(block_on_task(run()), 42)
 END

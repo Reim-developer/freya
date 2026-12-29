@@ -18,6 +18,7 @@ void test_regression_141_function_overloading(void) {
     RunResult vm;
     RunResult jit;
     const char *program =
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE TRAIT Show:\n"
         "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
         "END TRAIT Show\n"
@@ -91,8 +92,8 @@ void test_regression_141_function_overloading(void) {
         "\tprint(c.add(value: \"abc\"))\n"
         "\tprint(Counter::make(7))\n"
         "\tprint(Counter::make(\"abcd\"))\n"
-        "\tprint(block_on(fetch(3)))\n"
-        "\tprint(block_on(fetch(\"abcd\")))\n"
+        "\tprint(block_on_task(fetch(3)))\n"
+        "\tprint(block_on_task(fetch(\"abcd\")))\n"
         "\tprint(seq(5).sum())\n"
         "\tprint(seq(\"abc\").sum())\n"
         "\tVARIABLE f: Function(integer) RETURNS string = render\n"

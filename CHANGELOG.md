@@ -15,7 +15,7 @@ C++ code generation (Freya is VM and JIT only), the
 construction only through `NEW`, the `IMPLEMENT`,
 `DYNAMIC`, `boolean`, and `character` spellings, the
 libcurl HTTP client engine, c-ares DNS resolution for
-std/tcp, the libuv async reactor behind block_on, full
+std/tcp, the libuv async reactor behind block_on_task, full
 Unicode case mapping through utf8proc, and explicit error
 handling:
 `Success` and `Failure` variants, `OTHERWISE ERROR`, no
@@ -40,6 +40,17 @@ in the superseded 0.2.0 section.
   including the spread `USE alias::*`, are plain parse
   errors with no migration hint, and `USE` is an ordinary
   identifier.
+- Scheduling and driving asynchronous tasks are explicit
+  imports, not plain builtins: `FROM std::asynchronous
+  IMPORT spawn_task, block_on_task`. The bare `spawn` and
+  `block_on` names are plain errors with no migration hint.
+  Semantics are unchanged: a spawned task runs only while
+  `block_on_task` drives the loop, `block_on_task` accepts a
+  `Future OF T` or a `Task OF T`, and driving the loop from
+  inside an asynchronous function is a type error. The whole
+  module form (`FROM std IMPORT asynchronous`, then
+  `asynchronous::spawn_task`) and `AS` aliases work as for
+  every other import.
 - The macro system is removed: `MACRO_RULES`, `MACRO` with
   `COMPTIME` helpers and quote forms, and the `TEMPLATE`
   typed macro no longer exist, because expansion hides the

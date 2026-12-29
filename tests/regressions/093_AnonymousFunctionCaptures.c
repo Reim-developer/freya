@@ -59,12 +59,13 @@ void test_regression_093_anonymous_function_captures(void) {
        level; async expression bodies and generator blocks
        capture the same way. */
     expect_output(
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE total: integer = 40\n"
         "\tVARIABLE outer: Function() RETURNS Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE total () RETURNS Function(integer) RETURNS integer THEN ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total\n"
         "\tprint(outer()(2))\n"
         "\tVARIABLE f: Function(integer) RETURNS Future OF integer = ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS Future OF integer THEN x + total\n"
-        "\tprint(block_on(f(2)))\n"
+        "\tprint(block_on_task(f(2)))\n"
         "\tVARIABLE g: Function(integer) RETURNS Iterator OF integer = GENERATOR ANONYMOUS FUNCTION CAPTURE total (n: integer) RETURNS Iterator OF integer:\n"
         "\t\tYIELD total + n\n"
         "\t\tYIELD total + n + 1\n"

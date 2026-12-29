@@ -1894,13 +1894,14 @@ static void test_async_https_get_ca(void) {
     RunResult result;
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
+             "FROM std::asynchronous IMPORT block_on_task\n"
              "FROM std IMPORT https\n"
              "PRIVATE ASYNCHRONOUS FUNCTION fetch(ca: string) RETURNS Future OF string:\n"
              "\tVARIABLE result: Result OF string AND string = AWAIT https::get_ca_asynchronous(\"https://127.0.0.1:%d/asynchronous\", ca)\n"
              "\tRETURN result.value_or(\"ERR\")\n"
              "END FUNCTION fetch\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tprint(block_on(fetch(\"%s\")))\n"
+             "\tprint(block_on_task(fetch(\"%s\")))\n"
              "END FUNCTION main\n",
              running.server.port, ca);
     result = run_source(source);
@@ -2539,13 +2540,14 @@ static void test_async_http_request_redirect(void) {
     responses[1] = OK_FINAL;
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
+             "FROM std::asynchronous IMPORT block_on_task\n"
              "FROM std IMPORT https\n"
              "PRIVATE ASYNCHRONOUS FUNCTION fetch() RETURNS Future OF string:\n"
              "\tVARIABLE result: Result OF string AND string = AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END)\n"
              "\tRETURN result.value_or(\"ERR\")\n"
              "END FUNCTION fetch\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tprint(block_on(fetch()))\n"
+             "\tprint(block_on_task(fetch()))\n"
              "\tprint(https::get(\"http://example.com/\").is_failure())\n"
              "END FUNCTION main\n",
              running.server.port);
@@ -2678,6 +2680,7 @@ static void test_http_request_full_native(void) {
     responses[1] = responses[0];
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
+             "FROM std::asynchronous IMPORT block_on_task\n"
              "FROM std IMPORT https\n"
              "PRIVATE ASYNCHRONOUS FUNCTION fetch() RETURNS Future OF string:\n"
              "\tMATCH AWAIT https::request_full_asynchronous(\"GET\", \"http://127.0.0.1:%d/x\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
@@ -2712,7 +2715,7 @@ static void test_http_request_full_native(void) {
              "\t\t\tprint(message)\n"
              "\t\tEND\n"
              "\tEND\n"
-             "\tprint(block_on(fetch()))\n"
+             "\tprint(block_on_task(fetch()))\n"
              "END FUNCTION main\n",
              running.server.port, running.server.port);
     result = run_source(source);

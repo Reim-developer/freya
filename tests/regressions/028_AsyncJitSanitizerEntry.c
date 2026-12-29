@@ -11,6 +11,7 @@
 void test_regression_028_async_jit_sanitizer_entry(void) {
     const char *source =
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION step(x: integer) RETURNS Future OF integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..x:\n"
@@ -22,7 +23,7 @@ void test_regression_028_async_jit_sanitizer_entry(void) {
         "\tRETURN total\n"
         "END FUNCTION step\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(step(10)))\n"
+        "\tprint(block_on_task(step(10)))\n"
         "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 1);
     RunResult plain = run_source_options(source, 0, 1);

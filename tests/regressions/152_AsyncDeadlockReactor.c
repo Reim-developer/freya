@@ -6,7 +6,7 @@
    source reports the same diagnostic instead of parking
    forever, and a wait cycle beside an unrelated pending
    timer is not reported early: the pending-io count keeps
-   block_on parked until the sleeper finishes, and only
+   block_on_task parked until the sleeper finishes, and only
    then does the cycle report. A reactor that parked with
    UV_RUN_DEFAULT or lost the pending-io count would hang
    the first program or fail the second before the sleeper
@@ -15,15 +15,16 @@
 void test_regression_152_async_deadlock_reactor(void) {
     expect_error_after_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF integer) = ARRAY END\n"
         "\tVARIABLE stuck: Function() RETURNS Future OF integer = ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE tasks () RETURNS Future OF integer:\n"
         "\t\tAWAIT asynchronous::yield_now()\n"
         "\t\tRETURN AWAIT tasks AT 0\n"
         "\tEND\n"
-        "\tVARIABLE task: Task OF integer = spawn(stuck())\n"
+        "\tVARIABLE task: Task OF integer = spawn_task(stuck())\n"
         "\ttasks.push(task)\n"
-        "\tprint(block_on(task))\n"
+        "\tprint(block_on_task(task))\n"
         "END FUNCTION main\n",
         "\n",
         "asynchronous deadlock: the future waits on a task that can "
@@ -31,6 +32,7 @@ void test_regression_152_async_deadlock_reactor(void) {
 
     expect_error_after_output(
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION sleeper() RETURNS Future OF void:\n"
         "\tAWAIT asynchronous::sleep(30)\n"
         "\tprint(\"sleeper done\")\n"
@@ -41,10 +43,10 @@ void test_regression_152_async_deadlock_reactor(void) {
         "\t\tAWAIT asynchronous::yield_now()\n"
         "\t\tRETURN AWAIT tasks AT 0\n"
         "\tEND\n"
-        "\tVARIABLE other: Task OF void = spawn(sleeper())\n"
-        "\tVARIABLE task: Task OF integer = spawn(stuck())\n"
+        "\tVARIABLE other: Task OF void = spawn_task(sleeper())\n"
+        "\tVARIABLE task: Task OF integer = spawn_task(stuck())\n"
         "\ttasks.push(task)\n"
-        "\tprint(block_on(task))\n"
+        "\tprint(block_on_task(task))\n"
         "END FUNCTION main\n",
         "sleeper done\n\n",
         "asynchronous deadlock: the future waits on a task that can "

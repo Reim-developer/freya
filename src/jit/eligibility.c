@@ -183,8 +183,8 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_REFLECT_TO_JSON:
     case FREYA_STD_REFLECT_FROM_JSON:
     case FREYA_STD_ASYNC_SLEEP:
-    case FREYA_STD_SPAWN:
-    case FREYA_STD_BLOCK_ON:
+    case FREYA_STD_ASYNC_SPAWN_TASK:
+    case FREYA_STD_ASYNC_BLOCK_ON_TASK:
     case FREYA_STD_CHANNEL:
     case FREYA_STD_CHANNEL_UNBOUNDED:
     case FREYA_STD_SELECT:

@@ -16,7 +16,7 @@
    platforms. Drop cleanups now run exactly once, in local
    declaration order, with first-failure-wins semantics,
    including through cycle collection and resurrection, and
-   a started pending task dropped at the outermost block_on
+   a started pending task dropped at the outermost block_on_task
    runs its cleanups as cancellation. */
 
 static void check_both(const char *tag, const char *source,
@@ -164,18 +164,19 @@ void test_regression_067_generator_drop_defer(void) {
     check_both(
         "067g",
         "FROM std IMPORT asynchronous\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION work() RETURNS Future OF void:\n"
         "\tDEFER print(\"task cleanup\")\n"
         "\tAWAIT asynchronous::sleep(1000)\n"
         "\tprint(\"work done\")\n"
         "END FUNCTION work\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
-        "\tVARIABLE task: Task OF void = spawn(work())\n"
+        "\tVARIABLE task: Task OF void = spawn_task(work())\n"
         "\tAWAIT asynchronous::yield_now()\n"
         "\tprint(\"main done\")\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tblock_on(run())\n"
+        "\tblock_on_task(run())\n"
         "\tprint(\"after\")\n"
         "END FUNCTION main\n",
         0, "main done\ntask cleanup\nafter\n", NULL);

@@ -154,6 +154,7 @@ void test_regression_176_generic_overloads(void) {
         "\tYIELD \"generic seq\"\n"
         "END FUNCTION seq\n";
     const char *main_body =
+        "FROM std::asynchronous IMPORT block_on_task\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(render(1))\n"
         "\tprint(render OF integer(1))\n"
@@ -202,8 +203,8 @@ void test_regression_176_generic_overloads(void) {
         "\tVARIABLE generic_int: Function(integer) "
         "RETURNS string = render OF integer\n"
         "\tprint(generic_int(1))\n"
-        "\tprint(block_on(fetch(1)))\n"
-        "\tprint(block_on(fetch OF string(\"x\")))\n"
+        "\tprint(block_on_task(fetch(1)))\n"
+        "\tprint(block_on_task(fetch OF string(\"x\")))\n"
         "\tFOR item: string IN seq(1):\n"
         "\t\tprint(item)\n"
         "\tEND\n"
