@@ -176,6 +176,7 @@ void test_regression_188_jit_array_store(void);
 void test_regression_189_checker_overload_grouping(void);
 void test_regression_190_build_string_interpolation(void);
 void test_regression_191_map_get_or(void);
+void test_regression_192_json_key_interning(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -354,5 +355,6 @@ int main(void) {
     RUN_TEST(test_regression_189_checker_overload_grouping);
     RUN_TEST(test_regression_190_build_string_interpolation);
     RUN_TEST(test_regression_191_map_get_or);
+    RUN_TEST(test_regression_192_json_key_interning);
     return UNITY_END();
 }
