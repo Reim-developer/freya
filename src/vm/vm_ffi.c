@@ -1486,70 +1486,86 @@ __attribute__((naked)) static void ffi_trampoline_sysv(
    registers d0..d7 (an f32 leaf rides in the low half), the
    indirect result register x8, and a caller-built stack
    argument image. Results return in x0, x1, and d0..d3. */
-__attribute__((naked)) static void ffi_trampoline_aapcs(
-    void *function __attribute__((unused)),
-    const uint64_t *integer_registers __attribute__((unused)),
-    const uint64_t *float_registers __attribute__((unused)),
-    const unsigned char *stack __attribute__((unused)),
-    size_t stack_size __attribute__((unused)),
-    void *sret __attribute__((unused)),
-    uint64_t *out_integers __attribute__((unused)),
-    uint64_t *out_floats __attribute__((unused))) {
-    __asm__ volatile(
-        "stp x29, x30, [sp, #-16]!\n\t"
-        "mov x29, sp\n\t"
-        "stp x19, x20, [sp, #-16]!\n\t"
-        "stp x21, x22, [sp, #-16]!\n\t"
-        "stp x23, x24, [sp, #-16]!\n\t"
-        "mov x19, x0\n\t"
-        "mov x20, x1\n\t"
-        "mov x21, x2\n\t"
-        "mov x22, x6\n\t"
-        "mov x23, x7\n\t"
-        "mov x24, x5\n\t"
-        "mov x9, sp\n\t"
-        "sub x9, x9, x4\n\t"
-        "and x9, x9, #-16\n\t"
-        "mov sp, x9\n\t"
-        "mov x9, sp\n\t"
-        "cbz x4, 1f\n\t"
-        "2:\n\t"
-        "ldrb w10, [x3], #1\n\t"
-        "strb w10, [x9], #1\n\t"
-        "sub x4, x4, #1\n\t"
-        "cbnz x4, 2b\n\t"
-        "1:\n\t"
-        "ldr d0, [x21]\n\t"
-        "ldr d1, [x21, #8]\n\t"
-        "ldr d2, [x21, #16]\n\t"
-        "ldr d3, [x21, #24]\n\t"
-        "ldr d4, [x21, #32]\n\t"
-        "ldr d5, [x21, #40]\n\t"
-        "ldr d6, [x21, #48]\n\t"
-        "ldr d7, [x21, #56]\n\t"
-        "ldr x0, [x20]\n\t"
-        "ldr x1, [x20, #8]\n\t"
-        "ldr x2, [x20, #16]\n\t"
-        "ldr x3, [x20, #24]\n\t"
-        "ldr x4, [x20, #32]\n\t"
-        "ldr x5, [x20, #40]\n\t"
-        "ldr x6, [x20, #48]\n\t"
-        "ldr x7, [x20, #56]\n\t"
-        "mov x8, x24\n\t"
-        "blr x19\n\t"
-        "str x0, [x22]\n\t"
-        "str x1, [x22, #8]\n\t"
-        "str d0, [x23]\n\t"
-        "str d1, [x23, #8]\n\t"
-        "str d2, [x23, #16]\n\t"
-        "str d3, [x23, #24]\n\t"
-        "sub sp, x29, #48\n\t"
-        "ldp x23, x24, [sp], #16\n\t"
-        "ldp x21, x22, [sp], #16\n\t"
-        "ldp x19, x20, [sp], #16\n\t"
-        "ldp x29, x30, [sp], #16\n\t"
-        "ret\n\t");
-}
+/* GCC on AArch64 ignores the naked attribute, so the
+   trampoline is a top-level assembly definition; Clang
+   accepts the same form. */
+void freya_ffi_trampoline_aapcs(void *function,
+                                const uint64_t *integer_registers,
+                                const uint64_t *float_registers,
+                                const unsigned char *stack,
+                                size_t stack_size, void *sret,
+                                uint64_t *out_integers,
+                                uint64_t *out_floats);
+#if defined(__APPLE__)
+#define FREYA_AAPCS_TRAMPOLINE_SYMBOL "_freya_ffi_trampoline_aapcs"
+#else
+#define FREYA_AAPCS_TRAMPOLINE_SYMBOL "freya_ffi_trampoline_aapcs"
+#endif
+__asm__(".text\n"
+        ".globl " FREYA_AAPCS_TRAMPOLINE_SYMBOL "\n"
+#if !defined(__APPLE__)
+        ".type " FREYA_AAPCS_TRAMPOLINE_SYMBOL ", %function\n"
+#endif
+        FREYA_AAPCS_TRAMPOLINE_SYMBOL ":\n"
+    "stp x29, x30, [sp, #-16]!\n"
+    "mov x29, sp\n"
+    "stp x19, x20, [sp, #-16]!\n"
+    "stp x21, x22, [sp, #-16]!\n"
+    "stp x23, x24, [sp, #-16]!\n"
+    "mov x19, x0\n"
+    "mov x20, x1\n"
+    "mov x21, x2\n"
+    "mov x22, x6\n"
+    "mov x23, x7\n"
+    "mov x24, x5\n"
+    "mov x9, sp\n"
+    "sub x9, x9, x4\n"
+    "and x9, x9, #-16\n"
+    "mov sp, x9\n"
+    "mov x9, sp\n"
+    "cbz x4, 1f\n"
+    "2:\n"
+    "ldrb w10, [x3], #1\n"
+    "strb w10, [x9], #1\n"
+    "sub x4, x4, #1\n"
+    "cbnz x4, 2b\n"
+    "1:\n"
+    "ldr d0, [x21]\n"
+    "ldr d1, [x21, #8]\n"
+    "ldr d2, [x21, #16]\n"
+    "ldr d3, [x21, #24]\n"
+    "ldr d4, [x21, #32]\n"
+    "ldr d5, [x21, #40]\n"
+    "ldr d6, [x21, #48]\n"
+    "ldr d7, [x21, #56]\n"
+    "ldr x0, [x20]\n"
+    "ldr x1, [x20, #8]\n"
+    "ldr x2, [x20, #16]\n"
+    "ldr x3, [x20, #24]\n"
+    "ldr x4, [x20, #32]\n"
+    "ldr x5, [x20, #40]\n"
+    "ldr x6, [x20, #48]\n"
+    "ldr x7, [x20, #56]\n"
+    "mov x8, x24\n"
+    "blr x19\n"
+    "str x0, [x22]\n"
+    "str x1, [x22, #8]\n"
+    "str d0, [x23]\n"
+    "str d1, [x23, #8]\n"
+    "str d2, [x23, #16]\n"
+    "str d3, [x23, #24]\n"
+    "sub sp, x29, #48\n"
+    "ldp x23, x24, [sp], #16\n"
+    "ldp x21, x22, [sp], #16\n"
+    "ldp x19, x20, [sp], #16\n"
+    "ldp x29, x30, [sp], #16\n"
+    "ret\n"
+#if !defined(__APPLE__)
+        ".size " FREYA_AAPCS_TRAMPOLINE_SYMBOL
+        ", .-" FREYA_AAPCS_TRAMPOLINE_SYMBOL "\n"
+#endif
+);
+#define ffi_trampoline_aapcs freya_ffi_trampoline_aapcs
 #endif
 
 /* Register and stack assignment for a foreign call carrying

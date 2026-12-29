@@ -1283,10 +1283,14 @@ cc_test(
         "tests/test_util.h",
     ] + glob(["tests/regressions/*.c"]),
     copts = COPTS,
-    data = [
-        ":freya_representation_helper",
-        ":std_files",
-    ],
+    # The tier-2 static cross toolchains cannot link the
+    # shared helper; the regression checker cases still run
+    # there and the foreign calls skip without it.
+    data = [":std_files"] + select({
+        "@platforms//cpu:armv7": [],
+        "@platforms//cpu:riscv64": [],
+        "//conditions:default": [":freya_representation_helper"],
+    }),
     env_inherit = [
         "CC",
         "CXX",
