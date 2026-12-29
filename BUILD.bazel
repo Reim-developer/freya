@@ -1265,6 +1265,16 @@ UNITY_TESTS = [
     for test_name in UNITY_TESTS
 ]
 
+# Real C counterpart for the REPRESENTATION regression: a
+# shared library compiled by the platform C compiler, loaded
+# through the FOREIGN boundary by the regression test.
+cc_binary(
+    name = "freya_representation_helper",
+    srcs = ["tests/ffi_helper/representation_helper.c"],
+    copts = COPTS,
+    linkshared = True,
+)
+
 cc_test(
     name = "test_regressions",
     srcs = [
@@ -1273,7 +1283,14 @@ cc_test(
         "tests/test_util.h",
     ] + glob(["tests/regressions/*.c"]),
     copts = COPTS,
-    data = [":std_files"],
+    # The tier-2 static cross toolchains cannot link the
+    # shared helper; the regression checker cases still run
+    # there and the foreign calls skip without it.
+    data = [":std_files"] + select({
+        "@platforms//cpu:armv7": [],
+        "@platforms//cpu:riscv64": [],
+        "//conditions:default": [":freya_representation_helper"],
+    }),
     env_inherit = [
         "CC",
         "CXX",

@@ -501,3 +501,38 @@ const char *freya_annotation_string_arg(
     }
     return NULL;
 }
+
+FreyaRepresentation freya_representation_from_annotations(
+    const FreyaVec *annotations) {
+    const FreyaAnnotation *annotation =
+        freya_annotation_find(annotations, "REPRESENTATION");
+    const FreyaAnnotationArg *arg;
+    size_t i;
+    if (annotation == NULL) {
+        return FREYA_REPR_NONE;
+    }
+    arg = NULL;
+    for (i = 0; i < annotation->args.count; i++) {
+        const FreyaAnnotationArg *candidate =
+            (const FreyaAnnotationArg *)freya_vec_get(
+                &annotation->args, i);
+        if (candidate->name == NULL) {
+            arg = candidate;
+            break;
+        }
+    }
+    if (arg == NULL || arg->kind != FREYA_ANNOTATION_CONST_NAME ||
+        arg->text == NULL) {
+        return FREYA_REPR_NONE;
+    }
+    if (strcmp(arg->text, "C") == 0) {
+        return FREYA_REPR_C;
+    }
+    if (strcmp(arg->text, "PACKED") == 0) {
+        return FREYA_REPR_PACKED;
+    }
+    if (strcmp(arg->text, "TRANSPARENT") == 0) {
+        return FREYA_REPR_TRANSPARENT;
+    }
+    return FREYA_REPR_NONE;
+}

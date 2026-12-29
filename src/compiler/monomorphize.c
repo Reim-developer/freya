@@ -565,6 +565,7 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
             clone.span = decl->span;
             clone.is_pub = 1;
             clone.file = decl->file;
+            clone.representation = decl->representation;
             freya_vec_init(&clone.type_params, sizeof(FreyaTypeParam));
             freya_vec_init(&clone.fields, sizeof(FreyaStructField));
             for (i = 0; i < decl->fields.count; i++) {

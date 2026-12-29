@@ -4,17 +4,24 @@
 #include "freya/ast.h"
 #include "freya/ir.h"
 
-/* C layout of a repr(c) struct: field offsets follow C rules
-   (each field aligned to its natural alignment, struct size
-   rounded to the strictest field alignment). Only scalar,
-   ptr, and nested repr(c) struct fields have a layout; the
-   checker rejects the rest. The FFI passes repr(c) structs
-   of at most 16 bytes by value.
-
-   The checker computes layout over AST declarations and the
-   VM over IR declarations; the field shapes are identical,
-   so one macro generates both walks instead of copying the
-   algorithm. */
+/* Declared layout of a structure carrying a REPRESENTATION
+   annotation. C follows C rules: each field aligned to its
+   natural alignment, fields in declaration order, size
+   rounded to the strictest field alignment. PACKED places
+   fields sequentially with alignment 1 and no padding.
+   TRANSPARENT has exactly one field and shares that field's
+   size and alignment. A nested structure field uses its own
+   declared layout, so a PACKED structure inside a C structure
+   keeps its packed bytes at an offset aligned to 1, and a C
+   structure inside a PACKED structure keeps its internal
+   padding at a sequential offset. Only scalar, pointer, and
+   nested represented structure fields have a layout; the
+   checker rejects the rest at a FOREIGN boundary.
+ *
+ * The checker computes layout over AST declarations and the
+   VM over monomorphized IR declarations; the field shapes
+   are identical, so one macro generates both walks instead
+   of copying the algorithm. */
 
 static inline size_t freya_c_scalar_size(FreyaTypeKind kind) {
     switch (kind) {
@@ -35,11 +42,19 @@ static inline size_t freya_c_scalar_size(FreyaTypeKind kind) {
     }
 }
 
-/* Size and alignment of a repr(c) struct, or 0 when a field
-   has no C layout. offsets, when non-NULL, receives one
-   offset per field (fields.count entries). Depth bounds
-   recursive declarations, which the checker rejects first. */
-#define FREYA_DEFINE_C_STRUCT_LAYOUT(name, Decl, Field, Lookup)      \
+/* Largest represented structure that may cross a FOREIGN
+   boundary, in bytes. The bound keeps every marshaling
+   buffer and stack copy fixed-size; a larger structure is a
+   plain checker error at the boundary. */
+#define FREYA_FOREIGN_STRUCT_MAX_BYTES 64
+
+/* Size and alignment of a represented structure, or 0 when a
+   field has no declared layout. offsets, when non-NULL,
+   receives one offset per field (fields.count entries).
+   Depth bounds recursive declarations, which the checker
+   rejects first. A generic declaration has no layout until
+   monomorphized, so type_params must be empty. */
+#define FREYA_DEFINE_STRUCT_LAYOUT(name, Decl, Field, Lookup)        \
     static inline size_t name(const Decl *decl, Lookup lookup,       \
                               const void *context,                   \
                               size_t *alignment, size_t *offsets,    \
@@ -47,8 +62,14 @@ static inline size_t freya_c_scalar_size(FreyaTypeKind kind) {
         size_t offset = 0;                                           \
         size_t align = 1;                                            \
         size_t i;                                                    \
-        if (decl == NULL || !decl->is_repr_c || depth > 16 ||        \
+        if (decl == NULL ||                                          \
+            decl->representation == FREYA_REPR_NONE ||               \
+            decl->is_class || depth > 32 ||                          \
             decl->type_params.count > 0) {                           \
+            return 0;                                                \
+        }                                                            \
+        if (decl->representation == FREYA_REPR_TRANSPARENT &&        \
+            decl->fields.count != 1) {                               \
             return 0;                                                \
         }                                                            \
         for (i = 0; i < decl->fields.count; i++) {                   \
@@ -56,6 +77,9 @@ static inline size_t freya_c_scalar_size(FreyaTypeKind kind) {
                 (const Field *)freya_vec_get(&decl->fields, i);      \
             size_t field_size;                                       \
             size_t field_align;                                      \
+            if (field->is_reference) {                               \
+                return 0;                                            \
+            }                                                        \
             if (field->type->kind == FREYA_TYPE_STRUCT) {            \
                 const Decl *nested =                                 \
                     lookup(context, field->type->struct_name);       \
@@ -71,20 +95,28 @@ static inline size_t freya_c_scalar_size(FreyaTypeKind kind) {
                 }                                                    \
                 field_align = field_size;                            \
             }                                                        \
-            offset = (offset + field_align - 1) / field_align *      \
-                     field_align;                                    \
+            if (decl->representation == FREYA_REPR_C) {              \
+                offset = (offset + field_align - 1) / field_align *  \
+                         field_align;                                \
+                if (field_align > align) {                           \
+                    align = field_align;                             \
+                }                                                    \
+            } else if (decl->representation ==                       \
+                       FREYA_REPR_TRANSPARENT) {                     \
+                align = field_align;                                 \
+            }                                                        \
             if (offsets != NULL) {                                   \
                 offsets[i] = offset;                                 \
             }                                                        \
             offset += field_size;                                    \
-            if (field_align > align) {                               \
-                align = field_align;                                 \
-            }                                                        \
         }                                                            \
         if (alignment != NULL) {                                     \
             *alignment = align;                                      \
         }                                                            \
-        return (offset + align - 1) / align * align;                 \
+        if (decl->representation == FREYA_REPR_C) {                  \
+            return (offset + align - 1) / align * align;             \
+        }                                                            \
+        return offset;                                               \
     }
 
 typedef const FreyaStructDecl *(*FreyaStructLookup)(
@@ -92,10 +124,10 @@ typedef const FreyaStructDecl *(*FreyaStructLookup)(
 typedef const FreyaIrStructDecl *(*FreyaIrStructLookup)(
     const void *context, const char *name);
 
-FREYA_DEFINE_C_STRUCT_LAYOUT(freya_c_struct_layout, FreyaStructDecl,
-                             FreyaStructField, FreyaStructLookup)
-FREYA_DEFINE_C_STRUCT_LAYOUT(freya_ir_c_struct_layout,
-                             FreyaIrStructDecl, FreyaIrStructField,
-                             FreyaIrStructLookup)
+FREYA_DEFINE_STRUCT_LAYOUT(freya_struct_layout, FreyaStructDecl,
+                           FreyaStructField, FreyaStructLookup)
+FREYA_DEFINE_STRUCT_LAYOUT(freya_ir_struct_layout,
+                           FreyaIrStructDecl, FreyaIrStructField,
+                           FreyaIrStructLookup)
 
 #endif

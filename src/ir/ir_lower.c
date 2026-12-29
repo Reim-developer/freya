@@ -713,7 +713,7 @@ void freya_ir_lower_program(FreyaArena *arena,
                            FreyaIrStructField, out_field);
         }
         out_decl.is_builtin = decl->is_builtin;
-        out_decl.is_repr_c = decl->is_repr_c;
+        out_decl.representation = decl->representation;
         out_decl.is_class = decl->is_class;
         FREYA_VEC_PUSH(arena, &out->structs, FreyaIrStructDecl,
                        out_decl);

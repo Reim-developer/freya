@@ -870,6 +870,29 @@ const char *freya_annotation_string_arg(
     const FreyaAnnotation *annotation, const char *name,
     size_t positional);
 
+/* Declared memory layout of a structure, from the builtin
+   REPRESENTATION(...) annotation. NONE is an
+   ordinary structure with no foreign layout guarantee; such
+   a structure cannot cross a FOREIGN boundary. C is the C
+   field order, alignment, padding, and size. PACKED is
+   sequential fields with alignment 1 and no padding.
+   TRANSPARENT is exactly one field whose representation and
+   ABI the structure shares. */
+typedef enum {
+    FREYA_REPR_NONE,
+    FREYA_REPR_C,
+    FREYA_REPR_PACKED,
+    FREYA_REPR_TRANSPARENT
+} FreyaRepresentation;
+
+/* Layout named by a REPRESENTATION annotation in the list,
+   or FREYA_REPR_NONE when there is none or its layout value
+   is not C, PACKED, or TRANSPARENT. The checker diagnoses
+   duplicate, conflicting, and unknown representations; this
+   lookup only stamps the declaration for later phases. */
+FreyaRepresentation freya_representation_from_annotations(
+    const FreyaVec *annotations);
+
 typedef struct {
     const char *name;
     FreyaSpan span;
@@ -1044,8 +1067,8 @@ typedef struct FreyaStructDecl {
     FreyaVec type_params; /* FreyaTypeParam */
     FreyaVec fields; /* FreyaStructField */
     int is_builtin; /* synthetic Pair declaration */
-    int is_repr_c; /* declared repr(c) struct: C field layout,
-                      passable by value through the FFI */
+    FreyaRepresentation representation; /* REPRESENTATION
+                      layout declared on the structure */
     int is_class; /* declared with class: struct plus member
                      visibility, constructor, static methods,
                      and properties; values are struct values */

@@ -202,9 +202,12 @@ static void test_variadic_extern(void) {
         "no C ABI mapping");
 }
 
-static void test_repr_c_struct_by_value(void) {
+static void test_representation_c_struct_by_value(void) {
     expect_output(
-        "PRIVATE REPR(c) STRUCTURE DivResult:\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE DivResult:\n"
         "\tPUBLIC FIELD quot: i32\n"
         "\tPUBLIC FIELD rem: i32\n"
         "END STRUCTURE DivResult\n"
@@ -218,7 +221,10 @@ static void test_repr_c_struct_by_value(void) {
 #if !defined(_WIN32)
     /* ldiv_t is two longs: 16 bytes on POSIX, 8 on Windows. */
     expect_output(
-        "PRIVATE REPR(c) STRUCTURE LDivResult:\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE LDivResult:\n"
         "\tPUBLIC FIELD quot: integer\n"
         "\tPUBLIC FIELD rem: integer\n"
         "END STRUCTURE LDivResult\n"
@@ -231,7 +237,10 @@ static void test_repr_c_struct_by_value(void) {
         "14\n2\n");
     /* A double complex is a struct of two doubles by value. */
     expect_output(
-        "PRIVATE REPR(c) STRUCTURE Complex:\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Complex:\n"
         "\tPUBLIC FIELD re: float\n"
         "\tPUBLIC FIELD im: float\n"
         "END STRUCTURE Complex\n"
@@ -248,25 +257,37 @@ static void test_repr_c_struct_by_value(void) {
         "0\n");
 #endif
     expect_error(
-        "PRIVATE REPR(c) STRUCTURE Big:\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Big:\n"
         "\tPUBLIC FIELD a: integer\n"
         "\tPUBLIC FIELD b: integer\n"
         "\tPUBLIC FIELD c: integer\n"
+        "\tPUBLIC FIELD d: integer\n"
+        "\tPUBLIC FIELD e: integer\n"
+        "\tPUBLIC FIELD f: integer\n"
+        "\tPUBLIC FIELD g: integer\n"
+        "\tPUBLIC FIELD h: integer\n"
+        "\tPUBLIC FIELD i: integer\n"
         "END STRUCTURE Big\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION f(x: Big) RETURNS integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
-        "no C ABI mapping");
+        "at most 64 bytes");
     expect_error(
-        "PRIVATE REPR(c) STRUCTURE Named:\n"
+        "ANNOTATIONS\n"
+        "\tREPRESENTATION(C)\n"
+        "END\n"
+        "PRIVATE STRUCTURE Named:\n"
         "\tPUBLIC FIELD name: string\n"
         "END STRUCTURE Named\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION f(x: Named) RETURNS integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
-        "no C ABI mapping");
+        "no foreign layout");
 }
 
 static void test_persistent_callback_handle(void) {
@@ -323,7 +344,7 @@ int main(void) {
     RUN_TEST(test_qsort_callback);
     RUN_TEST(test_callback_error_propagates);
     RUN_TEST(test_variadic_extern);
-    RUN_TEST(test_repr_c_struct_by_value);
+    RUN_TEST(test_representation_c_struct_by_value);
     RUN_TEST(test_persistent_callback_handle);
     return UNITY_END();
 }

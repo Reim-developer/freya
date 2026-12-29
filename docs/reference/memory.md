@@ -158,8 +158,9 @@ The rules are explicit:
   independent graphs. A literal closure capturing a reference
   in `thread_spawn` is diagnosed, like a mutable capture.
 - Reference parameters and returns have no FFI or native
-  mapping and are rejected there; a `REPR(c)` structure cannot
-  contain a reference field. Passing a reference binding as a
+  mapping and are rejected there; a represented structure
+  (one declaring `REPRESENTATION`) cannot contain a
+  reference field. Passing a reference binding as a
   plain value dereferences and copies, as usual.
 - `void`, `pointer`, `Callback`, `Future`, `Task`, and
   `Iterator` cannot be aliased. A concrete value cannot

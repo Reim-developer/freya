@@ -96,6 +96,67 @@ hints, not guarantees, and applying both is an error.
 on a `FOREIGN`, `NATIVE`, `GENERATOR`, or `ASYNCHRONOUS` function is
 diagnosed, because the JIT cannot honor it there.
 
+### `REPRESENTATION(C)`, `REPRESENTATION(PACKED)`, and `REPRESENTATION(TRANSPARENT)`
+
+Declares the memory layout of a structure. The layout values
+are exactly `C`, `PACKED`, and `TRANSPARENT`, written
+positionally. `REPRESENTATION` applies only to a structure,
+never to a class, function, enumeration, trait, alias, field,
+parameter, variant, or constant, and a structure declares it
+at most once: a duplicate, a conflicting second layout, and
+an unknown layout value are errors.
+
+- `C` is the C layout: fields in declaration order, each
+  field aligned to its natural alignment, padding between
+  fields, and the size rounded to the strictest field
+  alignment. A `boolean`, `integer`, `boolean` structure is
+  24 bytes, with the `integer` at offset 8.
+- `PACKED` places fields sequentially with alignment 1 and
+  no padding. The same three fields are 10 bytes, with the
+  `integer` at offset 1. Field access in Freya is unchanged;
+  only the bytes at a foreign boundary are packed.
+- `TRANSPARENT` requires exactly one field and shares that
+  field's representation and ABI: a transparent wrapper
+  around a `float` crosses a foreign boundary exactly as a
+  `float`. Zero or multiple fields are an error.
+
+Every structure crossing a `FOREIGN` boundary must declare a
+layout, including a nested structure field reachable from
+the boundary and a generic structure at its concrete
+instantiation. A missing layout is a compile error. Fields
+crossing the boundary are scalar, `pointer`, or nested
+represented structures; string, container, class, dynamic,
+reference, function, and callback fields have no foreign
+layout and are rejected. A represented structure is at most
+64 bytes at the boundary. An ordinary structure without the
+annotation keeps its internal semantics and needs no layout
+until it crosses.
+
+```freya run
+ANNOTATIONS
+	REPRESENTATION(C)
+END
+PRIVATE STRUCTURE DivResult:
+    PUBLIC FIELD quot: i32
+    PUBLIC FIELD rem: i32
+END STRUCTURE DivResult
+
+PRIVATE UNSAFE FOREIGN FUNCTION c_div(numer: i32, denom: i32) RETURNS DivResult FROM LIBRARY "c" SYMBOL "div"
+
+PRIVATE FUNCTION main() RETURNS void:
+    VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)
+    print(d.quot)
+    print(d.rem)
+END FUNCTION main
+```
+
+**Results**
+
+```text
+3
+2
+```
+
 ### Reserved names
 
 `pure()`, `thread_safe()`, `stable()`, and `experimental()` are

@@ -2,17 +2,19 @@
 """Generate src/vm/vm_ffi_dispatch.inc.
 
 Dispatch covers up to 12 parameters with at most 12 integer-class
-and 8 float-class parameters. f32 travels in the low 32 bits of
+and 8 float-class slots; a represented structure contributes
+one slot per register eightbyte or homogeneous float leaf, so
+a signature carries at most 20 slots. f32 travels in the low 32 bits of
 a double slot, so classes are I (int64_t) and D (double) only.
 
-POSIX (SysV and AAPCS64) assigns integer and float registers
-from separate banks, so a count-based prototype with integer
-parameters first preserves register assignment; with at most 8
-float parameters none reaches the stack on either ABI, and
-integer stack slots keep their relative order. Win64 assigns
-the first four positions positionally, so its prototype keeps
-the first four classes and passes the rest as 64-bit stack
-slots. Variadic prototypes append ...; on Win64 the fixed
+POSIX (SysV and AAPCS64) and Windows ARM64 assign integer and
+float registers from separate banks, so a count-based
+prototype with integer parameters first preserves register
+assignment; with at most 8 float slots none reaches the stack
+on those ABIs, and integer stack slots keep their relative
+order. Win64 x86-64 assigns the first four positions
+positionally, so its prototype keeps the first four classes
+and passes the rest as 64-bit stack slots. Variadic prototypes append ...; on Win64 the fixed
 count decides where the ellipsis sits so the compiler emits
 the float-to-integer register duplication for variadic
 arguments in the first four positions.
@@ -115,7 +117,7 @@ def main():
     out.append("typedef int64_t I;")
     out.append("typedef double D;")
     out.append("typedef void V;")
-    for i in range(12):
+    for i in range(20):
         out.append(f"#define a{i} args[{i}].i")
         out.append(f"#define b{i} args[{i}].d")
         out.append(f"#define o{i} ordered[{i}].i")
@@ -145,7 +147,7 @@ def main():
         out.append(f"        {store}(result, fn call); return 1; }}")
     out.append("")
     # POSIX count dispatch
-    out.append("#if !defined(_WIN32)")
+    out.append("#if !defined(_WIN32) || defined(_M_ARM64)")
     out.append("static int ffi_dispatch_counts(void *function, int n_int,")
     out.append("                               int n_float, char return_class,")
     out.append("                               FreyaFfiSlot *args,")
@@ -156,8 +158,6 @@ def main():
     out.append("    switch (key) {")
     for n_int in range(13):
         for n_float in range(9):
-            if n_int + n_float > 12:
-                continue
             types = ["I"] * n_int + ["D"] * n_float
             emit_case(out, n_int * 9 + n_float, types, "args")
     out.append("    default:")
@@ -179,7 +179,7 @@ def main():
     out.append("        key = key * 2 + (pattern[i] == 'D' ? 1u : 0u);")
     out.append("    }")
     out.append("    key = key * 16 + (unsigned)head;")
-    out.append("    key = key * 16 + (unsigned)(argc - head);")
+    out.append("    key = key * 32 + (unsigned)(argc - head);")
     out.append("    (void)fixed;")
     out.append("    key = key * 9 + (return_class == 'I' ? 0u :")
     out.append("                     return_class == 'D' ? 1u : return_class == 'V' ? 2u : return_class == 'P' ? 3u : return_class == 'Q' ? 4u : return_class == 'R' ? 5u : return_class == 'S' ? 6u : return_class == 'T' ? 7u : 8u);")
@@ -188,14 +188,14 @@ def main():
         for bits in range(1 << head):
             head_types = ["D" if (bits >> (head - 1 - i)) & 1 else "I"
                           for i in range(head)]
-            for stack in range(9):
+            for stack in range(17):
                 argc = head + stack
-                if argc > 12:
+                if argc > 20:
                     continue
                 if head < 4 and stack > 0:
                     continue
                 types = head_types + ["I"] * stack
-                base = ((bits * 16 + head) * 16 + stack)
+                base = ((bits * 16 + head) * 32 + stack)
                 emit_case(out, base, types, "args")
     out.append("    default:")
     out.append("        return 0;")
@@ -244,7 +244,7 @@ def main():
     out.append("                                 FreyaFfiSlot *args,")
     out.append("                                 FreyaFfiSlot *result) {")
     out.append("#if defined(__x86_64__) && !defined(_WIN32)")
-    out.append("    FreyaFfiSlot ordered[12];")
+    out.append("    FreyaFfiSlot ordered[20];")
     out.append("    int n_int = 0;")
     out.append("    int n_float = 0;")
     out.append("    size_t i;")
@@ -352,7 +352,7 @@ def main():
     out.append("                                     return_class, args,")
     out.append("                                     result);")
     out.append("    }")
-    out.append("#if defined(_WIN32)")
+    out.append("#if defined(_WIN32) && !defined(_M_ARM64)")
     out.append("    return ffi_dispatch_win64(function, pattern, argc,")
     out.append("                              fixed, return_class, args,")
     out.append("                              result);")
@@ -381,7 +381,7 @@ def main():
     for name in ["CI", "CD", "CV", "CII", "CID", "CDI", "CDD",
                  "CDDD", "CDDDD"]:
         out.append(f"#undef {name}")
-    for i in range(12):
+    for i in range(20):
         for prefix in "abop":
             out.append(f"#undef {prefix}{i}")
     print("\n".join(out))

@@ -298,10 +298,6 @@ void freya_parser_parse_bodyless_function(Parser *parser,
 void freya_parser_parse_struct(Parser *parser,
                                FreyaProgram *program, int is_pub,
                                int is_generic);
-void freya_parser_parse_struct_repr(Parser *parser,
-                                    FreyaProgram *program,
-                                    int is_pub, int is_repr_c,
-                                    int is_generic);
 void freya_parser_parse_enum(Parser *parser, FreyaProgram *program,
                              int is_pub, int is_generic);
 void freya_parser_parse_trait(Parser *parser, FreyaProgram *program,

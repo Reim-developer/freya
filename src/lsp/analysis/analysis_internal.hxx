@@ -395,7 +395,7 @@ struct Builder {
                         word != "OVERLOAD" && word != "STATIC" &&
                         word != "REFERENCE" &&
                         word != "NATIVE" && word != "FOREIGN" &&
-                        word != "REPR" && word != "c") {
+                        word != "CLASS") {
                         return std::string();
                     }
                     seenPrefix = true;
