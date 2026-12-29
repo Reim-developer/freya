@@ -313,9 +313,11 @@ def int_sink(index, b):
          lambda v: [str(v + b), str(v - b)]),
         ("PRIVATE STRUCTURE KHolder:\n\tPUBLIC FIELD held: "
          "integer\nEND STRUCTURE KHolder\n\n",
-         "VARIABLE k_holder: KHolder = NEW KHolder(held: value)\n"
-         "print(k_holder.held)",
-         lambda v: [str(v)]),
+         "VARIABLE k_holders: ARRAY OF KHolder = ARRAY NEW "
+         "KHolder(held: value), NEW KHolder(held: value + 1) "
+         "END\nprint((k_holders AT 1).held - 1)\n"
+         "print((k_holders AT 0).held)",
+         lambda v: [str(v), str(v)]),
         ("", "VARIABLE k_items: ARRAY OF integer = ARRAY value, "
              "value + 1 END\nprint(k_items AT 1)\n"
              "print(len(k_items))",
@@ -331,9 +333,13 @@ def int_sink(index, b):
              "VARIABLE k_received: integer = k_channel.recv() "
              "OTHERWISE ABSENT\nprint(k_received)",
          lambda v: [str(v)]),
-        ("", "VARIABLE k_maybe: Maybe OF integer = Some(value)\n"
-             "MATCH k_maybe:\n\tCASE Some(inner) THEN "
-             "print(inner)\n\tCASE None THEN print(\"none\")\n"
+        ("PRIVATE STRUCTURE KHolder:\n\tPUBLIC FIELD held: "
+         "integer\nEND STRUCTURE KHolder\n\n",
+         "VARIABLE k_maybe: Maybe OF KHolder = Some(NEW "
+         "KHolder(held: value))\n"
+         "MATCH k_maybe:\n\tCASE Some(inner) THEN "
+         "print(inner.held)\n\tCASE None THEN "
+         "print(\"none\")\n"
              "END",
          lambda v: [str(v)]),
         ("", "VARIABLE k_result: Result OF integer AND string = "

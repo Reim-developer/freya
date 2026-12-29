@@ -353,67 +353,161 @@ static void emit_store_top_rcx(Gen *gen) {
     emit_store_value_rcx(gen, -32, 32);
 }
 
-/* LOAD_PATH inline: a short field-only walk, or a single index
-   step with the bounds check inline and the shared handler as
-   the out-of-bounds path (the index operand is still on the
-   stack there, so the handler records the exact diagnostic).
-   The walk borrows slot pointers from the root local; only the
-   final value is retained, by emit_load_retain, which also
-   dereferences a reference field. Structure and tuple field
-   arrays both sit at offset 16 of the value. Longer, mixed, or
-   payload walks take the helper. Returns 1 when emitted. */
+/* LOAD_PATH inline: a short mixed walk of field, index, and
+   enum payload steps, borrowing every intermediate slot from
+   the root local and retaining only the final value, by
+   emit_load_retain, which also dereferences a reference or
+   capture cell in the final slot. Structure and tuple field
+   arrays both sit at offset 16 of the value, the enum payload
+   slot at offset 24, and array items at offset 40 of the array
+   object. Each step checks the kind it steps into and an index
+   step checks the index kind and bounds; any failed check
+   leaves the index operands on the stack for the shared
+   handler, which records the exact diagnostic at the exact
+   span. Longer walks take the helper.
+   A following ENUM_TAG, ENUM_PAYLOAD, or FIELD_LOAD that is
+   not a jump target fuses into the walk: the tag reads the
+   variant from the borrowed slot with no enum copy at all,
+   and the payload and field forms append their step to the
+   walk. The fused success path jumps over the consumed
+   instruction; the helper fallback falls through to it with
+   the loaded value on the stack, exactly as the unfused
+   sequence would. Returns 1 when emitted. */
 static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
-                          size_t offset, size_t locals, long depth) {
+                          size_t offset, size_t locals, long depth,
+                          int fusion, uint16_t fusion_field,
+                          size_t after_fusion) {
     uint16_t root = freya_jit_read_u16(chunk, offset + 1);
     uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
     uint16_t i;
-    int field_only = steps <= 8;
+    uint16_t indexes = 0;
+    uint16_t index_pos = 0;
+    size_t helper[24];
+    size_t helper_count = 0;
+    size_t next;
+    if (steps > 8) {
+        return 0;
+    }
     for (i = 0; i < steps; i++) {
-        if (chunk->code[offset + 5 + i * 3] != 0) {
-            field_only = 0;
+        if (chunk->code[offset + 5 + i * 3] == 1) {
+            indexes++;
         }
     }
-    if (field_only) {
-        EMIT(gen, 0x49, 0x8d, 0xb6); /* lea rsi, [r14+root*32] */
-        freya_emit_u32(&gen->code, (uint32_t)(root * 32));
-        for (i = 0; i < steps; i++) {
-            uint16_t field =
-                freya_jit_read_u16(chunk, offset + 6 + i * 3);
-            emit_deref_rsi(gen);
+    EMIT(gen, 0x49, 0x8d, 0xb6); /* lea rsi, [r14+root*32] */
+    freya_emit_u32(&gen->code, (uint32_t)(root * 32));
+    for (i = 0; i <= steps; i++) {
+        uint8_t kind;
+        uint16_t field = 0;
+        if (i < steps) {
+            kind = chunk->code[offset + 5 + i * 3];
+            field = freya_jit_read_u16(chunk, offset + 6 + i * 3);
+        } else if (fusion == FREYA_OPCODE_ENUM_PAYLOAD) {
+            kind = 2;
+        } else if (fusion == FREYA_OPCODE_FIELD_LOAD) {
+            kind = 0;
+            field = fusion_field;
+        } else {
+            break;
+        }
+        emit_deref_rsi(gen);
+        if (kind == 0) {
+            size_t have;
+            EMIT(gen, 0x83, 0x3e, FREYA_TYPE_STRUCT);
+            /* cmp dword [rsi], struct */
+            have = emit_jcc(gen, 0x84); /* je have */
+            EMIT(gen, 0x83, 0x3e, FREYA_TYPE_TUPLE);
+            helper[helper_count++] = emit_jcc(gen, 0x85);
+            /* jne helper */
+            patch_here(gen, have);
             EMIT(gen, 0x48, 0x8b, 0x76, 0x10);
             /* mov rsi, [rsi+16] (field array) */
-            EMIT(gen, 0x48, 0x8d, 0xb6); /* lea rsi, [rsi+field*32] */
+            EMIT(gen, 0x48, 0x8d, 0xb6);
+            /* lea rsi, [rsi+field*32] */
             freya_emit_u32(&gen->code, (uint32_t)(field * 32));
+        } else if (kind == 2) {
+            EMIT(gen, 0x83, 0x3e, FREYA_TYPE_ENUM);
+            /* cmp dword [rsi], enum */
+            helper[helper_count++] = emit_jcc(gen, 0x85);
+            /* jne helper */
+            EMIT(gen, 0x48, 0x8b, 0x76, 0x18);
+            /* mov rsi, [rsi+24] (payload slot) */
+        } else {
+            int32_t slot_disp =
+                -(int32_t)(indexes - index_pos) * 32;
+            EMIT(gen, 0x83, 0x3e, FREYA_TYPE_ARRAY);
+            /* cmp dword [rsi], array */
+            helper[helper_count++] = emit_jcc(gen, 0x85);
+            /* jne helper */
+            EMIT(gen, 0x41, 0x83, 0xbc, 0x24);
+            /* cmp dword [r12+slot_disp], integer */
+            freya_emit_u32(&gen->code, (uint32_t)slot_disp);
+            EMIT(gen, FREYA_TYPE_INTEGER);
+            helper[helper_count++] = emit_jcc(gen, 0x85);
+            /* jne helper */
+            EMIT(gen, 0x48, 0x8b, 0x46, 0x08);
+            /* mov rax, [rsi+8] (array object) */
+            EMIT(gen, 0x49, 0x8b, 0x8c, 0x24);
+            /* mov rcx, [r12+slot_disp+8] (index payload) */
+            freya_emit_u32(&gen->code,
+                           (uint32_t)(slot_disp + 8));
+            EMIT(gen, 0x48, 0x3b, 0x48, 0x08);
+            /* cmp rcx, [rax+8] (length) */
+            helper[helper_count++] = emit_jcc(gen, 0x83);
+            /* jae helper */
+            EMIT(gen, 0x48, 0x8d, 0x70, 0x28);
+            /* lea rsi, [rax+40] (items) */
+            EMIT(gen, 0x48, 0xc1, 0xe1, 0x05); /* shl rcx, 5 */
+            EMIT(gen, 0x48, 0x01, 0xce);       /* add rsi, rcx */
+            index_pos++;
         }
-        emit_load_retain(gen, 1);
-        return 1;
     }
-    if (steps == 1 && chunk->code[offset + 5] == 1) {
-        size_t helper;
-        size_t next;
-        EMIT(gen, 0x49, 0x8d, 0xb6); /* lea rsi, [r14+root*32] */
-        freya_emit_u32(&gen->code, (uint32_t)(root * 32));
+    if (fusion == FREYA_OPCODE_ENUM_TAG) {
+        /* Check before popping the index operands, so a
+           non-enum still reaches the helper with the stack
+           intact and falls through to the tag instruction. */
         emit_deref_rsi(gen);
-        EMIT(gen, 0x48, 0x8b, 0x46, 0x08); /* mov rax, [rsi+8] */
-        EMIT(gen, 0x49, 0x8b, 0x4c, 0x24, 0xe8);
-        /* mov rcx, [r12-24] (index payload) */
-        EMIT(gen, 0x48, 0x3b, 0x48, 0x08); /* cmp rcx, [rax+8] */
-        helper = emit_jcc(gen, 0x83);      /* jae helper */
-        EMIT(gen, 0x48, 0x8d, 0x70, 0x28); /* lea rsi, [rax+40] */
-        EMIT(gen, 0x48, 0xc1, 0xe1, 0x05); /* shl rcx, 5 */
-        EMIT(gen, 0x48, 0x01, 0xce);       /* add rsi, rcx */
-        EMIT(gen, 0x49, 0x83, 0xec, 0x20); /* sub r12, 32 */
-        emit_load_retain(gen, 1);
-        next = emit_jmp(gen);
-        patch_here(gen, helper);
-        emit_helper_call(
-            gen, (uintptr_t)&freya_jit_op_build,
-            pack_op(FREYA_OPCODE_LOAD_PATH, root, steps, 0), offset,
-            locals, depth);
-        patch_here(gen, next);
-        return 1;
+        EMIT(gen, 0x83, 0x3e, FREYA_TYPE_ENUM);
+        /* cmp dword [rsi], enum */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        /* jne helper */
     }
-    return 0;
+    if (indexes > 0) {
+        EMIT(gen, 0x49, 0x81, 0xec); /* sub r12, indexes*32 */
+        freya_emit_u32(&gen->code, (uint32_t)indexes * 32);
+    }
+    if (fusion == FREYA_OPCODE_ENUM_TAG) {
+        EMIT(gen, 0x48, 0x8b, 0x46, 0x10);
+        /* mov rax, [rsi+16] (variant) */
+        EMIT(gen, 0x41, 0xc7, 0x04, 0x24);
+        /* mov dword [r12], integer */
+        freya_emit_u32(&gen->code, FREYA_TYPE_INTEGER);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x08);
+        /* mov [r12+8], rax */
+        EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x10);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x18);
+        EMIT(gen, 0x49, 0x83, 0xc4, 0x20); /* add r12, 32 */
+    } else {
+        emit_load_retain(gen, 1);
+    }
+    if (fusion >= 0) {
+        EMIT(gen, 0xe9); /* jmp after the fused instruction */
+        freya_jit_emit_jump_to(gen, after_fusion);
+        next = 0;
+    } else {
+        next = emit_jmp(gen);
+    }
+    for (i = 0; i < helper_count; i++) {
+        patch_here(gen, helper[i]);
+    }
+    emit_helper_call(
+        gen, (uintptr_t)&freya_jit_op_build,
+        pack_op(FREYA_OPCODE_LOAD_PATH, root, steps, 0), offset,
+        locals, depth);
+    if (fusion < 0) {
+        patch_here(gen, next);
+    }
+    return 1;
 }
 
 /* One-step store inline. A field step walks from the root
@@ -804,6 +898,135 @@ static void emit_sp_call_struct(Gen *gen, uintptr_t decl,
 #endif
     freya_emit_u32(&gen->code, count);
     emit_call_rax(gen, (uintptr_t)&freya_jit_build_struct);
+}
+
+/* Inline ENUM_TAG, ENUM_PAYLOAD, and FIELD_LOAD on the owned
+   operand top. The kind check keeps every other shape on the
+   specialized helper, which keeps the exact semantics. The
+   extracted value is retained before the base is released, as
+   the shared handlers do, so a payload or field that cycles
+   back to the base stays alive. The base copy rides the
+   native stack above the Windows shadow space while the
+   result is retained into the operand slot itself. */
+static void emit_release_native_temp(Gen *gen) {
+#if FREYA_JIT_WINDOWS
+    EMIT(gen, 0x48, 0x8d, 0x4c, 0x24, 0x20);
+    /* lea rcx, [rsp+32] */
+#else
+    EMIT(gen, 0x48, 0x8d, 0x7c, 0x24, 0x20);
+    /* lea rdi, [rsp+32] */
+#endif
+    emit_call_rax(gen, (uintptr_t)&freya_jit_release_slot);
+    EMIT(gen, 0x48, 0x83, 0xc4, 0x40); /* add rsp, 64 */
+}
+
+static void emit_copy_top_to_native_temp(Gen *gen) {
+    EMIT(gen, 0x48, 0x83, 0xec, 0x40); /* sub rsp, 64 */
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xe0);
+    /* mov rax, [r12-32] */
+    EMIT(gen, 0x48, 0x89, 0x44, 0x24, 0x20);
+    /* mov [rsp+32], rax */
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xe8);
+    EMIT(gen, 0x48, 0x89, 0x44, 0x24, 0x28);
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xf0);
+    EMIT(gen, 0x48, 0x89, 0x44, 0x24, 0x30);
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xf8);
+    EMIT(gen, 0x48, 0x89, 0x44, 0x24, 0x38);
+}
+
+static void emit_enum_tag_inline(Gen *gen) {
+    size_t helper;
+    size_t next;
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_ENUM);
+    /* cmp dword [r12-32], enum */
+    helper = emit_jcc(gen, 0x85); /* jne helper */
+    /* One 80-byte native frame: shadow space, the variant at
+       [rsp+40], and the base copy at [rsp+48] for the release,
+       so the variant survives the release call. */
+    EMIT(gen, 0x48, 0x83, 0xec, 0x50); /* sub rsp, 80 */
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xf0);
+    /* mov rax, [r12-16] (variant) */
+    EMIT(gen, 0x48, 0x89, 0x44, 0x24, 0x28);
+    /* mov [rsp+40], rax */
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xe0);
+    EMIT(gen, 0x48, 0x89, 0x44, 0x24, 0x30);
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xe8);
+    EMIT(gen, 0x48, 0x89, 0x44, 0x24, 0x38);
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xf0);
+    EMIT(gen, 0x48, 0x89, 0x44, 0x24, 0x40);
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xf8);
+    EMIT(gen, 0x48, 0x89, 0x44, 0x24, 0x48);
+#if FREYA_JIT_WINDOWS
+    EMIT(gen, 0x48, 0x8d, 0x4c, 0x24, 0x30);
+    /* lea rcx, [rsp+48] */
+#else
+    EMIT(gen, 0x48, 0x8d, 0x7c, 0x24, 0x30);
+    /* lea rdi, [rsp+48] */
+#endif
+    emit_call_rax(gen, (uintptr_t)&freya_jit_release_slot);
+    EMIT(gen, 0x48, 0x8b, 0x44, 0x24, 0x28);
+    /* mov rax, [rsp+40] (variant) */
+    EMIT(gen, 0x48, 0x83, 0xc4, 0x50); /* add rsp, 80 */
+    EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe0);
+    /* mov dword [r12-32], integer */
+    freya_emit_u32(&gen->code, FREYA_TYPE_INTEGER);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xe8);
+    /* mov [r12-24], rax */
+    EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf0);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf8);
+    next = emit_jmp(gen);
+    patch_here(gen, helper);
+    emit_sp_call_none(gen, (uintptr_t)&freya_jit_enum_tag);
+    patch_here(gen, next);
+}
+
+/* Shared tail of ENUM_PAYLOAD and FIELD_LOAD: rsi already
+   points at the borrowed payload or field slot inside the
+   owned top value. Copy the base to the native stack, retain
+   the borrowed value into the operand slot, then release the
+   base copy. */
+static void emit_extract_top_inline(Gen *gen) {
+    emit_copy_top_to_native_temp(gen);
+    EMIT(gen, 0x49, 0x83, 0xec, 0x20); /* sub r12, 32 */
+    emit_load_retain(gen, 1);
+    emit_release_native_temp(gen);
+}
+
+static void emit_enum_payload_inline(Gen *gen) {
+    size_t helper;
+    size_t next;
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_ENUM);
+    /* cmp dword [r12-32], enum */
+    helper = emit_jcc(gen, 0x85); /* jne helper */
+    EMIT(gen, 0x49, 0x8b, 0x74, 0x24, 0xf8);
+    /* mov rsi, [r12-8] (payload slot) */
+    emit_extract_top_inline(gen);
+    next = emit_jmp(gen);
+    patch_here(gen, helper);
+    emit_sp_call_none(gen, (uintptr_t)&freya_jit_enum_payload);
+    patch_here(gen, next);
+}
+
+static void emit_field_load_inline(Gen *gen, uint16_t field) {
+    size_t helper[1];
+    size_t have;
+    size_t next;
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_STRUCT);
+    /* cmp dword [r12-32], struct */
+    have = emit_jcc(gen, 0x84); /* je have */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_TUPLE);
+    helper[0] = emit_jcc(gen, 0x85); /* jne helper */
+    patch_here(gen, have);
+    EMIT(gen, 0x49, 0x8b, 0x74, 0x24, 0xf0);
+    /* mov rsi, [r12-16] (field array) */
+    EMIT(gen, 0x48, 0x8d, 0xb6); /* lea rsi, [rsi+field*32] */
+    freya_emit_u32(&gen->code, (uint32_t)(field * 32));
+    emit_extract_top_inline(gen);
+    next = emit_jmp(gen);
+    patch_here(gen, helper[0]);
+    emit_sp_call_imm(gen, (uintptr_t)&freya_jit_field_load, field);
+    patch_here(gen, next);
 }
 
 /* Adjust the operand top by a signed number of slots. */
@@ -1851,9 +2074,29 @@ FreyaJitCode *freya_jit_compile_general(
                     offset, locals, depth);
             }
             break;
-        case FREYA_OPCODE_LOAD_PATH:
+        case FREYA_OPCODE_LOAD_PATH: {
+            int fusion = -1;
+            uint16_t fusion_field = 0;
+            size_t after_fusion = ip;
+            if (ip < chunk->count && !is_target[ip] &&
+                ((FreyaOpcode)chunk->code[ip] ==
+                     FREYA_OPCODE_ENUM_TAG ||
+                 (FreyaOpcode)chunk->code[ip] ==
+                     FREYA_OPCODE_ENUM_PAYLOAD ||
+                 (FreyaOpcode)chunk->code[ip] ==
+                     FREYA_OPCODE_FIELD_LOAD)) {
+                fusion = chunk->code[ip];
+                if (fusion == FREYA_OPCODE_FIELD_LOAD) {
+                    fusion_field =
+                        freya_jit_read_u16(chunk, ip + 1);
+                }
+                after_fusion =
+                    ip + freya_bytecode_instruction_length(chunk,
+                                                           ip);
+            }
             if (!emit_load_path(&gen, chunk, offset, locals,
-                                depth)) {
+                                depth, fusion, fusion_field,
+                                after_fusion)) {
                 emit_helper_call(
                     &gen, (uintptr_t)&freya_jit_op_build,
                     pack_op(opcode,
@@ -1862,6 +2105,7 @@ FreyaJitCode *freya_jit_compile_general(
                     offset, locals, depth);
             }
             break;
+        }
         case FREYA_OPCODE_LOAD_REFERENCE_PATH: {
             uint16_t root = freya_jit_read_u16(chunk, offset + 1);
             uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
@@ -1941,15 +2185,14 @@ FreyaJitCode *freya_jit_compile_general(
                 offset, locals, depth);
             break;
         case FREYA_OPCODE_FIELD_LOAD:
-            emit_sp_call_imm(&gen, (uintptr_t)&freya_jit_field_load,
-                             freya_jit_read_u16(chunk, offset + 1));
+            emit_field_load_inline(
+                &gen, freya_jit_read_u16(chunk, offset + 1));
             break;
         case FREYA_OPCODE_ENUM_TAG:
-            emit_sp_call_none(&gen, (uintptr_t)&freya_jit_enum_tag);
+            emit_enum_tag_inline(&gen);
             break;
         case FREYA_OPCODE_ENUM_PAYLOAD:
-            emit_sp_call_none(&gen,
-                              (uintptr_t)&freya_jit_enum_payload);
+            emit_enum_payload_inline(&gen);
             break;
         case FREYA_OPCODE_MAKE_CELL:
             emit_sp_call_none(&gen, (uintptr_t)&freya_jit_make_cell);
