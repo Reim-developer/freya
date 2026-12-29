@@ -38,7 +38,7 @@
  *
  * Scheduling is explicit. Calling an async function only creates
  * a future; spawn enqueues a task, awaiting a future
- * enqueues it, and block_on drives the event loop until its
+ * enqueues it, and block_on_task drives the event loop until its
  * future completes. There is no hidden executor: a spawned task
  * that nobody drives does not run, and pending tasks left when
  * main returns are dropped. The loop is cooperative and
@@ -46,7 +46,7 @@
  * socket readiness, HTTPS transfers on the libcurl multi
  * handle, and file and DNS work queued on the libuv
  * threadpool are the readiness sources. The readiness machinery is libuv
- * (vm_reactor.c): one loop per VM, driven by block_on with
+ * (vm_reactor.c): one loop per VM, driven by block_on_task with
  * UV_RUN_NOWAIT while work is runnable and UV_RUN_ONCE to
  * park, never UV_RUN_DEFAULT. Timers are one-shot uv_timer
  * handles, cross-thread channel readiness wakes only the
@@ -60,7 +60,7 @@
  *
  * Errors are captured into the future, not raised into the
  * loop: a failing task stores its message, and the error
- * re-raises at the await, block_on, or join point that observes
+ * re-raises at the await, block_on_task, or join point that observes
  * it. Cancellation is cooperative: cancel() on a waiting task
  * resumes it with a cancellation error at its await point;
  * cancel() on an unstarted task fails it immediately. A task
@@ -138,9 +138,9 @@ enum {
 
 /* Blocking-select condition: one process-wide condition for
    the one waiter with no loop to park on, a select outside
-   block_on. Channel state changes broadcast here (through
+   block_on_task. Channel state changes broadcast here (through
    channel_signal in vm_thread.c) in addition to waking the
-   reactors registered on that channel. block_on itself
+   reactors registered on that channel. block_on_task itself
    parks on the VM's libuv loop, never here, so an async
    loop is woken only by its own timers, its own queued
    work,
@@ -566,7 +566,7 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
             return 1;
         }
         /* Arm the one-shot uv_timer; its callback enqueues
-           this future at the deadline and block_on parks on
+           this future at the deadline and block_on_task parks on
            the loop instead of scanning deadlines. Arming is
            idempotent, so a re-poll before the deadline (a
            wake for another readiness source) is harmless. */
@@ -1037,7 +1037,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
         }
         freya_vm_future_fail(vm, future, "task exited", 0);
         /* vm->failed and vm->exited stay set: exit in a task
-           exits the program, and block_on observes it. */
+           exits the program, and block_on_task observes it. */
     } else {
         freya_vm_defer_run_all(vm);
         FreyaValue result = vm->result;
@@ -1083,7 +1083,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
 /* Polls one future; returns 1 when it made progress (ran a
    frame, completed, or failed), 0 when it needs no requeue,
    and -1 when a primitive is still waiting on readiness and
-   block_on must requeue it for the next turn. block_on parks
+   block_on_task must requeue it for the next turn. block_on_task parks
    on the reactor between turns when nothing progressed, so
    readiness is signaled, never polled. */
 /* Cancels a primitive future's native wait, so a cancelled
@@ -1261,7 +1261,7 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
 
 /* Channel waiter queues. A send or recv primitive that proves
    not ready waits in its channel's FIFO queue instead of the
-   run queue. block_on rechecks only the head of each direction
+   run queue. block_on_task rechecks only the head of each direction
    after a turn and after a reactor wake: a full channel rejects
    every other sender and an empty channel rejects every other
    receiver, so polling all waiters each turn is quadratic in
@@ -1337,7 +1337,7 @@ static void channel_waiter_push(FreyaVm *vm, FreyaValue future,
        uv_async, and no other parked VM. Removed when the
        waiter completes or the VM finishes. Registration
        after the not-ready poll cannot lose a wakeup:
-       block_on rechecks waiter heads after the turn, and a
+       block_on_task rechecks waiter heads after the turn, and a
        signal after that leaves the async handle pending, so
        the parking uv_run returns at once. */
     freya_vm_channel_interest_add(channel,
@@ -1533,7 +1533,7 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                    vm->run_queue_head * 2 >= vm->run_queue_count) {
             /* Compact when the consumed prefix dominates, so
                the queue array does not grow without bound over
-               a long block_on. */
+               a long block_on_task. */
             size_t remaining =
                 vm->run_queue_count - vm->run_queue_head;
             memmove(vm->run_queue,
@@ -1670,10 +1670,10 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
     }
 }
 
-/* Outermost block_on exit drops still-pending spawned tasks:
+/* Outermost block_on_task exit drops still-pending spawned tasks:
    their deferred cleanups run (suppressed, as cancellation),
    they become cancelled, and no background executor keeps
-   them alive for a later block_on. */
+   them alive for a later block_on_task. */
 FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
                              FreyaSpan span) {
     FreyaValue result;
@@ -1698,7 +1698,7 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
     vm->spawned_count = 0;
     /* Run closing callbacks for timers cancelled by the drop
        now, so their futures release promptly instead of at
-       the next block_on or VM destroy. */
+       the next block_on_task or VM destroy. */
     freya_vm_reactor_run_nowait(vm);
     freya_vm_drain_finalizers(vm);
     return result;

@@ -11,7 +11,7 @@
 #include "uv.h"
 #include "vm/platform.h"
 
-/* The libuv reactor behind block_on.
+/* The libuv reactor behind block_on_task.
  *
  * Ownership is unambiguous: libuv owns the OS readiness
  * machinery (epoll, kqueue, IOCP), one-shot timers, the
@@ -29,14 +29,14 @@
  * vm_reactor_process.c are the only places that name uv
  * types, and the reactor is an opaque pointer in the VM.
  *
- * One loop per VM, created lazily at the first block_on,
+ * One loop per VM, created lazily at the first block_on_task,
  * never the default loop: thread VMs each run their own
  * heap and their own loop, so no loop is shared across
- * threads. block_on drives the loop, never the reverse: it
+ * threads. block_on_task drives the loop, never the reverse: it
  * runs UV_RUN_NOWAIT while scheduler work is runnable and
  * UV_RUN_ONCE to park when nothing is, and never
  * UV_RUN_DEFAULT, which would swallow pending spawned tasks
- * that outermost block_on exit must drop. Callbacks never
+ * that outermost block_on_task exit must drop. Callbacks never
  * run Freya code: the async callback is a pure wakeup and
  * the timer callback only enqueues its future for the
  * scheduler to poll, so error capture and deferred cleanup
@@ -146,7 +146,7 @@ struct FreyaWork {
 
 static void reactor_async_callback(uv_async_t *async) {
     /* Pure wakeup: returning from uv_run is the signal, and
-       block_on rechecks its own readiness. No Freya code,
+       block_on_task rechecks its own readiness. No Freya code,
        no VM dereference, so a wake racing destroy is safe. */
     (void)async;
 }

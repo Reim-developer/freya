@@ -725,7 +725,7 @@ void *freya_vm_channel_identity(FreyaValue channel) {
 
 /* Wakes the VMs waiting on this channel: each registered
    reactor through uv_async, plus blocking selects parked
-   on the process-wide condition (a select outside block_on
+   on the process-wide condition (a select outside block_on_task
    has no loop). Async loops without interest on this
    channel are not woken. The locked form runs with the
    channel mutex held, where the interest list is stable;

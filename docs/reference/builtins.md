@@ -129,19 +129,20 @@ assert_eq failed: expected 43, got 42
 
 ## Process and concurrency
 
-These six builtins are plain names, like `print`: no import
+These four builtins are plain names, like `print`: no import
 and no qualifier. They are the complete list; every other
 native operation is reached through an imported standard
 library module by its bound module name, `alias::name(...)` or
 `std::strings::name(...)` (see [Modules](modules.md)).
+Scheduling and driving asynchronous tasks are explicit imports,
+`spawn_task` and `block_on_task` from `std::asynchronous`
+(see [Asynchronous and await](../guide/asynchronous.md)).
 
 | Builtin | Type | Semantics |
 | --- | --- | --- |
 | `args()` | `ARRAY OF string` | The program arguments after the script name. |
 | `env(name)` | `Maybe OF string` | The environment variable `name`, or `None` when unset. |
 | `exit(code)` | diverges | Ends the process with `code` after flushing output. |
-| `block_on(future)` | `T` | Runs a `Future OF T` or `Task OF T` to completion on the current thread. |
-| `spawn(future)` | `Task OF T` | Schedules a `Future OF T` on the current thread's scheduler. |
 | `thread_spawn(closure)` | `JoinHandle OF T` | Runs a `Function() RETURNS T` closure on a new thread with deep-copied captures. A literal closure capturing a `MUTABLE VARIABLE` is an error; capture a snapshot or use a channel. |
 
 ```freya run

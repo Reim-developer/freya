@@ -44,7 +44,7 @@ counts, end-of-stream emptiness, and deadlines (30 seconds
 shared by resolution and connection establishment for
 `connect_asynchronous`, 30 seconds of inactivity for reads and
 writes, no deadline for `accept_asynchronous`). They wait on the
-libuv reactor behind `block_on` instead of blocking the
+libuv reactor behind `block_on_task` instead of blocking the
 event loop, so other tasks keep running. A stream or
 listener is the same value in both forms and moves between
 them freely: a stream from `connect_asynchronous` reads
@@ -61,7 +61,7 @@ the stream usable. Closing a stream or listener with an
 operation pending fails that operation with the
 closed-handle `Failure` promptly; closing twice is a
 no-op. An operation still pending when the outermost
-`block_on` returns is dropped with its task, as other
+`block_on_task` returns is dropped with its task, as other
 asynchronous work is.
 
 Name resolution for `connect_asynchronous` is the c-ares

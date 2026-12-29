@@ -443,7 +443,7 @@
           "name": "variable.language.self.freya"
         },
         {
-          "match": "\\b(print|println|len|push|pop|assert|panic|exit|range|map|filter|fold|sum|str|type_of|input|block_on)\\b(?=\\s*\\()",
+          "match": "\\b(print|println|len|push|pop|assert|panic|exit|range|map|filter|fold|sum|str|type_of|input)\\b(?=\\s*\\()",
           "name": "support.function.builtin.freya"
         }
       ]

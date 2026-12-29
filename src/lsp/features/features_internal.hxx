@@ -96,8 +96,6 @@ inline const std::vector<Builtin> &builtins() {
         {"args", "FUNCTION args() RETURNS ARRAY OF string"},
         {"env", "FUNCTION env(name: string) RETURNS Maybe OF string"},
         {"exit", "FUNCTION exit(code: integer) RETURNS void"},
-        {"block_on", "FUNCTION block_on(future: Future OF T) RETURNS T"},
-        {"spawn", "FUNCTION spawn(future: Future OF T) RETURNS Task OF T"},
         {"Channel", "NEW Channel OF T(capacity: integer) RETURNS Channel OF T; NEW Channel OF T(capacity: unbounded) RETURNS Channel OF T"},
         {"thread_spawn",
          "FUNCTION thread_spawn(work: Function() RETURNS T) RETURNS JoinHandle OF T"},

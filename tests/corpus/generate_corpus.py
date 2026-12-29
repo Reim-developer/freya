@@ -1353,26 +1353,28 @@ def asynchronous_cases():
     cases = []
     for index, value in enumerate([0, 1, 7, 42, -5, 1000]):
         cases.append((
-            f"asynchronous-sleep-spawn-{index}",
-            "FROM std IMPORT asynchronous AS "
-            "asynchronous\n\n"
+            f"asynchronous-sleep-spawn-task-{index}",
+            "FROM std IMPORT asynchronous\n"
+            "FROM std::asynchronous IMPORT spawn_task, "
+            "block_on_task\n\n"
             "PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) "
             "RETURNS Future OF integer:\n"
             "\tAWAIT asynchronous::sleep(1)\n"
             "\tRETURN x * 2\nEND FUNCTION fetch\n\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS "
             "Future OF integer:\n"
-            f"\tVARIABLE task: Task OF integer = spawn(fetch("
+            f"\tVARIABLE task: Task OF integer = spawn_task(fetch("
             f"{value}))\n"
             "\tVARIABLE direct: integer = AWAIT fetch(21)\n"
             "\tRETURN direct + AWAIT task\nEND FUNCTION run\n\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tprint(block_on(run()))\nEND FUNCTION main\n",
+            "\tprint(block_on_task(run()))\nEND FUNCTION main\n",
             f"{42 + value * 2}\n"))
         cases.append((
             f"asynchronous-channel-{index}",
-            "FROM std IMPORT asynchronous AS "
-            "asynchronous\n\n"
+            "FROM std IMPORT asynchronous\n"
+            "FROM std::asynchronous IMPORT spawn_task, "
+            "block_on_task\n\n"
             "PRIVATE ASYNCHRONOUS FUNCTION produce(channel: "
             "Channel OF integer, value: integer) RETURNS "
             "Future OF void:\n"
@@ -1383,7 +1385,7 @@ def asynchronous_cases():
             "Future OF integer:\n"
             "\tVARIABLE channel: Channel OF integer = NEW "
             "Channel OF integer(capacity: 1)\n"
-            f"\tVARIABLE task: Task OF void = spawn(produce("
+            f"\tVARIABLE task: Task OF void = spawn_task(produce("
             f"channel, {value}))\n"
             "\tVARIABLE received: integer = MATCH AWAIT "
             "asynchronous::recv OF integer(channel) { CASE Some(inner) "
@@ -1391,11 +1393,13 @@ def asynchronous_cases():
             "\tAWAIT task\n"
             "\tRETURN received\nEND FUNCTION run\n\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tprint(block_on(run()))\nEND FUNCTION main\n",
+            "\tprint(block_on_task(run()))\nEND FUNCTION main\n",
             f"{value}\n"))
     cases.append((
         "asynchronous-tcp-loopback",
-        "FROM std IMPORT tcp\n\n"
+        "FROM std IMPORT tcp\n"
+        "FROM std::asynchronous IMPORT spawn_task, "
+        "block_on_task\n\n"
         "PRIVATE ASYNCHRONOUS FUNCTION echo_server(listener: "
         "tcp::TcpListener) RETURNS Future OF (Result OF void "
         "AND string):\n"
@@ -1427,7 +1431,7 @@ def asynchronous_cases():
         "\tVARIABLE port: integer = listener.local_port() "
         "OTHERWISE ERROR\n"
         "\tVARIABLE server: Task OF (Result OF void AND "
-        "string) = spawn(echo_server(listener))\n"
+        "string) = spawn_task(echo_server(listener))\n"
         "\tVARIABLE reply: string = AWAIT client(port) "
         "OTHERWISE ERROR\n"
         "\tVARIABLE served: Result OF void AND string = AWAIT "
@@ -1436,7 +1440,7 @@ def asynchronous_cases():
         "\tlistener.close()\n"
         "\tRETURN Success(reply)\nEND FUNCTION run\n\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(block_on(run()).value_or(\"failed\"))\n"
+        "\tprint(block_on_task(run()).value_or(\"failed\"))\n"
         "END FUNCTION main\n",
         "4\n5\ntrue\nping!\n"))
     return cases

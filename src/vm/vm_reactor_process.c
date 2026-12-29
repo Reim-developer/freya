@@ -1385,7 +1385,7 @@ int freya_vm_reactor_process_wait_sync(
     }
     /* Pump this VM's loop, never the scheduler: callbacks
        record child state and enqueue other futures, which
-       the next block_on turn polls. The deadline is
+       the next block_on_task turn polls. The deadline is
        checked between turns; a one-shot timer bounds the
        park when the child is the only thing left to wait
        for, so the kill lands at the deadline instead of

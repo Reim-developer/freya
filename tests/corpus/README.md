@@ -23,7 +23,7 @@ Run a shard. Generated cases execute in process through
 `corpus_runner`, each twice, once with the JIT forced on
 and once with it off, compared against the oracle and
 against each other. The special families (live
-asynchronous sleep, spawn, channel, and TCP loopback;
+asynchronous sleep, spawn_task, channel, and TCP loopback;
 real `LIBRARY "c"` and `LIBRARY "m"` foreign calls; and
 the multi-package fixture under `fixtures/packages`,
 where the app path-depends on alpha and alpha

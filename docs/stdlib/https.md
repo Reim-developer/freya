@@ -379,7 +379,7 @@ true
 
 The example checks policy and validation only, so it runs
 without a network. Point `fetch` at a real `https://` endpoint and drive
-it with `block_on` to fetch a body, following redirects
+it with `block_on_task` from `std::asynchronous` to fetch a body, following redirects
 with the default budget.
 
 ---
