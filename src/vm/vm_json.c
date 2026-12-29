@@ -1,5 +1,6 @@
 #include "vm/internal.h"
 
+#include "core/alloc.h"
 #include "core/utf8.h"
 #include "yyjson.h"
 
@@ -25,6 +26,16 @@
      offset; a syntax error before that offset still wins.
    - Duplicate object keys take the last value at the first
      position, because conversion inserts into the Freya map.
+   - Object keys are interned in a per-parse cache keyed by
+     the decoded key bytes: a repeated-shape document (an
+     array of API objects) allocates one string per distinct
+     key, and every later occurrence retains that shared
+     string instead of allocating and copying its own. The
+     cache holds one reference per distinct key and releases
+     them all when the parse ends, so nothing outlives the
+     parse except the keys the result itself holds. Escaped
+     and literal spellings of one key decode to the same
+     bytes and therefore intern to the same string.
    - Numbers are float: integers above 2^53 lose precision, a
      number that overflows float is a Failure, -0 keeps its sign,
      and stringifying a non-finite number is a runtime error
@@ -69,6 +80,158 @@ static const FreyaIrEnumDecl *json_decl(FreyaVm *vm) {
 static FreyaValue json_value(const FreyaIrEnumDecl *decl, size_t variant,
                              FreyaValue payload) {
     return freya_value_enum(decl, variant, payload);
+}
+
+/* Per-parse object-key cache: open addressing over the decoded
+   key bytes, linear probing, grown at load factor 0.7 like the
+   map itself. The first 32 slots live on the stack, so the
+   common repeated-shape document never allocates the table;
+   only a document with more distinct keys moves it to the
+   heap. An entry owns one reference to its key string; a hit
+   returns a retained reference to that shared string. */
+#define JSON_KEY_CACHE_STACK_SLOTS 32
+
+typedef struct {
+    uint64_t hash;
+    FreyaValue key; /* string, or void for an empty slot */
+} JsonKeyCacheEntry;
+
+typedef struct {
+    JsonKeyCacheEntry *entries;
+    JsonKeyCacheEntry stack_entries[JSON_KEY_CACHE_STACK_SLOTS];
+    size_t capacity;
+    size_t count;
+} JsonKeyCache;
+
+static uint64_t json_key_hash_mix(uint64_t hash) {
+    hash ^= hash >> 30;
+    hash *= UINT64_C(0xBF58476D1CE4E5B9);
+    hash ^= hash >> 27;
+    hash *= UINT64_C(0x94D049BB133111EB);
+    hash ^= hash >> 31;
+    return hash;
+}
+
+/* Word-at-a-time hash of the key bytes, in the same shape as
+   the map hash in vm_collection.c: overlapping head and tail
+   loads cover short keys without reading outside
+   data[0..length), and the splitmix64 finalizer avalanches
+   the low bits the slot mask consumes. */
+static uint64_t json_key_hash(const char *data, size_t length) {
+    uint64_t hash = UINT64_C(0xCBF29CE484222325) ^
+                    (uint64_t)length *
+                        UINT64_C(0x9E3779B97F4A7C15);
+    if (length >= 16) {
+        size_t at = 0;
+        while (at + 16 <= length) {
+            uint64_t head;
+            uint64_t tail;
+            memcpy(&head, data + at, sizeof head);
+            memcpy(&tail, data + at + 8, sizeof tail);
+            hash = json_key_hash_mix(hash ^ head);
+            hash ^= tail;
+            at += 16;
+        }
+        if (at < length) {
+            uint64_t tail;
+            memcpy(&tail, data + length - 8, sizeof tail);
+            hash ^= tail;
+        }
+    } else if (length >= 8) {
+        uint64_t head;
+        uint64_t tail;
+        memcpy(&head, data, sizeof head);
+        memcpy(&tail, data + length - 8, sizeof tail);
+        hash = json_key_hash_mix(hash ^ head);
+        hash ^= tail;
+    } else if (length >= 4) {
+        uint32_t head;
+        uint32_t tail;
+        memcpy(&head, data, sizeof head);
+        memcpy(&tail, data + length - 4, sizeof tail);
+        hash ^= ((uint64_t)head << 32) | (uint64_t)tail;
+    } else if (length > 0) {
+        hash ^= ((uint64_t)(unsigned char)data[0] << 16) |
+                ((uint64_t)(unsigned char)data[length / 2] << 8) |
+                (uint64_t)(unsigned char)data[length - 1];
+    }
+    return json_key_hash_mix(hash);
+}
+
+static void json_key_cache_init(JsonKeyCache *cache) {
+    memset(cache->stack_entries, 0, sizeof cache->stack_entries);
+    cache->entries = cache->stack_entries;
+    cache->capacity = JSON_KEY_CACHE_STACK_SLOTS;
+    cache->count = 0;
+}
+
+static void json_key_cache_grow(JsonKeyCache *cache) {
+    size_t capacity = cache->capacity * 2;
+    JsonKeyCacheEntry *entries = (JsonKeyCacheEntry *)freya_xmalloc(
+        capacity * sizeof *entries);
+    size_t mask = capacity - 1;
+    size_t i;
+    memset(entries, 0, capacity * sizeof *entries);
+    for (i = 0; i < cache->capacity; i++) {
+        JsonKeyCacheEntry entry = cache->entries[i];
+        size_t at;
+        if (entry.key.kind == FREYA_TYPE_VOID) {
+            continue;
+        }
+        at = (size_t)entry.hash & mask;
+        while (entries[at].key.kind != FREYA_TYPE_VOID) {
+            at = (at + 1) & mask;
+        }
+        entries[at] = entry;
+    }
+    if (cache->entries != cache->stack_entries) {
+        free(cache->entries);
+    }
+    cache->entries = entries;
+    cache->capacity = capacity;
+}
+
+/* The interned key for these bytes as an owned reference: the
+   shared string retained on a hit, a fresh string the cache
+   also retains on a miss. */
+static FreyaValue json_intern_key(JsonKeyCache *cache,
+                                  const char *data, size_t length) {
+    uint64_t hash;
+    size_t mask;
+    size_t at;
+    if ((cache->count + 1) * 10 > cache->capacity * 7) {
+        json_key_cache_grow(cache);
+    }
+    hash = json_key_hash(data, length);
+    mask = cache->capacity - 1;
+    at = (size_t)hash & mask;
+    for (;;) {
+        JsonKeyCacheEntry *entry = &cache->entries[at];
+        if (entry->key.kind == FREYA_TYPE_VOID) {
+            entry->hash = hash;
+            entry->key = freya_value_string(data, length);
+            cache->count++;
+            return freya_value_retain(entry->key);
+        }
+        if (entry->hash == hash &&
+            entry->key.string->length == length &&
+            memcmp(entry->key.string->data, data, length) == 0) {
+            return freya_value_retain(entry->key);
+        }
+        at = (at + 1) & mask;
+    }
+}
+
+static void json_key_cache_release(JsonKeyCache *cache) {
+    size_t i;
+    for (i = 0; i < cache->capacity; i++) {
+        if (cache->entries[i].key.kind != FREYA_TYPE_VOID) {
+            freya_value_release(cache->entries[i].key);
+        }
+    }
+    if (cache->entries != cache->stack_entries) {
+        free(cache->entries);
+    }
 }
 
 static FreyaValue parse_error(FreyaVm *vm, size_t result_enum_index,
@@ -116,6 +279,7 @@ static size_t depth_exceeded_offset(const char *data, size_t length) {
 }
 
 static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
+                                JsonKeyCache *keys,
                                 yyjson_val *value) {
     if (yyjson_is_null(value)) {
         return json_value(decl, JSON_NULL, freya_value_void());
@@ -147,7 +311,8 @@ static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
         size_t max;
         yyjson_val *element;
         yyjson_arr_foreach(value, index, max, element) {
-            array.array->items[index] = convert_value(decl, element);
+            array.array->items[index] =
+                convert_value(decl, keys, element);
         }
         return json_value(decl, JSON_ARRAY, array);
     }
@@ -163,9 +328,9 @@ static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
         yyjson_obj_foreach(value, index, max, key, element) {
             freya_vm_map_insert_owned(
                 &map,
-                freya_value_string(yyjson_get_str(key),
-                                   yyjson_get_len(key)),
-                convert_value(decl, element));
+                json_intern_key(keys, yyjson_get_str(key),
+                                yyjson_get_len(key)),
+                convert_value(decl, keys, element));
         }
         return json_value(decl, JSON_OBJECT, map);
     }
@@ -227,9 +392,15 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
         freya_value_release(text);
         return result;
     }
-    result = freya_value_enum(
-        vm->program->enums[result_enum_index], 0,
-        convert_value(json_decl(vm), yyjson_doc_get_root(doc)));
+    {
+        JsonKeyCache keys;
+        json_key_cache_init(&keys);
+        result = freya_value_enum(
+            vm->program->enums[result_enum_index], 0,
+            convert_value(json_decl(vm), &keys,
+                          yyjson_doc_get_root(doc)));
+        json_key_cache_release(&keys);
+    }
     yyjson_doc_free(doc);
     freya_value_release(text);
     return result;
