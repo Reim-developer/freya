@@ -1877,7 +1877,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
     const FreyaIrFunction *decl = function->decl;
     FreyaValue args[12];
     FfiArg converted[12];
-    FreyaFfiSlot slots[16];
+    FreyaFfiSlot slots[24];
     FreyaFfiSlot result_slots[4];
     unsigned char return_buffer[FREYA_FOREIGN_STRUCT_MAX_BYTES];
     const FreyaIrStructDecl *return_decl = NULL;
@@ -1887,7 +1887,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
     int sret = 0;
     int buffer_ready = 0;
     int has_structure = 0;
-    char pattern[17];
+    char pattern[25];
     char return_class;
     void *handle;
     void *address;
@@ -2060,7 +2060,7 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
 #endif
                 } else {
                     size_t k;
-                    if (slot_count + count > 16) {
+                    if (slot_count + count > 24) {
                         freya_vm_runtime_error(
                             vm, span, FREYA_DIAG_RUNTIME_NATIVE,
                             "FFI: unsupported signature "
