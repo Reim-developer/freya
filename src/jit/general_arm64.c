@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "core/utf8.h"
 #include "jit/arm64.h"
 #include "jit/emit_state.h"
 #include "jit/internal.h"
@@ -213,6 +214,39 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     emit_call(gen, (uintptr_t)&freya_jit_retain_into);
     freya_a64_add_imm(gen, TOP, TOP, 32, 17);
     freya_a64_patch_here(gen, next);
+}
+
+/* A kind whose retain and release are no-ops, mirroring
+   general.c. */
+static int kind_is_scalar(uint8_t kind) {
+    return kind < FREYA_TYPE_STRING || kind == FREYA_TYPE_RANGE ||
+           kind == FREYA_TYPE_PTR;
+}
+
+/* Copy the 32-byte value at x9 to the operand top and retain
+   it, with the kind proven by slot kind inference, mirroring
+   emit_load_retain_kind in general.c. */
+static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
+    freya_a64_ldp(gen, 10, 11, 9, 0);
+    freya_a64_stp(gen, 10, 11, TOP, 0);
+    freya_a64_ldp(gen, 10, 11, 9, 16);
+    freya_a64_stp(gen, 10, 11, TOP, 16);
+    if (kind == FREYA_TYPE_STRUCT || kind == FREYA_TYPE_TUPLE ||
+        kind == FREYA_TYPE_ENUM) {
+        freya_a64_mov_reg(gen, 0, TOP);
+        freya_a64_mov_reg(gen, 1, 9);
+        emit_call(gen, (uintptr_t)&freya_jit_retain_into);
+    } else if (!kind_is_scalar(kind)) {
+        size_t immortal_done;
+        freya_a64_ldr(gen, 10, TOP, 8);
+        freya_a64_ldr(gen, 11, 10, 0);
+        freya_a64_cmp_reg(gen, 11, 31);
+        immortal_done = freya_a64_b_cond(gen, FREYA_A64_LT);
+        freya_a64_add_imm(gen, 11, 11, 1, 17);
+        freya_a64_str(gen, 11, 10, 0);
+        freya_a64_patch_here(gen, immortal_done);
+    }
+    freya_a64_add_imm(gen, TOP, TOP, 32, 17);
 }
 
 /* Store the value at [x20+value_disp] into the slot in x9
@@ -465,7 +499,8 @@ static void emit_add_const(Gen *gen, int reg, int64_t bits,
 static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
                             size_t ip, const uint8_t *is_target,
                             size_t locals, long depth,
-                            FreyaValue constant) {
+                            FreyaValue constant,
+                            int left_proven_integer) {
     int64_t bits = freya_jit_value_bits(constant);
     FreyaOpcode opcode;
     size_t normal;
@@ -502,9 +537,12 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
         opcode == FREYA_OPCODE_NE_BOOLEAN) {
         return 0;
     }
-    freya_a64_ldur_w(gen, 10, TOP, -32);
-    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_INTEGER);
-    normal = freya_a64_b_cond(gen, FREYA_A64_NE);
+    normal = 0;
+    if (!left_proven_integer) {
+        freya_a64_ldur_w(gen, 10, TOP, -32);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_INTEGER);
+        normal = freya_a64_b_cond(gen, FREYA_A64_NE);
+    }
     freya_a64_ldur(gen, 9, TOP, -24);              /* left payload */
     if (freya_jit_is_integer_compare(opcode)) {
         emit_cmp_const(gen, 9, bits);
@@ -576,9 +614,11 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
         freya_a64_stur(gen, 9, TOP, -24);
         freya_a64_b_to(gen, ip + 1);
     }
-    freya_a64_patch_here(gen, normal);
-    emit_push_scalar(gen, FREYA_TYPE_INTEGER, bits);
-    freya_a64_b_to(gen, ip);                       /* unfused op */
+    if (!left_proven_integer) {
+        freya_a64_patch_here(gen, normal);
+        emit_push_scalar(gen, FREYA_TYPE_INTEGER, bits);
+        freya_a64_b_to(gen, ip); /* unfused op */
+    }
     return 1;
 }
 
@@ -587,7 +627,8 @@ static int try_const_fusion(Gen *gen, const FreyaChunk *chunk,
 static int try_local_update(Gen *gen, const FreyaChunk *chunk,
                             size_t ip, const uint8_t *is_target,
                             size_t locals, long depth,
-                            uint16_t slot) {
+                            uint16_t slot,
+                            int slot_proven_integer) {
     FreyaValue constant;
     int64_t bits;
     FreyaOpcode opcode;
@@ -613,17 +654,22 @@ static int try_local_update(Gen *gen, const FreyaChunk *chunk,
         ip + 7 >= chunk->count) {
         return 0;
     }
-    emit_local_addr(gen, slot);                    /* x9 = &local */
-    freya_a64_ldr_w(gen, 10, 9, 0);
-    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_INTEGER);
-    normal = freya_a64_b_cond(gen, FREYA_A64_NE);
+    emit_local_addr(gen, slot); /* x9 = &local */
+    normal = 0;
+    if (!slot_proven_integer) {
+        freya_a64_ldr_w(gen, 10, 9, 0);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_INTEGER);
+        normal = freya_a64_b_cond(gen, FREYA_A64_NE);
+    }
     freya_a64_ldr(gen, 11, 9, 8);                  /* payload */
     emit_add_const(gen, 11, bits, opcode == FREYA_OPCODE_SUB_INTEGER);
     emit_cond_error(gen, FREYA_A64_VS, FREYA_JIT_ERROR_OVERFLOW,
                     ip + 3, locals, depth);
     freya_a64_str(gen, 11, 9, 8);
-    freya_a64_b_to(gen, ip + 7);                   /* after store */
-    freya_a64_patch_here(gen, normal);
+    freya_a64_b_to(gen, ip + 7); /* after store */
+    if (!slot_proven_integer) {
+        freya_a64_patch_here(gen, normal);
+    }
     return 1;
 }
 
@@ -675,6 +721,107 @@ static void emit_top_adjust(Gen *gen, long slots) {
     }
 }
 
+/* Inline len for a proven operand kind, mirroring
+   emit_len_inline in general.c: the same lengths, the same
+   exact release and finalizer conditions, and the shared
+   handler as the fallback with the operand intact. */
+static int emit_len_inline(Gen *gen, uint8_t kind, size_t offset,
+                           size_t locals, long depth) {
+    size_t helper[6];
+    size_t helper_count = 0;
+    size_t done;
+    size_t next;
+    size_t i;
+    if (kind != FREYA_TYPE_ARRAY && kind != FREYA_TYPE_MAP &&
+        kind != FREYA_TYPE_SET && kind != FREYA_TYPE_STRING &&
+        kind != FREYA_TYPE_RANGE) {
+        return 0;
+    }
+    freya_a64_ldr(gen, 9, CTX, 56); /* finalizers pointer */
+    freya_a64_ldr(gen, 10, 9, 0);
+    helper[helper_count++] = freya_a64_cbnz(gen, 10);
+    if (kind == FREYA_TYPE_RANGE) {
+        size_t zero[2];
+        size_t compute;
+        size_t saturated;
+        size_t over;
+        freya_a64_ldur(gen, 9, TOP, -24);  /* start */
+        freya_a64_ldur(gen, 10, TOP, -16); /* end */
+        freya_a64_cmp_reg(gen, 10, 9);
+        zero[0] = freya_a64_b_cond(gen, FREYA_A64_LT);
+        compute = freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_ldur_w(gen, 11, TOP, -8); /* inclusive */
+        zero[1] = freya_a64_cbz_w(gen, 11);
+        freya_a64_patch_here(gen, compute);
+        freya_a64_alu_reg(gen, FREYA_A64_SUB, 10, 10, 9);
+        freya_a64_ldur_w(gen, 11, TOP, -8);
+        freya_a64_alu_reg(gen, FREYA_A64_ADD, 10, 10, 11);
+        freya_a64_mov_imm64(gen, 11, (uint64_t)INT64_MAX);
+        freya_a64_cmp_reg(gen, 10, 11);
+        saturated = freya_a64_b_cond(gen, FREYA_A64_LS);
+        freya_a64_mov_reg(gen, 10, 11);
+        over = freya_a64_b_local(gen);
+        freya_a64_patch_here(gen, zero[0]);
+        freya_a64_patch_here(gen, zero[1]);
+        freya_a64_mov_imm64(gen, 10, 0);
+        freya_a64_patch_here(gen, saturated);
+        freya_a64_patch_here(gen, over);
+    } else if (kind == FREYA_TYPE_STRING) {
+        freya_a64_ldur(gen, 9, TOP, -24); /* string object */
+        freya_a64_ldr(gen, 10, 9, 0);     /* refcount */
+        freya_a64_cmp_imm(gen, 10, 1);
+        helper[helper_count++] =
+            freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_add_imm(gen, 0, 9, 24, 17); /* data */
+        freya_a64_ldr(gen, 1, 9, 8);          /* byte length */
+        emit_call(gen, (uintptr_t)&freya_utf8_count);
+        freya_a64_mov_reg(gen, 10, 0); /* codepoint count */
+        freya_a64_ldur(gen, 9, TOP, -24);
+        freya_a64_ldr(gen, 11, 9, 0);
+        freya_a64_cmp_reg(gen, 11, 31);
+        done = freya_a64_b_cond(gen, FREYA_A64_LT);
+        freya_a64_sub_imm(gen, 11, 11, 1, 17);
+        freya_a64_str(gen, 11, 9, 0);
+        freya_a64_patch_here(gen, done);
+    } else {
+        freya_a64_ldur(gen, 9, TOP, -24); /* array object */
+        freya_a64_ldr(gen, 10, 9,
+                      kind == FREYA_TYPE_ARRAY ? 8 : 112);
+        freya_a64_ldr(gen, 11, 9, 0); /* refcount */
+        freya_a64_cmp_reg(gen, 11, 31);
+        done = freya_a64_b_cond(gen, FREYA_A64_LT);
+        freya_a64_cmp_imm(gen, 11, 1);
+        helper[helper_count++] =
+            freya_a64_b_cond(gen, FREYA_A64_LS);
+        freya_a64_ldr_w(gen, 11, 9, 24); /* gc_color */
+        freya_a64_cmp_imm(gen, 11, 3);   /* purple */
+        helper[helper_count++] =
+            freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_ldr_w(gen, 11, 9, 28); /* gc_buffered */
+        helper[helper_count++] = freya_a64_cbz_w(gen, 11);
+        freya_a64_ldr(gen, 11, 9, 0);
+        freya_a64_sub_imm(gen, 11, 11, 1, 17);
+        freya_a64_str(gen, 11, 9, 0);
+        freya_a64_patch_here(gen, done);
+    }
+    /* Write the integer result over the operand slot. */
+    freya_a64_mov_imm32(gen, 11, FREYA_TYPE_INTEGER);
+    freya_a64_stur_w(gen, 11, TOP, -32);
+    freya_a64_stur(gen, 10, TOP, -24);
+    freya_a64_stur(gen, 31, TOP, -16);
+    freya_a64_stur(gen, 31, TOP, -8);
+    next = freya_a64_b_local(gen);
+    for (i = 0; i < helper_count; i++) {
+        freya_a64_patch_here(gen, helper[i]);
+    }
+    emit_helper_call(gen, (uintptr_t)&freya_jit_op_unary,
+                     pack_op(FREYA_OPCODE_CALL_BUILTIN,
+                             FREYA_BUILTIN_LEN, 1, 0),
+                     offset, locals, depth);
+    freya_a64_patch_here(gen, next);
+    return 1;
+}
+
 FreyaJitCode *freya_jit_compile_general(
     const FreyaCompiledProgram *program, size_t function_index,
     size_t max_stack, const int32_t *depths,
@@ -705,6 +852,13 @@ FreyaJitCode *freya_jit_compile_general(
         gen.error_function = inlined->error_function;
         gen.error_offset = inlined->error_offset;
     }
+    /* Proven slot kinds, or NULL when inference proves
+       nothing and every runtime check stays. */
+    uint8_t *kind_states = freya_jit_general_kind_states(
+        program, function,
+        inlined != NULL ? inlined->inline_check : NULL, depths,
+        max_stack);
+    size_t kind_width = locals + max_stack;
     /* Prologue. Register saves are in reverse epilogue order so
        the Windows ARM64 unwind codes, which map 1:1 onto prologue
        and epilogue instructions, also describe a partially
@@ -738,6 +892,7 @@ FreyaJitCode *freya_jit_compile_general(
         size_t scan = 0;
         if (is_head == NULL) {
             free(is_target);
+            free(kind_states);
             freya_jit_emit_free(&gen);
             return NULL;
         }
@@ -786,8 +941,14 @@ FreyaJitCode *freya_jit_compile_general(
             uint16_t index = freya_jit_read_u16(chunk, offset + 1);
             FreyaValue constant = chunk->constants[index];
             int64_t bits = freya_jit_value_bits(constant);
-            if (try_const_fusion(&gen, chunk, ip, is_target, locals,
-                                 depth, constant)) {
+            if (try_const_fusion(
+                    &gen, chunk, ip, is_target, locals, depth,
+                    constant,
+                    depth >= 1 &&
+                        freya_jit_slot_kind(
+                            kind_states, kind_width, offset,
+                            locals + (size_t)depth - 1) ==
+                            FREYA_TYPE_INTEGER)) {
                 break;
             }
             if ((constant.kind == FREYA_TYPE_INTEGER ||
@@ -817,24 +978,56 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_LOAD_LOCAL:
         case FREYA_OPCODE_LOAD_RAW_LOCAL: {
             uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            uint8_t slot_kind = freya_jit_slot_kind(
+                kind_states, kind_width, offset, slot);
             if (opcode == FREYA_OPCODE_LOAD_LOCAL) {
-                try_local_update(&gen, chunk, ip, is_target, locals,
-                                 depth, slot);
+                try_local_update(&gen, chunk, ip, is_target,
+                                 locals, depth, slot,
+                                 slot_kind == FREYA_TYPE_INTEGER);
             }
             emit_local_addr(&gen, slot);
-            emit_load_retain(&gen,
-                             opcode == FREYA_OPCODE_LOAD_LOCAL);
+            if (freya_jit_kind_is_proven(slot_kind)) {
+                emit_load_retain_kind(&gen, slot_kind);
+            } else {
+                emit_load_retain(
+                    &gen, opcode == FREYA_OPCODE_LOAD_LOCAL);
+            }
             break;
         }
-        case FREYA_OPCODE_DUP:
+        case FREYA_OPCODE_DUP: {
+            uint8_t top_kind =
+                depth >= 1
+                    ? freya_jit_slot_kind(
+                          kind_states, kind_width, offset,
+                          locals + (size_t)depth - 1)
+                    : (uint8_t)FREYA_JIT_KIND_UNKNOWN;
             freya_a64_sub_imm(&gen, 9, TOP, 32, 17);
-            emit_load_retain(&gen, 0);
+            if (freya_jit_kind_is_proven(top_kind)) {
+                emit_load_retain_kind(&gen, top_kind);
+            } else {
+                emit_load_retain(&gen, 0);
+            }
             break;
+        }
         case FREYA_OPCODE_STORE_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            uint8_t slot_kind = freya_jit_slot_kind(
+                kind_states, kind_width, offset, slot);
             size_t plain;
             size_t plain2;
-            emit_local_addr(&gen,
-                            freya_jit_read_u16(chunk, offset + 1));
+            emit_local_addr(&gen, slot);
+            if (freya_jit_kind_is_proven(slot_kind)) {
+                if (kind_is_scalar(slot_kind)) {
+                    freya_a64_ldp(&gen, 10, 11, TOP, -32);
+                    freya_a64_stp(&gen, 10, 11, 9, 0);
+                    freya_a64_ldp(&gen, 10, 11, TOP, -16);
+                    freya_a64_stp(&gen, 10, 11, 9, 16);
+                    freya_a64_sub_imm(&gen, TOP, TOP, 32, 17);
+                } else {
+                    emit_store_top_x9(&gen);
+                }
+                break;
+            }
             {
                 /* Write through capture and reference cells
                    while the stored value is not a cell of the
@@ -862,11 +1055,19 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            uint8_t slot_kind = freya_jit_slot_kind(
+                kind_states, kind_width, offset, slot);
             size_t zero;
             size_t zero2;
             size_t next;
-            emit_local_addr(&gen,
-                            freya_jit_read_u16(chunk, offset + 1));
+            emit_local_addr(&gen, slot);
+            if (freya_jit_kind_is_proven(slot_kind) &&
+                kind_is_scalar(slot_kind)) {
+                freya_a64_stp(&gen, 31, 31, 9, 0);
+                freya_a64_stp(&gen, 31, 31, 9, 16);
+                break;
+            }
             freya_a64_ldr_w(&gen, 10, 9, 0);
             freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_STRING);
             zero = freya_a64_b_cond(&gen, FREYA_A64_LO);
@@ -883,6 +1084,16 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         case FREYA_OPCODE_INC_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            if (freya_jit_slot_kind(kind_states, kind_width,
+                                    offset, slot) ==
+                FREYA_TYPE_INTEGER) {
+                emit_local_addr(&gen, slot);
+                freya_a64_ldr(&gen, 10, 9, 8);
+                freya_a64_add_imm(&gen, 10, 10, 1, 17);
+                freya_a64_str(&gen, 10, 9, 8);
+                break;
+            }
             size_t loop;
             size_t deref;
             size_t plain;
@@ -907,8 +1118,19 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         case FREYA_OPCODE_POP: {
+            uint8_t top_kind =
+                depth >= 1
+                    ? freya_jit_slot_kind(
+                          kind_states, kind_width, offset,
+                          locals + (size_t)depth - 1)
+                    : (uint8_t)FREYA_JIT_KIND_UNKNOWN;
             size_t done;
             size_t done2;
+            if (freya_jit_kind_is_proven(top_kind) &&
+                kind_is_scalar(top_kind)) {
+                freya_a64_sub_imm(&gen, TOP, TOP, 32, 17);
+                break;
+            }
             freya_a64_ldur_w(&gen, 10, TOP, -32);
             freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_STRING);
             done = freya_a64_b_cond(&gen, FREYA_A64_LO);
@@ -1008,15 +1230,32 @@ FreyaJitCode *freya_jit_compile_general(
                         opcode == FREYA_OPCODE_NE_BOOLEAN
                     ? FREYA_TYPE_BOOLEAN
                     : FREYA_TYPE_INTEGER;
-            size_t helper;
-            size_t helper2;
+            size_t helper[2];
+            size_t helper_count = 0;
             size_t next;
-            freya_a64_ldur_w(&gen, 10, TOP, -64);
-            freya_a64_cmp_imm(&gen, 10, (uint32_t)operand_kind);
-            helper = freya_a64_b_cond(&gen, FREYA_A64_NE);
-            freya_a64_ldur_w(&gen, 10, TOP, -32);
-            freya_a64_cmp_imm(&gen, 10, (uint32_t)operand_kind);
-            helper2 = freya_a64_b_cond(&gen, FREYA_A64_NE);
+            size_t hi;
+            if (depth < 2 ||
+                freya_jit_slot_kind(kind_states, kind_width,
+                                    offset,
+                                    locals + (size_t)depth - 2) !=
+                    (uint8_t)operand_kind) {
+                freya_a64_ldur_w(&gen, 10, TOP, -64);
+                freya_a64_cmp_imm(&gen, 10,
+                                  (uint32_t)operand_kind);
+                helper[helper_count++] =
+                    freya_a64_b_cond(&gen, FREYA_A64_NE);
+            }
+            if (depth < 1 ||
+                freya_jit_slot_kind(kind_states, kind_width,
+                                    offset,
+                                    locals + (size_t)depth - 1) !=
+                    (uint8_t)operand_kind) {
+                freya_a64_ldur_w(&gen, 10, TOP, -32);
+                freya_a64_cmp_imm(&gen, 10,
+                                  (uint32_t)operand_kind);
+                helper[helper_count++] =
+                    freya_a64_b_cond(&gen, FREYA_A64_NE);
+            }
             freya_a64_ldur(&gen, 9, TOP, -56);  /* left */
             freya_a64_ldur(&gen, 10, TOP, -24); /* right */
             if (is_compare) {
@@ -1109,12 +1348,16 @@ FreyaJitCode *freya_jit_compile_general(
             }
             emit_binary_result(&gen, is_compare ? FREYA_TYPE_BOOLEAN
                                                 : FREYA_TYPE_INTEGER);
-            next = freya_a64_b_local(&gen);
-            freya_a64_patch_here(&gen, helper2);
-            freya_a64_patch_here(&gen, helper);
-            emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,
-                             (uint64_t)opcode, offset, locals, depth);
-            freya_a64_patch_here(&gen, next);
+            if (helper_count > 0) {
+                next = freya_a64_b_local(&gen);
+                for (hi = 0; hi < helper_count; hi++) {
+                    freya_a64_patch_here(&gen, helper[hi]);
+                }
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_binary,
+                    (uint64_t)opcode, offset, locals, depth);
+                freya_a64_patch_here(&gen, next);
+            }
             break;
         }
         case FREYA_OPCODE_ADD_FLOAT:
@@ -1128,15 +1371,30 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_GT_FLOAT:
         case FREYA_OPCODE_GE_FLOAT: {
             int is_compare = opcode >= FREYA_OPCODE_EQ_FLOAT;
-            size_t helper;
-            size_t helper2;
+            size_t helper[2];
+            size_t helper_count = 0;
             size_t next;
-            freya_a64_ldur_w(&gen, 10, TOP, -64);
-            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_FLOAT);
-            helper = freya_a64_b_cond(&gen, FREYA_A64_NE);
-            freya_a64_ldur_w(&gen, 10, TOP, -32);
-            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_FLOAT);
-            helper2 = freya_a64_b_cond(&gen, FREYA_A64_NE);
+            size_t hi;
+            if (depth < 2 ||
+                freya_jit_slot_kind(kind_states, kind_width,
+                                    offset,
+                                    locals + (size_t)depth - 2) !=
+                    FREYA_TYPE_FLOAT) {
+                freya_a64_ldur_w(&gen, 10, TOP, -64);
+                freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_FLOAT);
+                helper[helper_count++] =
+                    freya_a64_b_cond(&gen, FREYA_A64_NE);
+            }
+            if (depth < 1 ||
+                freya_jit_slot_kind(kind_states, kind_width,
+                                    offset,
+                                    locals + (size_t)depth - 1) !=
+                    FREYA_TYPE_FLOAT) {
+                freya_a64_ldur_w(&gen, 10, TOP, -32);
+                freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_FLOAT);
+                helper[helper_count++] =
+                    freya_a64_b_cond(&gen, FREYA_A64_NE);
+            }
             freya_a64_ldur(&gen, 9, TOP, -56);
             freya_a64_ldur(&gen, 10, TOP, -24);
             freya_a64_fmov_d_x(&gen, 0, 9);
@@ -1184,12 +1442,16 @@ FreyaJitCode *freya_jit_compile_general(
                 freya_a64_fmov_x_d(&gen, 9, 0);
                 emit_binary_result(&gen, FREYA_TYPE_FLOAT);
             }
-            next = freya_a64_b_local(&gen);
-            freya_a64_patch_here(&gen, helper2);
-            freya_a64_patch_here(&gen, helper);
-            emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,
-                             (uint64_t)opcode, offset, locals, depth);
-            freya_a64_patch_here(&gen, next);
+            if (helper_count > 0) {
+                next = freya_a64_b_local(&gen);
+                for (hi = 0; hi < helper_count; hi++) {
+                    freya_a64_patch_here(&gen, helper[hi]);
+                }
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_binary,
+                    (uint64_t)opcode, offset, locals, depth);
+                freya_a64_patch_here(&gen, next);
+            }
             break;
         }
         case FREYA_OPCODE_NEG_INTEGER:
@@ -1198,11 +1460,20 @@ FreyaJitCode *freya_jit_compile_general(
             FreyaTypeKind operand_kind =
                 opcode == FREYA_OPCODE_NEG_FLOAT ? FREYA_TYPE_FLOAT
                                                  : FREYA_TYPE_INTEGER;
-            size_t helper;
+            size_t helper = 0;
             size_t next;
-            freya_a64_ldur_w(&gen, 10, TOP, -32);
-            freya_a64_cmp_imm(&gen, 10, (uint32_t)operand_kind);
-            helper = freya_a64_b_cond(&gen, FREYA_A64_NE);
+            int proven =
+                depth >= 1 &&
+                freya_jit_slot_kind(kind_states, kind_width,
+                                    offset,
+                                    locals + (size_t)depth - 1) ==
+                    (uint8_t)operand_kind;
+            if (!proven) {
+                freya_a64_ldur_w(&gen, 10, TOP, -32);
+                freya_a64_cmp_imm(&gen, 10,
+                                  (uint32_t)operand_kind);
+                helper = freya_a64_b_cond(&gen, FREYA_A64_NE);
+            }
             freya_a64_ldur(&gen, 9, TOP, -24);
             if (opcode == FREYA_OPCODE_NEG_INTEGER) {
                 size_t ok;
@@ -1221,12 +1492,15 @@ FreyaJitCode *freya_jit_compile_general(
                 freya_a64_alu_reg(&gen, FREYA_A64_EOR, 9, 9, 10);
             }
             freya_a64_stur(&gen, 9, TOP, -24);
-            next = freya_a64_b_local(&gen);
-            freya_a64_patch_here(&gen, helper);
-            emit_helper_call(&gen, (uintptr_t)&freya_jit_op_unary,
-                             pack_op(opcode, 0, 0, 0), offset, locals,
-                             depth);
-            freya_a64_patch_here(&gen, next);
+            if (!proven) {
+                next = freya_a64_b_local(&gen);
+                freya_a64_patch_here(&gen, helper);
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_unary,
+                    pack_op(opcode, 0, 0, 0), offset, locals,
+                    depth);
+                freya_a64_patch_here(&gen, next);
+            }
             break;
         }
         case FREYA_OPCODE_RETURN:
@@ -1497,11 +1771,20 @@ FreyaJitCode *freya_jit_compile_general(
                 offset, locals, depth);
             break;
         case FREYA_OPCODE_CALL_BUILTIN:
-            emit_helper_call(
-                &gen, (uintptr_t)&freya_jit_op_unary,
-                pack_op(opcode, chunk->code[offset + 1],
-                        chunk->code[offset + 2], 0),
-                offset, locals, depth);
+            if (chunk->code[offset + 1] != FREYA_BUILTIN_LEN ||
+                chunk->code[offset + 2] != 1 || depth < 1 ||
+                !emit_len_inline(
+                    &gen,
+                    freya_jit_slot_kind(
+                        kind_states, kind_width, offset,
+                        locals + (size_t)depth - 1),
+                    offset, locals, depth)) {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_unary,
+                    pack_op(opcode, chunk->code[offset + 1],
+                            chunk->code[offset + 2], 0),
+                    offset, locals, depth);
+            }
             break;
         case FREYA_OPCODE_CALL_STD:
             emit_helper_call(
@@ -1632,6 +1915,7 @@ FreyaJitCode *freya_jit_compile_general(
     }
     freya_jit_emit_free(&gen);
     free(is_target);
+    free(kind_states);
     return code;
 }
 

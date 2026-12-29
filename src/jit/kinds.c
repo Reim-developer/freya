@@ -505,4 +505,818 @@ done:
     return ok;
 }
 
+
+/* General-path slot kind inference. The transfer mirrors the
+   VM handlers' stack effects and result kinds exactly, and
+   records FREYA_KIND_CONFLICT wherever the kind is not stated
+   by the producing instruction: a capture slot, the pointee
+   of a cell or reference, a generic parameter, a dynamic
+   value, a field or element load, and a call result whose
+   callee signature does not state a plain kind. A local slot
+   keeps its proven kind across calls and path stores, which
+   cannot change the root slot's kind; the operations that
+   can replace a local -- an ordinary or raw store, a release,
+   a method writeback, and reference promotion of the root --
+   update or invalidate the proof, so a kind is only ever
+   proven for the slot contents execution actually holds.
+   The lattice keeps the scalar inference markers: unknown
+   is the unreached bottom a join fills from its first
+   predecessor, and conflict is the unproven top every
+   unstated kind records, so joining a proven kind with an
+   unproven one can never keep the proof.
+   Entry states cover every entry the native code can take:
+   the ordinary call (parameters at their declared kinds, a
+   reference parameter as the reference cell it holds,
+   captures unknown, the rest void), on-stack replacement at
+   a loop head, and a generator or async resume, the last two
+   being joins the dataflow already reaches from the entry. */
+
+typedef struct {
+    const FreyaCompiledProgram *program;
+    const FreyaCompiledFunction *function;
+    const uint8_t *inline_check;
+    size_t max_stack;
+    size_t width;
+} GeneralInfer;
+
+static int general_push(GeneralInfer *infer, uint8_t *state,
+                        int32_t *depth, uint8_t kind) {
+    if (*depth < 0 || (size_t)*depth >= infer->max_stack) {
+        return 0;
+    }
+    state[infer->function->max_locals + (size_t)*depth] = kind;
+    (*depth)++;
+    return 1;
+}
+
+static int general_pop(GeneralInfer *infer, const uint8_t *state,
+                       int32_t *depth, uint8_t *kind_out) {
+    if (*depth <= 0) {
+        return 0;
+    }
+    (*depth)--;
+    if (kind_out != NULL) {
+        *kind_out =
+            state[infer->function->max_locals + (size_t)*depth];
+    }
+    return 1;
+}
+
+static int general_pop_n(GeneralInfer *infer, const uint8_t *state,
+                         int32_t *depth, long count) {
+    long i;
+    for (i = 0; i < count; i++) {
+        if (!general_pop(infer, state, depth, NULL)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* The kind a plain slot of this kind loads as: LOAD_LOCAL
+   dereferences cells and references, so only a plain proven
+   kind survives the load. */
+static uint8_t general_loaded_kind(uint8_t kind) {
+    return freya_jit_kind_is_proven(kind) ||
+                   kind == FREYA_TYPE_DYNAMIC
+               ? kind
+               : (uint8_t)FREYA_KIND_CONFLICT;
+}
+
+static int general_integer_family(uint8_t kind) {
+    return kind == FREYA_TYPE_INTEGER || kind == FREYA_TYPE_I32 ||
+           kind == FREYA_TYPE_U32 || kind == FREYA_TYPE_U64;
+}
+
+static int general_float_family(uint8_t kind) {
+    return kind == FREYA_TYPE_FLOAT || kind == FREYA_TYPE_F32;
+}
+
+/* A method writeback stores the receiver back into the target
+   slot's pointee. A plain proven target takes the receiver
+   kind; a cell, reference, or unproven target keeps its
+   state, because the slot itself still holds the cell. */
+static void general_writeback(GeneralInfer *infer, uint8_t *state,
+                              uint16_t slot, uint8_t receiver) {
+    if (slot != 0xFFFFu && slot < infer->function->max_locals &&
+        state[slot] != FREYA_KIND_CONFLICT &&
+        state[slot] != FREYA_KIND_CONFLICT &&
+        state[slot] != FREYA_TYPE_CELL &&
+        state[slot] != FREYA_TYPE_REFERENCE) {
+        state[slot] = receiver;
+    }
+}
+
+/* The kind a call to callee pushes: a generator or async
+   callee pushes its iterator or future, a reference return
+   pushes the reference cell, and any other callee pushes its
+   declared return kind. */
+static uint8_t general_call_result(
+    const FreyaCompiledFunction *callee) {
+    if (callee->is_generator) {
+        return (uint8_t)FREYA_TYPE_ITERATOR;
+    }
+    if (callee->is_async) {
+        return (uint8_t)FREYA_TYPE_FUTURE;
+    }
+    if (callee->decl != NULL && callee->decl->return_is_reference) {
+        return (uint8_t)FREYA_TYPE_REFERENCE;
+    }
+    if (callee->return_kind <= FREYA_TYPE_PTR ||
+        callee->return_kind == FREYA_TYPE_CALLBACK) {
+        return (uint8_t)callee->return_kind;
+    }
+    return (uint8_t)FREYA_KIND_CONFLICT;
+}
+
+static int general_transfer(GeneralInfer *infer, size_t offset,
+                            uint8_t *state, int32_t *depth) {
+    const FreyaChunk *chunk = &infer->function->chunk;
+    FreyaOpcode opcode = (FreyaOpcode)chunk->code[offset];
+    uint8_t kind = FREYA_KIND_CONFLICT;
+    uint8_t other = FREYA_KIND_CONFLICT;
+    switch (opcode) {
+    case FREYA_OPCODE_CONST: {
+        uint16_t index = freya_jit_read_u16(chunk, offset + 1);
+        if (index >= chunk->constant_count) {
+            return 0;
+        }
+        kind = (uint8_t)chunk->constants[index].kind;
+        if (kind > FREYA_TYPE_PTR &&
+            kind != FREYA_TYPE_CALLBACK) {
+            kind = FREYA_KIND_CONFLICT;
+        }
+        return general_push(infer, state, depth, kind);
+    }
+    case FREYA_OPCODE_VOID:
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_VOID);
+    case FREYA_OPCODE_TRUE:
+    case FREYA_OPCODE_FALSE:
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_BOOLEAN);
+    case FREYA_OPCODE_LOAD_LOCAL: {
+        uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+        if (slot >= infer->function->max_locals) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            general_loaded_kind(state[slot]));
+    }
+    case FREYA_OPCODE_LOAD_RAW_LOCAL: {
+        uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+        if (slot >= infer->function->max_locals) {
+            return 0;
+        }
+        return general_push(infer, state, depth, state[slot]);
+    }
+    case FREYA_OPCODE_STORE_LOCAL: {
+        uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+        if (slot >= infer->function->max_locals ||
+            !general_pop(infer, state, depth, &kind)) {
+            return 0;
+        }
+        /* The store writes through a cell or reference while
+           the stored kind differs, so the slot then keeps
+           holding the cell and only its pointee changed. A
+           plain slot, or a cell replaced by a cell of the
+           same kind, takes the stored kind. */
+        if ((state[slot] == FREYA_TYPE_CELL ||
+             state[slot] == FREYA_TYPE_REFERENCE) &&
+            kind != state[slot]) {
+            /* slot kind unchanged */
+        } else if (state[slot] == FREYA_KIND_CONFLICT ||
+                   state[slot] == FREYA_KIND_CONFLICT) {
+            state[slot] = FREYA_KIND_CONFLICT;
+        } else {
+            state[slot] = kind;
+        }
+        return 1;
+    }
+    case FREYA_OPCODE_STORE_RAW_LOCAL: {
+        uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+        if (slot >= infer->function->max_locals ||
+            !general_pop(infer, state, depth, &kind)) {
+            return 0;
+        }
+        /* A raw store replaces the value inside a capture
+           cell, so a cell slot stays a cell. */
+        if (state[slot] != FREYA_TYPE_CELL &&
+            state[slot] != FREYA_KIND_CONFLICT &&
+            state[slot] != FREYA_KIND_CONFLICT) {
+            state[slot] = kind;
+        } else if (state[slot] == FREYA_KIND_CONFLICT) {
+            state[slot] = FREYA_KIND_CONFLICT;
+        }
+        return 1;
+    }
+    case FREYA_OPCODE_RELEASE_LOCAL: {
+        uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+        if (slot >= infer->function->max_locals) {
+            return 0;
+        }
+        state[slot] = (uint8_t)FREYA_TYPE_VOID;
+        return 1;
+    }
+    case FREYA_OPCODE_INC_LOCAL: {
+        uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+        if (slot >= infer->function->max_locals) {
+            return 0;
+        }
+        /* The increment writes the pointee payload; the slot
+           kind is unchanged on every path. */
+        return 1;
+    }
+    case FREYA_OPCODE_POP:
+    case FREYA_OPCODE_JUMP_IF_FALSE:
+    case FREYA_OPCODE_YIELD:
+    case FREYA_OPCODE_RETURN:
+        return general_pop(infer, state, depth, NULL);
+    case FREYA_OPCODE_DUP:
+        if (*depth <= 0) {
+            return 0;
+        }
+        kind = state[infer->function->max_locals +
+                     (size_t)*depth - 1];
+        return general_push(infer, state, depth, kind);
+    case FREYA_OPCODE_ADD_INTEGER:
+    case FREYA_OPCODE_SUB_INTEGER:
+    case FREYA_OPCODE_MUL_INTEGER:
+    case FREYA_OPCODE_DIV_INTEGER:
+    case FREYA_OPCODE_MOD_INTEGER:
+    case FREYA_OPCODE_BIT_AND_INTEGER:
+    case FREYA_OPCODE_BIT_OR_INTEGER:
+    case FREYA_OPCODE_BIT_XOR_INTEGER:
+    case FREYA_OPCODE_SHL_INTEGER:
+    case FREYA_OPCODE_SHR_INTEGER:
+    case FREYA_OPCODE_POW_INTEGER:
+    case FREYA_OPCODE_FLOOR_DIV_INTEGER:
+        /* Sized numerics share these opcodes and keep their
+           kind; plain integer arithmetic states integer. */
+        if (!general_pop(infer, state, depth, &other) ||
+            !general_pop(infer, state, depth, &kind)) {
+            return 0;
+        }
+        return general_push(
+            infer, state, depth,
+            kind == other && general_integer_family(kind)
+                ? kind
+                : (uint8_t)FREYA_KIND_CONFLICT);
+    case FREYA_OPCODE_ADD_FLOAT:
+    case FREYA_OPCODE_SUB_FLOAT:
+    case FREYA_OPCODE_MUL_FLOAT:
+    case FREYA_OPCODE_DIV_FLOAT:
+    case FREYA_OPCODE_POW_FLOAT:
+    case FREYA_OPCODE_FLOOR_DIV_FLOAT:
+        if (!general_pop(infer, state, depth, &other) ||
+            !general_pop(infer, state, depth, &kind)) {
+            return 0;
+        }
+        return general_push(
+            infer, state, depth,
+            kind == other && general_float_family(kind)
+                ? kind
+                : (uint8_t)FREYA_KIND_CONFLICT);
+    case FREYA_OPCODE_EQ_INTEGER:
+    case FREYA_OPCODE_NE_INTEGER:
+    case FREYA_OPCODE_LT_INTEGER:
+    case FREYA_OPCODE_LE_INTEGER:
+    case FREYA_OPCODE_GT_INTEGER:
+    case FREYA_OPCODE_GE_INTEGER:
+    case FREYA_OPCODE_EQ_FLOAT:
+    case FREYA_OPCODE_NE_FLOAT:
+    case FREYA_OPCODE_LT_FLOAT:
+    case FREYA_OPCODE_LE_FLOAT:
+    case FREYA_OPCODE_GT_FLOAT:
+    case FREYA_OPCODE_GE_FLOAT:
+    case FREYA_OPCODE_EQ_BOOLEAN:
+    case FREYA_OPCODE_NE_BOOLEAN:
+    case FREYA_OPCODE_EQ_STRING:
+    case FREYA_OPCODE_NE_STRING:
+    case FREYA_OPCODE_LT_STRING:
+    case FREYA_OPCODE_LE_STRING:
+    case FREYA_OPCODE_GT_STRING:
+    case FREYA_OPCODE_GE_STRING:
+    case FREYA_OPCODE_EQ_ENUM:
+    case FREYA_OPCODE_NE_ENUM:
+    case FREYA_OPCODE_EQ_RANGE:
+    case FREYA_OPCODE_NE_RANGE:
+    case FREYA_OPCODE_EQ_TUPLE:
+    case FREYA_OPCODE_NE_TUPLE:
+    case FREYA_OPCODE_EQ_COLLECTION:
+    case FREYA_OPCODE_CONTAINS_COLLECTION:
+    case FREYA_OPCODE_CONTAINS_INTEGER:
+    case FREYA_OPCODE_CONTAINS_FLOAT:
+    case FREYA_OPCODE_CONTAINS_BOOLEAN:
+    case FREYA_OPCODE_CONTAINS_STRING:
+    case FREYA_OPCODE_CONTAINS_ENUM:
+    case FREYA_OPCODE_CONTAINS_RANGE:
+    case FREYA_OPCODE_CONTAINS_TUPLE:
+    case FREYA_OPCODE_IN_RANGE:
+    case FREYA_OPCODE_EQ_IDENTITY:
+    case FREYA_OPCODE_NE_IDENTITY:
+        if (!general_pop_n(infer, state, depth, 2)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_BOOLEAN);
+    case FREYA_OPCODE_CONCAT:
+    case FREYA_OPCODE_REPEAT_STRING:
+    case FREYA_OPCODE_SUBSTRING:
+        if (!general_pop_n(infer, state, depth, 2)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_STRING);
+    case FREYA_OPCODE_NEG_INTEGER:
+    case FREYA_OPCODE_BIT_NOT_INTEGER:
+        if (!general_pop(infer, state, depth, &kind)) {
+            return 0;
+        }
+        return general_push(
+            infer, state, depth,
+            general_integer_family(kind)
+                ? kind
+                : (uint8_t)FREYA_KIND_CONFLICT);
+    case FREYA_OPCODE_NEG_FLOAT:
+        if (!general_pop(infer, state, depth, &kind)) {
+            return 0;
+        }
+        return general_push(
+            infer, state, depth,
+            general_float_family(kind)
+                ? kind
+                : (uint8_t)FREYA_KIND_CONFLICT);
+    case FREYA_OPCODE_NOT:
+        if (!general_pop(infer, state, depth, NULL)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_BOOLEAN);
+    case FREYA_OPCODE_JUMP:
+    case FREYA_OPCODE_JUMP_IF_FALSE_KEEP:
+    case FREYA_OPCODE_JUMP_IF_TRUE_KEEP:
+        return 1;
+    case FREYA_OPCODE_CALL:
+    case FREYA_OPCODE_CALL_METHOD: {
+        uint16_t callee = freya_jit_read_u16(chunk, offset + 1);
+        uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+        if (infer->inline_check != NULL &&
+            infer->inline_check[offset]) {
+            return 1; /* arguments stay for the splice stores */
+        }
+        if (callee >= infer->program->function_count ||
+            argc != infer->program->functions[callee].arity ||
+            *depth < argc) {
+            return 0;
+        }
+        if (opcode == FREYA_OPCODE_CALL_METHOD && argc > 0) {
+            kind = state[infer->function->max_locals +
+                         (size_t)*depth - argc];
+            general_writeback(
+                infer, state,
+                freya_jit_read_u16(chunk, offset + 5), kind);
+        }
+        if (!general_pop_n(infer, state, depth, argc)) {
+            return 0;
+        }
+        return general_push(
+            infer, state, depth,
+            general_call_result(
+                &infer->program->functions[callee]));
+    }
+    case FREYA_OPCODE_CALL_VALUE: {
+        uint16_t argc = freya_jit_read_u16(chunk, offset + 1);
+        if (!general_pop_n(infer, state, depth, (long)argc + 1)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_KIND_CONFLICT);
+    }
+    case FREYA_OPCODE_CALL_DYNAMIC: {
+        uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+        if (!general_pop_n(infer, state, depth, (long)argc + 1)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_KIND_CONFLICT);
+    }
+    case FREYA_OPCODE_CALL_CORE_METHOD: {
+        uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+        if (argc == 0 || *depth < argc) {
+            return 0;
+        }
+        kind = state[infer->function->max_locals +
+                     (size_t)*depth - argc];
+        general_writeback(infer, state,
+                          freya_jit_read_u16(chunk, offset + 5),
+                          kind);
+        if (!general_pop_n(infer, state, depth, argc)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_KIND_CONFLICT);
+    }
+    case FREYA_OPCODE_CALL_STD:
+        if (!general_pop_n(infer, state, depth,
+                           chunk->code[offset + 2])) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_KIND_CONFLICT);
+    case FREYA_OPCODE_CALL_BUILTIN: {
+        uint8_t builtin = chunk->code[offset + 1];
+        uint8_t argc = chunk->code[offset + 2];
+        uint8_t first = FREYA_KIND_CONFLICT;
+        if (*depth < argc) {
+            return 0;
+        }
+        if (argc > 0) {
+            first = state[infer->function->max_locals +
+                          (size_t)*depth - argc];
+        }
+        if (!general_pop_n(infer, state, depth, argc)) {
+            return 0;
+        }
+        switch ((FreyaBuiltin)builtin) {
+        case FREYA_BUILTIN_PRINT:
+        case FREYA_BUILTIN_ASSERT:
+        case FREYA_BUILTIN_ASSERT_EQ:
+        case FREYA_BUILTIN_ASSERT_NE:
+        case FREYA_BUILTIN_ASSERT_TRUE:
+        case FREYA_BUILTIN_ASSERT_FALSE:
+        case FREYA_BUILTIN_PANIC:
+            kind = (uint8_t)FREYA_TYPE_VOID;
+            break;
+        case FREYA_BUILTIN_LEN:
+            kind = (uint8_t)FREYA_TYPE_INTEGER;
+            break;
+        case FREYA_BUILTIN_INTEGER:
+            kind = (uint8_t)FREYA_TYPE_INTEGER;
+            break;
+        case FREYA_BUILTIN_FLOAT:
+            kind = (uint8_t)FREYA_TYPE_FLOAT;
+            break;
+        case FREYA_BUILTIN_I32:
+            kind = (uint8_t)FREYA_TYPE_I32;
+            break;
+        case FREYA_BUILTIN_U32:
+            kind = (uint8_t)FREYA_TYPE_U32;
+            break;
+        case FREYA_BUILTIN_U64:
+            kind = (uint8_t)FREYA_TYPE_U64;
+            break;
+        case FREYA_BUILTIN_F32:
+            kind = (uint8_t)FREYA_TYPE_F32;
+            break;
+        case FREYA_BUILTIN_CHARACTER:
+            kind = (uint8_t)FREYA_TYPE_CHARACTER;
+            break;
+        case FREYA_BUILTIN_ABS_INTEGER:
+        case FREYA_BUILTIN_MIN_INTEGER:
+        case FREYA_BUILTIN_MAX_INTEGER:
+            kind = general_integer_family(first)
+                       ? first
+                       : (uint8_t)FREYA_KIND_CONFLICT;
+            break;
+        case FREYA_BUILTIN_ABS_FLOAT:
+        case FREYA_BUILTIN_MIN_FLOAT:
+        case FREYA_BUILTIN_MAX_FLOAT:
+        case FREYA_BUILTIN_SQRT:
+        case FREYA_BUILTIN_FLOOR:
+        case FREYA_BUILTIN_CEIL:
+            kind = general_float_family(first)
+                       ? first
+                       : (uint8_t)FREYA_KIND_CONFLICT;
+            break;
+        case FREYA_BUILTIN_POW_FLOAT:
+            kind = (uint8_t)FREYA_TYPE_FLOAT;
+            break;
+        default:
+            return 0;
+        }
+        return general_push(infer, state, depth, kind);
+    }
+    case FREYA_OPCODE_BUILD_ARRAY:
+    case FREYA_OPCODE_BUILD_TUPLE:
+    case FREYA_OPCODE_BUILD_STRUCT: {
+        uint16_t count = freya_jit_read_u16(
+            chunk, offset + (opcode == FREYA_OPCODE_BUILD_STRUCT
+                                 ? 3
+                                 : 1));
+        if (!general_pop_n(infer, state, depth, count)) {
+            return 0;
+        }
+        return general_push(
+            infer, state, depth,
+            (uint8_t)(opcode == FREYA_OPCODE_BUILD_ARRAY
+                          ? FREYA_TYPE_ARRAY
+                          : opcode == FREYA_OPCODE_BUILD_TUPLE
+                                ? FREYA_TYPE_TUPLE
+                                : FREYA_TYPE_STRUCT));
+    }
+    case FREYA_OPCODE_BUILD_COLLECTION: {
+        uint16_t count = freya_jit_read_u16(chunk, offset + 2);
+        long need = (long)count * (chunk->code[offset + 1] ? 2 : 1);
+        if (!general_pop_n(infer, state, depth, need)) {
+            return 0;
+        }
+        return general_push(
+            infer, state, depth,
+            (uint8_t)(chunk->code[offset + 1] ? FREYA_TYPE_MAP
+                                               : FREYA_TYPE_SET));
+    }
+    case FREYA_OPCODE_BUILD_STRING: {
+        uint16_t count = freya_jit_read_u16(chunk, offset + 1);
+        if (!general_pop_n(infer, state, depth, count)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_STRING);
+    }
+    case FREYA_OPCODE_BUILD_RANGE:
+        if (!general_pop_n(infer, state, depth, 2)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_RANGE);
+    case FREYA_OPCODE_BUILD_ENUM:
+        if (!general_pop(infer, state, depth, NULL)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_ENUM);
+    case FREYA_OPCODE_ENUM_TAG:
+    case FREYA_OPCODE_RANGE_START:
+    case FREYA_OPCODE_RANGE_END:
+        if (!general_pop(infer, state, depth, NULL)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_INTEGER);
+    case FREYA_OPCODE_RANGE_INCLUSIVE:
+        if (!general_pop(infer, state, depth, NULL)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_BOOLEAN);
+    case FREYA_OPCODE_ENUM_PAYLOAD:
+    case FREYA_OPCODE_FIELD_LOAD:
+    case FREYA_OPCODE_DEREF_REFERENCE:
+    case FREYA_OPCODE_AWAIT:
+        if (!general_pop(infer, state, depth, NULL)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_KIND_CONFLICT);
+    case FREYA_OPCODE_MAKE_CELL:
+        if (!general_pop(infer, state, depth, NULL)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_CELL);
+    case FREYA_OPCODE_MAKE_REFERENCE:
+        if (!general_pop(infer, state, depth, NULL)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_REFERENCE);
+    case FREYA_OPCODE_MAKE_DYNAMIC: {
+        long need = chunk->code[offset + 1] == FREYA_DYNAMIC_UPCAST
+                        ? 2
+                        : 3;
+        if (!general_pop_n(infer, state, depth, need)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_DYNAMIC);
+    }
+    case FREYA_OPCODE_MAKE_CLOSURE: {
+        uint16_t captures = freya_jit_read_u16(chunk, offset + 3);
+        if (!general_pop_n(infer, state, depth, captures)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_FUNCTION);
+    }
+    case FREYA_OPCODE_MAKE_ITERATOR:
+        if (!general_pop(infer, state, depth, NULL)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_ITERATOR);
+    case FREYA_OPCODE_ITER_NEXT:
+        if (!general_pop(infer, state, depth, NULL)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_ENUM);
+    case FREYA_OPCODE_INDEX_LOAD:
+    case FREYA_OPCODE_MAP_GET_OR_PROBE:
+    case FREYA_OPCODE_MAP_GET_OR_SELECT:
+        if (!general_pop_n(infer, state, depth, 2)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_KIND_CONFLICT);
+    case FREYA_OPCODE_SLICE_ARRAY:
+    case FREYA_OPCODE_SLICE_STRING:
+        if (!general_pop_n(infer, state, depth, 3)) {
+            return 0;
+        }
+        return general_push(
+            infer, state, depth,
+            (uint8_t)(opcode == FREYA_OPCODE_SLICE_ARRAY
+                          ? FREYA_TYPE_ARRAY
+                          : FREYA_TYPE_STRING));
+    case FREYA_OPCODE_FORMAT_VALUE:
+    case FREYA_OPCODE_TO_STRING_INTEGER:
+    case FREYA_OPCODE_TO_STRING_FLOAT:
+    case FREYA_OPCODE_TO_STRING_BOOLEAN:
+    case FREYA_OPCODE_TO_STRING_CHARACTER:
+        if (!general_pop(infer, state, depth, NULL)) {
+            return 0;
+        }
+        return general_push(infer, state, depth,
+                            (uint8_t)FREYA_TYPE_STRING);
+    case FREYA_OPCODE_STORE_PATH:
+    case FREYA_OPCODE_STORE_PATH_RAW:
+    case FREYA_OPCODE_LOAD_PATH:
+    case FREYA_OPCODE_LOAD_REFERENCE_PATH: {
+        uint16_t root = freya_jit_read_u16(chunk, offset + 1);
+        uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
+        long indexes = 0;
+        uint16_t i;
+        if (root >= infer->function->max_locals) {
+            return 0;
+        }
+        for (i = 0; i < steps; i++) {
+            indexes += chunk->code[offset + 5 + i * 3] == 1;
+        }
+        if (opcode == FREYA_OPCODE_STORE_PATH ||
+            opcode == FREYA_OPCODE_STORE_PATH_RAW) {
+            /* The root slot kind is unchanged; only a field
+               or element inside it is stored. */
+            return general_pop_n(infer, state, depth,
+                                 1 + indexes);
+        }
+        if (!general_pop_n(infer, state, depth, indexes)) {
+            return 0;
+        }
+        if (opcode == FREYA_OPCODE_LOAD_REFERENCE_PATH) {
+            if (steps == 0) {
+                /* Promotion replaces the root slot with the
+                   reference cell in place. */
+                state[root] = FREYA_KIND_CONFLICT;
+            }
+            return general_push(infer, state, depth,
+                                (uint8_t)FREYA_TYPE_REFERENCE);
+        }
+        return general_push(
+            infer, state, depth,
+            steps == 0 ? general_loaded_kind(state[root])
+                       : (uint8_t)FREYA_KIND_CONFLICT);
+    }
+    default:
+        return 0;
+    }
+}
+
+uint8_t *freya_jit_general_kind_states(
+    const FreyaCompiledProgram *program,
+    const FreyaCompiledFunction *function,
+    const uint8_t *inline_check, const int32_t *depths,
+    size_t max_stack) {
+    const FreyaChunk *chunk = &function->chunk;
+    GeneralInfer infer;
+    uint8_t *states = NULL;
+    uint8_t *out_state = NULL;
+    size_t *worklist = NULL;
+    uint8_t *queued = NULL;
+    size_t work_count = 0;
+    size_t i;
+    if (chunk->count == 0 || depths == NULL ||
+        function->arity + function->capture_count >
+            function->max_locals) {
+        return NULL;
+    }
+    infer.program = program;
+    infer.function = function;
+    infer.inline_check = inline_check;
+    infer.max_stack = max_stack;
+    infer.width = function->max_locals + max_stack;
+    if (infer.width == 0 ||
+        chunk->count > (size_t)64 * 1024 * 1024 / infer.width) {
+        return NULL; /* state table bound: keep every check */
+    }
+    states = (uint8_t *)malloc(chunk->count * infer.width);
+    out_state = (uint8_t *)malloc(infer.width);
+    worklist = (size_t *)malloc(chunk->count * sizeof *worklist);
+    queued = (uint8_t *)calloc(chunk->count, 1);
+    if (states == NULL || out_state == NULL || worklist == NULL ||
+        queued == NULL) {
+        goto fail;
+    }
+    memset(states, FREYA_KIND_UNKNOWN, chunk->count * infer.width);
+    for (i = 0; i < function->max_locals; i++) {
+        if (i < function->arity) {
+            const FreyaIrParam *param = NULL;
+            FreyaTypeKind declared = function->param_kinds[i];
+            if (function->decl != NULL &&
+                i < function->decl->params.count) {
+                param = (const FreyaIrParam *)freya_vec_get(
+                    &function->decl->params, i);
+            }
+            if (param != NULL && param->is_reference) {
+                states[i] = (uint8_t)FREYA_TYPE_REFERENCE;
+            } else if (declared <= FREYA_TYPE_PTR ||
+                       declared == FREYA_TYPE_CALLBACK) {
+                states[i] = (uint8_t)declared;
+            }
+        } else if (i >= function->arity + function->capture_count) {
+            states[i] = (uint8_t)FREYA_TYPE_VOID;
+        }
+        /* Capture slots stay unproven: a mutable capture is a
+           shared cell, an immutable one a plain copy, and the
+           pointee kind is not stated here either way. */
+    }
+    worklist[work_count++] = 0;
+    queued[0] = 1;
+    while (work_count > 0) {
+        size_t offset = worklist[--work_count];
+        FreyaOpcode opcode = (FreyaOpcode)chunk->code[offset];
+        size_t length =
+            freya_bytecode_instruction_length(chunk, offset);
+        int32_t depth = depths[offset];
+        size_t successors[2];
+        size_t successor_count = 0;
+        queued[offset] = 0;
+        if (length == 0 || depth < 0 ||
+            (size_t)depth > max_stack) {
+            goto fail;
+        }
+        memcpy(out_state, states + offset * infer.width,
+               infer.width);
+        if (!general_transfer(&infer, offset, out_state, &depth)) {
+            goto fail;
+        }
+        if (opcode == FREYA_OPCODE_RETURN) {
+            continue;
+        }
+        if (freya_opcode_is_jump(opcode)) {
+            int64_t target = (int64_t)offset + (int64_t)length +
+                             freya_jit_read_i32(chunk, offset + 1);
+            if (target < 0 || target >= (int64_t)chunk->count) {
+                goto fail;
+            }
+            successors[successor_count++] = (size_t)target;
+        }
+        if (opcode != FREYA_OPCODE_JUMP) {
+            if (offset + length >= chunk->count) {
+                goto fail;
+            }
+            successors[successor_count++] = offset + length;
+        }
+        for (i = 0; i < successor_count; i++) {
+            size_t successor = successors[i];
+            uint8_t *state = states + successor * infer.width;
+            int changed = 0;
+            size_t slot;
+            if (depths[successor] != depth) {
+                goto fail;
+            }
+            for (slot = 0; slot < function->max_locals; slot++) {
+                uint8_t joined =
+                    kind_join(state[slot], out_state[slot]);
+                if (joined != state[slot]) {
+                    state[slot] = joined;
+                    changed = 1;
+                }
+            }
+            for (slot = 0; slot < (size_t)depth; slot++) {
+                size_t at = function->max_locals + slot;
+                uint8_t joined = kind_join(state[at], out_state[at]);
+                if (joined != state[at]) {
+                    state[at] = joined;
+                    changed = 1;
+                }
+            }
+            if (changed && !queued[successor]) {
+                worklist[work_count++] = successor;
+                queued[successor] = 1;
+            }
+        }
+    }
+    free(out_state);
+    free(worklist);
+    free(queued);
+    return states;
+fail:
+    free(states);
+    free(out_state);
+    free(worklist);
+    free(queued);
+    return NULL;
+}
+
 #endif /* FREYA_JIT_SUPPORTED */

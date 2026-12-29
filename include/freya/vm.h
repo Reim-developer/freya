@@ -267,6 +267,12 @@ typedef struct {
 typedef struct {
     size_t jit_compiled; /* functions compiled to native code */
     size_t jit_calls;    /* native entries executed */
+    /* Entries into the general JIT path's shared opcode
+       helpers. An operation the general emitters emit inline
+       never enters a helper, so a hot loop over inline
+       operations keeps this count constant in its trip
+       count. */
+    size_t jit_helper_calls;
     /* Polls of async channel send and receive primitives.
        Waiting senders and receivers sit in per-channel FIFO
        queues and only each queue head is rechecked, so this

@@ -79,6 +79,44 @@ int freya_jit_scalar_builtin_kinds(
     const FreyaCompiledFunction *function,
     const uint8_t *inline_check, size_t max_stack,
     uint8_t *kinds_out);
+
+/* General-path slot kind inference: a dataflow over the local
+   slots and the operand stack of a general chunk (inlined
+   callees included) proving the exact FreyaTypeKind a slot
+   holds at every reachable instruction, or
+   an unproven marker where no single kind is proven: a
+   capture, a cell or reference pointee, a generic or dynamic
+   value, a join of two kinds, and every result whose kind the
+   producing opcode does not state. depths is the proven
+   operand depth per offset from eligibility (negative where
+   unreachable); inline_check is the inlining transform's
+   flagged-call map, or NULL. Returns a malloc'd state table
+   of chunk->count rows of max_locals + max_stack kind bytes
+   (locals first, then operand slots), or NULL when no proof
+   is available and emission must keep every runtime check.
+   The caller frees the table. A proven kind never names a
+   cell, reference, or dynamic value at the use sites: those
+   keep the shared classification and helper paths. */
+#define FREYA_JIT_KIND_UNKNOWN 0xff
+uint8_t *freya_jit_general_kind_states(
+    const FreyaCompiledProgram *program,
+    const FreyaCompiledFunction *function,
+    const uint8_t *inline_check, const int32_t *depths,
+    size_t max_stack);
+static inline uint8_t freya_jit_slot_kind(const uint8_t *states,
+                                          size_t width,
+                                          size_t offset,
+                                          size_t slot) {
+    return states != NULL ? states[offset * width + slot]
+                          : (uint8_t)FREYA_JIT_KIND_UNKNOWN;
+}
+static inline int freya_jit_kind_is_proven(uint8_t kind) {
+    return (kind <= FREYA_TYPE_PTR ||
+            kind == FREYA_TYPE_CALLBACK) &&
+           kind != FREYA_TYPE_CELL &&
+           kind != FREYA_TYPE_REFERENCE &&
+           kind != FREYA_TYPE_DYNAMIC;
+}
 uint16_t freya_jit_read_u16(const FreyaChunk *chunk, size_t offset);
 int32_t freya_jit_read_i32(const FreyaChunk *chunk, size_t offset);
 

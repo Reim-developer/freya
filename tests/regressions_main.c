@@ -179,6 +179,7 @@ void test_regression_191_map_get_or(void);
 void test_regression_192_json_key_interning(void);
 void test_regression_193_lsp_module_cache(void);
 void test_regression_194_structure_representation(void);
+void test_regression_195_jit_typed_slot_len(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -360,5 +361,6 @@ int main(void) {
     RUN_TEST(test_regression_192_json_key_interning);
     RUN_TEST(test_regression_193_lsp_module_cache);
     RUN_TEST(test_regression_194_structure_representation);
+    RUN_TEST(test_regression_195_jit_typed_slot_len);
     return UNITY_END();
 }

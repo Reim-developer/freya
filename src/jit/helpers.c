@@ -121,6 +121,9 @@ static int helper_sync(FreyaVm *vm, FreyaJitFrame *frame) {
 }
 
 static int helper_begin(FreyaVm *vm, FreyaJitFrame *frame) {
+    if (vm->stats != NULL) {
+        vm->stats->jit_helper_calls++;
+    }
     freya_vm_drain_finalizers(vm);
     return helper_sync(vm, frame);
 }
