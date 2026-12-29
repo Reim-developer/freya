@@ -713,8 +713,24 @@ static void cache_session(const std::string &root) {
         }
         at = found + 1;
     }
+    std::string first_message;
+    {
+        std::size_t at_message =
+            output.find("\"message\":\"");
+        if (at_message != std::string::npos) {
+            std::size_t begin = at_message + 11;
+            std::size_t end_message =
+                output.find("\"", begin);
+            first_message = output.substr(
+                begin, end_message == std::string::npos
+                           ? std::string::npos
+                           : end_message - begin);
+        }
+    }
     check(sequence.find("..X..X.") != std::string::npos,
-          ("cache diagnostics sequence " + sequence).c_str());
+          ("cache diagnostics sequence " + sequence + " " +
+           first_message)
+              .c_str());
     std::remove((dir + "/lib.frey").c_str());
     std::remove((dir + "/main.frey").c_str());
     std::remove((dir + "/build.frey").c_str());
