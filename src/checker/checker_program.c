@@ -1849,6 +1849,11 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
                              FreyaDiagList *diags,
                              FreyaCheckOptions options) {
     FreyaChecker checker;
+    /* Zero first: every flag starts off, including ones only
+       set around a single call. A field added without an
+       initializer here reads stack garbage, which differs by
+       platform. */
+    memset(&checker, 0, sizeof checker);
     checker.arena = arena;
     checker.program = program;
     checker.diags = diags;
@@ -1867,6 +1872,7 @@ int freya_check_with_options(FreyaArena *arena, FreyaProgram *program,
     checker.current_package = NULL;
     checker.current_module = NULL;
     checker.in_stdlib_module = 0;
+    checker.in_task_primitive_call = 0;
     checker.options = options;
     freya_vec_init(&checker.symbols, sizeof(FreyaCheckerSymbol));
     freya_vec_init(&checker.lambdas, sizeof(FreyaExpr *));

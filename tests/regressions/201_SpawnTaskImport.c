@@ -271,4 +271,14 @@ void test_regression_201_spawn_task_import(void) {
         "\tprint(block_on_task(run()))\n"
         "END FUNCTION main\n",
         "block_on_task");
+    /* The hidden primitives stay hidden under their own
+       names too. */
+    expect_error(
+        "PRIVATE ASYNCHRONOUS FUNCTION fetch() RETURNS Future OF integer:\n"
+        "\tRETURN 1\n"
+        "END FUNCTION fetch\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(builtin::asynchronous_block_on_task(fetch()))\n"
+        "END FUNCTION main\n",
+        "not part of the public surface");
 }
