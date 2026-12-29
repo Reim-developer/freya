@@ -1992,6 +1992,9 @@ void freya_vm_call_extern(FreyaVm *vm, size_t index, size_t argc,
         }
     }
 
+#ifndef FREYA_FFI_TRAMPOLINE
+    (void)has_structure;
+#endif
 #ifdef FREYA_FFI_TRAMPOLINE
     if (!failed && has_structure) {
         if (!ffi_call_trampoline(vm, decl, address, converted,

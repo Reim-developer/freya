@@ -42,6 +42,7 @@
 #include <dlfcn.h>
 #endif
 
+#if UINTPTR_MAX >= UINT64_MAX
 static const char *const HELPER_NAMES[] = {
     "libfreya_representation_helper.so",
     "libfreya_representation_helper.dylib",
@@ -484,6 +485,8 @@ static void check_foreign_calls(const char *library) {
     TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
 }
 
+#endif /* UINTPTR_MAX >= UINT64_MAX */
+
 static void check_rejections(void) {
     expect_error(
         "PRIVATE STRUCTURE Point:\n"
@@ -642,14 +645,17 @@ static void check_rejections(void) {
 }
 
 void test_regression_194_structure_representation(void) {
-    char helper[2048];
     check_rejections();
 #if UINTPTR_MAX >= UINT64_MAX
-    if (resolve_helper(helper, sizeof helper) &&
-        helper_loadable(helper)) {
-        check_foreign_calls(helper);
+    {
+        char helper[2048];
+        if (resolve_helper(helper, sizeof helper) &&
+            helper_loadable(helper)) {
+            check_foreign_calls(helper);
+        }
+        /* A static binary cannot load the helper; the
+           dynamic platforms cover the calls, as in
+           regression 164. */
     }
-    /* A static binary cannot load the helper; the dynamic
-       platforms cover the calls, as in regression 164. */
 #endif
 }
