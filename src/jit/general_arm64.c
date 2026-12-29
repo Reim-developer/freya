@@ -1395,6 +1395,13 @@ FreyaJitCode *freya_jit_compile_general(
                         freya_jit_read_u16(chunk, offset + 2), 0),
                 offset, locals, depth);
             break;
+        case FREYA_OPCODE_BUILD_STRING:
+            emit_helper_call(
+                &gen, (uintptr_t)&freya_jit_op_build,
+                pack_op(opcode,
+                        freya_jit_read_u16(chunk, offset + 1), 0, 0),
+                offset, locals, depth);
+            break;
         case FREYA_OPCODE_MAKE_DYNAMIC:
             emit_helper_call(
                 &gen, (uintptr_t)&freya_jit_op_build,

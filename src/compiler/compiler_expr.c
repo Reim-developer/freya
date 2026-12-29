@@ -989,58 +989,124 @@ static void compile_expr_inner(Compiler *compiler,
         freya_compiler_compile_match(compiler, expr->left, &expr->arms, 1, expr->span);
         break;
     case FREYA_EXPR_INTERPOLATE: {
-        /* Literal chunks and formatted values concatenate left to
-           right; each interpolated expression evaluates once, in
-           source order. */
-        FreyaIrInterpPart *first =
-            (FreyaIrInterpPart *)freya_vec_get(&expr->interp_parts, 0);
-        freya_compiler_emit_constant(compiler,
-                      freya_value_string(first->text, first->length),
-                      expr->span);
-        for (i = 0; i < expr->args.count; i++) {
-            FreyaIrExpr *inner =
-                *(FreyaIrExpr **)freya_vec_get(&expr->args, i);
-            FreyaIrInterpPart *part = (FreyaIrInterpPart *)freya_vec_get(
-                &expr->interp_parts, i + 1);
-            freya_compiler_compile_expr(compiler, inner);
-            {
-                FreyaIrInterpPart *spec = (FreyaIrInterpPart *)freya_vec_get(
-                    &expr->interp_parts, i);
-                if (spec->format_width >= 0 ||
-                    spec->format_precision >= 0) {
-                    freya_compiler_emit_op(compiler, FREYA_OPCODE_FORMAT_VALUE,
-                            expr->span);
-                    freya_compiler_emit_u16(compiler,
-                             spec->format_width < 0
-                                 ? 0
-                                 : (size_t)spec->format_width,
-                             expr->span);
-                    freya_compiler_emit_u16(compiler,
-                             spec->format_precision < 0
-                                 ? 0
-                                 : (size_t)spec->format_precision + 1,
-                             expr->span);
-                } else if (freya_kind_is_integer(inner->type->kind)) {
-                    freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_INTEGER,
-                            expr->span);
-                } else if (freya_kind_is_float(inner->type->kind)) {
-                    freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_FLOAT,
-                            expr->span);
-                } else if (inner->type->kind == FREYA_TYPE_BOOLEAN) {
-                    freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_BOOLEAN,
-                            expr->span);
-                } else if (inner->type->kind == FREYA_TYPE_CHARACTER) {
-                    freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHARACTER,
-                            expr->span);
-                }
-            }
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_CONCAT, expr->span);
-            if (part->length > 0) {
-                freya_compiler_emit_constant(
+        /* Each interpolated expression evaluates once, in source
+           order. Up to 64 pieces fuse into one BUILD_STRING: the
+           values stay on the stack while later expressions run
+           (a retained string snapshot, exactly what the unfused
+           concatenation copied), then one allocation formats and
+           joins every piece. Wider interpolations keep the
+           piece-by-piece sequence, bounding operand-stack depth
+           and the fused handler's piece table. */
+        if (expr->args.count >= 1 && expr->args.count <= 64) {
+            for (i = 0; i < expr->args.count; i++) {
+                freya_compiler_compile_expr(
                     compiler,
-                    freya_value_string(part->text, part->length),
+                    *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
+            }
+            freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_STRING,
+                                   expr->span);
+            freya_compiler_emit_u16(compiler, expr->args.count,
+                                    expr->span);
+            for (i = 0; i <= expr->args.count; i++) {
+                FreyaIrInterpPart *part =
+                    (FreyaIrInterpPart *)freya_vec_get(
+                        &expr->interp_parts, i);
+                freya_compiler_emit_u16(
+                    compiler,
+                    freya_compiler_add_constant(
+                        compiler,
+                        freya_value_string(part->text, part->length),
+                        expr->span),
                     expr->span);
-                freya_compiler_emit_op(compiler, FREYA_OPCODE_CONCAT, expr->span);
+            }
+            for (i = 0; i < expr->args.count; i++) {
+                FreyaIrInterpPart *spec =
+                    (FreyaIrInterpPart *)freya_vec_get(
+                        &expr->interp_parts, i);
+                freya_compiler_emit_u16(
+                    compiler,
+                    spec->format_width < 0
+                        ? 0
+                        : (size_t)spec->format_width,
+                    expr->span);
+                freya_compiler_emit_u16(
+                    compiler,
+                    spec->format_precision < 0
+                        ? 0
+                        : (size_t)spec->format_precision + 1,
+                    expr->span);
+            }
+            break;
+        }
+        {
+            FreyaIrInterpPart *first =
+                (FreyaIrInterpPart *)freya_vec_get(&expr->interp_parts, 0);
+            freya_compiler_emit_constant(
+                compiler,
+                freya_value_string(first->text, first->length),
+                expr->span);
+            for (i = 0; i < expr->args.count; i++) {
+                FreyaIrExpr *inner =
+                    *(FreyaIrExpr **)freya_vec_get(&expr->args, i);
+                FreyaIrInterpPart *part =
+                    (FreyaIrInterpPart *)freya_vec_get(
+                        &expr->interp_parts, i + 1);
+                freya_compiler_compile_expr(compiler, inner);
+                {
+                    FreyaIrInterpPart *spec =
+                        (FreyaIrInterpPart *)freya_vec_get(
+                            &expr->interp_parts, i);
+                    if (spec->format_width >= 0 ||
+                        spec->format_precision >= 0) {
+                        freya_compiler_emit_op(
+                            compiler, FREYA_OPCODE_FORMAT_VALUE,
+                            expr->span);
+                        freya_compiler_emit_u16(
+                            compiler,
+                            spec->format_width < 0
+                                ? 0
+                                : (size_t)spec->format_width,
+                            expr->span);
+                        freya_compiler_emit_u16(
+                            compiler,
+                            spec->format_precision < 0
+                                ? 0
+                                : (size_t)spec->format_precision + 1,
+                            expr->span);
+                    } else if (freya_kind_is_integer(
+                                   inner->type->kind)) {
+                        freya_compiler_emit_op(
+                            compiler, FREYA_OPCODE_TO_STRING_INTEGER,
+                            expr->span);
+                    } else if (freya_kind_is_float(
+                                   inner->type->kind)) {
+                        freya_compiler_emit_op(
+                            compiler, FREYA_OPCODE_TO_STRING_FLOAT,
+                            expr->span);
+                    } else if (inner->type->kind ==
+                               FREYA_TYPE_BOOLEAN) {
+                        freya_compiler_emit_op(
+                            compiler, FREYA_OPCODE_TO_STRING_BOOLEAN,
+                            expr->span);
+                    } else if (inner->type->kind ==
+                               FREYA_TYPE_CHARACTER) {
+                        freya_compiler_emit_op(
+                            compiler,
+                            FREYA_OPCODE_TO_STRING_CHARACTER,
+                            expr->span);
+                    }
+                }
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_CONCAT,
+                                       expr->span);
+                if (part->length > 0) {
+                    freya_compiler_emit_constant(
+                        compiler,
+                        freya_value_string(part->text, part->length),
+                        expr->span);
+                    freya_compiler_emit_op(compiler,
+                                           FREYA_OPCODE_CONCAT,
+                                           expr->span);
+                }
             }
         }
         break;

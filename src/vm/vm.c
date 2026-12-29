@@ -1160,6 +1160,13 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             freya_vm_format_value(vm, width, precision);
             break;
         }
+        case FREYA_OPCODE_BUILD_STRING: {
+            size_t operands = frame->ip;
+            uint16_t count = freya_vm_read_u16(chunk, &frame->ip);
+            frame->ip += ((size_t)count + 1) * 2 + (size_t)count * 4;
+            freya_vm_build_string(vm, chunk, operands, span);
+            break;
+        }
         case FREYA_OPCODE_RETURN: {
             FreyaValue value = freya_vm_pop(vm);
             size_t i;

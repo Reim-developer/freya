@@ -65,6 +65,14 @@ size_t freya_bytecode_instruction_length(const FreyaChunk *chunk,
     case FREYA_OPCODE_CALL_DYNAMIC:
         length = 6;
         break;
+    case FREYA_OPCODE_BUILD_STRING:
+        if (offset + 3 > chunk->count) {
+            return 0;
+        }
+        /* u16 count, count + 1 literal indexes, count
+           width/precision pairs. */
+        length = 5 + (size_t)freya_bytecode_read_u16(chunk, offset + 1) * 6;
+        break;
     case FREYA_OPCODE_MAKE_DYNAMIC:
         if (offset + 4 > chunk->count) {
             return 0;

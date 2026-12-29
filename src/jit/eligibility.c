@@ -659,6 +659,24 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         delta = 1 - (long)argc;
         break;
     }
+    case FREYA_OPCODE_BUILD_STRING: {
+        uint16_t count = freya_jit_read_u16(chunk, offset + 1);
+        size_t i;
+        if (count == 0 || count > 64) {
+            return 0;
+        }
+        for (i = 0; i <= (size_t)count; i++) {
+            uint16_t index =
+                freya_jit_read_u16(chunk, offset + 3 + i * 2);
+            if (index >= chunk->constant_count ||
+                chunk->constants[index].kind != FREYA_TYPE_STRING) {
+                return 0;
+            }
+        }
+        need = count;
+        delta = 1 - (long)count;
+        break;
+    }
     case FREYA_OPCODE_BUILD_COLLECTION: {
         uint8_t is_map = chunk->code[offset + 1];
         uint16_t count = freya_jit_read_u16(chunk, offset + 2);

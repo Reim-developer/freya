@@ -96,13 +96,14 @@ on the right.
 | MAKE_ITERATOR | u8 source kind, u16 aux | `source -> iterator` | Wrap an array, string, range, or user iterator (aux is the `next` function index) as lazy adapter state. |
 | ITER_NEXT | u16 enumeration | `iterator - GREATER THAN Maybe OF T` | Pull one element from adapter state; the operand is the concrete `Maybe OF T` enumeration index. |
 | BUILD_TUPLE | u16 count | `value... -> tuple` | Build a tuple from count values, in order. Tuple element load and store reuse FIELD_LOAD and STORE_PATH field steps. |
-| TO_STRING_INTEGER / TO_STRING_FLOAT / TO_STRING_BOOLEAN | - | `scalar -> string` | Format with the same rule as print; interpolation concatenates pieces with CONCAT. |
+| TO_STRING_INTEGER / TO_STRING_FLOAT / TO_STRING_BOOLEAN | - | `scalar -> string` | Format with the same rule as print. Emitted only by interpolations wider than 64 pieces, which concatenate pieces with CONCAT. |
 | CALL_STD | u8 std function, u8 argc, u16 enumeration index | `args... -> result` | Core stdlib call. The enumeration index names the Maybe/Result instantiation to construct, or 65535 when the result is not an enumeration. |
 | EQ_TUPLE, NE_TUPLE | | `tuple tuple -> boolean` | Element-wise equality, recursive over scalar, range, enumeration, and tuple elements. |
 | CONTAINS_TUPLE | | `tuple array -> boolean` | Array membership by tuple equality. |
 | YIELD | | `value ->` | Suspend the running generator, handing the value to the pull that resumed it. Emitted only in generator bodies, where the generator frame is the sole frame at the statement boundary. Generator bodies compile on the general JIT path as native state machines that resume after YIELD; see [Baseline JIT](jit.md). |
-| TO_STRING_CHARACTER | | `character -> string` | Format one codepoint as UTF-8; interpolation concatenates pieces with CONCAT. |
-| FORMAT_VALUE | u16 width, u16 precision+1 | `scalar/string -> string` | Interpolation format spec: left-pad with spaces to width codepoints; precision is decimal places for floats and a codepoint cap for strings and characters. Precision 0 in the operand means no precision. |
+| TO_STRING_CHARACTER | | `character -> string` | Format one codepoint as UTF-8. Emitted only by interpolations wider than 64 pieces. |
+| FORMAT_VALUE | u16 width, u16 precision+1 | `scalar/string -> string` | Interpolation format spec for interpolations wider than 64 pieces: left-pad with spaces to width codepoints; precision is decimal places for floats and a codepoint cap for strings and characters. Precision 0 in the operand means no precision. |
+| BUILD_STRING | u16 count, count + 1 u16 literal indexes, count (u16 width, u16 precision+1) pairs | `value... -> string` | Fused string interpolation of at most 64 pieces. The count values were evaluated left to right and sit on the stack in source order; the literal indexes name string constants before, between, and after the pieces, and each pair is that piece's format spec under the FORMAT_VALUE rules. The whole result is built in one allocation, integers formatted directly into it. |
 | BUILD_COLLECTION | u8 is-map, u16 count | `key value... / element... -> collection` | Build a Map (count key/value pairs) or Set (count elements) literal, insertion-ordered with duplicate keys taking the last value at the first position. |
 | EQ_COLLECTION | | `collection collection -> boolean` | Order-insensitive map/set equality. |
 | CONTAINS_COLLECTION | | `element collection -> boolean` | Map key or set element membership (`IN`). |

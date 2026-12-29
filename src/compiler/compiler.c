@@ -73,7 +73,7 @@ void freya_compiler_patch_jump(Compiler *compiler, size_t offset) {
     freya_compiler_patch_jump_to(compiler, offset, compiler->chunk->count);
 }
 
-static size_t add_constant(Compiler *compiler, FreyaValue value,
+size_t freya_compiler_add_constant(Compiler *compiler, FreyaValue value,
                            FreyaSpan span) {
     FreyaChunk *chunk = compiler->chunk;
     if (chunk->constant_count == chunk->constant_capacity) {
@@ -93,7 +93,7 @@ static size_t add_constant(Compiler *compiler, FreyaValue value,
 
 void freya_compiler_emit_constant(Compiler *compiler, FreyaValue value,
                           FreyaSpan span) {
-    size_t index = add_constant(compiler, value, span);
+    size_t index = freya_compiler_add_constant(compiler, value, span);
     freya_compiler_emit_op(compiler, FREYA_OPCODE_CONST, span);
     freya_compiler_emit_u16(compiler, index, span);
 }

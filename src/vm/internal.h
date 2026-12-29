@@ -172,6 +172,93 @@ static inline void freya_vm_push(FreyaVm *vm, FreyaValue value) {
 static inline FreyaValue freya_vm_pop(FreyaVm *vm) {
     return vm->stack[--vm->stack_count];
 }
+
+/* Hand integer formatting for the scalar display paths (print,
+   interpolation, map-key diagnostics): snprintf pays format-string
+   parsing and locale machinery per number, which dominated the
+   interpolation profile. Decimal only, exactly the %lld/%llu
+   output, no locale grouping. The digit count comes from
+   thresholds so a caller sizing one fused buffer never divides
+   twice; writing fills the counted field backwards two digits at
+   a time. Buffers hold 21 bytes (20 digits, sign, or NUL). */
+static inline size_t freya_vm_u64_digits(uint64_t value) {
+    if (value < 10u) return 1;
+    if (value < 100u) return 2;
+    if (value < 1000u) return 3;
+    if (value < 10000u) return 4;
+    if (value < 100000u) return 5;
+    if (value < 1000000u) return 6;
+    if (value < 10000000u) return 7;
+    if (value < 100000000u) return 8;
+    if (value < 1000000000u) return 9;
+    if (value < 10000000000ull) return 10;
+    if (value < 100000000000ull) return 11;
+    if (value < 1000000000000ull) return 12;
+    if (value < 10000000000000ull) return 13;
+    if (value < 100000000000000ull) return 14;
+    if (value < 1000000000000000ull) return 15;
+    if (value < 10000000000000000ull) return 16;
+    if (value < 100000000000000000ull) return 17;
+    if (value < 1000000000000000000ull) return 18;
+    if (value < 10000000000000000000ull) return 19;
+    return 20;
+}
+
+/* Writes exactly digits decimal digits at out, no terminator.
+   digits is freya_vm_u64_digits(value). */
+static inline void freya_vm_write_u64(char *out, size_t digits,
+                                      uint64_t value) {
+    static const char pairs[] =
+        "00010203040506070809"
+        "10111213141516171819"
+        "20212223242526272829"
+        "30313233343536373839"
+        "40414243444546474849"
+        "50515253545556575859"
+        "60616263646566676869"
+        "70717273747576777879"
+        "80818283848586878889"
+        "90919293949596979899";
+    size_t at = digits;
+    while (value >= 100u) {
+        unsigned pair = (unsigned)(value % 100u);
+        value /= 100u;
+        at -= 2;
+        out[at] = pairs[pair * 2];
+        out[at + 1] = pairs[pair * 2 + 1];
+    }
+    if (value >= 10u) {
+        out[0] = pairs[value * 2];
+        out[1] = pairs[value * 2 + 1];
+    } else {
+        out[0] = (char)('0' + value);
+    }
+}
+
+/* Formats value at out and NUL-terminates; returns the length
+   without the terminator. out holds at least 21 bytes. */
+static inline size_t freya_vm_format_u64(char *out, uint64_t value) {
+    size_t digits = freya_vm_u64_digits(value);
+    freya_vm_write_u64(out, digits, value);
+    out[digits] = '\0';
+    return digits;
+}
+
+static inline size_t freya_vm_format_i64(char *out, int64_t value) {
+    /* Magnitude without negating INT64_MIN. */
+    uint64_t magnitude = value < 0
+                             ? (uint64_t)(-(value + 1)) + 1u
+                             : (uint64_t)value;
+    size_t digits = freya_vm_u64_digits(magnitude);
+    size_t at = 0;
+    if (value < 0) {
+        out[at++] = '-';
+    }
+    freya_vm_write_u64(out + at, digits, magnitude);
+    out[at + digits] = '\0';
+    return at + digits;
+}
+
 void freya_vm_runtime_error(FreyaVm *vm, FreyaSpan span,
                             FreyaDiagCode code, const char *message);
 /* freya_vm_runtime_error with an explicit caret label and
@@ -253,6 +340,13 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
 void freya_vm_to_string(FreyaVm *vm, FreyaOpcode opcode);
 void freya_vm_format_value(FreyaVm *vm, unsigned width,
                            unsigned precision_plus_one);
+/* Fused interpolation: count values on the stack, count + 1
+   literal constants and count width/precision pairs in the
+   operands at operands_offset (the count itself first). One
+   allocation holds the whole result; integers format straight
+   into it. */
+void freya_vm_build_string(FreyaVm *vm, const FreyaChunk *chunk,
+                           size_t operands_offset, FreyaSpan span);
 void freya_vm_build_collection(FreyaVm *vm, uint8_t is_map,
                                uint16_t count);
 int freya_vm_collection_equal(const FreyaValue *left,

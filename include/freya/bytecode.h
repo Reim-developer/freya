@@ -136,7 +136,8 @@
     X(NE_IDENTITY, NONE)                                                     \
     X(LOAD_REFERENCE_PATH, PATH)                                             \
     X(STORE_PATH_RAW, PATH)                                                  \
-    X(LOAD_PATH, PATH)
+    X(LOAD_PATH, PATH)                                                        \
+    X(BUILD_STRING, BUILD_STRING)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,

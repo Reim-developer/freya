@@ -24,6 +24,15 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- String interpolation with at most 64 pieces compiles to one
+  `BUILD_STRING` instruction instead of a formatted string and
+  a concatenation per piece. Every interpolated expression
+  still evaluates once in source order, width still pads in
+  codepoints, and precision keeps its float, string, and
+  character meanings; the result is built in a single
+  allocation with integers formatted directly into it, in the
+  VM and on the general JIT path. Wider interpolations keep
+  the piece-by-piece sequence.
 - Reading a field or element through a local no longer copies
   every intermediate structure: the compiler emits one borrowed
   `LOAD_PATH` walk from the root local and retains only the

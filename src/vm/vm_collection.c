@@ -455,20 +455,19 @@ static void map_key_text(const FreyaValue *key, char *buffer,
     }
     case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
-        snprintf(buffer, capacity, "%lld",
-                 (long long)key->integer_value);
+        (void)capacity; /* callers pass at least 192 bytes */
+        freya_vm_format_i64(buffer, key->integer_value);
         break;
     case FREYA_TYPE_U32:
-        snprintf(buffer, capacity, "%llu",
-                 (unsigned long long)(uint32_t)key->integer_value);
+        freya_vm_format_u64(buffer,
+                            (uint32_t)key->integer_value);
         break;
     case FREYA_TYPE_U64:
-        snprintf(buffer, capacity, "%llu",
-                 (unsigned long long)key->uint_value);
+        freya_vm_format_u64(buffer, key->uint_value);
         break;
     case FREYA_TYPE_BOOLEAN:
-        snprintf(buffer, capacity, "%s",
-                 key->boolean_value ? "true" : "false");
+        memcpy(buffer, key->boolean_value ? "true" : "false",
+               key->boolean_value ? 5 : 6);
         break;
     case FREYA_TYPE_CHARACTER:
         if (key->integer_value >= 0x20 && key->integer_value < 0x7f &&
