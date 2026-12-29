@@ -243,7 +243,8 @@ const std::vector<std::string> &coreMethodsFor(
         "reverse", "join", "is_empty", "clear",
     };
     static const std::vector<std::string> mapMethods = {
-        "get", "insert", "remove", "contains", "keys", "values",
+        "get", "get_or", "insert", "remove", "contains", "keys",
+        "values",
         "entries", "is_empty", "clear",
     };
     static const std::vector<std::string> setMethods = {

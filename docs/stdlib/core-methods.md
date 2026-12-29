@@ -140,7 +140,11 @@ true
 
 ## Maps and sets
 
-Map methods: `get(key) RETURNS Maybe OF V`, `insert(key, value) RETURNS
+Map methods: `get(key) RETURNS Maybe OF V`, `get_or(key, default)
+RETURNS V` (the stored value, or the default when the key is absent;
+the lookup happens before the default expression evaluates, and the
+default evaluates whether or not the key is present, exactly as in
+`get(key).value_or(default)`), `insert(key, value) RETURNS
 Maybe OF V` (the previous value), `remove(key) RETURNS Maybe OF V`,
 `contains(key) RETURNS boolean` (also spelled `contains_key`),
 `keys() RETURNS ARRAY OF K`, `values() RETURNS ARRAY OF V`, `entries() RETURNS ARRAY OF (K, V)`,
@@ -173,6 +177,7 @@ on hash values; hash-flooding resistance is not claimed.
 ```freya run
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "b": 2, "a": 1 }
+    print(scores.get_or("z", 7))
     print(scores.insert("b", 20).value_or(0))
     print(scores AT "b")
     print(scores.keys() AT 0)
@@ -188,6 +193,7 @@ END FUNCTION main
 **Results**
 
 ```text
+7
 2
 20
 b

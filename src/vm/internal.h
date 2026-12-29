@@ -359,6 +359,10 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
                                FreyaValue *result_out);
 FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
                                      FreyaValue index, FreyaSpan span);
+/* Map get_or probe: stored value retained, or void when absent.
+   Consumes the map and the key. */
+FreyaValue freya_vm_map_get_or_probe(FreyaValue base,
+                                     FreyaValue key);
 /* Map construction/iteration for JSON objects. Insert takes
    ownership of key and value; a duplicate key keeps its first
    position and takes the last value, as map literals do. Entries
@@ -497,6 +501,8 @@ void freya_vm_op_build_enum(FreyaVm *vm, uint16_t index,
 void freya_vm_op_enum_tag(FreyaVm *vm);
 void freya_vm_op_enum_payload(FreyaVm *vm);
 void freya_vm_op_index_load(FreyaVm *vm, FreyaSpan span);
+void freya_vm_op_map_get_or_probe(FreyaVm *vm);
+void freya_vm_op_map_get_or_select(FreyaVm *vm);
 void freya_vm_op_field_load(FreyaVm *vm, uint16_t field);
 void freya_vm_op_slice(FreyaVm *vm, uint8_t flags, FreyaSpan span,
                        int is_string);

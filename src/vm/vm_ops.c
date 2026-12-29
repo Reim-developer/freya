@@ -864,6 +864,23 @@ void freya_vm_op_index_load(FreyaVm *vm, FreyaSpan span) {
             }
 }
 
+void freya_vm_op_map_get_or_probe(FreyaVm *vm) {
+    FreyaValue key = freya_vm_pop(vm);
+    FreyaValue base = freya_vm_pop(vm);
+    freya_vm_push(vm, freya_vm_map_get_or_probe(base, key));
+}
+
+void freya_vm_op_map_get_or_select(FreyaVm *vm) {
+    FreyaValue fallback = freya_vm_pop(vm);
+    FreyaValue probed = freya_vm_pop(vm);
+    if (probed.kind != FREYA_TYPE_VOID) {
+        freya_value_release(fallback);
+        freya_vm_push(vm, probed);
+    } else {
+        freya_vm_push(vm, fallback);
+    }
+}
+
 void freya_vm_op_field_load(FreyaVm *vm, uint16_t field) {
             FreyaValue base = deref_value(freya_vm_pop(vm));
             FreyaValue value = freya_value_retain(

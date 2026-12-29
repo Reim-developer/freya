@@ -554,6 +554,23 @@ const FreyaValue *freya_vm_map_entries(const FreyaValue *map) {
     return collection_entries(map);
 }
 
+/* The get_or probe: the stored value retained, or void when
+   the key is absent. Consumes the map and the key. The void
+   marker is unambiguous for every value type except void
+   itself, whose default is void as well. */
+FreyaValue freya_vm_map_get_or_probe(FreyaValue base,
+                                     FreyaValue key) {
+    size_t position = collection_find(&base, &key);
+    FreyaValue result = position == (size_t)-1
+                            ? freya_value_void()
+                            : freya_value_retain(
+                                  collection_entries(&base)
+                                      [position * 2 + 1]);
+    freya_value_release(base);
+    freya_value_release(key);
+    return result;
+}
+
 static FreyaValue option_result(FreyaVm *vm, size_t aux, int some,
                                 FreyaValue payload) {
     return freya_value_enum(vm->program->enums[aux], some ? 0 : 1,
@@ -581,6 +598,20 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
                 : freya_value_retain(
                       collection_entries(&receiver)[position * 2 +
                                                     1]));
+        break;
+    }
+    case FREYA_CORE_MAP_GET_OR: {
+        /* The unsplit form: receiver, key, and default already
+           evaluated. The compiler emits the probe and select
+           opcodes around the default instead, so the lookup
+           precedes the default evaluation; this case keeps the
+           core method complete for any other emitter. */
+        size_t position = collection_find(&receiver, &args[1]);
+        *result_out = position == (size_t)-1
+                          ? freya_value_retain(args[2])
+                          : freya_value_retain(
+                                collection_entries(&receiver)
+                                    [position * 2 + 1]);
         break;
     }
     case FREYA_CORE_MAP_INSERT: {
