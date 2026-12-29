@@ -290,6 +290,15 @@ typedef struct {
        file work and async TCP name resolution). Async
        HTTPS never queues here. */
     size_t threadpool_work_queued;
+    /* Whole-input scans json::parse runs over its text to
+       classify a failure (UTF-8 validity, nesting depth).
+       A successful parse runs none: yyjson validates the
+       input as it parses, so the scans run only after a
+       yyjson failure or a document nested past the cap,
+       where they recover the exact byte offset and error
+       precedence. This count stays at zero over any number
+       of successful parses, however large the documents. */
+    size_t json_input_scans;
 } FreyaVmStats;
 
 /* Executes main() on the stack VM, with hot scalar functions

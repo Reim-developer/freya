@@ -21,9 +21,11 @@
      input, hand-built deep values, and cyclic objects (a map
      containing itself through JsonValue::Object) fail explicitly
      instead of overflowing the C stack or looping forever.
-     yyjson itself accepts far deeper input, so the wrapper scans
-     for the first bracket past the cap and reports its byte
-     offset; a syntax error before that offset still wins.
+     yyjson itself accepts far deeper input, so conversion
+     tracks the container depth, stops past the cap, and only
+     then does the wrapper scan for the first bracket past
+     the cap and report its byte offset; a syntax error
+     before that offset still wins.
    - Duplicate object keys take the last value at the first
      position, because conversion inserts into the Freya map.
    - Object keys are interned in a per-parse cache keyed by
@@ -42,10 +44,18 @@
      rather than a fabricated null. Integral numbers stringify as
      integers and other numbers with %.15g, exactly as before;
      the formatted text is handed to yyjson as a raw value.
-   - Invalid UTF-8 is an explicit Failure naming the byte offset.
-     Freya strings are valid UTF-8 by construction, so this is
-     defense in depth at the native boundary, and yyjson rejects
-     invalid UTF-8 in strings as well.
+   - Invalid UTF-8 is an explicit Failure naming the byte offset,
+     and it outranks every other failure. Freya strings are
+     valid UTF-8 by construction, so this is defense in depth
+     at the native boundary. yyjson parses first: it validates
+     UTF-8 in strings strictly (overlong forms, encoded
+     surrogates, and values past U+10FFFF are all rejected)
+     and rejects non-ASCII bytes outside strings, so a
+     successful parse is valid UTF-8 throughout and needs no
+     scan. The wrapper scans the input only after a yyjson
+     failure or a document nested past the cap, where the
+     scans recover the exact offsets and precedence the
+     pre-scan order produced.
    - Parse failures are Failure values in the form
      "invalid JSON at byte N: <message>", never runtime errors.
      The message is yyjson's diagnostic, except where the wrapper
@@ -243,11 +253,28 @@ static FreyaValue parse_error(FreyaVm *vm, size_t result_enum_index,
                             freya_value_string(text, strlen(text)));
 }
 
+/* The two whole-input classification scans. Each counts
+   itself in the VM stats, so a test can prove the happy path
+   runs neither without measuring time. */
+static void count_input_scan(FreyaVm *vm) {
+    if (vm->stats != NULL) {
+        vm->stats->json_input_scans++;
+    }
+}
+
+static size_t utf8_invalid_offset(FreyaVm *vm, const char *data,
+                                  size_t length) {
+    count_input_scan(vm);
+    return freya_utf8_invalid_offset(data, length);
+}
+
 /* Byte offset of the first '[' or '{' that nests deeper than the
    cap, ignoring brackets inside strings, or (size_t)-1. The scan
    is purely lexical: it does not judge whether the brackets are
    otherwise well-formed, which is yyjson's job. */
-static size_t depth_exceeded_offset(const char *data, size_t length) {
+static size_t depth_exceeded_offset(FreyaVm *vm, const char *data,
+                                   size_t length) {
+    count_input_scan(vm);
     size_t depth = 0;
     size_t i;
     int in_string = 0;
@@ -278,9 +305,19 @@ static size_t depth_exceeded_offset(const char *data, size_t length) {
     return (size_t)-1;
 }
 
+/* Converts one yyjson value. Depth is the number of
+   containers enclosing the value; a container at depth 128
+   would nest to 129, past the cap, so conversion stops
+   there, sets *too_deep, and returns a placeholder the
+   caller releases with the partial result. Sibling
+   conversion stops at the same point, so the partial result
+   is always a well-formed value that releases normally:
+   unfilled array slots are void and uninserted object
+   entries never entered the map. */
 static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
                                 JsonKeyCache *keys,
-                                yyjson_val *value) {
+                                yyjson_val *value, size_t depth,
+                                int *too_deep) {
     if (yyjson_is_null(value)) {
         return json_value(decl, JSON_NULL, freya_value_void());
     }
@@ -304,6 +341,13 @@ static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
             freya_value_string(yyjson_get_str(value),
                                yyjson_get_len(value)));
     }
+    if (depth >= FREYA_JSON_MAX_DEPTH) {
+        /* Only containers reach this check with depth at the
+           cap in a document yyjson accepted; scalars return
+           above at any depth their containers allowed. */
+        *too_deep = 1;
+        return json_value(decl, JSON_NULL, freya_value_void());
+    }
     if (yyjson_is_arr(value)) {
         size_t count = yyjson_arr_size(value);
         FreyaValue array = freya_value_array(count);
@@ -311,8 +355,11 @@ static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
         size_t max;
         yyjson_val *element;
         yyjson_arr_foreach(value, index, max, element) {
-            array.array->items[index] =
-                convert_value(decl, keys, element);
+            array.array->items[index] = convert_value(
+                decl, keys, element, depth + 1, too_deep);
+            if (*too_deep) {
+                break;
+            }
         }
         return json_value(decl, JSON_ARRAY, array);
     }
@@ -326,11 +373,17 @@ static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
         yyjson_val *key;
         yyjson_val *element;
         yyjson_obj_foreach(value, index, max, key, element) {
+            FreyaValue converted = convert_value(
+                decl, keys, element, depth + 1, too_deep);
+            if (*too_deep) {
+                freya_value_release(converted);
+                break;
+            }
             freya_vm_map_insert_owned(
                 &map,
                 json_intern_key(keys, yyjson_get_str(key),
                                 yyjson_get_len(key)),
-                convert_value(decl, keys, element));
+                converted);
         }
         return json_value(decl, JSON_OBJECT, map);
     }
@@ -340,25 +393,36 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
                                FreyaValue text) {
     const char *data = text.string->data;
     size_t length = text.string->length;
-    size_t utf8_offset = freya_utf8_invalid_offset(data, length);
-    size_t depth_offset;
     yyjson_read_err error;
     yyjson_doc *doc;
     FreyaValue result;
-    if (utf8_offset != (size_t)-1) {
-        result = parse_error(vm, result_enum_index, utf8_offset,
-                             "invalid UTF-8 encoding in JSON input");
-        freya_value_release(text);
-        return result;
-    }
-    depth_offset = depth_exceeded_offset(data, length);
+    /* yyjson parses first. The UTF-8 and depth scans run only
+       on the failure paths below, where they reproduce the
+       offsets and precedence of scanning before the parse:
+       invalid UTF-8 outranks every other failure, and the
+       depth cap outranks a yyjson failure at or after the
+       first bracket past the cap. A successful parse is
+       valid UTF-8 throughout (yyjson validates strings and
+       rejects non-ASCII bytes elsewhere), and conversion
+       itself detects nesting past the cap, so the happy path
+       scans nothing. */
     memset(&error, 0, sizeof error);
     doc = yyjson_read_opts((char *)data, length, 0, NULL, &error);
     if (doc == NULL) {
         const char *message = error.msg;
         size_t offset = error.pos;
+        size_t utf8_offset = utf8_invalid_offset(vm, data, length);
+        size_t depth_offset;
         size_t i;
         int empty = 1;
+        if (utf8_offset != (size_t)-1) {
+            result = parse_error(
+                vm, result_enum_index, utf8_offset,
+                "invalid UTF-8 encoding in JSON input");
+            freya_value_release(text);
+            return result;
+        }
+        depth_offset = depth_exceeded_offset(vm, data, length);
         for (i = 0; i < length; i++) {
             if (data[i] != ' ' && data[i] != '\t' && data[i] != '\n' &&
                 data[i] != '\r') {
@@ -385,21 +449,43 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
         freya_value_release(text);
         return result;
     }
-    if (depth_offset != (size_t)-1) {
-        yyjson_doc_free(doc);
-        result = parse_error(vm, result_enum_index, depth_offset,
-                             "JSON nesting is deeper than 128");
-        freya_value_release(text);
-        return result;
-    }
     {
         JsonKeyCache keys;
+        FreyaValue converted;
+        int too_deep = 0;
         json_key_cache_init(&keys);
-        result = freya_value_enum(
-            vm->program->enums[result_enum_index], 0,
-            convert_value(json_decl(vm), &keys,
-                          yyjson_doc_get_root(doc)));
+        converted = convert_value(json_decl(vm), &keys,
+                                  yyjson_doc_get_root(doc), 0,
+                                  &too_deep);
         json_key_cache_release(&keys);
+        if (too_deep) {
+            /* The document parsed but nests past the cap.
+               Invalid UTF-8 still outranks the depth cap, and
+               the depth scan names the first bracket past it;
+               that bracket exists because conversion met the
+               container it opens. */
+            size_t utf8_offset =
+                utf8_invalid_offset(vm, data, length);
+            size_t depth_offset;
+            freya_value_release(converted);
+            yyjson_doc_free(doc);
+            if (utf8_offset != (size_t)-1) {
+                result = parse_error(
+                    vm, result_enum_index, utf8_offset,
+                    "invalid UTF-8 encoding in JSON input");
+                freya_value_release(text);
+                return result;
+            }
+            depth_offset = depth_exceeded_offset(vm, data, length);
+            result = parse_error(
+                vm, result_enum_index,
+                depth_offset == (size_t)-1 ? 0 : depth_offset,
+                "JSON nesting is deeper than 128");
+            freya_value_release(text);
+            return result;
+        }
+        result = freya_value_enum(
+            vm->program->enums[result_enum_index], 0, converted);
     }
     yyjson_doc_free(doc);
     freya_value_release(text);
