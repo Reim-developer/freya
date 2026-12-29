@@ -175,7 +175,7 @@ static void make_readonly(const char *path) {
 }
 
 static const char *BUILD_FILE =
-    "IMPORT std::build FROM std AS build\n"
+    "FROM std IMPORT build\n"
     "\n"
     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
@@ -186,7 +186,7 @@ static void write_app_deps(const char *constraint) {
     char text[1024];
     if (constraint == NULL) {
         snprintf(text, sizeof text,
-                 "IMPORT std::deps FROM std AS deps\n"
+                 "FROM std IMPORT deps\n"
                  "\n"
                  "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
                  "\td.package(\"app\", version: \"0.1.0\")\n"
@@ -194,7 +194,7 @@ static void write_app_deps(const char *constraint) {
                  "END FUNCTION manifest\n");
     } else {
         snprintf(text, sizeof text,
-                 "IMPORT std::deps FROM std AS deps\n"
+                 "FROM std IMPORT deps\n"
                  "\n"
                  "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
                  "\td.package(\"app\", version: \"0.1.0\")\n"
@@ -214,7 +214,7 @@ static void make_registry_version(const char *version) {
     TEST_ASSERT_TRUE(test_make_dir(dir));
     snprintf(path, sizeof path, "%s/deps.frey", dir);
     snprintf(text, sizeof text,
-             "IMPORT std::deps FROM std AS deps\n"
+             "FROM std IMPORT deps\n"
              "\n"
              "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
              "\td.package(\"greeter\", version: \"%s\")\n"
@@ -291,7 +291,7 @@ void test_regression_111_freya_packages_store(void) {
     TEST_ASSERT_TRUE(write_text("build.frey", BUILD_FILE));
     TEST_ASSERT_TRUE(write_text(
         "src/main.frey",
-        "IMPORT greeter FROM greeter\n"
+        "FROM greeter IMPORT greeter\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(greeter::greet())\n"

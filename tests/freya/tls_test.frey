@@ -1,4 +1,4 @@
-IMPORT std::tls FROM std AS tls
+FROM std IMPORT tls
 
 COMMENT
 DESCRIPTION

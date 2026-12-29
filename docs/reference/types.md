@@ -89,9 +89,9 @@ alias, direct or through other aliases or a container such as
 `TYPE A = ARRAY OF A`, is an error. An alias to a structure or class can
 be constructed with `NEW Alias(...)`, which constructs the
 aliased type. A `PUBLIC` alias is named from another module as
-`alias::Name` or `crate::module::Name`, or bound into scope with
-`USES Name from crate::module` or `PRIVATE USE alias::Name`, like
-any other declaration.
+`alias::Name`, or bound into scope with
+`FROM crate::module IMPORT Name`, like any other
+declaration.
 
 ## Function types
 
@@ -155,7 +155,7 @@ and a `DYNAMIC typing::Convert OF Target` value converts
 through its vtable:
 
 ```freya run
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
     PUBLIC FIELD value: T
@@ -212,7 +212,7 @@ byte bounds-checked, `s.characters()` is the `ARRAY OF character` of codepoints,
 `Result OF string AND string`.
 
 ```freya run
-IMPORT std::strings FROM std AS strings
+FROM std IMPORT strings
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE greeting: string = "hello"

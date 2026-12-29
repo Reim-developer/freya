@@ -356,121 +356,59 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         const FreyaImport *import =
             vecAt<FreyaImport>(program.imports, i);
         Import entry;
-        entry.path = textOf(import->path);
+        entry.path = textOf(import->from_path);
         entry.crateName = textOf(import->crate_name);
+        entry.itemName = textOf(import->item_name);
         entry.alias = textOf(import->alias);
+        entry.isPublic = import->is_pub != 0;
         entry.synthetic = import->is_synthetic != 0;
-        /* The written path is the token run after `import`
-           up to `from <crate>`; an `as` alias is the final
-           identifier. A qualified import binds the full path,
-           so its symbol range is that written path. */
-        std::size_t lineEnd =
-            builder.statementEnd(import->span.offset);
-        ByteRange pathRange{import->span.offset, entry.path.size()};
-        ByteRange aliasRange = pathRange;
-        bool sawImport = false;
-        bool sawFrom = false;
-        bool sawAs = false;
-        for (std::size_t t = 0; t < builder.tokens.size(); t++) {
-            const FreyaToken &token = builder.tokens[t];
-            if (token.span.offset < import->span.offset) {
-                continue;
-            }
-            if (token.span.offset >= lineEnd) {
-                break;
-            }
-            if (token.kind == FREYA_TOK_IMPORT) {
-                sawImport = true;
-                continue;
-            }
-            if (token.kind == FREYA_TOK_AS) {
-                sawAs = true;
-                continue;
-            }
-            if (token.kind != FREYA_TOK_IDENT) {
-                continue;
-            }
-            const std::string &word = builder.tokenTexts[t];
-            if (!sawImport) {
-                sawImport = word == "IMPORT";
-                continue;
-            }
-            if (!sawFrom) {
-                if (word == "FROM") {
-                    sawFrom = true;
-                } else if (pathRange.offset ==
-                           import->span.offset) {
-                    pathRange = {token.span.offset,
-                                 token.span.length};
-                } else {
-                    pathRange.length = token.span.offset +
-                                       token.span.length -
-                                       pathRange.offset;
-                }
-                continue;
-            }
-            if (word == "AS") {
-                sawAs = true;
-                continue;
-            }
-            if (sawAs) {
-                aliasRange = {token.span.offset,
-                              token.span.length};
-            }
-        }
-        entry.range = entry.alias == entry.path ? pathRange
-                                                : aliasRange;
+        entry.range = {import->alias_span.offset,
+                       import->alias_span.length};
         file.imports.push_back(entry);
-        if (entry.synthetic || entry.path.empty()) {
+        if (entry.synthetic || entry.path.empty() ||
+            entry.itemName.empty()) {
             continue;
         }
+        std::size_t lineEnd =
+            builder.statementEnd(import->statement_span.offset);
         Symbol symbol;
         symbol.name = entry.alias;
         symbol.kind = SymbolKind::Module;
         symbol.uri = builder.out.uri_;
         symbol.nameRange = entry.range;
-        symbol.fullRange = {import->span.offset,
-                            lineEnd - import->span.offset};
-        symbol.detail = "IMPORT " + entry.path + " FROM " +
-                        entry.crateName;
-        if (entry.alias != entry.path) {
+        symbol.fullRange = {import->statement_span.offset,
+                            lineEnd -
+                                import->statement_span.offset};
+        symbol.detail = std::string(import->is_pub == 2
+                                        ? "EXPORT "
+                                        : import->is_pub == 1
+                                              ? "PUBLIC "
+                                              : "") +
+                        "FROM " + entry.path + " IMPORT " +
+                        entry.itemName;
+        if (entry.alias != entry.itemName) {
             symbol.detail += " AS " + entry.alias;
         }
-        symbol.documentation = builder.docComment(import->span.offset);
+        symbol.isPublic = entry.isPublic;
         file.symbols.push_back(symbol);
     }
     for (std::size_t i = 0; i < program.uses.count; i++) {
         const FreyaUse *use = vecAt<FreyaUse>(program.uses, i);
         FileSymbols::Use entry;
-        entry.moduleAlias = textOf(use->module_alias);
         entry.fromPath = textOf(use->from_path);
         entry.name = textOf(use->name);
         entry.asName = textOf(use->as_name);
+        entry.moduleAlias = entry.asName;
         entry.isPublic = use->is_pub != 0;
-        entry.range = builder.findName(use->span.offset, entry.asName);
+        entry.range = {use->alias_span.offset,
+                       use->alias_span.length};
         file.uses.push_back(entry);
-        if (!entry.fromPath.empty()) {
-            /* uses <name> from <crate::module>: the bound
-               name references the declaration in the target
-               module, reached through the synthetic import.
-               The synthetic alias itself is never written. */
-            builder.addReference(entry.name, entry.range,
-                                 ReferenceRole::Qualified,
-                                 entry.moduleAlias, 0);
-            continue;
-        }
+        /* The item name references the declaration or module
+           it binds, reached through the bound name. */
         builder.addReference(
-            entry.moduleAlias,
-            builder.findName(use->span.offset, entry.moduleAlias),
-            ReferenceRole::Qualified, "", 0);
-        if (!use->is_glob) {
-            builder.addReference(
-                entry.name,
-                builder.findName(use->span.offset +
-                                     entry.moduleAlias.size(),
-                                 entry.name),
-                ReferenceRole::Qualified, entry.moduleAlias, 0);
-        }
+            entry.name,
+            ByteRange{use->span.offset, use->span.length},
+            ReferenceRole::Qualified, entry.asName, 0);
     }
 
     /* Pass one: declaration signatures, so bodies resolve

@@ -29,7 +29,7 @@ static void expect_rejected_plain(const char *source) {
 
 void test_regression_169_uppercase_word_operators(void) {
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN value\n"
         "END FUNCTION identity\n"

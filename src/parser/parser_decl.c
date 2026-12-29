@@ -1202,20 +1202,6 @@ static const char *parse_module_path(Parser *parser) {
 }
 
 /* The contextual 'from' of an import or uses declaration. */
-static int parse_from(Parser *parser, const char *what) {
-    char message[96];
-    if (check(parser, FREYA_TOK_IDENT) &&
-        strcmp(peek(parser)->text, "FROM") == 0) {
-        advance(parser);
-        return 1;
-    }
-    snprintf(message, sizeof message,
-             "expected 'from' in the %s declaration", what);
-    freya_parser_error_at(parser, peek(parser)->span,
-                          FREYA_DIAG_PARSE_EXPECTED, message);
-    return 0;
-}
-
 static void parse_declaration_newline(Parser *parser,
                                       const char *what) {
     if (check(parser, FREYA_TOK_NEWLINE)) {
@@ -1228,27 +1214,41 @@ static void parse_declaration_newline(Parser *parser,
     }
 }
 
-/* The three import forms:
-       import std::build from std
-           binds the full path; access is std::build::Builder
-       import std::build from std as build
-           binds the alias; access is build::Builder
-       uses Builder from std::build
-           binds that one declaration; access is Builder
-   The module path may omit the crate prefix it repeats after
-   'from' (import build from std, import net::http from core);
-   the stored path always carries the full crate qualification.
-   Resolution goes through the module tree declared in
-   build.frey, or the builtin std crate, never relative to the
-   importing file. */
-void freya_parser_parse_import(Parser *parser, FreyaProgram *program) {
-    FreyaSpan span = advance(parser)->span; /* import */
-    FreyaImport import;
+/* Whether the cursor starts an import declaration: the
+   contextual FROM naming the parent module or crate, as in
+   FROM std::build IMPORT Builder. FROM stays an ordinary
+   identifier everywhere else. */
+int freya_parser_at_from_import(const Parser *parser) {
+    return at_word(parser, 0, "FROM");
+}
+
+/* The one import form:
+       FROM std::build IMPORT Builder
+       FROM std::build IMPORT Builder AS alias
+       FROM std::build IMPORT Builder, Runner AS BuildRunner
+       FROM std IMPORT build
+       FROM std IMPORT build AS b
+       FROM core IMPORT core
+   Each item names a declaration of the module the path
+   names, or a submodule of it; the loader resolves which,
+   and a submodule wins over a same-named declaration. A
+   crate root binds
+   whole by naming itself from itself. There is no star
+   item: every bound name is written. The visibility before
+   FROM (bare and PRIVATE bind locally, PUBLIC and EXPORT
+   re-export) applies to declaration items; a whole-module
+   item carries none, because a module binding is never
+   re-exported. Resolution goes through the module tree
+   declared in build.frey, or the builtin std crate, never
+   relative to the importing file. */
+void freya_parser_parse_from_import(Parser *parser,
+                                    FreyaProgram *program,
+                                    int is_pub) {
+    FreyaSpan statement_span = advance(parser)->span; /* FROM */
     const char *path;
+    FreyaSpan parent_span;
+    const char *separator;
     const char *crate_name;
-    int wrote_as = 0;
-    memset(&import, 0, sizeof import);
-    import.span = span;
     if (check(parser, FREYA_TOK_STRING)) {
         /* A string names no module. Plain error, then consume
            the rest of the declaration so recovery does not
@@ -1256,184 +1256,130 @@ void freya_parser_parse_import(Parser *parser, FreyaProgram *program) {
         freya_parser_error_at(parser, peek(parser)->span,
                               FREYA_DIAG_MODULE_INVALID_IMPORT,
                               "a string is not an import path");
-        advance(parser); /* the string */
-        if (match(parser, FREYA_TOK_AS)) {
-            (void)parse_path_segment(parser, "a module alias");
+        while (!check(parser, FREYA_TOK_NEWLINE) &&
+               !check(parser, FREYA_TOK_EOF)) {
+            advance(parser);
         }
         parse_declaration_newline(parser, "IMPORT");
         return;
     }
-    path = parse_module_path(parser);
-    if (!parse_from(parser, "IMPORT")) {
+    {
+        FreyaSpan parent_start = peek(parser)->span;
+        path = parse_module_path(parser);
+        parent_span = parent_start;
+        if (path != NULL) {
+            parent_span.length = strlen(path);
+        }
+    }
+    if (!match(parser, FREYA_TOK_IMPORT)) {
+        freya_parser_error_at(
+            parser, peek(parser)->span,
+            FREYA_DIAG_PARSE_EXPECTED,
+            "expected 'IMPORT' after the module path in the "
+            "import declaration");
+        while (!check(parser, FREYA_TOK_NEWLINE) &&
+               !check(parser, FREYA_TOK_EOF)) {
+            advance(parser);
+        }
         parse_declaration_newline(parser, "IMPORT");
         return;
     }
-    crate_name = parse_path_segment(parser, "a crate name after 'from'");
-    import.alias = NULL;
-    if (match(parser, FREYA_TOK_AS)) {
-        wrote_as = 1;
-        /* async may name the alias (as async), so the module
-           keeps its natural name beside async function
-           declarations. */
-        import.alias = parse_path_segment(parser, "a module alias");
-    }
-    parse_declaration_newline(parser, "IMPORT");
-    if (path == NULL || crate_name == NULL ||
-        (wrote_as && import.alias == NULL)) {
-        /* Malformed: the diagnostic is recorded; an empty path
-           tells the loader to skip resolution. */
-        import.path = "";
-        import.crate_name = "";
-        import.alias = "";
-        FREYA_VEC_PUSH(parser->arena, &program->imports, FreyaImport,
-                       import);
-        return;
-    }
-    import.crate_name = crate_name;
-    if (strcmp(path, crate_name) == 0 ||
-        (strncmp(path, crate_name, strlen(crate_name)) == 0 &&
-         strncmp(path + strlen(crate_name), "::", 2) == 0)) {
-        import.path = path;
-    } else {
-        import.path =
-            freya_parser_join_qualified(parser, crate_name, path);
-    }
-    if (import.alias == NULL) {
-        import.alias = import.path;
-    }
-    FREYA_VEC_PUSH(parser->arena, &program->imports, FreyaImport, import);
-}
-
-int freya_parser_at_uses(const Parser *parser) {
-    return check(parser, FREYA_TOK_IDENT) &&
-           strcmp(peek(parser)->text, "USES") == 0 &&
-           (peek_at(parser, 1)->kind == FREYA_TOK_IDENT ||
-            peek_at(parser, 1)->kind == FREYA_TOK_ASYNC) &&
-           peek_at(parser, 2)->kind == FREYA_TOK_IDENT &&
-           strcmp(peek_at(parser, 2)->text, "FROM") == 0;
-}
-
-void freya_parser_parse_uses(Parser *parser, FreyaProgram *program) {
-    FreyaSpan span = advance(parser)->span; /* uses */
-    const char *name =
-        parse_path_segment(parser, "a declaration name after 'USES'");
-    const char *path;
-    const char *separator;
-    FreyaUse use;
-    size_t i;
-    int have_import = 0;
-    parse_from(parser, "USES");
-    path = parse_module_path(parser);
-    parse_declaration_newline(parser, "USES");
-    if (name == NULL || path == NULL) {
-        return;
-    }
-    /* The target module loads through a synthetic import whose
-       alias no source identifier can spell, so binding one
-       declaration never binds the module name beside it. One
-       synthetic import per module however many names it binds. */
-    memset(&use, 0, sizeof use);
-    use.module_alias = freya_parser_join_qualified(parser, "$uses", path);
-    use.name = name;
-    use.as_name = name;
-    use.span = span;
-    use.from_path = path;
-    for (i = 0; i < program->imports.count; i++) {
-        const FreyaImport *existing = (const FreyaImport *)
-            freya_vec_get(&program->imports, i);
-        if (existing->is_synthetic &&
-            strcmp(existing->alias, use.module_alias) == 0) {
-            have_import = 1;
+    separator = path == NULL ? NULL : strstr(path, "::");
+    crate_name = path == NULL
+                     ? ""
+                     : separator == NULL
+                           ? path
+                           : freya_arena_strndup(
+                                 parser->arena, path,
+                                 (size_t)(separator - path));
+    for (;;) {
+        const FreyaToken *name_token;
+        const char *name;
+        const char *alias;
+        FreyaSpan alias_span;
+        FreyaImport import;
+        FreyaUse use;
+        if (check(parser, FREYA_TOK_STAR)) {
+            freya_parser_error_at(
+                parser, peek(parser)->span,
+                FREYA_DIAG_MODULE_INVALID_IMPORT,
+                "a star is not an import item; name every "
+                "imported declaration or module");
+            advance(parser);
+            while (!check(parser, FREYA_TOK_NEWLINE) &&
+                   !check(parser, FREYA_TOK_EOF)) {
+                advance(parser);
+            }
+            parse_declaration_newline(parser, "IMPORT");
+            return;
+        }
+        name_token =
+            check(parser, FREYA_TOK_ASYNC)
+                ? advance(parser)
+                : freya_parser_expect(
+                      parser, FREYA_TOK_IDENT,
+                      "a declaration or module name after "
+                      "'IMPORT'");
+        name = name_token->kind == FREYA_TOK_IDENT ||
+                       name_token->kind == FREYA_TOK_ASYNC
+                   ? name_token->text
+                   : NULL;
+        alias = name;
+        alias_span = name_token->span;
+        if (match(parser, FREYA_TOK_AS)) {
+            const FreyaToken *alias_token =
+                check(parser, FREYA_TOK_ASYNC)
+                    ? advance(parser)
+                    : freya_parser_expect(parser, FREYA_TOK_IDENT,
+                                          "a name after 'AS'");
+            alias = alias_token->kind == FREYA_TOK_IDENT ||
+                            alias_token->kind == FREYA_TOK_ASYNC
+                        ? alias_token->text
+                        : NULL;
+            alias_span = alias_token->span;
+        }
+        if (path != NULL && name != NULL && alias != NULL) {
+            /* One pending item: the import entry the loader
+               resolves to a whole-module or declaration
+               binding, and the use binding it activates when
+               the item names a declaration. The synthetic
+               alias no source identifier can spell, so a
+               declaration binding never binds the module name
+               beside it. */
+            memset(&import, 0, sizeof import);
+            import.path = path;
+            import.from_path = path;
+            import.crate_name = crate_name;
+            import.item_name = name;
+            import.alias = alias;
+            import.is_pub = is_pub;
+            import.span = name_token->span;
+            import.name_span = name_token->span;
+            import.alias_span = alias_span;
+            import.statement_span = statement_span;
+            import.parent_span = parent_span;
+            FREYA_VEC_PUSH(parser->arena, &program->imports,
+                           FreyaImport, import);
+            memset(&use, 0, sizeof use);
+            use.module_alias =
+                freya_parser_join_qualified(parser, "$uses", path);
+            use.name = name;
+            use.as_name = alias;
+            use.span = name_token->span;
+            use.alias_span = alias_span;
+            use.is_pub = is_pub;
+            use.is_pending = 1;
+            use.from_path = path;
+            FREYA_VEC_PUSH(parser->arena, &program->uses, FreyaUse,
+                           use);
+        }
+        if (!match(parser, FREYA_TOK_COMMA)) {
             break;
         }
     }
-    if (!have_import) {
-        FreyaImport import;
-        memset(&import, 0, sizeof import);
-        import.path = path;
-        separator = strstr(path, "::");
-        import.crate_name =
-            separator == NULL
-                ? path
-                : freya_arena_strndup(parser->arena, path,
-                                      (size_t)(separator - path));
-        import.alias = use.module_alias;
-        import.span = span;
-        import.is_synthetic = 1;
-        FREYA_VEC_PUSH(parser->arena, &program->imports, FreyaImport,
-                       import);
-    }
-    FREYA_VEC_PUSH(parser->arena, &program->uses, FreyaUse, use);
+    parse_declaration_newline(parser, "IMPORT");
 }
 
-
-void freya_parser_parse_use(Parser *parser, FreyaProgram *program, int is_pub) {
-    FreyaSpan span = advance(parser)->span; /* use */
-    const FreyaToken *alias =
-        check(parser, FREYA_TOK_ASYNC)
-            ? advance(parser)
-            : freya_parser_expect(parser, FREYA_TOK_IDENT,
-                                  "a module alias after 'USE'");
-    const FreyaToken *name;
-    FreyaUse use;
-    memset(&use, 0, sizeof use);
-    if (match(parser, FREYA_TOK_DOT)) {
-        name = freya_parser_expect(parser, FREYA_TOK_IDENT,
-                      "a declaration name after '.' in 'USE'");
-        freya_parser_error_module_dot(parser, span, alias->text,
-                                      name->text);
-        use.name = name->text;
-        use.as_name = name->text;
-    } else {
-        freya_parser_expect(parser, FREYA_TOK_COLONCOLON,
-                            "'::' after the module alias in 'USE'");
-        if (match(parser, FREYA_TOK_STAR)) {
-            /* Spread import: use alias::* binds every public
-               declaration of the module under its own name;
-               public use alias::* re-exports them all. There is
-               no single bound name to rename, so 'as' is
-               diagnosed rather than silently dropped. */
-            use.name = "*";
-            use.as_name = "*";
-            use.is_glob = 1;
-            if (check(parser, FREYA_TOK_AS)) {
-                freya_parser_error_ex(
-                    parser, peek(parser)->span,
-                    FREYA_DIAG_PARSE_EXPECTED,
-                    "a spread import binds each name as written",
-                    "drop 'AS ...', or bind one declaration with "
-                    "'USE alias::name AS other'",
-                    "a spread import ('USE alias::*') cannot be "
-                    "renamed with 'AS'");
-                advance(parser); /* as */
-                freya_parser_expect(parser, FREYA_TOK_IDENT,
-                                    "a name after 'AS'");
-            }
-        } else {
-            name = freya_parser_expect(
-                parser, FREYA_TOK_IDENT,
-                "a declaration name or '*' after '::' in 'USE'");
-            use.name = name->text;
-            use.as_name = name->text;
-            if (match(parser, FREYA_TOK_AS)) {
-                use.as_name = freya_parser_expect(
-                                  parser, FREYA_TOK_IDENT,
-                                  "a name after 'AS'")
-                                  ->text;
-            }
-        }
-    }
-    use.module_alias = alias->text;
-    use.span = span;
-    use.is_pub = is_pub;
-    FREYA_VEC_PUSH(parser->arena, &program->uses, FreyaUse, use);
-    if (check(parser, FREYA_TOK_NEWLINE)) {
-        skip_newlines(parser);
-    } else if (!check(parser, FREYA_TOK_EOF)) {
-        freya_parser_expect(parser, FREYA_TOK_NEWLINE,
-               "a newline after the use declaration");
-    }
-}
 
 /* Native testing declarations, recognized contextually at the top
    level so test, setup, teardown, and skip stay ordinary

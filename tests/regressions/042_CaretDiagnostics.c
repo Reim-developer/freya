@@ -39,5 +39,5 @@ void test_regression_042_caret_diagnostics(void) {
         strstr(result.diagnostics, "= help: did you mean 'Point'?"));
     TEST_ASSERT_NOT_NULL(strstr(
         result.diagnostics,
-        "IMPORT std::https FROM std AS https and call https::get(...)"));
+        "FROM std IMPORT https and call https::get(...)"));
 }

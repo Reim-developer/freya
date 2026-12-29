@@ -49,7 +49,7 @@ summary to stderr.
 
 The entry file extension is not enforced; any readable file is
 accepted. Imports name a crate and a module in its declared tree
-(`IMPORT std::strings FROM std`);
+(`FROM std IMPORT strings`);
 see [Modules](reference/modules.md#import-rules). `run`, `check`, and
 `disasm` all operate on the whole multi-file program. Diagnostics
 have the form `file:line:column: error[E0401]: message`, followed
@@ -98,7 +98,7 @@ itself: `standard library: ok (<root>)` when module
 resolution finds it, or `standard library: not found
 (searched N roots)` with the reinstall-or-`FREYA_STD` fix,
 which fails doctor with exit status 1 - an install whose
-`IMPORT std::fs FROM std` would fail never reports ready.
+`FROM std IMPORT fs` would fail never reports ready.
 The report is on stdout and ends with `doctor: ready`, or
 `doctor: N required check(s) failed` when the check
 failed. `doctor` takes no arguments.

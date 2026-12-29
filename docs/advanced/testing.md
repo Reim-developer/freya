@@ -52,7 +52,7 @@ In a project, tests are declared like every other target.
 `build.frey` names each test module with `b.freya_test`:
 
 ```text
-IMPORT std::build FROM std AS build
+FROM std IMPORT build
 public function targets(b: build::Builder) returns build::Graph:
     variable tests: build::Target = b.freya_test("app-tests",
         entry: "tests/app_test.frey")
@@ -204,7 +204,7 @@ test, so setup can seed the random generator or prepare files the
 test observes:
 
 ```freya test
-IMPORT std::random FROM std AS random
+FROM std IMPORT random
 
 SETUP:
 	random::seed(42)

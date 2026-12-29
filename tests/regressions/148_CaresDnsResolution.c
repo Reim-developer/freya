@@ -303,7 +303,7 @@ static void connect_echo(const char *host) {
     char source[4096];
     RunResult result;
     snprintf(source, sizeof source,
-             "IMPORT std::tcp FROM std AS tcp\n"
+             "FROM std IMPORT tcp\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tVARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR\n"
              "\tVARIABLE port: integer = listener.local_port() OTHERWISE ERROR\n"

@@ -82,7 +82,7 @@ void test_regression_045_defer_runs_on_panic(void) {
 
 void test_regression_045_defer_runs_on_async_cancel(void) {
     RunResult result = run_source(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF integer:\n"
         "\tDEFER print(\"cleanup slow\")\n"
         "\tAWAIT asynchronous::sleep(10000)\n"

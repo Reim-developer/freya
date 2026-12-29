@@ -35,7 +35,7 @@
    partial conversion past the depth cap. */
 
 static const char *SOURCE =
-    "IMPORT std::json FROM std AS json\n"
+    "FROM std IMPORT json\n"
     "PRIVATE FUNCTION show(text: string) RETURNS void:\n"
     "\tMATCH json::parse(text):\n"
     "\t\tCASE Success(value):\n"

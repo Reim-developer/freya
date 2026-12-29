@@ -1,4 +1,4 @@
-IMPORT std::path FROM std AS path
+FROM std IMPORT path
 
 COMMENT
 DESCRIPTION

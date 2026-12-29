@@ -1,4 +1,5 @@
-IMPORT beta FROM beta
+FROM beta IMPORT beta
+EXPORT FROM beta IMPORT base
 
 EXPORT FUNCTION value() RETURNS integer:
 	RETURN beta::base() + 22

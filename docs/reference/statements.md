@@ -97,7 +97,7 @@ variables (`FOR SHADOW item: string IN items:`), pattern bindings
 bindings, and `USING` resources. The visible outer names include
 the module-level value names of the module the binding is written
 in: its own constants and functions (an overload set under its
-shared name) and its `USE` and `USES` bindings of functions and
+shared name) and its import bindings of functions and
 constants. A binding named after one of those must carry `SHADOW`
 exactly as a binding shadowing an enclosing local must, and the
 module-level name is visible again at scope exit. The visible

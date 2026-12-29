@@ -1,7 +1,7 @@
-IMPORT e2e FROM e2e AS harness
-IMPORT std::fs FROM std AS fs
-IMPORT std::path FROM std AS path
-IMPORT std::process FROM std AS process
+FROM e2e IMPORT e2e AS harness
+FROM std IMPORT fs
+FROM std IMPORT path
+FROM std IMPORT process
 
 COMMENT
 DESCRIPTION
@@ -116,8 +116,8 @@ END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION smoke_layout(MUTABLE VARIABLE h: harness::Harness, label: string,
 	exe: string) RETURNS harness::Harness:
-	VARIABLE program: string = "IMPORT std::strings FROM std AS strings\n" +
-		"IMPORT std::random FROM std AS random\n" + "\n" +
+	VARIABLE program: string = "FROM std IMPORT strings\n" +
+		"FROM std IMPORT random\n" + "\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\trandom::seed(7)\n" +
 		"\tprint(strings::capitalize(\"freya\"))\n" + "\tprint(random::integer(1, 1))\n" +
 		"END FUNCTION main\n"

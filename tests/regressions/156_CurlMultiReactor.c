@@ -250,7 +250,7 @@ static void drip_server_join(DripServer *server) {
 }
 
 #define FETCH_SOURCE                                                    \
-    "IMPORT std::https FROM std AS https\n"                              \
+    "FROM std IMPORT https\n"                              \
     "PRIVATE ASYNCHRONOUS FUNCTION fetch(port: integer, path: string, "        \
     "read_ms: integer, total_ms: integer) RETURNS Future OF string:\n"         \
     "\tVARIABLE result: Result OF string AND string = AWAIT "                \
@@ -288,7 +288,7 @@ static RunResult expect_output_stats(const char *source,
    caller proceeds, on any machine. Eight turns is
    margin over the two the queue order needs. */
 #define SETTLE_SOURCE                                                   \
-    "IMPORT std::asynchronous FROM std AS asynchronous\n"              \
+    "FROM std IMPORT asynchronous\n"              \
     "PRIVATE ASYNCHRONOUS FUNCTION settle() RETURNS Future OF void:\n"  \
     "\tMUTABLE VARIABLE turn: integer = 0\n"                           \
     "\tWHILE turn LESS THAN 8:\n"                                      \
@@ -325,7 +325,7 @@ void test_regression_156_curl_multi_reactor(void) {
             source, sizeof source,
             FETCH_SOURCE
             SETTLE_SOURCE
-            "IMPORT std::fs FROM std AS fs\n"
+            "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer, blockers: integer) RETURNS Future OF void:\n"
             "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF string) = ARRAY END\n"
             "\tMUTABLE VARIABLE i: integer = 0\n"
@@ -405,7 +405,7 @@ void test_regression_156_curl_multi_reactor(void) {
             source, sizeof source,
             FETCH_SOURCE
             SETTLE_SOURCE
-            "IMPORT std::fs FROM std AS fs\n"
+            "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION fifo_writer(n: integer) RETURNS Future OF boolean:\n"
             "\tVARIABLE result: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-fifo-156-{n}\", \"fifo\")\n"
             "\tRETURN result.is_success()\n"
@@ -546,8 +546,8 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "IMPORT std::asynchronous FROM std AS asynchronous\n"
-            "IMPORT std::fs FROM std AS fs\n"
+            "FROM std IMPORT asynchronous\n"
+            "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
             "\tprint(AWAIT fetch(port, \"/stall\", 1000, 0))\n"
             "\tprint(AWAIT fetch(port, \"/drip\", 1000, 0))\n"
@@ -599,7 +599,7 @@ void test_regression_156_curl_multi_reactor(void) {
             regression_server_start(&server, 4, responses));
         snprintf(
             source, sizeof source,
-            "IMPORT std::https FROM std AS https\n"
+            "FROM std IMPORT https\n"
             "PRIVATE ASYNCHRONOUS FUNCTION fetch(port: integer) RETURNS Future OF string:\n"
             "\tVARIABLE result: Result OF string AND string = AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:{port}/loop\", ARRAY END, EMPTY STRING, 3, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END)\n"
             "\tMATCH result:\n"
@@ -643,8 +643,8 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "IMPORT std::asynchronous FROM std AS asynchronous\n"
-            "IMPORT std::fs FROM std AS fs\n"
+            "FROM std IMPORT asynchronous\n"
+            "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
             "\tVARIABLE held: Task OF string = spawn(fetch(port, \"/partial\", 0, 0))\n"
             "\tWHILE NOT fs::exists(\"freya-regression-156-partial.txt\"):\n"

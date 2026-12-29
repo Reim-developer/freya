@@ -23,7 +23,7 @@ static void expect_plain_error(const char *source) {
 
 void test_regression_161_generic_where_any_type(void) {
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE TRAIT Show:\n"
         "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
         "END TRAIT Show\n"
@@ -140,7 +140,7 @@ void test_regression_161_generic_where_any_type(void) {
         "\tRETURN x\n"
         "END FUNCTION f\n");
     expect_plain_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION f(x: T) RETURNS T:\n"
         "\tRETURN x\n"
         "END FUNCTION f\n");
@@ -149,7 +149,7 @@ void test_regression_161_generic_where_any_type(void) {
         "\tRETURN x\n"
         "END FUNCTION f\n");
     expect_plain_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box:\n"
         "\tPUBLIC FIELD value: integer\n"
         "END STRUCTURE Box\n");
@@ -168,12 +168,12 @@ void test_regression_161_generic_where_any_type(void) {
 
     /* Duplicate, unused, and undeclared parameters. */
     expect_plain_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION f(x: T) WHERE T: typing::AnyType, T: typing::AnyType RETURNS T:\n"
         "\tRETURN x\n"
         "END FUNCTION f\n");
     expect_plain_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION f(x: integer) WHERE T: typing::AnyType RETURNS integer:\n"
         "\tRETURN x\n"
         "END FUNCTION f\n");
@@ -204,7 +204,7 @@ void test_regression_161_generic_where_any_type(void) {
     /* AnyType cannot be implemented by hand, and the typing
        import is required to name it. */
     expect_plain_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE STRUCTURE Vec:\n"
         "\tPUBLIC FIELD x: integer\n"
         "END STRUCTURE Vec\n"

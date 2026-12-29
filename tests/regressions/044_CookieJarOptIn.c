@@ -24,7 +24,7 @@ void test_regression_044_cookie_jar_opt_in(void) {
         "Connection: close\r\n\r\nok";
     TEST_ASSERT_TRUE(regression_server_start(&server, 2, responses));
     snprintf(source, sizeof source,
-             "IMPORT std::https FROM std AS https\n"
+             "FROM std IMPORT https\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tMATCH https::request_full(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, ARRAY END):\n"
              "\t\tCASE Success(parts):\n"

@@ -312,7 +312,7 @@ static void test_run_check_disasm_bench(void) {
                         (char *)"--runs", (char *)"3",
                         (char *)once_path, NULL};
         write_fixture(once_path,
-                      "IMPORT std::fs FROM std AS fs\n"
+                      "FROM std IMPORT fs\n"
                       "PRIVATE FUNCTION main() RETURNS void:\n"
                       "\tVARIABLE written: Result OF integer AND string = fs::write(\"test_cli_bench_once.frey\", \"not freya at all\")\n"
                       "\tprint(written.value_or(-1) GREATER THAN 0)\n"
@@ -1003,7 +1003,7 @@ static void test_declared_project_and_pkg(void) {
     TEST_ASSERT_EQUAL_INT(0, cli_chdir(".."));
     TEST_ASSERT_EQUAL_INT(0, cli_mkdir("test_cli_greeter_tmp"));
     write_fixture("test_cli_greeter_tmp/deps.frey",
-                  "IMPORT std::deps FROM std AS deps\n"
+                  "FROM std IMPORT deps\n"
                   "\n"
                   "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
                   "\td.package(\"greeter\", version: \"0.2.0\")\n"
@@ -1078,14 +1078,14 @@ static void test_declared_project_and_pkg(void) {
        deps.frey plus freya.lock declare it, build.frey
        declares no crate over it. */
     write_fixture("build.frey",
-                  "IMPORT std::build FROM std AS build\n"
+                  "FROM std IMPORT build\n"
                   "\n"
                   "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                   "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
                   "\tRETURN b.graph(ARRAY app END)\n"
                   "END FUNCTION targets\n");
     write_fixture("src/main.frey",
-                  "IMPORT greeter FROM greeter AS g\n"
+                  "FROM greeter IMPORT greeter AS g\n"
                   "\n"
                   "PRIVATE FUNCTION main() RETURNS void:\n"
                   "\tprint(g::greet())\n"

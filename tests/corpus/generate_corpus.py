@@ -152,7 +152,7 @@ def int_source(index, a, b):
          f"start: {a})\ncounter.bump({b})\n"
          f"MUTABLE VARIABLE value: integer = counter.value()",
          a + b),
-        ("IMPORT std::typing FROM std AS typing\n\n"
+        ("FROM std IMPORT typing\n\n"
          "PRIVATE GENERIC STRUCTURE Box WHERE T: "
          "typing::AnyType:\n\tPUBLIC FIELD value: T\n"
          "END STRUCTURE Box\n\n",
@@ -160,7 +160,7 @@ def int_source(index, a, b):
          f"OF (Box OF integer)(value: NEW Box OF integer("
          f"value: {a}))\nMUTABLE VARIABLE value: integer = "
          f"boxed.value.value + {b}", a + b),
-        ("IMPORT std::typing FROM std AS typing\n\n"
+        ("FROM std IMPORT typing\n\n"
          "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: "
          "typing::AnyType RETURNS T:\n\tRETURN value\n"
          "END FUNCTION identity\n\n",
@@ -184,7 +184,7 @@ def int_source(index, a, b):
          "integer\nEND STRUCTURE Celsius\n\n"
          "PRIVATE STRUCTURE Fahrenheit:\n\tPUBLIC FIELD "
          "degrees: integer\nEND STRUCTURE Fahrenheit\n\n"
-         "IMPORT std::typing FROM std AS typing\n\n"
+         "FROM std IMPORT typing\n\n"
          "IMPLEMENT typing::Convert OF Fahrenheit FOR "
          "Celsius:\n\tPUBLIC FUNCTION convert(SELF: Celsius) "
          "RETURNS Fahrenheit:\n\t\tRETURN NEW Fahrenheit("
@@ -931,7 +931,7 @@ def declaration_case(axes):
          f"AT 0 {{ CASE Value(inner) THEN inner, "
          f"CASE Empty THEN 0 }}"]))
     kinds.append((
-        "IMPORT std::typing FROM std AS typing\n\n"
+        "FROM std IMPORT typing\n\n"
         "PRIVATE GENERIC STRUCTURE Duo WHERE T: "
         "typing::AnyType, U: typing::AnyType:\n"
         "\tPUBLIC FIELD first: T\n\tPUBLIC FIELD second: U\n"
@@ -950,7 +950,7 @@ def declaration_case(axes):
          f"MUTABLE VARIABLE value: integer = "
          f"(duo.first AT 0) + duo.second"]))
     kinds.append((
-        "IMPORT std::typing FROM std AS typing\n\n"
+        "FROM std IMPORT typing\n\n"
         "PRIVATE GENERIC FUNCTION pick(value: T, fallback: T) "
         "WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN value\nEND FUNCTION pick\n\n",
@@ -962,7 +962,7 @@ def declaration_case(axes):
          f"OF integer)(ARRAY {a} END, ARRAY {b} END) AT 0) "
          f"+ {b}"]))
     kinds.append((
-        "IMPORT std::typing FROM std AS typing\n\n"
+        "FROM std IMPORT typing\n\n"
         "PRIVATE STRUCTURE Meters:\n\tPUBLIC FIELD amount: "
         "integer\nEND STRUCTURE Meters\n\n"
         "PRIVATE STRUCTURE Centimeters:\n\tPUBLIC FIELD "
@@ -1348,7 +1348,7 @@ def asynchronous_cases():
     for index, value in enumerate([0, 1, 7, 42, -5, 1000]):
         cases.append((
             f"asynchronous-sleep-spawn-{index}",
-            "IMPORT std::asynchronous FROM std AS "
+            "FROM std IMPORT asynchronous AS "
             "asynchronous\n\n"
             "PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) "
             "RETURNS Future OF integer:\n"
@@ -1365,7 +1365,7 @@ def asynchronous_cases():
             f"{42 + value * 2}\n"))
         cases.append((
             f"asynchronous-channel-{index}",
-            "IMPORT std::asynchronous FROM std AS "
+            "FROM std IMPORT asynchronous AS "
             "asynchronous\n\n"
             "PRIVATE ASYNCHRONOUS FUNCTION produce(channel: "
             "Channel OF integer, value: integer) RETURNS "
@@ -1389,7 +1389,7 @@ def asynchronous_cases():
             f"{value}\n"))
     cases.append((
         "asynchronous-tcp-loopback",
-        "IMPORT std::tcp FROM std AS tcp\n\n"
+        "FROM std IMPORT tcp\n\n"
         "PRIVATE ASYNCHRONOUS FUNCTION echo_server(listener: "
         "tcp::TcpListener) RETURNS Future OF (Result OF void "
         "AND string):\n"
@@ -1457,7 +1457,7 @@ def ffi_cases():
          "END FUNCTION main\n",
          "4\ntrue\n"),
         ("ffi-qsort-callback",
-         "IMPORT std::ffi FROM std AS ffi\n\n"
+         "FROM std IMPORT ffi\n\n"
          "PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: "
          "pointer, count: u32, size: u32, compare: Function"
          "(pointer, pointer) RETURNS integer) RETURNS void "

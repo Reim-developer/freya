@@ -1,5 +1,5 @@
-IMPORT e2e FROM e2e AS harness
-IMPORT std::process FROM std AS process
+FROM e2e IMPORT e2e AS harness
+FROM std IMPORT process
 
 COMMENT
 DESCRIPTION

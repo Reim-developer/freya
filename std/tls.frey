@@ -22,7 +22,7 @@ class values, so a copy names the same socket; closing
 twice is a no-op, and closing a listener never
 invalidates a stream it accepted. Failure is Failure, never
 a runtime error.
-Import with: IMPORT std::tls FROM std AS tls
+Import with: FROM std IMPORT tls
 END DESCRIPTION
 END COMMENT
 EXPORT CLASS TlsStream:

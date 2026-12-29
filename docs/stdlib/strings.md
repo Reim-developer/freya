@@ -4,7 +4,7 @@ String utilities, written in Freya. All operations are
 codepoint-based, matching the core string semantics.
 
 ```text
-IMPORT std::strings FROM std AS strings
+FROM std IMPORT strings
 ```
 
 | Function | Semantics |
@@ -27,7 +27,7 @@ Core string methods (`split`, `trim`, `upper`, `replace`, parsing,
 and the rest) are in [Core methods](core-methods.md#strings).
 
 ```freya run
-IMPORT std::strings FROM std AS strings
+FROM std IMPORT strings
 
 PRIVATE FUNCTION main() RETURNS void:
     print(strings::pad_left("42", 5, "0"))

@@ -34,7 +34,7 @@
    restores it. The visible outer names include the
    module-level value names: the module's own constants and
    functions (an overload set under its shared name) and
-   its resolved USE and USES bindings of functions and
+   its resolved import bindings of functions and
    constants, in the entry module and in an imported
    module alike, while another module's private names,
    builtin functions, and type names are not shadowed.
@@ -90,7 +90,7 @@ static int check_imported_module(const char *lib_source,
     test_make_dir_in(work_dir, "lib");
     test_write_file_in(
         work_dir, "build.frey",
-        "IMPORT std::build FROM std AS build\n"
+        "FROM std IMPORT build\n"
         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS "
         "build::Graph:\n"
         "\tb.crate(\"lib\", root: \"lib/lib.frey\")\n"
@@ -101,7 +101,7 @@ static int check_imported_module(const char *lib_source,
     test_write_file_in(work_dir, "lib/lib.frey", lib_source);
     test_write_file_in(
         work_dir, "src/main.frey",
-        "IMPORT lib FROM lib\n"
+        "FROM lib IMPORT lib\n"
         "PRIVATE CONSTANT guard_value: integer = 7\n"
         "PRIVATE FUNCTION hidden() RETURNS integer:\n"
         "\tRETURN guard_value\n"
@@ -603,35 +603,35 @@ void test_regression_163_shadow_keyword(void) {
         "END FUNCTION main\n",
         "1\nint\n");
 
-    /* Resolved USE, USES, and spread bindings of a function
-       are module-level names; a USE binding of a type is
+    /* Resolved import bindings of a function are
+       module-level names; an import binding of a type is
        not. */
     expect_shadow_error(
-        "IMPORT std::math FROM std AS math\n"
-        "PRIVATE USE math::gcd AS divisor\n"
+        "FROM std IMPORT math\n"
+        "PRIVATE FROM std::math IMPORT gcd AS divisor\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE divisor: integer = 1\n"
         "\tprint(divisor)\n"
         "END FUNCTION main\n",
-        "'divisor' shadows the module-level USE binding");
+        "'divisor' shadows the module-level import binding");
     expect_shadow_error(
-        "USES lcm FROM std::math\n"
+        "FROM std::math IMPORT lcm\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE lcm: integer = 1\n"
         "\tprint(lcm)\n"
         "END FUNCTION main\n",
-        "'lcm' shadows the module-level USE binding");
+        "'lcm' shadows the module-level import binding");
     expect_shadow_error(
-        "IMPORT std::math FROM std AS math\n"
-        "PRIVATE USE math::*\n"
+        "FROM std IMPORT math\n"
+        "FROM std::math IMPORT gcd\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE gcd: integer = 1\n"
         "\tprint(gcd)\n"
         "END FUNCTION main\n",
-        "'gcd' shadows the module-level USE binding");
+        "'gcd' shadows the module-level import binding");
     expect_output(
-        "IMPORT std::math FROM std AS math\n"
-        "PRIVATE USE math::gcd AS divisor\n"
+        "FROM std IMPORT math\n"
+        "PRIVATE FROM std::math IMPORT gcd AS divisor\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tIF TRUE:\n"
         "\t\tSHADOW VARIABLE divisor: integer = 1\n"
@@ -641,7 +641,7 @@ void test_regression_163_shadow_keyword(void) {
         "END FUNCTION main\n",
         "1\n2\n");
     expect_output(
-        "USES Builder FROM std::build\n"
+        "FROM std::build IMPORT Builder\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE Builder: integer = 4\n"
         "\tprint(Builder)\n"

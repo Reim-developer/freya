@@ -1,6 +1,6 @@
-IMPORT hippo FROM hippo
-IMPORT std::env FROM std AS env
-IMPORT std::fs FROM std AS fs
+FROM hippo IMPORT hippo
+FROM std IMPORT env
+FROM std IMPORT fs
 
 COMMENT
 DESCRIPTION

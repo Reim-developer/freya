@@ -5,7 +5,7 @@ The core methods (`is_success`, `is_failure`, `value_or`, `map`,
 `and_then`) are in [Core methods](core-methods.md#maybe-and-result).
 
 ```text
-IMPORT std::result FROM std AS result
+FROM std IMPORT result
 ```
 
 | Function | Semantics |
@@ -18,7 +18,7 @@ IMPORT std::result FROM std AS result
 | `collect(values: ARRAY OF (Result OF T AND E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF (ARRAY OF T) AND E` | Collects results into one `Result` of an array, stopping at the first `Failure`. |
 
 ```freya run
-IMPORT std::result FROM std AS result
+FROM std IMPORT result
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE bad: Result OF integer AND string = Failure("bad")

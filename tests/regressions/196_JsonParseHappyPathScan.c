@@ -32,7 +32,7 @@
    precedence the scans exist to preserve. */
 
 static const char *SHOW =
-    "IMPORT std::json FROM std AS json\n"
+    "FROM std IMPORT json\n"
     "PRIVATE FUNCTION show(text: string) RETURNS void:\n"
     "\tMATCH json::parse(text):\n"
     "\t\tCASE Success(value):\n"
@@ -89,7 +89,7 @@ static const char *SEMANTICS_TAIL =
    loop after the first non-ASCII byte), wide objects, deep
    nesting at the cap, and many scalars. */
 static const char *HAPPY_SOURCE =
-    "IMPORT std::json FROM std AS json\n"
+    "FROM std IMPORT json\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tMUTABLE VARIABLE total: integer = 0\n"
     "\tMUTABLE VARIABLE round: integer = 0\n"

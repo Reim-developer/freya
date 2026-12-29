@@ -190,9 +190,11 @@ introduces a constructor expression (`NEW Point(10, 20)`), and
 names `var`, `int`, `pub`, `let`, and `fn` are ordinary
 identifiers.
 
-`USE` is a reserved keyword: it introduces a use binding or a
-re-export (see [Modules](modules.md)) and cannot name a variable,
-parameter, field, function, or type. `PRIVATE`, `PUBLIC`, and
+`IMPORT` is a reserved keyword: it introduces the names an
+import binds (see [Modules](modules.md)) and cannot name a
+variable, parameter, field, function, or type. `FROM` is
+contextual: it starts an import declaration and is an
+ordinary identifier elsewhere. `PRIVATE`, `PUBLIC`, and
 `EXPORT` are reserved keywords: they declare the visibility
 tier and cannot name a variable, parameter, field, function,
 or type. `ANNOTATIONS`, `DO`, `NOTHING`, `EMPTY`, and `STRING`

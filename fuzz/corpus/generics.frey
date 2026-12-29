@@ -1,4 +1,4 @@
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
 	PUBLIC FIELD value: T

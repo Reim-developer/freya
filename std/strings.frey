@@ -2,7 +2,7 @@ COMMENT
 DESCRIPTION
 String utilities, written in Freya. All operations are
 codepoint-based, matching the core string semantics.
-Import with: IMPORT std::strings FROM std AS strings
+Import with: FROM std IMPORT strings
 
 Pads on the left with the pad string (repeated, then truncated)
 until the result has at least width codepoints. An empty pad

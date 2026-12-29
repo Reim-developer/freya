@@ -15,7 +15,7 @@ static void expect_no_leak(const char *source, const char *expected) {
 }
 
 static const char *SHOW =
-    "IMPORT std::json FROM std AS json\n"
+    "FROM std IMPORT json\n"
     "PRIVATE FUNCTION show(text: string) RETURNS void:\n"
     "\tMATCH json::parse(text):\n"
     "\t\tCASE Success(value):\n"
@@ -156,7 +156,7 @@ static void test_depth_cap(void) {
 
 static void test_construct_match_and_propagate(void) {
     expect_no_leak(
-        "IMPORT std::json FROM std AS json\n"
+        "FROM std IMPORT json\n"
         "PRIVATE FUNCTION load(text: string) RETURNS Result OF JsonValue AND string:\n"
         "\tVARIABLE value: JsonValue = json::parse(text) OTHERWISE ERROR\n"
         "\tRETURN Success(value)\n"
@@ -200,13 +200,13 @@ static void test_construct_match_and_propagate(void) {
 
 static void test_stringify_hostile_values(void) {
     /* Non-finite numbers are a runtime error, not a fake null. */
-    expect_error("IMPORT std::json FROM std AS json\n"
+    expect_error("FROM std IMPORT json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(json::stringify(JsonValue::Number(pow(10.0, 400.0))))\n"
     	"END FUNCTION main\n",
                  "non-finite JSON number");
     /* Hand-built nesting past the cap is a runtime error. */
-    expect_error("IMPORT std::json FROM std AS json\n"
+    expect_error("FROM std IMPORT json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tMUTABLE VARIABLE value: JsonValue = JsonValue::Null\n"
     	"\tMUTABLE VARIABLE i: integer = 0\n"
@@ -221,7 +221,7 @@ static void test_stringify_hostile_values(void) {
     {
         size_t baseline = freya_runtime_live_objects();
         RunResult result = run_source(
-            "IMPORT std::json FROM std AS json\n"
+            "FROM std IMPORT json\n"
             "PRIVATE FUNCTION main() RETURNS void:\n"
             "\tMUTABLE VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}\n"
             "\tfields.insert(\"self\", JsonValue::Object(fields))\n"
@@ -251,17 +251,17 @@ static void test_number_precision_is_float(void) {
 }
 
 static void test_type_errors(void) {
-    expect_error("IMPORT std::json FROM std AS json\n"
+    expect_error("FROM std IMPORT json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(json::parse(1))\n"
     	"END FUNCTION main\n",
                  "argument type mismatch");
-    expect_error("IMPORT std::json FROM std AS json\n"
+    expect_error("FROM std IMPORT json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(json::stringify(\"x\"))\n"
     	"END FUNCTION main\n",
                  "argument type mismatch");
-    expect_error("IMPORT std::json FROM std AS json\n"
+    expect_error("FROM std IMPORT json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE value: JsonValue = JsonValue::Number(\"x\")\n"
     	"\tprint(json::stringify(value))\n"
@@ -274,7 +274,7 @@ static void test_type_errors(void) {
     	"\tprint(1)\n"
     	"END FUNCTION main\n",
                  "reserved");
-    expect_error("IMPORT std::json FROM std AS json\n"
+    expect_error("FROM std IMPORT json\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tVARIABLE value: JsonValue OF integer = JsonValue::Null\n"
     	"\tprint(json::stringify(value))\n"

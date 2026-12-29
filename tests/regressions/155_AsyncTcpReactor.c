@@ -247,7 +247,7 @@ void test_regression_155_async_tcp_reactor(void) {
     /* Echo, byte forms, hostname connect, partial read, and
        synchronous and async forms on one stream. */
     expect_output(
-        "IMPORT std::tcp FROM std AS tcp\n"
+        "FROM std IMPORT tcp\n"
         "PRIVATE ASYNCHRONOUS FUNCTION echo(listener: tcp::TcpListener) RETURNS Future OF (Result OF void AND string):\n"
         "\tVARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR\n"
         "\tVARIABLE bytes: ARRAY OF integer = AWAIT stream.read_bytes_asynchronous(64) OTHERWISE ERROR\n"
@@ -282,8 +282,8 @@ void test_regression_155_async_tcp_reactor(void) {
     /* Cancelled accept takes no connection; closing a
        stream fails its pending read; stale handles fail. */
     expect_output(
-        "IMPORT std::tcp FROM std AS tcp\n"
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT tcp\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION accept_once(listener: tcp::TcpListener) RETURNS Future OF (Result OF tcp::TcpStream AND string):\n"
         "\tRETURN AWAIT listener.accept_asynchronous()\n"
         "END FUNCTION accept_once\n"
@@ -325,8 +325,8 @@ void test_regression_155_async_tcp_reactor(void) {
        write cancels, and the stream closes clean. */
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "IMPORT std::tcp FROM std AS tcp\n"
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT tcp\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION write_loop(stream: tcp::TcpStream, text: string) RETURNS Future OF string:\n"
         "\tMUTABLE VARIABLE rounds: integer = 0\n"
         "\tWHILE rounds LESS THAN 64:\n"
@@ -375,7 +375,7 @@ void test_regression_155_async_tcp_reactor(void) {
 
     /* Concurrent echo clients on one listener. */
     expect_output(
-        "IMPORT std::tcp FROM std AS tcp\n"
+        "FROM std IMPORT tcp\n"
         "PRIVATE ASYNCHRONOUS FUNCTION echo_one(listener: tcp::TcpListener) RETURNS Future OF (Result OF void AND string):\n"
         "\tVARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR\n"
         "\tVARIABLE bytes: ARRAY OF integer = AWAIT stream.read_bytes_asynchronous(64) OTHERWISE ERROR\n"
@@ -427,7 +427,7 @@ void test_regression_155_async_tcp_reactor(void) {
     timespec_get(&start, TIME_UTC);
     {
         RunResult result = run_source(
-            "IMPORT std::tcp FROM std AS tcp\n"
+            "FROM std IMPORT tcp\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):\n"
             "\tVARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR\n"
             "\tVARIABLE port: integer = listener.local_port() OTHERWISE ERROR\n"
@@ -472,8 +472,8 @@ void test_regression_155_async_tcp_reactor(void) {
     TEST_ASSERT_TRUE(filled_backlog_start(&filled));
     snprintf(
         source, sizeof source,
-        "IMPORT std::tcp FROM std AS tcp\n"
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT tcp\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION connect_once(port: integer) RETURNS Future OF string:\n"
         "\tVARIABLE result: Result OF tcp::TcpStream AND string = AWAIT tcp::TcpStream::connect_asynchronous(\"127.0.0.1\", port)\n"
         "\tMATCH result:\n"
@@ -510,7 +510,7 @@ void test_regression_155_async_tcp_reactor(void) {
     freya_vm_tcp_async_set_timeout_for_test(300);
     snprintf(
         source, sizeof source,
-        "IMPORT std::tcp FROM std AS tcp\n"
+        "FROM std IMPORT tcp\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF string:\n"
         "\tVARIABLE result: Result OF tcp::TcpStream AND string = AWAIT tcp::TcpStream::connect_asynchronous(\"127.0.0.1\", port)\n"
         "\tMATCH result:\n"
@@ -548,8 +548,8 @@ void test_regression_155_async_tcp_reactor(void) {
        no armed wait left, promptly. */
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "IMPORT std::tcp FROM std AS tcp\n"
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT tcp\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION accept_once(listener: tcp::TcpListener) RETURNS Future OF (Result OF tcp::TcpStream AND string):\n"
         "\tDEFER print(\"defer accept\")\n"
         "\tRETURN AWAIT listener.accept_asynchronous()\n"
@@ -580,8 +580,8 @@ void test_regression_155_async_tcp_reactor(void) {
         TEST_ASSERT_TRUE(reset_server_start(&server));
         snprintf(
             source, sizeof source,
-            "IMPORT std::tcp FROM std AS tcp\n"
-            "IMPORT std::asynchronous FROM std AS asynchronous\n"
+            "FROM std IMPORT tcp\n"
+            "FROM std IMPORT asynchronous\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF (Result OF string AND string):\n"
             "\tVARIABLE client: tcp::TcpStream = AWAIT tcp::TcpStream::connect_asynchronous(\"127.0.0.1\", port) OTHERWISE ERROR\n"
             "\tAWAIT asynchronous::sleep(100)\n"
@@ -622,8 +622,8 @@ void test_regression_155_async_tcp_reactor(void) {
        is created, and VM destroy does not wait on it. */
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "IMPORT std::tcp FROM std AS tcp\n"
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT tcp\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION connect_once(port: integer) RETURNS Future OF (Result OF tcp::TcpStream AND string):\n"
         "\tDEFER print(\"defer connect\")\n"
         "\tRETURN AWAIT tcp::TcpStream::connect_asynchronous(\"localhost\", port)\n"
@@ -651,8 +651,8 @@ void test_regression_155_async_tcp_reactor(void) {
        is clean, the stream closes, and nothing hangs. */
     timespec_get(&start, TIME_UTC);
     expect_output(
-        "IMPORT std::tcp FROM std AS tcp\n"
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT tcp\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION read_once(stream: tcp::TcpStream) RETURNS Future OF (Result OF string AND string):\n"
         "\tRETURN AWAIT stream.read_asynchronous(64)\n"
         "END FUNCTION read_once\n"

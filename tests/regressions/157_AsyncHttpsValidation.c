@@ -14,7 +14,7 @@
 
 void test_regression_157_async_https_validation(void) {
     expect_output(
-        "IMPORT std::https FROM std AS https\n"
+        "FROM std IMPORT https\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
         "\tVARIABLE legacy: Result OF string AND string = AWAIT https::get_asynchronous(\"http://127.0.0.1:9/hold\")\n"
         "\tprint(legacy.is_failure())\n"

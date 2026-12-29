@@ -1,10 +1,10 @@
-IMPORT std::build FROM std AS build
+FROM std IMPORT build
 
 COMMENT
 DESCRIPTION
 A declared project graph: the module tree and the test
 targets. b.crate names the core crate root, so
-src/main.frey imports it as `IMPORT core FROM core`, never
+src/main.frey imports it as `FROM core IMPORT core`, never
 by a relative path. From this directory:
   freya build
   freya run src/main.frey

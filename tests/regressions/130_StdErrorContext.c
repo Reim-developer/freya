@@ -12,9 +12,9 @@
    class; the runtime error must anchor at test.frey. */
 void test_regression_130_std_error_context(void) {
     RunResult result = run_source(
-        "IMPORT std::tcp FROM std AS tcp\n"
-        "IMPORT std::crypto FROM std AS crypto\n"
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT tcp\n"
+        "FROM std IMPORT crypto\n"
+        "FROM std IMPORT fs\n"
         "\n"
         "PRIVATE FUNCTION show_integer(value: Result OF integer AND string) RETURNS void:\n"
         "\tMATCH value:\n"
@@ -184,7 +184,7 @@ void test_regression_130_std_error_context(void) {
     /* A std precondition error anchors at the user call
        site, never inside std or a build cache. */
     result = run_source(
-        "IMPORT std::crypto FROM std AS crypto\n"
+        "FROM std IMPORT crypto\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE bytes: string = crypto::random_bytes(-1)\n"

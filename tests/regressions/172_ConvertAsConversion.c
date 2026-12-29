@@ -26,7 +26,7 @@ static void expect_convert_rejected(const char *source) {
 
 void test_regression_172_convert_as_conversion(void) {
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE STRUCTURE Celsius:\n"
         "\tPUBLIC FIELD degrees: float\n"
         "END STRUCTURE Celsius\n"

@@ -7,7 +7,7 @@ reproducible. It is not cryptographic; use
 [std/crypto](crypto.md) `random_bytes` for secrets.
 
 ```text
-IMPORT std::random FROM std AS random
+FROM std IMPORT random
 ```
 
 | Function | Semantics |
@@ -20,7 +20,7 @@ IMPORT std::random FROM std AS random
 | `boolean() RETURNS boolean` | A uniformly chosen boolean. |
 
 ```freya run
-IMPORT std::random FROM std AS random
+FROM std IMPORT random
 
 PRIVATE FUNCTION main() RETURNS void:
     random::seed(42)

@@ -13,7 +13,7 @@ Every dependency names its source kind explicitly --
 fields that kind needs:
 
 ```text
-IMPORT std::deps FROM std AS deps
+FROM std IMPORT deps
 
 PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
     d.package("app", version: "0.1.0")
@@ -162,8 +162,8 @@ declaration; `build.frey` declares no crate over the
 installed package:
 
 ```text
-IMPORT greeter FROM greeter AS g
-IMPORT greeter::util FROM greeter AS util
+FROM greeter IMPORT greeter AS g
+FROM greeter IMPORT util
 ```
 
 Resolution is explicit only. A crate the local module

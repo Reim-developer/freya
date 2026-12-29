@@ -426,7 +426,7 @@ static void test_reference_kind_allowlist(void) {
 
 static void test_reference_async_generator_reference(void) {
     expect_output(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE ASYNCHRONOUS FUNCTION bump(REFERENCE x: integer) RETURNS Future OF void:\n"
         "\tAWAIT asynchronous::sleep(1)\n"
         "\tBIND x + 1 TO x\n"
@@ -608,7 +608,7 @@ static void test_reference_property_setter_through_reference(void) {
 
 static void test_reference_generic_reference(void) {
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
         "END STRUCTURE Box\n"

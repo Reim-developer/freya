@@ -1,8 +1,3 @@
-IMPORT hippo::assert FROM hippo AS assert_module
-IMPORT hippo::suite FROM hippo AS suite_module
-IMPORT hippo::process FROM hippo AS process_module
-IMPORT hippo::fixture FROM hippo AS fixture_module
-
 COMMENT
 DESCRIPTION
 Hippo, the Freya testing framework. This root file is
@@ -19,7 +14,7 @@ in build.frey:
 
 Import the crate and use the re-exported surface:
 
-  import hippo from hippo
+  FROM hippo IMPORT hippo
 
   private function main() returns integer:
       return hippo::run_main([hippo::suite("example", [
@@ -28,10 +23,10 @@ Import the crate and use the re-exported surface:
   end
 
 or import one module directly, for example
-`import hippo::assert from hippo as assert`.
+`FROM hippo IMPORT assert`.
 END DESCRIPTION
 END COMMENT
-EXPORT USE assert_module::*
-EXPORT USE suite_module::*
-EXPORT USE process_module::*
-EXPORT USE fixture_module::*
+EXPORT FROM hippo::assert IMPORT Outcome, outcome_new, Context, context, bytes_message
+EXPORT FROM hippo::suite IMPORT TestCase, test_case, Suite, suite, suite_with_fixture, run_suites, run_main
+EXPORT FROM hippo::process IMPORT Ran, Spec, spec, run, expect_status, expect_stdout, expect_stdout_contains, expect_stderr_contains
+EXPORT FROM hippo::fixture IMPORT TempDir, temp_dir, files_message

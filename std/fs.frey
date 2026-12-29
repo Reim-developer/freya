@@ -3,7 +3,7 @@ DESCRIPTION
 Filesystem access. File contents are text: read and write move
 the exact string bytes with no newline translation on any
 platform, and the text pair is the explicit translation.
-Import with: IMPORT std::fs FROM std AS fs
+Import with: FROM std IMPORT fs
 
 Whole file, exact bytes. Failure is Failure("path: os error"),
 never a runtime error; invalid UTF-8 content is

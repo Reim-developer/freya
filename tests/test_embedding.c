@@ -148,7 +148,7 @@ static void test_capability_sandbox(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "IMPORT std::fs FROM std AS fs\n"
+            "FROM std IMPORT fs\n"
             "PRIVATE FUNCTION read_it() RETURNS Result OF string AND string:\n"
             "\tRETURN fs::read(\"secret.txt\")\n"
             "END FUNCTION read_it\n"
@@ -440,7 +440,7 @@ static void test_imported_declared_host_function(void) {
     fclose(lib);
     build = fopen(build_path, "wb");
     TEST_ASSERT_NOT_NULL(build);
-    fputs("IMPORT std::build FROM std AS build\n"
+    fputs("FROM std IMPORT build\n"
     	"\n"
     	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     	"\tb.crate(\"lib\", root: \"lib.frey\")\n"
@@ -460,7 +460,7 @@ static void test_imported_declared_host_function(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "test_host_decl_tmp/main.frey",
-            "IMPORT lib FROM lib\n"
+            "FROM lib IMPORT lib\n"
             "PRIVATE FUNCTION compute() RETURNS integer:\n"
             "\tVARIABLE p: lib::Point = lib::shifted()\n"
             "\tVARIABLE q: lib::Point = lib::host_shift(p)\n"

@@ -1,5 +1,5 @@
-IMPORT std::tcp FROM std AS tcp
-IMPORT std::asynchronous FROM std AS asynchronous
+FROM std IMPORT tcp
+FROM std IMPORT asynchronous
 
 COMMENT
 DESCRIPTION

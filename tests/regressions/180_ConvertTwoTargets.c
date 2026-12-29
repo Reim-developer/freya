@@ -27,7 +27,7 @@ static void expect_convert_error(const char *source,
 }
 
 #define CELSIUS_HEAD                                               \
-    "IMPORT std::typing FROM std AS typing\n"                      \
+    "FROM std IMPORT typing\n"                      \
     "PRIVATE STRUCTURE Celsius:\n"                                 \
     "\tPUBLIC FIELD degrees: float\n"                              \
     "END STRUCTURE Celsius\n"                                      \
@@ -81,7 +81,7 @@ void test_regression_180_convert_two_targets(void) {
 
     /* Generic receiver with a Convert implement per target. */
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: "
         "typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
@@ -114,7 +114,7 @@ void test_regression_180_convert_two_targets(void) {
     /* A trait with Convert supertraits for both targets: the
        bound and the dynamic vtable each select by target. */
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE TRAIT Both: typing::Convert OF integer + "
         "typing::Convert OF string:\n"
         "END TRAIT Both\n"
@@ -167,7 +167,7 @@ void test_regression_180_convert_two_targets(void) {
     /* An overlapping generic implement is a duplicate: at
        Box OF integer both would convert to integer. */
     expect_convert_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: "
         "typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
@@ -203,7 +203,7 @@ void test_regression_180_convert_two_targets(void) {
     /* A local Convert trait claiming the same target as
        typing::Convert makes AS ambiguous. */
     expect_convert_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC TRAIT Convert WHERE T: "
         "typing::AnyType:\n"
         "\tPUBLIC FUNCTION convert(SELF: SELF) RETURNS T\n"

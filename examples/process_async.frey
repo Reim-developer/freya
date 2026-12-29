@@ -1,4 +1,4 @@
-IMPORT std::process FROM std AS process
+FROM std IMPORT process
 
 COMMENT
 DESCRIPTION

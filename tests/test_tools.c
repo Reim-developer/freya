@@ -399,7 +399,7 @@ static void test_repl_errors_do_not_commit(void) {
 /* Appends one x to a file and prints the new length, so a
    replayed input is visible in both the file and the output. */
 static const char *repl_append_x_decl =
-    "IMPORT std::fs FROM std AS fs\n"
+    "FROM std IMPORT fs\n"
     "PRIVATE FUNCTION append_x(path: string) RETURNS void:\n"
     "\tVARIABLE old: string = fs::read(path).value_or(EMPTY STRING)\n"
     "\tVARIABLE written: Result OF integer AND string = fs::write(path, old + \"x\")\n"
@@ -466,7 +466,7 @@ static void test_repl_side_effect_runs_once(void) {
 }
 
 static void test_repl_read_line_runs_once(void) {
-    expect_repl("IMPORT std::io FROM std AS io\n"
+    expect_repl("FROM std IMPORT io\n"
     	"VARIABLE s: Maybe OF string = io::read_line()\n"
     	"hello from stdin\n"
     	"MATCH s:\n"
@@ -547,7 +547,7 @@ static void test_repl_lambda_identity_across_declaration(void) {
 }
 
 static void test_repl_generic_instantiated_later(void) {
-    expect_repl("IMPORT std::typing FROM std AS typing\n"
+    expect_repl("FROM std IMPORT typing\n"
     	"PRIVATE GENERIC FUNCTION id(v: T) WHERE T: typing::AnyType RETURNS T:\n"
     	"\tRETURN v\n"
     	"END FUNCTION id\n"

@@ -11,7 +11,7 @@
  *
  * Manifest deps.frey, analyzed in the sandbox like
  * build.frey (see include/freya/deps_file.h):
- *   IMPORT std::deps FROM std AS deps
+ *   FROM std IMPORT deps
  *   PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
  *       d.package("app", version: "0.1.0")
  *       VARIABLE greeter: deps::Dependency = d.path("greeter", "../greeter")
@@ -109,7 +109,7 @@ static int scaffold_project(FILE *out, FILE *err,
         return 1;
     }
     snprintf(text, sizeof text,
-             "IMPORT std::deps FROM std AS deps\n"
+             "FROM std IMPORT deps\n"
              "\n"
              "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
              "\td.package(\"%s\", version: \"0.1.0\")\n"
@@ -121,7 +121,7 @@ static int scaffold_project(FILE *out, FILE *err,
         return 1;
     }
     snprintf(text, sizeof text,
-             "IMPORT std::build FROM std AS build\n"
+             "FROM std IMPORT build\n"
              "\n"
              "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
              "\tVARIABLE tests: build::Target = b.freya_test(\"%s-tests\", entry: \"tests/%s_test.frey\")\n"

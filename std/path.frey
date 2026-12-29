@@ -3,7 +3,7 @@ DESCRIPTION
 Lexical path utilities, written in Freya. Both "/" and "\\"
 are treated as separators on input; join and normalize emit
 "/". These functions never touch the filesystem.
-Import with: IMPORT std::path FROM std AS path
+Import with: FROM std IMPORT path
 END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION last_separator(text: string) RETURNS integer:

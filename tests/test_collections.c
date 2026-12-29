@@ -139,7 +139,7 @@ static void test_unhashable_keys_rejected(void) {
     	"END FUNCTION main\n",
                  "not hashable");
     expect_error(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION first_key(m: Map OF T TO integer) WHERE T: typing::AnyType RETURNS integer:\n"
         "\tRETURN len(m)\n"
         "END FUNCTION first_key\n"

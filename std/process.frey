@@ -3,7 +3,7 @@ DESCRIPTION
 Child processes. Exiting and reading argv are the exit and
 args builtins; running another program is an explicit
 import.
-Import with: IMPORT std::process FROM std AS process
+Import with: FROM std IMPORT process
 
 Command is the explicit argv form, modeled on Rust's
 std::process::Command: the program and its arguments are

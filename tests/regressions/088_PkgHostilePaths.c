@@ -162,14 +162,14 @@ static void remove_tree(const char *path) {
 
 #if defined(_WIN32)
 static const char *APP_DEPS =
-    "IMPORT std::deps FROM std AS deps\n"
+    "FROM std IMPORT deps\n"
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tVARIABLE wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
     "\tRETURN d.manifest(ARRAY wrapper END)\n"
     "END FUNCTION manifest\n";
 static const char *WRAPPER_DEPS =
-    "IMPORT std::deps FROM std AS deps\n"
+    "FROM std IMPORT deps\n"
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"wrapper\", version: \"0.1.0\")\n"
     "\tVARIABLE greeter: deps::Dependency = d.path(\"greeter\", \"../" HOSTILE_DIR "\")\n"
@@ -180,14 +180,14 @@ static const char *WRAPPER_DEPS =
    string literal must escape; the path the package manager
    receives is the unescaped name. */
 static const char *APP_DEPS =
-    "IMPORT std::deps FROM std AS deps\n"
+    "FROM std IMPORT deps\n"
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tVARIABLE wrapper: deps::Dependency = d.path(\"wrapper\", \"../wrapper\")\n"
     "\tRETURN d.manifest(ARRAY wrapper END)\n"
     "END FUNCTION manifest\n";
 static const char *WRAPPER_DEPS =
-    "IMPORT std::deps FROM std AS deps\n"
+    "FROM std IMPORT deps\n"
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"wrapper\", version: \"0.1.0\")\n"
     "\tVARIABLE greeter: deps::Dependency = d.path(\"greeter\", \"../greeter dir\\\";touch pwned;echo \\\" '$(touch pwned2)' `touch pwned3` & dépôt-日本語\")\n"
@@ -196,14 +196,14 @@ static const char *WRAPPER_DEPS =
 #endif
 
 static const char *GREETER_DEPS =
-    "IMPORT std::deps FROM std AS deps\n"
+    "FROM std IMPORT deps\n"
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"greeter\", version: \"0.2.0\")\n"
     "\tRETURN d.manifest(ARRAY END)\n"
     "END FUNCTION manifest\n";
 
 static const char *BUILD_FILE =
-    "IMPORT std::build FROM std AS build\n"
+    "FROM std IMPORT build\n"
     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
     "\tRETURN b.graph(ARRAY app END)\n"

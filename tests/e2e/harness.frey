@@ -1,8 +1,8 @@
-IMPORT hippo FROM hippo
-IMPORT std::fs FROM std AS fs
-IMPORT std::path FROM std AS path
-IMPORT std::process FROM std AS process
-IMPORT std::time FROM std AS time
+FROM hippo IMPORT hippo
+FROM std IMPORT fs
+FROM std IMPORT path
+FROM std IMPORT process
+FROM std IMPORT time
 
 COMMENT
 DESCRIPTION
@@ -263,7 +263,7 @@ PUBLIC CLASS Harness:
 			BIND i + 1 TO i
 		END
 		SELF.write(path::join(dir, "build.frey"),
-			"IMPORT std::build FROM std AS build\n" +
+			"FROM std IMPORT build\n" +
 	"\n" +
 	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 	"{declarations}\tRETURN b.graph(ARRAY END)\n" +

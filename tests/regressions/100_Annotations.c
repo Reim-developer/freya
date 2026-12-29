@@ -147,8 +147,8 @@ void test_regression_100_annotations(void) {
        reflection with defaults materialized, source retention
        absent. */
     expect_output(
-        "IMPORT std::reflect FROM std AS reflect\n"
-        "IMPORT std::json FROM std AS json\n"
+        "FROM std IMPORT reflect\n"
+        "FROM std IMPORT json\n"
         "PUBLIC ANNOTATION Route(target = ARRAY TYPE, METHOD, FIELD END, retention = runtime, repeatable = TRUE):\n"
         "\tpath: string\n"
         "\tpriority: integer = 7\n"
@@ -435,7 +435,7 @@ void test_regression_100_annotations(void) {
     expect_error("ANNOTATIONS\n"
     	"\tinline()\n"
     	"END\n"
-    	"IMPORT std::math FROM std AS math\n"
+    	"FROM std IMPORT math\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
     	"END FUNCTION main\n",

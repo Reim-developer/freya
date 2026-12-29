@@ -1,4 +1,4 @@
-IMPORT hippo FROM hippo
+FROM hippo IMPORT hippo
 
 COMMENT
 DESCRIPTION

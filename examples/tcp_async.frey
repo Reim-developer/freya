@@ -1,4 +1,4 @@
-IMPORT std::tcp FROM std AS tcp
+FROM std IMPORT tcp
 
 COMMENT
 DESCRIPTION

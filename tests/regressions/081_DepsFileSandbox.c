@@ -76,7 +76,7 @@ static void expect_analysis_error(const char *source,
 }
 
 #define DEPS_HEAD                                                  \
-    "IMPORT std::deps FROM std AS deps\n"                                 \
+    "FROM std IMPORT deps\n"                                 \
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS "                     \
     "deps::Manifest:\n"                                            \
     "\td.package(\"app\", version: \"0.1.0\")\n"
@@ -151,15 +151,15 @@ void test_regression_081_deps_file_sandbox(void) {
        denied, by import restriction and by capability,
        and host declarations are refused. */
     expect_analysis_error(
-        "IMPORT std::deps FROM std AS deps\n"
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT deps\n"
+        "FROM std IMPORT fs\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"
         "END FUNCTION manifest\n",
         "not allowed in a deps file");
     expect_analysis_error(
-        "IMPORT std::deps FROM std AS deps\n"
+        "FROM std IMPORT deps\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\tVARIABLE home: string = env(\"HOME\").value_or(EMPTY STRING)\n"
         "\td.package(home, version: \"0.1.0\")\n"
@@ -167,7 +167,7 @@ void test_regression_081_deps_file_sandbox(void) {
         "END FUNCTION manifest\n",
         "capability");
     expect_analysis_error(
-        "IMPORT std::deps FROM std AS deps\n"
+        "FROM std IMPORT deps\n"
         "PRIVATE NATIVE FUNCTION steal() RETURNS string\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
@@ -191,13 +191,13 @@ void test_regression_081_deps_file_sandbox(void) {
                  "END FUNCTION manifest\n",
                  "depends on itself");
     expect_analysis_error(
-        "IMPORT std::deps FROM std AS deps\n"
+        "FROM std IMPORT deps\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\tRETURN d.manifest(ARRAY END)\n"
         "END FUNCTION manifest\n",
         "declares no package");
     expect_analysis_error(
-        "IMPORT std::deps FROM std AS deps\n"
+        "FROM std IMPORT deps\n"
         "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
         "\td.package(\"app\", version: \"latest\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"

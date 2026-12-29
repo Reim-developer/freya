@@ -97,7 +97,7 @@ static void remove_tree(const char *path) {
 }
 
 static const char *GREETER_DEPS =
-    "IMPORT std::deps FROM std AS deps\n"
+    "FROM std IMPORT deps\n"
     "\n"
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"greeter\", version: \"0.1.0\")\n"
@@ -105,7 +105,7 @@ static const char *GREETER_DEPS =
     "END FUNCTION manifest\n";
 
 static const char *APP_DEPS =
-    "IMPORT std::deps FROM std AS deps\n"
+    "FROM std IMPORT deps\n"
     "\n"
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
@@ -114,7 +114,7 @@ static const char *APP_DEPS =
     "END FUNCTION manifest\n";
 
 static const char *APP_BUILD =
-    "IMPORT std::build FROM std AS build\n"
+    "FROM std IMPORT build\n"
     "\n"
     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
@@ -122,7 +122,7 @@ static const char *APP_BUILD =
     "END FUNCTION targets\n";
 
 static const char *APP_MAIN =
-    "IMPORT greeter FROM greeter\n"
+    "FROM greeter IMPORT greeter\n"
     "\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     "\tprint(greeter::greet())\n"

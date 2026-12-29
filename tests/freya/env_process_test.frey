@@ -1,6 +1,6 @@
-IMPORT std::env FROM std AS env
-IMPORT std::fs FROM std AS fs
-IMPORT std::process FROM std AS process
+FROM std IMPORT env
+FROM std IMPORT fs
+FROM std IMPORT process
 
 COMMENT
 DESCRIPTION
@@ -37,7 +37,7 @@ END FUNCTION test_binary
 
 PRIVATE FUNCTION write_child() RETURNS string:
 	VARIABLE path: string = "freya-process-test-child.frey"
-	VARIABLE source: string = "IMPORT std::io FROM std AS io\n" +
+	VARIABLE source: string = "FROM std IMPORT io\n" +
 		"PRIVATE FUNCTION main() RETURNS integer:\n" + "\tprint(args() AT 0)\n" +
 		"\tprint(env(\"FREYA_CHILD_ENV\").value_or(\"none\"))\n" +
 		"\tprint(io::read_line().value_or(\"eof\"))\n" + "\tRETURN 3\n" + "END FUNCTION main\n"
@@ -119,7 +119,7 @@ TEST "command timeout kills and spawn wait collects once":
 		RETURN
 	END
 	VARIABLE child: string = "freya-process-test-slow.frey"
-	assert_true(fs::write(child, "IMPORT std::time FROM std AS time\n" +
+	assert_true(fs::write(child, "FROM std IMPORT time\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\ttime::sleep_ms(30000)\n" +
 		"END FUNCTION main\n").is_success())
 	MUTABLE VARIABLE slow: process::Command = process::command(binary)
@@ -189,7 +189,7 @@ TEST "spawn_piped writes then reads interactively":
 		RETURN
 	END
 	VARIABLE child: string = "freya-process-test-echo.frey"
-	assert_true(fs::write(child, "IMPORT std::io FROM std AS io\n" +
+	assert_true(fs::write(child, "FROM std IMPORT io\n" +
 		"PRIVATE FUNCTION main() RETURNS integer:\n" +
 		"\tMUTABLE VARIABLE line: Maybe OF string = io::read_line()\n" +
 		"\tWHILE line.is_some():\n" + "\t\tprint(\"got:\" + line.value_or(EMPTY STRING))\n" +
@@ -367,7 +367,7 @@ TEST "spawn_piped_asynchronous writes then reads interactively":
 		RETURN
 	END
 	VARIABLE child: string = "freya-process-test-echo.frey"
-	assert_true(fs::write(child, "IMPORT std::io FROM std AS io\n" +
+	assert_true(fs::write(child, "FROM std IMPORT io\n" +
 		"PRIVATE FUNCTION main() RETURNS integer:\n" +
 		"\tMUTABLE VARIABLE line: Maybe OF string = io::read_line()\n" +
 		"\tWHILE line.is_some():\n" + "\t\tprint(\"got:\" + line.value_or(EMPTY STRING))\n" +
@@ -394,7 +394,7 @@ TEST "command output_asynchronous deadline kills the child":
 		RETURN
 	END
 	VARIABLE child: string = "freya-process-test-slow.frey"
-	assert_true(fs::write(child, "IMPORT std::time FROM std AS time\n" +
+	assert_true(fs::write(child, "FROM std IMPORT time\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\ttime::sleep_ms(30000)\n" +
 		"END FUNCTION main\n").is_success())
 	assert_eq(block_on(asynchronous_deadline_run(binary, child)).value_or("failed"), "done")

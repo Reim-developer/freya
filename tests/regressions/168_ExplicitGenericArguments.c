@@ -18,7 +18,7 @@ static void expect_omitted(const char *source, const char *needle) {
 
 void test_regression_168_explicit_generic_arguments(void) {
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC CLASS ServiceClient WHERE T: typing::AnyType:\n"
         "\tPRIVATE FIELD value: T\n"
         "\tPUBLIC CONSTRUCTOR(value: T)\n"
@@ -34,7 +34,7 @@ void test_regression_168_explicit_generic_arguments(void) {
         "42\n");
 
     expect_omitted(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
         "END STRUCTURE Box\n"
@@ -44,7 +44,7 @@ void test_regression_168_explicit_generic_arguments(void) {
         "END FUNCTION main\n",
         "generic structure 'Box' requires 1 explicit type argument(s), found 0");
     expect_omitted(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
         "END STRUCTURE Box\n"

@@ -25,7 +25,7 @@
 static RunResult run_senders(int count) {
     char source[2048];
     snprintf(source, sizeof source,
-             "IMPORT std::asynchronous FROM std AS asynchronous\n"
+             "FROM std IMPORT asynchronous\n"
              "PRIVATE ASYNCHRONOUS FUNCTION worker(channel: Channel OF integer, value: integer) RETURNS Future OF void:\n"
              "\tAWAIT asynchronous::yield_now()\n"
              "\tVARIABLE sent: boolean = AWAIT asynchronous::send OF integer(channel, value)\n"

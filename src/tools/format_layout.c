@@ -598,8 +598,8 @@ int freya_format_is_break_operator(const FreyaToken *tokens, size_t at) {
            logical OR: never break inside the operator. */
         return !(at > 0 && tokens[at - 1].kind == FREYA_TOK_THAN);
     case FREYA_TOK_STAR:
-        /* A spread import's '*' (use alias::*) ends the
-           declaration; only a multiplication continues. */
+        /* A '*' after '::' is not a continuation; only a
+           multiplication continues a line. */
         return !(at > 0 &&
                  tokens[at - 1].kind == FREYA_TOK_COLONCOLON);
     case FREYA_TOK_PLUS:
@@ -659,10 +659,9 @@ static int dot_break_allowed(const FreyaToken *tokens, size_t count,
     if (at >= 2 &&
         (tokens[at - 2].kind == FREYA_TOK_COLON ||
          freya_format_ident_is(&tokens[at - 2], "RETURNS") ||
-         tokens[at - 2].kind == FREYA_TOK_USE ||
          tokens[at - 2].kind == FREYA_TOK_IMPLEMENT ||
          tokens[at - 2].kind == FREYA_TOK_FOR)) {
-        return 0; /* type, trait, or use qualifier */
+        return 0; /* type or trait qualifier */
     }
     if (at >= 2 && freya_format_ident_is(&tokens[at - 2], "DYNAMIC") &&
         freya_format_ident_starts_upper(&tokens[at + 1])) {

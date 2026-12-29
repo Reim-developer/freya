@@ -303,6 +303,11 @@ Index::reachablePaths(const std::string &forPath, bool &known) {
             if (!target.empty()) {
                 addRoot(target);
             }
+            target = resolveImport(
+                current, import.path + "::" + import.itemName);
+            if (!target.empty()) {
+                addRoot(target);
+            }
         }
     }
     auto shared =

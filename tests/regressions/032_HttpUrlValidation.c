@@ -8,7 +8,7 @@
    and rejected as Failure values before any connection. */
 void test_regression_032_http_url_validation(void) {
     RunResult result = run_source(
-        "IMPORT std::https FROM std AS https\n"
+        "FROM std IMPORT https\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(https::get_any_scheme(\"http://localhost:0/\").is_failure())\n"
         "\tprint(https::get_any_scheme(\"http://localhost:65536/\").is_failure())\n"

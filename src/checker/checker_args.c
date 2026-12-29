@@ -686,8 +686,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             if (near != NULL && near->public_module != NULL) {
                 char help[256];
                 snprintf(help, sizeof help,
-                         "IMPORT std::%s FROM std AS %s and call %s(...)",
-                         near->public_module, near->public_module,
+                         "FROM std IMPORT %s and call %s(...)",
+                         near->public_module,
                          near->public_call);
                 freya_checker_diag_ex(
                     checker, expr->span,
@@ -738,8 +738,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         !checker->in_stdlib_module) {
         char help[256];
         snprintf(help, sizeof help,
-                 "IMPORT std::%s FROM std AS %s and call %s(...)",
-                 signature->public_module, signature->public_module,
+                 "FROM std IMPORT %s and call %s(...)",
+                 signature->public_module,
                  signature->public_call);
         freya_checker_diag_ex(
             checker, expr->span,
@@ -1499,8 +1499,7 @@ void freya_checker_diag_removed_std(FreyaChecker *checker,
         if (strcmp(STD_SIGNATURES[i].name, name) == 0 &&
             STD_SIGNATURES[i].public_module != NULL) {
             snprintf(help, sizeof help,
-                     "IMPORT std::%s FROM std AS %s and call %s(...)",
-                     STD_SIGNATURES[i].public_module,
+                     "FROM std IMPORT %s and call %s(...)",
                      STD_SIGNATURES[i].public_module,
                      STD_SIGNATURES[i].public_call);
             freya_checker_diag_ex(
@@ -1516,7 +1515,7 @@ void freya_checker_diag_removed_std(FreyaChecker *checker,
     freya_checker_diag_ex(
         checker, span,
             FREYA_DIAG_PARSE_MODULE_ACCESS, "module access uses '::'",
-        "IMPORT a std module and call 'alias::name(...)'",
+        "FROM std IMPORT a module and call 'alias::name(...)'",
         "'std.%s' is not valid: module access uses '::' through "
         "an imported alias",
         name);

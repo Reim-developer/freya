@@ -18,7 +18,7 @@ only when the caller asks with a budget, and a proxy is used
 only when the caller names one or opts into the environment.
 
 ```text
-IMPORT std::https FROM std AS https
+FROM std IMPORT https
 ```
 
 ## Functions
@@ -348,7 +348,7 @@ and the environment is not consulted.
 ## Examples
 
 ```freya run
-IMPORT std::https FROM std AS https
+FROM std IMPORT https
 
 PRIVATE ASYNCHRONOUS FUNCTION fetch(url: string) RETURNS Future OF string:
     VARIABLE result: Result OF string AND string =

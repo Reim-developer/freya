@@ -1,6 +1,6 @@
-IMPORT lib FROM lib
+FROM lib IMPORT lib
 
-PUBLIC USE lib::add
+PUBLIC FROM lib IMPORT add
 
 PRIVATE FUNCTION main() RETURNS void:
 	print(add(1, 2))

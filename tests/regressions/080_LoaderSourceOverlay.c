@@ -86,13 +86,13 @@ void test_regression_080_loader_source_overlay(void) {
     char path[512];
     FreyaSourceOverlay overlay;
     const char *uses_add =
-        "IMPORT lib FROM lib\n"
+        "FROM lib IMPORT lib\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(lib::add(1, 2))\n"
         "END FUNCTION main\n";
     const char *uses_ghost =
-        "IMPORT ghost FROM ghost\n"
+        "FROM ghost IMPORT ghost\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(ghost::answer())\n"
@@ -121,7 +121,7 @@ void test_regression_080_loader_source_overlay(void) {
     snprintf(path, sizeof path, "%s/build.frey", work_dir);
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("IMPORT std::build FROM std AS build\n"
+    fputs("FROM std IMPORT build\n"
     	"\n"
     	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     	"\tb.crate(\"lib\", root: \"lib.frey\")\n"

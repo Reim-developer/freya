@@ -123,15 +123,18 @@ struct Reference {
 };
 
 struct Import {
-    /* Full crate-qualified module path: "std::strings",
-       "core::net::http", "hippo". */
+    /* One FROM ... IMPORT item: path is the written parent
+       ("std", "std::build", "core::net"), itemName the name
+       after IMPORT, and alias the bound name (the AS alias,
+       or itemName itself). The item names a declaration of
+       the parent module or a submodule under it; which one
+       is the loader's resolution, so target lookup tries
+       path::itemName first and then path. */
     std::string path;
     std::string crateName;
-    /* Bound name: the written alias, the full path itself
-       for a qualified import, or an unspellable synthetic
-       name behind a uses binding. */
+    std::string itemName;
     std::string alias;
-    ByteRange range; /* alias, or written path when qualified */
+    ByteRange range; /* the AS alias, or the item name */
     bool isPublic = false;
     bool synthetic = false;
 };
@@ -143,11 +146,12 @@ struct FileSymbols {
     std::vector<Symbol> symbols;
     std::vector<Reference> references;
     std::vector<Import> imports;
-    /* Re-exports: use alias::name as other. */
+    /* Declaration bindings from FROM ... IMPORT items,
+       re-exported when isPublic. */
     struct Use {
+        /* The bound name, matching the Import entry. */
         std::string moduleAlias;
-        /* Crate-qualified target of a uses binding; empty
-           for a use through an import alias. */
+        /* The written parent path the item is named from. */
         std::string fromPath;
         std::string name;
         std::string asName;

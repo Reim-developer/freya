@@ -3,7 +3,7 @@ DESCRIPTION
 The typing module: names for bounds that state a type
 parameter constraint explicitly, and the Convert trait
 behind the AS conversion form.
-Import with: IMPORT std::typing FROM std AS typing
+Import with: FROM std IMPORT typing
 
 AnyType is the explicitly unconstrained bound: every type
 satisfies it and it guarantees no capability. A generic

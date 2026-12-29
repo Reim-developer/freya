@@ -1,4 +1,4 @@
-IMPORT core::helper FROM core AS helper
+FROM core IMPORT helper
 
 COMMENT
 DESCRIPTION

@@ -3,7 +3,7 @@
 Math utilities, written in Freya.
 
 ```text
-IMPORT std::math FROM std AS math
+FROM std IMPORT math
 ```
 
 | Function | Semantics |
@@ -24,7 +24,7 @@ The builtin math functions `abs`, `min`, `max`, `sqrt`, `floor`,
 `ceil`, and `pow` are in [Builtins](../reference/builtins.md#math).
 
 ```freya run
-IMPORT std::math FROM std AS math
+FROM std IMPORT math
 
 PRIVATE FUNCTION main() RETURNS void:
     print(math::clamp OF integer(42, 0, 10))

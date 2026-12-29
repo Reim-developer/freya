@@ -5,7 +5,7 @@ enumeration, plus accessors and builders written in Freya. Parsing
 and stringifying run in yyjson behind the typed surface.
 
 ```text
-IMPORT std::json FROM std AS json
+FROM std IMPORT json
 ```
 
 | Function | Type | Semantics |
@@ -68,7 +68,7 @@ Each accessor returns a `Maybe`: the extracted value when the
 | `from_pairs(keys: ARRAY OF string, values: ARRAY OF JsonValue) RETURNS JsonValue` | Builds a `JsonValue` object from parallel key and value arrays. Later duplicate keys win, matching the parser. The shorter array bounds the pairs. |
 
 ```freya run
-IMPORT std::json FROM std AS json
+FROM std IMPORT json
 
 PRIVATE FUNCTION main() RETURNS void:
     VARIABLE text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"

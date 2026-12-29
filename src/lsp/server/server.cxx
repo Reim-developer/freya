@@ -78,6 +78,7 @@ std::uint64_t importsHash(const ParsedAst &snapshot) {
     for (const Import &import : snapshot.file().imports) {
         add(import.path);
         add(import.crateName);
+        add(import.itemName);
         add(import.alias);
         add(import.isPublic ? "1" : "0");
         add(import.synthetic ? "1" : "0");
@@ -541,7 +542,7 @@ void Server::publishUnlinked(
         "declared target entry imports it, so FreyaLSP "
         "cannot offer services for it";
     diagnostic.help =
-        "import it from a target entry module, declare it as a target entry in build.frey, or give it a main function";
+        "FROM a IMPORT it target entry module, declare it as a target entry in build.frey, or give it a main function";
     diagnostic.severity = 1;
     snapshot->diagnostics_ = {diagnostic};
     publishDiagnostics(snapshot, document->version());

@@ -232,7 +232,7 @@ static void test_pattern_errors(void) {
 
 static void test_generic_match(void) {
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION value_or(value: Maybe OF T, fallback: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tRETURN MATCH value { CASE Some(inner) THEN inner, CASE None THEN fallback }\n"
         "END FUNCTION value_or\n"

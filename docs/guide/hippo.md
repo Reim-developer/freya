@@ -18,7 +18,7 @@ Name the subdirectory it lives in and the exact
 revision in `deps.frey`:
 
 ```text
-IMPORT std::deps FROM std AS deps
+FROM std IMPORT deps
 
 PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
     d.package("app", version: "0.1.0")
@@ -37,7 +37,7 @@ pin and the tree hash in `freya.lock`. No `vendor/`
 directory is created and no crate declaration in
 `build.frey` is needed: the declared dependency
 resolves through the store, and an undeclared
-`IMPORT hippo FROM hippo` is an error even when the
+`FROM hippo IMPORT hippo` is an error even when the
 store holds the package. For local development inside
 the Freya repository, a path dependency
 (`d.path("hippo", "../..")` from
@@ -51,7 +51,7 @@ returns the outcome; every broken check is reported,
 not just the first.
 
 ```text
-IMPORT hippo FROM hippo
+FROM hippo IMPORT hippo
 
 PRIVATE FUNCTION adds() RETURNS hippo::Outcome:
     MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
@@ -97,7 +97,7 @@ stdin, captured stdout and stderr, environment control,
 working directory, and a timeout that kills.
 
 ```text
-IMPORT hippo FROM hippo
+FROM hippo IMPORT hippo
 
 PRIVATE FUNCTION version() RETURNS hippo::Outcome:
     MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
@@ -169,7 +169,7 @@ and `src/runner.frey` form the one module),
 `hippo::process` (`src/process.frey`), and
 `hippo::fixture` (`src/fixture.frey`). Import the crate
 for the whole surface, or one module directly, for
-example `IMPORT hippo::assert FROM hippo AS assert`.
+example `FROM hippo IMPORT assert`.
 The runnable example is
 [`libs/hippo/examples/suite`](../../libs/hippo/examples/suite),
 and Hippo's own tests are

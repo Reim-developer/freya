@@ -289,7 +289,7 @@ static void test_nontransferable_rejected_statically(void) {
         "END FUNCTION main\n",
         "cannot carry Future values");
     expect_error(
-        "IMPORT std::asynchronous FROM std AS asynchronous\n"
+        "FROM std IMPORT asynchronous\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE handle: JoinHandle OF (Future OF integer) = thread_spawn(ANONYMOUS FUNCTION () RETURNS Future OF integer:\n"
         "\t\tRETURN asynchronous::sleep(1)\n"
@@ -304,7 +304,7 @@ static void test_rendezvous_channel_blocks_sender(void) {
        until a receiver takes the value. The done channel is
        empty after a sleep, then the handoff completes both. */
     expect_output(
-        "IMPORT std::time FROM std AS time\n"
+        "FROM std IMPORT time\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 0)\n"
         "\tVARIABLE done: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"
@@ -334,7 +334,7 @@ static void test_rendezvous_channel_blocks_sender(void) {
 
 static void test_rendezvous_close_fails_pending_sender(void) {
     expect_output(
-        "IMPORT std::time FROM std AS time\n"
+        "FROM std IMPORT time\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 0)\n"
         "\tVARIABLE handle: JoinHandle OF integer = thread_spawn(ANONYMOUS FUNCTION CAPTURE ch () RETURNS integer:\n"
@@ -535,7 +535,7 @@ static void test_select_rendezvous_pair(void) {
 	   holding both a send and a receive case on the same
 	   rendezvous channel does not hand off to itself. */
 	expect_output(
-		"IMPORT std::time FROM std AS time\n"
+		"FROM std IMPORT time\n"
 		"PRIVATE FUNCTION main() RETURNS void:\n"
 		"\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 0)\n"
 		"\tVARIABLE handle: JoinHandle OF integer = thread_spawn(ANONYMOUS FUNCTION CAPTURE ch () RETURNS integer:\n"

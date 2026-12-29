@@ -288,7 +288,7 @@ const char *freya_loader_normalize_path(Loader *loader, const char *path) {
 
 /* Standard library modules written in Freya live in a std/
    directory and are imported from the builtin std crate
-   (import std::strings from std). The search
+   (FROM std IMPORT strings). The search
    order is documented at freya_loader_resolve_std_path
    below: $FREYA_STD, the Bazel runfiles tree, the executable
    directory and its ancestors (std/ and share/freya/std/ at
@@ -348,7 +348,7 @@ const char *freya_loader_join_path(Loader *loader, const char *base,
 
 
 /* Module resolution. An import names a crate module, and the
-   declaration names its file: import std::strings from std
+   declaration names its file: FROM std IMPORT strings
    reads strings.frey in a std root, and a declared crate
    node reads exactly the file build.frey names for it, so
    mod.frey is a module only as an explicitly declared crate

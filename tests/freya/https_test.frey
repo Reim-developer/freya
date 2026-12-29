@@ -1,5 +1,5 @@
-IMPORT std::https FROM std AS https
-IMPORT std::json FROM std AS json
+FROM std IMPORT https
+FROM std IMPORT json
 
 COMMENT
 DESCRIPTION

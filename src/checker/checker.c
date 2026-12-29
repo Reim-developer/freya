@@ -1654,7 +1654,7 @@ int freya_checker_type_is_result(const FreyaType *type) {
    the diagnostic, or NULL when the module binds no such
    name bare. The visible module-level value names are the
    module's own constants and functions (an overload set
-   under its shared name) and its resolved USE and USES
+   under its shared name) and its resolved FROM ... IMPORT
    bindings of functions and constants. Builtin functions
    are not declarations, and type, annotation, and
    import-alias names live outside the value namespace, so
@@ -1715,7 +1715,7 @@ static const char *module_level_shadow(FreyaChecker *checker,
                     &checker->program->module_bindings, at);
             *span_out = binding->span;
             *file_out = binding->file;
-            return "USE binding";
+            return "import binding";
         }
         return NULL;
     }
@@ -1735,7 +1735,7 @@ static const char *module_level_shadow(FreyaChecker *checker,
               strcmp(module_name, current) == 0))) {
             *span_out = binding->span;
             *file_out = binding->file;
-            return "USE binding";
+            return "import binding";
         }
     }
     return NULL;

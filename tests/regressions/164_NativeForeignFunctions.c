@@ -106,7 +106,7 @@ static void check_c_library_registry(void) {
 #define REGISTRY_CAST ""
 #endif
     RunResult result = run_source(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION labs(x: " REGISTRY_LONG
         ") RETURNS " REGISTRY_LONG " FROM LIBRARY \"c\" "
         "SYMBOL \"labs\"\n"
@@ -147,7 +147,7 @@ static void check_c_library_registry(void) {
 #endif
 #if !defined(_WIN32) && UINTPTR_MAX >= UINT64_MAX
     result = run_source(
-        "IMPORT std::ffi FROM std AS ffi\n"
+        "FROM std IMPORT ffi\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION c_sprintf(buf: pointer, fmt: string, ...) RETURNS i32 FROM LIBRARY \"c\" SYMBOL \"sprintf\"\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE buf: pointer = UNSAFE ffi::alloc(64)\n"

@@ -162,7 +162,7 @@ void test_regression_141_function_overloading(void) {
        call without type arguments selects the non-generic
        member, the call with type arguments the generic. */
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC OVERLOAD FUNCTION f(x: T) WHERE T: typing::AnyType RETURNS integer:\n"
         "\tRETURN 1\n"
         "END FUNCTION f\n"
@@ -325,7 +325,7 @@ void test_regression_141_function_overloading(void) {
     /* An overload set on a generic class: the receiver
        pattern matches the concrete receiver. */
     expect_output(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:\n"
         "\tPRIVATE FIELD value: T\n"
         "\tPUBLIC CONSTRUCTOR(value: T)\n"

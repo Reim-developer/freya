@@ -1,4 +1,4 @@
-IMPORT containers FROM containers
+FROM containers IMPORT containers
 
 COMMENT
 DESCRIPTION

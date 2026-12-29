@@ -190,49 +190,143 @@ static int load_program_common(FreyaArena *arena,
         return 1;
     }
 
-    /* Spread imports expand to single-name bindings before
-       any validation, so collisions and privacy are judged
-       by the same rules as a written use. */
-    freya_loader_expand_glob_uses(&loader);
-    if (loader.failed) {
-        return 1;
-    }
-
     /* Declaration kinds a new binding name may not collide
-       with. The import alias check covers fewer kinds than
-       the use name check. */
-    static const DeclKind ALIAS_COLLISIONS[] = {
-        DECL_FUNCTION, DECL_STRUCT, DECL_ENUM, DECL_TRAIT,
-    };
+       with: a bound name that is also a declaration of this
+       module is ambiguous, so the import must rename it with
+       AS. */
     static const DeclKind NAME_COLLISIONS[] = {
         DECL_FUNCTION, DECL_STRUCT, DECL_ENUM,
         DECL_TRAIT,    DECL_ALIAS,  DECL_CONST,
     };
 
-    /* Alias collisions with own declarations would make qualified
-       access ambiguous. */
+    /* Every name an import binds in a module, whole-module
+       and declaration bindings together: one name binds one
+       thing, so a second binding of the same name is an
+       error unless it is the same item written in another
+       file of the module, which binds once. */
     for (i = 0; i < loader.modules.count; i++) {
         Module *module = (Module *)freya_vec_get(&loader.modules, i);
-        for (j = 0; j < module->program.imports.count; j++) {
-            const FreyaImport *import = (const FreyaImport *)freya_vec_get(
-                &module->program.imports, j);
-            /* Only a written alias can collide with a
-               declaration: a full-path binding and a synthetic
-               uses import bind no short name. */
-            if (!import->is_synthetic &&
-                strstr(import->alias, "::") == NULL &&
-                freya_loader_has_any_own_decl(
-                    module, import->alias, ALIAS_COLLISIONS,
-                    sizeof ALIAS_COLLISIONS /
-                        sizeof ALIAS_COLLISIONS[0])) {
-                diags->current_file = module->path;
-                freya_diag_add(arena, diags, import->span,
-                    FREYA_DIAG_MODULE_AMBIGUOUS,
-                               "module alias '%s' collides with a "
-                               "declaration in this module",
-                               import->alias);
-                diags->current_file = NULL;
-                loader.failed = 1;
+        size_t bound_count =
+            module->program.imports.count +
+            module->program.uses.count;
+        const char **bound_names = (const char **)freya_arena_alloc(
+            arena, (bound_count == 0 ? 1 : bound_count) *
+                       sizeof(const char *));
+        const char **bound_identities =
+            (const char **)freya_arena_alloc(
+                arena, (bound_count == 0 ? 1 : bound_count) *
+                           sizeof(const char *));
+        const char **bound_files = (const char **)freya_arena_alloc(
+            arena, (bound_count == 0 ? 1 : bound_count) *
+                       sizeof(const char *));
+        const char **bound_items = (const char **)freya_arena_alloc(
+            arena, (bound_count == 0 ? 1 : bound_count) *
+                       sizeof(const char *));
+        int *bound_kinds = (int *)freya_arena_alloc(
+            arena, (bound_count == 0 ? 1 : bound_count) *
+                       sizeof(int));
+        size_t seen = 0;
+        size_t pass;
+        for (pass = 0; pass < 2; pass++) {
+            size_t count = pass == 0
+                               ? module->program.imports.count
+                               : module->program.uses.count;
+            for (j = 0; j < count; j++) {
+                const char *name;
+                const char *identity;
+                const char *item;
+                const char *file;
+                FreyaSpan span;
+                size_t k;
+                if (pass == 0) {
+                    const FreyaImport *import =
+                        (const FreyaImport *)freya_vec_get(
+                            &module->program.imports, j);
+                    if (import->is_synthetic ||
+                        import->item_name == NULL) {
+                        continue;
+                    }
+                    name = import->alias;
+                    identity = import->from_path;
+                    item = import->item_name;
+                    file = import->file;
+                    span = import->alias_span;
+                    if (freya_loader_has_any_own_decl(
+                            module, name, NAME_COLLISIONS,
+                            sizeof NAME_COLLISIONS /
+                                sizeof NAME_COLLISIONS[0])) {
+                        diags->current_file = module->path;
+                        freya_diag_add(
+                            arena, diags, span,
+                            FREYA_DIAG_MODULE_AMBIGUOUS,
+                            "import name '%s' collides with a "
+                            "declaration in this module; rename "
+                            "the import with 'AS'",
+                            name);
+                        diags->current_file = NULL;
+                        loader.failed = 1;
+                    }
+                } else {
+                    const FreyaUse *use = (const FreyaUse *)
+                        freya_vec_get(&module->program.uses, j);
+                    if (use->as_name == NULL) {
+                        continue;
+                    }
+                    name = use->as_name;
+                    identity = use->from_path;
+                    item = use->name;
+                    file = use->file;
+                    span = use->alias_span;
+                    if (freya_loader_has_any_own_decl(
+                            module, name, NAME_COLLISIONS,
+                            sizeof NAME_COLLISIONS /
+                                sizeof NAME_COLLISIONS[0])) {
+                        diags->current_file = module->path;
+                        freya_diag_add(
+                            arena, diags, span,
+                            FREYA_DIAG_MODULE_AMBIGUOUS,
+                            "import name '%s' collides with a "
+                            "declaration in this module; rename "
+                            "the import with 'AS'",
+                            name);
+                        diags->current_file = NULL;
+                        loader.failed = 1;
+                    }
+                }
+                for (k = 0; k < seen; k++) {
+                    if (strcmp(bound_names[k], name) != 0) {
+                        continue;
+                    }
+                    if (bound_kinds[k] == (int)pass &&
+                        bound_identities[k] != NULL &&
+                        identity != NULL &&
+                        strcmp(bound_identities[k], identity) ==
+                            0 &&
+                        bound_items[k] != NULL && item != NULL &&
+                        strcmp(bound_items[k], item) == 0 &&
+                        bound_files[k] != NULL && file != NULL &&
+                        strcmp(bound_files[k], file) != 0) {
+                        /* The same binding written in another
+                           file of this module binds once. */
+                        continue;
+                    }
+                    diags->current_file = module->path;
+                    freya_diag_add_ex(
+                        arena, diags, span,
+                        FREYA_DIAG_MODULE_AMBIGUOUS,
+                        "import name is bound twice",
+                        "give one import a different alias "
+                        "with 'AS', or remove one of them",
+                        "import name '%s' is bound twice", name);
+                    diags->current_file = NULL;
+                    loader.failed = 1;
+                }
+                bound_names[seen] = name;
+                bound_identities[seen] = identity;
+                bound_files[seen] = file;
+                bound_items[seen] = item;
+                bound_kinds[seen] = (int)pass;
+                seen++;
             }
         }
     }
@@ -240,27 +334,27 @@ static int load_program_common(FreyaArena *arena,
         return 1;
     }
 
-    /* Validate use/public use bindings: the alias must be imported,
-       the target must be a public declaration (possibly through a
-       public use chain), and the bound name must not collide. */
+    /* Validate declaration bindings: the target must be a
+       public declaration (possibly through a re-export
+       chain), and a PUBLIC or EXPORT binding re-exports it
+       at that tier, never wider than the declaration. */
     for (i = 0; i < loader.modules.count; i++) {
         Module *module = (Module *)freya_vec_get(&loader.modules, i);
-        FreyaNameIndex use_seen;
-        freya_name_index_init_arena(&use_seen,
-                                    module->program.uses.count,
-                                    arena);
         for (j = 0; j < module->program.uses.count; j++) {
             const FreyaUse *use = (const FreyaUse *)freya_vec_get(
                 &module->program.uses, j);
-            const Module *target =
-                freya_loader_find_import_in(&loader, module, use->module_alias);
+            const Module *target;
+            if (use->as_name == NULL) {
+                continue;
+            }
+            target = freya_loader_find_import_in(
+                &loader, module, use->module_alias);
             diags->current_file = module->path;
             if (target == NULL) {
                 freya_diag_add(arena, diags, use->span,
                     FREYA_DIAG_MODULE_NOT_FOUND,
-                               "use refers to unknown module alias "
-                               "'%s'",
-                               use->module_alias);
+                               "module '%s' was not loaded",
+                               use->from_path);
                 loader.failed = 1;
             } else {
                 ResolvedDecl resolved =
@@ -273,13 +367,12 @@ static int load_program_common(FreyaArena *arena,
                         "check the spelling against the "
                         "module's public declarations",
                         "module '%s' has no declaration '%s'",
-                        use->from_path != NULL ? use->from_path
-                                               : use->module_alias,
-                        use->name);
+                        use->from_path, use->name);
                     loader.failed = 1;
                 } else if (use->is_pub == 2 &&
-                           resolved.is_pub < 2) {
-                    /* EXPORT USE re-exports only EXPORT
+                           resolved.is_pub < 2 &&
+                           resolved.is_pub != 0) {
+                    /* EXPORT re-exports only EXPORT
                        declarations; a PUBLIC declaration
                        cannot be promoted across the package
                        boundary. */
@@ -287,62 +380,17 @@ static int load_program_common(FreyaArena *arena,
                         arena, diags, use->span,
                         FREYA_DIAG_PRIVACY_PRIVATE,
                         "declaration '%s' is not exported from "
-                        "module '%s'; EXPORT USE re-exports "
-                        "only EXPORT declarations",
-                        use->name, use->module_alias);
+                        "module '%s'; an EXPORT import "
+                        "re-exports only EXPORT declarations",
+                        use->name, use->from_path);
                     loader.failed = 1;
                 } else if (!resolved.is_pub) {
-                    if (use->from_path != NULL) {
-                        freya_diag_add(
-                            arena, diags, use->span,
-                            FREYA_DIAG_PRIVACY_PRIVATE,
-                            "declaration '%s' is private in "
-                            "module '%s'",
-                            use->name, use->from_path);
-                    } else {
-                        freya_diag_add(
-                            arena, diags, use->span,
-                            FREYA_DIAG_PRIVACY_PRIVATE,
-                            "declaration '%s' is private in "
-                            "module '%s'; %s cannot %s it",
-                            use->name, use->module_alias,
-                            use->is_pub == 2
-                                ? "EXPORT USE"
-                                : use->is_pub ? "PUBLIC USE"
-                                              : "PRIVATE USE",
-                            use->is_pub ? "re-export" : "import");
-                    }
-                    loader.failed = 1;
-                }
-            }
-            if (freya_loader_has_any_own_decl(
-                    module, use->as_name, NAME_COLLISIONS,
-                    sizeof NAME_COLLISIONS /
-                        sizeof NAME_COLLISIONS[0]) ||
-                freya_loader_find_import_in(&loader, module,
-                                            use->as_name) != NULL) {
-                freya_diag_add(arena, diags, use->span,
-                    FREYA_DIAG_MODULE_AMBIGUOUS,
-                               "use name '%s' collides with a "
-                               "declaration or module alias in this "
-                               "module",
-                               use->as_name);
-                loader.failed = 1;
-            }
-            {
-                size_t earlier_count = 0;
-                (void)freya_name_index_get(&use_seen,
-                                           use->as_name,
-                                           &earlier_count);
-                freya_name_index_put(&use_seen, use->as_name,
-                                     earlier_count + 1, NULL,
-                                     NULL);
-                while (earlier_count > 0) {
-                    earlier_count--;
-                    freya_diag_add(arena, diags, use->span,
-                        FREYA_DIAG_MODULE_AMBIGUOUS,
-                                   "use name '%s' is bound twice",
-                                   use->as_name);
+                    freya_diag_add(
+                        arena, diags, use->span,
+                        FREYA_DIAG_PRIVACY_PRIVATE,
+                        "declaration '%s' is private in "
+                        "module '%s'",
+                        use->name, use->from_path);
                     loader.failed = 1;
                 }
             }
@@ -516,7 +564,7 @@ static int load_program_common(FreyaArena *arena,
             }
         }
     }
-    /* Stamp the resolved USE and USES value bindings before
+    /* Stamp the resolved FROM ... IMPORT value bindings before
        the merge renames declarations: the bound name is
        visible bare in its module, so the checker's SHADOW
        rule needs it beside the module's own constants and
@@ -531,7 +579,7 @@ static int load_program_common(FreyaArena *arena,
                 &loader, module, use->module_alias);
             ResolvedDecl resolved;
             FreyaModuleBinding binding;
-            if (target == NULL) {
+            if (target == NULL || use->as_name == NULL) {
                 continue;
             }
             resolved = freya_loader_resolve_decl(

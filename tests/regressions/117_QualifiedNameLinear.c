@@ -52,7 +52,7 @@ void test_regression_117_qualified_name_linear(void) {
        before: the qualifier is every segment before the
        type name. */
     result = run_source(
-        "IMPORT std::build FROM std\n"
+        "FROM std IMPORT build\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");

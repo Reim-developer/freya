@@ -13,7 +13,7 @@
 
 void test_regression_124_json_string_control_escape(void) {
     RunResult result = run_source(
-        "IMPORT std::json FROM std AS json\n"
+        "FROM std IMPORT json\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE raw: string = \"a\\u{1}b\\u{8}c\\u{c}d\\u{1f}e\\nf\\tg\\\"h\\\\i\"\n"
         "\tVARIABLE encoded: string = json::stringify(JsonValue::String(raw))\n"

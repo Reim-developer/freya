@@ -1,4 +1,4 @@
-IMPORT std::random FROM std AS random
+FROM std IMPORT random
 
 COMMENT
 DESCRIPTION

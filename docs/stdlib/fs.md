@@ -6,7 +6,7 @@ platform, and the `text` pair is the explicit translation.
 Failure is a `Failure` value, never a runtime error. The error names the path and the OS reason: `Failure("path: os error")`; rename names both paths.
 
 ```text
-IMPORT std::fs FROM std AS fs
+FROM std IMPORT fs
 ```
 
 | Function | Type | Semantics |
@@ -40,7 +40,7 @@ with `read` keeps its CR bytes and a string written with
 line endings as CRLF on disk and reads them back as LF.
 
 ```freya check
-IMPORT std::fs FROM std AS fs
+FROM std IMPORT fs
 
 PRIVATE FUNCTION load(path: string) RETURNS Result OF string AND string:
     VARIABLE text: string = fs::read(path) OTHERWISE ERROR

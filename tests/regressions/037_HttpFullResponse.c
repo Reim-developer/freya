@@ -20,7 +20,7 @@ void test_regression_037_http_full_response(void) {
         "Connection: close\r\n\r\nmissing";
     TEST_ASSERT_TRUE(regression_server_start(&server, 1, responses));
     snprintf(source, sizeof source,
-             "IMPORT std::https FROM std AS https\n"
+             "FROM std IMPORT https\n"
              "PRIVATE FUNCTION main() RETURNS void:\n"
              "\tMATCH https::request_full(\"GET\", \"http://127.0.0.1:%d/x\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
              "\t\tCASE Success(parts):\n"

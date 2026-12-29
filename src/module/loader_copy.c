@@ -496,6 +496,8 @@ static void copy_import(FreyaArena *arena, void *dst,
     out->path = copy_str(arena, in->path);
     out->crate_name = copy_str(arena, in->crate_name);
     out->alias = copy_str(arena, in->alias);
+    out->item_name = copy_str(arena, in->item_name);
+    out->from_path = copy_str(arena, in->from_path);
     out->file = copy_str(arena, in->file);
 }
 

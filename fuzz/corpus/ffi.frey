@@ -1,4 +1,4 @@
-IMPORT std::ffi FROM std AS ffi
+FROM std IMPORT ffi
 
 COMMENT
 DESCRIPTION

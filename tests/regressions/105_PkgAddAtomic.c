@@ -85,7 +85,7 @@ static int stream_contains(FILE *stream, const char *needle) {
 }
 
 static const char *DEPS_FILE =
-    "IMPORT std::deps FROM std AS deps\n"
+    "FROM std IMPORT deps\n"
     "\n"
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
@@ -93,7 +93,7 @@ static const char *DEPS_FILE =
     "END FUNCTION manifest\n";
 
 static const char *BUILD_FILE =
-    "IMPORT std::build FROM std AS build\n"
+    "FROM std IMPORT build\n"
     "\n"
     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
@@ -101,7 +101,7 @@ static const char *BUILD_FILE =
     "END FUNCTION targets\n";
 
 static const char *HIPPO_DEPS =
-    "IMPORT std::deps FROM std AS deps\n"
+    "FROM std IMPORT deps\n"
     "\n"
     "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
     "\td.package(\"hippo\", version: \"0.1.0\")\n"

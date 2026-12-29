@@ -20,12 +20,14 @@
 #include "freya/loader.h"
 #include "../test_util.h"
 
-/* Regression: the three import forms bind exactly what they
-   write. A full-path import binds no short name, an as
-   import binds the alias, and uses binds one declaration
-   directly without binding its module. A string import is a
-   plain error, and an unknown crate, module, or uses
-   declaration is diagnosed by its crate-qualified path. */
+/* Regression: the one import form, FROM parent IMPORT
+   item, binds exactly what it writes. A submodule item
+   binds the whole module under the item name or its alias
+   and no full path beside it, a declaration item binds
+   that declaration without binding its module, and a
+   crate root binds whole by naming itself. A string
+   parent is a plain error, and an unknown crate or item
+   is diagnosed by its crate-qualified path. */
 
 static char work_dir[256];
 
@@ -105,7 +107,7 @@ void test_regression_109_import_forms(void) {
     test_make_dir_in(work_dir, "lib/core");
     test_make_dir_in(work_dir, "lib/core/net");
     test_write_file_in(work_dir, "build.frey",
-               "IMPORT std::build FROM std AS build\n"
+               "FROM std IMPORT build\n"
                "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
                "\tb.public_module(\"core::net\", files: ARRAY \"lib/core/net.frey\" END)\n"
@@ -125,60 +127,65 @@ void test_regression_109_import_forms(void) {
                "\tRETURN 200\n"
                "END FUNCTION status\n");
 
-    /* Full path: access is core::net::http::status, and no
-       short name is bound. */
-    expect_ok("IMPORT core::net::http FROM core\n"
+    /* Whole submodule: access is http::status, and the
+       full path is not bound beside it. */
+    expect_ok("FROM core::net IMPORT http\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(http::status())\n"
+    	"END FUNCTION main\n");
+    expect_load_error("FROM core::net IMPORT http\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(core::net::http::status())\n"
+    	"END FUNCTION main\n",
+                 NULL);
+
+    /* Alias: access is web::status, http stays unbound. */
+    expect_ok("FROM core::net IMPORT http AS web\n"
+    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"\tprint(web::status())\n"
     	"END FUNCTION main\n");
-    expect_load_error("IMPORT core::net::http FROM core\n"
+    expect_load_error("FROM core::net IMPORT http AS web\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(http::status())\n"
     	"END FUNCTION main\n",
                  NULL);
-    /* The crate prefix may be omitted where from repeats it. */
-    expect_ok("IMPORT net::http FROM core\n"
+
+    /* Crate root binds whole by naming itself. */
+    expect_ok("FROM core IMPORT core\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(core::net::http::status())\n"
+    	"\tprint(core::answer())\n"
     	"END FUNCTION main\n");
 
-    /* Alias: access is http::status. */
-    expect_ok("IMPORT core::net::http FROM core AS http\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(http::status())\n"
-    	"END FUNCTION main\n");
-
-    /* Uses: one declaration bound directly, from a submodule
+    /* Declaration items bind directly, from a submodule
        and from a crate root; the module stays unbound. */
-    expect_ok("USES status FROM core::net::http\n"
-    	"USES ANSWER FROM core\n"
+    expect_ok("FROM core::net::http IMPORT status\n"
+    	"FROM core IMPORT ANSWER, answer AS reply\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tprint(status() + ANSWER)\n"
+    	"\tprint(status() + ANSWER + reply())\n"
     	"END FUNCTION main\n");
-    expect_load_error("USES status FROM core::net::http\n"
+    expect_load_error("FROM core::net::http IMPORT status\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(http::status())\n"
     	"END FUNCTION main\n",
                  NULL);
 
     /* Plain errors, named by crate-qualified path. */
-    expect_load_error("IMPORT \"core/net/http\" AS http\n"
+    expect_load_error("FROM \"core/net\" IMPORT http\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(http::status())\n"
     	"END FUNCTION main\n",
                  "a string is not an import path");
-    expect_load_error("IMPORT nope FROM nope\n"
+    expect_load_error("FROM nope IMPORT nope\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
     	"END FUNCTION main\n",
                  "unknown crate 'nope'");
-    expect_load_error("IMPORT core::nope FROM core\n"
+    expect_load_error("FROM core IMPORT nope\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
     	"END FUNCTION main\n",
-                 "module 'core::nope' is not in the declared "
-                 "module tree");
-    expect_load_error("USES nope FROM core::net::http\n"
+                 "has no declaration 'nope'");
+    expect_load_error("FROM core::net::http IMPORT nope\n"
     	"PRIVATE FUNCTION main() RETURNS void:\n"
     	"\tprint(1)\n"
     	"END FUNCTION main\n",

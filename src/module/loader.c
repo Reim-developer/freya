@@ -451,6 +451,190 @@ static int merge_module_file(Loader *loader, size_t index,
     return 1;
 }
 
+
+/* The pending use binding parsed beside one FROM ... IMPORT
+   item, matched by the written parent, item, bound name,
+   span, and defining file. The loader activates it when the
+   item names a declaration and clears it when the item
+   binds a whole module, so exactly one binding survives. */
+static FreyaUse *find_pending_use(FreyaProgram *program,
+                                  const FreyaImport *import) {
+    size_t i;
+    for (i = 0; i < program->uses.count; i++) {
+        FreyaUse *use =
+            (FreyaUse *)freya_vec_get(&program->uses, i);
+        if (use->is_pending && use->from_path != NULL &&
+            strcmp(use->from_path, import->from_path) == 0 &&
+            strcmp(use->name, import->item_name) == 0 &&
+            strcmp(use->as_name, import->alias) == 0 &&
+            use->span.offset == import->span.offset &&
+            ((use->file == NULL && import->file == NULL) ||
+             (use->file != NULL && import->file != NULL &&
+              strcmp(use->file, import->file) == 0))) {
+            return use;
+        }
+    }
+    return NULL;
+}
+
+static void clear_pending_use(FreyaProgram *program,
+                              const FreyaImport *import) {
+    FreyaUse *use = find_pending_use(program, import);
+    if (use != NULL) {
+        use->name = NULL;
+        use->as_name = NULL;
+        use->is_pending = 0;
+    }
+}
+
+static const char *join_import_path(Loader *loader,
+                                    const char *parent,
+                                    const char *item) {
+    const char *joined = freya_loader_arena_join(
+        loader, parent, strlen(parent), '\0', "::", 2);
+    return freya_loader_arena_join(loader, joined,
+                                   strlen(joined), '\0', item,
+                                   strlen(item));
+}
+
+static const char *synthetic_alias(Loader *loader,
+                                   const char *parent) {
+    const char *joined = freya_loader_arena_join(
+        loader, "$uses", 5, '\0', "::", 2);
+    return freya_loader_arena_join(loader, joined,
+                                   strlen(joined), '\0', parent,
+                                   strlen(parent));
+}
+
+/* Resolves one FROM ... IMPORT item to the module it loads
+   and the alias that module is reached through: the bound
+   name for a whole module, the synthetic alias behind a
+   declaration binding. Returns 1 and fills target_out and
+   resolved_alias_out, or 0 with a diagnostic recorded. */
+static int resolve_import_item(Loader *loader, size_t index,
+                               FreyaProgram *program,
+                               const char *importer_file,
+                               FreyaImport *import,
+                               size_t *target_out,
+                               const char **resolved_alias_out) {
+    const char *parent = import->from_path;
+    const char *item = import->item_name;
+    FreyaImport probe;
+    size_t target = 0;
+    if (strcmp(parent, "std") == 0) {
+        /* std is a crate of modules, not a module: an item
+           named from it is a whole std module or nothing. */
+        import->path = join_import_path(loader, parent, item);
+        clear_pending_use(program, import);
+        if (import->is_pub != 0) {
+            loader->diags->current_file = importer_file;
+            freya_diag_add(
+                loader->arena, loader->diags, import->span,
+                FREYA_DIAG_MODULE_INVALID_IMPORT,
+                "module '%s' cannot be re-exported; a module "
+                "binding is local, so re-export its "
+                "declarations one by one",
+                import->path);
+            loader->diags->current_file = NULL;
+            loader->failed = 1;
+        }
+        if (!freya_loader_load_crate_import(loader, importer_file,
+                                            import, &target)) {
+            return 0;
+        }
+        *target_out = target;
+        *resolved_alias_out = import->alias;
+        return 1;
+    }
+    /* Load the parent module first: the item is a declaration
+       of it or a submodule under it. A crate root naming
+       itself binds whole. */
+    probe = *import;
+    probe.path = parent;
+    probe.span = import->parent_span;
+    probe.alias = synthetic_alias(loader, parent);
+    if (!freya_loader_load_crate_import(loader, importer_file,
+                                        &probe, &target)) {
+        clear_pending_use(program, import);
+        import->is_synthetic = 1;
+        import->alias = probe.alias;
+        return 0;
+    }
+    {
+        const Module *importer =
+            (const Module *)freya_vec_get(&loader->modules, index);
+        const Module *parent_module =
+            (const Module *)freya_vec_get(&loader->modules, target);
+        ResolvedDecl decl = freya_loader_resolve_decl(
+            loader, importer, parent_module, item, 1, 0);
+        int submodule =
+            freya_loader_submodule_declared(loader, parent, item);
+        int crate_root = strstr(parent, "::") == NULL &&
+                         strcmp(parent, item) == 0;
+        /* A submodule (or the crate root naming itself) wins
+           over a declaration of the same name in the parent:
+           the declaration stays reachable through the whole
+           parent module, while the reverse would leave the
+           submodule with no whole-module binding at all. */
+        if (submodule || crate_root) {
+            import->path =
+                crate_root ? parent
+                           : join_import_path(loader, parent, item);
+            clear_pending_use(program, import);
+            if (import->is_pub != 0) {
+                loader->diags->current_file = importer_file;
+                freya_diag_add(
+                    loader->arena, loader->diags, import->span,
+                    FREYA_DIAG_MODULE_INVALID_IMPORT,
+                    "module '%s' cannot be re-exported; a "
+                    "module binding is local, so re-export "
+                    "its declarations one by one",
+                    import->path);
+                loader->diags->current_file = NULL;
+                loader->failed = 1;
+            }
+            if (!crate_root &&
+                !freya_loader_load_crate_import(
+                    loader, importer_file, import, &target)) {
+                return 0;
+            }
+            *target_out = target;
+            *resolved_alias_out = import->alias;
+            return 1;
+        }
+        if (decl.kind != DECL_NONE) {
+            FreyaUse *use = find_pending_use(program, import);
+            if (use != NULL) {
+                use->is_pending = 0;
+            }
+            import->path = parent;
+            import->is_synthetic = 1;
+            import->alias = probe.alias;
+            *target_out = target;
+            *resolved_alias_out = probe.alias;
+            return 1;
+        }
+        loader->diags->current_file = importer_file;
+        freya_diag_add_ex(
+            loader->arena, loader->diags, import->span,
+            FREYA_DIAG_MODULE_NO_EXPORT,
+            "no such declaration or module",
+            "check the spelling against the module's public "
+            "declarations and the declared module tree",
+            "module '%s' has no declaration '%s' and no "
+            "submodule '%s'",
+            parent, item, join_import_path(loader, parent, item));
+        loader->diags->current_file = NULL;
+        loader->failed = 1;
+        clear_pending_use(program, import);
+        import->is_synthetic = 1;
+        import->alias = probe.alias;
+        *target_out = target;
+        *resolved_alias_out = probe.alias;
+        return 1;
+    }
+}
+
 int freya_loader_load_module_files(
     Loader *loader, const char *const *paths, size_t path_count,
     const char *const *companions, size_t companion_count,
@@ -603,67 +787,84 @@ int freya_loader_load_module_files(
     }
 
     /* Resolve imports depth-first. The module vector may grow, so
-       always refetch by index. Every import names a crate and a
-       module in its declared tree (or the builtin std crate);
-       there is no relative or directory resolution. The same
-       import written in two files of one module binds once;
-       one alias naming two modules is ambiguous. */
+       always refetch by index. Every FROM ... IMPORT item names
+       a declaration or a submodule of a crate-qualified parent
+       in the declared tree (or the builtin std crate); there is
+       no relative or directory resolution. The same item
+       written in two files of one module binds once; a bound
+       name written twice in one file, or naming two different
+       things, is judged by the binding validation after every
+       module loads. */
     for (i = 0; i < parsed_program.imports.count; i++) {
-        const FreyaImport *import =
-            (const FreyaImport *)freya_vec_get(&parsed_program.imports, i);
+        FreyaImport *import =
+            (FreyaImport *)freya_vec_get(&parsed_program.imports, i);
         size_t target = 0;
         size_t j;
         int duplicate = 0;
+        const char *resolved_alias = NULL;
         ResolvedImport resolved;
-        if (import->path[0] == '\0') {
+        if (import->path[0] == '\0' || import->item_name == NULL) {
             /* Malformed declaration: the parser already recorded
-               the diagnostic; resolving an empty path would only
-               cascade. */
+               the diagnostic; resolving it would only cascade. */
             continue;
         }
         for (j = 0; j < i; j++) {
-            const FreyaImport *other = (const FreyaImport *)freya_vec_get(
-                &parsed_program.imports, j);
-            if (strcmp(other->alias, import->alias) == 0 &&
-                !(other->is_synthetic && import->is_synthetic)) {
-                if (strcmp(other->path, import->path) == 0 &&
-                    other->file != NULL && import->file != NULL &&
-                    strcmp(other->file, import->file) != 0) {
-                    /* The same import in another file of this
-                       module: one binding for the module. */
+            const FreyaImport *other = (const FreyaImport *)
+                freya_vec_get(&parsed_program.imports, j);
+            if (other->item_name != NULL &&
+                strcmp(other->from_path, import->from_path) == 0 &&
+                strcmp(other->item_name, import->item_name) == 0 &&
+                other->is_pub == import->is_pub &&
+                other->file != NULL && import->file != NULL &&
+                strcmp(other->file, import->file) != 0) {
+                /* The same item in another file of this module:
+                   one binding for the module, under whichever
+                   name the first file bound it. A different
+                   bound name for the same item is a second
+                   binding, judged with the rest. */
+                const char *bound = other->is_synthetic
+                                        ? NULL
+                                        : other->alias;
+                FreyaUse *other_use = NULL;
+                size_t k;
+                for (k = 0; k < parsed_program.uses.count; k++) {
+                    const FreyaUse *use = (const FreyaUse *)
+                        freya_vec_get(&parsed_program.uses, k);
+                    if (!use->is_pending && use->as_name != NULL &&
+                        use->from_path != NULL &&
+                        strcmp(use->from_path,
+                               import->from_path) == 0 &&
+                        strcmp(use->name, import->item_name) == 0 &&
+                        use->is_pub == import->is_pub &&
+                        use->file != NULL &&
+                        strcmp(use->file, other->file) == 0) {
+                        other_use = (FreyaUse *)use;
+                        bound = use->as_name;
+                        break;
+                    }
+                }
+                (void)other_use;
+                if (bound != NULL &&
+                    strcmp(bound, import->alias) == 0) {
                     duplicate = 1;
-                } else {
-                    int same_path =
-                        strcmp(other->path, import->path) == 0;
-                    loader->diags->current_file = path;
-                    freya_diag_add_ex(
-                        loader->arena, loader->diags, import->span,
-                        FREYA_DIAG_MODULE_AMBIGUOUS,
-                        same_path ? "duplicate import"
-                                  : "ambiguous import alias",
-                        same_path
-                            ? "remove one of the duplicate "
-                              "imports"
-                            : "give one import a different "
-                              "alias with 'AS', or remove one "
-                              "of them",
-                        same_path
-                            ? "module '%s' is imported twice"
-                            : "import alias '%s' names two different modules",
-                        import->alias);
-                    loader->diags->current_file = NULL;
-                    loader->failed = 1;
                 }
             }
         }
         if (duplicate) {
+            clear_pending_use(&parsed_program, import);
+            import->is_synthetic = 1;
             continue;
         }
         if (loader->policy != NULL &&
             loader->policy->allowed_std_module != NULL &&
             !(importer_path == NULL &&
-              strcmp(import->path,
-                     loader->policy->allowed_std_module) == 0)) {
+              (strcmp(import->from_path,
+                      loader->policy->allowed_std_module) == 0 ||
+               (strcmp(import->from_path, "std") == 0 &&
+                strcmp(join_import_path(loader, import->from_path,
+                                        import->item_name),
+                       loader->policy->allowed_std_module) ==
+                    0)))) {
             /* Sandboxed analysis: the entry module may import
                the one allowed std module and nothing else, and
                that module imports nothing. The denial happens
@@ -674,20 +875,26 @@ int freya_loader_load_module_files(
                 loader->arena, loader->diags, import->span,
                     FREYA_DIAG_BUILD_SANDBOX,
                 "import '%s' is not allowed in a %s file: analysis may import only '%s'; file, environment, process, and network access are not available while the declaration is analyzed",
-                import->path,
+                strcmp(import->from_path, "std") == 0
+                    ? join_import_path(loader, import->from_path,
+                                       import->item_name)
+                    : import->from_path,
                 loader->policy->file_kind == NULL
                     ? "build"
                     : loader->policy->file_kind,
                 loader->policy->allowed_std_module);
             loader->diags->current_file = NULL;
             loader->failed = 1;
+            clear_pending_use(&parsed_program, import);
+            import->is_synthetic = 1;
             continue;
         }
-        if (!freya_loader_load_crate_import(loader, path,
-                                            import, &target)) {
+        if (!resolve_import_item(loader, index, &parsed_program,
+                                 path, import, &target,
+                                 &resolved_alias)) {
             continue;
         }
-        resolved.alias = import->alias;
+        resolved.alias = resolved_alias;
         resolved.target = target;
         FREYA_VEC_PUSH(
             loader->arena,

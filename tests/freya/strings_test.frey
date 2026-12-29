@@ -1,4 +1,4 @@
-IMPORT std::strings FROM std AS strings
+FROM std IMPORT strings
 
 COMMENT
 DESCRIPTION

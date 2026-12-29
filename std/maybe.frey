@@ -1,9 +1,9 @@
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 COMMENT
 DESCRIPTION
 Maybe combinators beyond the core methods, written in Freya.
-Import with: IMPORT std::maybe FROM std AS maybe
+Import with: FROM std IMPORT maybe
 END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION zip(a: Maybe OF A,

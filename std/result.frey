@@ -1,9 +1,9 @@
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 COMMENT
 DESCRIPTION
 Result combinators beyond the core methods, written in Freya.
-Import with: IMPORT std::result FROM std AS result
+Import with: FROM std IMPORT result
 END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION map_err(value: Result OF T AND E,

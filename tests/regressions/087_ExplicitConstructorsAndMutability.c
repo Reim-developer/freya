@@ -8,7 +8,7 @@
    migration help, and a bare variable parameter is not valid. */
 void test_regression_087_explicit_constructors_and_mutability(void) {
     RunResult result = run_source(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC FIELD x: integer\n"
         "\tPUBLIC FIELD y: integer\n"

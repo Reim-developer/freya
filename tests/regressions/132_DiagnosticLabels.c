@@ -41,7 +41,7 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Unknown module member: E0903, spelling help. */
     result = run_source(
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT fs\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fs::nosuch())\n"
@@ -62,7 +62,7 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Private module member stays E0701. */
     expect_diag(
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT fs\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(fs::glob_normalize(\"x\"))\n"
@@ -157,25 +157,25 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Duplicate import. */
     expect_diag(
-        "IMPORT std::fs FROM std AS fs\n"
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT fs\n"
+        "FROM std IMPORT fs\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
-        "duplicate import");
+        "bound twice");
     expect_diag(
-        "IMPORT std::fs FROM std AS fs\n"
-        "IMPORT std::fs FROM std AS fs\n"
+        "FROM std IMPORT fs\n"
+        "FROM std IMPORT fs\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
-        "remove one of the duplicate imports");
+        "give one import a different alias");
 
     /* Qualified names render in source form. */
     result = run_source(
-        "IMPORT std::tcp FROM std AS tcp\n"
+        "FROM std IMPORT tcp\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tVARIABLE s: integer = tcp::TcpStream::connect(\"127.0.0.1\", 1)\n"

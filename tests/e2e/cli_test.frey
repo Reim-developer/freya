@@ -1,7 +1,7 @@
-IMPORT e2e FROM e2e AS harness
-IMPORT std::fs FROM std AS fs
-IMPORT std::path FROM std AS path
-IMPORT std::process FROM std AS process
+FROM e2e IMPORT e2e AS harness
+FROM std IMPORT fs
+FROM std IMPORT path
+FROM std IMPORT process
 
 COMMENT
 DESCRIPTION
@@ -22,7 +22,7 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 	VARIABLE dir: string = h.temp_dir("stdlib")
 	VARIABLE data_path: string = path::join(dir, "data.txt")
 	VARIABLE source: string =
-		"IMPORT std::fs FROM std AS fs\nIMPORT std::io FROM std AS io\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(len(args()))\n\tprint(args() AT 0)\n\tMATCH env(\"FREYA_E2E_ENV\"):\n\t\tCASE Some(value):\n\t\t\tprint(value)\n\t\tEND\n\t\tCASE None:\n\t\t\tprint(\"missing\")\n\t\tEND\n\tEND\n\tMATCH io::read_line():\n\t\tCASE Some(line):\n\t\t\tprint(line)\n\t\tEND\n\t\tCASE None:\n\t\t\tprint(\"eof\")\n\t\tEND\n\tEND\n\tMATCH fs::write(" +
+		"FROM std IMPORT fs\nFROM std IMPORT io\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(len(args()))\n\tprint(args() AT 0)\n\tMATCH env(\"FREYA_E2E_ENV\"):\n\t\tCASE Some(value):\n\t\t\tprint(value)\n\t\tEND\n\t\tCASE None:\n\t\t\tprint(\"missing\")\n\t\tEND\n\tEND\n\tMATCH io::read_line():\n\t\tCASE Some(line):\n\t\t\tprint(line)\n\t\tEND\n\t\tCASE None:\n\t\t\tprint(\"eof\")\n\t\tEND\n\tEND\n\tMATCH fs::write(" +
 		harness::string_literal(data_path) +
 		", \"payload\\n\"):\n\t\tCASE Success(n):\n\t\t\tprint(n)\n\t\tEND\n\t\tCASE Failure(message):\n\t\t\tprint(message)\n\t\tEND\n\tEND\n\tMATCH fs::read(" +
 		harness::string_literal(data_path) +
@@ -44,7 +44,7 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 	VARIABLE text_path: string = path::join(dir, "text.txt")
 	VARIABLE content: string = "a\\r\\nb\\nc\\rd"
 	VARIABLE newline_source: string =
-		"IMPORT std::fs FROM std AS fs\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(fs::write(" +
+		"FROM std IMPORT fs\nPRIVATE FUNCTION main() RETURNS void:\n\tprint(fs::write(" +
 		harness::string_literal(exact_path) + ", \"{content}\").value_or(-1))\n\tprint(fs::read(" +
 		harness::string_literal(exact_path) +
 		").value_or(\"?\" ) EQUAL \"{content}\")\n\tprint(fs::read_text(" +
@@ -65,7 +65,7 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 		"rc={newline_run.status} out={newline_run.stdout} err={newline_run.stderr}")
 	VARIABLE pool_path: string = path::join(dir, "pool.txt")
 	VARIABLE pool_source: string =
-		"IMPORT std::fs FROM std AS fs\nPRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n\tMATCH AWAIT fs::write_asynchronous(" +
+		"FROM std IMPORT fs\nPRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n\tMATCH AWAIT fs::write_asynchronous(" +
 		harness::string_literal(pool_path) + ", \"pool\"):\n" + "\t\tCASE Success(bytes):\n" +
 		"\t\t\tprint(bytes)\n" + "\t\tEND\n" + "\t\tCASE Failure(message):\n" +
 		"\t\t\tprint(message)\n" + "\t\tEND\n" + "\tEND\n" + "END FUNCTION run\n" +
@@ -93,7 +93,7 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 		END
 	END
 	h.check("UV_THREADPOOL_SIZE validation", pool_ok, pool_detail)
-	VARIABLE https_source: string = "IMPORT std::https FROM std AS https\n" +
+	VARIABLE https_source: string = "FROM std IMPORT https\n" +
 		"PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n" +
 		"\tMATCH AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:1/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 5000, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n" +
 		"\t\tCASE Success(body):\n" + "\t\t\tprint(body)\n" + "\t\tEND\n" +
@@ -113,7 +113,7 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 	h.check("print exact bytes, LF terminator", printed.status EQUAL 0 AND printed.stdout EQUAL
 		"a\r\nb\n", "rc={printed.status} out={printed.stdout} err={printed.stderr}")
 	VARIABLE reader: string = path::join(dir, "reader.frey")
-	h.write(reader, "IMPORT std::io FROM std AS io\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+	h.write(reader, "FROM std IMPORT io\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
 		"\tprint(io::read_line().value_or(\"<eof>\"))\n" +
 		"\tprint(io::read_line().value_or(\"<eof>\"))\n" +
 		"\tprint(io::read_line().value_or(\"<eof>\"))\n" +
@@ -152,13 +152,13 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VARIABLE h: harness::Harness) RETURNS harness
 		.ends_with("119 passed, 0 failed, 0 skipped\n") AND NOT std_tests.stdout.contains("FAILED"),
 		"rc={std_tests.status} out={std_tests.stdout} err={std_tests.stderr}")
 	VARIABLE escape: process::Output =
-		h.program("IMPORT \"std/../examples/hello.frey\" AS escape\n" +
+		h.program("FROM \"std/../examples\" IMPORT escape\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(1)\n" + "END FUNCTION main\n", "run")
 	h.check("string import rejected plainly", escape.status EQUAL 1 AND escape.stderr
 		.contains("a string is not an import path") AND NOT escape.stderr.contains("write 'import"),
 		"rc={escape.status} err={escape.stderr}")
 	VARIABLE missing: process::Output =
-		h.program("IMPORT std::no_such_module FROM std AS missing\n" +
+		h.program("FROM std IMPORT no_such_module AS missing\n" +
 		"PRIVATE FUNCTION main() RETURNS void:\n" + "\tprint(1)\n" + "END FUNCTION main\n", "run")
 	h.check("std import missing diagnosed", missing.status EQUAL 1 AND missing.stderr
 		.contains("module 'std::no_such_module' not found in the standard library") AND missing
@@ -321,7 +321,7 @@ PRIVATE FUNCTION native_testing(MUTABLE VARIABLE h: harness::Harness) RETURNS ha
 		h.module_program(ARRAY "lib.frey", "main_test.frey" END,
 		ARRAY "PUBLIC FUNCTION answer() RETURNS integer:\n" + "\tRETURN 42\n" +
 		"END FUNCTION answer\n" + "TEST \"lib test\":\n" + "\tassert_eq(1, 2)\n" + "END\n",
-		"IMPORT lib FROM lib\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
+		"FROM lib IMPORT lib\n" + "PRIVATE FUNCTION main() RETURNS void:\n" +
 		"\tprint(\"main\")\n" + "END FUNCTION main\n" + "TEST \"uses lib\":\n" +
 		"\tassert_eq(lib::answer(), 42)\n" + "END\n" END, "main_test.frey", "test")
 	h.check("freya test entry file only", entry_only.status EQUAL 0 AND entry_only.stdout
@@ -349,7 +349,7 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VARIABLE h: harness::Harness) RET
 		"\tprint(1)\n" + "END FUNCTION main\n")
 	h.write(path::join(root, "tests/math_test.frey"),
 		"TEST \"adds\":\n\tassert_eq(1 + 1, 2)\nEND\n")
-	h.write(path::join(root, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+	h.write(path::join(root, "build.frey"), "FROM std IMPORT build\n" +
 		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tVARIABLE tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n" +
 		"\tRETURN b.graph(ARRAY tests END)\n" + "END FUNCTION targets\n")
@@ -395,7 +395,7 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VARIABLE h: harness::Harness) RET
 	h.check("freya build checks the selected test target", build_test.status EQUAL 0 AND build_test
 		.stdout.contains("checked app-tests"),
 		"rc={build_test.status} out={build_test.stdout} err={build_test.stderr}")
-	h.write(path::join(root, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+	h.write(path::join(root, "build.frey"), "FROM std IMPORT build\n" +
 		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tVARIABLE tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n" +
 		"\tVARIABLE app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n" +
@@ -405,7 +405,7 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VARIABLE h: harness::Harness) RET
 	h.check("removed target kind diagnosed", dependent.status EQUAL 1 AND dependent.stderr
 		.contains("freya_" + "binary"),
 		"rc={dependent.status} out={dependent.stdout} err={dependent.stderr}")
-	h.write(path::join(root, "build.frey"), "IMPORT std::build FROM std AS build\n" +
+	h.write(path::join(root, "build.frey"), "FROM std IMPORT build\n" +
 		"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
 		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
 	VARIABLE removed_again: Result OF integer AND string =

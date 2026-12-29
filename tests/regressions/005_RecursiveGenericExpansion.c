@@ -7,7 +7,7 @@
    names truncated, so distinct instantiations deduplicated into one. */
 void test_regression_005_recursive_generic_expansion(void) {
     RunResult result = run_source(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
         "\tPUBLIC FIELD value: T\n"
         "END STRUCTURE Box\n"

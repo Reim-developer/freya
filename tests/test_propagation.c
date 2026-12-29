@@ -59,7 +59,7 @@ static void test_propagation_mid_expression(void) {
 
 static void test_propagation_in_lambda_and_generic(void) {
     RunResult result = run_source(
-        "IMPORT std::typing FROM std AS typing\n"
+        "FROM std IMPORT typing\n"
         "PRIVATE GENERIC FUNCTION value_or(value: Maybe OF T, fallback: T) WHERE T: typing::AnyType RETURNS T:\n"
         "\tVARIABLE f: Function(Maybe OF T) RETURNS Maybe OF T =\n"
         "\t\tANONYMOUS FUNCTION (v: Maybe OF T) RETURNS Maybe OF T:\n"

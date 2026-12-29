@@ -1,9 +1,9 @@
-IMPORT std::typing FROM std AS typing
+FROM std IMPORT typing
 
 COMMENT
 DESCRIPTION
 Iterator helpers beyond the core adapters, written in Freya.
-Import with: IMPORT std::iter FROM std AS iter
+Import with: FROM std IMPORT iter
 
 Yields elements while the predicate holds, then stops.
 END DESCRIPTION
