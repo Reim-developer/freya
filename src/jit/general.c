@@ -1432,6 +1432,24 @@ FreyaJitCode *freya_jit_compile_general(
             emit_store_top_rcx(&gen);
             break;
         }
+        case FREYA_OPCODE_STORE_RAW_LOCAL: {
+            /* Rebind a mutable reference: replace the cell in
+               the binding slot, inside its capture cell when
+               captured, never the pointee, mirroring the VM
+               handler. The store helper stores before it
+               releases the old cell. */
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            size_t plain;
+            EMIT(&gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+slot*32] */
+            freya_emit_u32(&gen.code, (uint32_t)(slot * 32));
+            EMIT(&gen, 0x83, 0x39, FREYA_TYPE_CELL);
+            plain = emit_jcc(&gen, 0x85); /* jne plain */
+            EMIT(&gen, 0x48, 0x8b, 0x49, 0x08); /* mov rcx, [rcx+8] */
+            EMIT(&gen, 0x48, 0x83, 0xc1, 0x28); /* add rcx, 40 */
+            patch_here(&gen, plain);
+            emit_store_top_rcx(&gen);
+            break;
+        }
         case FREYA_OPCODE_RELEASE_LOCAL: {
             uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
             uint8_t slot_kind = freya_jit_slot_kind(

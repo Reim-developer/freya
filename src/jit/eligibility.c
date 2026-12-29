@@ -374,6 +374,7 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         delta = 1;
         break;
     case FREYA_OPCODE_STORE_LOCAL:
+    case FREYA_OPCODE_STORE_RAW_LOCAL:
         if (freya_jit_read_u16(chunk, offset + 1) >=
             function->max_locals) {
             return 0;
@@ -796,27 +797,21 @@ static int analyze_path(const FreyaCompiledProgram *program,
          function->capture_count != 0)) {
         return 0;
     }
-    /* A reference signature compiles only on the general
-       path: the scalar signature check above already declined
-       it, and the general frame holds the reference cell as an
-       owned value exactly as the VM stack does. A reference
-       capture stays on the VM for now; the closure body is
-       the only frame that would need the captured alias. */
+    /* A reference signature and a reference capture compile
+       only on the general path: the scalar checks above
+       already declined both, and the general frame holds the
+       reference cell as an owned value exactly as the VM
+       stack does. A captured reference slot holds the cell
+       itself, inside a capture cell when the binding is
+       mutable and can rebind; loads, stores, and the raw
+       rebind store walk those cells exactly as the VM
+       handlers do, MAKE_CLOSURE copies the cell pointer
+       into the closure environment, and every frame that
+       receives a capture owns its retained copy, so the
+       place outlives the creating frame and mutation or
+       rebinding is visible through every alias. */
     if (scalar_only && function->has_reference_signature) {
         return 0;
-    }
-    if (function->decl != NULL) {
-        size_t capture_index;
-        for (capture_index = 0;
-             capture_index < function->decl->captures.count;
-             capture_index++) {
-            const FreyaIrCapture *capture =
-                (const FreyaIrCapture *)freya_vec_get(
-                    &function->decl->captures, capture_index);
-            if (capture->is_reference) {
-                return 0;
-            }
-        }
     }
     depths = (int32_t *)malloc(chunk->count * sizeof *depths);
     boundary = (uint8_t *)calloc(chunk->count, 1);

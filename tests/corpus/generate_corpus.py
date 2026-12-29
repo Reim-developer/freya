@@ -233,6 +233,60 @@ def int_source(index, a, b):
          f"\tRETURN {a}\nEND FUNCTION answer\n\n",
          f"MUTABLE VARIABLE value: integer = answer() + {b}",
          a + b),
+        # A closure capturing a REFERENCE binding shares the
+        # place: both bumps land in s_n, visible outside.
+        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
+             "REFERENCE VARIABLE s_alias: integer = s_n\n"
+             "VARIABLE s_bump: Function() RETURNS integer = "
+             "ANONYMOUS FUNCTION CAPTURE s_alias () "
+             "RETURNS integer:\n"
+             "\tBIND s_alias + 1 TO s_alias\n"
+             "\tRETURN s_alias\nEND\n"
+             f"MUTABLE VARIABLE value: integer = s_bump() + "
+             f"s_bump() + {b}",
+         2 * a + 3 + b),
+        # A mutable reference capture shares the binding:
+        # rebinding inside the closure retargets s_r to s_m
+        # and leaves s_n untouched.
+        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
+             f"MUTABLE VARIABLE s_m: integer = {b}\n"
+             "MUTABLE REFERENCE VARIABLE s_r: integer = s_n\n"
+             "VARIABLE s_retarget: Function() RETURNS integer = "
+             "ANONYMOUS FUNCTION CAPTURE s_r, s_m () "
+             "RETURNS integer:\n"
+             "\tBIND s_m TO s_r\n"
+             "\tRETURN s_r\nEND\n"
+             "MUTABLE VARIABLE value: integer = s_retarget() "
+             "+ s_n",
+         a + b),
+        # An element reference capture aliases the array
+        # element in both directions.
+        ("", f"MUTABLE VARIABLE s_xs: ARRAY OF integer = "
+             f"ARRAY {a}, {b} END\n"
+             "REFERENCE VARIABLE s_first: integer = s_xs AT 0\n"
+             "VARIABLE s_bump: Function() RETURNS integer = "
+             "ANONYMOUS FUNCTION CAPTURE s_first () "
+             "RETURNS integer:\n"
+             "\tBIND s_first + 1 TO s_first\n"
+             "\tRETURN s_first\nEND\n"
+             "MUTABLE VARIABLE value: integer = s_bump() + "
+             "s_xs AT 1",
+         a + 1 + b),
+        # A generator closure capturing a reference suspends
+        # between yields and resumes on the same place.
+        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
+             "REFERENCE VARIABLE s_alias: integer = s_n\n"
+             "VARIABLE s_gen: Function() RETURNS Iterator OF "
+             "integer = GENERATOR ANONYMOUS FUNCTION CAPTURE "
+             "s_alias () RETURNS Iterator OF integer:\n"
+             "\tYIELD s_alias\n"
+             f"\tBIND s_alias + {b} TO s_alias\n"
+             "\tYIELD s_alias\nEND\n"
+             "MUTABLE VARIABLE s_total: integer = 0\n"
+             "FOR s_v: integer IN s_gen():\n"
+             "\tBIND s_total + s_v TO s_total\nEND\n"
+             "MUTABLE VARIABLE value: integer = s_total",
+         2 * a + b),
     ]
     return sources[index]
 
@@ -1145,7 +1199,7 @@ def runtime_error_case(axes):
 # (name, axis sizes, builder). The last axis is always the
 # boundary value set.
 FAMILIES = [
-    ("integer", [20, 16, 12, 8, len(A_POOL) ** 2],
+    ("integer", [24, 16, 12, 8, len(A_POOL) ** 2],
      integer_case),
     ("string", [12, 12, 8, 8, len(WORDS) ** 2], string_case),
     ("boolean", [12, 10, 8, len(A_POOL) ** 2], boolean_case),

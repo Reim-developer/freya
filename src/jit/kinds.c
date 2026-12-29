@@ -600,7 +600,6 @@ static void general_writeback(GeneralInfer *infer, uint8_t *state,
                               uint16_t slot, uint8_t receiver) {
     if (slot != 0xFFFFu && slot < infer->function->max_locals &&
         state[slot] != FREYA_KIND_CONFLICT &&
-        state[slot] != FREYA_KIND_CONFLICT &&
         state[slot] != FREYA_TYPE_CELL &&
         state[slot] != FREYA_TYPE_REFERENCE) {
         state[slot] = receiver;
@@ -685,8 +684,7 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
              state[slot] == FREYA_TYPE_REFERENCE) &&
             kind != state[slot]) {
             /* slot kind unchanged */
-        } else if (state[slot] == FREYA_KIND_CONFLICT ||
-                   state[slot] == FREYA_KIND_CONFLICT) {
+        } else if (state[slot] == FREYA_KIND_CONFLICT) {
             state[slot] = FREYA_KIND_CONFLICT;
         } else {
             state[slot] = kind;
@@ -702,7 +700,6 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
         /* A raw store replaces the value inside a capture
            cell, so a cell slot stays a cell. */
         if (state[slot] != FREYA_TYPE_CELL &&
-            state[slot] != FREYA_KIND_CONFLICT &&
             state[slot] != FREYA_KIND_CONFLICT) {
             state[slot] = kind;
         } else if (state[slot] == FREYA_KIND_CONFLICT) {
@@ -1235,10 +1232,20 @@ uint8_t *freya_jit_general_kind_states(
             }
         } else if (i >= function->arity + function->capture_count) {
             states[i] = (uint8_t)FREYA_TYPE_VOID;
+        } else {
+            /* Capture slots are unproven, never unknown: a
+               mutable capture is a shared cell, a reference
+               capture the reference cell (inside a capture
+               cell when the binding can rebind), and an
+               immutable one a plain copy. Unknown is the
+               unreached bottom a join fills and a store
+               overwrites, so an unknown capture slot would
+               turn proven after the first ordinary store
+               and a later load would copy the cell itself
+               as the pointee. Conflict keeps every load,
+               store, and rebind on the cell-walking path. */
+            states[i] = (uint8_t)FREYA_KIND_CONFLICT;
         }
-        /* Capture slots stay unproven: a mutable capture is a
-           shared cell, an immutable one a plain copy, and the
-           pointee kind is not stated here either way. */
     }
     worklist[work_count++] = 0;
     queued[0] = 1;
