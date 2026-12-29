@@ -367,19 +367,78 @@ static int module_has_path(const Module *module,
     return 0;
 }
 
+/* Lexes and parses one module file into the load arena,
+   through the module cache when the load carries one and
+   the file is not the entry file: a hit copies the pristine
+   cached parse, a miss parses fresh and stores a copy when
+   the parse produced no diagnostics. Either way the program
+   the caller stamps, merges, and rewrites is the load's
+   own. Returns the content hash of the exact bytes read. */
+static uint64_t parse_module_file(Loader *loader,
+                                  const char *path,
+                                  const char *source,
+                                  size_t length, int cacheable,
+                                  FreyaProgram *program_out) {
+    uint64_t hash =
+        freya_loader_content_hash(source, length);
+    FreyaLexResult lexed;
+    FreyaParseResult parsed;
+    size_t diags_before;
+    if (cacheable && loader->cache != NULL &&
+        freya_module_cache_lookup(loader->cache, loader->arena,
+                                  path, source, length, hash,
+                                  program_out)) {
+        return hash;
+    }
+    diags_before = loader->diags->items.count +
+                   loader->diags->suppressed_errors +
+                   loader->diags->suppressed_warnings;
+    loader->diags->current_file = path;
+    lexed = freya_lex(loader->arena, source, length,
+                      loader->diags);
+    parsed = freya_parse(loader->arena, &lexed, loader->diags);
+    loader->diags->current_file = NULL;
+    if (cacheable && loader->cache != NULL &&
+        loader->diags->items.count +
+                loader->diags->suppressed_errors +
+                loader->diags->suppressed_warnings ==
+            diags_before) {
+        freya_module_cache_store(loader->cache, path, source,
+                                 length, hash,
+                                 &parsed.program);
+    }
+    *program_out = parsed.program;
+    return hash;
+}
+
+static void record_module_file(Loader *loader, size_t index,
+                               const char *path, uint64_t hash) {
+    Module *module =
+        (Module *)freya_vec_get(&loader->modules, index);
+    FreyaLoadedFile file;
+    memset(&file, 0, sizeof file);
+    file.path = path;
+    file.content_hash = hash;
+    FREYA_VEC_PUSH(loader->arena, &module->files,
+                   FreyaLoadedFile, file);
+}
+
 /* Parses one further file of a module and merges it into
    the accumulated program. Returns 0 when the file cannot
    be read. */
-static int merge_module_file(Loader *loader, FreyaProgram *into,
+static int merge_module_file(Loader *loader, size_t index,
+                             FreyaProgram *into,
                              const char *path, int is_companion,
                              FreyaSpan import_span,
                              const char *importer_path,
                              const char *package_root) {
     size_t length = 0;
     char *source;
-    if (loader->entry_source != NULL &&
+    int is_entry_source =
+        loader->entry_source != NULL &&
         loader->entry_path != NULL &&
-        strcmp(path, loader->entry_path) == 0) {
+        strcmp(path, loader->entry_path) == 0;
+    if (is_entry_source) {
         length = loader->entry_source_length;
         source = (char *)malloc(length + 1);
         if (source != NULL) {
@@ -389,8 +448,8 @@ static int merge_module_file(Loader *loader, FreyaProgram *into,
     } else {
         source = freya_loader_read_source(loader, path, &length);
     }
-    FreyaLexResult lexed;
-    FreyaParseResult parsed;
+    FreyaProgram parsed_program;
+    uint64_t hash;
     if (source == NULL) {
         loader->diags->current_file = importer_path;
         freya_diag_add(loader->arena, loader->diags, import_span,
@@ -400,15 +459,15 @@ static int merge_module_file(Loader *loader, FreyaProgram *into,
         loader->failed = 1;
         return 0;
     }
-    loader->diags->current_file = path;
-    lexed = freya_lex(loader->arena, source, length, loader->diags);
-    parsed = freya_parse(loader->arena, &lexed, loader->diags);
-    loader->diags->current_file = NULL;
+    hash = parse_module_file(loader, path, source, length,
+                             !is_entry_source,
+                             &parsed_program);
     free(source);
-    stamp_program_files(&parsed.program, path, package_root);
-    check_merge_duplicates(loader, into, &parsed.program, path,
+    record_module_file(loader, index, path, hash);
+    stamp_program_files(&parsed_program, path, package_root);
+    check_merge_duplicates(loader, into, &parsed_program, path,
                            is_companion);
-    merge_program(loader, into, &parsed.program);
+    merge_program(loader, into, &parsed_program);
     return 1;
 }
 
@@ -423,8 +482,7 @@ int freya_loader_load_module_files(
     size_t length = 0;
     char *source;
     Module module;
-    FreyaLexResult lexed;
-    FreyaParseResult parsed;
+    FreyaProgram parsed_program;
     const char *path = paths[0];
 
     for (i = 0; i < loader->modules.count; i++) {
@@ -521,37 +579,45 @@ int freya_loader_load_module_files(
     module.is_stdlib = is_stdlib;
     module.package_root = package_root;
     module.index_arena = loader->arena;
+    freya_vec_init(&module.files, sizeof(FreyaLoadedFile));
     freya_vec_init(&module.resolved, sizeof(ResolvedImport));
     FREYA_VEC_PUSH(loader->arena, &loader->modules, Module, module);
     index = loader->modules.count - 1;
     FREYA_VEC_PUSH(loader->arena, &loader->stack, size_t, index);
 
-    loader->diags->current_file = path;
-    lexed = freya_lex(loader->arena, source, length, loader->diags);
-    parsed = freya_parse(loader->arena, &lexed, loader->diags);
-    loader->diags->current_file = NULL;
-    free(source);
-    stamp_program_files(&parsed.program, path, package_root);
+    {
+        /* The entry module's first file is the file being
+           edited; every imported file may serve from and
+           store into the module cache. */
+        uint64_t hash = parse_module_file(
+            loader, path, source, length, importer_path != NULL,
+            &parsed_program);
+        free(source);
+        record_module_file(loader, index, path, hash);
+    }
+    stamp_program_files(&parsed_program, path, package_root);
 
     /* The other files of the module, then every typed
        companion, merge into the first file's program.
        Private declarations are module-private across all
        of them because there is one module program. */
     for (i = 1; i < path_count; i++) {
-        merge_module_file(loader, &parsed.program, paths[i], 0,
+        merge_module_file(loader, index, &parsed_program,
+                          paths[i], 0,
                           import_span, importer_path,
                           package_root);
     }
     for (i = 0; i < companion_count; i++) {
-        merge_module_file(loader, &parsed.program, companions[i],
+        merge_module_file(loader, index, &parsed_program,
+                          companions[i],
                           1, import_span, importer_path,
                           package_root);
     }
     if (is_stdlib) {
-        stamp_stdlib_functions(&parsed.program);
+        stamp_stdlib_functions(&parsed_program);
     }
     ((Module *)freya_vec_get(&loader->modules, index))->program =
-        parsed.program;
+        parsed_program;
     if (freya_diag_has_errors(loader->diags)) {
         loader->failed = 1;
     }
@@ -562,9 +628,9 @@ int freya_loader_load_module_files(
        there is no relative or directory resolution. The same
        import written in two files of one module binds once;
        one alias naming two modules is ambiguous. */
-    for (i = 0; i < parsed.program.imports.count; i++) {
+    for (i = 0; i < parsed_program.imports.count; i++) {
         const FreyaImport *import =
-            (const FreyaImport *)freya_vec_get(&parsed.program.imports, i);
+            (const FreyaImport *)freya_vec_get(&parsed_program.imports, i);
         size_t target = 0;
         size_t j;
         int duplicate = 0;
@@ -577,7 +643,7 @@ int freya_loader_load_module_files(
         }
         for (j = 0; j < i; j++) {
             const FreyaImport *other = (const FreyaImport *)freya_vec_get(
-                &parsed.program.imports, j);
+                &parsed_program.imports, j);
             if (strcmp(other->alias, import->alias) == 0 &&
                 !(other->is_synthetic && import->is_synthetic)) {
                 if (strcmp(other->path, import->path) == 0 &&

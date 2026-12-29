@@ -527,6 +527,8 @@ cc_library(
     name = "freya_loader",
     srcs = [
         "src/module/loader.c",
+        "src/module/loader_cache.c",
+        "src/module/loader_copy.c",
         "src/module/loader_crate.c",
         "src/module/package_store.c",
         "src/module/package_hash.c",

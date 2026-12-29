@@ -41,14 +41,119 @@ static const char *macro_resolver(void *context, const char *alias,
     return freya_loader_qualified_name(loader, resolved.module, resolved.name);
 }
 
+/* Closure fingerprint of one module: its own files and
+   stamps plus, recursively, every module it imports. A
+   body in the module resolves only against that closure,
+   so equal fingerprints mean the checked-body record in
+   the module cache still describes this load. */
+static uint64_t closure_mix(uint64_t hash, const void *data,
+                            size_t length) {
+    const unsigned char *bytes =
+        (const unsigned char *)data;
+    size_t i;
+    for (i = 0; i < length; i++) {
+        hash ^= bytes[i];
+        hash *= 1099511628211ull;
+    }
+    hash ^= 0xffu;
+    hash *= 1099511628211ull;
+    return hash;
+}
+
+static uint64_t closure_mix_text(uint64_t hash,
+                                 const char *text) {
+    return closure_mix(hash, text == NULL ? "" : text,
+                       text == NULL ? 0 : strlen(text));
+}
+
+static uint64_t module_closure(Loader *loader, size_t index,
+                               uint64_t *memo, int *state) {
+    const Module *module;
+    uint64_t hash = 1469598103934665603ull;
+    size_t i;
+    if (state[index] == 2) {
+        return memo[index];
+    }
+    if (state[index] == 1) {
+        /* An import cycle fails the load; the fingerprint
+           of a failed load is never used. */
+        return 0x9e3779b97f4a7c15ull;
+    }
+    state[index] = 1;
+    module = (const Module *)freya_vec_get(&loader->modules,
+                                           index);
+    hash = closure_mix_text(hash, module->qualifier);
+    hash = closure_mix_text(hash, module->package_root);
+    hash = closure_mix(hash, &module->is_stdlib,
+                       sizeof module->is_stdlib);
+    for (i = 0; i < module->files.count; i++) {
+        const FreyaLoadedFile *file =
+            (const FreyaLoadedFile *)freya_vec_get(
+                &module->files, i);
+        hash = closure_mix_text(hash, file->path);
+        hash = closure_mix(hash, &file->content_hash,
+                           sizeof file->content_hash);
+    }
+    for (i = 0; i < module->resolved.count; i++) {
+        const ResolvedImport *import =
+            (const ResolvedImport *)freya_vec_get(
+                &module->resolved, i);
+        uint64_t target = module_closure(loader, import->target,
+                                         memo, state);
+        hash = closure_mix_text(hash, import->alias);
+        hash = closure_mix(hash, &target, sizeof target);
+        module = (const Module *)freya_vec_get(
+            &loader->modules, index);
+    }
+    state[index] = 2;
+    memo[index] = hash;
+    return hash;
+}
+
+static void fill_load_info(Loader *loader) {
+    uint64_t *memo;
+    int *state;
+    size_t i;
+    size_t j;
+    if (loader->info_out == NULL) {
+        return;
+    }
+    freya_vec_init(&loader->info_out->files,
+                   sizeof(FreyaLoadedFile));
+    memo = (uint64_t *)freya_arena_alloc(
+        loader->arena,
+        (loader->modules.count + 1) * sizeof *memo);
+    state = (int *)freya_arena_alloc(
+        loader->arena,
+        (loader->modules.count + 1) * sizeof *state);
+    for (i = 0; i < loader->modules.count; i++) {
+        const Module *module =
+            (const Module *)freya_vec_get(&loader->modules, i);
+        uint64_t closure =
+            module_closure(loader, i, memo, state);
+        for (j = 0; j < module->files.count; j++) {
+            FreyaLoadedFile file =
+                *(const FreyaLoadedFile *)freya_vec_get(
+                    &module->files, j);
+            file.closure_hash = closure;
+            file.in_entry_module = i == 0;
+            FREYA_VEC_PUSH(loader->arena,
+                           &loader->info_out->files,
+                           FreyaLoadedFile, file);
+        }
+    }
+}
+
 static int load_program_common(FreyaArena *arena,
                                const char *entry_path,
                                const char *entry_source,
                                size_t entry_source_length,
                                const FreyaLoadPolicy *policy,
                                const FreyaSourceOverlay *overlay,
+                               FreyaModuleCache *cache,
                                FreyaProgram *program_out,
-                               FreyaDiagList *diags) {
+                               FreyaDiagList *diags,
+                               FreyaLoadInfo *info_out) {
     Loader loader;
     size_t entry_index = 0;
     size_t i;
@@ -61,6 +166,8 @@ static int load_program_common(FreyaArena *arena,
     loader.entry_source_length = entry_source_length;
     loader.policy = policy;
     loader.overlay = overlay;
+    loader.cache = cache;
+    loader.info_out = info_out;
     loader.project_dir = NULL;
     loader.lock_malformed = 0;
     freya_vec_init(&loader.modules, sizeof(Module));
@@ -673,13 +780,15 @@ static int load_program_common(FreyaArena *arena,
     if (loader.failed || freya_diag_has_errors(diags)) {
         return 1;
     }
+    fill_load_info(&loader);
     return 0;
 }
 
 int freya_load_program(FreyaArena *arena, const char *entry_path,
                        FreyaProgram *program_out, FreyaDiagList *diags) {
     return load_program_common(arena, entry_path, NULL, 0, NULL,
-                               NULL, program_out, diags);
+                               NULL, NULL, program_out, diags,
+                               NULL);
 }
 
 int freya_load_program_source(FreyaArena *arena, const char *name,
@@ -687,7 +796,8 @@ int freya_load_program_source(FreyaArena *arena, const char *name,
                               FreyaProgram *program_out,
                               FreyaDiagList *diags) {
     return load_program_common(arena, name, source, length, NULL,
-                               NULL, program_out, diags);
+                               NULL, NULL, program_out, diags,
+                               NULL);
 }
 
 int freya_load_program_source_overlay(
@@ -695,7 +805,18 @@ int freya_load_program_source_overlay(
     size_t length, const FreyaSourceOverlay *overlay,
     FreyaProgram *program_out, FreyaDiagList *diags) {
     return load_program_common(arena, name, source, length, NULL,
-                               overlay, program_out, diags);
+                               overlay, NULL, program_out, diags,
+                               NULL);
+}
+
+int freya_load_program_source_overlay_cached(
+    FreyaArena *arena, const char *name, const char *source,
+    size_t length, const FreyaSourceOverlay *overlay,
+    FreyaModuleCache *cache, FreyaProgram *program_out,
+    FreyaDiagList *diags, FreyaLoadInfo *info_out) {
+    return load_program_common(arena, name, source, length, NULL,
+                               overlay, cache, program_out, diags,
+                               info_out);
 }
 
 int freya_load_program_with_policy(FreyaArena *arena,
@@ -704,7 +825,8 @@ int freya_load_program_with_policy(FreyaArena *arena,
                                    FreyaProgram *program_out,
                                    FreyaDiagList *diags) {
     return load_program_common(arena, entry_path, NULL, 0, policy,
-                               NULL, program_out, diags);
+                               NULL, NULL, program_out, diags,
+                               NULL);
 }
 
 int freya_load_program_source_with_policy(
@@ -712,6 +834,6 @@ int freya_load_program_source_with_policy(
     size_t length, const FreyaLoadPolicy *policy,
     FreyaProgram *program_out, FreyaDiagList *diags) {
     return load_program_common(arena, name, source, length,
-                               policy, NULL, program_out,
-                               diags);
+                               policy, NULL, NULL, program_out,
+                               diags, NULL);
 }

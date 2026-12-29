@@ -62,6 +62,88 @@ int freya_load_program_source_overlay(
     size_t length, const FreyaSourceOverlay *overlay,
     FreyaProgram *program_out, FreyaDiagList *diags);
 
+/* Module analysis cache for long-lived analysis processes
+   (the language server): parsed imported modules and the
+   record of modules whose bodies already checked clean,
+   keyed by canonical path and content hash. A cache hit
+   deep-copies the pristine parse into the load arena, so
+   macro expansion, name rewriting, and checking mutate the
+   copy exactly as they mutate a fresh parse and no cached
+   node is ever shared with a load. Only files that lex and
+   parse without diagnostics are cached; a file with parse
+   diagnostics is reparsed on every load, so its diagnostics
+   are always the fresh ones. The entry file is never
+   cached: it is the file being edited. Content is compared
+   byte for byte on a hit, so a hash collision cannot serve
+   a stale parse, and any edit -- on disk or in an overlay
+   buffer -- changes the content and misses. The cache is
+   thread-safe and bounded; the least recently used parses
+   are evicted past the bound. One cache serves one
+   analysis process; loads without a cache behave exactly
+   as they always have. */
+typedef struct FreyaModuleCache FreyaModuleCache;
+
+FreyaModuleCache *freya_module_cache_new(void);
+void freya_module_cache_free(FreyaModuleCache *cache);
+
+typedef struct {
+    size_t parse_hits;
+    size_t parse_misses;
+    size_t entries;
+    size_t checked_entries;
+} FreyaModuleCacheStats;
+
+void freya_module_cache_stats(const FreyaModuleCache *cache,
+                              FreyaModuleCacheStats *stats_out);
+
+/* One file of a loaded program: its canonical path, the
+   hash of the exact content the loader read (overlay text
+   when an overlay supplied it), a fingerprint of the
+   transitive import closure of its module -- every file
+   content, package root, and stdlib stamp its bodies were
+   resolved against -- and whether it belongs to the entry
+   module. The strings live in the load arena. */
+typedef struct {
+    const char *path;
+    uint64_t content_hash;
+    uint64_t closure_hash;
+    int in_entry_module;
+} FreyaLoadedFile;
+
+typedef struct {
+    FreyaVec files; /* FreyaLoadedFile */
+} FreyaLoadInfo;
+
+/* freya_load_program_source_overlay with a module cache.
+   info_out may be NULL; when given, it receives one
+   FreyaLoadedFile per file the load read, in load order.
+   A NULL cache is the ordinary uncached load, still
+   filling info_out. */
+int freya_load_program_source_overlay_cached(
+    FreyaArena *arena, const char *name, const char *source,
+    size_t length, const FreyaSourceOverlay *overlay,
+    FreyaModuleCache *cache, FreyaProgram *program_out,
+    FreyaDiagList *diags, FreyaLoadInfo *info_out);
+
+/* Checked-body record: after a load and a checker run in
+   which a non-entry file produced no diagnostics, the
+   caller records it; on a later load whose file content
+   and import closure fingerprint match, the caller may set
+   body_checked on that file's functions and methods before
+   checking, because the bodies resolve only against the
+   recorded closure and were clean against it. Declaration
+   validation still runs over every declaration on every
+   load, so a duplicate, privacy, or coherence diagnostic
+   involving the entry module is never skipped. The
+   options key separates checker configurations: record and
+   query with the same key for the same check options. */
+int freya_module_cache_body_checked(
+    const FreyaModuleCache *cache, const FreyaLoadedFile *file,
+    uint64_t options_key);
+void freya_module_cache_record_checked(
+    FreyaModuleCache *cache, const FreyaLoadedFile *file,
+    uint64_t options_key);
+
 /* Import restriction for sandboxed analysis (build.frey,
    deps.frey): the entry module may import only
    allowed_std_module (a crate-qualified path such as

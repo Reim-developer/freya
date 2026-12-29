@@ -60,6 +60,10 @@ typedef struct {
        declarations are visible across all of them. */
     FreyaVec extra_paths;
     const char *qualifier; /* internal name prefix, "" for the entry */
+    /* Every file merged into this module, in load order,
+       with the hash of the content the loader read: the
+       load info and closure fingerprint are built from it. */
+    FreyaVec files; /* FreyaLoadedFile, closure unset here */
     FreyaProgram program;
     FreyaVec resolved; /* ResolvedImport, parallel to program.imports */
     /* Name indexes over the declaration lists, the resolved
@@ -153,6 +157,11 @@ typedef struct {
     /* Source overlay over disk, or NULL. See
        FreyaSourceOverlay in freya/loader.h. */
     const FreyaSourceOverlay *overlay;
+    /* Module analysis cache, or NULL for an ordinary load.
+       See FreyaModuleCache in freya/loader.h. */
+    FreyaModuleCache *cache;
+    /* Load info sink, or NULL. Filled on a successful load. */
+    FreyaLoadInfo *info_out;
 } Loader;
 
 typedef struct {
@@ -312,6 +321,24 @@ int freya_loader_load_module_files(
     const char *qualifier_hint, FreyaSpan import_span,
     const char *importer_path, int is_stdlib,
     const char *package_root, size_t *index_out);
+
+/* Module analysis cache (loader_cache.c) and the pristine
+   program deep copy it stores and serves (loader_copy.c). */
+uint64_t freya_loader_content_hash(const char *source,
+                                   size_t length);
+int freya_module_cache_lookup(FreyaModuleCache *cache,
+                              FreyaArena *arena,
+                              const char *path,
+                              const char *source, size_t length,
+                              uint64_t hash,
+                              FreyaProgram *program_out);
+void freya_module_cache_store(FreyaModuleCache *cache,
+                              const char *path,
+                              const char *source, size_t length,
+                              uint64_t hash,
+                              const FreyaProgram *program);
+FreyaProgram freya_loader_copy_program(
+    FreyaArena *arena, const FreyaProgram *src);
 
 /* Declaration resolution and rewriting (loader_rewrite.c). */
 const char *freya_loader_qualified_name(Loader *loader,
