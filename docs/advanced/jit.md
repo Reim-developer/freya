@@ -266,20 +266,40 @@ General path:
   mixed path, takes the shared handler with its exact
   diagnostic.
 - Array indexing has a native fast path for an in-bounds `integer`
-  index whose element is not a structure, tuple, or enumeration, when
+  index whose element is not a structure or tuple, when
   releasing the base array cannot free it and the array is
   already a buffered purple cycle-collector root. In that state
   the collector decrement hook would only possibly trigger a
   collection, so skipping it delays that trigger to a later
   decrement, allocation, or exit; it cannot change which objects
   are collected. Maps, strings, out-of-bounds indexes, and
-  structure/tuple/enumeration elements take the shared helper.
+  structure/tuple elements take the shared helper. An
+  enumeration element whose payload is a scalar (void, a
+  numeric kind, character, or boolean) copies inline, because
+  that payload lives in the value itself; an enumeration with
+  a heap payload takes the helper.
+- Enumeration construction with a scalar payload, the tag and
+  payload reads of such an enumeration, a borrowed payload
+  read that ends a `LOAD_PATH` walk, and `value_or`,
+  `is_some`, `is_none`, `is_success`, and `is_failure` on
+  `Maybe` and `Result` values with a scalar payload are
+  emitted inline on x86-64 and ARM64: no payload slot is
+  allocated and no helper is called. A heap payload, a heap
+  `value_or` default, and a queued finalizer (the shared
+  handler is the finalizer safepoint) take the shared
+  handler with the operands intact, so identity, mutation
+  through a reference binding, cycle collection, and
+  diagnostics are unchanged. A reference pattern binding
+  materializes a private payload slot before the first
+  write, exactly where the old representation already had
+  one.
 - Infallible operations that never grow the stack -- field
-  load, enumeration tag and payload, array, tuple, structure, and enumeration
-  construction, cell creation, and concatenation -- call
-  specialized helpers with the operand-stack top pointer
-  directly, without stack-count synchronization, span lookup,
-  dispatch, or frame reload.
+  load, enumeration tag and payload with a heap payload,
+  array, tuple, and structure construction, enumeration
+  construction with a heap payload, cell creation, and
+  concatenation -- call specialized helpers with the
+  operand-stack top pointer directly, without stack-count
+  synchronization, span lookup, dispatch, or frame reload.
 - Local loads copy before classifying the value kind, so scalar
   loads need one comparison, and scalar constants push
   directly. General frame buffers are recycled between calls,
