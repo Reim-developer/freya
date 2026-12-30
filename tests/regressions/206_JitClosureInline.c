@@ -158,7 +158,9 @@ void test_regression_206_jit_closure_inline(void) {
         "\tprint(step())\n"
         "\tprint(step())\n"
         "\tBIND ANONYMOUS FUNCTION CAPTURE n () "
-        "RETURNS integer THEN n * 2 END TO step\n"
+        "RETURNS integer:\n"
+        "\t\tRETURN n * 2\n"
+        "\tEND TO step\n"
         "\tprint(step())\n"
         "\tprint(n)\n"
         "\tMUTABLE VARIABLE m: integer = 7\n"
@@ -182,7 +184,7 @@ void test_regression_206_jit_closure_inline(void) {
         "\tprint(bump_r())\n"
         "\tprint(n)\n"
         "END FUNCTION main\n",
-        "5050\n200\n300\n600\n300\n301\n8\n8\n300\n300\n301\n301\n");
+        "5050\n200\n300\n600\n300\n301\n8\n8\n301\n301\n302\n302\n");
 
     /* Nested closures: a closure whose body creates and
        returns a closure, and a closure whose body calls
@@ -382,7 +384,11 @@ void test_regression_206_jit_closure_inline(void) {
             "\tMUTABLE VARIABLE self: Function() RETURNS integer "
             "= ANONYMOUS FUNCTION () RETURNS integer THEN 0\n"
             "\tBIND ANONYMOUS FUNCTION CAPTURE self () "
-            "RETURNS integer THEN 7 END TO self\n"
+            "RETURNS integer:\n"
+            "\t\tVARIABLE held: Function() RETURNS integer "
+            "= self\n"
+            "\t\tRETURN 7\n"
+            "\tEND TO self\n"
             "\tMUTABLE VARIABLE total: integer = 0\n"
             "\tMUTABLE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN 100:\n"

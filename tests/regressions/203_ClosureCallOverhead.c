@@ -78,12 +78,12 @@ void test_regression_203_closure_call_overhead(void) {
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, small.status,
                                   small.diagnostics);
 #if FREYA_JIT_SUPPORTED
+    TEST_ASSERT_EQUAL_UINT_MESSAGE(
+        1, hot.stats.jit_compiled,
+        "hot leaf closures were not inlined into main");
     TEST_ASSERT_TRUE_MESSAGE(
-        hot.stats.jit_compiled >= 4,
-        "hot closure bodies did not compile");
-    TEST_ASSERT_TRUE_MESSAGE(
-        hot.stats.jit_calls >= 60000,
-        "hot closure calls did not enter native code");
+        hot.stats.jit_calls < 10,
+        "inlined closure calls still entered native frames");
     /* Ten times the trips must not allocate per call: the
        frame buffers recycle through the pool and captures
        are retained, never copied. Compilation of the same

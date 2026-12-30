@@ -535,6 +535,7 @@ typedef struct {
     const FreyaCompiledProgram *program;
     const FreyaCompiledFunction *function;
     const uint8_t *inline_check;
+    const FreyaJitInlineSite *sites;
     size_t max_stack;
     size_t width;
 } GeneralInfer;
@@ -884,6 +885,35 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
     }
     case FREYA_OPCODE_CALL_VALUE: {
         uint16_t argc = freya_jit_read_u16(chunk, offset + 1);
+        if (infer->inline_check != NULL &&
+            infer->inline_check[offset] == 2) {
+            /* Guarded closure splice: the flagged instruction
+               binds the arguments and captures into the inline
+               locals and consumes the closure operand, and
+               the spliced body follows. The bound slots are
+               unproven exactly as capture slots are: an
+               argument or capture can be a cell, a reference
+               cell, or a plain copy, and only the body loads
+               and stores walking those cells are sound. A
+               guard miss takes the shared helper and lands
+               past the splice with the declared return kind,
+               which is the kind the spliced body returns. */
+            const FreyaJitInlineSite *site =
+                &infer->sites[offset];
+            size_t bound = (size_t)argc + site->captures;
+            size_t i;
+            if (site->candidate < 0 ||
+                site->base + bound > infer->function->max_locals ||
+                !general_pop_n(infer, state, depth,
+                               (long)argc + 1)) {
+                return 0;
+            }
+            for (i = 0; i < bound; i++) {
+                state[site->base + i] =
+                    (uint8_t)FREYA_KIND_CONFLICT;
+            }
+            return 1;
+        }
         if (!general_pop_n(infer, state, depth, (long)argc + 1)) {
             return 0;
         }
@@ -1182,7 +1212,7 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
 uint8_t *freya_jit_general_kind_states(
     const FreyaCompiledProgram *program,
     const FreyaCompiledFunction *function,
-    const uint8_t *inline_check, const int32_t *depths,
+    const FreyaJitInlined *inlined, const int32_t *depths,
     size_t max_stack) {
     const FreyaChunk *chunk = &function->chunk;
     GeneralInfer infer;
@@ -1199,7 +1229,9 @@ uint8_t *freya_jit_general_kind_states(
     }
     infer.program = program;
     infer.function = function;
-    infer.inline_check = inline_check;
+    infer.inline_check =
+        inlined != NULL ? inlined->inline_check : NULL;
+    infer.sites = inlined != NULL ? inlined->sites : NULL;
     infer.max_stack = max_stack;
     infer.width = function->max_locals + max_stack;
     if (infer.width == 0 ||

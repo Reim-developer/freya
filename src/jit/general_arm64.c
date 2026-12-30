@@ -267,6 +267,82 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
     freya_a64_add_imm(gen, TOP, TOP, 32, 17);
 }
 
+/* Guarded closure splice entry at a flagged CALL_VALUE,
+   mirroring emit_closure_inline in general.c: drain, guard
+   the closure operand against the candidate function and
+   capture count, depth check, bind arguments and retained
+   captures into the inline locals, release the closure
+   operand, and fall into the spliced body; a guard miss
+   takes the shared CALL_VALUE helper with the operand stack
+   untouched and lands past the splice exit. */
+static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
+                                size_t offset, size_t locals,
+                                long depth,
+                                const FreyaJitInlined *inlined) {
+    const FreyaJitInlineSite *site = &inlined->sites[offset];
+    uint16_t argc = freya_jit_read_u16(chunk, offset + 1);
+    size_t closure_slot = locals + (size_t)depth - argc - 1;
+    size_t miss[3];
+    size_t done;
+    size_t i;
+    {
+        size_t skip_drain;
+        freya_a64_ldr(gen, 9, CTX, 56);
+        freya_a64_ldr(gen, 10, 9, 0);
+        skip_drain = freya_a64_cbz(gen, 10);
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_drain, 0,
+                         offset, locals, depth);
+        freya_a64_patch_here(gen, skip_drain);
+    }
+    freya_a64_add_imm(gen, 9, SLOTS, closure_slot * 32, 17);
+    freya_a64_ldr_w(gen, 10, 9, 0);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_FUNCTION);
+    miss[0] = freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_ldr(gen, 9, 9, 8); /* closure array */
+    freya_a64_ldr(gen, 10, 9, 8);
+    freya_a64_cmp_imm(gen, 10, site->captures + 1);
+    miss[1] = freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_ldr(gen, 10, 9, 48); /* items[0] index */
+    freya_a64_mov_imm64(gen, 11, (uint64_t)site->candidate);
+    freya_a64_cmp_reg(gen, 10, 11);
+    miss[2] = freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_ldr(gen, 9, CTX, 24);
+    freya_a64_ldr(gen, 10, 9, 0);
+    freya_a64_cmp_imm(gen, 10, 256);
+    emit_cond_error(gen, FREYA_A64_HS,
+                    FREYA_JIT_ERROR_RECURSION_LIMIT, offset,
+                    locals, depth);
+    for (i = 0; i < argc; i++) {
+        freya_a64_add_imm(gen, 9, SLOTS,
+                          (closure_slot + 1 + i) * 32, 17);
+        freya_a64_add_imm(gen, 12, SLOTS,
+                          (site->base + i) * 32, 17);
+        freya_a64_ldp(gen, 10, 11, 9, 0);
+        freya_a64_stp(gen, 10, 11, 12, 0);
+        freya_a64_ldp(gen, 10, 11, 9, 16);
+        freya_a64_stp(gen, 10, 11, 12, 16);
+    }
+    for (i = 0; i < site->captures; i++) {
+        freya_a64_add_imm(gen, 9, SLOTS, closure_slot * 32, 17);
+        freya_a64_ldr(gen, 9, 9, 8);
+        freya_a64_add_imm(gen, 9, 9, 40 + (i + 1) * 32, 17);
+        freya_a64_add_imm(gen, TOP, SLOTS,
+                          (site->base + argc + i) * 32, 17);
+        emit_load_retain(gen, 0);
+    }
+    freya_a64_add_imm(gen, 0, SLOTS, closure_slot * 32, 17);
+    emit_call(gen, (uintptr_t)&freya_jit_release_slot);
+    freya_a64_add_imm(gen, TOP, SLOTS, closure_slot * 32, 17);
+    done = freya_a64_b_local(gen);
+    for (i = 0; i < 3; i++) {
+        freya_a64_patch_here(gen, miss[i]);
+    }
+    emit_helper_call(gen, (uintptr_t)&freya_jit_op_call_value,
+                     argc, offset, locals, depth);
+    freya_a64_b_to(gen, site->end_offset);
+    freya_a64_patch_here(gen, done);
+}
+
 /* Store the value at [x20+value_disp] into the slot in x9
    and pop pop_bytes of operands, mirroring
    emit_store_value_rcx in general.c. */
@@ -1258,8 +1334,7 @@ FreyaJitCode *freya_jit_compile_general(
     /* Proven slot kinds, or NULL when inference proves
        nothing and every runtime check stays. */
     uint8_t *kind_states = freya_jit_general_kind_states(
-        program, function,
-        inlined != NULL ? inlined->inline_check : NULL, depths,
+        program, function, inlined, depths,
         max_stack);
     size_t kind_width = locals + max_stack;
     /* Prologue. Register saves are in reverse epilogue order so
@@ -2005,10 +2080,16 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         case FREYA_OPCODE_CALL_VALUE:
-            emit_helper_call(
-                &gen, (uintptr_t)&freya_jit_op_call_value,
-                freya_jit_read_u16(chunk, offset + 1), offset, locals,
-                depth);
+            if (inlined != NULL &&
+                inlined->inline_check[offset] == 2) {
+                emit_closure_inline(&gen, chunk, offset, locals,
+                                    depth, inlined);
+            } else {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_call_value,
+                    freya_jit_read_u16(chunk, offset + 1), offset,
+                    locals, depth);
+            }
             break;
         case FREYA_OPCODE_CALL_CORE_METHOD:
             if (!emit_core_method_enum_inline(&gen, chunk, offset,
