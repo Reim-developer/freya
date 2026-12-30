@@ -309,6 +309,12 @@ General path:
   pattern binding materializes a private payload slot
   before the first write, exactly where the old
   representation already had one.
+- Array `push` appends inline on x86-64 and ARM64 when the
+  receiver is the uniquely owned local array with spare
+  capacity, under the same copy-on-write uniqueness proof
+  the VM handler makes; a shared receiver, a full array
+  that must grow, or a queued finalizer takes the shared
+  handler with the operands intact.
 - Infallible operations that never grow the stack -- field
   load, enumeration tag and payload with a wider payload,
   `value_or` and the variant tests with a wider payload,

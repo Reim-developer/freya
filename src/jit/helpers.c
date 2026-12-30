@@ -63,6 +63,8 @@ _Static_assert(offsetof(FreyaArray, refcount) == 0, "array layout");
 _Static_assert(offsetof(FreyaArray, length) == 8, "array layout");
 _Static_assert(offsetof(FreyaArray, gc_color) == 24, "array layout");
 _Static_assert(offsetof(FreyaArray, gc_buffered) == 28, "array layout");
+_Static_assert(offsetof(FreyaArray, capacity) == 32,
+               "array layout");
 _Static_assert(offsetof(FreyaArray, items) == 40, "array layout");
 _Static_assert(offsetof(FreyaString, length) == 8, "string layout");
 _Static_assert(offsetof(FreyaString, data) == 24, "string layout");

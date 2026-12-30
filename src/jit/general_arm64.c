@@ -1372,6 +1372,80 @@ static void emit_top_adjust(Gen *gen, long slots) {
     }
 }
 
+/* Inline array push for the uniquely owned receiver with
+   spare capacity, mirroring emit_core_method_push_inline in
+   general.c: the writeback slot and the receiver operand
+   are the array's two owners, so the value operand moves
+   into the spare slot and the receiver operand stays as
+   the result. Every other shape takes the general helper
+   with the operands intact. */
+static int emit_core_method_push_inline(Gen *gen,
+                                        const FreyaChunk *chunk,
+                                        size_t offset,
+                                        size_t locals, long depth) {
+    uint16_t method = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t writeback = freya_jit_read_u16(chunk, offset + 5);
+    size_t helper[8];
+    size_t helper_count = 0;
+    size_t next;
+    size_t i;
+    if (method != FREYA_CORE_ARRAY_PUSH || argc != 2 ||
+        writeback == 0xFFFFu) {
+        return 0;
+    }
+    freya_a64_ldr(gen, 9, CTX, 56); /* finalizers pointer */
+    freya_a64_ldr(gen, 10, 9, 0);
+    helper[helper_count++] = freya_a64_cbnz(gen, 10);
+    freya_a64_ldur_w(gen, 10, TOP, -64); /* receiver kind */
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
+    helper[helper_count++] =
+        freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_ldur(gen, 9, TOP, -56); /* array object */
+    freya_a64_ldr(gen, 10, 9, 0);     /* refcount */
+    freya_a64_cmp_imm(gen, 10, 2);
+    helper[helper_count++] =
+        freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_add_imm(gen, 12, FRAME,
+                      (uint64_t)writeback * 32, 17);
+    freya_a64_ldr_w(gen, 10, 12, 0); /* writeback kind */
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
+    helper[helper_count++] =
+        freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_ldr(gen, 10, 12, 8); /* writeback array */
+    freya_a64_cmp_reg(gen, 9, 10);
+    helper[helper_count++] =
+        freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_ldr(gen, 11, 9, 8);  /* length */
+    freya_a64_ldr(gen, 10, 9, 32); /* capacity */
+    freya_a64_cmp_reg(gen, 11, 10);
+    helper[helper_count++] =
+        freya_a64_b_cond(gen, FREYA_A64_HS);
+    freya_a64_add_imm(gen, 12, 9, 40, 17); /* items */
+    freya_a64_lsl_imm(gen, 10, 11, 5);
+    freya_a64_alu_reg(gen, FREYA_A64_ADD, 12, 12, 10);
+    freya_a64_ldp(gen, 10, 13, TOP, -32);
+    freya_a64_stp(gen, 10, 13, 12, 0);
+    freya_a64_ldp(gen, 10, 13, TOP, -16);
+    freya_a64_stp(gen, 10, 13, 12, 16);
+    freya_a64_add_imm(gen, 11, 11, 1, 17);
+    freya_a64_str(gen, 11, 9, 8); /* length */
+    freya_a64_sub_imm(gen, TOP, TOP, 32, 17);
+    next = freya_a64_b_local(gen);
+    for (i = 0; i < helper_count; i++) {
+        freya_a64_patch_here(gen, helper[i]);
+    }
+    emit_helper_call(
+        gen, (uintptr_t)&freya_jit_op_core_method,
+        (uint64_t)method | ((uint64_t)argc << 16) |
+            ((uint64_t)writeback << 32) |
+            ((uint64_t)freya_jit_read_u16(chunk, offset + 7)
+             << 48),
+        offset, locals, depth);
+    freya_a64_patch_here(gen, next);
+    return 1;
+}
+
 /* Inline value_or and the is_some/is_none/is_success/
    is_failure tests for an enum receiver, mirroring
    emit_core_method_enum_inline in general.c: the general
@@ -2354,7 +2428,9 @@ FreyaJitCode *freya_jit_compile_general(
             }
             break;
         case FREYA_OPCODE_CALL_CORE_METHOD:
-            if (!emit_core_method_enum_inline(&gen, chunk, offset,
+            if (!emit_core_method_push_inline(&gen, chunk, offset,
+                                              locals, depth) &&
+                !emit_core_method_enum_inline(&gen, chunk, offset,
                                               locals, depth)) {
                 emit_helper_call(
                     &gen, (uintptr_t)&freya_jit_op_core_method,
