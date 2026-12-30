@@ -18,48 +18,48 @@ celsius
 END DESCRIPTION
 END COMMENT
 PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
-	PUBLIC FIELD value: T
+	PUBLIC MUTABLE VALUE FIELD value: T
 END STRUCTURE Box
 
 GENERIC IMPLEMENT typing::Convert OF T FOR Box OF T WHERE T: typing::AnyType:
-	PUBLIC FUNCTION convert(SELF: Box OF T) RETURNS T:
+	PUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) RETURNS IMMUTABLE VALUE T:
 		RETURN SELF.value
 	END FUNCTION convert
 END IMPLEMENT Box
 
 PRIVATE STRUCTURE Celsius:
-	PUBLIC FIELD degrees: float
+	PUBLIC MUTABLE VALUE FIELD degrees: float
 END STRUCTURE Celsius
 
 PRIVATE STRUCTURE Fahrenheit:
-	PUBLIC FIELD degrees: float
+	PUBLIC MUTABLE VALUE FIELD degrees: float
 END STRUCTURE Fahrenheit
 
 IMPLEMENT typing::Convert OF Fahrenheit FOR Celsius:
-	PUBLIC FUNCTION convert(SELF: Celsius) RETURNS Fahrenheit:
+	PUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) RETURNS IMMUTABLE VALUE Fahrenheit:
 		RETURN NEW Fahrenheit(degrees: SELF.degrees * 1.8 + 32.0)
 	END FUNCTION convert
 END IMPLEMENT Celsius
 
 IMPLEMENT typing::Convert OF string FOR Celsius:
-	PUBLIC FUNCTION convert(SELF: Celsius) RETURNS string:
+	PUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) RETURNS IMMUTABLE VALUE string:
 		RETURN "celsius"
 	END FUNCTION convert
 END IMPLEMENT Celsius
 
-PRIVATE GENERIC FUNCTION to_integer(value: T) WHERE T: typing::Convert OF integer RETURNS integer:
+PRIVATE GENERIC FUNCTION to_integer(IMMUTABLE VALUE value: T) WHERE T: typing::Convert OF integer RETURNS IMMUTABLE VALUE integer:
 	RETURN value AS integer
 END FUNCTION to_integer
 
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE box: Box OF integer = NEW Box OF integer(value: 41)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE box: Box OF integer = NEW Box OF integer(value: 41)
 	print(box AS integer)
-	VARIABLE named: Box OF string = NEW Box OF string(value: "boxed")
+	IMMUTABLE VALUE VARIABLE named: Box OF string = NEW Box OF string(value: "boxed")
 	print(named AS string)
 	print(to_integer OF (Box OF integer)(box))
-	VARIABLE dynamic_box: DYNAMIC typing::Convert OF integer = box
+	IMMUTABLE VALUE VARIABLE dynamic_box: DYNAMIC typing::Convert OF integer = box
 	print(dynamic_box AS integer)
-	VARIABLE boiling: Celsius = NEW Celsius(degrees: 100.0)
+	IMMUTABLE VALUE VARIABLE boiling: Celsius = NEW Celsius(degrees: 100.0)
 	print((boiling AS Fahrenheit).degrees)
 	print(boiling AS string)
 END FUNCTION main

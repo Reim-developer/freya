@@ -62,6 +62,30 @@ static void rewrite_type(Mono *mono, FreyaType *type, const char *file) {
    to their mangled form and clears type_args, so trait dispatch
    resolution on a substituted receiver recovers the implement type
    arguments from the name. Returns NULL on malformed input. */
+static int parse_mangled_binding_mode(const char **cursor,
+                                      int *is_mutable,
+                                      int *is_reference) {
+    if (strncmp(*cursor, "MUTABLE ", 8) == 0) {
+        *is_mutable = 1;
+        *cursor += 8;
+    } else if (strncmp(*cursor, "IMMUTABLE ", 10) == 0) {
+        *is_mutable = 0;
+        *cursor += 10;
+    } else {
+        return 0;
+    }
+    if (strncmp(*cursor, "REFERENCE ", 10) == 0) {
+        *is_reference = 1;
+        *cursor += 10;
+    } else if (strncmp(*cursor, "VALUE ", 6) == 0) {
+        *is_reference = 0;
+        *cursor += 6;
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
 static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
     FreyaType *type;
     const char *start = *cursor;
@@ -122,7 +146,7 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
             return NULL;
         }
         (*cursor)++;
-    } else if (strncmp(*cursor, "Function(", 9) == 0) {
+    } else if (strncmp(*cursor, "Function(IMMUTABLE VALUE ", 9) == 0) {
         *cursor += 9;
         type = (FreyaType *)freya_arena_alloc(mono->arena, sizeof *type);
         memset(type, 0, sizeof *type);
@@ -144,13 +168,23 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
                 break;
             }
         }
-        if (strncmp(*cursor, ") RETURNS ", 10) != 0) {
+        if (strncmp(*cursor, ") RETURNS IMMUTABLE VALUE ", 10) != 0) {
             return NULL;
         }
         *cursor += 10;
-        type->return_type = parse_mangled_type(mono, cursor);
-        if (type->return_type == NULL) {
-            return NULL;
+        {
+            int is_mutable = 0;
+            int is_reference = 0;
+            if (!parse_mangled_binding_mode(
+                    cursor, &is_mutable, &is_reference)) {
+                return NULL;
+            }
+            type->return_type = parse_mangled_type(mono, cursor);
+            if (type->return_type == NULL) {
+                return NULL;
+            }
+            type->return_type->binding_is_mutable = is_mutable;
+            type->return_type->binding_is_reference = is_reference;
         }
     } else {
         size_t index = 0;

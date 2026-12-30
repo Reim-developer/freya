@@ -42,23 +42,23 @@ run everywhere.
 The subject path is the repository root.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS integer:
-	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
-	VARIABLE release_file: string = path::join(h.subject, ".github/workflows/release.yml")
-	VARIABLE nightly_file: string = path::join(h.subject, ".github/workflows/nightly.yml")
-	VARIABLE release_exists: boolean = h.exists(release_file) AND NOT h.is_dir(release_file)
-	VARIABLE nightly_exists: boolean = h.exists(nightly_file) AND NOT h.is_dir(nightly_file)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
+	IMMUTABLE VALUE VARIABLE release_file: string = path::join(h.subject, ".github/workflows/release.yml")
+	IMMUTABLE VALUE VARIABLE nightly_file: string = path::join(h.subject, ".github/workflows/nightly.yml")
+	IMMUTABLE VALUE VARIABLE release_exists: boolean = h.exists(release_file) AND NOT h.is_dir(release_file)
+	IMMUTABLE VALUE VARIABLE nightly_exists: boolean = h.exists(nightly_file) AND NOT h.is_dir(nightly_file)
 	h.check(".github/workflows/release.yml exists", release_exists, release_file)
 	h.check(".github/workflows/nightly.yml exists", nightly_exists, nightly_file)
-	VARIABLE release: string = CHOOSE fs::read(release_file).value_or(EMPTY STRING) WHEN
+	IMMUTABLE VALUE VARIABLE release: string = CHOOSE fs::read(release_file).value_or(EMPTY STRING) WHEN
 		release_exists OTHERWISE EMPTY STRING
-	VARIABLE nightly: string = CHOOSE fs::read(nightly_file).value_or(EMPTY STRING) WHEN
+	IMMUTABLE VALUE VARIABLE nightly: string = CHOOSE fs::read(nightly_file).value_or(EMPTY STRING) WHEN
 		nightly_exists OTHERWISE EMPTY STRING
-	VARIABLE release_needles: ARRAY OF string =
+	IMMUTABLE VALUE VARIABLE release_needles: ARRAY OF string =
 		ARRAY "WixToolset.UI.wixext/5.0.2", "-ext WixToolset.UI.wixext", "smoke-msi.ps1", "mv \"freya-$version.pkg\" \"freya-${{{{ matrix.slug }}.pkg\"", "-nightly.$(date -u +%Y%m%d)", END
-	VARIABLE release_messages: ARRAY OF string =
+	IMMUTABLE VALUE VARIABLE release_messages: ARRAY OF string =
 		ARRAY "release workflow installs the pinned UI extension", "release workflow builds the MSI with the UI extension", "release workflow smoke-tests the MSI through the both-scope smoke script", "macOS package renamed per architecture so nightly asset names cannot collide", "nightly version stamp carries the build date", END
-	MUTABLE VARIABLE i: integer = 0
+	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN len(release_needles):
 		h.check(release_messages AT i, release_exists AND release.contains(release_needles AT i),
 			"missing: {release_needles AT i}")
@@ -67,8 +67,8 @@ PRIVATE FUNCTION main() RETURNS integer:
 	h.check("release workflow does not assume a per-machine Program Files install",
 		release_exists AND NOT release.contains("ProgramFiles"),
 		"ProgramFiles appears in release.yml")
-	VARIABLE nightly_needles: ARRAY OF string = ARRAY "--prerelease", "channel: nightly" END
-	VARIABLE nightly_messages: ARRAY OF string =
+	IMMUTABLE VALUE VARIABLE nightly_needles: ARRAY OF string = ARRAY "--prerelease", "channel: nightly" END
+	IMMUTABLE VALUE VARIABLE nightly_messages: ARRAY OF string =
 		ARRAY "nightly publishes as a prerelease", "nightly builds through the release workflow", END
 	BIND 0 TO i
 	WHILE i LESS THAN len(nightly_needles):
@@ -76,17 +76,17 @@ PRIVATE FUNCTION main() RETURNS integer:
 			"missing: {nightly_needles AT i}")
 		BIND i + 1 TO i
 	END
-	VARIABLE linux_packages: string =
+	IMMUTABLE VALUE VARIABLE linux_packages: string =
 		fs::read(path::join(h.subject, "packaging/linux/build-packages.sh")).value_or(EMPTY STRING)
-	VARIABLE macos_package: string = fs::read(path::join(h.subject, "packaging/macos/build-pkg.sh"))
+	IMMUTABLE VALUE VARIABLE macos_package: string = fs::read(path::join(h.subject, "packaging/macos/build-pkg.sh"))
 		.value_or(EMPTY STRING)
-	VARIABLE homebrew: string = fs::read(path::join(h.subject, "packaging/homebrew/freya.rb"))
+	IMMUTABLE VALUE VARIABLE homebrew: string = fs::read(path::join(h.subject, "packaging/homebrew/freya.rb"))
 		.value_or(EMPTY STRING)
-	VARIABLE packaging_texts: ARRAY OF string =
+	IMMUTABLE VALUE VARIABLE packaging_texts: ARRAY OF string =
 		ARRAY linux_packages, linux_packages, linux_packages, macos_package, homebrew, linux_packages, linux_packages, macos_package END
-	VARIABLE packaging_needles: ARRAY OF string =
+	IMMUTABLE VALUE VARIABLE packaging_needles: ARRAY OF string =
 		ARRAY "cp \"$root/bin/freya-lsp\" \"$deb_root/usr/bin/freya-lsp\"", "cp \"$root/bin/freya-lsp\" \"$rpm_root/root/usr/bin/freya-lsp\"", "\n/usr/bin/freya-lsp\n", "cp \"$root/bin/freya-lsp\" \"$stage/usr/local/bin/freya-lsp\"", "bin.install \"bin/freya-lsp\"", "dpkg-deb -c", "rpm -qpl", "pkgutil --payload-files", END
-	VARIABLE packaging_messages: ARRAY OF string =
+	IMMUTABLE VALUE VARIABLE packaging_messages: ARRAY OF string =
 		ARRAY "deb installs freya-lsp in usr/bin beside freya", "rpm payload carries freya-lsp in usr/bin beside freya", "rpm %files lists usr/bin/freya-lsp", "macOS pkg installs freya-lsp in usr/local/bin beside freya", "Homebrew formula installs freya-lsp beside freya", "deb build asserts the built payload contains both binaries", "rpm build asserts the built payload contains both binaries", "pkg build asserts the built payload contains both binaries", END
 	BIND 0 TO i
 	WHILE i LESS THAN len(packaging_needles):
@@ -98,8 +98,8 @@ PRIVATE FUNCTION main() RETURNS integer:
 	RETURN h.finish("release_assets", CHOOSE 20 WHEN h.is_windows() OTHERWISE 27)
 END FUNCTION main
 
-PRIVATE FUNCTION checksum_checks(MUTABLE VARIABLE h: harness::Harness, release: string,
-	nightly: string) RETURNS harness::Harness:
+PRIVATE FUNCTION checksum_checks(MUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE release: string,
+	IMMUTABLE VALUE nightly: string) RETURNS IMMUTABLE VALUE harness::Harness:
 	h.check("release workflow generates no per-file .sha256 assets",
 		NOT release.contains(".sha256"), ".sha256 appears in release.yml")
 	h.check("nightly publishes one CHECKSUMS.txt from packaging/checksums.sh", nightly
@@ -109,53 +109,53 @@ PRIVATE FUNCTION checksum_checks(MUTABLE VARIABLE h: harness::Harness, release: 
 	IF h.is_windows():
 		RETURN h
 	END
-	VARIABLE script: string = path::join(h.subject, "packaging/checksums.sh")
-	VARIABLE dir: string = h.temp_dir("checksums")
+	IMMUTABLE VALUE VARIABLE script: string = path::join(h.subject, "packaging/checksums.sh")
+	IMMUTABLE VALUE VARIABLE dir: string = h.temp_dir("checksums")
 	h.write(path::join(dir, "zeta.bin"), "zeta\n")
 	h.write(path::join(dir, "alpha.bin"), "alpha\n")
-	VARIABLE made: process::Output =
+	IMMUTABLE VALUE VARIABLE made: process::Output =
 		h.run_program_in("sh", ARRAY script, "zeta.bin", "alpha.bin" END, dir)
-	VARIABLE alpha_digest: string = crypto::sha256_file(path::join(dir, "alpha.bin"))
+	IMMUTABLE VALUE VARIABLE alpha_digest: string = crypto::sha256_file(path::join(dir, "alpha.bin"))
 		.value_or(EMPTY STRING)
-	VARIABLE zeta_digest: string = crypto::sha256_file(path::join(dir, "zeta.bin"))
+	IMMUTABLE VALUE VARIABLE zeta_digest: string = crypto::sha256_file(path::join(dir, "zeta.bin"))
 		.value_or(EMPTY STRING)
-	VARIABLE expected: string = "{alpha_digest}  alpha.bin\n" + "{zeta_digest}  zeta.bin\n"
-	VARIABLE actual: string = h.read(path::join(dir, "CHECKSUMS.txt"))
+	IMMUTABLE VALUE VARIABLE expected: string = "{alpha_digest}  alpha.bin\n" + "{zeta_digest}  zeta.bin\n"
+	IMMUTABLE VALUE VARIABLE actual: string = h.read(path::join(dir, "CHECKSUMS.txt"))
 	h.check("checksums.sh writes one sorted CHECKSUMS.txt with exact digests", made.status EQUAL
 		0 AND actual EQUAL expected AND alpha_digest NOT EQUAL EMPTY STRING AND
 		zeta_digest NOT EQUAL EMPTY STRING,
 		"status {made.status} stderr {made.stderr} content {actual}")
-	VARIABLE verify_command: string = "if command -v sha256sum >/dev/null 2>&1; then " +
+	IMMUTABLE VALUE VARIABLE verify_command: string = "if command -v sha256sum >/dev/null 2>&1; then " +
 		"sha256sum -c CHECKSUMS.txt; else " + "shasum -a 256 -c CHECKSUMS.txt; fi"
-	VARIABLE verified: process::Output = h.run_program_in("sh", ARRAY "-c", verify_command END, dir)
+	IMMUTABLE VALUE VARIABLE verified: process::Output = h.run_program_in("sh", ARRAY "-c", verify_command END, dir)
 	h.check("sha256sum -c CHECKSUMS.txt verifies every artifact", verified.status EQUAL 0,
 		"status {verified.status} stdout {verified.stdout} " + "stderr {verified.stderr}")
 	h.write(path::join(dir, "alpha.bin"), "tampered\n")
-	VARIABLE tampered: process::Output = h.run_program_in("sh", ARRAY "-c", verify_command END, dir)
+	IMMUTABLE VALUE VARIABLE tampered: process::Output = h.run_program_in("sh", ARRAY "-c", verify_command END, dir)
 	h.check("a tampered artifact fails CHECKSUMS.txt verification", tampered.status NOT EQUAL 0,
 		"status {tampered.status} stdout {tampered.stdout}")
-	MUTABLE VARIABLE scattered: boolean = FALSE
-	FOR name: string IN h.list_dir(dir):
+	MUTABLE VALUE VARIABLE scattered: boolean = FALSE
+	FOR IMMUTABLE VALUE name: string IN h.list_dir(dir):
 		IF name.ends_with(".sha256"):
 			BIND TRUE TO scattered
 		END
 	END
 	h.check("checksums.sh produces no per-file .sha256 files", NOT scattered,
 		"a .sha256 file appeared beside CHECKSUMS.txt")
-	VARIABLE dup_dir: string = h.temp_dir("checksums-duplicate")
+	IMMUTABLE VALUE VARIABLE dup_dir: string = h.temp_dir("checksums-duplicate")
 	h.write(path::join(dup_dir, "one/same.bin"), "one\n")
 	h.write(path::join(dup_dir, "two/same.bin"), "two\n")
-	VARIABLE duplicate: process::Output =
+	IMMUTABLE VALUE VARIABLE duplicate: process::Output =
 		h.run_program_in("sh", ARRAY script, "one/same.bin", "two/same.bin" END, dup_dir)
 	h.check("checksums.sh rejects duplicate artifact basenames", duplicate.status NOT EQUAL 0 AND
 		NOT h.exists(path::join(dup_dir, "CHECKSUMS.txt")),
 		"status {duplicate.status} stderr {duplicate.stderr}")
-	VARIABLE missing: process::Output =
+	IMMUTABLE VALUE VARIABLE missing: process::Output =
 		h.run_program_in("sh", ARRAY script, "no-such-artifact.bin" END, dup_dir)
 	h.check("checksums.sh rejects a missing artifact", missing.status NOT EQUAL 0 AND NOT h
 		.exists(path::join(dup_dir, "CHECKSUMS.txt")),
 		"status {missing.status} stderr {missing.stderr}")
-	VARIABLE bare: process::Output = h.run_program_in("sh", ARRAY script END, dup_dir)
+	IMMUTABLE VALUE VARIABLE bare: process::Output = h.run_program_in("sh", ARRAY script END, dup_dir)
 	h.check("checksums.sh rejects an empty artifact list", bare.status NOT EQUAL 0 AND NOT h
 		.exists(path::join(dup_dir, "CHECKSUMS.txt")), "status {bare.status} stderr {bare.stderr}")
 	RETURN h

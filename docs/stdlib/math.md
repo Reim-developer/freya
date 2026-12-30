@@ -8,17 +8,17 @@ FROM std IMPORT math
 
 | Function | Semantics |
 | --- | --- |
-| `clamp(value: T, low: T, high: T) WHERE T: Ord RETURNS T` | `value` bounded to the `low..=high` range. |
-| `sign(value: integer) RETURNS integer` | 1, -1, or 0. |
-| `gcd(a: integer, b: integer) RETURNS integer` | Greatest common divisor of the absolute values. `gcd(0, 0)` is 0. |
-| `lcm(a: integer, b: integer) RETURNS integer` | Least common multiple; 0 when either input is 0. Overflow of the result is a runtime error, like all `integer` arithmetic. |
-| `pow_integer(base: integer, exponent: integer) RETURNS integer` | Integer power by squaring. A negative exponent fails an assertion; overflow is a runtime error. |
-| `factorial(n: integer) RETURNS integer` | `n!`. A negative `n` fails an assertion; overflow is a runtime error. |
-| `is_prime(n: integer) RETURNS boolean` | Trial division up to the square root. |
-| `sum_to(n: integer) RETURNS integer` | `1 + 2 + ... + n` for `n >= 0`, computed in O(1). A negative `n` fails an assertion. |
-| `lerp(a: float, b: float, t: float) RETURNS float` | Linear interpolation; `t` is not clamped. |
-| `average(xs: ARRAY OF integer) RETURNS Maybe OF float` | Mean, or `None` for an empty array. |
-| `median(xs: ARRAY OF integer) RETURNS Maybe OF float` | Median of a copy; the input order is preserved. For an even count the mean of the two middle values is returned. `None` for an empty array. |
+| `clamp(IMMUTABLE VALUE value: T, IMMUTABLE VALUE low: T, IMMUTABLE VALUE high: T) WHERE T: Ord RETURNS IMMUTABLE VALUE T` | `value` bounded to the `low..=high` range. |
+| `sign(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer` | 1, -1, or 0. |
+| `gcd(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer` | Greatest common divisor of the absolute values. `gcd(0, 0)` is 0. |
+| `lcm(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer` | Least common multiple; 0 when either input is 0. Overflow of the result is a runtime error, like all `integer` arithmetic. |
+| `pow_integer(IMMUTABLE VALUE base: integer, IMMUTABLE VALUE exponent: integer) RETURNS IMMUTABLE VALUE integer` | Integer power by squaring. A negative exponent fails an assertion; overflow is a runtime error. |
+| `factorial(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer` | `n!`. A negative `n` fails an assertion; overflow is a runtime error. |
+| `is_prime(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE boolean` | Trial division up to the square root. |
+| `sum_to(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer` | `1 + 2 + ... + n` for `n >= 0`, computed in O(1). A negative `n` fails an assertion. |
+| `lerp(IMMUTABLE VALUE a: float, IMMUTABLE VALUE b: float, IMMUTABLE VALUE t: float) RETURNS IMMUTABLE VALUE float` | Linear interpolation; `t` is not clamped. |
+| `average(IMMUTABLE VALUE xs: ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe OF float` | Mean, or `None` for an empty array. |
+| `median(IMMUTABLE VALUE xs: ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe OF float` | Median of a copy; the input order is preserved. For an even count the mean of the two middle values is returned. `None` for an empty array. |
 
 The builtin math functions `abs`, `min`, `max`, `sqrt`, `floor`,
 `ceil`, and `pow` are in [Builtins](../reference/builtins.md#math).
@@ -26,7 +26,7 @@ The builtin math functions `abs`, `min`, `max`, `sqrt`, `floor`,
 ```freya run
 FROM std IMPORT math
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(math::clamp OF integer(42, 0, 10))
     print(math::sign(-7))
     print(math::gcd(48, 36))

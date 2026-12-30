@@ -28,13 +28,13 @@ foreign working directory.
 END DESCRIPTION
 END COMMENT
 PUBLIC CLASS Harness:
-	PUBLIC FIELD binary: string
-	PUBLIC FIELD subject: string
-	PUBLIC FIELD work: string
-	PUBLIC FIELD root: string
-	PRIVATE FIELD context: hippo::Context
-	PRIVATE FIELD counter: integer
-	PUBLIC CONSTRUCTOR(binary: string, subject: string, work: string, root: string):
+	PUBLIC MUTABLE VALUE FIELD binary: string
+	PUBLIC MUTABLE VALUE FIELD subject: string
+	PUBLIC MUTABLE VALUE FIELD work: string
+	PUBLIC MUTABLE VALUE FIELD root: string
+	PRIVATE MUTABLE VALUE FIELD context: hippo::Context
+	PRIVATE MUTABLE VALUE FIELD counter: integer
+	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE binary: string, IMMUTABLE VALUE subject: string, IMMUTABLE VALUE work: string, IMMUTABLE VALUE root: string):
 		BIND binary TO SELF.binary
 		BIND subject TO SELF.subject
 		BIND work TO SELF.work
@@ -49,9 +49,9 @@ PUBLIC CLASS Harness:
 	silently.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION check(MUTABLE VARIABLE SELF: SELF, name: string, condition: boolean,
-		detail: string) RETURNS void:
-		MUTABLE VARIABLE context: hippo::Context = SELF.context
+	PUBLIC FUNCTION check(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE condition: boolean,
+		IMMUTABLE VALUE detail: string) RETURNS IMMUTABLE VALUE void:
+		MUTABLE VALUE VARIABLE context: hippo::Context = SELF.context
 		context.check(name, condition, detail)
 		BIND context TO SELF.context
 	END FUNCTION check
@@ -60,10 +60,10 @@ PUBLIC CLASS Harness:
 	A fresh empty directory under the work root.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION temp_dir(MUTABLE VARIABLE SELF: SELF, label: string) RETURNS string:
+	PUBLIC FUNCTION temp_dir(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE string:
 		BIND SELF.counter + 1 TO SELF.counter
-		VARIABLE dir: string = path::join(SELF.work, "{label}-{SELF.counter}")
-		VARIABLE made: Result OF integer AND string = fs::mkdir_all(dir)
+		IMMUTABLE VALUE VARIABLE dir: string = path::join(SELF.work, "{label}-{SELF.counter}")
+		IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(dir)
 		IF made.is_failure():
 			print("harness: cannot create {dir}")
 			exit(2)
@@ -76,16 +76,16 @@ PUBLIC CLASS Harness:
 	error, not a check failure.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION write(SELF: SELF, file: string, content: string) RETURNS void:
-		VARIABLE parent: string = path::dirname(file)
-		VARIABLE made: Result OF integer AND string = fs::mkdir_all(parent)
-		VARIABLE written: Result OF integer AND string = fs::write(file, content)
+	PUBLIC FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string, IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE void:
+		IMMUTABLE VALUE VARIABLE parent: string = path::dirname(file)
+		IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(parent)
+		IMMUTABLE VALUE VARIABLE written: Result OF integer AND string = fs::write(file, content)
 		IF made.is_failure() OR written.is_failure():
 			print("harness: cannot write {file}")
 			exit(2)
 		END
 	END FUNCTION write
-	PUBLIC FUNCTION read(SELF: SELF, file: string) RETURNS string:
+	PUBLIC FUNCTION read(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE string:
 		RETURN fs::read(file).value_or(EMPTY STRING)
 	END FUNCTION read
 	COMMENT
@@ -96,7 +96,7 @@ PUBLIC CLASS Harness:
 	the suite's foreign working directory.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION resolve(SELF: SELF, file: string) RETURNS string:
+	PUBLIC FUNCTION resolve(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE string:
 		IF path::is_absolute(file):
 			RETURN file
 		END
@@ -113,7 +113,7 @@ PUBLIC CLASS Harness:
 	-999 Output carrying the message on stderr.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION run(SELF: SELF, arguments: ARRAY OF string) RETURNS process::Output:
+	PUBLIC FUNCTION run(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE arguments: ARRAY OF string) RETURNS IMMUTABLE VALUE process::Output:
 		RETURN SELF.run_full(arguments, ARRAY END, EMPTY STRING, FALSE, EMPTY STRING, 30000)
 	END FUNCTION run
 	COMMENT
@@ -122,13 +122,13 @@ PUBLIC CLASS Harness:
 	subprocess-heavy checks.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION run_long(SELF: SELF, arguments: ARRAY OF string,
-		cwd: string) RETURNS process::Output:
+	PUBLIC FUNCTION run_long(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE arguments: ARRAY OF string,
+		IMMUTABLE VALUE cwd: string) RETURNS IMMUTABLE VALUE process::Output:
 		RETURN SELF.run_full(arguments, ARRAY END, EMPTY STRING, FALSE, cwd, 600000)
 	END FUNCTION run_long
-	PUBLIC FUNCTION run_full(SELF: SELF, arguments: ARRAY OF string, env_pairs: ARRAY OF string,
-		stdin_text: string, stdin_piped: boolean, cwd: string,
-		timeout_ms: integer) RETURNS process::Output:
+	PUBLIC FUNCTION run_full(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE arguments: ARRAY OF string, IMMUTABLE VALUE env_pairs: ARRAY OF string,
+		IMMUTABLE VALUE stdin_text: string, IMMUTABLE VALUE stdin_piped: boolean, IMMUTABLE VALUE cwd: string,
+		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE process::Output:
 		RETURN SELF.run_env(arguments, env_pairs, ARRAY END, stdin_text, stdin_piped, cwd,
 			timeout_ms)
 	END FUNCTION run_full
@@ -139,16 +139,16 @@ PUBLIC CLASS Harness:
 	in from the launcher environment.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION run_env(SELF: SELF, arguments: ARRAY OF string, env_pairs: ARRAY OF string,
-		env_removals: ARRAY OF string, stdin_text: string, stdin_piped: boolean, cwd: string,
-		timeout_ms: integer) RETURNS process::Output:
-		MUTABLE VARIABLE cmd: process::Command = process::command(SELF.binary)
+	PUBLIC FUNCTION run_env(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE arguments: ARRAY OF string, IMMUTABLE VALUE env_pairs: ARRAY OF string,
+		IMMUTABLE VALUE env_removals: ARRAY OF string, IMMUTABLE VALUE stdin_text: string, IMMUTABLE VALUE stdin_piped: boolean, IMMUTABLE VALUE cwd: string,
+		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE process::Output:
+		MUTABLE VALUE VARIABLE cmd: process::Command = process::command(SELF.binary)
 		cmd.args(arguments)
-		FOR pair: string IN env_pairs:
-			VARIABLE at: integer = pair_index(pair)
+		FOR IMMUTABLE VALUE pair: string IN env_pairs:
+			IMMUTABLE VALUE VARIABLE at: integer = pair_index(pair)
 			cmd.env(pair AT 0..at, pair AT (at + 1)..len(pair))
 		END
-		FOR name: string IN env_removals:
+		FOR IMMUTABLE VALUE name: string IN env_removals:
 			cmd.env_remove(name)
 		END
 		IF stdin_piped:
@@ -159,14 +159,14 @@ PUBLIC CLASS Harness:
 		END
 		cmd.timeout_ms(timeout_ms)
 		MATCH cmd.output():
-			CASE Success(out):
+			CASE Success(IMMUTABLE VALUE out):
 				IF out.timed_out:
 					RETURN NEW process::Output(status: 124, signal: out.signal, stdout: out.stdout,
 						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: TRUE)
 				END
 				RETURN out
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				RETURN NEW process::Output(status: -999, signal: 0, stdout: EMPTY STRING, stderr: message,
 					timed_out: FALSE)
 			END
@@ -177,8 +177,8 @@ PUBLIC CLASS Harness:
 	Runs an arbitrary program with the short bound.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION run_program(SELF: SELF, program: string,
-		arguments: ARRAY OF string) RETURNS process::Output:
+	PUBLIC FUNCTION run_program(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE program: string,
+		IMMUTABLE VALUE arguments: ARRAY OF string) RETURNS IMMUTABLE VALUE process::Output:
 		RETURN SELF.run_program_full(program, arguments, ARRAY END, ARRAY END, EMPTY STRING, 30000)
 	END FUNCTION run_program
 	COMMENT
@@ -187,8 +187,8 @@ PUBLIC CLASS Harness:
 	(git fixture setup) with the short bound.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION run_program_in(SELF: SELF, program: string, arguments: ARRAY OF string,
-		cwd: string) RETURNS process::Output:
+	PUBLIC FUNCTION run_program_in(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE program: string, IMMUTABLE VALUE arguments: ARRAY OF string,
+		IMMUTABLE VALUE cwd: string) RETURNS IMMUTABLE VALUE process::Output:
 		RETURN SELF.run_program_full(program, arguments, ARRAY END, ARRAY END, cwd, 30000)
 	END FUNCTION run_program_in
 	COMMENT
@@ -202,16 +202,16 @@ PUBLIC CLASS Harness:
 	shipped binary.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION run_program_full(SELF: SELF, program: string, arguments: ARRAY OF string,
-		env_pairs: ARRAY OF string, env_removals: ARRAY OF string, cwd: string,
-		timeout_ms: integer) RETURNS process::Output:
-		MUTABLE VARIABLE cmd: process::Command = process::command(program)
+	PUBLIC FUNCTION run_program_full(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE program: string, IMMUTABLE VALUE arguments: ARRAY OF string,
+		IMMUTABLE VALUE env_pairs: ARRAY OF string, IMMUTABLE VALUE env_removals: ARRAY OF string, IMMUTABLE VALUE cwd: string,
+		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE process::Output:
+		MUTABLE VALUE VARIABLE cmd: process::Command = process::command(program)
 		cmd.args(arguments)
-		FOR pair: string IN env_pairs:
-			VARIABLE at: integer = pair_index(pair)
+		FOR IMMUTABLE VALUE pair: string IN env_pairs:
+			IMMUTABLE VALUE VARIABLE at: integer = pair_index(pair)
 			cmd.env(pair AT 0..at, pair AT (at + 1)..len(pair))
 		END
-		FOR name: string IN env_removals:
+		FOR IMMUTABLE VALUE name: string IN env_removals:
 			cmd.env_remove(name)
 		END
 		IF cwd NOT EQUAL EMPTY STRING:
@@ -219,14 +219,14 @@ PUBLIC CLASS Harness:
 		END
 		cmd.timeout_ms(timeout_ms)
 		MATCH cmd.output():
-			CASE Success(out):
+			CASE Success(IMMUTABLE VALUE out):
 				IF out.timed_out:
 					RETURN NEW process::Output(status: 124, signal: out.signal, stdout: out.stdout,
 						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: TRUE)
 				END
 				RETURN out
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				RETURN NEW process::Output(status: -999, signal: 0, stdout: EMPTY STRING, stderr: message,
 					timed_out: FALSE)
 			END
@@ -238,10 +238,10 @@ PUBLIC CLASS Harness:
 	with the given command ("run" or "check").
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION program(MUTABLE VARIABLE SELF: SELF, source: string,
-		command: string) RETURNS process::Output:
-		VARIABLE dir: string = SELF.temp_dir("program")
-		VARIABLE file: string = path::join(dir, "main.frey")
+	PUBLIC FUNCTION program(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE source: string,
+		IMMUTABLE VALUE command: string) RETURNS IMMUTABLE VALUE process::Output:
+		IMMUTABLE VALUE VARIABLE dir: string = SELF.temp_dir("program")
+		IMMUTABLE VALUE VARIABLE file: string = path::join(dir, "main.frey")
 		SELF.write(file, source)
 		RETURN SELF.run(ARRAY command, file END)
 	END FUNCTION program
@@ -251,21 +251,21 @@ PUBLIC CLASS Harness:
 	arrays) and runs the binary on its entry file.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION module_program(MUTABLE VARIABLE SELF: SELF, names: ARRAY OF string,
-		sources: ARRAY OF string, entry: string, command: string) RETURNS process::Output:
-		VARIABLE dir: string = SELF.temp_dir("modules")
-		MUTABLE VARIABLE declarations: string = EMPTY STRING
-		MUTABLE VARIABLE i: integer = 0
+	PUBLIC FUNCTION module_program(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE names: ARRAY OF string,
+		IMMUTABLE VALUE sources: ARRAY OF string, IMMUTABLE VALUE entry: string, IMMUTABLE VALUE command: string) RETURNS IMMUTABLE VALUE process::Output:
+		IMMUTABLE VALUE VARIABLE dir: string = SELF.temp_dir("modules")
+		MUTABLE VALUE VARIABLE declarations: string = EMPTY STRING
+		MUTABLE VALUE VARIABLE i: integer = 0
 		WHILE i LESS THAN len(names):
 			SELF.write(path::join(dir, names AT i), sources AT i)
-			VARIABLE stem: string = names AT i AT 0..(len(names AT i) - 5)
+			IMMUTABLE VALUE VARIABLE stem: string = names AT i AT 0..(len(names AT i) - 5)
 			BIND declarations + "\tb.crate(\"{stem}\", root: \"{names AT i}\")\n" TO declarations
 			BIND i + 1 TO i
 		END
 		SELF.write(path::join(dir, "build.frey"),
 			"FROM std IMPORT build\n" +
 	"\n" +
-	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n" +
+	"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 	"{declarations}\tRETURN b.graph(ARRAY END)\n" +
 	"END FUNCTION targets\n")
 		RETURN SELF.run(ARRAY command, path::join(dir, entry) END)
@@ -276,13 +276,13 @@ PUBLIC CLASS Harness:
 	agree on stdout, stderr, and exit code.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION differential(MUTABLE VARIABLE SELF: SELF, name: string,
-		source: string) RETURNS void:
-		VARIABLE dir: string = SELF.temp_dir("differential")
-		VARIABLE file: string = path::join(dir, "main.frey")
+	PUBLIC FUNCTION differential(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
+		IMMUTABLE VALUE source: string) RETURNS IMMUTABLE VALUE void:
+		IMMUTABLE VALUE VARIABLE dir: string = SELF.temp_dir("differential")
+		IMMUTABLE VALUE VARIABLE file: string = path::join(dir, "main.frey")
 		SELF.write(file, source)
-		VARIABLE jit: process::Output = SELF.run(ARRAY "run", file END)
-		VARIABLE vm: process::Output = SELF.run(ARRAY "run", "--no-jit", file END)
+		IMMUTABLE VALUE VARIABLE jit: process::Output = SELF.run(ARRAY "run", file END)
+		IMMUTABLE VALUE VARIABLE vm: process::Output = SELF.run(ARRAY "run", "--no-jit", file END)
 		SELF.check("differential {name}", jit.status EQUAL vm.status AND jit.stdout EQUAL vm
 			.stdout AND jit.stderr EQUAL vm.stderr,
 			"jit=({jit.status},{jit.stdout},{jit.stderr}) vm=({vm.status},{vm.stdout},{vm.stderr})")
@@ -293,10 +293,10 @@ PUBLIC CLASS Harness:
 	Whether a path exists / is a directory.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION exists(SELF: SELF, file: string) RETURNS boolean:
+	PUBLIC FUNCTION exists(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE boolean:
 		RETURN fs::exists(file)
 	END FUNCTION exists
-	PUBLIC FUNCTION is_dir(SELF: SELF, file: string) RETURNS boolean:
+	PUBLIC FUNCTION is_dir(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE boolean:
 		RETURN fs::is_dir(file)
 	END FUNCTION is_dir
 	COMMENT
@@ -306,8 +306,8 @@ PUBLIC CLASS Harness:
 	silently test stale state.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION remove_all(SELF: SELF, file: string) RETURNS void:
-		VARIABLE removed: Result OF integer AND string = fs::remove_all(file)
+	PUBLIC FUNCTION remove_all(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE void:
+		IMMUTABLE VALUE VARIABLE removed: Result OF integer AND string = fs::remove_all(file)
 		IF removed.is_failure():
 			print("harness: cannot remove {file}")
 			exit(2)
@@ -318,8 +318,8 @@ PUBLIC CLASS Harness:
 	Sorted entry names of a directory; empty when missing.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION list_dir(SELF: SELF, dir: string) RETURNS ARRAY OF string:
-		MUTABLE VARIABLE names: ARRAY OF string = fs::read_dir(dir).value_or(ARRAY END)
+	PUBLIC FUNCTION list_dir(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE dir: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
+		MUTABLE VALUE VARIABLE names: ARRAY OF string = fs::read_dir(dir).value_or(ARRAY END)
 		names.sort()
 		RETURN names
 	END FUNCTION list_dir
@@ -329,20 +329,20 @@ PUBLIC CLASS Harness:
 	example project), creating parents.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION copy_tree(SELF: SELF, from_dir: string, to_dir: string) RETURNS void:
-		VARIABLE made: Result OF integer AND string = fs::mkdir_all(to_dir)
+	PUBLIC FUNCTION copy_tree(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE from_dir: string, IMMUTABLE VALUE to_dir: string) RETURNS IMMUTABLE VALUE void:
+		IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(to_dir)
 		IF made.is_failure():
 			print("harness: cannot create {to_dir}")
 			exit(2)
 		END
-		FOR name: string IN SELF.list_dir(from_dir):
-			VARIABLE source: string = path::join(from_dir, name)
-			VARIABLE target: string = path::join(to_dir, name)
+		FOR IMMUTABLE VALUE name: string IN SELF.list_dir(from_dir):
+			IMMUTABLE VALUE VARIABLE source: string = path::join(from_dir, name)
+			IMMUTABLE VALUE VARIABLE target: string = path::join(to_dir, name)
 			IF fs::is_dir(source):
 				SELF.copy_tree(source, target)
 			ELSE:
-				VARIABLE bytes: ARRAY OF integer = fs::read_bytes(source).value_or(ARRAY END)
-				VARIABLE written: Result OF integer AND string = fs::write_bytes(target, bytes)
+				IMMUTABLE VALUE VARIABLE bytes: ARRAY OF integer = fs::read_bytes(source).value_or(ARRAY END)
+				IMMUTABLE VALUE VARIABLE written: Result OF integer AND string = fs::write_bytes(target, bytes)
 				IF written.is_failure():
 					print("harness: cannot copy {source}")
 					exit(2)
@@ -356,7 +356,7 @@ PUBLIC CLASS Harness:
 	spelling: freya.exe on Windows, freya elsewhere.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION is_windows(SELF: SELF) RETURNS boolean:
+	PUBLIC FUNCTION is_windows(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE boolean:
 		RETURN SELF.binary.ends_with(".exe") OR env("OS").value_or(EMPTY STRING) EQUAL "Windows_NT"
 	END FUNCTION is_windows
 	COMMENT
@@ -367,10 +367,10 @@ PUBLIC CLASS Harness:
 	on purpose, never silently.
 	END DESCRIPTION
 	END COMMENT
-	PUBLIC FUNCTION finish(SELF: SELF, shard: string, expected: integer) RETURNS integer:
-		VARIABLE outcome: hippo::Outcome = SELF.context.outcome()
+	PUBLIC FUNCTION finish(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE shard: string, IMMUTABLE VALUE expected: integer) RETURNS IMMUTABLE VALUE integer:
+		IMMUTABLE VALUE VARIABLE outcome: hippo::Outcome = SELF.context.outcome()
 		IF outcome.checks NOT EQUAL expected:
-			FOR failure: string IN outcome.failures:
+			FOR IMMUTABLE VALUE failure: string IN outcome.failures:
 				print("FAIL e2e::{shard}: {failure}")
 			END
 			print("e2e {shard}: check count {outcome.checks} does not match the pinned total {expected}")
@@ -378,13 +378,13 @@ PUBLIC CLASS Harness:
 		END
 		RETURN hippo::run_suites(ARRAY hippo::suite("e2e",
 			ARRAY hippo::test_case(shard,
-			ANONYMOUS FUNCTION CAPTURE outcome () RETURNS hippo::Outcome THEN outcome), END) END,
+			ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE outcome () RETURNS IMMUTABLE VALUE hippo::Outcome THEN outcome), END) END,
 			ARRAY END)
 	END FUNCTION finish
 END CLASS Harness
 
-PRIVATE FUNCTION pair_index(pair: string) RETURNS integer:
-	MUTABLE VARIABLE i: integer = 0
+PRIVATE FUNCTION pair_index(IMMUTABLE VALUE pair: string) RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN len(pair):
 		IF pair.byte_at(i) EQUAL 61:
 			RETURN i
@@ -399,13 +399,13 @@ DESCRIPTION
 Builds the harness from the launcher environment.
 END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION harness_new() RETURNS Harness:
-	VARIABLE binary: string = env("FREYA_E2E_BINARY").value_or(EMPTY STRING)
-	VARIABLE subject: string = env("FREYA_E2E_SUBJECT").value_or(EMPTY STRING)
-	VARIABLE work: string = env("FREYA_E2E_WORK").value_or(EMPTY STRING)
-	VARIABLE root: string = env("FREYA_E2E_ROOT").value_or(EMPTY STRING)
+PUBLIC FUNCTION harness_new() RETURNS IMMUTABLE VALUE Harness:
+	IMMUTABLE VALUE VARIABLE binary: string = env("FREYA_E2E_BINARY").value_or(EMPTY STRING)
+	IMMUTABLE VALUE VARIABLE subject: string = env("FREYA_E2E_SUBJECT").value_or(EMPTY STRING)
+	IMMUTABLE VALUE VARIABLE work: string = env("FREYA_E2E_WORK").value_or(EMPTY STRING)
+	IMMUTABLE VALUE VARIABLE root: string = env("FREYA_E2E_ROOT").value_or(EMPTY STRING)
 	IF binary EQUAL EMPTY STRING OR subject EQUAL EMPTY STRING OR work EQUAL EMPTY STRING OR root EQUAL EMPTY STRING:
-		print("harness: FREYA_E2E_BINARY, FREYA_E2E_SUBJECT, FREYA_E2E_WORK, and FREYA_E2E_ROOT must be set by the launcher")
+		print("IMMUTABLE VALUE harness: FREYA_E2E_BINARY, FREYA_E2E_SUBJECT, FREYA_E2E_WORK, and FREYA_E2E_ROOT must be set by the launcher")
 		exit(2)
 	END
 	RETURN NEW Harness(binary, subject, work, root)
@@ -416,11 +416,11 @@ DESCRIPTION
 Wall-clock seconds.
 END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION now_seconds() RETURNS float:
+PUBLIC FUNCTION now_seconds() RETURNS IMMUTABLE VALUE float:
 	RETURN time::now()
 END FUNCTION now_seconds
 
-PUBLIC FUNCTION sleep_ms(milliseconds: integer) RETURNS void:
+PUBLIC FUNCTION sleep_ms(IMMUTABLE VALUE milliseconds: integer) RETURNS IMMUTABLE VALUE void:
 	time::sleep_ms(milliseconds)
 END FUNCTION sleep_ms
 
@@ -431,11 +431,11 @@ interpolated into generated source: backslashes on Windows
 would otherwise read as escape sequences.
 END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION string_literal(value: string) RETURNS string:
-	MUTABLE VARIABLE out: string = "\""
-	MUTABLE VARIABLE i: integer = 0
+PUBLIC FUNCTION string_literal(IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE string:
+	MUTABLE VALUE VARIABLE out: string = "\""
+	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN len(value):
-		VARIABLE byte: integer = value.byte_at(i)
+		IMMUTABLE VALUE VARIABLE byte: integer = value.byte_at(i)
 		IF byte EQUAL 34:
 			BIND out + "\\\"" TO out
 		ELSE:

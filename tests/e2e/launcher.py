@@ -164,13 +164,13 @@ def host_side_checks(freya, work):
 
     churn("cycle churn",
           "PRIVATE STRUCTURE Node:\n"
-          "\tPUBLIC FIELD items: ARRAY OF Node\n"
-          "\tPUBLIC FIELD value: integer\n"
+          "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+          "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
           "END STRUCTURE Node\n"
-          "PRIVATE FUNCTION main() RETURNS void:\n"
-          "\tMUTABLE VARIABLE total: integer = 0\n"
-          "\tFOR i: integer IN 0..%d:\n"
-          "\t\tMUTABLE VARIABLE nodes: ARRAY OF Node = "
+          "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+          "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+          "\tFOR IMMUTABLE VALUE i: integer IN 0..%d:\n"
+          "\t\tMUTABLE VALUE VARIABLE nodes: ARRAY OF Node = "
           "ARRAY NEW Node(items: ARRAY END, value: i) END\n"
           "\t\tBIND nodes TO nodes AT (0).items\n"
           "\t\tBIND total + nodes AT (0).items AT (0).value TO total\n"
@@ -178,12 +178,12 @@ def host_side_checks(freya, work):
           "\tprint(total)\n"
           "END FUNCTION main\n")
     churn("generic cycle churn",
-          "FROM std IMPORT typing\nPRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n\tPUBLIC FIELD value: T\nEND STRUCTURE Box\n"
-          "PRIVATE STRUCTURE Node:\n\tPUBLIC FIELD items: ARRAY OF (Box OF Node)\n\tPUBLIC FIELD value: integer\nEND STRUCTURE Node\n"
-          "PRIVATE FUNCTION main() RETURNS void:\n"
-          "\tMUTABLE VARIABLE total: integer = 0\n"
-          "\tFOR i: integer IN 0..%d:\n"
-          "\t\tMUTABLE VARIABLE nodes: ARRAY OF Node = "
+          "FROM std IMPORT typing\nPRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n\tPUBLIC MUTABLE VALUE FIELD value: T\nEND STRUCTURE Box\n"
+          "PRIVATE STRUCTURE Node:\n\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF (Box OF Node)\n\tPUBLIC MUTABLE VALUE FIELD value: integer\nEND STRUCTURE Node\n"
+          "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+          "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+          "\tFOR IMMUTABLE VALUE i: integer IN 0..%d:\n"
+          "\t\tMUTABLE VALUE VARIABLE nodes: ARRAY OF Node = "
           "ARRAY NEW Node(items: ARRAY END, value: i) END\n"
           "\t\tBIND ARRAY NEW Box OF Node(value: nodes AT 0) END TO nodes AT (0).items\n"
           "\t\tBIND total + nodes AT (0).items AT (0).value.value TO total\n"
@@ -196,7 +196,7 @@ def host_side_checks(freya, work):
     program = work / "read-invalid.frey"
     program.write_text(
         "FROM std IMPORT fs\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         f"\tprint(fs::read({freya_string_literal(str(bad_data))})"
         ".is_failure())\n"
         "END FUNCTION main\n", encoding="utf-8")
@@ -212,7 +212,7 @@ def host_side_checks(freya, work):
     # Hostile source through the real binary.
     hostile = work / "hostile.frey"
     hostile.write_bytes(
-        b"PRIVATE FUNCTION main() RETURNS void:\n\tprint(1)\nEND\n\x00\xff")
+        b"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n\tprint(1)\nEND\n\x00\xff")
     result = subprocess.run([freya, "run", str(hostile)],
                             capture_output=True, text=True,
                             encoding="utf-8", errors="replace",

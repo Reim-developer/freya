@@ -4,13 +4,13 @@
 
 Structures, classes, enumerations, and tuples copy by value on assignment,
 argument passing, and return: a class value is a structure value, so
-mutating a copy through a `MUTABLE VARIABLE SELF` method or a property
+mutating a copy through a `MUTABLE VALUE SELF` method or a property
 setter does not affect the original, apart from shared fields inside it.
 Scalars are values. Arrays, strings, maps, sets, trait objects (`DYNAMIC
 Trait`), closure environments, iterator adapter and generator state, and
-captured `MUTABLE VARIABLE` cells are shared references: assigning one
+captured `MUTABLE VALUE VARIABLE` cells are shared references: assigning one
 binds another name to the same heap value. Copying a `DYNAMIC` value aliases
-the same concrete value, so a `MUTABLE VARIABLE SELF` trait method call
+the same concrete value, so a `MUTABLE VALUE SELF` trait method call
 through one alias is visible through every alias; this is the shared,
 dynamically dispatched form of a structure or class value. See
 [Classes](classes.md) and [Traits](traits.md#trait-objects-dynamic-trait).
@@ -28,25 +28,25 @@ Mutation rules differ by type, and the difference is explicit:
 - Map and set methods (`insert`, `remove`, `add`, `clear`) mutate
   in place. Aliases observe the change and no `VARIABLE` receiver is
   required.
-- - A `MUTABLE VARIABLE SELF` method mutates a copy and writes it back
+- - A `MUTABLE VALUE SELF` method mutates a copy and writes it back
   to the receiver variable on return. Through a `DYNAMIC` value the
   write-back lands in the shared concrete value, so every alias observes
   it.
-- - A captured `MUTABLE VARIABLE` is a shared cell; a captured immutable
+- - A captured `MUTABLE VALUE VARIABLE` is a shared cell; a captured immutable
   binding is a copy made at closure creation (for heap values, a
   retained reference to the same array or string).
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END
-    VARIABLE alias: ARRAY OF integer = xs
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END
+    IMMUTABLE VALUE VARIABLE alias: ARRAY OF integer = xs
     BIND 10 TO xs AT 0
     print(alias AT 0)
     xs.push(3)
     print(len(xs))
     print(len(alias))
-    VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "a": 1 }
-    VARIABLE same: Map OF string TO integer = scores
+    IMMUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "a": 1 }
+    IMMUTABLE VALUE VARIABLE same: Map OF string TO integer = scores
     scores.insert("b", 2)
     print(len(same))
 END FUNCTION main
@@ -73,17 +73,17 @@ type such as `Maybe OF REFERENCE Node`.
 
 ```freya run
 PRIVATE STRUCTURE Counter:
-    PUBLIC FIELD value: integer
+    PUBLIC MUTABLE VALUE FIELD value: integer
 END STRUCTURE Counter
 
-PRIVATE FUNCTION bump(REFERENCE counter: Counter) RETURNS void:
+PRIVATE FUNCTION bump(IMMUTABLE REFERENCE counter: Counter) RETURNS IMMUTABLE VALUE void:
     BIND counter.value + 1 TO counter.value
 END FUNCTION bump
 
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE counter: Counter = NEW Counter(value: 41)
-    MUTABLE VARIABLE copy: Counter = counter
-    REFERENCE VARIABLE alias: Counter = counter
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(value: 41)
+    MUTABLE VALUE VARIABLE copy: Counter = counter
+    IMMUTABLE REFERENCE VARIABLE alias: Counter = counter
     bump(counter)
     print(alias.value)
     print(copy.value)
@@ -103,8 +103,8 @@ false
 
 The rules are explicit:
 
-- `REFERENCE VARIABLE name: T = place` aliases a place: a
-  `MUTABLE VARIABLE`, a reference binding or parameter, a
+- `IMMUTABLE REFERENCE VARIABLE name: T = place` aliases a place: a
+  `MUTABLE VALUE VARIABLE`, a reference binding or parameter, a
   reference field, or an array element of one. A temporary, a
   literal, a call result, and an immutable binding have no
   place to alias and are rejected.
@@ -112,7 +112,7 @@ The rules are explicit:
   is an error. `MUTABLE REFERENCE VARIABLE` may rebind, and
   rebinding names a different place; it never copy-assigns
   into the old pointee. Mutation through the alias (field
-  assignment, compound assignment, a `MUTABLE VARIABLE SELF`
+  assignment, compound assignment, a `MUTABLE VALUE SELF`
   method, a property setter) is always allowed. Mutable
   governs rebinding only.
 - Assigning to the original place writes through the shared
@@ -124,7 +124,7 @@ The rules are explicit:
   `REFERENCE` parameter (or `MUTABLE REFERENCE`, which may
   rebind locally without affecting the caller). A plain
   argument copies. A function may also return a reference
-  with `RETURNS REFERENCE T`; the caller decides whether the
+  with `RETURNS IMMUTABLE REFERENCE T`; the caller decides whether the
   receiving binding may rebind, and a reference to a local
   escapes safely.
 - `EQUAL` and `NOT EQUAL` compare place identity when at least one
@@ -132,7 +132,7 @@ The rules are explicit:
   trait and needs no `Eq` implementation. The other operand
   must be a place of the same type; a temporary is rejected.
   Plain value equality is unchanged.
-- A field may be declared `PUBLIC REFERENCE FIELD next: Maybe OF Node`
+- A field may be declared `PUBLIC IMMUTABLE REFERENCE FIELD next: Maybe OF Node`
   or `PUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node`. A place
   initializer aliases that place; a temporary initializer
   wraps a fresh cell; an omitted reference field takes a
@@ -143,8 +143,8 @@ The rules are explicit:
   REFERENCE` field replaces its cell, so aliases of the old
   cell keep naming the old place.
 - Pattern bindings (`CASE Some(REFERENCE n):`), destructuring
-  bindings (`VARIABLE (REFERENCE a: Counter, b: integer) =
-  pair`), and `FOR REFERENCE item: T IN xs:` alias the
+  bindings (`VARIABLE (IMMUTABLE REFERENCE a: Counter, IMMUTABLE VALUE b: integer) =
+  pair`), and `FOR IMMUTABLE REFERENCE item: T IN xs:` alias the
   matched place, the tuple element place, and each array
   element place. A match or destructuring on a temporary
   cannot bind references.
@@ -191,14 +191,14 @@ correctness.
 
 ```freya run
 PRIVATE STRUCTURE Node:
-    PUBLIC FIELD items: ARRAY OF Node
-    PUBLIC FIELD value: integer
+    PUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node
+    PUBLIC MUTABLE VALUE FIELD value: integer
 END STRUCTURE Node
 
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE total: integer = 0
-    FOR i: integer IN 0..1000:
-        MUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE total: integer = 0
+    FOR IMMUTABLE VALUE i: integer IN 0..1000:
+        MUTABLE VALUE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END
         BIND nodes TO nodes AT 0.items
         BIND total + nodes AT 0.items AT 0.value TO total
     END

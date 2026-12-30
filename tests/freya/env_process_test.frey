@@ -21,25 +21,25 @@ TEST "env set and process run_shell":
 END
 
 TEST "env platform identity":
-	VARIABLE os_name: string = env::os()
+	IMMUTABLE VALUE VARIABLE os_name: string = env::os()
 	assert_true(os_name EQUAL "windows" OR os_name EQUAL "macos" OR os_name EQUAL "linux" OR
 		os_name EQUAL "freebsd" OR os_name EQUAL "netbsd" OR os_name EQUAL "openbsd" OR
 		os_name EQUAL "dragonfly" OR os_name EQUAL "unknown")
-	VARIABLE arch_name: string = env::arch()
+	IMMUTABLE VALUE VARIABLE arch_name: string = env::arch()
 	assert_true(arch_name EQUAL "x86_64" OR arch_name EQUAL "aarch64" OR arch_name EQUAL "x86" OR
 		arch_name EQUAL "arm" OR arch_name EQUAL "riscv64" OR arch_name EQUAL "unknown")
 	assert_eq(env::os(), os_name)
 	assert_eq(env::arch(), arch_name)
 END
 
-PRIVATE FUNCTION test_binary() RETURNS string:
+PRIVATE FUNCTION test_binary() RETURNS IMMUTABLE VALUE string:
 	RETURN env("FREYA_TEST_BINARY").value_or(EMPTY STRING)
 END FUNCTION test_binary
 
-PRIVATE FUNCTION write_child() RETURNS string:
-	VARIABLE path: string = "freya-process-test-child.frey"
-	VARIABLE source: string = "FROM std IMPORT io\n" +
-		"PRIVATE FUNCTION main() RETURNS integer:\n" + "\tprint(args() AT 0)\n" +
+PRIVATE FUNCTION write_child() RETURNS IMMUTABLE VALUE string:
+	IMMUTABLE VALUE VARIABLE path: string = "freya-process-test-child.frey"
+	IMMUTABLE VALUE VARIABLE source: string = "FROM std IMPORT io\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:\n" + "\tprint(args() AT 0)\n" +
 		"\tprint(env(\"FREYA_CHILD_ENV\").value_or(\"none\"))\n" +
 		"\tprint(io::read_line().value_or(\"eof\"))\n" + "\tRETURN 3\n" + "END FUNCTION main\n"
 	assert_true(fs::write(path, source).is_success())
@@ -47,24 +47,24 @@ PRIVATE FUNCTION write_child() RETURNS string:
 END FUNCTION write_child
 
 TEST "command captures argv env stdin and status":
-	VARIABLE binary: string = test_binary()
+	IMMUTABLE VALUE VARIABLE binary: string = test_binary()
 	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
-	VARIABLE child: string = write_child()
-	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+	IMMUTABLE VALUE VARIABLE child: string = write_child()
+	MUTABLE VALUE VARIABLE cmd: process::Command = process::command(binary)
 	cmd.args(ARRAY "run", child, "a b" END)
 	cmd.env("FREYA_CHILD_ENV", "yes")
 	cmd.stdin_data("hello stdin\n")
 	cmd.timeout_ms(30000)
 	MATCH cmd.output():
-		CASE Success(out):
+		CASE Success(IMMUTABLE VALUE out):
 			assert_eq(out.status, 3)
 			assert_eq(out.stdout, "a b\nyes\nhello stdin\n")
 			assert_eq(out.stderr, EMPTY STRING)
 			assert_false(out.timed_out)
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
@@ -72,30 +72,30 @@ TEST "command captures argv env stdin and status":
 END
 
 TEST "command env clear and remove":
-	VARIABLE binary: string = test_binary()
+	IMMUTABLE VALUE VARIABLE binary: string = test_binary()
 	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
-	VARIABLE child: string = write_child()
+	IMMUTABLE VALUE VARIABLE child: string = write_child()
 	env::set("FREYA_CHILD_ENV", "inherited")
-	MUTABLE VARIABLE removed: process::Command = process::command(binary)
+	MUTABLE VALUE VARIABLE removed: process::Command = process::command(binary)
 	removed.args(ARRAY "run", child, "x" END)
 	removed.env_remove("FREYA_CHILD_ENV")
 	removed.stdin_data("\n")
 	MATCH removed.output():
-		CASE Success(out):
+		CASE Success(IMMUTABLE VALUE out):
 			assert_eq(out.stdout, "x\nnone\n\n")
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
-	MUTABLE VARIABLE cleared: process::Command = process::command(binary)
+	MUTABLE VALUE VARIABLE cleared: process::Command = process::command(binary)
 	cleared.args(ARRAY "run", child, "y" END)
 	cleared.env_clear()
 	cleared.env("FREYA_CHILD_ENV", "only")
 	MATCH env("FREYA_STD"):
-		CASE Some(std_dir):
+		CASE Some(IMMUTABLE VALUE std_dir):
 			cleared.env("FREYA_STD", std_dir)
 		END
 		CASE None:
@@ -104,10 +104,10 @@ TEST "command env clear and remove":
 	END
 	cleared.stdin_data("\n")
 	MATCH cleared.output():
-		CASE Success(out):
+		CASE Success(IMMUTABLE VALUE out):
 			assert_eq(out.stdout, "y\nonly\n\n")
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
@@ -115,62 +115,62 @@ TEST "command env clear and remove":
 END
 
 TEST "command timeout kills and spawn wait collects once":
-	VARIABLE binary: string = test_binary()
+	IMMUTABLE VALUE VARIABLE binary: string = test_binary()
 	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
-	VARIABLE child: string = "freya-process-test-slow.frey"
+	IMMUTABLE VALUE VARIABLE child: string = "freya-process-test-slow.frey"
 	assert_true(fs::write(child, "FROM std IMPORT time\n" +
-		"PRIVATE FUNCTION main() RETURNS void:\n" + "\ttime::sleep_ms(30000)\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\ttime::sleep_ms(30000)\n" +
 		"END FUNCTION main\n").is_success())
-	MUTABLE VARIABLE slow: process::Command = process::command(binary)
+	MUTABLE VALUE VARIABLE slow: process::Command = process::command(binary)
 	slow.args(ARRAY "run", child END)
 	slow.timeout_ms(300)
 	MATCH slow.output():
-		CASE Success(out):
+		CASE Success(IMMUTABLE VALUE out):
 			assert_true(out.timed_out)
 			assert_eq(out.status, -1)
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
-	MUTABLE VARIABLE spawned: process::Command = process::command(binary)
+	MUTABLE VALUE VARIABLE spawned: process::Command = process::command(binary)
 	spawned.args(ARRAY "--version" END)
 	MATCH spawned.spawn():
-		CASE Success(running):
+		CASE Success(IMMUTABLE VALUE running):
 			assert_true(running.id() GREATER THAN 0)
 			MATCH running.wait_timeout(30000):
-				CASE Success(out):
+				CASE Success(IMMUTABLE VALUE out):
 					assert_eq(out.status, 0)
 					assert_true(out.stdout.starts_with("freya "))
 				END
-				CASE Failure(message):
+				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
 				END
 			END
 			assert_true(running.wait().is_failure())
 			assert_eq(running.id(), 0)
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
-	MUTABLE VARIABLE killed: process::Command = process::command(binary)
+	MUTABLE VALUE VARIABLE killed: process::Command = process::command(binary)
 	killed.args(ARRAY "run", child END)
 	MATCH killed.spawn():
-		CASE Success(running):
+		CASE Success(IMMUTABLE VALUE running):
 			assert_true(running.kill().is_success())
 			MATCH running.wait_timeout(30000):
-				CASE Success(out):
+				CASE Success(IMMUTABLE VALUE out):
 					assert_true(out.status NOT EQUAL 0)
 				END
-				CASE Failure(message):
+				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
 				END
 			END
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
@@ -179,47 +179,47 @@ END
 
 TEST "command spawn failure and negative timeout are errors":
 	assert_true(process::command("freya-no-such-program-xyz").output().is_failure())
-	MUTABLE VARIABLE cmd: process::Command = process::command("freya-no-such-program-xyz")
+	MUTABLE VALUE VARIABLE cmd: process::Command = process::command("freya-no-such-program-xyz")
 	cmd.timeout_ms(-1)
 	assert_true(cmd.output().is_failure())
 END
 
 TEST "spawn_piped writes then reads interactively":
-	VARIABLE binary: string = test_binary()
+	IMMUTABLE VALUE VARIABLE binary: string = test_binary()
 	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
-	VARIABLE child: string = "freya-process-test-echo.frey"
+	IMMUTABLE VALUE VARIABLE child: string = "freya-process-test-echo.frey"
 	assert_true(fs::write(child, "FROM std IMPORT io\n" +
-		"PRIVATE FUNCTION main() RETURNS integer:\n" +
-		"\tMUTABLE VARIABLE line: Maybe OF string = io::read_line()\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tMUTABLE VALUE VARIABLE line: Maybe OF string = io::read_line()\n" +
 		"\tWHILE line.is_some():\n" + "\t\tprint(\"got:\" + line.value_or(EMPTY STRING))\n" +
 		"\t\tBIND io::read_line() TO line\n" + "\tEND\n" + "\tprint(\"done\")\n" + "\tRETURN 7\n" +
 		"END FUNCTION main\n").is_success())
-	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+	MUTABLE VALUE VARIABLE cmd: process::Command = process::command(binary)
 	cmd.args(ARRAY "run", child END)
 	MATCH cmd.spawn_piped():
-		CASE Success(running):
+		CASE Success(IMMUTABLE VALUE running):
 			MATCH running.read_stdout(65536, 200):
-				CASE Success(chunk):
+				CASE Success(IMMUTABLE VALUE chunk):
 					assert_true(chunk.timed_out)
 					assert_eq(chunk.data, EMPTY STRING)
 					assert_false(chunk.eof)
 				END
-				CASE Failure(message):
+				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
 				END
 			END
 			assert_eq(running.write_stdin("hello\n", 5000).value_or(-1), 6)
-			MUTABLE VARIABLE seen: string = EMPTY STRING
+			MUTABLE VALUE VARIABLE seen: string = EMPTY STRING
 			WHILE NOT seen.contains("got:hello\n"):
 				MATCH running.read_stdout(65536, 5000):
-					CASE Success(chunk):
+					CASE Success(IMMUTABLE VALUE chunk):
 						assert_false(chunk.timed_out)
 						assert_false(chunk.eof)
 						BIND seen + chunk.data TO seen
 					END
-					CASE Failure(message):
+					CASE Failure(IMMUTABLE VALUE message):
 						assert_eq(message, EMPTY STRING)
 					END
 				END
@@ -228,15 +228,15 @@ TEST "spawn_piped writes then reads interactively":
 			assert_true(running.close_stdin().is_success())
 			assert_true(running.close_stdin().is_success())
 			assert_true(running.write_stdin("late\n", 1000).is_failure())
-			MUTABLE VARIABLE rest: string = EMPTY STRING
-			MUTABLE VARIABLE at_eof: boolean = FALSE
+			MUTABLE VALUE VARIABLE rest: string = EMPTY STRING
+			MUTABLE VALUE VARIABLE at_eof: boolean = FALSE
 			WHILE NOT at_eof:
 				MATCH running.read_stdout(65536, 5000):
-					CASE Success(chunk):
+					CASE Success(IMMUTABLE VALUE chunk):
 						BIND rest + chunk.data TO rest
 						BIND chunk.eof TO at_eof
 					END
-					CASE Failure(message):
+					CASE Failure(IMMUTABLE VALUE message):
 						assert_eq(message, EMPTY STRING)
 						BIND TRUE TO at_eof
 					END
@@ -244,16 +244,16 @@ TEST "spawn_piped writes then reads interactively":
 			END
 			assert_eq(rest, "got:bye\ndone\n")
 			MATCH running.wait_timeout(5000):
-				CASE Success(out):
+				CASE Success(IMMUTABLE VALUE out):
 					assert_eq(out.status, 7)
 					assert_eq(out.stdout, EMPTY STRING)
 				END
-				CASE Failure(message):
+				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
 				END
 			END
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
@@ -261,51 +261,51 @@ TEST "spawn_piped writes then reads interactively":
 END
 
 TEST "pipe operations reject explicit misuse":
-	VARIABLE binary: string = test_binary()
+	IMMUTABLE VALUE VARIABLE binary: string = test_binary()
 	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
-	MUTABLE VARIABLE preset: process::Command = process::command(binary)
+	MUTABLE VALUE VARIABLE preset: process::Command = process::command(binary)
 	preset.args(ARRAY "--version" END)
 	preset.stdin_data("nope")
 	assert_true(preset.spawn_piped().is_failure())
-	MUTABLE VARIABLE plain: process::Command = process::command(binary)
+	MUTABLE VALUE VARIABLE plain: process::Command = process::command(binary)
 	plain.args(ARRAY "--version" END)
 	MATCH plain.spawn():
-		CASE Success(running):
+		CASE Success(IMMUTABLE VALUE running):
 			assert_true(running.read_stdout(10, 100).is_failure())
 			assert_true(running.write_stdin("x", 100).is_failure())
 			assert_true(running.close_stdin().is_failure())
 			assert_true(running.wait_timeout(30000).is_success())
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
-	MUTABLE VARIABLE piped: process::Command = process::command(binary)
+	MUTABLE VALUE VARIABLE piped: process::Command = process::command(binary)
 	piped.args(ARRAY "--version" END)
 	MATCH piped.spawn_piped():
-		CASE Success(running):
+		CASE Success(IMMUTABLE VALUE running):
 			assert_true(running.read_stdout(10, 0).is_failure())
 			assert_true(running.read_stdout(0, 100).is_failure())
 			assert_true(running.write_stdin("x", -1).is_failure())
 			assert_true(running.kill().is_success())
 			assert_true(running.wait_timeout(30000).is_success())
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
 END
 
-PRIVATE ASYNCHRONOUS FUNCTION asynchronous_output_run(binary: string,
-	child: string) RETURNS Future OF (Result OF string AND string):
-	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+PRIVATE ASYNCHRONOUS FUNCTION asynchronous_output_run(IMMUTABLE VALUE binary: string,
+	IMMUTABLE VALUE child: string) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
+	MUTABLE VALUE VARIABLE cmd: process::Command = process::command(binary)
 	cmd.args(ARRAY "run", child, "a b" END)
 	cmd.env("FREYA_CHILD_ENV", "yes")
 	cmd.stdin_data("hello stdin\n")
 	cmd.timeout_ms(30000)
-	VARIABLE out: process::Output = AWAIT cmd.output_asynchronous() OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE out: process::Output = AWAIT cmd.output_asynchronous() OTHERWISE ERROR
 	assert_eq(out.status, 3)
 	assert_eq(out.stdout, "a b\nyes\nhello stdin\n")
 	assert_eq(out.stderr, EMPTY STRING)
@@ -314,48 +314,48 @@ PRIVATE ASYNCHRONOUS FUNCTION asynchronous_output_run(binary: string,
 END FUNCTION asynchronous_output_run
 
 TEST "command output_asynchronous captures argv env stdin and status":
-	VARIABLE binary: string = test_binary()
+	IMMUTABLE VALUE VARIABLE binary: string = test_binary()
 	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
-	VARIABLE child: string = write_child()
+	IMMUTABLE VALUE VARIABLE child: string = write_child()
 	assert_eq(block_on_task(asynchronous_output_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 END
 
-PRIVATE ASYNCHRONOUS FUNCTION asynchronous_piped_run(binary: string,
-	child: string) RETURNS Future OF (Result OF string AND string):
-	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+PRIVATE ASYNCHRONOUS FUNCTION asynchronous_piped_run(IMMUTABLE VALUE binary: string,
+	IMMUTABLE VALUE child: string) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
+	MUTABLE VALUE VARIABLE cmd: process::Command = process::command(binary)
 	cmd.args(ARRAY "run", child END)
-	VARIABLE running: process::Child = AWAIT cmd.spawn_piped_asynchronous() OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE running: process::Child = AWAIT cmd.spawn_piped_asynchronous() OTHERWISE ERROR
 	assert_true(running.id() GREATER THAN 0)
-	VARIABLE early: process::PipeRead =
+	IMMUTABLE VALUE VARIABLE early: process::PipeRead =
 		AWAIT running.read_stdout_asynchronous(65536, 200) OTHERWISE ERROR
 	assert_true(early.timed_out)
-	VARIABLE written: integer =
+	IMMUTABLE VALUE VARIABLE written: integer =
 		AWAIT running.write_stdin_asynchronous("hello\n", 5000) OTHERWISE ERROR
 	assert_eq(written, 6)
-	MUTABLE VARIABLE seen: string = EMPTY STRING
+	MUTABLE VALUE VARIABLE seen: string = EMPTY STRING
 	WHILE NOT seen.contains("got:hello\n"):
-		VARIABLE chunk: process::PipeRead =
+		IMMUTABLE VALUE VARIABLE chunk: process::PipeRead =
 			AWAIT running.read_stdout_asynchronous(65536, 5000) OTHERWISE ERROR
 		assert_false(chunk.timed_out)
 		BIND seen + chunk.data TO seen
 	END
-	VARIABLE written2: integer =
+	IMMUTABLE VALUE VARIABLE written2: integer =
 		AWAIT running.write_stdin_asynchronous("bye\n", 5000) OTHERWISE ERROR
 	assert_eq(written2, 4)
 	assert_true(running.close_stdin().is_success())
-	MUTABLE VARIABLE rest: string = EMPTY STRING
-	MUTABLE VARIABLE at_eof: boolean = FALSE
+	MUTABLE VALUE VARIABLE rest: string = EMPTY STRING
+	MUTABLE VALUE VARIABLE at_eof: boolean = FALSE
 	WHILE NOT at_eof:
-		VARIABLE piece: process::PipeRead =
+		IMMUTABLE VALUE VARIABLE piece: process::PipeRead =
 			AWAIT running.read_stdout_asynchronous(65536, 5000) OTHERWISE ERROR
 		BIND rest + piece.data TO rest
 		BIND piece.eof TO at_eof
 	END
 	assert_eq(rest, "got:bye\ndone\n")
-	VARIABLE out: process::Output = AWAIT running.wait_asynchronous() OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE out: process::Output = AWAIT running.wait_asynchronous() OTHERWISE ERROR
 	assert_eq(out.status, 7)
 	assert_eq(running.id(), 0)
 	assert_true((AWAIT running.wait_asynchronous()).is_failure())
@@ -363,14 +363,14 @@ PRIVATE ASYNCHRONOUS FUNCTION asynchronous_piped_run(binary: string,
 END FUNCTION asynchronous_piped_run
 
 TEST "spawn_piped_asynchronous writes then reads interactively":
-	VARIABLE binary: string = test_binary()
+	IMMUTABLE VALUE VARIABLE binary: string = test_binary()
 	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
-	VARIABLE child: string = "freya-process-test-echo.frey"
+	IMMUTABLE VALUE VARIABLE child: string = "freya-process-test-echo.frey"
 	assert_true(fs::write(child, "FROM std IMPORT io\n" +
-		"PRIVATE FUNCTION main() RETURNS integer:\n" +
-		"\tMUTABLE VARIABLE line: Maybe OF string = io::read_line()\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tMUTABLE VALUE VARIABLE line: Maybe OF string = io::read_line()\n" +
 		"\tWHILE line.is_some():\n" + "\t\tprint(\"got:\" + line.value_or(EMPTY STRING))\n" +
 		"\t\tBIND io::read_line() TO line\n" + "\tEND\n" + "\tprint(\"done\")\n" + "\tRETURN 7\n" +
 		"END FUNCTION main\n").is_success())
@@ -378,40 +378,40 @@ TEST "spawn_piped_asynchronous writes then reads interactively":
 	assert_true(fs::remove(child).is_success())
 END
 
-PRIVATE ASYNCHRONOUS FUNCTION asynchronous_deadline_run(binary: string,
-	child: string) RETURNS Future OF (Result OF string AND string):
-	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+PRIVATE ASYNCHRONOUS FUNCTION asynchronous_deadline_run(IMMUTABLE VALUE binary: string,
+	IMMUTABLE VALUE child: string) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
+	MUTABLE VALUE VARIABLE cmd: process::Command = process::command(binary)
 	cmd.args(ARRAY "run", child END)
 	cmd.timeout_ms(300)
-	VARIABLE out: process::Output = AWAIT cmd.output_asynchronous() OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE out: process::Output = AWAIT cmd.output_asynchronous() OTHERWISE ERROR
 	assert_true(out.timed_out)
 	assert_eq(out.status, -1)
 	RETURN Success("done")
 END FUNCTION asynchronous_deadline_run
 
 TEST "command output_asynchronous deadline kills the child":
-	VARIABLE binary: string = test_binary()
+	IMMUTABLE VALUE VARIABLE binary: string = test_binary()
 	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
-	VARIABLE child: string = "freya-process-test-slow.frey"
+	IMMUTABLE VALUE VARIABLE child: string = "freya-process-test-slow.frey"
 	assert_true(fs::write(child, "FROM std IMPORT time\n" +
-		"PRIVATE FUNCTION main() RETURNS void:\n" + "\ttime::sleep_ms(30000)\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\ttime::sleep_ms(30000)\n" +
 		"END FUNCTION main\n").is_success())
 	assert_eq(block_on_task(asynchronous_deadline_run(binary, child)).value_or("failed"), "done")
 	assert_true(fs::remove(child).is_success())
 END
 
-PRIVATE ASYNCHRONOUS FUNCTION asynchronous_overflow_run(binary: string,
-	child: string) RETURNS Future OF (Result OF string AND string):
-	MUTABLE VARIABLE cmd: process::Command = process::command(binary)
+PRIVATE ASYNCHRONOUS FUNCTION asynchronous_overflow_run(IMMUTABLE VALUE binary: string,
+	IMMUTABLE VALUE child: string) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
+	MUTABLE VALUE VARIABLE cmd: process::Command = process::command(binary)
 	cmd.args(ARRAY "run", child END)
 	cmd.timeout_ms(60000)
 	MATCH AWAIT cmd.output_asynchronous():
-		CASE Success(out):
+		CASE Success(IMMUTABLE VALUE out):
 			assert_eq(out.status, -999)
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_true(message.contains("64 MiB"))
 		END
 	END
@@ -419,15 +419,15 @@ PRIVATE ASYNCHRONOUS FUNCTION asynchronous_overflow_run(binary: string,
 END FUNCTION asynchronous_overflow_run
 
 TEST "command output_asynchronous bounds captured output":
-	VARIABLE binary: string = test_binary()
+	IMMUTABLE VALUE VARIABLE binary: string = test_binary()
 	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
-	VARIABLE child: string = "freya-process-test-huge.frey"
-	assert_true(fs::write(child, "PRIVATE FUNCTION main() RETURNS void:\n" +
-		"\tMUTABLE VARIABLE chunk: string = \"0123456789\"\n" +
+	IMMUTABLE VALUE VARIABLE child: string = "freya-process-test-huge.frey"
+	assert_true(fs::write(child, "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tMUTABLE VALUE VARIABLE chunk: string = \"0123456789\"\n" +
 		"\tWHILE len(chunk) LESS THAN 1048576:\n" + "\t\tBIND chunk + chunk TO chunk\n" +
-		"\tEND\n" + "\tMUTABLE VARIABLE i: integer = 0\n" + "\tWHILE i LESS THAN 65:\n" +
+		"\tEND\n" + "\tMUTABLE VALUE VARIABLE i: integer = 0\n" + "\tWHILE i LESS THAN 65:\n" +
 		"\t\tprint(chunk)\n" + "\t\tBIND i + 1 TO i\n" + "\tEND\n" + "END FUNCTION main\n")
 		.is_success())
 	assert_eq(block_on_task(asynchronous_overflow_run(binary, child)).value_or("failed"), "done")

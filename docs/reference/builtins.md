@@ -11,7 +11,7 @@ arguments are not accepted for builtins; pass positionally.
 | `len(value)` | `integer` | Codepoint count of a string, element count of an array, map, or set, or element count of a range (zero for an empty range, saturating at the maximum `integer`). |
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(3.0)
     print(TRUE)
     print(len("freya"))
@@ -63,7 +63,7 @@ float values. `sqrt` of a negative value is a runtime error, and
 arithmetic. Integer power remains the `**` operator.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(abs(-7))
     print(min(3, 9))
     print(max(3.5, 9.5))
@@ -116,7 +116,7 @@ arrays as `ARRAY 1, 2 END`, structures as `NEW Point(x: 1, y: 2)`, enumerations 
 `Some(1)`, maps as `{"a": 1}`. Long values are truncated.
 
 ```freya runtime-error
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     assert_eq(42, 43)
 END FUNCTION main
 ```
@@ -143,10 +143,10 @@ Scheduling and driving asynchronous tasks are explicit imports,
 | `args()` | `ARRAY OF string` | The program arguments after the script name. |
 | `env(name)` | `Maybe OF string` | The environment variable `name`, or `None` when unset. |
 | `exit(code)` | diverges | Ends the process with `code` after flushing output. |
-| `thread_spawn(closure)` | `JoinHandle OF T` | Runs a `Function() RETURNS T` closure on a new thread with deep-copied captures. A literal closure capturing a `MUTABLE VARIABLE` is an error; capture a snapshot or use a channel. |
+| `thread_spawn(closure)` | `JoinHandle OF T` | Runs a `Function() RETURNS IMMUTABLE VALUE T` closure on a new thread with deep-copied captures. A literal closure capturing a `MUTABLE VALUE VARIABLE` is an error; capture a snapshot or use a channel. |
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(env("FREYA_BUILTINS_EXAMPLE_UNSET").is_none())
     print(len(args()))
 END FUNCTION main

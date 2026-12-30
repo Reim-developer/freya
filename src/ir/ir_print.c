@@ -207,7 +207,7 @@ static void print_function(FILE *out,
     }
     fputc(')', out);
     if (function->return_type != NULL) {
-        fprintf(out, " RETURNS %s%s",
+        fprintf(out, " RETURNS IMMUTABLE VALUE %s%s",
                 function->return_is_reference ? "REFERENCE " : "",
                 freya_ir_type_name(function->return_type, type_buffer,
                                    sizeof type_buffer));

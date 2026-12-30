@@ -18,7 +18,7 @@ FROM std IMPORT env
 ```freya run
 FROM std IMPORT env
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     env::set("FREYA_EXAMPLE_MODE", "on")
     print(env("FREYA_EXAMPLE_MODE").value_or("off"))
     print(env::os() NOT EQUAL EMPTY STRING)

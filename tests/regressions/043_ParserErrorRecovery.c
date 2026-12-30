@@ -21,13 +21,13 @@ static int count_occurrences(const char *text, const char *needle) {
 void test_regression_043_parser_error_recovery(void) {
     RunResult result = run_source(
         "PRIVATE STRUCTURE S:\n"
-        "\tPUBLIC FIELD a integer\n"
-        "\tPUBLIC FIELD b: integer\n"
-        "\tPUBLIC FIELD c boolean\n"
+        "\tPUBLIC MUTABLE VALUE FIELD a integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD b: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD c boolean\n"
         "END STRUCTURE S\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: integer = * 1\n"
-        "\tVARIABLE y: integer = * 2\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE x: integer = * 1\n"
+        "\tIMMUTABLE VALUE VARIABLE y: integer = * 2\n"
         "END FUNCTION main\n"
         "PRIVATE FUNCTION broken( - GREATER THAN void:\n"
         "END FUNCTION broken\n");
@@ -47,7 +47,7 @@ void test_regression_043_parser_error_recovery(void) {
     /* One mistake, one diagnostic: the missing ':' does not
        cascade into the block or the closing 'end'. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIF TRUE\n"
         "\t\tprint(1)\n"
         "\tEND\n"

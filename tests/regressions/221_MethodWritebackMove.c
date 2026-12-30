@@ -39,30 +39,30 @@ static void expect_both(const char *source, int status,
 
 #define COUNTER                                                \
     "PRIVATE STRUCTURE Counter:\n"                             \
-    "\tPUBLIC FIELD value: integer\n"                          \
+    "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"                          \
     "END STRUCTURE Counter\n"                                  \
     "IMPLEMENT Counter:\n"                                     \
-    "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Counter) "  \
-    "RETURNS integer:\n"                                       \
+    "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Counter) "  \
+    "RETURNS IMMUTABLE VALUE integer:\n"                                       \
     "\t\tBIND SELF.value + 1 TO SELF.value\n"                  \
     "\t\tRETURN SELF.value\n"                                  \
     "\tEND FUNCTION bump\n"                                    \
-    "\tPUBLIC FUNCTION add_other(MUTABLE VARIABLE SELF: "      \
-    "Counter, other: Counter) RETURNS integer:\n"              \
+    "\tPUBLIC FUNCTION add_other(MUTABLE VALUE SELF: "      \
+    "Counter, IMMUTABLE VALUE other: Counter) RETURNS IMMUTABLE VALUE integer:\n"              \
     "\t\tBIND SELF.value + 100 TO SELF.value\n"                \
     "\t\tRETURN other.value\n"                                 \
     "\tEND FUNCTION add_other\n"                               \
-    "\tPUBLIC FUNCTION bumped(MUTABLE VARIABLE SELF: "         \
-    "Counter) RETURNS Counter:\n"                              \
+    "\tPUBLIC FUNCTION bumped(MUTABLE VALUE SELF: "         \
+    "Counter) RETURNS IMMUTABLE VALUE Counter:\n"                              \
     "\t\tBIND SELF.value + 1 TO SELF.value\n"                  \
     "\t\tRETURN SELF\n"                                        \
     "\tEND FUNCTION bumped\n"                                  \
-    "\tPUBLIC FUNCTION get(SELF: Counter) RETURNS "            \
+    "\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE "            \
     "integer:\n"                                               \
     "\t\tRETURN SELF.value\n"                                  \
     "\tEND FUNCTION get\n"                                     \
-    "\tPUBLIC FUNCTION fail(MUTABLE VARIABLE SELF: "           \
-    "Counter) RETURNS integer:\n"                              \
+    "\tPUBLIC FUNCTION fail(MUTABLE VALUE SELF: "           \
+    "Counter) RETURNS IMMUTABLE VALUE integer:\n"                              \
     "\t\tBIND SELF.value + 1 TO SELF.value\n"                  \
     "\t\tRETURN ARRAY 1 END AT 9\n"                            \
     "\tEND FUNCTION fail\n"                                    \
@@ -70,28 +70,28 @@ static void expect_both(const char *source, int status,
 
 #define WIDE                                                   \
     "PRIVATE STRUCTURE Wide:\n"                                \
-    "\tPUBLIC FIELD a: integer\n"                              \
-    "\tPUBLIC FIELD b: integer\n"                              \
-    "\tPUBLIC FIELD c: integer\n"                              \
-    "\tPUBLIC FIELD d: integer\n"                              \
-    "\tPUBLIC FIELD e: integer\n"                              \
-    "\tPUBLIC FIELD f: integer\n"                              \
-    "\tPUBLIC FIELD g: integer\n"                              \
-    "\tPUBLIC FIELD h: integer\n"                              \
-    "\tPUBLIC FIELD name: string\n"                            \
+    "\tPUBLIC MUTABLE VALUE FIELD a: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD b: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD c: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD d: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD e: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD f: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD g: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD h: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD name: string\n"                            \
     "END STRUCTURE Wide\n"                                    \
     "IMPLEMENT Wide:\n"                                        \
-    "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Wide) "     \
-    "RETURNS integer:\n"                                       \
+    "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Wide) "     \
+    "RETURNS IMMUTABLE VALUE integer:\n"                                       \
     "\t\tBIND SELF.a + 1 TO SELF.a\n"                          \
     "\t\tRETURN SELF.a + SELF.h\n"                             \
     "\tEND FUNCTION bump\n"                                    \
     "END IMPLEMENT Wide\n"                                     \
-    "PRIVATE FUNCTION main() RETURNS void:\n"                  \
-    "\tMUTABLE VARIABLE item: Wide = NEW Wide(0, 1, 2, 3, "    \
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"                  \
+    "\tMUTABLE VALUE VARIABLE item: Wide = NEW Wide(0, 1, 2, 3, "    \
     "4, 5, 6, 7, \"alpha\")\n"                                 \
-    "\tMUTABLE VARIABLE total: integer = 0\n"                  \
-    "\tMUTABLE VARIABLE i: integer = 0\n"                      \
+    "\tMUTABLE VALUE VARIABLE total: integer = 0\n"                  \
+    "\tMUTABLE VALUE VARIABLE i: integer = 0\n"                      \
     "\tWHILE i LESS THAN 20000:\n"                             \
     "\t\tBIND total + item.bump() TO total\n"                  \
     "\t\tBIND i + 1 TO i\n"                                    \
@@ -138,32 +138,32 @@ void test_regression_221_method_writeback_move(void) {
         WIDE, 0, "200150000\n20000\nalpha\n");
     expect_one_allocation_per_trip(
         "PRIVATE STRUCTURE Wide:\n"
-        "\tPUBLIC FIELD a: integer\n"
-        "\tPUBLIC FIELD b: integer\n"
-        "\tPUBLIC FIELD c: integer\n"
-        "\tPUBLIC FIELD d: integer\n"
-        "\tPUBLIC FIELD e: integer\n"
-        "\tPUBLIC FIELD f: integer\n"
-        "\tPUBLIC FIELD g: integer\n"
-        "\tPUBLIC FIELD h: integer\n"
-        "\tPUBLIC FIELD name: string\n"
+        "\tPUBLIC MUTABLE VALUE FIELD a: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD b: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD c: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD d: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD e: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD f: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD g: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD h: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD name: string\n"
         "END STRUCTURE Wide\n"
-        "PRIVATE FUNCTION inc(value: integer) RETURNS "
+        "PRIVATE FUNCTION inc(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE "
         "integer:\n"
         "\tRETURN value + 1\n"
         "END FUNCTION inc\n"
         "IMPLEMENT Wide:\n"
-        "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Wide) "
-        "RETURNS integer:\n"
+        "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Wide) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tBIND inc(SELF.a) TO SELF.a\n"
         "\t\tRETURN SELF.a + SELF.h\n"
         "\tEND FUNCTION bump\n"
         "END IMPLEMENT Wide\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE item: Wide = NEW Wide(0, 1, 2, "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE item: Wide = NEW Wide(0, 1, 2, "
         "3, 4, 5, 6, 7, \"alpha\")\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 20000:\n"
         "\t\tBIND total + item.bump() TO total\n"
         "\t\tBIND i + 1 TO i\n"
@@ -180,16 +180,16 @@ void test_regression_221_method_writeback_move(void) {
        immutable method on a name and on a temporary. */
     expect_both(
         COUNTER
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE counter: Counter = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE counter: Counter = "
         "NEW Counter(value: 7)\n"
-        "\tVARIABLE read: Function() RETURNS integer = "
-        "ANONYMOUS FUNCTION CAPTURE counter () "
-        "RETURNS integer THEN counter.value\n"
+        "\tIMMUTABLE VALUE VARIABLE read: Function() RETURNS IMMUTABLE VALUE integer = "
+        "ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE counter () "
+        "RETURNS IMMUTABLE VALUE integer THEN counter.value\n"
         "\tprint(counter.add_other(counter))\n"
         "\tprint(counter.value)\n"
         "\tprint(read())\n"
-        "\tMUTABLE VARIABLE copy: Counter = "
+        "\tMUTABLE VALUE VARIABLE copy: Counter = "
         "counter.bumped()\n"
         "\tprint(copy.value)\n"
         "\tprint(counter.value)\n"
@@ -204,25 +204,25 @@ void test_regression_221_method_writeback_move(void) {
        the cell case copies instead of moving. */
     expect_both(
         "PRIVATE STRUCTURE Counter:\n"
-        "\tPUBLIC FIELD value: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "END STRUCTURE Counter\n"
         "IMPLEMENT Counter:\n"
-        "\tPUBLIC FUNCTION reader(MUTABLE VARIABLE SELF: "
-        "Counter) RETURNS Function() RETURNS integer:\n"
+        "\tPUBLIC FUNCTION reader(MUTABLE VALUE SELF: "
+        "Counter) RETURNS IMMUTABLE VALUE Function() RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tBIND SELF.value + 1 TO SELF.value\n"
-        "\t\tRETURN ANONYMOUS FUNCTION CAPTURE SELF () "
-        "RETURNS integer THEN SELF.value\n"
+        "\t\tRETURN ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE SELF () "
+        "RETURNS IMMUTABLE VALUE integer THEN SELF.value\n"
         "\tEND FUNCTION reader\n"
-        "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: "
-        "Counter) RETURNS integer:\n"
+        "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: "
+        "Counter) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tBIND SELF.value + 10 TO SELF.value\n"
         "\t\tRETURN SELF.value\n"
         "\tEND FUNCTION bump\n"
         "END IMPLEMENT Counter\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE counter: Counter = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE counter: Counter = "
         "NEW Counter(value: 0)\n"
-        "\tVARIABLE read: Function() RETURNS integer = "
+        "\tIMMUTABLE VALUE VARIABLE read: Function() RETURNS IMMUTABLE VALUE integer = "
         "counter.reader()\n"
         "\tprint(counter.value)\n"
         "\tprint(read())\n"
@@ -238,19 +238,19 @@ void test_regression_221_method_writeback_move(void) {
        scalar fields stay independent. */
     expect_both(
         "PRIVATE STRUCTURE Inner:\n"
-        "\tPUBLIC FIELD value: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "END STRUCTURE Inner\n"
         "PRIVATE STRUCTURE Outer:\n"
-        "\tPUBLIC FIELD value: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "\tPUBLIC MUTABLE REFERENCE FIELD next: "
         "Maybe OF Inner\n"
         "END STRUCTURE Outer\n"
         "IMPLEMENT Outer:\n"
-        "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: "
-        "Outer) RETURNS integer:\n"
+        "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: "
+        "Outer) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tBIND SELF.value + 1 TO SELF.value\n"
         "\t\tMATCH SELF.next:\n"
-        "\t\t\tCASE Some(REFERENCE tail):\n"
+        "\t\t\tCASE Some(IMMUTABLE REFERENCE tail):\n"
         "\t\t\t\tBIND tail.value + 10 TO tail.value\n"
         "\t\t\tEND\n"
         "\t\t\tCASE None:\n"
@@ -260,19 +260,19 @@ void test_regression_221_method_writeback_move(void) {
         "\t\tRETURN SELF.value\n"
         "\tEND FUNCTION bump\n"
         "END IMPLEMENT Outer\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE outer: Outer = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE outer: Outer = "
         "NEW Outer(0, Some(NEW Inner(5)))\n"
-        "\tMUTABLE VARIABLE copy: Outer = outer\n"
-        "\tREFERENCE VARIABLE alias: Outer = outer\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE copy: Outer = outer\n"
+        "\tIMMUTABLE REFERENCE VARIABLE alias: Outer = outer\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 100:\n"
         "\t\tBIND alias.bump() TO i\n"
         "\tEND\n"
         "\tprint(outer.value)\n"
         "\tprint(copy.value)\n"
         "\tMATCH copy.next:\n"
-        "\t\tCASE Some(tail):\n"
+        "\t\tCASE Some(IMMUTABLE VALUE tail):\n"
         "\t\t\tprint(tail.value)\n"
         "\t\tEND\n"
         "\t\tCASE None:\n"
@@ -287,21 +287,21 @@ void test_regression_221_method_writeback_move(void) {
        deferred cleanup that observes it on unwind. */
     expect_both(
         "PRIVATE STRUCTURE Box:\n"
-        "\tPUBLIC FIELD value: integer\n"
-        "\tPUBLIC FIELD name: string\n"
-        "\tPUBLIC FIELD items: ARRAY OF integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD name: string\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF integer\n"
         "END STRUCTURE Box\n"
         "IMPLEMENT Box:\n"
-        "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Box) "
-        "RETURNS integer:\n"
+        "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Box) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tBIND SELF.value + 1 TO SELF.value\n"
         "\t\tRETURN SELF.value\n"
         "\tEND FUNCTION bump\n"
         "END IMPLEMENT Box\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE box: Box = NEW Box(0, "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE box: Box = NEW Box(0, "
         "\"alpha\", ARRAY 1, 2, 3 END)\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 100:\n"
         "\t\tBIND box.bump() TO i\n"
         "\tEND\n"
@@ -311,8 +311,8 @@ void test_regression_221_method_writeback_move(void) {
         0, "alpha\n3\n");
     expect_both(
         COUNTER
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE counter: Counter = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE counter: Counter = "
         "NEW Counter(value: 7)\n"
         "\tDEFER print(counter.value)\n"
         "\tprint(counter.fail())\n"

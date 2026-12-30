@@ -11,8 +11,8 @@ by a relative path. From this directory:
   freya test
 END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
+PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 	b.crate("core", root: "lib/core.frey")
-	VARIABLE tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
+	IMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
 	RETURN b.graph(ARRAY tests END)
 END FUNCTION targets

@@ -72,9 +72,9 @@ static void check_foreign_calls(void) {
     /* The default symbol is the function name; the symbol
        clause renames it. */
     snprintf(source, sizeof source,
-             "PRIVATE UNSAFE FOREIGN FUNCTION triple(x: integer) RETURNS integer FROM LIBRARY \"%s/libtriple.so\"\n"
-             "PRIVATE UNSAFE FOREIGN FUNCTION times_three(x: integer) RETURNS integer FROM LIBRARY \"%s/libtriple.so\" SYMBOL \"triple\"\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE UNSAFE FOREIGN FUNCTION triple(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"%s/libtriple.so\"\n"
+             "PRIVATE UNSAFE FOREIGN FUNCTION times_three(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"%s/libtriple.so\" SYMBOL \"triple\"\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(UNSAFE triple(14))\n"
              "\tprint(UNSAFE times_three(14))\n"
              "END FUNCTION main\n",
@@ -107,15 +107,15 @@ static void check_c_library_registry(void) {
 #endif
     RunResult result = run_source(
         "FROM std IMPORT ffi\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION labs(x: " REGISTRY_LONG
-        ") RETURNS " REGISTRY_LONG " FROM LIBRARY \"c\" "
+        "PRIVATE UNSAFE FOREIGN FUNCTION labs(IMMUTABLE VALUE x: " REGISTRY_LONG
+        ") RETURNS IMMUTABLE VALUE " REGISTRY_LONG " FROM LIBRARY \"c\" "
         "SYMBOL \"labs\"\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(s: string) "
-        "RETURNS " REGISTRY_SIZE " FROM LIBRARY \"c\" "
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(IMMUTABLE VALUE s: string) "
+        "RETURNS IMMUTABLE VALUE " REGISTRY_SIZE " FROM LIBRARY \"c\" "
         "SYMBOL \"strlen\"\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION c_sqrt(x: float) "
-        "RETURNS float FROM LIBRARY \"m\" SYMBOL \"sqrt\"\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_sqrt(IMMUTABLE VALUE x: float) "
+        "RETURNS IMMUTABLE VALUE float FROM LIBRARY \"m\" SYMBOL \"sqrt\"\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(UNSAFE labs(-42" REGISTRY_CAST "))\n"
         "\tprint(UNSAFE c_strlen(\"hello\"))\n"
         "\tprint(UNSAFE c_sqrt(16.0))\n"
@@ -129,14 +129,14 @@ static void check_c_library_registry(void) {
         "\tREPRESENTATION(C)\n"
         "END\n"
         "PRIVATE STRUCTURE DivResult:\n"
-        "\tPUBLIC FIELD quot: i32\n"
-        "\tPUBLIC FIELD rem: i32\n"
+        "\tPUBLIC MUTABLE VALUE FIELD quot: i32\n"
+        "\tPUBLIC MUTABLE VALUE FIELD rem: i32\n"
         "END STRUCTURE DivResult\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION c_div(numer: i32, "
-        "denom: i32) RETURNS DivResult FROM LIBRARY \"c\" "
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_div(IMMUTABLE VALUE numer: i32, "
+        "IMMUTABLE VALUE denom: i32) RETURNS IMMUTABLE VALUE DivResult FROM LIBRARY \"c\" "
         "SYMBOL \"div\"\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE d: DivResult = UNSAFE c_div(17 AS i32, "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, "
         "5 AS i32)\n"
         "\tprint(d.quot)\n"
         "\tprint(d.rem)\n"
@@ -148,9 +148,9 @@ static void check_c_library_registry(void) {
 #if !defined(_WIN32) && UINTPTR_MAX >= UINT64_MAX
     result = run_source(
         "FROM std IMPORT ffi\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION c_sprintf(buf: pointer, fmt: string, ...) RETURNS i32 FROM LIBRARY \"c\" SYMBOL \"sprintf\"\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE buf: pointer = UNSAFE ffi::alloc(64)\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION c_sprintf(IMMUTABLE VALUE buf: pointer, IMMUTABLE VALUE fmt: string, ...) RETURNS IMMUTABLE VALUE i32 FROM LIBRARY \"c\" SYMBOL \"sprintf\"\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE buf: pointer = UNSAFE ffi::alloc(64)\n"
         "\tprint(UNSAFE c_sprintf(buf, \"%d-%s\", 42 AS i32, \"freya\"))\n"
         "\tUNSAFE ffi::free(buf)\n"
         "END FUNCTION main\n");
@@ -161,8 +161,8 @@ static void check_c_library_registry(void) {
     /* Outside the registry: a plain error naming the static
        limit, never a crash or a silent zero. */
     result = run_source(
-        "PRIVATE UNSAFE FOREIGN FUNCTION missing(x: integer) RETURNS integer FROM LIBRARY \"c\" SYMBOL \"freya_no_such_c_symbol_xyz\"\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION missing(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"c\" SYMBOL \"freya_no_such_c_symbol_xyz\"\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(UNSAFE missing(1))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
@@ -179,8 +179,8 @@ void test_regression_164_native_foreign_functions(void) {
 
     {
         RunResult result = run_source(
-            "PRIVATE NATIVE FUNCTION add(x: integer, y: integer) RETURNS integer\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE NATIVE FUNCTION add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(add(20, 22))\n"
             "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
@@ -193,8 +193,8 @@ void test_regression_164_native_foreign_functions(void) {
     {
         /* Missing library clause. */
         RunResult result = run_source(
-            "PRIVATE UNSAFE FOREIGN FUNCTION labs(x: integer) RETURNS integer\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE UNSAFE FOREIGN FUNCTION labs(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(UNSAFE labs(-1))\n"
             "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
@@ -207,14 +207,14 @@ void test_regression_164_native_foreign_functions(void) {
         /* UNSAFE is mandatory before FOREIGN: the bare form
            is a plain error, with no removed-spelling hint. */
         static const char *const bare[] = {
-            "PRIVATE FOREIGN FUNCTION labs(x: integer) "
-            "RETURNS integer FROM LIBRARY \"c\" SYMBOL "
+            "PRIVATE FOREIGN FUNCTION labs(IMMUTABLE VALUE x: integer) "
+            "RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"c\" SYMBOL "
             "\"labs\"\n",
-            "PRIVATE OVERLOAD FOREIGN FUNCTION labs(x: "
-            "integer) RETURNS integer FROM LIBRARY \"c\"\n",
-            "PRIVATE GENERIC FOREIGN FUNCTION labs(x: "
-            "integer) RETURNS integer FROM LIBRARY \"c\"\n",
-            "FOREIGN FUNCTION labs(x: integer) RETURNS "
+            "PRIVATE OVERLOAD FOREIGN FUNCTION labs(IMMUTABLE VALUE x: "
+            "integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"c\"\n",
+            "PRIVATE GENERIC FOREIGN FUNCTION labs(IMMUTABLE VALUE x: "
+            "integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"c\"\n",
+            "FOREIGN FUNCTION labs(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE "
             "integer FROM LIBRARY \"c\"\n",
         };
         size_t i;
@@ -222,7 +222,7 @@ void test_regression_164_native_foreign_functions(void) {
             char source[1024];
             RunResult result;
             snprintf(source, sizeof source,
-                     "%sPRIVATE FUNCTION main() RETURNS "
+                     "%sPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
                      "void:\n"
                      "\tprint(UNSAFE labs(-1))\n"
                      "END FUNCTION main\n",
@@ -241,8 +241,8 @@ void test_regression_164_native_foreign_functions(void) {
     }
     {
         RunResult result = run_source(
-            "PRIVATE host FUNCTION add(x: integer, y: integer) RETURNS integer\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE host FUNCTION add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(add(1, 2))\n"
             "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
@@ -251,8 +251,8 @@ void test_regression_164_native_foreign_functions(void) {
     }
     {
         RunResult result = run_source(
-            "PRIVATE UNSAFE extern FUNCTION labs(x: integer) RETURNS integer from \"c\" SYMBOL \"labs\"\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE UNSAFE extern FUNCTION labs(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer from \"c\" SYMBOL \"labs\"\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(UNSAFE labs(-1))\n"
             "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,

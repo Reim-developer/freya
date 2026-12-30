@@ -7,7 +7,7 @@ Run the program:  freya run examples/testing.frey
 Run the tests:    freya test examples/testing.frey
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION clamp(value: integer, low: integer, high: integer) RETURNS integer:
+PRIVATE FUNCTION clamp(IMMUTABLE VALUE value: integer, IMMUTABLE VALUE low: integer, IMMUTABLE VALUE high: integer) RETURNS IMMUTABLE VALUE integer:
 	IF value LESS THAN low:
 		RETURN low
 	END
@@ -17,7 +17,7 @@ PRIVATE FUNCTION clamp(value: integer, low: integer, high: integer) RETURNS inte
 	RETURN value
 END FUNCTION clamp
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(clamp(42, 0, 10))
 END FUNCTION main
 

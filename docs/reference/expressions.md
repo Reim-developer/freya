@@ -120,7 +120,7 @@ expression, so a nested conditional groups in parentheses:
 `CHOOSE a WHEN cond OTHERWISE (CHOOSE b WHEN other OTHERWISE c)`.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(2 + 3 * 4)
     print(2 ** 3 ** 2)
     print(TRUE OR FALSE AND FALSE)
@@ -175,12 +175,12 @@ true
   Ranges support equality and membership and are iterable.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(6 & 3)
     print(1 << 10)
     print(-16 >> 2)
     print("ab" * 3)
-    VARIABLE span: range = 2..=5
+    IMMUTABLE VALUE VARIABLE span: range = 2..=5
     print(len(span))
     print(5 IN span)
     print(span EQUAL 2..=5)
@@ -213,8 +213,8 @@ clamped: the start and end must lie within the length, in order,
 or the slice is a runtime error. String slice bounds count codepoints.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
     print(xs AT 1..3 AT 0)
     print((xs AT 2..).sum())
     print("hello" AT 1..4)
@@ -252,14 +252,14 @@ be passed by name.
 
 ## Match expressions
 
-`MATCH` as an expression takes `CASE pattern THEN value` arms over a
+`MATCH` as an expression takes `CASE IMMUTABLE VALUE pattern THEN value` arms over a
 scrutinee of any type. Patterns nest: variant patterns, tuple
 patterns, structure patterns, literal patterns, integer range
 patterns, binding patterns, at-patterns (`name @ pattern`), and
-`_`. An arm may carry a guard, `CASE pattern IF condition THEN
+`_`. An arm may carry a guard, `CASE IMMUTABLE VALUE pattern IF condition THEN
 value`, checked with the pattern bindings in scope. Matching is
 exhaustive and unreachable arms are type errors. All arms must
-have the same type. The statement form takes `CASE pattern THEN
+have the same type. The statement form takes `CASE IMMUTABLE VALUE pattern THEN
 expression` inline arms and `CASE pattern:` block arms ending in
 `END`. The full pattern rules are in
 [Declarations](declarations.md#patterns).
@@ -297,7 +297,7 @@ diagnostic says so. As a statement, `handle() OTHERWISE ERROR`
 discards the `Success` value explicitly, including the void
 success of a `Result OF void AND E` constructed with `Success()`. The
 early return releases locals and operand temporaries and performs
-`MUTABLE VARIABLE SELF` write-back exactly like an explicit
+`MUTABLE VALUE SELF` write-back exactly like an explicit
 `RETURN`.
 
 A `Result` value is must-use: discarding one in an expression

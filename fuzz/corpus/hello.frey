@@ -1,7 +1,7 @@
-PRIVATE FUNCTION greet(name: string) RETURNS void:
+PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE void:
 	print("hello, " + name)
 END FUNCTION greet
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	greet("freya")
 END FUNCTION main

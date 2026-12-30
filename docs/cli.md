@@ -393,7 +393,7 @@ happen once: writing a file appends once, and `io::read_line()`
 consumes one line from the session input. An anonymous
 function captures a session variable by naming it in its
 capture list, as in an ordinary program; a captured
-`MUTABLE VARIABLE` session binding shares its cell, so the
+`MUTABLE VALUE VARIABLE` session binding shares its cell, so the
 closure observes later assignments. An
 input that fails to check is reported and not committed. An
 input that fails while running is reported, its bindings do not

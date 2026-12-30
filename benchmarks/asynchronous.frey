@@ -8,27 +8,27 @@ values over a channel, driven by one block_on_task. Prints the
 summed result as a checksum.
 END DESCRIPTION
 END COMMENT
-PRIVATE ASYNCHRONOUS FUNCTION worker(channel: Channel OF integer,
-	value: integer) RETURNS Future OF void:
+PRIVATE ASYNCHRONOUS FUNCTION worker(IMMUTABLE VALUE channel: Channel OF integer,
+	IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE Future OF void:
 	AWAIT asynchronous::yield_now()
-	VARIABLE sent: boolean = AWAIT asynchronous::send OF integer(channel, value)
+	IMMUTABLE VALUE VARIABLE sent: boolean = AWAIT asynchronous::send OF integer(channel, value)
 	IF NOT sent:
 		print("send failed")
 	END
 END FUNCTION worker
 
-PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:
-	VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 64)
-	MUTABLE VARIABLE i: integer = 0
+PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF integer:
+	IMMUTABLE VALUE VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 64)
+	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN 2000:
-		VARIABLE task: Task OF void = spawn_task(worker(channel, i))
+		IMMUTABLE VALUE VARIABLE task: Task OF void = spawn_task(worker(channel, i))
 		BIND i + 1 TO i
 	END
-	MUTABLE VARIABLE total: integer = 0
+	MUTABLE VALUE VARIABLE total: integer = 0
 	BIND 0 TO i
 	WHILE i LESS THAN 2000:
 		MATCH AWAIT asynchronous::recv OF integer(channel):
-			CASE Some(value):
+			CASE Some(IMMUTABLE VALUE value):
 				BIND total + value TO total
 			END
 			CASE None:
@@ -41,6 +41,6 @@ PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF integer:
 	RETURN total
 END FUNCTION run
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(block_on_task(run()))
 END FUNCTION main

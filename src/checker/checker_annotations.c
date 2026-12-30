@@ -351,7 +351,7 @@ static void validate_one(FreyaChecker *checker,
 
     if (strcmp(name, "REPRESENTATION") == 0) {
         static const FreyaAnnotationParam params[] = {
-            {"layout", {0, 0, 0, 0}, "name", 0, {0}},
+            {"layout", {0, 0, 0, 0}, "name", 0, {0}, 0, 0},
         };
         const FreyaAnnotationArg *layout;
         size_t earlier;
@@ -444,9 +444,9 @@ static void validate_one(FreyaChecker *checker,
         strcmp(name, "deprecated::warning") == 0 ||
         strncmp(name, "deprecated::", 12) == 0) {
         static const FreyaAnnotationParam params[] = {
-            {"since", {0, 0, 0, 0}, "string", 1, {0}},
-            {"reason", {0, 0, 0, 0}, "string", 1, {0}},
-            {"replacement", {0, 0, 0, 0}, "string", 1, {0}},
+            {"since", {0, 0, 0, 0}, "string", 1, {0}, 0, 0},
+            {"reason", {0, 0, 0, 0}, "string", 1, {0}, 0, 0},
+            {"replacement", {0, 0, 0, 0}, "string", 1, {0}, 0, 0},
         };
         if (strncmp(name, "deprecated::", 12) == 0 &&
             strcmp(name, "deprecated::warning") != 0) {
@@ -474,7 +474,7 @@ static void validate_one(FreyaChecker *checker,
     }
     if (strcmp(name, "must_use") == 0) {
         static const FreyaAnnotationParam params[] = {
-            {"reason", {0, 0, 0, 0}, "string", 1, {0}},
+            {"reason", {0, 0, 0, 0}, "string", 1, {0}, 0, 0},
         };
         if (!(target & (FREYA_ANNOTATION_TARGET_FUNCTION |
                         FREYA_ANNOTATION_TARGET_METHOD))) {

@@ -7,37 +7,37 @@ Asynchronous TCP: an echo server and client on one event loop.
 Run with: freya run examples/tcp_asynchronous.frey
 END DESCRIPTION
 END COMMENT
-PRIVATE ASYNCHRONOUS FUNCTION echo_server(listener: tcp::TcpListener) RETURNS Future OF (Result OF void AND
+PRIVATE ASYNCHRONOUS FUNCTION echo_server(IMMUTABLE VALUE listener: tcp::TcpListener) RETURNS IMMUTABLE VALUE Future OF (Result OF void AND
 	string):
-	VARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR
-	VARIABLE text: string = AWAIT stream.read_asynchronous(64) OTHERWISE ERROR
-	VARIABLE sent: integer = AWAIT stream.write_asynchronous(text + "!") OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE text: string = AWAIT stream.read_asynchronous(64) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE sent: integer = AWAIT stream.write_asynchronous(text + "!") OTHERWISE ERROR
 	print(sent)
 	stream.close()
 	RETURN Success()
 END FUNCTION echo_server
 
-PRIVATE ASYNCHRONOUS FUNCTION client(port: integer) RETURNS Future OF (Result OF string AND string):
-	VARIABLE stream: tcp::TcpStream =
+PRIVATE ASYNCHRONOUS FUNCTION client(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
+	IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream =
 		AWAIT tcp::TcpStream::connect_asynchronous("127.0.0.1", port) OTHERWISE ERROR
-	VARIABLE sent: integer = AWAIT stream.write_asynchronous("ping") OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE sent: integer = AWAIT stream.write_asynchronous("ping") OTHERWISE ERROR
 	print(sent)
-	VARIABLE reply: string = AWAIT stream.read_asynchronous(64) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE reply: string = AWAIT stream.read_asynchronous(64) OTHERWISE ERROR
 	stream.close()
 	RETURN Success(reply)
 END FUNCTION client
 
-PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):
-	VARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR
-	VARIABLE port: integer = listener.local_port() OTHERWISE ERROR
-	VARIABLE server: Task OF (Result OF void AND string) = spawn_task(echo_server(listener))
-	VARIABLE reply: string = AWAIT client(port) OTHERWISE ERROR
-	VARIABLE served: Result OF void AND string = AWAIT server
+PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
+	IMMUTABLE VALUE VARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE port: integer = listener.local_port() OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE server: Task OF (Result OF void AND string) = spawn_task(echo_server(listener))
+	IMMUTABLE VALUE VARIABLE reply: string = AWAIT client(port) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE served: Result OF void AND string = AWAIT server
 	print(served.is_success())
 	listener.close()
 	RETURN Success(reply)
 END FUNCTION run
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(block_on_task(run()).value_or("failed"))
 END FUNCTION main

@@ -37,24 +37,24 @@ static void check_both(const char *tag, const char *source,
 void test_regression_067_generator_drop_defer(void) {
     check_both(
         "067a",
-        "PRIVATE GENERATOR FUNCTION inner() RETURNS Iterator OF integer:\n"
+        "PRIVATE GENERATOR FUNCTION inner() RETURNS IMMUTABLE VALUE Iterator OF integer:\n"
         "\tDEFER print(\"inner cleanup\")\n"
         "\tYIELD 1\n"
         "\tYIELD 2\n"
         "END FUNCTION inner\n"
-        "PRIVATE GENERATOR FUNCTION outer() RETURNS Iterator OF integer:\n"
+        "PRIVATE GENERATOR FUNCTION outer() RETURNS IMMUTABLE VALUE Iterator OF integer:\n"
         "\tDEFER print(\"outer cleanup\")\n"
-        "\tVARIABLE it: Iterator OF integer = inner()\n"
+        "\tIMMUTABLE VALUE VARIABLE it: Iterator OF integer = inner()\n"
         "\tprint(it.take(1).sum())\n"
         "\tYIELD 10\n"
         "\tYIELD 20\n"
         "END FUNCTION outer\n"
-        "PRIVATE FUNCTION work() RETURNS void:\n"
+        "PRIVATE FUNCTION work() RETURNS IMMUTABLE VALUE void:\n"
         "\tDEFER print(\"work cleanup\")\n"
-        "\tVARIABLE it: Iterator OF integer = inner()\n"
+        "\tIMMUTABLE VALUE VARIABLE it: Iterator OF integer = inner()\n"
         "\tprint(it.take(1).sum())\n"
         "END FUNCTION work\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(outer().take(1).sum())\n"
         "\twork()\n"
         "\tprint(\"after\")\n"
@@ -66,13 +66,13 @@ void test_regression_067_generator_drop_defer(void) {
 
     check_both(
         "067b",
-        "PRIVATE GENERATOR FUNCTION g() RETURNS Iterator OF integer:\n"
+        "PRIVATE GENERATOR FUNCTION g() RETURNS IMMUTABLE VALUE Iterator OF integer:\n"
         "\tDEFER print(ARRAY 1 END AT 9)\n"
         "\tDEFER print(\"second\")\n"
         "\tYIELD 1\n"
         "\tYIELD 2\n"
         "END FUNCTION g\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(g().take(1).sum())\n"
         "\tprint(\"after\")\n"
         "END FUNCTION main\n",
@@ -80,12 +80,12 @@ void test_regression_067_generator_drop_defer(void) {
 
     check_both(
         "067c",
-        "PRIVATE GENERATOR FUNCTION g() RETURNS Iterator OF integer:\n"
+        "PRIVATE GENERATOR FUNCTION g() RETURNS IMMUTABLE VALUE Iterator OF integer:\n"
         "\tDEFER exit(7)\n"
         "\tYIELD 1\n"
         "\tYIELD 2\n"
         "END FUNCTION g\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(g().take(1).sum())\n"
         "\tprint(\"after\")\n"
         "END FUNCTION main\n",
@@ -93,7 +93,7 @@ void test_regression_067_generator_drop_defer(void) {
 
     check_both(
         "067d",
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tDEFER print(ARRAY 1 END AT 9)\n"
         "\tprint(ARRAY 1 END AT 8)\n"
         "END FUNCTION main\n",
@@ -112,20 +112,20 @@ void test_regression_067_generator_drop_defer(void) {
         size_t previous = freya_gc_set_root_threshold(1);
         check_both(
         "067e",
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE holder: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
-        "\tMUTABLE VARIABLE saved: ARRAY OF (Iterator OF integer) = ARRAY END\n"
-        "\tVARIABLE make: Function() RETURNS Iterator OF integer = GENERATOR ANONYMOUS FUNCTION CAPTURE holder, saved () RETURNS Iterator OF integer:\n"
-        "\t\tVARIABLE cycle: ARRAY OF (Iterator OF integer) = ARRAY holder END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE holder: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x)\n"
+        "\tMUTABLE VALUE VARIABLE saved: ARRAY OF (Iterator OF integer) = ARRAY END\n"
+        "\tIMMUTABLE VALUE VARIABLE make: Function() RETURNS IMMUTABLE VALUE Iterator OF integer = GENERATOR ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE holder, MUTABLE VALUE saved () RETURNS IMMUTABLE VALUE Iterator OF integer:\n"
+        "\t\tIMMUTABLE VALUE VARIABLE cycle: ARRAY OF (Iterator OF integer) = ARRAY holder END\n"
         "\t\tDEFER saved.push(cycle AT 0)\n"
         "\t\tYIELD len(cycle)\n"
         "\t\tYIELD 99\n"
         "\tEND\n"
         "\tBIND make() TO holder\n"
         "\tprint(holder.take(1).sum())\n"
-        "\tBIND ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x) TO holder\n"
-        "\tMUTABLE VARIABLE sink: ARRAY OF (ARRAY OF integer) = ARRAY END\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tBIND ARRAY 0 END.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x) TO holder\n"
+        "\tMUTABLE VALUE VARIABLE sink: ARRAY OF (ARRAY OF integer) = ARRAY END\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 10000:\n"
         "\t\tsink.push(ARRAY i END)\n"
         "\t\tBIND i + 1 TO i\n"
@@ -142,20 +142,20 @@ void test_regression_067_generator_drop_defer(void) {
 
     check_both(
         "067f",
-        "PRIVATE GENERATOR FUNCTION g() RETURNS Iterator OF integer:\n"
+        "PRIVATE GENERATOR FUNCTION g() RETURNS IMMUTABLE VALUE Iterator OF integer:\n"
         "\tDEFER print(\"cleanup\")\n"
         "\tYIELD 1\n"
         "\tYIELD 2\n"
         "END FUNCTION g\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE it: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE it: Iterator OF integer = ARRAY 0 END.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x)\n"
         "\tBIND g() TO it\n"
         "\tprint(it.take(1).sum())\n"
-        "\tBIND ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x) TO it\n"
+        "\tBIND ARRAY 0 END.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x) TO it\n"
         "\tprint(\"after assign\")\n"
-        "\tMUTABLE VARIABLE jt: Iterator OF integer = ARRAY g() END AT 0\n"
+        "\tMUTABLE VALUE VARIABLE jt: Iterator OF integer = ARRAY g() END AT 0\n"
         "\tprint(jt.take(1).sum())\n"
-        "\tBIND ARRAY 0 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x) TO jt\n"
+        "\tBIND ARRAY 0 END.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x) TO jt\n"
         "\tprint(\"after decl\")\n"
         "END FUNCTION main\n",
         0, "1\ncleanup\nafter assign\n"
@@ -165,17 +165,17 @@ void test_regression_067_generator_drop_defer(void) {
         "067g",
         "FROM std IMPORT asynchronous\n"
         "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
-        "PRIVATE ASYNCHRONOUS FUNCTION work() RETURNS Future OF void:\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION work() RETURNS IMMUTABLE VALUE Future OF void:\n"
         "\tDEFER print(\"task cleanup\")\n"
         "\tAWAIT asynchronous::sleep(1000)\n"
         "\tprint(\"work done\")\n"
         "END FUNCTION work\n"
-        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:\n"
-        "\tVARIABLE task: Task OF void = spawn_task(work())\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF void:\n"
+        "\tIMMUTABLE VALUE VARIABLE task: Task OF void = spawn_task(work())\n"
         "\tAWAIT asynchronous::yield_now()\n"
         "\tprint(\"main done\")\n"
         "END FUNCTION run\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tblock_on_task(run())\n"
         "\tprint(\"after\")\n"
         "END FUNCTION main\n",

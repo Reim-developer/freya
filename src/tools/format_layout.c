@@ -238,7 +238,7 @@ static int space_between(const FreyaToken *tokens, size_t at,
     }
     /* The parameter list of an anonymous function keeps its
        space after the bracketless capture list:
-       CAPTURE total (x: integer). */
+       CAPTURE IMMUTABLE VALUE total (x: integer). */
     if (cur == FREYA_TOK_LPAREN && prev == FREYA_TOK_IDENT) {
         size_t i;
         for (i = at - 1; i > 0; i--) {

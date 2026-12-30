@@ -7,14 +7,14 @@ function must return a value on every path; a `void` function uses
 bare `RETURN` or falls off the end. Recursion is ordinary:
 
 ```freya run
-PRIVATE FUNCTION fib(n: integer) RETURNS integer:
+PRIVATE FUNCTION fib(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
     IF n LESS THAN 2:
         RETURN n
     END
     RETURN fib(n - 1) + fib(n - 2)
 END FUNCTION fib
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(fib(20))
 END FUNCTION main
 ```
@@ -35,19 +35,19 @@ arguments by name, and the last parameter may be variadic,
 collecting the trailing arguments into an array:
 
 ```freya run
-PRIVATE FUNCTION greet(name: string = "world", punct: string = "!") RETURNS string:
+PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string = "world", IMMUTABLE VALUE punct: string = "!") RETURNS IMMUTABLE VALUE string:
     RETURN "hello, " + name + punct
 END FUNCTION greet
 
-PRIVATE FUNCTION sum(values: integer...) RETURNS integer:
-    MUTABLE VARIABLE total: integer = 0
-    FOR v: integer IN values:
+PRIVATE FUNCTION sum(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE integer:
+    MUTABLE VALUE VARIABLE total: integer = 0
+    FOR IMMUTABLE VALUE v: integer IN values:
         BIND total + v TO total
     END
     RETURN total
 END FUNCTION sum
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(greet())
     print(greet(punct: "?"))
     print(greet(punct: ".", name: "tuple"))
@@ -68,18 +68,18 @@ Defaults are literals only, so a default cannot observe caller
 state. Named arguments come after positional ones and evaluate in
 parameter order. There is no spread syntax; forwarding is explicit.
 
-A `MUTABLE VARIABLE` parameter is a mutable local copy; a plain
+A `MUTABLE VALUE VARIABLE` parameter is a mutable local copy; a plain
 parameter is immutable. Assigning to it never
 affects the caller:
 
 ```freya run
-PRIVATE FUNCTION bump(MUTABLE VARIABLE n: integer) RETURNS integer:
+PRIVATE FUNCTION bump(MUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
     BIND n + 1 TO n
     RETURN n
 END FUNCTION bump
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE start: integer = 41
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE start: integer = 41
     print(bump(start))
     print(start)
 END FUNCTION main
@@ -101,43 +101,43 @@ comes after the visibility and before `ASYNCHRONOUS`, `GENERATOR`, or
 
 ```freya run
 PRIVATE TRAIT Show:
-    PUBLIC FUNCTION show(SELF: SELF) RETURNS string
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
 END TRAIT Show
 
 PRIVATE STRUCTURE Vec:
-    PUBLIC FIELD x: integer
+    PUBLIC MUTABLE VALUE FIELD x: integer
 END STRUCTURE Vec
 
 IMPLEMENT Show FOR Vec:
-    PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Vec) RETURNS IMMUTABLE VALUE string:
         RETURN "vec"
     END FUNCTION show
 END IMPLEMENT Vec
 
-PRIVATE OVERLOAD FUNCTION render(value: integer) RETURNS string:
+PRIVATE OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string:
     RETURN "integer {value}"
 END FUNCTION render
 
-PRIVATE OVERLOAD FUNCTION render(value: string) RETURNS string:
+PRIVATE OVERLOAD FUNCTION render(IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE string:
     RETURN "string {value}"
 END FUNCTION render
 
-PRIVATE OVERLOAD FUNCTION describe(value: Vec) RETURNS string:
+PRIVATE OVERLOAD FUNCTION describe(IMMUTABLE VALUE value: Vec) RETURNS IMMUTABLE VALUE string:
     RETURN "concrete vec"
 END FUNCTION describe
 
-PRIVATE OVERLOAD FUNCTION describe(value: DYNAMIC Show) RETURNS string:
+PRIVATE OVERLOAD FUNCTION describe(IMMUTABLE VALUE value: DYNAMIC Show) RETURNS IMMUTABLE VALUE string:
     RETURN "dynamic {value.show()}"
 END FUNCTION describe
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(render(42))
     print(render(value: "freya"))
-    VARIABLE v: Vec = NEW Vec(x: 1)
+    IMMUTABLE VALUE VARIABLE v: Vec = NEW Vec(x: 1)
     print(describe(v))
-    VARIABLE shown: DYNAMIC Show = v
+    IMMUTABLE VALUE VARIABLE shown: DYNAMIC Show = v
     print(describe(shown))
-    VARIABLE render_integer: Function(integer) RETURNS string = render
+    IMMUTABLE VALUE VARIABLE render_integer: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE string = render
     print(render_integer(1))
 END FUNCTION main
 ```
@@ -189,7 +189,7 @@ The full rules are in
 
 ## Function values and anonymous functions
 
-A function type is written `Function(integer) RETURNS integer`.
+A function type is written `Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer`.
 `Function` is reserved in type position and names only the
 type; an anonymous function value is written with
 `ANONYMOUS FUNCTION`. The expression form uses `THEN`; the
@@ -198,19 +198,19 @@ appear anywhere a value may: inline, as an argument, as a
 return value, in an array, a structure field, or a match arm.
 
 ```freya run
-PRIVATE FUNCTION double(n: integer) RETURNS integer:
+PRIVATE FUNCTION double(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
     RETURN n * 2
 END FUNCTION double
 
-PRIVATE FUNCTION apply(f: Function(integer) RETURNS integer, value: integer) RETURNS integer:
+PRIVATE FUNCTION apply(IMMUTABLE VALUE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
     RETURN f(value)
 END FUNCTION apply
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE f: Function(integer) RETURNS integer = double
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = double
     print(apply(f, 21))
-    print(apply(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * x, 6))
-    print((ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1)(41))
+    print(apply(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x * x, 6))
+    print((ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + 1)(41))
 END FUNCTION main
 ```
 
@@ -223,30 +223,30 @@ END FUNCTION main
 ```
 
 The parameter list may be empty or hold several types, and the
-return type may be `void`: `Function() RETURNS integer`,
-`Function(integer, string) RETURNS boolean`, and `Function(integer) RETURNS void` are
+return type may be `void`: `Function() RETURNS IMMUTABLE VALUE integer`,
+`Function(IMMUTABLE VALUE integer, IMMUTABLE VALUE string) RETURNS IMMUTABLE VALUE boolean`, and `Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE void` are
 all function types. A function type may also return a function
-type, as in `Function() RETURNS Function(integer) RETURNS integer`, and may appear
+type, as in `Function() RETURNS IMMUTABLE VALUE Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer`, and may appear
 wherever a type may: a parameter, a return type, a structure field,
-a generic argument such as `Channel OF Function(integer) RETURNS integer`, or
+a generic argument such as `Channel OF Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer`, or
 behind a type alias. Parenthesize it before an array suffix:
-`ARRAY OF (Function(integer) RETURNS integer)` is an array of functions, while
-`Function(integer) RETURNS ARRAY OF integer` returns an array. Naming a repeated
+`ARRAY OF (Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer)` is an array of functions, while
+`Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE ARRAY OF integer` returns an array. Naming a repeated
 function type with an alias keeps signatures short; the alias
 and the spelled-out type are the same type:
 
 ```freya run
-PRIVATE TYPE IntegerFunction = Function(integer) RETURNS integer
+PRIVATE TYPE IntegerFunction = Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer
 
-PRIVATE FUNCTION apply(f: IntegerFunction, value: integer) RETURNS integer:
+PRIVATE FUNCTION apply(IMMUTABLE VALUE f: IntegerFunction, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
     RETURN f(value)
 END FUNCTION apply
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE total: integer = 40
-    VARIABLE add_total: IntegerFunction =
-        ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total
-    VARIABLE plain: Function(integer) RETURNS integer = add_total
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE total: integer = 40
+    IMMUTABLE VALUE VARIABLE add_total: IntegerFunction =
+        ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
+    IMMUTABLE VALUE VARIABLE plain: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = add_total
     print(apply(plain, 2))
 END FUNCTION main
 ```
@@ -262,13 +262,13 @@ defaults are not applied through a function value, and a variadic
 function value takes the collected array. Anonymous function
 parameters therefore have no defaults and are never variadic,
 and an anonymous function cannot declare type parameters: its
-type `Function(T) RETURNS U` is always concrete. For a generic function
+type `Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE U` is always concrete. For a generic function
 value, declare a named generic function and use it with
 explicit type arguments, as in `identity OF integer`.
 
 The `ASYNCHRONOUS` and `GENERATOR` prefixes work the same way:
-`ASYNCHRONOUS ANONYMOUS FUNCTION (x: integer) RETURNS Future OF integer THEN x + 1`
-and `GENERATOR ANONYMOUS FUNCTION () RETURNS Iterator OF integer: ... END`.
+`ASYNCHRONOUS ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer THEN x + 1`
+and `GENERATOR ANONYMOUS FUNCTION () RETURNS IMMUTABLE VALUE Iterator OF integer: ... END`.
 A generator must use the block form, because `YIELD` is a
 statement; an asynchronous anonymous function may use either form.
 
@@ -276,7 +276,7 @@ statement; an asynchronous anonymous function may use either form.
 
 An anonymous function captures only the outer bindings its
 capture list names. The list comes before the parameters:
-`ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total`.
+`ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total`.
 With no list, the body may use its parameters, globals,
 functions, and constants, but no local binding from the
 enclosing scope. Using an undeclared binding, naming a
@@ -289,32 +289,32 @@ A `VARIABLE` binding is captured by value at creation. The
 binding itself cannot be reassigned, and the closure holds
 its own copy of the value, although a captured array or map
 is the same heap value, so mutating its elements is visible
-through both. A `MUTABLE VARIABLE` binding
+through both. A `MUTABLE VALUE VARIABLE` binding
 is captured through a shared cell: assignment inside the
 closure is visible outside and in every other closure
-capturing the same `MUTABLE VARIABLE`, and assignment outside is
+capturing the same `MUTABLE VALUE VARIABLE`, and assignment outside is
 visible inside.
 
 ```freya run
-PRIVATE FUNCTION make_counter(start: integer) RETURNS Function() RETURNS integer:
-    MUTABLE VARIABLE count: integer = start
-    RETURN ANONYMOUS FUNCTION CAPTURE count () RETURNS integer:
+PRIVATE FUNCTION make_counter(IMMUTABLE VALUE start: integer) RETURNS IMMUTABLE VALUE Function() RETURNS IMMUTABLE VALUE integer:
+    MUTABLE VALUE VARIABLE count: integer = start
+    RETURN ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE count () RETURNS IMMUTABLE VALUE integer:
         BIND count + 1 TO count
         RETURN count
     END
 END FUNCTION make_counter
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE counter: Function() RETURNS integer = make_counter(40)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE counter: Function() RETURNS IMMUTABLE VALUE integer = make_counter(40)
     print(counter())
     print(counter())
-    MUTABLE VARIABLE base: integer = 10
-    VARIABLE read: Function() RETURNS integer = ANONYMOUS FUNCTION CAPTURE base () RETURNS integer THEN base
+    MUTABLE VALUE VARIABLE base: integer = 10
+    IMMUTABLE VALUE VARIABLE read: Function() RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE base () RETURNS IMMUTABLE VALUE integer THEN base
     BIND 20 TO base
     print(read())
-    VARIABLE total: integer = 100
-    VARIABLE add_total: Function(integer) RETURNS integer =
-        ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total
+    IMMUTABLE VALUE VARIABLE total: integer = 100
+    IMMUTABLE VALUE VARIABLE add_total: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
+        ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
     print(add_total(1))
 END FUNCTION main
 ```
@@ -330,12 +330,12 @@ END FUNCTION main
 
 The counter keeps its state between calls because `count` lives in the
 shared cell, not in a stack slot. A recursive closure is written through
-a `MUTABLE VARIABLE`, whose cell exists before the closure is created,
+a `MUTABLE VALUE VARIABLE`, whose cell exists before the closure is created,
 and names itself in its own capture list:
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE fact: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE fact (n: integer) RETURNS integer THEN
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE fact: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE fact (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN
         CHOOSE 1 WHEN n LESS THAN OR EQUAL 1 OTHERWISE n * fact(n - 1)
     print(fact(5))
 END FUNCTION main
@@ -352,20 +352,20 @@ level: an inner function capturing `total` requires the outer
 function to capture `total` as well, because the value passes
 through the outer environment. Inside a method, `SELF` is an
 ordinary binding and is captured explicitly with
-`CAPTURE SELF`; there is no implicit receiver capture.
+`CAPTURE` with the receiver mode, for example
+`CAPTURE IMMUTABLE VALUE SELF`; there is no implicit receiver capture.
 
-When the list would be long, `AUTO CAPTURE` is the explicit
-opt-in to capture every free variable the body actually uses.
-It never captures globals, functions, or constants, and the
-language server shows an inlay hint naming what it captured,
-so the list stays visible while reading.
+Every captured binding is named with the exact mode of its
+outer binding. There is no implicit or automatic capture:
+the list is the complete environment of the anonymous
+function.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE total: integer = 40
-    MUTABLE VARIABLE count: integer = 1
-    VARIABLE add: Function(integer) RETURNS integer =
-        ANONYMOUS FUNCTION AUTO CAPTURE (x: integer) RETURNS integer THEN x + total + count
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE total: integer = 40
+    MUTABLE VALUE VARIABLE count: integer = 1
+    IMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
+        ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total, MUTABLE VALUE count (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total + count
     BIND 2 TO count
     print(add(0))
 END FUNCTION main
@@ -381,10 +381,10 @@ Using an outer binding without declaring it is an error, not
 a silent capture:
 
 ```freya compile-error
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE total: integer = 40
-    VARIABLE add: Function(integer) RETURNS integer =
-        ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + total
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE total: integer = 40
+    IMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
+        ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
     print(add(2))
 END FUNCTION main
 ```

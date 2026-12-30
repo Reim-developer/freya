@@ -12,14 +12,14 @@ of the `containers` crate:
 FROM std IMPORT typing
 
 PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:
-    PUBLIC FIELD value: T
+    PUBLIC MUTABLE VALUE FIELD value: T
 END STRUCTURE Box
 
-PUBLIC GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+PUBLIC GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
     RETURN value
 END FUNCTION identity
 
-PUBLIC GENERIC FUNCTION wrap(value: T) WHERE T: typing::AnyType RETURNS Box OF T:
+PUBLIC GENERIC FUNCTION wrap(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Box OF T:
     RETURN NEW Box OF T(value: value)
 END FUNCTION wrap
 ```
@@ -29,7 +29,7 @@ The crate is declared in `build.frey`, beside the targets:
 ```freya file group=reference-modules file=build.frey
 FROM std IMPORT build
 
-PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
+PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
     b.crate("containers", root: "containers.frey")
     RETURN b.graph(ARRAY END)
 END FUNCTION targets
@@ -40,8 +40,8 @@ Then `main.frey` imports the crate by name:
 ```freya run group=reference-modules file=main.frey
 FROM containers IMPORT containers
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
         containers::wrap OF (containers::Box OF integer)(
             NEW containers::Box OF integer(value: 42))
     print(containers::identity OF integer(boxed.value.value))
@@ -123,7 +123,7 @@ END FUNCTION main
   names (`Builder`). The same qualification works in
   every position: `math::add(1, 2)`, `math::Box OF integer`,
   `NEW math::Box OF integer(value: 1)`, `NEW math::Counter("main")`,
-  `math::LIMIT`, `VARIABLE f: math::IntegerFunction = math::double`,
+  `math::LIMIT`, `IMMUTABLE VALUE VARIABLE f: math::IntegerFunction = math::double`,
   `math::Shape::Circle(2.0)` as a value and as a pattern, a
   trait bound.
   Unqualified imported names do not leak into the importing
@@ -279,9 +279,9 @@ one, each named.
 This example is four files. `lib.frey` defines the declarations:
 
 ```freya file group=reference-reexport file=lib.frey
-PUBLIC CONSTANT ANSWER: integer = 42
+PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42
 
-PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:
+PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
     RETURN a + b
 END FUNCTION add
 ```
@@ -291,7 +291,7 @@ END FUNCTION add
 ```freya file group=reference-reexport file=build.frey
 FROM std IMPORT build
 
-PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
+PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
     b.crate("lib", root: "lib.frey")
     b.crate("mid", root: "mid.frey")
     RETURN b.graph(ARRAY END)
@@ -310,7 +310,7 @@ PUBLIC FROM lib IMPORT add, ANSWER
 FROM mid IMPORT mid
 FROM mid IMPORT add AS sum
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(mid::add(1, 2))
     print(sum(3, 4))
     print(mid::ANSWER)

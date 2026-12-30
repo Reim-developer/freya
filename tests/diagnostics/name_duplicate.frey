@@ -1,5 +1,5 @@
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE x: integer = 1
-	VARIABLE x: integer = 2
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE x: integer = 1
+	IMMUTABLE VALUE VARIABLE x: integer = 2
 	print(x)
 END FUNCTION main

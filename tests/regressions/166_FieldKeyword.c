@@ -21,25 +21,25 @@ static void expect_rejected_plain(const char *source) {
 void test_regression_166_field_keyword(void) {
     expect_output(
         "PRIVATE STRUCTURE Counter:\n"
-        "\tPUBLIC FIELD count: integer\n"
-        "\tPRIVATE MUTABLE FIELD name: string\n"
-        "\tPUBLIC REFERENCE FIELD next: Maybe OF Counter\n"
+        "\tPUBLIC MUTABLE VALUE FIELD count: integer\n"
+        "\tPRIVATE MUTABLE VALUE FIELD name: string\n"
+        "\tPUBLIC IMMUTABLE REFERENCE FIELD next: Maybe OF Counter\n"
         "\tPUBLIC MUTABLE REFERENCE FIELD previous: Maybe OF Counter\n"
         "END STRUCTURE Counter\n"
         "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(float)\n"
         "END ENUMERATION Shape\n"
         "PRIVATE CLASS Account:\n"
-        "\tPRIVATE FIELD balance: integer\n"
-        "\tPUBLIC CONSTRUCTOR(balance: integer):\n"
+        "\tPRIVATE MUTABLE VALUE FIELD balance: integer\n"
+        "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE balance: integer):\n"
         "\t\tBIND balance TO SELF.balance\n"
         "\tEND CONSTRUCTOR\n"
-        "\tPUBLIC PROPERTY doubled: integer:\n"
+        "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n"
         "\t\tRETURN SELF.balance * 2\n"
         "\tEND PROPERTY doubled\n"
         "END CLASS Account\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE account: Account = NEW Account(balance: 21)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE account: Account = NEW Account(balance: 21)\n"
         "\tprint(account.doubled)\n"
         "END FUNCTION main\n",
         "42\n");
@@ -53,12 +53,12 @@ void test_regression_166_field_keyword(void) {
         "\tPRIVATE balance: integer\n"
         "END CLASS Account\n");
     expect_rejected_plain(
-        "PUBLIC FIELD x: integer\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PUBLIC MUTABLE VALUE FIELD x: integer\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     expect_rejected_plain(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tfield x: integer = 1\n"
         "\tprint(x)\n"
         "END FUNCTION main\n");

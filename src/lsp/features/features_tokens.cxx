@@ -460,7 +460,7 @@ JsonBuilder::Value Features::codeActions(
                             "Declare '" + name + "' as '" +
                                 (reference
                                      ? "MUTABLE REFERENCE VARIABLE"
-                                     : "MUTABLE VARIABLE") +
+                                     : "MUTABLE VALUE VARIABLE") +
                                 "'",
                             "quickfix", {insert, 0}, "MUTABLE ");
                     }

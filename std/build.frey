@@ -6,14 +6,14 @@ its targets function:
 
   FROM std IMPORT build
 
-  PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
+  PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
       b.crate("core", root: "lib/core.frey")
       b.export_module("core::net",
           files: ARRAY "lib/core/net/tcp.frey",
                   "lib/core/net/http.frey" END)
       b.module("core::helper",
           files: ARRAY "lib/core/helper.frey" END)
-      VARIABLE tests: build::Target = b.freya_test("core-tests",
+      IMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test("core-tests",
           entry: "tests/core_test.frey")
       RETURN b.graph(ARRAY tests END)
   END FUNCTION targets
@@ -34,8 +34,8 @@ methods, not literals.
 END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Target:
-	EXPORT FIELD name: string
-	EXPORT FIELD entry: string
+	EXPORT MUTABLE VALUE FIELD name: string
+	EXPORT MUTABLE VALUE FIELD entry: string
 END STRUCTURE Target
 
 COMMENT
@@ -45,7 +45,7 @@ target and the declared module tree.
 END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Graph:
-	EXPORT FIELD targets: ARRAY OF Target
+	EXPORT MUTABLE VALUE FIELD targets: ARRAY OF Target
 	COMMENT
 	DESCRIPTION
 	The module tree, one entry per declared crate or
@@ -58,7 +58,7 @@ EXPORT STRUCTURE Graph:
 	part of any crate, however it is laid out on disk.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FIELD modules: ARRAY OF string
+	EXPORT MUTABLE VALUE FIELD modules: ARRAY OF string
 END STRUCTURE Graph
 
 COMMENT
@@ -71,7 +71,7 @@ Builder, it does not make one.
 END DESCRIPTION
 END COMMENT
 EXPORT CLASS Builder:
-	PRIVATE FIELD declared: Map OF string TO integer
+	PRIVATE MUTABLE VALUE FIELD declared: Map OF string TO integer
 	COMMENT
 	DESCRIPTION
 	Declared tree entries by module path, in declaration
@@ -80,7 +80,7 @@ EXPORT CLASS Builder:
 	builder handle a build file receives.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE FIELD module_entries: Map OF string TO string
+	PRIVATE MUTABLE VALUE FIELD module_entries: Map OF string TO string
 	PRIVATE CONSTRUCTOR():
 		BIND Map OF string TO integer {} TO SELF.declared
 		BIND Map OF string TO string {} TO SELF.module_entries
@@ -96,7 +96,7 @@ EXPORT CLASS Builder:
 	in the named module files below it.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION crate(SELF: SELF, name: string, root: string) RETURNS void:
+	EXPORT FUNCTION crate(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE root: string) RETURNS IMMUTABLE VALUE void:
 		SELF.declare_module(name, ARRAY root END, 2)
 	END FUNCTION crate
 	COMMENT
@@ -110,7 +110,7 @@ EXPORT CLASS Builder:
 	visible across its files and nowhere else.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION export_module(SELF: SELF, path: string, files: ARRAY OF string) RETURNS void:
+	EXPORT FUNCTION export_module(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE path: string, IMMUTABLE VALUE files: ARRAY OF string) RETURNS IMMUTABLE VALUE void:
 		SELF.declare_module(path, files, 2)
 	END FUNCTION export_module
 	COMMENT
@@ -121,7 +121,7 @@ EXPORT CLASS Builder:
 	export_module.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION public_module(SELF: SELF, path: string, files: ARRAY OF string) RETURNS void:
+	EXPORT FUNCTION public_module(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE path: string, IMMUTABLE VALUE files: ARRAY OF string) RETURNS IMMUTABLE VALUE void:
 		SELF.declare_module(path, files, 1)
 	END FUNCTION public_module
 	COMMENT
@@ -131,23 +131,23 @@ EXPORT CLASS Builder:
 	merge into one module, as with public_module.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION module(SELF: SELF, path: string, files: ARRAY OF string) RETURNS void:
+	EXPORT FUNCTION module(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE path: string, IMMUTABLE VALUE files: ARRAY OF string) RETURNS IMMUTABLE VALUE void:
 		SELF.declare_module(path, files, 0)
 	END FUNCTION module
-	PRIVATE FUNCTION declare_module(SELF: SELF, path: string, files: ARRAY OF string,
-		tier: integer) RETURNS void:
+	PRIVATE FUNCTION declare_module(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE path: string, IMMUTABLE VALUE files: ARRAY OF string,
+		IMMUTABLE VALUE tier: integer) RETURNS IMMUTABLE VALUE void:
 		assert(len(path) GREATER THAN 0, "module declaration names no path")
 		assert(len(files) GREATER THAN 0, "module '" + path + "' declares no files")
 		assert(SELF.module_entries.get(path).is_none(), "module '" + path +
 			"' is declared twice in the tree")
-		MUTABLE VARIABLE entry: string =
+		MUTABLE VALUE VARIABLE entry: string =
 			(CHOOSE "EXPORT" WHEN tier EQUAL
 			2 OTHERWISE(CHOOSE "PUBLIC" WHEN tier EQUAL 1 OTHERWISE "mod")) + "\t" + path
-		FOR file: string IN files:
+		FOR IMMUTABLE VALUE file: string IN files:
 			assert(len(file) GREATER THAN 0, "module '" + path + "' declares an empty file name")
 			BIND entry + "\t" + file TO entry
 		END
-		VARIABLE entries: Map OF string TO string = SELF.module_entries
+		IMMUTABLE VALUE VARIABLE entries: Map OF string TO string = SELF.module_entries
 		entries.insert(path, entry)
 	END FUNCTION declare_module
 	COMMENT
@@ -159,7 +159,7 @@ EXPORT CLASS Builder:
 	running the tests is `freya test` alone.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION freya_test(SELF: SELF, name: string, entry: string) RETURNS Target:
+	EXPORT FUNCTION freya_test(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE entry: string) RETURNS IMMUTABLE VALUE Target:
 		RETURN SELF.declare(NEW Target(name: name, entry: entry))
 	END FUNCTION freya_test
 	COMMENT
@@ -171,9 +171,9 @@ EXPORT CLASS Builder:
 	list.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION graph(SELF: SELF, targets: ARRAY OF Target) RETURNS Graph:
-		MUTABLE VARIABLE seen: Map OF string TO integer = Map OF string TO integer {}
-		FOR target: Target IN targets:
+	EXPORT FUNCTION graph(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE targets: ARRAY OF Target) RETURNS IMMUTABLE VALUE Graph:
+		MUTABLE VALUE VARIABLE seen: Map OF string TO integer = Map OF string TO integer {}
+		FOR IMMUTABLE VALUE target: Target IN targets:
 			assert(SELF.declared.get(target.name).is_some(), "target '" + target.name +
 				"' was not declared through the builder")
 			assert(seen.get(target.name).is_none(), "target '" + target.name +
@@ -182,11 +182,11 @@ EXPORT CLASS Builder:
 		END
 		RETURN NEW Graph(targets: targets, modules: SELF.module_entries.values())
 	END FUNCTION graph
-	PRIVATE FUNCTION declare(SELF: SELF, target: Target) RETURNS Target:
+	PRIVATE FUNCTION declare(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE target: Target) RETURNS IMMUTABLE VALUE Target:
 		assert(len(target.name) GREATER THAN 0, "build target declares no name")
 		assert(SELF.declared.get(target.name).is_none(), "duplicate build target '" + target.name +
 			"'")
-		VARIABLE declared: Map OF string TO integer = SELF.declared
+		IMMUTABLE VALUE VARIABLE declared: Map OF string TO integer = SELF.declared
 		declared.insert(target.name, 1)
 		RETURN target
 	END FUNCTION declare

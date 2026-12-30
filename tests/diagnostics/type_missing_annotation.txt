@@ -1,8 +1,8 @@
 exit: 1
-type_missing_annotation.frey:2:11: error[E0408]: missing type annotation for variable 'count': expected an explicit type annotation, found an unannotated value of type integer
+type_missing_annotation.frey:2:27: error[E0408]: missing type annotation for variable 'count': expected an explicit type annotation, found an unannotated value of type integer
   |
-2 |     VARIABLE count = 1
-  |              ^^^^^ missing type annotation
+2 |     IMMUTABLE VALUE VARIABLE count = 1
+  |                              ^^^^^ missing type annotation
   = expected: an explicit type annotation
   = found: an unannotated value of type integer
-  = help: write 'VARIABLE count: integer = value'; type annotations are required
+  = help: write 'IMMUTABLE VALUE VARIABLE count: integer = value'; type annotations are required

@@ -179,7 +179,7 @@ static void expect_cli(char *const argv[], int status,
 }
 
 static const char *HELLO =
-    "PRIVATE FUNCTION main() RETURNS void:\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     "\tprint(\"hello, cli\")\n"
     "END FUNCTION main\n";
 
@@ -313,8 +313,8 @@ static void test_run_check_disasm_bench(void) {
                         (char *)once_path, NULL};
         write_fixture(once_path,
                       "FROM std IMPORT fs\n"
-                      "PRIVATE FUNCTION main() RETURNS void:\n"
-                      "\tVARIABLE written: Result OF integer AND string = fs::write(\"test_cli_bench_once.frey\", \"not freya at all\")\n"
+                      "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                      "\tIMMUTABLE VALUE VARIABLE written: Result OF integer AND string = fs::write(\"test_cli_bench_once.frey\", \"not freya at all\")\n"
                       "\tprint(written.value_or(-1) GREATER THAN 0)\n"
                       "\tprint(\"bench-once\")\n"
                       "END FUNCTION main\n");
@@ -335,7 +335,7 @@ static void test_run_program_args_and_errors(void) {
     const char *path = "test_cli_args.frey";
     CliResult result;
     write_fixture(path,
-                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                   "\tprint(len(args()))\n"
                   "\tprint(args() AT 0)\n"
                   "\tprint(args() AT 1)\n"
@@ -365,8 +365,8 @@ static void test_run_program_args_and_errors(void) {
         expect_cli(argv, 2, NULL, "error[E1102]");
     }
     write_fixture(path,
-                  "PRIVATE FUNCTION main() RETURNS void:\n"
-                  "\tVARIABLE x: integer = \"nope\"\n"
+                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                  "\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\n"
                   "\tprint(x)\n"
                   "END FUNCTION main\n");
     {
@@ -379,7 +379,7 @@ static void test_run_program_args_and_errors(void) {
         TEST_ASSERT_NOT_NULL(strstr(result.err, path));
     }
     write_fixture(path,
-                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                   "\tprint(1 / 0)\n"
                   "END FUNCTION main\n");
     {
@@ -397,7 +397,7 @@ static void test_run_program_args_and_errors(void) {
     remove(path);
     /* No main: check refuses, naming the missing entry. */
     write_fixture(path,
-                  "PUBLIC FUNCTION f() RETURNS integer:\n"
+                  "PUBLIC FUNCTION f() RETURNS IMMUTABLE VALUE integer:\n"
                   "\tRETURN 1\n"
                   "END FUNCTION f\n");
     {
@@ -415,7 +415,7 @@ static void test_fmt_command(void) {
     char buffer[4096];
     CliResult result;
     write_fixture(path,
-                  "PRIVATE FUNCTION main( )RETURNS void:\n"
+                  "PRIVATE FUNCTION main( )RETURNS IMMUTABLE VALUE void:\n"
                   "print( 1 )\n"
                   "END FUNCTION main\n");
     /* --check names the unformatted file, writes nothing. */
@@ -437,7 +437,7 @@ static void test_fmt_command(void) {
     }
     read_fixture(path, buffer, sizeof buffer);
     TEST_ASSERT_EQUAL_STRING(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         buffer);
@@ -468,7 +468,7 @@ static void test_fmt_command(void) {
     }
     /* Unlexable source is a formatting error, status 1,
        and the file is left byte for byte alone. */
-    write_fixture(path, "PRIVATE FUNCTION main() RETURNS void:\n"
+    write_fixture(path, "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(\"unterminated)\n"
     	"END FUNCTION main\n");
     {
@@ -502,7 +502,7 @@ static void test_lint_and_doc_commands(void) {
         memset(long_line, 'x', 120);
         long_line[120] = '\0';
         snprintf(source, sizeof source,
-                 "PRIVATE FUNCTION main() RETURNS void:   \n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:   \n"
                  "\t// %s\n"
                  "\tprint(1)\n"
                  "END FUNCTION main\n",
@@ -521,8 +521,8 @@ static void test_lint_and_doc_commands(void) {
     }
     /* A checker error fails the lint on stderr. */
     write_fixture(path,
-                  "PRIVATE FUNCTION main() RETURNS void:\n"
-                  "\tVARIABLE x: integer = \"nope\"\n"
+                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                  "\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\n"
                   "\tprint(x)\n"
                   "END FUNCTION main\n");
     {
@@ -552,11 +552,11 @@ static void test_lint_and_doc_commands(void) {
                   "Exactly.\n"
                   "END DESCRIPTION\n"
                   "END COMMENT\n"
-                  "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+                  "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer:\n"
                   "\tRETURN left + right\n"
                   "END FUNCTION add\n"
                   "\n"
-                  "PRIVATE FUNCTION helper() RETURNS integer:\n"
+                  "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n"
                   "\tRETURN 0\n"
                   "END FUNCTION helper\n"
                   "\n"
@@ -566,7 +566,7 @@ static void test_lint_and_doc_commands(void) {
                   "END DESCRIPTION\n"
                   "END COMMENT\n"
                   "PUBLIC STRUCTURE Point:\n"
-                  "\tPUBLIC FIELD x: integer\n"
+                  "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
                   "END STRUCTURE Point\n");
     {
         char *argv[] = {(char *)"freya", (char *)"doc",
@@ -576,8 +576,8 @@ static void test_lint_and_doc_commands(void) {
         TEST_ASSERT_NOT_NULL(strstr(result.out, "# test_cli_"));
         TEST_ASSERT_NOT_NULL(strstr(
             result.out,
-            "## `PUBLIC FUNCTION add(left: integer, "
-            "right: integer) RETURNS integer:`"));
+            "## `PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, "
+            "IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer:`"));
         TEST_ASSERT_NOT_NULL(
             strstr(result.out, "Adds two numbers."));
         TEST_ASSERT_NOT_NULL(strstr(result.out, "Exactly."));
@@ -633,7 +633,7 @@ static void test_test_command(void) {
     const char *path = "test_cli_suite_test.frey";
     CliResult result;
     write_fixture(path,
-                  "PRIVATE FUNCTION double(n: integer) RETURNS integer:\n"
+                  "PRIVATE FUNCTION double(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n"
                   "\tRETURN n * 2\n"
                   "END FUNCTION double\n"
                   "TEST \"doubles\":\n"
@@ -721,7 +721,7 @@ static void test_repl_debug_lsp_dispatch(void) {
     CliResult result;
     {
         char *argv[] = {(char *)"freya", (char *)"repl", NULL};
-        result = run_cli(argv, "VARIABLE x: integer = 40\n"
+        result = run_cli(argv, "IMMUTABLE VALUE VARIABLE x: integer = 40\n"
         	"x + 2\n");
         TEST_ASSERT_EQUAL_INT(0, result.status);
         TEST_ASSERT_NOT_NULL(strstr(result.out, "42\n"));
@@ -1005,12 +1005,12 @@ static void test_declared_project_and_pkg(void) {
     write_fixture("test_cli_greeter_tmp/deps.frey",
                   "FROM std IMPORT deps\n"
                   "\n"
-                  "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+                  "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
                   "\td.package(\"greeter\", version: \"0.2.0\")\n"
                   "\tRETURN d.manifest(ARRAY END)\n"
                   "END FUNCTION manifest\n");
     write_fixture("test_cli_greeter_tmp/mod.frey",
-                  "EXPORT FUNCTION greet() RETURNS string:\n"
+                  "EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n"
                   "\tRETURN \"hi\"\n"
                   "END FUNCTION greet\n");
     TEST_ASSERT_EQUAL_INT(0, cli_chdir(dir));
@@ -1080,14 +1080,14 @@ static void test_declared_project_and_pkg(void) {
     write_fixture("build.frey",
                   "FROM std IMPORT build\n"
                   "\n"
-                  "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-                  "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+                  "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+                  "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
                   "\tRETURN b.graph(ARRAY app END)\n"
                   "END FUNCTION targets\n");
     write_fixture("src/main.frey",
                   "FROM greeter IMPORT greeter AS g\n"
                   "\n"
-                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                   "\tprint(g::greet())\n"
                   "END FUNCTION main\n");
     {
@@ -1259,7 +1259,7 @@ static void test_cli_usage_codes_and_cannot_read(void) {
     const char *path = "test_cli_dispatch.frey";
     /* Help after the entry file belongs to the program. */
     write_fixture(path,
-                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                   "\tprint(len(args()))\n"
                   "\tprint(args() AT 0)\n"
                   "END FUNCTION main\n");

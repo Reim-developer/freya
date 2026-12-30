@@ -18,8 +18,8 @@ void test_regression_014_huge_format_spec(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
-                 "\tVARIABLE x: float = 1.5\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                 "\tIMMUTABLE VALUE VARIABLE x: float = 1.5\n"
                  "\tprint(\"%s\")\n"
                  "END FUNCTION main\n",
                  specs[i]);
@@ -31,8 +31,8 @@ void test_regression_014_huge_format_spec(void) {
     }
     {
         RunResult result = run_source(
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tVARIABLE x: float = 1.5\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tIMMUTABLE VALUE VARIABLE x: float = 1.5\n"
             "\tprint(\"{x:8.2}\")\n"
             "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT(0, result.status);

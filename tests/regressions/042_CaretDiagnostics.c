@@ -8,8 +8,8 @@
    Rust-style snippet follows it. */
 void test_regression_042_caret_diagnostics(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE count: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE count: integer = 1\n"
         "\tprint(cuont)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -26,10 +26,10 @@ void test_regression_042_caret_diagnostics(void) {
     /* Unknown types and std functions suggest too. */
     result = run_source(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE q: Ponit = NEW Point(x: 1)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE q: Ponit = NEW Point(x: 1)\n"
         "\tprint(builtin::https_gett(\"x\"))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

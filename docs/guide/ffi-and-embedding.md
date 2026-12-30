@@ -4,7 +4,7 @@
 
 An `UNSAFE FOREIGN` declaration names a C function with an
 explicit Freya signature and a mandatory library clause:
-`PRIVATE UNSAFE FOREIGN FUNCTION sqrt(value: float) RETURNS float FROM LIBRARY "m"`.
+`PRIVATE UNSAFE FOREIGN FUNCTION sqrt(IMMUTABLE VALUE value: float) RETURNS IMMUTABLE VALUE float FROM LIBRARY "m"`.
 The `UNSAFE` marker is mandatory. The symbol is the function
 name unless an explicit `SYMBOL "c_name"` clause after the
 library clause renames it. It has no body, and every call site
@@ -14,10 +14,10 @@ implied, and the declared signature is trusted, never verified
 against the C library.
 
 ```freya run
-PRIVATE UNSAFE FOREIGN FUNCTION labs(x: integer) RETURNS integer FROM LIBRARY "c" SYMBOL "labs"
-PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(s: string) RETURNS u64 FROM LIBRARY "c" SYMBOL "strlen"
+PRIVATE UNSAFE FOREIGN FUNCTION labs(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY "c" SYMBOL "labs"
+PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(IMMUTABLE VALUE s: string) RETURNS IMMUTABLE VALUE u64 FROM LIBRARY "c" SYMBOL "strlen"
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(UNSAFE labs(-42))
     print(UNSAFE c_strlen("hello"))
 END FUNCTION main
@@ -112,14 +112,14 @@ ANNOTATIONS
 	REPRESENTATION(C)
 END
 PRIVATE STRUCTURE DivResult:
-    PUBLIC FIELD quot: i32
-    PUBLIC FIELD rem: i32
+    PUBLIC MUTABLE VALUE FIELD quot: i32
+    PUBLIC MUTABLE VALUE FIELD rem: i32
 END STRUCTURE DivResult
 
-PRIVATE UNSAFE FOREIGN FUNCTION c_div(numer: i32, denom: i32) RETURNS DivResult FROM LIBRARY "c" SYMBOL "div"
+PRIVATE UNSAFE FOREIGN FUNCTION c_div(IMMUTABLE VALUE numer: i32, IMMUTABLE VALUE denom: i32) RETURNS IMMUTABLE VALUE DivResult FROM LIBRARY "c" SYMBOL "div"
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)
     print(d.quot)
     print(d.rem)
 END FUNCTION main
@@ -143,11 +143,11 @@ with `...`:
 ```freya check
 FROM std IMPORT ffi
 
-PRIVATE UNSAFE FOREIGN FUNCTION sprintf(buf: pointer, fmt: string, ...) RETURNS i32 FROM LIBRARY "c" SYMBOL "sprintf"
+PRIVATE UNSAFE FOREIGN FUNCTION sprintf(IMMUTABLE VALUE buf: pointer, IMMUTABLE VALUE fmt: string, ...) RETURNS IMMUTABLE VALUE i32 FROM LIBRARY "c" SYMBOL "sprintf"
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE buf: pointer = UNSAFE ffi::alloc(128)
-    VARIABLE written: i32 = UNSAFE sprintf(buf, "%d %s %.2f", 42 AS i32, "freya", 1.5)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE buf: pointer = UNSAFE ffi::alloc(128)
+    IMMUTABLE VALUE VARIABLE written: i32 = UNSAFE sprintf(buf, "%d %s %.2f", 42 AS i32, "freya", 1.5)
     print(written)
     UNSAFE ffi::free(buf)
 END FUNCTION main
@@ -169,24 +169,24 @@ null return is a runtime error.
 
 ### Callbacks: C calling Freya
 
-A parameter of function type `Function(...) RETURNS T` passes a Freya
+A parameter of function type `Function(IMMUTABLE VALUE ...) RETURNS IMMUTABLE VALUE T` passes a Freya
 closure as a C function pointer, so C code can call back during
 the foreign call:
 
 ```freya run
 FROM std IMPORT ffi
 
-PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) RETURNS integer) RETURNS void FROM LIBRARY "c" SYMBOL "qsort"
+PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(IMMUTABLE VALUE base: pointer, IMMUTABLE VALUE count: u64, IMMUTABLE VALUE size: u64, IMMUTABLE VALUE compare: Function(IMMUTABLE VALUE pointer, IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE void FROM LIBRARY "c" SYMBOL "qsort"
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE p: pointer = UNSAFE ffi::alloc(40)
-    MUTABLE VARIABLE values: ARRAY OF integer = ARRAY 5, 2, 9, 1, 7 END
-    FOR i: integer IN 0..5:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(40)
+    MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 5, 2, 9, 1, 7 END
+    FOR IMMUTABLE VALUE i: integer IN 0..5:
         UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
     END
-    UNSAFE c_qsort(p, 5 AS u64, 8 AS u64, ANONYMOUS FUNCTION (a: pointer, b: pointer) RETURNS integer:
-        VARIABLE x: integer = UNSAFE ffi::read_integer(a)
-        VARIABLE y: integer = UNSAFE ffi::read_integer(b)
+    UNSAFE c_qsort(p, 5 AS u64, 8 AS u64, ANONYMOUS FUNCTION (IMMUTABLE VALUE a: pointer, IMMUTABLE VALUE b: pointer) RETURNS IMMUTABLE VALUE integer:
+        IMMUTABLE VALUE VARIABLE x: integer = UNSAFE ffi::read_integer(a)
+        IMMUTABLE VALUE VARIABLE y: integer = UNSAFE ffi::read_integer(b)
         IF x LESS THAN y:
             RETURN -1
         END
@@ -195,7 +195,7 @@ PRIVATE FUNCTION main() RETURNS void:
         END
         RETURN 0
     END)
-    FOR i: integer IN 0..5:
+    FOR IMMUTABLE VALUE i: integer IN 0..5:
         print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
     END
     UNSAFE ffi::free(p)
@@ -226,12 +226,12 @@ a comparator stored by a library - create an explicit handle:
 ```freya run
 FROM std IMPORT ffi
 
-PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: pointer, count: u64, size: u64, compare: Function(pointer, pointer) RETURNS integer) RETURNS void FROM LIBRARY "c" SYMBOL "qsort"
+PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(IMMUTABLE VALUE base: pointer, IMMUTABLE VALUE count: u64, IMMUTABLE VALUE size: u64, IMMUTABLE VALUE compare: Function(IMMUTABLE VALUE pointer, IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE void FROM LIBRARY "c" SYMBOL "qsort"
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE cmp: Callback OF Function(pointer, pointer) RETURNS integer = UNSAFE ffi::callback OF Function(pointer, pointer) RETURNS integer(ANONYMOUS FUNCTION (a: pointer, b: pointer) RETURNS integer:
-        VARIABLE x: integer = UNSAFE ffi::read_integer(a)
-        VARIABLE y: integer = UNSAFE ffi::read_integer(b)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE cmp: Callback OF Function(IMMUTABLE VALUE pointer, IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer = UNSAFE ffi::callback OF Function(IMMUTABLE VALUE pointer, IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer(ANONYMOUS FUNCTION (IMMUTABLE VALUE a: pointer, IMMUTABLE VALUE b: pointer) RETURNS IMMUTABLE VALUE integer:
+        IMMUTABLE VALUE VARIABLE x: integer = UNSAFE ffi::read_integer(a)
+        IMMUTABLE VALUE VARIABLE y: integer = UNSAFE ffi::read_integer(b)
         IF x LESS THAN y:
             RETURN -1
         END
@@ -240,13 +240,13 @@ PRIVATE FUNCTION main() RETURNS void:
         END
         RETURN 0
     END)
-    VARIABLE p: pointer = UNSAFE ffi::alloc(24)
-    MUTABLE VARIABLE values: ARRAY OF integer = ARRAY 3, 1, 2 END
-    FOR i: integer IN 0..3:
+    IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(24)
+    MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 3, 1, 2 END
+    FOR IMMUTABLE VALUE i: integer IN 0..3:
         UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
     END
     UNSAFE c_qsort(p, 3 AS u64, 8 AS u64, cmp)
-    FOR i: integer IN 0..3:
+    FOR IMMUTABLE VALUE i: integer IN 0..3:
         print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
     END
     print(cmp.release())
@@ -270,7 +270,7 @@ handle does not release it, because C may still hold the
 pointer. A handle fills an foreign callback parameter
 directly, as above; it is not a Freya function value and
 cannot be assigned to, passed as, or returned as an
-`Function(...) RETURNS T`. `release()` returns whether this call
+`Function(IMMUTABLE VALUE ...) RETURNS IMMUTABLE VALUE T`. `release()` returns whether this call
 released it, and a released or wrong-thread invocation
 returns the default value to C instead of touching a dead
 heap. Passing a released handle to an foreign call is a
@@ -302,23 +302,22 @@ and the signature is verified against the registration
 instead of trusted.
 
 ```freya check
-PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer
+PRIVATE NATIVE FUNCTION native_add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer
 
-PRIVATE FUNCTION compute(x: integer) RETURNS integer:
+PRIVATE FUNCTION compute(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:
     RETURN native_add(x, 22)
 END FUNCTION compute
 ```
 
 The declaration type-checks like any function, including as a value:
-`VARIABLE add: Function(integer, integer) RETURNS integer = native_add` binds
+`IMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer, IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = native_add` binds
 the native function itself. It may be `PUBLIC` and imported like any other
 declaration, so a module declares its native boundary once and importers
 call it as `lib::native_add(...)`. The registration name is the declared
 name and is global across modules: declaring the same native name in two
 modules is an error, because both would compete for one native callback.
 Declare it in one module and import it. A native function cannot be
-generic and its parameters cannot be variadic, defaulted, or `MUTABLE
-VARIABLE`, because the native callback receives exactly the declared
+generic and its parameters cannot be variadic, defaulted, or `MUTABLE VALUE VARIABLE`, because the native callback receives exactly the declared
 parameters; `main` cannot be a native function.
 
 Who supplies the implementation depends on how the program
@@ -329,9 +328,9 @@ runs:
   the call site, never an unknown-name diagnostic:
 
 ```freya runtime-error
-PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer
+PRIVATE NATIVE FUNCTION native_add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(native_add(20, 22))
 END FUNCTION main
 ```
@@ -447,7 +446,7 @@ native callback receives borrowed arguments and transfers
 ownership of its result tree to the VM. Scalar registration
 covers scalar signatures; `freya_embed_register_native_typed`
 takes a full signature such as
-`"Function(ARRAY OF integer, Map OF string TO integer) RETURNS Point"` for tree types.
+`"Function(IMMUTABLE VALUE ARRAY OF integer, IMMUTABLE VALUE Map OF string TO integer) RETURNS IMMUTABLE VALUE Point"` for tree types.
 `freya_embed_eval` evaluates one expression against the
 loaded program, and `freya_embed_version` reports the library
 version. A VM is used from one thread at a time; distinct VMs

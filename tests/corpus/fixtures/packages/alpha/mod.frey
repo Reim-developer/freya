@@ -1,6 +1,6 @@
 FROM beta IMPORT beta
 EXPORT FROM beta IMPORT base
 
-EXPORT FUNCTION value() RETURNS integer:
+EXPORT FUNCTION value() RETURNS IMMUTABLE VALUE integer:
 	RETURN beta::base() + 22
 END FUNCTION value

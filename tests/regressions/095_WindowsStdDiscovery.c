@@ -54,7 +54,7 @@ static const char *overlay_read(void *context, const char *path,
     (void)context;
     if (strcmp(path, msi_build_path) == 0 ||
         strcmp(path, deep_probe_path) == 0) {
-        text = "EXPORT FUNCTION marker095() RETURNS integer:\n"
+        text = "EXPORT FUNCTION marker095() RETURNS IMMUTABLE VALUE integer:\n"
         	"\tRETURN 95\n"
         	"END FUNCTION marker095\n";
     }
@@ -226,19 +226,19 @@ void test_regression_095_windows_std_discovery(void) {
     const char *uses_build =
         "FROM std IMPORT msiprobe AS probe\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(probe::marker095())\n"
         "END FUNCTION main\n";
     const char *uses_deep =
         "FROM std IMPORT deepprobe AS deep\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(deep::marker095())\n"
         "END FUNCTION main\n";
     const char *uses_missing =
         "FROM std IMPORT nosuch095 AS missing\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(0)\n"
         "END FUNCTION main\n";
 

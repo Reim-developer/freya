@@ -10,31 +10,31 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
     RunResult result = run_source(
         "FROM std IMPORT typing\n"
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
-        "\tPUBLIC FIELD y: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Point\n"
         "PRIVATE CLASS Counter:\n"
-        "\tPUBLIC FIELD value: integer\n"
-        "\tPUBLIC CONSTRUCTOR(start: integer):\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
+        "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE start: integer):\n"
         "\t\tBIND start TO SELF.value\n"
         "\tEND CONSTRUCTOR\n"
-        "\tPUBLIC FUNCTION inc(MUTABLE VARIABLE SELF: SELF) RETURNS void:\n"
+        "\tPUBLIC FUNCTION inc(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:\n"
         "\t\tBIND SELF.value + 1 TO SELF.value\n"
         "\tEND FUNCTION inc\n"
         "END CLASS Counter\n"
         "PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:\n"
-        "\tPRIVATE FIELD value: T\n"
-        "\tPUBLIC CONSTRUCTOR(value: T)\n"
-        "\tPUBLIC FUNCTION get(SELF: SELF) RETURNS T:\n"
+        "\tPRIVATE MUTABLE VALUE FIELD value: T\n"
+        "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE value: T)\n"
+        "\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE T:\n"
         "\t\tRETURN SELF.value\n"
         "\tEND FUNCTION get\n"
         "END CLASS Box\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE p: Point = NEW Point(10, 20)\n"
-        "\tVARIABLE q: Point = NEW Point(y: 2, x: 1)\n"
-        "\tMUTABLE VARIABLE c: Counter = NEW Counter(41)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE p: Point = NEW Point(10, 20)\n"
+        "\tIMMUTABLE VALUE VARIABLE q: Point = NEW Point(y: 2, x: 1)\n"
+        "\tMUTABLE VALUE VARIABLE c: Counter = NEW Counter(41)\n"
         "\tc.inc()\n"
-        "\tVARIABLE boxed: Box OF integer = NEW Box OF integer(7)\n"
+        "\tIMMUTABLE VALUE VARIABLE boxed: Box OF integer = NEW Box OF integer(7)\n"
         "\tprint(p.x + q.y + c.value + boxed.get())\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
@@ -42,19 +42,19 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
 
     result = run_source(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
-        "\tPUBLIC FIELD y: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Point\n"
         "PRIVATE TYPE Location = Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE p: Point = NEW Location(3, 4)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE p: Point = NEW Location(3, 4)\n"
         "\tprint(p.x + p.y)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, result.status);
     TEST_ASSERT_EQUAL_STRING("7\n", result.output);
 
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tlet x: integer = 1\n"
         "\tprint(x)\n"
         "END FUNCTION main\n");
@@ -64,11 +64,11 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
 
     result = run_source(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
-        "\tPUBLIC FIELD y: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE p: Point = Point::NEW(1, 2)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE p: Point = Point::NEW(1, 2)\n"
         "\tprint(p.x)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -79,8 +79,8 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
     TEST_ASSERT_NULL(strstr(result.diagnostics, "instead"));
 
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE x: integer = 1\n"
         "\tBIND 2 TO x\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -90,15 +90,15 @@ void test_regression_087_explicit_constructors_and_mutability(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics,
                                 "^ immutable binding"));
     TEST_ASSERT_NOT_NULL(strstr(
-        result.diagnostics, "declare 'x' with 'MUTABLE VARIABLE'"));
+        result.diagnostics, "declare 'x' with 'MUTABLE VALUE VARIABLE'"));
 
     result = run_source(
-        "PRIVATE FUNCTION bump(VARIABLE x: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION bump(IMMUTABLE VALUE VARIABLE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN x + 1\n"
         "END FUNCTION bump\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(bump(1))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
-    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "MUTABLE VARIABLE"));
+    TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "MUTABLE VALUE VARIABLE"));
 }

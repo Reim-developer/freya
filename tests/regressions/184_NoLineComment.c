@@ -13,7 +13,7 @@
 void test_regression_184_no_line_comment(void) {
     RunResult result = run_source(
         "// a note\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -22,7 +22,7 @@ void test_regression_184_no_line_comment(void) {
     TEST_ASSERT_NULL(strstr(result.diagnostics, "COMMENT"));
 
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1) // a note\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -34,7 +34,7 @@ void test_regression_184_no_line_comment(void) {
         "Division and floor division.\n"
         "END DESCRIPTION\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\t/* an internal note */\n"
         "\tprint(7 / 2)\n"
         "\tprint(7 DIV 2)\n"
@@ -54,7 +54,7 @@ void test_regression_184_no_line_comment(void) {
         "TEST \"arithmetic\":\n"
         "\tassert_eq(1 + 1, 2)\n"
         "END\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

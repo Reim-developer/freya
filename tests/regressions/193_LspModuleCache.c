@@ -42,7 +42,7 @@ static const char *LIB =
     "FROM std IMPORT typing\n"
     "\n"
     "PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
-    "\tPUBLIC FIELD value: T\n"
+    "\tPUBLIC MUTABLE VALUE FIELD value: T\n"
     "END STRUCTURE Box\n"
     "\n"
     "PUBLIC ENUMERATION Shape:\n"
@@ -51,29 +51,29 @@ static const char *LIB =
     "END ENUMERATION Shape\n"
     "\n"
     "PUBLIC TRAIT Named:\n"
-    "\tPUBLIC FUNCTION name(SELF: SELF) RETURNS string\n"
-    "\tPUBLIC FUNCTION label(SELF: SELF) RETURNS string:\n"
+    "\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
+    "\tPUBLIC FUNCTION label(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:\n"
     "\t\tRETURN \"[\" + SELF.name() + \"]\"\n"
     "\tEND FUNCTION label\n"
     "END TRAIT Named\n"
     "\n"
     "PUBLIC STRUCTURE Tag:\n"
-    "\tPUBLIC FIELD text: string\n"
+    "\tPUBLIC MUTABLE VALUE FIELD text: string\n"
     "END STRUCTURE Tag\n"
     "\n"
     "IMPLEMENT Named FOR Tag:\n"
-    "\tPUBLIC FUNCTION name(SELF: Tag) RETURNS string:\n"
+    "\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:\n"
     "\t\tRETURN SELF.text\n"
     "\tEND FUNCTION name\n"
     "END IMPLEMENT Tag\n"
     "\n"
-    "PUBLIC FUNCTION twice(value: integer) RETURNS integer:\n"
+    "PUBLIC FUNCTION twice(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN value + value\n"
     "END FUNCTION twice\n"
     "\n"
-    "PUBLIC CONSTANT ANSWER: integer = 42\n"
+    "PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42\n"
     "\n"
-    "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left + right\n"
     "END FUNCTION add\n";
 
@@ -81,9 +81,9 @@ static const char *MAIN =
     "FROM lib IMPORT lib\n"
     "FROM std IMPORT strings\n"
     "\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tVARIABLE box: lib::Box OF integer = NEW lib::Box OF integer(value: lib::add(20, 22))\n"
-    "\tVARIABLE tag: lib::Tag = NEW lib::Tag(text: \"x\")\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tIMMUTABLE VALUE VARIABLE box: lib::Box OF integer = NEW lib::Box OF integer(value: lib::add(20, 22))\n"
+    "\tIMMUTABLE VALUE VARIABLE tag: lib::Tag = NEW lib::Tag(text: \"x\")\n"
     "\tprint(box.value + lib::twice(1) + lib::ANSWER)\n"
     "\tprint(tag.label())\n"
     "\tprint(strings::pad_left(\"7\", 3, \"0\"))\n"
@@ -238,9 +238,9 @@ static void begin_case(void) {
     test_write_file_in(
         test_dir, "build.frey",
         "FROM std IMPORT build\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
         "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+        "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
         "END FUNCTION targets\n");
     test_write_file_in(test_dir, "lib.frey", LIB);
@@ -315,9 +315,14 @@ void test_regression_193_lsp_module_cache(void) {
         snprintf(lib_v2, sizeof lib_v2, "%s", LIB);
         {
             char *at = strstr(
-                lib_v2, "add(left: integer, right: integer)");
+                lib_v2,
+                "add(IMMUTABLE VALUE left: integer, "
+                "IMMUTABLE VALUE right: integer)");
             TEST_ASSERT_NOT_NULL_MESSAGE(at, "lib signature site");
-            memcpy(at, "add(left: integer)                ", 34);
+            memcpy(at,
+                   "add(IMMUTABLE VALUE left: integer)"
+                   "                                ",
+                   66);
             at = strstr(lib_v2, "RETURN left + right");
             TEST_ASSERT_NOT_NULL_MESSAGE(at, "lib return site");
             memcpy(at, "RETURN left        ", 19);
@@ -368,21 +373,21 @@ void test_regression_193_lsp_module_cache(void) {
     {
         static const char *no_lib =
             "FROM std IMPORT strings\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(strings::pad_left(\"7\", 3, \"0\"))\n"
             "END FUNCTION main\n";
         static const char *with_json =
             "FROM lib IMPORT lib\n"
             "FROM std IMPORT strings\n"
             "FROM std IMPORT json\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(lib::add(1, 2))\n"
             "\tprint(strings::pad_left(\"7\", 3, \"0\"))\n"
             "\tMATCH json::parse(\"[1]\"):\n"
-            "\t\tCASE Success(value):\n"
+            "\t\tCASE Success(IMMUTABLE VALUE value):\n"
             "\t\t\tprint(json::stringify(value))\n"
             "\t\tEND\n"
-            "\t\tCASE Failure(message):\n"
+            "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
             "\t\t\tprint(message)\n"
             "\t\tEND\n"
             "\tEND\n"
@@ -409,8 +414,8 @@ void test_regression_193_lsp_module_cache(void) {
     {
         static const char *broken_main =
             "FROM lib IMPORT lib\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tVARIABLE total: string = lib::add(1, 2)\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tIMMUTABLE VALUE VARIABLE total: string = lib::add(1, 2)\n"
             "\tprint(lib::missing(total))\n"
             "END FUNCTION main\n";
         broken = load_checked(cache, broken_main, NULL);

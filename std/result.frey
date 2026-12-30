@@ -6,48 +6,48 @@ Result combinators beyond the core methods, written in Freya.
 Import with: FROM std IMPORT result
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC FUNCTION map_err(value: Result OF T AND E,
-	f: Function(E) RETURNS F) WHERE T: typing::AnyType, E: typing::AnyType, F: typing::AnyType RETURNS Result OF T AND
+EXPORT GENERIC FUNCTION map_err(IMMUTABLE VALUE value: Result OF T AND E,
+	IMMUTABLE VALUE f: Function(IMMUTABLE VALUE E) RETURNS IMMUTABLE VALUE F) WHERE T: typing::AnyType, E: typing::AnyType, F: typing::AnyType RETURNS IMMUTABLE VALUE Result OF T AND
 	F:
 	MATCH value:
-		CASE Success(inner):
+		CASE Success(IMMUTABLE VALUE inner):
 			RETURN Success(inner)
 		END
-		CASE Failure(error):
+		CASE Failure(IMMUTABLE VALUE error):
 			RETURN Failure(f(error))
 		END
 	END
 END FUNCTION map_err
 
-EXPORT GENERIC FUNCTION or_else(value: Result OF T AND E,
-	fallback: Function(E) RETURNS Result OF T AND
-	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF T AND E:
+EXPORT GENERIC FUNCTION or_else(IMMUTABLE VALUE value: Result OF T AND E,
+	IMMUTABLE VALUE fallback: Function(IMMUTABLE VALUE E) RETURNS IMMUTABLE VALUE Result OF T AND
+	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS IMMUTABLE VALUE Result OF T AND E:
 	MATCH value:
-		CASE Success(inner):
+		CASE Success(IMMUTABLE VALUE inner):
 			RETURN Success(inner)
 		END
-		CASE Failure(error):
+		CASE Failure(IMMUTABLE VALUE error):
 			RETURN fallback(error)
 		END
 	END
 END FUNCTION or_else
 
-EXPORT GENERIC FUNCTION value_or_else(value: Result OF T AND E,
-	fallback: Function(E) RETURNS T) WHERE T: typing::AnyType, E: typing::AnyType RETURNS T:
+EXPORT GENERIC FUNCTION value_or_else(IMMUTABLE VALUE value: Result OF T AND E,
+	IMMUTABLE VALUE fallback: Function(IMMUTABLE VALUE E) RETURNS IMMUTABLE VALUE T) WHERE T: typing::AnyType, E: typing::AnyType RETURNS IMMUTABLE VALUE T:
 	MATCH value:
-		CASE Success(inner):
+		CASE Success(IMMUTABLE VALUE inner):
 			RETURN inner
 		END
-		CASE Failure(error):
+		CASE Failure(IMMUTABLE VALUE error):
 			RETURN fallback(error)
 		END
 	END
 END FUNCTION value_or_else
 
-EXPORT GENERIC FUNCTION is_success_and(value: Result OF T AND E,
-	check: Function(T) RETURNS boolean) WHERE T: typing::AnyType, E: typing::AnyType RETURNS boolean:
+EXPORT GENERIC FUNCTION is_success_and(IMMUTABLE VALUE value: Result OF T AND E,
+	IMMUTABLE VALUE check: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE boolean) WHERE T: typing::AnyType, E: typing::AnyType RETURNS IMMUTABLE VALUE boolean:
 	MATCH value:
-		CASE Success(inner):
+		CASE Success(IMMUTABLE VALUE inner):
 			RETURN check(inner)
 		END
 		CASE Failure(_):
@@ -61,16 +61,16 @@ DESCRIPTION
 Result<Maybe<T>, E> becomes Maybe<Result<T, E>>.
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC FUNCTION transpose(value: Result OF (Maybe OF T) AND
-	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Maybe OF (Result OF T AND E):
+EXPORT GENERIC FUNCTION transpose(IMMUTABLE VALUE value: Result OF (Maybe OF T) AND
+	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS IMMUTABLE VALUE Maybe OF (Result OF T AND E):
 	MATCH value:
-		CASE Success(Some(inner)):
+		CASE Success(Some(IMMUTABLE VALUE inner)):
 			RETURN Some(Success(inner))
 		END
 		CASE Success(None):
 			RETURN None
 		END
-		CASE Failure(error):
+		CASE Failure(IMMUTABLE VALUE error):
 			RETURN Some(Failure(error))
 		END
 	END
@@ -82,15 +82,15 @@ Collects results into one Result of an array, stopping at the
 first Failure.
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC FUNCTION collect(values: ARRAY OF (Result OF T AND
-	E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF (ARRAY OF T) AND E:
-	MUTABLE VARIABLE collected: ARRAY OF T = ARRAY END
-	FOR value: Result OF T AND E IN values:
+EXPORT GENERIC FUNCTION collect(IMMUTABLE VALUE values: ARRAY OF (Result OF T AND
+	E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS IMMUTABLE VALUE Result OF (ARRAY OF T) AND E:
+	MUTABLE VALUE VARIABLE collected: ARRAY OF T = ARRAY END
+	FOR IMMUTABLE VALUE value: Result OF T AND E IN values:
 		MATCH value:
-			CASE Success(inner):
+			CASE Success(IMMUTABLE VALUE inner):
 				collected.push(inner)
 			END
-			CASE Failure(error):
+			CASE Failure(IMMUTABLE VALUE error):
 				RETURN Failure(error)
 			END
 		END

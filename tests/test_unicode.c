@@ -6,15 +6,15 @@ void tearDown(void) {}
 
 static void test_codepoint_semantics(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE s: string = \"h\xc3\xa9llo\xf0\x9f\x98\x80\"\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE s: string = \"h\xc3\xa9llo\xf0\x9f\x98\x80\"\n"
         "\tprint(len(s))\n"
         "\tprint(s.byte_len())\n"
         "\tprint(s AT 1)\n"
         "\tprint(s AT 5)\n"
         "\tprint(s AT 1..3)\n"
         "\tprint(s AT ..2)\n"
-        "\tFOR c: character IN s:\n"
+        "\tFOR IMMUTABLE VALUE c: character IN s:\n"
         "\t\tprint(c)\n"
         "\tEND\n"
         "\tprint(s.characters() AT 5)\n"
@@ -24,11 +24,11 @@ static void test_codepoint_semantics(void) {
         "6\n10\n\xc3\xa9\n\xf0\x9f\x98\x80\n\xc3\xa9l\nh\xc3\xa9\n"
         "h\n\xc3\xa9\nl\nl\no\n\xf0\x9f\x98\x80\n"
         "\xf0\x9f\x98\x80\n195\n104\n");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(\"h\xc3\xa9\" AT 2)\n"
     	"END FUNCTION main\n",
                  "string index 2 is out of bounds for length 2");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(\"hi\".byte_at(2))\n"
     	"END FUNCTION main\n",
                  "byte index 2 is out of bounds");
@@ -36,8 +36,8 @@ static void test_codepoint_semantics(void) {
 
 static void test_character_type(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE a: character = 'a'\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE a: character = 'a'\n"
         "\tprint(a)\n"
         "\tprint('\\u{1F600}')\n"
         "\tprint((a AS integer))\n"
@@ -46,7 +46,7 @@ static void test_character_type(void) {
         "\tprint('a' EQUAL 'a')\n"
         "\tprint(\"x\" + 'y' + \"z\")\n"
         "\tprint('y' IN \"xyz\")\n"
-        "\tMUTABLE VARIABLE s: string = \"ab\"\n"
+        "\tMUTABLE VALUE VARIABLE s: string = \"ab\"\n"
         "\tBIND s + 'c' TO s\n"
         "\tprint(s)\n"
         "\tMATCH 'q':\n"
@@ -60,27 +60,27 @@ static void test_character_type(void) {
         "END FUNCTION main\n",
         "a\n\xf0\x9f\x98\x80\n97\n\xc3\xa9\ntrue\ntrue\nxyz\n"
         "true\nabc\nmatched\n");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint('ab')\n"
     	"END FUNCTION main\n",
                  "exactly one character");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint('')\n"
     	"END FUNCTION main\n",
                  "empty character literal");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint('\\u{D800}')\n"
     	"END FUNCTION main\n",
                  "surrogate");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(\"\\u{110000}\")\n"
     	"END FUNCTION main\n",
                  "above U+10FFFF");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint((-1 AS character))\n"
     	"END FUNCTION main\n",
                  "Unicode scalar");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint((55296 AS character))\n"
     	"END FUNCTION main\n",
                  "Unicode scalar");
@@ -89,7 +89,7 @@ static void test_character_type(void) {
 static void test_invalid_utf8_explicit(void) {
     expect_output(
         "FROM std IMPORT strings\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(strings::from_bytes(ARRAY 104, 195, 169 END).value_or(\"bad\"))\n"
         "\tprint(strings::from_bytes(ARRAY 255 END).is_failure())\n"
         "\tprint(strings::from_bytes(ARRAY 195 END).is_failure())\n"
@@ -103,7 +103,7 @@ static void test_invalid_utf8_explicit(void) {
 
 static void test_string_methods_unicode(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"a\xc3\xa9" "b\".split(EMPTY STRING) AT 1)\n"
         "\tprint(len(EMPTY STRING.split(EMPTY STRING)))\n"
         "\tprint(\"x\xc3\xa9y\xc3\xa9z\".split(\"\xc3\xa9\") AT 1)\n"
@@ -121,7 +121,7 @@ static void test_string_methods_unicode(void) {
 
 static void test_interpolation_format_specs(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"{42:5}|\")\n"
         "\tprint(\"{3.14159:.2}\")\n"
         "\tprint(\"{3.14159:8.2}|\")\n"
@@ -132,11 +132,11 @@ static void test_interpolation_format_specs(void) {
         "END FUNCTION main\n",
         "   42|\n3.14\n    3.14|\nh\xc3\xa9\n   ab|\n  true|\n"
         "  x|\n");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(\"{1:.2}\")\n"
     	"END FUNCTION main\n",
                  "format precision");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(\"{1:1001}\")\n"
     	"END FUNCTION main\n",
                  "at most 1000");
@@ -144,9 +144,9 @@ static void test_interpolation_format_specs(void) {
 
 static void test_adapters_over_string(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"a\xc3\xa9" "b\".count())\n"
-        "\tprint(\"abc\".map(ANONYMOUS FUNCTION (c: character) RETURNS integer THEN (c AS integer)).sum())\n"
+        "\tprint(\"abc\".map(ANONYMOUS FUNCTION (IMMUTABLE VALUE c: character) RETURNS IMMUTABLE VALUE integer THEN (c AS integer)).sum())\n"
         "\tprint(\"h\xc3\xa9\".collect() AT 1)\n"
         "END FUNCTION main\n",
         "3\n294\n\xc3\xa9\n");
@@ -157,7 +157,7 @@ static void test_full_unicode_case_mapping(void) {
        final sigma, scripts beyond the old ASCII/Latin-1/Greek/
        Cyrillic tables, and no locale tailoring. */
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"stra\\u{DF}e\".upper())\n"
         "\tprint(\"\\u{130}I\\u{131}i\".lower())\n"
         "\tprint(\"\\u{130}I\\u{131}i\".upper())\n"
@@ -194,7 +194,7 @@ static void test_trim_unicode_whitespace(void) {
     /* trim removes the whole White_Space set, U+0085 included,
        and nothing else: zero width space and BOM stay. */
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(len(\"\\u{85}hi\\u{85}\".trim()))\n"
         "\tprint(len(\"\\u{200B}hi\\u{200B}\".trim()))\n"
         "\tprint(len(\"\\u{FEFF}hi\".trim()))\n"

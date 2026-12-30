@@ -48,8 +48,8 @@ void test_regression_218_json_direct_stringify(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult jit = run_source_options(
         "FROM std IMPORT json\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE raw: string = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE raw: string = "
         "\"a\\u{1}b\\u{8}c\\u{b}d\\u{c}e\\u{1f}f\\ng\\th"
         "\\u{7f}i/j\\u{e9}k\\\"l\\\\m\\u{0}n\"\n"
         "\tprint(json::stringify(JsonValue::String(raw)))\n"

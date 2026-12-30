@@ -37,11 +37,11 @@ substitute `bazel-bin/freya` when running from a build tree, or
 Save this program as `hello.frey`:
 
 ```freya run
-PRIVATE FUNCTION greet(name: string) RETURNS void:
+PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE void:
     print("hello, " + name)
 END FUNCTION greet
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     greet("freya")
 END FUNCTION main
 ```
@@ -67,7 +67,7 @@ Four ideas are already visible:
 - Blocks open with a colon and close with `END`. Indentation is for
   reading only and carries no meaning.
 - Every parameter, variable, and return type carries an explicit
-  annotation (`name: string`, `RETURNS void`). Freya has no type
+  annotation (`name: string`, `RETURNS IMMUTABLE VALUE void`). Freya has no type
   inference for declarations.
 - `print` writes one value and a newline. The `+` operator
   concatenates strings.
@@ -78,14 +78,14 @@ so declaration order does not matter.
 ## A first tour
 
 The next program uses variables, a loop, and string interpolation.
-`VARIABLE` declares an immutable binding and `MUTABLE VARIABLE` a
+`VARIABLE` declares an immutable binding and `MUTABLE VALUE VARIABLE` a
 mutable one:
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE limit: integer = 5
-    MUTABLE VARIABLE total: integer = 0
-    FOR i: integer IN 1..=limit:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE limit: integer = 5
+    MUTABLE VALUE VARIABLE total: integer = 0
+    FOR IMMUTABLE VALUE i: integer IN 1..=limit:
         BIND total + i TO total
     END
     print("sum 1..={limit} is {total}")
@@ -108,9 +108,9 @@ Because checking happens first, this program prints nothing at all.
 The diagnostic names the file, line, and column:
 
 ```freya compile-error
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print("before")
-    VARIABLE count: integer = "three"
+    IMMUTABLE VALUE VARIABLE count: integer = "three"
     print(count)
 END FUNCTION main
 ```
@@ -124,7 +124,7 @@ expected integer, found string
 Runtime errors are reported the same way and exit with status 1:
 
 ```freya runtime-error
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(1 / 0)
 END FUNCTION main
 ```

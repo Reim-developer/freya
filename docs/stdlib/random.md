@@ -12,19 +12,19 @@ FROM std IMPORT random
 
 | Function | Semantics |
 | --- | --- |
-| `seed(value: integer) RETURNS void` | Reseeds the generator. Seed 0 selects the default state. |
-| `integer(min: integer, max: integer) RETURNS integer` | Uniform in the inclusive range, without modulo bias. `min > max` is a runtime error. |
-| `shuffle(MUTABLE VARIABLE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS void` | Fisher-Yates shuffle in place; the caller observes the new order through the shared array. |
-| `choice(xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS Maybe OF T` | A uniformly chosen element, or `None` for an empty array. |
-| `sample(xs: ARRAY OF T, k: integer) WHERE T: typing::AnyType RETURNS ARRAY OF T` | `k` distinct elements in random order. `k` is clamped to the array length; a non-positive `k` yields an empty array. The input array is not modified. |
-| `boolean() RETURNS boolean` | A uniformly chosen boolean. |
+| `seed(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE void` | Reseeds the generator. Seed 0 selects the default state. |
+| `integer(IMMUTABLE VALUE min: integer, IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE integer` | Uniform in the inclusive range, without modulo bias. `min > max` is a runtime error. |
+| `shuffle(MUTABLE VALUE VARIABLE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE void` | Fisher-Yates shuffle in place; the caller observes the new order through the shared array. |
+| `choice(IMMUTABLE VALUE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Maybe OF T` | A uniformly chosen element, or `None` for an empty array. |
+| `sample(IMMUTABLE VALUE xs: ARRAY OF T, IMMUTABLE VALUE k: integer) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE ARRAY OF T` | `k` distinct elements in random order. `k` is clamped to the array length; a non-positive `k` yields an empty array. The input array is not modified. |
+| `boolean() RETURNS IMMUTABLE VALUE boolean` | A uniformly chosen boolean. |
 
 ```freya run
 FROM std IMPORT random
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     random::seed(42)
-    MUTABLE VARIABLE deck: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
+    MUTABLE VALUE VARIABLE deck: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
     random::shuffle OF integer(deck)
     print(deck.sum())
     print(len(deck))
@@ -33,7 +33,7 @@ PRIVATE FUNCTION main() RETURNS void:
     print(len(random::sample OF integer(ARRAY 1, 2, 3 END, 10)))
     print(len(random::sample OF integer(ARRAY 1, 2, 3 END, 0)))
     random::seed(42)
-    VARIABLE first: boolean = random::boolean()
+    IMMUTABLE VALUE VARIABLE first: boolean = random::boolean()
     random::seed(42)
     print(first EQUAL random::boolean())
 END FUNCTION main

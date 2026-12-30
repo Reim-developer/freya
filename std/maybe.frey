@@ -6,12 +6,12 @@ Maybe combinators beyond the core methods, written in Freya.
 Import with: FROM std IMPORT maybe
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC FUNCTION zip(a: Maybe OF A,
-	b: Maybe OF B) WHERE A: typing::AnyType, B: typing::AnyType RETURNS Maybe OF (A, B):
+EXPORT GENERIC FUNCTION zip(IMMUTABLE VALUE a: Maybe OF A,
+	IMMUTABLE VALUE b: Maybe OF B) WHERE A: typing::AnyType, B: typing::AnyType RETURNS IMMUTABLE VALUE Maybe OF (A, B):
 	MATCH a:
-		CASE Some(left):
+		CASE Some(IMMUTABLE VALUE left):
 			MATCH b:
-				CASE Some(right):
+				CASE Some(IMMUTABLE VALUE right):
 					RETURN Some((left, right))
 				END
 				CASE None:
@@ -25,9 +25,9 @@ EXPORT GENERIC FUNCTION zip(a: Maybe OF A,
 	END
 END FUNCTION zip
 
-EXPORT GENERIC FUNCTION flatten(value: Maybe OF (Maybe OF T)) WHERE T: typing::AnyType RETURNS Maybe OF T:
+EXPORT GENERIC FUNCTION flatten(IMMUTABLE VALUE value: Maybe OF (Maybe OF T)) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Maybe OF T:
 	MATCH value:
-		CASE Some(inner):
+		CASE Some(IMMUTABLE VALUE inner):
 			RETURN inner
 		END
 		CASE None:
@@ -36,10 +36,10 @@ EXPORT GENERIC FUNCTION flatten(value: Maybe OF (Maybe OF T)) WHERE T: typing::A
 	END
 END FUNCTION flatten
 
-EXPORT GENERIC FUNCTION filter(value: Maybe OF T,
-	keep: Function(T) RETURNS boolean) WHERE T: typing::AnyType RETURNS Maybe OF T:
+EXPORT GENERIC FUNCTION filter(IMMUTABLE VALUE value: Maybe OF T,
+	IMMUTABLE VALUE keep: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE boolean) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Maybe OF T:
 	MATCH value:
-		CASE Some(inner):
+		CASE Some(IMMUTABLE VALUE inner):
 			RETURN CHOOSE Some(inner) WHEN keep(inner) OTHERWISE None
 		END
 		CASE None:
@@ -53,18 +53,18 @@ DESCRIPTION
 The value, or the lazily computed alternative.
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC FUNCTION or_else(value: Maybe OF T,
-	fallback: Function() RETURNS Maybe OF T) WHERE T: typing::AnyType RETURNS Maybe OF T:
+EXPORT GENERIC FUNCTION or_else(IMMUTABLE VALUE value: Maybe OF T,
+	IMMUTABLE VALUE fallback: Function() RETURNS IMMUTABLE VALUE Maybe OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Maybe OF T:
 	IF value.is_some():
 		RETURN value
 	END
 	RETURN fallback()
 END FUNCTION or_else
 
-EXPORT GENERIC FUNCTION map_or(value: Maybe OF T, fallback: U,
-	f: Function(T) RETURNS U) WHERE T: typing::AnyType, U: typing::AnyType RETURNS U:
+EXPORT GENERIC FUNCTION map_or(IMMUTABLE VALUE value: Maybe OF T, IMMUTABLE VALUE fallback: U,
+	IMMUTABLE VALUE f: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE U) WHERE T: typing::AnyType, U: typing::AnyType RETURNS IMMUTABLE VALUE U:
 	MATCH value:
-		CASE Some(inner):
+		CASE Some(IMMUTABLE VALUE inner):
 			RETURN f(inner)
 		END
 		CASE None:
@@ -73,9 +73,9 @@ EXPORT GENERIC FUNCTION map_or(value: Maybe OF T, fallback: U,
 	END
 END FUNCTION map_or
 
-EXPORT GENERIC FUNCTION contains(value: Maybe OF T, target: T) WHERE T: Eq RETURNS boolean:
+EXPORT GENERIC FUNCTION contains(IMMUTABLE VALUE value: Maybe OF T, IMMUTABLE VALUE target: T) WHERE T: Eq RETURNS IMMUTABLE VALUE boolean:
 	MATCH value:
-		CASE Some(inner):
+		CASE Some(IMMUTABLE VALUE inner):
 			RETURN inner EQUAL target
 		END
 		CASE None:
@@ -89,13 +89,13 @@ DESCRIPTION
 Maybe<Result<T, E>> becomes Result<Maybe<T>, E>.
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC FUNCTION transpose(value: Maybe OF (Result OF T AND
-	E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS Result OF (Maybe OF T) AND E:
+EXPORT GENERIC FUNCTION transpose(IMMUTABLE VALUE value: Maybe OF (Result OF T AND
+	E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS IMMUTABLE VALUE Result OF (Maybe OF T) AND E:
 	MATCH value:
-		CASE Some(Success(inner)):
+		CASE Some(Success(IMMUTABLE VALUE inner)):
 			RETURN Success(Some(inner))
 		END
-		CASE Some(Failure(error)):
+		CASE Some(Failure(IMMUTABLE VALUE error)):
 			RETURN Failure(error)
 		END
 		CASE None:

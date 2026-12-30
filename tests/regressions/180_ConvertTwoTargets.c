@@ -29,20 +29,20 @@ static void expect_convert_error(const char *source,
 #define CELSIUS_HEAD                                               \
     "FROM std IMPORT typing\n"                      \
     "PRIVATE STRUCTURE Celsius:\n"                                 \
-    "\tPUBLIC FIELD degrees: float\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD degrees: float\n"                              \
     "END STRUCTURE Celsius\n"                                      \
     "PRIVATE STRUCTURE Fahrenheit:\n"                              \
-    "\tPUBLIC FIELD degrees: float\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD degrees: float\n"                              \
     "END STRUCTURE Fahrenheit\n"                                   \
     "IMPLEMENT typing::Convert OF Fahrenheit FOR Celsius:\n"        \
-    "\tPUBLIC FUNCTION convert(SELF: Celsius) "                    \
-    "RETURNS Fahrenheit:\n"                                        \
+    "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) "                    \
+    "RETURNS IMMUTABLE VALUE Fahrenheit:\n"                                        \
     "\t\tRETURN NEW Fahrenheit(degrees: "                          \
     "SELF.degrees * 1.8 + 32.0)\n"                                 \
     "\tEND FUNCTION convert\n"                                     \
     "END IMPLEMENT Celsius\n"                                      \
     "IMPLEMENT typing::Convert OF string FOR Celsius:\n"            \
-    "\tPUBLIC FUNCTION convert(SELF: Celsius) RETURNS string:\n"    \
+    "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) RETURNS IMMUTABLE VALUE string:\n"    \
     "\t\tRETURN \"celsius\"\n"                                      \
     "\tEND FUNCTION convert\n"                                     \
     "END IMPLEMENT Celsius\n"
@@ -52,28 +52,28 @@ void test_regression_180_convert_two_targets(void) {
        value for each target. */
     expect_output(
         CELSIUS_HEAD
-        "PRIVATE GENERIC FUNCTION both(value: T) WHERE T: "
+        "PRIVATE GENERIC FUNCTION both(IMMUTABLE VALUE value: T) WHERE T: "
         "(typing::Convert OF Fahrenheit) AND "
-        "(typing::Convert OF string) RETURNS string:\n"
+        "(typing::Convert OF string) RETURNS IMMUTABLE VALUE string:\n"
         "\tRETURN value AS string\n"
         "END FUNCTION both\n"
-        "PRIVATE GENERIC FUNCTION via_dynamic(value: T) WHERE "
-        "T: typing::Convert OF string RETURNS string:\n"
-        "\tVARIABLE dynamic_value: "
+        "PRIVATE GENERIC FUNCTION via_dynamic(IMMUTABLE VALUE value: T) WHERE "
+        "T: typing::Convert OF string RETURNS IMMUTABLE VALUE string:\n"
+        "\tIMMUTABLE VALUE VARIABLE dynamic_value: "
         "DYNAMIC typing::Convert OF string = value\n"
         "\tRETURN dynamic_value AS string\n"
         "END FUNCTION via_dynamic\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE boiling: Celsius = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE boiling: Celsius = "
         "NEW Celsius(degrees: 100.0)\n"
         "\tprint((boiling AS Fahrenheit).degrees)\n"
         "\tprint(boiling AS string)\n"
         "\tprint(both OF Celsius(boiling))\n"
         "\tprint(via_dynamic OF Celsius(boiling))\n"
-        "\tVARIABLE dynamic_f: "
+        "\tIMMUTABLE VALUE VARIABLE dynamic_f: "
         "DYNAMIC typing::Convert OF Fahrenheit = boiling\n"
         "\tprint((dynamic_f AS Fahrenheit).degrees)\n"
-        "\tVARIABLE dynamic_s: "
+        "\tIMMUTABLE VALUE VARIABLE dynamic_s: "
         "DYNAMIC typing::Convert OF string = boiling\n"
         "\tprint(dynamic_s AS string)\n"
         "END FUNCTION main\n",
@@ -84,28 +84,28 @@ void test_regression_180_convert_two_targets(void) {
         "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: "
         "typing::AnyType:\n"
-        "\tPUBLIC FIELD value: T\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: T\n"
         "END STRUCTURE Box\n"
         "GENERIC IMPLEMENT typing::Convert OF integer FOR "
         "Box OF T WHERE T: typing::AnyType:\n"
-        "\tPUBLIC FUNCTION convert(SELF: Box OF T) "
-        "RETURNS integer:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN 1\n"
         "\tEND FUNCTION convert\n"
         "END IMPLEMENT Box\n"
         "GENERIC IMPLEMENT typing::Convert OF string FOR "
         "Box OF T WHERE T: typing::AnyType:\n"
-        "\tPUBLIC FUNCTION convert(SELF: Box OF T) "
-        "RETURNS string:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) "
+        "RETURNS IMMUTABLE VALUE string:\n"
         "\t\tRETURN \"boxed\"\n"
         "\tEND FUNCTION convert\n"
         "END IMPLEMENT Box\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE box: Box OF float = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE box: Box OF float = "
         "NEW Box OF float(value: 2.5)\n"
         "\tprint(box AS integer)\n"
         "\tprint(box AS string)\n"
-        "\tVARIABLE dynamic_box: "
+        "\tIMMUTABLE VALUE VARIABLE dynamic_box: "
         "DYNAMIC typing::Convert OF string = box\n"
         "\tprint(dynamic_box AS string)\n"
         "END FUNCTION main\n",
@@ -119,31 +119,31 @@ void test_regression_180_convert_two_targets(void) {
         "typing::Convert OF string:\n"
         "END TRAIT Both\n"
         "PRIVATE STRUCTURE Celsius:\n"
-        "\tPUBLIC FIELD degrees: float\n"
+        "\tPUBLIC MUTABLE VALUE FIELD degrees: float\n"
         "END STRUCTURE Celsius\n"
         "IMPLEMENT typing::Convert OF integer FOR Celsius:\n"
-        "\tPUBLIC FUNCTION convert(SELF: Celsius) "
-        "RETURNS integer:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN 100\n"
         "\tEND FUNCTION convert\n"
         "END IMPLEMENT Celsius\n"
         "IMPLEMENT typing::Convert OF string FOR Celsius:\n"
-        "\tPUBLIC FUNCTION convert(SELF: Celsius) "
-        "RETURNS string:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) "
+        "RETURNS IMMUTABLE VALUE string:\n"
         "\t\tRETURN \"celsius\"\n"
         "\tEND FUNCTION convert\n"
         "END IMPLEMENT Celsius\n"
         "IMPLEMENT Both FOR Celsius:\n"
         "END IMPLEMENT Celsius\n"
-        "PRIVATE GENERIC FUNCTION via_both(value: T) WHERE "
-        "T: Both RETURNS string:\n"
+        "PRIVATE GENERIC FUNCTION via_both(IMMUTABLE VALUE value: T) WHERE "
+        "T: Both RETURNS IMMUTABLE VALUE string:\n"
         "\tRETURN value AS string\n"
         "END FUNCTION via_both\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE boiling: Celsius = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE boiling: Celsius = "
         "NEW Celsius(degrees: 100.0)\n"
         "\tprint(via_both OF Celsius(boiling))\n"
-        "\tVARIABLE dynamic_both: DYNAMIC Both = boiling\n"
+        "\tIMMUTABLE VALUE VARIABLE dynamic_both: DYNAMIC Both = boiling\n"
         "\tprint(dynamic_both AS integer)\n"
         "\tprint(dynamic_both AS string)\n"
         "END FUNCTION main\n",
@@ -153,12 +153,12 @@ void test_regression_180_convert_two_targets(void) {
     expect_convert_error(
         CELSIUS_HEAD
         "IMPLEMENT typing::Convert OF string FOR Celsius:\n"
-        "\tPUBLIC FUNCTION convert(SELF: Celsius) "
-        "RETURNS string:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) "
+        "RETURNS IMMUTABLE VALUE string:\n"
         "\t\tRETURN \"again\"\n"
         "\tEND FUNCTION convert\n"
         "END IMPLEMENT Celsius\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "duplicate implement of trait 'typing::Convert' for "
@@ -170,22 +170,22 @@ void test_regression_180_convert_two_targets(void) {
         "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: "
         "typing::AnyType:\n"
-        "\tPUBLIC FIELD value: T\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: T\n"
         "END STRUCTURE Box\n"
         "GENERIC IMPLEMENT typing::Convert OF T FOR Box OF T "
         "WHERE T: typing::AnyType:\n"
-        "\tPUBLIC FUNCTION convert(SELF: Box OF T) RETURNS T:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) RETURNS IMMUTABLE VALUE T:\n"
         "\t\tRETURN SELF.value\n"
         "\tEND FUNCTION convert\n"
         "END IMPLEMENT Box\n"
         "GENERIC IMPLEMENT typing::Convert OF integer FOR "
         "Box OF T WHERE T: typing::AnyType:\n"
-        "\tPUBLIC FUNCTION convert(SELF: Box OF T) "
-        "RETURNS integer:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN 1\n"
         "\tEND FUNCTION convert\n"
         "END IMPLEMENT Box\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "duplicate implement of trait 'typing::Convert'");
@@ -193,8 +193,8 @@ void test_regression_180_convert_two_targets(void) {
     /* An unqualified convert() call cannot choose a target. */
     expect_convert_error(
         CELSIUS_HEAD
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE boiling: Celsius = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE boiling: Celsius = "
         "NEW Celsius(degrees: 100.0)\n"
         "\tprint(boiling.convert())\n"
         "END FUNCTION main\n",
@@ -206,25 +206,25 @@ void test_regression_180_convert_two_targets(void) {
         "FROM std IMPORT typing\n"
         "PRIVATE GENERIC TRAIT Convert WHERE T: "
         "typing::AnyType:\n"
-        "\tPUBLIC FUNCTION convert(SELF: SELF) RETURNS T\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE T\n"
         "END TRAIT Convert\n"
         "PRIVATE STRUCTURE Celsius:\n"
-        "\tPUBLIC FIELD degrees: float\n"
+        "\tPUBLIC MUTABLE VALUE FIELD degrees: float\n"
         "END STRUCTURE Celsius\n"
         "IMPLEMENT typing::Convert OF string FOR Celsius:\n"
-        "\tPUBLIC FUNCTION convert(SELF: Celsius) "
-        "RETURNS string:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) "
+        "RETURNS IMMUTABLE VALUE string:\n"
         "\t\tRETURN \"typing\"\n"
         "\tEND FUNCTION convert\n"
         "END IMPLEMENT Celsius\n"
         "IMPLEMENT Convert OF string FOR Celsius:\n"
-        "\tPUBLIC FUNCTION convert(SELF: Celsius) "
-        "RETURNS string:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) "
+        "RETURNS IMMUTABLE VALUE string:\n"
         "\t\tRETURN \"local\"\n"
         "\tEND FUNCTION convert\n"
         "END IMPLEMENT Celsius\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE boiling: Celsius = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE boiling: Celsius = "
         "NEW Celsius(degrees: 100.0)\n"
         "\tprint(boiling AS string)\n"
         "END FUNCTION main\n",

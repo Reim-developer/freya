@@ -69,18 +69,18 @@ static void assert_same_as_vm(const char *source, int status) {
 }
 
 static const char *BUILTIN_SOURCE =
-    "PRIVATE FUNCTION step(x: integer, y: float) RETURNS float:\n"
-    "\tVARIABLE a: integer = abs(x)\n"
-    "\tVARIABLE b: integer = min(a, 1000000)\n"
-    "\tVARIABLE c: integer = max(b, 3)\n"
-    "\tVARIABLE d: float = min(y, 4.0)\n"
-    "\tVARIABLE e: float = max(d, 1.0)\n"
+    "PRIVATE FUNCTION step(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: float) RETURNS IMMUTABLE VALUE float:\n"
+    "\tIMMUTABLE VALUE VARIABLE a: integer = abs(x)\n"
+    "\tIMMUTABLE VALUE VARIABLE b: integer = min(a, 1000000)\n"
+    "\tIMMUTABLE VALUE VARIABLE c: integer = max(b, 3)\n"
+    "\tIMMUTABLE VALUE VARIABLE d: float = min(y, 4.0)\n"
+    "\tIMMUTABLE VALUE VARIABLE e: float = max(d, 1.0)\n"
     "\tRETURN sqrt(e) + floor(2.7) + ceil(2.1) + "
     "sqrt(abs(y - 3.0))\n"
     "END FUNCTION step\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tMUTABLE VARIABLE total: float = 0.0\n"
-    "\tMUTABLE VARIABLE i: integer = 0\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tMUTABLE VALUE VARIABLE total: float = 0.0\n"
+    "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
     "\tWHILE i LESS THAN 100:\n"
     "\t\tBIND total + step(0 - i, 2.0) TO total\n"
     "\t\tassert(total GREATER THAN 0.0)\n"
@@ -89,8 +89,8 @@ static const char *BUILTIN_SOURCE =
     "\tprint(total)\n"
     "\tprint(TRUE)\n"
     "\tprint(42)\n"
-    "\tVARIABLE inf: float = 1.0e308 * 10.0\n"
-    "\tVARIABLE nan: float = inf - inf\n"
+    "\tIMMUTABLE VALUE VARIABLE inf: float = 1.0e308 * 10.0\n"
+    "\tIMMUTABLE VALUE VARIABLE nan: float = inf - inf\n"
     "\tprint(min(nan, 1.0))\n"
     "\tprint(max(nan, 1.0))\n"
     "\tprint(min(0.0 * (0.0 - 1.0), 0.0))\n"
@@ -131,12 +131,12 @@ void test_regression_186_jit_scalar_builtin(void) {
     /* abs of INT64_MIN overflows exactly as on the VM, after
        enough calls that the helper is native. */
     assert_same_as_vm(
-        "PRIVATE FUNCTION magnitude(x: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION magnitude(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN abs(x)\n"
         "END FUNCTION magnitude\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
         "\tWHILE i LESS THAN 100:\n"
         "\t\tBIND total + magnitude(0 - i) TO total\n"
         "\t\tBIND i + 1 TO i\n"
@@ -148,12 +148,12 @@ void test_regression_186_jit_scalar_builtin(void) {
 
     /* sqrt of a negative float is the same runtime error. */
     assert_same_as_vm(
-        "PRIVATE FUNCTION root(x: float) RETURNS float:\n"
+        "PRIVATE FUNCTION root(IMMUTABLE VALUE x: float) RETURNS IMMUTABLE VALUE float:\n"
         "\tRETURN sqrt(x)\n"
         "END FUNCTION root\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
-        "\tMUTABLE VARIABLE total: float = 0.0\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE total: float = 0.0\n"
         "\tWHILE i LESS THAN 100:\n"
         "\t\tBIND total + root(2.0) TO total\n"
         "\t\tBIND i + 1 TO i\n"
@@ -166,8 +166,8 @@ void test_regression_186_jit_scalar_builtin(void) {
     /* A failed assert in a hot scalar loop reports the same
        diagnostic at the same span, after the same output. */
     assert_same_as_vm(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 100:\n"
         "\t\tassert(i LESS THAN 50)\n"
         "\t\tBIND i + 1 TO i\n"
@@ -181,11 +181,11 @@ void test_regression_186_jit_scalar_builtin(void) {
        splice stores, and a failed assert reports the callee
        span. */
     assert_same_as_vm(
-        "PRIVATE FUNCTION show(x: integer) RETURNS void:\n"
+        "PRIVATE FUNCTION show(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(x)\n"
         "END FUNCTION show\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 5:\n"
         "\t\tshow(i)\n"
         "\t\tBIND i + 1 TO i\n"
@@ -193,11 +193,11 @@ void test_regression_186_jit_scalar_builtin(void) {
         "END FUNCTION main\n",
         0);
     assert_same_as_vm(
-        "PRIVATE FUNCTION check(x: integer) RETURNS void:\n"
+        "PRIVATE FUNCTION check(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE void:\n"
         "\tassert(x LESS THAN 3)\n"
         "END FUNCTION check\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 100:\n"
         "\t\tcheck(i)\n"
         "\t\tBIND i + 1 TO i\n"
@@ -212,8 +212,8 @@ void test_regression_186_jit_scalar_builtin(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_JIT_GENERAL,
         analyze_named(
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN 3:\n"
             "\t\tprint(\"tick\")\n"
             "\t\tBIND i + 1 TO i\n"
@@ -223,8 +223,8 @@ void test_regression_186_jit_scalar_builtin(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_JIT_GENERAL,
         analyze_named(
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tVARIABLE answer: i32 = 40i32 + 2i32\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tIMMUTABLE VALUE VARIABLE answer: i32 = 40i32 + 2i32\n"
             "\tprint(answer)\n"
             "\tprint(abs(answer))\n"
             "END FUNCTION main\n",
@@ -232,15 +232,15 @@ void test_regression_186_jit_scalar_builtin(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_JIT_GENERAL,
         analyze_named(
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tassert(TRUE, \"ready\")\n"
             "\tprint(floor(2.7f32))\n"
             "END FUNCTION main\n",
             "main"));
 #endif
     assert_same_as_vm(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE answer: i32 = 40i32 + 2i32\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE answer: i32 = 40i32 + 2i32\n"
         "\tprint(answer)\n"
         "\tprint(abs(0i32 - answer))\n"
         "\tprint(floor(2.7f32))\n"

@@ -6,18 +6,18 @@ Run with: freya run examples/defer.frey
 END DESCRIPTION
 END COMMENT
 PRIVATE STRUCTURE Connection:
-	PUBLIC FIELD name: string
+	PUBLIC MUTABLE VALUE FIELD name: string
 END STRUCTURE Connection
 
 IMPLEMENT Connection:
-	PUBLIC FUNCTION close(MUTABLE VARIABLE SELF: Connection) RETURNS void:
+	PUBLIC FUNCTION close(MUTABLE VALUE SELF: Connection) RETURNS IMMUTABLE VALUE void:
 		print("closed " + SELF.name)
 	END FUNCTION close
 END IMPLEMENT Connection
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	DEFER print("main cleanup")
-	USING conn: Connection = NEW Connection(name: "db"):
+	USING MUTABLE VALUE conn: Connection = NEW Connection(name: "db"):
 		DEFER print("block cleanup")
 		print("using " + conn.name)
 	END

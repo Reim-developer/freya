@@ -13,19 +13,19 @@ annotation sites; there is no inference to guess what was meant.
 FROM std IMPORT typing
 
 PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
-    PUBLIC FIELD value: T
+    PUBLIC MUTABLE VALUE FIELD value: T
 END STRUCTURE Box
 
-PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
     RETURN value
 END FUNCTION identity
 
-PRIVATE GENERIC FUNCTION wrap(value: T) WHERE T: typing::AnyType RETURNS Box OF T:
+PRIVATE GENERIC FUNCTION wrap(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Box OF T:
     RETURN NEW Box OF T(value: value)
 END FUNCTION wrap
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE boxed: Box OF (Box OF integer) = wrap OF (Box OF integer)(NEW Box OF integer(value: 42))
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE boxed: Box OF (Box OF integer) = wrap OF (Box OF integer)(NEW Box OF integer(value: 42))
     print(identity OF integer(boxed.value.value))
     print(identity OF string("freya"))
 END FUNCTION main
@@ -52,7 +52,7 @@ trait bound grants the operation.
 ```freya compile-error
 FROM std IMPORT typing
 
-PRIVATE GENERIC FUNCTION show(value: T) WHERE T: typing::AnyType RETURNS void:
+PRIVATE GENERIC FUNCTION show(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE void:
     print(value)
 END FUNCTION show
 ```
@@ -82,28 +82,28 @@ values coerce to `DYNAMIC Trait` like structure values; see
 
 ```freya run
 PRIVATE TRAIT Show:
-    PUBLIC FUNCTION show(SELF: SELF) RETURNS string
-    PUBLIC FUNCTION label(SELF: SELF) RETURNS string:
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
+    PUBLIC FUNCTION label(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:
         RETURN "[" + SELF.show() + "]"
     END FUNCTION label
 END TRAIT Show
 
 PRIVATE STRUCTURE Vec:
-    PUBLIC FIELD x: integer
-    PUBLIC FIELD y: integer
+    PUBLIC MUTABLE VALUE FIELD x: integer
+    PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Vec
 
 IMPLEMENT Show FOR Vec:
-    PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Vec) RETURNS IMMUTABLE VALUE string:
         RETURN "vec"
     END FUNCTION show
 END IMPLEMENT Vec
 
-PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: Show RETURNS string:
+PRIVATE GENERIC FUNCTION describe(IMMUTABLE VALUE value: T) WHERE T: Show RETURNS IMMUTABLE VALUE string:
     RETURN value.label()
 END FUNCTION describe
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(describe OF Vec(NEW Vec(x: 1, y: 2)))
 END FUNCTION main
 ```
@@ -134,29 +134,29 @@ builtin traits, so generic code works over `integer` and `string` too.
 
 ```freya run
 PRIVATE STRUCTURE Vec:
-    PUBLIC FIELD x: integer
-    PUBLIC FIELD y: integer
+    PUBLIC MUTABLE VALUE FIELD x: integer
+    PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Vec
 
 IMPLEMENT Add FOR Vec:
-    PUBLIC FUNCTION add(SELF: Vec, other: Vec) RETURNS Vec:
+    PUBLIC FUNCTION add(IMMUTABLE VALUE SELF: Vec, IMMUTABLE VALUE other: Vec) RETURNS IMMUTABLE VALUE Vec:
         RETURN NEW Vec(x: SELF.x + other.x, y: SELF.y + other.y)
     END FUNCTION add
 END IMPLEMENT Vec
 
 IMPLEMENT Eq FOR Vec:
-    PUBLIC FUNCTION eq(SELF: Vec, other: Vec) RETURNS boolean:
+    PUBLIC FUNCTION eq(IMMUTABLE VALUE SELF: Vec, IMMUTABLE VALUE other: Vec) RETURNS IMMUTABLE VALUE boolean:
         RETURN SELF.x EQUAL other.x AND SELF.y EQUAL other.y
     END FUNCTION eq
 END IMPLEMENT Vec
 
-PRIVATE GENERIC FUNCTION total(a: T, b: T) WHERE T: Add RETURNS T:
+PRIVATE GENERIC FUNCTION total(IMMUTABLE VALUE a: T, IMMUTABLE VALUE b: T) WHERE T: Add RETURNS IMMUTABLE VALUE T:
     RETURN a + b
 END FUNCTION total
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
-    VARIABLE b: Vec = NEW Vec(x: 3, y: 4)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
+    IMMUTABLE VALUE VARIABLE b: Vec = NEW Vec(x: 3, y: 4)
     print(total OF Vec(a, b).x)
     print(total OF integer(2, 3))
     print(a EQUAL NEW Vec(x: 1, y: 2))
@@ -186,17 +186,17 @@ at the call site. Implement parameters come first:
 FROM std IMPORT typing
 
 PRIVATE STRUCTURE Repeat:
-    PUBLIC FIELD value: integer
+    PUBLIC MUTABLE VALUE FIELD value: integer
 END STRUCTURE Repeat
 
 IMPLEMENT Repeat:
-    PUBLIC GENERIC FUNCTION peek(SELF: Repeat, fallback: T) WHERE T: typing::AnyType RETURNS T:
+    PUBLIC GENERIC FUNCTION peek(IMMUTABLE VALUE SELF: Repeat, IMMUTABLE VALUE fallback: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
         RETURN fallback
     END FUNCTION peek
 END IMPLEMENT Repeat
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE repeat: Repeat = NEW Repeat(value: 1)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE repeat: Repeat = NEW Repeat(value: 1)
     print(repeat.peek OF string("fallback"))
     print(repeat.value)
 END FUNCTION main

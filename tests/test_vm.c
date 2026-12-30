@@ -10,13 +10,13 @@ void tearDown(void) {}
 
 static void test_fib_recursion(void) {
     expect_output(
-        "PRIVATE FUNCTION fib(n: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION fib(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tIF n LESS THAN 2:\n"
         "\t\tRETURN n\n"
         "\tEND\n"
         "\tRETURN fib(n - 1) + fib(n - 2)\n"
         "END FUNCTION fib\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(fib(20))\n"
         "END FUNCTION main\n",
         "6765\n");
@@ -24,9 +24,9 @@ static void test_fib_recursion(void) {
 
 static void test_loops_break_continue(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tFOR i: integer IN 0..10:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..10:\n"
         "\t\tIF i EQUAL 3:\n"
         "\t\t\tCONTINUE\n"
         "\t\tEND\n"
@@ -36,7 +36,7 @@ static void test_loops_break_continue(void) {
         "\t\tBIND total + i TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "\tMUTABLE VARIABLE n: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE n: integer = 0\n"
         "\tWHILE n LESS THAN 3:\n"
         "\t\tBIND n + 1 TO n\n"
         "\tEND\n"
@@ -47,12 +47,12 @@ static void test_loops_break_continue(void) {
 
 static void test_arrays_and_len(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE xs: ARRAY OF integer = ARRAY 10, 20, 30 END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 10, 20, 30 END\n"
         "\tBIND 99 TO xs AT 1\n"
         "\tprint(len(xs))\n"
         "\tprint(xs AT 0 + xs AT 1 + xs AT 2)\n"
-        "\tVARIABLE empty: ARRAY OF string = ARRAY END\n"
+        "\tIMMUTABLE VALUE VARIABLE empty: ARRAY OF string = ARRAY END\n"
         "\tprint(len(empty))\n"
         "END FUNCTION main\n",
         "3\n139\n0\n");
@@ -60,9 +60,9 @@ static void test_arrays_and_len(void) {
 
 static void test_array_reference_semantics(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE a: ARRAY OF integer = ARRAY 1, 2 END\n"
-        "\tMUTABLE VARIABLE b: ARRAY OF integer = a\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE a: ARRAY OF integer = ARRAY 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE b: ARRAY OF integer = a\n"
         "\tBIND 42 TO b AT 0\n"
         "\tprint(a AT 0)\n"
         "END FUNCTION main\n",
@@ -72,12 +72,12 @@ static void test_array_reference_semantics(void) {
 static void test_struct_value_semantics(void) {
     expect_output(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
-        "\tPUBLIC FIELD y: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE a: Point = NEW Point(x: 1, y: 2)\n"
-        "\tMUTABLE VARIABLE b: Point = a\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE a: Point = NEW Point(x: 1, y: 2)\n"
+        "\tMUTABLE VALUE VARIABLE b: Point = a\n"
         "\tBIND 42 TO b.x\n"
         "\tprint(a.x)\n"
         "\tprint(b.x + b.y)\n"
@@ -87,8 +87,8 @@ static void test_struct_value_semantics(void) {
 
 static void test_strings(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE s: string = \"fre\" + \"ya\"\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE s: string = \"fre\" + \"ya\"\n"
         "\tprint(s)\n"
         "\tprint(len(s))\n"
         "\tprint(s EQUAL \"freya\")\n"
@@ -99,7 +99,7 @@ static void test_strings(void) {
 
 static void test_float_and_conversion(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1.5 + 2.25)\n"
         "\tprint((3 AS float))\n"
         "\tprint((3.99 AS integer))\n"
@@ -110,7 +110,7 @@ static void test_float_and_conversion(void) {
 
 static void test_integer_division_and_modulo(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(7 / 2)\n"
         "\tprint(-7 / 2)\n"
         "\tprint(7 % 3)\n"
@@ -121,11 +121,11 @@ static void test_integer_division_and_modulo(void) {
 
 static void test_short_circuit(void) {
     expect_output(
-        "PRIVATE FUNCTION boom() RETURNS boolean:\n"
+        "PRIVATE FUNCTION boom() RETURNS IMMUTABLE VALUE boolean:\n"
         "\tprint(\"boom\")\n"
         "\tRETURN TRUE\n"
         "END FUNCTION boom\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(FALSE AND boom())\n"
         "\tprint(TRUE OR boom())\n"
         "END FUNCTION main\n",
@@ -134,7 +134,7 @@ static void test_short_circuit(void) {
 
 static void test_elif_else(void) {
     expect_output(
-        "PRIVATE FUNCTION grade(n: integer) RETURNS string:\n"
+        "PRIVATE FUNCTION grade(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE string:\n"
         "\tIF n GREATER THAN OR EQUAL 90:\n"
         "\t\tRETURN \"A\"\n"
         "\tELSE IF n GREATER THAN OR EQUAL 50:\n"
@@ -143,7 +143,7 @@ static void test_elif_else(void) {
         "\t\tRETURN \"C\"\n"
         "\tEND\n"
         "END FUNCTION grade\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(grade(95))\n"
         "\tprint(grade(50))\n"
         "\tprint(grade(10))\n"
@@ -153,7 +153,7 @@ static void test_elif_else(void) {
 
 static void test_main_integer_exit_status(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS integer:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN 7\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(7, result.status);
@@ -161,7 +161,7 @@ static void test_main_integer_exit_status(void) {
 
 static void test_division_by_zero(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1 / 0)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -171,8 +171,8 @@ static void test_division_by_zero(void) {
 
 static void test_index_out_of_bounds(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
         "\tprint(xs AT 5)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -181,10 +181,10 @@ static void test_index_out_of_bounds(void) {
 
 static void test_recursion_limit(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION f(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN f(n + 1)\n"
         "END FUNCTION f\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(f(0))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -193,8 +193,8 @@ static void test_recursion_limit(void) {
 
 static void test_integer_overflow(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE big: integer = 9223372036854775807\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE big: integer = 9223372036854775807\n"
         "\tprint(big + 1)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -203,10 +203,10 @@ static void test_integer_overflow(void) {
 
 static void test_nested_loops_break_continue(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tFOR i: integer IN 0..5:\n"
-        "\t\tFOR j: integer IN 0..5:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..5:\n"
+        "\t\tFOR IMMUTABLE VALUE j: integer IN 0..5:\n"
         "\t\t\tIF j EQUAL 2:\n"
         "\t\t\t\tCONTINUE\n"
         "\t\t\tEND\n"
@@ -217,7 +217,7 @@ static void test_nested_loops_break_continue(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tprint(total)\n"
-        "\tMUTABLE VARIABLE n: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE n: integer = 0\n"
         "\tWHILE n LESS THAN 10:\n"
         "\t\tBIND n + 1 TO n\n"
         "\t\tIF n % 2 EQUAL 0:\n"
@@ -236,17 +236,17 @@ static void test_nested_loops_break_continue(void) {
 static void test_assignment_paths(void) {
     expect_output(
         "PRIVATE STRUCTURE Inner:\n"
-        "\tPUBLIC FIELD value: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "END STRUCTURE Inner\n"
         "PRIVATE STRUCTURE Outer:\n"
-        "\tPUBLIC FIELD items: ARRAY OF Inner\n"
-        "\tPUBLIC FIELD name: string\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Inner\n"
+        "\tPUBLIC MUTABLE VALUE FIELD name: string\n"
         "END STRUCTURE Outer\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE outer: Outer = NEW Outer( items: ARRAY NEW Inner(value: 1), NEW Inner(value: 2) END, name: \"a\" )\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE outer: Outer = NEW Outer( items: ARRAY NEW Inner(value: 1), NEW Inner(value: 2) END, name: \"a\" )\n"
         "\tBIND 42 TO outer.items AT 1.value\n"
         "\tBIND \"b\" + \"c\" TO outer.name\n"
-        "\tMUTABLE VARIABLE grid: ARRAY OF (ARRAY OF integer) = ARRAY ARRAY 1, 2 END, ARRAY 3, 4 END END\n"
+        "\tMUTABLE VALUE VARIABLE grid: ARRAY OF (ARRAY OF integer) = ARRAY ARRAY 1, 2 END, ARRAY 3, 4 END END\n"
         "\tBIND 99 TO grid AT 1 AT 0\n"
         "\tprint(outer.items AT 0.value + outer.items AT 1.value)\n"
         "\tprint(outer.name)\n"
@@ -260,17 +260,17 @@ static void test_evaluation_order_preserved(void) {
        and construction fields in source order. */
     expect_output(
         "PRIVATE STRUCTURE Duo:\n"
-        "\tPUBLIC FIELD a: integer\n"
-        "\tPUBLIC FIELD b: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD a: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD b: integer\n"
         "END STRUCTURE Duo\n"
-        "PRIVATE FUNCTION trace(n: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION trace(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tprint(n)\n"
         "\tRETURN n\n"
         "END FUNCTION trace\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE xs: ARRAY OF integer = ARRAY 0, 0 END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 0, 0 END\n"
         "\tBIND trace(2) TO xs AT trace(1)\n"
-        "\tVARIABLE pair: Duo = NEW Duo(b: trace(3), a: trace(4))\n"
+        "\tIMMUTABLE VALUE VARIABLE pair: Duo = NEW Duo(b: trace(3), a: trace(4))\n"
         "\tprint(xs AT 1 + pair.a + pair.b)\n"
         "END FUNCTION main\n",
         "1\n2\n3\n4\n9\n");
@@ -278,14 +278,14 @@ static void test_evaluation_order_preserved(void) {
 
 static void test_shadowing_and_slot_reuse(void) {
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE x: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE x: integer = 1\n"
         "\tIF TRUE:\n"
-        "\t\tSHADOW VARIABLE x: string = \"inner\"\n"
+        "\t\tIMMUTABLE VALUE SHADOW VARIABLE x: string = \"inner\"\n"
         "\t\tprint(x)\n"
         "\tEND\n"
         "\tIF TRUE:\n"
-        "\t\tVARIABLE y: ARRAY OF string = ARRAY \"a\", \"b\" END\n"
+        "\t\tIMMUTABLE VALUE VARIABLE y: ARRAY OF string = ARRAY \"a\", \"b\" END\n"
         "\t\tprint(y AT 1)\n"
         "\tEND\n"
         "\tprint(x)\n"
@@ -295,10 +295,10 @@ static void test_shadowing_and_slot_reuse(void) {
 
 static void test_error_location_from_line_table(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION boom(xs: ARRAY OF integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION boom(IMMUTABLE VALUE xs: ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN xs AT 10\n"
         "END FUNCTION boom\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(boom(ARRAY 1, 2 END))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -308,7 +308,7 @@ static void test_error_location_from_line_table(void) {
 
 static void test_disasm_golden(void) {
     const char *source =
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1 + 2)\n"
         "END FUNCTION main\n";
     FreyaArena *arena = freya_arena_new();
@@ -354,14 +354,14 @@ static void test_gc_aggressive_collection_under_vm(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult result = run_source(
         "PRIVATE STRUCTURE Node:\n"
-        "\tPUBLIC FIELD items: ARRAY OF Node\n"
-        "\tPUBLIC FIELD value: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "END STRUCTURE Node\n"
-        "PRIVATE FUNCTION total(nodes: ARRAY OF Node) RETURNS integer:\n"
+        "PRIVATE FUNCTION total(IMMUTABLE VALUE nodes: ARRAY OF Node) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN nodes AT 0.value + nodes AT 0.items AT 0.value\n"
         "END FUNCTION total\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 5) END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 5) END\n"
         "\tBIND keep TO keep AT 0.items\n"
         "\tprint(total(keep) + total(ARRAY keep END AT 0))\n"
         "END FUNCTION main\n");

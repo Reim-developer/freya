@@ -21,26 +21,26 @@ argument order, so a dropped seed cannot pass silently;
 adding a seed updates the pin on purpose.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS integer:
-	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
-	VARIABLE expected_seeds: ARRAY OF integer = ARRAY 28, 4, 4, 6, 4 END
-	VARIABLE work: string = h.temp_dir("fuzz-replay")
-	MUTABLE VARIABLE index: integer = 0
-	FOR pair: string IN args():
-		VARIABLE at: integer = colon_index(pair)
-		VARIABLE binary: string = h.resolve(pair AT 0..at)
-		VARIABLE corpus_name: string = pair AT (at + 1)..len(pair)
-		VARIABLE corpus: string = h.resolve(corpus_name)
-		MUTABLE VARIABLE files: ARRAY OF string = ARRAY END
-		FOR name: string IN h.list_dir(corpus):
-			VARIABLE file: string = path::join(corpus, name)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
+	IMMUTABLE VALUE VARIABLE expected_seeds: ARRAY OF integer = ARRAY 28, 4, 4, 6, 4 END
+	IMMUTABLE VALUE VARIABLE work: string = h.temp_dir("fuzz-replay")
+	MUTABLE VALUE VARIABLE index: integer = 0
+	FOR IMMUTABLE VALUE pair: string IN args():
+		IMMUTABLE VALUE VARIABLE at: integer = colon_index(pair)
+		IMMUTABLE VALUE VARIABLE binary: string = h.resolve(pair AT 0..at)
+		IMMUTABLE VALUE VARIABLE corpus_name: string = pair AT (at + 1)..len(pair)
+		IMMUTABLE VALUE VARIABLE corpus: string = h.resolve(corpus_name)
+		MUTABLE VALUE VARIABLE files: ARRAY OF string = ARRAY END
+		FOR IMMUTABLE VALUE name: string IN h.list_dir(corpus):
+			IMMUTABLE VALUE VARIABLE file: string = path::join(corpus, name)
 			IF NOT h.is_dir(file):
 				files.push(file)
 			END
 		END
-		VARIABLE ran: process::Output =
+		IMMUTABLE VALUE VARIABLE ran: process::Output =
 			h.run_program_full(binary, files, ARRAY END, ARRAY END, work, 300000)
-		VARIABLE expected: integer = CHOOSE expected_seeds AT index WHEN
+		IMMUTABLE VALUE VARIABLE expected: integer = CHOOSE expected_seeds AT index WHEN
 			index LESS THAN len(expected_seeds) OTHERWISE - 1
 		h.check("{path::basename(binary)} replays {corpus_name}", len(files) EQUAL expected AND
 			ran.status EQUAL 0,
@@ -50,9 +50,9 @@ PRIVATE FUNCTION main() RETURNS integer:
 	RETURN h.finish("fuzz_replay", 5)
 END FUNCTION main
 
-PRIVATE FUNCTION colon_index(pair: string) RETURNS integer:
-	VARIABLE characters: ARRAY OF character = pair.characters()
-	MUTABLE VARIABLE i: integer = 0
+PRIVATE FUNCTION colon_index(IMMUTABLE VALUE pair: string) RETURNS IMMUTABLE VALUE integer:
+	IMMUTABLE VALUE VARIABLE characters: ARRAY OF character = pair.characters()
+	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN len(characters):
 		IF characters AT i EQUAL ':':
 			RETURN i

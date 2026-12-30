@@ -22,9 +22,9 @@ static void run_debugger(const char *commands, char *buffer,
     FILE *err = tmpfile();
     size_t got;
     TEST_ASSERT_NOT_NULL(fixture);
-    fputs("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tMUTABLE VARIABLE total: integer = 40\n"
-    	"\tMUTABLE VARIABLE answer: integer = total + 2\n"
+    fputs("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    	"\tMUTABLE VALUE VARIABLE total: integer = 40\n"
+    	"\tMUTABLE VALUE VARIABLE answer: integer = total + 2\n"
     	"\tprint(answer)\n"
     	"END FUNCTION main\n",
           fixture);

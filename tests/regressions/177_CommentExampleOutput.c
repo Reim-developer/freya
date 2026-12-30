@@ -136,8 +136,8 @@ void test_regression_177_comment_example_output(void) {
         "The sum.\n"
         "END RETURNS\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION add(a: integer, b: integer) "
-        "RETURNS integer:\n"
+        "PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN a + b\n"
         "END FUNCTION add\n");
     TEST_ASSERT_EQUAL_UINT_MESSAGE(1, run.test_count,
@@ -151,13 +151,13 @@ void test_regression_177_comment_example_output(void) {
     run = run_example_tests(
         "COMMENT\n"
         "EXAMPLE\n"
-        "VARIABLE x: integer = add(2, 3)\n"
+        "IMMUTABLE VALUE VARIABLE x: integer = add(2, 3)\n"
         "END EXAMPLE\n"
         "OUTPUT\n"
         "END OUTPUT\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION add(a: integer, b: integer) "
-        "RETURNS integer:\n"
+        "PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN a + b\n"
         "END FUNCTION add\n");
     TEST_ASSERT_EQUAL_UINT_MESSAGE(1, run.test_count,
@@ -173,8 +173,8 @@ void test_regression_177_comment_example_output(void) {
         "print(add(2, 3))\n"
         "END EXAMPLE\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION add(a: integer, b: integer) "
-        "RETURNS integer:\n"
+        "PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN a + b\n"
         "END FUNCTION add\n");
     TEST_ASSERT_EQUAL_UINT_MESSAGE(0, run.test_count,
@@ -190,11 +190,11 @@ void test_regression_177_comment_example_output(void) {
         "5\n"
         "END OUTPUT\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION add(a: integer, b: integer) "
-        "RETURNS integer:\n"
+        "PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN a + b\n"
         "END FUNCTION add\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(add(1, 2))\n"
         "END FUNCTION main\n",
         "3\n");
@@ -205,7 +205,7 @@ void test_regression_177_comment_example_output(void) {
         "5\n"
         "END OUTPUT\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "OUTPUT section requires an EXAMPLE section");
@@ -222,7 +222,7 @@ void test_regression_177_comment_example_output(void) {
         "1\n"
         "END OUTPUT\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "duplicate OUTPUT section");
@@ -235,7 +235,7 @@ void test_regression_177_comment_example_output(void) {
         "OUTPUT\n"
         "1\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "unclosed OUTPUT section");

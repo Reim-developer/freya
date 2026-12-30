@@ -3,7 +3,7 @@
 ## Declaring traits
 
 A trait declares method signatures whose first parameter is `SELF: SELF`
-or `MUTABLE VARIABLE SELF: SELF`. A signature without a body is a
+or `MUTABLE VALUE SELF: SELF`. A signature without a body is a
 required method; a method with a body is a default method that an implement
 may override. Default methods are checked once against `SELF` bounded by
 the trait itself, so they may call other methods of the same trait on
@@ -15,28 +15,28 @@ parameters.
 
 ```freya run
 PRIVATE TRAIT Show:
-    PUBLIC FUNCTION show(SELF: SELF) RETURNS string
-    PUBLIC FUNCTION label(SELF: SELF) RETURNS string:
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
+    PUBLIC FUNCTION label(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:
         RETURN "[" + SELF.show() + "]"
     END FUNCTION label
 END TRAIT Show
 
 PRIVATE STRUCTURE Vec:
-    PUBLIC FIELD x: integer
-    PUBLIC FIELD y: integer
+    PUBLIC MUTABLE VALUE FIELD x: integer
+    PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Vec
 
 IMPLEMENT Show FOR Vec:
-    PUBLIC FUNCTION show(SELF: Vec) RETURNS string:
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Vec) RETURNS IMMUTABLE VALUE string:
         RETURN "vec"
     END FUNCTION show
 END IMPLEMENT Vec
 
-PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: Show RETURNS string:
+PRIVATE GENERIC FUNCTION describe(IMMUTABLE VALUE value: T) WHERE T: Show RETURNS IMMUTABLE VALUE string:
     RETURN value.label()
 END FUNCTION describe
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(describe OF Vec(NEW Vec(x: 1, y: 2)))
 END FUNCTION main
 ```
@@ -82,7 +82,7 @@ naming the type and the bound.
 
 Dispatch on a bounded `T` is static: a method call resolves at
 monomorphization to the concrete implement. A trait name alone is not a
-type (`VARIABLE x: Show` is a type error); dynamic dispatch uses an
+type (`IMMUTABLE VALUE VARIABLE x: Show` is a type error); dynamic dispatch uses an
 explicit trait object type, `DYNAMIC Show`, covered in
 [Trait objects](#trait-objects-dynamic-trait).
 
@@ -103,37 +103,37 @@ arguments is one provider, not a collision.
 
 ```freya run
 PRIVATE TRAIT Show:
-    PUBLIC FUNCTION show(SELF: SELF) RETURNS string
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
 END TRAIT Show
 
 PRIVATE TRAIT Named: Show:
-    PUBLIC FUNCTION name(SELF: SELF) RETURNS string
-    PUBLIC FUNCTION describe(SELF: SELF) RETURNS string:
+    PUBLIC FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
+    PUBLIC FUNCTION describe(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:
         RETURN SELF.name() + "=" + SELF.show()
     END FUNCTION describe
 END TRAIT Named
 
 PRIVATE STRUCTURE Tag:
-    PUBLIC FIELD text: string
+    PUBLIC MUTABLE VALUE FIELD text: string
 END STRUCTURE Tag
 
 IMPLEMENT Show FOR Tag:
-    PUBLIC FUNCTION show(SELF: Tag) RETURNS string:
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:
         RETURN SELF.text
     END FUNCTION show
 END IMPLEMENT Tag
 
 IMPLEMENT Named FOR Tag:
-    PUBLIC FUNCTION name(SELF: Tag) RETURNS string:
+    PUBLIC FUNCTION name(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:
         RETURN "tag"
     END FUNCTION name
 END IMPLEMENT Tag
 
-PRIVATE GENERIC FUNCTION render(value: T) WHERE T: Named RETURNS string:
+PRIVATE GENERIC FUNCTION render(IMMUTABLE VALUE value: T) WHERE T: Named RETURNS IMMUTABLE VALUE string:
     RETURN value.describe() + " " + value.show()
 END FUNCTION render
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(render OF Tag(NEW Tag(text: "x")))
 END FUNCTION main
 ```
@@ -164,11 +164,11 @@ trait bound, so `DYNAMIC Iterator OF integer` can instantiate a parameter
 bounded `WHERE I: Iterator OF integer`.
 
 Only trait methods are accessible through a `DYNAMIC` value; field access is
-an error. A `MUTABLE VARIABLE SELF` method still requires a mutable
+an error. A `MUTABLE VALUE SELF` method still requires a mutable
 variable receiver.
 
 A `DYNAMIC` value is a shared heap object, like an array: copying it aliases
-the same concrete value, so a `MUTABLE VARIABLE SELF` call through one
+the same concrete value, so a `MUTABLE VALUE SELF` call through one
 alias is visible through every alias. This is the one place the structure
 copy semantics do not apply; it is also what makes cycles through a
 `DYNAMIC` value collectable by the ordinary cycle collector.
@@ -185,32 +185,32 @@ vtable is empty.
 
 ```freya run
 PRIVATE TRAIT Show:
-    PUBLIC FUNCTION show(SELF: SELF) RETURNS string
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
 END TRAIT Show
 
 PRIVATE STRUCTURE Tag:
-    PUBLIC FIELD text: string
+    PUBLIC MUTABLE VALUE FIELD text: string
 END STRUCTURE Tag
 
 PRIVATE STRUCTURE Counter:
-    PUBLIC FIELD n: integer
+    PUBLIC MUTABLE VALUE FIELD n: integer
 END STRUCTURE Counter
 
 IMPLEMENT Show FOR Tag:
-    PUBLIC FUNCTION show(SELF: Tag) RETURNS string:
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:
         RETURN SELF.text
     END FUNCTION show
 END IMPLEMENT Tag
 
 IMPLEMENT Show FOR Counter:
-    PUBLIC FUNCTION show(SELF: Counter) RETURNS string:
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE string:
         RETURN "counter"
     END FUNCTION show
 END IMPLEMENT Counter
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE items: ARRAY OF DYNAMIC Show = ARRAY NEW Tag(text: "a"), NEW Counter(n: 2) END
-    FOR item: DYNAMIC Show IN items:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE items: ARRAY OF DYNAMIC Show = ARRAY NEW Tag(text: "a"), NEW Counter(n: 2) END
+    FOR IMMUTABLE VALUE item: DYNAMIC Show IN items:
         print(item.show())
     END
 END FUNCTION main
@@ -226,10 +226,8 @@ counter
 ## Builtin traits
 
 The builtin traits are `Add`, `Sub`, `Mul`, `Div`, `Mod`
-(`add`/`sub`/`mul`/`DIV`/`mod(SELF, other) RETURNS SELF`), `Neg` (`neg(SELF)
-RETURNS SELF`), `Eq` (`eq(SELF, other) RETURNS boolean`), `Ord` (`cmp(SELF, other) RETURNS
-integer`, returning negative, zero, or positive), `Iterator OF Item`
-(`next(MUTABLE VARIABLE SELF) RETURNS Maybe OF Item`), and `Hash`, a marker
+(`add`/`sub`/`mul`/`DIV`/`mod(IMMUTABLE VALUE SELF, IMMUTABLE VALUE other) RETURNS IMMUTABLE VALUE SELF`), `Neg` (`neg(IMMUTABLE VALUE SELF) RETURNS IMMUTABLE VALUE SELF`), `Eq` (`eq(IMMUTABLE VALUE SELF, IMMUTABLE VALUE other) RETURNS IMMUTABLE VALUE boolean`), `Ord` (`cmp(IMMUTABLE VALUE SELF, IMMUTABLE VALUE other) RETURNS IMMUTABLE VALUE integer`, returning negative, zero, or positive), `Iterator OF Item`
+(`next(MUTABLE VALUE SELF) RETURNS IMMUTABLE VALUE Maybe OF Item`), and `Hash`, a marker
 bound for map keys and set elements whose `hash` method is not callable
 and which cannot be implemented. Their names are reserved and cannot be
 redeclared.
@@ -253,12 +251,12 @@ methods are callable directly: `5.add(2)`, `5.cmp(3)`.
 
 ```freya run
 PRIVATE STRUCTURE Vec:
-    PUBLIC FIELD x: integer
-    PUBLIC FIELD y: integer
+    PUBLIC MUTABLE VALUE FIELD x: integer
+    PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Vec
 
 IMPLEMENT Ord FOR Vec:
-    PUBLIC FUNCTION cmp(SELF: Vec, other: Vec) RETURNS integer:
+    PUBLIC FUNCTION cmp(IMMUTABLE VALUE SELF: Vec, IMMUTABLE VALUE other: Vec) RETURNS IMMUTABLE VALUE integer:
         IF SELF.x NOT EQUAL other.x:
             RETURN CHOOSE -1 WHEN SELF.x LESS THAN other.x OTHERWISE 1
         END
@@ -266,9 +264,9 @@ IMPLEMENT Ord FOR Vec:
     END FUNCTION cmp
 END IMPLEMENT Vec
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
-    VARIABLE b: Vec = NEW Vec(x: 3, y: 4)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
+    IMMUTABLE VALUE VARIABLE b: Vec = NEW Vec(x: 3, y: 4)
     print(a LESS THAN b)
     print(a.cmp(b))
     print(5.add(2))
@@ -287,7 +285,7 @@ true
 
 ## The iterator protocol
 
-`FOR x: T IN iterable:` accepts an array, a string, a range, a map,
+`FOR IMMUTABLE VALUE x: T IN iterable:` accepts an array, a string, a range, a map,
 a set, an `Iterator OF T` value, or a user iterator: a structure or enumeration
 implementing `Iterator OF T`, or a value of abstract type bounded by
 `Iterator OF T`. An inherent `next` method alone does not make a type

@@ -155,36 +155,27 @@ FreyaExpr *freya_parser_parse_enum_variant_tail(Parser *parser,
     return expr;
 }
 
-/* The capture list of an anonymous function literal:
-   CAPTURE total, count names every outer binding the body
-   uses, AUTO CAPTURE opts in to capturing every free
-   variable the body uses, and an absent list captures
-   nothing. CAPTURE and AUTO are contextual: they stay
-   ordinary identifiers everywhere else. The list ends at
-   the parameter parenthesis. */
+/* The capture list of an anonymous function literal names
+   every outer binding the body uses, with the complete
+   binding mode repeated on each capture. An absent list
+   captures nothing. CAPTURE is contextual. */
 static void parse_capture_list(Parser *parser,
                                FreyaFunction *function) {
     const FreyaToken *open = peek(parser);
     function->capture_mode = FREYA_CAPTURE_EXPLICIT;
     if (check(parser, FREYA_TOK_IDENT) &&
         strcmp(peek(parser)->text, "AUTO") == 0) {
+        freya_parser_error_ex_recoverable(
+            parser, open->span, FREYA_DIAG_PARSE_UNEXPECTED,
+            "invalid capture list", NULL,
+            "every capture declares its binding mode explicitly");
         advance(parser); /* AUTO */
         skip_newlines(parser);
         if (check(parser, FREYA_TOK_IDENT) &&
             strcmp(peek(parser)->text, "CAPTURE") == 0) {
             advance(parser); /* CAPTURE */
-            function->capture_mode = FREYA_CAPTURE_AUTO;
-        } else {
-            freya_parser_error_ex(
-                parser, open->span,
-                    FREYA_DIAG_PARSE_EXPECTED, "incomplete capture list",
-                "write 'AUTO CAPTURE' to capture every free "
-                "variable the body uses, or 'CAPTURE name' to "
-                "name them",
-                "expected 'CAPTURE' after 'AUTO' in the capture "
-                "list");
-            function->capture_mode = FREYA_CAPTURE_AUTO;
         }
+        function->capture_mode = FREYA_CAPTURE_AUTO;
     } else {
         advance(parser); /* CAPTURE */
         skip_newlines(parser);
@@ -192,19 +183,9 @@ static void parse_capture_list(Parser *parser,
                !check(parser, FREYA_TOK_EOF)) {
             const FreyaToken *name;
             FreyaCaptureDecl decl;
-            if (check(parser, FREYA_TOK_MUTABLE)) {
-                freya_parser_error_ex(
-                    parser, peek(parser)->span, FREYA_DIAG_PARSE_UNEXPECTED,
-                    "'MUTABLE' in the capture list",
-                    "write 'CAPTURE count'; whether the capture "
-                    "shares a cell comes from the binding, so a "
-                    "'MUTABLE VARIABLE' is captured by reference and a "
-                    "'VARIABLE' by value",
-                    "the capture list names bindings only; "
-                    "'MUTABLE' belongs on the declaration");
-                advance(parser); /* MUTABLE */
-                skip_newlines(parser);
-            }
+            memset(&decl, 0, sizeof decl);
+            freya_parser_parse_binding_mode(
+                parser, &decl.is_mutable, &decl.is_reference, NULL);
             name = freya_parser_expect(parser, FREYA_TOK_IDENT,
                                        "a captured binding name");
             decl.name = name->text;
@@ -246,7 +227,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             "'identity OF integer', or write the concrete "
             "parameter types here",
             "an anonymous function cannot declare type "
-            "parameters; its type 'Function(T) RETURNS U' is "
+            "parameters; its type 'Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE U' is "
             "always concrete");
         (void)freya_parser_try_parse_type_args(parser, &discarded,
                                                NULL);
@@ -319,7 +300,7 @@ static FreyaExpr *parse_lambda(Parser *parser, FreyaSpan span,
             freya_parser_error_ex(
                 parser, span,
                     FREYA_DIAG_PARSE_UNEXPECTED, "generator expression body",
-                "write 'GENERATOR ANONYMOUS FUNCTION (...) RETURNS "
+                "write 'GENERATOR ANONYMOUS FUNCTION (...) RETURNS IMMUTABLE VALUE "
                 "Iterator OF T:' with YIELD statements and 'END'",
                 "a generator anonymous function must use a block "
                 "body with yield statements");
@@ -380,7 +361,7 @@ static FreyaExpr *parse_anonymous_function(Parser *parser,
     {
         char help[192];
         snprintf(help, sizeof help,
-                 "write '%sANONYMOUS FUNCTION (x: integer) RETURNS integer "
+                 "write '%sANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer "
                  "THEN x + 1'",
                  prefix);
         freya_parser_error_ex(

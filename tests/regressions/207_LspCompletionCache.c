@@ -43,40 +43,40 @@ static char lib_uri[1200];
 static FILE *session_in;
 
 static const char *LIB_V1 =
-    "PUBLIC FUNCTION add(left: integer, right: integer) "
-    "RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) "
+    "RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left + right\n"
     "END FUNCTION add\n"
     "\n"
     "PUBLIC STRUCTURE Point:\n"
-    "\tPUBLIC FIELD x: integer\n"
-    "\tPUBLIC FIELD y: integer\n"
+    "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+    "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
     "END STRUCTURE Point\n"
     "\n"
     "IMPLEMENT Point:\n"
-    "\tPUBLIC FUNCTION norm2(SELF: Point) RETURNS integer:\n"
+    "\tPUBLIC FUNCTION norm2(IMMUTABLE VALUE SELF: Point) RETURNS IMMUTABLE VALUE integer:\n"
     "\t\tRETURN SELF.x * SELF.x + SELF.y * SELF.y\n"
     "\tEND FUNCTION norm2\n"
     "END IMPLEMENT Point\n";
 
 static const char *LIB_V2 =
-    "PUBLIC FUNCTION add(left: integer) RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left\n"
     "END FUNCTION add\n"
     "\n"
-    "PUBLIC FUNCTION subtract(left: integer, right: integer) "
-    "RETURNS integer:\n"
+    "PUBLIC FUNCTION subtract(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) "
+    "RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left - right\n"
     "END FUNCTION subtract\n"
     "\n"
     "PUBLIC STRUCTURE Point:\n"
-    "\tPUBLIC FIELD x: integer\n"
-    "\tPUBLIC FIELD y: integer\n"
-    "\tPUBLIC FIELD z: integer\n"
+    "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+    "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
+    "\tPUBLIC MUTABLE VALUE FIELD z: integer\n"
     "END STRUCTURE Point\n"
     "\n"
     "IMPLEMENT Point:\n"
-    "\tPUBLIC FUNCTION norm2(SELF: Point) RETURNS integer:\n"
+    "\tPUBLIC FUNCTION norm2(IMMUTABLE VALUE SELF: Point) RETURNS IMMUTABLE VALUE integer:\n"
     "\t\tRETURN SELF.x * SELF.x + SELF.y * SELF.y\n"
     "\tEND FUNCTION norm2\n"
     "END IMPLEMENT Point\n";
@@ -90,13 +90,13 @@ static const char *LIB_V2 =
 static const char *MAIN_V1 =
     "FROM lib IMPORT lib\n"
     "\n"
-    "PRIVATE FUNCTION greet(name: string) RETURNS string:\n"
+    "PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:\n"
     "\tRETURN \"hi \" + name\n"
     "END FUNCTION greet\n"
     "\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tVARIABLE total: integer = lib::add(20, 22)\n"
-    "\tVARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tIMMUTABLE VALUE VARIABLE total: integer = lib::add(20, 22)\n"
+    "\tIMMUTABLE VALUE VARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n"
     "\tprint(greet(\"greet\"))\n"
     "\tprint(total + point.norm2())\n"
     "END FUNCTION main\n";
@@ -104,13 +104,13 @@ static const char *MAIN_V1 =
 static const char *MAIN_V2 =
     "FROM lib IMPORT lib\n"
     "\n"
-    "PRIVATE FUNCTION salute(name: string) RETURNS string:\n"
+    "PRIVATE FUNCTION salute(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:\n"
     "\tRETURN \"hi \" + name\n"
     "END FUNCTION salute\n"
     "\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tVARIABLE total: integer = lib::add(20, 22)\n"
-    "\tVARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tIMMUTABLE VALUE VARIABLE total: integer = lib::add(20, 22)\n"
+    "\tIMMUTABLE VALUE VARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n"
     "\tprint(salute(\"greet\"))\n"
     "\tprint(total + point.norm2())\n"
     "END FUNCTION main\n";
@@ -118,17 +118,17 @@ static const char *MAIN_V2 =
 static const char *MAIN_V3 =
     "FROM lib IMPORT lib\n"
     "\n"
-    "PRIVATE FUNCTION salute(name: string) RETURNS string:\n"
+    "PRIVATE FUNCTION salute(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:\n"
     "\tRETURN \"hi \" + name\n"
     "END FUNCTION salute\n"
     "\n"
-    "PRIVATE FUNCTION extra(value: integer) RETURNS integer:\n"
+    "PRIVATE FUNCTION extra(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN value * 2\n"
     "END FUNCTION extra\n"
     "\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tVARIABLE total: integer = lib::add(20, 22)\n"
-    "\tVARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tIMMUTABLE VALUE VARIABLE total: integer = lib::add(20, 22)\n"
+    "\tIMMUTABLE VALUE VARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n"
     "\tprint(salute(\"greet\"))\n"
     "\tprint(total + point.norm2())\n"
     "END FUNCTION main\n";
@@ -136,13 +136,13 @@ static const char *MAIN_V3 =
 static const char *MAIN_V4 =
     "FROM lib IMPORT lib\n"
     "\n"
-    "PRIVATE FUNCTION salute(name: string) RETURNS integer:\n"
+    "PRIVATE FUNCTION salute(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN 7\n"
     "END FUNCTION salute\n"
     "\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tVARIABLE total: integer = lib::add(20)\n"
-    "\tVARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4, z: 5)\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tIMMUTABLE VALUE VARIABLE total: integer = lib::add(20)\n"
+    "\tIMMUTABLE VALUE VARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4, z: 5)\n"
     "\tprint(salute(\"greet\"))\n"
     "\tprint(total + point.norm2())\n"
     "END FUNCTION main\n";
@@ -150,13 +150,13 @@ static const char *MAIN_V4 =
 static const char *MAIN_BROKEN =
     "FROM lib IMPORT lib\n"
     "\n"
-    "PRIVATE FUNCTION salute(name: string) RETURNS integer:\n"
+    "PRIVATE FUNCTION salute(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN 7\n"
     "END FUNCTION salute\n"
     "\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tVARIABLE total: string = lib::add(20)\n"
-    "\tVARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4, z: 5)\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tIMMUTABLE VALUE VARIABLE total: string = lib::add(20)\n"
+    "\tIMMUTABLE VALUE VARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4, z: 5)\n"
     "\tprint(salute(\"greet\"))\n"
     "\tprint(total + point.norm2())\n"
     "END FUNCTION main\n";
@@ -308,9 +308,9 @@ void test_regression_207_lsp_completion_cache(void) {
         test_dir, "build.frey",
         "FROM std IMPORT build\n"
         "\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS "
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE "
         "build::Graph:\n"
-        "\tVARIABLE app: build::Target = "
+        "\tIMMUTABLE VALUE VARIABLE app: build::Target = "
         "b.freya_test(\"app\", entry: \"main.frey\")\n"
         "\tb.crate(\"lib\", root: \"lib.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
@@ -456,7 +456,7 @@ void test_regression_207_lsp_completion_cache(void) {
     assert_contains(seg, "\"label\":\"greet\"");
     assert_contains(seg, "\"label\":\"main\"");
     assert_contains(seg, "\"label\":\"total\"");
-    assert_contains(seg, "RETURNS string");
+    assert_contains(seg, "RETURNS IMMUTABLE VALUE string");
     segment(output, 11, seg, sizeof seg);
     assert_contains(seg, "\"label\":\"greet\"");
     assert_contains(seg, "\"label\":\"total\"");
@@ -483,7 +483,7 @@ void test_regression_207_lsp_completion_cache(void) {
     segment(output, 31, seg, sizeof seg);
     assert_absent(seg, "\"label\":\"extra\"");
     assert_contains(seg, "\"label\":\"salute\"");
-    assert_contains(seg, "RETURNS integer");
+    assert_contains(seg, "RETURNS IMMUTABLE VALUE integer");
 
     segment(output, 40, seg, sizeof seg);
     assert_contains(seg, "\"label\":\"subtract\"");

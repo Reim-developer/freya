@@ -45,6 +45,21 @@ FreyaType *freya_checker_pair_of(FreyaChecker *checker,
                                     "Pair", a, b, span);
 }
 
+static FreyaType *type_with_binding_mode(FreyaChecker *checker,
+                                         FreyaType *type,
+                                         int is_mutable,
+                                         int is_reference) {
+    FreyaType *result;
+    if (type == NULL) {
+        return NULL;
+    }
+    result = make_kind(checker, type->kind, type->span);
+    *result = *type;
+    result->binding_is_mutable = is_mutable;
+    result->binding_is_reference = is_reference;
+    return result;
+}
+
 FreyaType *freya_checker_function_type(FreyaChecker *checker,
                                        const FreyaFunction *function,
                                        const FreyaVec *type_args) {
@@ -58,11 +73,23 @@ FreyaType *freya_checker_function_type(FreyaChecker *checker,
             param = freya_checker_substitute_type(
                 checker, param, &function->type_params, type_args);
         }
+        param = type_with_binding_mode(
+            checker, param,
+            ((const FreyaParam *)freya_vec_get(&function->params, i))
+                ->is_mutable,
+            ((const FreyaParam *)freya_vec_get(&function->params, i))
+                ->is_reference);
         if (((const FreyaParam *)freya_vec_get(&function->params, i))
                 ->is_variadic) {
             /* A variadic function as a value takes the collected
-               array explicitly: Function(T[]) for values: T... */
+               array explicitly: Function(IMMUTABLE VALUE T[]) for values: T... */
             param = freya_checker_array_of(checker, param, function->span);
+            param->binding_is_mutable =
+                ((const FreyaParam *)freya_vec_get(
+                     &function->params, i))->is_mutable;
+            param->binding_is_reference =
+                ((const FreyaParam *)freya_vec_get(
+                     &function->params, i))->is_reference;
         }
         FREYA_VEC_PUSH(checker->arena, &type->params, FreyaType *, param);
     }
@@ -72,6 +99,9 @@ FreyaType *freya_checker_function_type(FreyaChecker *checker,
         type->return_type = freya_checker_substitute_type(
             checker, type->return_type, &function->type_params, type_args);
     }
+    type->return_type = type_with_binding_mode(
+        checker, type->return_type, 0,
+        function->return_is_reference);
     return type;
 }
 

@@ -34,15 +34,15 @@
 static char test_dir[256];
 
 static const char *LIB =
-    "PUBLIC FUNCTION add(left: integer, right: integer) "
-    "RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) "
+    "RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left + right\n"
     "END FUNCTION add\n";
 
 static const char *MAIN =
     "FROM lib IMPORT lib\n"
     "\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     "\tprint(lib::add(20, 22))\n"
     "END FUNCTION main\n";
 
@@ -164,10 +164,10 @@ static void begin_case(void) {
     test_write_file_in(
         test_dir, "build.frey",
         "FROM std IMPORT build\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS "
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE "
         "build::Graph:\n"
         "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-        "\tVARIABLE app: build::Target = "
+        "\tIMMUTABLE VALUE VARIABLE app: build::Target = "
         "b.freya_test(\"app\", entry: \"main.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
         "END FUNCTION targets\n");
@@ -185,8 +185,8 @@ void test_regression_205_lsp_didchange_rebuild(void) {
     static const char *edited_main =
         "FROM lib IMPORT lib\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE total: string = lib::add(20, 22)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE total: string = lib::add(20, 22)\n"
         "\tprint(total)\n"
         "END FUNCTION main\n";
 
@@ -235,7 +235,7 @@ void test_regression_205_lsp_didchange_rebuild(void) {
        entry file, exactly as an uncached load reports. */
     {
         static const char *lib_v2 =
-            "PUBLIC FUNCTION add(left: integer) RETURNS "
+            "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer) RETURNS IMMUTABLE VALUE "
             "integer:\n"
             "\tRETURN left\n"
             "END FUNCTION add\n";
@@ -257,7 +257,7 @@ void test_regression_205_lsp_didchange_rebuild(void) {
        call to it is diagnosed in the entry. */
     {
         static const char *no_lib =
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(lib::add(20, 22))\n"
             "END FUNCTION main\n";
         LoadResult dropped =
@@ -272,7 +272,7 @@ void test_regression_205_lsp_didchange_rebuild(void) {
        cached load reports the parse diagnostic. */
     {
         static const char *broken_main =
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(1 +\n"
             "END FUNCTION main\n";
         FreyaDiagList diags;

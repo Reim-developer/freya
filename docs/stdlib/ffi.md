@@ -31,9 +31,9 @@ written with its own `UNSAFE`.
 ```freya run
 FROM std IMPORT ffi
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(ffi::is_null(ffi::null()))
-    VARIABLE p: pointer = UNSAFE ffi::alloc(16)
+    IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(16)
     UNSAFE ffi::write_integer(p, 42)
     print(UNSAFE ffi::read_integer(p))
     UNSAFE ffi::free(p)

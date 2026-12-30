@@ -720,10 +720,12 @@ static void validate_traits(FreyaChecker *checker) {
                                      "parameter '%s'",
                                      param->name);
                             snprintf(prefix, sizeof prefix,
-                                     "%s%s",
-                                     param->is_mutable
-                                         ? "MUTABLE VARIABLE "
-                                         : "",
+                                     "%s %s %s%s",
+                                     param->is_mutable ? "MUTABLE"
+                                                       : "IMMUTABLE",
+                                     param->is_reference ? "REFERENCE"
+                                                         : "VALUE",
+                                     param->is_shadow ? "SHADOW " : "",
                                      param->name);
                             freya_checker_diag_missing_annotation(
                                 checker, param->span, what, NULL,
@@ -1158,7 +1160,7 @@ static void validate_impls(FreyaChecker *checker) {
                     checker, implement->span,
                     FREYA_DIAG_PARSE_INVALID_DECLARATION,
                     "'Function' is reserved for the function type "
-                    "Function(A) returns B and cannot name a trait");
+                    "Function(IMMUTABLE VALUE A) returns B and cannot name a trait");
             } else if (trait == NULL) {
                 freya_checker_diag(checker, implement->span,
                     FREYA_DIAG_NAME_UNKNOWN_TYPE,
@@ -1706,8 +1708,8 @@ static void validate_main(FreyaChecker *checker) {
             checker, freya_span_make(0, 0, 1, 1),
             FREYA_DIAG_NAME_UNKNOWN_FUNCTION,
             "missing entry point",
-            "declare 'PRIVATE FUNCTION main() RETURNS void:' or "
-            "'PRIVATE FUNCTION main() RETURNS integer:'",
+            "declare 'PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:' or "
+            "'PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:'",
             "program has no main function");
     } else {
         checker->diags->current_file = main_function->file;
@@ -1716,8 +1718,8 @@ static void validate_main(FreyaChecker *checker) {
                 checker, main_function->span,
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "remove the type parameters: declare "
-                "'PRIVATE FUNCTION main() RETURNS void:' or "
-                "'PRIVATE FUNCTION main() RETURNS integer:'",
+                "'PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:' or "
+                "'PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:'",
                 "main must not be generic");
         }
         if (main_function->params.count != 0) {
@@ -1725,8 +1727,8 @@ static void validate_main(FreyaChecker *checker) {
                 checker, main_function->span,
                 FREYA_DIAG_TYPE_MISMATCH, "invalid main signature",
                 "remove the parameters: declare 'private "
-                "FUNCTION main() RETURNS void:' or 'PRIVATE "
-                "FUNCTION main() RETURNS integer:' and read program "
+                "FUNCTION main() RETURNS IMMUTABLE VALUE void:' or 'PRIVATE "
+                "FUNCTION main() RETURNS IMMUTABLE VALUE integer:' and read program "
                 "arguments with args()",
                 "main must take no parameters");
         }

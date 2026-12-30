@@ -15,29 +15,29 @@ true
 END DESCRIPTION
 END COMMENT
 PRIVATE STRUCTURE Counter:
-	PUBLIC FIELD value: integer
+	PUBLIC MUTABLE VALUE FIELD value: integer
 END STRUCTURE Counter
 
 PRIVATE STRUCTURE Node:
-	PUBLIC FIELD value: integer
+	PUBLIC MUTABLE VALUE FIELD value: integer
 	PUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node
 END STRUCTURE Node
 
-PRIVATE FUNCTION bump(REFERENCE counter: Counter) RETURNS void:
+PRIVATE FUNCTION bump(IMMUTABLE REFERENCE counter: Counter) RETURNS IMMUTABLE VALUE void:
 	BIND counter.value + 1 TO counter.value
 END FUNCTION bump
 
-PRIVATE FUNCTION main() RETURNS void:
-	MUTABLE VARIABLE counter: Counter = NEW Counter(value: 41)
-	MUTABLE VARIABLE copy: Counter = counter
-	REFERENCE VARIABLE alias: Counter = counter
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(value: 41)
+	MUTABLE VALUE VARIABLE copy: Counter = counter
+	IMMUTABLE REFERENCE VARIABLE alias: Counter = counter
 	bump(counter)
 	print(alias.value)
 	print(copy.value)
 	print(alias IDENTICAL TO counter)
-	MUTABLE VARIABLE head: Node = NEW Node(value: 1, next: Some(NEW Node(value: 2, next: None)))
+	MUTABLE VALUE VARIABLE head: Node = NEW Node(value: 1, next: Some(NEW Node(value: 2, next: None)))
 	MATCH head.next:
-		CASE Some(REFERENCE tail):
+		CASE Some(IMMUTABLE REFERENCE tail):
 			print(tail.value)
 			BIND 99 TO tail.value
 		END
@@ -46,7 +46,7 @@ PRIVATE FUNCTION main() RETURNS void:
 		END
 	END
 	MATCH head.next:
-		CASE Some(tail):
+		CASE Some(IMMUTABLE VALUE tail):
 			print(tail.value)
 		END
 		CASE None:

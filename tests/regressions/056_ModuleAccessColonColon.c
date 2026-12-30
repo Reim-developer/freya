@@ -15,10 +15,10 @@ void test_regression_056_module_access_colon_colon(void) {
         "FROM std IMPORT math\n"
         "FROM std IMPORT collections\n"
         "PRIVATE FROM std::math IMPORT gcd AS greatest\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(math::gcd(48, 36))\n"
         "\tprint(greatest(48, 36))\n"
-        "\tMUTABLE VARIABLE heap: collections::Heap OF integer =\n"
+        "\tMUTABLE VALUE VARIABLE heap: collections::Heap OF integer =\n"
         "\t\tcollections::heap_new OF integer()\n"
         "\theap.push OF integer(7)\n"
         "\tprint(heap.pop OF integer().value_or(0))\n"
@@ -31,7 +31,7 @@ void test_regression_056_module_access_colon_colon(void) {
 
     result = run_source(
         "FROM std IMPORT math\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(math.gcd(48, 36))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -43,7 +43,7 @@ void test_regression_056_module_access_colon_colon(void) {
         strstr(result.diagnostics, "help: write 'math::gcd'"));
 
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tstd.exit(3)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -55,8 +55,8 @@ void test_regression_056_module_access_colon_colon(void) {
 
     result = run_source(
         "FROM std IMPORT math\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE value: math.Box OF integer = NEW math::Box OF integer(value: 1)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE value: math.Box OF integer = NEW math::Box OF integer(value: 1)\n"
         "\tprint(value.value)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

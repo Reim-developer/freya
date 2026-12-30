@@ -8,16 +8,16 @@ the event loop, and collect its captured output.
 Run with: freya run examples/process_asynchronous.frey
 END DESCRIPTION
 END COMMENT
-PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF (Result OF string AND string):
-	MUTABLE VARIABLE cmd: process::Command = process::command("git")
+PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
+	MUTABLE VALUE VARIABLE cmd: process::Command = process::command("git")
 	cmd.args(ARRAY "--version" END)
 	cmd.timeout_ms(10000)
-	VARIABLE out: process::Output = AWAIT cmd.output_asynchronous() OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE out: process::Output = AWAIT cmd.output_asynchronous() OTHERWISE ERROR
 	print(out.status)
 	print(out.stdout.contains("git"))
 	RETURN Success("done")
 END FUNCTION run
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(block_on_task(run()).value_or("failed"))
 END FUNCTION main

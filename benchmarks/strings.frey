@@ -7,21 +7,21 @@ reverse over a few thousand words. Prints a checksum so the
 runner can prove the work happened.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS void:
-	MUTABLE VARIABLE words: ARRAY OF string = ARRAY END
-	MUTABLE VARIABLE i: integer = 0
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	MUTABLE VALUE VARIABLE words: ARRAY OF string = ARRAY END
+	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN 4000:
 		words.push("word{i}-freya-benchmark")
 		BIND i + 1 TO i
 	END
-	MUTABLE VARIABLE total: integer = 0
-	MUTABLE VARIABLE round: integer = 0
+	MUTABLE VALUE VARIABLE total: integer = 0
+	MUTABLE VALUE VARIABLE round: integer = 0
 	WHILE round LESS THAN 20:
-		VARIABLE joined: string = words.join(",")
-		VARIABLE parts: ARRAY OF string = joined.split(",")
+		IMMUTABLE VALUE VARIABLE joined: string = words.join(",")
+		IMMUTABLE VALUE VARIABLE parts: ARRAY OF string = joined.split(",")
 		BIND total + len(parts) + len(joined) TO total
 		BIND total + strings::count_occurrences(joined, "freya") TO total
-		VARIABLE replaced: string = joined.replace("freya", "FREYA")
+		IMMUTABLE VALUE VARIABLE replaced: string = joined.replace("freya", "FREYA")
 		BIND total + len(replaced.upper()) TO total
 		BIND total + len(strings::reverse(parts AT round)) TO total
 		BIND round + 1 TO round

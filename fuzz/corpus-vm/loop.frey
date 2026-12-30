@@ -1,6 +1,6 @@
-PRIVATE FUNCTION main() RETURNS void:
-	MUTABLE VARIABLE i: integer = 0
-	MUTABLE VARIABLE total: integer = 0
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	MUTABLE VALUE VARIABLE i: integer = 0
+	MUTABLE VALUE VARIABLE total: integer = 0
 	WHILE i LESS THAN 100000:
 		BIND total + (i % 7) TO total
 		BIND i + 1 TO i

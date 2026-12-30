@@ -176,12 +176,12 @@ static void make_readonly(const char *path) {
 }
 
 static const char *GREETER_SOURCE =
-    "EXPORT FUNCTION greet() RETURNS string:\n"
+    "EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n"
     "\tRETURN \"PACKAGE-RAN\"\n"
     "END FUNCTION greet\n";
 
 static const char *GREETER_TAMPERED =
-    "EXPORT FUNCTION greet() RETURNS string:\n"
+    "EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n"
     "\tRETURN \"TAMPERED-RAN\"\n"
     "END FUNCTION greet\n";
 
@@ -283,7 +283,7 @@ void test_regression_112_package_hash_verify_on_load(void) {
         "registry/greeter/0.1.0/deps.frey",
         "FROM std IMPORT deps\n"
         "\n"
-        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+        "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
         "\td.package(\"greeter\", version: \"0.1.0\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"
         "END FUNCTION manifest\n"));
@@ -296,24 +296,24 @@ void test_regression_112_package_hash_verify_on_load(void) {
         "build.frey",
         "FROM std IMPORT build\n"
         "\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+        "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
         "END FUNCTION targets\n"));
     TEST_ASSERT_TRUE(write_text(
         "deps.frey",
         "FROM std IMPORT deps\n"
         "\n"
-        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+        "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
-        "\tVARIABLE greeter: deps::Dependency = d.registry(\"greeter\", \"0.1.0\")\n"
+        "\tIMMUTABLE VALUE VARIABLE greeter: deps::Dependency = d.registry(\"greeter\", \"0.1.0\")\n"
         "\tRETURN d.manifest(ARRAY greeter END)\n"
         "END FUNCTION manifest\n"));
     TEST_ASSERT_TRUE(write_text(
         "src/main.frey",
         "FROM greeter IMPORT greeter\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(greeter::greet())\n"
         "END FUNCTION main\n"));
     set_env("FREYA_REGISTRY", "../registry");

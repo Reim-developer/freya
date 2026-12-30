@@ -140,13 +140,13 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
         append_text(mono, buffer, ")");
         return;
     case FREYA_TYPE_FUNCTION:
-        append_text(mono, buffer, "Function(");
+        append_text(mono, buffer, "Function(IMMUTABLE VALUE ");
         for (i = 0; i < type->params.count; i++) {
             if (i > 0) append_text(mono, buffer, " AND ");
             append_type_name(mono, buffer,
                 *(FreyaType *const *)freya_vec_get(&type->params, i));
         }
-        append_text(mono, buffer, ") RETURNS ");
+        append_text(mono, buffer, ") RETURNS IMMUTABLE VALUE ");
         append_type_name(mono, buffer, type->return_type);
         return;
     default:

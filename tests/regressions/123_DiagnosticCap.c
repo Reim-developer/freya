@@ -84,7 +84,7 @@ void test_regression_123_diagnostic_cap(void) {
     /* Checker flood: 500 unknown variables, 32 reported and
        468 suppressed. */
     source = repeat_join(
-        "PRIVATE FUNCTION main() RETURNS void:\n",
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n",
         "\tprint(unknown_variable_xyz)\n", 500, "END FUNCTION main\n");
     arena = check_source(source, &diags);
     TEST_ASSERT_EQUAL_UINT(33, (unsigned)diags.items.count);
@@ -100,8 +100,8 @@ void test_regression_123_diagnostic_cap(void) {
        suppressed count is the parser's recovery business;
        the bound and the note are the contract. */
     source = repeat_join(
-        "PRIVATE FUNCTION main() RETURNS void:\n",
-        "\tVARIABLE x: integer = = 3\n", 200, "END FUNCTION main\n");
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n",
+        "\tIMMUTABLE VALUE VARIABLE x: integer = = 3\n", 200, "END FUNCTION main\n");
     arena = check_source(source, &diags);
     TEST_ASSERT_EQUAL_UINT(33, (unsigned)diags.items.count);
     summary = diag_at(&diags, 32);
@@ -114,7 +114,7 @@ void test_regression_123_diagnostic_cap(void) {
     /* Under the cap nothing changes: every diagnostic is
        reported and there is no summary. */
     arena = check_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(first_unknown)\n"
         "\tprint(second_unknown)\n"
         "\tprint(third_unknown)\n"
@@ -133,10 +133,10 @@ void test_regression_123_diagnostic_cap(void) {
         "ANNOTATIONS\n"
         "\tmust_use()\n"
         "END\n"
-        "PRIVATE FUNCTION counted() RETURNS integer:\n"
+        "PRIVATE FUNCTION counted() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN 1\n"
         "END FUNCTION counted\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n",
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n",
         "\tcounted()\n", 40,
         "\tprint(unknown_variable_xyz)\n"
         "END FUNCTION main\n");

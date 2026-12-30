@@ -53,6 +53,8 @@ typedef struct FreyaIrType {
     FreyaVec type_args; /* FreyaIrType* for generic struct types */
     FreyaVec params; /* FreyaIrType* for function types */
     struct FreyaIrType *return_type; /* function types */
+    int binding_is_mutable;
+    int binding_is_reference;
     FreyaSpan span;
 } FreyaIrType;
 
@@ -230,6 +232,8 @@ typedef struct {
     FreyaSpan binding_span;
     FreyaIrType *binding_type;
     int binding_is_captured;
+    int binding_is_mutable;
+    int binding_is_reference;
     FreyaIrExpr *channel;
     FreyaIrExpr *value;
     FreyaVec body; /* FreyaIrStmt* */

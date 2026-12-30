@@ -5,6 +5,6 @@ imported as `FROM core IMPORT core`. Its public functions are
 the library roots; no main is required.
 END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION answer() RETURNS integer:
+PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:
 	RETURN 42
 END FUNCTION answer

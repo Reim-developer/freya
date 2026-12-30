@@ -50,7 +50,7 @@ registry name, qualified for imported annotations) and `arguments`, a
 `Map OF string TO JsonValue` with declared defaults materialized for omitted
 arguments. Integer arguments are JSON numbers, so integers above 2^53
 lose precision. `MethodInfo` carries `name`, `signature` (rendered
-`name(param: Type, ...) RETURNS Return`, prefixed with `MUTABLE VARIABLE
+`name(IMMUTABLE VALUE param: Type, ...) RETURNS IMMUTABLE VALUE Return`, prefixed with `MUTABLE VALUE VARIABLE
 SELF` for a mutating receiver), `declaring_trait` (`None` for inherent
 and class-body methods), `param_type_names`, `return_type_name`, and the
 flags `is_public`, `is_static`, `is_property`, `is_property_setter`,
@@ -68,17 +68,17 @@ Freya: `reflect::to_json OF Config(config)`.
 
 | Function | Semantics |
 | --- | --- |
-| `type_names() RETURNS ARRAY OF string` | Every registry name, in registry order. |
-| `annotations(info: TypeInfo, name: string) RETURNS ARRAY OF AnnotationInfo` | Runtime-retention annotations on the type with that name, matching the exact registry name or its unqualified suffix, in declaration order. |
-| `type_info(name: string) RETURNS Maybe OF TypeInfo` | Registry entry by exact or unique unqualified name; `None` when unknown or ambiguous. |
-| `field(info: TypeInfo, name: string) RETURNS Maybe OF FieldInfo` | Field by name, or `None`. |
-| `variant(info: TypeInfo, name: string) RETURNS Maybe OF VariantInfo` | Enum variant by name, or `None`. |
-| `method(info: TypeInfo, name: string) RETURNS Maybe OF MethodInfo` | Method by name, walking supertraits for trait types, or `None`. |
-| `type_name(value: T) WHERE T: typing::AnyType RETURNS string` | Declared type name of a value. A `DYNAMIC` value reports its concrete type; a generic instantiation reports `Box OF integer`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
-| `get_field(value: T, name: string) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string` | Public field of a structure or class value by name, converted to `JsonValue`. Private fields, unknown fields, `DYNAMIC` values, and non-structure values are `Failure`. |
-| `call_dynamic(value: T, name: string, args: ARRAY OF JsonValue) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string` | Trait or supertrait method of a `DYNAMIC` value by name. Arguments convert from `JsonValue` by the registry signature; a `MUTABLE VARIABLE SELF` method writes back into the `DYNAMIC` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
-| `to_json(value: T) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string` | Serialize by reflection (below). |
-| `from_json(value: JsonValue) WHERE T: typing::AnyType RETURNS Result OF T AND string` | Deserialize by reflection (below). |
+| `type_names() RETURNS IMMUTABLE VALUE ARRAY OF string` | Every registry name, in registry order. |
+| `annotations(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE ARRAY OF AnnotationInfo` | Runtime-retention annotations on the type with that name, matching the exact registry name or its unqualified suffix, in declaration order. |
+| `type_info(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF TypeInfo` | Registry entry by exact or unique unqualified name; `None` when unknown or ambiguous. |
+| `field(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF FieldInfo` | Field by name, or `None`. |
+| `variant(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF VariantInfo` | Enum variant by name, or `None`. |
+| `method(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF MethodInfo` | Method by name, walking supertraits for trait types, or `None`. |
+| `type_name(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE string` | Declared type name of a value. A `DYNAMIC` value reports its concrete type; a generic instantiation reports `Box OF integer`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
+| `get_field(IMMUTABLE VALUE value: T, IMMUTABLE VALUE name: string) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string` | Public field of a structure or class value by name, converted to `JsonValue`. Private fields, unknown fields, `DYNAMIC` values, and non-structure values are `Failure`. |
+| `call_dynamic(IMMUTABLE VALUE value: T, IMMUTABLE VALUE name: string, IMMUTABLE VALUE args: ARRAY OF JsonValue) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string` | Trait or supertrait method of a `DYNAMIC` value by name. Arguments convert from `JsonValue` by the registry signature; a `MUTABLE VALUE SELF` method writes back into the `DYNAMIC` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
+| `to_json(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string` | Serialize by reflection (below). |
+| `from_json(IMMUTABLE VALUE value: JsonValue) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF T AND string` | Deserialize by reflection (below). |
 
 ## Serialization
 
@@ -119,13 +119,13 @@ FROM std IMPORT json
 FROM std IMPORT reflect
 
 PRIVATE STRUCTURE Config:
-    PUBLIC FIELD host: string
-    PUBLIC FIELD port: integer
+    PUBLIC MUTABLE VALUE FIELD host: string
+    PUBLIC MUTABLE VALUE FIELD port: integer
 END STRUCTURE Config
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MATCH reflect::type_info("Config"):
-        CASE Some(info):
+        CASE Some(IMMUTABLE VALUE info):
             print(info.kind)
             print(len(info.fields))
         END
@@ -134,20 +134,20 @@ PRIVATE FUNCTION main() RETURNS void:
         END
     END
     print(reflect::type_info("Nope").is_none())
-    VARIABLE config: Config = NEW Config(host: "localhost", port: 8080)
+    IMMUTABLE VALUE VARIABLE config: Config = NEW Config(host: "localhost", port: 8080)
     MATCH reflect::to_json OF Config(config):
-        CASE Success(value):
+        CASE Success(IMMUTABLE VALUE value):
             print(json::stringify(value))
             MATCH reflect::from_json OF Config(value):
-                CASE Success(back):
+                CASE Success(IMMUTABLE VALUE back):
                     print(back.port)
                 END
-                CASE Failure(message):
+                CASE Failure(IMMUTABLE VALUE message):
                     print(message)
                 END
             END
         END
-        CASE Failure(message):
+        CASE Failure(IMMUTABLE VALUE message):
             print(message)
         END
     END

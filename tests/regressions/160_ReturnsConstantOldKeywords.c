@@ -23,17 +23,17 @@ static void expect_plain_error(const char *source) {
 
 void test_regression_160_returns_constant_old_keywords(void) {
     expect_output(
-        "PRIVATE CONSTANT LIMIT: integer = 3\n"
-        "PRIVATE FUNCTION apply(f: Function(integer) RETURNS integer,\n"
-        "                       returns: integer) RETURNS integer:\n"
-        "\tVARIABLE pub: integer = f(returns)\n"
-        "\tVARIABLE let: integer = pub + 1\n"
-        "\tVARIABLE fn: integer = let + 1\n"
-        "\tVARIABLE constant: integer = fn + LIMIT\n"
+        "PRIVATE IMMUTABLE VALUE CONSTANT LIMIT: integer = 3\n"
+        "PRIVATE FUNCTION apply(IMMUTABLE VALUE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer,\n"
+        "                       IMMUTABLE VALUE returns: integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\tIMMUTABLE VALUE VARIABLE pub: integer = f(returns)\n"
+        "\tIMMUTABLE VALUE VARIABLE let: integer = pub + 1\n"
+        "\tIMMUTABLE VALUE VARIABLE fn: integer = let + 1\n"
+        "\tIMMUTABLE VALUE VARIABLE constant: integer = fn + LIMIT\n"
         "\tRETURN constant\n"
         "END FUNCTION apply\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(apply(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * 2, 10))\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tprint(apply(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x * 2, 10))\n"
         "END FUNCTION main\n",
         "25\n");
 
@@ -42,32 +42,32 @@ void test_regression_160_returns_constant_old_keywords(void) {
         "\tprint(1)\n"
         "END FUNCTION main\n");
     expect_plain_error(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE f: Function(integer) -> integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE integer) -> integer = ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x\n"
         "\tprint(f(1))\n"
         "END FUNCTION main\n");
     expect_plain_error(
         "PRIVATE const LIMIT: integer = 3\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(LIMIT)\n"
         "END FUNCTION main\n");
     expect_plain_error(
-        "pub FUNCTION main() RETURNS void:\n"
+        "pub FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     expect_plain_error(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tlet x: integer = 1\n"
         "\tprint(x)\n"
         "END FUNCTION main\n");
     expect_plain_error(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE f: Function(integer) RETURNS integer = fn(x: integer) RETURNS integer THEN x\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = fn(x: integer) RETURNS IMMUTABLE VALUE integer THEN x\n"
         "\tprint(f(1))\n"
         "END FUNCTION main\n");
     expect_plain_error(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE f: fn(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE f: fn(integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x\n"
         "\tprint(f(1))\n"
         "END FUNCTION main\n");
 }

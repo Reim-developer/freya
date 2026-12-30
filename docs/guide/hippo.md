@@ -20,9 +20,9 @@ revision in `deps.frey`:
 ```text
 FROM std IMPORT deps
 
-PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
+PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
     d.package("app", version: "0.1.0")
-    VARIABLE hippo: deps::Dependency = d.git("hippo",
+    IMMUTABLE VALUE VARIABLE hippo: deps::Dependency = d.git("hippo",
         "https://github.com/Reim-developer/freya.git",
         rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
         subdir: "libs/hippo")
@@ -53,8 +53,8 @@ not just the first.
 ```text
 FROM hippo IMPORT hippo
 
-PRIVATE FUNCTION adds() RETURNS hippo::Outcome:
-    MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
+PRIVATE FUNCTION adds() RETURNS IMMUTABLE VALUE hippo::Outcome:
+    MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
     ctx.eq_integer("addition", 1 + 2, 3)
     ctx.eq_string("concatenation", "hip" + "po", "hippo")
     ctx.contains("substring", "hippopotamus", "popo")
@@ -62,7 +62,7 @@ PRIVATE FUNCTION adds() RETURNS hippo::Outcome:
     RETURN ctx.outcome()
 END
 
-PRIVATE FUNCTION main() RETURNS integer:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
     RETURN hippo::run_main(ARRAY
         hippo::suite("example", ARRAY
             hippo::test_case("adds", adds),
@@ -99,18 +99,18 @@ working directory, and a timeout that kills.
 ```text
 FROM hippo IMPORT hippo
 
-PRIVATE FUNCTION version() RETURNS hippo::Outcome:
-    MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
-    MUTABLE VARIABLE spec: hippo::Spec = hippo::spec("freya", ARRAY "--version" END)
+PRIVATE FUNCTION version() RETURNS IMMUTABLE VALUE hippo::Outcome:
+    MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
+    MUTABLE VALUE VARIABLE spec: hippo::Spec = hippo::spec("freya", ARRAY "--version" END)
     BIND 30000 TO spec.timeout_ms
     MATCH hippo::run(spec):
-        CASE Success(ran):
+        CASE Success(IMMUTABLE VALUE ran):
             ctx.check_message("exit status",
                 hippo::expect_status(ran, 0))
             ctx.check_message("version banner",
                 hippo::expect_stdout_contains(ran, "freya"))
         END
-        CASE Failure(message):
+        CASE Failure(IMMUTABLE VALUE message):
             ctx.check("spawn", FALSE, message)
         END
     END

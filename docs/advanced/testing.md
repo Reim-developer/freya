@@ -5,7 +5,7 @@ Freya has native tests: `TEST` blocks in `.frey` files, run with
 for a test file.
 
 ```freya test
-PRIVATE FUNCTION double(n: integer) RETURNS integer:
+PRIVATE FUNCTION double(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
 	RETURN n * 2
 END FUNCTION double
 
@@ -126,7 +126,7 @@ as a file error, and the remaining files still run.
 
 `TEST`, `SETUP`, `TEARDOWN`, and `skip` are recognized only in these
 positions; they remain ordinary identifiers everywhere else, so
-`FUNCTION TEST(n: integer) RETURNS integer:` and `VARIABLE skip: integer = 1`
+`FUNCTION TEST(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:` and `IMMUTABLE VALUE VARIABLE skip: integer = 1`
 keep working.
 
 A test body is a void block: bare `RETURN` ends the test early,

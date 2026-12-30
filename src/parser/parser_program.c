@@ -7,6 +7,18 @@
 
 /* Program entry point and token-slice parsing. */
 
+static int at_constant_declaration(const Parser *parser) {
+    size_t ahead = 0;
+    while (peek_at(parser, ahead)->kind == FREYA_TOK_MUTABLE ||
+           at_word(parser, ahead, "IMMUTABLE") ||
+           at_word(parser, ahead, "VALUE") ||
+           at_word(parser, ahead, "REFERENCE")) {
+        ahead++;
+    }
+    return at_word(parser, ahead, "CONSTANT") &&
+           peek_at(parser, ahead + 1)->kind == FREYA_TOK_IDENT;
+}
+
 FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                              FreyaDiagList *diags) {
     Parser parser;
@@ -248,8 +260,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
                 what = "trait declaration";
             } else if (check(&parser, FREYA_TOK_TYPE)) {
                 what = "type alias";
-            } else if (at_word(&parser, 0, "CONSTANT") &&
-                       peek_at(&parser, 1)->kind == FREYA_TOK_IDENT) {
+            } else if (at_constant_declaration(&parser)) {
                 what = "constant declaration";
             } else if (check(&parser, FREYA_TOK_IDENT) &&
                        strcmp(peek(&parser)->text,
@@ -391,8 +402,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_trait(&parser, &result.program, is_pub, is_generic);
         } else if (check(&parser, FREYA_TOK_TYPE)) {
             freya_parser_parse_alias(&parser, &result.program, is_pub);
-        } else if (at_word(&parser, 0, "CONSTANT") &&
-                   peek_at(&parser, 1)->kind == FREYA_TOK_IDENT) {
+        } else if (at_constant_declaration(&parser)) {
             freya_parser_parse_constant(&parser, &result.program, is_pub);
         } else if (freya_parser_at_from_import(&parser)) {
             freya_parser_parse_from_import(&parser, &result.program,
@@ -407,12 +417,15 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
             freya_parser_parse_annotation_decl(&parser,
                                                &result.program,
                                                is_pub);
-        } else if ((freya_parser_at_reference(&parser, 0) &&
-                    peek_at(&parser, 1)->kind == FREYA_TOK_VARIABLE) ||
-                   (check(&parser, FREYA_TOK_MUTABLE) &&
-                    freya_parser_at_reference(&parser, 1)) ||
-                   check(&parser, FREYA_TOK_VARIABLE) ||
-                   check(&parser, FREYA_TOK_MUTABLE)) {
+        } else if (check(&parser, FREYA_TOK_VARIABLE) ||
+                   check(&parser, FREYA_TOK_MUTABLE) ||
+                   ((at_word(&parser, 0, "IMMUTABLE") ||
+                     at_word(&parser, 0, "VALUE") ||
+                     at_word(&parser, 0, "REFERENCE")) &&
+                    (peek_at(&parser, 1)->kind == FREYA_TOK_VARIABLE ||
+                     at_word(&parser, 1, "VALUE") ||
+                     at_word(&parser, 1, "REFERENCE") ||
+                     peek_at(&parser, 1)->kind == FREYA_TOK_MUTABLE))) {
             freya_parser_error_ex(
                 &parser, peek(&parser)->span,
                 FREYA_DIAG_PARSE_INVALID_DECLARATION,

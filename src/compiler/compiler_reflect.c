@@ -271,7 +271,7 @@ static FreyaReflectMethod reflect_method(FreyaArena *arena,
     used = strlen(signature);
     if (used + 1 < sizeof signature) {
         snprintf(signature + used, sizeof signature - used,
-                 ") RETURNS %s%s",
+                 ") RETURNS IMMUTABLE VALUE %s%s",
                  method.return_is_reference ? "reference " : "",
                  method.return_type_name);
     }

@@ -13,7 +13,7 @@ the first read or write. Hippo's examples/https is that
 server with routing on top.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(tls::TlsListener::bind(8443, EMPTY STRING, EMPTY STRING).is_failure())
 	print(tls::TlsListener::bind(8443, "not a certificate", "not a key").is_failure())
 	print(tls::TlsListener::bind(70000, EMPTY STRING, EMPTY STRING).is_failure())

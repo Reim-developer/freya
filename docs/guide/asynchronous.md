@@ -12,19 +12,19 @@ completion and returns its value.
 FROM std IMPORT asynchronous
 FROM std::asynchronous IMPORT spawn_task, block_on_task
 
-PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) RETURNS Future OF integer:
+PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer:
     AWAIT asynchronous::sleep(1)
     RETURN x * 2
 END FUNCTION fetch
 
-PRIVATE ASYNCHRONOUS FUNCTION both() RETURNS Future OF integer:
-    VARIABLE a: integer = AWAIT fetch(21)
-    VARIABLE task: Task OF integer = spawn_task(fetch(100))
-    VARIABLE b: integer = AWAIT task
+PRIVATE ASYNCHRONOUS FUNCTION both() RETURNS IMMUTABLE VALUE Future OF integer:
+    IMMUTABLE VALUE VARIABLE a: integer = AWAIT fetch(21)
+    IMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(fetch(100))
+    IMMUTABLE VALUE VARIABLE b: integer = AWAIT task
     RETURN a + b
 END FUNCTION both
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(block_on_task(both()))
 END FUNCTION main
 ```
@@ -81,8 +81,7 @@ runs on the libuv threadpool, and HTTPS transfers run on libcurl's
 multi handle driven by socket readiness in the reactor, so the loop
 never blocks on either. Waiting costs no polling.
 An asynchronous anonymous function uses
-the same capture rules as any other: `ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE
-total (x: integer) RETURNS Future OF integer THEN x + total`, or the block form
+the same capture rules as any other: `ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer THEN x + total`, or the block form
 ending with `END`. The expression body may `AWAIT`; its value is the
 future's result.
 
@@ -128,7 +127,7 @@ the process.
 
 Methods can be asynchronous in implement blocks, class bodies (including
 `STATIC ASYNCHRONOUS FUNCTION`), and trait declarations:
-`ASYNCHRONOUS FUNCTION name(SELF: SELF) RETURNS Future OF T: ... END`.
+`ASYNCHRONOUS FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Future OF T: ... END`.
 Calling one creates the future without running the body, and
 `SELF` is captured by value at the call, so the future may
 outlive the receiver expression; mutations of `SELF` inside
@@ -174,18 +173,18 @@ tasks still await.
 FROM std IMPORT asynchronous
 FROM std::asynchronous IMPORT spawn_task, block_on_task
 
-PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS Future OF integer:
+PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE Future OF integer:
     AWAIT asynchronous::sleep(10000)
     RETURN 1
 END FUNCTION slow
 
-PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future OF void:
-    VARIABLE task: Task OF integer = spawn_task(slow())
+PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF void:
+    IMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(slow())
     print(task.cancel())
     print(task.cancel())
 END FUNCTION run
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     block_on_task(run())
 END FUNCTION main
 ```

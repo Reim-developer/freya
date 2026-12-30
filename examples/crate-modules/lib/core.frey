@@ -6,8 +6,8 @@ The core crate root, declared in ../build.frey. The
 private helper module is importable only inside core.
 END DESCRIPTION
 END COMMENT
-PUBLIC CONSTANT ANSWER: integer = 42
+PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42
 
-PUBLIC FUNCTION answer() RETURNS integer:
+PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:
 	RETURN ANSWER + helper::bonus() - 1
 END FUNCTION answer

@@ -15,43 +15,43 @@ shard, and unknown-argument modes. No vendor/ directory
 may appear.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS integer:
-	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
-	VARIABLE root: string = h.temp_dir("hippo-native")
-	VARIABLE tests_run: process::Output =
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
+	IMMUTABLE VALUE VARIABLE root: string = h.temp_dir("hippo-native")
+	IMMUTABLE VALUE VARIABLE tests_run: process::Output =
 		h.run_full(ARRAY "test", path::join(h.subject, "tests/hippo_test.frey") END,
 		ARRAY "FREYA_TEST_BINARY={h.binary}" END, EMPTY STRING, FALSE, root, 300000)
 	h.check("hippo tests pass", tests_run.status EQUAL 0 AND tests_run.stdout
 		.contains("5 passed, 0 failed, 0 skipped"),
 		"rc={tests_run.status} out={tests_run.stdout} err={tests_run.stderr}")
-	VARIABLE package: string = path::join(root, "hippo")
+	IMMUTABLE VALUE VARIABLE package: string = path::join(root, "hippo")
 	h.copy_tree(h.subject, package)
-	VARIABLE example: string = path::join(package, "examples/suite")
-	VARIABLE packages: string = path::join(root, "FreyaPackages")
-	VARIABLE env_pairs: ARRAY OF string =
+	IMMUTABLE VALUE VARIABLE example: string = path::join(package, "examples/suite")
+	IMMUTABLE VALUE VARIABLE packages: string = path::join(root, "FreyaPackages")
+	IMMUTABLE VALUE VARIABLE env_pairs: ARRAY OF string =
 		ARRAY "FREYA_TEST_BINARY={h.binary}", "FREYA_PACKAGES={packages}", END
-	VARIABLE installed: process::Output =
+	IMMUTABLE VALUE VARIABLE installed: process::Output =
 		h.run_full(ARRAY "pkg", "install" END, env_pairs, EMPTY STRING, FALSE, example, 300000)
 	h.check("example installs by path", installed.status EQUAL 0 AND installed.stdout
 		.contains("path hippo 0.1.0 -> ../.."),
 		"rc={installed.status} out={installed.stdout} err={installed.stderr}")
 	h.check("no vendor directory", NOT h.exists(path::join(example, "vendor")), example)
-	VARIABLE extras: ARRAY OF string =
+	IMMUTABLE VALUE VARIABLE extras: ARRAY OF string =
 		ARRAY EMPTY STRING, "-- --list", "-- --filter fixture", "-- --shard 2/2", "-- --bogus", END
-	VARIABLE expected: ARRAY OF string =
+	IMMUTABLE VALUE VARIABLE expected: ARRAY OF string =
 		ARRAY "hippo: 7/7 checks passed, 0 failed, 2 tests selected", "2 tests listed", "hippo: 3/3 checks passed, 0 failed, 1 tests selected", "hippo: 3/3 checks passed, 0 failed, 1 tests selected", "hippo: unknown argument --bogus", END
-	MUTABLE VARIABLE i: integer = 0
+	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN len(extras):
-		MUTABLE VARIABLE argv: ARRAY OF string = ARRAY "run", "src/main.frey" END
+		MUTABLE VALUE VARIABLE argv: ARRAY OF string = ARRAY "run", "src/main.frey" END
 		IF extras AT i NOT EQUAL EMPTY STRING:
-			FOR part: string IN extras AT i.split(" "):
+			FOR IMMUTABLE VALUE part: string IN extras AT i.split(" "):
 				argv.push(part)
 			END
 		END
-		VARIABLE ran: process::Output =
+		IMMUTABLE VALUE VARIABLE ran: process::Output =
 			h.run_full(argv, env_pairs, EMPTY STRING, FALSE, example, 300000)
-		VARIABLE want: integer = CHOOSE 2 WHEN extras AT i.contains("--bogus") OTHERWISE 0
-		VARIABLE label: string = CHOOSE "full" WHEN extras AT i EQUAL
+		IMMUTABLE VALUE VARIABLE want: integer = CHOOSE 2 WHEN extras AT i.contains("--bogus") OTHERWISE 0
+		IMMUTABLE VALUE VARIABLE label: string = CHOOSE "full" WHEN extras AT i EQUAL
 			EMPTY STRING OTHERWISE extras AT i
 		h.check("example {label}", ran.status EQUAL want AND ran.stdout.contains(expected AT i),
 			"rc={ran.status} want={want} out={ran.stdout} err={ran.stderr}")

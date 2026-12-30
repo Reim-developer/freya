@@ -14,10 +14,10 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION parse(text: string) RETURNS Result OF JsonValue AND string:
+EXPORT FUNCTION parse(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF JsonValue AND string:
 	RETURN builtin::json_parse(text)
 END FUNCTION parse
 
-EXPORT FUNCTION stringify(value: JsonValue) RETURNS string:
+EXPORT FUNCTION stringify(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE string:
 	RETURN builtin::json_stringify(value)
 END FUNCTION stringify

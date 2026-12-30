@@ -179,7 +179,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\tThe display text.\n"
         "\tEND DESCRIPTION\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
         "END TRAIT Show\n"
         "PUBLIC STRUCTURE Point:\n"
         "\tCOMMENT\n"
@@ -193,14 +193,14 @@ void test_regression_182_comment_member_output_exact(void) {
         "\t1\n"
         "\tEND OUTPUT\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "\tPUBLIC\n"
         "\tCOMMENT\n"
         "\tDESCRIPTION\n"
         "\tThe vertical coordinate.\n"
         "\tEND DESCRIPTION\n"
         "\tEND COMMENT\n"
-        "\tFIELD y: integer\n"
+        "\tMUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Point\n"
         "IMPLEMENT Show FOR Point:\n"
         "\tCOMMENT\n"
@@ -211,7 +211,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\tpoint\n"
         "\tEND OUTPUT\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC FUNCTION show(SELF: Point) RETURNS string:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Point) RETURNS IMMUTABLE VALUE string:\n"
         "\t\tRETURN \"point\"\n"
         "\tEND FUNCTION show\n"
         "END IMPLEMENT Point\n"
@@ -221,7 +221,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\tA round shape.\n"
         "\tEND DESCRIPTION\n"
         "\tEXAMPLE\n"
-        "\tVARIABLE shape: Shape = Shape::Circle(1.5)\n"
+        "\tIMMUTABLE VALUE VARIABLE shape: Shape = Shape::Circle(1.5)\n"
         "\tprint(2)\n"
         "\tEND EXAMPLE\n"
         "\tOUTPUT\n"
@@ -237,8 +237,8 @@ void test_regression_182_comment_member_output_exact(void) {
         "\tThe count.\n"
         "\tEND DESCRIPTION\n"
         "\tEND COMMENT\n"
-        "\tPRIVATE FIELD n: integer\n"
-        "\tPUBLIC FIELD name: string\n"
+        "\tPRIVATE MUTABLE VALUE FIELD n: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD name: string\n"
         "\tCOMMENT\n"
         "\tEXAMPLE\n"
         "\tprint(NEW Counter(\"a\").get())\n"
@@ -247,7 +247,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\t10\n"
         "\tEND OUTPUT\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC CONSTRUCTOR(name: string):\n"
+        "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):\n"
         "\t\tBIND 10 TO SELF.n\n"
         "\tEND CONSTRUCTOR\n"
         "\tCOMMENT\n"
@@ -255,7 +255,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\tThe current count.\n"
         "\tEND DESCRIPTION\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC FUNCTION get(SELF: SELF) RETURNS integer:\n"
+        "\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN SELF.n\n"
         "\tEND FUNCTION get\n"
         "\tCOMMENT\n"
@@ -266,12 +266,12 @@ void test_regression_182_comment_member_output_exact(void) {
         "\t20\n"
         "\tEND OUTPUT\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC PROPERTY doubled: integer:\n"
+        "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n"
         "\t\tRETURN SELF.n * 2\n"
         "\tEND PROPERTY doubled\n"
         "\tCOMMENT\n"
         "\tEXAMPLE\n"
-        "\tMUTABLE VARIABLE counter: Counter = "
+        "\tMUTABLE VALUE VARIABLE counter: Counter = "
         "NEW Counter(\"a\")\n"
         "\tBIND 50 TO counter.doubled\n"
         "\tprint(counter.get())\n"
@@ -280,7 +280,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\t25\n"
         "\tEND OUTPUT\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC PROPERTY doubled SET(value: integer):\n"
+        "\tPUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):\n"
         "\t\tBIND value / 2 TO SELF.n\n"
         "\tEND PROPERTY doubled\n"
         "\tCOMMENT\n"
@@ -291,9 +291,9 @@ void test_regression_182_comment_member_output_exact(void) {
         "\t6\n"
         "\tEND OUTPUT\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC STATIC FUNCTION starting_at(n: integer) "
-        "RETURNS SELF:\n"
-        "\t\tMUTABLE VARIABLE counter: Counter = "
+        "\tPUBLIC STATIC FUNCTION starting_at(IMMUTABLE VALUE n: integer) "
+        "RETURNS IMMUTABLE VALUE SELF:\n"
+        "\t\tMUTABLE VALUE VARIABLE counter: Counter = "
         "NEW Counter(\"seed\")\n"
         "\t\tBIND n * 2 TO counter.n\n"
         "\t\tRETURN counter\n"
@@ -341,7 +341,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "END OUTPUT WITHOUT TRAILING NEWLINE\n"
         "END COMMENT\n"
         "PRIVATE UNSAFE FOREIGN FUNCTION putchar"
-        "(c: integer) RETURNS integer FROM LIBRARY \"c\" "
+        "(IMMUTABLE VALUE c: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"c\" "
         "SYMBOL \"putchar\"\n"
         "COMMENT\n"
         "EXAMPLE\n"
@@ -354,7 +354,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "b\n"
         "END OUTPUT WITHOUT TRAILING NEWLINE\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION lines() RETURNS void:\n"
+        "PRIVATE FUNCTION lines() RETURNS IMMUTABLE VALUE void:\n"
         "\tDO NOTHING\n"
         "END FUNCTION lines\n");
     TEST_ASSERT_EQUAL_UINT_MESSAGE(2, runs.count,
@@ -375,7 +375,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\n"
         "\tEND OUTPUT\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC FIELD blank: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD blank: integer\n"
         "\tCOMMENT\n"
         "\tEXAMPLE\n"
         "\tprint(5)\n"
@@ -386,7 +386,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\n"
         "\tEND OUTPUT\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC FIELD trailing: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD trailing: integer\n"
         "\tCOMMENT\n"
         "\tEXAMPLE\n"
         "\tprint(\" x\")\n"
@@ -395,7 +395,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\t x\n"
         "\tEND OUTPUT\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC FIELD spaced: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD spaced: integer\n"
         "END STRUCTURE Note\n");
     TEST_ASSERT_EQUAL_UINT_MESSAGE(3, runs.count,
                                    runs.diagnostics);
@@ -408,14 +408,14 @@ void test_regression_182_comment_member_output_exact(void) {
        plain errors. */
     expect_error(
         "PUBLIC STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "\tCOMMENT\n"
         "\tDESCRIPTION\n"
         "\tOrphan.\n"
         "\tEND DESCRIPTION\n"
         "\tEND COMMENT\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "must precede a declaration");
@@ -427,7 +427,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\tEND DESCRIPTION\n"
         "\tEND COMMENT\n"
         "END CLASS Counter\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "must precede a declaration");
@@ -440,7 +440,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\tEND DESCRIPTION\n"
         "\tEND COMMENT\n"
         "END ENUMERATION Shape\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "must precede a declaration");
@@ -456,9 +456,9 @@ void test_regression_182_comment_member_output_exact(void) {
         "\tTwo.\n"
         "\tEND DESCRIPTION\n"
         "\tEND COMMENT\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "must precede a declaration");
@@ -471,7 +471,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\tEND COMMENT\n"
         "\t42\n"
         "END CLASS Counter\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "a class body may contain");
@@ -490,7 +490,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "1\n"
         "END OUTPUT WITHOUT TRAILING NEWLINE\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "duplicate OUTPUT section");
@@ -503,7 +503,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "1\n"
         "END OUTPUT\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "unclosed OUTPUT section");
@@ -513,7 +513,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "1\n"
         "END OUTPUT WITHOUT TRAILING NEWLINE\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "OUTPUT section requires an EXAMPLE section");
@@ -535,13 +535,13 @@ void test_regression_182_comment_member_output_exact(void) {
             "\t1\n"
             "\tEND OUTPUT WITHOUT TRAILING NEWLINE\n"
             "\tEND COMMENT\n"
-            "\tPUBLIC FIELD x: integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
             "\tCOMMENT\n"
             "\tDESCRIPTION\n"
             "\tThe secret coordinate.\n"
             "\tEND DESCRIPTION\n"
             "\tEND COMMENT\n"
-            "\tPRIVATE FIELD y: integer\n"
+            "\tPRIVATE MUTABLE VALUE FIELD y: integer\n"
             "END STRUCTURE Point\n"
             "PUBLIC ENUMERATION Shape:\n"
             "\tCOMMENT\n"
@@ -577,7 +577,7 @@ void test_regression_182_comment_member_output_exact(void) {
         fclose(err);
         remove(path);
         TEST_ASSERT_NOT_NULL(strstr(
-            page, "### `PUBLIC FIELD x: integer`"));
+            page, "### `PUBLIC MUTABLE VALUE FIELD x: integer`"));
         TEST_ASSERT_NOT_NULL(
             strstr(page, "The horizontal coordinate."));
         TEST_ASSERT_NOT_NULL(strstr(
@@ -597,9 +597,9 @@ void test_regression_182_comment_member_output_exact(void) {
             "\tThe horizontal coordinate.\n"
             "\tEND DESCRIPTION\n"
             "\tEND COMMENT\n"
-            "\tPUBLIC FIELD x: integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
             "END STRUCTURE Point\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(NEW Point(x: 1).x)\n"
             "END FUNCTION main\n";
         FreyaArena *arena = freya_arena_new();

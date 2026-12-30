@@ -89,8 +89,22 @@ std::string renderType(const FreyaType *type) {
     case FREYA_TYPE_TUPLE:
         return renderTypeList(type->params, "(", ")");
     case FREYA_TYPE_FUNCTION: {
-        std::string result = "Function" + renderTypeList(type->params, "(", ")");
-        result += " RETURNS " + renderType(type->return_type);
+        std::string result = "Function(";
+        for (std::size_t i = 0; i < type->params.count; i++) {
+            const FreyaType *param = vecPtrAt<FreyaType>(type->params, i);
+            if (i > 0) {
+                result += ", ";
+            }
+            result += param->binding_is_mutable ? "MUTABLE " : "IMMUTABLE ";
+            result += param->binding_is_reference ? "REFERENCE " : "VALUE ";
+            result += renderType(param);
+        }
+        result += ") RETURNS IMMUTABLE ";
+        result += type->return_type != nullptr &&
+                          type->return_type->binding_is_reference
+                      ? "REFERENCE "
+                      : "VALUE ";
+        result += renderType(type->return_type);
         return result;
     }
     case FREYA_TYPE_MAP:

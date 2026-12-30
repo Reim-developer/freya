@@ -31,10 +31,21 @@ int freya_type_equal(const FreyaType *a, const FreyaType *b) {
     }
     if (a->kind == FREYA_TYPE_FUNCTION) {
         if (a->params.count != b->params.count ||
+            a->return_type == NULL || b->return_type == NULL ||
+            a->return_type->binding_is_mutable !=
+                b->return_type->binding_is_mutable ||
+            a->return_type->binding_is_reference !=
+                b->return_type->binding_is_reference ||
             !freya_type_equal(a->return_type, b->return_type)) return 0;
         for (i = 0; i < a->params.count; i++) {
-            if (!freya_type_equal(*(FreyaType *const *)freya_vec_get(&a->params,i),
-                                  *(FreyaType *const *)freya_vec_get(&b->params,i))) return 0;
+            const FreyaType *ap =
+                *(FreyaType *const *)freya_vec_get(&a->params, i);
+            const FreyaType *bp =
+                *(FreyaType *const *)freya_vec_get(&b->params, i);
+            if (ap->binding_is_mutable != bp->binding_is_mutable ||
+                ap->binding_is_reference !=
+                    bp->binding_is_reference ||
+                !freya_type_equal(ap, bp)) return 0;
         }
         return 1;
     }
@@ -185,13 +196,27 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
         size_t used; size_t i; char inner[128];
         snprintf(buffer, size, "Function(");
         for (i = 0; i < type->params.count; i++) {
-            freya_type_name(*(FreyaType *const *)freya_vec_get(&type->params,i), inner, sizeof inner);
+            const FreyaType *param =
+                *(FreyaType *const *)freya_vec_get(&type->params, i);
+            freya_type_name(param, inner, sizeof inner);
             used = strlen(buffer);
-            if (used + 1 < size) snprintf(buffer+used, size-used, "%s%s", i==0?"":", ", inner);
+            if (used + 1 < size) snprintf(buffer+used, size-used,
+                "%s%s %s %s", i==0?"":", ",
+                param->binding_is_mutable ? "MUTABLE" : "IMMUTABLE",
+                param->binding_is_reference ? "REFERENCE" : "VALUE",
+                inner);
         }
         freya_type_name(type->return_type, inner, sizeof inner);
         used = strlen(buffer);
-        if (used + 1 < size) snprintf(buffer+used, size-used, ") RETURNS %s", inner);
+        if (used + 1 < size) snprintf(buffer+used, size-used,
+            ") RETURNS %s %s %s",
+            type->return_type != NULL &&
+                    type->return_type->binding_is_mutable
+                ? "MUTABLE" : "IMMUTABLE",
+            type->return_type != NULL &&
+                    type->return_type->binding_is_reference
+                ? "REFERENCE" : "VALUE",
+            inner);
         break;
     }
     case FREYA_TYPE_PARAM:
@@ -318,13 +343,27 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
         char inner[256]; size_t j;
         snprintf(buffer, size, "Function(");
         for (j = 0; j < type->params.count; j++) {
-            freya_type_mangled_name(*(FreyaType *const *)freya_vec_get(&type->params,j), inner, sizeof inner);
+            const FreyaType *param =
+                *(FreyaType *const *)freya_vec_get(&type->params, j);
+            freya_type_mangled_name(param, inner, sizeof inner);
             used = strlen(buffer);
-            if (used + 1 < size) snprintf(buffer+used, size-used, "%s%s", j==0?"":",", inner);
+            if (used + 1 < size) snprintf(buffer+used, size-used,
+                "%s%s %s %s", j==0?"":",",
+                param->binding_is_mutable ? "MUTABLE" : "IMMUTABLE",
+                param->binding_is_reference ? "REFERENCE" : "VALUE",
+                inner);
         }
         freya_type_mangled_name(type->return_type, inner, sizeof inner);
         used = strlen(buffer);
-        if (used + 1 < size) snprintf(buffer+used, size-used, ") RETURNS %s", inner);
+        if (used + 1 < size) snprintf(buffer+used, size-used,
+            ") RETURNS %s %s %s",
+            type->return_type != NULL &&
+                    type->return_type->binding_is_mutable
+                ? "MUTABLE" : "IMMUTABLE",
+            type->return_type != NULL &&
+                    type->return_type->binding_is_reference
+                ? "REFERENCE" : "VALUE",
+            inner);
         break;
     }
     case FREYA_TYPE_DYNAMIC: {

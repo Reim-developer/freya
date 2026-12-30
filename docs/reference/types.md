@@ -13,7 +13,7 @@ being written out:
 
 - - Enum variant construction: the type arguments come from an annotated
   context of the same enumeration type (annotation, parameter, return, or
-  field), so `VARIABLE x: Maybe OF integer = None` and a `Result` return
+  field), so `IMMUTABLE VALUE VARIABLE x: Maybe OF integer = None` and a `Result` return
   of `Success(value)` or `Failure(error)` need no type arguments. A variant of a
   one-parameter enumeration whose payload is exactly that parameter also infers
   it from the payload, as `Some(value)` does with no context. Otherwise
@@ -32,8 +32,8 @@ being written out:
 
 `REFERENCE` is not a type and never appears in type position:
 it is a binding property written before the binding name, as
-in `REFERENCE VARIABLE alias: Counter = counter` or
-`PUBLIC REFERENCE FIELD next: Maybe OF Node`. There is no
+in `IMMUTABLE REFERENCE VARIABLE alias: Counter = counter` or
+`PUBLIC IMMUTABLE REFERENCE FIELD next: Maybe OF Node`. There is no
 `Reference OF T` and no `Maybe OF REFERENCE Node`. See
 [Memory and sharing](memory.md#reference-binding).
 
@@ -64,12 +64,12 @@ type-args  = "OF" type { ( "AND" | "TO" ) type } ;
 `DYNAMIC Trait` is a trait object type, optionally module-qualified and with
 trait type arguments, as in `DYNAMIC Show`, `DYNAMIC show::Show`, and `DYNAMIC
 Iterator OF integer`; see [Traits](traits.md#trait-objects-dynamic-trait).
-`Function(A) RETURNS B` is a type only, and `Function` is reserved in type
+`Function(IMMUTABLE VALUE A) RETURNS IMMUTABLE VALUE B` is a type only, and `Function` is reserved in type
 position: a bare `Function`, a generic `Function OF T`, and a user type
 named `Function` are errors. The value form is `ANONYMOUS FUNCTION
-CAPTURE name (x: A) RETURNS B THEN ...`. An array of functions needs
-parentheses, `ARRAY OF (Function(integer) RETURNS integer)`, because
-`Function(integer) RETURNS ARRAY OF integer` is a function returning an array. A
+CAPTURE IMMUTABLE VALUE name (IMMUTABLE VALUE x: A) RETURNS IMMUTABLE VALUE B THEN ...`. An array of functions needs
+parentheses, `ARRAY OF (Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer)`, because
+`Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE ARRAY OF integer` is a function returning an array. A
 tuple type `(A, B)` has at least one element; a one-element tuple is
 `(A,)`. There is no zero-element tuple: `void` is that type. `void` is a
 real type, valid only as a function return type.
@@ -82,7 +82,7 @@ checking and creates no new type: the alias and its target are
 interchangeable in every type position, including through a
 chain of aliases, and no conversion exists or is needed between
 them. The target may be any type, including an array, tuple,
-`Map`, `Set`, structure, class, enumeration, or `Function(A) RETURNS B` type.
+`Map`, `Set`, structure, class, enumeration, or `Function(IMMUTABLE VALUE A) RETURNS IMMUTABLE VALUE B` type.
 An alias takes no type parameters, so `TYPE Name OF T = ARRAY OF T` is a
 syntax error; name a concrete instantiation instead. A recursive
 alias, direct or through other aliases or a container such as
@@ -95,14 +95,14 @@ declaration.
 
 ## Function types
 
-`Function(A, B) RETURNS C` is the type of a function value taking an
+`Function(IMMUTABLE VALUE A, IMMUTABLE VALUE B) RETURNS IMMUTABLE VALUE C` is the type of a function value taking an
 `A` and a `B` and returning a `C`. The parameter list may be
-empty, `Function() RETURNS C`, and the return type may be `void`,
-`Function(A) RETURNS void`. The return type may itself be a function
-type, `Function() RETURNS Function(A) RETURNS B`, and a function type may
+empty, `Function() RETURNS IMMUTABLE VALUE C`, and the return type may be `void`,
+`Function(IMMUTABLE VALUE A) RETURNS IMMUTABLE VALUE void`. The return type may itself be a function
+type, `Function() RETURNS IMMUTABLE VALUE Function(IMMUTABLE VALUE A) RETURNS IMMUTABLE VALUE B`, and a function type may
 appear in any type position, including as a generic argument.
 An array suffix binds to the return type, so an array of
-functions is parenthesized: `ARRAY OF (Function(A) RETURNS B)`. A named
+functions is parenthesized: `ARRAY OF (Function(IMMUTABLE VALUE A) RETURNS IMMUTABLE VALUE B)`. A named
 function and an `ANONYMOUS FUNCTION` value both have
 function types, and a value of one function type is
 assignable only to the same parameter and return types; there
@@ -120,7 +120,7 @@ sized types: `1 + 2.5`, `1i32 + 1`, and `1f32 + 1.0` are type
 errors.
 
 ```freya compile-error
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(1 + 2.5)
 END FUNCTION main
 ```
@@ -158,17 +158,17 @@ through its vtable:
 FROM std IMPORT typing
 
 PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
-    PUBLIC FIELD value: T
+    PUBLIC MUTABLE VALUE FIELD value: T
 END STRUCTURE Box
 
 GENERIC IMPLEMENT typing::Convert OF T FOR Box OF T WHERE T: typing::AnyType:
-    PUBLIC FUNCTION convert(SELF: Box OF T) RETURNS T:
+    PUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) RETURNS IMMUTABLE VALUE T:
         RETURN SELF.value
     END FUNCTION convert
 END IMPLEMENT Box
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE box: Box OF integer = NEW Box OF integer(value: 41)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE box: Box OF integer = NEW Box OF integer(value: 41)
     print(box AS integer)
 END FUNCTION main
 ```
@@ -214,8 +214,8 @@ byte bounds-checked, `s.characters()` is the `ARRAY OF character` of codepoints,
 ```freya run
 FROM std IMPORT strings
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE greeting: string = "hello"
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE greeting: string = "hello"
     print(len(greeting))
     print(greeting.byte_len())
     print(greeting.characters() AT 0)
@@ -259,7 +259,7 @@ UTF-8 there is a runtime error naming the source.
   and type parameters bounded by `Hash`. Any other key type,
   including `float`, arrays, maps, sets, structures, and functions, is
   a type error wherever the collection type appears.
-- Function types `Function(A) RETURNS B` are values. A variadic function value
+- Function types `Function(IMMUTABLE VALUE A) RETURNS IMMUTABLE VALUE B` are values. A variadic function value
   takes the collected array, and defaults are not applied through a
   function value.
 - `Iterator OF T` is a lazy shared cursor. Aliasing it shares the

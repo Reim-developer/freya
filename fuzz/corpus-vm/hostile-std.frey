@@ -1,4 +1,4 @@
 FROM std IMPORT fs
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(fs::exists("/etc/passwd"))
 END FUNCTION main

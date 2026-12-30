@@ -527,12 +527,12 @@ static void run_ntlm_case(int mode, const char *target_url,
     TEST_ASSERT_TRUE(ntlm_server_start(&server, mode));
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tMATCH https::request(\"GET\", \"%s\", ARRAY END, proxy_url: \"http://127.0.0.1:%d\", proxy_username: \"Domain\\\\User\", proxy_password: \"Password\", allow_ntlm_proxy_auth: %s):\n"
-             "\t\tCASE Success(body):\n"
+             "\t\tCASE Success(IMMUTABLE VALUE body):\n"
              "\t\t\tprint(body)\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(message)\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -592,7 +592,7 @@ void test_regression_052_ntlm_proxy_auth(void) {
        proxy, is an explicit error before any socket opens. */
     result = run_source(
         "FROM std IMPORT https\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(https::request(\"GET\", \"http://example.com/\", ARRAY END, proxy_url: \"http://127.0.0.1:8080\", allow_ntlm_proxy_auth: TRUE).is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://example.com/\", ARRAY END, proxy_url: \"socks5://127.0.0.1:1080\", proxy_username: \"Domain\\\\User\", proxy_password: \"Password\", allow_ntlm_proxy_auth: TRUE).is_failure())\n"
         "END FUNCTION main\n");

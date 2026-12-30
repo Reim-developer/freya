@@ -7,9 +7,9 @@
    codepoint boundaries for multi-byte spaces). */
 void test_regression_040_trim_trailing_spaces(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE padded: string = \"hi\"\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE padded: string = \"hi\"\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 20000:\n"
         "\t\tBIND padded + \" \" TO padded\n"
         "\t\tBIND i + 1 TO i\n"

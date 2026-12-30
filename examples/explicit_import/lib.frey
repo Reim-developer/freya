@@ -4,12 +4,12 @@ Multi-file example: the defining module of the explicit
 import chain. Run examples/explicit_import/main.frey.
 END DESCRIPTION
 END COMMENT
-PUBLIC CONSTANT ANSWER: integer = 42
+PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42
 
-PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:
+PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
 	RETURN a + b
 END FUNCTION add
 
-PRIVATE FUNCTION secret() RETURNS integer:
+PRIVATE FUNCTION secret() RETURNS IMMUTABLE VALUE integer:
 	RETURN 1
 END FUNCTION secret

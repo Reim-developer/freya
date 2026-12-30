@@ -177,8 +177,8 @@ static void make_readonly(const char *path) {
 static const char *BUILD_FILE =
     "FROM std IMPORT build\n"
     "\n"
-    "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-    "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+    "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+    "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
     "\tRETURN b.graph(ARRAY app END)\n"
     "END FUNCTION targets\n";
 
@@ -188,7 +188,7 @@ static void write_app_deps(const char *constraint) {
         snprintf(text, sizeof text,
                  "FROM std IMPORT deps\n"
                  "\n"
-                 "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+                 "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
                  "\td.package(\"app\", version: \"0.1.0\")\n"
                  "\tRETURN d.manifest(ARRAY END)\n"
                  "END FUNCTION manifest\n");
@@ -196,9 +196,9 @@ static void write_app_deps(const char *constraint) {
         snprintf(text, sizeof text,
                  "FROM std IMPORT deps\n"
                  "\n"
-                 "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+                 "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
                  "\td.package(\"app\", version: \"0.1.0\")\n"
-                 "\tVARIABLE greeter: deps::Dependency = d.registry(\"greeter\", \"%s\")\n"
+                 "\tIMMUTABLE VALUE VARIABLE greeter: deps::Dependency = d.registry(\"greeter\", \"%s\")\n"
                  "\tRETURN d.manifest(ARRAY greeter END)\n"
                  "END FUNCTION manifest\n",
                  constraint);
@@ -216,7 +216,7 @@ static void make_registry_version(const char *version) {
     snprintf(text, sizeof text,
              "FROM std IMPORT deps\n"
              "\n"
-             "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+             "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
              "\td.package(\"greeter\", version: \"%s\")\n"
              "\tRETURN d.manifest(ARRAY END)\n"
              "END FUNCTION manifest\n",
@@ -224,7 +224,7 @@ static void make_registry_version(const char *version) {
     TEST_ASSERT_TRUE(write_text(path, text));
     snprintf(path, sizeof path, "%s/mod.frey", dir);
     snprintf(text, sizeof text,
-             "EXPORT FUNCTION greet() RETURNS string:\n"
+             "EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n"
              "\tRETURN \"hello, greeter %s\"\n"
              "END FUNCTION greet\n",
              version);
@@ -293,7 +293,7 @@ void test_regression_111_freya_packages_store(void) {
         "src/main.frey",
         "FROM greeter IMPORT greeter\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(greeter::greet())\n"
         "END FUNCTION main\n"));
     set_env("FREYA_REGISTRY", "../registry");
@@ -345,7 +345,7 @@ void test_regression_111_freya_packages_store(void) {
         err, "hash mismatch for greeter 0.1.0"));
     TEST_ASSERT_TRUE(write_text(
         "../store/greeter@0.1.0/mod.frey",
-        "EXPORT FUNCTION greet() RETURNS string:\n"
+        "EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n"
         "\tRETURN \"hello, greeter 0.1.0\"\n"
         "END FUNCTION greet\n"));
     make_readonly("../store/greeter@0.1.0/mod.frey");

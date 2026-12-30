@@ -20,7 +20,7 @@ ANNOTATIONS
 	must_use()
 	AND inline()
 END
-PRIVATE FUNCTION answer() RETURNS integer:
+PRIVATE FUNCTION answer() RETURNS IMMUTABLE VALUE integer:
     RETURN 42
 END FUNCTION answer
 
@@ -28,7 +28,7 @@ ANNOTATIONS
 	inline()
 	AND must_use(reason = "use the value")
 END
-PRIVATE FUNCTION other() RETURNS integer:
+PRIVATE FUNCTION other() RETURNS IMMUTABLE VALUE integer:
     RETURN 1
 END FUNCTION other
 ```
@@ -39,7 +39,7 @@ and parameters. An annotation before anything else (an import,
 a `USE`, an `IMPLEMENT`, a test block) is a syntax error. A
 parameter annotation precedes the parameter:
 a block before the parameter inside the parameter list:
-`FUNCTION f(ANNOTATIONS tag() END MUTABLE VARIABLE value: integer) RETURNS void:`
+`FUNCTION f(ANNOTATIONS tag() END MUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE void:`
 written across lines like any other block.
 
 ## Builtin annotations
@@ -58,15 +58,15 @@ function calling itself does not warn.
 ANNOTATIONS
 	deprecated::warning(since = "0.2.0", reason = "use greet", replacement = "greet")
 END
-PRIVATE FUNCTION old_greet() RETURNS string:
+PRIVATE FUNCTION old_greet() RETURNS IMMUTABLE VALUE string:
     RETURN "hi"
 END FUNCTION old_greet
 
-PRIVATE FUNCTION greet() RETURNS string:
+PRIVATE FUNCTION greet() RETURNS IMMUTABLE VALUE string:
     RETURN "hello"
 END FUNCTION greet
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(greet())
 END FUNCTION main
 ```
@@ -137,14 +137,14 @@ ANNOTATIONS
 	REPRESENTATION(C)
 END
 PRIVATE STRUCTURE DivResult:
-    PUBLIC FIELD quot: i32
-    PUBLIC FIELD rem: i32
+    PUBLIC MUTABLE VALUE FIELD quot: i32
+    PUBLIC MUTABLE VALUE FIELD rem: i32
 END STRUCTURE DivResult
 
-PRIVATE UNSAFE FOREIGN FUNCTION c_div(numer: i32, denom: i32) RETURNS DivResult FROM LIBRARY "c" SYMBOL "div"
+PRIVATE UNSAFE FOREIGN FUNCTION c_div(IMMUTABLE VALUE numer: i32, IMMUTABLE VALUE denom: i32) RETURNS IMMUTABLE VALUE DivResult FROM LIBRARY "c" SYMBOL "div"
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)
     print(d.quot)
     print(d.rem)
 END FUNCTION main
@@ -177,23 +177,23 @@ Parameters without a default are required at every use site.
 FROM std IMPORT reflect
 
 PUBLIC ANNOTATION Route(target = ARRAY TYPE, METHOD END, retention = runtime, repeatable = TRUE):
-    path: string
-    priority: integer = 0
+    IMMUTABLE VALUE path: string
+    IMMUTABLE VALUE priority: integer = 0
 END ANNOTATION Route
 
 ANNOTATIONS
 	Route(path = "/api")
 END
 PRIVATE CLASS Server:
-    PUBLIC FIELD port: integer
-    PUBLIC CONSTRUCTOR(port: integer):
+    PUBLIC MUTABLE VALUE FIELD port: integer
+    PUBLIC CONSTRUCTOR(IMMUTABLE VALUE port: integer):
         BIND port TO SELF.port
     END CONSTRUCTOR
 END CLASS Server
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MATCH reflect::type_info("Server"):
-        CASE Some(info):
+        CASE Some(IMMUTABLE VALUE info):
             print(len(info.annotations))
             print(info.annotations AT 0.name)
         END
@@ -247,10 +247,10 @@ ANNOTATIONS
 	must_use()
 END
 PRIVATE STRUCTURE Point:
-    PUBLIC FIELD x: integer
+    PUBLIC MUTABLE VALUE FIELD x: integer
 END STRUCTURE Point
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(1)
 END FUNCTION main
 ```

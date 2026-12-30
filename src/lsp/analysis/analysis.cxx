@@ -162,12 +162,10 @@ std::string functionDetail(const FreyaFunction *fn,
                 result += ", ";
             }
             first = false;
-            if (param->is_reference) {
-                result += param->is_mutable
-                              ? "MUTABLE REFERENCE "
-                              : "REFERENCE ";
-            } else if (param->is_mutable) {
-                result += "MUTABLE VARIABLE ";
+            result += param->is_mutable ? "MUTABLE " : "IMMUTABLE ";
+            result += param->is_reference ? "REFERENCE " : "VALUE ";
+            if (param->is_shadow) {
+                result += "SHADOW ";
             }
             result += textOf(param->name);
             result += ": ";
@@ -230,11 +228,10 @@ std::string functionDetail(const FreyaFunction *fn,
             result += ", ";
         }
         first = false;
-        if (param->is_reference) {
-            result += param->is_mutable ? "MUTABLE REFERENCE "
-                                        : "REFERENCE ";
-        } else if (param->is_mutable) {
-            result += "MUTABLE VARIABLE ";
+        result += param->is_mutable ? "MUTABLE " : "IMMUTABLE ";
+        result += param->is_reference ? "REFERENCE " : "VALUE ";
+        if (param->is_shadow) {
+            result += "SHADOW ";
         }
         result += textOf(param->name);
         result += ": ";
@@ -243,10 +240,8 @@ std::string functionDetail(const FreyaFunction *fn,
             result += "...";
         }
     }
-    result += ") RETURNS ";
-    if (fn->return_is_reference) {
-        result += "REFERENCE ";
-    }
+    result += ") RETURNS IMMUTABLE ";
+    result += fn->return_is_reference ? "REFERENCE " : "VALUE ";
     result += renderType(fn->return_type);
     return result;
 }
@@ -278,16 +273,16 @@ Symbol functionSymbol(Builder &builder, const FreyaFunction *fn,
     symbol.isAsync = fn->is_async != 0;
     symbol.isOverload = fn->is_overload != 0;
     symbol.returnType =
-        (fn->return_is_reference ? "REFERENCE " : "") +
+        std::string("IMMUTABLE ") +
+        (fn->return_is_reference ? "REFERENCE " : "VALUE ") +
         renderType(fn->return_type);
     for (std::size_t i = 0; i < fn->params.count; i++) {
         const FreyaParam *param = vecAt<FreyaParam>(fn->params, i);
         symbol.parameterNames.push_back(textOf(param->name));
         symbol.parameterTypes.push_back(
-            (param->is_reference
-                 ? (param->is_mutable ? "MUTABLE REFERENCE "
-                                      : "REFERENCE ")
-                 : "") +
+            std::string(param->is_mutable ? "MUTABLE " : "IMMUTABLE ") +
+            (param->is_reference ? "REFERENCE " : "VALUE ") +
+            (param->is_shadow ? "SHADOW " : "") +
             renderType(param->type));
     }
     return symbol;
@@ -330,13 +325,9 @@ void extractFunctionBody(Builder &builder, const FreyaFunction *fn,
         symbol.fullRange = symbol.nameRange;
         symbol.typeName = renderType(param->type);
         symbol.detail = annotationPrefix(param->annotations) +
-                        (param->is_reference
-                             ? (param->is_mutable
-                                    ? "MUTABLE REFERENCE "
-                                    : "REFERENCE ")
-                             : param->is_mutable
-                                   ? "MUTABLE VARIABLE "
-                                   : "") +
+                        (param->is_mutable ? "MUTABLE " : "IMMUTABLE ") +
+                        (param->is_reference ? "REFERENCE " : "VALUE ") +
+                        (param->is_shadow ? "SHADOW " : "") +
                         symbol.name + ": " + symbol.typeName;
         annotationReferences(builder, param->annotations);
         symbol.container = container;
@@ -491,12 +482,9 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             member.typeName = renderType(field->type);
             member.detail = annotationPrefix(field->annotations) +
                             (field->is_pub ? "PUBLIC " : "PRIVATE ") +
-                            (field->is_reference
-                                 ? (field->is_mutable
-                                        ? "MUTABLE REFERENCE "
-                                        : "REFERENCE ")
-                                 : "") +
-                            symbol.name + "::" + member.name +
+                            (field->is_mutable ? "MUTABLE " : "IMMUTABLE ") +
+                            (field->is_reference ? "REFERENCE " : "VALUE ") +
+                            "FIELD " + member.name +
                             ": " + member.typeName;
             annotationReferences(builder, field->annotations);
             member.documentation =

@@ -69,9 +69,9 @@ static int check_with_lib(const char *dir, const char *lib_source,
     TEST_ASSERT_NOT_NULL(file);
     fputs("FROM std IMPORT build\n"
     	"\n"
-    	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+    	"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
     	"\tb.crate(\"lib\", root: \"lib.frey\")\n"
-    	"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+    	"\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
     	"\tRETURN b.graph(ARRAY app END)\n"
     	"END FUNCTION targets\n",
           file);
@@ -114,34 +114,34 @@ void test_regression_103_explicit_visibility(void) {
     long pid;
     const char *lib =
         "PUBLIC STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
-        "\tPRIVATE FIELD y: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+        "\tPRIVATE MUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Point\n"
-        "PUBLIC FUNCTION make_point(x: integer, y: integer) RETURNS Point:\n"
+        "PUBLIC FUNCTION make_point(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE Point:\n"
         "\tRETURN NEW Point(x: x, y: y)\n"
         "END FUNCTION make_point\n"
         "IMPLEMENT Point:\n"
-        "\tPRIVATE FUNCTION secret(SELF: Point) RETURNS integer:\n"
+        "\tPRIVATE FUNCTION secret(IMMUTABLE VALUE SELF: Point) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN SELF.y\n"
         "\tEND FUNCTION secret\n"
-        "\tPUBLIC FUNCTION total(SELF: Point) RETURNS integer:\n"
+        "\tPUBLIC FUNCTION total(IMMUTABLE VALUE SELF: Point) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN SELF.x + SELF.secret()\n"
         "\tEND FUNCTION total\n"
         "END IMPLEMENT Point\n"
         "PUBLIC CLASS Box:\n"
-        "\tPRIVATE FIELD value: integer\n"
-        "\tPRIVATE CONSTRUCTOR(value: integer)\n"
-        "\tPUBLIC STATIC FUNCTION make(value: integer) RETURNS Box:\n"
+        "\tPRIVATE MUTABLE VALUE FIELD value: integer\n"
+        "\tPRIVATE CONSTRUCTOR(IMMUTABLE VALUE value: integer)\n"
+        "\tPUBLIC STATIC FUNCTION make(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE Box:\n"
         "\t\tRETURN NEW Box(value)\n"
         "\tEND FUNCTION make\n"
-        "\tPUBLIC FUNCTION get(SELF: SELF) RETURNS integer:\n"
+        "\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN SELF.value\n"
         "\tEND FUNCTION get\n"
         "END CLASS Box\n"
-        "PRIVATE FUNCTION helper() RETURNS integer:\n"
+        "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN 1\n"
         "END FUNCTION helper\n"
-        "PUBLIC FUNCTION answer() RETURNS integer:\n"
+        "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN helper() + 41\n"
         "END FUNCTION answer\n";
 
@@ -149,16 +149,16 @@ void test_regression_103_explicit_visibility(void) {
        carries the decision; there is no default to fall
        back to. */
     expect_error_contains(
-        "FUNCTION main() RETURNS void:\n"
+        "FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "error[E0209]: a function declaration must declare "
         "'PRIVATE', 'PUBLIC', or 'EXPORT'");
     expect_error_contains(
         "STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "a structure declaration must declare");
@@ -166,38 +166,38 @@ void test_regression_103_explicit_visibility(void) {
         "PRIVATE STRUCTURE Point:\n"
         "\tx: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "a structure field must declare");
     expect_error_contains(
         "PRIVATE CLASS Box:\n"
         "\tvalue: integer\n"
-        "\tPUBLIC CONSTRUCTOR(value: integer)\n"
+        "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE value: integer)\n"
         "END CLASS Box\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(NEW Box(1).value)\n"
         "END FUNCTION main\n",
         "a class member must declare");
     expect_error_contains(
         "PRIVATE CLASS Box:\n"
-        "\tPRIVATE FIELD value: integer\n"
-        "\tCONSTRUCTOR(value: integer)\n"
+        "\tPRIVATE MUTABLE VALUE FIELD value: integer\n"
+        "\tCONSTRUCTOR(IMMUTABLE VALUE value: integer)\n"
         "END CLASS Box\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "a class member must declare");
     expect_error_contains(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Point\n"
         "IMPLEMENT Point:\n"
-        "\tFUNCTION get(SELF: Point) RETURNS integer:\n"
+        "\tFUNCTION get(IMMUTABLE VALUE SELF: Point) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN SELF.x\n"
         "\tEND FUNCTION get\n"
         "END IMPLEMENT Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "an implement method must declare");
@@ -205,19 +205,19 @@ void test_regression_103_explicit_visibility(void) {
        re-export declares PUBLIC or EXPORT. */
     expect_output_is(
         "FROM std::math IMPORT gcd\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(gcd(4, 6))\n"
         "END FUNCTION main\n",
         "2\n");
     expect_error_contains(
         "PUBLIC IMPLEMENT Point:\n"
         "END IMPLEMENT Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "an implement block declares no visibility");
     expect_error_contains(
-        "PUBLIC PRIVATE FUNCTION main() RETURNS void:\n"
+        "PUBLIC PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "visibility is declared more than once");
@@ -225,25 +225,25 @@ void test_regression_103_explicit_visibility(void) {
     /* pub is an ordinary identifier, so a pub declaration is
        a plain parse error with no migration hint. */
     expect_error_contains(
-        "pub FUNCTION main() RETURNS void:\n"
+        "pub FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "error[E0201]: expected an import");
     expect_error_contains(
         "PRIVATE CLASS Box:\n"
-        "\tPRIVATE FIELD value: integer\n"
+        "\tPRIVATE MUTABLE VALUE FIELD value: integer\n"
         "\tPRIVATE init(value: integer)\n"
         "END CLASS Box\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "expected 'FIELD' before the field name");
     expect_error_contains(
         "PRIVATE CLASS Box:\n"
-        "\tPRIVATE FIELD value: integer\n"
+        "\tPRIVATE MUTABLE VALUE FIELD value: integer\n"
         "\tpub init(value: integer)\n"
         "END CLASS Box\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "error[");
@@ -251,33 +251,33 @@ void test_regression_103_explicit_visibility(void) {
     /* A trait is a public contract in both directions. */
     expect_error_contains(
         "PRIVATE TRAIT Named:\n"
-        "\tPRIVATE FUNCTION name(SELF: SELF) RETURNS string\n"
+        "\tPRIVATE FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
         "END TRAIT Named\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "a trait method cannot be 'PRIVATE'");
     expect_error_contains(
         "PRIVATE TRAIT Named:\n"
-        "\tFUNCTION name(SELF: SELF) RETURNS string\n"
+        "\tFUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
         "END TRAIT Named\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "a trait method must declare");
     expect_error_contains(
         "PRIVATE TRAIT Named:\n"
-        "\tPUBLIC FUNCTION name(SELF: SELF) RETURNS string\n"
+        "\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
         "END TRAIT Named\n"
         "PRIVATE STRUCTURE Item:\n"
-        "\tPUBLIC FIELD id: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD id: integer\n"
         "END STRUCTURE Item\n"
         "IMPLEMENT Named FOR Item:\n"
-        "\tPRIVATE FUNCTION name(SELF: Item) RETURNS string:\n"
+        "\tPRIVATE FUNCTION name(IMMUTABLE VALUE SELF: Item) RETURNS IMMUTABLE VALUE string:\n"
         "\t\tRETURN \"item\"\n"
         "\tEND FUNCTION name\n"
         "END IMPLEMENT Item\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "a trait implementation method cannot be 'PRIVATE'");
@@ -288,35 +288,35 @@ void test_regression_103_explicit_visibility(void) {
        their scope. */
     expect_output_is(
         "PRIVATE CLASS Box:\n"
-        "\tPRIVATE FIELD value: integer\n"
-        "\tPRIVATE CONSTRUCTOR(value: integer)\n"
-        "\tPUBLIC STATIC FUNCTION make(value: integer) RETURNS Box:\n"
+        "\tPRIVATE MUTABLE VALUE FIELD value: integer\n"
+        "\tPRIVATE CONSTRUCTOR(IMMUTABLE VALUE value: integer)\n"
+        "\tPUBLIC STATIC FUNCTION make(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE Box:\n"
         "\t\tRETURN NEW Box(value)\n"
         "\tEND FUNCTION make\n"
-        "\tPUBLIC FUNCTION get(SELF: SELF) RETURNS integer:\n"
+        "\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN SELF.value\n"
         "\tEND FUNCTION get\n"
         "END CLASS Box\n"
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
-        "\tPRIVATE FIELD y: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+        "\tPRIVATE MUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Point\n"
         "IMPLEMENT Point:\n"
-        "\tPRIVATE FUNCTION secret(SELF: Point) RETURNS integer:\n"
+        "\tPRIVATE FUNCTION secret(IMMUTABLE VALUE SELF: Point) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN SELF.y\n"
         "\tEND FUNCTION secret\n"
         "END IMPLEMENT Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE p: Point = NEW Point(x: 40, y: 2)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE p: Point = NEW Point(x: 40, y: 2)\n"
         "\tprint(Box::make(p.x + p.secret()).get())\n"
         "END FUNCTION main\n",
         "42\n");
     expect_error_contains(
         "PRIVATE CLASS Box:\n"
-        "\tPRIVATE FIELD value: integer\n"
-        "\tPRIVATE CONSTRUCTOR(value: integer)\n"
+        "\tPRIVATE MUTABLE VALUE FIELD value: integer\n"
+        "\tPRIVATE CONSTRUCTOR(IMMUTABLE VALUE value: integer)\n"
         "END CLASS Box\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(NEW Box(1).value)\n"
         "END FUNCTION main\n",
         "is private");
@@ -341,8 +341,8 @@ void test_regression_103_explicit_visibility(void) {
         0, check_with_lib(
                dir, lib,
                "FROM lib IMPORT lib\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
-               "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+               "\tIMMUTABLE VALUE VARIABLE p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.total() + lib::Box::make(0).get() + lib::answer())\n"
                "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
@@ -350,8 +350,8 @@ void test_regression_103_explicit_visibility(void) {
         1, check_with_lib(
                dir, lib,
                "FROM lib IMPORT lib\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
-               "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+               "\tIMMUTABLE VALUE VARIABLE p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.y)\n"
                "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
@@ -361,8 +361,8 @@ void test_regression_103_explicit_visibility(void) {
         1, check_with_lib(
                dir, lib,
                "FROM lib IMPORT lib\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
-               "\tVARIABLE p: lib::Point = lib::make_point(40, 2)\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+               "\tIMMUTABLE VALUE VARIABLE p: lib::Point = lib::make_point(40, 2)\n"
                "\tprint(p.secret())\n"
                "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
@@ -372,7 +372,7 @@ void test_regression_103_explicit_visibility(void) {
         1, check_with_lib(
                dir, lib,
                "FROM lib IMPORT lib\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(NEW lib::Box(1).get())\n"
                "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));
@@ -382,7 +382,7 @@ void test_regression_103_explicit_visibility(void) {
         1, check_with_lib(
                dir, lib,
                "FROM lib IMPORT lib\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(lib::helper())\n"
                "END FUNCTION main\n",
                diagnostics, sizeof diagnostics));

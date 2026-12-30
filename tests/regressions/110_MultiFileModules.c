@@ -85,8 +85,8 @@ static void write_build(const char *tree) {
     char text[2048];
     snprintf(text, sizeof text,
              "FROM std IMPORT build\n"
-             "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-             "%s\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+             "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+             "%s\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
              "\tRETURN b.graph(ARRAY app END)\n"
              "END FUNCTION targets\n",
              tree);
@@ -118,16 +118,16 @@ void test_regression_110_multi_file_modules(void) {
         "ARRAY \"lib/core/net/tcp.frey\", "
         "\"lib/core/net/http.frey\" END)\n");
     test_write_file_in(work_dir, "lib/core.frey",
-               "PUBLIC CONSTANT ANSWER: integer = 42\n");
+               "PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42\n");
     test_write_file_in(work_dir, "lib/core/net/tcp.frey",
-               "PRIVATE FUNCTION base() RETURNS integer:\n"
+               "PRIVATE FUNCTION base() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 200\n"
                "END FUNCTION base\n"
-               "PUBLIC FUNCTION tcp_status() RETURNS integer:\n"
+               "PUBLIC FUNCTION tcp_status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN base()\n"
                "END FUNCTION tcp_status\n");
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN base() + tcp_status() - 199\n"
                "END FUNCTION status\n");
 
@@ -135,33 +135,33 @@ void test_regression_110_multi_file_modules(void) {
        module: http.frey calls the private base and the
        public tcp_status declared in tcp.frey. */
     expect_ok("FROM core IMPORT net\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(net::status() + net::tcp_status())\n"
     	"END FUNCTION main\n");
 
     /* The same import written in both files binds once. */
     test_write_file_in(work_dir, "lib/core/net/http.frey",
                "FROM std IMPORT strings\n"
-               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN base() + len(strings::capitalize(\"x\"))\n"
                "END FUNCTION status\n");
     test_write_file_in(work_dir, "lib/core/net/tcp.frey",
                "FROM std IMPORT strings\n"
-               "PRIVATE FUNCTION base() RETURNS integer:\n"
+               "PRIVATE FUNCTION base() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 200 + len(strings::capitalize(\"y\")) - 1\n"
                "END FUNCTION base\n"
-               "PUBLIC FUNCTION tcp_status() RETURNS integer:\n"
+               "PUBLIC FUNCTION tcp_status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN base()\n"
                "END FUNCTION tcp_status\n");
     expect_ok("FROM core IMPORT net\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(net::status())\n"
     	"END FUNCTION main\n");
 
     /* Private is module-private: another module naming the
        private declaration is rejected. */
     expect_load_error("FROM core IMPORT net\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(net::base())\n"
     	"END FUNCTION main\n",
                  "is private in module");
@@ -169,18 +169,18 @@ void test_regression_110_multi_file_modules(void) {
     /* A public name defined in two files of one module is
        an error naming both files. */
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "PUBLIC FUNCTION tcp_status() RETURNS integer:\n"
+               "PUBLIC FUNCTION tcp_status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 500\n"
                "END FUNCTION tcp_status\n");
     expect_load_error("FROM core IMPORT net\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(net::tcp_status())\n"
     	"END FUNCTION main\n",
                  "function 'tcp_status' is defined in both");
     {
         LoadResult result = load_main(
             "FROM core IMPORT net\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(net::tcp_status())\n"
             "END FUNCTION main\n");
         TEST_ASSERT_NOT_NULL_MESSAGE(
@@ -194,21 +194,21 @@ void test_regression_110_multi_file_modules(void) {
     /* A private name defined in two files is the same
        error. */
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "PRIVATE FUNCTION base() RETURNS integer:\n"
+               "PRIVATE FUNCTION base() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 500\n"
                "END FUNCTION base\n"
-               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN base()\n"
                "END FUNCTION status\n");
     expect_load_error("FROM core IMPORT net\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(net::status())\n"
     	"END FUNCTION main\n",
                  "function 'base' is defined in both");
 
     /* One file belongs to one module. */
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN base()\n"
                "END FUNCTION status\n");
     write_build(
@@ -219,7 +219,7 @@ void test_regression_110_multi_file_modules(void) {
         "\tb.module(\"core::again\", files: "
         "ARRAY \"lib/core/net/http.frey\" END)\n");
     expect_load_error("FROM core IMPORT net\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(net::status())\n"
     	"END FUNCTION main\n",
                  "one file belongs to one module");
@@ -229,7 +229,7 @@ void test_regression_110_multi_file_modules(void) {
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tb.public_module(\"core::net\", files: ARRAY END)\n");
     expect_load_error("FROM core IMPORT net\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(1)\n"
     	"END FUNCTION main\n",
                  "declares no files");

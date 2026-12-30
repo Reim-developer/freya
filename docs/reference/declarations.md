@@ -34,37 +34,40 @@ asynchronous-function = "ASYNCHRONOUS" [ "UNSAFE" ] function
             | "UNSAFE" "ASYNCHRONOUS" function ;
 unsafe-function = "UNSAFE" function ;
 foreign-function = "UNSAFE" "FOREIGN" "FUNCTION" ident
-              "(" [ params ] ")" "RETURNS" type
+              "(" [ params ] ")" "RETURNS" return-mode type
               "FROM" "LIBRARY" string-literal
               [ "SYMBOL" string-literal ] ;
 native-function = "NATIVE" "FUNCTION" ident
-              "(" [ params ] ")" "RETURNS" type ;
+              "(" [ params ] ")" "RETURNS" return-mode type ;
 alias       = "TYPE" ident "=" type ;
-constant    = "CONSTANT" ident ":" type "=" [ "-" ] literal ;
+constant    = "IMMUTABLE" "VALUE" "CONSTANT" ident ":" type
+              "=" [ "-" ] literal ;
 function    = [ "OVERLOAD" ] "FUNCTION" ident
               "(" [ params ] ")" [ where-clause ]
-              "RETURNS" type ":" block
+              "RETURNS" return-mode type ":" block
               "END" "FUNCTION" ident ;
 where-clause = "WHERE" bound-entry { "," bound-entry } ;
 bound-entry = ident ":" bound ;
 bound       = bound-atom { ( "AND" | "OR" ) bound-atom } ;
 bound-atom  = type | "(" bound ")" ;
+binding-mode = ( "MUTABLE" | "IMMUTABLE" )
+              ( "VALUE" | "REFERENCE" ) ;
+return-mode = "IMMUTABLE" ( "VALUE" | "REFERENCE" ) ;
 params      = param { "," param } ;
-param       = [ "MUTABLE" ] [ "SHADOW" ] [ "REFERENCE" ]
-              [ "VARIABLE" ] ident ":" type [ "..." ]
-              [ "=" literal ] ;
+param       = binding-mode [ "SHADOW" ] ident ":" type
+              [ "..." ] [ "=" literal ] ;
 structure   = "STRUCTURE" ident [ where-clause ] ":"
-              { visibility [ "MUTABLE" ] [ "REFERENCE" ]
-                "FIELD" ident ":" type newline }
+              { visibility binding-mode "FIELD" ident ":"
+                type newline }
               "END" "STRUCTURE" ident ;
 class       = "CLASS" ident [ where-clause ] ":"
               { class-member } "END" "CLASS" ident ;
-class-member = visibility ( [ "MUTABLE" ] [ "REFERENCE" ]
-                "FIELD" ident ":" type newline
+class-member = visibility ( binding-mode "FIELD" ident ":"
+                type newline
             | "CONSTRUCTOR" "(" [ params ] ")"
               [ ":" block "END" "CONSTRUCTOR" ]
             | "STATIC" function
-            | "PROPERTY" ident ":" type ":" block
+            | "PROPERTY" ident ":" return-mode type ":" block
               "END" "PROPERTY" ident
             | "PROPERTY" ident "SET" "(" param ")"
               ":" block "END" "PROPERTY" ident
@@ -75,7 +78,7 @@ enumeration = "ENUMERATION" ident [ where-clause ] ":"
 trait       = "TRAIT" ident [ where-clause ] ":"
               { trait-method } "END" "TRAIT" ident ;
 trait-method = "PUBLIC" "FUNCTION" ident "(" params ")"
-              "RETURNS" type
+              "RETURNS" return-mode type
               ( newline | ":" block "END" "FUNCTION" ident ) ;
 implement   = "IMPLEMENT" [ "GENERIC" ]
               ( type | trait-bound "FOR" type )
@@ -140,6 +143,49 @@ class member is accessible only from the class body (see
 annotation parameters carry no visibility; they follow the
 enumeration or annotation declaration.
 
+## Binding modes
+
+Every binding declares its mode in full, in one order:
+`MUTABLE` or `IMMUTABLE`, then `VALUE` or `REFERENCE`.
+There is no default at any binding position. A missing,
+repeated, reversed, or conflicting mode is a plain error.
+
+| Position | Form |
+| --- | --- |
+| Local | `IMMUTABLE VALUE VARIABLE x: integer = 1` |
+| Destructuring element | `VARIABLE (IMMUTABLE VALUE x: integer, MUTABLE VALUE y: integer) = pair` |
+| Parameter and receiver | `MUTABLE VALUE SELF: Counter`, `IMMUTABLE REFERENCE value: Counter` |
+| Field | `PUBLIC MUTABLE VALUE FIELD count: integer` |
+| Return | `RETURNS IMMUTABLE VALUE integer`, `RETURNS IMMUTABLE REFERENCE Counter` |
+| Loop | `FOR IMMUTABLE VALUE item: integer IN items:` |
+| Pattern | `CASE Some(MUTABLE VALUE inner) THEN inner` |
+| Capture | `CAPTURE IMMUTABLE VALUE total, MUTABLE VALUE count` |
+| Resource | `USING MUTABLE VALUE conn: Connection = ...:` |
+| Select result | `CASE IMMUTABLE VALUE value = channel.recv():` |
+| Constant | `PUBLIC IMMUTABLE VALUE CONSTANT LIMIT: integer = 40` |
+| Annotation parameter | `IMMUTABLE VALUE path: string` |
+| Property getter | `PUBLIC PROPERTY doubled: IMMUTABLE VALUE integer:` |
+| Function type | `Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer` |
+
+`SHADOW`, when required, follows the complete mode:
+`MUTABLE REFERENCE SHADOW VARIABLE x`. In a destructuring
+declaration the outer `VARIABLE` carries no mode; each named
+element carries its own, and `_` binds nothing and takes no
+mode. A structure pattern field likewise writes its pattern
+in full: `Point { x: IMMUTABLE VALUE x }`.
+
+Mutability governs rebinding the binding itself. For a
+`REFERENCE` binding it governs retargeting the alias;
+mutation through the alias is always allowed. An
+`IMMUTABLE VALUE FIELD` cannot be assigned through after
+construction; constructor initialization of `SELF` is the
+one exception. A return mode is always `IMMUTABLE`, because
+the receiving binding decides whether the result may be
+rebound. A capture mode must match the mode of the outer
+binding it names exactly. There is no automatic capture:
+the capture list is the complete environment of an
+anonymous function.
+
 ## Functions
 
 A parameter may declare a literal default: `name: string =
@@ -149,7 +195,7 @@ Parameters with defaults must come after every required parameter.
 A parameter may alias the caller's place instead of copying
 it: `REFERENCE name: T`, or `MUTABLE REFERENCE name: T` when
 the parameter may rebind locally. A function may return a
-reference with `RETURNS REFERENCE T`, and an inherent or class
+reference with `RETURNS IMMUTABLE REFERENCE T`, and an inherent or class
 method may declare `REFERENCE SELF: SELF` to observe the
 receiver place itself, including reentrant mutation. Reference
 parameters cannot have defaults and cannot be variadic.
@@ -166,7 +212,7 @@ parameters.
 An asynchronous function is declared `ASYNCHRONOUS FUNCTION`, must return
 `Future OF T`, and produces a `T` from `RETURN`; calling one
 creates a future and runs no body code. An asynchronous anonymous
-function is `ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE name (params) RETURNS Future OF T`
+function is `ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE MUTABLE REFERENCE name (params) RETURNS IMMUTABLE VALUE Future OF T`
 with an expression body after `THEN` or a block body, and methods in
 implement, class, and trait declarations may be asynchronous, capturing
 `SELF` by value at the call. See
@@ -181,7 +227,7 @@ standard library uses unsafe functions for the raw pointer
 operations in [std/ffi](../stdlib/ffi.md).
 
 An unsafe foreign declaration,
-`UNSAFE FOREIGN FUNCTION name(params) RETURNS TYPE FROM LIBRARY "library"`,
+`UNSAFE FOREIGN FUNCTION name(params) RETURNS IMMUTABLE VALUE TYPE FROM LIBRARY "library"`,
 names a C function with no body. The `UNSAFE` marker and the
 library clause are both mandatory; an explicit
 `SYMBOL "c_name"` clause after the library clause renames
@@ -192,7 +238,7 @@ inside an `UNSAFE` expression, and the signature restrictions
 and type mapping are specified in
 [FFI and embedding](../guide/ffi-and-embedding.md).
 
-A native declaration, `NATIVE FUNCTION name(params) RETURNS TYPE`, names
+A native declaration, `NATIVE FUNCTION name(params) RETURNS IMMUTABLE VALUE TYPE`, names
 a function the embedding program supplies, with no body and no
 `UNSAFE` at call sites: values cross as checked embedding
 trees. It may be `PUBLIC` and imported. The declared name is the
@@ -209,7 +255,7 @@ A generator function is declared `GENERATOR FUNCTION` (with
 like any function). It must return `Iterator OF T` and the `YIELD`
 operand must have type `T`. Calling one runs no body code. A
 generator used as a value has the ordinary function type
-`ANONYMOUS FUNCTION (params) RETURNS Iterator OF T`.
+`ANONYMOUS FUNCTION (params) RETURNS IMMUTABLE VALUE Iterator OF T`.
 
 ### Overloading
 
@@ -218,10 +264,9 @@ or inherent implement methods that share one name, one visibility,
 and one module, each declared with the `OVERLOAD` marker
 after the visibility (and after `STATIC` for a static
 method) and before the optional `ASYNCHRONOUS` or `GENERATOR`
-prefix: `PUBLIC OVERLOAD FUNCTION render(value: integer) RETURNS
-string:`, `PUBLIC OVERLOAD ASYNCHRONOUS FUNCTION fetch(value: integer)
-RETURNS Future OF integer:`, `PUBLIC STATIC OVERLOAD FUNCTION make(value:
-integer) RETURNS integer:`. A multi-file module is one module for this
+prefix: `PUBLIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string:`, `PUBLIC OVERLOAD ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE value: integer)
+RETURNS Future OF integer:`, `PUBLIC STATIC OVERLOAD FUNCTION make(IMMUTABLE VALUE value:
+integer) RETURNS IMMUTABLE VALUE integer:`. A multi-file module is one module for this
 rule. No other module can extend the set, and a plain
 function or method sharing the set name is an error
 (E2101), as is a lone member with no partner.
@@ -271,7 +316,7 @@ value, type arguments select the generic members of that
 arity and no type arguments the non-generic members; among
 those, an expected `Function` type selects by the substituted
 member type, as in
-`VARIABLE f: Function(string) RETURNS string = render OF string`.
+`IMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE string) RETURNS IMMUTABLE VALUE string = render OF string`.
 With no expected type and more than one eligible member, or
 with an expected type no eligible member has, it is an error
 listing the candidates with their type parameters and bounds.
@@ -279,19 +324,19 @@ listing the candidates with their type parameters and bounds.
 ```freya run
 FROM std IMPORT typing
 
-PRIVATE OVERLOAD FUNCTION render(value: integer) RETURNS string:
+PRIVATE OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string:
     RETURN "plain integer"
 END FUNCTION render
 
-PRIVATE GENERIC OVERLOAD FUNCTION render(value: T) WHERE T: typing::AnyType RETURNS string:
+PRIVATE GENERIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE string:
     RETURN "generic"
 END FUNCTION render
 
-PRIVATE GENERIC OVERLOAD FUNCTION render(value: ARRAY OF T) WHERE T: typing::AnyType RETURNS string:
+PRIVATE GENERIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE string:
     RETURN "generic array"
 END FUNCTION render
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(render(1))
     print(render OF integer(1))
     print(render OF integer(ARRAY 1, 2 END))
@@ -307,11 +352,11 @@ generic array
 ```
 
 ```freya compile-error
-PRIVATE OVERLOAD FUNCTION render(value: integer) RETURNS string:
+PRIVATE OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string:
     RETURN "integer"
 END FUNCTION render
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(render(1))
 END FUNCTION main
 ```
@@ -348,7 +393,7 @@ inference exceptions stated in
 [Types](types.md#inference-exceptions).
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(Some OF integer(41).value_or(0) + 1)
     print(None OF integer().value_or(7))
     print(Success OF integer AND string(3).value_or(0))
@@ -369,7 +414,7 @@ checking; recursive aliases are an error. An alias to a structure
 or class can be constructed with `NEW Alias(...)`, which
 constructs the aliased type. See
 [Types](types.md#type-aliases) for the full statement, and
-[Types](types.md#function-types) for the `Function(A) RETURNS B`
+[Types](types.md#function-types) for the `Function(IMMUTABLE VALUE A) RETURNS IMMUTABLE VALUE B`
 type an alias commonly names. A constant has an
 `integer`, `float`, `boolean`, or `string` type and a literal value (a
 leading `-` is allowed on numeric literals); it is read like an
@@ -379,10 +424,10 @@ immutable variable and cannot be assigned or captured mutably.
 
 An `IMPLEMENT` block declares methods for a structure or enumeration receiver type. A
 method's first parameter is named `SELF` and has the receiver type.
-`SELF` is an immutable copy; `MUTABLE VARIABLE SELF` is a mutable copy
+`IMMUTABLE VALUE SELF` is an immutable copy; `MUTABLE VALUE SELF` is a mutable copy
 that is written back to the receiver variable when the method returns,
-so a `MUTABLE VARIABLE SELF` method must be called on a mutable
-variable, not a temporary or an immutable `VARIABLE` binding. Method
+so a `MUTABLE VALUE SELF` method must be called on a mutable
+variable, not a temporary or an immutable binding. Method
 calls are `counter.next()`; generic methods take explicit type
 arguments, implement parameters first: `repeat.peek OF string AND integer(7)`.
 
@@ -396,23 +441,24 @@ for a receiver, the call is ambiguous and is a type error; an
 inherent method of that name resolves the ambiguity by winning.
 
 An anonymous function captures only the bindings its capture
-list names: `CAPTURE total, count` before the parameters, or
-`AUTO CAPTURE` for every free variable the body uses. With
-no list it captures nothing. Using an outer binding without
+list names, each with the exact mode of its outer binding:
+`CAPTURE IMMUTABLE VALUE total, MUTABLE VALUE count` before
+the parameters. With no list it captures nothing. Using an outer binding without
 declaring it, declaring a capture the body never uses,
 capturing a global, function, or constant, and capturing one
 binding twice are errors (E1402). `SELF` is captured
-explicitly with `CAPTURE SELF`, like any other binding.
+explicitly with its mode, for example
+`CAPTURE IMMUTABLE VALUE SELF`, like any other binding.
 
-A captured `VARIABLE` binding is copied by value at creation (for
+A captured `IMMUTABLE VALUE VARIABLE` binding is copied by value at creation (for
 heap values, a retained reference to the same array or
-string). A captured `MUTABLE VARIABLE` binding is captured
+string). A captured `MUTABLE VALUE VARIABLE` binding is captured
 through a shared cell: assignment inside the closure is
 visible in the enclosing scope and in every other closure
-capturing the same `MUTABLE VARIABLE`, and assignment outside is
+capturing the same `MUTABLE VALUE VARIABLE`, and assignment outside is
 visible inside. A nested anonymous function declares its
 captures at every level it passes through. A recursive
-closure is written through a `MUTABLE VARIABLE`, whose cell exists
+closure is written through a `MUTABLE VALUE VARIABLE`, whose cell exists
 before the closure is created, and names itself in its
 capture list.
 
@@ -449,7 +495,7 @@ scrutinee of any type. Patterns nest:
   a binding. A payload binding named after a variant of an
   enumeration declared in the same module, or after a builtin
   variant, must declare the shadow with `SHADOW`, as in
-  `CASE Circle(SHADOW Circle):`. Bindings are
+  `CASE Circle(IMMUTABLE VALUE SHADOW Circle):`. Bindings are
   immutable, each name binds at most once per pattern, and bindings
   may be captured by lambdas in the guard and arm. There are no
   or-patterns, array patterns, or constant patterns.
@@ -468,11 +514,11 @@ that can never match because earlier unguarded arms already cover
 it is an unreachable-arm type error, whether or not it has a guard.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE whole: Maybe OF integer = Some(9)
-    print(MATCH whole { CASE value @ Some(n) THEN n + value.value_or(0), CASE None THEN 0 })
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE whole: Maybe OF integer = Some(9)
+    print(MATCH whole { CASE IMMUTABLE VALUE value @ Some(IMMUTABLE VALUE n) THEN n + value.value_or(0), CASE None THEN 0 })
     print(MATCH -3 { CASE ..0 THEN "negative", CASE 0 THEN "zero", CASE _ THEN "positive" })
-    print(MATCH "freya" { CASE "freya" THEN 1, CASE other THEN 2 })
+    print(MATCH "freya" { CASE "freya" THEN 1, CASE IMMUTABLE VALUE other THEN 2 })
 END FUNCTION main
 ```
 

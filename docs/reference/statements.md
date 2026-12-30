@@ -64,36 +64,36 @@ declarations, plus test blocks.
 
 ## Bindings
 
-`VARIABLE` declares an immutable variable; `MUTABLE VARIABLE` declares a
+`VARIABLE` declares an immutable variable; `MUTABLE VALUE VARIABLE` declares a
 mutable one. Loop variables
-are immutable unless declared `FOR MUTABLE VARIABLE name: TYPE IN ...:`,
+are immutable unless declared `FOR MUTABLE VALUE name: TYPE IN ...:`,
 match bindings are immutable, and parameters are immutable unless
-declared `MUTABLE VARIABLE`. A `MUTABLE VARIABLE` parameter is a mutable
+declared `MUTABLE VALUE VARIABLE`. A `MUTABLE VALUE VARIABLE` parameter is a mutable
 local copy. A `BIND` target must start from a mutable
 variable; binding to an immutable variable is diagnosed with a
-suggestion to declare it `MUTABLE VARIABLE`. Type annotations are
+suggestion to declare it `MUTABLE VALUE VARIABLE`. Type annotations are
 required: omitting one is diagnosed at the binding name with the
 expected annotation and, when the initializer type is known, a concrete
 suggested type. Strings are immutable: there is no `BIND` through a
 string index.
 
-Destructuring binds every tuple element at once: `VARIABLE (q: integer,
-r: integer) = divmod(17, 5)`. Binding types are required and must match
+Destructuring binds every tuple element at once: `VARIABLE (IMMUTABLE VALUE q: integer,
+IMMUTABLE VALUE r: integer) = divmod(17, 5)`. Binding types are required and must match
 the element types; the binding count must equal the tuple arity. `_`
 discards an element and needs no type. Plain `VARIABLE` destructuring
-makes every named binding immutable; `MUTABLE VARIABLE` destructuring
+makes every named binding immutable; `MUTABLE VALUE VARIABLE` destructuring
 makes every named binding mutable. Destructuring is not nested: a
 binding is a name, not a pattern. The initializer evaluates once, before
 any binding is declared, so bindings cannot refer to each other.
 
 A binding that shadows a visible outer name must say so with
 `SHADOW`, in modifier order `MUTABLE`, `SHADOW`, `REFERENCE`,
-`VARIABLE`: `SHADOW VARIABLE count: integer = count + 1` reads the
+`VARIABLE`: `IMMUTABLE VALUE SHADOW VARIABLE count: integer = count + 1` reads the
 outer `count` in its initializer, binds the new one for the rest
 of the scope, and restores the outer binding at scope exit. The
 same marker applies to parameters (`SHADOW width: integer`), loop
-variables (`FOR SHADOW item: string IN items:`), pattern bindings
-(`CASE Success(SHADOW value):`), destructuring bindings, select
+variables (`FOR IMMUTABLE VALUE SHADOW item: string IN items:`), pattern bindings
+(`CASE Success(IMMUTABLE VALUE SHADOW value):`), destructuring bindings, select
 bindings, and `USING` resources. The visible outer names include
 the module-level value names of the module the binding is written
 in: its own constants and functions (an overload set under its
@@ -118,25 +118,25 @@ is a compile error, and redeclaration in the same scope is a
 duplicate even with `SHADOW`.
 
 A reference binding aliases a place instead of copying it:
-`REFERENCE VARIABLE name: T = place`, or `MUTABLE REFERENCE
+`IMMUTABLE REFERENCE VARIABLE name: T = place`, or `MUTABLE REFERENCE
 VARIABLE` when the binding may rebind to another place.
 Destructuring marks each reference binding individually,
-`VARIABLE (REFERENCE a: Counter, b: integer) = pair`, and
-`FOR REFERENCE item: T IN xs:` aliases each array element.
+`VARIABLE (IMMUTABLE REFERENCE a: Counter, IMMUTABLE VALUE b: integer) = pair`, and
+`FOR IMMUTABLE REFERENCE item: T IN xs:` aliases each array element.
 Pattern bindings take the same prefix: `CASE Some(REFERENCE
 n):`. See [Memory and sharing](memory.md#reference-binding).
 
 ```freya run
-PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS (integer, integer):
+PRIVATE FUNCTION divmod(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE (integer, integer):
     RETURN (a / b, a % b)
 END FUNCTION divmod
 
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE (q: integer, r: integer) = divmod(17, 5)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    VARIABLE (MUTABLE VALUE q: integer, MUTABLE VALUE r: integer) = divmod(17, 5)
     BIND q + 1 TO q
     print(q)
     print(r)
-    VARIABLE (_, only: integer) = divmod(20, 6)
+    VARIABLE (_, IMMUTABLE VALUE only: integer) = divmod(20, 6)
     print(only)
 END FUNCTION main
 ```
@@ -164,17 +164,17 @@ once; then the value evaluates; then the store happens through
 the saved path. A compound update whose index has side effects
 therefore saves the index in a variable first, so the value and
 the target name the same element. Binding through a structure
-field or tuple index requires a `MUTABLE VARIABLE` root.
+field or tuple index requires a `MUTABLE VALUE VARIABLE` root.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE total: integer = 10
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE total: integer = 10
     BIND total + 5 TO total
     BIND total << 2 TO total
     BIND total + 1 TO total
     BIND total + 1 TO total
     print(total)
-    MUTABLE VARIABLE pair: (integer, string) = (1, "a")
+    MUTABLE VALUE VARIABLE pair: (integer, string) = (1, "a")
     BIND pair.0 + 41 TO pair.0
     print(pair.0)
 END FUNCTION main
@@ -191,8 +191,7 @@ Mutating array methods (`push`, `pop`, `insert`, `remove`, `sort`,
 `reverse`) require a mutable variable receiver and write the result back
 to it, so other aliases of the old array do not observe the mutation
 (copy-on-write: in-place growth only when the receiver is provably
-unaliased). Map and set mutation is in place and needs no `MUTABLE
-VARIABLE` receiver. See [Memory and sharing](memory.md).
+unaliased). Map and set mutation is in place and needs no `MUTABLE VALUE VARIABLE` receiver. See [Memory and sharing](memory.md).
 
 ## Conditionals and loops
 
@@ -203,7 +202,7 @@ loop.
 The `FOR` loop iterates arrays, strings, ranges, maps, sets,
 `Iterator OF T` values (including generators), and user iterators
 implementing `Iterator OF T`. The declared loop variable type must
-equal the element type. `FOR i: integer IN 0..10:` binds `i` to 0
+equal the element type. `FOR IMMUTABLE VALUE i: integer IN 0..10:` binds `i` to 0
 through 9, and `0..=10` includes 10. Range bounds are evaluated
 once, before the first iteration.
 
@@ -218,9 +217,9 @@ iteration does not affect the snapshot. A named user iterator
 advances in place; a temporary iterator is owned by the loop.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3 END
-    FOR x: integer IN xs:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3 END
+    FOR IMMUTABLE VALUE x: integer IN xs:
         IF x EQUAL 1:
             BIND 20 TO xs AT 1
         END
@@ -240,17 +239,17 @@ END FUNCTION main
 ## Match statements
 
 A match statement takes `CASE` arms in two forms: an inline arm,
-`CASE pattern THEN expression`, holding one expression, and a block
+`CASE IMMUTABLE VALUE pattern THEN expression`, holding one expression, and a block
 arm, `CASE pattern:` with a block ending in `END`. It is
 exhaustive, with the same pattern rules as the match expression.
 A match statement returns on every path only when every arm
 returns.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE maybe: Maybe OF integer = Some(41)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
     MATCH maybe:
-        CASE Some(value):
+        CASE Some(IMMUTABLE VALUE value):
             print(value + 1)
         END
         CASE None THEN print(0)
@@ -273,8 +272,8 @@ statement and inside it, and remain ordinary identifiers
 elsewhere. At least one case is required, at most one
 `DEFAULT`, and at most 63 cases.
 
-A receive case `CASE value = channel.recv():` binds
-`Maybe OF T`; a send case `CASE ok = channel.send(item):`
+A receive case `CASE IMMUTABLE VALUE value = channel.recv():` binds
+`Maybe OF T`; a send case `CASE IMMUTABLE VALUE ok = channel.send(item):`
 binds `boolean`. The binding is immutable, scoped to its arm,
 and may be omitted or written `_ =`. Channel expressions,
 send values, and `AFTER` durations (an `integer` count of
@@ -306,11 +305,11 @@ enclosing loop, and a select returns on every path only
 when every arm returns.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
     ch.close()
     SELECT:
-        CASE value = ch.recv():
+        CASE IMMUTABLE VALUE value = ch.recv():
             print(value.value_or(-1))
         END
         DEFAULT:
@@ -342,24 +341,24 @@ for its enclosing generator, and methods cannot be generators. See
 ## Scope cleanup: defer and using
 
 `DEFER EXPR` registers `expr` to run when the enclosing block
-exits. `USING name: Type = EXPR:` binds a resource for the block
+exits. `USING MUTABLE VALUE name: Type = EXPR:` binds a resource for the block
 and calls `name.close()` when the block exits; a type without a
 `close` method is a compile error.
 
 ```freya run
 PRIVATE STRUCTURE Connection:
-    PUBLIC FIELD name: string
+    PUBLIC MUTABLE VALUE FIELD name: string
 END STRUCTURE Connection
 
 IMPLEMENT Connection:
-    PUBLIC FUNCTION close(MUTABLE VARIABLE SELF: Connection) RETURNS void:
+    PUBLIC FUNCTION close(MUTABLE VALUE SELF: Connection) RETURNS IMMUTABLE VALUE void:
         print("closed " + SELF.name)
     END FUNCTION close
 END IMPLEMENT Connection
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     DEFER print("main cleanup")
-    USING conn: Connection = NEW Connection(name: "db"):
+    USING MUTABLE VALUE conn: Connection = NEW Connection(name: "db"):
         DEFER print("block cleanup")
         print("using " + conn.name)
     END

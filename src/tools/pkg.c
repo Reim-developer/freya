@@ -12,12 +12,12 @@
  * Manifest deps.frey, analyzed in the sandbox like
  * build.frey (see include/freya/deps_file.h):
  *   FROM std IMPORT deps
- *   PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
+ *   PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
  *       d.package("app", version: "0.1.0")
- *       VARIABLE greeter: deps::Dependency = d.path("greeter", "../greeter")
- *       VARIABLE helper: deps::Dependency = d.git("helper",
+ *       IMMUTABLE VALUE VARIABLE greeter: deps::Dependency = d.path("greeter", "../greeter")
+ *       IMMUTABLE VALUE VARIABLE helper: deps::Dependency = d.git("helper",
  *           "https://example.com/helper.git", tag: "v1")
- *       VARIABLE json: deps::Dependency = d.registry("json", "^1.2.0")
+ *       IMMUTABLE VALUE VARIABLE json: deps::Dependency = d.registry("json", "^1.2.0")
  *       RETURN d.manifest(ARRAY greeter, helper, json END)
  *   END
  *
@@ -111,7 +111,7 @@ static int scaffold_project(FILE *out, FILE *err,
     snprintf(text, sizeof text,
              "FROM std IMPORT deps\n"
              "\n"
-             "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+             "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
              "\td.package(\"%s\", version: \"0.1.0\")\n"
              "\tRETURN d.manifest(ARRAY END)\n"
              "END FUNCTION manifest\n",
@@ -123,8 +123,8 @@ static int scaffold_project(FILE *out, FILE *err,
     snprintf(text, sizeof text,
              "FROM std IMPORT build\n"
              "\n"
-             "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-             "\tVARIABLE tests: build::Target = b.freya_test(\"%s-tests\", entry: \"tests/%s_test.frey\")\n"
+             "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+             "\tIMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test(\"%s-tests\", entry: \"tests/%s_test.frey\")\n"
              "\tRETURN b.graph(ARRAY tests END)\n"
              "END FUNCTION targets\n",
              package, package);
@@ -134,7 +134,7 @@ static int scaffold_project(FILE *out, FILE *err,
     }
     if (!freya_pkg_make_dir(src_dir) ||
         !freya_pkg_write_file(main_file,
-                    "PRIVATE FUNCTION main() RETURNS void:\n"
+                    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                     "\tprint(\"hello, freya\")\n"
                     "END FUNCTION main\n")) {
         fprintf(err, "freya: error[E1105]: cannot write %s\n", main_file);
@@ -394,7 +394,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                      ", subdir: \"%s\"", subdir);
         }
         snprintf(declaration, sizeof declaration,
-                 "VARIABLE %s: deps::Dependency = d.%s(\"%s\", \"%s\"%s)\n",
+                 "IMMUTABLE VALUE VARIABLE %s: deps::Dependency = d.%s(\"%s\", \"%s\"%s)\n",
                  ident, method, argv[3], value, options);
     }
     text = freya_pkg_read_file("deps.frey");

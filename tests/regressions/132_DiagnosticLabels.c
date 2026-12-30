@@ -25,8 +25,8 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Not callable: E0503, no self-suggestion. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE x: integer = 1\n"
         "\tprint(x())\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -43,7 +43,7 @@ void test_regression_132_diagnostic_labels(void) {
     result = run_source(
         "FROM std IMPORT fs\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(fs::nosuch())\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -64,7 +64,7 @@ void test_regression_132_diagnostic_labels(void) {
     expect_diag(
         "FROM std IMPORT fs\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(fs::glob_normalize(\"x\"))\n"
         "END FUNCTION main\n",
         "error[E0701]: function 'glob_normalize' is private "
@@ -72,22 +72,22 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* No main and main signature. */
     expect_diag(
-        "PRIVATE FUNCTION helper() RETURNS void:\n"
+        "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION helper\n",
         "program has no main function");
     expect_diag(
-        "PRIVATE FUNCTION helper() RETURNS void:\n"
+        "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION helper\n",
-        "declare 'PRIVATE FUNCTION main() RETURNS void:'");
+        "declare 'PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:'");
     expect_diag(
-        "PRIVATE FUNCTION main(n: integer) RETURNS void:\n"
+        "PRIVATE FUNCTION main(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(n)\n"
         "END FUNCTION main\n",
         "invalid main signature");
     result = run_source(
-        "PRIVATE FUNCTION main(n: integer) RETURNS void:\n"
+        "PRIVATE FUNCTION main(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(n)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_NULL(
@@ -96,12 +96,12 @@ void test_regression_132_diagnostic_labels(void) {
     /* otherwise absent in a void function is the panic
        boundary: the runtime error names the absent value. */
     result = run_source(
-        "PRIVATE FUNCTION value() RETURNS Maybe OF integer:\n"
+        "PRIVATE FUNCTION value() RETURNS IMMUTABLE VALUE Maybe OF integer:\n"
         "\tRETURN None\n"
         "END FUNCTION value\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE n: integer = value() OTHERWISE ABSENT\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE n: integer = value() OTHERWISE ABSENT\n"
         "\tprint(n)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -111,8 +111,8 @@ void test_regression_132_diagnostic_labels(void) {
     /* expect is removed: plain unknown-method error, no
        migration hint. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE v: Maybe OF integer = None\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE v: Maybe OF integer = None\n"
         "\tprint(v.expect(\"need a value\"))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -122,8 +122,8 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Missing map key names the key. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
         "\tprint(m AT \"missing\")\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -140,11 +140,11 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Argument mismatch help mentions no annotation. */
     result = run_source(
-        "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION f(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN n\n"
         "END FUNCTION f\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(f(\"x\"))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -160,7 +160,7 @@ void test_regression_132_diagnostic_labels(void) {
         "FROM std IMPORT fs\n"
         "FROM std IMPORT fs\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "bound twice");
@@ -168,7 +168,7 @@ void test_regression_132_diagnostic_labels(void) {
         "FROM std IMPORT fs\n"
         "FROM std IMPORT fs\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "give one import a different alias");
@@ -177,8 +177,8 @@ void test_regression_132_diagnostic_labels(void) {
     result = run_source(
         "FROM std IMPORT tcp\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE s: integer = tcp::TcpStream::connect(\"127.0.0.1\", 1)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE s: integer = tcp::TcpStream::connect(\"127.0.0.1\", 1)\n"
         "\tprint(s)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -188,8 +188,8 @@ void test_regression_132_diagnostic_labels(void) {
 
     /* Did-you-mean once, in the help. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE count: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE count: integer = 1\n"
         "\tprint(cuont)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

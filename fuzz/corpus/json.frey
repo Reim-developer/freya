@@ -5,13 +5,13 @@ DESCRIPTION
 JSON through std/json over JsonValue.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
 	MATCH json::parse(text):
-		CASE Success(value):
+		CASE Success(IMMUTABLE VALUE value):
 			print(json::stringify(value))
 			MATCH value:
-				CASE JsonValue::Object(fields):
+				CASE JsonValue::Object(IMMUTABLE VALUE fields):
 					print(json::stringify(fields AT "name"))
 				END
 				CASE _:
@@ -19,15 +19,15 @@ PRIVATE FUNCTION main() RETURNS void:
 				END
 			END
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			print(message)
 		END
 	END
 	MATCH json::parse("[1,"):
-		CASE Success(value):
+		CASE Success(IMMUTABLE VALUE value):
 			print(json::stringify(value))
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			print(message)
 		END
 	END

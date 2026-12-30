@@ -5,9 +5,9 @@ stringifying are the native parse and stringify below.
 Import with: FROM std IMPORT json
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION as_string(value: JsonValue) RETURNS Maybe OF string:
+EXPORT FUNCTION as_string(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF string:
 	MATCH value:
-		CASE JsonValue::String(text):
+		CASE JsonValue::String(IMMUTABLE VALUE text):
 			RETURN Some(text)
 		END
 		CASE _:
@@ -16,9 +16,9 @@ EXPORT FUNCTION as_string(value: JsonValue) RETURNS Maybe OF string:
 	END
 END FUNCTION as_string
 
-EXPORT FUNCTION as_number(value: JsonValue) RETURNS Maybe OF float:
+EXPORT FUNCTION as_number(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF float:
 	MATCH value:
-		CASE JsonValue::Number(number):
+		CASE JsonValue::Number(IMMUTABLE VALUE number):
 			RETURN Some(number)
 		END
 		CASE _:
@@ -27,9 +27,9 @@ EXPORT FUNCTION as_number(value: JsonValue) RETURNS Maybe OF float:
 	END
 END FUNCTION as_number
 
-EXPORT FUNCTION as_boolean(value: JsonValue) RETURNS Maybe OF boolean:
+EXPORT FUNCTION as_boolean(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF boolean:
 	MATCH value:
-		CASE JsonValue::Boolean(flag):
+		CASE JsonValue::Boolean(IMMUTABLE VALUE flag):
 			RETURN Some(flag)
 		END
 		CASE _:
@@ -38,9 +38,9 @@ EXPORT FUNCTION as_boolean(value: JsonValue) RETURNS Maybe OF boolean:
 	END
 END FUNCTION as_boolean
 
-EXPORT FUNCTION as_array(value: JsonValue) RETURNS Maybe OF (ARRAY OF JsonValue):
+EXPORT FUNCTION as_array(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF (ARRAY OF JsonValue):
 	MATCH value:
-		CASE JsonValue::Array(items):
+		CASE JsonValue::Array(IMMUTABLE VALUE items):
 			RETURN Some(items)
 		END
 		CASE _:
@@ -49,9 +49,9 @@ EXPORT FUNCTION as_array(value: JsonValue) RETURNS Maybe OF (ARRAY OF JsonValue)
 	END
 END FUNCTION as_array
 
-EXPORT FUNCTION as_object(value: JsonValue) RETURNS Maybe OF (Map OF string TO JsonValue):
+EXPORT FUNCTION as_object(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF (Map OF string TO JsonValue):
 	MATCH value:
-		CASE JsonValue::Object(fields):
+		CASE JsonValue::Object(IMMUTABLE VALUE fields):
 			RETURN Some(fields)
 		END
 		CASE _:
@@ -63,7 +63,7 @@ END FUNCTION as_object
 ANNOTATIONS
 	inline()
 END
-EXPORT FUNCTION is_null(value: JsonValue) RETURNS boolean:
+EXPORT FUNCTION is_null(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE boolean:
 	MATCH value:
 		CASE JsonValue::Null:
 			RETURN TRUE
@@ -80,9 +80,9 @@ Field of an object value, or None when the value is not an
 object or the field is absent.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION get(value: JsonValue, field: string) RETURNS Maybe OF JsonValue:
+EXPORT FUNCTION get(IMMUTABLE VALUE value: JsonValue, IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE Maybe OF JsonValue:
 	MATCH as_object(value):
-		CASE Some(fields):
+		CASE Some(IMMUTABLE VALUE fields):
 			RETURN fields.get(field)
 		END
 		CASE None:
@@ -91,9 +91,9 @@ EXPORT FUNCTION get(value: JsonValue, field: string) RETURNS Maybe OF JsonValue:
 	END
 END FUNCTION get
 
-EXPORT FUNCTION string_field(value: JsonValue, field: string) RETURNS Maybe OF string:
+EXPORT FUNCTION string_field(IMMUTABLE VALUE value: JsonValue, IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE Maybe OF string:
 	MATCH get(value, field):
-		CASE Some(found):
+		CASE Some(IMMUTABLE VALUE found):
 			RETURN as_string(found)
 		END
 		CASE None:
@@ -102,9 +102,9 @@ EXPORT FUNCTION string_field(value: JsonValue, field: string) RETURNS Maybe OF s
 	END
 END FUNCTION string_field
 
-EXPORT FUNCTION number_field(value: JsonValue, field: string) RETURNS Maybe OF float:
+EXPORT FUNCTION number_field(IMMUTABLE VALUE value: JsonValue, IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE Maybe OF float:
 	MATCH get(value, field):
-		CASE Some(found):
+		CASE Some(IMMUTABLE VALUE found):
 			RETURN as_number(found)
 		END
 		CASE None:
@@ -118,9 +118,9 @@ DESCRIPTION
 Builds a JsonValue array from strings.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION from_strings(values: ARRAY OF string) RETURNS JsonValue:
-	MUTABLE VARIABLE items: ARRAY OF JsonValue = ARRAY END
-	FOR value: string IN values:
+EXPORT FUNCTION from_strings(IMMUTABLE VALUE values: ARRAY OF string) RETURNS IMMUTABLE VALUE JsonValue:
+	MUTABLE VALUE VARIABLE items: ARRAY OF JsonValue = ARRAY END
+	FOR IMMUTABLE VALUE value: string IN values:
 		items.push(JsonValue::String(value))
 	END
 	RETURN JsonValue::Array(items)
@@ -132,10 +132,10 @@ Builds a JsonValue object from parallel key/value arrays.
 Later duplicate keys win, matching the parser.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION from_pairs(keys: ARRAY OF string, values: ARRAY OF JsonValue) RETURNS JsonValue:
-	VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}
-	VARIABLE count: integer = min(len(keys), len(values))
-	FOR i: integer IN 0..count:
+EXPORT FUNCTION from_pairs(IMMUTABLE VALUE keys: ARRAY OF string, IMMUTABLE VALUE values: ARRAY OF JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
+	IMMUTABLE VALUE VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}
+	IMMUTABLE VALUE VARIABLE count: integer = min(len(keys), len(values))
+	FOR IMMUTABLE VALUE i: integer IN 0..count:
 		fields.insert(keys AT i, values AT i)
 	END
 	RETURN JsonValue::Object(fields)

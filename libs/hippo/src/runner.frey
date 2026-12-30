@@ -15,20 +15,20 @@ which keeps output deterministic.
 END DESCRIPTION
 END COMMENT
 PRIVATE STRUCTURE Selection:
-	PRIVATE FIELD list_only: boolean
-	PRIVATE FIELD filter: string
-	PRIVATE FIELD shard_index: integer
-	PRIVATE FIELD shard_count: integer
-	PRIVATE FIELD error: string
+	PRIVATE MUTABLE VALUE FIELD list_only: boolean
+	PRIVATE MUTABLE VALUE FIELD filter: string
+	PRIVATE MUTABLE VALUE FIELD shard_index: integer
+	PRIVATE MUTABLE VALUE FIELD shard_count: integer
+	PRIVATE MUTABLE VALUE FIELD error: string
 END STRUCTURE Selection
 
-PRIVATE FUNCTION parse_args(args: ARRAY OF string) RETURNS Selection:
-	MUTABLE VARIABLE selection: Selection =
+PRIVATE FUNCTION parse_args(IMMUTABLE VALUE args: ARRAY OF string) RETURNS IMMUTABLE VALUE Selection:
+	MUTABLE VALUE VARIABLE selection: Selection =
 		NEW Selection(list_only: FALSE, filter: EMPTY STRING, shard_index: 1, shard_count: 1,
 		error: EMPTY STRING)
-	MUTABLE VARIABLE i: integer = 0
+	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN len(args):
-		VARIABLE arg: string = args AT i
+		IMMUTABLE VALUE VARIABLE arg: string = args AT i
 		IF arg EQUAL "--" AND i EQUAL 0:
 			DO NOTHING
 		ELSE:
@@ -62,9 +62,9 @@ PRIVATE FUNCTION parse_args(args: ARRAY OF string) RETURNS Selection:
 	RETURN selection
 END FUNCTION parse_args
 
-PRIVATE FUNCTION parse_shard(selection: Selection, text: string) RETURNS Selection:
-	MUTABLE VARIABLE result: Selection = selection
-	VARIABLE parts: ARRAY OF string = text.split("/")
+PRIVATE FUNCTION parse_shard(IMMUTABLE VALUE selection: Selection, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Selection:
+	MUTABLE VALUE VARIABLE result: Selection = selection
+	IMMUTABLE VALUE VARIABLE parts: ARRAY OF string = text.split("/")
 	IF len(parts) NOT EQUAL 2:
 		BIND "shard must be <k>/<n>, got {text}" TO result.error
 		RETURN result
@@ -78,8 +78,8 @@ PRIVATE FUNCTION parse_shard(selection: Selection, text: string) RETURNS Selecti
 	RETURN result
 END FUNCTION parse_shard
 
-PRIVATE FUNCTION selected(selection: Selection, suite_name: string, test_name: string,
-	position: integer) RETURNS boolean:
+PRIVATE FUNCTION selected(IMMUTABLE VALUE selection: Selection, IMMUTABLE VALUE suite_name: string, IMMUTABLE VALUE test_name: string,
+	IMMUTABLE VALUE position: integer) RETURNS IMMUTABLE VALUE boolean:
 	IF selection.filter NOT EQUAL EMPTY STRING AND NOT "{suite_name}::{test_name}"
 		.contains(selection.filter):
 		RETURN FALSE
@@ -97,18 +97,18 @@ failure prints as it is found; the summary line is
 the selected tests, plus the selected test count.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURNS integer:
-	VARIABLE selection: Selection = parse_args(args)
+EXPORT FUNCTION run_suites(IMMUTABLE VALUE suites: ARRAY OF Suite, IMMUTABLE VALUE args: ARRAY OF string) RETURNS IMMUTABLE VALUE integer:
+	IMMUTABLE VALUE VARIABLE selection: Selection = parse_args(args)
 	IF selection.error NOT EQUAL EMPTY STRING:
 		print("hippo: {selection.error}")
 		RETURN 2
 	END
-	MUTABLE VARIABLE position: integer = 0
-	MUTABLE VARIABLE selected_tests: integer = 0
-	MUTABLE VARIABLE total: assert::Outcome = assert::outcome_new()
-	FOR current: Suite IN suites:
-		MUTABLE VARIABLE suite_selected: boolean = FALSE
-		FOR SHADOW test_case: TestCase IN current.tests:
+	MUTABLE VALUE VARIABLE position: integer = 0
+	MUTABLE VALUE VARIABLE selected_tests: integer = 0
+	MUTABLE VALUE VARIABLE total: assert::Outcome = assert::outcome_new()
+	FOR IMMUTABLE VALUE current: Suite IN suites:
+		MUTABLE VALUE VARIABLE suite_selected: boolean = FALSE
+		FOR IMMUTABLE VALUE SHADOW test_case: TestCase IN current.tests:
 			IF selected(selection, current.name, test_case.name, position):
 				BIND TRUE TO suite_selected
 			END
@@ -119,7 +119,7 @@ EXPORT FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURN
 		END
 		IF selection.list_only:
 			BIND position - len(current.tests) TO position
-			FOR SHADOW test_case: TestCase IN current.tests:
+			FOR IMMUTABLE VALUE SHADOW test_case: TestCase IN current.tests:
 				IF selected(selection, current.name, test_case.name, position):
 					print("{current.name}::{test_case.name}")
 					BIND selected_tests + 1 TO selected_tests
@@ -128,20 +128,20 @@ EXPORT FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURN
 			END
 			CONTINUE
 		END
-		VARIABLE setup_error: string = current.setup()
+		IMMUTABLE VALUE VARIABLE setup_error: string = current.setup()
 		IF setup_error NOT EQUAL EMPTY STRING:
 			BIND total.checks + 1 TO total.checks
-			MUTABLE VARIABLE failures: ARRAY OF string = total.failures
+			MUTABLE VALUE VARIABLE failures: ARRAY OF string = total.failures
 			failures.push("{current.name} setup: {setup_error}")
 			BIND failures TO total.failures
 			print("FAIL {current.name} setup: {setup_error}")
 		ELSE:
 			BIND position - len(current.tests) TO position
-			FOR SHADOW test_case: TestCase IN current.tests:
+			FOR IMMUTABLE VALUE SHADOW test_case: TestCase IN current.tests:
 				IF selected(selection, current.name, test_case.name, position):
 					BIND selected_tests + 1 TO selected_tests
-					VARIABLE outcome: assert::Outcome = test_case.run()
-					FOR failure: string IN outcome.failures:
+					IMMUTABLE VALUE VARIABLE outcome: assert::Outcome = test_case.run()
+					FOR IMMUTABLE VALUE failure: string IN outcome.failures:
 						print("FAIL {current.name}::{test_case.name}: {failure}")
 					END
 					total.absorb(outcome)
@@ -155,7 +155,7 @@ EXPORT FUNCTION run_suites(suites: ARRAY OF Suite, args: ARRAY OF string) RETURN
 		print("{selected_tests} tests listed")
 		RETURN 0
 	END
-	VARIABLE passed: integer = total.checks - len(total.failures)
+	IMMUTABLE VALUE VARIABLE passed: integer = total.checks - len(total.failures)
 	print("hippo: {passed}/{total.checks} checks passed, {len(total.failures)} failed, {selected_tests} tests selected")
 	RETURN CHOOSE 0 WHEN len(total.failures) EQUAL 0 OTHERWISE 1
 END FUNCTION run_suites
@@ -166,6 +166,6 @@ run with the process arguments: the suite program's
 main is `return hippo::run_main(suites)`.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION run_main(suites: ARRAY OF Suite) RETURNS integer:
+EXPORT FUNCTION run_main(IMMUTABLE VALUE suites: ARRAY OF Suite) RETURNS IMMUTABLE VALUE integer:
 	RETURN run_suites(suites, args())
 END FUNCTION run_main

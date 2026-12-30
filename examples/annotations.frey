@@ -12,8 +12,8 @@ std/reflect. Run with: freya run examples/annotations.frey
 END DESCRIPTION
 END COMMENT
 PUBLIC ANNOTATION Route(target = ARRAY TYPE, METHOD END, retention = runtime, repeatable = TRUE):
-	path: string
-	priority: integer = 0
+	IMMUTABLE VALUE path: string
+	IMMUTABLE VALUE priority: integer = 0
 END ANNOTATION Route
 
 PUBLIC ANNOTATION Internal(target = TYPE, retention = source, repeatable = FALSE):
@@ -23,14 +23,14 @@ ANNOTATIONS
 	must_use(reason = "the greeting is the point")
 	AND inline()
 END
-PRIVATE FUNCTION greet(name: string) RETURNS string:
+PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:
 	RETURN "hello, " + name
 END FUNCTION greet
 
 ANNOTATIONS
 	noinline()
 END
-PRIVATE FUNCTION health() RETURNS integer:
+PRIVATE FUNCTION health() RETURNS IMMUTABLE VALUE integer:
 	RETURN 200
 END FUNCTION health
 
@@ -39,32 +39,32 @@ ANNOTATIONS
 	AND Internal()
 END
 PRIVATE CLASS Server:
-	PUBLIC FIELD port: integer
-	PUBLIC CONSTRUCTOR(port: integer):
+	PUBLIC MUTABLE VALUE FIELD port: integer
+	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE port: integer):
 		BIND port TO SELF.port
 	END CONSTRUCTOR
 	ANNOTATIONS
 		Route(path = "/health", priority = 1)
 		AND Route(path = "/ready")
 	END
-	PUBLIC FUNCTION status(SELF: SELF) RETURNS integer:
+	PUBLIC FUNCTION status(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
 		RETURN health()
 	END FUNCTION status
 END CLASS Server
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(greet("freya"))
-	VARIABLE server: Server = NEW Server(8080)
+	IMMUTABLE VALUE VARIABLE server: Server = NEW Server(8080)
 	print(server.status())
 	MATCH reflect::type_info("Server"):
-		CASE Some(info):
+		CASE Some(IMMUTABLE VALUE info):
 			print(len(info.annotations))
 			print(info.annotations AT 0.name)
 			print(json::stringify(info.annotations AT 0.arguments.get("path")
 				.value_or(JsonValue::Null)))
 			print(json::stringify(info.annotations AT 0.arguments.get("priority")
 				.value_or(JsonValue::Null)))
-			FOR m: reflect::MethodInfo IN info.methods:
+			FOR IMMUTABLE VALUE m: reflect::MethodInfo IN info.methods:
 				IF m.name EQUAL "status":
 					print(len(m.annotations))
 				END

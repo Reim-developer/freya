@@ -31,12 +31,12 @@ void test_regression_178_jit_outermost_call_result(void) {
                                    "%d\n", i);
     }
     expect_output(
-        "PRIVATE FUNCTION show(x: integer) RETURNS void:\n"
+        "PRIVATE FUNCTION show(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(x)\n"
         "END FUNCTION show\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tFOR i: integer IN 0..100:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..100:\n"
         "\t\tshow(i)\n"
         "\tEND\n"
         "END FUNCTION main\n",
@@ -51,12 +51,12 @@ void test_regression_178_jit_outermost_call_result(void) {
     snprintf(expected + offset, sizeof expected - offset,
              "done\n");
     expect_output(
-        "PRIVATE FUNCTION run_case() RETURNS void:\n"
+        "PRIVATE FUNCTION run_case() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(9)\n"
         "END FUNCTION run_case\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tFOR i: integer IN 0..100:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..100:\n"
         "\t\tIF i EQUAL 1:\n"
         "\t\t\tCONTINUE\n"
         "\t\tEND\n"

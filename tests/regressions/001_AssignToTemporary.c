@@ -7,12 +7,12 @@
 void test_regression_001_assign_to_temporary(void) {
     RunResult result = run_source(
         "PRIVATE STRUCTURE P:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE P\n"
-        "PRIVATE FUNCTION make() RETURNS P:\n"
+        "PRIVATE FUNCTION make() RETURNS IMMUTABLE VALUE P:\n"
         "\tRETURN NEW P(x: 1)\n"
         "END FUNCTION make\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"before\")\n"
         "\tBIND 2 TO make().x\n"
         "END FUNCTION main\n");

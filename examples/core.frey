@@ -4,16 +4,16 @@ Core methods on arrays, strings, Maybe, and Result, plus
 constants, type aliases, assert, and math builtins.
 END DESCRIPTION
 END COMMENT
-PRIVATE CONSTANT LIMIT: integer = 100
+PRIVATE IMMUTABLE VALUE CONSTANT LIMIT: integer = 100
 PRIVATE TYPE Scores = ARRAY OF integer
 
-PRIVATE FUNCTION main() RETURNS void:
-	MUTABLE VARIABLE words: ARRAY OF string = ARRAY "pear", "apple", "fig" END
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	MUTABLE VALUE VARIABLE words: ARRAY OF string = ARRAY "pear", "apple", "fig" END
 	print(words.sort().join(", "))
-	VARIABLE scores: Scores = ARRAY 10, 20, 30 END
+	IMMUTABLE VALUE VARIABLE scores: Scores = ARRAY 10, 20, 30 END
 	print(scores.sum())
 	print("  freya  ".trim().upper())
-	print("42".parse_integer().map(ANONYMOUS FUNCTION (n: integer) RETURNS integer THEN n + 1)
+	print("42".parse_integer().map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n + 1)
 		.value_or(0))
 	print("nope".parse_integer().is_failure())
 	print(min(LIMIT, max(7, 42)))

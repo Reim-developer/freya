@@ -18,17 +18,17 @@ value. Named arguments are not accepted for these functions.
 | --- | --- | --- |
 | `args()` | `ARRAY OF string` | Arguments after the script path. An argument that is not valid UTF-8 is a runtime error. |
 | `env(name)` | `Maybe OF string` | Environment value; `Some("")` when set but empty, `None` when unset. A value that is not valid UTF-8 is a runtime error. Setting a variable is [std/env](env.md). |
-| `panic(value)` | diverging | Ends the program with a runtime error carrying `value`, displayed structurally. It has the expected type where one is known, so `CASE Failure(error) THEN panic(error)` type-checks as a match arm value, and a path ending in `panic(...)` counts as returning. |
-| `exit(code)` | diverging | Ends the program with `code` as the exit status, unwinding and releasing every live value. It has the expected type where one is known, so `VARIABLE x: integer = exit(1)` and `RETURN exit(1)` type-check, and a path ending in `exit(...)` counts as returning. |
+| `panic(value)` | diverging | Ends the program with a runtime error carrying `value`, displayed structurally. It has the expected type where one is known, so `CASE Failure(IMMUTABLE VALUE error) THEN panic(error)` type-checks as a match arm value, and a path ending in `panic(...)` counts as returning. |
+| `exit(code)` | diverging | Ends the program with `code` as the exit status, unwinding and releasing every live value. It has the expected type where one is known, so `IMMUTABLE VALUE VARIABLE x: integer = exit(1)` and `RETURN exit(1)` type-check, and a path ending in `exit(...)` counts as returning. |
 | `NEW Channel OF T(capacity: capacity)` | `Channel OF T` | Message queue with explicit capacity: 0 is a rendezvous channel (a send completes only when a receiver takes the value), a positive capacity bounds the queue and blocks `send` while full. |
 | `NEW Channel OF T(capacity: unbounded)` | `Channel OF T` | An unbounded message queue; `send` never blocks for space. |
 | `thread_spawn(closure)` | `JoinHandle OF T` | Runs the closure on a new OS thread with an isolated heap; captures are deep-copied. |
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(len(args()))
     print(env("FREYA_EXAMPLE_UNSET").is_none())
-    VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
+    IMMUTABLE VALUE VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
     channel.send(7)
     print(channel.recv().value_or(0))
 END FUNCTION main

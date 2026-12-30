@@ -19,55 +19,55 @@ Source-retention and builtin annotations never appear.
 END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE AnnotationInfo:
-	EXPORT FIELD name: string
-	EXPORT FIELD arguments: Map OF string TO JsonValue
+	EXPORT MUTABLE VALUE FIELD name: string
+	EXPORT MUTABLE VALUE FIELD arguments: Map OF string TO JsonValue
 END STRUCTURE AnnotationInfo
 
 EXPORT STRUCTURE FieldInfo:
-	EXPORT FIELD name: string
-	EXPORT FIELD type_name: string
-	EXPORT FIELD is_public: boolean
-	EXPORT FIELD annotations: ARRAY OF AnnotationInfo
+	EXPORT MUTABLE VALUE FIELD name: string
+	EXPORT MUTABLE VALUE FIELD type_name: string
+	EXPORT MUTABLE VALUE FIELD is_public: boolean
+	EXPORT MUTABLE VALUE FIELD annotations: ARRAY OF AnnotationInfo
 END STRUCTURE FieldInfo
 
 EXPORT STRUCTURE MethodInfo:
-	EXPORT FIELD name: string
-	EXPORT FIELD signature: string
-	EXPORT FIELD declaring_trait: Maybe OF string
-	EXPORT FIELD param_type_names: ARRAY OF string
-	EXPORT FIELD return_type_name: string
-	EXPORT FIELD is_public: boolean
-	EXPORT FIELD is_static: boolean
-	EXPORT FIELD is_property: boolean
-	EXPORT FIELD is_property_setter: boolean
-	EXPORT FIELD is_constructor: boolean
-	EXPORT FIELD mutable_self: boolean
-	EXPORT FIELD has_default: boolean
-	EXPORT FIELD annotations: ARRAY OF AnnotationInfo
+	EXPORT MUTABLE VALUE FIELD name: string
+	EXPORT MUTABLE VALUE FIELD signature: string
+	EXPORT MUTABLE VALUE FIELD declaring_trait: Maybe OF string
+	EXPORT MUTABLE VALUE FIELD param_type_names: ARRAY OF string
+	EXPORT MUTABLE VALUE FIELD return_type_name: string
+	EXPORT MUTABLE VALUE FIELD is_public: boolean
+	EXPORT MUTABLE VALUE FIELD is_static: boolean
+	EXPORT MUTABLE VALUE FIELD is_property: boolean
+	EXPORT MUTABLE VALUE FIELD is_property_setter: boolean
+	EXPORT MUTABLE VALUE FIELD is_constructor: boolean
+	EXPORT MUTABLE VALUE FIELD mutable_self: boolean
+	EXPORT MUTABLE VALUE FIELD has_default: boolean
+	EXPORT MUTABLE VALUE FIELD annotations: ARRAY OF AnnotationInfo
 END STRUCTURE MethodInfo
 
 EXPORT STRUCTURE VariantInfo:
-	EXPORT FIELD name: string
-	EXPORT FIELD payload_type_name: Maybe OF string
-	EXPORT FIELD annotations: ARRAY OF AnnotationInfo
+	EXPORT MUTABLE VALUE FIELD name: string
+	EXPORT MUTABLE VALUE FIELD payload_type_name: Maybe OF string
+	EXPORT MUTABLE VALUE FIELD annotations: ARRAY OF AnnotationInfo
 END STRUCTURE VariantInfo
 
 EXPORT STRUCTURE TypeInfo:
-	EXPORT FIELD name: string
-	EXPORT FIELD kind: string
-	EXPORT FIELD is_public: boolean
-	EXPORT FIELD type_params: ARRAY OF string
-	EXPORT FIELD fields: ARRAY OF FieldInfo
-	EXPORT FIELD methods: ARRAY OF MethodInfo
-	EXPORT FIELD variants: ARRAY OF VariantInfo
-	EXPORT FIELD supertraits: ARRAY OF string
-	EXPORT FIELD implemented_traits: ARRAY OF string
-	EXPORT FIELD annotations: ARRAY OF AnnotationInfo
+	EXPORT MUTABLE VALUE FIELD name: string
+	EXPORT MUTABLE VALUE FIELD kind: string
+	EXPORT MUTABLE VALUE FIELD is_public: boolean
+	EXPORT MUTABLE VALUE FIELD type_params: ARRAY OF string
+	EXPORT MUTABLE VALUE FIELD fields: ARRAY OF FieldInfo
+	EXPORT MUTABLE VALUE FIELD methods: ARRAY OF MethodInfo
+	EXPORT MUTABLE VALUE FIELD variants: ARRAY OF VariantInfo
+	EXPORT MUTABLE VALUE FIELD supertraits: ARRAY OF string
+	EXPORT MUTABLE VALUE FIELD implemented_traits: ARRAY OF string
+	EXPORT MUTABLE VALUE FIELD annotations: ARRAY OF AnnotationInfo
 END STRUCTURE TypeInfo
 
-PRIVATE FUNCTION as_object(value: JsonValue) RETURNS Map OF string TO JsonValue:
+PRIVATE FUNCTION as_object(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Map OF string TO JsonValue:
 	MATCH value:
-		CASE JsonValue::Object(fields):
+		CASE JsonValue::Object(IMMUTABLE VALUE fields):
 			RETURN fields
 		END
 		CASE _:
@@ -76,9 +76,9 @@ PRIVATE FUNCTION as_object(value: JsonValue) RETURNS Map OF string TO JsonValue:
 	END
 END FUNCTION as_object
 
-PRIVATE FUNCTION as_array(value: JsonValue) RETURNS ARRAY OF JsonValue:
+PRIVATE FUNCTION as_array(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE ARRAY OF JsonValue:
 	MATCH value:
-		CASE JsonValue::Array(items):
+		CASE JsonValue::Array(IMMUTABLE VALUE items):
 			RETURN items
 		END
 		CASE _:
@@ -87,9 +87,9 @@ PRIVATE FUNCTION as_array(value: JsonValue) RETURNS ARRAY OF JsonValue:
 	END
 END FUNCTION as_array
 
-PRIVATE FUNCTION as_string(value: JsonValue) RETURNS string:
+PRIVATE FUNCTION as_string(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE string:
 	MATCH value:
-		CASE JsonValue::String(text):
+		CASE JsonValue::String(IMMUTABLE VALUE text):
 			RETURN text
 		END
 		CASE _:
@@ -98,9 +98,9 @@ PRIVATE FUNCTION as_string(value: JsonValue) RETURNS string:
 	END
 END FUNCTION as_string
 
-PRIVATE FUNCTION as_boolean(value: JsonValue) RETURNS boolean:
+PRIVATE FUNCTION as_boolean(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE boolean:
 	MATCH value:
-		CASE JsonValue::Boolean(flag):
+		CASE JsonValue::Boolean(IMMUTABLE VALUE flag):
 			RETURN flag
 		END
 		CASE _:
@@ -109,9 +109,9 @@ PRIVATE FUNCTION as_boolean(value: JsonValue) RETURNS boolean:
 	END
 END FUNCTION as_boolean
 
-PRIVATE FUNCTION as_option_string(value: JsonValue) RETURNS Maybe OF string:
+PRIVATE FUNCTION as_option_string(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF string:
 	MATCH value:
-		CASE JsonValue::String(text):
+		CASE JsonValue::String(IMMUTABLE VALUE text):
 			RETURN Some(text)
 		END
 		CASE _:
@@ -120,22 +120,22 @@ PRIVATE FUNCTION as_option_string(value: JsonValue) RETURNS Maybe OF string:
 	END
 END FUNCTION as_option_string
 
-PRIVATE FUNCTION member(fields: Map OF string TO JsonValue, name: string) RETURNS JsonValue:
+PRIVATE FUNCTION member(IMMUTABLE VALUE fields: Map OF string TO JsonValue, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE JsonValue:
 	RETURN fields.get(name).value_or(JsonValue::Null)
 END FUNCTION member
 
-PRIVATE FUNCTION string_list(value: JsonValue) RETURNS ARRAY OF string:
-	MUTABLE VARIABLE result: ARRAY OF string = ARRAY END
-	FOR item: JsonValue IN as_array(value):
+PRIVATE FUNCTION string_list(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE ARRAY OF string:
+	MUTABLE VALUE VARIABLE result: ARRAY OF string = ARRAY END
+	FOR IMMUTABLE VALUE item: JsonValue IN as_array(value):
 		result.push(as_string(item))
 	END
 	RETURN result
 END FUNCTION string_list
 
-PRIVATE FUNCTION annotation_list(value: JsonValue) RETURNS ARRAY OF AnnotationInfo:
-	MUTABLE VARIABLE result: ARRAY OF AnnotationInfo = ARRAY END
-	FOR item: JsonValue IN as_array(value):
-		VARIABLE entry: Map OF string TO JsonValue = as_object(item)
+PRIVATE FUNCTION annotation_list(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE ARRAY OF AnnotationInfo:
+	MUTABLE VALUE VARIABLE result: ARRAY OF AnnotationInfo = ARRAY END
+	FOR IMMUTABLE VALUE item: JsonValue IN as_array(value):
+		IMMUTABLE VALUE VARIABLE entry: Map OF string TO JsonValue = as_object(item)
 		result.push(NEW AnnotationInfo(name: as_string(member(entry, "name")),
 			arguments: as_object(member(entry, "arguments"))))
 	END
@@ -149,9 +149,9 @@ declaration order. The name is the registry name ("Route"
 or "mod.Route"); a unique unqualified suffix also matches.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION annotations(info: TypeInfo, name: string) RETURNS ARRAY OF AnnotationInfo:
-	MUTABLE VARIABLE result: ARRAY OF AnnotationInfo = ARRAY END
-	FOR entry: AnnotationInfo IN info.annotations:
+EXPORT FUNCTION annotations(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE ARRAY OF AnnotationInfo:
+	MUTABLE VALUE VARIABLE result: ARRAY OF AnnotationInfo = ARRAY END
+	FOR IMMUTABLE VALUE entry: AnnotationInfo IN info.annotations:
 		IF entry.name EQUAL name OR entry.name.ends_with("." + name):
 			result.push(entry)
 		END
@@ -164,7 +164,7 @@ DESCRIPTION
 Every registry name, in deterministic declaration order.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION type_names() RETURNS ARRAY OF string:
+EXPORT FUNCTION type_names() RETURNS IMMUTABLE VALUE ARRAY OF string:
 	RETURN builtin::reflect_type_names()
 END FUNCTION type_names
 
@@ -178,25 +178,25 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION type_info(name: string) RETURNS Maybe OF TypeInfo:
-	VARIABLE raw: JsonValue = builtin::reflect_type_info(name)
+EXPORT FUNCTION type_info(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF TypeInfo:
+	IMMUTABLE VALUE VARIABLE raw: JsonValue = builtin::reflect_type_info(name)
 	MATCH raw:
 		CASE JsonValue::Null:
 			RETURN None
 		END
 		CASE _:
-			VARIABLE fields: Map OF string TO JsonValue = as_object(raw)
-			MUTABLE VARIABLE field_infos: ARRAY OF FieldInfo = ARRAY END
-			FOR item: JsonValue IN as_array(member(fields, "fields")):
-				VARIABLE entry: Map OF string TO JsonValue = as_object(item)
+			IMMUTABLE VALUE VARIABLE fields: Map OF string TO JsonValue = as_object(raw)
+			MUTABLE VALUE VARIABLE field_infos: ARRAY OF FieldInfo = ARRAY END
+			FOR IMMUTABLE VALUE item: JsonValue IN as_array(member(fields, "fields")):
+				IMMUTABLE VALUE VARIABLE entry: Map OF string TO JsonValue = as_object(item)
 				field_infos.push(NEW FieldInfo(name: as_string(member(entry, "name")),
 					type_name: as_string(member(entry, "type_name")),
 					is_public: as_boolean(member(entry, "is_public")),
 					annotations: annotation_list(member(entry, "annotations"))))
 			END
-			MUTABLE VARIABLE method_infos: ARRAY OF MethodInfo = ARRAY END
-			FOR item: JsonValue IN as_array(member(fields, "methods")):
-				VARIABLE entry: Map OF string TO JsonValue = as_object(item)
+			MUTABLE VALUE VARIABLE method_infos: ARRAY OF MethodInfo = ARRAY END
+			FOR IMMUTABLE VALUE item: JsonValue IN as_array(member(fields, "methods")):
+				IMMUTABLE VALUE VARIABLE entry: Map OF string TO JsonValue = as_object(item)
 				method_infos.push(NEW MethodInfo(name: as_string(member(entry, "name")),
 					signature: as_string(member(entry, "signature")),
 					declaring_trait: as_option_string(member(entry, "declaring_trait")),
@@ -211,9 +211,9 @@ EXPORT FUNCTION type_info(name: string) RETURNS Maybe OF TypeInfo:
 					has_default: as_boolean(member(entry, "has_default")),
 					annotations: annotation_list(member(entry, "annotations"))))
 			END
-			MUTABLE VARIABLE variant_infos: ARRAY OF VariantInfo = ARRAY END
-			FOR item: JsonValue IN as_array(member(fields, "variants")):
-				VARIABLE entry: Map OF string TO JsonValue = as_object(item)
+			MUTABLE VALUE VARIABLE variant_infos: ARRAY OF VariantInfo = ARRAY END
+			FOR IMMUTABLE VALUE item: JsonValue IN as_array(member(fields, "variants")):
+				IMMUTABLE VALUE VARIABLE entry: Map OF string TO JsonValue = as_object(item)
 				variant_infos.push(NEW VariantInfo(name: as_string(member(entry, "name")),
 					payload_type_name: as_option_string(member(entry, "payload_type_name")),
 					annotations: annotation_list(member(entry, "annotations"))))
@@ -236,8 +236,8 @@ Field of a type by name, or None. Private class fields are
 listed; reading their values is denied by get_field.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION field(info: TypeInfo, name: string) RETURNS Maybe OF FieldInfo:
-	FOR entry: FieldInfo IN info.fields:
+EXPORT FUNCTION field(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF FieldInfo:
+	FOR IMMUTABLE VALUE entry: FieldInfo IN info.fields:
 		IF entry.name EQUAL name:
 			RETURN Some(entry)
 		END
@@ -250,8 +250,8 @@ DESCRIPTION
 Variant of an enumeration type by name, or None.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION variant(info: TypeInfo, name: string) RETURNS Maybe OF VariantInfo:
-	FOR entry: VariantInfo IN info.variants:
+EXPORT FUNCTION variant(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF VariantInfo:
+	FOR IMMUTABLE VALUE entry: VariantInfo IN info.variants:
 		IF entry.name EQUAL name:
 			RETURN Some(entry)
 		END
@@ -266,17 +266,17 @@ For a structure or class, trait implementation methods are part of
 its own method list, with declaring_trait set.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION method(info: TypeInfo, name: string) RETURNS Maybe OF MethodInfo:
-	FOR entry: MethodInfo IN info.methods:
+EXPORT FUNCTION method(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF MethodInfo:
+	FOR IMMUTABLE VALUE entry: MethodInfo IN info.methods:
 		IF entry.name EQUAL name:
 			RETURN Some(entry)
 		END
 	END
-	FOR super_name: string IN info.supertraits:
+	FOR IMMUTABLE VALUE super_name: string IN info.supertraits:
 		MATCH type_info(super_name):
-			CASE Some(super_info):
+			CASE Some(IMMUTABLE VALUE super_info):
 				MATCH method(super_info, name):
-					CASE Some(found):
+					CASE Some(IMMUTABLE VALUE found):
 						RETURN Some(found)
 					END
 					CASE None:
@@ -298,7 +298,7 @@ Declared type name of a value. A dynamic value reports its concrete
 type; a generic instantiation reports "Box OF integer".
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC FUNCTION type_name(value: T) WHERE T: typing::AnyType RETURNS string:
+EXPORT GENERIC FUNCTION type_name(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE string:
 	RETURN builtin::reflect_type_name(value)
 END FUNCTION type_name
 
@@ -312,8 +312,8 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT GENERIC FUNCTION get_field(value: T,
-	name: string) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string:
+EXPORT GENERIC FUNCTION get_field(IMMUTABLE VALUE value: T,
+	IMMUTABLE VALUE name: string) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string:
 	RETURN builtin::reflect_get_field(value, name)
 END FUNCTION get_field
 
@@ -328,8 +328,8 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT GENERIC FUNCTION call_dynamic(value: T, name: string,
-	args: ARRAY OF JsonValue) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND string:
+EXPORT GENERIC FUNCTION call_dynamic(IMMUTABLE VALUE value: T, IMMUTABLE VALUE name: string,
+	IMMUTABLE VALUE args: ARRAY OF JsonValue) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string:
 	RETURN builtin::reflect_call_dynamic(value, name, args)
 END FUNCTION call_dynamic
 
@@ -346,7 +346,7 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT GENERIC FUNCTION to_json(value: T) WHERE T: typing::AnyType RETURNS Result OF JsonValue AND
+EXPORT GENERIC FUNCTION to_json(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND
 	string:
 	RETURN builtin::reflect_to_json(value)
 END FUNCTION to_json
@@ -362,7 +362,7 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT GENERIC FUNCTION from_json(value: JsonValue) WHERE T: typing::AnyType RETURNS Result OF T AND
+EXPORT GENERIC FUNCTION from_json(IMMUTABLE VALUE value: JsonValue) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF T AND
 	string:
 	RETURN builtin::reflect_from_json OF T(value)
 END FUNCTION from_json

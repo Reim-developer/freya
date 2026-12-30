@@ -66,7 +66,7 @@ static void expect_string_import_rejected(
     LoadResult result;
     char source[512];
     snprintf(source, sizeof source,
-             "%sPRIVATE FUNCTION main() RETURNS void:\n"
+             "%sPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(1)\n"
              "END FUNCTION main\n",
              import_line);
@@ -104,25 +104,25 @@ void test_regression_086_string_import_rejected(void) {
     test_make_dir_in(work_dir, "lib/core");
     test_write_file_in(work_dir, "build.frey",
                "FROM std IMPORT build\n"
-               "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+               "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
                "\tb.public_module(\"core::net\", files: ARRAY \"lib/core/net.frey\" END)\n"
                "\tb.module(\"core::helper\", files: ARRAY \"lib/core/helper.frey\" END)\n"
-               "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+               "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
                "\tRETURN b.graph(ARRAY app END)\n"
                "END FUNCTION targets\n");
     test_write_file_in(work_dir, "lib/core.frey",
-               "PUBLIC FUNCTION answer() RETURNS integer:\n"
+               "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 42\n"
                "END FUNCTION answer\n");
     test_write_file_in(work_dir, "lib/core/net.frey",
-               "PUBLIC CONSTANT NET: integer = 7\n");
+               "PUBLIC IMMUTABLE VALUE CONSTANT NET: integer = 7\n");
     test_write_file_in(work_dir, "lib/core/helper.frey",
-               "PUBLIC FUNCTION bonus() RETURNS integer:\n"
+               "PUBLIC FUNCTION bonus() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 1\n"
                "END FUNCTION bonus\n");
     test_write_file_in(work_dir, "lib/util.frey",
-               "PUBLIC FUNCTION util() RETURNS integer:\n"
+               "PUBLIC FUNCTION util() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 3\n"
                "END FUNCTION util\n");
 
@@ -146,7 +146,7 @@ void test_regression_086_string_import_rejected(void) {
     test_write_file_in(work_dir, "src/main.frey",
                "FROM core IMPORT core\n"
                "FROM core IMPORT net\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(core::answer() + net::NET)\n"
                "END FUNCTION main\n");
     result = load_entry("src/main.frey");
@@ -157,7 +157,7 @@ void test_regression_086_string_import_rejected(void) {
        import from outside its crate. */
     test_write_file_in(work_dir, "src/main.frey",
                "FROM core IMPORT helper\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(helper::bonus())\n"
                "END FUNCTION main\n");
     result = load_entry("src/main.frey");
@@ -172,7 +172,7 @@ void test_regression_086_string_import_rejected(void) {
        it is laid out in the project. */
     test_write_file_in(work_dir, "src/main.frey",
                "FROM util IMPORT util\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(util::util())\n"
                "END FUNCTION main\n");
     result = load_entry("src/main.frey");

@@ -5,6 +5,6 @@ base declared in ../net.frey directly: private is
 module-private across the files of one module.
 END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION net_status() RETURNS integer:
+PUBLIC FUNCTION net_status() RETURNS IMMUTABLE VALUE integer:
 	RETURN base() + NET
 END FUNCTION net_status

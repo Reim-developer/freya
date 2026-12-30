@@ -156,12 +156,12 @@ void test_regression_051_dns_resolution_timeout(void) {
        establishment (the stalled TLS handshake). */
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tMATCH https::request(\"GET\", \"https://127.0.0.1:%d/\", ARRAY END, connect_timeout_ms: 300, read_timeout_ms: 30000):\n"
-             "\t\tCASE Success(body):\n"
+             "\t\tCASE Success(IMMUTABLE VALUE body):\n"
              "\t\t\tprint(body)\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(message)\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -182,12 +182,12 @@ void test_regression_051_dns_resolution_timeout(void) {
     /* Total deadline expires first during establishment. */
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tMATCH https::request(\"GET\", \"https://127.0.0.1:%d/\", ARRAY END, connect_timeout_ms: 30000, read_timeout_ms: 30000, total_timeout_ms: 300):\n"
-             "\t\tCASE Success(body):\n"
+             "\t\tCASE Success(IMMUTABLE VALUE body):\n"
              "\t\t\tprint(body)\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(message)\n"
              "\t\tEND\n"
              "\tEND\n"

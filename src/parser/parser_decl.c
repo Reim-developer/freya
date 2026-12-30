@@ -187,7 +187,7 @@ static const char *method_display_name(const FreyaFunction *function) {
 }
 
 /* The two bodyless function declarations share one signature
-   shape. UNSAFE FOREIGN FUNCTION name(params) RETURNS type
+   shape. UNSAFE FOREIGN FUNCTION name(params) RETURNS IMMUTABLE VALUE type
    FROM LIBRARY "LIBRARY" is the named unsafe boundary: the
    UNSAFE marker is mandatory, the signature is trusted,
    never verified against the C library, and every call site
@@ -195,7 +195,7 @@ static const char *method_display_name(const FreyaFunction *function) {
    is loaded lazily at the first call. An explicit SYMBOL
    "c_name" clause after the library clause renames the
    symbol; without it the symbol is the function name.
-   NATIVE FUNCTION name(params) RETURNS type is the embedder
+   NATIVE FUNCTION name(params) RETURNS IMMUTABLE VALUE type is the embedder
    boundary: the embedding program supplies the
    implementation by registering a callback under the
    declared name, values cross as checked embedding trees,
@@ -332,8 +332,8 @@ void freya_parser_parse_struct(Parser *parser, FreyaProgram *program,
                 freya_parser_parse_visibility(parser, &field_pub);
             freya_parser_require_visibility(
                 parser, written, field_span, "structure field",
-                "write 'PUBLIC FIELD name: TYPE' or "
-                "'PRIVATE FIELD name: TYPE'");
+                "write 'PUBLIC MUTABLE VALUE FIELD name: TYPE' or "
+                "'PRIVATE MUTABLE VALUE FIELD name: TYPE'");
             if (!written) {
                 field_pub = 1;
             }
@@ -1473,23 +1473,25 @@ void freya_parser_parse_alias(Parser *parser, FreyaProgram *program, int is_pub)
     FREYA_VEC_PUSH(parser->arena, &program->aliases, FreyaAliasDecl, decl);
 }
 void freya_parser_parse_constant(Parser *parser, FreyaProgram *program, int is_pub) {
-    FreyaSpan span = advance(parser)->span;
-    if (freya_parser_reference_prefix_ahead(parser)) {
-        freya_parser_error_ex(
-            parser, peek(parser)->span,
-            FREYA_DIAG_PARSE_INVALID_DECLARATION,
-            "a constant cannot be a reference",
-            "declare a reference binding inside a function, as in "
-            "'REFERENCE VARIABLE name: TYPE = place'",
-            "'CONSTANT REFERENCE' is not a form; constants are "
-            "compile-time literals and cannot alias a place");
-        advance(parser); /* reference */
-    }
-    const FreyaToken *name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a constant name");
+    FreyaSpan span = peek(parser)->span;
+    int is_mutable = 0;
+    int is_reference = 0;
+    const FreyaToken *name;
     FreyaConstantDecl decl;
+    freya_parser_parse_binding_mode_restricted(
+        parser, &is_mutable, &is_reference, NULL, 0, 0,
+        "a constant binding");
+    if (!match_word(parser, "CONSTANT")) {
+        freya_parser_error_at(parser, peek(parser)->span,
+                              FREYA_DIAG_PARSE_EXPECTED,
+                              "expected 'CONSTANT' after the binding mode");
+    }
+    name = freya_parser_expect(parser, FREYA_TOK_IDENT, "a constant name");
     memset(&decl, 0, sizeof decl);
     decl.name = name->text; decl.span = span; decl.is_pub = is_pub;
     decl.name_span = name->span;
+    decl.is_mutable = is_mutable;
+    decl.is_reference = is_reference;
     freya_parser_take_annotations(parser, &decl.annotations);
     if (check(parser, FREYA_TOK_ASSIGN)) {
         decl.type = NULL;

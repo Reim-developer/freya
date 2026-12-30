@@ -37,10 +37,10 @@ void test_regression_214_jit_array_push_inline(void) {
        checksum proves every element landed. */
     {
         RunResult hot = run_source_options(
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tMUTABLE VARIABLE xs: ARRAY OF integer = "
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
             "ARRAY END\n"
-            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN 20000:\n"
             "\t\txs.push(i)\n"
             "\t\tBIND i + 1 TO i\n"
@@ -70,11 +70,11 @@ void test_regression_214_jit_array_push_inline(void) {
        the old length and contents. Heap elements move into
        the spare slot with their ownership intact. */
     expect_both(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE xs: ARRAY OF string = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF string = "
         "ARRAY \"a\", \"b\" END\n"
-        "\tVARIABLE alias: ARRAY OF string = xs\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tIMMUTABLE VALUE VARIABLE alias: ARRAY OF string = xs\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 100:\n"
         "\t\txs.push(\"x{i}\")\n"
         "\t\tBIND i + 1 TO i\n"

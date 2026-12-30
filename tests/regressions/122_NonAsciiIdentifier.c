@@ -49,30 +49,30 @@ void test_regression_122_non_ascii_identifier(void) {
     RunResult result;
 
     /* Mixed ASCII/non-ASCII run: one diagnostic spanning the
-       whole identifier (13 bytes from offset 9). */
-    expect_one_lex_diag("VARIABLE số_lượng: integer = 3\n", message,
+       whole identifier (13 bytes from offset 25). */
+    expect_one_lex_diag("IMMUTABLE VALUE VARIABLE số_lượng: integer = 3\n", message,
                         sizeof message, &span);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(message, "identifiers are ASCII-only"), message);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(message, "U+1ED1"), message);
-    TEST_ASSERT_EQUAL_UINT(9, (unsigned)span.offset);
+    TEST_ASSERT_EQUAL_UINT(25, (unsigned)span.offset);
     TEST_ASSERT_EQUAL_UINT(13, (unsigned)span.length);
     TEST_ASSERT_EQUAL_UINT(1, (unsigned)span.line);
-    TEST_ASSERT_EQUAL_UINT(10, (unsigned)span.column);
+    TEST_ASSERT_EQUAL_UINT(26, (unsigned)span.column);
 
     /* A purely non-ASCII (CJK) name is one run too. */
-    expect_one_lex_diag("VARIABLE 变量: integer = 3\n", message,
+    expect_one_lex_diag("IMMUTABLE VALUE VARIABLE 变量: integer = 3\n", message,
                         sizeof message, &span);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(message, "identifiers are ASCII-only"), message);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(message, "U+53D8"), message);
-    TEST_ASSERT_EQUAL_UINT(9, (unsigned)span.offset);
+    TEST_ASSERT_EQUAL_UINT(25, (unsigned)span.offset);
     TEST_ASSERT_EQUAL_UINT(6, (unsigned)span.length);
 
     /* Used twice: two diagnostics total, no parser cascade. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE số_lượng: integer = 3\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE số_lượng: integer = 3\n"
         "\tprint(số_lượng)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -81,8 +81,8 @@ void test_regression_122_non_ascii_identifier(void) {
                                        "error["));
 
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE 变量: integer = 3\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE 变量: integer = 3\n"
         "\tprint(变量)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -93,7 +93,7 @@ void test_regression_122_non_ascii_identifier(void) {
     /* UTF-8 in strings and comments is ordinary text. */
     result = run_source(
         "/* số lượng */\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"số lượng\")\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -102,7 +102,7 @@ void test_regression_122_non_ascii_identifier(void) {
 
     /* Invalid UTF-8 is the single E0105, with no per-byte
        E0101 cascade after it. */
-    expect_one_lex_diag("VARIABLE \xffx: integer = 3\n",
+    expect_one_lex_diag("IMMUTABLE VALUE VARIABLE \xffx: integer = 3\n",
                         message, sizeof message, &span);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(message, "invalid UTF-8"), message);

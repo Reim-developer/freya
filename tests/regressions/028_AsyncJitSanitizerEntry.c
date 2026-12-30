@@ -12,9 +12,9 @@ void test_regression_028_async_jit_sanitizer_entry(void) {
     const char *source =
         "FROM std IMPORT asynchronous\n"
         "FROM std::asynchronous IMPORT block_on_task\n"
-        "PRIVATE ASYNCHRONOUS FUNCTION step(x: integer) RETURNS Future OF integer:\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tFOR i: integer IN 0..x:\n"
+        "PRIVATE ASYNCHRONOUS FUNCTION step(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer:\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..x:\n"
         "\t\tBIND total + i TO total\n"
         "\t\tIF i % 3 EQUAL 0:\n"
         "\t\t\tAWAIT asynchronous::yield_now()\n"
@@ -22,7 +22,7 @@ void test_regression_028_async_jit_sanitizer_entry(void) {
         "\tEND\n"
         "\tRETURN total\n"
         "END FUNCTION step\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(block_on_task(step(10)))\n"
         "END FUNCTION main\n";
     RunResult jit = run_source_options(source, 1, 1);

@@ -107,16 +107,16 @@ libcurl, the HTTP client engine.
 ```freya check
 FROM std IMPORT tcp
 
-PRIVATE FUNCTION fetch() RETURNS Result OF string AND string:
-    VARIABLE stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080) OTHERWISE ERROR
-    VARIABLE sent: integer = stream.write("ping") OTHERWISE ERROR
+PRIVATE FUNCTION fetch() RETURNS IMMUTABLE VALUE Result OF string AND string:
+    IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080) OTHERWISE ERROR
+    IMMUTABLE VALUE VARIABLE sent: integer = stream.write("ping") OTHERWISE ERROR
     print(sent)
-    VARIABLE reply: string = stream.read(4096) OTHERWISE ERROR
+    IMMUTABLE VALUE VARIABLE reply: string = stream.read(4096) OTHERWISE ERROR
     stream.close()
     RETURN Success(reply)
 END FUNCTION fetch
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(fetch().is_success())
 END FUNCTION main
 ```

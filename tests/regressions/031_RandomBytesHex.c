@@ -10,9 +10,9 @@
 void test_regression_031_random_bytes_hex(void) {
     RunResult result = run_source(
         "FROM std IMPORT crypto\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE a: string = crypto::random_bytes(32)\n"
-        "\tVARIABLE b: string = crypto::random_bytes(32)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE a: string = crypto::random_bytes(32)\n"
+        "\tIMMUTABLE VALUE VARIABLE b: string = crypto::random_bytes(32)\n"
         "\tprint(len(a))\n"
         "\tprint(len(b))\n"
         "\tprint(a NOT EQUAL b)\n"

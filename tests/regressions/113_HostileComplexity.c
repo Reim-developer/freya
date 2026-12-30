@@ -71,18 +71,18 @@ void test_regression_113_hostile_complexity(void) {
     memset(&source, 0, sizeof source);
     source_add(&source,
                "PRIVATE STRUCTURE S0:\n"
-               "\tPUBLIC FIELD x: integer\n"
+               "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
                "END STRUCTURE S0\n");
     for (i = 1; i <= 32; i++) {
         source_addf(&source,
                     "PRIVATE STRUCTURE S%d:\n"
-                    "\tPUBLIC FIELD a: S%d\n"
-                    "\tPUBLIC FIELD b: S%d\n"
+                    "\tPUBLIC MUTABLE VALUE FIELD a: S%d\n"
+                    "\tPUBLIC MUTABLE VALUE FIELD b: S%d\n"
                     "END STRUCTURE S%d\n",
                     i, i - 1, i - 1, i);
     }
     source_add(&source,
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(1)\n"
                "END FUNCTION main\n");
     result = run_source(source.data);
@@ -95,12 +95,12 @@ void test_regression_113_hostile_complexity(void) {
     memset(&source, 0, sizeof source);
     for (i = 0; i < 1200; i++) {
         source_addf(&source,
-                    "PRIVATE FUNCTION some_long_function_name_%d(x: integer) RETURNS integer:\n"
+                    "PRIVATE FUNCTION some_long_function_name_%d(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
                     "\tRETURN x\n"
                     "END FUNCTION some_long_function_name_%d\n",
                     i, i);
     }
-    source_add(&source, "PRIVATE FUNCTION main() RETURNS void:\n");
+    source_add(&source, "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n");
     for (i = 0; i < 1200; i++) {
         source_addf(&source,
                     "\tprint(some_long_function_nam_%d(1))\n", i);
@@ -118,13 +118,13 @@ void test_regression_113_hostile_complexity(void) {
        same shape arrives through JSON objects with
        generated keys. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE map: Map OF string TO integer = Map OF string TO integer {}\n"
-        "\tFOR i: integer IN 10000..22000:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE map: Map OF string TO integer = Map OF string TO integer {}\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 10000..22000:\n"
         "\t\tmap.insert(\"key{i}\", i)\n"
         "\tEND\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tFOR i: integer IN 10000..22000:\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 10000..22000:\n"
         "\t\tBIND total + map.get(\"key{i}\").value_or(0) TO total\n"
         "\tEND\n"
         "\tprint(total)\n"
@@ -145,8 +145,8 @@ void test_regression_113_hostile_complexity(void) {
         char *formatted;
         memset(&source, 0, sizeof source);
         source_add(&source,
-                   "PRIVATE FUNCTION main() RETURNS void:\n"
-                   "\tVARIABLE a: integer = 1\n"
+                   "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                   "\tIMMUTABLE VALUE VARIABLE a: integer = 1\n"
                    "\tprint(a");
         for (i = 0; i < 400; i++) {
             source_add(&source, " LESS THAN a");
@@ -191,17 +191,17 @@ void test_regression_113_hostile_complexity(void) {
         memset(&source, 0, sizeof source);
         source_add(&source,
                    "FROM std IMPORT fs\n"
-                   "PRIVATE FUNCTION main() RETURNS void:\n"
+                   "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                    "\tMATCH fs::glob(\"freya-regression-113-glob\", \"*");
         for (i = 0; i < 40; i++) {
             source_add(&source, "a");
         }
         source_add(&source,
                    "b\"):\n"
-                   "\t\tCASE Success(names):\n"
+                   "\t\tCASE Success(IMMUTABLE VALUE names):\n"
                    "\t\t\tprint(len(names))\n"
                    "\t\tEND\n"
-                   "\t\tCASE Failure(message):\n"
+                   "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                    "\t\t\tprint(message)\n"
                    "\t\tEND\n"
                    "\tEND\n"
@@ -256,7 +256,7 @@ void test_regression_113_hostile_complexity(void) {
         snprintf(program, sizeof program,
                  "FROM std IMPORT env\n"
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tenv::set(\"HTTP_PROXY\", \"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"http_proxy\", \"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"NO_PROXY\", EMPTY STRING)\n"

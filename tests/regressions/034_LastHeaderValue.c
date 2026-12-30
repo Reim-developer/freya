@@ -29,7 +29,7 @@ void test_regression_034_last_header_value(void) {
     TEST_ASSERT_TRUE(regression_server_start(&server, 3, responses));
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/a\").value_or(\"ERR\"))\n"
              "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/b\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
              "END FUNCTION main\n",

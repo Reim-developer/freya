@@ -3,7 +3,7 @@ FROM core::net IMPORT http
 FROM core IMPORT net
 FROM std::strings IMPORT capitalize
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(core::ANSWER + http::status())
 	print(net::net_status())
 	print(capitalize("freya"))

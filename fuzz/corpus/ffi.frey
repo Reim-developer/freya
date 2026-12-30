@@ -7,13 +7,13 @@ only inside an unsafe expression.
 Run with: freya run examples/ffi.frey
 END DESCRIPTION
 END COMMENT
-PRIVATE UNSAFE FOREIGN FUNCTION labs(x: integer) RETURNS integer FROM LIBRARY "c" SYMBOL "labs"
-PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(s: string) RETURNS u64 FROM LIBRARY "c" SYMBOL "strlen"
+PRIVATE UNSAFE FOREIGN FUNCTION labs(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY "c" SYMBOL "labs"
+PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(IMMUTABLE VALUE s: string) RETURNS IMMUTABLE VALUE u64 FROM LIBRARY "c" SYMBOL "strlen"
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(UNSAFE labs(-42))
 	print(UNSAFE c_strlen("hello"))
-	VARIABLE p: pointer = UNSAFE ffi::alloc(8)
+	IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(8)
 	UNSAFE ffi::write_integer(p, 1234)
 	print(UNSAFE ffi::read_integer(p))
 	UNSAFE ffi::free(p)

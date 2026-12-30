@@ -16,12 +16,12 @@ void test_regression_015_long_witness(void) {
     for (i = 0; i < 80; i++) {
         used += (size_t)snprintf(
             source + used, sizeof source - used,
-            "\tPUBLIC FIELD field_number_%03d_with_a_long_name: integer\n", i);
+            "\tPUBLIC MUTABLE VALUE FIELD field_number_%03d_with_a_long_name: integer\n", i);
     }
     used += (size_t)snprintf(source + used, sizeof source - used,
                              "END STRUCTURE Big\n"
-                             "PRIVATE FUNCTION main() RETURNS void:\n"
-                             "\tVARIABLE b: Big = NEW Big(");
+                             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                             "\tIMMUTABLE VALUE VARIABLE b: Big = NEW Big(");
     for (i = 0; i < 80; i++) {
         used += (size_t)snprintf(
             source + used, sizeof source - used,

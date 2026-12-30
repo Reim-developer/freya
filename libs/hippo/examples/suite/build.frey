@@ -1,5 +1,5 @@
 FROM std IMPORT build
 
-PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
+PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 	RETURN b.graph(ARRAY END)
 END FUNCTION targets

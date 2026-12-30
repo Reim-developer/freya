@@ -5,7 +5,7 @@ membership, slicing, and range values.
 Run with: freya run examples/operators.frey
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(6 & 3)
 	print(1 << 10)
 	print(-16 >> 2)
@@ -13,18 +13,18 @@ PRIVATE FUNCTION main() RETURNS void:
 	print(-2 ** 2)
 	print(-7 DIV 2)
 	print("ab" * 3)
-	MUTABLE VARIABLE total: integer = 10
+	MUTABLE VALUE VARIABLE total: integer = 10
 	BIND total + 5 TO total
 	BIND total << 2 TO total
 	BIND total + 1 TO total
 	print(total)
 	print(CHOOSE "big" WHEN total GREATER THAN 50 OTHERWISE "small")
-	VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
+	IMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
 	print(3 IN xs)
 	print("ell" IN "hello")
 	print(xs AT 1..3 AT 0)
 	print("hello" AT 1..4)
-	VARIABLE span: range = 2..=5
+	IMMUTABLE VALUE VARIABLE span: range = 2..=5
 	print(len(span))
 	print(5 IN span)
 END FUNCTION main

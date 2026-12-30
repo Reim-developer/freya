@@ -11,12 +11,12 @@ void test_regression_004_two_node_cycle_collect(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult result = run_source(
         "PRIVATE STRUCTURE Node:\n"
-        "\tPUBLIC FIELD items: ARRAY OF Node\n"
-        "\tPUBLIC FIELD value: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "END STRUCTURE Node\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE a: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 1) END\n"
-        "\tMUTABLE VARIABLE b: ARRAY OF Node = ARRAY NEW Node(items: a, value: 2) END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE a: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 1) END\n"
+        "\tMUTABLE VALUE VARIABLE b: ARRAY OF Node = ARRAY NEW Node(items: a, value: 2) END\n"
         "\tBIND b TO a AT 0.items\n"
         "\tprint(a AT 0.items AT 0.value)\n"
         "END FUNCTION main\n");

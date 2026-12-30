@@ -236,7 +236,7 @@ void freya_checker_validate_supertraits(FreyaChecker *checker,
                 checker, bound->span,
                 FREYA_DIAG_PARSE_INVALID_DECLARATION,
                 "'Function' is reserved for the function type "
-                "Function(A) returns B and cannot name a trait");
+                "Function(IMMUTABLE VALUE A) returns B and cannot name a trait");
             continue;
         }
         if (bound->module_alias != NULL) {
@@ -1135,7 +1135,7 @@ static void validate_bound_leaf(FreyaChecker *checker,
             checker, bound->span,
             FREYA_DIAG_PARSE_INVALID_DECLARATION,
             "'Function' is reserved for the function type "
-            "Function(A) returns B and cannot name a trait");
+            "Function(IMMUTABLE VALUE A) returns B and cannot name a trait");
         return;
     }
     if (freya_checker_is_any_type_bound(checker, bound)) {

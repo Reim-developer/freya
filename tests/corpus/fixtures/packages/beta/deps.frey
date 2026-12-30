@@ -1,6 +1,6 @@
 FROM std IMPORT deps
 
-PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:
+PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
 	d.package("beta", version: "0.1.0")
 	RETURN d.manifest(ARRAY END)
 END FUNCTION manifest

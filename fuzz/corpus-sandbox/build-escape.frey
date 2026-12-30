@@ -1,6 +1,6 @@
 FROM std IMPORT fs
 FROM std IMPORT build
-PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
-	VARIABLE present: boolean = fs::exists("/etc/passwd")
+PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
+	IMMUTABLE VALUE VARIABLE present: boolean = fs::exists("/etc/passwd")
 	RETURN b.graph(ARRAY END)
 END FUNCTION targets

@@ -1,13 +1,13 @@
 FROM std IMPORT typing
 
 PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
-	PUBLIC FIELD value: T
+	PUBLIC MUTABLE VALUE FIELD value: T
 END STRUCTURE Box
-PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
 	RETURN value
 END FUNCTION identity
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE b: Box OF (Box OF integer) =
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE b: Box OF (Box OF integer) =
 		NEW Box OF (Box OF integer)(value: NEW Box OF integer(value: 1))
 	print(identity OF integer(b.value.value))
 END FUNCTION main

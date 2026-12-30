@@ -214,180 +214,180 @@ static void check_foreign_calls(const char *library) {
                 "\tREPRESENTATION(C)\n"
                 "END\n"
                 "PRIVATE STRUCTURE C24:\n"
-                "\tPUBLIC FIELD a: boolean\n"
-                "\tPUBLIC FIELD b: integer\n"
-                "\tPUBLIC FIELD c: boolean\n"
+                "\tPUBLIC MUTABLE VALUE FIELD a: boolean\n"
+                "\tPUBLIC MUTABLE VALUE FIELD b: integer\n"
+                "\tPUBLIC MUTABLE VALUE FIELD c: boolean\n"
                 "END STRUCTURE C24\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(PACKED)\n"
                 "END\n"
                 "PRIVATE STRUCTURE P10:\n"
-                "\tPUBLIC FIELD a: boolean\n"
-                "\tPUBLIC FIELD b: integer\n"
-                "\tPUBLIC FIELD c: boolean\n"
+                "\tPUBLIC MUTABLE VALUE FIELD a: boolean\n"
+                "\tPUBLIC MUTABLE VALUE FIELD b: integer\n"
+                "\tPUBLIC MUTABLE VALUE FIELD c: boolean\n"
                 "END STRUCTURE P10\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(TRANSPARENT)\n"
                 "END\n"
                 "PRIVATE STRUCTURE Meters:\n"
-                "\tPUBLIC FIELD value: float\n"
+                "\tPUBLIC MUTABLE VALUE FIELD value: float\n"
                 "END STRUCTURE Meters\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(TRANSPARENT)\n"
                 "END\n"
                 "PRIVATE STRUCTURE Ratio:\n"
-                "\tPUBLIC FIELD value: f32\n"
+                "\tPUBLIC MUTABLE VALUE FIELD value: f32\n"
                 "END STRUCTURE Ratio\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(TRANSPARENT)\n"
                 "END\n"
                 "PRIVATE STRUCTURE Count:\n"
-                "\tPUBLIC FIELD value: integer\n"
+                "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
                 "END STRUCTURE Count\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(C)\n"
                 "END\n"
                 "PRIVATE STRUCTURE Inner:\n"
-                "\tPUBLIC FIELD x: i32\n"
-                "\tPUBLIC FIELD y: i32\n"
+                "\tPUBLIC MUTABLE VALUE FIELD x: i32\n"
+                "\tPUBLIC MUTABLE VALUE FIELD y: i32\n"
                 "END STRUCTURE Inner\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(TRANSPARENT)\n"
                 "END\n"
                 "PRIVATE STRUCTURE InnerBox:\n"
-                "\tPUBLIC FIELD inner: Inner\n"
+                "\tPUBLIC MUTABLE VALUE FIELD inner: Inner\n"
                 "END STRUCTURE InnerBox\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(C)\n"
                 "END\n"
                 "PRIVATE STRUCTURE Outer:\n"
-                "\tPUBLIC FIELD tag: boolean\n"
-                "\tPUBLIC FIELD inner: Inner\n"
-                "\tPUBLIC FIELD tail: integer\n"
+                "\tPUBLIC MUTABLE VALUE FIELD tag: boolean\n"
+                "\tPUBLIC MUTABLE VALUE FIELD inner: Inner\n"
+                "\tPUBLIC MUTABLE VALUE FIELD tail: integer\n"
                 "END STRUCTURE Outer\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(PACKED)\n"
                 "END\n"
                 "PRIVATE STRUCTURE PackedOuter:\n"
-                "\tPUBLIC FIELD tag: boolean\n"
-                "\tPUBLIC FIELD inner: Inner\n"
-                "\tPUBLIC FIELD tail: boolean\n"
+                "\tPUBLIC MUTABLE VALUE FIELD tag: boolean\n"
+                "\tPUBLIC MUTABLE VALUE FIELD inner: Inner\n"
+                "\tPUBLIC MUTABLE VALUE FIELD tail: boolean\n"
                 "END STRUCTURE PackedOuter\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(C)\n"
                 "END\n"
                 "PRIVATE STRUCTURE OuterPackedInner:\n"
-                "\tPUBLIC FIELD tag: boolean\n"
-                "\tPUBLIC FIELD inner: P10\n"
-                "\tPUBLIC FIELD tail: integer\n"
+                "\tPUBLIC MUTABLE VALUE FIELD tag: boolean\n"
+                "\tPUBLIC MUTABLE VALUE FIELD inner: P10\n"
+                "\tPUBLIC MUTABLE VALUE FIELD tail: integer\n"
                 "END STRUCTURE OuterPackedInner\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(PACKED)\n"
                 "END\n"
                 "PRIVATE STRUCTURE PackedFloat:\n"
-                "\tPUBLIC FIELD tag: boolean\n"
-                "\tPUBLIC FIELD value: f32\n"
+                "\tPUBLIC MUTABLE VALUE FIELD tag: boolean\n"
+                "\tPUBLIC MUTABLE VALUE FIELD value: f32\n"
                 "END STRUCTURE PackedFloat\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(C)\n"
                 "END\n"
                 "PRIVATE STRUCTURE FloatPair:\n"
-                "\tPUBLIC FIELD a: f32\n"
-                "\tPUBLIC FIELD b: f32\n"
+                "\tPUBLIC MUTABLE VALUE FIELD a: f32\n"
+                "\tPUBLIC MUTABLE VALUE FIELD b: f32\n"
                 "END STRUCTURE FloatPair\n"
                 "ANNOTATIONS\n"
                 "\tREPRESENTATION(TRANSPARENT)\n"
                 "END\n"
                 "PRIVATE GENERIC STRUCTURE Wrapper WHERE T: typing::AnyType:\n"
-                "\tPUBLIC FIELD value: T\n"
+                "\tPUBLIC MUTABLE VALUE FIELD value: T\n"
                 "END STRUCTURE Wrapper\n");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION c24_offsets() RETURNS integer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION c24_offsets() RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"",
                 "freya_repr_c24_offsets");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION c24_sum(v: C24) RETURNS integer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION c24_sum(IMMUTABLE VALUE v: C24) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"",
                 "freya_repr_c24_sum");
 #if !defined(_WIN32) || !defined(_M_ARM64)
     /* A returned structure over 16 bytes is
        checker-rejected on Windows ARM64. */
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION c24_make(b: integer) RETURNS C24 FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION c24_make(IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE C24 FROM LIBRARY \"",
                 "freya_repr_c24_make");
 #endif
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION p10_offsets() RETURNS integer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION p10_offsets() RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"",
                 "freya_repr_p10_offsets");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION p10_sum(v: P10) RETURNS integer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION p10_sum(IMMUTABLE VALUE v: P10) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"",
                 "freya_repr_p10_sum");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION p10_make(b: integer) RETURNS P10 FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION p10_make(IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE P10 FROM LIBRARY \"",
                 "freya_repr_p10_make");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION td(v: Meters) RETURNS Meters FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION td(IMMUTABLE VALUE v: Meters) RETURNS IMMUTABLE VALUE Meters FROM LIBRARY \"",
                 "freya_repr_transparent_double");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION tf(v: Ratio) RETURNS Ratio FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION tf(IMMUTABLE VALUE v: Ratio) RETURNS IMMUTABLE VALUE Ratio FROM LIBRARY \"",
                 "freya_repr_transparent_float");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION ti(v: Count) RETURNS Count FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION ti(IMMUTABLE VALUE v: Count) RETURNS IMMUTABLE VALUE Count FROM LIBRARY \"",
                 "freya_repr_transparent_int");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION inner_sum(v: InnerBox) RETURNS integer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION inner_sum(IMMUTABLE VALUE v: InnerBox) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"",
                 "freya_repr_inner_sum");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION outer_sum(v: Outer) RETURNS integer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION outer_sum(IMMUTABLE VALUE v: Outer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"",
                 "freya_repr_outer_sum");
 #if !defined(_WIN32) || !defined(_M_ARM64)
     /* A returned structure over 16 bytes is
        checker-rejected on Windows ARM64. */
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION outer_make(t: integer) RETURNS Outer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION outer_make(IMMUTABLE VALUE t: integer) RETURNS IMMUTABLE VALUE Outer FROM LIBRARY \"",
                 "freya_repr_outer_make");
 #endif
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION packed_outer_sum(v: PackedOuter) RETURNS integer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION packed_outer_sum(IMMUTABLE VALUE v: PackedOuter) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"",
                 "freya_repr_packed_outer_sum");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION outer_packed_inner_sum(v: OuterPackedInner) RETURNS integer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION outer_packed_inner_sum(IMMUTABLE VALUE v: OuterPackedInner) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"",
                 "freya_repr_outer_packed_inner_sum");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION packed_float_sum(v: PackedFloat) RETURNS float FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION packed_float_sum(IMMUTABLE VALUE v: PackedFloat) RETURNS IMMUTABLE VALUE float FROM LIBRARY \"",
                 "freya_repr_packed_float_sum");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION packed_float_make(x: f32) RETURNS PackedFloat FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION packed_float_make(IMMUTABLE VALUE x: f32) RETURNS IMMUTABLE VALUE PackedFloat FROM LIBRARY \"",
                 "freya_repr_packed_float_make");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION float_pair_sum(v: FloatPair) RETURNS float FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION float_pair_sum(IMMUTABLE VALUE v: FloatPair) RETURNS IMMUTABLE VALUE float FROM LIBRARY \"",
                 "freya_repr_float_pair_sum");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION float_pair_make(x: f32) RETURNS FloatPair FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION float_pair_make(IMMUTABLE VALUE x: f32) RETURNS IMMUTABLE VALUE FloatPair FROM LIBRARY \"",
                 "freya_repr_float_pair_make");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION wrapper_int(v: Wrapper OF integer) RETURNS integer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION wrapper_int(IMMUTABLE VALUE v: Wrapper OF integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"",
                 "freya_repr_wrapper_int");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION wrapper_double(v: Wrapper OF float) RETURNS float FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION wrapper_double(IMMUTABLE VALUE v: Wrapper OF float) RETURNS IMMUTABLE VALUE float FROM LIBRARY \"",
                 "freya_repr_wrapper_double");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION spill_packed(a: integer, b: integer, c: integer, d: integer, e: integer, f: integer, g: integer, h: integer, v: P10, flag: boolean, tail: integer) RETURNS integer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION spill_packed(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer, IMMUTABLE VALUE c: integer, IMMUTABLE VALUE d: integer, IMMUTABLE VALUE e: integer, IMMUTABLE VALUE f: integer, IMMUTABLE VALUE g: integer, IMMUTABLE VALUE h: integer, IMMUTABLE VALUE v: P10, IMMUTABLE VALUE flag: boolean, IMMUTABLE VALUE tail: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"",
                 "freya_repr_spill_packed");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION spill_float_pair(a: float, b: float, c: float, d: float, e: float, f: float, v: FloatPair) RETURNS float FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION spill_float_pair(IMMUTABLE VALUE a: float, IMMUTABLE VALUE b: float, IMMUTABLE VALUE c: float, IMMUTABLE VALUE d: float, IMMUTABLE VALUE e: float, IMMUTABLE VALUE f: float, IMMUTABLE VALUE v: FloatPair) RETURNS IMMUTABLE VALUE float FROM LIBRARY \"",
                 "freya_repr_spill_float_pair");
     append_decl(source, sizeof source, escaped,
-                "PRIVATE UNSAFE FOREIGN FUNCTION variadic_packed(v: P10, ...) RETURNS integer FROM LIBRARY \"",
+                "PRIVATE UNSAFE FOREIGN FUNCTION variadic_packed(IMMUTABLE VALUE v: P10, ...) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"",
                 "freya_repr_variadic_packed");
     append_text(source, sizeof source,
-                "PRIVATE FUNCTION work() RETURNS integer:\n"
+                "PRIVATE FUNCTION work() RETURNS IMMUTABLE VALUE integer:\n"
                 "\tRETURN UNSAFE p10_sum(NEW P10(a: TRUE, b: 1, c: TRUE)) + UNSAFE c24_sum(NEW C24(a: TRUE, b: 2, c: FALSE))\n"
                 "END FUNCTION work\n"
-                "PRIVATE FUNCTION main() RETURNS void:\n"
+                "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                 "\tprint(UNSAFE c24_offsets())\n"
                 "\tprint(UNSAFE c24_sum(NEW C24(a: TRUE, b: 42, c: TRUE)))\n");
 #if !defined(_WIN32) || !defined(_M_ARM64)
     append_text(source, sizeof source,
-                "\tVARIABLE c: C24 = UNSAFE c24_make(7)\n"
+                "\tIMMUTABLE VALUE VARIABLE c: C24 = UNSAFE c24_make(7)\n"
                 "\tprint(c.a)\n"
                 "\tprint(c.b)\n"
                 "\tprint(c.c)\n");
@@ -395,7 +395,7 @@ static void check_foreign_calls(const char *library) {
     append_text(source, sizeof source,
                 "\tprint(UNSAFE p10_offsets())\n"
                 "\tprint(UNSAFE p10_sum(NEW P10(a: TRUE, b: 42, c: TRUE)))\n"
-                "\tVARIABLE p: P10 = UNSAFE p10_make(9)\n"
+                "\tIMMUTABLE VALUE VARIABLE p: P10 = UNSAFE p10_make(9)\n"
                 "\tprint(p.a)\n"
                 "\tprint(p.b)\n"
                 "\tprint(p.c)\n"
@@ -406,7 +406,7 @@ static void check_foreign_calls(const char *library) {
                 "\tprint(UNSAFE outer_sum(NEW Outer(tag: TRUE, inner: NEW Inner(x: 3 AS i32, y: 4 AS i32), tail: 5)))\n");
 #if !defined(_WIN32) || !defined(_M_ARM64)
     append_text(source, sizeof source,
-                "\tVARIABLE o: Outer = UNSAFE outer_make(11)\n"
+                "\tIMMUTABLE VALUE VARIABLE o: Outer = UNSAFE outer_make(11)\n"
                 "\tprint(o.inner.x)\n"
                 "\tprint(o.tail)\n");
 #endif
@@ -414,11 +414,11 @@ static void check_foreign_calls(const char *library) {
                 "\tprint(UNSAFE packed_outer_sum(NEW PackedOuter(tag: TRUE, inner: NEW Inner(x: 3 AS i32, y: 4 AS i32), tail: TRUE)))\n"
                 "\tprint(UNSAFE outer_packed_inner_sum(NEW OuterPackedInner(tag: TRUE, inner: NEW P10(a: TRUE, b: 42, c: TRUE), tail: 5)))\n"
                 "\tprint(UNSAFE packed_float_sum(NEW PackedFloat(tag: TRUE, value: 2.5 AS f32)))\n"
-                "\tVARIABLE pf: PackedFloat = UNSAFE packed_float_make(3.5 AS f32)\n"
+                "\tIMMUTABLE VALUE VARIABLE pf: PackedFloat = UNSAFE packed_float_make(3.5 AS f32)\n"
                 "\tprint(pf.tag)\n"
                 "\tprint(pf.value)\n"
                 "\tprint(UNSAFE float_pair_sum(NEW FloatPair(a: 1.5 AS f32, b: 2.5 AS f32)))\n"
-                "\tVARIABLE fp: FloatPair = UNSAFE float_pair_make(1.5 AS f32)\n"
+                "\tIMMUTABLE VALUE VARIABLE fp: FloatPair = UNSAFE float_pair_make(1.5 AS f32)\n"
                 "\tprint(fp.a)\n"
                 "\tprint(fp.b)\n"
                 "\tprint(UNSAFE wrapper_int(NEW Wrapper OF integer(value: 14)))\n"
@@ -426,8 +426,8 @@ static void check_foreign_calls(const char *library) {
                 "\tprint(UNSAFE spill_packed(1, 2, 3, 4, 5, 6, 7, 8, NEW P10(a: TRUE, b: 42, c: TRUE), TRUE, 99))\n"
                 "\tprint(UNSAFE spill_float_pair(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, NEW FloatPair(a: 1.5 AS f32, b: 2.5 AS f32)))\n"
                 "\tprint(UNSAFE variadic_packed(NEW P10(a: TRUE, b: 42, c: TRUE), 5 AS i32, 2.0))\n"
-                "\tMUTABLE VARIABLE total: integer = 0\n"
-                "\tFOR i: integer IN 0..50:\n"
+                "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+                "\tFOR IMMUTABLE VALUE i: integer IN 0..50:\n"
                 "\t\tBIND total + work() TO total\n"
                 "\tEND\n"
                 "\tprint(total)\n"
@@ -490,37 +490,37 @@ static void check_foreign_calls(const char *library) {
 static void check_rejections(void) {
     expect_error(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION f(p: Point) RETURNS "
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(IMMUTABLE VALUE p: Point) RETURNS IMMUTABLE VALUE "
         "integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "declares no REPRESENTATION layout");
     expect_error(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION f() RETURNS Point "
+        "PRIVATE UNSAFE FOREIGN FUNCTION f() RETURNS IMMUTABLE VALUE Point "
         "FROM LIBRARY \"c\" SYMBOL \"f\"\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "declares no REPRESENTATION layout");
     expect_error(
         "PRIVATE STRUCTURE Inner:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Inner\n"
         "ANNOTATIONS\n"
         "\tREPRESENTATION(C)\n"
         "END\n"
         "PRIVATE STRUCTURE Outer:\n"
-        "\tPUBLIC FIELD inner: Inner\n"
+        "\tPUBLIC MUTABLE VALUE FIELD inner: Inner\n"
         "END STRUCTURE Outer\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION f(p: Outer) RETURNS "
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(IMMUTABLE VALUE p: Outer) RETURNS IMMUTABLE VALUE "
         "integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "structure 'Inner' at field 'inner'");
@@ -529,9 +529,9 @@ static void check_rejections(void) {
         "\tREPRESENTATION(RUST)\n"
         "END\n"
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "unknown REPRESENTATION layout 'RUST'");
@@ -541,9 +541,9 @@ static void check_rejections(void) {
         "\tAND REPRESENTATION(PACKED)\n"
         "END\n"
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "declares REPRESENTATION twice");
@@ -552,10 +552,10 @@ static void check_rejections(void) {
         "\tREPRESENTATION(TRANSPARENT)\n"
         "END\n"
         "PRIVATE STRUCTURE Pair2:\n"
-        "\tPUBLIC FIELD x: integer\n"
-        "\tPUBLIC FIELD y: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Pair2\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "must have exactly one");
@@ -565,7 +565,7 @@ static void check_rejections(void) {
         "END\n"
         "PRIVATE STRUCTURE Empty:\n"
         "END STRUCTURE Empty\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "must have exactly one");
@@ -573,7 +573,7 @@ static void check_rejections(void) {
         "ANNOTATIONS\n"
         "\tREPRESENTATION(C)\n"
         "END\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "only a structure declares a layout");
@@ -582,9 +582,9 @@ static void check_rejections(void) {
         "\tREPRESENTATION(C)\n"
         "END\n"
         "PRIVATE CLASS Server:\n"
-        "\tPUBLIC FIELD port: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD port: integer\n"
         "END CLASS Server\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "only a structure declares a layout");
@@ -593,11 +593,11 @@ static void check_rejections(void) {
         "\tREPRESENTATION(C)\n"
         "END\n"
         "PRIVATE STRUCTURE Named:\n"
-        "\tPUBLIC FIELD name: string\n"
+        "\tPUBLIC MUTABLE VALUE FIELD name: string\n"
         "END STRUCTURE Named\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION f(p: Named) RETURNS "
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(IMMUTABLE VALUE p: Named) RETURNS IMMUTABLE VALUE "
         "integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "has no foreign layout");
@@ -606,11 +606,11 @@ static void check_rejections(void) {
         "\tREPRESENTATION(PACKED)\n"
         "END\n"
         "PRIVATE STRUCTURE Bag:\n"
-        "\tPUBLIC FIELD items: ARRAY OF integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF integer\n"
         "END STRUCTURE Bag\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION f(p: Bag) RETURNS "
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(IMMUTABLE VALUE p: Bag) RETURNS IMMUTABLE VALUE "
         "integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "has no foreign layout");
@@ -621,12 +621,12 @@ static void check_rejections(void) {
         "END\n"
         "PRIVATE GENERIC STRUCTURE Wrapper WHERE T: "
         "typing::AnyType:\n"
-        "\tPUBLIC FIELD value: T\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: T\n"
         "END STRUCTURE Wrapper\n"
-        "PRIVATE UNSAFE FOREIGN FUNCTION f(p: Wrapper OF "
-        "string) RETURNS integer FROM LIBRARY \"c\" SYMBOL "
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(IMMUTABLE VALUE p: Wrapper OF "
+        "string) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"c\" SYMBOL "
         "\"f\"\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "has no foreign layout");
@@ -634,11 +634,11 @@ static void check_rejections(void) {
        no annotation is needed until it crosses. */
     expect_output(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
-        "\tPUBLIC FIELD y: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE p: Point = NEW Point(x: 3, y: 4)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE p: Point = NEW Point(x: 3, y: 4)\n"
         "\tprint(p.x + p.y)\n"
         "END FUNCTION main\n",
         "7\n");

@@ -1,11 +1,11 @@
 exit: 1
 parser_plain_pub.frey:1:1: error[E0201]: expected an import, function, native function, unsafe foreign function, structure, class, enumeration, trait, type, constant, test, setup, teardown, or implement declaration, found identifier
   |
-1 | pub FUNCTION main() RETURNS void:
+1 | pub FUNCTION main() RETURNS IMMUTABLE VALUE void:
   | ^^^ expected a declaration
   = help: compare with the grammar in the language reference
 parser_plain_pub.frey:1:5: error[E0209]: a function declaration must declare 'PRIVATE', 'PUBLIC', or 'EXPORT'; visibility has no default
   |
-1 | pub FUNCTION main() RETURNS void:
+1 | pub FUNCTION main() RETURNS IMMUTABLE VALUE void:
   |     ^^^^^^^^ explicit visibility required
   = help: write 'PRIVATE' for the module, 'PUBLIC' for the project, or 'EXPORT' for outside the package

@@ -18,8 +18,8 @@ module's typed surface. Import one by crate and module:
 ```freya run
 FROM std IMPORT collections
 
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
     heap.push OF integer(3)
     heap.push OF integer(9)
     print(heap.pop OF integer().value_or(0))

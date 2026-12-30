@@ -18,7 +18,7 @@ FROM std IMPORT crypto
 ```freya run
 FROM std IMPORT crypto
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(len(crypto::sha256("freya")))
     print(len(crypto::hmac_sha256("key", "freya")))
     print(len(crypto::random_bytes(16)))

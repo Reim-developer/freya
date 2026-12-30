@@ -263,13 +263,18 @@ static void compile_select(Compiler *compiler, FreyaIrStmt *stmt) {
                 step.field = 1;
                 step.index = NULL;
                 freya_compiler_emit_path_op(
-                    compiler, FREYA_OPCODE_LOAD_PATH, arm->span,
-                    &step, 1, result_slot);
+                    compiler,
+                    arm->binding_is_reference
+                        ? FREYA_OPCODE_LOAD_REFERENCE_PATH
+                        : FREYA_OPCODE_LOAD_PATH,
+                    arm->span, &step, 1, result_slot);
             }
-            /* A captured immutable binding is copied into the
-               closure environment at capture time; the cell
-               form is only for mutable captures, and select
-               bindings are immutable, so no cell is needed. */
+            if (arm->binding_is_mutable &&
+                arm->binding_is_captured) {
+                freya_compiler_emit_op(compiler,
+                                       FREYA_OPCODE_MAKE_CELL,
+                                       arm->span);
+            }
             freya_compiler_emit_store_local(compiler, slot,
                                             arm->span);
         }
@@ -352,7 +357,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
                     freya_compiler_emit_path_op(
                         compiler, FREYA_OPCODE_LOAD_PATH,
                         stmt->span, &step, 1, hidden);
-                    if (stmt->is_mutable && binding->is_captured) {
+                    if (binding->is_mutable && binding->is_captured) {
                         freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, stmt->span);
                     }
                 }
@@ -404,7 +409,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
         size_t slot;
         freya_compiler_scope_enter(compiler);
         freya_compiler_compile_expr(compiler, stmt->expr);
-        if (stmt->is_captured) {
+        if (stmt->is_mutable && stmt->is_captured) {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL,
                                    stmt->span);
         }

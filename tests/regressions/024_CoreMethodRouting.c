@@ -8,11 +8,11 @@
    cancel must reach their own handlers. */
 void test_regression_024_core_method_routing(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"
         "\tprint(ch.send(7))\n"
         "\tMATCH ch.recv():\n"
-        "\t\tCASE Some(v):\n"
+        "\t\tCASE Some(IMMUTABLE VALUE v):\n"
         "\t\t\tprint(v)\n"
         "\t\tEND\n"
         "\t\tCASE None:\n"

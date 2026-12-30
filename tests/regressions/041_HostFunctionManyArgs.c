@@ -34,15 +34,15 @@ void test_regression_041_host_function_many_args(void) {
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
             vm, "host_sum20",
-            "Function(integer, integer, integer, integer, integer, integer, integer, integer, integer, integer, "
-            "integer, integer, integer, integer, integer, integer, integer, integer, integer, integer) "
-            "RETURNS integer",
+            "Function(IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE "
+            "integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer, IMMUTABLE VALUE integer) "
+            "RETURNS IMMUTABLE VALUE integer",
             native_sum20, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "PRIVATE FUNCTION f() RETURNS integer:\n"
+            "PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN host_sum20(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)\n"
             "END FUNCTION f\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,

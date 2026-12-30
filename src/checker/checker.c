@@ -488,8 +488,8 @@ void freya_checker_diag_immutable(FreyaChecker *checker,
     vsnprintf(buffer, sizeof buffer, format, args);
     va_end(args);
     snprintf(help, sizeof help,
-             "declare '%s' with 'MUTABLE VARIABLE' to allow mutation, "
-             "as in 'MUTABLE VARIABLE %s: TYPE = value'",
+             "declare '%s' with 'MUTABLE VALUE VARIABLE' to allow mutation, "
+             "as in 'MUTABLE VALUE VARIABLE %s: TYPE = value'",
              name, name);
     freya_diag_add_ex(checker->arena, checker->diags, span,
                       FREYA_DIAG_MUTABILITY_IMMUTABLE,
@@ -964,7 +964,20 @@ FreyaType *freya_checker_substitute_type(FreyaChecker *checker, const FreyaType 
                 (const FreyaTypeParam *)freya_vec_get(params, i);
             if (type->struct_name != NULL &&
                 strcmp(param->name, type->struct_name) == 0) {
-                return *(FreyaType **)freya_vec_get(args, i);
+                FreyaType *arg =
+                    *(FreyaType **)freya_vec_get(args, i);
+                if (!type->binding_is_mutable &&
+                    !type->binding_is_reference) {
+                    return arg;
+                }
+                result = freya_checker_make_type(checker, arg->kind,
+                                                 arg->span);
+                *result = *arg;
+                result->binding_is_mutable =
+                    type->binding_is_mutable;
+                result->binding_is_reference =
+                    type->binding_is_reference;
+                return result;
             }
         }
     if (type->kind == FREYA_TYPE_PARAM) {
@@ -976,6 +989,8 @@ FreyaType *freya_checker_substitute_type(FreyaChecker *checker, const FreyaType 
     result = freya_checker_make_type(checker, type->kind, type->span);
     result->struct_name = type->struct_name;
     result->module_alias = type->module_alias;
+    result->binding_is_mutable = type->binding_is_mutable;
+    result->binding_is_reference = type->binding_is_reference;
     if (type->elem != NULL) {
         result->elem = freya_checker_substitute_type(checker, type->elem, params, args);
     }
@@ -1019,7 +1034,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
             checker, type->span,
             FREYA_DIAG_PARSE_INVALID_DECLARATION,
             "'Function' is reserved for the function type "
-            "Function(A) returns B and cannot name another type");
+            "Function(IMMUTABLE VALUE A) returns B and cannot name another type");
         type->kind = FREYA_TYPE_ERROR;
         return;
     }
@@ -1557,19 +1572,18 @@ static void diag_undeclared_capture(FreyaChecker *checker,
                                     FreyaSpan span, int enclosing) {
     char help[384];
     snprintf(help, sizeof help,
-             "add '%s' to the capture list, as in 'ANONYMOUS "
-             "FUNCTION CAPTURE %s (...)', or write 'AUTO "
-             "CAPTURE' to capture every free variable the body "
-             "uses%s",
-             symbol->name, symbol->name,
+             "add '%s %s %s' to the capture list%s",
+             symbol->mutable ? "MUTABLE" : "IMMUTABLE",
+             symbol->is_reference ? "REFERENCE" : "VALUE",
+             symbol->name,
              symbol->is_reference
                  ? "; a reference capture shares the place, so "
                    "mutation inside is visible outside"
                  : symbol->mutable
-                 ? "; a 'MUTABLE VARIABLE' capture shares one cell, "
+                 ? "; a mutable value capture shares one cell, "
                    "so assignment inside is visible outside"
-                 : "; a 'VARIABLE' capture copies the value at "
-                   "creation");
+                 : "; an immutable value capture copies the "
+                   "value at creation");
     freya_checker_diag_ex(
         checker, enclosing ? lambda->span : span, FREYA_DIAG_CAPTURE_UNDECLARED,
         "capture not declared", help,

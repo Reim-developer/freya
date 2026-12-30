@@ -66,11 +66,11 @@ void test_regression_068_ffi_callback_string_return(void) {
     }
 
     snprintf(source, sizeof source,
-             "PRIVATE UNSAFE FOREIGN FUNCTION apply_cb(cb: Function(string, float) RETURNS float, s: string, x: float) RETURNS float FROM LIBRARY \"%s/libcb.so\" SYMBOL \"apply_cb\"\n"
-             "PRIVATE UNSAFE FOREIGN FUNCTION greet(cb: Function(integer) RETURNS string, n: integer) RETURNS string FROM LIBRARY \"%s/libcb.so\" SYMBOL \"greet\"\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tprint(UNSAFE apply_cb(ANONYMOUS FUNCTION (s: string, x: float) RETURNS float THEN (len(s) AS float) + x, \"hello\", 1.5))\n"
-             "\tprint(UNSAFE greet(ANONYMOUS FUNCTION (n: integer) RETURNS string THEN \"n={n}\", 42))\n"
+             "PRIVATE UNSAFE FOREIGN FUNCTION apply_cb(IMMUTABLE VALUE cb: Function(IMMUTABLE VALUE string, IMMUTABLE VALUE float) RETURNS IMMUTABLE VALUE float, IMMUTABLE VALUE s: string, IMMUTABLE VALUE x: float) RETURNS IMMUTABLE VALUE float FROM LIBRARY \"%s/libcb.so\" SYMBOL \"apply_cb\"\n"
+             "PRIVATE UNSAFE FOREIGN FUNCTION greet(IMMUTABLE VALUE cb: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE string, IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE string FROM LIBRARY \"%s/libcb.so\" SYMBOL \"greet\"\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+             "\tprint(UNSAFE apply_cb(ANONYMOUS FUNCTION (IMMUTABLE VALUE s: string, IMMUTABLE VALUE x: float) RETURNS IMMUTABLE VALUE float THEN (len(s) AS float) + x, \"hello\", 1.5))\n"
+             "\tprint(UNSAFE greet(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE string THEN \"n={n}\", 42))\n"
              "END FUNCTION main\n",
              dir, dir);
 

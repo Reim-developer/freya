@@ -9,7 +9,7 @@
    skipped and columns count from after it. */
 void test_regression_049_utf8_bom(void) {
     RunResult result = run_source(
-        "\xef\xbb\xbf" "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\xef\xbb\xbf" "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(42)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

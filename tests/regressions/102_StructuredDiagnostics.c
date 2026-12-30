@@ -42,8 +42,8 @@ void test_regression_102_structured_diagnostics(void) {
     /* Type mismatch: code, caret label, expected, found,
        and help all render. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE count: integer = \"three\"\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE count: integer = \"three\"\n"
         "\tprint(count)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -59,7 +59,7 @@ void test_regression_102_structured_diagnostics(void) {
 
     /* Parser expectation: structured expected/found tokens. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void\n"
         "\tprint(1)\n"
         "END\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -75,7 +75,7 @@ void test_regression_102_structured_diagnostics(void) {
        runtime classes each carry their own code and label;
        none falls back to a generic runtime or syntax code. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"bad \\q\")\n"
         "END FUNCTION main\n");
     TEST_ASSERT_NOT_NULL(
@@ -84,8 +84,8 @@ void test_regression_102_structured_diagnostics(void) {
         strstr(result.diagnostics, "invalid escape"));
 
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE x: integer = 1\n"
         "\tBIND 2 TO x\n"
         "END FUNCTION main\n");
     TEST_ASSERT_NOT_NULL(
@@ -94,8 +94,8 @@ void test_regression_102_structured_diagnostics(void) {
         strstr(result.diagnostics, "immutable binding"));
 
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
         "\tprint(xs AT 5)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

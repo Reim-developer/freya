@@ -43,7 +43,7 @@ void test_regression_038_no_proxy_ipv6_cidr(void) {
         snprintf(source, sizeof source,
                  "FROM std IMPORT env\n"
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tenv::set(\"HTTP_PROXY\", \"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"http_proxy\", \"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"ALL_PROXY\", EMPTY STRING)\n"

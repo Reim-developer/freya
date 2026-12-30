@@ -1,4 +1,4 @@
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     let x: integer = 1
     print(x)
 END FUNCTION main

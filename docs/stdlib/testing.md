@@ -17,31 +17,27 @@ expected and actual values when the check does not hold.
 
 | Function | Semantics |
 | --- | --- |
-| `assert_eq_integer(actual: integer, expected: integer, label: string) RETURNS void` | Fails unless the integers are equal. |
-| `assert_eq_string(actual: string, expected: string, label: string) RETURNS void` | Fails unless the strings are equal. |
-| `assert_eq_boolean(actual: boolean, expected: boolean, label: string) RETURNS void` | Fails unless the booleans are equal. |
-| `assert_true(condition: boolean, label: string) RETURNS void` | Fails unless the condition holds. Note the label parameter: this shadows nothing, because the builtin `assert_true` takes an optional message instead. |
-| `assert_false(condition: boolean, label: string) RETURNS void` | Fails unless the condition does not hold. |
+| `assert_eq_integer(IMMUTABLE VALUE actual: integer, IMMUTABLE VALUE expected: integer, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void` | Fails unless the integers are equal. |
+| `assert_eq_string(IMMUTABLE VALUE actual: string, IMMUTABLE VALUE expected: string, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void` | Fails unless the strings are equal. |
+| `assert_eq_boolean(IMMUTABLE VALUE actual: boolean, IMMUTABLE VALUE expected: boolean, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void` | Fails unless the booleans are equal. |
+| `assert_true(IMMUTABLE VALUE condition: boolean, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void` | Fails unless the condition holds. Note the label parameter: this shadows nothing, because the builtin `assert_true` takes an optional message instead. |
+| `assert_false(IMMUTABLE VALUE condition: boolean, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void` | Fails unless the condition does not hold. |
 
 ## Harness
 
 `Harness` is a counting harness: `check` records a result and prints
 only failures; `summary` prints the totals and returns the exit code
 `main` should return (0 when everything passed). Construct with
-`harness_new() RETURNS Harness`. Methods: `check(MUTABLE VARIABLE SELF,
-label: string, condition: boolean) RETURNS void`, `check_eq_integer(MUTABLE
-VARIABLE SELF, label: string, actual: integer, expected: integer) RETURNS
-void`, `check_eq_string(MUTABLE VARIABLE SELF, label: string, actual:
-string, expected: string) RETURNS void`, and `summary(SELF) RETURNS integer`. The
+`harness_new() RETURNS IMMUTABLE VALUE Harness`. Methods: `check(MUTABLE VALUE SELF, IMMUTABLE VALUE label: string, IMMUTABLE VALUE condition: boolean) RETURNS IMMUTABLE VALUE void`, `check_eq_integer(MUTABLE VALUE SELF, IMMUTABLE VALUE label: string, IMMUTABLE VALUE actual: integer, IMMUTABLE VALUE expected: integer) RETURNS IMMUTABLE VALUE void`, `check_eq_string(MUTABLE VALUE SELF, IMMUTABLE VALUE label: string, IMMUTABLE VALUE actual: string, IMMUTABLE VALUE expected: string) RETURNS IMMUTABLE VALUE void`, and `summary(IMMUTABLE VALUE SELF) RETURNS IMMUTABLE VALUE integer`. The
 fields `passed` and `failed` are readable.
 
 ```freya run
 FROM std IMPORT testing
 
-PRIVATE FUNCTION main() RETURNS integer:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
     testing::assert_eq_integer(42, 42, "answer")
     testing::assert_eq_string("freya", "freya", "name")
-    MUTABLE VARIABLE harness: testing::Harness = testing::harness_new()
+    MUTABLE VALUE VARIABLE harness: testing::Harness = testing::harness_new()
     harness.check("one is one", 1 EQUAL 1)
     harness.check_eq_integer("sum", 1 + 2, 3)
     harness.check_eq_string("join", "fre" + "ya", "freya")

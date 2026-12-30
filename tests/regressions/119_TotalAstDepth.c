@@ -32,7 +32,7 @@ static char *repeat_join(const char *prefix, const char *piece,
 }
 
 static char *nested_blocks(int blocks, int chain) {
-    char *open = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n",
+    char *open = repeat_join("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n",
                              "\tIF TRUE:\n", blocks, "\tprint(1");
     char *middle = repeat_join("", " + 1", chain, ")\n");
     char *close = repeat_join("", "\tEND\n", blocks, "END FUNCTION main\n");
@@ -77,7 +77,7 @@ void test_regression_119_total_ast_depth(void) {
     expect_runs(nested_blocks(400, 100), "101\n");
     expect_runs(nested_blocks(500, 11), "12\n");
     expect_runs(repeat_join(
-                    "PRIVATE FUNCTION main() RETURNS void:\n"
+                    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                     "\tprint(",
                     "NOT ", 10,
                     "TRUE)\n"

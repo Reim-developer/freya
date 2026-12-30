@@ -18,7 +18,7 @@ void test_regression_131_std_discovery_diagnostics(void) {
     RunResult result = run_source(
         "FROM std IMPORT fss\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     const char *newline;
@@ -50,7 +50,7 @@ void test_regression_131_std_discovery_diagnostics(void) {
     result = run_source(
         "FROM std IMPORT string\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

@@ -68,8 +68,8 @@ static void declare_crates(const char *declarations) {
     char buffer[2048];
     snprintf(buffer, sizeof buffer,
              "FROM std IMPORT build\n"
-             "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-             "%s\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+             "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+             "%s\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
              "\tRETURN b.graph(ARRAY app END)\n"
              "END FUNCTION targets\n",
              declarations);
@@ -184,33 +184,33 @@ static void test_diamond_imports_share_one_module(void) {
     test_write_file_in(test_dir, "math.frey",
                "FROM std IMPORT typing\n"
                "PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
-               "\tPUBLIC FIELD value: T\n"
+               "\tPUBLIC MUTABLE VALUE FIELD value: T\n"
                "END STRUCTURE Box\n"
-               "PUBLIC GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
+               "PUBLIC GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:\n"
                "\tRETURN value\n"
                "END FUNCTION identity\n"
-               "PRIVATE FUNCTION secret() RETURNS integer:\n"
+               "PRIVATE FUNCTION secret() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 99\n"
                "END FUNCTION secret\n"
-               "PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:\n"
+               "PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN a + b + secret() - 99\n"
                "END FUNCTION add\n");
     test_write_file_in(test_dir, "sub/left.frey",
                "FROM math IMPORT math\n"
-               "PUBLIC FUNCTION left() RETURNS integer:\n"
+               "PUBLIC FUNCTION left() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN math::add(1, 2)\n"
                "END FUNCTION left\n");
     test_write_file_in(test_dir, "sub/right.frey",
                "FROM math IMPORT math AS m\n"
-               "PUBLIC FUNCTION right() RETURNS integer:\n"
+               "PUBLIC FUNCTION right() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN m::identity OF integer(40)\n"
                "END FUNCTION right\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM math IMPORT math\n"
                "FROM left IMPORT left\n"
                "FROM right IMPORT right\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
-               "\tVARIABLE b: math::Box OF integer = NEW math::Box OF integer( value: left::left() + right::right() )\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+               "\tIMMUTABLE VALUE VARIABLE b: math::Box OF integer = NEW math::Box OF integer( value: left::left() + right::right() )\n"
                "\tprint(math::identity OF integer(b.value))\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -227,15 +227,15 @@ static void test_private_declarations_are_hidden(void) {
     begin_case();
     declare_crates("\tb.crate(\"math\", root: \"math.frey\")\n");
     test_write_file_in(test_dir, "math.frey",
-               "PRIVATE FUNCTION secret() RETURNS integer:\n"
+               "PRIVATE FUNCTION secret() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 99\n"
                "END FUNCTION secret\n"
                "PRIVATE STRUCTURE Hidden:\n"
-               "\tPUBLIC FIELD value: integer\n"
+               "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
                "END STRUCTURE Hidden\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM math IMPORT math\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(math::secret())\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -244,8 +244,8 @@ static void test_private_declarations_are_hidden(void) {
     TEST_ASSERT_NOT_NULL(strstr(result.diagnostics, "is private"));
     test_write_file_in(test_dir, "main.frey",
                "FROM math IMPORT math\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
-               "\tVARIABLE h: math::Hidden = NEW math::Hidden(value: 1)\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+               "\tIMMUTABLE VALUE VARIABLE h: math::Hidden = NEW math::Hidden(value: 1)\n"
                "\tprint(h.value)\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -258,12 +258,12 @@ static void test_unqualified_imported_names_do_not_leak(void) {
     begin_case();
     declare_crates("\tb.crate(\"math\", root: \"math.frey\")\n");
     test_write_file_in(test_dir, "math.frey",
-               "PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:\n"
+               "PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN a + b\n"
                "END FUNCTION add\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM math IMPORT math\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(add(1, 2))\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -279,15 +279,15 @@ static void test_import_cycle_is_diagnosed(void) {
                    "\tb.crate(\"b\", root: \"b.frey\")\n");
     test_write_file_in(test_dir, "a.frey",
                "FROM b IMPORT b\n"
-               "PUBLIC FUNCTION a() RETURNS integer:\n"
+               "PUBLIC FUNCTION a() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN b::b()\n"
                "END FUNCTION a\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(a())\n"
                "END FUNCTION main\n");
     test_write_file_in(test_dir, "b.frey",
                "FROM a IMPORT a\n"
-               "PUBLIC FUNCTION b() RETURNS integer:\n"
+               "PUBLIC FUNCTION b() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN a::a()\n"
                "END FUNCTION b\n");
     result = run_entry("a.frey");
@@ -303,7 +303,7 @@ static void test_missing_import_is_diagnosed(void) {
     begin_case();
     test_write_file_in(test_dir, "main.frey",
                "FROM nope IMPORT nope\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(nope::f())\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -318,13 +318,13 @@ static void test_type_error_in_imported_module_blocks_execution(void) {
     begin_case();
     declare_crates("\tb.crate(\"bad\", root: \"bad.frey\")\n");
     test_write_file_in(test_dir, "bad.frey",
-               "PUBLIC FUNCTION f() RETURNS integer:\n"
-               "\tVARIABLE x: integer = \"nope\"\n"
+               "PUBLIC FUNCTION f() RETURNS IMMUTABLE VALUE integer:\n"
+               "\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\n"
                "\tRETURN x\n"
                "END FUNCTION f\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM bad IMPORT bad\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(\"before\")\n"
                "\tprint(bad::f())\n"
                "END FUNCTION main\n");
@@ -341,12 +341,12 @@ static void test_imported_main_is_not_an_entry_point(void) {
     begin_case();
     declare_crates("\tb.crate(\"other\", root: \"other.frey\")\n");
     test_write_file_in(test_dir, "other.frey",
-               "PUBLIC FUNCTION main() RETURNS void:\n"
+               "PUBLIC FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(\"other\")\n"
                "END FUNCTION main\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM other IMPORT other\n"
-               "PRIVATE FUNCTION helper() RETURNS integer:\n"
+               "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 1\n"
                "END FUNCTION helper\n");
     result = run_entry("main.frey");
@@ -359,13 +359,13 @@ static void test_duplicate_alias_and_string_import(void) {
     begin_case();
     declare_crates("\tb.crate(\"math\", root: \"math.frey\")\n");
     test_write_file_in(test_dir, "math.frey",
-               "PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:\n"
+               "PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN a + b\n"
                "END FUNCTION add\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM math IMPORT math\n"
                "FROM math IMPORT math\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(math::add(1, 2))\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -374,7 +374,7 @@ static void test_duplicate_alias_and_string_import(void) {
     /* One import binds the crate root under its own name. */
     test_write_file_in(test_dir, "main.frey",
                "FROM math IMPORT math\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(math::add(1, 2))\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -382,7 +382,7 @@ static void test_duplicate_alias_and_string_import(void) {
     TEST_ASSERT_EQUAL_STRING("3\n", result.output);
     test_write_file_in(test_dir, "main.frey",
                "FROM \"math.txt\" IMPORT math\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -396,16 +396,16 @@ static void test_duplicate_alias_and_string_import(void) {
 
 static void write_lib(void) {
     test_write_file_in(test_dir, "lib.frey",
-               "PUBLIC CONSTANT ANSWER: integer = 42\n"
-               "PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:\n"
+               "PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42\n"
+               "PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN a + b\n"
                "END FUNCTION add\n"
-               "PRIVATE FUNCTION secret() RETURNS integer:\n"
+               "PRIVATE FUNCTION secret() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 1\n"
                "END FUNCTION secret\n"
                "PUBLIC STRUCTURE Point:\n"
-               "\tPUBLIC FIELD x: integer\n"
-               "\tPUBLIC FIELD y: integer\n"
+               "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+               "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
                "END STRUCTURE Point\n"
                "PUBLIC ENUMERATION Shape:\n"
                "\tCircle(float)\n"
@@ -428,29 +428,29 @@ static void test_import_and_reexport_chain(void) {
                "PUBLIC FROM lib IMPORT Shape\n"
                "PUBLIC FROM lib IMPORT Meters\n"
                "PRIVATE FROM lib IMPORT add AS plus\n"
-               "PUBLIC FUNCTION via_plus(a: integer, b: integer) RETURNS integer:\n"
+               "PUBLIC FUNCTION via_plus(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN plus(a, b)\n"
                "END FUNCTION via_plus\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM mid IMPORT mid\n"
                "PRIVATE FROM mid IMPORT add AS sum\n"
                "PRIVATE FROM mid IMPORT Point\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(mid::add(1, 2))\n"
                "\tprint(sum(3, 4))\n"
                "\tprint(mid::ANSWER)\n"
-               "\tVARIABLE p: Point = NEW Point(x: 1, y: 2)\n"
+               "\tIMMUTABLE VALUE VARIABLE p: Point = NEW Point(x: 1, y: 2)\n"
                "\tprint(p.x + p.y)\n"
-               "\tVARIABLE s: mid::Shape = mid::Shape::Circle(2.0)\n"
+               "\tIMMUTABLE VALUE VARIABLE s: mid::Shape = mid::Shape::Circle(2.0)\n"
                "\tMATCH s:\n"
-               "\t\tCASE Circle(r):\n"
+               "\t\tCASE Circle(IMMUTABLE VALUE r):\n"
                "\t\t\tprint(r)\n"
                "\t\tEND\n"
                "\t\tCASE Dot:\n"
                "\t\t\tprint(0.0)\n"
                "\t\tEND\n"
                "\tEND\n"
-               "\tVARIABLE d: mid::Meters = 1.5\n"
+               "\tIMMUTABLE VALUE VARIABLE d: mid::Meters = 1.5\n"
                "\tprint(d)\n"
                "\tprint(mid::via_plus(5, 6))\n"
                "END FUNCTION main\n");
@@ -469,7 +469,7 @@ static void test_public_import_private_rejected(void) {
     test_write_file_in(test_dir, "main.frey",
                "FROM lib IMPORT lib\n"
                "PUBLIC FROM lib IMPORT secret\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(1)\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -487,7 +487,7 @@ static void test_import_unknown_and_collision(void) {
     test_write_file_in(test_dir, "main.frey",
                "FROM lib IMPORT lib\n"
                "PRIVATE FROM lib IMPORT nope\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(1)\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -497,10 +497,10 @@ static void test_import_unknown_and_collision(void) {
     test_write_file_in(test_dir, "main.frey",
                "FROM lib IMPORT lib\n"
                "PRIVATE FROM lib IMPORT add\n"
-               "PRIVATE FUNCTION add(a: integer, b: integer) RETURNS integer:\n"
+               "PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN a - b\n"
                "END FUNCTION add\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(add(1, 2))\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -510,7 +510,7 @@ static void test_import_unknown_and_collision(void) {
        import beside it is needed, and none is implied. */
     test_write_file_in(test_dir, "main.frey",
                "PRIVATE FROM lib IMPORT add\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(add(1, 2))\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -528,12 +528,12 @@ static void test_private_import_does_not_reexport(void) {
     test_write_file_in(test_dir, "mid.frey",
                "FROM lib IMPORT lib\n"
                "PRIVATE FROM lib IMPORT add\n"
-               "PUBLIC FUNCTION call(a: integer, b: integer) RETURNS integer:\n"
+               "PUBLIC FUNCTION call(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN add(a, b)\n"
                "END FUNCTION call\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM mid IMPORT mid\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(mid::add(1, 2))\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -555,27 +555,27 @@ static void test_explicit_multiple_imports_and_star_rejected(void) {
        private secret is never bound. */
     test_write_file_in(test_dir, "mid.frey",
                "PUBLIC FROM lib IMPORT add, ANSWER, Point, Shape, Meters\n"
-               "PUBLIC FUNCTION via(a: integer, b: integer) RETURNS integer:\n"
+               "PUBLIC FUNCTION via(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN add(a, b)\n"
                "END FUNCTION via\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM mid IMPORT mid\n"
                "FROM mid IMPORT add, ANSWER, Point, Shape, Meters\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(add(1, 2))\n"
                "\tprint(ANSWER)\n"
-               "\tVARIABLE p: Point = NEW Point(x: 3, y: 4)\n"
+               "\tIMMUTABLE VALUE VARIABLE p: Point = NEW Point(x: 3, y: 4)\n"
                "\tprint(p.x + p.y)\n"
-               "\tVARIABLE s: Shape = Shape::Dot\n"
+               "\tIMMUTABLE VALUE VARIABLE s: Shape = Shape::Dot\n"
                "\tMATCH s:\n"
-               "\t\tCASE Circle(r):\n"
+               "\t\tCASE Circle(IMMUTABLE VALUE r):\n"
                "\t\t\tprint(r)\n"
                "\t\tEND\n"
                "\t\tCASE Dot:\n"
                "\t\t\tprint(0.0)\n"
                "\t\tEND\n"
                "\tEND\n"
-               "\tVARIABLE d: Meters = 1.5\n"
+               "\tIMMUTABLE VALUE VARIABLE d: Meters = 1.5\n"
                "\tprint(d)\n"
                "\tprint(mid::via(5, 6))\n"
                "END FUNCTION main\n");
@@ -587,7 +587,7 @@ static void test_explicit_multiple_imports_and_star_rejected(void) {
     /* A private declaration cannot be imported by name. */
     test_write_file_in(test_dir, "main.frey",
                "FROM lib IMPORT secret\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(secret())\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -598,10 +598,10 @@ static void test_explicit_multiple_imports_and_star_rejected(void) {
        error; renaming with AS is the way out. */
     test_write_file_in(test_dir, "main.frey",
                "FROM lib IMPORT add\n"
-               "PRIVATE FUNCTION add(a: integer, b: integer) RETURNS integer:\n"
+               "PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN a - b\n"
                "END FUNCTION add\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(add(1, 2))\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -610,7 +610,7 @@ static void test_explicit_multiple_imports_and_star_rejected(void) {
     /* There is no star item. */
     test_write_file_in(test_dir, "main.frey",
                "FROM lib IMPORT *\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(1)\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -627,17 +627,17 @@ static void test_module_resolution_forms(void) {
        import reaches both files, and a second alias denotes
        the same module. */
     test_write_file_in(test_dir, "helper.frey",
-               "PUBLIC FUNCTION answer() RETURNS integer:\n"
+               "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 40\n"
                "END FUNCTION answer\n");
     test_write_file_in(test_dir, "helper.typed.frey",
-               "PUBLIC FUNCTION typed_answer() RETURNS integer:\n"
+               "PUBLIC FUNCTION typed_answer() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 2\n"
                "END FUNCTION typed_answer\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM helper IMPORT helper\n"
                "FROM helper IMPORT helper AS again\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(helper::answer() + helper::typed_answer() +\n"
                "\t      again::answer())\n"
                "END FUNCTION main\n");
@@ -648,7 +648,7 @@ static void test_module_resolution_forms(void) {
 
     /* A name defined in both merged files is ambiguous. */
     test_write_file_in(test_dir, "helper.typed.frey",
-               "PUBLIC FUNCTION answer() RETURNS integer:\n"
+               "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 9\n"
                "END FUNCTION answer\n");
     result = run_entry("main.frey");
@@ -667,18 +667,18 @@ static void test_module_resolution_forms(void) {
     test_make_dir_in(test_dir, "packages");
     test_make_dir_in(test_dir, "packages/greeter");
     test_write_file_in(test_dir, "packages/greeter/mod.frey",
-               "PUBLIC FUNCTION bonus() RETURNS integer:\n"
+               "PUBLIC FUNCTION bonus() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 1\n"
                "END FUNCTION bonus\n");
     test_make_dir_in(test_dir, "local");
     test_write_file_in(test_dir, "local/mod.frey",
-               "PUBLIC FUNCTION one() RETURNS integer:\n"
+               "PUBLIC FUNCTION one() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 1\n"
                "END FUNCTION one\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM greeter IMPORT greeter\n"
                "FROM local IMPORT local\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(greeter::bonus() + local::one())\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -690,12 +690,12 @@ static void test_module_resolution_forms(void) {
        however it is laid out beside the declared root, and
        an undeclared crate is unknown. */
     test_write_file_in(test_dir, "local/extra.frey",
-               "PUBLIC FUNCTION extra() RETURNS integer:\n"
+               "PUBLIC FUNCTION extra() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 9\n"
                "END FUNCTION extra\n");
     test_write_file_in(test_dir, "main.frey",
                "FROM local IMPORT extra\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -705,7 +705,7 @@ static void test_module_resolution_forms(void) {
         "module 'local' has no declaration 'extra'"));
     test_write_file_in(test_dir, "main.frey",
                "FROM nope IMPORT nope\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -723,9 +723,9 @@ static void test_alias_name_collisions(void) {
     test_write_file_in(test_dir, "main.frey",
                "FROM lib IMPORT lib AS Point\n"
                "PRIVATE STRUCTURE Point:\n"
-               "\tPUBLIC FIELD x: integer\n"
+               "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
                "END STRUCTURE Point\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(1)\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -736,8 +736,8 @@ static void test_alias_name_collisions(void) {
     test_write_file_in(test_dir, "main.frey",
                "FROM lib IMPORT lib\n"
                "PRIVATE FROM lib IMPORT ANSWER AS ANSWER\n"
-               "PRIVATE CONSTANT ANSWER: integer = 1\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE IMMUTABLE VALUE CONSTANT ANSWER: integer = 1\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(ANSWER)\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -760,32 +760,32 @@ static void write_crate_project(void) {
     test_make_dir_in(test_dir, "src/deep");
     test_write_file_in(test_dir, "build.frey",
                "FROM std IMPORT build\n"
-               "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+               "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
                "\tb.public_module(\"core::net\", files: ARRAY \"lib/core/net.frey\" END)\n"
                "\tb.public_module(\"core::net::http\", files: ARRAY \"lib/core/net/http.frey\" END)\n"
                "\tb.module(\"core::helper\", files: ARRAY \"lib/core/helper.frey\" END)\n"
-               "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/deep/main.frey\")\n"
+               "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/deep/main.frey\")\n"
                "\tRETURN b.graph(ARRAY app END)\n"
                "END FUNCTION targets\n");
     test_write_file_in(test_dir, "lib/core.frey",
                "FROM core IMPORT helper\n"
-               "PUBLIC CONSTANT ANSWER: integer = 42\n"
-               "PUBLIC FUNCTION bonus() RETURNS integer:\n"
+               "PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42\n"
+               "PUBLIC FUNCTION bonus() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN helper::bonus()\n"
                "END FUNCTION bonus\n");
     test_write_file_in(test_dir, "lib/core/helper.frey",
-               "PUBLIC FUNCTION bonus() RETURNS integer:\n"
+               "PUBLIC FUNCTION bonus() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 1\n"
                "END FUNCTION bonus\n");
     test_write_file_in(test_dir, "lib/core/net.frey",
-               "PUBLIC CONSTANT NET: integer = 7\n");
+               "PUBLIC IMMUTABLE VALUE CONSTANT NET: integer = 7\n");
     test_write_file_in(test_dir, "lib/core/net/http.frey",
-               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 200\n"
                "END FUNCTION status\n");
     test_write_file_in(test_dir, "lib/core/net/http.typed.frey",
-               "PUBLIC FUNCTION typed_status() RETURNS integer:\n"
+               "PUBLIC FUNCTION typed_status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 1\n"
                "END FUNCTION typed_status\n");
 }
@@ -797,7 +797,7 @@ static void test_crate_imports_resolve_through_build_tree(void) {
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core IMPORT core\n"
                "FROM core::net IMPORT http\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(core::ANSWER + core::bonus() +\n"
                "\t      http::status() + http::typed_status() - 1)\n"
                "END FUNCTION main\n");
@@ -811,13 +811,13 @@ static void test_crate_imports_resolve_through_build_tree(void) {
        duplicated. */
     test_write_file_in(test_dir, "lib/core.frey",
                "FROM std IMPORT typing\n"
-               "PUBLIC GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
+               "PUBLIC GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:\n"
                "\tRETURN value\n"
                "END FUNCTION identity\n");
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core IMPORT core\n"
                "FROM core IMPORT core AS again\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(core::identity OF integer(40) +\n"
                "\t      again::identity OF integer(2))\n"
                "END FUNCTION main\n");
@@ -833,7 +833,7 @@ static void test_crate_imports_resolve_through_build_tree(void) {
        error, with no suggested spelling. */
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM \"../../lib/core\" IMPORT relative\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(relative::identity OF integer(2))\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -852,7 +852,7 @@ static void test_crate_import_diagnostics(void) {
        crates and the declaration to add. */
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM nope IMPORT nope\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -865,12 +865,12 @@ static void test_crate_import_diagnostics(void) {
     /* A submodule no declaration names is not in the tree,
        whether or not a file exists for it. */
     test_write_file_in(test_dir, "lib/core/net/extra.frey",
-               "PUBLIC FUNCTION extra() RETURNS integer:\n"
+               "PUBLIC FUNCTION extra() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 9\n"
                "END FUNCTION extra\n");
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core::net IMPORT extra\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -884,7 +884,7 @@ static void test_crate_import_diagnostics(void) {
        may not. */
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core IMPORT helper\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -897,12 +897,12 @@ static void test_crate_import_diagnostics(void) {
        guessed: the declared file is the module, exactly. */
     test_make_dir_in(test_dir, "lib/core/net/http");
     test_write_file_in(test_dir, "lib/core/net/http/mod.frey",
-               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 201\n"
                "END FUNCTION status\n");
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core::net IMPORT http\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(http::status())\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -914,7 +914,7 @@ static void test_crate_import_diagnostics(void) {
        file beside the importer would have matched it. */
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM \"core/net/http\" IMPORT http\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -925,7 +925,7 @@ static void test_crate_import_diagnostics(void) {
     test_make_dir_in(test_dir, "src/deep/core");
     test_make_dir_in(test_dir, "src/deep/core/net");
     test_write_file_in(test_dir, "src/deep/core/net/http.frey",
-               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 500\n"
                "END FUNCTION status\n");
     result = run_entry("src/deep/main.frey");
@@ -937,7 +937,7 @@ static void test_crate_import_diagnostics(void) {
     begin_case();
     test_write_file_in(test_dir, "main.frey",
                "FROM core IMPORT core\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
     result = run_entry("main.frey");
@@ -951,8 +951,8 @@ static void write_build_tree(const char *declarations) {
     char buffer[2048];
     snprintf(buffer, sizeof buffer,
              "FROM std IMPORT build\n"
-             "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-             "%s\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/deep/main.frey\")\n"
+             "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+             "%s\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/deep/main.frey\")\n"
              "\tRETURN b.graph(ARRAY app END)\n"
              "END FUNCTION targets\n",
              declarations);
@@ -965,7 +965,7 @@ static void test_build_tree_validation(void) {
     write_crate_project();
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core IMPORT core\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(core::ANSWER)\n"
                "END FUNCTION main\n");
 
@@ -1010,7 +1010,7 @@ static void test_build_tree_validation(void) {
     /* Declarations are literals: the loader reads the tree
        without executing the build file. */
     write_build_tree(
-        "\tVARIABLE root: string = \"lib/core.frey\"\n"
+        "\tIMMUTABLE VALUE VARIABLE root: string = \"lib/core.frey\"\n"
         "\tb.crate(\"core\", root: root)\n");
     result = run_entry("src/deep/main.frey");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -1053,25 +1053,25 @@ static void test_nested_build_tree_and_crate_cycle(void) {
         "\"lib/core/helper.frey\" END)\n");
     test_write_file_in(test_dir, "deps.frey",
                "FROM std IMPORT deps\n"
-               "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+               "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
                "\td.package(\"app\", version: \"0.1.0\")\n"
-               "\tVARIABLE greeter: deps::Dependency = d.git(\"greeter\", \"https://example.com/greeter.git\", tag: \"v0.1.0\")\n"
+               "\tIMMUTABLE VALUE VARIABLE greeter: deps::Dependency = d.git(\"greeter\", \"https://example.com/greeter.git\", tag: \"v0.1.0\")\n"
                "\tRETURN d.manifest(ARRAY greeter END)\n"
                "END FUNCTION manifest\n");
     test_write_file_in(test_dir, "store/greeter@0.1.0/build.frey",
                "FROM std IMPORT build\n"
-               "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+               "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
                "\tb.crate(\"greeter\", root: \"src/greeter.frey\")\n"
                "\tb.module(\"greeter::helper\", files: ARRAY \"src/helper.frey\" END)\n"
                "\tRETURN b.graph(ARRAY END)\n"
                "END FUNCTION targets\n");
     test_write_file_in(test_dir, "store/greeter@0.1.0/src/helper.frey",
-               "PUBLIC FUNCTION bonus() RETURNS integer:\n"
+               "PUBLIC FUNCTION bonus() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 1\n"
                "END FUNCTION bonus\n");
     test_write_file_in(test_dir, "store/greeter@0.1.0/src/greeter.frey",
                "FROM greeter IMPORT helper\n"
-               "EXPORT FUNCTION greet() RETURNS integer:\n"
+               "EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 40 + helper::bonus()\n"
                "END FUNCTION greet\n");
     {
@@ -1098,7 +1098,7 @@ static void test_nested_build_tree_and_crate_cycle(void) {
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM greeter IMPORT greeter\n"
                "FROM core IMPORT core\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(greeter::greet() + core::ANSWER - 41)\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -1120,13 +1120,13 @@ static void test_nested_build_tree_and_crate_cycle(void) {
         "\tb.crate(\"b\", root: \"lib/b.frey\")\n");
     test_write_file_in(test_dir, "lib/a.frey",
                "FROM b IMPORT b\n"
-               "PUBLIC CONSTANT A: integer = 1\n");
+               "PUBLIC IMMUTABLE VALUE CONSTANT A: integer = 1\n");
     test_write_file_in(test_dir, "lib/b.frey",
                "FROM a IMPORT a\n"
-               "PUBLIC CONSTANT B: integer = 2\n");
+               "PUBLIC IMMUTABLE VALUE CONSTANT B: integer = 2\n");
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM a IMPORT a\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(a::A)\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -1148,7 +1148,7 @@ static void test_import_forms(void) {
        core::net::http is not bound beside it. */
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core::net IMPORT http\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(http::status())\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -1157,7 +1157,7 @@ static void test_import_forms(void) {
     TEST_ASSERT_EQUAL_STRING("200\n", result.output);
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core::net IMPORT http\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(core::net::http::status())\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -1166,7 +1166,7 @@ static void test_import_forms(void) {
     /* Alias: access is web::status, and http stays unbound. */
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core::net IMPORT http AS web\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(web::status())\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -1180,7 +1180,7 @@ static void test_import_forms(void) {
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core::net::http IMPORT status, typed_status AS extra\n"
                "FROM core IMPORT ANSWER\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(status() + extra() + ANSWER - 43)\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -1189,7 +1189,7 @@ static void test_import_forms(void) {
     TEST_ASSERT_EQUAL_STRING("200\n", result.output);
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core::net::http IMPORT status\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(http::status())\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -1199,7 +1199,7 @@ static void test_import_forms(void) {
        diagnosed by the full path. */
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core::net::http IMPORT nope\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");
@@ -1209,7 +1209,7 @@ static void test_import_forms(void) {
         "module 'core::net::http' has no declaration 'nope'"));
     test_write_file_in(test_dir, "src/deep/main.frey",
                "FROM core::helper IMPORT bonus\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tDO NOTHING\n"
                "END FUNCTION main\n");
     result = run_entry("src/deep/main.frey");

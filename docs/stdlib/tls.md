@@ -54,21 +54,21 @@ is ever answered in plaintext on a TLS listener.
 FROM std IMPORT fs
 FROM std IMPORT tls
 
-PRIVATE FUNCTION serve_once(port: integer) RETURNS Result OF string AND string:
-    VARIABLE cert_pem: string = fs::read("cert.pem") OTHERWISE ERROR
-    VARIABLE key_pem: string = fs::read("key.pem") OTHERWISE ERROR
-    VARIABLE listener: tls::TlsListener =
+PRIVATE FUNCTION serve_once(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Result OF string AND string:
+    IMMUTABLE VALUE VARIABLE cert_pem: string = fs::read("cert.pem") OTHERWISE ERROR
+    IMMUTABLE VALUE VARIABLE key_pem: string = fs::read("key.pem") OTHERWISE ERROR
+    IMMUTABLE VALUE VARIABLE listener: tls::TlsListener =
         tls::TlsListener::bind(port, cert_pem, key_pem) OTHERWISE ERROR
-    VARIABLE stream: tls::TlsStream = listener.accept() OTHERWISE ERROR
-    VARIABLE request: string = stream.read(8192) OTHERWISE ERROR
-    VARIABLE sent: integer = stream.write("hello over tls") OTHERWISE ERROR
+    IMMUTABLE VALUE VARIABLE stream: tls::TlsStream = listener.accept() OTHERWISE ERROR
+    IMMUTABLE VALUE VARIABLE request: string = stream.read(8192) OTHERWISE ERROR
+    IMMUTABLE VALUE VARIABLE sent: integer = stream.write("hello over tls") OTHERWISE ERROR
     print(sent)
     stream.close()
     listener.close()
     RETURN Success(request)
 END FUNCTION serve_once
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(serve_once(8443).is_success())
 END FUNCTION main
 ```

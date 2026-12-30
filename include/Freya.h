@@ -350,7 +350,7 @@ FREYA_API void freya_embed_destroy(FreyaEmbedVm *vm);
    the declared scalar signature; calls are type-checked like
    Freya functions. Register before loading source. Source may
    declare the same boundary explicitly, as in
-   native function native_add(x: integer, y: integer) returns integer: a
+   native function native_add(x: integer, IMMUTABLE VALUE y: integer) returns integer: a
    declaration of the registered name with a matching
    signature is satisfied by the registration, and a
    declaration whose signature differs is an error when the
@@ -364,7 +364,7 @@ FREYA_API FreyaEmbedStatus freya_embed_register_native(
     void *userdata);
 
 /* Registers a native function with a full Freya signature,
-   for example "Function(integer[], Map<string, integer>) returns Point". Types
+   for example "Function(IMMUTABLE VALUE integer[], IMMUTABLE VALUE Map<string, IMMUTABLE VALUE integer>) returns Point". Types
    are checked like Freya declarations, and values cross as
    trees. Register before loading source. */
 FREYA_API FreyaEmbedStatus freya_embed_register_native_typed(

@@ -5,28 +5,28 @@ copied by value; a captured mutable variable shares one cell, so a
 counter keeps its state between calls.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION make_counter(start: integer) RETURNS Function() RETURNS integer:
-	MUTABLE VARIABLE count: integer = start
-	RETURN ANONYMOUS FUNCTION CAPTURE count () RETURNS integer:
+PRIVATE FUNCTION make_counter(IMMUTABLE VALUE start: integer) RETURNS IMMUTABLE VALUE Function() RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE count: integer = start
+	RETURN ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE count () RETURNS IMMUTABLE VALUE integer:
 		BIND count + 1 TO count
 		RETURN count
 	END
 END FUNCTION make_counter
 
-PRIVATE FUNCTION apply(f: Function(integer) RETURNS integer, value: integer) RETURNS integer:
+PRIVATE FUNCTION apply(IMMUTABLE VALUE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
 	RETURN f(value)
 END FUNCTION apply
 
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE counter: Function() RETURNS integer = make_counter(40)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE counter: Function() RETURNS IMMUTABLE VALUE integer = make_counter(40)
 	print(counter())
 	print(counter())
-	print(apply(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * x, 6))
-	VARIABLE total: integer = 40
-	print(apply(ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total, 2))
-	print(apply(ANONYMOUS FUNCTION AUTO CAPTURE (x: integer) RETURNS integer THEN x + total, 1))
-	MUTABLE VARIABLE fact: Function(integer) RETURNS integer =
-		ANONYMOUS FUNCTION CAPTURE fact (n: integer) RETURNS integer THEN CHOOSE 1 WHEN
+	print(apply(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x * x, 6))
+	IMMUTABLE VALUE VARIABLE total: integer = 40
+	print(apply(ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total, 2))
+	print(apply(ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total, 1))
+	MUTABLE VALUE VARIABLE fact: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
+		ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE fact (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN CHOOSE 1 WHEN
 		n LESS THAN OR EQUAL 1 OTHERWISE n * fact(n - 1)
 	print(fact(5))
 END FUNCTION main
