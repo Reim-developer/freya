@@ -658,17 +658,30 @@ void freya_jit_enum_payload(FreyaValue *sp) {
    collection triggered by that release still sees the
    winner as an owned operand-stack root, exactly as the
    shared handler's retained result. The payload slot is
-   pooled with its contents moved out. Generated code
-   drains any finalizer the loser release queued before
-   the next instruction, as the shared handler would. */
+   pooled with its contents moved out. A payload place a
+   reference pattern promoted holds a reference cell in
+   the slot instead of the payload itself: the winner is
+   then the retained pointee the shared payload reader
+   names, and the cell releases after the result is in
+   place, exactly as releasing the receiver copy would
+   release it. Generated code drains any finalizer the
+   loser release queued before the next instruction, as
+   the shared handler would. */
 void freya_jit_enum_value_or_slotted(FreyaValue *sp) {
     FreyaValue receiver = sp[-2];
     FreyaValue fallback = sp[-1];
     if (receiver.enum_variant == 0) {
-        FreyaValue payload = *receiver.enum_payload;
+        FreyaValue slot = *receiver.enum_payload;
+        FreyaValue payload =
+            slot.kind == FREYA_TYPE_REFERENCE
+                ? freya_value_enum_payload_retained(&receiver)
+                : slot;
         freya_runtime_pool_slots(receiver.enum_payload, 1);
         sp[-2] = payload;
         sp[-1] = freya_value_void();
+        if (slot.kind == FREYA_TYPE_REFERENCE) {
+            freya_value_release(slot);
+        }
         freya_value_release(fallback);
     } else {
         sp[-2] = fallback;
