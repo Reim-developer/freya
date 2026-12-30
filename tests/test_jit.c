@@ -963,17 +963,23 @@ static void test_jit_gc_cycle_churn(void) {
 }
 
 static void test_jit_gc_reachable_cycle_in_native_frame(void) {
+    /* probe calls identity, so it is not a leaf and compiles
+       as its own function instead of splicing into main under
+       the raised inline budget. */
     expect_jit_gc_no_leak(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC FIELD items: ARRAY OF Node\n"
         "\tPUBLIC FIELD value: integer\n"
         "END STRUCTURE Node\n"
+        "PRIVATE FUNCTION identity(value: integer) RETURNS integer:\n"
+        "\tRETURN value\n"
+        "END FUNCTION identity\n"
         "PRIVATE FUNCTION probe(keep: ARRAY OF Node, n: integer) RETURNS integer:\n"
         "\tMUTABLE VARIABLE total: integer = 0\n"
         "\tFOR i: integer IN 0..n:\n"
         "\t\tMUTABLE VARIABLE drop: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END\n"
         "\t\tBIND drop TO drop AT 0.items\n"
-        "\t\tBIND total + keep AT 0.items AT 0.value TO total\n"
+        "\t\tBIND total + identity(keep AT 0.items AT 0.value) TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
         "END FUNCTION probe\n"
