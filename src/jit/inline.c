@@ -66,7 +66,11 @@
    does not increment the JIT call counter, because no call
    happens. */
 
-#define FREYA_JIT_INLINE_MAX_CALLEE_BYTES 96
+/* A match over a few enumeration variants compiles past
+   100 bytecode bytes, so the callee budget covers that
+   canonical small dispatch; the total spliced-byte budget
+   per caller below bounds caller growth unchanged. */
+#define FREYA_JIT_INLINE_MAX_CALLEE_BYTES 192
 #define FREYA_JIT_INLINE_MAX_CALLEE_LOCALS 16
 #define FREYA_JIT_INLINE_MAX_TOTAL_BYTES 2048
 #define FREYA_JIT_INLINE_MAX_CAPTURES 16
