@@ -78,11 +78,17 @@ static void visit_value_edges(const FreyaValue *value, EdgeVisit visit,
             visit_value_edges(&value->tuple_fields[i], visit, context);
         }
     }
-    if (value->kind == FREYA_TYPE_ENUM &&
-        !freya_value_enum_is_inline(value)) {
-        /* An inline scalar payload holds no array edge; the
-           slot word is payload bits, not a pointer. */
-        visit_value_edges(value->enum_payload, visit, context);
+    if (value->kind == FREYA_TYPE_ENUM) {
+        if (freya_value_enum_is_inline(value)) {
+            /* The slot word holds the payload itself: an
+               array-like payload is an edge from the enum,
+               and a scalar or string payload holds none. */
+            FreyaValue payload =
+                freya_value_enum_payload_borrowed(value);
+            visit_value_edges(&payload, visit, context);
+        } else {
+            visit_value_edges(value->enum_payload, visit, context);
+        }
     }
 }
 
@@ -567,9 +573,11 @@ static void collect_value_contents(FreyaValue value) {
     }
     if (value.kind == FREYA_TYPE_ENUM) {
         if (freya_value_enum_is_inline(&value)) {
-            /* Inline scalar payload: no contents to release
-               and no slot to pool, even when the enum sits
+            /* Release the inline payload contents; there is
+               no slot to pool, even when the enum sits
                inside a collected cycle. */
+            collect_value_contents(
+                freya_value_enum_payload_borrowed(&value));
             return;
         }
         collect_value_contents(*value.enum_payload);

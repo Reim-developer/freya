@@ -1539,28 +1539,46 @@ static void emit_enum_payload_inline(Gen *gen) {
     patch_here(gen, next);
 }
 
-/* Inline BUILD_ENUM for a scalar payload: transform the
-   operand top in place into the enum, with the payload kind
-   plus one in the marker word and the normalized payload
-   bits at offset 24. A heap, range, or pointer payload
-   takes the specialized helper, which builds the owned
-   slot exactly as the VM handler does. */
+/* Inline BUILD_ENUM for a single-word payload: transform
+   the operand top in place into the enum, with the payload
+   kind plus one in the marker word and the normalized
+   payload word at offset 24. A wider payload - structure,
+   tuple, nested enum, or range - and a reference payload
+   take the specialized helper, which builds the owned slot
+   exactly as the VM handler does. */
 static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
                                    uint16_t variant) {
-    size_t helper;
+    size_t helper[2];
+    size_t inline_path[4];
     size_t next;
     size_t not_bool;
     size_t not_i32;
     size_t not_u32;
     size_t not_char;
     size_t not_void;
-    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_BOOLEAN);
-    /* cmp dword [r12-32], boolean (last scalar kind) */
-    helper = emit_jcc(gen, 0x87); /* ja helper */
+    size_t i;
+    /* The single-word kinds: every kind up to array,
+       function, iterator through ptr, and callback. */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_ARRAY);
+    /* cmp dword [r12-32], array (last contiguous kind) */
+    inline_path[0] = emit_jcc(gen, 0x86); /* jbe inline */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_FUNCTION);
+    inline_path[1] = emit_jcc(gen, 0x84); /* je inline */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_ITERATOR);
+    helper[0] = emit_jcc(gen, 0x82);
+    /* jb helper (struct, enum, range, tuple) */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_PTR);
+    inline_path[2] = emit_jcc(gen, 0x86); /* jbe inline */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_CALLBACK);
+    inline_path[3] = emit_jcc(gen, 0x84); /* je inline */
+    helper[1] = emit_jmp(gen);
+    for (i = 0; i < 4; i++) {
+        patch_here(gen, inline_path[i]);
+    }
     EMIT(gen, 0x41, 0x8b, 0x44, 0x24, 0xe0);
     /* mov eax, [r12-32] (payload kind) */
     EMIT(gen, 0x49, 0x8b, 0x4c, 0x24, 0xe8);
-    /* mov rcx, [r12-24] (payload bits) */
+    /* mov rcx, [r12-24] (payload word) */
     /* Normalize the bits exactly as freya_value_enum does,
        so a producer that left the upper word unspecified
        still reconstructs the same payload. */
@@ -1600,11 +1618,12 @@ static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
     freya_emit_u32(&gen->code, variant);
     /* mov qword [r12-16], variant */
     EMIT(gen, 0x49, 0x89, 0x4c, 0x24, 0xf8);
-    /* mov [r12-8], rcx (payload bits) */
+    /* mov [r12-8], rcx (payload word) */
     EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe0);
     freya_emit_u32(&gen->code, FREYA_TYPE_ENUM);
     next = emit_jmp(gen);
-    patch_here(gen, helper);
+    patch_here(gen, helper[0]);
+    patch_here(gen, helper[1]);
     emit_sp_call_ptr_imm(gen, (uintptr_t)&freya_jit_build_enum,
                          decl, variant);
     patch_here(gen, next);

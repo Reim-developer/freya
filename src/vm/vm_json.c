@@ -43,19 +43,18 @@
      hashed once and its bucket chain probed once; the map
      is presized to the object's entry count, so conversion
      never rehashes or grows it either.
-   - Null and Boolean values share the runtime's immutable
-     void/boolean payload slots instead of allocating a
-     payload slot per scalar: retaining one returns it
-     unchanged, releasing one is a no-op, and a mutating
-     path walk materializes a private slot before writing
-     through it, so the sharing is never observable and
-     mutation independence between values and parses holds
-     exactly as with allocated payloads. Number, String,
-     Array, and Object payloads still allocate per node:
-     their payloads own heap state whose lifetime is the
-     value's own, and no per-parse arena can outlive values
-     that escape the parse, alias through maps, or enter
-     reference cycles the collector must walk.
+   - Every JsonValue payload is a single word and rides
+     inline in the enumeration value instead of allocating
+     a payload slot per node: retaining one adjusts only
+     the payload refcount, and a mutating path walk
+     materializes a private slot before writing through
+     it, so mutation independence between values and parses
+     holds exactly as with allocated payloads. The string,
+     array, and map payload objects still allocate per
+     node: their lifetime is the value's own, and no
+     per-parse arena can outlive values that escape the
+     parse, alias through maps, or enter reference cycles
+     the collector must walk.
    - Numbers are float: integers above 2^53 lose precision, a
      number that overflows float is a Failure, -0 keeps its sign,
      and stringifying a non-finite number is a runtime error

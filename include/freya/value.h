@@ -30,18 +30,25 @@
  *   field and frees the field array. A struct value therefore owns
  *   its field array exclusively.
  * - Scalars (integer, float, boolean, void) own nothing; retain and release
- *   are no-ops for them. An enum whose payload is a scalar
- *   (void, integer, float, i32, u32, u64, f32, character, or
- *   boolean) carries the payload inside the value itself, in
- *   the word the payload slot pointer would occupy, with the
- *   payload kind in the padding after kind: construction,
- *   retain, and release allocate nothing and alias no heap
- *   state. A mutating path walk materializes a private
- *   payload slot before writing through it, so a store
- *   through a reference binding is never observable through
- *   a copy taken before the promotion. An enum with any
- *   other payload owns a one-slot payload array, exactly as
- *   a struct owns its field array.
+ *   are no-ops for them. An enum whose payload is a single
+ *   word - a scalar (void, integer, float, i32, u32, u64,
+ *   f32, character, or boolean), a ptr, or a shared heap
+ *   object (string, array, map, set, function, iterator,
+ *   dynamic, cell, future, task, channel, join handle, or
+ *   callback) - carries the payload inside the value itself,
+ *   in the word the payload slot pointer would occupy, with
+ *   the payload kind in the padding after kind: construction,
+ *   retain, and release allocate nothing, and retain and
+ *   release adjust only the payload refcount, exactly as
+ *   retaining or releasing the payload itself would. A
+ *   mutating path walk materializes a private payload slot
+ *   before writing through it, so a store through a
+ *   reference binding is never observable through a copy
+ *   taken before the promotion. An enum with any wider
+ *   payload (struct, tuple, nested enum, or range) owns a
+ *   one-slot payload array, exactly as a struct owns its
+ *   field array. A reference payload also keeps the slot:
+ *   it names a place, and readers follow it to its pointee.
  * - Reference cycles are collected automatically by the cycle
  *   collector in freya/gc.h (Bacon-Rajan trial deletion) on top of
  *   the counts: acyclic objects still free deterministically at
@@ -80,8 +87,8 @@ typedef struct FreyaArray FreyaArray;
    keeps stack copies small; kind says which member is active. */
 typedef struct FreyaValue {
     FreyaTypeKind kind;
-    /* Enum only: the inline scalar payload kind plus one, or
-       zero when the payload lives in the owned slot. The
+    /* Enum only: the inline single-word payload kind plus
+       one, or zero when the payload lives in the owned slot. The
        field occupies the padding after kind, so the value
        stays 32 bytes and every other offset is unchanged.
        It is meaningful only when kind is FREYA_TYPE_ENUM;
@@ -113,11 +120,12 @@ typedef struct FreyaValue {
         struct {
             const FreyaIrEnumDecl *enum_inline_decl;
             size_t enum_inline_variant;
-            /* The scalar payload bits, in the slot pointer's
+            /* The single-word payload, in the slot pointer's
                word: integer_value, uint_value, or float_value
-               of the payload, normalized on construction
+               of a scalar payload, normalized on construction
                (boolean 0 or 1, i32 sign-extended, u32 and
-               character zero-extended, void zero). */
+               character zero-extended, void zero), or the
+               heap object pointer of a shared payload. */
             uint64_t enum_inline_bits;
         };
         struct {
@@ -250,25 +258,25 @@ FreyaValue freya_value_struct(const FreyaIrStructDecl *decl);
 FreyaValue freya_value_tuple(size_t length); /* elements are void */
 FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
-/* Whether this enum carries its scalar payload inline (see
-   the ownership note above). The collector, the mutating
-   path walk, and native code ask before touching the slot
-   word, which holds payload bits, not a pointer, when this
-   is true. */
+/* Whether this enum carries its single-word payload inline
+   (see the ownership note above). The collector, the
+   mutating path walk, and native code ask before touching
+   the slot word, which holds the payload itself, not a
+   pointer to a payload slot, when this is true. */
 static inline int freya_value_enum_is_inline(
     const FreyaValue *value) {
     return value->kind == FREYA_TYPE_ENUM &&
            value->enum_inline_payload != 0;
 }
 /* The payload value, borrowed: for an inline payload the
-   reconstructed scalar, for a slotted payload a copy of the
-   slot contents with any reference-promotion wrapper
-   followed to the place it names. A heap payload in the
-   result is borrowed from the enum; retain it to own it,
-   and never release the borrowed copy. This is the one
+   reconstructed single-word value, for a slotted payload a
+   copy of the slot contents with any reference-promotion
+   wrapper followed to the place it names. A heap payload in
+   the result is borrowed from the enum; retain it to own
+   it, and never release the borrowed copy. This is the one
    payload reader: direct enum_payload dereferences outside
-   value.c and the collector would read payload bits as a
-   pointer for an inline enum. */
+   value.c and the collector would read the payload itself
+   as a slot pointer for an inline enum. */
 static inline FreyaValue freya_value_enum_payload_borrowed(
     const FreyaValue *value) {
     if (freya_value_enum_is_inline(value)) {
@@ -348,11 +356,36 @@ static inline int freya_value_is_array_like(FreyaTypeKind kind) {
     return (unsigned)kind < 32 && ((mask >> (unsigned)kind) & 1u);
 }
 
+/* Whether a payload of this kind fits the enum inline word:
+   every scalar below string, ptr, string itself, and every
+   array-like kind except reference, whose slot names a
+   place readers follow to its pointee. Struct, tuple, enum,
+   and range payloads are wider than one word and keep the
+   owned slot, as do the non-runtime param and error kinds. */
+static inline int freya_value_enum_payload_is_single_word(
+    FreyaTypeKind kind) {
+    /* Every kind up to array is single-word; struct, enum,
+       and range sit between array and function, tuple
+       between function and iterator, and param, reference,
+       and error above callback. */
+    return kind <= FREYA_TYPE_ARRAY ||
+           kind == FREYA_TYPE_FUNCTION ||
+           (kind >= FREYA_TYPE_ITERATOR &&
+            kind <= FREYA_TYPE_PTR) ||
+           kind == FREYA_TYPE_CALLBACK;
+}
+
 /* Returns a new owned reference to the same value: strings and arrays
    share the object, structs copy their fields. The argument is
    borrowed and remains owned by the caller. Scalar and shared
-   heap retains are inline; they run per local load in the VM. */
+   heap retains are inline; they run per local load in the VM.
+   An enum retain goes through the slow path in C - the JIT
+   retains an inline payload natively - so this function
+   stays small in the VM dispatch loop. */
 static inline FreyaValue freya_value_retain(FreyaValue value) {
+    if (value.kind < FREYA_TYPE_STRING) {
+        return value; /* scalar: nothing to retain */
+    }
     if (value.kind == FREYA_TYPE_STRING) {
         if (value.string->refcount < FREYA_REFCOUNT_IMMORTAL) {
             value.string->refcount++;
@@ -367,8 +400,7 @@ static inline FreyaValue freya_value_retain(FreyaValue value) {
     }
     if (value.kind == FREYA_TYPE_STRUCT ||
         value.kind == FREYA_TYPE_TUPLE ||
-        (value.kind == FREYA_TYPE_ENUM &&
-         value.enum_inline_payload == 0)) {
+        value.kind == FREYA_TYPE_ENUM) {
         return freya_value_retain_slow(value);
     }
     return value;
@@ -377,6 +409,9 @@ static inline FreyaValue freya_value_retain(FreyaValue value) {
 /* Consumes one owned reference. Releasing a void/scalar value is a
    no-op, so error paths can release unconditionally. */
 static inline void freya_value_release(FreyaValue value) {
+    if (value.kind < FREYA_TYPE_STRING) {
+        return; /* scalar: nothing to release */
+    }
     if (value.kind == FREYA_TYPE_STRING) {
         if (value.string->refcount >= FREYA_REFCOUNT_IMMORTAL ||
             --value.string->refcount != 0) {
@@ -392,16 +427,15 @@ static inline void freya_value_release(FreyaValue value) {
         }
     } else if (value.kind != FREYA_TYPE_STRUCT &&
                value.kind != FREYA_TYPE_TUPLE &&
-               !(value.kind == FREYA_TYPE_ENUM &&
-                 value.enum_inline_payload == 0)) {
+               value.kind != FREYA_TYPE_ENUM) {
         return;
     }
     freya_value_release_slow(value);
 }
 
 /* The payload as a new owned reference: the borrowed
-   payload retained, so an inline scalar copies and a heap
-   payload shares its object. */
+   payload retained, so a scalar copies and a heap payload
+   shares its object. */
 static inline FreyaValue freya_value_enum_payload_retained(
     const FreyaValue *value) {
     return freya_value_retain(
