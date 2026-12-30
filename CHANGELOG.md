@@ -24,6 +24,10 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- The JIT leaf-inline callee budget doubled, so a small
+  enumeration match function inlines into its caller
+  instead of taking the call helper on every trip; the
+  total spliced-byte budget per caller is unchanged.
 - A generator pull now recycles its execution stack
   buffer, saved caller frames, defer buffer, and the
   suspended stack shell instead of allocating and freeing
