@@ -30,12 +30,18 @@
  *   field and frees the field array. A struct value therefore owns
  *   its field array exclusively.
  * - Scalars (integer, float, boolean, void) own nothing; retain and release
- *   are no-ops for them. An enum with a void or boolean payload
- *   may share one of three immutable process-wide payload slots
- *   (freya_value_enum_shared_payload): retain returns it
- *   unchanged, release is a no-op, and a mutating path walk
- *   materializes a private slot before writing through it, so
- *   the sharing is never observable.
+ *   are no-ops for them. An enum whose payload is a scalar
+ *   (void, integer, float, i32, u32, u64, f32, character, or
+ *   boolean) carries the payload inside the value itself, in
+ *   the word the payload slot pointer would occupy, with the
+ *   payload kind in the padding after kind: construction,
+ *   retain, and release allocate nothing and alias no heap
+ *   state. A mutating path walk materializes a private
+ *   payload slot before writing through it, so a store
+ *   through a reference binding is never observable through
+ *   a copy taken before the promotion. An enum with any
+ *   other payload owns a one-slot payload array, exactly as
+ *   a struct owns its field array.
  * - Reference cycles are collected automatically by the cycle
  *   collector in freya/gc.h (Bacon-Rajan trial deletion) on top of
  *   the counts: acyclic objects still free deterministically at
@@ -74,6 +80,16 @@ typedef struct FreyaArray FreyaArray;
    keeps stack copies small; kind says which member is active. */
 typedef struct FreyaValue {
     FreyaTypeKind kind;
+    /* Enum only: the inline scalar payload kind plus one, or
+       zero when the payload lives in the owned slot. The
+       field occupies the padding after kind, so the value
+       stays 32 bytes and every other offset is unchanged.
+       It is meaningful only when kind is FREYA_TYPE_ENUM;
+       native code that synthesizes a scalar writes kind and
+       the payload word and may leave this field stale, which
+       is why every reader checks kind first. Constructors
+       zero it through freya_value_void. */
+    uint32_t enum_inline_payload;
     union {
         int64_t integer_value;
         uint64_t uint_value; /* u64 */
@@ -93,6 +109,16 @@ typedef struct FreyaValue {
             const FreyaIrEnumDecl *enum_decl;
             size_t enum_variant;
             struct FreyaValue *enum_payload; /* owned slot, enum only */
+        };
+        struct {
+            const FreyaIrEnumDecl *enum_inline_decl;
+            size_t enum_inline_variant;
+            /* The scalar payload bits, in the slot pointer's
+               word: integer_value, uint_value, or float_value
+               of the payload, normalized on construction
+               (boolean 0 or 1, i32 sign-extended, u32 and
+               character zero-extended, void zero). */
+            uint64_t enum_inline_bits;
         };
         struct {
             int64_t range_start;
@@ -224,31 +250,47 @@ FreyaValue freya_value_struct(const FreyaIrStructDecl *decl);
 FreyaValue freya_value_tuple(size_t length); /* elements are void */
 FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
-/* Enum whose payload slot is one of three process-wide shared
-   slots (void, boolean true, boolean false) instead of a fresh
-   allocation. Only a void or boolean payload qualifies; any
-   other payload falls back to freya_value_enum. The shared
-   slots are immutable: retaining such an enum returns it
-   unchanged (the payload owns nothing, so sharing it aliases
-   no heap state), releasing it is a no-op, and the cycle
-   collector never frees the slot. The one place that writes
-   through an enum payload slot, a mutating path walk, first
-   materializes a private slot with
-   freya_value_enum_materialize_payload, so no write ever
-   reaches a shared slot and aliases never observe each
-   other's stores. JSON conversion builds every Null and
-   Boolean this way: a document of 60000 scalars allocates no
-   payload slots at all. */
-FreyaValue freya_value_enum_shared_payload(
-    const FreyaIrEnumDecl *decl, size_t variant,
-    FreyaValue payload); /* takes payload */
-/* Whether this payload slot is a shared slot above. The
-   collector and the mutating path walk ask before freeing or
-   writing through the slot. */
-int freya_value_enum_payload_is_shared(const FreyaValue *payload);
-/* Gives an enum value a private payload slot if it currently
-   shares one, copying the payload; a no-op otherwise. The
-   caller owns the enum slot being updated in place. */
+/* Whether this enum carries its scalar payload inline (see
+   the ownership note above). The collector, the mutating
+   path walk, and native code ask before touching the slot
+   word, which holds payload bits, not a pointer, when this
+   is true. */
+static inline int freya_value_enum_is_inline(
+    const FreyaValue *value) {
+    return value->kind == FREYA_TYPE_ENUM &&
+           value->enum_inline_payload != 0;
+}
+/* The payload value, borrowed: for an inline payload the
+   reconstructed scalar, for a slotted payload a copy of the
+   slot contents with any reference-promotion wrapper
+   followed to the place it names. A heap payload in the
+   result is borrowed from the enum; retain it to own it,
+   and never release the borrowed copy. This is the one
+   payload reader: direct enum_payload dereferences outside
+   value.c and the collector would read payload bits as a
+   pointer for an inline enum. */
+static inline FreyaValue freya_value_enum_payload_borrowed(
+    const FreyaValue *value) {
+    if (freya_value_enum_is_inline(value)) {
+        FreyaValue payload = freya_value_void();
+        payload.kind = (FreyaTypeKind)(value->enum_inline_payload - 1);
+        payload.uint_value = value->enum_inline_bits;
+        return payload;
+    }
+    {
+        const FreyaValue *slot = value->enum_payload;
+        while (slot->kind == FREYA_TYPE_REFERENCE) {
+            slot = &slot->array->items[0];
+        }
+        return *slot;
+    }
+}
+/* Gives an enum value a private payload slot if it carries
+   its payload inline, copying the payload; a no-op
+   otherwise. The caller owns the enum slot being updated
+   in place. After materializing, enum_payload is a real
+   slot a reference promotion may wrap and a store may
+   write through. */
 void freya_value_enum_materialize_payload(FreyaValue *value);
 static inline FreyaValue freya_value_range(int64_t start, int64_t end,
                                            int inclusive) {
@@ -325,7 +367,8 @@ static inline FreyaValue freya_value_retain(FreyaValue value) {
     }
     if (value.kind == FREYA_TYPE_STRUCT ||
         value.kind == FREYA_TYPE_TUPLE ||
-        value.kind == FREYA_TYPE_ENUM) {
+        (value.kind == FREYA_TYPE_ENUM &&
+         value.enum_inline_payload == 0)) {
         return freya_value_retain_slow(value);
     }
     return value;
@@ -349,10 +392,20 @@ static inline void freya_value_release(FreyaValue value) {
         }
     } else if (value.kind != FREYA_TYPE_STRUCT &&
                value.kind != FREYA_TYPE_TUPLE &&
-               value.kind != FREYA_TYPE_ENUM) {
+               !(value.kind == FREYA_TYPE_ENUM &&
+                 value.enum_inline_payload == 0)) {
         return;
     }
     freya_value_release_slow(value);
+}
+
+/* The payload as a new owned reference: the borrowed
+   payload retained, so an inline scalar copies and a heap
+   payload shares its object. */
+static inline FreyaValue freya_value_enum_payload_retained(
+    const FreyaValue *value) {
+    return freya_value_retain(
+        freya_value_enum_payload_borrowed(value));
 }
 
 /* Test/diagnostic counters, never shown in program output: heap

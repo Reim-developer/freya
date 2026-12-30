@@ -522,64 +522,68 @@ FreyaValue freya_value_tuple(size_t length) {
     return value;
 }
 
+/* The scalar kinds that fit the inline payload word: every
+   kind below string owns nothing and stores its whole value
+   in the first union word. Range is the one scalar that
+   does not fit, and it is also the one above string here. */
+static int enum_payload_is_scalar(FreyaTypeKind kind) {
+    return kind >= FREYA_TYPE_VOID && kind <= FREYA_TYPE_BOOLEAN;
+}
+
+/* Canonical inline bits for a scalar payload, so a payload
+   whose upper word bytes a producer left unspecified (a
+   boolean written as a dword by native code, say) still
+   reconstructs exactly. */
+static uint64_t enum_inline_bits(FreyaValue payload) {
+    switch (payload.kind) {
+    case FREYA_TYPE_VOID:
+        return 0;
+    case FREYA_TYPE_BOOLEAN:
+        return payload.boolean_value != 0 ? 1 : 0;
+    case FREYA_TYPE_I32:
+        return (uint64_t)(int64_t)(int32_t)payload.integer_value;
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_CHARACTER:
+        return (uint32_t)payload.integer_value;
+    default:
+        return payload.uint_value;
+    }
+}
+
 FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
                             FreyaValue payload) {
     FreyaValue value = freya_value_void();
     value.kind = FREYA_TYPE_ENUM;
     value.enum_decl = decl;
     value.enum_variant = variant;
+    if (enum_payload_is_scalar(payload.kind)) {
+        /* No slot, no allocation, no collector hook: the
+           payload rides in the value, and retain and
+           release are the scalar no-ops. JSON conversion
+           builds every Null, Boolean, and Number this way,
+           so a document of scalars allocates no payload
+           slots at all. */
+        value.enum_inline_payload =
+            (uint32_t)payload.kind + 1;
+        value.enum_inline_bits = enum_inline_bits(payload);
+        return value;
+    }
     value.enum_payload = pool_alloc_slots(1);
     *value.enum_payload = payload;
     freya_gc_on_allocation();
     return value;
 }
 
-/* The three shared payload slots. They are process-wide, not
-   thread-local: the payloads are immutable scalars, retain and
-   release never touch them, and the only writer through a
-   payload slot materializes a private copy first, so threads
-   sharing them share no mutable state. A void value is all
-   zero bytes, so the first slot needs no initializer beyond
-   its kind. */
-static FreyaValue shared_payload_void = {FREYA_TYPE_VOID, {0}};
-static FreyaValue shared_payload_false = {
-    FREYA_TYPE_BOOLEAN, {.boolean_value = 0}};
-static FreyaValue shared_payload_true = {
-    FREYA_TYPE_BOOLEAN, {.boolean_value = 1}};
-
-int freya_value_enum_payload_is_shared(const FreyaValue *payload) {
-    return payload == &shared_payload_void ||
-           payload == &shared_payload_false ||
-           payload == &shared_payload_true;
-}
-
-FreyaValue freya_value_enum_shared_payload(
-    const FreyaIrEnumDecl *decl, size_t variant,
-    FreyaValue payload) {
-    FreyaValue value = freya_value_void();
-    if (payload.kind == FREYA_TYPE_VOID) {
-        value.enum_payload = &shared_payload_void;
-    } else if (payload.kind == FREYA_TYPE_BOOLEAN) {
-        value.enum_payload = payload.boolean_value
-                                 ? &shared_payload_true
-                                 : &shared_payload_false;
-    } else {
-        return freya_value_enum(decl, variant, payload);
-    }
-    value.kind = FREYA_TYPE_ENUM;
-    value.enum_decl = decl;
-    value.enum_variant = variant;
-    return value;
-}
-
 void freya_value_enum_materialize_payload(FreyaValue *value) {
+    FreyaValue payload;
     FreyaValue *slot;
-    if (value->kind != FREYA_TYPE_ENUM ||
-        !freya_value_enum_payload_is_shared(value->enum_payload)) {
+    if (!freya_value_enum_is_inline(value)) {
         return;
     }
+    payload = freya_value_enum_payload_borrowed(value);
     slot = pool_alloc_slots(1);
-    *slot = *value->enum_payload;
+    *slot = payload;
+    value->enum_inline_payload = 0;
     value->enum_payload = slot;
     freya_gc_on_allocation();
 }
@@ -604,15 +608,17 @@ FreyaValue freya_value_retain_slow(FreyaValue value) {
         return value;
     }
     if (value.kind == FREYA_TYPE_ENUM) {
-        if (freya_value_enum_payload_is_shared(
-                value.enum_payload)) {
-            /* The payload is an immutable scalar in a shared
-               slot and owns nothing, so the retained copy may
-               share the slot instead of allocating its own;
-               a mutating path walk materializes a private
-               slot before any write through it. */
+        if (freya_value_enum_is_inline(&value)) {
+            /* The inline scalar owns nothing, so the copy is
+               the value itself; the inline retain already
+               returns it without reaching here. */
             return value;
         }
+        /* The slot contents are retained as they stand: a
+           reference-promotion wrapper in the slot is shared
+           by the copy, exactly as a reference field copy
+           shares its place, and a plain scalar in a
+           materialized slot inlines into the copy. */
         return freya_value_enum(value.enum_decl, value.enum_variant,
                                 freya_value_retain(*value.enum_payload));
     }
@@ -674,10 +680,10 @@ void freya_value_release_slow(FreyaValue value) {
         return;
     }
     if (value.kind == FREYA_TYPE_ENUM) {
-        if (freya_value_enum_payload_is_shared(
-                value.enum_payload)) {
-            /* Shared scalar slot: nothing to release and the
-               slot itself is never pooled or freed. */
+        if (freya_value_enum_is_inline(&value)) {
+            /* Inline scalar: nothing to release and no slot
+               to pool. The inline release already returns
+               without reaching here. */
             return;
         }
         freya_value_release(*value.enum_payload);

@@ -145,10 +145,13 @@ static uint64_t hash_value(const FreyaValue *value) {
             hash = hash_mix(hash ^ hash_value(&value->tuple_fields[i]));
         }
         break;
-    case FREYA_TYPE_ENUM:
+    case FREYA_TYPE_ENUM: {
+        FreyaValue payload =
+            freya_value_enum_payload_borrowed(value);
         hash = hash_mix(hash ^ (uint64_t)value->enum_variant);
-        hash = hash_mix(hash ^ hash_value(value->enum_payload));
+        hash = hash_mix(hash ^ hash_value(&payload));
         break;
+    }
     default:
         hash ^= (uint64_t)value->integer_value;
         break;

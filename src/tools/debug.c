@@ -103,14 +103,17 @@ static void describe_value(FILE *out, const FreyaValue *value,
         }
         fputc(')', out);
         break;
-    case FREYA_TYPE_ENUM:
+    case FREYA_TYPE_ENUM: {
+        FreyaValue payload =
+            freya_value_enum_payload_borrowed(value);
         fprintf(out, "variant %zu", value->enum_variant);
-        if (value->enum_payload != NULL) {
+        if (payload.kind != FREYA_TYPE_VOID) {
             fputc('(', out);
-            describe_value(out, value->enum_payload, depth + 1);
+            describe_value(out, &payload, depth + 1);
             fputc(')', out);
         }
         break;
+    }
     case FREYA_TYPE_RANGE:
         fprintf(out, "%lld..%s%lld", (long long)value->range_start,
                 value->range_inclusive ? "=" : "",

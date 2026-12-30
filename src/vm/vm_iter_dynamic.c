@@ -168,7 +168,7 @@ int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
             freya_value_release(result);
             return 0;
         }
-        *out = freya_value_retain(*result.enum_payload);
+        *out = freya_value_enum_payload_retained(&result);
         freya_value_release(result);
         return 1;
     }
@@ -187,7 +187,7 @@ int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
             freya_value_release(result);
             return 0;
         }
-        *out = freya_value_retain(*result.enum_payload);
+        *out = freya_value_enum_payload_retained(&result);
         freya_value_release(result);
         return 1;
     }

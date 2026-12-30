@@ -288,11 +288,11 @@ static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
                                 yyjson_val *value, size_t depth,
                                 int *too_deep) {
     if (yyjson_is_null(value)) {
-        return freya_value_enum_shared_payload(
+        return freya_value_enum(
             decl, JSON_NULL, freya_value_void());
     }
     if (yyjson_is_bool(value)) {
-        return freya_value_enum_shared_payload(
+        return freya_value_enum(
             decl, JSON_BOOLEAN,
             freya_value_boolean(yyjson_get_bool(value)));
     }
@@ -317,7 +317,7 @@ static FreyaValue convert_value(const FreyaIrEnumDecl *decl,
            cap in a document yyjson accepted; scalars return
            above at any depth their containers allowed. */
         *too_deep = 1;
-        return freya_value_enum_shared_payload(
+        return freya_value_enum(
             decl, JSON_NULL, freya_value_void());
     }
     if (yyjson_is_arr(value)) {
@@ -470,7 +470,9 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
 static yyjson_mut_val *build_value(FreyaVm *vm, yyjson_mut_doc *doc,
                                    const FreyaValue *value, size_t depth,
                                    FreyaSpan span) {
-    const FreyaValue *payload = value->enum_payload;
+    FreyaValue payload_value =
+        freya_value_enum_payload_borrowed(value);
+    const FreyaValue *payload = &payload_value;
     size_t i;
     if ((value->enum_variant == JSON_ARRAY ||
          value->enum_variant == JSON_OBJECT) &&

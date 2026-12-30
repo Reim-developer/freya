@@ -368,11 +368,16 @@ static int assert_values_equal(const FreyaValue *left,
         }
         return 1;
     }
-    case FREYA_TYPE_ENUM:
+    case FREYA_TYPE_ENUM: {
+        FreyaValue left_payload =
+            freya_value_enum_payload_borrowed(left);
+        FreyaValue right_payload =
+            freya_value_enum_payload_borrowed(right);
         return left->enum_decl == right->enum_decl &&
                left->enum_variant == right->enum_variant &&
-               assert_values_equal(left->enum_payload,
-                                   right->enum_payload, depth + 1);
+               assert_values_equal(&left_payload, &right_payload,
+                                   depth + 1);
+    }
     case FREYA_TYPE_TUPLE:
         if (left->tuple_length != right->tuple_length) return 0;
         for (i = 0; i < left->tuple_length; i++) {
@@ -539,8 +544,10 @@ static void display_value(AssertDisplay *display,
                 &value->enum_decl->variants, value->enum_variant);
         display_text(display, variant->name);
         if (variant->payload != NULL) {
+            FreyaValue payload =
+                freya_value_enum_payload_borrowed(value);
             display_text(display, "(");
-            display_value(display, value->enum_payload, depth + 1);
+            display_value(display, &payload, depth + 1);
             display_text(display, ")");
         }
         return;

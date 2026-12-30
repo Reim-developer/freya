@@ -486,14 +486,14 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     case FREYA_CORE_OPTION_VALUE_OR:
         result = receiver.enum_variant == 0
-                     ? freya_value_retain(*receiver.enum_payload)
+                     ? freya_value_enum_payload_retained(&receiver)
                      : freya_value_retain(args[1]);
         break;
     case FREYA_CORE_OPTION_MAP:
         if (receiver.enum_variant != 0) {
             result = freya_vm_option_value(vm, aux, 0, freya_value_void());
         } else {
-            FreyaValue element = freya_value_retain(*receiver.enum_payload);
+            FreyaValue element = freya_value_enum_payload_retained(&receiver);
             FreyaValue mapped =
                 freya_vm_call_closure_sync(vm, args[1], &element, 1, span);
             result = freya_vm_option_value(vm, aux, 1, mapped);
@@ -503,7 +503,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         if (receiver.enum_variant != 0) {
             result = freya_value_retain(receiver);
         } else {
-            FreyaValue element = freya_value_retain(*receiver.enum_payload);
+            FreyaValue element = freya_value_enum_payload_retained(&receiver);
             result = freya_vm_call_closure_sync(vm, args[1], &element, 1, span);
         }
         break;
@@ -515,15 +515,15 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         break;
     case FREYA_CORE_RESULT_VALUE_OR:
         result = receiver.enum_variant == 0
-                     ? freya_value_retain(*receiver.enum_payload)
+                     ? freya_value_enum_payload_retained(&receiver)
                      : freya_value_retain(args[1]);
         break;
     case FREYA_CORE_RESULT_MAP:
         if (receiver.enum_variant != 0) {
             result = freya_value_enum(vm->program->enums[aux], 1,
-                                      freya_value_retain(*receiver.enum_payload));
+                                      freya_value_enum_payload_retained(&receiver));
         } else {
-            FreyaValue element = freya_value_retain(*receiver.enum_payload);
+            FreyaValue element = freya_value_enum_payload_retained(&receiver);
             FreyaValue mapped =
                 freya_vm_call_closure_sync(vm, args[1], &element, 1, span);
             result = freya_value_enum(vm->program->enums[aux], 0, mapped);
@@ -533,7 +533,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         if (receiver.enum_variant != 0) {
             result = freya_value_retain(receiver);
         } else {
-            FreyaValue element = freya_value_retain(*receiver.enum_payload);
+            FreyaValue element = freya_value_enum_payload_retained(&receiver);
             result = freya_vm_call_closure_sync(vm, args[1], &element, 1, span);
         }
         break;

@@ -456,20 +456,22 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
                         strncmp(decl->name, "Maybe OF ", 9) == 0;
         FreyaValue map;
         FreyaValue payload;
+        FreyaValue borrowed =
+            freya_value_enum_payload_borrowed(value);
         if (is_option) {
             if (value->enum_variant == 1) {
                 *out = json_null(vm);
                 return 1;
             }
-            return value_to_json(vm, value->enum_payload, depth + 1,
-                                 out, error_out);
+            return value_to_json(vm, &borrowed, depth + 1, out,
+                                 error_out);
         }
         map = freya_vm_map_new();
         json_object_put(vm, &map, "variant",
                         json_string_value(vm, variant->name));
         if (variant->payload != NULL) {
-            if (!value_to_json(vm, value->enum_payload, depth + 1,
-                               &payload, error_out)) {
+            if (!value_to_json(vm, &borrowed, depth + 1, &payload,
+                               error_out)) {
                 freya_value_release(map);
                 return 0;
             }
@@ -542,8 +544,12 @@ static const FreyaValue *json_object_get(const FreyaValue *value,
     const FreyaValue *entries;
     size_t i;
     if (!json_is(value, JSON_OBJECT)) return NULL;
-    count = freya_vm_map_count(value->enum_payload);
-    entries = freya_vm_map_entries(value->enum_payload);
+    {
+        FreyaValue object =
+            freya_value_enum_payload_borrowed(value);
+        count = freya_vm_map_count(&object);
+        entries = freya_vm_map_entries(&object);
+    }
     for (i = 0; i < count; i++) {
         const FreyaValue *entry_key = &entries[i * 2];
         if (entry_key->kind == FREYA_TYPE_STRING &&
@@ -602,6 +608,14 @@ static int json_to_value(FreyaVm *vm,
                          const FreyaValue *json, size_t depth,
                          FreyaValue *out, FreyaValue *error_out) {
     size_t i;
+    /* The JsonValue payload, borrowed: boolean and number
+       payloads ride inline in the enum, string, array, and
+       object payloads in the owned slot. Every case below
+       checks the variant with json_is before reading it. */
+    FreyaValue json_payload =
+        json->kind == FREYA_TYPE_ENUM
+            ? freya_value_enum_payload_borrowed(json)
+            : freya_value_void();
     if (depth > REFLECT_MAX_DEPTH) {
         return json_fail(error_out,
                          "JSON value is nested deeper than 128");
@@ -613,7 +627,7 @@ static int json_to_value(FreyaVm *vm,
         return 1;
     case FREYA_TYPE_BOOLEAN:
         if (!json_is(json, JSON_BOOLEAN)) return shape_fail(error_out, "boolean");
-        *out = freya_value_boolean(json->enum_payload->boolean_value);
+        *out = freya_value_boolean(json_payload.boolean_value);
         return 1;
     case FREYA_TYPE_INTEGER:
     case FREYA_TYPE_I32:
@@ -623,7 +637,7 @@ static int json_to_value(FreyaVm *vm,
         if (!json_is(json, JSON_NUMBER)) {
             return shape_fail(error_out, "number");
         }
-        number = json->enum_payload->float_value;
+        number = json_payload.float_value;
         if (!isfinite(number) || floor(number) != number) {
             return shape_fail(error_out, "integral number");
         }
@@ -660,8 +674,8 @@ static int json_to_value(FreyaVm *vm,
         }
         *out = descriptor->kind == FREYA_TYPE_F32
                    ? freya_value_f32(
-                         (float)json->enum_payload->float_value)
-                   : freya_value_float(json->enum_payload->float_value);
+                         (float)json_payload.float_value)
+                   : freya_value_float(json_payload.float_value);
         return 1;
     case FREYA_TYPE_CHARACTER: {
         uint32_t codepoint = 0;
@@ -670,10 +684,10 @@ static int json_to_value(FreyaVm *vm,
             return shape_fail(error_out, "one-character string");
         }
         step = freya_utf8_decode(
-            json->enum_payload->string->data,
-            json->enum_payload->string->length, &codepoint);
+            json_payload.string->data,
+            json_payload.string->length, &codepoint);
         if (step == 0 ||
-            step != json->enum_payload->string->length) {
+            step != json_payload.string->length) {
             return shape_fail(error_out, "one-character string");
         }
         *out = freya_value_character(codepoint);
@@ -683,8 +697,8 @@ static int json_to_value(FreyaVm *vm,
         if (!json_is(json, JSON_STRING)) {
             return shape_fail(error_out, "string");
         }
-        *out = freya_value_string(json->enum_payload->string->data,
-                                  json->enum_payload->string->length);
+        *out = freya_value_string(json_payload.string->data,
+                                  json_payload.string->length);
         return 1;
     case FREYA_TYPE_RANGE: {
         const FreyaValue *start = json_object_get(json, "start");
@@ -698,9 +712,9 @@ static int json_to_value(FreyaVm *vm,
                               "range object {start, end, inclusive}");
         }
         *out = freya_value_range(
-            (int64_t)start->enum_payload->float_value,
-            (int64_t)end->enum_payload->float_value,
-            inclusive->enum_payload->boolean_value);
+            (int64_t)freya_value_enum_payload_borrowed(start).float_value,
+            (int64_t)freya_value_enum_payload_borrowed(end).float_value,
+            freya_value_enum_payload_borrowed(inclusive).boolean_value);
         return 1;
     }
     case FREYA_TYPE_ARRAY: {
@@ -709,7 +723,7 @@ static int json_to_value(FreyaVm *vm,
         if (!json_is(json, JSON_ARRAY) || descriptor->elem == NULL) {
             return shape_fail(error_out, "array");
         }
-        items = json->enum_payload;
+        items = &json_payload;
         array = freya_value_array(items->array->length);
         for (i = 0; i < items->array->length; i++) {
             if (!json_to_value(vm, descriptor->elem,
@@ -726,10 +740,10 @@ static int json_to_value(FreyaVm *vm,
         const FreyaValue *items;
         FreyaValue tuple;
         if (!json_is(json, JSON_ARRAY) ||
-            json->enum_payload->array->length != descriptor->arg_count) {
+            json_payload.array->length != descriptor->arg_count) {
             return shape_fail(error_out, "tuple array of exact length");
         }
-        items = json->enum_payload;
+        items = &json_payload;
         tuple = freya_value_tuple(descriptor->arg_count);
         for (i = 0; i < descriptor->arg_count; i++) {
             if (!json_to_value(vm, descriptor->args[i],
@@ -769,8 +783,8 @@ static int json_to_value(FreyaVm *vm,
                 return 0;
             }
         }
-        count = freya_vm_map_count(json->enum_payload);
-        entries = freya_vm_map_entries(json->enum_payload);
+        count = freya_vm_map_count(&json_payload);
+        entries = freya_vm_map_entries(&json_payload);
         for (i = 0; i < count; i++) {
             const FreyaValue *key = &entries[i * 2];
             size_t j;
@@ -871,10 +885,10 @@ static int json_to_value(FreyaVm *vm,
                 (const FreyaIrEnumVariant *)freya_vec_get(
                     &decl->variants, i);
             if (strlen(variant->name) ==
-                    variant_name->enum_payload->string->length &&
-                memcmp(variant_name->enum_payload->string->data,
+                    freya_value_enum_payload_borrowed(variant_name).string->length &&
+                memcmp(freya_value_enum_payload_borrowed(variant_name).string->data,
                        variant->name,
-                       variant_name->enum_payload->string->length) ==
+                       freya_value_enum_payload_borrowed(variant_name).string->length) ==
                     0) {
                 variant_index = i;
                 break;
@@ -931,8 +945,8 @@ static int json_to_value(FreyaVm *vm,
             return shape_fail(error_out, "object");
         }
         map = freya_vm_map_new();
-        count = freya_vm_map_count(json->enum_payload);
-        entries = freya_vm_map_entries(json->enum_payload);
+        count = freya_vm_map_count(&json_payload);
+        entries = freya_vm_map_entries(&json_payload);
         for (i = 0; i < count; i++) {
             FreyaValue converted;
             if (!json_to_value(vm, descriptor->args[1],
@@ -957,7 +971,7 @@ static int json_to_value(FreyaVm *vm,
             return shape_fail(error_out, "array");
         }
         set = freya_vm_set_new();
-        items = json->enum_payload;
+        items = &json_payload;
         for (i = 0; i < items->array->length; i++) {
             FreyaValue converted;
             if (!json_to_value(vm, descriptor->args[0],

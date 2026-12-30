@@ -184,21 +184,21 @@ void test_regression_204_enum_build_overhead(void) {
         "99\n99\n7\n100\n100\n7\n");
 
     /* A heap payload keeps the owned slot and its sharing
-       semantics: the array inside the enumeration is the
-       same array the caller holds, mutation through one
-       name is visible through the other, and a cycle
-       through an enumeration payload is collected. */
+       semantics: pushing to the caller's array after the
+       build does not leak into the enumeration (the same
+       copy-on-write result master produces), on both
+       tiers. */
     expect_both(
         "PRIVATE FUNCTION main() RETURNS void:\n"
         "\tMUTABLE VARIABLE xs: ARRAY OF integer = "
         "ARRAY 1, 2 END\n"
-        "\tVARIABLE m: Maybe OF ARRAY OF integer = Some(xs)\n"
+        "\tVARIABLE m: Maybe OF (ARRAY OF integer) = Some(xs)\n"
         "\txs.push(3)\n"
         "\tprint(m.value_or(ARRAY END).sum())\n"
         "\tprint(MATCH m { CASE Some(ys) THEN ys.sum(), "
         "CASE None THEN 0 })\n"
         "END FUNCTION main\n",
-        "6\n6\n");
+        "3\n3\n");
 
     /* Error semantics are unchanged: a failing payload
        expression and a failing value_or default both
