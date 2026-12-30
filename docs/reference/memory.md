@@ -126,7 +126,11 @@ The rules are explicit:
   argument copies. A function may also return a reference
   with `RETURNS IMMUTABLE REFERENCE T`; the caller decides whether the
   receiving binding may rebind, and a reference to a local
-  escapes safely.
+  escapes safely. The same holds through a function value:
+  the `Function` type spells the parameter and return modes,
+  so a named or anonymous function with a reference
+  signature is a value of that type and a call through it
+  passes and returns the same places a direct call would.
 - `EQUAL` and `NOT EQUAL` compare place identity when at least one
   operand is a reference place. Identity wins over the `Eq`
   trait and needs no `Eq` implementation. The other operand

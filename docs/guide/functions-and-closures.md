@@ -259,7 +259,11 @@ END FUNCTION main
 
 A function used as a value takes every argument explicitly:
 defaults are not applied through a function value, and a variadic
-function value takes the collected array. Anonymous function
+function value takes the collected array. A reference parameter
+or return is no exception: the function type spells the mode,
+as in `Function(IMMUTABLE REFERENCE Counter) RETURNS IMMUTABLE REFERENCE Counter`,
+and a call through the value passes and returns the caller's
+place exactly as a direct call does. Anonymous function
 parameters therefore have no defaults and are never variadic,
 and an anonymous function cannot declare type parameters: its
 type `Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE U` is always concrete. For a generic function

@@ -199,7 +199,11 @@ locally. A function may return a
 reference with `RETURNS IMMUTABLE REFERENCE T`, and an inherent or class
 method may declare `IMMUTABLE REFERENCE SELF: SELF` to observe the
 receiver place itself, including reentrant mutation. Reference
-parameters cannot have defaults and cannot be variadic.
+parameters cannot have defaults and cannot be variadic. A
+function with a reference parameter or return may be used as
+a value of the `Function` type that spells those modes, and
+an anonymous function may declare them the same way; see
+[Function types](types.md#function-types).
 Overload members cannot differ only by reference mode, and a
 trait implementation must match the declared reference modes.
 The last parameter may be variadic: `IMMUTABLE VALUE values: integer...` collects the

@@ -111,6 +111,48 @@ equality and cannot be `Map` keys or `Set` elements. Capture
 rules for the value forms are stated in
 [Declarations](declarations.md#implement-blocks-and-methods).
 
+The parameter and return modes are part of the function type:
+`Function(IMMUTABLE REFERENCE Counter) RETURNS IMMUTABLE REFERENCE Counter`
+is the type of a function value that takes the caller's place
+and returns a place. A named function, an overloaded or generic
+function selected by its expected type or explicit type
+arguments, and an `ANONYMOUS FUNCTION` with those modes all
+have that type, and a call through the value passes and
+returns places exactly as a direct call does: a `REFERENCE`
+argument must be a place, mutation through the parameter is
+visible to the caller, and a `REFERENCE` result may be bound
+by a reference binding. A value whose modes differ is a
+different function type and is not assignable. Core adapter
+closures (`map`, `filter`, `sort`, and the like), FFI
+callbacks, and a `thread_spawn` result take plain values, so a
+reference signature does not fill those positions.
+
+```freya run
+PRIVATE STRUCTURE Counter:
+    PUBLIC MUTABLE VALUE FIELD value: integer
+END STRUCTURE Counter
+
+PRIVATE FUNCTION bump(IMMUTABLE REFERENCE counter: Counter) RETURNS IMMUTABLE REFERENCE Counter:
+    BIND counter.value + 1 TO counter.value
+    RETURN counter
+END FUNCTION bump
+
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(value: 41)
+    IMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE REFERENCE Counter) RETURNS IMMUTABLE REFERENCE Counter = bump
+    IMMUTABLE REFERENCE VARIABLE alias: Counter = f(counter)
+    print(counter.value)
+    print(alias IDENTICAL TO counter)
+END FUNCTION main
+```
+
+**Results**
+
+```text
+42
+true
+```
+
 ## Numeric types
 
 Numeric types are `integer` (signed 64-bit), `i32`, `u32`, `u64`,
