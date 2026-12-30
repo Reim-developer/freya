@@ -193,6 +193,11 @@ void freya_compiler_compile_match(Compiler *compiler,
                                   FreyaIrExpr *scrutinee,
                                   FreyaVec *arms, int is_expr,
                                   FreyaSpan span);
+/* A wider binding type (structure, tuple, or enumeration)
+   whose retained copy allocates its own field or payload
+   slots, so moving it out of a private hidden local with
+   TAKE_PATH saves that allocation. */
+int freya_compiler_wider_binding_type(const FreyaIrType *type);
 FreyaOpcode freya_compiler_binary_opcode(FreyaOp op,
                                          const FreyaIrType *left_type,
                                          const FreyaIrType *right_type);

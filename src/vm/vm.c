@@ -1319,7 +1319,8 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_STORE_PATH:
         case FREYA_OPCODE_STORE_PATH_RAW:
         case FREYA_OPCODE_LOAD_REFERENCE_PATH:
-        case FREYA_OPCODE_LOAD_PATH: {
+        case FREYA_OPCODE_LOAD_PATH:
+        case FREYA_OPCODE_TAKE_PATH: {
             uint16_t root = freya_vm_read_u16(chunk, &frame->ip);
             uint16_t steps = freya_vm_read_u16(chunk, &frame->ip);
             if (opcode == FREYA_OPCODE_STORE_PATH) {
@@ -1331,6 +1332,9 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                                            span);
             } else if (opcode == FREYA_OPCODE_LOAD_PATH) {
                 freya_vm_op_load_path(vm, frame->base, chunk,
+                                      frame->ip, root, steps, span);
+            } else if (opcode == FREYA_OPCODE_TAKE_PATH) {
+                freya_vm_op_take_path(vm, frame->base, chunk,
                                       frame->ip, root, steps, span);
             } else {
                 freya_vm_op_load_reference_path(

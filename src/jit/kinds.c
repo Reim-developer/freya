@@ -1187,6 +1187,7 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
     case FREYA_OPCODE_STORE_PATH:
     case FREYA_OPCODE_STORE_PATH_RAW:
     case FREYA_OPCODE_LOAD_PATH:
+    case FREYA_OPCODE_TAKE_PATH:
     case FREYA_OPCODE_LOAD_REFERENCE_PATH: {
         uint16_t root = freya_jit_read_u16(chunk, offset + 1);
         uint16_t steps = freya_jit_read_u16(chunk, offset + 3);

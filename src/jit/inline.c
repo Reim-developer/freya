@@ -752,6 +752,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
                                cop == FREYA_OPCODE_STORE_PATH ||
                                cop == FREYA_OPCODE_STORE_PATH_RAW ||
                                cop == FREYA_OPCODE_LOAD_PATH ||
+                               cop == FREYA_OPCODE_TAKE_PATH ||
                                cop == FREYA_OPCODE_LOAD_REFERENCE_PATH) {
                         /* Local slot, or path root slot: both
                            name a callee local at operand one. */

@@ -268,7 +268,12 @@ General path:
   old value releases through the store helper after the new
   value is in place. Any failed check, and every longer or
   mixed path, takes the shared handler with its exact
-  diagnostic.
+  diagnostic. A wider value binding moves out of its
+  private hidden local through a native `TAKE_PATH` walk of
+  field and payload steps, leaving the place void with
+  no copy allocated; a capture or reference cell on the
+  walk, an inline payload, or an index step takes the
+  shared handler, which keeps the retained copy there.
 - Array indexing has a native fast path for an in-bounds `integer`
   index whose element is not a structure or tuple, when
   releasing the base array cannot free it and the array is
