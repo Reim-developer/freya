@@ -125,8 +125,9 @@ bodies, whatever its signature and body: strings and interpolation,
 arrays, structures, tuples, enumerations including `Maybe`, `Result`, and `?`
 propagation, maps and sets, closures and captured `MUTABLE VALUE VARIABLE`
 cells, `REFERENCE` parameters, returns, locals, fields, and
-`IDENTICAL TO` place identity, method calls with `MUTABLE VALUE SELF`
-writeback, iterator adapters, core methods, builtins, std calls
+pattern bindings, and `IDENTICAL TO` place identity, method
+calls with `MUTABLE VALUE SELF` writeback, iterator adapters,
+core methods, builtins, std calls
 including JSON, sized numeric types (`i32`, `u32`, `u64`, `f32`),
 `character`, ranges as values, slicing, membership, exponent, and
 floor division. A closure that captures a reference compiles like

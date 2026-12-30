@@ -579,10 +579,13 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         long indexes = 0;
         /* A load may name the root local itself (zero steps);
            a path store always steps into the root. Enum
-           payload steps (kind 2) are admitted for LOAD_PATH,
-           whose pattern loads walk payloads through the shared
-           handler; a store or reference load through a payload
-           stays on the VM, as before. */
+           payload steps (kind 2) are admitted for both loads:
+           a value pattern load and a reference pattern load
+           walk the payload through the shared handler, which
+           materializes a private payload slot before the
+           reference promotion writes into it, exactly as the
+           VM does. A store through a payload has no surface
+           form and stays on the VM. */
         if (root >= function->max_locals ||
             (opcode != FREYA_OPCODE_LOAD_REFERENCE_PATH &&
              opcode != FREYA_OPCODE_LOAD_PATH && steps == 0)) {
@@ -590,7 +593,10 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         }
         for (i = 0; i < steps; i++) {
             uint8_t kind = chunk->code[offset + 5 + i * 3];
-            if (kind > (opcode == FREYA_OPCODE_LOAD_PATH ? 2 : 1)) {
+            if (kind > (opcode == FREYA_OPCODE_STORE_PATH ||
+                                opcode == FREYA_OPCODE_STORE_PATH_RAW
+                            ? 1
+                            : 2)) {
                 return 0;
             }
             indexes += kind == 1;

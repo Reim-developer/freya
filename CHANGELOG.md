@@ -37,6 +37,16 @@ in the superseded 0.2.0 section.
   a handle as its retained native state. Values with nested
   heap values still deep-copy through the tree, preserving
   sharing and cycles.
+- A function containing a reference pattern binding now
+  compiles on the general JIT path: eligibility admits
+  the enumeration payload step on a reference load, whose
+  promotion walks the payload through the same shared
+  handler the VM uses, instead of keeping the whole
+  function on the VM. The slotted `value_or` transfer
+  also reads through a payload place a reference pattern
+  promoted, yielding the pointee instead of the promotion
+  cell, which a promoted enumeration returned to a
+  compiled caller could already reach.
 - The proven last read of an `IMMUTABLE VALUE`
   structure, tuple, or enumeration binding now moves
   the value instead of copying it, the same elision a
