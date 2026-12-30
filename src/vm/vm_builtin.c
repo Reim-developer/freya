@@ -649,7 +649,7 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
                                                      value.string->length)
                          : value.kind == FREYA_TYPE_MAP ||
                                    value.kind == FREYA_TYPE_SET
-                               ? value.array->items[2].integer_value
+                               ? (int64_t)freya_vm_map_count(&value)
                                : (int64_t)value.array->length;
         }
         freya_value_release(value);

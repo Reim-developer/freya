@@ -415,6 +415,10 @@ int freya_vm_drain_program_finalizers(
    key/value pairs in insertion order. */
 FreyaValue freya_vm_map_new(void);
 FreyaValue freya_vm_set_new(void);
+/* Presized for expected entries: no growth while inserting
+   up to that many distinct keys or elements. */
+FreyaValue freya_vm_map_new_sized(size_t expected);
+FreyaValue freya_vm_set_new_sized(size_t expected);
 void freya_vm_set_insert_owned(FreyaValue *set, FreyaValue element);
 void freya_vm_map_insert_owned(FreyaValue *map, FreyaValue key,
                                FreyaValue value);

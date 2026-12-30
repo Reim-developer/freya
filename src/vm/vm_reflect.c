@@ -483,7 +483,7 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
     case FREYA_TYPE_MAP: {
         size_t count = freya_vm_map_count(value);
         const FreyaValue *entries = freya_vm_map_entries(value);
-        FreyaValue map = freya_vm_map_new();
+        FreyaValue map = freya_vm_map_new_sized(count);
         for (i = 0; i < count; i++) {
             const FreyaValue *key = &entries[i * 2];
             FreyaValue converted;
@@ -942,8 +942,8 @@ static int json_to_value(FreyaVm *vm,
         if (!json_is(json, JSON_OBJECT)) {
             return shape_fail(error_out, "object");
         }
-        map = freya_vm_map_new();
         count = freya_vm_map_count(&json_payload);
+        map = freya_vm_map_new_sized(count);
         entries = freya_vm_map_entries(&json_payload);
         for (i = 0; i < count; i++) {
             FreyaValue converted;
@@ -968,8 +968,8 @@ static int json_to_value(FreyaVm *vm,
         if (!json_is(json, JSON_ARRAY)) {
             return shape_fail(error_out, "array");
         }
-        set = freya_vm_set_new();
         items = &json_payload;
+        set = freya_vm_set_new_sized(items->array->length);
         for (i = 0; i < items->array->length; i++) {
             FreyaValue converted;
             if (!json_to_value(vm, descriptor->args[0],
