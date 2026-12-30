@@ -640,6 +640,45 @@ void freya_jit_enum_payload(FreyaValue *sp) {
     sp[-1] = payload;
 }
 
+/* value_or on a slotted enumeration: the receiver at sp[-2]
+   is an owned temporary, so the winning payload or default
+   transfers into the result slot instead of being retained
+   as a second copy while the receiver copy is released.
+   The result is in place before the loser releases, so a
+   collection triggered by that release still sees the
+   winner as an owned operand-stack root, exactly as the
+   shared handler's retained result. The payload slot is
+   pooled with its contents moved out. Generated code
+   drains any finalizer the loser release queued before
+   the next instruction, as the shared handler would. */
+void freya_jit_enum_value_or_slotted(FreyaValue *sp) {
+    FreyaValue receiver = sp[-2];
+    FreyaValue fallback = sp[-1];
+    if (receiver.enum_variant == 0) {
+        FreyaValue payload = *receiver.enum_payload;
+        freya_runtime_pool_slots(receiver.enum_payload, 1);
+        sp[-2] = payload;
+        sp[-1] = freya_value_void();
+        freya_value_release(fallback);
+    } else {
+        sp[-2] = fallback;
+        sp[-1] = freya_value_void();
+        freya_value_release(receiver);
+    }
+}
+
+/* is_some/is_none/is_success/is_failure on a slotted
+   enumeration: read the variant, release the owned
+   receiver exactly once, and leave the boolean. Generated
+   code drains any finalizer the release queued before
+   the next instruction, as the shared handler would. */
+void freya_jit_enum_is_slotted(FreyaValue *sp, uint16_t variant_zero) {
+    FreyaValue receiver = sp[-1];
+    int outcome = (receiver.enum_variant == 0) == (variant_zero != 0);
+    sp[-1] = freya_value_boolean(outcome);
+    freya_value_release(receiver);
+}
+
 void freya_jit_build_array(FreyaValue *sp, uint16_t count) {
     FreyaValue array = freya_value_array(count);
     memcpy(array.array->items, sp - count,
