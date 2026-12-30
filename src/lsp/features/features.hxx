@@ -2,6 +2,8 @@
 #define FREYA_LSP_FEATURES_HXX
 
 #include <cstddef>
+#include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -113,7 +115,44 @@ public:
     static const std::vector<std::string> &semanticTokenTypes();
     static const std::vector<std::string> &semanticTokenModifiers();
 
+    /* Completion item-list cache work bound: a repeated
+       request whose candidate sequence is unchanged --
+       including after a body edit that moved no candidate
+       -- is a hit and rebuilds no item objects. */
+    struct CompletionCacheStats {
+        std::size_t hits = 0;
+        std::size_t misses = 0;
+        std::size_t entries = 0;
+    };
+    CompletionCacheStats completionCacheStats() const {
+        return {completionCacheHits_, completionCacheMisses_,
+                completionCache_.size()};
+    }
+
 private:
+    /* One cached completion item list: the exact candidate
+       sequence it was built from, kept for byte-exact
+       comparison on a fingerprint match, and the
+       serialized items array with sentinel range numbers
+       the caller splices the real edit range over. The
+       items are a deterministic function of the candidate
+       sequence and the range, so an exact sequence match
+       can never serve a stale label, detail, or document. */
+    struct CachedCompletion {
+        struct Candidate {
+            std::string label;
+            int kind = 0;
+            std::string detail;
+            std::string documentation;
+        };
+        std::uint64_t fingerprint = 0;
+        std::vector<Candidate> candidates;
+        std::string fragment;
+    };
+    std::deque<CachedCompletion> completionCache_;
+    std::size_t completionCacheHits_ = 0;
+    std::size_t completionCacheMisses_ = 0;
+
     Index &index_;
     PositionEncoding encoding_;
     ServerOptions options_;

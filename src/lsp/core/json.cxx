@@ -150,6 +150,11 @@ JsonBuilder::Value JsonBuilder::string(std::string_view value) {
     return Value(yyjson_mut_strncpy(doc_, value.data(), value.size()));
 }
 
+JsonBuilder::Value JsonBuilder::raw(std::string_view fragment) {
+    return Value(
+        yyjson_mut_rawncpy(doc_, fragment.data(), fragment.size()));
+}
+
 JsonBuilder::Value JsonBuilder::array() {
     return Value(yyjson_mut_arr(doc_));
 }

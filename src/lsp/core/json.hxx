@@ -102,6 +102,12 @@ public:
     Value integer(std::int64_t value);
     Value number(double value);
     Value string(std::string_view value);
+    /* A pre-serialized JSON fragment, inserted verbatim.
+       The caller owns its validity: the completion cache
+       stores a serialized item list and splices the edit
+       range into it per request instead of rebuilding
+       thousands of item objects. */
+    Value raw(std::string_view fragment);
     Value array();
     Value object();
 
