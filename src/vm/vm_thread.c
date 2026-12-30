@@ -22,7 +22,10 @@
  * Values cross a thread boundary (channel send, thread entry
  * captures, join result) as serialized deep copies: the sender
  * walks its value into a plain C tree, the receiver materializes
- * a fresh value in its own heap. Sharing and cycles inside one
+ * a fresh value in its own heap. A scalar channel value
+ * (integer, boolean, float, character) has no heap references
+ * to copy, so it crosses inline in the channel queue slot
+ * instead of allocating a tree node. Sharing and cycles inside one
  * copied graph are preserved through a memo table. Futures,
  * tasks, and iterators (including generators) cannot cross:
  * they name suspended execution in one heap, and the checker
@@ -102,12 +105,26 @@ static void serial_free(Serial *node) {
    send; freeing queue space promotes pending sends into the
    queue. Closing fails every pending send (its send reports
    false) while queued values still drain. */
+/* One value in transit on a channel. A scalar (integer,
+   boolean, float, character) travels inline in the queue
+   slot or pending send: it has no heap references, so the
+   copy under the channel mutex is the whole cross-thread
+   transfer and no Serial node is allocated or freed. Every
+   other value travels as a serialized tree in node, exactly
+   as before, preserving sharing, cycles, and native
+   channel/join references. node is NULL exactly for a
+   scalar. */
+typedef struct {
+    Serial *node;
+    FreyaValue scalar;
+} ChannelValue;
+
 typedef struct PendingSend PendingSend;
 typedef struct ChannelState {
     FreyaMutex mutex;
     FreyaCond not_empty;
     FreyaCond not_full;
-    Serial **queue;
+    ChannelValue *queue;
     size_t head;
     size_t count;
     size_t queue_capacity;
@@ -137,7 +154,7 @@ typedef struct ChannelState {
 } ChannelState;
 
 struct PendingSend {
-    Serial *node; /* owned until taken */
+    ChannelValue value; /* owned until taken */
     ChannelState *channel;
     int taken;  /* a receiver or the queue took the value */
     int failed; /* the channel closed first */
@@ -167,13 +184,14 @@ static void channel_release(ChannelState *channel) {
     for (i = 0; i < channel->count; i++) {
         serial_dispose(
             channel->queue[(channel->head + i) %
-                           channel->queue_capacity]);
+                           channel->queue_capacity]
+                .node);
     }
     free(channel->queue);
     while (channel->pending_head != NULL) {
         PendingSend *pending = channel->pending_head;
         channel->pending_head = pending->next;
-        serial_dispose(pending->node);
+        serial_dispose(pending->value.node);
         if (pending->heap) {
             free(pending);
         }
@@ -207,6 +225,16 @@ static void serial_clear_native(Serial *node) {
     if (node == NULL) {
         return;
     }
+    if (node->items == NULL) {
+        /* A leaf (scalar, string, flat array, channel, or
+           join handle) holds at most its own native
+           reference; no work array is allocated for it. */
+        if (node->kind == FREYA_TYPE_CHANNEL ||
+            node->kind == FREYA_TYPE_JOIN_HANDLE) {
+            node->native = NULL;
+        }
+        return;
+    }
     work = (Serial **)freya_xrealloc(NULL, capacity * sizeof *work);
     work[count++] = node;
     while (count > 0) {
@@ -236,6 +264,22 @@ static void serial_dispose(Serial *node) {
     size_t count = 0;
     size_t capacity = 16;
     if (node == NULL) {
+        return;
+    }
+    if (node->items == NULL) {
+        /* Leaf fast path, as in serial_clear_native: return
+           the native reference, if any, and free the node
+           without allocating a work array. */
+        if (node->kind == FREYA_TYPE_CHANNEL &&
+            node->native != NULL) {
+            channel_release((ChannelState *)node->native);
+        }
+        if (node->kind == FREYA_TYPE_JOIN_HANDLE &&
+            node->native != NULL) {
+            join_release((JoinState *)node->native);
+        }
+        free(node->bytes);
+        free(node);
         return;
     }
     work = (Serial **)freya_xrealloc(NULL, capacity * sizeof *work);
@@ -696,6 +740,61 @@ static Serial *serialize_or_error(FreyaVm *vm, FreyaValue value,
     return node;
 }
 
+/* Prepares a borrowed value for a channel: a scalar copies
+   inline, everything else serializes. On a serialization
+   failure records the error on the VM and returns 0. */
+static int channel_value_from(FreyaVm *vm, FreyaValue value,
+                              FreyaSpan span,
+                              ChannelValue *out) {
+    out->node = NULL;
+    out->scalar = freya_value_void();
+    switch (value.kind) {
+    case FREYA_TYPE_INTEGER:
+    case FREYA_TYPE_BOOLEAN:
+    case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_CHARACTER:
+        out->scalar = value;
+        return 1;
+    default:
+        out->node = serialize_or_error(vm, value, span);
+        return out->node != NULL;
+    }
+}
+
+/* Drops a channel value that will never be received: a
+   scalar owns nothing, a tree returns its native
+   references. */
+static void channel_value_dispose(ChannelValue *value) {
+    serial_dispose(value->node);
+    value->node = NULL;
+}
+
+/* Materializes a received channel value in this heap and
+   releases the transit form. */
+static FreyaValue channel_value_materialize(ChannelValue *value) {
+    FreyaValue result;
+    if (value->node != NULL) {
+        result = materialize_root(value->node);
+        serial_clear_native(value->node);
+        serial_free(value->node);
+        value->node = NULL;
+        return result;
+    }
+    switch (value->scalar.kind) {
+    case FREYA_TYPE_BOOLEAN:
+        return freya_value_boolean(
+            value->scalar.boolean_value);
+    case FREYA_TYPE_FLOAT:
+        return freya_value_float(value->scalar.float_value);
+    case FREYA_TYPE_CHARACTER:
+        return freya_value_character(
+            (uint32_t)value->scalar.integer_value);
+    default:
+        return freya_value_integer(
+            value->scalar.integer_value);
+    }
+}
+
 static FreyaValue channel_new_internal(int64_t capacity) {
     ChannelState *channel;
     channel = (ChannelState *)freya_xrealloc(NULL, sizeof *channel);
@@ -845,13 +944,14 @@ static int channel_rendezvous_ready(const ChannelState *state) {
            state->pending_head == NULL;
 }
 
-static void channel_enqueue(ChannelState *state, Serial *node) {
+static void channel_enqueue(ChannelState *state,
+                            ChannelValue value) {
     if (state->count == state->queue_capacity) {
         size_t grown = state->queue_capacity == 0
                            ? 16
                            : state->queue_capacity * 2;
-        Serial **queue =
-            (Serial **)freya_xrealloc(NULL, grown * sizeof *queue);
+        ChannelValue *queue = (ChannelValue *)freya_xrealloc(
+            NULL, grown * sizeof *queue);
         size_t i;
         for (i = 0; i < state->count; i++) {
             queue[i] = state->queue[(state->head + i) %
@@ -863,7 +963,7 @@ static void channel_enqueue(ChannelState *state, Serial *node) {
         state->head = 0;
     }
     state->queue[(state->head + state->count) %
-                 state->queue_capacity] = node;
+                 state->queue_capacity] = value;
     state->count++;
     freya_cond_signal(&state->not_empty);
 }
@@ -912,8 +1012,8 @@ static void channel_promote_pending(ChannelState *state) {
            channel_has_space(state)) {
         PendingSend *pending = state->pending_head;
         pending_remove(state, pending);
-        channel_enqueue(state, pending->node);
-        pending->node = NULL;
+        channel_enqueue(state, pending->value);
+        pending->value.node = NULL;
         pending->taken = 1;
         promoted = 1;
     }
@@ -923,13 +1023,16 @@ static void channel_promote_pending(ChannelState *state) {
 }
 
 /* Takes the oldest value: queued first, then the oldest
-   pending send (the rendezvous handoff). NULL when nothing is
-   available; closed_out reports the closed flag. */
-static Serial *channel_pop_locked(ChannelState *state,
-                                  int *closed_out) {
-    Serial *node = NULL;
+   pending send (the rendezvous handoff). Returns 1 with the
+   value in value_out, 0 when nothing is available;
+   closed_out reports the closed flag either way. */
+static int channel_pop_locked(ChannelState *state,
+                              ChannelValue *value_out,
+                              int *closed_out) {
+    int found = 0;
     if (state->count > 0) {
-        node = state->queue[state->head];
+        *value_out = state->queue[state->head];
+        found = 1;
         state->head = (state->head + 1) % state->queue_capacity;
         state->count--;
         channel_promote_pending(state);
@@ -937,32 +1040,33 @@ static Serial *channel_pop_locked(ChannelState *state,
     } else if (state->pending_head != NULL) {
         PendingSend *pending = state->pending_head;
         pending_remove(state, pending);
-        node = pending->node;
-        pending->node = NULL;
+        *value_out = pending->value;
+        pending->value.node = NULL;
         pending->taken = 1;
+        found = 1;
         freya_cond_broadcast(&state->not_full);
     }
     *closed_out = state->closed;
-    return node;
+    return found;
 }
 
 int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
                           FreyaValue value, FreyaSpan span) {
     ChannelState *state = channel_of(channel);
-    Serial *node = serialize_or_error(vm, value, span);
-    if (node == NULL) {
+    ChannelValue carried;
+    if (!channel_value_from(vm, value, span, &carried)) {
         return 0;
     }
     freya_mutex_lock(&state->mutex);
     for (;;) {
         if (state->closed) {
             freya_mutex_unlock(&state->mutex);
-            serial_dispose(node);
+            channel_value_dispose(&carried);
             return 0;
         }
         if (channel_has_space(state) ||
             channel_rendezvous_ready(state)) {
-            channel_enqueue(state, node);
+            channel_enqueue(state, carried);
             freya_mutex_unlock(&state->mutex);
             channel_signal(state);
             return 1;
@@ -972,7 +1076,7 @@ int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
                receiver takes the value or the channel closes. */
             PendingSend pending;
             memset(&pending, 0, sizeof pending);
-            pending.node = node;
+            pending.value = carried;
             pending.channel = state;
             pending_push(state, &pending);
             channel_signal_locked(state);
@@ -984,7 +1088,7 @@ int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
             if (pending.taken) {
                 return 1;
             }
-            serial_dispose(node);
+            channel_value_dispose(&carried);
             return 0;
         }
         freya_cond_wait(&state->not_full, &state->mutex);
@@ -994,27 +1098,26 @@ int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
 /* Begins an async/select send: 1 landed, 0 pending (the
    pending handle is stored in pending_out), -1 closed or a
    serialization error (vm->failed distinguishes them). The
-   value is serialized once, here, so a pending send retries
-   with the same serialized value instead of re-copying. */
+   value is prepared once, here, so a pending send retries
+   with the same transit value instead of re-copying. */
 int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
                                 FreyaValue value, FreyaSpan span,
                                 void **pending_out) {
     ChannelState *state = channel_of(channel);
-    Serial *node;
+    ChannelValue carried;
     *pending_out = NULL;
-    node = serialize_or_error(vm, value, span);
-    if (node == NULL) {
+    if (!channel_value_from(vm, value, span, &carried)) {
         return -1;
     }
     freya_mutex_lock(&state->mutex);
     if (state->closed) {
         freya_mutex_unlock(&state->mutex);
-        serial_dispose(node);
+        channel_value_dispose(&carried);
         return -1;
     }
     if (channel_has_space(state) ||
         channel_rendezvous_ready(state)) {
-        channel_enqueue(state, node);
+        channel_enqueue(state, carried);
         freya_mutex_unlock(&state->mutex);
         channel_signal(state);
         return 1;
@@ -1023,7 +1126,7 @@ int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
         PendingSend *pending =
             (PendingSend *)freya_xrealloc(NULL, sizeof *pending);
         memset(pending, 0, sizeof *pending);
-        pending->node = node;
+        pending->value = carried;
         pending->channel = state;
         pending->heap = 1;
         pending_push(state, pending);
@@ -1052,7 +1155,7 @@ int freya_vm_channel_send_poll(void *pending_handle) {
     if (result == 1) {
         free(pending);
     } else if (result == -1) {
-        serial_dispose(pending->node);
+        channel_value_dispose(&pending->value);
         free(pending);
     }
     return result;
@@ -1077,7 +1180,7 @@ int freya_vm_channel_send_cancel(void *pending_handle) {
     }
     freya_mutex_unlock(&state->mutex);
     if (result != 1) {
-        serial_dispose(pending->node);
+        channel_value_dispose(&pending->value);
     }
     free(pending);
     channel_signal(state);
@@ -1089,12 +1192,13 @@ FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
                                  FreyaSpan span) {
     ChannelState *state = channel_of(channel);
     int closed = 0;
-    Serial *node = NULL;
+    int found = 0;
+    ChannelValue carried;
     (void)span;
     freya_mutex_lock(&state->mutex);
     for (;;) {
-        node = channel_pop_locked(state, &closed);
-        if (node != NULL || closed || !blocking) {
+        found = channel_pop_locked(state, &carried, &closed);
+        if (found || closed || !blocking) {
             break;
         }
         state->recv_waiters++;
@@ -1103,38 +1207,33 @@ FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
         state->recv_waiters--;
     }
     freya_mutex_unlock(&state->mutex);
-    if (node != NULL) {
+    if (found) {
         channel_signal(state);
     }
-    if (node == NULL) {
+    if (!found) {
         return freya_vm_option_value(vm, enum_index, 0,
                                      freya_value_void());
     }
     {
-        FreyaValue value = materialize_root(node);
-        FreyaValue result =
-            freya_vm_option_value(vm, enum_index, 1, value);
-        serial_clear_native(node);
-        serial_free(node);
-        return result;
+        FreyaValue value = channel_value_materialize(&carried);
+        return freya_vm_option_value(vm, enum_index, 1, value);
     }
 }
 
 int freya_vm_channel_try_recv_value(FreyaVm *vm, FreyaValue channel,
                                     FreyaValue *out, int *closed) {
     ChannelState *state = channel_of(channel);
-    Serial *node;
+    ChannelValue carried;
+    int found;
     freya_mutex_lock(&state->mutex);
-    node = channel_pop_locked(state, closed);
+    found = channel_pop_locked(state, &carried, closed);
     freya_mutex_unlock(&state->mutex);
     (void)vm;
-    if (node == NULL) {
+    if (!found) {
         return 0;
     }
     channel_signal(state);
-    *out = materialize_root(node);
-    serial_clear_native(node);
-    serial_free(node);
+    *out = channel_value_materialize(&carried);
     return 1;
 }
 
@@ -1189,7 +1288,8 @@ int freya_vm_channel_is_closed(FreyaValue channel) {
 typedef struct {
     int64_t kind;
     FreyaValue channel; /* retained handle, or void */
-    Serial *node;       /* serialized send value, or NULL */
+    ChannelValue send_value; /* send value, when owned */
+    int send_value_owned;
     int64_t deadline;   /* after: absolute deadline ms */
     size_t enum_index;
 } SelectCase;
@@ -1330,8 +1430,10 @@ void *freya_vm_select_create(FreyaVm *vm, FreyaValue *args,
             one->channel = freya_value_retain(channel);
         }
         if (!failed && one->kind == FREYA_SELECT_SEND) {
-            one->node = serialize_or_error(vm, value, span);
-            if (one->node == NULL) {
+            if (channel_value_from(vm, value, span,
+                                   &one->send_value)) {
+                one->send_value_owned = 1;
+            } else {
                 failed = 1;
             }
         }
@@ -1378,12 +1480,12 @@ void freya_vm_select_destroy(void *handle) {
         freya_vm_channel_send_cancel(select->pending);
         select->pending = NULL;
         /* The pending send owned the committed case value. */
-        select->cases[select->committed].node = NULL;
+        select->cases[select->committed].send_value_owned = 0;
     }
     for (i = 0; i < select->count; i++) {
         SelectCase *one = &select->cases[i];
-        if (one->node != NULL) {
-            serial_dispose(one->node);
+        if (one->send_value_owned) {
+            channel_value_dispose(&one->send_value);
         }
         freya_value_release(one->channel);
     }
@@ -1449,7 +1551,7 @@ int freya_vm_select_try(FreyaVm *vm, void *handle,
             return 0;
         }
         select->pending = NULL;
-        select->cases[select->committed].node = NULL;
+        select->cases[select->committed].send_value_owned = 0;
         *result_out = select_result(select->committed,
                                     freya_value_boolean(sent == 1));
         return 1;
@@ -1469,17 +1571,18 @@ int freya_vm_select_try(FreyaVm *vm, void *handle,
         }
         state = channel_of(one->channel);
         if (one->kind == FREYA_SELECT_RECV) {
-            Serial *node;
+            ChannelValue carried;
             int closed = 0;
+            int found;
             freya_mutex_lock(&state->mutex);
-            node = channel_pop_locked(state, &closed);
+            found = channel_pop_locked(state, &carried,
+                                       &closed);
             freya_mutex_unlock(&state->mutex);
-            if (node != NULL) {
-                FreyaValue value = materialize_root(node);
+            if (found) {
+                FreyaValue value =
+                    channel_value_materialize(&carried);
                 FreyaValue option = freya_vm_option_value(
                     vm, one->enum_index, 1, value);
-                serial_clear_native(node);
-                serial_free(node);
                 channel_signal(state);
                 *result_out = select_result(i, option);
                 return 1;
@@ -1496,8 +1599,8 @@ int freya_vm_select_try(FreyaVm *vm, void *handle,
                 outcome = -1;
             } else if (channel_has_space(state) ||
                        channel_rendezvous_ready(state)) {
-                channel_enqueue(state, one->node);
-                one->node = NULL;
+                channel_enqueue(state, one->send_value);
+                one->send_value_owned = 0;
                 outcome = 1;
             } else if (state->capacity == 0 &&
                        state->pending_head == NULL &&
@@ -1511,7 +1614,8 @@ int freya_vm_select_try(FreyaVm *vm, void *handle,
                 PendingSend *pending = (PendingSend *)
                     freya_xrealloc(NULL, sizeof *pending);
                 memset(pending, 0, sizeof *pending);
-                pending->node = one->node;
+                pending->value = one->send_value;
+                one->send_value_owned = 0;
                 pending->channel = state;
                 pending->heap = 1;
                 pending_push(state, pending);
