@@ -521,7 +521,22 @@ static void test_reference_extern_reference_rejected(void) {
         "reference");
 }
 
-static void test_reference_function_value_reference_rejected(void) {
+static void test_reference_function_value_reference(void) {
+    /* The Function type spells the mode: the matching type
+       takes the function as a value and the call mutates the
+       caller place; a VALUE function type is a different
+       type and rejects it. */
+    expect_output(
+        "PRIVATE FUNCTION bump(IMMUTABLE REFERENCE x: integer) RETURNS IMMUTABLE VALUE void:\n"
+        "\tBIND x + 1 TO x\n"
+        "END FUNCTION bump\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE REFERENCE integer) RETURNS IMMUTABLE VALUE void = bump\n"
+        "\tMUTABLE VALUE VARIABLE n: integer = 41\n"
+        "\tf(n)\n"
+        "\tprint(n)\n"
+        "END FUNCTION main\n",
+        "42\n");
     expect_error(
         "PRIVATE FUNCTION bump(IMMUTABLE REFERENCE x: integer) RETURNS IMMUTABLE VALUE void:\n"
         "\tBIND x + 1 TO x\n"
@@ -531,7 +546,7 @@ static void test_reference_function_value_reference_rejected(void) {
         "\tMUTABLE VALUE VARIABLE n: integer = 1\n"
         "\tf(n)\n"
         "END FUNCTION main\n",
-        "reference");
+        "type mismatch");
 }
 
 static void test_reference_reference_not_a_type(void) {
@@ -724,7 +739,7 @@ int main(void) {
     RUN_TEST(test_reference_reference_self_reentrancy);
     RUN_TEST(test_reference_trait_mode_mismatch_rejected);
     RUN_TEST(test_reference_extern_reference_rejected);
-    RUN_TEST(test_reference_function_value_reference_rejected);
+    RUN_TEST(test_reference_function_value_reference);
     RUN_TEST(test_reference_reference_not_a_type);
     RUN_TEST(test_reference_mutable_reference_self_rejected);
     RUN_TEST(test_reference_ambiguous_mutable_destructuring_rejected);

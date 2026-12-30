@@ -261,23 +261,8 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
                                 expr->text, field_type->params.count,
                                 expr->args.count);
                         }
-                        for (i = 0; i < expr->args.count; i++) {
-                            FreyaExpr *arg = *(FreyaExpr **)freya_vec_get(
-                                &expr->args, i);
-                            FreyaType *expected =
-                                i < field_type->params.count
-                                    ? *(FreyaType **)freya_vec_get(
-                                          &field_type->params, i)
-                                    : NULL;
-                            FreyaType *actual = freya_checker_check_expr(
-                                checker, arg, expected);
-                            if (expected != NULL) {
-                                freya_checker_expect_type(
-                                    checker, arg->span, expected, actual,
-                                    "argument type mismatch");
-                            }
-                        }
-                        return field_type->return_type;
+                        return freya_checker_check_function_value_args(
+                            checker, expr, field_type);
                     }
                     break;
                 }

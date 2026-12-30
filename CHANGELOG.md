@@ -24,6 +24,12 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A function with a `REFERENCE` parameter or `REFERENCE`
+  return can now be used as a function value: the `Function`
+  type spells the modes, a named, overloaded, generic, or
+  anonymous function with that signature has that type, and
+  a call through the value passes and returns places
+  exactly as a direct call does.
 - A method writeback now moves self back into the
   caller's slot instead of copying it there and then
   releasing the self copy, in the inlined splice, the

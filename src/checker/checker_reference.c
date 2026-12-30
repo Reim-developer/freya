@@ -303,6 +303,60 @@ FreyaType *freya_checker_check_reference_expr(FreyaChecker *checker,
     return actual;
 }
 
+/* Checks the arguments of a call through a function value
+   (a bound name, an expression, or a function field) against
+   the callee function type and returns the result type. The
+   function type spells every binding mode, so a REFERENCE
+   parameter receives the argument place cell and a REFERENCE
+   return marks the call a reference result, exactly as in a
+   direct call. The caller diagnoses arity first. */
+FreyaType *freya_checker_check_function_value_args(
+    FreyaChecker *checker, FreyaExpr *expr, FreyaType *callee) {
+    size_t i;
+    for (i = 0; i < expr->args.count; i++) {
+        FreyaType *param_type = NULL;
+        FreyaType *actual;
+        FreyaExpr *arg =
+            *(FreyaExpr **)freya_vec_get(&expr->args, i);
+        if (i < callee->params.count) {
+            param_type =
+                *(FreyaType **)freya_vec_get(&callee->params, i);
+        }
+        if (param_type != NULL &&
+            param_type->binding_is_reference) {
+            freya_checker_reference_kind_allowed(
+                checker, param_type, arg->span,
+                "a reference parameter");
+            freya_checker_check_reference_expr(
+                checker, arg, param_type, 0,
+                "an argument to a reference parameter");
+            continue;
+        }
+        actual = freya_checker_check_expr(checker, arg,
+                                          param_type);
+        if (param_type != NULL) {
+            freya_checker_expect_type(checker, arg->span,
+                        param_type, actual,
+                        "argument type mismatch");
+        }
+    }
+    expr->is_reference_result =
+        callee->return_type != NULL &&
+        callee->return_type->binding_is_reference;
+    {
+        /* The result type is the pointee type; the mode
+           lives on the call expression, as in a direct
+           call, not on the returned type node. */
+        FreyaType *result = freya_checker_clone_type(
+            checker, callee->return_type);
+        if (result != NULL) {
+            result->binding_is_mutable = 0;
+            result->binding_is_reference = 0;
+        }
+        return result;
+    }
+}
+
 int freya_checker_pattern_has_reference(const FreyaPattern *pattern) {
     size_t i;
     if (pattern == NULL) {
@@ -330,39 +384,6 @@ int freya_checker_pattern_has_reference(const FreyaPattern *pattern) {
         }
     }
     return 0;
-}
-
-int freya_checker_function_has_reference_signature(
-    const FreyaFunction *function) {
-    size_t i;
-    if (function->return_is_reference) {
-        return 1;
-    }
-    for (i = 0; i < function->params.count; i++) {
-        const FreyaParam *param =
-            (const FreyaParam *)freya_vec_get(&function->params, i);
-        if (param->is_reference) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-void freya_checker_reject_reference_function_value(
-    FreyaChecker *checker, const FreyaFunction *function,
-    FreyaSpan span, const char *name) {
-    if (!freya_checker_function_has_reference_signature(function)) {
-        return;
-    }
-    freya_checker_diag_ex(
-        checker, span, FREYA_DIAG_TYPE_INVALID,
-        "reference signature cannot be called through a value",
-        "call it directly, or wrap it in an anonymous function "
-        "that takes plain values",
-        "'%s' has a reference parameter or return and cannot be "
-        "used as a value; a call through a function value cannot "
-        "pass or return a place",
-        name);
 }
 
 /* Receiver mode for a method, property, trait, or dynamic call.

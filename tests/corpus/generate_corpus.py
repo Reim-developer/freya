@@ -411,6 +411,27 @@ def int_source(index, a, b):
              "len(Failure OF string AND string(\"bad\")"
              f".value_or(\"fallback\")) + {b}",
          11 + b),
+        # A named function and an anonymous function with
+        # REFERENCE parameter and return, called through
+        # function values: the bump lands in the caller
+        # place and the returned place is that same place.
+        ("PRIVATE FUNCTION s_bump(IMMUTABLE REFERENCE n: integer) "
+         "RETURNS IMMUTABLE VALUE void:\n"
+         "\tBIND n + 1 TO n\nEND FUNCTION s_bump\n\n",
+         f"MUTABLE VALUE VARIABLE s_n: integer = {a}\n"
+         "IMMUTABLE VALUE VARIABLE s_f: Function(IMMUTABLE "
+         "REFERENCE integer) RETURNS IMMUTABLE VALUE void = "
+         "s_bump\n"
+         "s_f(s_n)\n"
+         "IMMUTABLE VALUE VARIABLE s_pick: Function(IMMUTABLE "
+         "REFERENCE integer) RETURNS IMMUTABLE REFERENCE "
+         "integer = ANONYMOUS FUNCTION (IMMUTABLE REFERENCE "
+         "n: integer) RETURNS IMMUTABLE REFERENCE integer:\n"
+         "\tBIND n + 1 TO n\n\tRETURN n\nEND\n"
+         "IMMUTABLE REFERENCE VARIABLE s_alias: integer = "
+         "s_pick(s_n)\n"
+         f"MUTABLE VALUE VARIABLE value: integer = s_alias + {b}",
+         a + 2 + b),
     ]
     return sources[index]
 
@@ -1322,7 +1343,7 @@ def runtime_error_case(axes):
 # (name, axis sizes, builder). The last axis is always the
 # boundary value set.
 FAMILIES = [
-    ("integer", [31, 16, 12, 8, len(A_POOL) ** 2],
+    ("integer", [32, 16, 12, 8, len(A_POOL) ** 2],
      integer_case),
     ("string", [12, 12, 8, 8, len(WORDS) ** 2], string_case),
     ("boolean", [12, 10, 8, len(A_POOL) ** 2], boolean_case),

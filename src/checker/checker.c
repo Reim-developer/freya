@@ -1046,12 +1046,24 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
     }
     if (type->kind == FREYA_TYPE_FUNCTION) {
         for (i = 0; i < type->params.count; i++) {
-            freya_checker_validate_type(checker,
-                *(FreyaType **)freya_vec_get(&type->params, i), 0,
+            FreyaType *param =
+                *(FreyaType **)freya_vec_get(&type->params, i);
+            freya_checker_validate_type(checker, param, 0,
                 "a function parameter type");
+            if (param->binding_is_reference) {
+                freya_checker_reference_kind_allowed(
+                    checker, param, param->span,
+                    "a reference parameter");
+            }
         }
         freya_checker_validate_type(checker, type->return_type, 1,
                                     "a function return type");
+        if (type->return_type != NULL &&
+            type->return_type->binding_is_reference) {
+            freya_checker_reference_kind_allowed(
+                checker, type->return_type,
+                type->return_type->span, "a reference return");
+        }
         return;
     }
     if (type->kind == FREYA_TYPE_ITERATOR ||

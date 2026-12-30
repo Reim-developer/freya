@@ -143,12 +143,15 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
         }
         expr->resolved_name = function->name;
         expr->callee_function = function;
-        freya_checker_reject_reference_function_value(
-            checker, function, expr->span, expr->text);
-        return freya_checker_function_type(
-            checker, function,
-            chosen->type_args.count > 0 ? &chosen->type_args
-                                        : NULL);
+        {
+            FreyaType *result = freya_checker_function_type(
+                checker, function,
+                chosen->type_args.count > 0 ? &chosen->type_args
+                                            : NULL);
+            freya_checker_validate_type(checker, result, 0,
+                                        "a function value");
+            return result;
+        }
     }
     function = freya_checker_find_function(checker, expr->text);
     size_t i;
@@ -204,7 +207,15 @@ FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
                                function->name);
     expr->resolved_name = function->name;
     expr->callee_function = function;
-    freya_checker_reject_reference_function_value(
-        checker, function, expr->span, expr->text);
-    return freya_checker_function_type(checker, function, &expr->type_args);
+    {
+        FreyaType *result = freya_checker_function_type(
+            checker, function, &expr->type_args);
+        /* A generic instantiation can put a kind that cannot
+           be aliased in a reference position; validate the
+           substituted signature, as a direct generic call
+           validates its substituted parameter types. */
+        freya_checker_validate_type(checker, result, 0,
+                                    "a function value");
+        return result;
+    }
 }

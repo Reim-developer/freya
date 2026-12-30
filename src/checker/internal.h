@@ -443,12 +443,9 @@ FreyaType *freya_checker_check_reference_expr(FreyaChecker *checker,
                                               FreyaType *expected,
                                               int allow_wrap,
                                               const char *what);
+FreyaType *freya_checker_check_function_value_args(
+    FreyaChecker *checker, FreyaExpr *expr, FreyaType *callee);
 int freya_checker_pattern_has_reference(const FreyaPattern *pattern);
-int freya_checker_function_has_reference_signature(
-    const FreyaFunction *function);
-void freya_checker_reject_reference_function_value(
-    FreyaChecker *checker, const FreyaFunction *function,
-    FreyaSpan span, const char *name);
 void freya_checker_check_receiver_mode(FreyaChecker *checker,
                                        FreyaExpr *expr,
                                        const FreyaParam *self_param,

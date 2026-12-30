@@ -10,6 +10,7 @@ Expected output:
 42
 41
 true
+43
 2
 99
 END DESCRIPTION
@@ -35,6 +36,10 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(alias.value)
 	print(copy.value)
 	print(alias IDENTICAL TO counter)
+	IMMUTABLE VALUE VARIABLE bump_value: Function(IMMUTABLE REFERENCE Counter) RETURNS IMMUTABLE VALUE void =
+		bump
+	bump_value(counter)
+	print(counter.value)
 	MUTABLE VALUE VARIABLE head: Node = NEW Node(value: 1, next: Some(NEW Node(value: 2, next: None)))
 	MATCH head.next:
 		CASE Some(IMMUTABLE REFERENCE tail):

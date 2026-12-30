@@ -282,23 +282,8 @@ FreyaType *freya_checker_check_call(FreyaChecker *checker, FreyaExpr *expr,
                  "FUNCTION value expects %zu argument(s), found %zu",
                  callee->params.count, expr->args.count);
         }
-        for (i = 0; i < expr->args.count; i++) {
-            FreyaType *param_type = NULL;
-            FreyaType *actual;
-            if (i < callee->params.count) {
-                param_type =
-                    *(FreyaType **)freya_vec_get(&callee->params, i);
-            }
-            actual = freya_checker_check_expr(
-                checker, *(FreyaExpr **)freya_vec_get(&expr->args, i),
-                param_type);
-            if (param_type != NULL) {
-                freya_checker_expect_type(checker,
-                            (*(FreyaExpr **)freya_vec_get(&expr->args, i))->span,
-                            param_type, actual, "argument type mismatch");
-            }
-        }
-        return callee->return_type;
+        return freya_checker_check_function_value_args(
+            checker, expr, callee);
     }
     if (expr->module_alias != NULL) {
         freya_checker_diag(checker, expr->span,
