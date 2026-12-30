@@ -494,11 +494,11 @@ static void emit_release_slot_rcx(Gen *gen) {
            then all act on the payload alone, and the slot
            is zeroed or voided before any collection can
            observe it. */
-        EMIT(gen, 0x48, 0x8b, 0x41, 0x18);
-        /* mov rax, [rcx+24] (payload object) */
-        EMIT(gen, 0x48, 0x89, 0x41, 0x08);
-        /* mov [rcx+8], rax */
-        EMIT(gen, 0x89, 0x01); /* mov [rcx], eax */
+        EMIT(gen, 0x48, 0x8b, 0x51, 0x18);
+        /* mov rdx, [rcx+24] (payload object) */
+        EMIT(gen, 0x48, 0x89, 0x51, 0x08);
+        /* mov [rcx+8], rdx */
+        EMIT(gen, 0x89, 0x01); /* mov [rcx], eax (payload kind) */
         EMIT(gen, 0xc7, 0x41, 0x04);
         freya_emit_u32(&gen->code, 0);
         /* mov dword [rcx+4], 0 */
