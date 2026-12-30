@@ -51,7 +51,7 @@
    Dropping a suspended generator with deferred cleanups
    enqueues a finalizer (freya/gc.h) instead of releasing the
    stack and cleanups silently; the VM drains it at the next
-   safe point, so cleanup runs exactly once, in local
+   safe point, so cleanup runs exactly once, in reverse local
    declaration order, whether the drop is deterministic or
    through cycle collection.
 
@@ -302,7 +302,11 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
            is released). The generator is done either way, so a
            later pull is None, never a resume of dead state. */
         freya_vm_defer_run_all(vm);
-        for (i = 0; i < vm->stack_count; i++) {
+        /* Reverse order: temporaries, then locals newest
+           first, as an ordinary block exit releases. */
+        i = vm->stack_count;
+        while (i > 0) {
+            i--;
             freya_value_release(vm->stack[i]);
         }
         if (vm->suspended) {

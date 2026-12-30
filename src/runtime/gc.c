@@ -145,6 +145,7 @@ size_t *freya_gc_root_threshold(void) {
     return &root_threshold;
 }
 static FREYA_TLS size_t finalizer_capacity;
+static FREYA_TLS uint64_t finalizer_sequence;
 
 static int generator_finalizer_candidate(FreyaArray *array) {
     FreyaValue stack;
@@ -271,6 +272,7 @@ static FreyaGeneratorFinalizer enqueue_generator_finalizer(
             finalizers,
             finalizer_capacity * sizeof *finalizers);
     }
+    record.sequence = ++finalizer_sequence;
     finalizers[freya_gc_finalizer_pending++] = record;
     return record;
 }
@@ -284,11 +286,17 @@ int freya_gc_extract_generator_drop(FreyaArray *array,
     return 1;
 }
 
-int freya_gc_take_generator_finalizer(
-    const void *program, FreyaGeneratorFinalizer *out) {
+uint64_t freya_gc_finalizer_sequence(void) {
+    return finalizer_sequence;
+}
+
+int freya_gc_take_generator_finalizer_after(
+    const void *program, uint64_t after_sequence,
+    FreyaGeneratorFinalizer *out) {
     size_t i;
     for (i = 0; i < freya_gc_finalizer_pending; i++) {
-        if (program == NULL || finalizers[i].program == program) {
+        if ((program == NULL || finalizers[i].program == program) &&
+            finalizers[i].sequence > after_sequence) {
             *out = finalizers[i];
             memmove(finalizers + i, finalizers + i + 1,
                     (freya_gc_finalizer_pending - i - 1) * sizeof *finalizers);
@@ -297,6 +305,12 @@ int freya_gc_take_generator_finalizer(
         }
     }
     return 0;
+}
+
+int freya_gc_take_generator_finalizer(
+    const void *program, FreyaGeneratorFinalizer *out) {
+    return freya_gc_take_generator_finalizer_after(program, 0,
+                                                   out);
 }
 
 int freya_gc_has_generator_finalizer(const void *program) {
@@ -428,7 +442,7 @@ static void blacken_white(FreyaArray *child, void *context) {
    the white (garbage) set before contents release. A generator
    reachable from another candidate's stack or cleanups is not
    extracted separately: the outer finalizer releases it in
-   local-declaration order, which enqueues it then. The whole
+   reverse local-declaration order, which enqueues it then. The whole
    subgraph reachable from an extracted finalizer is blackened
    so collection neither pools it nor releases its contents
    before cleanup runs; after the finalizer, the queue releases

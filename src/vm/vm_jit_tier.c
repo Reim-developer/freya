@@ -372,7 +372,11 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index, size_t argc,
         result = frame.result;
     } else {
         size_t owned = (size_t)(frame.sp - frame.slots);
-        for (i = 0; i < owned; i++) {
+        /* Reverse order: temporaries, then locals newest
+           first, matching VM unwind. */
+        i = owned;
+        while (i > 0) {
+            i--;
             freya_value_release(frame.slots[i]);
         }
         if (frame.returned) {
@@ -510,7 +514,9 @@ static void osr_transfer_general(FreyaVm *vm, size_t index, size_t target) {
         result = jit_frame.result;
     } else {
         size_t owned = (size_t)(jit_frame.sp - jit_frame.slots);
-        for (i = 0; i < owned; i++) {
+        i = owned;
+        while (i > 0) {
+            i--;
             freya_value_release(jit_frame.slots[i]);
         }
         if (jit_frame.returned) {
@@ -565,8 +571,11 @@ static void osr_transfer_scalar(FreyaVm *vm, size_t index, size_t target) {
         free(args);
     }
     freya_vm_translate_jit_error(vm);
-    for (i = base; i < vm->stack_count; i++) {
-        FreyaValue old = vm->stack[i];
+    i = vm->stack_count;
+    while (i > base) {
+        FreyaValue old;
+        i--;
+        old = vm->stack[i];
         vm->stack[i] = freya_value_void();
         freya_value_release(old);
     }

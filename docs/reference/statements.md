@@ -377,7 +377,12 @@ after block
 main cleanup
 ```
 
-Cleanups run last-registered first (LIFO) on every exit path:
+Cleanups run last-registered first (LIFO) on every exit path,
+interleaved with local release in reverse declaration order:
+a local declared after a cleanup registration is released
+before that cleanup runs, and a suspended generator or
+future held by a local runs its own cleanups at that point
+in the order, in the VM and the JIT alike:
 falling off the block, `RETURN`, `BREAK`, `CONTINUE`, the `?`
 early return, a runtime error unwinding through the frame, and
 asynchronous task cancellation. A generator's cleanups run when the

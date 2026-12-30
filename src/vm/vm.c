@@ -251,8 +251,13 @@ static void unwind_failed_call(FreyaVm *vm, size_t stop_frames,
         vm->call_depth -= vm->frame_count - stop_frames;
         vm->frame_count = stop_frames;
     }
-    for (i = stack_floor; i < vm->stack_count; i++) {
-        FreyaValue old = vm->stack[i];
+    /* Reverse order: operand temporaries first, then
+       locals newest first, as a scope exit releases. */
+    i = vm->stack_count;
+    while (i > stack_floor) {
+        FreyaValue old;
+        i--;
+        old = vm->stack[i];
         vm->stack[i] = freya_value_void();
         freya_value_release(old);
     }
@@ -300,7 +305,7 @@ void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span) {
     /* Preserve only an operand above the current frame's
        locals (a return value). The top local itself must stay
        in its slot so the watermark release below can drop it
-       in declaration order; preserving it in a C variable
+       in reverse declaration order; preserving it in a C variable
        would also unroot it during cleanup. */
     if (vm->frame_count > 0) {
         FreyaVmFrame *frame = &vm->frames[vm->frame_count - 1];
@@ -436,9 +441,23 @@ void freya_vm_defer_run_saved(FreyaVm *vm, FreyaValue stack,
     defer_run_saved(vm, stack, stack_count, packed, &outcome);
 }
 
+/* Drains queued finalizers in queue order. A cleanup is
+   Freya code whose own helpers and instructions reach safe
+   points that drain again; without a floor, a finalizer
+   queued before the running cleanup started would nest
+   inside it and print its cleanup first, reversing the
+   order the locals released in (generated code queues
+   every scope release before its next helper, so this was
+   the JIT's ordinary scope-exit order). The floor is the
+   last sequence assigned when a cleanup starts: nested
+   drains take only finalizers queued during that cleanup,
+   so a generator dropped inside a cleanup still cleans
+   up before the cleanup's next statement, and the outer
+   drain then continues with the earlier queue in order. */
 void freya_vm_drain_finalizers(FreyaVm *vm) {
     CleanupOutcome outcome;
     FreyaGeneratorFinalizer record;
+    uint64_t floor = vm->finalizer_drain_floor;
     if (vm->cap_recovery) {
         freya_gc_discard_generator_finalizers(vm->program);
         return;
@@ -447,7 +466,10 @@ void freya_vm_drain_finalizers(FreyaVm *vm) {
         return;
     }
     cleanup_outcome_begin(vm, &outcome);
-    while (freya_gc_take_generator_finalizer(vm->program, &record)) {
+    while (freya_gc_take_generator_finalizer_after(
+               vm->program, floor, &record)) {
+        vm->finalizer_drain_floor =
+            freya_gc_finalizer_sequence();
         defer_run_saved(vm, record.stack, record.stack_count,
                         record.defers, &outcome);
         cleanup_outcome_before(vm, &outcome);
@@ -455,7 +477,11 @@ void freya_vm_drain_finalizers(FreyaVm *vm) {
         freya_value_release(record.stack);
         freya_value_release(record.waiting);
         freya_value_release(record.state);
+        /* Releases above may have queued finalizers during
+           this cleanup; they drain now, in order, before
+           the outer queue continues. */
         freya_vm_drain_finalizers(vm);
+        vm->finalizer_drain_floor = floor;
         cleanup_outcome_after(vm, &outcome);
     }
 }
@@ -1228,8 +1254,11 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                frame still holds below the return value. The ? early
                return can fire mid-expression, with earlier operands
                still on the stack; they are owned by this frame. */
-            for (i = frame->base; i < vm->stack_count; i++) {
-                FreyaValue old = vm->stack[i];
+            i = vm->stack_count;
+            while (i > frame->base) {
+                FreyaValue old;
+                i--;
+                old = vm->stack[i];
                 vm->stack[i] = freya_value_void();
                 freya_value_release(old);
             }

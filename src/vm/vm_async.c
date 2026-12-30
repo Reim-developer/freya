@@ -1025,14 +1025,18 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
             freya_diag_rollback(vm->arena, vm->diags,
                                 diags_before);
         }
-        for (i = 0; i < vm->stack_count; i++) {
+        i = vm->stack_count;
+        while (i > 0) {
+            i--;
             freya_value_release(vm->stack[i]);
         }
         vm->failed = 0;
         freya_vm_future_fail(vm, future, message, 0);
     } else if (vm->exited) {
         freya_vm_defer_run_all(vm);
-        for (i = 0; i < vm->stack_count; i++) {
+        i = vm->stack_count;
+        while (i > 0) {
+            i--;
             freya_value_release(vm->stack[i]);
         }
         freya_vm_future_fail(vm, future, "task exited", 0);
@@ -1042,7 +1046,9 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
         freya_vm_defer_run_all(vm);
         FreyaValue result = vm->result;
         vm->result = freya_value_void();
-        for (i = 0; i < vm->stack_count; i++) {
+        i = vm->stack_count;
+        while (i > 0) {
+            i--;
             freya_value_release(vm->stack[i]);
         }
         freya_vm_future_complete(vm, future, result);
@@ -1151,7 +1157,7 @@ static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
 }
 
 /* Runs one cancelled frame future's deferred cleanups
-   against its suspended stack, in local-declaration order,
+   against its suspended stack, in reverse local-declaration order,
    suppressing cleanup failure or exit under the
    cancellation outcome. */
 static void cancel_frame_defers(FreyaVm *vm, FreyaValue future) {
@@ -1242,7 +1248,7 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
         }
         /* A started task cancelled while waiting still runs its
            deferred cleanups against its suspended stack, in
-           local-declaration order. Cancellation is the original
+           reverse local-declaration order. Cancellation is the original
            outcome: cleanup failure or exit is suppressed. */
         cancel_frame_defers(vm, future);
         freya_vm_future_fail(vm, future, "task cancelled", 1);
