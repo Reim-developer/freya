@@ -430,6 +430,8 @@ void freya_vm_map_insert_owned_hashed(FreyaValue *map, FreyaValue key,
 size_t freya_vm_string_key_hashes(void);
 size_t freya_vm_collection_probes(void);
 FreyaValue freya_vm_set_new(void);
+/* Set presized for expected elements, as freya_vm_map_new_sized. */
+FreyaValue freya_vm_set_new_sized(size_t expected);
 void freya_vm_set_insert_owned(FreyaValue *set, FreyaValue element);
 /* Live count and borrowed entries of a map (interleaved
    key/value pairs) or a set (elements), in insertion order.

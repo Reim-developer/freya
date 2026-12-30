@@ -330,7 +330,7 @@ static int embed_to_value(FreyaEmbedVm *vm,
             *(FreyaIrType *const *)freya_vec_get(&type->type_args, 0);
         value_type =
             *(FreyaIrType *const *)freya_vec_get(&type->type_args, 1);
-        map = freya_vm_map_new();
+        map = freya_vm_map_new_sized(embed->count);
         for (i = 0; i < embed->count; i++) {
             FreyaValue key;
             FreyaValue value;
@@ -441,7 +441,7 @@ static int embed_to_value(FreyaEmbedVm *vm,
         }
         elem_type = *(FreyaIrType *const *)freya_vec_get(
             &type->type_args, 0);
-        set = freya_vm_set_new();
+        set = freya_vm_set_new_sized(embed->count);
         for (i = 0; i < embed->count; i++) {
             FreyaValue element;
             if (!embed_to_value(vm, &embed->items[i], elem_type,

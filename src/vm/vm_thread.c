@@ -746,7 +746,7 @@ static FreyaValue materialize_value(MaterializeState *state,
         size_t stride = node->kind == FREYA_TYPE_MAP ? 2 : 1;
         value = node->kind == FREYA_TYPE_MAP
                     ? freya_vm_map_new_sized(node->length / 2)
-                    : freya_vm_set_new();
+                    : freya_vm_set_new_sized(node->length);
         materialize_register(state, node, value);
         for (i = 0; i + stride <= node->length; i += stride) {
             if (node->kind == FREYA_TYPE_MAP) {
