@@ -287,10 +287,20 @@ General path:
   values are emitted inline on x86-64 and ARM64: no payload
   slot is allocated and no helper is called. A wider
   payload (a structure, a tuple, a nested enumeration, or a
-  range), a losing `value_or` value whose release would
-  free it or run the cycle-collector hook, and a queued
-  finalizer (the shared handler is the finalizer safepoint)
-  take the shared handler with the operands intact, so
+  range) keeps its owned slot - the value stays 32 bytes,
+  so array elements and structure fields pay nothing for
+  it - and `value_or` and the `is_some`, `is_none`,
+  `is_success`, and `is_failure` tests on such a receiver
+  call a specialized stack-top helper that transfers the
+  winning payload or default out of the owned receiver
+  instead of retaining a second copy, pools the payload
+  slot, and releases the loser exactly once; generated
+  code then drains any finalizer that release queued
+  before the next instruction. A losing `value_or` value
+  on the single-word path whose release would free it or
+  run the cycle-collector hook, and a queued finalizer
+  (the shared handler is the finalizer safepoint), take
+  the shared handler with the operands intact, so
   identity, mutation through a reference binding, cycle
   collection, and diagnostics are unchanged. A reference
   pattern binding materializes a private payload slot
@@ -298,6 +308,7 @@ General path:
   representation already had one.
 - Infallible operations that never grow the stack -- field
   load, enumeration tag and payload with a wider payload,
+  `value_or` and the variant tests with a wider payload,
   array, tuple, and structure construction, enumeration
   construction with a wider payload, cell creation, and
   concatenation -- call specialized helpers with the
