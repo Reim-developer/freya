@@ -856,10 +856,10 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                holding a capture or reference cell is shared
                with closures or aliases, so it keeps its
                pointee and the load retains a copy, exactly
-               as LOAD_LOCAL does. Only the JIT splice exit
-               emits this, for the method writeback; the
-               handler keeps the VM semantics identical if
-               a chunk ever carries it. */
+               as LOAD_LOCAL does. The compiler emits this
+               for a plain local method receiver moving into
+               the call, and the JIT splice exit emits it
+               for the method writeback. */
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
             FreyaValue *source = &vm->stack[frame->base + slot];
             if (source->kind == FREYA_TYPE_CELL ||

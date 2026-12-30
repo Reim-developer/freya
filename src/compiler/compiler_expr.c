@@ -21,6 +21,58 @@ void freya_compiler_emit_store_local(Compiler *compiler, size_t slot,
     freya_compiler_emit_u16(compiler, slot, span);
 }
 
+/* Whether an argument expression mentions a name. A method
+   receiver in a plain local slot moves into the call instead
+   of copying (see the method call below), which leaves the
+   slot void while the arguments evaluate, so an argument
+   that reads the receiver by name must keep the copying
+   load. The walk is conservative: a lambda argument, a
+   shadowed binding of the same name, and a match arm body
+   all count as mentions, because the copying load is always
+   correct and only the move needs the proof. */
+static int expr_mentions_name(const FreyaIrExpr *expr,
+                              const char *name) {
+    size_t i;
+    if (expr == NULL) {
+        return 0;
+    }
+    if (expr->lambda != NULL) {
+        return 1;
+    }
+    if (expr->kind == FREYA_EXPR_NAME && expr->text != NULL &&
+        strcmp(expr->text, name) == 0) {
+        return 1;
+    }
+    if (expr_mentions_name(expr->left, name) ||
+        expr_mentions_name(expr->right, name)) {
+        return 1;
+    }
+    for (i = 0; i < expr->args.count; i++) {
+        if (expr_mentions_name(
+                *(FreyaIrExpr *const *)freya_vec_get(&expr->args, i),
+                name)) {
+            return 1;
+        }
+    }
+    for (i = 0; i < expr->fields.count; i++) {
+        const FreyaIrFieldInit *init =
+            (const FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
+        if (expr_mentions_name(init->value, name)) {
+            return 1;
+        }
+    }
+    for (i = 0; i < expr->arms.count; i++) {
+        const FreyaIrMatchArm *arm =
+            (const FreyaIrMatchArm *)freya_vec_get(&expr->arms, i);
+        if (arm->body.count > 0 ||
+            expr_mentions_name(arm->guard, name) ||
+            expr_mentions_name(arm->value, name)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 FreyaOpcode freya_compiler_binary_opcode(FreyaOp op, const FreyaIrType *left_type,
                                  const FreyaIrType *right_type) {
     FreyaTypeKind kind = left_type->kind;
@@ -1548,12 +1600,63 @@ static void compile_expr_inner(Compiler *compiler,
                                            expr->span);
             writeback = hidden;
         } else {
-            freya_compiler_compile_expr(compiler, expr->left);
-            if (expr->left->kind == FREYA_EXPR_NAME) {
-                size_t slot;
-                if (freya_compiler_resolve_local(compiler, expr->left->text, &slot)) {
-                    writeback = slot;
+            size_t slot = 0;
+            int is_local = expr->left->kind == FREYA_EXPR_NAME &&
+                           freya_compiler_resolve_local(
+                               compiler, expr->left->text, &slot);
+            if (is_local) {
+                writeback = slot;
+            }
+            /* Move a plain local receiver into the call
+               instead of copying it on entry: TAKE_LOCAL
+               transfers the slot's value and leaves void
+               behind, and the writeback move on return
+               stores self back into the same slot, so a
+               structure receiver allocates nothing per call
+               in either direction. The slot is void while
+               the arguments evaluate and while the method
+               runs, which nothing can observe: an argument
+               mentioning the receiver by name keeps the
+               copying load, a receiver shared through a
+               capture or reference cell takes the TAKE_LOCAL
+               copy path and keeps its cell, and an async or
+               generator method, whose caller keeps using the
+               receiver while the body is suspended, keeps
+               the copy as well. An error inside the method
+               leaves the slot void; deferred cleanups that
+               read the receiver capture it, which puts the
+               slot in a cell and on the copy path. */
+            if (is_local && index >= 0 &&
+                !expr->left->is_reference_context &&
+                !expr->left->reference_wrap) {
+                const FreyaIrFunction *callee =
+                    (const FreyaIrFunction *)freya_vec_get(
+                        &compiler->program->functions,
+                        (size_t)index);
+                int moves = !callee->is_async &&
+                            !callee->is_generator &&
+                            !callee->is_foreign &&
+                            !callee->is_native;
+                for (i = 0; moves && i < expr->args.count; i++) {
+                    if (expr_mentions_name(
+                            *(FreyaIrExpr **)freya_vec_get(
+                                &expr->args, i),
+                            expr->left->text)) {
+                        moves = 0;
+                    }
                 }
+                if (moves) {
+                    freya_compiler_emit_op(
+                        compiler, FREYA_OPCODE_TAKE_LOCAL,
+                        expr->span);
+                    freya_compiler_emit_u16(compiler, slot,
+                                            expr->span);
+                } else {
+                    freya_compiler_compile_expr(compiler,
+                                                expr->left);
+                }
+            } else {
+                freya_compiler_compile_expr(compiler, expr->left);
             }
         }
         for (i = 0; i < expr->args.count; i++) {

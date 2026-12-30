@@ -432,9 +432,9 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
    aliases, so that case retains a copy of the pointee and
    leaves the cell in place, exactly as LOAD_LOCAL does; a
    proven plain kind cannot be a cell, so it moves
-   unconditionally. This is the method splice writeback:
-   self transfers to the caller slot instead of being
-   copied there and then released from the inline local. */
+   unconditionally. This is the method receiver moving
+   into the call and the splice writeback moving self
+   back to the caller slot, neither copying. */
 static void emit_take_local(Gen *gen, uint8_t slot_kind) {
     size_t copy_path[2];
     size_t done;

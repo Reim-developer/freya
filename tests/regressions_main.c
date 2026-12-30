@@ -204,6 +204,7 @@ void test_regression_219_struct_copy_memcpy(void);
 void test_regression_220_channel_eager_poll(void);
 void test_regression_221_method_writeback_move(void);
 void test_regression_222_json_map_backing(void);
+void test_regression_223_method_receiver_move(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -410,5 +411,6 @@ int main(void) {
     RUN_TEST(test_regression_220_channel_eager_poll);
     RUN_TEST(test_regression_221_method_writeback_move);
     RUN_TEST(test_regression_222_json_map_backing);
+    RUN_TEST(test_regression_223_method_receiver_move);
     return UNITY_END();
 }
