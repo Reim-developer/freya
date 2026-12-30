@@ -24,6 +24,19 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A read-only `REFERENCE` pattern binding no longer
+  promotes the payload place when nothing can observe
+  it: when the scrutinee is a plain local `VALUE`
+  binding that was never aliased and is never used after
+  the match, and the arms only read the binding without
+  calls, the binding loads by value and the scrutinee
+  read moves as its last use, so a scalar payload loop
+  allocates neither the materialized payload slot nor
+  the reference cell. A binding written through,
+  captured, passed or returned by reference, compared
+  by identity, or read in an arm that calls out, and a
+  scrutinee used after the match, keep the promotion
+  exactly as before.
 - A function with a `REFERENCE` parameter or `REFERENCE`
   return can now be used as a function value: the `Function`
   type spells the modes, a named, overloaded, generic, or

@@ -467,6 +467,7 @@ cc_library(
         "src/compiler/compiler_expr.c",
         "src/compiler/compiler_move.c",
         "src/compiler/compiler_pattern.c",
+        "src/compiler/compiler_promotion.c",
         "src/compiler/compiler_reflect.c",
         "src/compiler/compiler_stmt.c",
         "src/compiler/monomorphize.c",
