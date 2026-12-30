@@ -219,12 +219,18 @@ static void compile_pattern_test(Compiler *compiler,
     }
 }
 
-/* Stores every binding of a pattern whose tests have passed. */
+/* Stores every binding of a pattern whose tests have passed.
+   When promotion elision is proven for the match
+   (compiler_move.c), a REFERENCE binding loads by value:
+   nothing in the arms can observe the place identity the
+   promotion would have created, so the cell and the
+   materialized payload slot are never allocated. */
 static void compile_pattern_bindings(Compiler *compiler,
                                      const FreyaIrPattern *pattern,
                                      size_t scrutinee_slot,
                                      PatternStep *steps, size_t step_count,
-                                     FreyaSpan span) {
+                                     FreyaSpan span,
+                                     int elide_promotion) {
     size_t i;
     if (step_count >= FREYA_MAX_PATTERN_DEPTH) {
         freya_compiler_error(compiler, span,
@@ -235,7 +241,7 @@ static void compile_pattern_bindings(Compiler *compiler,
     case FREYA_PATTERN_BINDING:
     case FREYA_PATTERN_NAME: {
         size_t slot = freya_compiler_declare_local(compiler, pattern->name);
-        if (pattern->is_reference) {
+        if (pattern->is_reference && !elide_promotion) {
             PathStep path[256];
             size_t step;
             for (step = 0; step < step_count; step++) {
@@ -266,7 +272,7 @@ static void compile_pattern_bindings(Compiler *compiler,
     }
     case FREYA_PATTERN_AT: {
         size_t slot = freya_compiler_declare_local(compiler, pattern->name);
-        if (pattern->is_reference) {
+        if (pattern->is_reference && !elide_promotion) {
             PathStep path[256];
             size_t step;
             for (step = 0; step < step_count; step++) {
@@ -294,7 +300,8 @@ static void compile_pattern_bindings(Compiler *compiler,
         }
         freya_compiler_emit_store_local(compiler, slot, span);
         compile_pattern_bindings(compiler, pattern->sub, scrutinee_slot,
-                                 steps, step_count, span);
+                                 steps, step_count, span,
+                                 elide_promotion);
         break;
     }
     case FREYA_PATTERN_VARIANT:
@@ -303,7 +310,8 @@ static void compile_pattern_bindings(Compiler *compiler,
             steps[step_count].field = 0;
             compile_pattern_bindings(compiler, pattern->sub,
                                      scrutinee_slot, steps,
-                                     step_count + 1, span);
+                                     step_count + 1, span,
+                                     elide_promotion);
         }
         break;
     case FREYA_PATTERN_STRUCT:
@@ -315,7 +323,8 @@ static void compile_pattern_bindings(Compiler *compiler,
             steps[step_count].field = field->field_index;
             compile_pattern_bindings(compiler, field->pattern,
                                      scrutinee_slot, steps,
-                                     step_count + 1, span);
+                                     step_count + 1, span,
+                                     elide_promotion);
         }
         break;
     case FREYA_PATTERN_TUPLE:
@@ -325,7 +334,8 @@ static void compile_pattern_bindings(Compiler *compiler,
             compile_pattern_bindings(
                 compiler,
                 *(FreyaIrPattern *const *)freya_vec_get(&pattern->elems, i),
-                scrutinee_slot, steps, step_count + 1, span);
+                scrutinee_slot, steps, step_count + 1, span,
+                elide_promotion);
         }
         break;
     default:
@@ -339,8 +349,25 @@ void freya_compiler_compile_match(Compiler *compiler, FreyaIrExpr *scrutinee,
     size_t scrutinee_slot;
     JumpList end_jumps = {NULL, 0, 0};
     size_t i;
+    int elide_promotion;
     freya_compiler_scope_enter(compiler);
-    freya_compiler_compile_expr(compiler, scrutinee);
+    {
+        /* A proven promotion elision compiles the
+           scrutinee as the value it is: the reference
+           context would promote the scrutinee place
+           itself before the pattern bindings promote the
+           payload, and the scrutinee read may also move
+           as the binding's last use. */
+        elide_promotion =
+            freya_compiler_expr_elides_promotion(compiler,
+                                                 scrutinee);
+        int reference_context = scrutinee->is_reference_context;
+        if (elide_promotion) {
+            scrutinee->is_reference_context = 0;
+        }
+        freya_compiler_compile_expr(compiler, scrutinee);
+        scrutinee->is_reference_context = reference_context;
+    }
     scrutinee_slot = freya_compiler_declare_local(compiler, NULL);
     freya_compiler_emit_store_local(compiler, scrutinee_slot, span);
     for (i = 0; i < arms->count; i++) {
@@ -354,7 +381,8 @@ void freya_compiler_compile_match(Compiler *compiler, FreyaIrExpr *scrutinee,
         arm_mark = compiler->local_count;
         freya_compiler_scope_enter(compiler);
         compile_pattern_bindings(compiler, arm->pattern, scrutinee_slot,
-                                 steps, 0, span);
+                                 steps, 0, span,
+                                 elide_promotion);
         if (arm->guard != NULL) {
             freya_compiler_compile_expr(compiler, arm->guard);
             guard_fail =

@@ -13,6 +13,7 @@
      compiler_pattern.c patterns and match arms
      compiler_stmt.c    statements and assignment paths
      compiler_move.c    last-use move elision analysis
+     compiler_promotion.c reference pattern promotion scan
      compiler_reflect.c controlled-reflection registry snapshot
    Cross-unit functions carry a freya_compiler_ prefix so no
    generic names leak into the static library symbol table. */
@@ -106,6 +107,12 @@ typedef struct {
     const FreyaIrExpr **move_exprs;
     size_t move_count;
     size_t move_capacity;
+    /* Match scrutinee reads whose REFERENCE pattern
+       promotion the same analysis proved unobservable,
+       sorted by node address like the move reads. */
+    const FreyaIrExpr **promo_exprs;
+    size_t promo_count;
+    size_t promo_capacity;
 } Compiler;
 
 /* One step of a place path from a root local. Kinds match the
@@ -216,12 +223,59 @@ void freya_compiler_emit_path_op(Compiler *compiler,
 void freya_compiler_compile_block(Compiler *compiler,
                                   const FreyaVec *body);
 
-/* Last-use move elision (compiler_move.c). */
+/* Move and promotion analysis state, shared by
+   compiler_move.c (the walk and the binding state) and
+   compiler_promotion.c (the arm scan). */
+typedef struct {
+    const char *name;
+    int eligible_mode;
+    int disqualified;
+    int decl_loop_depth;
+    const FreyaIrExpr *candidate;
+    int candidate_loop_depth;
+    int candidate_in_return;
+    /* Promotion elision state for a local VALUE binding
+       used as a match scrutinee. is_local_value marks a
+       plain variable declaration (not a parameter,
+       capture, pattern, loop, using, or select binding);
+       reference_uses counts aliasing uses before the
+       candidate match; promo_scrutinee is the candidate
+       match scrutinee read, invalidated by any later use
+       of the binding other than that read itself. */
+    int is_reference;
+    int is_captured;
+    int is_local_value;
+    int reference_uses;
+    const FreyaIrExpr *promo_scrutinee;
+    int promo_valid;
+    int promo_loop_depth;
+    int promo_in_return;
+} MoveBinding;
+
+typedef struct {
+    Compiler *compiler;
+    MoveBinding *bindings;
+    size_t count;
+    size_t capacity;
+    int loop_depth;
+    int in_return;
+    int in_defer;
+} MoveAnalyzer;
+
+MoveBinding *freya_compiler_move_lookup(MoveAnalyzer *analyzer,
+                                        const char *name);
+void freya_compiler_maybe_register_promo(
+    MoveAnalyzer *analyzer, const FreyaIrExpr *scrutinee,
+    const FreyaVec *arms);
+
+/* Last-use move and promotion elision (compiler_move.c). */
 void freya_compiler_analyze_moves(
     Compiler *compiler, const FreyaIrFunction *function);
 void freya_compiler_clear_moves(Compiler *compiler);
 int freya_compiler_expr_moves(Compiler *compiler,
                               const FreyaIrExpr *expr);
+int freya_compiler_expr_elides_promotion(
+    Compiler *compiler, const FreyaIrExpr *expr);
 
 /* Reflection registry (compiler_reflect.c). */
 void freya_compiler_reflect_snapshot(FreyaArena *arena,
