@@ -193,6 +193,7 @@ void test_regression_208_enum_heap_payload_inline(void);
 void test_regression_209_enum_wider_payload_value_or(void);
 void test_regression_210_local_cleanup_order(void);
 void test_regression_211_jit_method_inline(void);
+void test_regression_212_generator_pull_scratch(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -388,5 +389,6 @@ int main(void) {
     RUN_TEST(test_regression_209_enum_wider_payload_value_or);
     RUN_TEST(test_regression_210_local_cleanup_order);
     RUN_TEST(test_regression_211_jit_method_inline);
+    RUN_TEST(test_regression_212_generator_pull_scratch);
     return UNITY_END();
 }

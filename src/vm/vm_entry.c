@@ -274,6 +274,8 @@ static int vm_finish(FreyaVm *vm, int status, int suppress) {
     for (i = 0; i < vm->jit_frame_pool_count; i++) {
         free(vm->jit_frame_pool[i]);
     }
+    free(vm->gen_scratch_frames);
+    free(vm->gen_scratch_defers);
     free(vm->jit_codes);
     free(vm->jit_scalar_entries);
     free(vm->jit_state);

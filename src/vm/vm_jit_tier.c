@@ -232,7 +232,7 @@ int64_t freya_vm_invoke_native(FreyaVm *vm, size_t index, const int64_t *args) {
    Nested general frames hold distinct buffers; the pool only
    holds buffers of returned frames, at most eight, so retained
    memory is bounded by eight frame buffers. */
-static FreyaValue *jit_frame_buffer_acquire(FreyaVm *vm, size_t capacity,
+FreyaValue *freya_vm_frame_buffer_acquire(FreyaVm *vm, size_t capacity,
                                             size_t *capacity_out) {
     size_t i;
     /* The most recently returned buffer is the likeliest fit
@@ -263,7 +263,7 @@ static FreyaValue *jit_frame_buffer_acquire(FreyaVm *vm, size_t capacity,
         NULL, capacity * sizeof(FreyaValue));
 }
 
-static void jit_frame_buffer_release(FreyaVm *vm, FreyaValue *slots,
+void freya_vm_frame_buffer_release(FreyaVm *vm, FreyaValue *slots,
                                      size_t capacity) {
     if (vm->jit_frame_pool_count < 8) {
         vm->jit_frame_pool[vm->jit_frame_pool_count] = slots;
@@ -310,7 +310,7 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index, size_t argc,
     size_t filled = argc;
     size_t i;
     FreyaValue result = freya_value_void();
-    frame.slots = jit_frame_buffer_acquire(vm, capacity, &capacity);
+    frame.slots = freya_vm_frame_buffer_acquire(vm, capacity, &capacity);
     frame.capacity = capacity;
     frame.locals = locals;
     frame.function_index = index;
@@ -383,7 +383,7 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index, size_t argc,
             freya_value_release(frame.result);
         }
     }
-    jit_frame_buffer_release(vm, frame.slots, frame.capacity);
+    freya_vm_frame_buffer_release(vm, frame.slots, frame.capacity);
     vm->stack = saved_stack;
     vm->stack_count = saved_count - argc;
     vm->stack_capacity = saved_capacity;
@@ -473,7 +473,7 @@ static void osr_transfer_general(FreyaVm *vm, size_t index, size_t target) {
                          frame->writeback_slot];
     }
     memset(&jit_frame, 0, sizeof jit_frame);
-    jit_frame.slots = jit_frame_buffer_acquire(vm, capacity, &capacity);
+    jit_frame.slots = freya_vm_frame_buffer_acquire(vm, capacity, &capacity);
     jit_frame.capacity = capacity;
     jit_frame.locals = locals;
     jit_frame.function_index = index;
@@ -528,7 +528,7 @@ static void osr_transfer_general(FreyaVm *vm, size_t index, size_t target) {
             freya_value_release(jit_frame.yield_value);
         }
     }
-    jit_frame_buffer_release(vm, jit_frame.slots, jit_frame.capacity);
+    freya_vm_frame_buffer_release(vm, jit_frame.slots, jit_frame.capacity);
     vm->stack = saved_stack;
     vm->stack_capacity = saved_capacity;
     vm->frame_count = saved_frames;

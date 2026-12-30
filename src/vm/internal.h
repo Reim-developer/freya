@@ -100,6 +100,15 @@ typedef struct {
     FreyaValue *jit_frame_pool[8];
     size_t jit_frame_pool_capacity[8];
     size_t jit_frame_pool_count;
+    /* Recycled generator-pull scratch: the saved caller
+       frames and the defer buffer. A pull takes each buffer
+       (leaving the cache empty, so a nested pull allocates
+       its own) and returns it on exit when the cache is
+       still empty, so a hot pull loop allocates neither. */
+    FreyaVmFrame *gen_scratch_frames;
+    size_t gen_scratch_frames_capacity;
+    FreyaVmDefer *gen_scratch_defers;
+    size_t gen_scratch_defers_capacity;
     FreyaValue result;
     int suspended; /* a YIELD stopped the current generator resume */
     FreyaValue yield_value; /* owned, valid while suspended */
@@ -315,8 +324,16 @@ void freya_vm_defer_run_all(FreyaVm *vm);
    closure/watermark pairs for a suspended generator/async
    frame and clears the active stack; unpack installs such an
    array as the active stack and releases its shell. */
+FreyaValue *freya_vm_frame_buffer_acquire(FreyaVm *vm,
+                                          size_t capacity,
+                                          size_t *capacity_out);
+void freya_vm_frame_buffer_release(FreyaVm *vm,
+                                   FreyaValue *slots,
+                                   size_t capacity);
 FreyaValue freya_vm_defers_pack(FreyaVm *vm);
-void freya_vm_defers_unpack(FreyaVm *vm, FreyaValue packed);
+void freya_vm_defers_unpack_into(FreyaVm *vm, FreyaValue packed,
+                                 FreyaVmDefer *scratch,
+                                 size_t scratch_capacity);
 /* Runs queued generator-drop finalizers for this VM's program
    at a safe point. Cleanup failure/exit propagates when the VM
    is not already failing/exiting; during unwind it is

@@ -154,7 +154,10 @@ locals deterministically, and a cycle through its locals is
 collected after the drop, exactly as on the VM. Pulling a
 generator that is already running is the same runtime error in
 both modes, and errors, `exit`, and the shared 256-call
-depth limit behave identically.
+depth limit behave identically. A pull recycles its execution
+stack buffer, saved caller frames, defer buffer, and the
+suspended stack shell, so a hot pull loop allocates none of
+them per element; a nested pull takes its own buffers.
 Eligibility rejects corrupt bytecode (bad operands, jump
 targets that are not instruction boundaries, inconsistent operand
 stack depths, paths that fall off the chunk) and frames beyond
