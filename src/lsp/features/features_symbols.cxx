@@ -290,12 +290,168 @@ const std::vector<std::string> &coreMethodsFor(
 
 } // namespace
 
+namespace {
+
+/* One completion candidate as views into the snapshot, the
+   index, or static tables -- all held alive by the caller
+   for the duration of the request. Collecting views
+   instead of emitting JSON per candidate is what lets the
+   item list be fingerprinted and cached: the serialized
+   items are a deterministic function of this sequence and
+   the edit range, nothing else. */
+struct CompletionCandidate {
+    std::string_view label;
+    int kind = 0;
+    std::string_view detail;
+    std::string_view documentation;
+};
+
+/* Deduplication key: the label alone, or label and detail
+   for an overload set, whose members share a label and
+   differ by signature. Views, hashed without allocating a
+   composite string per symbol. */
+struct CompletionDedupKey {
+    std::string_view label;
+    std::string_view detail;
+    bool byDetail = false;
+    bool operator==(const CompletionDedupKey &other) const {
+        return label == other.label && byDetail == other.byDetail &&
+               (!byDetail || detail == other.detail);
+    }
+};
+
+/* Open-addressing dedup set over candidate views: one
+   flat allocation sized by the caller, no node allocation
+   per candidate the way a node hash set pays. */
+struct CompletionDedupSet {
+    std::vector<CompletionDedupKey> slots;
+    std::vector<char> used;
+    std::size_t count = 0;
+
+    void reserve(std::size_t expected) {
+        std::size_t capacity = 64;
+        while (capacity < expected * 2) {
+            capacity *= 2;
+        }
+        if (capacity > slots.size()) {
+            slots.assign(capacity, CompletionDedupKey{});
+            used.assign(capacity, 0);
+            count = 0;
+        }
+    }
+
+    static std::uint64_t hashOf(const CompletionDedupKey &key) {
+        std::uint64_t hash = 1469598103934665603ull;
+        auto mix = [&hash](std::string_view text) {
+            for (unsigned char byte : text) {
+                hash ^= byte;
+                hash *= 1099511628211ull;
+            }
+            hash ^= 0xffu;
+            hash *= 1099511628211ull;
+        };
+        mix(key.label);
+        if (key.byDetail) {
+            mix(key.detail);
+        }
+        return hash;
+    }
+
+    bool insert(const CompletionDedupKey &key) {
+        if (slots.empty()) {
+            reserve(64);
+        }
+        if ((count + 1) * 2 > slots.size()) {
+            CompletionDedupSet grown;
+            grown.reserve(slots.size());
+            for (std::size_t i = 0; i < slots.size(); i++) {
+                if (used[i] != 0) {
+                    grown.insert(slots[i]);
+                }
+            }
+            *this = std::move(grown);
+        }
+        std::size_t mask = slots.size() - 1;
+        std::size_t at =
+            static_cast<std::size_t>(hashOf(key)) & mask;
+        while (used[at] != 0) {
+            if (slots[at] == key) {
+                return false;
+            }
+            at = (at + 1) & mask;
+        }
+        used[at] = 1;
+        slots[at] = key;
+        count++;
+        return true;
+    }
+};
+
+/* Sentinel edit-range numbers in a cached fragment. A real
+   line or character cannot reach them in a file the server
+   indexes, and the store path counts occurrences: a
+   detail or document containing a sentinel digit sequence
+   makes the count wrong and the list is simply not
+   cached, never spliced wrong. */
+constexpr std::int64_t kSentinelStartLine = 987654321;
+constexpr std::int64_t kSentinelStartChar = 987654322;
+constexpr std::int64_t kSentinelEndLine = 987654323;
+constexpr std::int64_t kSentinelEndChar = 987654324;
+
+std::size_t countOccurrences(const std::string &text,
+                             const std::string &needle) {
+    std::size_t count = 0;
+    std::size_t at = 0;
+    while ((at = text.find(needle, at)) != std::string::npos) {
+        count++;
+        at += needle.size();
+    }
+    return count;
+}
+
+/* The cached fragment with the real edit range spliced
+   over the sentinels, in one scan. */
+std::string spliceCompletionRange(const std::string &fragment,
+                                  Range range) {
+    const std::string values[4] = {
+        std::to_string(range.start.line),
+        std::to_string(range.start.character),
+        std::to_string(range.end.line),
+        std::to_string(range.end.character)};
+    /* Every sentinel shares the prefix 98765432 and differs
+       in the last digit, so one search per occurrence
+       finds the next range number to splice. */
+    static const std::string prefix = "98765432";
+    std::string out;
+    out.reserve(fragment.size());
+    std::size_t at = 0;
+    while (at < fragment.size()) {
+        std::size_t found = fragment.find(prefix, at);
+        if (found == std::string::npos ||
+            found + prefix.size() >= fragment.size()) {
+            out.append(fragment, at, std::string::npos);
+            break;
+        }
+        char last = fragment[found + prefix.size()];
+        int which = last >= '1' && last <= '4' ? last - '1' : -1;
+        if (which < 0) {
+            out.append(fragment, at, found + prefix.size() - at);
+            at = found + prefix.size();
+            continue;
+        }
+        out.append(fragment, at, found - at);
+        out += values[which];
+        at = found + prefix.size() + 1;
+    }
+    return out;
+}
+
+} // namespace
+
 JsonBuilder::Value Features::completion(
     JsonBuilder &json,
     const std::shared_ptr<const ParsedAst> &snapshot,
     std::size_t offset) {
-    JsonBuilder::Value result = json.object();
-    JsonBuilder::Value items = json.array();
     const std::string &text = snapshot->text();
     offset = std::min(offset, text.size());
     ByteRange wordRange;
@@ -305,30 +461,32 @@ JsonBuilder::Value Features::completion(
                              offset - wordRange.offset);
         wordRange.length = offset - wordRange.offset;
     }
-    Document document(snapshot->uri(), text, 0);
-    auto addItem = [&](const std::string &label, int kind,
-                       const std::string &detail,
-                       const std::string &documentation) {
-        JsonBuilder::Value item = json.object();
-        json.add(item, "label", json.string(label));
-        json.add(item, "kind", json.integer(kind));
-        if (!detail.empty()) {
-            json.add(item, "detail", json.string(detail));
+    (void)prefix;
+
+    std::vector<CompletionCandidate> candidates;
+    CompletionDedupSet seen;
+    /* Storage for candidate views that name local strings
+       (qualified path segments) and for index snapshots
+       whose symbols candidates view into. A deque, not a
+       vector: pushing another segment must not move a
+       short string whose bytes a candidate already views. */
+    std::deque<std::string> keepAlive;
+    std::vector<std::shared_ptr<const ParsedAst>> allFiles;
+    std::shared_ptr<const ParsedAst> importTarget;
+    auto addCandidate = [&](std::string_view label, int kind,
+                            std::string_view detail,
+                            std::string_view documentation,
+                            bool byDetail) {
+        CompletionDedupKey key{label, detail, byDetail};
+        if (seen.insert(key)) {
+            candidates.push_back(
+                {label, kind, detail, documentation});
         }
-        if (!documentation.empty()) {
-            JsonBuilder::Value docs = json.object();
-            json.add(docs, "kind", json.string("markdown"));
-            json.add(docs, "value", json.string(documentation));
-            json.add(item, "documentation", docs);
-        }
-        JsonBuilder::Value edit = json.object();
-        json.add(edit, "range",
-                 rangeJson(json, document.rangeOf(
-                                     wordRange.offset,
-                                     wordRange.length, encoding_)));
-        json.add(edit, "newText", json.string(label));
-        json.add(item, "textEdit", edit);
-        json.push(items, item);
+    };
+    auto addSymbol = [&](const Symbol &symbol) {
+        addCandidate(symbol.name, completionKind(symbol.kind),
+                     symbol.detail, symbol.documentation,
+                     symbol.isOverload);
     };
 
     /* Context: qualifier:: or receiver. before the word. */
@@ -408,35 +566,25 @@ JsonBuilder::Value Features::completion(
         }
     }
     if (annotationContext) {
-        std::set<std::string> seen;
         for (const Builtin &item : builtinAnnotations()) {
-            if (seen.insert(item.name).second) {
-                addItem(item.name, 7, item.detail,
-                        "Builtin annotation.");
-            }
+            addCandidate(item.name, 7, item.detail,
+                         "Builtin annotation.", false);
         }
         for (const Symbol &symbol : snapshot->file().symbols) {
-            if (symbol.kind == SymbolKind::Annotation &&
-                seen.insert(symbol.isOverload
-                                ? symbol.name + '\x1f' +
-                                      symbol.detail
-                                : symbol.name)
-                        .second) {
-                addItem(symbol.name, 7, symbol.detail,
-                        symbol.documentation);
+            if (symbol.kind == SymbolKind::Annotation) {
+                addCandidate(symbol.name, 7, symbol.detail,
+                             symbol.documentation,
+                             symbol.isOverload);
             }
         }
-        for (const auto &file : index_.allFiles()) {
+        allFiles = index_.allFiles();
+        for (const auto &file : allFiles) {
             for (const Symbol &symbol : file->file().symbols) {
                 if (symbol.kind == SymbolKind::Annotation &&
-                    symbol.isPublic &&
-                    seen.insert(symbol.isOverload
-                                ? symbol.name + '\x1f' +
-                                      symbol.detail
-                                : symbol.name)
-                        .second) {
-                    addItem(symbol.name, 7, symbol.detail,
-                            symbol.documentation);
+                    symbol.isPublic) {
+                    addCandidate(symbol.name, 7, symbol.detail,
+                                 symbol.documentation,
+                                 symbol.isOverload);
                 }
             }
         }
@@ -448,20 +596,15 @@ JsonBuilder::Value Features::completion(
            "std::strings") completes to the next path segment.
            Both can apply at once (a crate root bound beside a
            submodule path), so offer both, deduplicated. */
-        std::set<std::string> seen;
         bool offered = false;
-        if (auto target = resolver.importTarget(*snapshot, qualifier)) {
+        importTarget = resolver.importTarget(*snapshot, qualifier);
+        if (importTarget != nullptr) {
             offered = true;
-            for (const Symbol &symbol : target->file().symbols) {
+            for (const Symbol &symbol :
+                 importTarget->file().symbols) {
                 if (symbol.scopeOffset == 0 &&
-                    symbol.container.empty() && symbol.isPublic &&
-                    seen.insert(symbol.isOverload
-                                ? symbol.name + '\x1f' +
-                                      symbol.detail
-                                : symbol.name)
-                        .second) {
-                    addItem(symbol.name, completionKind(symbol.kind),
-                            symbol.detail, symbol.documentation);
+                    symbol.container.empty() && symbol.isPublic) {
+                    addSymbol(symbol);
                 }
             }
         }
@@ -472,14 +615,16 @@ JsonBuilder::Value Features::completion(
                     !import.alias.starts_with(qualifierPrefix)) {
                     continue;
                 }
-                std::string rest = import.alias.substr(qualifierPrefix.size());
+                std::string rest =
+                    import.alias.substr(qualifierPrefix.size());
                 std::string segment =
                     rest.substr(0, rest.find("::"));
-                if (!segment.empty() &&
-                    seen.insert(segment).second) {
+                if (!segment.empty()) {
                     offered = true;
-                    addItem(segment, completionKind(SymbolKind::Module),
-                            import.alias, "");
+                    keepAlive.push_back(std::move(segment));
+                    addCandidate(keepAlive.back(),
+                                 completionKind(SymbolKind::Module),
+                                 import.alias, "", false);
                 }
             }
         }
@@ -492,18 +637,13 @@ JsonBuilder::Value Features::completion(
                                         ? qualifier
                                         : qualifier.substr(split + 2);
             if (!container.empty()) {
-                for (const auto &file : index_.allFiles()) {
-                    for (const Symbol &symbol : file->file().symbols) {
+                allFiles = index_.allFiles();
+                for (const auto &file : allFiles) {
+                    for (const Symbol &symbol :
+                         file->file().symbols) {
                         if (symbol.container == container &&
-                            symbol.scopeOffset == 0 &&
-                            seen.insert(symbol.isOverload
-                                ? symbol.name + '\x1f' +
-                                      symbol.detail
-                                : symbol.name)
-                        .second) {
-                            addItem(symbol.name,
-                                    completionKind(symbol.kind),
-                                    symbol.detail, symbol.documentation);
+                            symbol.scopeOffset == 0) {
+                            addSymbol(symbol);
                         }
                     }
                 }
@@ -524,77 +664,203 @@ JsonBuilder::Value Features::completion(
             receiverType = local->typeName;
         }
         std::string base = baseOf(receiverType);
-        std::set<std::string> seen;
-        for (const auto &file : index_.allFiles()) {
+        allFiles = index_.allFiles();
+        for (const auto &file : allFiles) {
             for (const Symbol &symbol : file->file().symbols) {
                 if (symbol.container == base &&
-                    symbol.scopeOffset == 0 &&
-                    seen.insert(symbol.isOverload
-                                ? symbol.name + '\x1f' +
-                                      symbol.detail
-                                : symbol.name)
-                        .second) {
-                    addItem(symbol.name, completionKind(symbol.kind),
-                            symbol.detail, symbol.documentation);
+                    symbol.scopeOffset == 0) {
+                    addSymbol(symbol);
                 }
             }
         }
         for (const std::string &method :
              coreMethodsFor(receiverType.empty() ? base
                                                  : receiverType)) {
-            if (seen.insert(method).second) {
-                addItem(method, 2, "core method", "");
-            }
+            addCandidate(method, 2, "core method", "", false);
         }
-        if (seen.empty()) {
+        if (candidates.empty()) {
             /* Unknown receiver: offer member names declared in
                this file rather than nothing. */
             for (const Symbol &symbol : snapshot->file().symbols) {
                 if (!symbol.container.empty() &&
-                    symbol.scopeOffset == 0 &&
-                    seen.insert(symbol.isOverload
-                                ? symbol.name + '\x1f' +
-                                      symbol.detail
-                                : symbol.name)
-                        .second) {
-                    addItem(symbol.name, completionKind(symbol.kind),
-                            symbol.detail, symbol.documentation);
+                    symbol.scopeOffset == 0) {
+                    addSymbol(symbol);
                 }
             }
         }
     } else {
-        std::set<std::string> seen;
+        candidates.reserve(snapshot->file().symbols.size() + 128);
+        seen.reserve(snapshot->file().symbols.size() + 128);
         for (const std::string &keyword : keywords()) {
-            if (seen.insert(keyword).second) {
-                addItem(keyword, 14, "keyword", "");
-            }
+            addCandidate(keyword, 14, "keyword", "", false);
         }
         for (const Builtin &builtin : builtins()) {
-            if (seen.insert(builtin.name).second) {
-                addItem(builtin.name, 3, builtin.detail, "");
-            }
+            addCandidate(builtin.name, 3, builtin.detail, "",
+                         false);
         }
         for (const std::string &type : builtinTypes()) {
-            if (seen.insert(type).second) {
-                addItem(type, 25, "builtin type", "");
-            }
+            addCandidate(type, 25, "builtin type", "", false);
         }
         for (const Symbol &symbol : snapshot->file().symbols) {
             bool visible =
                 symbol.scopeOffset == 0 ||
                 symbol.nameRange.offset < offset;
-            if (visible && seen.insert(symbol.isOverload
-                                ? symbol.name + '\x1f' +
-                                      symbol.detail
-                                : symbol.name)
-                        .second) {
-                addItem(symbol.name, completionKind(symbol.kind),
-                        symbol.detail, symbol.documentation);
+            if (visible) {
+                addSymbol(symbol);
             }
         }
     }
+
+    /* Fingerprint the exact candidate sequence. A hit also
+       compares the stored sequence byte for byte, so the
+       fingerprint only buckets: no collision can serve a
+       list built from other candidates. */
+    std::uint64_t fingerprint = 1469598103934665603ull;
+    auto mix = [&fingerprint](std::string_view text) {
+        for (unsigned char byte : text) {
+            fingerprint ^= byte;
+            fingerprint *= 1099511628211ull;
+        }
+        fingerprint ^= 0xffu;
+        fingerprint *= 1099511628211ull;
+    };
+    /* Labels, kinds, and detail and documentation lengths:
+       the fingerprint only buckets, and the exact sequence
+       comparison below is what authorizes a hit, so hashing
+       every detail byte would pay for certainty the
+       comparison already provides. */
+    auto mixInt = [&fingerprint](std::uint64_t value) {
+        for (int i = 0; i < 8; i++) {
+            fingerprint ^= value & 0xffu;
+            fingerprint *= 1099511628211ull;
+            value >>= 8;
+        }
+    };
+    mixInt(candidates.size());
+    for (const CompletionCandidate &candidate : candidates) {
+        mix(candidate.label);
+        mixInt(static_cast<std::uint64_t>(candidate.kind));
+        mixInt(candidate.detail.size());
+        mixInt(candidate.documentation.size());
+    }
+
+    Document document(snapshot->uri(), text, 0);
+    Range editRange = document.rangeOf(wordRange.offset,
+                                       wordRange.length,
+                                       encoding_);
+    for (const CachedCompletion &entry : completionCache_) {
+        if (entry.fingerprint != fingerprint ||
+            entry.candidates.size() != candidates.size()) {
+            continue;
+        }
+        bool exact = true;
+        for (std::size_t i = 0; i < candidates.size(); i++) {
+            const CachedCompletion::Candidate &held =
+                entry.candidates[i];
+            const CompletionCandidate &candidate = candidates[i];
+            if (held.label != candidate.label ||
+                held.kind != candidate.kind ||
+                held.detail != candidate.detail ||
+                held.documentation != candidate.documentation) {
+                exact = false;
+                break;
+            }
+        }
+        if (!exact) {
+            continue;
+        }
+        completionCacheHits_++;
+        JsonBuilder::Value result = json.object();
+        json.add(result, "isIncomplete", json.boolean(false));
+        keepAlive.push_back(
+            spliceCompletionRange(entry.fragment, editRange));
+        json.add(result, "items", json.raw(keepAlive.back()));
+        return result;
+    }
+    completionCacheMisses_++;
+
+    /* Build the items array once, with sentinel range
+       numbers, serialize it as the cache fragment, and
+       splice the real range in for this response. When a
+       candidate text carries a sentinel digit sequence the
+       occurrence count is wrong: rebuild with the real
+       range and cache nothing. */
+    auto buildItems = [&](JsonBuilder &builder, Range range) {
+        JsonBuilder::Value items = builder.array();
+        for (const CompletionCandidate &candidate : candidates) {
+            JsonBuilder::Value item = builder.object();
+            builder.add(item, "label",
+                        builder.string(candidate.label));
+            builder.add(item, "kind",
+                        builder.integer(candidate.kind));
+            if (!candidate.detail.empty()) {
+                builder.add(item, "detail",
+                            builder.string(candidate.detail));
+            }
+            if (!candidate.documentation.empty()) {
+                JsonBuilder::Value docs = builder.object();
+                builder.add(docs, "kind",
+                            builder.string("markdown"));
+                builder.add(docs, "value",
+                            builder.string(
+                                candidate.documentation));
+                builder.add(item, "documentation", docs);
+            }
+            JsonBuilder::Value edit = builder.object();
+            builder.add(edit, "range", rangeJson(builder, range));
+            builder.add(edit, "newText",
+                        builder.string(candidate.label));
+            builder.add(item, "textEdit", edit);
+            builder.push(items, item);
+        }
+        return items;
+    };
+    Range sentinel{{kSentinelStartLine, kSentinelStartChar},
+                   {kSentinelEndLine, kSentinelEndChar}};
+    JsonBuilder fragmentBuilder;
+    JsonBuilder::Value fragmentItems =
+        buildItems(fragmentBuilder, sentinel);
+    fragmentBuilder.setRoot(fragmentItems);
+    std::string fragment = fragmentBuilder.serialize();
+    bool spliceable =
+        countOccurrences(fragment,
+                         std::to_string(kSentinelStartLine)) ==
+            candidates.size() &&
+        countOccurrences(fragment,
+                         std::to_string(kSentinelStartChar)) ==
+            candidates.size() &&
+        countOccurrences(fragment,
+                         std::to_string(kSentinelEndLine)) ==
+            candidates.size() &&
+        countOccurrences(fragment,
+                         std::to_string(kSentinelEndChar)) ==
+            candidates.size();
+    JsonBuilder::Value result = json.object();
     json.add(result, "isIncomplete", json.boolean(false));
-    json.add(result, "items", items);
+    if (spliceable) {
+        CachedCompletion entry;
+        entry.fingerprint = fingerprint;
+        entry.candidates.reserve(candidates.size());
+        for (const CompletionCandidate &candidate : candidates) {
+            entry.candidates.push_back(
+                {std::string(candidate.label), candidate.kind,
+                 std::string(candidate.detail),
+                 std::string(candidate.documentation)});
+        }
+        entry.fragment = fragment;
+        completionCache_.push_back(std::move(entry));
+        /* Bounded: a handful of contexts (general,
+           qualified, member, annotation) rotate in one
+           editing session; older lists are evicted whole. */
+        while (completionCache_.size() > 8) {
+            completionCache_.pop_front();
+        }
+        keepAlive.push_back(
+            spliceCompletionRange(fragment, editRange));
+        json.add(result, "items", json.raw(keepAlive.back()));
+    } else {
+        json.add(result, "items", buildItems(json, editRange));
+    }
     return result;
 }
 

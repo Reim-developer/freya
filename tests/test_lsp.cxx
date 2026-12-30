@@ -28,6 +28,7 @@
 #include <unistd.h>
 #endif
 
+#include "lsp/features/features.hxx"
 #include "lsp/query/query.hxx"
 #include "lsp/server/server.hxx"
 
@@ -1680,6 +1681,108 @@ static void linkage_session(const std::string &root) {
     remove_dir(dir);
 }
 
+/* Completion item-list cache work bound: the candidate
+   sequence is the cache key, so a repeat request and a
+   body edit that moved no candidate are hits, while a
+   signature change and a rename are misses whose answers
+   carry the new detail and label. The edit range is
+   spliced per request, so a hit at a different cursor
+   still edits the word under that cursor. */
+static void completion_cache_session() {
+    using namespace freya::lsp;
+    static const char *V1 =
+        "PRIVATE FUNCTION greet(name: string) RETURNS string:\n"
+        "\tRETURN \"hi \" + name\n"
+        "END FUNCTION greet\n"
+        "\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE total: integer = 42\n"
+        "\tprint(greet(\"greet\") + total)\n"
+        "END FUNCTION main\n";
+    static const char *BODY_EDIT =
+        "PRIVATE FUNCTION greet(name: string) RETURNS string:\n"
+        "\tRETURN \"hello \" + name\n"
+        "END FUNCTION greet\n"
+        "\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE total: integer = 42\n"
+        "\tprint(greet(\"greet\") + total)\n"
+        "END FUNCTION main\n";
+    static const char *SIGNATURE_EDIT =
+        "PRIVATE FUNCTION greet(name: string) RETURNS integer:\n"
+        "\tRETURN 7\n"
+        "END FUNCTION greet\n"
+        "\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE total: integer = 42\n"
+        "\tprint(greet(\"greet\") + total)\n"
+        "END FUNCTION main\n";
+    static const char *RENAME_EDIT =
+        "PRIVATE FUNCTION salute(name: string) RETURNS integer:\n"
+        "\tRETURN 7\n"
+        "END FUNCTION salute\n"
+        "\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tVARIABLE total: integer = 42\n"
+        "\tprint(salute(\"greet\") + total)\n"
+        "END FUNCTION main\n";
+    Index index;
+    Features features(index, PositionEncoding::Utf8,
+                      ServerOptions{});
+    auto complete = [&](const char *text, const char *needle,
+                        int offset) {
+        auto snapshot = ParsedAst::build(
+            "file:///cache/main.frey", "/cache/main.frey", text,
+            1, false);
+        std::size_t at =
+            std::string(text).find(needle) +
+            static_cast<std::size_t>(offset);
+        JsonBuilder json;
+        JsonBuilder::Value result =
+            features.completion(json, snapshot, at);
+        json.setRoot(result);
+        return json.serialize();
+    };
+    std::string first = complete(V1, "greet(\"greet\")", 2);
+    check(contains(first, "\"label\":\"greet\""),
+          "completion cache first list names greet");
+    check(features.completionCacheStats().misses == 1 &&
+              features.completionCacheStats().hits == 0,
+          "completion cache first request misses");
+    std::string second = complete(V1, "greet(\"greet\")", 2);
+    check(second == first,
+          "completion cache repeat answer identical");
+    check(features.completionCacheStats().hits == 1,
+          "completion cache repeat request hits");
+    std::string body = complete(BODY_EDIT, "greet(\"greet\")", 2);
+    check(body == first,
+          "completion cache body edit answer identical");
+    check(features.completionCacheStats().hits == 2,
+          "completion cache body edit hits");
+    /* Same candidates, different word: the spliced range
+       names the total word on its own line, and no
+       sentinel survives into the answer. */
+    std::string spliced = complete(V1, "+ total)", 3);
+    check(features.completionCacheStats().hits == 3,
+          "completion cache moved cursor hits");
+    check(contains(spliced, "\"line\":6") &&
+              !contains(spliced, "98765432"),
+          "completion cache spliced range is the cursor word");
+    std::string signature =
+        complete(SIGNATURE_EDIT, "greet(\"greet\")", 2);
+    check(features.completionCacheStats().misses == 2,
+          "completion cache signature edit misses");
+    check(contains(signature, "RETURNS integer"),
+          "completion cache signature detail updated");
+    std::string renamed =
+        complete(RENAME_EDIT, "salute(\"greet\")", 2);
+    check(features.completionCacheStats().misses == 3,
+          "completion cache rename misses");
+    check(contains(renamed, "\"label\":\"salute\"") &&
+              !contains(renamed, "\"label\":\"greet\""),
+          "completion cache rename label updated");
+}
+
 int main() {
     char directory[512];
 #if defined(_WIN32)
@@ -1895,6 +1998,7 @@ int main() {
     stamp_protocol_session(root);
     linkage_session(root);
     database_session();
+    completion_cache_session();
     std::remove((root + "/lib.frey").c_str());
     std::remove((root + "/main.frey").c_str());
     std::remove((root + "/build.frey").c_str());

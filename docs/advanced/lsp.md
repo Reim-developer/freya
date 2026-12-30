@@ -226,7 +226,15 @@ behind linkage is keyed by a linkage revision that only
 an import change, a `main` appearing or disappearing, a
 file entering or leaving the input set, or a wholesale
 resolution invalidation advances, so a body edit does not
-re-walk the import graph.
+re-walk the import graph. Completion item lists are cached
+the same way: candidates are collected as views into the
+snapshot and the index, the exact candidate sequence is
+fingerprinted, and the serialized items are reused behind
+that fingerprint with the edit range spliced in per
+request. A body edit that moved no candidate therefore
+reuses the list, while a rename, a signature change, or an
+overlay edit in an imported file changes the sequence and
+misses at once.
 
 Checking sees the editor's text, not the disk's. The
 database inputs form a virtual filesystem overlay for the
