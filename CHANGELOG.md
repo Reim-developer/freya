@@ -29,6 +29,10 @@ in the superseded 0.2.0 section.
   the non-blocking run could only deliver the no-op async
   wake, so it is skipped and channel readiness is rechecked
   synchronously as before.
+- Done spawned tasks now compact out of the scheduler
+  retained list as it fills, so sequential spawn-and-await
+  returns leaf futures to the allocation pool instead of
+  keeping every one live until block_on_task exits.
 - An async poll now recycles its defer buffer and
   suspended stack shell instead of freeing and
   reallocating both on every suspend.

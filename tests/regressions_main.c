@@ -198,6 +198,7 @@ void test_regression_213_jit_inline_budget(void);
 void test_regression_214_jit_array_push_inline(void);
 void test_regression_215_async_poll_scratch(void);
 void test_regression_216_async_nowait_gate(void);
+void test_regression_217_spawned_list_compaction(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -398,5 +399,6 @@ int main(void) {
     RUN_TEST(test_regression_214_jit_array_push_inline);
     RUN_TEST(test_regression_215_async_poll_scratch);
     RUN_TEST(test_regression_216_async_nowait_gate);
+    RUN_TEST(test_regression_217_spawned_list_compaction);
     return UNITY_END();
 }

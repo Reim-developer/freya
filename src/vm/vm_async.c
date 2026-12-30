@@ -402,11 +402,37 @@ int freya_vm_task_cancel(FreyaVm *vm, FreyaValue task) {
     return 1;
 }
 
+/* Drops done tasks from the retained list, releasing the
+   scheduler reference so their futures return to the pool.
+   Pending tasks keep their place and order: they are roots
+   for the outermost block_on_task drop. Called only when
+   the list is full, so the scan is amortized: after a
+   compaction that frees at least half the list, that many
+   spawns pass before the next scan, and one that frees
+   less doubles the capacity first. */
+static void compact_spawned(FreyaVm *vm) {
+    size_t read;
+    size_t write = 0;
+    for (read = 0; read < vm->spawned_count; read++) {
+        FreyaValue task = vm->spawned[read];
+        if (freya_vm_future_is_done(task)) {
+            freya_value_release(task);
+        } else {
+            vm->spawned[write++] = task;
+        }
+    }
+    vm->spawned_count = write;
+}
+
 FreyaValue freya_vm_spawn(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     FreyaValue task;
     (void)span;
     task = freya_value_retain(future);
     task.kind = FREYA_TYPE_TASK;
+    if (vm->spawned_count == vm->spawned_capacity &&
+        vm->spawned_capacity >= 1024) {
+        compact_spawned(vm);
+    }
     if (vm->spawned_count == vm->spawned_capacity) {
         vm->spawned_capacity =
             vm->spawned_capacity == 0 ? 8 : vm->spawned_capacity * 2;
@@ -415,6 +441,12 @@ FreyaValue freya_vm_spawn(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
             vm->spawned_capacity * sizeof *vm->spawned);
     }
     vm->spawned[vm->spawned_count++] = freya_value_retain(task);
+    if (vm->stats != NULL &&
+        vm->spawned_count >
+            vm->stats->spawned_tasks_retained_peak) {
+        vm->stats->spawned_tasks_retained_peak =
+            vm->spawned_count;
+    }
     freya_vm_future_enqueue(vm, task);
     freya_value_release(future);
     return task;
