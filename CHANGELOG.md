@@ -24,6 +24,17 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A `REFERENCE` pattern binding over a place an earlier
+  match already promoted now loads natively in the JIT:
+  the field and payload walk to the destination runs in
+  native code on x86-64 and ARM64 and pushes a retained
+  copy of the reference cell the place already holds, so
+  a non-elidable reference binding over a prebuilt
+  scrutinee no longer calls the shared path handler on
+  every trip. A destination not yet promoted, an inline
+  payload, an index step, and a longer walk keep the
+  shared handler exactly as before, so promotion,
+  sharing, and diagnostics are unchanged.
 - A wider pattern binding now moves out of the match
   scrutinee instead of copying it: when the scrutinee
   compiles to a value in the hidden local the compiler
