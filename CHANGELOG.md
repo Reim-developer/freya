@@ -624,6 +624,16 @@ in the superseded 0.2.0 section.
   resolution changes advance. Diagnostics, hover,
   completion, definition, and references are unchanged.
 
+- Completion no longer rebuilds its item list on every
+  request: candidates are collected as views, fingerprinted
+  as an exact sequence, and the serialized items are cached
+  behind that fingerprint with the edit range spliced in
+  per request. A repeat request, and a body edit that moved
+  no candidate, reuse the list; a rename, a signature
+  change, an added or removed declaration, and an overlay
+  edit in an imported file each produce the new list at
+  once, because the sequence they change is the cache key.
+
 - `freya bench` now does what its documentation claimed:
   the file is loaded, checked, and compiled once before
   timing, and each timed run executes the compiled program
