@@ -50,7 +50,8 @@ was never spawned schedules it the same way.
 
 Scheduling is cooperative and single-threaded: a task runs until it
 awaits something incomplete, completes, or fails. `AWAIT` on an
-already-completed future does not suspend. `asynchronous::yield_now()`
+already-completed future does not suspend, and neither does a
+channel send or receive that can proceed at once in queue order. `asynchronous::yield_now()`
 completes on the next turn, which requeues the caller behind other
 runnable tasks. Timers (`asynchronous::sleep(ms)`), channel receives and sends
 (`asynchronous::recv OF T(channel)`, completing with `Maybe OF T`;
