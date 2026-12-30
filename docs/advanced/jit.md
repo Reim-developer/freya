@@ -329,7 +329,20 @@ inlined into, because a live VM frame must transfer slot for
 slot; general code inlines under both entries, with the resume
 dispatch mapping each original loop head to its transformed
 offset and the transfer zeroing the inline area below the
-operand stack.
+operand stack. A known small leaf closure inlines the same way
+into a general caller, behind a run-time guard on the closure
+value itself: a matching closure binds its arguments and its
+retained captures - a captured mutable cell, a captured
+`REFERENCE` binding - into the inline area and runs the spliced
+body, while any other closure value, including a rebound
+variable and a generator or async function, takes the shared
+call path with the operand stack untouched. Capture mutation,
+aliasing, and rebinding are the frame's own, because the inline
+capture slots hold the same retained cell or reference the
+closure environment holds. Heap slot releases on the general
+path decrement string and array-like counts inline, skipping
+the collector hook only for an already-buffered possible root
+with no collection due, so collection timing is unchanged.
 
 ---
 

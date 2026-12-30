@@ -15,8 +15,9 @@
    frame owns its copy, so mutation and rebinding are
    visible through every alias and the place outlives the
    creating frame. The JIT threshold is forced to one call
-   so every function here compiles immediately, and the
-   compiled counts prove the closure bodies are native
+   so every function here compiles immediately; known leaf
+   closures now splice into their caller (regression 206),
+   so the compiled count only proves native execution
    rather than VM fallback. */
 
 static void expect_jit_matches_vm(const char *source,
@@ -94,7 +95,7 @@ void test_regression_202_jit_closure_reference_capture(void) {
         "\tprint(m)\n"
         "\tprint(n)\n"
         "END FUNCTION main\n",
-        "100\n1001\n1001\n1002\n1002\n1002\n7\n8\n8\n1002\n", 4);
+        "100\n1001\n1001\n1002\n1002\n1002\n7\n8\n8\n1002\n", 1);
 
     /* Rebinding inside the closure retargets the shared
        binding, and a constant store through the alias reads
@@ -142,7 +143,7 @@ void test_regression_202_jit_closure_reference_capture(void) {
         "\tprint(n)\n"
         "\tprint(m)\n"
         "END FUNCTION main\n",
-        "1\n10\n11\n1\n1100\n5\n6\n", 4);
+        "1\n10\n11\n1\n1100\n5\n6\n", 1);
 
     /* Element and reference-field places: the captured cell
        aliases an array element and a REFERENCE FIELD, so a
@@ -218,7 +219,7 @@ void test_regression_202_jit_closure_reference_capture(void) {
         "TO spare.next\n"
         "\tprint(read_next())\n"
         "END FUNCTION main\n",
-        "11\n11\n110\n1155\n120\n5\n2\n2\n2\n", 4);
+        "11\n11\n110\n1155\n120\n5\n2\n2\n2\n", 1);
 
     /* Suspension: a generator closure and an asynchronous
        closure capture the alias, suspend, and resume after
@@ -257,7 +258,7 @@ void test_regression_202_jit_closure_reference_capture(void) {
         "\tprint(block_on_task(drive(fut_fn)))\n"
         "\tprint(n)\n"
         "END FUNCTION main\n",
-        "20\n25\n25\n26\n26\n", 3);
+        "20\n25\n25\n26\n26\n", 1);
 
     /* A cycle through a closure capturing a reference to
        the element that stores the closure is collected
@@ -297,7 +298,7 @@ void test_regression_202_jit_closure_reference_capture(void) {
                                       cycle.diagnostics);
         TEST_ASSERT_EQUAL_STRING("10\n", cycle.output);
 #if FREYA_JIT_SUPPORTED
-        TEST_ASSERT_TRUE(cycle.stats.jit_compiled >= 2);
+        TEST_ASSERT_TRUE(cycle.stats.jit_compiled >= 1);
 #endif
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
             baseline, freya_runtime_live_objects(),
@@ -329,7 +330,7 @@ void test_regression_202_jit_closure_reference_capture(void) {
         TEST_ASSERT_EQUAL_STRING(bad_vm.diagnostics,
                                  bad_jit.diagnostics);
 #if FREYA_JIT_SUPPORTED
-        TEST_ASSERT_TRUE(bad_jit.stats.jit_compiled >= 2);
+        TEST_ASSERT_TRUE(bad_jit.stats.jit_compiled >= 1);
 #endif
     }
 }

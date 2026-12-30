@@ -287,6 +287,66 @@ def int_source(index, a, b):
              "\tBIND s_total + s_v TO s_total\nEND\n"
              "MUTABLE VARIABLE value: integer = s_total",
          2 * a + b),
+        # A known leaf closure over a captured mutable cell,
+        # called in a loop: the body splices into the caller
+        # behind the closure guard, and the cell mutation is
+        # visible on every trip.
+        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
+             "VARIABLE s_bump: Function() RETURNS integer = "
+             "ANONYMOUS FUNCTION CAPTURE s_n () "
+             "RETURNS integer:\n"
+             "\tBIND s_n + 1 TO s_n\n"
+             "\tRETURN s_n\nEND\n"
+             "MUTABLE VARIABLE s_total: integer = 0\n"
+             "MUTABLE VARIABLE s_i: integer = 0\n"
+             "WHILE s_i LESS THAN 3:\n"
+             "\tBIND s_total + s_bump() TO s_total\n"
+             "\tBIND s_i + 1 TO s_i\nEND\n"
+             f"MUTABLE VARIABLE value: integer = s_total + {b}",
+         3 * a + 6 + b),
+        # The closure variable is rebound to a different body
+        # between calls: the guard misses and the shared path
+        # runs the new body over the same captured cell.
+        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
+             "MUTABLE VARIABLE s_step: Function() RETURNS "
+             "integer = ANONYMOUS FUNCTION CAPTURE s_n () "
+             "RETURNS integer:\n"
+             "\tBIND s_n + 1 TO s_n\n"
+             "\tRETURN s_n\nEND\n"
+             "MUTABLE VARIABLE value: integer = s_step()\n"
+             "BIND ANONYMOUS FUNCTION CAPTURE s_n () "
+             "RETURNS integer:\n"
+             "\tBIND s_n + 100 TO s_n\n"
+             "\tRETURN s_n\nEND TO s_step\n"
+             f"BIND value + s_step() + {b} TO value",
+         2 * a + 102 + b),
+        # A nested closure: the outer body creates the inner
+        # one over the same cell, and the inner leaf body
+        # splices at its own call site.
+        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
+             "VARIABLE s_outer: Function() RETURNS Function() "
+             "RETURNS integer = ANONYMOUS FUNCTION CAPTURE s_n "
+             "() RETURNS Function() RETURNS integer:\n"
+             "\tRETURN ANONYMOUS FUNCTION CAPTURE s_n () "
+             "RETURNS integer:\n"
+             "\t\tBIND s_n + 1 TO s_n\n"
+             "\t\tRETURN s_n\n\tEND\nEND\n"
+             "VARIABLE s_inner: Function() RETURNS integer = "
+             "s_outer()\n"
+             f"MUTABLE VARIABLE value: integer = s_inner() + "
+             f"s_inner() + {b}",
+         2 * a + 3 + b),
+        # An argument-taking leaf closure mutating its
+        # captured cell by the argument on each call.
+        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
+             "VARIABLE s_bump_by: Function(integer) RETURNS "
+             "integer = ANONYMOUS FUNCTION CAPTURE s_n "
+             "(x: integer) RETURNS integer:\n"
+             "\tBIND s_n + x TO s_n\n"
+             "\tRETURN s_n\nEND\n"
+             f"MUTABLE VARIABLE value: integer = "
+             f"s_bump_by({b}) + s_bump_by(1)",
+         2 * a + 2 * b + 1),
     ]
     return sources[index]
 
@@ -1199,7 +1259,7 @@ def runtime_error_case(axes):
 # (name, axis sizes, builder). The last axis is always the
 # boundary value set.
 FAMILIES = [
-    ("integer", [24, 16, 12, 8, len(A_POOL) ** 2],
+    ("integer", [28, 16, 12, 8, len(A_POOL) ** 2],
      integer_case),
     ("string", [12, 12, 8, 8, len(WORDS) ** 2], string_case),
     ("boolean", [12, 10, 8, len(A_POOL) ** 2], boolean_case),

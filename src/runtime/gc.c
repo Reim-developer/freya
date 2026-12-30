@@ -130,6 +130,14 @@ FREYA_TLS size_t freya_gc_finalizer_pending;
 size_t *freya_gc_finalizer_pending_count(void) {
     return &freya_gc_finalizer_pending;
 }
+
+size_t *freya_gc_roots_count(void) {
+    return &roots_count;
+}
+
+size_t *freya_gc_root_threshold(void) {
+    return &root_threshold;
+}
 static FREYA_TLS size_t finalizer_capacity;
 
 static int generator_finalizer_candidate(FreyaArray *array) {

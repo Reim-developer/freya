@@ -74,6 +74,10 @@ _Static_assert(offsetof(FreyaJitContext, jit_calls_ptr) == 40,
                "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, osr_offset) == 48,
                "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, gc_roots_ptr) == 64,
+               "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, gc_threshold_ptr) == 72,
+               "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, finalizers_ptr) == 56,
                "ctx layout");
 #endif /* FREYA_JIT_SUPPORTED */

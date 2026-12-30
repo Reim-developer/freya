@@ -40,6 +40,23 @@
    transformed chunk at the same instruction with the inline
    area zeroed below the operand stack.
 
+   A known small leaf closure call splices the same way on
+   the general path, behind a guard on the closure value
+   itself. Provenance (which MAKE_CLOSURE a local was last
+   stored from, tracked in program order) only names the
+   candidate callee; the flagged CALL_VALUE the emitters see
+   checks at run time that the closure operand really is
+   that function with that capture count, binds the
+   arguments and the retained captures into the inline
+   locals, and releases the closure operand, exactly as a
+   frame entry would. Any other closure value - rebound,
+   aliased through a cell, a generator or async function -
+   takes the shared CALL_VALUE helper with the operand stack
+   untouched, so provenance can be wrong without ever being
+   unsound. Capture mutation, aliasing, and rebinding are
+   the frame's own: the inline capture slots hold the same
+   retained cell or reference the closure environment holds.
+
    The one deliberate difference is accounting: an inlined call
    does not increment the JIT call counter, because no call
    happens. */
@@ -47,6 +64,7 @@
 #define FREYA_JIT_INLINE_MAX_CALLEE_BYTES 96
 #define FREYA_JIT_INLINE_MAX_CALLEE_LOCALS 16
 #define FREYA_JIT_INLINE_MAX_TOTAL_BYTES 2048
+#define FREYA_JIT_INLINE_MAX_CAPTURES 16
 
 typedef struct {
     uint8_t *code;
@@ -56,6 +74,7 @@ typedef struct {
     uint32_t *error_offset;
     uint8_t *inline_check;
     int32_t *depths;
+    FreyaJitInlineSite *sites;
 } Builder;
 
 static int builder_reserve(Builder *builder, size_t extra) {
@@ -66,6 +85,7 @@ static int builder_reserve(Builder *builder, size_t extra) {
     uint32_t *error_offset;
     uint8_t *inline_check;
     int32_t *depths;
+    FreyaJitInlineSite *sites;
     if (needed <= builder->capacity) {
         return 1;
     }
@@ -82,9 +102,11 @@ static int builder_reserve(Builder *builder, size_t extra) {
         (uint8_t *)realloc(builder->inline_check, capacity);
     depths = (int32_t *)realloc(builder->depths,
                                 capacity * sizeof *depths);
+    sites = (FreyaJitInlineSite *)realloc(
+        builder->sites, capacity * sizeof *sites);
     if (code == NULL || error_function == NULL ||
         error_offset == NULL || inline_check == NULL ||
-        depths == NULL) {
+        depths == NULL || sites == NULL) {
         /* Keep whichever allocations succeeded so the caller can
            free them all through the builder. */
         if (code != NULL) builder->code = code;
@@ -95,6 +117,7 @@ static int builder_reserve(Builder *builder, size_t extra) {
         if (inline_check != NULL)
             builder->inline_check = inline_check;
         if (depths != NULL) builder->depths = depths;
+        if (sites != NULL) builder->sites = sites;
         return 0;
     }
     builder->code = code;
@@ -102,6 +125,7 @@ static int builder_reserve(Builder *builder, size_t extra) {
     builder->error_offset = error_offset;
     builder->inline_check = inline_check;
     builder->depths = depths;
+    builder->sites = sites;
     builder->capacity = capacity;
     return 1;
 }
@@ -119,6 +143,10 @@ static int builder_emit(Builder *builder, const uint8_t *bytes,
         builder->error_offset[builder->count + i] = offset;
         builder->inline_check[builder->count + i] = 0;
         builder->depths[builder->count + i] = depth;
+        builder->sites[builder->count + i].candidate = -1;
+        builder->sites[builder->count + i].captures = 0;
+        builder->sites[builder->count + i].base = 0;
+        builder->sites[builder->count + i].end_offset = 0;
     }
     builder->count += count;
     return 1;
@@ -130,6 +158,7 @@ static void builder_free(Builder *builder) {
     free(builder->error_offset);
     free(builder->inline_check);
     free(builder->depths);
+    free(builder->sites);
     memset(builder, 0, sizeof *builder);
 }
 
@@ -165,6 +194,7 @@ static int general_leaf_opcode(FreyaOpcode opcode) {
 static int callee_inlinable(const FreyaCompiledProgram *program,
                             size_t caller_index, size_t callee_index,
                             uint16_t argc, int general,
+                            int allow_captures,
                             size_t *max_stack_out,
                             int32_t **depths_out) {
     const FreyaCompiledFunction *callee;
@@ -189,7 +219,8 @@ static int callee_inlinable(const FreyaCompiledProgram *program,
     if (callee->is_generator || callee->is_async ||
         callee->is_foreign || callee->is_native ||
         callee->arity != argc ||
-        callee->capture_count != 0 ||
+        (callee->capture_count != 0 && !allow_captures) ||
+        callee->capture_count > FREYA_JIT_INLINE_MAX_CAPTURES ||
         callee->chunk.count >
             (size_t)FREYA_JIT_INLINE_MAX_CALLEE_BYTES *
                 (callee->inline_hint > 0 ? 4 : 1) ||
@@ -243,7 +274,197 @@ void freya_jit_inlined_free(FreyaJitInlined *inlined) {
     free(inlined->depths);
     free(inlined->entry_map);
     free(inlined->constant_ptrs);
+    free(inlined->sites);
     memset(inlined, 0, sizeof *inlined);
+}
+
+/* Candidate closure callee per CALL_VALUE offset, or -1.
+   Program-order provenance: a local remembers the function
+   index of the MAKE_CLOSURE value last stored into it, and
+   the operand stack simulation carries that index through
+   loads and stores. Control flow joins, rebinding through a
+   captured cell, and every other way the actual closure can
+   differ from the candidate are exactly what the run-time
+   guard at the splice site checks, so this scan only has to
+   be right often enough to name the hot closure; a wrong
+   candidate is a guard miss on the shared path, never a
+   wrong body. Returns NULL when no candidate is available. */
+static int32_t *closure_candidates(
+    const FreyaCompiledFunction *caller, size_t caller_max_stack,
+    const int32_t *caller_depths) {
+    const FreyaChunk *chunk = &caller->chunk;
+    int32_t *candidates;
+    int32_t *slot_map;
+    int32_t *prov;
+    size_t prov_capacity = caller_max_stack + 1;
+    size_t prov_count = 0;
+    size_t ip = 0;
+    size_t i;
+    if (caller_depths == NULL || chunk->count == 0) {
+        return NULL;
+    }
+    candidates =
+        (int32_t *)malloc(chunk->count * sizeof *candidates);
+    slot_map = (int32_t *)malloc(
+        (caller->max_locals == 0 ? 1 : caller->max_locals) *
+        sizeof *slot_map);
+    prov = (int32_t *)malloc(prov_capacity * sizeof *prov);
+    if (candidates == NULL || slot_map == NULL || prov == NULL) {
+        free(candidates);
+        free(slot_map);
+        free(prov);
+        return NULL;
+    }
+    for (i = 0; i < chunk->count; i++) {
+        candidates[i] = -1;
+    }
+    for (i = 0; i < caller->max_locals; i++) {
+        slot_map[i] = -1;
+    }
+    while (ip < chunk->count) {
+        FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
+        size_t length =
+            freya_bytecode_instruction_length(chunk, ip);
+        int32_t depth = caller_depths[ip];
+        long pops = -1;
+        long pushes = 0;
+        int32_t pushed = -1;
+        if (length == 0) {
+            break;
+        }
+        if (depth < 0) {
+            ip += length;
+            continue;
+        }
+        /* Resynchronize with the proven depth: a jump target
+           can arrive with a different stack than the
+           fallthrough simulation left. */
+        if (prov_count > (size_t)depth) {
+            prov_count = (size_t)depth;
+        }
+        while (prov_count < (size_t)depth &&
+               prov_count < prov_capacity) {
+            prov[prov_count++] = -1;
+        }
+        switch (opcode) {
+        case FREYA_OPCODE_LOAD_LOCAL:
+        case FREYA_OPCODE_LOAD_RAW_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, ip + 1);
+            pops = 0;
+            pushes = 1;
+            pushed = slot < caller->max_locals
+                         ? slot_map[slot]
+                         : -1;
+            break;
+        }
+        case FREYA_OPCODE_MAKE_CLOSURE:
+            pops = freya_jit_read_u16(chunk, ip + 3);
+            pushes = 1;
+            pushed = freya_jit_read_u16(chunk, ip + 1);
+            break;
+        case FREYA_OPCODE_STORE_LOCAL:
+        case FREYA_OPCODE_STORE_RAW_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, ip + 1);
+            if (slot < caller->max_locals) {
+                slot_map[slot] =
+                    prov_count > 0 ? prov[prov_count - 1] : -1;
+            }
+            pops = 1;
+            break;
+        }
+        case FREYA_OPCODE_RELEASE_LOCAL:
+        case FREYA_OPCODE_INC_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, ip + 1);
+            if (slot < caller->max_locals) {
+                slot_map[slot] = -1;
+            }
+            pops = 0;
+            break;
+        }
+        case FREYA_OPCODE_CALL:
+        case FREYA_OPCODE_CALL_METHOD:
+            pops = freya_jit_read_u16(chunk, ip + 3);
+            pushes = 1;
+            break;
+        case FREYA_OPCODE_CALL_VALUE: {
+            uint16_t argc = freya_jit_read_u16(chunk, ip + 1);
+            if (depth > argc) {
+                candidates[ip] = prov[depth - argc - 1];
+            }
+            pops = (long)argc + 1;
+            pushes = 1;
+            break;
+        }
+        case FREYA_OPCODE_CALL_CORE_METHOD: {
+            uint16_t writeback =
+                freya_jit_read_u16(chunk, ip + 5);
+            if (writeback != 0xFFFFu &&
+                writeback < caller->max_locals) {
+                slot_map[writeback] = -1;
+            }
+            pops = freya_jit_read_u16(chunk, ip + 3);
+            pushes = 1;
+            break;
+        }
+        case FREYA_OPCODE_CALL_BUILTIN:
+            pops = chunk->code[ip + 2];
+            pushes = 1;
+            break;
+        case FREYA_OPCODE_CALL_STD:
+            pops = chunk->code[ip + 2];
+            pushes = 1;
+            break;
+        case FREYA_OPCODE_CALL_DYNAMIC:
+            pops = (long)freya_jit_read_u16(chunk, ip + 3) + 1;
+            pushes = 1;
+            break;
+        case FREYA_OPCODE_JUMP:
+        case FREYA_OPCODE_JUMP_IF_FALSE_KEEP:
+        case FREYA_OPCODE_JUMP_IF_TRUE_KEEP:
+            pops = 0;
+            break;
+        case FREYA_OPCODE_JUMP_IF_FALSE:
+            pops = 1;
+            break;
+        case FREYA_OPCODE_RETURN:
+            pops = 0;
+            break;
+        default:
+            break;
+        }
+        if (pops < 0) {
+            /* Generic stack effect from the proven depths of
+               this instruction and its fallthrough successor.
+               A stale provenance entry can survive below a
+               result this way; the guard makes that a miss,
+               not a hazard. */
+            if (ip + length < chunk->count &&
+                caller_depths[ip + length] >= 0) {
+                long delta =
+                    (long)caller_depths[ip + length] - depth;
+                if (delta > 0) {
+                    pops = 0;
+                    pushes = delta;
+                } else {
+                    pops = -delta;
+                    pushes = 0;
+                }
+            } else {
+                pops = 0;
+            }
+        }
+        while (pops-- > 0 && prov_count > 0) {
+            prov_count--;
+        }
+        while (pushes-- > 0 && prov_count < prov_capacity) {
+            prov[prov_count++] = pushed;
+            pushed = -1;
+        }
+        ip += length;
+    }
+    free(slot_map);
+    free(prov);
+    return candidates;
 }
 
 static int inline_callees(const FreyaCompiledProgram *program,
@@ -264,6 +485,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
     size_t inlined_bytes = 0;
     size_t sites = 0;
     size_t ip = 0;
+    int32_t *candidates = NULL;
     memset(out, 0, sizeof *out);
     memset(&builder, 0, sizeof builder);
     /* Constants start as the caller's; each inlined callee's are
@@ -287,22 +509,35 @@ static int inline_callees(const FreyaCompiledProgram *program,
         }
     }
     constant_count = chunk->constant_count;
+    if (general) {
+        candidates = closure_candidates(caller, caller_max_stack,
+                                        caller_depths);
+    }
 
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
         size_t length = freya_bytecode_instruction_length(chunk, ip);
         int32_t depth =
             caller_depths != NULL ? caller_depths[ip] : -1;
-        if (opcode == FREYA_OPCODE_CALL &&
+        if ((opcode == FREYA_OPCODE_CALL ||
+             (opcode == FREYA_OPCODE_CALL_VALUE && general &&
+              candidates != NULL && candidates[ip] >= 0 &&
+              depth > freya_jit_read_u16(chunk, ip + 1))) &&
             ip + length < chunk->count &&
             inlined_bytes < FREYA_JIT_INLINE_MAX_TOTAL_BYTES) {
-            uint16_t callee_index = freya_jit_read_u16(chunk, ip + 1);
-            uint16_t argc = freya_jit_read_u16(chunk, ip + 3);
+            int is_closure =
+                opcode == FREYA_OPCODE_CALL_VALUE;
+            uint16_t callee_index =
+                is_closure
+                    ? (uint16_t)candidates[ip]
+                    : freya_jit_read_u16(chunk, ip + 1);
+            uint16_t argc = freya_jit_read_u16(
+                chunk, ip + (is_closure ? 1 : 3));
             size_t callee_max_stack = 0;
             int32_t *callee_depths = NULL;
             if (callee_inlinable(program, function_index,
                                  callee_index, argc, general,
-                                 &callee_max_stack,
+                                 is_closure, &callee_max_stack,
                                  &callee_depths)) {
                 const FreyaCompiledFunction *callee =
                     &program->functions[callee_index];
@@ -315,10 +550,16 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 size_t cip;
                 size_t i;
                 int failed = 0;
-                /* Operand depth below the arguments: the depth
-                   every spliced instruction is offset by. */
+                /* Operand depth below the arguments (and
+                   below the closure operand at a closure
+                   site): the depth every spliced instruction
+                   is offset by. */
                 int32_t stack_base =
-                    depth < 0 ? -1 : depth - (int32_t)argc;
+                    depth < 0
+                        ? -1
+                        : depth - (int32_t)argc -
+                              (is_closure ? 1 : 0);
+                size_t flagged_offset = 0;
                 /* Append the callee constants. */
                 if (constant_count + callee_chunk->constant_count >
                     constant_capacity) {
@@ -366,7 +607,12 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     free(callee_depths);
                     goto fail;
                 }
-                /* The flagged CALL: drain and depth check only. */
+                /* The flagged call: drain and depth check
+                   only at a direct site; at a closure site
+                   the guard, argument and capture binding,
+                   and closure release as well, with the
+                   shared helper on a guard miss. */
+                flagged_offset = builder.count;
                 if (!builder_emit(&builder, chunk->code + ip, length,
                                   (uint32_t)function_index,
                                   (uint32_t)ip, depth)) {
@@ -374,14 +620,23 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     free(callee_depths);
                     goto fail;
                 }
-                builder.inline_check[builder.count - length] = 1;
+                builder.inline_check[flagged_offset] =
+                    is_closure ? 2 : 1;
+                if (is_closure) {
+                    builder.sites[flagged_offset].candidate =
+                        callee_index;
+                    builder.sites[flagged_offset].captures =
+                        (uint32_t)callee->capture_count;
+                    builder.sites[flagged_offset].base =
+                        (uint32_t)base;
+                }
                 /* Store arguments into the inline locals, top of
                    stack last argument first. The inline slots
                    are void here (fresh frame, or released at
                    the previous splice exit), so the ordinary
                    store cannot write through a stale reference
                    cell. */
-                for (i = argc; i-- > 0;) {
+                for (i = is_closure ? 0 : argc; i-- > 0;) {
                     uint8_t store[3];
                     uint16_t slot = (uint16_t)(base + i);
                     store[0] = (uint8_t)FREYA_OPCODE_STORE_LOCAL;
@@ -398,8 +653,11 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     }
                 }
                 /* Zero the remaining callee locals, as a fresh
-                   frame would. */
-                for (i = callee->arity;
+                   frame would. At a closure site the flagged
+                   instruction already bound the arguments and
+                   captures, so zeroing starts past them. */
+                for (i = callee->arity +
+                         (is_closure ? callee->capture_count : 0);
                      !failed && i < callee->max_locals; i++) {
                     uint8_t zero[4];
                     uint16_t slot = (uint16_t)(base + i);
@@ -465,6 +723,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     } else if (cop == FREYA_OPCODE_LOAD_LOCAL ||
                                cop == FREYA_OPCODE_LOAD_RAW_LOCAL ||
                                cop == FREYA_OPCODE_STORE_LOCAL ||
+                               cop == FREYA_OPCODE_STORE_RAW_LOCAL ||
                                cop == FREYA_OPCODE_RELEASE_LOCAL ||
                                cop == FREYA_OPCODE_INC_LOCAL ||
                                cop == FREYA_OPCODE_STORE_PATH ||
@@ -552,6 +811,10 @@ static int inline_callees(const FreyaCompiledProgram *program,
                         }
                     }
                 }
+                if (is_closure) {
+                    builder.sites[flagged_offset].end_offset =
+                        (uint32_t)builder.count;
+                }
                 if (callee->max_locals > inline_locals) {
                     inline_locals = callee->max_locals;
                 }
@@ -580,6 +843,8 @@ static int inline_callees(const FreyaCompiledProgram *program,
         }
         ip += length;
     }
+    free(candidates);
+    candidates = NULL;
     if (sites == 0) {
         builder_free(&builder);
         free(constants);
@@ -660,13 +925,16 @@ static int inline_callees(const FreyaCompiledProgram *program,
     out->inline_check = builder.inline_check;
     out->depths = general ? builder.depths : NULL;
     out->constant_ptrs = general ? constant_ptrs : NULL;
+    out->sites = general ? builder.sites : NULL;
     if (!general) {
         free(builder.depths);
         free(constant_ptrs);
+        free(builder.sites);
     }
     out->max_stack = caller_max_stack + inline_stack_extra;
     return 1;
 fail:
+    free(candidates);
     builder_free(&builder);
     free(constants);
     free(constant_ptrs);

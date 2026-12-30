@@ -133,6 +133,13 @@ int freya_gc_has_generator_finalizer(const void *program);
    context's pending check. Valid on the calling thread, which
    is the thread the VM run executes on. */
 size_t *freya_gc_finalizer_pending_count(void);
+/* Addresses of this thread's possible-roots count and root
+   threshold, for the JIT context's inline release check: a
+   decrement that leaves an already-buffered purple object
+   below the threshold needs no collector hook call, and the
+   generated code proves exactly that before skipping it. */
+size_t *freya_gc_roots_count(void);
+size_t *freya_gc_root_threshold(void);
 /* Releases queued finalizers for program without running
    them. Only for memory-cap recovery, where the embedding VM
    is poisoned and cleanup allocation could breach again. */

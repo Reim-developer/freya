@@ -28,6 +28,21 @@ int freya_jit_analyze(const FreyaCompiledProgram *program,
    offset is not an instruction boundary), which the resume
    dispatch uses for on-stack replacement loop heads. Both are
    NULL for the scalar form, whose emitter needs neither. */
+/* One guarded closure splice site, recorded at the flagged
+   CALL_VALUE offset in the transformed chunk: the candidate
+   callee the guard checks the closure value against, its
+   capture count, the inline locals base its arguments and
+   captures bind into, and the transformed offset just past
+   the splice exit, where a guard miss lands after taking the
+   shared CALL_VALUE helper. candidate is -1 at every offset
+   that is not a closure splice site. */
+typedef struct {
+    int32_t candidate;
+    uint32_t captures;
+    uint32_t base;
+    uint32_t end_offset;
+} FreyaJitInlineSite;
+
 typedef struct {
     FreyaChunk chunk;
     FreyaCompiledFunction function;
@@ -43,6 +58,10 @@ typedef struct {
        address must name the program-owned original. NULL for
        the scalar form, which bakes scalar bits instead. */
     const FreyaValue **constant_ptrs;
+    /* Per transformed offset, the guarded closure splice site
+       starting there, if any. General form only; NULL for the
+       scalar form, which never splices a closure call. */
+    FreyaJitInlineSite *sites;
     size_t max_stack;
 } FreyaJitInlined;
 
@@ -89,8 +108,8 @@ int freya_jit_scalar_builtin_kinds(
    value, a join of two kinds, and every result whose kind the
    producing opcode does not state. depths is the proven
    operand depth per offset from eligibility (negative where
-   unreachable); inline_check is the inlining transform's
-   flagged-call map, or NULL. Returns a malloc'd state table
+   unreachable); inlined is the inlining transform result, or
+   NULL for an ordinary chunk. Returns a malloc'd state table
    of chunk->count rows of max_locals + max_stack kind bytes
    (locals first, then operand slots), or NULL when no proof
    is available and emission must keep every runtime check.
@@ -101,7 +120,7 @@ int freya_jit_scalar_builtin_kinds(
 uint8_t *freya_jit_general_kind_states(
     const FreyaCompiledProgram *program,
     const FreyaCompiledFunction *function,
-    const uint8_t *inline_check, const int32_t *depths,
+    const FreyaJitInlined *inlined, const int32_t *depths,
     size_t max_stack);
 static inline uint8_t freya_jit_slot_kind(const uint8_t *states,
                                           size_t width,
