@@ -73,12 +73,36 @@ public:
        against the same import closure. Both are pure
        reuse: diagnostics, symbols, and tokens are exactly
        what an uncached build of the same text produces. */
+    /* retainEntryParse keeps the clean entry parse alive in
+       the snapshot so the checked build of the same text can
+       hand it to the loader instead of lexing and parsing
+       the entry file a second time. Only open documents
+       retain: a background snapshot of every workspace file
+       holding its AST arena would trade the edit latency
+       for index memory. A parse with diagnostics never
+       retains; the checked build then parses fresh and
+       reports them exactly as an uncached load does. */
     static std::shared_ptr<const ParsedAst> build(
         std::string uri, std::string path, std::string text,
         std::int64_t version, bool check,
         const Overlay &overlay = {},
         FreyaModuleCache *cache = nullptr,
-        const ParsedAst *syntax = nullptr);
+        const ParsedAst *syntax = nullptr,
+        bool retainEntryParse = false);
+
+    bool hasEntryParse() const {
+        return entryArena_ != nullptr;
+    }
+    /* The retained parse as the loader consumes it, valid
+       while this snapshot lives. Absent when nothing was
+       retained. */
+    std::optional<FreyaEntryParse> entryParse() const {
+        if (entryArena_ == nullptr) {
+            return std::nullopt;
+        }
+        return FreyaEntryParse{&entryProgram_, text_.data(),
+                               text_.size()};
+    }
 
     const std::string &uri() const { return uri_; }
     const std::string &path() const { return path_; }
@@ -99,6 +123,13 @@ public:
     FileSymbols file_;
     std::vector<Diagnostic> diagnostics_;
     std::vector<TokenInfo> tokens_;
+    /* The retained entry parse and the arena owning it.
+       The checked snapshot never copies these: it borrows
+       the syntax snapshot's parse during its build only,
+       so a published checked snapshot references no arena
+       a later edit can free. */
+    std::shared_ptr<void> entryArena_;
+    FreyaProgram entryProgram_{};
 };
 
 } // namespace freya::lsp

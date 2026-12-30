@@ -1421,6 +1421,183 @@ static void stamp_protocol_session(const std::string &root) {
     remove_dir(dir);
 }
 
+/* Linkage invalidation across edits: the reachable set is
+   cached against the linkage revision, which a body edit
+   must not advance and an import edit must. A stray module
+   starts detached, stays detached across a body edit in
+   the entry, links when the entry imports it, and detaches
+   again when the import is removed. A cache keyed by the
+   wrong revision either republishes the stray on the body
+   edit or leaves it linked after the import removal. */
+static void linkage_session(const std::string &root) {
+    std::string dir = root + "/linkage";
+    make_dir(dir);
+    static const char *LINK_LIB =
+        "PUBLIC FUNCTION add(left: integer, right: integer) "
+        "RETURNS integer:\n"
+        "\tRETURN left + right\n"
+        "END FUNCTION add\n";
+    static const char *LINK_STRAY =
+        "PUBLIC FUNCTION value() RETURNS integer:\n"
+        "\tRETURN 7\n"
+        "END FUNCTION value\n";
+    static const char *LINK_MAIN_V1 =
+        "FROM lib IMPORT lib\n"
+        "\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(lib::add(20, 22))\n"
+        "END FUNCTION main\n";
+    static const char *LINK_MAIN_BODY =
+        "FROM lib IMPORT lib\n"
+        "\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(lib::add(20, 23))\n"
+        "END FUNCTION main\n";
+    static const char *LINK_MAIN_V2 =
+        "FROM lib IMPORT lib\n"
+        "FROM stray IMPORT stray\n"
+        "\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(lib::add(20, 22) + stray::value())\n"
+        "END FUNCTION main\n";
+    check(write_file(dir + "/lib.frey", LINK_LIB),
+          "linkage write lib");
+    check(write_file(dir + "/stray.frey", LINK_STRAY),
+          "linkage write stray");
+    check(write_file(dir + "/main.frey", LINK_MAIN_V1),
+          "linkage write main");
+    check(write_file(
+              dir + "/build.frey",
+              "FROM std IMPORT build\n"
+              "PUBLIC FUNCTION targets(b: build::Builder) "
+              "RETURNS build::Graph:\n"
+              "\tb.crate(\"lib\", root: \"lib.frey\")\n"
+              "\tb.crate(\"stray\", root: \"stray.frey\")\n"
+              "\tVARIABLE app: build::Target = "
+              "b.freya_test(\"app\", entry: \"main.frey\")\n"
+              "\tRETURN b.graph(ARRAY app END)\n"
+              "END FUNCTION targets\n"),
+          "linkage write build");
+    std::string root_uri =
+        "file:///" + (dir[0] == '/' ? dir.substr(1) : dir);
+    std::string main_uri = root_uri + "/main.frey";
+    std::string stray_uri = root_uri + "/stray.frey";
+    std::FILE *in = std::tmpfile();
+    std::FILE *out = std::tmpfile();
+    std::FILE *err = std::tmpfile();
+    if (in == nullptr || out == nullptr || err == nullptr) {
+        check(false, "linkage tmpfiles");
+        return;
+    }
+    auto open_doc = [&](const std::string &uri,
+                        const char *text) {
+        frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+                  "\"textDocument/didOpen\",\"params\":"
+                  "{\"textDocument\":{\"uri\":\"" +
+                      uri +
+                      "\",\"languageId\":\"freya\","
+                      "\"version\":1,\"text\":\"" +
+                      json_escape(text) + "\"}}}");
+    };
+    auto change_main = [&](int version, const char *text) {
+        frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+                  "\"textDocument/didChange\",\"params\":"
+                  "{\"textDocument\":{\"uri\":\"" +
+                      main_uri + "\",\"version\":" +
+                      std::to_string(version) +
+                      "},\"contentChanges\":[{\"text\":\"" +
+                      json_escape(text) + "\"}]}}");
+    };
+    frame(in, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":"
+              "\"initialize\",\"params\":{\"rootUri\":\"" +
+                  root_uri +
+                  "\",\"capabilities\":{},"
+                  "\"initializationOptions\":{"
+                  "\"backgroundIndex\":false}}}");
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":\"initialized\","
+              "\"params\":{}}");
+    /* A request between edits stops didChange coalescing,
+       as a real client interleaving reads and writes does;
+       queued writes alone would collapse to the latest. */
+    auto hover_main = [&](int id) {
+        frame(in, "{\"jsonrpc\":\"2.0\",\"id\":" +
+                      std::to_string(id) +
+                      ",\"method\":\"textDocument/hover\","
+                      "\"params\":{\"textDocument\":{\"uri\":\"" +
+                      main_uri +
+                      "\"},\"position\":{\"line\":3,"
+                      "\"character\":10}}}");
+    };
+    open_doc(main_uri, LINK_MAIN_V1);
+    open_doc(stray_uri, LINK_STRAY);
+    hover_main(10);
+    change_main(2, LINK_MAIN_BODY);
+    hover_main(11);
+    change_main(3, LINK_MAIN_V2);
+    hover_main(12);
+    change_main(4, LINK_MAIN_V1);
+    hover_main(13);
+    frame(in, "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":"
+              "\"shutdown\"}");
+    std::rewind(in);
+    freya::lsp::Server server(in, out, err);
+    int status = server.run();
+    check(status == 0, "linkage session exits 0");
+    std::fflush(out);
+    std::rewind(out);
+    std::string output;
+    char buffer[8192];
+    std::size_t got;
+    while ((got = std::fread(buffer, 1, sizeof buffer, out)) >
+           0) {
+        output.append(buffer, got);
+    }
+    std::fclose(in);
+    std::fclose(out);
+    std::fclose(err);
+    auto sequence_for = [&](const char *name) {
+        std::string sequence;
+        std::size_t at = 0;
+        while (true) {
+            std::size_t found =
+                output.find("publishDiagnostics", at);
+            if (found == std::string::npos) break;
+            std::size_t end =
+                output.find("publishDiagnostics", found + 1);
+            std::string event = output.substr(
+                found, end == std::string::npos
+                           ? std::string::npos
+                           : end - found);
+            if (event.find(name) != std::string::npos) {
+                sequence +=
+                    event.find("\"diagnostics\":[]") !=
+                            std::string::npos
+                        ? "."
+                        : "X";
+            }
+            at = found + 1;
+        }
+        return sequence;
+    };
+    /* Main stays clean through open, body edit, import
+       edit, and import removal. The stray publishes
+       detached, clean once imported, detached again once
+       the import is removed -- and nothing on the body
+       edit between. */
+    std::string main_sequence = sequence_for("/main.frey");
+    std::string stray_sequence = sequence_for("/stray.frey");
+    check(main_sequence == "....",
+          ("linkage main sequence " + main_sequence).c_str());
+    check(stray_sequence == "X.X",
+          ("linkage stray sequence " + stray_sequence)
+              .c_str());
+    for (const char *name :
+         {"lib.frey", "stray.frey", "main.frey", "build.frey"}) {
+        std::remove((dir + "/" + name).c_str());
+    }
+    remove_dir(dir);
+}
+
 int main() {
     char directory[512];
 #if defined(_WIN32)
@@ -1634,6 +1811,7 @@ int main() {
     cache_session(root);
     stamp_cache_session(root);
     stamp_protocol_session(root);
+    linkage_session(root);
     std::remove((root + "/lib.frey").c_str());
     std::remove((root + "/main.frey").c_str());
     std::remove((root + "/build.frey").c_str());

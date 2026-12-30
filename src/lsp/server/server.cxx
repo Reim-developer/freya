@@ -60,32 +60,6 @@ std::string uriOf(Json params) {
     return uri.has_value() ? std::string(*uri) : std::string();
 }
 
-/* Fingerprint of one file's import list: the part of its
-   syntax the dependency closure is a function of. The
-   public signature alone cannot key the memo, because a
-   private import moves the closure without moving the
-   signature an importer observes. */
-std::uint64_t importsHash(const ParsedAst &snapshot) {
-    std::uint64_t hash = 1469598103934665603ull;
-    auto add = [&hash](const std::string &text) {
-        for (unsigned char byte : text) {
-            hash ^= byte;
-            hash *= 1099511628211ull;
-        }
-        hash ^= 0xffu;
-        hash *= 1099511628211ull;
-    };
-    for (const Import &import : snapshot.file().imports) {
-        add(import.path);
-        add(import.crateName);
-        add(import.itemName);
-        add(import.alias);
-        add(import.isPublic ? "1" : "0");
-        add(import.synthetic ? "1" : "0");
-    }
-    return hash;
-}
-
 } // namespace
 
 Server::Server(std::FILE *in, std::FILE *out, std::FILE *err)
@@ -264,7 +238,7 @@ std::vector<Dependency> Server::dependenciesOf(
        implicitly read. Resolution follows the index rules;
        unresolvable imports record nothing, matching the
        loader diagnostic the checker already reports. */
-    std::uint64_t rootImports = importsHash(*snapshot);
+    std::uint64_t rootImports = Database::importsHashOf(*snapshot);
     auto memo = dependencyMemos_.find(snapshot->uri());
     if (memo != dependencyMemos_.end() &&
         memo->second.rootPath == snapshot->path() &&
@@ -378,7 +352,7 @@ std::shared_ptr<const ParsedAst> Server::snapshotFor(
         database.setInput(uri, uriToPath(uri).value_or(""),
                           document->text(), document->version(),
                           Durability::Low);
-        auto syntax = database.syntax(uri);
+        auto syntax = database.syntax(uri, true);
         if (syntax == nullptr) {
             return nullptr;
         }
@@ -616,7 +590,7 @@ void Server::analyzeAndPublish(
     database.setInput(uri, uriToPath(uri).value_or(""),
                       document->text(), document->version(),
                       Durability::Low);
-    auto syntax = database.syntax(uri);
+    auto syntax = database.syntax(uri, true);
     if (syntax == nullptr) {
         return;
     }

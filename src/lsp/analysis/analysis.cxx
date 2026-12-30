@@ -21,6 +21,11 @@ struct Arena {
     Arena() = default;
     FreyaArena *value = freya_arena_new();
     ~Arena() { freya_arena_free(value); }
+    FreyaArena *release() {
+        FreyaArena *released = value;
+        value = nullptr;
+        return released;
+    }
     Arena(const Arena &) = delete;
     Arena &operator=(const Arena &) = delete;
 };
@@ -731,6 +736,7 @@ namespace {
 void collectDiagnostics(ParsedAst &out, const FreyaDiagList &diags,
                         const std::string &entryPath) {
     std::set<std::string> seen;
+    const std::string normalizedEntry = normalizePath(entryPath);
     for (std::size_t i = 0; i < diags.items.count; i++) {
         const FreyaDiag *diag = vecAt<FreyaDiag>(diags.items, i);
         /* Diagnostics in imported files belong to those
@@ -739,7 +745,7 @@ void collectDiagnostics(ParsedAst &out, const FreyaDiagList &diags,
            diagnosed in the importing file, so nothing the
            user can fix here is hidden. */
         if (diag->file != nullptr && !entryPath.empty() &&
-            normalizePath(diag->file) != normalizePath(entryPath)) {
+            normalizePath(diag->file) != normalizedEntry) {
             continue;
         }
         Diagnostic entry;
@@ -786,6 +792,12 @@ void markCheckedBodies(FreyaModuleCache *cache,
             vecAt<FreyaLoadedFile>(info.files, i);
         byPath[normalizePath(file->path)] = file;
     }
+    /* One verdict per defining file, memoized by the file
+       string as written: normalizing the path and scanning
+       the checked record per function made marking quadratic
+       in a file with thousands of functions over a wide
+       import closure. */
+    std::unordered_map<std::string, bool> verdicts;
     auto mark = [&](FreyaFunction *function,
                     const char *fallbackFile) {
         const char *file = function->file != nullptr
@@ -794,10 +806,19 @@ void markCheckedBodies(FreyaModuleCache *cache,
         if (file == nullptr) {
             return;
         }
-        auto found = byPath.find(normalizePath(file));
-        if (found != byPath.end() &&
-            freya_module_cache_body_checked(
-                cache, found->second, kCheckOptionsKey)) {
+        auto known = verdicts.find(file);
+        bool checked;
+        if (known != verdicts.end()) {
+            checked = known->second;
+        } else {
+            auto found = byPath.find(normalizePath(file));
+            checked = found != byPath.end() &&
+                      freya_module_cache_body_checked(
+                          cache, found->second,
+                          kCheckOptionsKey);
+            verdicts.emplace(file, checked);
+        }
+        if (checked) {
             function->body_checked = 1;
         }
     };
@@ -865,7 +886,8 @@ void recordCheckedFiles(FreyaModuleCache *cache,
 std::shared_ptr<const ParsedAst> ParsedAst::build(
     std::string uri, std::string path, std::string text,
     std::int64_t version, bool check, const Overlay &overlay,
-    FreyaModuleCache *cache, const ParsedAst *syntax) {
+    FreyaModuleCache *cache, const ParsedAst *syntax,
+    bool retainEntryParse) {
     auto parsed = std::make_shared<ParsedAst>();
     parsed->uri_ = uri;
     parsed->path_ = path;
@@ -928,6 +950,16 @@ std::shared_ptr<const ParsedAst> ParsedAst::build(
         FreyaParseResult result =
             freya_parse(arena.value, &lexed, &diags);
         extractProgram(builder, result.program);
+        if (retainEntryParse && !check &&
+            diags.items.count == 0 &&
+            diags.suppressed_errors == 0 &&
+            diags.suppressed_warnings == 0) {
+            /* Clean parse of an open document: keep the tree
+               for the checked build of this same text. */
+            parsed->entryProgram_ = result.program;
+            parsed->entryArena_ = std::shared_ptr<void>(
+                arena.release(), &freya_arena_free);
+        }
         if (!check) {
             collectDiagnostics(*parsed, diags, path);
         }
@@ -963,11 +995,26 @@ std::shared_ptr<const ParsedAst> ParsedAst::build(
             },
             &context};
         FreyaLoadInfo info;
-        int status = freya_load_program_source_overlay_cached(
-            arena.value, name.c_str(), parsed->text_.data(),
-            parsed->text_.size(),
-            overlay ? &sourceOverlay : nullptr, cache,
-            &program, &diags, cache != nullptr ? &info : nullptr);
+        /* The syntax snapshot of this exact text may carry
+           its clean entry parse; the loader copies that tree
+           instead of lexing and parsing the entry again.
+           The loader compares the supplied source byte for
+           byte, so a parse from a previous version can never
+           be checked by mistake. */
+        std::optional<FreyaEntryParse> entryParse;
+        if (syntax != nullptr &&
+            syntax->text_ == parsed->text_ &&
+            syntax->uri_ == parsed->uri_) {
+            entryParse = syntax->entryParse();
+        }
+        int status =
+            freya_load_program_source_overlay_cached_with_entry_parse(
+                arena.value, name.c_str(), parsed->text_.data(),
+                parsed->text_.size(),
+                overlay ? &sourceOverlay : nullptr, cache,
+                entryParse.has_value() ? &*entryParse : nullptr,
+                &program, &diags,
+                cache != nullptr ? &info : nullptr);
         if (status == 0) {
             if (cache != nullptr) {
                 markCheckedBodies(cache, info, program);

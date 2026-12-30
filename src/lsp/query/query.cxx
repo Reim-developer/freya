@@ -100,6 +100,58 @@ std::uint64_t Database::signatureOf(const ParsedAst &snapshot) {
     return print.value;
 }
 
+std::uint64_t Database::importsHashOf(
+    const ParsedAst &snapshot) {
+    Fingerprint print;
+    for (const Import &import : snapshot.file().imports) {
+        print.add(import.path);
+        print.add(import.crateName);
+        print.add(import.itemName);
+        print.add(import.alias);
+        print.addFlag(import.isPublic);
+        print.addFlag(import.synthetic);
+    }
+    return print.value;
+}
+
+namespace {
+
+bool snapshotHasMain(const ParsedAst &snapshot) {
+    for (const Symbol &symbol : snapshot.file().symbols) {
+        if (symbol.name == "main" &&
+            symbol.kind == SymbolKind::Function &&
+            symbol.container.empty() &&
+            symbol.scopeOffset == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+void Database::indexPath(const std::string &uri,
+                         const std::string &path) {
+    if (!path.empty()) {
+        pathIndex_[normalizePath(path)].insert(uri);
+    }
+}
+
+void Database::unindexPath(const std::string &uri,
+                           const std::string &path) {
+    if (path.empty()) {
+        return;
+    }
+    auto found = pathIndex_.find(normalizePath(path));
+    if (found == pathIndex_.end()) {
+        return;
+    }
+    found->second.erase(uri);
+    if (found->second.empty()) {
+        pathIndex_.erase(found);
+    }
+}
+
 bool Database::setInput(std::string uri, std::string path,
                         std::string text, std::int64_t version,
                         Durability durability) {
@@ -112,17 +164,36 @@ bool Database::setInput(std::string uri, std::string path,
            A didSave or a watched-file event for an unchanged
            file must not cancel or invalidate anything. */
         found->second.version = version;
-        found->second.path = std::move(path);
+        if (found->second.path != path) {
+            unindexPath(uri, found->second.path);
+            indexPath(uri, path);
+            found->second.path = std::move(path);
+        }
         return false;
     }
     revision_++;
     Input input;
-    input.path = std::move(path);
+    input.path = path;
     input.text = std::move(text);
     input.version = version;
     input.hash = hash;
     input.durability = durability;
     input.changedAt = revision_;
+    /* The linkage surface of the new text is unknown until
+       its syntax build reads the imports; carry the previous
+       surface forward so that build can tell whether it
+       actually moved. */
+    if (found != inputs_.end()) {
+        input.importsHash = found->second.importsHash;
+        input.hasMain = found->second.hasMain;
+        if (found->second.linkageKnown) {
+            unknownLinkage_++;
+        }
+        unindexPath(uri, found->second.path);
+    } else {
+        unknownLinkage_++;
+    }
+    indexPath(uri, path);
     inputs_[uri] = std::move(input);
     durabilityChangedAt_[durabilityIndex(durability)] = revision_;
     return true;
@@ -130,10 +201,19 @@ bool Database::setInput(std::string uri, std::string path,
 
 void Database::removeInput(const std::string &uri) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (inputs_.erase(uri) == 0) {
+    auto found = inputs_.find(uri);
+    if (found == inputs_.end()) {
         return;
     }
+    unindexPath(uri, found->second.path);
+    if (!found->second.linkageKnown) {
+        unknownLinkage_--;
+    }
+    inputs_.erase(found);
     revision_++;
+    /* A file leaving the input set can detach importers
+       and drop a linkage root. */
+    linkageRevision_++;
     memos_.erase({uri, false});
     memos_.erase({uri, true});
 }
@@ -161,6 +241,21 @@ Revision Database::revision() const {
 QueryStats Database::stats() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return stats_;
+}
+
+Revision Database::linkageRevision() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return linkageRevision_;
+}
+
+bool Database::linkageSettled() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return unknownLinkage_ == 0;
+}
+
+void Database::invalidateLinkage() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    linkageRevision_++;
 }
 
 bool Database::verifyGreen(
@@ -199,7 +294,8 @@ bool Database::verifyGreen(
 
 std::shared_ptr<const ParsedAst> Database::query(
     const std::string &uri, bool check,
-    std::vector<Dependency> dependencies) {
+    std::vector<Dependency> dependencies,
+    bool retainEntryParse) {
     Input input;
     std::uint64_t previousSignature = 0;
     Revision previousChangedAt = 0;
@@ -215,7 +311,9 @@ std::shared_ptr<const ParsedAst> Database::query(
             previousSignature = memo->second.signature;
             previousChangedAt = memo->second.changedAt;
             if (verifyGreen(memo->second, input,
-                            check ? &dependencies : nullptr)) {
+                            check ? &dependencies : nullptr) &&
+                (!retainEntryParse ||
+                 memo->second.value->hasEntryParse())) {
                 return memo->second.value;
             }
         }
@@ -229,27 +327,35 @@ std::shared_ptr<const ParsedAst> Database::query(
     ParsedAst::Overlay overlay =
         [this](const std::string &path)
         -> std::optional<std::string> {
-        std::string wanted = normalizePath(path);
+        /* Through the path index: the loader probes the
+           overlay for every import candidate, and scanning
+           and normalizing every input per probe made a
+           120-module edit quadratic in workspace size. The
+           smallest URI at a path wins, as the scan's map
+           order decided before. */
         std::lock_guard<std::mutex> lock(mutex_);
-        for (const auto &[inputUri, candidate] : inputs_) {
-            if (!candidate.path.empty() &&
-                normalizePath(candidate.path) == wanted) {
-                return candidate.text;
-            }
+        auto indexed = pathIndex_.find(normalizePath(path));
+        if (indexed == pathIndex_.end() ||
+            indexed->second.empty()) {
+            return std::nullopt;
         }
-        return std::nullopt;
+        auto found = inputs_.find(*indexed->second.begin());
+        if (found == inputs_.end()) {
+            return std::nullopt;
+        }
+        return found->second.text;
     };
     /* A checked build reuses the syntax snapshot of the
        same text: the entry file is lexed, parsed, and
        extracted once per version, not once per query. */
     std::shared_ptr<const ParsedAst> syntax;
     if (check) {
-        syntax = query(uri, false, {});
+        syntax = query(uri, false, {}, true);
     }
     auto value = ParsedAst::build(
         uri, input.path, input.text, input.version, check,
         overlay, check ? moduleCache_ : nullptr,
-        syntax.get());
+        syntax.get(), retainEntryParse);
     std::uint64_t signature = signatureOf(*value);
     std::lock_guard<std::mutex> lock(mutex_);
     if (check) {
@@ -264,6 +370,24 @@ std::shared_ptr<const ParsedAst> Database::query(
            still a consistent answer for the text it was built
            from, but it must not become the memo. */
         return value;
+    }
+    if (!check && !current->second.linkageKnown) {
+        /* This syntax build read the imports of the current
+           text: settle the linkage surface, advancing the
+           linkage revision only when imports or main
+           actually moved. A body edit settles without
+           advancing it, so the reachable set stays cached
+           across keystrokes. */
+        std::uint64_t imports = importsHashOf(*value);
+        bool main = snapshotHasMain(*value);
+        if (imports != current->second.importsHash ||
+            main != current->second.hasMain) {
+            linkageRevision_++;
+        }
+        current->second.importsHash = imports;
+        current->second.hasMain = main;
+        current->second.linkageKnown = true;
+        unknownLinkage_--;
     }
     Memo memo;
     memo.value = value;
@@ -284,8 +408,8 @@ std::shared_ptr<const ParsedAst> Database::query(
 }
 
 std::shared_ptr<const ParsedAst> Database::syntax(
-    const std::string &uri) {
-    return query(uri, false, {});
+    const std::string &uri, bool retainEntryParse) {
+    return query(uri, false, {}, retainEntryParse);
 }
 
 std::shared_ptr<const ParsedAst> Database::checked(
