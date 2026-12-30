@@ -45,6 +45,16 @@ _Static_assert(offsetof(FreyaJitFrame, yield_value) == 112,
 _Static_assert(offsetof(FreyaJitFrame, helper_function) == 144,
                "frame layout");
 _Static_assert(offsetof(FreyaValue, kind) == 0, "value layout");
+_Static_assert(offsetof(FreyaValue, enum_inline_payload) == 4,
+               "value layout");
+_Static_assert(offsetof(FreyaValue, enum_decl) == 8,
+               "value layout");
+_Static_assert(offsetof(FreyaValue, enum_variant) == 16,
+               "value layout");
+_Static_assert(offsetof(FreyaValue, enum_payload) == 24,
+               "value layout");
+_Static_assert(offsetof(FreyaValue, enum_inline_bits) == 24,
+               "value layout");
 _Static_assert(offsetof(FreyaValue, struct_fields) == 16,
                "value layout");
 _Static_assert(offsetof(FreyaValue, tuple_fields) == 16,
@@ -621,7 +631,7 @@ void freya_jit_enum_tag(FreyaValue *sp) {
 
 void freya_jit_enum_payload(FreyaValue *sp) {
     FreyaValue value = sp[-1];
-    FreyaValue payload = freya_value_retain(*value.enum_payload);
+    FreyaValue payload = freya_value_enum_payload_retained(&value);
     freya_value_release(value);
     sp[-1] = payload;
 }
