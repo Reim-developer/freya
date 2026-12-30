@@ -102,6 +102,7 @@ size_t freya_bytecode_instruction_length(const FreyaChunk *chunk,
     case FREYA_OPCODE_LOAD_REFERENCE_PATH:
     case FREYA_OPCODE_STORE_PATH_RAW:
     case FREYA_OPCODE_LOAD_PATH:
+    case FREYA_OPCODE_TAKE_PATH:
         if (offset + 5 > chunk->count) {
             return 0;
         }

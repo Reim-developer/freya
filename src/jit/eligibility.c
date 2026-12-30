@@ -572,23 +572,27 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     case FREYA_OPCODE_STORE_PATH:
     case FREYA_OPCODE_STORE_PATH_RAW:
     case FREYA_OPCODE_LOAD_REFERENCE_PATH:
-    case FREYA_OPCODE_LOAD_PATH: {
+    case FREYA_OPCODE_LOAD_PATH:
+    case FREYA_OPCODE_TAKE_PATH: {
         uint16_t root = freya_jit_read_u16(chunk, offset + 1);
         uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
         size_t i;
         long indexes = 0;
         /* A load may name the root local itself (zero steps);
            a path store always steps into the root. Enum
-           payload steps (kind 2) are admitted for both loads:
-           a value pattern load and a reference pattern load
-           walk the payload through the shared handler, which
-           materializes a private payload slot before the
-           reference promotion writes into it, exactly as the
-           VM does. A store through a payload has no surface
-           form and stays on the VM. */
+           payload steps (kind 2) are admitted for the loads
+           and the take: a value pattern load and a reference
+           pattern load walk the payload through the shared
+           handler, which materializes a private payload slot
+           before the reference promotion writes into it, and
+           a pattern binding take moves the payload out of
+           the hidden scrutinee, each exactly as the VM does.
+           A store through a payload has no surface form and
+           stays on the VM. */
         if (root >= function->max_locals ||
             (opcode != FREYA_OPCODE_LOAD_REFERENCE_PATH &&
-             opcode != FREYA_OPCODE_LOAD_PATH && steps == 0)) {
+             opcode != FREYA_OPCODE_LOAD_PATH &&
+             opcode != FREYA_OPCODE_TAKE_PATH && steps == 0)) {
             return 0;
         }
         for (i = 0; i < steps; i++) {
@@ -602,7 +606,8 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
             indexes += kind == 1;
         }
         if (opcode == FREYA_OPCODE_LOAD_REFERENCE_PATH ||
-            opcode == FREYA_OPCODE_LOAD_PATH) {
+            opcode == FREYA_OPCODE_LOAD_PATH ||
+            opcode == FREYA_OPCODE_TAKE_PATH) {
             need = indexes;
             delta = 1 - indexes;
         } else {

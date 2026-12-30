@@ -3,6 +3,7 @@
 #include "core/alloc.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 /* Pattern and match compilation: arm tests, payload and field
    extraction, and bindings. Expression and statement lowering
@@ -25,7 +26,7 @@ typedef struct {
 
 static void emit_pattern_load(Compiler *compiler, size_t scrutinee_slot,
                               const PatternStep *steps, size_t step_count,
-                              FreyaSpan span) {
+                              FreyaSpan span, FreyaOpcode opcode) {
     /* One borrowed walk from the scrutinee local: pattern tests
        and bindings read the nested value without copying every
        structure, tuple, and payload on the way down. Zero steps
@@ -38,9 +39,8 @@ static void emit_pattern_load(Compiler *compiler, size_t scrutinee_slot,
         path[i].field = steps[i].field;
         path[i].index = NULL;
     }
-    freya_compiler_emit_path_op(compiler, FREYA_OPCODE_LOAD_PATH,
-                                span, path, step_count,
-                                scrutinee_slot);
+    freya_compiler_emit_path_op(compiler, opcode, span, path,
+                                step_count, scrutinee_slot);
 }
 
 typedef struct {
@@ -95,7 +95,7 @@ static void compile_pattern_test(Compiler *compiler,
         break;
     case FREYA_PATTERN_VARIANT:
         emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
-                          span);
+                          span, FREYA_OPCODE_LOAD_PATH);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_TAG, span);
         freya_compiler_emit_constant(compiler,
                       freya_value_integer((int64_t)pattern->variant_index),
@@ -113,7 +113,7 @@ static void compile_pattern_test(Compiler *compiler,
         break;
     case FREYA_PATTERN_LITERAL:
         emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
-                          span);
+                          span, FREYA_OPCODE_LOAD_PATH);
         switch (pattern->literal_kind) {
         case FREYA_TYPE_FLOAT:
         case FREYA_TYPE_F32:
@@ -169,7 +169,8 @@ static void compile_pattern_test(Compiler *compiler,
     case FREYA_PATTERN_RANGE:
         if (pattern->has_lo) {
             emit_pattern_load(compiler, scrutinee_slot, steps,
-                              step_count, span);
+                              step_count, span,
+                              FREYA_OPCODE_LOAD_PATH);
             freya_compiler_emit_constant(compiler,
                           freya_value_sized_integer(pattern->literal_kind,
                                                 pattern->lo),
@@ -181,7 +182,8 @@ static void compile_pattern_test(Compiler *compiler,
         }
         if (pattern->has_hi) {
             emit_pattern_load(compiler, scrutinee_slot, steps,
-                              step_count, span);
+                              step_count, span,
+                              FREYA_OPCODE_LOAD_PATH);
             freya_compiler_emit_constant(compiler,
                           freya_value_sized_integer(pattern->literal_kind,
                                                 pattern->hi),
@@ -219,91 +221,239 @@ static void compile_pattern_test(Compiler *compiler,
     }
 }
 
-/* Stores every binding of a pattern whose tests have passed.
-   When promotion elision is proven for the match
-   (compiler_move.c), a REFERENCE binding loads by value:
-   nothing in the arms can observe the place identity the
-   promotion would have created, so the cell and the
-   materialized payload slot are never allocated. */
-static void compile_pattern_bindings(Compiler *compiler,
-                                     const FreyaIrPattern *pattern,
-                                     size_t scrutinee_slot,
-                                     PatternStep *steps, size_t step_count,
-                                     FreyaSpan span,
-                                     int elide_promotion) {
+/* Pattern binding move proof. The scrutinee sits in a
+   hidden local: when it compiled to a value - a copy, a
+   proven last-use move, or a temporary, never a reference
+   place unless promotion elision already proved that
+   place dead and unaliased - every structure, tuple, and
+   enumeration place inside it is private to the hidden
+   local, because copying any of those allocated its own
+   field or payload slots. A wider binding (structure,
+   tuple, or enumeration, whose retained copy allocates)
+   in an arm with no guard therefore moves out of the
+   hidden scrutinee with TAKE_PATH instead of copying,
+   provided the arm bindings name pairwise disjoint
+   places: an at binding overlaps its sub-binding, and
+   neither moves. A guard keeps every binding a copy,
+   because its failure releases the bindings and the next
+   arm tests the scrutinee again. A place reached through
+   a reference or capture cell at runtime - a promoted
+   payload, a reference field - is shared, and TAKE_PATH
+   itself keeps the retained copy there, so the proof
+   needs no alias analysis of the scrutinee value. */
+int freya_compiler_wider_binding_type(const FreyaIrType *type) {
+    return type != NULL &&
+           (type->kind == FREYA_TYPE_STRUCT ||
+            type->kind == FREYA_TYPE_TUPLE ||
+            type->kind == FREYA_TYPE_ENUM);
+}
+
+#define FREYA_MAX_PATTERN_MOVE_BINDINGS 64
+#define FREYA_MAX_PATTERN_MOVE_DEPTH 16
+
+typedef struct {
+    PatternStep steps[FREYA_MAX_PATTERN_MOVE_DEPTH];
+    size_t step_count;
+    int eligible;
+} PatternMoveBinding;
+
+typedef struct {
+    PatternMoveBinding bindings[FREYA_MAX_PATTERN_MOVE_BINDINGS];
+    size_t count;
+    size_t next;
+    int allowed;
+    int elide_promotion;
+} PatternMoveBindings;
+
+static void collect_pattern_move_binding(PatternMoveBindings *moves,
+                                 const FreyaIrPattern *pattern,
+                                 const PatternStep *steps,
+                                 size_t step_count) {
+    PatternMoveBinding *binding;
     size_t i;
-    if (step_count >= FREYA_MAX_PATTERN_DEPTH) {
-        freya_compiler_error(compiler, span,
-            FREYA_DIAG_COMPILER_INTERNAL, "pattern is nested too deeply");
+    if (!moves->allowed) {
+        return;
+    }
+    if (moves->count >= FREYA_MAX_PATTERN_MOVE_BINDINGS ||
+        step_count > FREYA_MAX_PATTERN_MOVE_DEPTH) {
+        moves->allowed = 0;
+        return;
+    }
+    binding = &moves->bindings[moves->count++];
+    binding->step_count = step_count;
+    for (i = 0; i < step_count; i++) {
+        binding->steps[i] = steps[i];
+    }
+    binding->eligible =
+        freya_compiler_wider_binding_type(pattern->type) &&
+        !(pattern->is_reference && !moves->elide_promotion);
+}
+
+static void collect_pattern_move_bindings(PatternMoveBindings *moves,
+                                  const FreyaIrPattern *pattern,
+                                  PatternStep *steps,
+                                  size_t step_count) {
+    size_t i;
+    if (pattern == NULL || step_count >= FREYA_MAX_PATTERN_DEPTH) {
+        if (step_count >= FREYA_MAX_PATTERN_DEPTH) {
+            moves->allowed = 0;
+        }
         return;
     }
     switch (pattern->kind) {
     case FREYA_PATTERN_BINDING:
-    case FREYA_PATTERN_NAME: {
-        size_t slot = freya_compiler_declare_local(compiler, pattern->name);
-        if (pattern->is_reference && !elide_promotion) {
-            PathStep path[256];
-            size_t step;
-            for (step = 0; step < step_count; step++) {
-                path[step].is_index = 0;
-                path[step].kind = steps[step].is_payload ? 2 : 0;
-                path[step].field = steps[step].field;
-                path[step].index = NULL;
-            }
-            freya_compiler_emit_path_op(
-                compiler, FREYA_OPCODE_LOAD_REFERENCE_PATH, span,
-                path, step_count, scrutinee_slot);
-            if (pattern->is_mutable && pattern->is_captured) {
-                freya_compiler_emit_op(compiler,
-                                       FREYA_OPCODE_MAKE_CELL,
-                                       span);
-            }
-        } else {
-            emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
-                              span);
-            if (pattern->is_mutable && pattern->is_captured) {
-                freya_compiler_emit_op(compiler,
-                                       FREYA_OPCODE_MAKE_CELL,
-                                       span);
-            }
+    case FREYA_PATTERN_NAME:
+        collect_pattern_move_binding(moves, pattern, steps, step_count);
+        break;
+    case FREYA_PATTERN_AT:
+        collect_pattern_move_binding(moves, pattern, steps, step_count);
+        collect_pattern_move_bindings(moves, pattern->sub, steps,
+                              step_count);
+        break;
+    case FREYA_PATTERN_VARIANT:
+        if (pattern->sub != NULL) {
+            steps[step_count].is_payload = 1;
+            steps[step_count].field = 0;
+            collect_pattern_move_bindings(moves, pattern->sub, steps,
+                                  step_count + 1);
         }
-        freya_compiler_emit_store_local(compiler, slot, span);
+        break;
+    case FREYA_PATTERN_STRUCT:
+        for (i = 0; i < pattern->fields.count; i++) {
+            const FreyaIrPatternField *field =
+                (const FreyaIrPatternField *)freya_vec_get(
+                    &pattern->fields, i);
+            steps[step_count].is_payload = 0;
+            steps[step_count].field = field->field_index;
+            collect_pattern_move_bindings(moves, field->pattern, steps,
+                                  step_count + 1);
+        }
+        break;
+    case FREYA_PATTERN_TUPLE:
+        for (i = 0; i < pattern->elems.count; i++) {
+            steps[step_count].is_payload = 0;
+            steps[step_count].field = i;
+            collect_pattern_move_bindings(
+                moves,
+                *(FreyaIrPattern *const *)freya_vec_get(
+                    &pattern->elems, i),
+                steps, step_count + 1);
+        }
+        break;
+    default:
         break;
     }
-    case FREYA_PATTERN_AT: {
-        size_t slot = freya_compiler_declare_local(compiler, pattern->name);
-        if (pattern->is_reference && !elide_promotion) {
-            PathStep path[256];
-            size_t step;
-            for (step = 0; step < step_count; step++) {
-                path[step].is_index = 0;
-                path[step].kind = steps[step].is_payload ? 2 : 0;
-                path[step].field = steps[step].field;
-                path[step].index = NULL;
-            }
-            freya_compiler_emit_path_op(
-                compiler, FREYA_OPCODE_LOAD_REFERENCE_PATH, span,
-                path, step_count, scrutinee_slot);
-            if (pattern->is_mutable && pattern->is_captured) {
-                freya_compiler_emit_op(compiler,
-                                       FREYA_OPCODE_MAKE_CELL,
-                                       span);
-            }
-        } else {
-            emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
-                              span);
-            if (pattern->is_mutable && pattern->is_captured) {
-                freya_compiler_emit_op(compiler,
-                                       FREYA_OPCODE_MAKE_CELL,
-                                       span);
+}
+
+static int pattern_move_paths_overlap(const PatternMoveBinding *left,
+                              const PatternMoveBinding *right) {
+    size_t i;
+    size_t common = left->step_count < right->step_count
+                        ? left->step_count
+                        : right->step_count;
+    for (i = 0; i < common; i++) {
+        if (left->steps[i].is_payload !=
+                right->steps[i].is_payload ||
+            left->steps[i].field != right->steps[i].field) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void prove_pattern_move_bindings(PatternMoveBindings *moves,
+                                const FreyaIrPattern *pattern,
+                                int allowed, int elide_promotion) {
+    PatternStep steps[FREYA_MAX_PATTERN_DEPTH];
+    size_t i;
+    size_t j;
+    memset(moves, 0, sizeof *moves);
+    moves->allowed = allowed;
+    moves->elide_promotion = elide_promotion;
+    collect_pattern_move_bindings(moves, pattern, steps, 0);
+    if (!moves->allowed) {
+        for (i = 0; i < moves->count; i++) {
+            moves->bindings[i].eligible = 0;
+        }
+        return;
+    }
+    for (i = 0; i < moves->count; i++) {
+        for (j = i + 1; j < moves->count; j++) {
+            if (pattern_move_paths_overlap(&moves->bindings[i],
+                                   &moves->bindings[j])) {
+                moves->bindings[i].eligible = 0;
+                moves->bindings[j].eligible = 0;
             }
         }
-        freya_compiler_emit_store_local(compiler, slot, span);
-        compile_pattern_bindings(compiler, pattern->sub, scrutinee_slot,
-                                 steps, step_count, span,
-                                 elide_promotion);
-        break;
     }
+}
+
+/* Stores one binding of a pattern whose tests have
+   passed. When promotion elision is proven for the match
+   (compiler_move.c), a REFERENCE binding loads by value:
+   nothing in the arms can observe the place identity the
+   promotion would have created, so the cell and the
+   materialized payload slot are never allocated. A wider
+   binding the move proof admits takes its place out of
+   the hidden scrutinee instead of copying it. */
+static void compile_pattern_binding(Compiler *compiler,
+                                    const FreyaIrPattern *pattern,
+                                    size_t scrutinee_slot,
+                                    const PatternStep *steps,
+                                    size_t step_count,
+                                    FreyaSpan span,
+                                    PatternMoveBindings *moves) {
+    size_t slot = freya_compiler_declare_local(compiler,
+                                               pattern->name);
+    int take = moves->next < moves->count &&
+               moves->bindings[moves->next].eligible;
+    moves->next++;
+    if (pattern->is_reference && !moves->elide_promotion) {
+        emit_pattern_load(compiler, scrutinee_slot, steps,
+                          step_count, span,
+                          FREYA_OPCODE_LOAD_REFERENCE_PATH);
+    } else {
+        emit_pattern_load(
+            compiler, scrutinee_slot, steps, step_count, span,
+            take ? FREYA_OPCODE_TAKE_PATH
+                 : FREYA_OPCODE_LOAD_PATH);
+    }
+    if (pattern->is_mutable && pattern->is_captured) {
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL,
+                               span);
+    }
+    freya_compiler_emit_store_local(compiler, slot, span);
+}
+
+static void compile_pattern_bindings(Compiler *compiler,
+                                     const FreyaIrPattern *pattern,
+                                     size_t scrutinee_slot,
+                                     PatternStep *steps,
+                                     size_t step_count,
+                                     FreyaSpan span,
+                                     PatternMoveBindings *moves) {
+    size_t i;
+    if (step_count >= FREYA_MAX_PATTERN_DEPTH) {
+        freya_compiler_error(compiler, span,
+            FREYA_DIAG_COMPILER_INTERNAL,
+            "pattern is nested too deeply");
+        return;
+    }
+    switch (pattern->kind) {
+    case FREYA_PATTERN_BINDING:
+    case FREYA_PATTERN_NAME:
+        compile_pattern_binding(compiler, pattern,
+                                scrutinee_slot, steps,
+                                step_count, span, moves);
+        break;
+    case FREYA_PATTERN_AT:
+        compile_pattern_binding(compiler, pattern,
+                                scrutinee_slot, steps,
+                                step_count, span, moves);
+        compile_pattern_bindings(compiler, pattern->sub,
+                                 scrutinee_slot, steps,
+                                 step_count, span, moves);
+        break;
     case FREYA_PATTERN_VARIANT:
         if (pattern->sub != NULL) {
             steps[step_count].is_payload = 1;
@@ -311,20 +461,20 @@ static void compile_pattern_bindings(Compiler *compiler,
             compile_pattern_bindings(compiler, pattern->sub,
                                      scrutinee_slot, steps,
                                      step_count + 1, span,
-                                     elide_promotion);
+                                     moves);
         }
         break;
     case FREYA_PATTERN_STRUCT:
         for (i = 0; i < pattern->fields.count; i++) {
             const FreyaIrPatternField *field =
-                (const FreyaIrPatternField *)freya_vec_get(&pattern->fields,
-                                                         i);
+                (const FreyaIrPatternField *)freya_vec_get(
+                    &pattern->fields, i);
             steps[step_count].is_payload = 0;
             steps[step_count].field = field->field_index;
             compile_pattern_bindings(compiler, field->pattern,
                                      scrutinee_slot, steps,
                                      step_count + 1, span,
-                                     elide_promotion);
+                                     moves);
         }
         break;
     case FREYA_PATTERN_TUPLE:
@@ -333,9 +483,10 @@ static void compile_pattern_bindings(Compiler *compiler,
             steps[step_count].field = i;
             compile_pattern_bindings(
                 compiler,
-                *(FreyaIrPattern *const *)freya_vec_get(&pattern->elems, i),
+                *(FreyaIrPattern *const *)freya_vec_get(
+                    &pattern->elems, i),
                 scrutinee_slot, steps, step_count + 1, span,
-                elide_promotion);
+                moves);
         }
         break;
     default:
@@ -350,6 +501,7 @@ void freya_compiler_compile_match(Compiler *compiler, FreyaIrExpr *scrutinee,
     JumpList end_jumps = {NULL, 0, 0};
     size_t i;
     int elide_promotion;
+    int move_allowed;
     freya_compiler_scope_enter(compiler);
     {
         /* A proven promotion elision compiles the
@@ -367,6 +519,7 @@ void freya_compiler_compile_match(Compiler *compiler, FreyaIrExpr *scrutinee,
         }
         freya_compiler_compile_expr(compiler, scrutinee);
         scrutinee->is_reference_context = reference_context;
+        move_allowed = elide_promotion || !reference_context;
     }
     scrutinee_slot = freya_compiler_declare_local(compiler, NULL);
     freya_compiler_emit_store_local(compiler, scrutinee_slot, span);
@@ -380,9 +533,16 @@ void freya_compiler_compile_match(Compiler *compiler, FreyaIrExpr *scrutinee,
                              steps, 0, &fail_jumps, span);
         arm_mark = compiler->local_count;
         freya_compiler_scope_enter(compiler);
-        compile_pattern_bindings(compiler, arm->pattern, scrutinee_slot,
-                                 steps, 0, span,
-                                 elide_promotion);
+        {
+            PatternMoveBindings moves;
+            prove_pattern_move_bindings(&moves, arm->pattern,
+                                move_allowed &&
+                                    arm->guard == NULL,
+                                elide_promotion);
+            compile_pattern_bindings(compiler, arm->pattern,
+                                     scrutinee_slot, steps, 0,
+                                     span, &moves);
+        }
         if (arm->guard != NULL) {
             freya_compiler_compile_expr(compiler, arm->guard);
             guard_fail =

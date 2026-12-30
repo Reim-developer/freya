@@ -24,6 +24,19 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A wider pattern binding now moves out of the match
+  scrutinee instead of copying it: when the scrutinee
+  compiles to a value in the hidden local the compiler
+  owns outright, the arm has no guard, and the arm
+  bindings name pairwise disjoint places, a structure,
+  tuple, or enumeration binding takes its place with no
+  fresh field array, in the `VALUE` form and in the
+  read-only `REFERENCE` form whose promotion is elided.
+  A binding reached through a reference or capture
+  place, an overlapping at binding, and a guarded arm
+  keep the copy exactly as before. A wider destructuring
+  element, select result, and iterator option payload
+  move out of their private hidden locals the same way.
 - A read-only `REFERENCE` pattern binding no longer
   promotes the payload place when nothing can observe
   it: when the scrutinee is a plain local `VALUE`

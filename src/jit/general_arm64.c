@@ -823,6 +823,84 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
     return 1;
 }
 
+/* TAKE_PATH inline, mirroring emit_take_path in
+   general.c: walk field and payload steps from the root
+   local, move the final value to the operand top, and
+   zero its place; a cell, an inline payload, an index
+   step, or a longer walk takes the shared handler with
+   the operands intact. Returns 1 when emitted. */
+static int emit_take_path(Gen *gen, const FreyaChunk *chunk,
+                          size_t offset, size_t locals,
+                          long depth) {
+    uint16_t root = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t i;
+    size_t helper[24];
+    size_t helper_count = 0;
+    size_t next;
+    if (steps > 8) {
+        return 0;
+    }
+    for (i = 0; i < steps; i++) {
+        if (chunk->code[offset + 5 + i * 3] == 1) {
+            return 0; /* index step: shared element place */
+        }
+    }
+    freya_a64_add_imm(gen, 9, SLOTS, (uint64_t)root * 32, 17);
+    for (i = 0; i <= steps; i++) {
+        uint8_t kind;
+        uint16_t field = 0;
+        freya_a64_ldr_w(gen, 10, 9, 0);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_CELL);
+        helper[helper_count++] =
+            freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_REFERENCE);
+        helper[helper_count++] =
+            freya_a64_b_cond(gen, FREYA_A64_EQ);
+        if (i == steps) {
+            break;
+        }
+        kind = chunk->code[offset + 5 + i * 3];
+        field = freya_jit_read_u16(chunk, offset + 6 + i * 3);
+        if (kind == 0) {
+            size_t have;
+            freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRUCT);
+            have = freya_a64_b_cond(gen, FREYA_A64_EQ);
+            freya_a64_cmp_imm(gen, 10, FREYA_TYPE_TUPLE);
+            helper[helper_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_NE);
+            freya_a64_patch_here(gen, have);
+            freya_a64_ldr(gen, 9, 9, 16); /* field array */
+            freya_a64_add_imm(gen, 9, 9, (uint64_t)field * 32,
+                              17);
+        } else {
+            freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
+            helper[helper_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_NE);
+            freya_a64_ldr_w(gen, 10, 9, 4); /* inline marker */
+            helper[helper_count++] = freya_a64_cbnz_w(gen, 10);
+            freya_a64_ldr(gen, 9, 9, 24); /* payload slot */
+        }
+    }
+    freya_a64_ldp(gen, 10, 11, 9, 0);
+    freya_a64_stp(gen, 10, 11, TOP, 0);
+    freya_a64_ldp(gen, 10, 11, 9, 16);
+    freya_a64_stp(gen, 10, 11, TOP, 16);
+    freya_a64_stp(gen, 31, 31, 9, 0);
+    freya_a64_stp(gen, 31, 31, 9, 16);
+    freya_a64_add_imm(gen, TOP, TOP, 32, 17);
+    next = freya_a64_b_local(gen);
+    for (i = 0; i < helper_count; i++) {
+        freya_a64_patch_here(gen, helper[i]);
+    }
+    emit_helper_call(
+        gen, (uintptr_t)&freya_jit_op_build,
+        pack_op(FREYA_OPCODE_TAKE_PATH, root, steps, 0), offset,
+        locals, depth);
+    freya_a64_patch_here(gen, next);
+    return 1;
+}
+
 /* One-step store inline, mirroring emit_store_path in
    general.c: a field step stores the operand top, an index
    step checks the root and index kinds and the bounds and
@@ -2566,6 +2644,17 @@ FreyaJitCode *freya_jit_compile_general(
             }
             break;
         }
+        case FREYA_OPCODE_TAKE_PATH:
+            if (!emit_take_path(&gen, chunk, offset, locals,
+                                depth)) {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_build,
+                    pack_op(opcode,
+                            freya_jit_read_u16(chunk, offset + 1),
+                            freya_jit_read_u16(chunk, offset + 3), 0),
+                    offset, locals, depth);
+            }
+            break;
         case FREYA_OPCODE_LOAD_REFERENCE_PATH: {
             uint16_t root = freya_jit_read_u16(chunk, offset + 1);
             uint16_t steps = freya_jit_read_u16(chunk, offset + 3);

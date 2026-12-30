@@ -159,6 +159,57 @@ static void pop_loop(Compiler *compiler) {
 }
 
 
+/* A wider value binding out of a private hidden local - a
+   destructuring tuple the initializer compiled to a value, a
+   select result tuple only the chosen arm reads, an iterator
+   option only this iteration reads - moves with TAKE_PATH
+   instead of copying, the same proof as a pattern binding:
+   the hidden local owns the field or payload slots outright,
+   no other binding names the same place, and a place reached
+   through a reference or capture cell at runtime keeps the
+   retained copy inside TAKE_PATH itself. A reference binding
+   keeps its place load. */
+static FreyaOpcode binding_load_opcode(const FreyaIrType *type,
+                                       int is_reference,
+                                       int private_value) {
+    if (is_reference) {
+        return FREYA_OPCODE_LOAD_REFERENCE_PATH;
+    }
+    if (private_value && freya_compiler_wider_binding_type(type)) {
+        return FREYA_OPCODE_TAKE_PATH;
+    }
+    return FREYA_OPCODE_LOAD_PATH;
+}
+
+/* Binds one iterator option payload into the loop variable:
+   a wider value element moves out of the private option
+   local; every other element keeps the payload load. */
+static void emit_for_payload_binding(Compiler *compiler,
+                                     FreyaIrStmt *stmt,
+                                     size_t option_slot,
+                                     size_t variable_slot) {
+    if (!stmt->is_reference &&
+        freya_compiler_wider_binding_type(stmt->declared)) {
+        PathStep step;
+        step.is_index = 0;
+        step.kind = 2;
+        step.field = 0;
+        step.index = NULL;
+        freya_compiler_emit_path_op(compiler,
+                                    FREYA_OPCODE_TAKE_PATH,
+                                    stmt->span, &step, 1,
+                                    option_slot);
+    } else {
+        freya_compiler_emit_load_local(compiler, option_slot,
+                                      stmt->span);
+        freya_compiler_emit_op(compiler,
+                               FREYA_OPCODE_ENUM_PAYLOAD,
+                               stmt->span);
+    }
+    freya_compiler_emit_store_local(compiler, variable_slot,
+                                    stmt->span);
+}
+
 /* Select: evaluate every case operand once, in source order,
    into the descriptor arguments of the select primitive (kind,
    channel, value or duration, result enum index per case).
@@ -264,9 +315,9 @@ static void compile_select(Compiler *compiler, FreyaIrStmt *stmt) {
                 step.index = NULL;
                 freya_compiler_emit_path_op(
                     compiler,
-                    arm->binding_is_reference
-                        ? FREYA_OPCODE_LOAD_REFERENCE_PATH
-                        : FREYA_OPCODE_LOAD_PATH,
+                    binding_load_opcode(arm->binding_type,
+                                        arm->binding_is_reference,
+                                        1),
                     arm->span, &step, 1, result_slot);
             }
             if (arm->binding_is_mutable &&
@@ -355,7 +406,10 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
                     step.field = b;
                     step.index = NULL;
                     freya_compiler_emit_path_op(
-                        compiler, FREYA_OPCODE_LOAD_PATH,
+                        compiler,
+                        binding_load_opcode(
+                            binding->type, 0,
+                            !stmt->expr->is_reference_context),
                         stmt->span, &step, 1, hidden);
                     if (binding->is_mutable && binding->is_captured) {
                         freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_CELL, stmt->span);
@@ -769,9 +823,8 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
             exit_jump = freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_TRUE_KEEP,
                                   stmt->span);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
-            freya_compiler_emit_load_local(compiler, option_slot, stmt->span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, stmt->span);
-            freya_compiler_emit_store_local(compiler, variable_slot, stmt->span);
+            emit_for_payload_binding(compiler, stmt, option_slot,
+                                     variable_slot);
             loop = push_loop(compiler, compiler->local_count, mark);
             {
                 size_t body_mark = compiler->local_count;
@@ -838,9 +891,8 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
                 freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_TRUE_KEEP,
                           stmt->span);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_POP, stmt->span);
-            freya_compiler_emit_load_local(compiler, option_slot, stmt->span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_PAYLOAD, stmt->span);
-            freya_compiler_emit_store_local(compiler, variable_slot, stmt->span);
+            emit_for_payload_binding(compiler, stmt, option_slot,
+                                     variable_slot);
             loop = push_loop(compiler, compiler->local_count, mark);
             {
                 size_t body_mark = compiler->local_count;

@@ -89,20 +89,35 @@ void freya_vm_writeback_self(FreyaValue *self_slot,
    caller's inline_temp instead of allocating a slot for a
    read. The temp holds a borrowed payload the root keeps
    alive, so a later enum step may overwrite it once the
-   walk has stepped into the payload object itself. */
+   walk has stepped into the payload object itself. When
+   shared_out is given it records whether the destination
+   place is shared with another owner: a capture or
+   reference cell crossed on the way, an index step into
+   an array object a copy would share, or an inline
+   payload reconstructed into the temp. A take may move
+   only an unshared destination. */
 static FreyaValue *walk_path(FreyaVm *vm, const FreyaChunk *chunk,
                              size_t steps_offset, FreyaValue *slot,
                              uint16_t step_count, size_t index_pos,
                              FreyaSpan span, int mutating,
-                             FreyaValue *inline_temp) {
+                             FreyaValue *inline_temp,
+                             int *shared_out) {
     uint16_t i;
     for (i = 0; i < step_count; i++) {
         uint8_t kind = chunk->code[steps_offset + i * 3];
         uint16_t field = (uint16_t)(
             chunk->code[steps_offset + i * 3 + 1] |
             ((uint16_t)chunk->code[steps_offset + i * 3 + 2] << 8));
+        if (shared_out != NULL &&
+            (slot->kind == FREYA_TYPE_CELL ||
+             slot->kind == FREYA_TYPE_REFERENCE)) {
+            *shared_out = 1;
+        }
         slot = deref_slot(slot);
         if (kind == 1) {
+            if (shared_out != NULL) {
+                *shared_out = 1;
+            }
             FreyaValue index = vm->stack[index_pos++];
             if (index.integer_value < 0 ||
                 (uint64_t)index.integer_value >= slot->array->length) {
@@ -122,6 +137,9 @@ static FreyaValue *walk_path(FreyaVm *vm, const FreyaChunk *chunk,
                 freya_value_enum_materialize_payload(slot);
                 slot = slot->enum_payload;
             } else if (freya_value_enum_is_inline(slot)) {
+                if (shared_out != NULL) {
+                    *shared_out = 1;
+                }
                 *inline_temp =
                     freya_value_enum_payload_borrowed(slot);
                 slot = inline_temp;
@@ -167,7 +185,7 @@ static void store_path(FreyaVm *vm, size_t base, const FreyaChunk *chunk,
         FreyaValue inline_temp = freya_value_void();
         slot = walk_path(vm, chunk, steps_offset,
                          &vm->stack[base + root_slot], step_count,
-                         value_pos + 1, span, 1, &inline_temp);
+                         value_pos + 1, span, 1, &inline_temp, NULL);
     }
     if (slot != NULL) {
         FreyaValue value = vm->stack[value_pos];
@@ -229,7 +247,7 @@ void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
         FreyaValue inline_temp = freya_value_void();
         slot = walk_path(vm, chunk, steps_offset,
                          &vm->stack[base + root_slot], step_count,
-                         index_pos, span, 1, &inline_temp);
+                         index_pos, span, 1, &inline_temp, NULL);
     }
     while (vm->stack_count > index_pos) {
         freya_value_release(freya_vm_pop(vm));
@@ -263,15 +281,17 @@ void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
    side effect or error can run between the snapshot the old
    sequence took and the walk. A bounds error records the same
    diagnostic INDEX_LOAD records and pushes void. */
-void freya_vm_op_load_path(FreyaVm *vm, size_t base,
-                           const FreyaChunk *chunk,
-                           size_t steps_offset, uint16_t root_slot,
-                           uint16_t step_count, FreyaSpan span) {
+static void load_path(FreyaVm *vm, size_t base,
+                      const FreyaChunk *chunk,
+                      size_t steps_offset, uint16_t root_slot,
+                      uint16_t step_count, FreyaSpan span,
+                      int take) {
     size_t index_count = 0;
     size_t i;
     size_t index_pos;
     FreyaValue *slot;
     FreyaValue inline_temp = freya_value_void();
+    int shared = 0;
     for (i = 0; i < step_count; i++) {
         if (chunk->code[steps_offset + i * 3] == 1) {
             index_count++;
@@ -280,12 +300,30 @@ void freya_vm_op_load_path(FreyaVm *vm, size_t base,
     index_pos = vm->stack_count - index_count;
     slot = walk_path(vm, chunk, steps_offset,
                      &vm->stack[base + root_slot], step_count,
-                     index_pos, span, 0, &inline_temp);
+                     index_pos, span, 0, &inline_temp,
+                     take ? &shared : NULL);
     if (slot == NULL) {
         while (vm->stack_count > index_pos) {
             freya_value_release(freya_vm_pop(vm));
         }
         freya_vm_push(vm, freya_value_void());
+        return;
+    }
+    if (take && !shared && slot->kind != FREYA_TYPE_CELL &&
+        slot->kind != FREYA_TYPE_REFERENCE) {
+        /* The destination place is private to the root
+           local: move its value out and leave void, so the
+           root release pools the container storage without
+           releasing the moved value a second time. No
+           allocation runs between the move and the push,
+           so no collection can observe the value owned by
+           neither slot. */
+        FreyaValue value = *slot;
+        *slot = freya_value_void();
+        while (vm->stack_count > index_pos) {
+            freya_value_release(freya_vm_pop(vm));
+        }
+        freya_vm_push(vm, value);
         return;
     }
     {
@@ -305,6 +343,34 @@ void freya_vm_op_load_path(FreyaVm *vm, size_t base,
         }
         freya_vm_push(vm, deref_value(value));
     }
+}
+
+void freya_vm_op_load_path(FreyaVm *vm, size_t base,
+                           const FreyaChunk *chunk,
+                           size_t steps_offset, uint16_t root_slot,
+                           uint16_t step_count, FreyaSpan span) {
+    load_path(vm, base, chunk, steps_offset, root_slot,
+              step_count, span, 0);
+}
+
+/* TAKE_PATH: stack holds the index operands in path order.
+   Like LOAD_PATH, but an unshared destination place moves
+   its value out and is left void instead of retaining a
+   copy. The compiler emits it only for a pattern binding
+   whose place sits inside the hidden scrutinee local it
+   owns outright, in an arm with no guard and with pairwise
+   disjoint binding places, so voiding the place is never
+   observable. A destination reached through a capture or
+   reference cell, an index step, or an inline payload is
+   shared, and a final slot holding a cell is a place
+   another owner names: each keeps the retained copy
+   LOAD_PATH makes, exactly. */
+void freya_vm_op_take_path(FreyaVm *vm, size_t base,
+                           const FreyaChunk *chunk,
+                           size_t steps_offset, uint16_t root_slot,
+                           uint16_t step_count, FreyaSpan span) {
+    load_path(vm, base, chunk, steps_offset, root_slot,
+              step_count, span, 1);
 }
 
 /* MAKE_REFERENCE: wrap the owned top value in a fresh reference

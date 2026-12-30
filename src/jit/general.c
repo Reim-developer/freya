@@ -1030,6 +1030,106 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
     return 1;
 }
 
+/* TAKE_PATH inline: walk field and payload steps from the
+   root local exactly as emit_load_path borrows them, but
+   move the final value to the operand top and zero its
+   place instead of retaining a copy. Any shape the move
+   cannot prove private - a capture or reference cell at
+   any place on the walk or at the destination, an inline
+   payload, an index step, a kind the walk does not step
+   into, or a longer walk - branches to the shared
+   handler with the operands intact, which keeps the
+   retained copy there. Returns 1 when emitted. */
+static int emit_take_path(Gen *gen, const FreyaChunk *chunk,
+                          size_t offset, size_t locals,
+                          long depth) {
+    uint16_t root = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t i;
+    size_t helper[24];
+    size_t helper_count = 0;
+    size_t next;
+    if (steps > 8) {
+        return 0;
+    }
+    for (i = 0; i < steps; i++) {
+        if (chunk->code[offset + 5 + i * 3] == 1) {
+            return 0; /* index step: the element place is shared */
+        }
+    }
+    EMIT(gen, 0x49, 0x8d, 0xb6); /* lea rsi, [r14+root*32] */
+    freya_emit_u32(&gen->code, (uint32_t)(root * 32));
+    for (i = 0; i <= steps; i++) {
+        uint8_t kind;
+        uint16_t field = 0;
+        /* A cell at any place on the walk names a shared
+           place; the handler copies there. */
+        EMIT(gen, 0x83, 0x3e, FREYA_TYPE_CELL);
+        /* cmp dword [rsi], cell */
+        helper[helper_count++] = emit_jcc(gen, 0x84);
+        EMIT(gen, 0x83, 0x3e, FREYA_TYPE_REFERENCE);
+        helper[helper_count++] = emit_jcc(gen, 0x84);
+        if (i == steps) {
+            break;
+        }
+        kind = chunk->code[offset + 5 + i * 3];
+        field = freya_jit_read_u16(chunk, offset + 6 + i * 3);
+        if (kind == 0) {
+            size_t have;
+            EMIT(gen, 0x83, 0x3e, FREYA_TYPE_STRUCT);
+            /* cmp dword [rsi], struct */
+            have = emit_jcc(gen, 0x84); /* je have */
+            EMIT(gen, 0x83, 0x3e, FREYA_TYPE_TUPLE);
+            helper[helper_count++] = emit_jcc(gen, 0x85);
+            /* jne helper */
+            patch_here(gen, have);
+            EMIT(gen, 0x48, 0x8b, 0x76, 0x10);
+            /* mov rsi, [rsi+16] (field array) */
+            EMIT(gen, 0x48, 0x8d, 0xb6);
+            /* lea rsi, [rsi+field*32] */
+            freya_emit_u32(&gen->code, (uint32_t)(field * 32));
+        } else {
+            EMIT(gen, 0x83, 0x3e, FREYA_TYPE_ENUM);
+            /* cmp dword [rsi], enum */
+            helper[helper_count++] = emit_jcc(gen, 0x85);
+            /* jne helper */
+            EMIT(gen, 0x83, 0x7e, 0x04, 0x00);
+            /* cmp dword [rsi+4], 0 (inline payload marker) */
+            helper[helper_count++] = emit_jcc(gen, 0x85);
+            /* jne helper (inline payload) */
+            EMIT(gen, 0x48, 0x8b, 0x76, 0x18);
+            /* mov rsi, [rsi+24] (payload slot) */
+        }
+    }
+    /* Copy [rsi] to [r12], zero [rsi], push: the value
+       moves with no retain and the place left behind
+       releases as void. */
+    EMIT(gen, 0x48, 0x8b, 0x06);
+    EMIT(gen, 0x49, 0x89, 0x04, 0x24);
+    EMIT(gen, 0x48, 0x8b, 0x46, 0x08);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x08);
+    EMIT(gen, 0x48, 0x8b, 0x46, 0x10);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x10);
+    EMIT(gen, 0x48, 0x8b, 0x46, 0x18);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x18);
+    EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+    EMIT(gen, 0x48, 0x89, 0x06);
+    EMIT(gen, 0x48, 0x89, 0x46, 0x08);
+    EMIT(gen, 0x48, 0x89, 0x46, 0x10);
+    EMIT(gen, 0x48, 0x89, 0x46, 0x18);
+    EMIT(gen, 0x49, 0x83, 0xc4, 0x20); /* add r12, 32 */
+    next = emit_jmp(gen);
+    for (i = 0; i < helper_count; i++) {
+        patch_here(gen, helper[i]);
+    }
+    emit_helper_call(
+        gen, (uintptr_t)&freya_jit_op_build,
+        pack_op(FREYA_OPCODE_TAKE_PATH, root, steps, 0), offset,
+        locals, depth);
+    patch_here(gen, next);
+    return 1;
+}
+
 /* One-step store inline. A field step walks from the root
    local to the field slot and stores the operand top into
    it. An index step borrows the root array (the root local
@@ -3021,6 +3121,17 @@ FreyaJitCode *freya_jit_compile_general(
             }
             break;
         }
+        case FREYA_OPCODE_TAKE_PATH:
+            if (!emit_take_path(&gen, chunk, offset, locals,
+                                depth)) {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_build,
+                    pack_op(opcode,
+                            freya_jit_read_u16(chunk, offset + 1),
+                            freya_jit_read_u16(chunk, offset + 3), 0),
+                    offset, locals, depth);
+            }
+            break;
         case FREYA_OPCODE_LOAD_REFERENCE_PATH: {
             uint16_t root = freya_jit_read_u16(chunk, offset + 1);
             uint16_t steps = freya_jit_read_u16(chunk, offset + 3);

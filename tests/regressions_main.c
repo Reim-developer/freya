@@ -213,6 +213,7 @@ void test_regression_228_mutable_value_move_elision(void);
 void test_regression_229_immutable_value_move_elision(void);
 void test_regression_230_reference_pattern_payload_jit(void);
 void test_regression_231_reference_pattern_promotion_elision(void);
+void test_regression_232_pattern_binding_move(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -428,5 +429,6 @@ int main(void) {
     RUN_TEST(test_regression_229_immutable_value_move_elision);
     RUN_TEST(test_regression_230_reference_pattern_payload_jit);
     RUN_TEST(test_regression_231_reference_pattern_promotion_elision);
+    RUN_TEST(test_regression_232_pattern_binding_move);
     return UNITY_END();
 }
