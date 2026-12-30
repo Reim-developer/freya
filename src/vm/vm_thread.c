@@ -20,12 +20,22 @@
  * compiled program.
  *
  * Values cross a thread boundary (channel send, thread entry
- * captures, join result) as serialized deep copies: the sender
- * walks its value into a plain C tree, the receiver materializes
- * a fresh value in its own heap. A scalar channel value
- * (integer, boolean, float, character) has no heap references
- * to copy, so it crosses inline in the channel queue slot
- * instead of allocating a tree node. Sharing and cycles inside one
+ * captures, join result) as deep copies, never as shared heap
+ * objects. A channel leaf value crosses without a serialized
+ * tree: a scalar (void, the sized numerics, boolean,
+ * character, float, ptr, range) inline in the queue slot, a
+ * string or a flat scalar array as one transit block shaped
+ * like the receiver heap object and adopted by the receiver
+ * heap in one step, and a channel or join handle as its
+ * retained native state. A leaf has no nested heap value, so
+ * no sharing, cycle, or native reference inside it can be
+ * lost by skipping the tree; the copy is still made at send,
+ * so later sender mutation is never visible to the receiver
+ * and the receiver object is private to its heap. Every other
+ * channel value, and thread entry captures and join results,
+ * cross as a serialized tree: the sender walks its value
+ * into a plain C tree, the receiver materializes a fresh
+ * value in its own heap. Sharing and cycles inside one
  * copied graph are preserved through a memo table. Futures,
  * tasks, and iterators (including generators) cannot cross:
  * they name suspended execution in one heap, and the checker
@@ -33,10 +43,10 @@
  * and join handles cross by reference, increfing the native
  * state; joining a transferred handle from another thread is
  * safe, and a second join reports the already-joined error.
- * A flat array of one scalar kind crosses as one memcpy
- * buffer instead of a node per element. A
- * ptr crosses as the raw address; dereferencing it on another
- * thread is the caller's unsafe responsibility.
+ * Inside a serialized graph, a flat array of one scalar
+ * kind crosses as one memcpy buffer instead of a node per
+ * element. A ptr crosses as the raw address; dereferencing
+ * it on another thread is the caller's unsafe responsibility.
  *
  * A channel value is a heap array of one slot holding the native
  * queue address as an integer. The pool hook below decrefs the queue
@@ -67,6 +77,7 @@ typedef struct {
     Serial **nodes;
     size_t count;
     size_t capacity;
+    size_t serial_nodes; /* tree nodes allocated by the walk */
     int failed;
     char message[160];
 } SerializeState;
@@ -105,19 +116,52 @@ static void serial_free(Serial *node) {
    send; freeing queue space promotes pending sends into the
    queue. Closing fails every pending send (its send reports
    false) while queued values still drain. */
-/* One value in transit on a channel. A scalar (integer,
-   boolean, float, character) travels inline in the queue
-   slot or pending send: it has no heap references, so the
-   copy under the channel mutex is the whole cross-thread
-   transfer and no Serial node is allocated or freed. Every
-   other value travels as a serialized tree in node, exactly
-   as before, preserving sharing, cycles, and native
-   channel/join references. node is NULL exactly for a
-   scalar. */
+/* One value in transit on a channel, tagged by form. A leaf
+   allocates no Serial node:
+   - SCALAR: the value itself, inline in the queue slot or
+     pending send; the copy under the channel mutex is the
+     whole cross-thread transfer.
+   - STRING / FLAT_ARRAY: one plain malloc transit block in
+     block, shaped like the receiver heap object (see
+     freya_value_string_adopt), filled from the sender value
+     at send and adopted by the receiver heap at receive.
+     The block is in no thread's heap while in transit: no
+     refcount, pool, collector, or accounting state crosses.
+   - NATIVE: a channel or join handle as its retained native
+     state in native, with the handle kind in scalar.kind;
+     materialization builds the receiver handle value around
+     it and takes the reference over.
+   - SERIAL: a serialized tree in node, for every value with
+     nested heap values, preserving sharing, cycles, and
+     native channel/join references inside the graph.
+   EMPTY owns nothing: a taken, promoted, materialized, or
+   disposed value is cleared to it, so ownership moves are
+   visible at every handoff instead of leaving a stale
+   pointer in the slot that gave the value up. */
+typedef enum {
+    CHANNEL_VALUE_EMPTY = 0,
+    CHANNEL_VALUE_SCALAR,
+    CHANNEL_VALUE_STRING,
+    CHANNEL_VALUE_FLAT_ARRAY,
+    CHANNEL_VALUE_NATIVE,
+    CHANNEL_VALUE_SERIAL
+} ChannelValueKind;
+
 typedef struct {
-    Serial *node;
-    FreyaValue scalar;
+    ChannelValueKind kind;
+    Serial *node;       /* SERIAL */
+    FreyaValue scalar;  /* SCALAR; NATIVE handle kind */
+    void *block;        /* STRING / FLAT_ARRAY transit block */
+    void *native;       /* NATIVE retained state */
 } ChannelValue;
+
+static void channel_value_dispose(ChannelValue *value);
+
+/* Clears a value to EMPTY after its ownership moved out. */
+static void channel_value_clear(ChannelValue *value) {
+    memset(value, 0, sizeof *value);
+    value->scalar = freya_value_void();
+}
 
 typedef struct PendingSend PendingSend;
 typedef struct ChannelState {
@@ -183,16 +227,15 @@ static void channel_release(ChannelState *channel) {
         return;
     }
     for (i = 0; i < channel->count; i++) {
-        serial_dispose(
-            channel->queue[(channel->head + i) %
-                           channel->queue_capacity]
-                .node);
+        channel_value_dispose(
+            &channel->queue[(channel->head + i) %
+                            channel->queue_capacity]);
     }
     free(channel->queue);
     while (channel->pending_head != NULL) {
         PendingSend *pending = channel->pending_head;
         channel->pending_head = pending->next;
-        serial_dispose(pending->value.node);
+        channel_value_dispose(&pending->value);
         if (pending->heap) {
             free(pending);
         }
@@ -389,10 +432,43 @@ static FreyaValue native_handle_value(FreyaTypeKind kind, void *native,
     return value;
 }
 
+/* Whether an array is a flat leaf: empty, or every element
+   the same scalar kind with no heap reference. The element
+   kind is reported when the array is non-empty. One test
+   serves the serialized flat buffer and the channel transit
+   block, so the two paths can never disagree on what a leaf
+   array is. */
+static int flat_array_kind(const FreyaArray *array,
+                           FreyaTypeKind *kind_out) {
+    FreyaTypeKind flat;
+    size_t k;
+    if (array->length == 0) {
+        *kind_out = FREYA_TYPE_VOID;
+        return 1;
+    }
+    flat = array->items[0].kind;
+    if (flat != FREYA_TYPE_INTEGER && flat != FREYA_TYPE_I32 &&
+        flat != FREYA_TYPE_U32 && flat != FREYA_TYPE_U64 &&
+        flat != FREYA_TYPE_FLOAT && flat != FREYA_TYPE_F32 &&
+        flat != FREYA_TYPE_BOOLEAN &&
+        flat != FREYA_TYPE_CHARACTER) {
+        return 0;
+    }
+    for (k = 1; k < array->length; k++) {
+        if (array->items[k].kind != flat) {
+            return 0;
+        }
+    }
+    *kind_out = flat;
+    return 1;
+}
+
 static Serial *serialize_value(SerializeState *state, FreyaValue value,
                                int depth) {
     Serial *node;
     size_t i;
+    /* Every path below allocates exactly one node. */
+    state->serial_nodes++;
     if (state->failed) {
         return serial_new(FREYA_TYPE_VOID);
     }
@@ -542,25 +618,8 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
         if (value.kind == FREYA_TYPE_ARRAY && node->length > 0) {
             /* Flat fast path: one scalar kind throughout
                crosses as a single buffer of 64-bit slots. */
-            FreyaTypeKind flat = value.array->items[0].kind;
-            int flat_ok = flat == FREYA_TYPE_INTEGER ||
-                          flat == FREYA_TYPE_I32 ||
-                          flat == FREYA_TYPE_U32 ||
-                          flat == FREYA_TYPE_U64 ||
-                          flat == FREYA_TYPE_FLOAT ||
-                          flat == FREYA_TYPE_F32 ||
-                          flat == FREYA_TYPE_BOOLEAN ||
-                          flat == FREYA_TYPE_CHARACTER;
-            if (flat_ok) {
-                size_t k;
-                for (k = 1; k < node->length; k++) {
-                    if (value.array->items[k].kind != flat) {
-                        flat_ok = 0;
-                        break;
-                    }
-                }
-            }
-            if (flat_ok) {
+            FreyaTypeKind flat;
+            if (flat_array_kind(value.array, &flat)) {
                 uint64_t *slots = (uint64_t *)freya_xrealloc(
                     NULL, node->length * sizeof *slots);
                 size_t k;
@@ -776,15 +835,22 @@ static FreyaValue materialize_root(const Serial *node) {
 }
 
 /* Serializes a borrowed value; on failure records the error on
-   the VM and returns NULL. The caller owns the tree. */
+   the VM and returns NULL. The caller owns the tree. When
+   nodes_out is non-NULL it receives the tree node count,
+   failed walks included: the nodes were allocated either
+   way. */
 static Serial *serialize_or_error(FreyaVm *vm, FreyaValue value,
-                                  FreyaSpan span) {
+                                  FreyaSpan span,
+                                  size_t *nodes_out) {
     SerializeState state;
     Serial *node;
     memset(&state, 0, sizeof state);
     node = serialize_value(&state, value, 0);
     free((void *)state.sources);
     free(state.nodes);
+    if (nodes_out != NULL) {
+        *nodes_out = state.serial_nodes;
+    }
     if (state.failed) {
         freya_vm_runtime_error(vm, span,
             FREYA_DIAG_RUNTIME_CONCURRENCY, state.message);
@@ -796,59 +862,179 @@ static Serial *serialize_or_error(FreyaVm *vm, FreyaValue value,
     return node;
 }
 
-/* Prepares a borrowed value for a channel: a scalar copies
-   inline, everything else serializes. On a serialization
-   failure records the error on the VM and returns 0. */
+/* Prepares a borrowed value for a channel. A leaf (scalar,
+   string, flat scalar array, channel or join handle) crosses
+   with no Serial node; every other value serializes, so
+   sharing, cycles, and native references inside a graph are
+   preserved exactly as before. On a serialization failure
+   records the error on the VM and returns 0. */
 static int channel_value_from(FreyaVm *vm, FreyaValue value,
                               FreyaSpan span,
                               ChannelValue *out) {
-    out->node = NULL;
+    memset(out, 0, sizeof *out);
     out->scalar = freya_value_void();
     switch (value.kind) {
+    case FREYA_TYPE_VOID:
     case FREYA_TYPE_INTEGER:
-    case FREYA_TYPE_BOOLEAN:
     case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_U64:
+    case FREYA_TYPE_F32:
     case FREYA_TYPE_CHARACTER:
+    case FREYA_TYPE_BOOLEAN:
+    case FREYA_TYPE_RANGE:
+    case FREYA_TYPE_PTR:
+        /* No heap reference: the inline copy is the whole
+           transfer. Range carries all three words in the
+           value; ptr is the raw address, as in the tree. */
+        out->kind = CHANNEL_VALUE_SCALAR;
         out->scalar = value;
         return 1;
+    case FREYA_TYPE_STRING: {
+        /* One transit block, filled at send: the receiver
+           adopts it as its string object, so the bytes are
+           allocated and copied once, not once into a tree
+           and again into the receiver heap. The sender
+           string is untouched, immortal literals included. */
+        size_t capacity =
+            freya_value_string_capacity_for(value.string->length);
+        FreyaString *block = (FreyaString *)freya_xrealloc(
+            NULL, sizeof *block + capacity + 1);
+        block->refcount = 1;
+        block->length = value.string->length;
+        block->capacity = capacity;
+        memcpy(block->data, value.string->data,
+               value.string->length + 1);
+        out->kind = CHANNEL_VALUE_STRING;
+        out->block = block;
+        return 1;
+    }
+    case FREYA_TYPE_ARRAY: {
+        FreyaTypeKind flat;
+        if (flat_array_kind(value.array, &flat)) {
+            /* One transit block with the element slots copied
+               at send. The elements are scalars, so the copy
+               is the whole deep copy: receiver mutation of
+               the adopted array cannot reach the sender
+               array, and no element identity exists to
+               preserve. Slots past length stay unspecified,
+               as in every array object. */
+            size_t capacity = freya_value_array_capacity_for(
+                value.array->length);
+            FreyaArray *block = (FreyaArray *)freya_xrealloc(
+                NULL, sizeof *block +
+                          capacity * sizeof(FreyaValue));
+            block->refcount = 1;
+            block->length = value.array->length;
+            block->gc_trial = 0;
+            block->gc_color = FREYA_GC_BLACK;
+            block->gc_buffered = 0;
+            block->capacity = capacity;
+            memcpy(block->items, value.array->items,
+                   value.array->length * sizeof(FreyaValue));
+            out->kind = CHANNEL_VALUE_FLAT_ARRAY;
+            out->block = block;
+            return 1;
+        }
+        break;
+    }
+    case FREYA_TYPE_CHANNEL: {
+        ChannelState *channel = (ChannelState *)freya_value_as_ptr(
+            value.array->items[0]);
+        channel_retain(channel);
+        out->kind = CHANNEL_VALUE_NATIVE;
+        out->scalar.kind = value.kind;
+        out->native = channel;
+        return 1;
+    }
+    case FREYA_TYPE_JOIN_HANDLE: {
+        JoinState *join = (JoinState *)freya_value_as_ptr(
+            value.array->items[0]);
+        join_retain(join);
+        out->kind = CHANNEL_VALUE_NATIVE;
+        out->scalar.kind = value.kind;
+        out->native = join;
+        return 1;
+    }
     default:
-        out->node = serialize_or_error(vm, value, span);
-        return out->node != NULL;
+        break;
+    }
+    {
+        size_t nodes = 0;
+        out->node = serialize_or_error(vm, value, span, &nodes);
+        if (vm->stats != NULL) {
+            vm->stats->channel_serial_nodes += nodes;
+        }
+        if (out->node == NULL) {
+            return 0;
+        }
+        out->kind = CHANNEL_VALUE_SERIAL;
+        return 1;
     }
 }
 
 /* Drops a channel value that will never be received: a
-   scalar owns nothing, a tree returns its native
-   references. */
+   scalar owns nothing, a transit block is plain malloc
+   memory in no heap, a native leaf returns its reference,
+   and a tree returns every reference it captured. Clears
+   the value to EMPTY either way. */
 static void channel_value_dispose(ChannelValue *value) {
-    serial_dispose(value->node);
-    value->node = NULL;
+    switch (value->kind) {
+    case CHANNEL_VALUE_STRING:
+    case CHANNEL_VALUE_FLAT_ARRAY:
+        free(value->block);
+        break;
+    case CHANNEL_VALUE_NATIVE:
+        if (value->scalar.kind == FREYA_TYPE_CHANNEL) {
+            channel_release((ChannelState *)value->native);
+        } else {
+            join_release((JoinState *)value->native);
+        }
+        break;
+    case CHANNEL_VALUE_SERIAL:
+        serial_dispose(value->node);
+        break;
+    default:
+        break;
+    }
+    channel_value_clear(value);
 }
 
 /* Materializes a received channel value in this heap and
-   releases the transit form. */
+   releases the transit form. A transit block is adopted as
+   this heap's object, charged here exactly as a fresh
+   allocation of its capacity; a native leaf's reference
+   moves into the handle value built around it. */
 static FreyaValue channel_value_materialize(ChannelValue *value) {
     FreyaValue result;
-    if (value->node != NULL) {
+    switch (value->kind) {
+    case CHANNEL_VALUE_SCALAR:
+        result = value->scalar;
+        break;
+    case CHANNEL_VALUE_STRING:
+        result = freya_value_string_adopt(
+            (FreyaString *)value->block);
+        break;
+    case CHANNEL_VALUE_FLAT_ARRAY:
+        result = freya_value_array_adopt(
+            (FreyaArray *)value->block, FREYA_TYPE_ARRAY);
+        break;
+    case CHANNEL_VALUE_NATIVE:
+        result = native_handle_value(
+            value->scalar.kind, value->native,
+            value->scalar.kind == FREYA_TYPE_CHANNEL
+                ? FREYA_NATIVE_CHANNEL_TAG
+                : FREYA_NATIVE_JOIN_TAG);
+        break;
+    default:
         result = materialize_root(value->node);
         serial_clear_native(value->node);
         serial_free(value->node);
-        value->node = NULL;
-        return result;
+        break;
     }
-    switch (value->scalar.kind) {
-    case FREYA_TYPE_BOOLEAN:
-        return freya_value_boolean(
-            value->scalar.boolean_value);
-    case FREYA_TYPE_FLOAT:
-        return freya_value_float(value->scalar.float_value);
-    case FREYA_TYPE_CHARACTER:
-        return freya_value_character(
-            (uint32_t)value->scalar.integer_value);
-    default:
-        return freya_value_integer(
-            value->scalar.integer_value);
-    }
+    channel_value_clear(value);
+    return result;
 }
 
 static FreyaValue channel_new_internal(int64_t capacity) {
@@ -993,8 +1179,15 @@ static int channel_has_space(const ChannelState *state) {
 }
 
 /* A rendezvous send may hand off through the queue only to a
-   receiver already committed to waiting, and only in FIFO
-   order behind older pending sends. */
+   blocking receiver already committed to waiting in recv,
+   and only in FIFO order behind older pending sends. An
+   async receiver does not ready the handoff: the send parks
+   as a pending send until the receiver takes it, so a
+   rendezvous send completes only when a receiver takes the
+   value, in that observable order. That path costs the
+   same primitive polls as sender-first (begin, take, and
+   the two receiver polls per transfer), so there is no
+   suspend to remove without weakening the ordering. */
 static int channel_rendezvous_ready(const ChannelState *state) {
     return state->capacity == 0 && state->recv_waiters > 0 &&
            state->pending_head == NULL;
@@ -1069,7 +1262,7 @@ static void channel_promote_pending(ChannelState *state) {
         PendingSend *pending = state->pending_head;
         pending_remove(state, pending);
         channel_enqueue(state, pending->value);
-        pending->value.node = NULL;
+        channel_value_clear(&pending->value);
         pending->taken = 1;
         promoted = 1;
     }
@@ -1097,7 +1290,7 @@ static int channel_pop_locked(ChannelState *state,
         PendingSend *pending = state->pending_head;
         pending_remove(state, pending);
         *value_out = pending->value;
-        pending->value.node = NULL;
+        channel_value_clear(&pending->value);
         pending->taken = 1;
         found = 1;
         freya_cond_broadcast(&state->not_full);
@@ -1993,7 +2186,7 @@ FreyaValue freya_vm_thread_spawn(FreyaVm *vm, FreyaValue closure,
                                "thread_spawn expects a closure");
         return freya_value_void();
     }
-    serialized = serialize_or_error(vm, closure, span);
+    serialized = serialize_or_error(vm, closure, span, NULL);
     if (serialized == NULL) {
         return freya_value_void();
     }

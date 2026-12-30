@@ -287,6 +287,16 @@ typedef struct {
        operations, never with the square of the waiter
        count. */
     size_t channel_primitive_polls;
+    /* Serialized tree nodes allocated to carry channel
+       values. A scalar, a string, a flat scalar array, and
+       a channel or join handle cross as one inline or
+       transit-block leaf and allocate none, however many
+       transfers run; only a value graph (sharing, cycles,
+       nested heap values) allocates nodes, one per value
+       in the graph. Counted on the sending VM, so a send
+       from a worker thread with no stats of its own is not
+       counted here. */
+    size_t channel_serial_nodes;
     /* Non-blocking reactor runs (UV_RUN_NOWAIT) the scheduler
        issued between turns. A turn with runnable work and no
        pending io runs none: channel readiness is rechecked

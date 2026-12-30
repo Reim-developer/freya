@@ -30,6 +30,13 @@ in the superseded 0.2.0 section.
   anonymous function with that signature has that type, and
   a call through the value passes and returns places
   exactly as a direct call does.
+- A channel leaf value - a scalar, a string, a flat scalar
+  array, or a channel or join handle - now crosses with no
+  serialized tree node: scalars inline, a string or flat
+  array as one transit block the receiver heap adopts, and
+  a handle as its retained native state. Values with nested
+  heap values still deep-copy through the tree, preserving
+  sharing and cycles.
 - A method writeback now moves self back into the
   caller's slot instead of copying it there and then
   releasing the self copy, in the inlined splice, the
