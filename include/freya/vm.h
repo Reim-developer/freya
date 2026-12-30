@@ -294,6 +294,14 @@ typedef struct {
        so this count stays constant over channel-only and
        spawn-only programs however many turns they take. */
     size_t reactor_nowait_runs;
+    /* The most spawned tasks the scheduler retained at
+       once. Done tasks are compacted out of the retained
+       list as it fills, so sequential spawn-and-await keeps
+       this bounded by the compaction threshold instead of
+       growing with the total spawn count; tasks still
+       pending stay retained as roots for the outermost
+       block_on_task drop. */
+    size_t spawned_tasks_retained_peak;
     /* The most async HTTPS transfers active on the
        reactor's libcurl multi handle at once. Concurrent
        transfers are bounded by sockets, never by the
