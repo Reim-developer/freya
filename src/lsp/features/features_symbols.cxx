@@ -6,7 +6,6 @@
 #include <functional>
 #include <map>
 #include <set>
-#include <unordered_set>
 #include <utility>
 
 #include "freya/tools.h"
@@ -321,8 +320,27 @@ struct CompletionDedupKey {
     }
 };
 
-struct CompletionDedupHash {
-    std::size_t operator()(const CompletionDedupKey &key) const {
+/* Open-addressing dedup set over candidate views: one
+   flat allocation sized by the caller, no node allocation
+   per candidate the way a node hash set pays. */
+struct CompletionDedupSet {
+    std::vector<CompletionDedupKey> slots;
+    std::vector<char> used;
+    std::size_t count = 0;
+
+    void reserve(std::size_t expected) {
+        std::size_t capacity = 64;
+        while (capacity < expected * 2) {
+            capacity *= 2;
+        }
+        if (capacity > slots.size()) {
+            slots.assign(capacity, CompletionDedupKey{});
+            used.assign(capacity, 0);
+            count = 0;
+        }
+    }
+
+    static std::uint64_t hashOf(const CompletionDedupKey &key) {
         std::uint64_t hash = 1469598103934665603ull;
         auto mix = [&hash](std::string_view text) {
             for (unsigned char byte : text) {
@@ -336,7 +354,36 @@ struct CompletionDedupHash {
         if (key.byDetail) {
             mix(key.detail);
         }
-        return static_cast<std::size_t>(hash);
+        return hash;
+    }
+
+    bool insert(const CompletionDedupKey &key) {
+        if (slots.empty()) {
+            reserve(64);
+        }
+        if ((count + 1) * 2 > slots.size()) {
+            CompletionDedupSet grown;
+            grown.reserve(slots.size());
+            for (std::size_t i = 0; i < slots.size(); i++) {
+                if (used[i] != 0) {
+                    grown.insert(slots[i]);
+                }
+            }
+            *this = std::move(grown);
+        }
+        std::size_t mask = slots.size() - 1;
+        std::size_t at =
+            static_cast<std::size_t>(hashOf(key)) & mask;
+        while (used[at] != 0) {
+            if (slots[at] == key) {
+                return false;
+            }
+            at = (at + 1) & mask;
+        }
+        used[at] = 1;
+        slots[at] = key;
+        count++;
+        return true;
     }
 };
 
@@ -366,37 +413,35 @@ std::size_t countOccurrences(const std::string &text,
    over the sentinels, in one scan. */
 std::string spliceCompletionRange(const std::string &fragment,
                                   Range range) {
-    const std::string sentinels[4] = {
-        std::to_string(kSentinelStartLine),
-        std::to_string(kSentinelStartChar),
-        std::to_string(kSentinelEndLine),
-        std::to_string(kSentinelEndChar)};
     const std::string values[4] = {
         std::to_string(range.start.line),
         std::to_string(range.start.character),
         std::to_string(range.end.line),
         std::to_string(range.end.character)};
+    /* Every sentinel shares the prefix 98765432 and differs
+       in the last digit, so one search per occurrence
+       finds the next range number to splice. */
+    static const std::string prefix = "98765432";
     std::string out;
     out.reserve(fragment.size());
     std::size_t at = 0;
     while (at < fragment.size()) {
-        std::size_t best = std::string::npos;
-        int which = -1;
-        for (int i = 0; i < 4; i++) {
-            std::size_t found = fragment.find(sentinels[i], at);
-            if (found != std::string::npos &&
-                (best == std::string::npos || found < best)) {
-                best = found;
-                which = i;
-            }
-        }
-        if (which < 0) {
+        std::size_t found = fragment.find(prefix, at);
+        if (found == std::string::npos ||
+            found + prefix.size() >= fragment.size()) {
             out.append(fragment, at, std::string::npos);
             break;
         }
-        out.append(fragment, at, best - at);
+        char last = fragment[found + prefix.size()];
+        int which = last >= '1' && last <= '4' ? last - '1' : -1;
+        if (which < 0) {
+            out.append(fragment, at, found + prefix.size() - at);
+            at = found + prefix.size();
+            continue;
+        }
+        out.append(fragment, at, found - at);
         out += values[which];
-        at = best + sentinels[which].size();
+        at = found + prefix.size() + 1;
     }
     return out;
 }
@@ -419,8 +464,7 @@ JsonBuilder::Value Features::completion(
     (void)prefix;
 
     std::vector<CompletionCandidate> candidates;
-    std::unordered_set<CompletionDedupKey, CompletionDedupHash>
-        seen;
+    CompletionDedupSet seen;
     /* Storage for candidate views that name local strings
        (qualified path segments) and for index snapshots
        whose symbols candidates view into. */
@@ -432,7 +476,7 @@ JsonBuilder::Value Features::completion(
                             std::string_view documentation,
                             bool byDetail) {
         CompletionDedupKey key{label, detail, byDetail};
-        if (seen.insert(key).second) {
+        if (seen.insert(key)) {
             candidates.push_back(
                 {label, kind, detail, documentation});
         }
@@ -678,12 +722,24 @@ JsonBuilder::Value Features::completion(
         fingerprint ^= 0xffu;
         fingerprint *= 1099511628211ull;
     };
-    mix(std::to_string(candidates.size()));
+    /* Labels, kinds, and detail and documentation lengths:
+       the fingerprint only buckets, and the exact sequence
+       comparison below is what authorizes a hit, so hashing
+       every detail byte would pay for certainty the
+       comparison already provides. */
+    auto mixInt = [&fingerprint](std::uint64_t value) {
+        for (int i = 0; i < 8; i++) {
+            fingerprint ^= value & 0xffu;
+            fingerprint *= 1099511628211ull;
+            value >>= 8;
+        }
+    };
+    mixInt(candidates.size());
     for (const CompletionCandidate &candidate : candidates) {
         mix(candidate.label);
-        mix(std::to_string(candidate.kind));
-        mix(candidate.detail);
-        mix(candidate.documentation);
+        mixInt(static_cast<std::uint64_t>(candidate.kind));
+        mixInt(candidate.detail.size());
+        mixInt(candidate.documentation.size());
     }
 
     Document document(snapshot->uri(), text, 0);
