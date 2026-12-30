@@ -115,8 +115,8 @@ void test_regression_223_method_receiver_move(void) {
        return take the frame and helper paths. */
     expect_no_allocation_per_trip(
         WIDE_HEAD
-        "PRIVATE FUNCTION inc(IMMUTABLE VALUE value: integer) RETURNS "
-        "integer:\n"
+        "PRIVATE FUNCTION inc(IMMUTABLE VALUE value: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN value + 1\n"
         "END FUNCTION inc\n"
         "IMPLEMENT Wide:\n"
@@ -160,7 +160,7 @@ void test_regression_223_method_receiver_move(void) {
         "\tprint(counter.value)\n"
         "\tprint(counter.add(counter.bump()))\n"
         "\tprint(counter.value)\n"
-        "\tVARIABLE read: Function() RETURNS IMMUTABLE VALUE integer = "
+        "\tIMMUTABLE VALUE VARIABLE read: Function() RETURNS IMMUTABLE VALUE integer = "
         "ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE counter () "
         "RETURNS IMMUTABLE VALUE integer THEN counter.value\n"
         "\tprint(counter.bump())\n"
