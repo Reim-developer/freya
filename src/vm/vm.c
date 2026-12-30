@@ -161,20 +161,25 @@ FreyaValue freya_vm_defers_pack(FreyaVm *vm) {
     return packed;
 }
 
-void freya_vm_defers_unpack(FreyaVm *vm, FreyaValue packed) {
+void freya_vm_defers_unpack_into(FreyaVm *vm, FreyaValue packed,
+                                 FreyaVmDefer *scratch,
+                                 size_t scratch_capacity) {
     size_t i;
     size_t count;
-    vm->defers = NULL;
+    vm->defers = scratch;
     vm->defer_count = 0;
-    vm->defer_capacity = 0;
+    vm->defer_capacity = scratch_capacity;
     if (packed.kind != FREYA_TYPE_ARRAY ||
         packed.array->length == 0) {
         freya_value_release(packed);
         return;
     }
     count = packed.array->length / 2;
-    vm->defers = (FreyaVmDefer *)freya_vm_xrealloc(
-        NULL, count * sizeof *vm->defers);
+    if (count > scratch_capacity) {
+        vm->defers = (FreyaVmDefer *)freya_vm_xrealloc(
+            scratch, count * sizeof *vm->defers);
+        vm->defer_capacity = count;
+    }
     for (i = 0; i < count; i++) {
         vm->defers[i].closure = packed.array->items[i * 2];
         vm->defers[i].watermark =
@@ -182,7 +187,6 @@ void freya_vm_defers_unpack(FreyaVm *vm, FreyaValue packed) {
         packed.array->items[i * 2] = freya_value_void();
     }
     vm->defer_count = count;
-    vm->defer_capacity = count;
     freya_value_release(packed);
 }
 

@@ -24,6 +24,10 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A generator pull now recycles its execution stack
+  buffer, saved caller frames, defer buffer, and the
+  suspended stack shell instead of allocating and freeing
+  them on every element.
 - A small leaf method call now inlines into a general JIT
   caller like a small leaf function or closure, with the
   mutable-self writeback copied back through a capture or

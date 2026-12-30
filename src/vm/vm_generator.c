@@ -117,6 +117,7 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     size_t saved_count;
     size_t saved_capacity;
     FreyaVmFrame *saved_frames;
+    size_t saved_frames_capacity;
     size_t saved_frame_count;
     size_t saved_depth;
     FreyaValue saved_result;
@@ -165,9 +166,20 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     saved_count = vm->stack_count;
     saved_capacity = vm->stack_capacity;
     saved_frame_count = vm->frame_count;
-    saved_frames = (FreyaVmFrame *)freya_vm_xrealloc(
-        NULL, (saved_frame_count == 0 ? 1 : saved_frame_count) *
-                  sizeof *saved_frames);
+    saved_frames = vm->gen_scratch_frames;
+    {
+        size_t scratch_capacity =
+            vm->gen_scratch_frames_capacity;
+        vm->gen_scratch_frames = NULL;
+        vm->gen_scratch_frames_capacity = 0;
+        if (saved_frame_count > scratch_capacity) {
+            saved_frames = (FreyaVmFrame *)freya_vm_xrealloc(
+                saved_frames,
+                saved_frame_count * sizeof *saved_frames);
+            scratch_capacity = saved_frame_count;
+        }
+        saved_frames_capacity = scratch_capacity;
+    }
     memcpy(saved_frames, vm->frames,
            saved_frame_count * sizeof *saved_frames);
     saved_depth = vm->call_depth;
@@ -181,8 +193,14 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     vm->defer_capacity = 0;
     {
         FreyaValue gen_defers = state->items[GEN_DEFERS];
+        FreyaVmDefer *scratch = vm->gen_scratch_defers;
+        size_t scratch_capacity =
+            vm->gen_scratch_defers_capacity;
         state->items[GEN_DEFERS] = freya_value_void();
-        freya_vm_defers_unpack(vm, gen_defers);
+        vm->gen_scratch_defers = NULL;
+        vm->gen_scratch_defers_capacity = 0;
+        freya_vm_defers_unpack_into(vm, gen_defers, scratch,
+                                    scratch_capacity);
     }
 
     /* Move the suspended stack into a VM-owned buffer. The heap
@@ -191,15 +209,17 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     stack_array = state->items[GEN_STACK];
     count = (size_t)state->items[GEN_STACK_COUNT].integer_value;
     capacity = count < 256 ? 256 : count;
-    buffer = (FreyaValue *)freya_vm_xrealloc(
-        NULL, capacity * sizeof *buffer);
+    buffer = freya_vm_frame_buffer_acquire(vm, capacity,
+                                           &capacity);
     memcpy(buffer, stack_array.array->items,
            count * sizeof *buffer);
-    /* Void the heap slots (all zero bytes) so releasing the shell
-       does not release the transferred values a second time. */
+    /* Void the heap slots (all zero bytes) so the shell,
+       kept to hold the stack again at the next suspend,
+       does not release the transferred values a second
+       time. Its length resets then; until then the void
+       slots are exactly what a release would walk. */
     memset(stack_array.array->items, 0, count * sizeof *buffer);
     state->items[GEN_STACK] = freya_value_void();
-    freya_value_release(stack_array);
     state->items[GEN_STATE] = freya_value_integer(GEN_RUNNING);
 
     vm->stack = buffer;
@@ -280,9 +300,17 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
     }
 
     if (vm->suspended && !vm->failed) {
-        /* Suspend again: copy the stack back into the heap graph. */
-        FreyaValue suspended_stack =
-            freya_value_array(vm->stack_count);
+        /* Suspend again: copy the stack back into the heap
+           graph, reusing the shell the stack came from when
+           it still fits. */
+        FreyaValue suspended_stack;
+        if (stack_array.array->capacity >= vm->stack_count) {
+            suspended_stack = stack_array;
+            suspended_stack.array->length = vm->stack_count;
+        } else {
+            freya_value_release(stack_array);
+            suspended_stack = freya_value_array(vm->stack_count);
+        }
         memcpy(suspended_stack.array->items, vm->stack,
                vm->stack_count * sizeof *suspended_stack.array->items);
         state->items[GEN_STACK] = suspended_stack;
@@ -320,20 +348,33 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
         state->items[GEN_STACK] = freya_value_void();
         state->items[GEN_STACK_COUNT] = freya_value_integer(0);
         state->items[GEN_STATE] = freya_value_integer(GEN_DONE);
+        freya_value_release(stack_array);
     }
 
-    free(vm->stack);
+    freya_vm_frame_buffer_release(vm, vm->stack,
+                                  vm->stack_capacity);
     vm->stack = saved_stack;
     vm->stack_count = saved_count;
     vm->stack_capacity = saved_capacity;
     memcpy(vm->frames, saved_frames,
            saved_frame_count * sizeof *saved_frames);
-    free(saved_frames);
+    if (vm->gen_scratch_frames == NULL) {
+        vm->gen_scratch_frames = saved_frames;
+        vm->gen_scratch_frames_capacity = saved_frames_capacity;
+    } else {
+        /* A nested pull returned its buffer first; keep one. */
+        free(saved_frames);
+    }
     vm->frame_count = saved_frame_count;
     vm->call_depth = saved_depth;
     vm->result = saved_result;
     vm->suspended = saved_suspended;
-    free(vm->defers);
+    if (vm->gen_scratch_defers == NULL) {
+        vm->gen_scratch_defers = vm->defers;
+        vm->gen_scratch_defers_capacity = vm->defer_capacity;
+    } else {
+        free(vm->defers);
+    }
     vm->defers = saved_defers;
     vm->defer_count = saved_defer_count;
     vm->defer_capacity = saved_defer_capacity;

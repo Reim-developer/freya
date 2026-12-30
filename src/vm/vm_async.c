@@ -853,7 +853,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     {
         FreyaValue task_defers = future.array->items[FUT_DEFERS];
         future.array->items[FUT_DEFERS] = freya_value_void();
-        freya_vm_defers_unpack(vm, task_defers);
+        freya_vm_defers_unpack_into(vm, task_defers, NULL, 0);
     }
 
     stack_array = future.array->items[FUT_STACK];
