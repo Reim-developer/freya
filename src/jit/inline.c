@@ -42,9 +42,15 @@
 
    A small leaf method call splices the same way on the
    general path: the receiver is argument zero, and the
-   splice exit copies self back to the caller's writeback
+   splice exit moves self back to the caller's writeback
    slot before releasing the callee locals, exactly as the
-   RETURN handler does. A known small leaf closure call
+   RETURN handler does. The move is TAKE_LOCAL plus the
+   ordinary store: a plain self slot transfers its
+   allocation with no retain copy and no self release,
+   while a self slot shared through a capture or
+   reference cell retains a copy of the pointee and keeps
+   the cell for the local releases, so closures and
+   aliases sharing that place keep reading it. A known small leaf closure call
    splices the same way on the general path, behind a
    guard on the closure value
    itself. Provenance (which MAKE_CLOSURE a local was last
@@ -737,6 +743,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
                         memcpy(bytes + 1, &rel, 4);
                         emit_len = 5;
                     } else if (cop == FREYA_OPCODE_LOAD_LOCAL ||
+                               cop == FREYA_OPCODE_TAKE_LOCAL ||
                                cop == FREYA_OPCODE_LOAD_RAW_LOCAL ||
                                cop == FREYA_OPCODE_STORE_LOCAL ||
                                cop == FREYA_OPCODE_STORE_RAW_LOCAL ||
@@ -806,22 +813,27 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 if (failed) {
                     goto fail;
                 }
-                /* Splice exit (general path): copy self back
+                /* Splice exit (general path): move self back
                    for a method writeback, then release every
                    callee local, leaving the result on the
-                   stack. Scalar locals own nothing. The
-                   writeback load dereferences a capture or
-                   reference cell holding self and the store
-                   writes through a cell or reference in the
-                   caller slot, retaining the copy and
-                   releasing the old receiver before the
-                   callee locals release, exactly as the
-                   RETURN handler orders it. */
+                   stack. Scalar locals own nothing.
+                   TAKE_LOCAL transfers a plain self slot
+                   with no retain copy, leaving void for the
+                   release below, and retains a copy of the
+                   pointee when self is shared through a
+                   capture or reference cell, leaving that
+                   cell for the release. The store writes
+                   through a cell or reference in the caller
+                   slot and releases the old receiver before
+                   the callee locals release, exactly as the
+                   RETURN handler orders it. The result is a
+                   separately retained value, so moving self
+                   cannot free a result that aliases it. */
                 if (general && writeback != 0xFFFFu &&
                     callee->arity > 0) {
                     uint8_t load[3];
                     uint8_t store[3];
-                    load[0] = (uint8_t)FREYA_OPCODE_LOAD_LOCAL;
+                    load[0] = (uint8_t)FREYA_OPCODE_TAKE_LOCAL;
                     load[1] = (uint8_t)(base & 0xff);
                     load[2] = (uint8_t)(base >> 8);
                     store[0] = (uint8_t)FREYA_OPCODE_STORE_LOCAL;

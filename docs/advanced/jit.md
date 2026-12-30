@@ -192,7 +192,7 @@ Calls cross the boundary in both directions: native code calls
 scalar, general, VM, closure, method, and generator callees, and
 VM code, adapters, and core methods call native functions, under
 one shared limit of 256 nested calls. Mutating-receiver and
-`MUTABLE VARIABLE SELF` writeback copy the updated value back into the
+`MUTABLE VARIABLE SELF` writeback moves the updated value back into the
 caller's slot exactly as on the VM.
 
 ## Ownership and garbage collection
@@ -354,9 +354,12 @@ dispatch mapping each original loop head to its transformed
 offset and the transfer zeroing the inline area below the
 operand stack. A small leaf method call inlines into a general
 caller the same way, with the receiver as argument zero; the
-splice exit copies self back to the caller's writeback slot,
-writing through a capture or reference cell there, before
-releasing the callee locals, exactly as a frame return does. A
+splice exit moves self back to the caller's writeback slot
+with TAKE_LOCAL, writing through a capture or reference cell
+there, before releasing the callee locals, exactly as a frame
+return does; a self slot shared through a capture or
+reference cell copies its pointee instead, so closures and
+aliases sharing that place keep reading it. A
 known small leaf closure inlines the same way
 into a general caller, behind a run-time guard on the closure
 value itself: a matching closure binds its arguments and its

@@ -39,6 +39,44 @@ static FreyaValue deref_value(FreyaValue value) {
     return value;
 }
 
+/* Method writeback, shared by the VM RETURN handler and
+   the general JIT return helper so the two cannot drift.
+   A plain self slot moves: the frame is about to release
+   its locals, the result value is separately retained, and
+   no closure can hold the slot itself (capturing self
+   promotes it to a cell), so transferring the allocation
+   instead of retaining a copy and then releasing the
+   original changes no observable value. Reference fields
+   inside the value share their cells either way, and the
+   old receiver releases after the store, before the
+   remaining locals, exactly as the copy ordered it. A
+   self slot holding a capture cell or a reference cell
+   is shared with closures or aliases that must keep
+   reading the pointee after the return, so that case
+   retains a copy of the pointee and leaves the cell for
+   the frame release. The target writes through a capture
+   or reference cell, so a closure capturing the receiver
+   observes the mutation instead of a stale pointee. */
+void freya_vm_writeback_self(FreyaValue *self_slot,
+                             FreyaValue *target) {
+    FreyaValue value;
+    FreyaValue old;
+    while (target->kind == FREYA_TYPE_CELL ||
+           target->kind == FREYA_TYPE_REFERENCE) {
+        target = &target->array->items[0];
+    }
+    if (self_slot->kind == FREYA_TYPE_CELL ||
+        self_slot->kind == FREYA_TYPE_REFERENCE) {
+        value = freya_value_retain(*deref_slot(self_slot));
+    } else {
+        value = *self_slot;
+        *self_slot = freya_value_void();
+    }
+    old = *target;
+    *target = value;
+    freya_value_release(old);
+}
+
 /* Walks path steps from a root slot to the destination slot.
    Index operands sit on the stack from index_pos in path order.
    Step kinds: 0 field/tuple, 1 index, 2 enum payload. Returns

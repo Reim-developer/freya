@@ -670,6 +670,24 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
         }
         return general_push(infer, state, depth, state[slot]);
     }
+    case FREYA_OPCODE_TAKE_LOCAL: {
+        uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+        uint8_t loaded;
+        if (slot >= infer->function->max_locals) {
+            return 0;
+        }
+        loaded = general_loaded_kind(state[slot]);
+        /* A plain proven slot moves and is void after; a
+           cell, reference, or unproven slot keeps its
+           state, because the take may have retained a copy
+           of a shared pointee and left the cell in place. */
+        if (freya_jit_kind_is_proven(state[slot]) &&
+            state[slot] != FREYA_TYPE_CELL &&
+            state[slot] != FREYA_TYPE_REFERENCE) {
+            state[slot] = (uint8_t)FREYA_TYPE_VOID;
+        }
+        return general_push(infer, state, depth, loaded);
+    }
     case FREYA_OPCODE_STORE_LOCAL: {
         uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
         if (slot >= infer->function->max_locals ||

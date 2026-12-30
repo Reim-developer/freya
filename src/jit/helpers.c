@@ -506,7 +506,7 @@ int freya_jit_op_core_method(FreyaJitContext *context,
     return helper_finish(vm, frame);
 }
 
-/* Return: copy self back for a variable-self method, move the return
+/* Return: move self back for a variable-self method, move the return
    value into the frame result, and release every local and operand
    temporary below it (the ? early return fires mid-expression).
    Mirrors the VM RETURN handler with base 0. */
@@ -522,25 +522,12 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
     }
     value = freya_vm_pop(vm);
     if (frame->writeback_value != NULL && frame->locals > 0) {
-        FreyaValue self_value = vm->stack[0];
-        FreyaValue self_copy;
-        FreyaValue *target = frame->writeback_value;
-        FreyaValue old;
-        while (self_value.kind == FREYA_TYPE_CELL ||
-               self_value.kind == FREYA_TYPE_REFERENCE) {
-            self_value = self_value.array->items[0];
-        }
-        self_copy = freya_value_retain(self_value);
-        /* Write through a capture cell as the VM RETURN
-           handler does: replacing the cell itself would
-           leave closures reading the stale pointee. */
-        while (target->kind == FREYA_TYPE_CELL ||
-               target->kind == FREYA_TYPE_REFERENCE) {
-            target = &target->array->items[0];
-        }
-        old = *target;
-        *target = self_copy;
-        freya_value_release(old);
+        /* Move self back exactly as the VM RETURN handler
+           does, through a capture or reference cell in the
+           target; a self slot shared through a cell copies
+           instead. See freya_vm_writeback_self. */
+        freya_vm_writeback_self(&vm->stack[0],
+                                frame->writeback_value);
     }
     /* Reverse order, mirroring the VM RETURN handler:
        operand temporaries first, then locals newest
