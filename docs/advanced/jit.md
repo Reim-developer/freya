@@ -274,6 +274,14 @@ General path:
   no copy allocated; a capture or reference cell on the
   walk, an inline payload, or an index step takes the
   shared handler, which keeps the retained copy there.
+  A `LOAD_REFERENCE_PATH` walk of field and payload steps
+  to a place an earlier match already promoted is likewise
+  native: cells on the way in dereference as the shared
+  handler walks them, and the retained reference cell the
+  destination already holds is pushed with no helper call.
+  A destination not yet promoted, an inline payload, an
+  index step, and a longer walk take the shared handler,
+  so promotion itself keeps the one shared implementation.
 - Array indexing has a native fast path for an in-bounds `integer`
   index whose element is not a structure or tuple, when
   releasing the base array cannot free it and the array is
