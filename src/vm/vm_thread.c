@@ -122,10 +122,16 @@ typedef struct ChannelState {
     size_t async_recv_waiters;   /* async receivers waiting */
     /* Reactors of VMs with an async waiter or select on this
        channel: a state change wakes exactly these loops
-       through uv_async, never every parked VM. Each entry
-       holds a reactor reference; the waiter or select that
-       registered removes its entry when it stops waiting. */
-    FreyaReactor **reactors;
+       through uv_async, never every parked VM. One entry
+       per distinct reactor, however many waiters that VM
+       has on the channel: the count tracks those waiters,
+       and the entry holds one reactor reference while the
+       count is nonzero. Signaling therefore costs one
+       uv_async_send per waiting VM, never one per waiter. */
+    struct {
+        FreyaReactor *reactor;
+        size_t count;
+    } *reactors;
     size_t reactor_count;
     size_t reactor_capacity;
 } ChannelState;
@@ -179,7 +185,8 @@ static void channel_release(ChannelState *channel) {
            remain rather than leak the reactor reference. */
         size_t r;
         for (r = 0; r < channel->reactor_count; r++) {
-            freya_vm_reactor_release(channel->reactors[r]);
+            freya_vm_reactor_release(
+                channel->reactors[r].reactor);
         }
         free(channel->reactors);
     }
@@ -735,9 +742,22 @@ void *freya_vm_channel_identity(FreyaValue channel) {
 static void channel_signal_locked(ChannelState *state) {
     size_t i;
     for (i = 0; i < state->reactor_count; i++) {
-        freya_vm_reactor_wake(state->reactors[i]);
+        freya_vm_reactor_wake(state->reactors[i].reactor);
     }
-    freya_vm_reactor_signal();
+    /* The process-wide broadcast exists for one waiter: a
+       blocking select, which parks on the condition instead
+       of a loop. A blocking select registers select interest
+       on every case channel before it waits and removes it
+       only after it stops, so a state change that could
+       ready it always finds interest on this channel. With
+       no select interest here, no blocking select can be
+       waiting on this change and the broadcast is skipped;
+       an async select still wakes through its reactor
+       above. */
+    if (state->select_recv_interest > 0 ||
+        state->select_send_interest > 0) {
+        freya_vm_reactor_signal();
+    }
 }
 
 static void channel_signal(ChannelState *state) {
@@ -749,21 +769,31 @@ static void channel_signal(ChannelState *state) {
 void freya_vm_channel_interest_add(void *channel,
                                    FreyaReactor *reactor) {
     ChannelState *state = (ChannelState *)channel;
+    size_t i;
     if (reactor == NULL) {
         return;
     }
-    freya_vm_reactor_retain(reactor);
     freya_mutex_lock(&state->mutex);
+    for (i = 0; i < state->reactor_count; i++) {
+        if (state->reactors[i].reactor == reactor) {
+            state->reactors[i].count++;
+            freya_mutex_unlock(&state->mutex);
+            return;
+        }
+    }
     if (state->reactor_count == state->reactor_capacity) {
         state->reactor_capacity =
             state->reactor_capacity == 0
                 ? 4
                 : state->reactor_capacity * 2;
-        state->reactors = (FreyaReactor **)freya_xrealloc(
+        state->reactors = freya_xrealloc(
             state->reactors,
             state->reactor_capacity * sizeof *state->reactors);
     }
-    state->reactors[state->reactor_count++] = reactor;
+    freya_vm_reactor_retain(reactor);
+    state->reactors[state->reactor_count].reactor = reactor;
+    state->reactors[state->reactor_count].count = 1;
+    state->reactor_count++;
     freya_mutex_unlock(&state->mutex);
 }
 
@@ -771,23 +801,26 @@ void freya_vm_channel_interest_remove(void *channel,
                                       FreyaReactor *reactor) {
     ChannelState *state = (ChannelState *)channel;
     size_t i;
-    int found = 0;
+    int release = 0;
     if (reactor == NULL) {
         return;
     }
     freya_mutex_lock(&state->mutex);
     for (i = 0; i < state->reactor_count; i++) {
-        if (state->reactors[i] == reactor) {
-            state->reactors[i] =
-                state->reactors[--state->reactor_count];
-            found = 1;
+        if (state->reactors[i].reactor == reactor) {
+            if (--state->reactors[i].count == 0) {
+                state->reactors[i] =
+                    state->reactors[--state->reactor_count];
+                release = 1;
+            }
             break;
         }
     }
     freya_mutex_unlock(&state->mutex);
-    /* Release only the reference this entry held: a remove
-       without a matching add must not underflow the count. */
-    if (found) {
+    /* Release only when the last waiter of this reactor
+       left: a remove without a matching add must not
+       underflow the count or the reactor reference. */
+    if (release) {
         freya_vm_reactor_release(reactor);
     }
 }
