@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Last-use move elision for MUTABLE VALUE bindings.
+/* Last-use move elision for VALUE bindings.
    The explicit binding mode is the proof obligation: a
    value binding is not an alias, so its slot holds the
    only name for the value unless a reference binding, a
@@ -114,14 +114,17 @@ static void declare_binding(MoveAnalyzer *analyzer,
     binding = &analyzer->bindings[analyzer->count++];
     memset(binding, 0, sizeof *binding);
     binding->name = name;
-    /* Only a mutable value binding in a plain slot moves:
-       a reference binding names another place, a captured
-       mutable binding lives in a shared cell, method self
-       must stay for the receiver write-back, and an
-       immutable value binding is left to constant
-       propagation. */
+    /* Only a value binding in a plain slot moves: a
+       reference binding names another place, a captured
+       mutable binding lives in a shared cell, and method
+       self must stay for the receiver write-back.
+       Mutability does not matter: an immutable value
+       binding cannot be rebound and its place cannot be
+       aliased at all, so its last read is at least as
+       safe to move as a mutable one's. */
+    (void)is_mutable;
     binding->eligible_mode =
-        is_mutable && !is_reference && !is_captured && !is_self;
+        !is_reference && !is_captured && !is_self;
     binding->decl_loop_depth = analyzer->loop_depth;
 }
 

@@ -210,6 +210,7 @@ void test_regression_225_function_value_reference(void);
 void test_regression_226_channel_heap_leaf(void);
 void test_regression_227_map_shell_inline(void);
 void test_regression_228_mutable_value_move_elision(void);
+void test_regression_229_immutable_value_move_elision(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -422,5 +423,6 @@ int main(void) {
     RUN_TEST(test_regression_226_channel_heap_leaf);
     RUN_TEST(test_regression_227_map_shell_inline);
     RUN_TEST(test_regression_228_mutable_value_move_elision);
+    RUN_TEST(test_regression_229_immutable_value_move_elision);
     return UNITY_END();
 }

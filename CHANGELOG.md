@@ -37,6 +37,17 @@ in the superseded 0.2.0 section.
   a handle as its retained native state. Values with nested
   heap values still deep-copy through the tree, preserving
   sharing and cycles.
+- The proven last read of an `IMMUTABLE VALUE`
+  structure, tuple, or enumeration binding now moves
+  the value instead of copying it, the same elision a
+  `MUTABLE VALUE` binding already had: an immutable
+  binding cannot be rebound and its place cannot be
+  aliased, so a wider enumeration payload read as a
+  match scrutinee or transferred to another binding
+  allocates no fresh payload array. A binding read
+  again afterwards, declared outside the loop that
+  reads it, captured, passed by reference, or observed
+  by a deferred cleanup keeps the copy.
 - The proven last read of a `MUTABLE VALUE` structure,
   tuple, or enumeration binding now moves the value
   instead of copying it, so returning or transferring a
