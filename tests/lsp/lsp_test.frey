@@ -269,8 +269,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		run_suite(freya_lsp, ARRAY "--stdio" END, path::join(work, "binary"))
 	IMMUTABLE VALUE VARIABLE hostile: hippo::Outcome = run_hostile(freya_lsp, path::join(work, "hostile"))
 	IMMUTABLE VALUE VARIABLE total: integer = via_cli.checks + via_binary.checks + hostile.checks
-	IF total NOT EQUAL 256:
-		print("lsp harness: check count {total} does not match the pinned total 256")
+	IF total NOT EQUAL 258:
+		print("lsp harness: check count {total} does not match the pinned total 258")
 		RETURN 1
 	END
 	RETURN hippo::run_suites(ARRAY hippo::suite("lsp",
