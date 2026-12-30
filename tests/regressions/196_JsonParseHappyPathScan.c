@@ -158,7 +158,8 @@ static void expect_direct(DirectVm *direct, const char *data,
     TEST_ASSERT_EQUAL_UINT(variant, result.enum_variant);
     if (message != NULL) {
         TEST_ASSERT_EQUAL_STRING(
-            message, result.enum_payload->string->data);
+            message,
+            freya_value_enum_payload_borrowed(&result).string->data);
     }
     TEST_ASSERT_EQUAL_UINT_MESSAGE(
         scans, direct->stats.json_input_scans - before,

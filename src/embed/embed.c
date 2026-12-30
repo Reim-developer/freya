@@ -611,7 +611,8 @@ static int value_to_embed(FreyaEmbedVm *vm, FreyaValue value,
         FreyaEmbedValue payload = freya_embed_void();
         if (variant->payload != NULL &&
             variant->payload->kind != FREYA_TYPE_VOID) {
-            if (!value_to_embed(vm, *value.enum_payload,
+            if (!value_to_embed(vm,
+                               freya_value_enum_payload_borrowed(&value),
                                 depth + 1, &payload)) {
                 return 0;
             }

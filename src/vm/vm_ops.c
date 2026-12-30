@@ -45,13 +45,18 @@ static FreyaValue deref_value(FreyaValue value) {
    NULL after recording a bounds error. A mutating walk (a
    store, or reference promotion of the destination) first
    materializes a private payload slot when an enum step
-   crosses a shared void/boolean slot, so the write that
-   follows can never reach the shared slot or any alias of the
-   enum; a read-only walk borrows the shared slot as it is. */
+   crosses an inline scalar payload, so the write that
+   follows can never reach a copy taken before the promotion;
+   a read-only walk reconstructs an inline payload into the
+   caller's inline_temp instead of allocating a slot for a
+   read. An inline payload is a scalar, so no valid path
+   continues through it and the temp is written at most
+   once. */
 static FreyaValue *walk_path(FreyaVm *vm, const FreyaChunk *chunk,
                              size_t steps_offset, FreyaValue *slot,
                              uint16_t step_count, size_t index_pos,
-                             FreyaSpan span, int mutating) {
+                             FreyaSpan span, int mutating,
+                             FreyaValue *inline_temp) {
     uint16_t i;
     for (i = 0; i < step_count; i++) {
         uint8_t kind = chunk->code[steps_offset + i * 3];
@@ -77,8 +82,14 @@ static FreyaValue *walk_path(FreyaVm *vm, const FreyaChunk *chunk,
         } else if (kind == 2) {
             if (mutating) {
                 freya_value_enum_materialize_payload(slot);
+                slot = slot->enum_payload;
+            } else if (freya_value_enum_is_inline(slot)) {
+                *inline_temp =
+                    freya_value_enum_payload_borrowed(slot);
+                slot = inline_temp;
+            } else {
+                slot = slot->enum_payload;
             }
-            slot = slot->enum_payload;
         } else if (slot->kind == FREYA_TYPE_TUPLE) {
             slot = &slot->tuple_fields[field];
         } else {
@@ -114,9 +125,12 @@ static void store_path(FreyaVm *vm, size_t base, const FreyaChunk *chunk,
         }
     }
     value_pos = vm->stack_count - 1 - index_count;
-    slot = walk_path(vm, chunk, steps_offset,
-                     &vm->stack[base + root_slot], step_count,
-                     value_pos + 1, span, 1);
+    {
+        FreyaValue inline_temp = freya_value_void();
+        slot = walk_path(vm, chunk, steps_offset,
+                         &vm->stack[base + root_slot], step_count,
+                         value_pos + 1, span, 1, &inline_temp);
+    }
     if (slot != NULL) {
         FreyaValue value = vm->stack[value_pos];
         FreyaValue old;
@@ -173,9 +187,12 @@ void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
         }
     }
     index_pos = vm->stack_count - index_count;
-    slot = walk_path(vm, chunk, steps_offset,
-                     &vm->stack[base + root_slot], step_count,
-                     index_pos, span, 1);
+    {
+        FreyaValue inline_temp = freya_value_void();
+        slot = walk_path(vm, chunk, steps_offset,
+                         &vm->stack[base + root_slot], step_count,
+                         index_pos, span, 1, &inline_temp);
+    }
     while (vm->stack_count > index_pos) {
         freya_value_release(freya_vm_pop(vm));
     }
@@ -216,6 +233,7 @@ void freya_vm_op_load_path(FreyaVm *vm, size_t base,
     size_t i;
     size_t index_pos;
     FreyaValue *slot;
+    FreyaValue inline_temp = freya_value_void();
     for (i = 0; i < step_count; i++) {
         if (chunk->code[steps_offset + i * 3] == 1) {
             index_count++;
@@ -224,7 +242,7 @@ void freya_vm_op_load_path(FreyaVm *vm, size_t base,
     index_pos = vm->stack_count - index_count;
     slot = walk_path(vm, chunk, steps_offset,
                      &vm->stack[base + root_slot], step_count,
-                     index_pos, span, 0);
+                     index_pos, span, 0, &inline_temp);
     if (slot == NULL) {
         while (vm->stack_count > index_pos) {
             freya_value_release(freya_vm_pop(vm));
@@ -669,11 +687,16 @@ int freya_vm_scalar_equal(const FreyaValue *left,
         return left->range_start == right->range_start &&
                left->range_end == right->range_end &&
                left->range_inclusive == right->range_inclusive;
-    case FREYA_TYPE_ENUM:
+    case FREYA_TYPE_ENUM: {
+        FreyaValue left_payload =
+            freya_value_enum_payload_borrowed(left);
+        FreyaValue right_payload =
+            freya_value_enum_payload_borrowed(right);
         return left->enum_decl == right->enum_decl &&
                left->enum_variant == right->enum_variant &&
-               freya_vm_scalar_equal(left->enum_payload,
-                                   right->enum_payload);
+               freya_vm_scalar_equal(&left_payload,
+                                     &right_payload);
+    }
     case FREYA_TYPE_TUPLE: {
         size_t i;
         if (left->tuple_length != right->tuple_length) {
@@ -1046,7 +1069,7 @@ void freya_vm_op_enum_tag(FreyaVm *vm) {
 
 void freya_vm_op_enum_payload(FreyaVm *vm) {
     FreyaValue value = deref_value(freya_vm_pop(vm));
-    FreyaValue payload = freya_value_retain(*value.enum_payload);
+    FreyaValue payload = freya_value_enum_payload_retained(&value);
     freya_value_release(value);
     freya_vm_push(vm, deref_value(payload));
 }

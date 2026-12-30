@@ -16,8 +16,8 @@
    under one seed, once for the map under another) and its
    bucket chain probed twice (once to find, once to place),
    and a small object zeroed 16 buckets whatever its size.
-   Conversion now shares the runtime's immutable void/boolean
-   payload slots for Null and Boolean, hashes each key once
+   Conversion now carries Null, Boolean, and Number payloads
+   inline in the enum value, hashes each key once
    with the map's own string hash and hands that hash to a
    single-probe insert, and presizes the map exactly to the
    object's entry count.
@@ -27,10 +27,10 @@
    bucket probe count over the same object (one chain walk
    per insert; the old find-then-place walk examines roughly
    twice as many slots and cannot meet the bound). The cases
-   around them lock what sharing must not change: duplicate
+   around them lock what the inline payload must not change: duplicate
    and escaped keys, mutation independence between values
-   and between parses, retain/release of a shared payload,
-   materializing a private slot before a write, a shared
+   and between parses, retain/release of an inline payload,
+   materializing a private slot before a write, an inline
    payload inside a collected cycle, and cleanup of a
    partial conversion past the depth cap. */
 
@@ -48,7 +48,7 @@ static const char *SOURCE =
     "END FUNCTION show\n"
     "PRIVATE FUNCTION main() RETURNS void:\n"
     /* Duplicate keys, one escaped: last value, first
-       position, among shared scalars. */
+       position, among inline scalars. */
     "\tshow(\"{{\\\"a\\\": true, \\\"b\\\": null, "
     "\\\"\\\\u0061\\\": false}\")\n"
     /* Mutation independence: two parses of one document,
@@ -91,8 +91,8 @@ static const char *SOURCE =
     "\t\tEND\n"
     "\tEND\n"
     /* A parsed Boolean inside a reference cycle: the
-       collector must reclaim the cycle without freeing the
-       shared payload slot. */
+       collector must reclaim the cycle without pooling
+       the inline payload bits. */
     "\tVARIABLE parsed: JsonValue = json::parse("
     "\"{{\\\"flag\\\":true,\\\"off\\\":false,"
     "\\\"none\\\":null}\") OTHERWISE ERROR\n"
@@ -153,6 +153,11 @@ static FreyaValue direct_parse(DirectVm *direct, const char *data,
                                freya_value_string(data, length));
 }
 
+/* The borrowed payload of a direct enum value. */
+static FreyaValue direct_payload(FreyaValue value) {
+    return freya_value_enum_payload_borrowed(&value);
+}
+
 void test_regression_198_json_conversion_ownership(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult jit = run_source_options(SOURCE, 1, 1);
@@ -178,45 +183,57 @@ void test_regression_198_json_conversion_ownership(void) {
 
     direct_init(&direct);
 
-    /* Singleton identity: equal scalars share one payload
-       slot, distinct scalars do not, and retaining a shared
-       enum allocates nothing and shares the slot. Releasing
-       the retained copy leaves the original intact, and
-       materializing a private slot before a write leaves
-       every other alias unchanged. */
+    /* Inline identity: scalar payloads ride inside the enum
+       value with no slot to share, retaining one allocates
+       nothing and copies the bits, and releasing the copy
+       leaves the original intact. Materializing a private
+       slot before a write leaves every other value
+       unchanged. */
     {
         FreyaValue result = direct_parse(
             &direct, "[true,true,false,null]", 22);
         FreyaValue array;
         FreyaValue retained;
         FreyaValue materialized;
+        size_t allocations_before;
         TEST_ASSERT_EQUAL_UINT(0, result.enum_variant);
-        array = *result.enum_payload->enum_payload;
+        array = direct_payload(direct_payload(result));
         TEST_ASSERT_EQUAL_UINT(4, array.array->length);
-        TEST_ASSERT_TRUE(freya_value_enum_payload_is_shared(
-            array.array->items[0].enum_payload));
-        TEST_ASSERT_EQUAL_PTR(
-            array.array->items[0].enum_payload,
-            array.array->items[1].enum_payload);
-        TEST_ASSERT_TRUE(array.array->items[0].enum_payload !=
-                         array.array->items[2].enum_payload);
-        TEST_ASSERT_TRUE(array.array->items[0].enum_payload !=
-                         array.array->items[3].enum_payload);
+        TEST_ASSERT_TRUE(freya_value_enum_is_inline(
+            &array.array->items[0]));
+        TEST_ASSERT_TRUE(freya_value_enum_is_inline(
+            &array.array->items[2]));
+        TEST_ASSERT_TRUE(freya_value_enum_is_inline(
+            &array.array->items[3]));
+        TEST_ASSERT_EQUAL_INT(
+            1, direct_payload(array.array->items[0])
+                   .boolean_value);
+        TEST_ASSERT_EQUAL_INT(
+            0, direct_payload(array.array->items[2])
+                   .boolean_value);
+        TEST_ASSERT_EQUAL_INT(
+            FREYA_TYPE_VOID,
+            direct_payload(array.array->items[3]).kind);
+        allocations_before = freya_runtime_total_allocations();
         retained = freya_value_retain(array.array->items[0]);
-        TEST_ASSERT_EQUAL_PTR(array.array->items[0].enum_payload,
-                              retained.enum_payload);
+        TEST_ASSERT_EQUAL_UINT(
+            allocations_before,
+            freya_runtime_total_allocations());
+        TEST_ASSERT_TRUE(freya_value_enum_is_inline(&retained));
         freya_value_release(retained);
         TEST_ASSERT_EQUAL_INT(
-            1, array.array->items[0].enum_payload->boolean_value);
+            1, direct_payload(array.array->items[0])
+                   .boolean_value);
         materialized = freya_value_retain(array.array->items[0]);
         freya_value_enum_materialize_payload(&materialized);
-        TEST_ASSERT_FALSE(freya_value_enum_payload_is_shared(
-            materialized.enum_payload));
+        TEST_ASSERT_FALSE(freya_value_enum_is_inline(&materialized));
         materialized.enum_payload->boolean_value = 0;
         TEST_ASSERT_EQUAL_INT(
-            1, array.array->items[0].enum_payload->boolean_value);
+            1, direct_payload(array.array->items[0])
+                   .boolean_value);
         TEST_ASSERT_EQUAL_INT(
-            1, array.array->items[1].enum_payload->boolean_value);
+            1, direct_payload(array.array->items[1])
+                   .boolean_value);
         freya_value_release(materialized);
         freya_value_release(result);
     }
@@ -224,10 +241,11 @@ void test_regression_198_json_conversion_ownership(void) {
         baseline, freya_runtime_live_objects(),
         "heap objects leaked");
 
-    /* Allocation bound: 1000 shared scalars allocate the
+    /* Allocation bound: 1000 inline scalars allocate the
        input string, the result payload, the array payload,
        and the array object, and nothing per scalar. Without
-       sharing this is 1000 payload slots over the bound. */
+       the inline payload this is 1000 payload slots over
+       the bound. */
     document = (char *)malloc(8192);
     TEST_ASSERT_NOT_NULL(document);
     at = 0;
@@ -295,9 +313,12 @@ void test_regression_198_json_conversion_ownership(void) {
                  "2000-key parse probed %zu bucket slots",
                  probes);
         TEST_ASSERT_TRUE_MESSAGE(probes <= 3200, message);
-        TEST_ASSERT_EQUAL_UINT(
-            2000,
-            freya_vm_map_count(result.enum_payload->enum_payload));
+        {
+            FreyaValue object =
+                direct_payload(direct_payload(result));
+            TEST_ASSERT_EQUAL_UINT(
+                2000, freya_vm_map_count(&object));
+        }
         freya_value_release(result);
     }
     free(document);
@@ -309,13 +330,16 @@ void test_regression_198_json_conversion_ownership(void) {
         TEST_ASSERT_EQUAL_UINT(0, result.enum_variant);
         TEST_ASSERT_EQUAL_UINT(
             3, freya_vm_string_key_hashes() - hashes_before);
-        TEST_ASSERT_EQUAL_UINT(
-            2, freya_vm_map_count(result.enum_payload->enum_payload));
-        entries =
-            freya_vm_map_entries(result.enum_payload->enum_payload);
+        {
+            FreyaValue object =
+                direct_payload(direct_payload(result));
+            TEST_ASSERT_EQUAL_UINT(
+                2, freya_vm_map_count(&object));
+            entries = freya_vm_map_entries(&object);
+        }
         TEST_ASSERT_EQUAL_STRING("a", entries[0].string->data);
         TEST_ASSERT_TRUE(
-            entries[1].enum_payload->float_value == 3.0);
+            direct_payload(entries[1]).float_value == 3.0);
         TEST_ASSERT_EQUAL_STRING("b", entries[2].string->data);
         freya_value_release(result);
     }
@@ -323,13 +347,13 @@ void test_regression_198_json_conversion_ownership(void) {
         baseline, freya_runtime_live_objects(),
         "heap objects leaked");
 
-    /* A shared payload inside a collected cycle, built
+    /* An inline payload inside a collected cycle, built
        directly: the collector reclaims the map cycle and
-       must not pool or free the shared slot. A parse after
-       the collection still yields the same shared true. */
+       must not pool the payload bits as a slot. A parse
+       after the collection still yields the same true. */
     {
         FreyaValue map = freya_vm_map_new();
-        FreyaValue flag = freya_value_enum_shared_payload(
+        FreyaValue flag = freya_value_enum(
             &direct_json_decl, 1, freya_value_boolean(1));
         freya_vm_map_insert_owned(
             &map, freya_value_string("flag", 4), flag);
@@ -341,14 +365,16 @@ void test_regression_198_json_conversion_ownership(void) {
         freya_gc_collect();
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
             baseline, freya_runtime_live_objects(),
-            "cycle with a shared payload leaked");
+            "cycle with an inline payload leaked");
         {
             FreyaValue result =
                 direct_parse(&direct, "[true]", 6);
             TEST_ASSERT_EQUAL_INT(
-                1, result.enum_payload->enum_payload->array
-                       ->items[0]
-                       .enum_payload->boolean_value);
+                1,
+                direct_payload(
+                    direct_payload(direct_payload(result))
+                        .array->items[0])
+                    .boolean_value);
             freya_value_release(result);
         }
     }
@@ -357,7 +383,7 @@ void test_regression_198_json_conversion_ownership(void) {
         "heap objects leaked");
 
     /* Partial conversion past the depth cap releases the
-       converted prefix, shared scalars and interned keys
+       converted prefix, inline scalars and interned keys
        included, and names the bracket past the cap. */
     document = (char *)malloc(8192);
     TEST_ASSERT_NOT_NULL(document);
@@ -374,9 +400,9 @@ void test_regression_198_json_conversion_ownership(void) {
         FreyaValue result = direct_parse(&direct, document, at);
         TEST_ASSERT_EQUAL_UINT(1, result.enum_variant);
         TEST_ASSERT_TRUE_MESSAGE(
-            strstr(result.enum_payload->string->data,
+            strstr(direct_payload(result).string->data,
                    "JSON nesting is deeper than 128") != NULL,
-            result.enum_payload->string->data);
+            direct_payload(result).string->data);
         freya_value_release(result);
     }
     free(document);

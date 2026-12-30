@@ -190,11 +190,14 @@ static void emit_deref_rcx(Gen *gen) {
 }
 
 /* Copy the 32-byte value at rsi to the operand top and retain it.
-   Struct/tuple/enum values copy through the helper; strings and
-   array-like values retain by incrementing the refcount inline. */
+   Struct, tuple, and slotted enum values copy through the
+   helper; an inline scalar enum copies plainly, as scalars
+   do; strings and array-like values retain by incrementing
+   the refcount inline. */
 static void emit_load_retain(Gen *gen, int deref_cell) {
     size_t slow[3];
     size_t done;
+    size_t enum_done;
     size_t range_done;
     size_t next;
     size_t i;
@@ -220,7 +223,14 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRUCT);
     slow[0] = emit_jcc(gen, 0x84);
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_ENUM);
-    slow[1] = emit_jcc(gen, 0x84);
+    {
+        size_t not_enum = emit_jcc(gen, 0x85); /* jne not_enum */
+        EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0x04, 0x00);
+        /* cmp dword [r12+4], 0 (inline payload marker) */
+        enum_done = emit_jcc(gen, 0x85); /* jne done */
+        slow[1] = emit_jmp(gen);
+        patch_here(gen, not_enum);
+    }
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_TUPLE);
     slow[2] = emit_jcc(gen, 0x84);
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_RANGE);
@@ -245,6 +255,7 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     }
     patch_here(gen, range_done);
     patch_here(gen, done);
+    patch_here(gen, enum_done);
     EMIT(gen, 0x49, 0x83, 0xc4, 0x20);         /* add r12, 32 */
     next = emit_jmp(gen);
     for (i = 0; i < 3; i++) {
@@ -273,8 +284,11 @@ static int kind_is_scalar(uint8_t kind) {
    it, with the kind proven by slot kind inference: no cell
    dereference and no classification chain. Scalars copy
    plainly, strings and array-like values increment the
-   refcount inline (never an immortal count), and struct,
-   tuple, and enum copies go straight to the retain helper. */
+   refcount inline (never an immortal count), struct and
+   tuple copies go straight to the retain helper, and an
+   enum copy checks the inline marker first: an inline
+   scalar payload copies plainly, a slotted payload takes
+   the helper. */
 static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
     EMIT(gen, 0x48, 0x8b, 0x06);
     EMIT(gen, 0x49, 0x89, 0x04, 0x24);
@@ -286,6 +300,12 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
     EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x18);
     if (kind == FREYA_TYPE_STRUCT || kind == FREYA_TYPE_TUPLE ||
         kind == FREYA_TYPE_ENUM) {
+        size_t inline_done = 0;
+        if (kind == FREYA_TYPE_ENUM) {
+            EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0x04, 0x00);
+            /* cmp dword [r12+4], 0 (inline payload marker) */
+            inline_done = emit_jcc(gen, 0x85); /* jne done */
+        }
 #if FREYA_JIT_WINDOWS
         EMIT(gen, 0x4c, 0x89, 0xe1); /* mov rcx, r12 */
         EMIT(gen, 0x48, 0x89, 0xf2); /* mov rdx, rsi */
@@ -293,6 +313,9 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
         EMIT(gen, 0x4c, 0x89, 0xe7); /* mov rdi, r12 */
 #endif
         emit_call_rax(gen, (uintptr_t)&freya_jit_retain_into);
+        if (kind == FREYA_TYPE_ENUM) {
+            patch_here(gen, inline_done);
+        }
     } else if (!kind_is_scalar(kind)) {
         size_t immortal_done;
         EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0x08);
@@ -306,8 +329,9 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
 }
 
 /* Store the value at [r12+value_disp] into the slot in rcx
-   and pop pop_bytes of operands. A scalar old value is
-   overwritten inline; a heap old value goes through the
+   and pop pop_bytes of operands. A scalar, range, or
+   inline-enum old value is overwritten inline; a heap old
+   value goes through the
    store helper, which stores before it releases so a
    synchronous collection cannot subtract the heap edge
    twice. Shared by STORE_LOCAL, the one-step field store
@@ -317,9 +341,21 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
 static void emit_store_value_rcx(Gen *gen, int value_disp,
                                  int pop_bytes) {
     size_t slow;
+    size_t slow2;
+    size_t inline_old;
+    size_t inline_old2;
     size_t next;
     EMIT(gen, 0x83, 0x39, FREYA_TYPE_STRING);
-    slow = emit_jcc(gen, 0x83); /* jae slow (heap old value) */
+    inline_old = emit_jcc(gen, 0x82); /* jb inline (scalar old) */
+    EMIT(gen, 0x83, 0x39, FREYA_TYPE_RANGE);
+    inline_old2 = emit_jcc(gen, 0x84); /* je inline */
+    EMIT(gen, 0x83, 0x39, FREYA_TYPE_ENUM);
+    slow = emit_jcc(gen, 0x85); /* jne slow (heap old value) */
+    EMIT(gen, 0x83, 0x79, 0x04, 0x00);
+    /* cmp dword [rcx+4], 0 (inline payload marker) */
+    slow2 = emit_jcc(gen, 0x84); /* je slow (slotted payload) */
+    patch_here(gen, inline_old);
+    patch_here(gen, inline_old2);
     /* Copy the value to [rcx]; ownership transfers. */
     EMIT(gen, 0x49, 0x8b, 0x44, 0x24, (uint8_t)value_disp);
     EMIT(gen, 0x48, 0x89, 0x01);
@@ -335,6 +371,7 @@ static void emit_store_value_rcx(Gen *gen, int value_disp,
     EMIT(gen, 0x49, 0x83, 0xec, (uint8_t)pop_bytes);
     next = emit_jmp(gen);
     patch_here(gen, slow);
+    patch_here(gen, slow2);
 #if FREYA_JIT_WINDOWS
     /* target is already in rcx, the first argument */
     EMIT(gen, 0x49, 0x8d, 0x54, 0x24,
@@ -359,8 +396,13 @@ static void emit_store_top_rcx(Gen *gen) {
    emit_load_retain, which also dereferences a reference or
    capture cell in the final slot. Structure and tuple field
    arrays both sit at offset 16 of the value, the enum payload
-   slot at offset 24, and array items at offset 40 of the array
-   object. Each step checks the kind it steps into and an index
+   slot or inline payload bits at offset 24 with the inline
+   marker at offset 4, and array items at offset 40 of the
+   array object. A payload step that ends the walk decodes an
+   inline payload straight into the result slot; an inline
+   payload in an intermediate step takes the helper, as a
+   scalar has no place to walk into. Each step checks the
+   kind it steps into and an index
    step checks the index kind and bounds; any failed check
    leaves the index operands on the stack for the shared
    handler, which records the exact diagnostic at the exact
@@ -384,6 +426,7 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
     uint16_t index_pos = 0;
     size_t helper[24];
     size_t helper_count = 0;
+    size_t inline_done = 0;
     size_t next;
     if (steps > 8) {
         return 0;
@@ -425,12 +468,61 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
             /* lea rsi, [rsi+field*32] */
             freya_emit_u32(&gen->code, (uint32_t)(field * 32));
         } else if (kind == 2) {
+            int final_payload =
+                (fusion == FREYA_OPCODE_ENUM_PAYLOAD &&
+                 i == steps) ||
+                (fusion < 0 && i + 1 == steps);
             EMIT(gen, 0x83, 0x3e, FREYA_TYPE_ENUM);
             /* cmp dword [rsi], enum */
             helper[helper_count++] = emit_jcc(gen, 0x85);
             /* jne helper */
-            EMIT(gen, 0x48, 0x8b, 0x76, 0x18);
-            /* mov rsi, [rsi+24] (payload slot) */
+            EMIT(gen, 0x83, 0x7e, 0x04, 0x00);
+            /* cmp dword [rsi+4], 0 (inline payload marker) */
+            if (!final_payload) {
+                helper[helper_count++] = emit_jcc(gen, 0x85);
+                /* jne helper (inline intermediate payload) */
+                EMIT(gen, 0x48, 0x8b, 0x76, 0x18);
+                /* mov rsi, [rsi+24] (payload slot) */
+            } else {
+                size_t slot_path = emit_jcc(gen, 0x84);
+                /* je slot_path */
+                /* Decode the inline payload into the result
+                   slot, over the index operands the walk has
+                   consumed: kind from the marker, bits from
+                   offset 24, the rest zero. The root local
+                   keeps its enum; nothing is retained or
+                   released for a scalar payload. */
+                EMIT(gen, 0x8b, 0x46, 0x04);
+                /* mov eax, [rsi+4] (marker) */
+                EMIT(gen, 0xff, 0xc8); /* dec eax */
+                EMIT(gen, 0x48, 0x8b, 0x56, 0x18);
+                /* mov rdx, [rsi+24] (payload bits) */
+                EMIT(gen, 0x49, 0x8d, 0x8c, 0x24);
+                /* lea rcx, [r12-indexes*32] (result slot) */
+                freya_emit_u32(
+                    &gen->code,
+                    (uint32_t)(-(int32_t)indexes * 32));
+                EMIT(gen, 0x89, 0x01); /* mov [rcx], eax */
+                EMIT(gen, 0xc7, 0x41, 0x04);
+                freya_emit_u32(&gen->code, 0);
+                /* mov dword [rcx+4], 0 */
+                EMIT(gen, 0x48, 0x89, 0x51, 0x08);
+                /* mov [rcx+8], rdx */
+                EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+                EMIT(gen, 0x48, 0x89, 0x41, 0x10);
+                EMIT(gen, 0x48, 0x89, 0x41, 0x18);
+                EMIT(gen, 0x4c, 0x8d, 0x61, 0x20);
+                /* lea r12, [rcx+32] */
+                if (fusion >= 0) {
+                    EMIT(gen, 0xe9);
+                    freya_jit_emit_jump_to(gen, after_fusion);
+                } else {
+                    inline_done = emit_jmp(gen);
+                }
+                patch_here(gen, slot_path);
+                EMIT(gen, 0x48, 0x8b, 0x76, 0x18);
+                /* mov rsi, [rsi+24] (payload slot) */
+            }
         } else {
             int32_t slot_disp =
                 -(int32_t)(indexes - index_pos) * 32;
@@ -506,6 +598,9 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
         locals, depth);
     if (fusion < 0) {
         patch_here(gen, next);
+        if (inline_done != 0) {
+            patch_here(gen, inline_done);
+        }
     }
     return 1;
 }
@@ -937,9 +1032,27 @@ static void emit_copy_top_to_native_temp(Gen *gen) {
 static void emit_enum_tag_inline(Gen *gen) {
     size_t helper;
     size_t next;
+    size_t release_path;
     EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_ENUM);
     /* cmp dword [r12-32], enum */
     helper = emit_jcc(gen, 0x85); /* jne helper */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe4, 0x00);
+    /* cmp dword [r12-28], 0 (inline payload marker) */
+    release_path = emit_jcc(gen, 0x84); /* je release_path */
+    /* Inline payload: releasing the enum is a no-op, so the
+       tag replaces it in place with no call. */
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xf0);
+    /* mov rax, [r12-16] (variant) */
+    EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe0);
+    freya_emit_u32(&gen->code, FREYA_TYPE_INTEGER);
+    EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe4);
+    freya_emit_u32(&gen->code, 0);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xe8);
+    EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf0);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf8);
+    next = emit_jmp(gen);
+    patch_here(gen, release_path);
     /* One 80-byte native frame: shadow space, the variant at
        [rsp+40], and the base copy at [rsp+48] for the release,
        so the variant survives the release call. */
@@ -975,9 +1088,12 @@ static void emit_enum_tag_inline(Gen *gen) {
     EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
     EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf0);
     EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf8);
-    next = emit_jmp(gen);
-    patch_here(gen, helper);
-    emit_sp_call_none(gen, (uintptr_t)&freya_jit_enum_tag);
+    {
+        size_t next2 = emit_jmp(gen);
+        patch_here(gen, helper);
+        emit_sp_call_none(gen, (uintptr_t)&freya_jit_enum_tag);
+        patch_here(gen, next2);
+    }
     patch_here(gen, next);
 }
 
@@ -996,15 +1112,111 @@ static void emit_extract_top_inline(Gen *gen) {
 static void emit_enum_payload_inline(Gen *gen) {
     size_t helper;
     size_t next;
+    size_t slot_path;
     EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_ENUM);
     /* cmp dword [r12-32], enum */
     helper = emit_jcc(gen, 0x85); /* jne helper */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe4, 0x00);
+    /* cmp dword [r12-28], 0 (inline payload marker) */
+    slot_path = emit_jcc(gen, 0x84); /* je slot_path */
+    /* Decode the inline payload in place: kind from the
+       marker, bits from offset 24, the rest zero. */
+    EMIT(gen, 0x41, 0x8b, 0x44, 0x24, 0xe4);
+    /* mov eax, [r12-28] (marker) */
+    EMIT(gen, 0xff, 0xc8); /* dec eax */
+    EMIT(gen, 0x49, 0x8b, 0x4c, 0x24, 0xf8);
+    /* mov rcx, [r12-8] (payload bits) */
+    EMIT(gen, 0x41, 0x89, 0x44, 0x24, 0xe0);
+    /* mov [r12-32], eax */
+    EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe4);
+    freya_emit_u32(&gen->code, 0);
+    EMIT(gen, 0x49, 0x89, 0x4c, 0x24, 0xe8);
+    /* mov [r12-24], rcx */
+    EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf0);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf8);
+    next = emit_jmp(gen);
+    patch_here(gen, slot_path);
     EMIT(gen, 0x49, 0x8b, 0x74, 0x24, 0xf8);
     /* mov rsi, [r12-8] (payload slot) */
     emit_extract_top_inline(gen);
+    {
+        size_t next2 = emit_jmp(gen);
+        patch_here(gen, helper);
+        emit_sp_call_none(gen, (uintptr_t)&freya_jit_enum_payload);
+        patch_here(gen, next2);
+    }
+    patch_here(gen, next);
+}
+
+/* Inline BUILD_ENUM for a scalar payload: transform the
+   operand top in place into the enum, with the payload kind
+   plus one in the marker word and the normalized payload
+   bits at offset 24. A heap, range, or pointer payload
+   takes the specialized helper, which builds the owned
+   slot exactly as the VM handler does. */
+static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
+                                   uint16_t variant) {
+    size_t helper;
+    size_t next;
+    size_t not_bool;
+    size_t not_i32;
+    size_t not_u32;
+    size_t not_char;
+    size_t not_void;
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_BOOLEAN);
+    /* cmp dword [r12-32], boolean (last scalar kind) */
+    helper = emit_jcc(gen, 0x87); /* ja helper */
+    EMIT(gen, 0x41, 0x8b, 0x44, 0x24, 0xe0);
+    /* mov eax, [r12-32] (payload kind) */
+    EMIT(gen, 0x49, 0x8b, 0x4c, 0x24, 0xe8);
+    /* mov rcx, [r12-24] (payload bits) */
+    /* Normalize the bits exactly as freya_value_enum does,
+       so a producer that left the upper word unspecified
+       still reconstructs the same payload. */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_BOOLEAN);
+    not_bool = emit_jcc(gen, 0x85);
+    EMIT(gen, 0x48, 0x85, 0xc9); /* test rcx, rcx */
+    EMIT(gen, 0xb9);
+    freya_emit_u32(&gen->code, 0); /* mov ecx, 0 */
+    EMIT(gen, 0x0f, 0x95, 0xc1);   /* setne cl */
+    patch_here(gen, not_bool);
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_I32);
+    not_i32 = emit_jcc(gen, 0x85);
+    EMIT(gen, 0x48, 0x63, 0xc9); /* movsxd rcx, ecx */
+    patch_here(gen, not_i32);
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_U32);
+    not_u32 = emit_jcc(gen, 0x85);
+    EMIT(gen, 0x89, 0xc9); /* mov ecx, ecx */
+    patch_here(gen, not_u32);
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_CHARACTER);
+    not_char = emit_jcc(gen, 0x85);
+    EMIT(gen, 0x89, 0xc9); /* mov ecx, ecx */
+    patch_here(gen, not_char);
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_VOID);
+    not_void = emit_jcc(gen, 0x85);
+    EMIT(gen, 0x31, 0xc9); /* xor ecx, ecx */
+    patch_here(gen, not_void);
+    /* The marker goes down before rax takes the decl
+       pointer, which would clobber the payload kind. */
+    EMIT(gen, 0xff, 0xc0); /* inc eax */
+    EMIT(gen, 0x41, 0x89, 0x44, 0x24, 0xe4);
+    /* mov [r12-28], eax (marker) */
+    EMIT(gen, 0x48, 0xb8); /* mov rax, decl */
+    freya_emit_u64(&gen->code, (uint64_t)decl);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xe8);
+    /* mov [r12-24], rax */
+    EMIT(gen, 0x49, 0xc7, 0x44, 0x24, 0xf0);
+    freya_emit_u32(&gen->code, variant);
+    /* mov qword [r12-16], variant */
+    EMIT(gen, 0x49, 0x89, 0x4c, 0x24, 0xf8);
+    /* mov [r12-8], rcx (payload bits) */
+    EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe0);
+    freya_emit_u32(&gen->code, FREYA_TYPE_ENUM);
     next = emit_jmp(gen);
     patch_here(gen, helper);
-    emit_sp_call_none(gen, (uintptr_t)&freya_jit_enum_payload);
+    emit_sp_call_ptr_imm(gen, (uintptr_t)&freya_jit_build_enum,
+                         decl, variant);
     patch_here(gen, next);
 }
 
@@ -1038,6 +1250,129 @@ static void emit_top_adjust(Gen *gen, long slots) {
         EMIT(gen, 0x49, 0x81, 0xc4);           /* add r12, -slots*32 */
         freya_emit_u32(&gen->code, (uint32_t)-slots * 32);
     }
+}
+
+/* Inline value_or and the is_some/is_none/is_success/
+   is_failure tests for an inline scalar enum receiver. The
+   general core-method helper is a finalizer safepoint, so
+   the inline form runs only when no finalizer is queued;
+   every other shape - a slotted payload, a heap default, a
+   writeback receiver, a queued finalizer - takes the
+   helper with the operands intact, keeping the exact
+   semantics and diagnostics. Returns 1 when emitted. */
+static int emit_core_method_enum_inline(Gen *gen,
+                                        const FreyaChunk *chunk,
+                                        size_t offset,
+                                        size_t locals, long depth) {
+    uint16_t method = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t writeback = freya_jit_read_u16(chunk, offset + 5);
+    int value_or = method == FREYA_CORE_OPTION_VALUE_OR ||
+                   method == FREYA_CORE_RESULT_VALUE_OR;
+    int variant_zero = method == FREYA_CORE_OPTION_IS_SOME ||
+                       method == FREYA_CORE_RESULT_IS_SUCCESS;
+    size_t helper[8];
+    size_t helper_count = 0;
+    size_t next;
+    size_t i;
+    if (writeback != 0xFFFFu ||
+        (value_or && argc != 2) ||
+        (!value_or && !variant_zero &&
+         method != FREYA_CORE_OPTION_IS_NONE &&
+         method != FREYA_CORE_RESULT_IS_FAILURE) ||
+        (!value_or && argc != 1)) {
+        return 0;
+    }
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x38);
+    /* mov rax, [rbx+56] (finalizers pointer) */
+    EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+    /* cmp qword [rax], 0 */
+    helper[helper_count++] = emit_jcc(gen, 0x85); /* jne helper */
+    if (value_or) {
+        size_t use_default;
+        size_t done;
+        size_t default_ok;
+        size_t default_ok2;
+        size_t default_ok3;
+        EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xc0, FREYA_TYPE_ENUM);
+        /* cmp dword [r12-64], enum (receiver) */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xc4, 0x00);
+        /* cmp dword [r12-60], 0 (inline marker) */
+        helper[helper_count++] = emit_jcc(gen, 0x84);
+        /* The default must release as a no-op: a scalar, a
+           range, or a pointer. */
+        EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0,
+             FREYA_TYPE_STRING);
+        default_ok = emit_jcc(gen, 0x82); /* jb ok */
+        EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_RANGE);
+        default_ok2 = emit_jcc(gen, 0x84); /* je ok */
+        EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_PTR);
+        default_ok3 = emit_jcc(gen, 0x84); /* je ok */
+        helper[helper_count++] = emit_jmp(gen);
+        patch_here(gen, default_ok);
+        patch_here(gen, default_ok2);
+        patch_here(gen, default_ok3);
+        EMIT(gen, 0x49, 0x83, 0x7c, 0x24, 0xd0, 0x00);
+        /* cmp qword [r12-48], 0 (variant) */
+        use_default = emit_jcc(gen, 0x85); /* jne use_default */
+        EMIT(gen, 0x41, 0x8b, 0x44, 0x24, 0xc4);
+        /* mov eax, [r12-60] (marker) */
+        EMIT(gen, 0xff, 0xc8); /* dec eax */
+        EMIT(gen, 0x49, 0x8b, 0x4c, 0x24, 0xd8);
+        /* mov rcx, [r12-40] (payload bits) */
+        EMIT(gen, 0x41, 0x89, 0x44, 0x24, 0xc0);
+        EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xc4);
+        freya_emit_u32(&gen->code, 0);
+        EMIT(gen, 0x49, 0x89, 0x4c, 0x24, 0xc8);
+        EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xd0);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xd8);
+        done = emit_jmp(gen);
+        patch_here(gen, use_default);
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xe0);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xc0);
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xe8);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xc8);
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xf0);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xd0);
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xf8);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xd8);
+        patch_here(gen, done);
+        EMIT(gen, 0x49, 0x83, 0xec, 0x20); /* sub r12, 32 */
+    } else {
+        EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_ENUM);
+        /* cmp dword [r12-32], enum (receiver) */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe4, 0x00);
+        /* cmp dword [r12-28], 0 (inline marker) */
+        helper[helper_count++] = emit_jcc(gen, 0x84);
+        EMIT(gen, 0x49, 0x83, 0x7c, 0x24, 0xf0, 0x00);
+        /* cmp qword [r12-16], 0 (variant) */
+        EMIT(gen, 0x0f, variant_zero ? 0x94 : 0x95, 0xc0);
+        /* sete/setne al */
+        EMIT(gen, 0x0f, 0xb6, 0xc0); /* movzx eax, al */
+        EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe0);
+        freya_emit_u32(&gen->code, FREYA_TYPE_BOOLEAN);
+        EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe4);
+        freya_emit_u32(&gen->code, 0);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xe8);
+        EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf0);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf8);
+    }
+    next = emit_jmp(gen);
+    for (i = 0; i < helper_count; i++) {
+        patch_here(gen, helper[i]);
+    }
+    emit_helper_call(
+        gen, (uintptr_t)&freya_jit_op_core_method,
+        (uint64_t)method | ((uint64_t)argc << 16) |
+            ((uint64_t)writeback << 32) |
+            ((uint64_t)freya_jit_read_u16(chunk, offset + 7) << 48),
+        offset, locals, depth);
+    patch_here(gen, next);
+    return 1;
 }
 
 /* Inline len for a proven operand kind: array length at
@@ -1472,6 +1807,14 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x83, 0x39, FREYA_TYPE_RANGE);
             {
                 size_t zero2 = emit_jcc(&gen, 0x84);
+                size_t call;
+                size_t zero3;
+                EMIT(&gen, 0x83, 0x39, FREYA_TYPE_ENUM);
+                call = emit_jcc(&gen, 0x85); /* jne call */
+                EMIT(&gen, 0x83, 0x79, 0x04, 0x00);
+                /* cmp dword [rcx+4], 0 (inline marker) */
+                zero3 = emit_jcc(&gen, 0x85); /* jne zero */
+                patch_here(&gen, call);
 #if !FREYA_JIT_WINDOWS
                 EMIT(&gen, 0x48, 0x89, 0xcf); /* mov rdi, rcx */
 #endif
@@ -1480,6 +1823,7 @@ FreyaJitCode *freya_jit_compile_general(
                               (uintptr_t)&freya_jit_release_slot);
                 next = emit_jmp(&gen);
                 patch_here(&gen, zero2);
+                patch_here(&gen, zero3);
             }
             patch_here(&gen, zero);
             EMIT(&gen, 0x31, 0xc0);
@@ -1539,6 +1883,15 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_RANGE);
             {
                 size_t done2 = emit_jcc(&gen, 0x84);
+                size_t call;
+                size_t done3;
+                EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xe0,
+                     FREYA_TYPE_ENUM);
+                call = emit_jcc(&gen, 0x85); /* jne call */
+                EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xe4, 0x00);
+                /* cmp dword [r12-28], 0 (inline marker) */
+                done3 = emit_jcc(&gen, 0x85); /* jne done */
+                patch_here(&gen, call);
 #if FREYA_JIT_WINDOWS
                 EMIT(&gen, 0x49, 0x8d, 0x4c, 0x24, 0xe0); /* lea rcx, [r12-32] */
 #else
@@ -1547,6 +1900,7 @@ FreyaJitCode *freya_jit_compile_general(
                 emit_call_rax(&gen,
                               (uintptr_t)&freya_jit_release_slot);
                 patch_here(&gen, done2);
+                patch_here(&gen, done3);
             }
             patch_here(&gen, done);
             EMIT(&gen, 0x49, 0x83, 0xec, 0x20);
@@ -2037,16 +2391,22 @@ FreyaJitCode *freya_jit_compile_general(
                 depth);
             break;
         case FREYA_OPCODE_CALL_CORE_METHOD:
-            emit_helper_call(
-                &gen, (uintptr_t)&freya_jit_op_core_method,
-                (uint64_t)freya_jit_read_u16(chunk, offset + 1) |
-                    ((uint64_t)freya_jit_read_u16(chunk, offset + 3)
-                     << 16) |
-                    ((uint64_t)freya_jit_read_u16(chunk, offset + 5)
-                     << 32) |
-                    ((uint64_t)freya_jit_read_u16(chunk, offset + 7)
-                     << 48),
-                offset, locals, depth);
+            if (!emit_core_method_enum_inline(&gen, chunk, offset,
+                                              locals, depth)) {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_core_method,
+                    (uint64_t)freya_jit_read_u16(chunk, offset + 1) |
+                        ((uint64_t)freya_jit_read_u16(chunk,
+                                                      offset + 3)
+                         << 16) |
+                        ((uint64_t)freya_jit_read_u16(chunk,
+                                                      offset + 5)
+                         << 32) |
+                        ((uint64_t)freya_jit_read_u16(chunk,
+                                                      offset + 7)
+                         << 48),
+                    offset, locals, depth);
+            }
             break;
         case FREYA_OPCODE_BUILD_ARRAY:
         case FREYA_OPCODE_BUILD_TUPLE: {
@@ -2189,9 +2549,8 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_BUILD_ENUM: {
             uint16_t index = freya_jit_read_u16(chunk, offset + 1);
             uint16_t variant = freya_jit_read_u16(chunk, offset + 3);
-            emit_sp_call_ptr_imm(
-                &gen, (uintptr_t)&freya_jit_build_enum,
-                (uintptr_t)program->enums[index], variant);
+            emit_build_enum_inline(
+                &gen, (uintptr_t)program->enums[index], variant);
             break;
         }
         case FREYA_OPCODE_FORMAT_VALUE:
@@ -2300,8 +2659,9 @@ FreyaJitCode *freya_jit_compile_general(
                that trigger is unobservable, collection still runs
                on later decrements, allocations, and at exit).
                Everything else -- maps, strings, out-of-bounds,
-               struct/tuple/enum elements -- takes the helper,
-               which keeps the exact diagnostics. */
+               struct/tuple/slotted-enum elements -- takes the
+               helper, which keeps the exact diagnostics. An
+               inline scalar enum element copies plainly. */
             size_t helper[10];
             size_t done;
             size_t range_done;
@@ -2328,11 +2688,21 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_STRUCT);
             helper[6] = emit_jcc(&gen, 0x84);
             EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_ENUM);
-            helper[7] = emit_jcc(&gen, 0x84);
-            EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_TUPLE);
-            helper[8] = emit_jcc(&gen, 0x84);
-            EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_REFERENCE);
-            helper[9] = emit_jcc(&gen, 0x84);
+            {
+                size_t not_enum = emit_jcc(&gen, 0x85);
+                size_t inline_element;
+                EMIT(&gen, 0x83, 0x7e, 0x04, 0x00);
+                /* cmp dword [rsi+4], 0 (inline marker) */
+                helper[7] = emit_jcc(&gen, 0x84);
+                /* je helper (slotted payload) */
+                inline_element = emit_jmp(&gen);
+                patch_here(&gen, not_enum);
+                EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_TUPLE);
+                helper[8] = emit_jcc(&gen, 0x84);
+                EMIT(&gen, 0x83, 0x3e, FREYA_TYPE_REFERENCE);
+                helper[9] = emit_jcc(&gen, 0x84);
+                patch_here(&gen, inline_element);
+            }
             EMIT(&gen, 0x48, 0xff, 0x09);             /* dec qword [rcx] */
             EMIT(&gen, 0x48, 0x8b, 0x06);             /* copy element */
             EMIT(&gen, 0x49, 0x89, 0x44, 0x24, 0xc0);
@@ -2348,19 +2718,37 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xc0,
                  FREYA_TYPE_RANGE);
             range_done = emit_jcc(&gen, 0x84);
-            EMIT(&gen, 0x49, 0x8b, 0x44, 0x24, 0xc8); /* mov rax, [r12-56] */
-            /* An immortal element (a string literal after the
-               first thread_spawn) is never incremented. */
-            EMIT(&gen, 0x48, 0x83, 0x38, 0x00); /* cmp qword [rax], 0 */
             {
-                size_t immortal_done = emit_jcc(&gen, 0x88); /* js */
-                EMIT(&gen, 0x48, 0xff, 0x00); /* inc qword [rax] */
-                patch_here(&gen, immortal_done);
+                size_t retain_ptr;
+                size_t enum_done;
+                EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xc0,
+                     FREYA_TYPE_ENUM);
+                retain_ptr = emit_jcc(&gen, 0x85);
+                /* jne retain_ptr */
+                EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xc4, 0x00);
+                /* cmp dword [r12-60], 0 (inline marker) */
+                enum_done = emit_jcc(&gen, 0x85);
+                /* jne done: no retain for an inline payload.
+                   A slotted element never reaches here; the
+                   element check sent it to the helper. */
+                patch_here(&gen, retain_ptr);
+                EMIT(&gen, 0x49, 0x8b, 0x44, 0x24, 0xc8);
+                /* mov rax, [r12-56] */
+                EMIT(&gen, 0x48, 0x83, 0x38, 0x00);
+                {
+                    size_t immortal_done =
+                        emit_jcc(&gen, 0x88); /* js */
+                    EMIT(&gen, 0x48, 0xff, 0x00);
+                    /* inc qword [rax] */
+                    patch_here(&gen, immortal_done);
+                }
+                patch_here(&gen, enum_done);
+                patch_here(&gen, range_done);
+                patch_here(&gen, done);
+                EMIT(&gen, 0x49, 0x83, 0xec, 0x20);
+                /* sub r12, 32 */
+                next = emit_jmp(&gen);
             }
-            patch_here(&gen, range_done);
-            patch_here(&gen, done);
-            EMIT(&gen, 0x49, 0x83, 0xec, 0x20);       /* sub r12, 32 */
-            next = emit_jmp(&gen);
             for (i = 0; i < 10; i++) {
                 patch_here(&gen, helper[i]);
             }

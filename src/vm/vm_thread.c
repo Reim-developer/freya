@@ -414,7 +414,9 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
         node->items =
             (Serial **)freya_xrealloc(NULL, sizeof *node->items);
         node->items[0] =
-            serialize_value(state, *value.enum_payload, depth + 1);
+            serialize_value(state,
+                                freya_value_enum_payload_borrowed(&value),
+                                depth + 1);
         return node;
     case FREYA_TYPE_CHANNEL: {
         ChannelState *channel =
