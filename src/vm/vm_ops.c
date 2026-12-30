@@ -45,13 +45,13 @@ static FreyaValue deref_value(FreyaValue value) {
    NULL after recording a bounds error. A mutating walk (a
    store, or reference promotion of the destination) first
    materializes a private payload slot when an enum step
-   crosses an inline scalar payload, so the write that
-   follows can never reach a copy taken before the promotion;
-   a read-only walk reconstructs an inline payload into the
+   crosses an inline payload, so the write that follows can
+   never reach a copy taken before the promotion; a
+   read-only walk reconstructs an inline payload into the
    caller's inline_temp instead of allocating a slot for a
-   read. An inline payload is a scalar, so no valid path
-   continues through it and the temp is written at most
-   once. */
+   read. The temp holds a borrowed payload the root keeps
+   alive, so a later enum step may overwrite it once the
+   walk has stepped into the payload object itself. */
 static FreyaValue *walk_path(FreyaVm *vm, const FreyaChunk *chunk,
                              size_t steps_offset, FreyaValue *slot,
                              uint16_t step_count, size_t index_pos,

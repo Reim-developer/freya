@@ -161,18 +161,20 @@ in the superseded 0.2.0 section.
   shared call path. Heap slot releases decrement inline with
   collector timing unchanged.
 
-- An enumeration whose payload is a scalar (void, a numeric
-  kind, character, or boolean) now carries the payload in
-  the value itself instead of an owned payload slot, so
-  building `Some(i)`, matching on it, and `value_or` no
-  longer allocate, retain, or release a slot per trip, in
-  the VM and on the general JIT path (x86-64 and ARM64
-  inline). Heap payloads keep the owned slot. Semantics
-  are unchanged: a copy made before a reference pattern
-  binding stays independent, a copy made after shares the
-  place, `value_or` after a reference write reads the
-  written value, and cycles, finalizers, and diagnostics
-  behave as before.
+- An enumeration whose payload is a single word (a scalar,
+  a string, an array, a map, a function, or any other
+  shared heap object) now carries the payload in the value
+  itself instead of an owned payload slot, so building
+  `Some(i)` or `Some(name)`, matching on it, and
+  `value_or` no longer allocate, retain, or release a slot
+  per trip, in the VM and on the general JIT path (x86-64
+  and ARM64 inline). A wider payload (a structure, a tuple,
+  a nested enumeration, or a range) keeps the owned slot.
+  Semantics are unchanged: a copy made before a reference
+  pattern binding stays independent, a copy made after
+  shares the place, `value_or` after a reference write
+  reads the written value, and cycles, finalizers, and
+  diagnostics behave as before.
 
 - `LIBRARY "c"` and `LIBRARY "m"` resolve a finite,
   documented registry of C library symbols (the

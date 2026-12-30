@@ -213,6 +213,26 @@ int Server::run() {
         return status;
     }
     int code = state_ == State::Shutdown ? 0 : 1;
+    if (!readerFinished) {
+        /* The exit frame can win the race against the
+           reader framing the end of stream behind it: a
+           client that closed stdin, and every embedded
+           caller feeding a finite stream, has a terminal
+           frame on its way. Give it a brief grace window
+           so run() returns to its caller instead of ending
+           the process under it. */
+        std::unique_lock<std::mutex> lock(inbox_->mutex);
+        inbox_->ready.wait_for(
+            lock, std::chrono::milliseconds(250), [this]() {
+                return !inbox_->frames.empty() &&
+                       inbox_->frames.front().status !=
+                           Transport::Status::Message;
+            });
+        readerFinished =
+            !inbox_->frames.empty() &&
+            inbox_->frames.front().status !=
+                Transport::Status::Message;
+    }
     if (readerFinished) {
         reader.join();
         return code;

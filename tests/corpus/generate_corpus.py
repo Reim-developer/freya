@@ -347,6 +347,52 @@ def int_source(index, a, b):
              f"MUTABLE VARIABLE value: integer = "
              f"s_bump_by({b}) + s_bump_by(1)",
          2 * a + 2 * b + 1),
+        # A string and an array payload built, matched, and
+        # value_or-ed in a loop: the single-word heap
+        # payload rides in the enumeration value on both
+        # tiers, with no slot per trip.
+        ("", "VARIABLE s_word: string = \"freya\"\n"
+             f"VARIABLE s_xs: ARRAY OF integer = ARRAY {a}, "
+             f"{b} END\n"
+             "MUTABLE VARIABLE s_total: integer = 0\n"
+             "MUTABLE VARIABLE s_i: integer = 0\n"
+             "WHILE s_i LESS THAN 3:\n"
+             "\tBIND s_total + len(Some(s_word)"
+             ".value_or(\"x\")) + len(MATCH Some(s_xs) "
+             "{ CASE Some(ys) THEN ys, CASE None THEN s_xs }) "
+             "TO s_total\n"
+             "\tBIND s_i + 1 TO s_i\nEND\n"
+             f"MUTABLE VARIABLE value: integer = s_total + {b}",
+         21 + b),
+        # A reference pattern binding rewrites a string
+        # payload in place; the copy taken before the
+        # promotion keeps the old payload.
+        ("", "MUTABLE VARIABLE s_m: Maybe OF string = "
+             "Some(\"first\")\n"
+             "VARIABLE s_before: Maybe OF string = s_m\n"
+             "MATCH s_m:\n"
+             "\tCASE Some(REFERENCE t):\n"
+             "\t\tBIND \"changed\" TO t\n"
+             "\tEND\n"
+             "\tCASE None:\n"
+             "\t\tDO NOTHING\n"
+             "\tEND\n"
+             "END\n"
+             "MUTABLE VARIABLE value: integer = "
+             "len(s_m.value_or(\"x\")) + "
+             f"len(s_before.value_or(\"x\")) + {a}",
+         12 + a),
+        # An enumeration element indexed out of an array and
+        # a Failure payload replaced by value_or: the heap
+        # payloads copy and release exactly once.
+        ("", "VARIABLE s_arr: ARRAY OF (Maybe OF string) = "
+             "ARRAY Some(\"one\"), None OF string() END\n"
+             "MUTABLE VARIABLE value: integer = "
+             "len(MATCH s_arr AT 0 { CASE Some(t) THEN t, "
+             "CASE None THEN \"x\" }) + "
+             "len(Failure OF string AND string(\"bad\")"
+             f".value_or(\"fallback\")) + {b}",
+         11 + b),
     ]
     return sources[index]
 
@@ -1259,7 +1305,7 @@ def runtime_error_case(axes):
 # (name, axis sizes, builder). The last axis is always the
 # boundary value set.
 FAMILIES = [
-    ("integer", [28, 16, 12, 8, len(A_POOL) ** 2],
+    ("integer", [31, 16, 12, 8, len(A_POOL) ** 2],
      integer_case),
     ("string", [12, 12, 8, 8, len(WORDS) ** 2], string_case),
     ("boolean", [12, 10, 8, len(A_POOL) ** 2], boolean_case),

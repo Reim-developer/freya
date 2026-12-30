@@ -608,10 +608,10 @@ static int json_to_value(FreyaVm *vm,
                          const FreyaValue *json, size_t depth,
                          FreyaValue *out, FreyaValue *error_out) {
     size_t i;
-    /* The JsonValue payload, borrowed: boolean and number
-       payloads ride inline in the enum, string, array, and
-       object payloads in the owned slot. Every case below
-       checks the variant with json_is before reading it. */
+    /* The JsonValue payload, borrowed: every variant payload
+       is a single word and rides inline in the enum. Every
+       case below checks the variant with json_is before
+       reading it. */
     FreyaValue json_payload =
         json->kind == FREYA_TYPE_ENUM
             ? freya_value_enum_payload_borrowed(json)
