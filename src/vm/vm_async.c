@@ -1584,8 +1584,14 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                or async callbacks already ready without
                parking, then take the next turn. Callbacks
                only enqueue futures, so this cannot run
-               Freya code or swallow a spawned task. */
-            freya_vm_reactor_run_nowait(vm);
+               Freya code or swallow a spawned task. With no
+               pending io the run could only deliver the
+               no-op async wake, and channel readiness is
+               rechecked synchronously above, so skip the
+               epoll syscall entirely. */
+            if (freya_vm_reactor_needs_nowait(vm)) {
+                freya_vm_reactor_run_nowait(vm);
+            }
             continue;
         }
         {
@@ -1619,7 +1625,9 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
                 }
             }
             if (runnable) {
-                freya_vm_reactor_run_nowait(vm);
+                if (freya_vm_reactor_needs_nowait(vm)) {
+                    freya_vm_reactor_run_nowait(vm);
+                }
                 continue;
             }
             /* A wait cycle with no readiness source is a

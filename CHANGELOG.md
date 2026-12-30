@@ -24,6 +24,11 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- The async scheduler no longer runs the reactor between
+  turns of pure channel or spawn work: with no pending io
+  the non-blocking run could only deliver the no-op async
+  wake, so it is skipped and channel readiness is rechecked
+  synchronously as before.
 - An async poll now recycles its defer buffer and
   suspended stack shell instead of freeing and
   reallocating both on every suspend.

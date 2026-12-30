@@ -701,6 +701,12 @@ void freya_vm_reactor_release(FreyaReactor *reactor);
    (channel interest) across the call. */
 void freya_vm_reactor_wake(FreyaReactor *reactor);
 void freya_vm_reactor_run_nowait(FreyaVm *vm);
+/* Whether a non-blocking loop run could deliver a callback:
+   pending io, or a finished timer awaiting its close
+   callback. With neither, the only pending handle is the
+   async wake, whose callback is a no-op, and the scheduler
+   skips the run. */
+int freya_vm_reactor_needs_nowait(FreyaVm *vm);
 void freya_vm_reactor_run_once(FreyaVm *vm);
 /* Pending-io count for deadlock detection: armed timers,
    queued file/DNS work, armed tcp waits, and in-flight

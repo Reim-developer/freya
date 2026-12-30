@@ -287,6 +287,13 @@ typedef struct {
        operations, never with the square of the waiter
        count. */
     size_t channel_primitive_polls;
+    /* Non-blocking reactor runs (UV_RUN_NOWAIT) the scheduler
+       issued between turns. A turn with runnable work and no
+       pending io runs none: channel readiness is rechecked
+       synchronously and the async wake callback is a no-op,
+       so this count stays constant over channel-only and
+       spawn-only programs however many turns they take. */
+    size_t reactor_nowait_runs;
     /* The most async HTTPS transfers active on the
        reactor's libcurl multi handle at once. Concurrent
        transfers are bounded by sockets, never by the
