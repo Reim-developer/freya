@@ -1368,6 +1368,15 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                     freya_vm_runtime_error(vm, span,
                         FREYA_DIAG_RUNTIME_CONCURRENCY, message);
                     freya_vm_push(vm, freya_value_void());
+                } else if (freya_vm_future_eager_channel_poll(
+                               vm, future, span)) {
+                    /* A channel transfer that could proceed
+                       completed at the await point, in FIFO
+                       order, without suspending this frame. */
+                    FreyaValue result =
+                        freya_value_retain(future.array->items[5]);
+                    freya_value_release(future);
+                    freya_vm_push(vm, result);
                 } else {
                     /* Suspend: the poll wrapper records the wait
                        and resumes with the result pushed. */

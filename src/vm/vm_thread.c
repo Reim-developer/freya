@@ -134,6 +134,7 @@ typedef struct ChannelState {
     PendingSend *pending_head;
     PendingSend *pending_tail;
     size_t recv_waiters; /* blocking receivers waiting now */
+    size_t send_waiters; /* blocking senders waiting now */
     size_t select_recv_interest; /* selects waiting to receive */
     size_t select_send_interest; /* selects waiting to send */
     size_t async_recv_waiters;   /* async receivers waiting */
@@ -1091,7 +1092,9 @@ int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
             channel_value_dispose(&carried);
             return 0;
         }
+        state->send_waiters++;
         freya_cond_wait(&state->not_full, &state->mutex);
+        state->send_waiters--;
     }
 }
 
@@ -1100,9 +1103,9 @@ int freya_vm_channel_send(FreyaVm *vm, FreyaValue channel,
    serialization error (vm->failed distinguishes them). The
    value is prepared once, here, so a pending send retries
    with the same transit value instead of re-copying. */
-int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
-                                FreyaValue value, FreyaSpan span,
-                                void **pending_out) {
+static int channel_send_begin(FreyaVm *vm, FreyaValue channel,
+                              FreyaValue value, FreyaSpan span,
+                              void **pending_out, int eager) {
     ChannelState *state = channel_of(channel);
     ChannelValue carried;
     *pending_out = NULL;
@@ -1110,6 +1113,16 @@ int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
         return -1;
     }
     freya_mutex_lock(&state->mutex);
+    if (eager && (state->pending_head != NULL ||
+                  state->send_waiters > 0 ||
+                  state->select_send_interest > 0)) {
+        /* An earlier sender owns the next slot or handoff:
+           do not begin ahead of it. The caller suspends and
+           the scheduler begins this send in order. */
+        freya_mutex_unlock(&state->mutex);
+        channel_value_dispose(&carried);
+        return -2;
+    }
     if (state->closed) {
         freya_mutex_unlock(&state->mutex);
         channel_value_dispose(&carried);
@@ -1135,6 +1148,22 @@ int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
     freya_mutex_unlock(&state->mutex);
     channel_signal(state);
     return 0;
+}
+
+int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
+                                FreyaValue value, FreyaSpan span,
+                                void **pending_out) {
+    return channel_send_begin(vm, channel, value, span,
+                              pending_out, 0);
+}
+
+int freya_vm_channel_send_begin_eager(FreyaVm *vm,
+                                      FreyaValue channel,
+                                      FreyaValue value,
+                                      FreyaSpan span,
+                                      void **pending_out) {
+    return channel_send_begin(vm, channel, value, span,
+                              pending_out, 1);
 }
 
 /* Polls a pending send: 1 taken, 0 still waiting, -1 the
@@ -1220,12 +1249,24 @@ FreyaValue freya_vm_channel_recv(FreyaVm *vm, FreyaValue channel,
     }
 }
 
-int freya_vm_channel_try_recv_value(FreyaVm *vm, FreyaValue channel,
-                                    FreyaValue *out, int *closed) {
+static int channel_try_recv(FreyaVm *vm, FreyaValue channel,
+                            FreyaValue *out, int *closed,
+                            int eager) {
     ChannelState *state = channel_of(channel);
     ChannelValue carried;
     int found;
     freya_mutex_lock(&state->mutex);
+    if (eager && (state->recv_waiters > 0 ||
+                  state->async_recv_waiters > 0 ||
+                  state->select_recv_interest > 0)) {
+        /* An earlier receiver owns the next value: report
+           not ready without touching the queue, and without
+           reporting closed, so the caller suspends and the
+           scheduler serves the waiters in order. */
+        freya_mutex_unlock(&state->mutex);
+        *closed = 0;
+        return 0;
+    }
     found = channel_pop_locked(state, &carried, closed);
     freya_mutex_unlock(&state->mutex);
     (void)vm;
@@ -1235,6 +1276,20 @@ int freya_vm_channel_try_recv_value(FreyaVm *vm, FreyaValue channel,
     channel_signal(state);
     *out = channel_value_materialize(&carried);
     return 1;
+}
+
+int freya_vm_channel_try_recv_value(FreyaVm *vm,
+                                    FreyaValue channel,
+                                    FreyaValue *out,
+                                    int *closed) {
+    return channel_try_recv(vm, channel, out, closed, 0);
+}
+
+int freya_vm_channel_try_recv_eager(FreyaVm *vm,
+                                    FreyaValue channel,
+                                    FreyaValue *out,
+                                    int *closed) {
+    return channel_try_recv(vm, channel, out, closed, 1);
 }
 
 void freya_vm_channel_close(FreyaValue channel) {

@@ -47,6 +47,13 @@ typedef struct {
     size_t recv_head;
     size_t recv_count;
     size_t recv_capacity;
+    /* Channel primitives for this channel currently in the
+       run queue, by direction. An eager poll at AWAIT must
+       not jump a primitive that was awaited or spawned
+       earlier and has not been polled yet, so the scheduler
+       counts those instead of scanning the run queue. */
+    size_t send_run_queued;
+    size_t recv_run_queued;
 } FreyaChannelWaiters;
 
 /* The libuv reactor (vm_reactor.c), opaque here so no uv
@@ -677,6 +684,34 @@ int freya_vm_channel_send_begin(FreyaVm *vm, FreyaValue channel,
                                 void **pending_out);
 int freya_vm_channel_send_poll(void *pending);
 int freya_vm_channel_send_cancel(void *pending);
+/* Eager forms for a poll at the AWAIT point: the same
+   transfer, but only when no earlier waiter could claim
+   it. A receive refuses while a blocking, async, or select
+   receiver waits; a send refuses to begin while a pending
+   send, a blocking sender, or a select sender waits, and
+   reports -2 for that refusal so the caller suspends and
+   the scheduler begins it in order. The check and the
+   transfer share the channel mutex, so a counterpart on
+   another thread cannot slip between them. */
+int freya_vm_channel_try_recv_eager(FreyaVm *vm,
+                                    FreyaValue channel,
+                                    FreyaValue *out,
+                                    int *closed);
+int freya_vm_channel_send_begin_eager(FreyaVm *vm,
+                                      FreyaValue channel,
+                                      FreyaValue value,
+                                      FreyaSpan span,
+                                      void **pending_out);
+/* Polls a pending channel send/recv primitive at the AWAIT
+   point, completing it without suspending the awaiting
+   frame when the transfer can proceed in FIFO order.
+   Returns 1 when the future completed, 0 when the caller
+   must suspend as before. Only channel primitives are
+   eligible, and only when neither queued nor cancelled:
+   creating a future never starts the transfer. */
+int freya_vm_future_eager_channel_poll(FreyaVm *vm,
+                                       FreyaValue future,
+                                       FreyaSpan span);
 /* Blocking-select signaling: a select outside block_on_task has
    no loop to park on, so it parks on this process-wide
    condition and channel state changes broadcast here. Async

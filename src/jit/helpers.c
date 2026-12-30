@@ -619,6 +619,16 @@ int freya_jit_op_await(FreyaJitContext *context, FreyaJitFrame *frame,
                                message);
         return helper_finish(vm, frame);
     }
+    if (freya_vm_future_eager_channel_poll(
+            vm, future, helper_span(vm, frame, offset))) {
+        /* A channel transfer that could proceed completed
+           at the await point, in FIFO order, without
+           suspending this frame; mirrors the VM handler. */
+        freya_vm_push(vm,
+                      freya_value_retain(future.array->items[5]));
+        freya_value_release(future);
+        return helper_finish(vm, frame);
+    }
     frame->yield_value = future;
     frame->resume_offset = (size_t)packed;
     frame->suspended = 1;
