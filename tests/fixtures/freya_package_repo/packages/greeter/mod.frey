@@ -1,3 +1,3 @@
-PUBLIC FUNCTION greet() RETURNS string:
+PUBLIC FUNCTION greet() RETURNS IMMUTABLE VALUE string:
 	RETURN "hello, greeter 0.1.0"
 END FUNCTION greet

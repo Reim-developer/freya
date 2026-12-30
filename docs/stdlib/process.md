@@ -140,16 +140,16 @@ program ends is killed and reaped, never left as a zombie.
 ```freya check
 FROM std IMPORT process
 
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE cmd: process::Command = process::command("git")
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE cmd: process::Command = process::command("git")
     cmd.args(ARRAY "status", "--porcelain" END)
     cmd.timeout_ms(10000)
     MATCH cmd.output():
-        CASE Success(out):
+        CASE Success(IMMUTABLE VALUE out):
             print(out.status)
             print(out.stdout)
         END
-        CASE Failure(message):
+        CASE Failure(IMMUTABLE VALUE message):
             print(message)
         END
     END

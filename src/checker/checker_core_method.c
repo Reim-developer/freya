@@ -169,7 +169,7 @@ static FreyaType *closure_arg(FreyaChecker *checker, FreyaExpr *expr,
         (returned != NULL &&
          !freya_type_equal(actual->return_type, returned))) {
         freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
-                           "%s expects Function(%s) returns %s, found %s", what,
+                           "%s expects Function(IMMUTABLE VALUE %s) returns %s, found %s", what,
                            freya_type_name(param, name_buffer,
                                            sizeof name_buffer),
                            returned == NULL
@@ -346,7 +346,7 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
             !freya_type_equal(closure->return_type, init)) {
             freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_INVALID,
                                "fold expects an initial value and "
-                               "Function(accumulator, element) returns accumulator");
+                               "Function(IMMUTABLE VALUE accumulator, IMMUTABLE VALUE element) returns accumulator");
         }
         expr->core_method = FREYA_CORE_ITER_FOLD;
         *result_out = init;
@@ -590,7 +590,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                     freya_checker_diag(checker, expr->span,
                         FREYA_DIAG_TYPE_MISMATCH,
                                        "sort comparator must be "
-                                       "Function(element, element) returns integer");
+                                       "Function(IMMUTABLE VALUE element, IMMUTABLE VALUE element) returns integer");
                 }
             } else {
                 arity(checker, expr, 1);

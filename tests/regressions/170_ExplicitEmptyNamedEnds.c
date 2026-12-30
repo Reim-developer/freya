@@ -30,39 +30,39 @@ void test_regression_170_explicit_empty_named_ends(void) {
         "\tmust_use()\n"
         "\tAND inline()\n"
         "END\n"
-        "PRIVATE FUNCTION answer() RETURNS integer:\n"
+        "PRIVATE FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN 42\n"
         "END FUNCTION answer\n"
         "PRIVATE CLASS Counter:\n"
-        "\tPUBLIC FIELD count: integer\n"
-        "\tPUBLIC CONSTRUCTOR(count: integer):\n"
+        "\tPUBLIC MUTABLE VALUE FIELD count: integer\n"
+        "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE count: integer):\n"
         "\t\tBIND count TO SELF.count\n"
         "\tEND CONSTRUCTOR\n"
-        "\tPUBLIC FUNCTION reset(SELF: Counter) RETURNS void:\n"
+        "\tPUBLIC FUNCTION reset(IMMUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE void:\n"
         "\t\tDO NOTHING\n"
         "\tEND FUNCTION reset\n"
         "END CLASS Counter\n"
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Point\n"
         "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(float)\n"
         "\tUnit\n"
         "END ENUMERATION Shape\n"
         "PRIVATE TRAIT Named:\n"
-        "\tPUBLIC FUNCTION name(SELF: SELF) RETURNS string\n"
+        "\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
         "END TRAIT Named\n"
         "IMPLEMENT Named FOR Point:\n"
-        "\tPUBLIC FUNCTION name(SELF: Point) RETURNS string:\n"
+        "\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: Point) RETURNS IMMUTABLE VALUE string:\n"
         "\t\tRETURN \"point\"\n"
         "\tEND FUNCTION name\n"
         "END IMPLEMENT Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE text: string = EMPTY STRING\n"
-        "\tVARIABLE values: ARRAY OF integer = EMPTY ARRAY OF integer\n"
-        "\tVARIABLE table: Map OF string TO integer = EMPTY MAP OF string TO integer\n"
-        "\tVARIABLE names: Set OF string = EMPTY SET OF string\n"
-        "\tVARIABLE found: Maybe OF (Result OF string AND string) = Some(Success(\"hi\"))\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE text: string = EMPTY STRING\n"
+        "\tIMMUTABLE VALUE VARIABLE values: ARRAY OF integer = EMPTY ARRAY OF integer\n"
+        "\tIMMUTABLE VALUE VARIABLE table: Map OF string TO integer = EMPTY MAP OF string TO integer\n"
+        "\tIMMUTABLE VALUE VARIABLE names: Set OF string = EMPTY SET OF string\n"
+        "\tIMMUTABLE VALUE VARIABLE found: Maybe OF (Result OF string AND string) = Some(Success(\"hi\"))\n"
         "\tprint(len(text) + len(values) + len(table) + len(names))\n"
         "\tprint(found.is_some())\n"
         "\tprint(answer())\n"
@@ -87,20 +87,20 @@ void test_regression_170_explicit_empty_named_ends(void) {
 
     /* Empty bodies without DO NOTHING are plain errors. */
     expect_rejected_plain(
-        "PRIVATE FUNCTION noop() RETURNS void:\n"
+        "PRIVATE FUNCTION noop() RETURNS IMMUTABLE VALUE void:\n"
         "END FUNCTION noop\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tnoop()\n"
         "END FUNCTION main\n");
     expect_rejected_plain(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIF TRUE:\n"
         "\tELSE:\n"
         "\t\tprint(1)\n"
         "\tEND\n"
         "END FUNCTION main\n");
     expect_rejected_plain(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tWHILE FALSE:\n"
         "\tEND\n"
         "END FUNCTION main\n");
@@ -108,44 +108,44 @@ void test_regression_170_explicit_empty_named_ends(void) {
     /* Bare and mismatched closings are plain errors naming
        both positions. */
     expect_rejected_plain(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END\n");
     expect_rejected_plain(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION other\n");
     expect_rejected_plain(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END CLASS Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
 
     /* The @ annotation form is a plain error. */
     expect_rejected_plain(
         "@must_use\n"
-        "PRIVATE FUNCTION answer() RETURNS integer:\n"
+        "PRIVATE FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN 42\n"
         "END FUNCTION answer\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(answer())\n"
         "END FUNCTION main\n");
 
     /* The empty string literal and Option are plain errors;
        a non-empty literal is unchanged. */
     expect_rejected_plain(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"\")\n"
         "END FUNCTION main\n");
     expect_rejected_plain(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE value: Option OF string = None\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE value: Option OF string = None\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"hi\")\n"
         "END FUNCTION main\n",
         "hi\n");

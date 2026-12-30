@@ -14,7 +14,7 @@
    primitives does not swallow the unsafe boundary. */
 void test_regression_047_hidden_std_primitives(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(std.json_parse(\"1\").is_success())\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -26,7 +26,7 @@ void test_regression_047_hidden_std_primitives(void) {
         "FROM std IMPORT json and call json::parse(...)"));
 
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(builtin::json_parse(\"1\").is_success())\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -36,7 +36,7 @@ void test_regression_047_hidden_std_primitives(void) {
         "surface; use 'json::parse' from 'std::json'"));
 
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(std.http_request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 1, 1, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -47,7 +47,7 @@ void test_regression_047_hidden_std_primitives(void) {
     /* The wrapper surface works, and the listed builtins stay. */
     result = run_source(
         "FROM std IMPORT json\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(json::parse(\"[1, 2]\").is_success())\n"
         "\tprint(len(args()))\n"
         "\tprint(env(\"FREYA_REGRESSION_UNSET\").is_none())\n"
@@ -60,8 +60,8 @@ void test_regression_047_hidden_std_primitives(void) {
        cannot be used as a value. */
     result = run_source(
         "FROM std IMPORT ffi\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE p: pointer = ffi::alloc(8)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE p: pointer = ffi::alloc(8)\n"
         "\tprint(ffi::is_null(p))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -71,11 +71,11 @@ void test_regression_047_hidden_std_primitives(void) {
         "unsafe expression"));
 
     result = run_source(
-        "PRIVATE UNSAFE FUNCTION twice(x: integer) RETURNS integer:\n"
+        "PRIVATE UNSAFE FUNCTION twice(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN x * 2\n"
         "END FUNCTION twice\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE f: Function(integer) RETURNS integer = twice\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = twice\n"
         "\tprint(f(21))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -84,10 +84,10 @@ void test_regression_047_hidden_std_primitives(void) {
         "unsafe function 'twice' cannot be used as a value"));
 
     result = run_source(
-        "PRIVATE UNSAFE FUNCTION twice(x: integer) RETURNS integer:\n"
+        "PRIVATE UNSAFE FUNCTION twice(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN x * 2\n"
         "END FUNCTION twice\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(UNSAFE twice(21))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

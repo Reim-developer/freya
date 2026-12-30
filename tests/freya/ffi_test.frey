@@ -9,7 +9,7 @@ END DESCRIPTION
 END COMMENT
 TEST "ffi pointer round trip":
 	assert_true(ffi::is_null(ffi::null()))
-	VARIABLE p: pointer = UNSAFE ffi::alloc(16)
+	IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(16)
 	UNSAFE ffi::write_integer(p, 42)
 	assert_eq(UNSAFE ffi::read_integer(p), 42)
 	UNSAFE ffi::write_byte(UNSAFE ffi::pointer_add(p, 8), 7)

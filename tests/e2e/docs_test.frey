@@ -27,17 +27,17 @@ example, link, or anchor cannot pass silently: adding
 documentation updates the pins in the same change.
 END DESCRIPTION
 END COMMENT
-PRIVATE CONSTANT PIN_PAGES: integer = 68
-PRIVATE CONSTANT PIN_DOCS_PAGES: integer = 66
-PRIVATE CONSTANT PIN_EXAMPLES: integer = 147
-PRIVATE CONSTANT PIN_RUN: integer = 111
-PRIVATE CONSTANT PIN_CHECK: integer = 9
-PRIVATE CONSTANT PIN_COMPILE_ERROR: integer = 11
-PRIVATE CONSTANT PIN_RUNTIME_ERROR: integer = 5
-PRIVATE CONSTANT PIN_TEST: integer = 4
-PRIVATE CONSTANT PIN_FILE: integer = 7
-PRIVATE CONSTANT PIN_LINKS: integer = 414
-PRIVATE CONSTANT PIN_ANCHORS: integer = 45
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_PAGES: integer = 68
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_DOCS_PAGES: integer = 66
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_EXAMPLES: integer = 147
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_RUN: integer = 111
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_CHECK: integer = 9
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_COMPILE_ERROR: integer = 11
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_RUNTIME_ERROR: integer = 5
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_TEST: integer = 4
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_FILE: integer = 7
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_LINKS: integer = 414
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_ANCHORS: integer = 45
 COMMENT
 DESCRIPTION
 Hippo checks recorded by a clean run: ASCII prose per
@@ -47,27 +47,27 @@ page, one per group, companion file, and executed
 example, and the eleven count pins above.
 END DESCRIPTION
 END COMMENT
-PRIVATE CONSTANT PIN_TOTAL: integer = 964
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_TOTAL: integer = 964
 
 PRIVATE CLASS Docs:
-	PRIVATE FIELD h: harness::Harness
-	PRIVATE FIELD root: string
-	PRIVATE FIELD docs_pages: ARRAY OF string
-	PRIVATE FIELD page_rels: ARRAY OF string
-	PRIVATE FIELD page_texts: ARRAY OF string
-	PRIVATE FIELD links_checked: integer
-	PRIVATE FIELD anchors_checked: integer
-	PRIVATE FIELD cache_paths: ARRAY OF string
-	PRIVATE FIELD cache_anchors: ARRAY OF (ARRAY OF string)
+	PRIVATE MUTABLE VALUE FIELD h: harness::Harness
+	PRIVATE MUTABLE VALUE FIELD root: string
+	PRIVATE MUTABLE VALUE FIELD docs_pages: ARRAY OF string
+	PRIVATE MUTABLE VALUE FIELD page_rels: ARRAY OF string
+	PRIVATE MUTABLE VALUE FIELD page_texts: ARRAY OF string
+	PRIVATE MUTABLE VALUE FIELD links_checked: integer
+	PRIVATE MUTABLE VALUE FIELD anchors_checked: integer
+	PRIVATE MUTABLE VALUE FIELD cache_paths: ARRAY OF string
+	PRIVATE MUTABLE VALUE FIELD cache_anchors: ARRAY OF (ARRAY OF string)
 	COMMENT
 	DESCRIPTION
 	Extracted and executed example counts by mode:
 	run, check, compile-error, runtime-error, test, file.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE FIELD extracted: ARRAY OF integer
-	PRIVATE FIELD executed: ARRAY OF integer
-	PUBLIC CONSTRUCTOR(h: harness::Harness, root: string):
+	PRIVATE MUTABLE VALUE FIELD extracted: ARRAY OF integer
+	PRIVATE MUTABLE VALUE FIELD executed: ARRAY OF integer
+	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE root: string):
 		BIND h TO SELF.h
 		BIND root TO SELF.root
 		BIND ARRAY END TO SELF.docs_pages
@@ -80,37 +80,37 @@ PRIVATE CLASS Docs:
 		BIND ARRAY 0, 0, 0, 0, 0, 0 END TO SELF.extracted
 		BIND ARRAY 0, 0, 0, 0, 0, 0 END TO SELF.executed
 	END CONSTRUCTOR
-	PUBLIC FUNCTION run(MUTABLE VARIABLE SELF: SELF) RETURNS integer:
-		MUTABLE VARIABLE examples: ARRAY OF markdown::Example = ARRAY END
-		FOR rel: string IN SELF.page_list():
+	PUBLIC FUNCTION run(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
+		MUTABLE VALUE VARIABLE examples: ARRAY OF markdown::Example = ARRAY END
+		FOR IMMUTABLE VALUE rel: string IN SELF.page_list():
 			BIND SELF.process_page(rel, examples) TO examples
 		END
 		SELF.check_summary()
 		SELF.execute(examples)
 		SELF.check_pins()
-		VARIABLE done: ARRAY OF integer = SELF.executed
-		VARIABLE total: integer = done AT 0 + done AT 1 + done AT 2 + done AT 3 + done AT 4 +
+		IMMUTABLE VALUE VARIABLE done: ARRAY OF integer = SELF.executed
+		IMMUTABLE VALUE VARIABLE total: integer = done AT 0 + done AT 1 + done AT 2 + done AT 3 + done AT 4 +
 			done AT 5
-		VARIABLE run_count: integer = done AT 0
-		VARIABLE check_count: integer = done AT 1
-		VARIABLE compile_count: integer = done AT 2
-		VARIABLE runtime_count: integer = done AT 3
-		VARIABLE test_count: integer = done AT 4
-		VARIABLE file_count: integer = done AT 5
-		VARIABLE links: integer = SELF.links_checked
-		VARIABLE anchors: integer = SELF.anchors_checked
+		IMMUTABLE VALUE VARIABLE run_count: integer = done AT 0
+		IMMUTABLE VALUE VARIABLE check_count: integer = done AT 1
+		IMMUTABLE VALUE VARIABLE compile_count: integer = done AT 2
+		IMMUTABLE VALUE VARIABLE runtime_count: integer = done AT 3
+		IMMUTABLE VALUE VARIABLE test_count: integer = done AT 4
+		IMMUTABLE VALUE VARIABLE file_count: integer = done AT 5
+		IMMUTABLE VALUE VARIABLE links: integer = SELF.links_checked
+		IMMUTABLE VALUE VARIABLE anchors: integer = SELF.anchors_checked
 		print("docs examples verified: {total} ({run_count} run, {check_count} check, {compile_count} compile-error, {runtime_count} runtime-error, {test_count} test, {file_count} companion files); {links} internal links checked, {anchors} anchors checked")
-		VARIABLE h: harness::Harness = SELF.h
+		IMMUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
 		RETURN h.finish("docs", PIN_TOTAL)
 	END FUNCTION run
-	PRIVATE FUNCTION check(MUTABLE VARIABLE SELF: SELF, name: string, condition: boolean,
-		detail: string) RETURNS void:
-		MUTABLE VARIABLE h: harness::Harness = SELF.h
+	PRIVATE FUNCTION check(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE condition: boolean,
+		IMMUTABLE VALUE detail: string) RETURNS IMMUTABLE VALUE void:
+		MUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
 		h.check(name, condition, detail)
 		BIND h TO SELF.h
 	END FUNCTION check
-	PRIVATE FUNCTION check_eq(MUTABLE VARIABLE SELF: SELF, name: string, actual: integer,
-		expected: integer) RETURNS void:
+	PRIVATE FUNCTION check_eq(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE actual: integer,
+		IMMUTABLE VALUE expected: integer) RETURNS IMMUTABLE VALUE void:
 		SELF.check(name, actual EQUAL expected, "expected {expected}, got {actual}")
 	END FUNCTION check_eq
 	COMMENT
@@ -122,27 +122,27 @@ PRIVATE CLASS Docs:
 	page the bound or the walk ever misses.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE FUNCTION page_list(MUTABLE VARIABLE SELF: SELF) RETURNS ARRAY OF string:
-		MUTABLE VARIABLE pages: ARRAY OF string = ARRAY "README.md" END
+	PRIVATE FUNCTION page_list(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE ARRAY OF string:
+		MUTABLE VALUE VARIABLE pages: ARRAY OF string = ARRAY "README.md" END
 		IF fs::exists("{SELF.root}/CONTRIBUTING.md"):
 			pages.push("CONTRIBUTING.md")
 		END
-		MUTABLE VARIABLE docs: ARRAY OF string = ARRAY END
+		MUTABLE VALUE VARIABLE docs: ARRAY OF string = ARRAY END
 		MATCH fs::walk_files("{SELF.root}/docs", 16):
-			CASE Success(found):
-				FOR file: string IN found:
+			CASE Success(IMMUTABLE VALUE found):
+				FOR IMMUTABLE VALUE file: string IN found:
 					IF file.ends_with(".md"):
 						docs.push(file AT (len(SELF.root) + 1)..)
 					END
 				END
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				SELF.check("walk docs", FALSE, message)
 			END
 		END
 		docs.sort()
 		BIND docs TO SELF.docs_pages
-		FOR rel: string IN docs:
+		FOR IMMUTABLE VALUE rel: string IN docs:
 			pages.push(rel)
 		END
 		RETURN pages
@@ -153,59 +153,59 @@ PRIVATE CLASS Docs:
 	link checks, and appends its examples.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE FUNCTION process_page(MUTABLE VARIABLE SELF: SELF, rel: string,
-		examples: ARRAY OF markdown::Example) RETURNS ARRAY OF markdown::Example:
-		MUTABLE VARIABLE all: ARRAY OF markdown::Example = examples
+	PRIVATE FUNCTION process_page(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE rel: string,
+		IMMUTABLE VALUE examples: ARRAY OF markdown::Example) RETURNS IMMUTABLE VALUE ARRAY OF markdown::Example:
+		MUTABLE VALUE VARIABLE all: ARRAY OF markdown::Example = examples
 		MATCH fs::read("{SELF.root}/{rel}"):
-			CASE Success(text):
-				MUTABLE VARIABLE rels: ARRAY OF string = SELF.page_rels
+			CASE Success(IMMUTABLE VALUE text):
+				MUTABLE VALUE VARIABLE rels: ARRAY OF string = SELF.page_rels
 				rels.push(rel)
 				BIND rels TO SELF.page_rels
-				MUTABLE VARIABLE texts: ARRAY OF string = SELF.page_texts
+				MUTABLE VALUE VARIABLE texts: ARRAY OF string = SELF.page_texts
 				texts.push(text)
 				BIND texts TO SELF.page_texts
-				VARIABLE page: markdown::Page = markdown::parse_page(rel, text)
+				IMMUTABLE VALUE VARIABLE page: markdown::Page = markdown::parse_page(rel, text)
 				SELF.check("ascii prose {rel}", len(page.prose_issues) EQUAL 0, page.prose_issues
 					.join("; "))
-				FOR issue: string IN page.parse_issues:
+				FOR IMMUTABLE VALUE issue: string IN page.parse_issues:
 					SELF.check(issue, FALSE, EMPTY STRING)
 				END
-				FOR example: markdown::Example IN page.examples:
+				FOR IMMUTABLE VALUE example: markdown::Example IN page.examples:
 					SELF.check(example.where, len(example.issues) EQUAL 0, example.issues
 						.join("; "))
-					MUTABLE VARIABLE counts: ARRAY OF integer = SELF.extracted
-					VARIABLE at: integer = mode_index(example.mode)
+					MUTABLE VALUE VARIABLE counts: ARRAY OF integer = SELF.extracted
+					IMMUTABLE VALUE VARIABLE at: integer = mode_index(example.mode)
 					BIND counts AT at + 1 TO counts AT at
 					BIND counts TO SELF.extracted
 					all.push(example)
 				END
-				FOR link: markdown::Link IN page.links:
+				FOR IMMUTABLE VALUE link: markdown::Link IN page.links:
 					SELF.check_link(rel, link)
 				END
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				SELF.check("read {rel}", FALSE, message)
 			END
 		END
 		RETURN all
 	END FUNCTION process_page
-	PRIVATE FUNCTION check_link(MUTABLE VARIABLE SELF: SELF, rel: string,
-		link: markdown::Link) RETURNS void:
-		VARIABLE target: string = link.target
+	PRIVATE FUNCTION check_link(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE rel: string,
+		IMMUTABLE VALUE link: markdown::Link) RETURNS IMMUTABLE VALUE void:
+		IMMUTABLE VALUE VARIABLE target: string = link.target
 		IF target.starts_with("http://") OR target.starts_with("https://") OR target
 			.starts_with("mailto:"):
 			RETURN
 		END
 		BIND SELF.links_checked + 1 TO SELF.links_checked
-		VARIABLE hash: integer = index_of(target, "#")
-		VARIABLE path_part: string = CHOOSE target WHEN hash LESS THAN 0 OTHERWISE target AT 0..hash
-		VARIABLE anchor: string = CHOOSE EMPTY STRING WHEN
+		IMMUTABLE VALUE VARIABLE hash: integer = index_of(target, "#")
+		IMMUTABLE VALUE VARIABLE path_part: string = CHOOSE target WHEN hash LESS THAN 0 OTHERWISE target AT 0..hash
+		IMMUTABLE VALUE VARIABLE anchor: string = CHOOSE EMPTY STRING WHEN
 			hash LESS THAN 0 OTHERWISE target AT (hash + 1)..
-		VARIABLE page_path: string = "{SELF.root}/{rel}"
-		VARIABLE resolved: string = CHOOSE page_path WHEN path_part EQUAL
+		IMMUTABLE VALUE VARIABLE page_path: string = "{SELF.root}/{rel}"
+		IMMUTABLE VALUE VARIABLE resolved: string = CHOOSE page_path WHEN path_part EQUAL
 			EMPTY STRING OTHERWISE path::join(path::dirname(page_path), path_part)
-		VARIABLE exists: boolean = path_part EQUAL EMPTY STRING OR fs::exists(resolved)
-		VARIABLE line: integer = link.line
+		IMMUTABLE VALUE VARIABLE exists: boolean = path_part EQUAL EMPTY STRING OR fs::exists(resolved)
+		IMMUTABLE VALUE VARIABLE line: integer = link.line
 		SELF.check("{rel}:{line}", exists, "dead link '{target}'")
 		IF exists AND anchor NOT EQUAL EMPTY STRING AND path::extension(resolved) EQUAL "md":
 			BIND SELF.anchors_checked + 1 TO SELF.anchors_checked
@@ -213,17 +213,17 @@ PRIVATE CLASS Docs:
 				"dead anchor '{target}'")
 		END
 	END FUNCTION check_link
-	PRIVATE FUNCTION anchors_of(MUTABLE VARIABLE SELF: SELF, file: string) RETURNS ARRAY OF string:
-		FOR i: integer IN 0..len(SELF.cache_paths):
+	PRIVATE FUNCTION anchors_of(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
+		FOR IMMUTABLE VALUE i: integer IN 0..len(SELF.cache_paths):
 			IF SELF.cache_paths AT i EQUAL file:
 				RETURN SELF.cache_anchors AT i
 			END
 		END
-		VARIABLE found: ARRAY OF string = markdown::anchors(fs::read(file).value_or(EMPTY STRING))
-		MUTABLE VARIABLE paths: ARRAY OF string = SELF.cache_paths
+		IMMUTABLE VALUE VARIABLE found: ARRAY OF string = markdown::anchors(fs::read(file).value_or(EMPTY STRING))
+		MUTABLE VALUE VARIABLE paths: ARRAY OF string = SELF.cache_paths
 		paths.push(file)
 		BIND paths TO SELF.cache_paths
-		MUTABLE VARIABLE cached: ARRAY OF (ARRAY OF string) = SELF.cache_anchors
+		MUTABLE VALUE VARIABLE cached: ARRAY OF (ARRAY OF string) = SELF.cache_anchors
 		cached.push(found)
 		BIND cached TO SELF.cache_anchors
 		RETURN found
@@ -237,52 +237,52 @@ PRIVATE CLASS Docs:
 	exactly as the page pass checked them.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE FUNCTION check_summary(MUTABLE VARIABLE SELF: SELF) RETURNS void:
+	PRIVATE FUNCTION check_summary(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		IF NOT fs::exists("{SELF.root}/docs/SUMMARY.md"):
 			RETURN
 		END
 		IF NOT SELF.page_rels.contains("docs/SUMMARY.md"):
 			RETURN
 		END
-		VARIABLE page: markdown::Page =
+		IMMUTABLE VALUE VARIABLE page: markdown::Page =
 			markdown::parse_page("docs/SUMMARY.md", SELF.text_of("docs/SUMMARY.md"))
-		FOR issue: string IN page.prose_issues:
+		FOR IMMUTABLE VALUE issue: string IN page.prose_issues:
 			SELF.check(issue, FALSE, EMPTY STRING)
 		END
-		FOR issue: string IN page.parse_issues:
+		FOR IMMUTABLE VALUE issue: string IN page.parse_issues:
 			SELF.check(issue, FALSE, EMPTY STRING)
 		END
-		FOR example: markdown::Example IN page.examples:
+		FOR IMMUTABLE VALUE example: markdown::Example IN page.examples:
 			IF len(example.issues) GREATER THAN 0:
 				SELF.check(example.where, FALSE, example.issues.join("; "))
 			END
 		END
-		MUTABLE VARIABLE listed: ARRAY OF string = ARRAY END
-		FOR link: markdown::Link IN page.links:
+		MUTABLE VALUE VARIABLE listed: ARRAY OF string = ARRAY END
+		FOR IMMUTABLE VALUE link: markdown::Link IN page.links:
 			IF link.target.starts_with("http://") OR link.target.starts_with("https://"):
 				CONTINUE
 			END
-			VARIABLE hash: integer = index_of(link.target, "#")
-			VARIABLE path_part: string = CHOOSE link.target WHEN hash LESS THAN 0 OTHERWISE link
+			IMMUTABLE VALUE VARIABLE hash: integer = index_of(link.target, "#")
+			IMMUTABLE VALUE VARIABLE path_part: string = CHOOSE link.target WHEN hash LESS THAN 0 OTHERWISE link
 				.target AT 0..hash
 			listed.push(path::normalize(path::join("{SELF.root}/docs", path_part)))
 		END
-		FOR rel: string IN SELF.docs_pages:
+		FOR IMMUTABLE VALUE rel: string IN SELF.docs_pages:
 			IF rel EQUAL "docs/SUMMARY.md":
 				CONTINUE
 			END
 			SELF.check(rel, listed.contains(path::normalize("{SELF.root}/{rel}")),
 				"page is not listed in docs/SUMMARY.md")
 			IF path::basename(rel) NOT EQUAL "README.md":
-				VARIABLE text: string = SELF.text_of(rel)
+				IMMUTABLE VALUE VARIABLE text: string = SELF.text_of(rel)
 				SELF.check(rel, SELF.page_rels.contains(rel) AND
 					(text.contains("Previous:") OR text.contains("Next:")),
 					"book page has no Previous/Next navigation")
 			END
 		END
 	END FUNCTION check_summary
-	PRIVATE FUNCTION text_of(SELF: SELF, rel: string) RETURNS string:
-		FOR i: integer IN 0..len(SELF.page_rels):
+	PRIVATE FUNCTION text_of(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE rel: string) RETURNS IMMUTABLE VALUE string:
+		FOR IMMUTABLE VALUE i: integer IN 0..len(SELF.page_rels):
 			IF SELF.page_rels AT i EQUAL rel:
 				RETURN SELF.page_texts AT i
 			END
@@ -296,43 +296,43 @@ PRIVATE CLASS Docs:
 	driven through the real binary.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE FUNCTION execute(MUTABLE VARIABLE SELF: SELF,
-		examples: ARRAY OF markdown::Example) RETURNS void:
-		MUTABLE VARIABLE h: harness::Harness = SELF.h
-		VARIABLE base: string = h.temp_dir("docs")
+	PRIVATE FUNCTION execute(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE examples: ARRAY OF markdown::Example) RETURNS IMMUTABLE VALUE void:
+		MUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
+		IMMUTABLE VALUE VARIABLE base: string = h.temp_dir("docs")
 		BIND h TO SELF.h
-		MUTABLE VARIABLE singles: ARRAY OF markdown::Example = ARRAY END
-		MUTABLE VARIABLE groups: ARRAY OF string = ARRAY END
-		FOR example: markdown::Example IN examples:
+		MUTABLE VALUE VARIABLE singles: ARRAY OF markdown::Example = ARRAY END
+		MUTABLE VALUE VARIABLE groups: ARRAY OF string = ARRAY END
+		FOR IMMUTABLE VALUE example: markdown::Example IN examples:
 			IF example.group EQUAL EMPTY STRING:
 				singles.push(example)
 			ELSE IF NOT groups.contains(example.group):
 				groups.push(example.group)
 			END
 		END
-		MUTABLE VARIABLE number: integer = 0
-		FOR example: markdown::Example IN singles:
-			MUTABLE VARIABLE source: string = example.source
+		MUTABLE VALUE VARIABLE number: integer = 0
+		FOR IMMUTABLE VALUE example: markdown::Example IN singles:
+			MUTABLE VALUE VARIABLE source: string = example.source
 			IF (example.mode EQUAL "check" OR example.mode EQUAL "compile-error") AND
 				NOT source.contains("PRIVATE FUNCTION main("):
-				BIND source + "\n" + "PRIVATE FUNCTION main() RETURNS void:\n" + "\tDO NOTHING\n" +
+				BIND source + "\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tDO NOTHING\n" +
 					"END FUNCTION main\n" TO source
 			END
-			VARIABLE file: string = "{base}/example-{number}.frey"
+			IMMUTABLE VALUE VARIABLE file: string = "{base}/example-{number}.frey"
 			BIND number + 1 TO number
 			SELF.write(file, source)
 			SELF.check_example(example, file, base)
 		END
 		groups.sort()
-		FOR name: string IN groups:
+		FOR IMMUTABLE VALUE name: string IN groups:
 			SELF.execute_group(name, examples, base)
 		END
 	END FUNCTION execute
-	PRIVATE FUNCTION execute_group(MUTABLE VARIABLE SELF: SELF, name: string,
-		examples: ARRAY OF markdown::Example, base: string) RETURNS void:
-		MUTABLE VARIABLE members: ARRAY OF markdown::Example = ARRAY END
-		MUTABLE VARIABLE entries: integer = 0
-		FOR example: markdown::Example IN examples:
+	PRIVATE FUNCTION execute_group(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
+		IMMUTABLE VALUE examples: ARRAY OF markdown::Example, IMMUTABLE VALUE base: string) RETURNS IMMUTABLE VALUE void:
+		MUTABLE VALUE VARIABLE members: ARRAY OF markdown::Example = ARRAY END
+		MUTABLE VALUE VARIABLE entries: integer = 0
+		FOR IMMUTABLE VALUE example: markdown::Example IN examples:
 			IF example.group EQUAL name:
 				members.push(example)
 				IF example.mode NOT EQUAL "file":
@@ -345,12 +345,12 @@ PRIVATE CLASS Docs:
 		IF entries NOT EQUAL 1:
 			RETURN
 		END
-		VARIABLE dir: string = "{base}/group-{name}"
-		MUTABLE VARIABLE entry: markdown::Example = members AT 0
-		FOR member: markdown::Example IN members:
+		IMMUTABLE VALUE VARIABLE dir: string = "{base}/group-{name}"
+		MUTABLE VALUE VARIABLE entry: markdown::Example = members AT 0
+		FOR IMMUTABLE VALUE member: markdown::Example IN members:
 			SELF.write("{dir}/{member.file}", member.source)
 			IF member.mode EQUAL "file":
-				MUTABLE VARIABLE counts: ARRAY OF integer = SELF.executed
+				MUTABLE VALUE VARIABLE counts: ARRAY OF integer = SELF.executed
 				BIND counts AT 5 + 1 TO counts AT 5
 				BIND counts TO SELF.executed
 				SELF.check(member.where, fs::exists("{dir}/{member.file}"),
@@ -361,8 +361,8 @@ PRIVATE CLASS Docs:
 		END
 		SELF.check_example(entry, "{dir}/{entry.file}", dir)
 	END FUNCTION execute_group
-	PRIVATE FUNCTION write(SELF: SELF, file: string, content: string) RETURNS void:
-		VARIABLE h: harness::Harness = SELF.h
+	PRIVATE FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string, IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE void:
+		IMMUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
 		h.write(file, content)
 	END FUNCTION write
 	COMMENT
@@ -373,23 +373,23 @@ PRIVATE CLASS Docs:
 	which the timeout status then reports as a failure.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE FUNCTION check_example(MUTABLE VARIABLE SELF: SELF, example: markdown::Example,
-		entry: string, cwd: string) RETURNS void:
-		MUTABLE VARIABLE counts: ARRAY OF integer = SELF.executed
-		VARIABLE at: integer = mode_index(example.mode)
+	PRIVATE FUNCTION check_example(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE example: markdown::Example,
+		IMMUTABLE VALUE entry: string, IMMUTABLE VALUE cwd: string) RETURNS IMMUTABLE VALUE void:
+		MUTABLE VALUE VARIABLE counts: ARRAY OF integer = SELF.executed
+		IMMUTABLE VALUE VARIABLE at: integer = mode_index(example.mode)
 		BIND counts AT at + 1 TO counts AT at
 		BIND counts TO SELF.executed
 		IF example.mode EQUAL "file":
 			RETURN
 		END
-		VARIABLE command: string = CHOOSE "run" WHEN example.mode EQUAL "run" OR example.mode EQUAL
+		IMMUTABLE VALUE VARIABLE command: string = CHOOSE "run" WHEN example.mode EQUAL "run" OR example.mode EQUAL
 			"runtime-error" OTHERWISE(CHOOSE "test" WHEN example.mode EQUAL
 			"test" OTHERWISE "check")
-		VARIABLE h: harness::Harness = SELF.h
-		VARIABLE ran: process::Output =
+		IMMUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
+		IMMUTABLE VALUE VARIABLE ran: process::Output =
 			h.run_full(ARRAY command, entry END, ARRAY END, EMPTY STRING, FALSE, cwd, 15000)
-		MUTABLE VARIABLE expected: string = EMPTY STRING
-		FOR line: string IN example.output:
+		MUTABLE VALUE VARIABLE expected: string = EMPTY STRING
+		FOR IMMUTABLE VALUE line: string IN example.output:
 			BIND expected + (line + "\n") TO expected
 		END
 		IF example.mode EQUAL "run":
@@ -406,19 +406,19 @@ PRIVATE CLASS Docs:
 				(NOT example.has_output OR ran.stdout EQUAL expected),
 				"runtime-error rc={ran.status} stdout=\"{ran.stdout}\" stderr=\"{ran.stderr}\" wanted \"{example.error}\"")
 		ELSE:
-			MUTABLE VARIABLE missing: ARRAY OF string = ARRAY END
-			FOR text: string IN example.contains:
+			MUTABLE VALUE VARIABLE missing: ARRAY OF string = ARRAY END
+			FOR IMMUTABLE VALUE text: string IN example.contains:
 				IF NOT ran.stdout.contains(text):
 					missing.push(text)
 				END
 			END
-			VARIABLE missing_text: string = missing.join(", ")
+			IMMUTABLE VALUE VARIABLE missing_text: string = missing.join(", ")
 			SELF.check(example.where, ran.status EQUAL 0 AND len(missing) EQUAL 0,
 				"TEST rc={ran.status} stdout=\"{ran.stdout}\" stderr=\"{ran.stderr}\" missing={missing_text}")
 		END
 	END FUNCTION check_example
-	PRIVATE FUNCTION check_pins(MUTABLE VARIABLE SELF: SELF) RETURNS void:
-		VARIABLE found: ARRAY OF integer = SELF.extracted
+	PRIVATE FUNCTION check_pins(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
+		IMMUTABLE VALUE VARIABLE found: ARRAY OF integer = SELF.extracted
 		SELF.check_eq("pages pinned", len(SELF.page_rels), PIN_PAGES)
 		SELF.check_eq("docs pages pinned", len(SELF.docs_pages), PIN_DOCS_PAGES)
 		SELF.check_eq("examples extracted pinned", found AT 0 + found AT 1 + found AT 2 +
@@ -434,7 +434,7 @@ PRIVATE CLASS Docs:
 	END FUNCTION check_pins
 END CLASS Docs
 
-PRIVATE FUNCTION mode_index(mode: string) RETURNS integer:
+PRIVATE FUNCTION mode_index(IMMUTABLE VALUE mode: string) RETURNS IMMUTABLE VALUE integer:
 	IF mode EQUAL "run":
 		RETURN 0
 	ELSE IF mode EQUAL "check":
@@ -449,8 +449,8 @@ PRIVATE FUNCTION mode_index(mode: string) RETURNS integer:
 	RETURN 5
 END FUNCTION mode_index
 
-PRIVATE FUNCTION index_of(text: string, needle: string) RETURNS integer:
-	MUTABLE VARIABLE i: integer = 0
+PRIVATE FUNCTION index_of(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i + len(needle) LESS THAN OR EQUAL len(text):
 		IF text AT i..(i + len(needle)) EQUAL needle:
 			RETURN i
@@ -460,12 +460,12 @@ PRIVATE FUNCTION index_of(text: string, needle: string) RETURNS integer:
 	RETURN -1
 END FUNCTION index_of
 
-PRIVATE FUNCTION main() RETURNS integer:
-	VARIABLE h: harness::Harness = harness::harness_new()
-	MUTABLE VARIABLE root: string = h.subject
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
+	IMMUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
+	MUTABLE VALUE VARIABLE root: string = h.subject
 	WHILE len(root) GREATER THAN 1 AND (root.ends_with("/") OR root.ends_with("\\")):
 		BIND root AT 0..(len(root) - 1) TO root
 	END
-	MUTABLE VARIABLE docs: Docs = NEW Docs(h, root)
+	MUTABLE VALUE VARIABLE docs: Docs = NEW Docs(h, root)
 	RETURN docs.run()
 END FUNCTION main

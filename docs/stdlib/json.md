@@ -50,30 +50,30 @@ Each accessor returns a `Maybe`: the extracted value when the
 
 | Function | Semantics |
 | --- | --- |
-| `as_string(value: JsonValue) RETURNS Maybe OF string` | The string payload. |
-| `as_number(value: JsonValue) RETURNS Maybe OF float` | The number payload. |
-| `as_boolean(value: JsonValue) RETURNS Maybe OF boolean` | The boolean payload. |
-| `as_array(value: JsonValue) RETURNS Maybe OF (ARRAY OF JsonValue)` | The array payload. |
-| `as_object(value: JsonValue) RETURNS Maybe OF (Map OF string TO JsonValue)` | The object payload. |
-| `is_null(value: JsonValue) RETURNS boolean` | Whether the value is `JsonValue::Null`. |
-| `get(value: JsonValue, field: string) RETURNS Maybe OF JsonValue` | Field of an object value, or `None` when the value is not an object or the field is absent. |
-| `string_field(value: JsonValue, field: string) RETURNS Maybe OF string` | A string field of an object value. |
-| `number_field(value: JsonValue, field: string) RETURNS Maybe OF float` | A number field of an object value. |
+| `as_string(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF string` | The string payload. |
+| `as_number(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF float` | The number payload. |
+| `as_boolean(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF boolean` | The boolean payload. |
+| `as_array(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF (ARRAY OF JsonValue)` | The array payload. |
+| `as_object(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF (Map OF string TO JsonValue)` | The object payload. |
+| `is_null(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE boolean` | Whether the value is `JsonValue::Null`. |
+| `get(IMMUTABLE VALUE value: JsonValue, IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE Maybe OF JsonValue` | Field of an object value, or `None` when the value is not an object or the field is absent. |
+| `string_field(IMMUTABLE VALUE value: JsonValue, IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE Maybe OF string` | A string field of an object value. |
+| `number_field(IMMUTABLE VALUE value: JsonValue, IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE Maybe OF float` | A number field of an object value. |
 
 ## Builders
 
 | Function | Semantics |
 | --- | --- |
-| `from_strings(values: ARRAY OF string) RETURNS JsonValue` | Builds a `JsonValue` array from strings. |
-| `from_pairs(keys: ARRAY OF string, values: ARRAY OF JsonValue) RETURNS JsonValue` | Builds a `JsonValue` object from parallel key and value arrays. Later duplicate keys win, matching the parser. The shorter array bounds the pairs. |
+| `from_strings(IMMUTABLE VALUE values: ARRAY OF string) RETURNS IMMUTABLE VALUE JsonValue` | Builds a `JsonValue` array from strings. |
+| `from_pairs(IMMUTABLE VALUE keys: ARRAY OF string, IMMUTABLE VALUE values: ARRAY OF JsonValue) RETURNS IMMUTABLE VALUE JsonValue` | Builds a `JsonValue` object from parallel key and value arrays. Later duplicate keys win, matching the parser. The shorter array bounds the pairs. |
 
 ```freya run
 FROM std IMPORT json
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
     MATCH json::parse(text):
-        CASE Success(value):
+        CASE Success(IMMUTABLE VALUE value):
             print(json::string_field(value, "name").value_or("?"))
             print(json::number_field(value, "count").value_or(0.0))
             print(json::get(value, "missing").is_none())
@@ -82,7 +82,7 @@ PRIVATE FUNCTION main() RETURNS void:
             print(json::stringify(json::from_pairs(
                 ARRAY "a" END, ARRAY JsonValue::Number(1.0) END)))
         END
-        CASE Failure(message):
+        CASE Failure(IMMUTABLE VALUE message):
             print(message)
         END
     END

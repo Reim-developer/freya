@@ -14,11 +14,11 @@ FROM std IMPORT typing
 ```freya run
 FROM std IMPORT typing
 
-PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
     RETURN value
 END FUNCTION identity
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(identity OF integer(42))
     print(identity OF string("freya"))
 END FUNCTION main

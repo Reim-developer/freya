@@ -3,29 +3,29 @@
 ## The iterator protocol
 
 A type is iterable when it implements the builtin trait `Iterator OF T`: a
-`next` method taking `MUTABLE VARIABLE SELF` and returning `Maybe OF T`,
+`next` method taking `MUTABLE VALUE SELF` and returning `Maybe OF T`,
 where `None` ends iteration. An inherent `next` method alone does not
 make a type iterable; the trait implement is the explicit opt-in.
 
 ```freya run
 PRIVATE STRUCTURE Countdown:
-    PUBLIC FIELD current: integer
+    PUBLIC MUTABLE VALUE FIELD current: integer
 END STRUCTURE Countdown
 
 IMPLEMENT Iterator OF integer FOR Countdown:
-    PUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Countdown) RETURNS Maybe OF integer:
+    PUBLIC FUNCTION next(MUTABLE VALUE SELF: Countdown) RETURNS IMMUTABLE VALUE Maybe OF integer:
         IF SELF.current LESS THAN OR EQUAL 0:
             RETURN None
         END
-        VARIABLE value: integer = SELF.current
+        IMMUTABLE VALUE VARIABLE value: integer = SELF.current
         BIND SELF.current - 1 TO SELF.current
         RETURN Some(value)
     END FUNCTION next
 END IMPLEMENT Countdown
 
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE countdown: Countdown = NEW Countdown(current: 3)
-    FOR n: integer IN countdown:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE countdown: Countdown = NEW Countdown(current: 3)
+    FOR IMMUTABLE VALUE n: integer IN countdown:
         print(n)
     END
     print(countdown.current)
@@ -41,11 +41,11 @@ END FUNCTION main
 0
 ```
 
-A named iterator variable advances in place through `MUTABLE VARIABLE
+A named iterator variable advances in place through `MUTABLE VALUE VARIABLE
 SELF` write-back, so after the loop it holds its final state. Generic
 code can bound a parameter by the protocol: `PRIVATE GENERIC
-FUNCTION drain(MUTABLE VARIABLE it: I) WHERE I: Iterator OF integer
-RETURNS integer:`.
+FUNCTION drain(MUTABLE VALUE it: I) WHERE I: Iterator OF integer
+RETURNS IMMUTABLE VALUE integer:`.
 
 ## Lazy adapters
 
@@ -57,14 +57,14 @@ terminal operation (`collect`, `count`, `sum`, `any`, `all`,
 `find`, `for_each`, `fold`) or a `FOR` loop pulls elements.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5, 6 END
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5, 6 END
     print(values
-        .map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * x)
-        .filter(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x % 2 EQUAL 0)
+        .map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x * x)
+        .filter(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x % 2 EQUAL 0)
         .sum())
-    print((0..100).take(4).fold(0, ANONYMOUS FUNCTION (acc: integer, x: integer) RETURNS integer THEN acc + x))
-    FOR pair: Pair OF integer AND string IN ARRAY "a", "b" END.enumerate():
+    print((0..100).take(4).fold(0, ANONYMOUS FUNCTION (IMMUTABLE VALUE acc: integer, IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN acc + x))
+    FOR IMMUTABLE VALUE pair: Pair OF integer AND string IN ARRAY "a", "b" END.enumerate():
         print(pair.first)
         print(pair.second)
     END
@@ -94,32 +94,32 @@ ever pulled.
 ## Generators
 
 A generator is declared explicitly with `GENERATOR FUNCTION` (or a
-`GENERATOR ANONYMOUS FUNCTION CAPTURE name (...) RETURNS Iterator OF T:`
+`GENERATOR ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE name (...) RETURNS IMMUTABLE VALUE Iterator OF T:`
 block) and suspends at `YIELD` statements.
 Calling one runs no body code; it returns a lazy `Iterator OF T` that
 composes with `FOR` and every adapter.
 
 ```freya run
-PRIVATE GENERATOR FUNCTION fibonacci() RETURNS Iterator OF integer:
-    MUTABLE VARIABLE a: integer = 0
-    MUTABLE VARIABLE b: integer = 1
+PRIVATE GENERATOR FUNCTION fibonacci() RETURNS IMMUTABLE VALUE Iterator OF integer:
+    MUTABLE VALUE VARIABLE a: integer = 0
+    MUTABLE VALUE VARIABLE b: integer = 1
     WHILE TRUE:
         YIELD a
-        VARIABLE next: integer = a + b
+        IMMUTABLE VALUE VARIABLE next: integer = a + b
         BIND b TO a
         BIND next TO b
     END
 END FUNCTION fibonacci
 
-PRIVATE GENERATOR FUNCTION squares(limit: integer) RETURNS Iterator OF integer:
-    FOR i: integer IN 0..limit:
+PRIVATE GENERATOR FUNCTION squares(IMMUTABLE VALUE limit: integer) RETURNS IMMUTABLE VALUE Iterator OF integer:
+    FOR IMMUTABLE VALUE i: integer IN 0..limit:
         YIELD i * i
     END
 END FUNCTION squares
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(fibonacci().take(7).sum())
-    FOR x: integer IN squares(4):
+    FOR IMMUTABLE VALUE x: integer IN squares(4):
         print(x)
     END
 END FUNCTION main

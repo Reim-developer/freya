@@ -37,36 +37,36 @@ static void expect_shadow_variant_error(const char *source,
 void test_regression_181_shadow_enum_variant(void) {
     expect_output(
         SHAPE_HEAD
-        "PRIVATE FUNCTION probe(SHADOW Circle: integer, "
-        "SHADOW Point: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION probe(IMMUTABLE VALUE SHADOW Circle: integer, "
+        "IMMUTABLE VALUE SHADOW Point: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN Circle + Point\n"
         "END FUNCTION probe\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(probe(1, 2))\n"
-        "\tSHADOW VARIABLE Circle: integer = 10\n"
+        "\tIMMUTABLE VALUE SHADOW VARIABLE Circle: integer = 10\n"
         "\tprint(Circle)\n"
-        "\tFOR SHADOW Circle: integer IN ARRAY 3, 4 END:\n"
+        "\tFOR IMMUTABLE VALUE SHADOW Circle: integer IN ARRAY 3, 4 END:\n"
         "\t\tprint(Circle)\n"
         "\tEND\n"
         "\tprint(Circle)\n"
-        "\tVARIABLE shape: Shape = Shape::Circle(2.0)\n"
+        "\tIMMUTABLE VALUE VARIABLE shape: Shape = Shape::Circle(2.0)\n"
         "\tMATCH shape:\n"
-        "\t\tCASE Circle(SHADOW Circle):\n"
+        "\t\tCASE Circle(IMMUTABLE VALUE SHADOW Circle):\n"
         "\t\t\tprint(Circle)\n"
         "\t\tEND\n"
         "\t\tCASE Point:\n"
         "\t\t\tprint(0.0)\n"
         "\t\tEND\n"
         "\tEND\n"
-        "\tSHADOW VARIABLE Some: integer = 5\n"
+        "\tIMMUTABLE VALUE SHADOW VARIABLE Some: integer = 5\n"
         "\tprint(Some)\n"
-        "\tSHADOW VARIABLE None: integer = 6\n"
+        "\tIMMUTABLE VALUE SHADOW VARIABLE None: integer = 6\n"
         "\tprint(None)\n"
-        "\tVARIABLE maybe: Maybe OF integer = Maybe::Some(7)\n"
+        "\tIMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Maybe::Some(7)\n"
         "\tprint(maybe.value_or(0))\n"
-        "\tVARIABLE absent: Maybe OF integer = Maybe::None\n"
+        "\tIMMUTABLE VALUE VARIABLE absent: Maybe OF integer = Maybe::None\n"
         "\tprint(absent.value_or(8))\n"
-        "\tSHADOW VARIABLE String: integer = 9\n"
+        "\tIMMUTABLE VALUE SHADOW VARIABLE String: integer = 9\n"
         "\tprint(String)\n"
         "END FUNCTION main\n",
         "3\n10\n3\n4\n10\n2\n5\n6\n7\n8\n9\n");
@@ -74,17 +74,17 @@ void test_regression_181_shadow_enum_variant(void) {
     /* A shadowed builtin variant binding assigns, calls,
        and destructures like any other binding. */
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE SHADOW VARIABLE Some: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE SHADOW VARIABLE Some: integer = 1\n"
         "\tBIND 6 TO Some\n"
         "\tprint(Some)\n"
-        "\tSHADOW VARIABLE Success: Function(integer) "
-        "RETURNS integer =\n"
-        "\t\tANONYMOUS FUNCTION (SHADOW Some: integer) "
-        "RETURNS integer THEN Some + 1\n"
+        "\tIMMUTABLE VALUE SHADOW VARIABLE Success: Function(IMMUTABLE VALUE integer) "
+        "RETURNS IMMUTABLE VALUE integer =\n"
+        "\t\tANONYMOUS FUNCTION (IMMUTABLE VALUE SHADOW Some: integer) "
+        "RETURNS IMMUTABLE VALUE integer THEN Some + 1\n"
         "\tprint(Success(41))\n"
-        "\tVARIABLE pair: (integer, integer) = (3, 4)\n"
-        "\tVARIABLE (SHADOW None: integer, other: integer) "
+        "\tIMMUTABLE VALUE VARIABLE pair: (integer, integer) = (3, 4)\n"
+        "\tVARIABLE (IMMUTABLE VALUE SHADOW None: integer, IMMUTABLE VALUE other: integer) "
         "= pair\n"
         "\tprint(None + other)\n"
         "END FUNCTION main\n",
@@ -92,12 +92,12 @@ void test_regression_181_shadow_enum_variant(void) {
 
     /* Scope exit restores the builtin variant. */
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIF TRUE:\n"
-        "\t\tSHADOW VARIABLE Some: integer = 5\n"
+        "\t\tIMMUTABLE VALUE SHADOW VARIABLE Some: integer = 5\n"
         "\t\tprint(Some)\n"
         "\tEND\n"
-        "\tVARIABLE maybe: Maybe OF integer = Some(7)\n"
+        "\tIMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(7)\n"
         "\tprint(maybe.value_or(0))\n"
         "END FUNCTION main\n",
         "5\n7\n");
@@ -105,27 +105,27 @@ void test_regression_181_shadow_enum_variant(void) {
     /* Every binding form without SHADOW names the variant. */
     expect_shadow_variant_error(
         SHAPE_HEAD
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE Circle: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE Circle: integer = 1\n"
         "\tprint(Circle)\n"
         "END FUNCTION main\n",
         "'Circle' shadows the enumeration variant "
         "'Shape::Circle'");
     expect_shadow_variant_error(
         SHAPE_HEAD
-        "PRIVATE FUNCTION probe(Point: integer) "
-        "RETURNS integer:\n"
+        "PRIVATE FUNCTION probe(IMMUTABLE VALUE Point: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN Point\n"
         "END FUNCTION probe\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(probe(1))\n"
         "END FUNCTION main\n",
         "'Point' shadows the enumeration variant "
         "'Shape::Point'");
     expect_shadow_variant_error(
         SHAPE_HEAD
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tFOR Circle: integer IN ARRAY 1, 2 END:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tFOR IMMUTABLE VALUE Circle: integer IN ARRAY 1, 2 END:\n"
         "\t\tprint(Circle)\n"
         "\tEND\n"
         "END FUNCTION main\n",
@@ -133,8 +133,8 @@ void test_regression_181_shadow_enum_variant(void) {
         "'Shape::Circle'");
     expect_shadow_variant_error(
         SHAPE_HEAD
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE shape: Shape = Shape::Circle(2.0)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE shape: Shape = Shape::Circle(2.0)\n"
         "\tMATCH shape:\n"
         "\t\tCASE Circle(Circle):\n"
         "\t\t\tprint(Circle)\n"
@@ -147,15 +147,15 @@ void test_regression_181_shadow_enum_variant(void) {
         "'Circle' shadows the enumeration variant "
         "'Shape::Circle'");
     expect_shadow_variant_error(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE Some: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE Some: integer = 1\n"
         "\tprint(Some)\n"
         "END FUNCTION main\n",
         "'Some' shadows the builtin enumeration variant "
         "'Maybe::Some'");
     expect_shadow_variant_error(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE maybe: Maybe OF integer = Some(1)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(1)\n"
         "\tMATCH maybe:\n"
         "\t\tCASE Some(Some):\n"
         "\t\t\tprint(Some)\n"
@@ -168,8 +168,8 @@ void test_regression_181_shadow_enum_variant(void) {
         "'Some' shadows the builtin enumeration variant "
         "'Maybe::Some'");
     expect_shadow_variant_error(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE String: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE String: integer = 1\n"
         "\tprint(String)\n"
         "END FUNCTION main\n",
         "'String' shadows the builtin enumeration variant "
@@ -178,8 +178,8 @@ void test_regression_181_shadow_enum_variant(void) {
     /* SHADOW on a name that shadows no variant and nothing
        else is still an error. */
     expect_shadow_variant_error(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tSHADOW VARIABLE Plain: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE SHADOW VARIABLE Plain: integer = 1\n"
         "\tprint(Plain)\n"
         "END FUNCTION main\n",
         "'Plain' does not shadow any visible binding");

@@ -47,7 +47,7 @@ static void declare_pattern_binding(FreyaChecker *checker,
     }
     freya_checker_declare_symbol_shadow(
         checker, pattern->name, type,
-        pattern->is_reference ? pattern->is_mutable : 0,
+        pattern->is_mutable,
         pattern->is_reference, pattern->is_shadow, pattern->span,
         &pattern->is_captured, NULL);
 }
@@ -261,6 +261,10 @@ static void validate_pattern(FreyaChecker *checker, FreyaPattern *pattern,
         if (is_variant) {
             pattern->kind = FREYA_PATTERN_VARIANT;
         } else {
+            freya_checker_diag(
+                checker, pattern->span, FREYA_DIAG_PARSE_UNEXPECTED,
+                "every binding declares MUTABLE or IMMUTABLE, "
+                "then VALUE or REFERENCE");
             pattern->kind = FREYA_PATTERN_BINDING;
             declare_pattern_binding(checker, pattern, type);
         }

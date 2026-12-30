@@ -21,13 +21,13 @@ void test_regression_165_full_word_structure_enumeration_pointer(void) {
         "FROM std IMPORT ffi\n"
         "FROM std IMPORT typing\n"
         "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
-        "\tPUBLIC FIELD value: T\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: T\n"
         "END STRUCTURE Box\n"
         "PRIVATE GENERIC ENUMERATION Choice WHERE T: typing::AnyType:\n"
         "\tSome(T)\n"
         "\tNone\n"
         "END ENUMERATION Choice\n"
-        "PRIVATE FUNCTION classify(n: integer) RETURNS string:\n"
+        "PRIVATE FUNCTION classify(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE string:\n"
         "\tIF n LESS THAN 0:\n"
         "\t\tRETURN \"negative\"\n"
         "\tELSE IF n EQUAL 0:\n"
@@ -36,17 +36,17 @@ void test_regression_165_full_word_structure_enumeration_pointer(void) {
         "\t\tRETURN \"positive\"\n"
         "\tEND\n"
         "END FUNCTION classify\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE box: Box OF integer = NEW Box OF integer(value: 41)\n"
-        "\tVARIABLE choice: Choice OF integer = Choice::Some(1)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE box: Box OF integer = NEW Box OF integer(value: 41)\n"
+        "\tIMMUTABLE VALUE VARIABLE choice: Choice OF integer = Choice::Some(1)\n"
         "\tprint(box.value + 1)\n"
         "\tprint(classify(0))\n"
-        "\tVARIABLE p: pointer = UNSAFE ffi::alloc(16)\n"
+        "\tIMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(16)\n"
         "\tUNSAFE ffi::write_byte(UNSAFE ffi::pointer_add(p, 8), 7)\n"
         "\tprint(UNSAFE ffi::read_byte(UNSAFE ffi::pointer_add(p, 8)))\n"
         "\tUNSAFE ffi::free(p)\n"
         "\tMATCH choice:\n"
-        "\t\tCASE Choice::Some(value) THEN print(value)\n"
+        "\t\tCASE Choice::Some(IMMUTABLE VALUE value) THEN print(value)\n"
         "\t\tCASE Choice::None THEN print(0)\n"
         "\tEND\n"
         "END FUNCTION main\n",
@@ -54,14 +54,14 @@ void test_regression_165_full_word_structure_enumeration_pointer(void) {
 
     expect_rejected_plain(
         "PRIVATE struct Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END\n");
     expect_rejected_plain(
         "PRIVATE enum Shape:\n"
         "\tCircle(float)\n"
         "END\n");
     expect_rejected_plain(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIF TRUE:\n"
         "\t\tprint(1)\n"
         "\telif FALSE:\n"
@@ -69,7 +69,7 @@ void test_regression_165_full_word_structure_enumeration_pointer(void) {
         "\tEND\n"
         "END FUNCTION main\n");
     expect_rejected_plain(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE p: ptr = 0\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE p: ptr = 0\n"
         "END FUNCTION main\n");
 }

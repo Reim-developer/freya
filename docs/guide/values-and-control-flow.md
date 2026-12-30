@@ -9,10 +9,10 @@ exist for exact-width work; see
 [Types](../reference/types.md#numeric-types).
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE answer: integer = 6 * 7
-    VARIABLE ratio: float = 1.0 / 4.0
-    VARIABLE ready: boolean = answer GREATER THAN 40 AND NOT FALSE
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE answer: integer = 6 * 7
+    IMMUTABLE VALUE VARIABLE ratio: float = 1.0 / 4.0
+    IMMUTABLE VALUE VARIABLE ready: boolean = answer GREATER THAN 40 AND NOT FALSE
     print(answer)
     print(ratio)
     print(ready)
@@ -47,7 +47,7 @@ unrelated types needs an `IMPLEMENT typing::Convert OF Target
 FOR Source` block; there is no implicit conversion:
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(2.9 AS integer)
     print(3 AS float / 2.0)
     print('a' AS integer)
@@ -72,8 +72,8 @@ copies a substring. Byte access is explicit through `byte_len()`,
 `bytes()`, and `byte_at(i)`.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE greeting: string = "hello"
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE greeting: string = "hello"
     print(len(greeting))
     print(greeting AT 1)
     print(greeting AT 1..4)
@@ -112,8 +112,8 @@ back to it, so aliases do not observe the mutation. That rule keeps
 mutation visible at the assignment site.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE words: ARRAY OF string = ARRAY "pear", "apple", "fig" END
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE words: ARRAY OF string = ARRAY "pear", "apple", "fig" END
     print(words.sort().join(", "))
     words.push("kiwi")
     print(len(words))
@@ -145,7 +145,7 @@ must be `boolean`; there is no truthiness. The conditional expression
 the same type and evaluates only the chosen branch.
 
 ```freya run
-PRIVATE FUNCTION classify(n: integer) RETURNS string:
+PRIVATE FUNCTION classify(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE string:
     IF n LESS THAN 0:
         RETURN "negative"
     ELSE IF n EQUAL 0:
@@ -155,11 +155,11 @@ PRIVATE FUNCTION classify(n: integer) RETURNS string:
     END
 END FUNCTION classify
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(classify(-1))
     print(classify(0))
     print(classify(7))
-    MUTABLE VARIABLE countdown: integer = 3
+    MUTABLE VALUE VARIABLE countdown: integer = 3
     WHILE countdown GREATER THAN 0:
         print(countdown)
         BIND countdown - 1 TO countdown
@@ -184,14 +184,14 @@ variable is immutable and its type is annotated. `BREAK` and
 `CONTINUE` work as usual.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    FOR word: string IN ARRAY "one", "two" END:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    FOR IMMUTABLE VALUE word: string IN ARRAY "one", "two" END:
         print(word)
     END
-    FOR c: character IN "ab":
+    FOR IMMUTABLE VALUE c: character IN "ab":
         print(c)
     END
-    FOR i: integer IN 0..3:
+    FOR IMMUTABLE VALUE i: integer IN 0..3:
         IF i EQUAL 1:
             CONTINUE
         END
@@ -221,11 +221,11 @@ A `CONSTANT` names a literal value and a `TYPE` declaration names
 another type. Both are declarations, usable anywhere in the module:
 
 ```freya run
-PRIVATE CONSTANT LIMIT: integer = 100
+PRIVATE IMMUTABLE VALUE CONSTANT LIMIT: integer = 100
 PRIVATE TYPE Scores = ARRAY OF integer
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE scores: Scores = ARRAY 10, 20, 30 END
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE scores: Scores = ARRAY 10, 20, 30 END
     print(min(LIMIT, scores.sum()))
 END FUNCTION main
 ```
@@ -238,7 +238,7 @@ END FUNCTION main
 
 A type alias is written `TYPE Name = Type` and names any type:
 a scalar, an array, a tuple, a `Map` or `Set`, a structure or
-class, or a function type such as `Function(integer) RETURNS integer`. It is
+class, or a function type such as `Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer`. It is
 transparent, not a new type: a value of the alias type is a
 value of the target type and the other way round, with no
 conversion, and aliases may chain through other aliases. An
@@ -251,30 +251,30 @@ scope with `FROM lib IMPORT Meters`.
 
 ```freya run
 PRIVATE TYPE Scores = ARRAY OF integer
-PRIVATE TYPE IntegerFunction = Function(integer) RETURNS integer
+PRIVATE TYPE IntegerFunction = Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer
 PRIVATE TYPE Transform = IntegerFunction
 
 PRIVATE STRUCTURE Point:
-    PUBLIC FIELD x: integer
-    PUBLIC FIELD y: integer
+    PUBLIC MUTABLE VALUE FIELD x: integer
+    PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Point
 
 PRIVATE TYPE Location = Point
 
-PRIVATE FUNCTION apply(f: Transform, value: integer) RETURNS integer:
+PRIVATE FUNCTION apply(IMMUTABLE VALUE f: Transform, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
     RETURN f(value)
 END FUNCTION apply
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE raw: ARRAY OF integer = ARRAY 10, 20, 30 END
-    VARIABLE scores: Scores = raw
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE raw: ARRAY OF integer = ARRAY 10, 20, 30 END
+    IMMUTABLE VALUE VARIABLE scores: Scores = raw
     print(scores.sum())
-    VARIABLE total: integer = 40
-    VARIABLE add_total: IntegerFunction =
-        ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total
+    IMMUTABLE VALUE VARIABLE total: integer = 40
+    IMMUTABLE VALUE VARIABLE add_total: IntegerFunction =
+        ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
     print(apply(add_total, 2))
-    VARIABLE here: Location = NEW Location(3, 4)
-    VARIABLE point: Point = here
+    IMMUTABLE VALUE VARIABLE here: Location = NEW Location(3, 4)
+    IMMUTABLE VALUE VARIABLE point: Point = here
     print(point.x + point.y)
 END FUNCTION main
 ```
@@ -296,8 +296,8 @@ directly or through other aliases or a container:
 PRIVATE TYPE A = B
 PRIVATE TYPE B = A
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE x: A = 1
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE x: A = 1
     print(x)
 END FUNCTION main
 ```

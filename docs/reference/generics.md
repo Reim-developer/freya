@@ -22,16 +22,16 @@ takes no parentheses: `Maybe OF integer`.
 FROM std IMPORT typing
 
 PRIVATE GENERIC STRUCTURE Duo WHERE A: typing::AnyType, B: typing::AnyType:
-    PUBLIC FIELD first: A
-    PUBLIC FIELD second: B
+    PUBLIC MUTABLE VALUE FIELD first: A
+    PUBLIC MUTABLE VALUE FIELD second: B
 END STRUCTURE Duo
 
-PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
     RETURN value
 END FUNCTION identity
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE pair: Duo OF string AND integer = NEW Duo OF string AND integer(first: "freya", second: 7)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE pair: Duo OF string AND integer = NEW Duo OF string AND integer(first: "freya", second: 7)
     print(pair.first)
     print(identity OF integer(pair.second))
 END FUNCTION main
@@ -56,11 +56,11 @@ arguments: `identity OF integer`.
 ```freya compile-error
 FROM std IMPORT typing
 
-PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:
+PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
     RETURN value
 END FUNCTION identity
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(identity(42))
 END FUNCTION main
 ```
@@ -128,14 +128,14 @@ implemented by hand.
 
 ```freya check
 PRIVATE GENERIC STRUCTURE Heap WHERE T: Ord:
-    PUBLIC FIELD items: ARRAY OF T
+    PUBLIC MUTABLE VALUE FIELD items: ARRAY OF T
 END STRUCTURE Heap
 
-PRIVATE GENERIC FUNCTION largest(a: T, b: T) WHERE T: Ord RETURNS T:
+PRIVATE GENERIC FUNCTION largest(IMMUTABLE VALUE a: T, IMMUTABLE VALUE b: T) WHERE T: Ord RETURNS IMMUTABLE VALUE T:
     RETURN CHOOSE a WHEN a GREATER THAN OR EQUAL b OTHERWISE b
 END FUNCTION largest
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(largest OF integer(3, 7))
     print(largest OF string("a", "b"))
 END FUNCTION main
@@ -157,7 +157,7 @@ implement and coerce to `DYNAMIC Trait` like structure values.
 Instantiation is bounded so that recursive generic expansion cannot
 hang or crash the compiler: at most 512 distinct instantiations per
 program, and type nesting depth at most 32. A definition such as
-`PRIVATE GENERIC FUNCTION f(value: T) WHERE T: typing::AnyType RETURNS integer:` calling `f OF (Box OF T)` exceeds the
+`PRIVATE GENERIC FUNCTION f(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE integer:` calling `f OF (Box OF T)` exceeds the
 depth limit and is a compile-time error.
 
 Memory behavior is identical for generic containers: reference

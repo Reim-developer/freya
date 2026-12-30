@@ -10,57 +10,57 @@ Run with: freya run examples/classes.frey
 END DESCRIPTION
 END COMMENT
 PRIVATE TRAIT Show:
-	PUBLIC FUNCTION show(SELF: SELF) RETURNS string
+	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
 END TRAIT Show
 
 PRIVATE CLASS Counter:
-	PRIVATE FIELD n: integer
-	PUBLIC FIELD name: string
-	PUBLIC CONSTRUCTOR(name: string):
+	PRIVATE MUTABLE VALUE FIELD n: integer
+	PUBLIC MUTABLE VALUE FIELD name: string
+	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):
 		BIND 10 TO SELF.n
 	END CONSTRUCTOR
-	PUBLIC FUNCTION get(SELF: SELF) RETURNS integer:
+	PUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
 		RETURN SELF.n
 	END FUNCTION get
-	PUBLIC PROPERTY doubled: integer:
+	PUBLIC PROPERTY doubled: IMMUTABLE VALUE integer:
 		RETURN SELF.n * 2
 	END PROPERTY doubled
-	PUBLIC PROPERTY doubled SET(value: integer):
+	PUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):
 		BIND value / 2 TO SELF.n
 	END PROPERTY doubled
-	PUBLIC STATIC FUNCTION starting_at(n: integer) RETURNS SELF:
-		MUTABLE VARIABLE counter: Counter = NEW Counter("seed")
+	PUBLIC STATIC FUNCTION starting_at(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE SELF:
+		MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("seed")
 		BIND n * 2 TO counter.doubled
 		RETURN counter
 	END FUNCTION starting_at
 END CLASS Counter
 
 IMPLEMENT Show FOR Counter:
-	PUBLIC FUNCTION show(SELF: Counter) RETURNS string:
+	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE string:
 		RETURN SELF.name
 	END FUNCTION show
 END IMPLEMENT Counter
 
 PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:
-	PRIVATE FIELD value: T
-	PUBLIC CONSTRUCTOR(value: T)
-	PUBLIC FUNCTION get(SELF: SELF) RETURNS T:
+	PRIVATE MUTABLE VALUE FIELD value: T
+	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE value: T)
+	PUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE T:
 		RETURN SELF.value
 	END FUNCTION get
 END CLASS Box
 
-PRIVATE FUNCTION main() RETURNS void:
-	MUTABLE VARIABLE counter: Counter = NEW Counter("main")
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("main")
 	print(counter.get())
 	print(counter.doubled)
 	BIND 50 TO counter.doubled
 	print(counter.get())
 	print(Counter::starting_at(3).get())
-	VARIABLE shown: DYNAMIC Show = counter
+	IMMUTABLE VALUE VARIABLE shown: DYNAMIC Show = counter
 	print(shown.show())
-	VARIABLE boxed: Box OF integer = NEW Box OF integer(7)
+	IMMUTABLE VALUE VARIABLE boxed: Box OF integer = NEW Box OF integer(7)
 	print(boxed.get())
-	MUTABLE VARIABLE copy: Counter = counter
+	MUTABLE VALUE VARIABLE copy: Counter = counter
 	BIND 2 TO copy.doubled
 	print(counter.get())
 	print(copy.get())

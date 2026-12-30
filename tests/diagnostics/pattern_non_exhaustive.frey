@@ -2,10 +2,10 @@ PRIVATE ENUMERATION Shape:
 	Circle(float)
 	Square(float)
 END ENUMERATION Shape
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE s: Shape = Shape::Circle(1.0)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE s: Shape = Shape::Circle(1.0)
 	MATCH s:
-		CASE Shape::Circle(r):
+		CASE Shape::Circle(IMMUTABLE VALUE r):
 			print(r)
 		END
 	END

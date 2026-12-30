@@ -17,11 +17,11 @@ static void expect_no_leak(const char *source, const char *expected) {
 
 static const char *NATURALS =
     "PRIVATE STRUCTURE Naturals:\n"
-    "\tPUBLIC FIELD current: integer\n"
+    "\tPUBLIC MUTABLE VALUE FIELD current: integer\n"
     "END STRUCTURE Naturals\n"
     "IMPLEMENT Iterator OF integer FOR Naturals:\n"
-    "\tPUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Naturals) RETURNS Maybe OF integer:\n"
-    "\t\tVARIABLE value: integer = SELF.current\n"
+    "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: Naturals) RETURNS IMMUTABLE VALUE Maybe OF integer:\n"
+    "\t\tIMMUTABLE VALUE VARIABLE value: integer = SELF.current\n"
     "\t\tBIND SELF.current + 1 TO SELF.current\n"
     "\t\tRETURN Some(value)\n"
     "\tEND FUNCTION next\n"
@@ -29,30 +29,30 @@ static const char *NATURALS =
 
 static void test_adapter_chains(void) {
     expect_no_leak(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5, 6 END\n"
-        "\tprint(values.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * x)\n"
-        "\t\t.filter(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x % 2 EQUAL 0)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5, 6 END\n"
+        "\tprint(values.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x * x)\n"
+        "\t\t.filter(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x % 2 EQUAL 0)\n"
         "\t\t.take(2).sum())\n"
         "\tprint(values.skip(4).collect() AT 0)\n"
         "\tprint((0..100).take(3).count())\n"
-        "\tprint(\"abc\".map(ANONYMOUS FUNCTION (c: character) RETURNS string THEN EMPTY STRING + c + c).collect() AT 1)\n"
-        "\tVARIABLE pairs: ARRAY OF (Pair OF integer AND string) =\n"
+        "\tprint(\"abc\".map(ANONYMOUS FUNCTION (IMMUTABLE VALUE c: character) RETURNS IMMUTABLE VALUE string THEN EMPTY STRING + c + c).collect() AT 1)\n"
+        "\tIMMUTABLE VALUE VARIABLE pairs: ARRAY OF (Pair OF integer AND string) =\n"
         "\t\tARRAY \"a\", \"b\" END.enumerate().collect()\n"
         "\tprint(pairs AT 1.first)\n"
         "\tprint(pairs AT 1.second)\n"
-        "\tVARIABLE zipped: ARRAY OF (Pair OF integer AND string) = ARRAY 1, 2, 3 END.zip(ARRAY \"x\" END).collect()\n"
+        "\tIMMUTABLE VALUE VARIABLE zipped: ARRAY OF (Pair OF integer AND string) = ARRAY 1, 2, 3 END.zip(ARRAY \"x\" END).collect()\n"
         "\tprint(len(zipped))\n"
-        "\tprint(ARRAY 1, 2, 3 END.fold(10, ANONYMOUS FUNCTION (acc: integer, x: integer) RETURNS integer THEN acc + x))\n"
-        "\tprint(ARRAY 1, 2, 3 END.find(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x GREATER THAN 1).value_or(-1))\n"
-        "\tprint(ARRAY 1, 2, 3 END.any(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x EQUAL 3))\n"
-        "\tprint(ARRAY 1, 2, 3 END.all(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x GREATER THAN 0))\n"
-        "\tMUTABLE VARIABLE seen: integer = 0\n"
-        "\tARRAY 1, 2, 3 END.for_each(ANONYMOUS FUNCTION CAPTURE seen (x: integer) RETURNS void:\n"
+        "\tprint(ARRAY 1, 2, 3 END.fold(10, ANONYMOUS FUNCTION (IMMUTABLE VALUE acc: integer, IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN acc + x))\n"
+        "\tprint(ARRAY 1, 2, 3 END.find(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x GREATER THAN 1).value_or(-1))\n"
+        "\tprint(ARRAY 1, 2, 3 END.any(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x EQUAL 3))\n"
+        "\tprint(ARRAY 1, 2, 3 END.all(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x GREATER THAN 0))\n"
+        "\tMUTABLE VALUE VARIABLE seen: integer = 0\n"
+        "\tARRAY 1, 2, 3 END.for_each(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE seen (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE void:\n"
         "\t\tBIND seen + x TO seen\n"
         "\tEND)\n"
         "\tprint(seen)\n"
-        "\tFOR pair: Pair OF integer AND integer IN ARRAY 10, 20 END.enumerate():\n"
+        "\tFOR IMMUTABLE VALUE pair: Pair OF integer AND integer IN ARRAY 10, 20 END.enumerate():\n"
         "\t\tprint(pair.first + pair.second)\n"
         "\tEND\n"
         "END FUNCTION main\n",
@@ -62,17 +62,17 @@ static void test_adapter_chains(void) {
 static void test_adapter_laziness_and_infinite(void) {
     char source[4096];
     snprintf(source, sizeof source,
-             "%sPRIVATE FUNCTION main() RETURNS void:\n"
-             "\tMUTABLE VARIABLE calls: integer = 0\n"
-             "\tVARIABLE mapped: Iterator OF integer = ARRAY 1, 2, 3 END.map(\n"
-             "\t\tANONYMOUS FUNCTION CAPTURE calls (x: integer) RETURNS integer:\n"
+             "%sPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+             "\tMUTABLE VALUE VARIABLE calls: integer = 0\n"
+             "\tIMMUTABLE VALUE VARIABLE mapped: Iterator OF integer = ARRAY 1, 2, 3 END.map(\n"
+             "\t\tANONYMOUS FUNCTION CAPTURE MUTABLE VALUE calls (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
              "\t\t\tBIND calls + 1 TO calls\n"
              "\t\t\tRETURN x * 2\n"
              "\t\tEND)\n"
              "\tprint(calls)\n"
              "\tprint(mapped.take(2).sum())\n"
              "\tprint(calls)\n"
-             "\tMUTABLE VARIABLE naturals: Naturals = NEW Naturals(current: 10)\n"
+             "\tMUTABLE VALUE VARIABLE naturals: Naturals = NEW Naturals(current: 10)\n"
              "\tprint(naturals.take(4).sum())\n"
              "\tprint(naturals.current)\n"
              "END FUNCTION main\n",
@@ -84,24 +84,24 @@ static void test_adapter_laziness_and_infinite(void) {
 
 static void test_option_result_methods(void) {
     expect_no_leak(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tprint(Some(2).map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x * 5).value_or(0))\n"
-        "\tVARIABLE none: Maybe OF integer = None\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tprint(Some(2).map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x * 5).value_or(0))\n"
+        "\tIMMUTABLE VALUE VARIABLE none: Maybe OF integer = None\n"
         "\tprint(none.is_none())\n"
         "\tprint(none.value_or(7))\n"
         "\tprint(Some(3).and_then(\n"
-        "\t\tANONYMOUS FUNCTION (x: integer) RETURNS Maybe OF integer THEN Some(x + 1)).value_or(-1))\n"
-        "\tVARIABLE success: Result OF integer AND string = Success(4)\n"
+        "\t\tANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Maybe OF integer THEN Some(x + 1)).value_or(-1))\n"
+        "\tIMMUTABLE VALUE VARIABLE success: Result OF integer AND string = Success(4)\n"
         "\tprint(success.is_success())\n"
-        "\tprint(success.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1).value_or(0))\n"
-        "\tVARIABLE failure: Result OF integer AND string = Failure(\"bad\")\n"
+        "\tprint(success.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + 1).value_or(0))\n"
+        "\tIMMUTABLE VALUE VARIABLE failure: Result OF integer AND string = Failure(\"bad\")\n"
         "\tprint(failure.is_failure())\n"
         "\tprint(failure.value_or(-1))\n"
-        "\tprint(MATCH failure { CASE Success(v) THEN v, CASE Failure(message) THEN len(message) })\n"
+        "\tprint(MATCH failure { CASE Success(IMMUTABLE VALUE v) THEN v, CASE Failure(IMMUTABLE VALUE message) THEN len(message) })\n"
         "END FUNCTION main\n",
         "10\ntrue\n7\n4\ntrue\n5\ntrue\n-1\n3\n");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tVARIABLE none: Maybe OF integer = None\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    	"\tIMMUTABLE VALUE VARIABLE none: Maybe OF integer = None\n"
     	"\tprint(none.expect(\"missing value\"))\n"
     	"END FUNCTION main\n",
                  "has no method 'expect'");
@@ -109,8 +109,8 @@ static void test_option_result_methods(void) {
 
 static void test_array_methods(void) {
     expect_no_leak(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE values: ARRAY OF integer = ARRAY 3, 1, 2 END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 3, 1, 2 END\n"
         "\tvalues.push(4)\n"
         "\tprint(values.pop().value_or(-1))\n"
         "\tvalues.insert(0, 9)\n"
@@ -120,21 +120,21 @@ static void test_array_methods(void) {
         "\tprint(values.contains(2))\n"
         "\tprint(values.sort() AT 0)\n"
         "\tprint(values.reverse() AT 0)\n"
-        "\tMUTABLE VARIABLE empty: ARRAY OF integer = ARRAY END\n"
+        "\tMUTABLE VALUE VARIABLE empty: ARRAY OF integer = ARRAY END\n"
         "\tprint(empty.pop().is_none())\n"
-        "\tMUTABLE VARIABLE words: ARRAY OF string = ARRAY \"b\", \"a\", \"c\" END\n"
+        "\tMUTABLE VALUE VARIABLE words: ARRAY OF string = ARRAY \"b\", \"a\", \"c\" END\n"
         "\tprint(words.sort().join(\"-\"))\n"
-        "\tMUTABLE VARIABLE pairs: ARRAY OF (Pair OF integer AND string) = ARRAY\n"
+        "\tMUTABLE VALUE VARIABLE pairs: ARRAY OF (Pair OF integer AND string) = ARRAY\n"
         "\t\tNEW Pair OF integer AND string(first: 1, second: \"a\"),\n"
         "\t\tNEW Pair OF integer AND string(first: 0, second: \"b\"),\n"
         "\t\tNEW Pair OF integer AND string(first: 1, second: \"c\") END\n"
-        "\tpairs.sort(ANONYMOUS FUNCTION (a: Pair OF integer AND string, b: Pair OF integer AND string) RETURNS integer THEN a.first - b.first)\n"
+        "\tpairs.sort(ANONYMOUS FUNCTION (IMMUTABLE VALUE a: Pair OF integer AND string, IMMUTABLE VALUE b: Pair OF integer AND string) RETURNS IMMUTABLE VALUE integer THEN a.first - b.first)\n"
         "\tprint(pairs AT 1.second)\n"
         "\tprint(pairs AT 2.second)\n"
         "END FUNCTION main\n",
         "4\n9\n9\ntrue\ntrue\n1\n3\ntrue\na-b-c\na\nc\n");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tVARIABLE values: ARRAY OF integer = ARRAY 1 END\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    	"\tIMMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 1 END\n"
     	"\tvalues.push(2)\n"
     	"END FUNCTION main\n",
                  "immutable");
@@ -142,7 +142,7 @@ static void test_array_methods(void) {
 
 static void test_string_methods_and_parse(void) {
     expect_no_leak(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"a,b,,c\".split(\",\").count())\n"
         "\tprint(EMPTY STRING.split(\",\").count())\n"
         "\tprint(\"abc\".split(EMPTY STRING).count())\n"
@@ -168,12 +168,12 @@ static void test_string_methods_and_parse(void) {
 
 static void test_builtins_alias_const(void) {
     expect_output(
-        "PRIVATE CONSTANT LIMIT: integer = -10\n"
-        "PRIVATE TYPE IntegerFunction = Function(integer) RETURNS integer\n"
+        "PRIVATE IMMUTABLE VALUE CONSTANT LIMIT: integer = -10\n"
+        "PRIVATE TYPE IntegerFunction = Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer\n"
         "PRIVATE TYPE Scores = ARRAY OF integer\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE f: IntegerFunction = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x - LIMIT\n"
-        "\tVARIABLE scores: Scores = ARRAY 1, 2 END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE f: IntegerFunction = ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x - LIMIT\n"
+        "\tIMMUTABLE VALUE VARIABLE scores: Scores = ARRAY 1, 2 END\n"
         "\tprint(f(32))\n"
         "\tprint(scores.sum())\n"
         "\tprint(abs(-7))\n"
@@ -188,22 +188,22 @@ static void test_builtins_alias_const(void) {
         "\tassert(TRUE, \"ok\")\n"
         "END FUNCTION main\n",
         "42\n3\n7\n2.5\n3\n3.5\n4\n1\n2\n8\n");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tassert(FALSE, \"boom\")\n"
     	"END FUNCTION main\n",
                  "boom");
-    expect_error("PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(sqrt(-1.0))\n"
     	"END FUNCTION main\n",
                  "sqrt of a negative");
     expect_error("PRIVATE TYPE A = B\n"
     	"PRIVATE TYPE B = A\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tVARIABLE x: A = 1\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    	"\tIMMUTABLE VALUE VARIABLE x: A = 1\n"
     	"END FUNCTION main\n",
                  "recursive");
-    expect_error("PRIVATE CONSTANT X: integer = 1 + 2\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    expect_error("PRIVATE IMMUTABLE VALUE CONSTANT X: integer = 1 + 2\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tDO NOTHING\n"
     	"END FUNCTION main\n",
                  "literal");

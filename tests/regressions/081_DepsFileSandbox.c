@@ -77,7 +77,7 @@ static void expect_analysis_error(const char *source,
 
 #define DEPS_HEAD                                                  \
     "FROM std IMPORT deps\n"                                 \
-    "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS "                     \
+    "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE "                     \
     "deps::Manifest:\n"                                            \
     "\td.package(\"app\", version: \"0.1.0\")\n"
 
@@ -102,9 +102,9 @@ void test_regression_081_deps_file_sandbox(void) {
        source kind, in declaration order. */
     result = analyze(
         DEPS_HEAD
-        "\tVARIABLE greeter: deps::Dependency = d.path(\"greeter\", \"../greeter\")\n"
-        "\tVARIABLE helper: deps::Dependency = d.git(\"helper\", \"https://example.com/helper.git\", tag: \"hippo/v1.0.0\", subdir: \"libs/hippo\")\n"
-        "\tVARIABLE json: deps::Dependency = d.registry(\"json\", \"^1.2.0\")\n"
+        "\tIMMUTABLE VALUE VARIABLE greeter: deps::Dependency = d.path(\"greeter\", \"../greeter\")\n"
+        "\tIMMUTABLE VALUE VARIABLE helper: deps::Dependency = d.git(\"helper\", \"https://example.com/helper.git\", tag: \"hippo/v1.0.0\", subdir: \"libs/hippo\")\n"
+        "\tIMMUTABLE VALUE VARIABLE json: deps::Dependency = d.registry(\"json\", \"^1.2.0\")\n"
         "\tRETURN d.manifest(ARRAY greeter, helper, json END)\n"
         "END FUNCTION manifest\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -153,23 +153,23 @@ void test_regression_081_deps_file_sandbox(void) {
     expect_analysis_error(
         "FROM std IMPORT deps\n"
         "FROM std IMPORT fs\n"
-        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+        "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"
         "END FUNCTION manifest\n",
         "not allowed in a deps file");
     expect_analysis_error(
         "FROM std IMPORT deps\n"
-        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
-        "\tVARIABLE home: string = env(\"HOME\").value_or(EMPTY STRING)\n"
+        "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
+        "\tIMMUTABLE VALUE VARIABLE home: string = env(\"HOME\").value_or(EMPTY STRING)\n"
         "\td.package(home, version: \"0.1.0\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"
         "END FUNCTION manifest\n",
         "capability");
     expect_analysis_error(
         "FROM std IMPORT deps\n"
-        "PRIVATE NATIVE FUNCTION steal() RETURNS string\n"
-        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+        "PRIVATE NATIVE FUNCTION steal() RETURNS IMMUTABLE VALUE string\n"
+        "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"
         "END FUNCTION manifest\n",
@@ -180,36 +180,36 @@ void test_regression_081_deps_file_sandbox(void) {
        malformed version and constraint, both a tag and
        a rev, and a literal carrying a second source. */
     expect_analysis_error(DEPS_HEAD
-                 "\tVARIABLE a: deps::Dependency = d.path(\"greeter\", \"../greeter\")\n"
-                 "\tVARIABLE b: deps::Dependency = d.registry(\"greeter\", \"*\")\n"
+                 "\tIMMUTABLE VALUE VARIABLE a: deps::Dependency = d.path(\"greeter\", \"../greeter\")\n"
+                 "\tIMMUTABLE VALUE VARIABLE b: deps::Dependency = d.registry(\"greeter\", \"*\")\n"
                  "\tRETURN d.manifest(ARRAY a, b END)\n"
                  "END FUNCTION manifest\n",
                  "duplicate dependency");
     expect_analysis_error(DEPS_HEAD
-                 "\tVARIABLE a: deps::Dependency = d.path(\"app\", \"../app\")\n"
+                 "\tIMMUTABLE VALUE VARIABLE a: deps::Dependency = d.path(\"app\", \"../app\")\n"
                  "\tRETURN d.manifest(ARRAY a END)\n"
                  "END FUNCTION manifest\n",
                  "depends on itself");
     expect_analysis_error(
         "FROM std IMPORT deps\n"
-        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+        "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
         "\tRETURN d.manifest(ARRAY END)\n"
         "END FUNCTION manifest\n",
         "declares no package");
     expect_analysis_error(
         "FROM std IMPORT deps\n"
-        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+        "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
         "\td.package(\"app\", version: \"latest\")\n"
         "\tRETURN d.manifest(ARRAY END)\n"
         "END FUNCTION manifest\n",
         "not a dotted numeric version");
     expect_analysis_error(DEPS_HEAD
-                 "\tVARIABLE a: deps::Dependency = d.registry(\"json\", \"newest\")\n"
+                 "\tIMMUTABLE VALUE VARIABLE a: deps::Dependency = d.registry(\"json\", \"newest\")\n"
                  "\tRETURN d.manifest(ARRAY a END)\n"
                  "END FUNCTION manifest\n",
                  "not a version constraint");
     expect_analysis_error(DEPS_HEAD
-                 "\tVARIABLE a: deps::Dependency = d.git(\"helper\", \"https://example.com/h.git\", tag: \"v1\", rev: \"abc\")\n"
+                 "\tIMMUTABLE VALUE VARIABLE a: deps::Dependency = d.git(\"helper\", \"https://example.com/h.git\", tag: \"v1\", rev: \"abc\")\n"
                  "\tRETURN d.manifest(ARRAY a END)\n"
                  "END FUNCTION manifest\n",
                  "both a tag and a rev");
@@ -251,7 +251,7 @@ void test_regression_081_deps_file_sandbox(void) {
                     : hostile_subdirs[at];
             snprintf(source, sizeof source,
                      DEPS_HEAD
-                     "\tVARIABLE a: deps::Dependency = d.git(\"hippo\", \"https://example.com/freya.git\", subdir: \"%s\")\n"
+                     "\tIMMUTABLE VALUE VARIABLE a: deps::Dependency = d.git(\"hippo\", \"https://example.com/freya.git\", subdir: \"%s\")\n"
                      "\tRETURN d.manifest(ARRAY a END)\n"
                      "END FUNCTION manifest\n",
                      spelling);

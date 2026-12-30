@@ -516,10 +516,10 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "call a function, method, or closure value"},
     {FREYA_DIAG_MUTABILITY_IMMUTABLE, "E0601", "assignment to an immutable binding",
      "immutable binding",
-     "declare the binding with 'MUTABLE VARIABLE' to allow mutation"},
+     "declare the binding with 'MUTABLE VALUE VARIABLE' to allow mutation"},
     {FREYA_DIAG_MUTABILITY_RECEIVER, "E0602", "mutating method on an immutable receiver",
      "receiver is not mutable",
-     "call the method on a 'MUTABLE VARIABLE' binding"},
+     "call the method on a 'MUTABLE VALUE VARIABLE' binding"},
     {FREYA_DIAG_PRIVACY_PRIVATE, "E0701", "private member access",
      "private member",
      "declare the member 'PUBLIC' or access it from inside the declaring module or class body"},
@@ -604,7 +604,7 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "report this as a Freya bug with the smallest program that triggers it"},
     {FREYA_DIAG_CAPTURE_UNDECLARED, "E1401", "capture not declared",
      "capture not declared",
-     "name every captured binding in the 'CAPTURE ...' list, or write 'AUTO CAPTURE'"},
+     "name every captured binding with its mode in the 'CAPTURE ...' list"},
     {FREYA_DIAG_CAPTURE_INVALID, "E1402", "invalid capture list",
      "invalid capture",
      "name exactly the local bindings the body uses, each once"},
@@ -625,8 +625,8 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "await futures inside asynchronous functions, or drive them with block_on_task"},
     {FREYA_DIAG_CONCURRENCY_SELECT, "E1603", "invalid select statement",
      "invalid select case",
-     "write cases as 'CASE value = channel.recv():', "
-     "'CASE ok = channel.send(value):', "
+     "write cases as 'CASE IMMUTABLE VALUE value = channel.recv():', "
+     "'CASE IMMUTABLE VALUE ok = channel.send(value):', "
      "'CASE AFTER(milliseconds):', or one 'DEFAULT:' arm"},
     {FREYA_DIAG_PATTERN_NON_EXHAUSTIVE, "E1701", "non-exhaustive match",
      "non-exhaustive match",

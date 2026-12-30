@@ -13,11 +13,11 @@
 void test_regression_018_generator_cycle_threshold(void) {
     const char *source =
         "PRIVATE STRUCTURE Node:\n"
-        "\tPUBLIC FIELD items: ARRAY OF Node\n"
-        "\tPUBLIC FIELD value: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "END STRUCTURE Node\n"
-        "PRIVATE GENERATOR FUNCTION live_cycle() RETURNS Iterator OF integer:\n"
-        "\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
+        "PRIVATE GENERATOR FUNCTION live_cycle() RETURNS IMMUTABLE VALUE Iterator OF integer:\n"
+        "\tMUTABLE VALUE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
         "\tBIND nodes TO nodes AT 0.items\n"
         "\tYIELD nodes AT 0.items AT 0.value\n"
         "\tBIND ARRAY END TO nodes AT 0.items\n"
@@ -25,7 +25,7 @@ void test_regression_018_generator_cycle_threshold(void) {
         "\tBIND nodes TO nodes AT 0.items\n"
         "\tYIELD nodes AT 0.items AT 0.items AT 0.value\n"
         "END FUNCTION live_cycle\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(live_cycle().sum())\n"
         "END FUNCTION main\n";
     size_t baseline = freya_runtime_live_objects();

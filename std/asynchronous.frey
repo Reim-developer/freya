@@ -14,7 +14,7 @@ re-raises its error. The element type comes from the future,
 so a call writes no type argument: spawn_task(fetch()).
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC FUNCTION spawn_task(future: Future OF T) WHERE T: typing::AnyType RETURNS Task OF T:
+EXPORT GENERIC FUNCTION spawn_task(IMMUTABLE VALUE future: Future OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Task OF T:
 	RETURN builtin::asynchronous_spawn_task(future)
 END FUNCTION spawn_task
 
@@ -28,7 +28,7 @@ type comes from the argument, so a call writes no type
 argument: block_on_task(run()).
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC FUNCTION block_on_task(future: Future OF T) WHERE T: typing::AnyType RETURNS T:
+EXPORT GENERIC FUNCTION block_on_task(IMMUTABLE VALUE future: Future OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
 	RETURN builtin::asynchronous_block_on_task(future)
 END FUNCTION block_on_task
 
@@ -38,7 +38,7 @@ Timer future; completes after at least ms milliseconds on the
 event loop. A negative duration is a runtime error.
 END DESCRIPTION
 END COMMENT
-EXPORT ASYNCHRONOUS FUNCTION sleep(ms: integer) RETURNS Future OF void:
+EXPORT ASYNCHRONOUS FUNCTION sleep(IMMUTABLE VALUE ms: integer) RETURNS IMMUTABLE VALUE Future OF void:
 	AWAIT builtin::asynchronous_sleep(ms)
 END FUNCTION sleep
 
@@ -48,7 +48,7 @@ Completes on the next poll, requeueing the caller behind other
 runnable tasks.
 END DESCRIPTION
 END COMMENT
-EXPORT ASYNCHRONOUS FUNCTION yield_now() RETURNS Future OF void:
+EXPORT ASYNCHRONOUS FUNCTION yield_now() RETURNS IMMUTABLE VALUE Future OF void:
 	AWAIT builtin::asynchronous_yield()
 END FUNCTION yield_now
 
@@ -58,7 +58,7 @@ Completes with the next message on the channel, or None when
 the channel is closed and drained, without blocking the loop.
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC ASYNCHRONOUS FUNCTION recv(channel: Channel OF T) WHERE T: typing::AnyType RETURNS Future OF (Maybe OF T):
+EXPORT GENERIC ASYNCHRONOUS FUNCTION recv(IMMUTABLE VALUE channel: Channel OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Future OF (Maybe OF T):
 	RETURN AWAIT builtin::asynchronous_recv(channel)
 END FUNCTION recv
 
@@ -69,7 +69,7 @@ parking while a bounded channel is full or a rendezvous
 channel has no receiver; false when the channel is closed.
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC ASYNCHRONOUS FUNCTION send(channel: Channel OF T,
-	value: T) WHERE T: typing::AnyType RETURNS Future OF boolean:
+EXPORT GENERIC ASYNCHRONOUS FUNCTION send(IMMUTABLE VALUE channel: Channel OF T,
+	IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Future OF boolean:
 	RETURN AWAIT builtin::asynchronous_send(channel, value)
 END FUNCTION send

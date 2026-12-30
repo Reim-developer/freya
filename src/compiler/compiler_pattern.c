@@ -255,6 +255,11 @@ static void compile_pattern_bindings(Compiler *compiler,
         } else {
             emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
                               span);
+            if (pattern->is_mutable && pattern->is_captured) {
+                freya_compiler_emit_op(compiler,
+                                       FREYA_OPCODE_MAKE_CELL,
+                                       span);
+            }
         }
         freya_compiler_emit_store_local(compiler, slot, span);
         break;
@@ -281,6 +286,11 @@ static void compile_pattern_bindings(Compiler *compiler,
         } else {
             emit_pattern_load(compiler, scrutinee_slot, steps, step_count,
                               span);
+            if (pattern->is_mutable && pattern->is_captured) {
+                freya_compiler_emit_op(compiler,
+                                       FREYA_OPCODE_MAKE_CELL,
+                                       span);
+            }
         }
         freya_compiler_emit_store_local(compiler, slot, span);
         compile_pattern_bindings(compiler, pattern->sub, scrutinee_slot,

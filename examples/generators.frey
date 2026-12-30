@@ -3,26 +3,26 @@ DESCRIPTION
 Generators: lazy Iterator<T> values produced with yield.
 END DESCRIPTION
 END COMMENT
-PRIVATE GENERATOR FUNCTION fibonacci() RETURNS Iterator OF integer:
-	MUTABLE VARIABLE a: integer = 0
-	MUTABLE VARIABLE b: integer = 1
+PRIVATE GENERATOR FUNCTION fibonacci() RETURNS IMMUTABLE VALUE Iterator OF integer:
+	MUTABLE VALUE VARIABLE a: integer = 0
+	MUTABLE VALUE VARIABLE b: integer = 1
 	WHILE TRUE:
 		YIELD a
-		VARIABLE next: integer = a + b
+		IMMUTABLE VALUE VARIABLE next: integer = a + b
 		BIND b TO a
 		BIND next TO b
 	END
 END FUNCTION fibonacci
 
-PRIVATE GENERATOR FUNCTION squares(limit: integer) RETURNS Iterator OF integer:
-	FOR i: integer IN 0..limit:
+PRIVATE GENERATOR FUNCTION squares(IMMUTABLE VALUE limit: integer) RETURNS IMMUTABLE VALUE Iterator OF integer:
+	FOR IMMUTABLE VALUE i: integer IN 0..limit:
 		YIELD i * i
 	END
 END FUNCTION squares
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(fibonacci().take(7).sum())
-	FOR x: integer IN squares(4):
+	FOR IMMUTABLE VALUE x: integer IN squares(4):
 		print(x)
 	END
 END FUNCTION main

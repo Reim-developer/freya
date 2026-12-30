@@ -1,11 +1,11 @@
 exit: 1
-concurrency_asynchronous.frey:2:24: error[E1602]: await outside an asynchronous function or asynchronous anonymous function; declare it with 'ASYNCHRONOUS FUNCTION' (or 'ASYNCHRONOUS ANONYMOUS FUNCTION') returning Future OF T, or drive the future with block_on_task
+concurrency_asynchronous.frey:2:40: error[E1602]: await outside an asynchronous function or asynchronous anonymous function; declare it with 'ASYNCHRONOUS FUNCTION' (or 'ASYNCHRONOUS ANONYMOUS FUNCTION') returning Future OF T, or drive the future with block_on_task
   |
-2 |     VARIABLE x: integer = AWAIT 1
-  |                           ^^^^^ invalid asynchronous use
+2 |     IMMUTABLE VALUE VARIABLE x: integer = AWAIT 1
+  |                                           ^^^^^ invalid asynchronous use
   = help: await futures inside asynchronous functions, or drive them with block_on_task
-concurrency_asynchronous.frey:2:24: error[E1602]: await requires a Future OF T or Task OF T operand, found integer
+concurrency_asynchronous.frey:2:40: error[E1602]: await requires a Future OF T or Task OF T operand, found integer
   |
-2 |     VARIABLE x: integer = AWAIT 1
-  |                           ^^^^^ invalid asynchronous use
+2 |     IMMUTABLE VALUE VARIABLE x: integer = AWAIT 1
+  |                                           ^^^^^ invalid asynchronous use
   = help: await futures inside asynchronous functions, or drive them with block_on_task

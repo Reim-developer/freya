@@ -39,12 +39,12 @@ static const char *overlay_read(void *context, const char *path,
     (void)context;
     if (strcmp(path, overlay_lib_path) == 0) {
         /* The buffer renamed the export; disk still has add. */
-        text = "PUBLIC FUNCTION add2(left: integer, right: integer) RETURNS integer:\n"
+        text = "PUBLIC FUNCTION add2(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer:\n"
         	"\tRETURN left + right\n"
         	"END FUNCTION add2\n";
     } else if (strcmp(path, overlay_ghost_path) == 0) {
         /* A module that exists only as an unsaved buffer. */
-        text = "PUBLIC FUNCTION answer() RETURNS integer:\n"
+        text = "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n"
         	"\tRETURN 42\n"
         	"END FUNCTION answer\n";
     }
@@ -88,13 +88,13 @@ void test_regression_080_loader_source_overlay(void) {
     const char *uses_add =
         "FROM lib IMPORT lib\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(lib::add(1, 2))\n"
         "END FUNCTION main\n";
     const char *uses_ghost =
         "FROM ghost IMPORT ghost\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(ghost::answer())\n"
         "END FUNCTION main\n";
 #if defined(_WIN32)
@@ -113,7 +113,7 @@ void test_regression_080_loader_source_overlay(void) {
     snprintf(path, sizeof path, "%s/lib.frey", work_dir);
     file = fopen(path, "wb");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    fputs("PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer:\n"
     	"\tRETURN left + right\n"
     	"END FUNCTION add\n",
           file);
@@ -123,10 +123,10 @@ void test_regression_080_loader_source_overlay(void) {
     TEST_ASSERT_NOT_NULL(file);
     fputs("FROM std IMPORT build\n"
     	"\n"
-    	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+    	"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
     	"\tb.crate(\"lib\", root: \"lib.frey\")\n"
     	"\tb.crate(\"ghost\", root: \"ghost.frey\")\n"
-    	"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+    	"\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
     	"\tRETURN b.graph(ARRAY app END)\n"
     	"END FUNCTION targets\n",
           file);

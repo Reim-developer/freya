@@ -3,4 +3,4 @@ mutability_immutable.frey:3:12: error[E0601]: cannot assign to 'x' because it is
   |
 3 |     BIND 2 TO x
   |               ^ immutable binding
-  = help: declare 'x' with 'MUTABLE VARIABLE' to allow mutation, as in 'MUTABLE VARIABLE x: TYPE = value'
+  = help: declare 'x' with 'MUTABLE VALUE VARIABLE' to allow mutation, as in 'MUTABLE VALUE VARIABLE x: TYPE = value'

@@ -18,17 +18,17 @@
 void test_regression_121_run_shell_status(void) {
     RunResult result = run_source(
         "FROM std IMPORT process\n"
-        "PRIVATE FUNCTION show(command: string) RETURNS void:\n"
+        "PRIVATE FUNCTION show(IMMUTABLE VALUE command: string) RETURNS IMMUTABLE VALUE void:\n"
         "\tMATCH process::run_shell(command):\n"
-        "\t\tCASE Success(status):\n"
+        "\t\tCASE Success(IMMUTABLE VALUE status):\n"
         "\t\t\tprint(\"ok {status}\")\n"
         "\t\tEND\n"
-        "\t\tCASE Failure(message):\n"
+        "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
         "\t\t\tprint(\"err {message}\")\n"
         "\t\tEND\n"
         "\tEND\n"
         "END FUNCTION show\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tshow(\"exit 0\")\n"
         "\tshow(\"exit 3\")\n"
 #if !defined(_WIN32)

@@ -6,31 +6,31 @@ chain, and an alias may name a Function type or a structure.
 END DESCRIPTION
 END COMMENT
 PRIVATE TYPE Scores = ARRAY OF integer
-PRIVATE TYPE IntegerFunction = Function(integer) RETURNS integer
+PRIVATE TYPE IntegerFunction = Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer
 PRIVATE TYPE Transform = IntegerFunction
 
 PRIVATE STRUCTURE Point:
-	PUBLIC FIELD x: integer
-	PUBLIC FIELD y: integer
+	PUBLIC MUTABLE VALUE FIELD x: integer
+	PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Point
 
 PRIVATE TYPE Location = Point
 
-PRIVATE FUNCTION apply(f: Transform, value: integer) RETURNS integer:
+PRIVATE FUNCTION apply(IMMUTABLE VALUE f: Transform, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
 	RETURN f(value)
 END FUNCTION apply
 
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE scores: Scores = ARRAY 10, 20, 30 END
-	VARIABLE raw: ARRAY OF integer = scores
-	VARIABLE again: Scores = raw
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE scores: Scores = ARRAY 10, 20, 30 END
+	IMMUTABLE VALUE VARIABLE raw: ARRAY OF integer = scores
+	IMMUTABLE VALUE VARIABLE again: Scores = raw
 	print(again.sum())
-	VARIABLE total: integer = 40
-	VARIABLE add_total: IntegerFunction =
-		ANONYMOUS FUNCTION CAPTURE total (x: integer) RETURNS integer THEN x + total
-	VARIABLE plain: Function(integer) RETURNS integer = add_total
+	IMMUTABLE VALUE VARIABLE total: integer = 40
+	IMMUTABLE VALUE VARIABLE add_total: IntegerFunction =
+		ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
+	IMMUTABLE VALUE VARIABLE plain: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = add_total
 	print(apply(plain, 2))
-	VARIABLE here: Location = NEW Location(3, 4)
-	VARIABLE point: Point = here
+	IMMUTABLE VALUE VARIABLE here: Location = NEW Location(3, 4)
+	IMMUTABLE VALUE VARIABLE point: Point = here
 	print(point.x + point.y)
 END FUNCTION main

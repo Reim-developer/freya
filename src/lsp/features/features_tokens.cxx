@@ -161,6 +161,9 @@ JsonBuilder::Value Features::semanticTokens(
                 token.text == "PROPERTY" ||
                 token.text == "CONSTRUCTOR" || token.text == "SELF" ||
                 token.text == "SET" || token.text == "TEST" ||
+                token.text == "IMMUTABLE" ||
+                token.text == "VALUE" ||
+                token.text == "REFERENCE" ||
                 token.text == "SETUP" || token.text == "TEARDOWN") {
                 type = 13;
             } else {
@@ -460,7 +463,7 @@ JsonBuilder::Value Features::codeActions(
                             "Declare '" + name + "' as '" +
                                 (reference
                                      ? "MUTABLE REFERENCE VARIABLE"
-                                     : "MUTABLE VARIABLE") +
+                                     : "MUTABLE VALUE VARIABLE") +
                                 "'",
                             "quickfix", {insert, 0}, "MUTABLE ");
                     }

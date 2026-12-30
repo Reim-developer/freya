@@ -87,7 +87,7 @@ static int stream_contains(FILE *stream, const char *needle) {
 static const char *DEPS_FILE =
     "FROM std IMPORT deps\n"
     "\n"
-    "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+    "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
     "\td.package(\"app\", version: \"0.1.0\")\n"
     "\tRETURN d.manifest(ARRAY END)\n"
     "END FUNCTION manifest\n";
@@ -95,15 +95,15 @@ static const char *DEPS_FILE =
 static const char *BUILD_FILE =
     "FROM std IMPORT build\n"
     "\n"
-    "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-    "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+    "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+    "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
     "\tRETURN b.graph(ARRAY app END)\n"
     "END FUNCTION targets\n";
 
 static const char *HIPPO_DEPS =
     "FROM std IMPORT deps\n"
     "\n"
-    "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+    "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
     "\td.package(\"hippo\", version: \"0.1.0\")\n"
     "\tRETURN d.manifest(ARRAY END)\n"
     "END FUNCTION manifest\n";
@@ -135,7 +135,7 @@ static void make_upstream(void) {
                    HIPPO_DEPS));
     TEST_ASSERT_TRUE(write_text(
         "upstream/libs/hippo/mod.frey",
-        "EXPORT FUNCTION greet() RETURNS string:\n"
+        "EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n"
         "\tRETURN \"hello, hippo\"\n"
         "END FUNCTION greet\n"));
     TEST_ASSERT_EQUAL_INT(

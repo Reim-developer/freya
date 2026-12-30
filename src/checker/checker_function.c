@@ -372,7 +372,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
             char help[768];
             snprintf(help, sizeof help,
                      "write '%s TYPE:' after the parameter list, "
-                     "as in 'FUNCTION %s(...) RETURNS integer:'; return "
+                     "as in 'FUNCTION %s(...) RETURNS IMMUTABLE VALUE integer:'; return "
                      "annotations are required",
                      prefix,
                      function->name == NULL ? "name"
@@ -383,7 +383,7 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     "missing type annotation",
                 help,
                 "missing return type annotation for %s: expected "
-                "an explicit 'RETURNS TYPE' annotation, found none",
+                "an explicit 'RETURNS IMMUTABLE VALUE TYPE' annotation, found none",
                 what);
         }
     }
@@ -709,8 +709,10 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 char prefix[224];
                 snprintf(what, sizeof what, "parameter '%s'",
                          param->name);
-                snprintf(prefix, sizeof prefix, "%s%s",
-                         param->is_mutable ? "MUTABLE VARIABLE " : "",
+                snprintf(prefix, sizeof prefix, "%s %s %s%s",
+                         param->is_mutable ? "MUTABLE" : "IMMUTABLE",
+                         param->is_reference ? "REFERENCE" : "VALUE",
+                         param->is_shadow ? "SHADOW " : "",
                          param->name);
                 freya_checker_diag_missing_annotation(
                     checker, param->span, what, NULL, prefix, "");

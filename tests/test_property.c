@@ -303,7 +303,7 @@ static int expr_case_passes(Expr *expr) {
     rendered[0] = '\0';
     render_expr(expr, rendered, sizeof rendered, &used);
     snprintf(source, sizeof source,
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(%s)\n"
              "END FUNCTION main\n",
              rendered);
@@ -515,9 +515,9 @@ static void test_generated_strings(void) {
                          "EMPTY STRING");
             }
             snprintf(source, sizeof source,
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
-                 "\tVARIABLE a: string = %s\n"
-                 "\tVARIABLE b: string = %s\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                 "\tIMMUTABLE VALUE VARIABLE a: string = %s\n"
+                 "\tIMMUTABLE VALUE VARIABLE b: string = %s\n"
                  "\tprint(len(a))\n"
                  "\tprint(len(a + b))\n"
                  "\tprint(len(a * 3))\n"
@@ -570,9 +570,9 @@ static void test_generated_arrays_sort_and_sum(void) {
         }
         qsort(values, count, sizeof values[0], compare_int64);
         snprintf(source, sizeof source,
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
-                 "\tMUTABLE VARIABLE xs: ARRAY OF integer = ARRAY %s END\n"
-                 "\tVARIABLE sorted: ARRAY OF integer = xs.sort()\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                 "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY %s END\n"
+                 "\tIMMUTABLE VALUE VARIABLE sorted: ARRAY OF integer = xs.sort()\n"
                  "\tprint(sorted AT 0)\n"
                  "\tprint(sorted AT (%zu))\n"
                  "\tprint(xs.sum())\n"
@@ -626,8 +626,8 @@ static void test_generated_maps(void) {
                 if (keys[j] == 0) last = (int)j;
             }
             snprintf(source, sizeof source,
-                     "PRIVATE FUNCTION main() RETURNS void:\n"
-                     "\tMUTABLE VARIABLE m: Map OF string TO integer = Map OF string TO integer {}\n"
+                     "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                     "\tMUTABLE VALUE VARIABLE m: Map OF string TO integer = Map OF string TO integer {}\n"
                      "%s\tprint(len(m))\n"
                      "\tprint(m.get(\"k0\").value_or(-1))\n"
                      "END FUNCTION main\n",
@@ -653,16 +653,16 @@ static void test_random_integer_uniform_chi_square(void) {
        with probability 0.001 under uniformity. */
     RunResult result = run_source(
         "FROM std IMPORT random\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\trandom::seed(20261223)\n"
-        "\tMUTABLE VARIABLE counts: ARRAY OF integer = ARRAY 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 END\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE counts: ARRAY OF integer = ARRAY 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 END\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 20000:\n"
-        "\t\tVARIABLE draw: integer = random::integer(0, 9)\n"
+        "\t\tIMMUTABLE VALUE VARIABLE draw: integer = random::integer(0, 9)\n"
         "\t\tBIND counts AT draw + 1 TO counts AT draw\n"
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
-        "\tFOR count: integer IN counts:\n"
+        "\tFOR IMMUTABLE VALUE count: integer IN counts:\n"
         "\t\tprint(count)\n"
         "\tEND\n"
         "END FUNCTION main\n");
@@ -687,10 +687,10 @@ static void test_random_boolean_fair(void) {
        below 1e-6 over seed choice. */
     RunResult result = run_source(
         "FROM std IMPORT random\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\trandom::seed(987654321)\n"
-        "\tMUTABLE VARIABLE heads: integer = 0\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE heads: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 10000:\n"
         "\t\tIF random::boolean():\n"
         "\t\t\tBIND heads + 1 TO heads\n"
@@ -715,27 +715,27 @@ static void test_random_shuffle_is_permutation(void) {
        0.001 under uniformity. */
     RunResult result = run_source(
         "FROM std IMPORT random\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\trandom::seed(424242)\n"
-        "\tMUTABLE VARIABLE positions: ARRAY OF integer = ARRAY END\n"
-        "\tMUTABLE VARIABLE p: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE positions: ARRAY OF integer = ARRAY END\n"
+        "\tMUTABLE VALUE VARIABLE p: integer = 0\n"
         "\tWHILE p LESS THAN 52:\n"
         "\t\tpositions.push(0)\n"
         "\t\tBIND p + 1 TO p\n"
         "\tEND\n"
-        "\tMUTABLE VARIABLE round: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE round: integer = 0\n"
         "\tWHILE round LESS THAN 5200:\n"
-        "\t\tMUTABLE VARIABLE deck: ARRAY OF integer = ARRAY END\n"
-        "\t\tMUTABLE VARIABLE card: integer = 0\n"
+        "\t\tMUTABLE VALUE VARIABLE deck: ARRAY OF integer = ARRAY END\n"
+        "\t\tMUTABLE VALUE VARIABLE card: integer = 0\n"
         "\t\tWHILE card LESS THAN 52:\n"
         "\t\t\tdeck.push(card)\n"
         "\t\t\tBIND card + 1 TO card\n"
         "\t\tEND\n"
         "\t\trandom::shuffle OF integer(deck)\n"
-        "\t\tVARIABLE sum: integer = deck.sum()\n"
-        "\t\tMUTABLE VARIABLE squares: integer = 0\n"
-        "\t\tMUTABLE VARIABLE index: integer = 0\n"
-        "\t\tFOR value: integer IN deck:\n"
+        "\t\tIMMUTABLE VALUE VARIABLE sum: integer = deck.sum()\n"
+        "\t\tMUTABLE VALUE VARIABLE squares: integer = 0\n"
+        "\t\tMUTABLE VALUE VARIABLE index: integer = 0\n"
+        "\t\tFOR IMMUTABLE VALUE value: integer IN deck:\n"
         "\t\t\tBIND squares + (value * value) TO squares\n"
         "\t\t\tIF value EQUAL 0:\n"
         "\t\t\t\tBIND positions AT index + 1 TO positions AT index\n"
@@ -746,7 +746,7 @@ static void test_random_shuffle_is_permutation(void) {
         "\t\tassert_eq(squares, 45526)\n"
         "\t\tBIND round + 1 TO round\n"
         "\tEND\n"
-        "\tFOR count: integer IN positions:\n"
+        "\tFOR IMMUTABLE VALUE count: integer IN positions:\n"
         "\t\tprint(count)\n"
         "\tEND\n"
         "END FUNCTION main\n");
@@ -791,17 +791,17 @@ static void test_generated_variadic_sums(void) {
                 j == 0 ? "" : ", ", value);
         }
         snprintf(source, sizeof source,
-                 "PRIVATE FUNCTION sum(values: integer...) RETURNS integer:\n"
+                 "PRIVATE FUNCTION sum(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE integer:\n"
                  "\tRETURN values.sum()\n"
                  "END FUNCTION sum\n"
-                 "PRIVATE FUNCTION fold(items: ARRAY OF integer) RETURNS integer:\n"
-                 "\tMUTABLE VARIABLE total: integer = 0\n"
-                 "\tFOR item: integer IN items:\n"
+                 "PRIVATE FUNCTION fold(IMMUTABLE VALUE items: ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
+                 "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+                 "\tFOR IMMUTABLE VALUE item: integer IN items:\n"
                  "\t\tBIND total + item TO total\n"
                  "\tEND\n"
                  "\tRETURN total\n"
                  "END FUNCTION fold\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tprint(sum(%s))\n"
                  "\tprint(fold(ARRAY %s END))\n"
                  "END FUNCTION main\n",
@@ -923,12 +923,12 @@ static void test_generated_json_round_trip(void) {
         escape_for_freya(json, escaped, sizeof escaped);
         snprintf(source, sizeof source,
                  "FROM std IMPORT json\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tMATCH json::parse(\"%s\"):\n"
-                 "\t\tCASE Success(value):\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE value):\n"
                  "\t\t\tprint(json::stringify(value))\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(message)\n"
                  "\t\tEND\n"
                  "\tEND\n"
@@ -966,7 +966,7 @@ static void test_generated_json_round_trip(void) {
                 }
                 snprintf(source, sizeof source,
                      "FROM std IMPORT json\n"
-                     "PRIVATE FUNCTION main() RETURNS void:\n"
+                     "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                      "\tprint(json::parse(%s).is_failure())\n"
                      "END FUNCTION main\n",
                      quoted);
@@ -1001,8 +1001,8 @@ static void test_generated_format_fixed_point(void) {
         RunResult before;
         RunResult after;
         snprintf(source, sizeof source,
-                 "PRIVATE FUNCTION main( )RETURNS void:\n"
-                 "MUTABLE VARIABLE total:integer=%" PRId64 " +  %" PRId64
+                 "PRIVATE FUNCTION main( )RETURNS IMMUTABLE VALUE void:\n"
+                 "MUTABLE VALUE VARIABLE total:integer=%" PRId64 " +  %" PRId64
                  " *%" PRId64 "\n"
                  	"IF total GREATER THAN 0:\n"
                  	"print( total )\n"

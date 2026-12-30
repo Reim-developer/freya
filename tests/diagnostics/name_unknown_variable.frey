@@ -1,4 +1,4 @@
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE count: integer = 1
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE count: integer = 1
 	print(cuont)
 END FUNCTION main

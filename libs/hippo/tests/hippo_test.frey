@@ -9,22 +9,22 @@ FREYA_TEST_BINARY when set, and passes without spawning
 otherwise.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION passing() RETURNS hippo::Outcome:
-	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
+PRIVATE FUNCTION passing() RETURNS IMMUTABLE VALUE hippo::Outcome:
+	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
 	ctx.eq_integer("one", 1, 1)
 	ctx.contains("text", "hippo", "ipp")
 	RETURN ctx.outcome()
 END FUNCTION passing
 
-PRIVATE FUNCTION failing() RETURNS hippo::Outcome:
-	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
+PRIVATE FUNCTION failing() RETURNS IMMUTABLE VALUE hippo::Outcome:
+	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
 	ctx.eq_integer("two", 2, 3)
 	ctx.check("truth", FALSE, "detail here")
 	RETURN ctx.outcome()
 END FUNCTION failing
 
 TEST "context records every failure":
-	VARIABLE outcome: hippo::Outcome = failing()
+	IMMUTABLE VALUE VARIABLE outcome: hippo::Outcome = failing()
 	assert_eq(outcome.checks, 2)
 	assert_eq(len(outcome.failures), 2)
 	assert_true(outcome.failures AT 0.contains("expected 3, got 2"))
@@ -39,7 +39,7 @@ TEST "bytes message names the first difference":
 END
 
 TEST "runner filters lists shards and reports":
-	VARIABLE suites: ARRAY OF hippo::Suite =
+	IMMUTABLE VALUE VARIABLE suites: ARRAY OF hippo::Suite =
 		ARRAY hippo::suite("demo", ARRAY hippo::test_case("passing", passing),
 		hippo::test_case("failing", failing), END), END
 	assert_eq(hippo::run_suites(suites, ARRAY "--list" END), 0)
@@ -52,9 +52,9 @@ TEST "runner filters lists shards and reports":
 END
 
 TEST "fixture setup and teardown run":
-	MUTABLE VARIABLE ctx: hippo::Context = hippo::context()
+	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
 	MATCH hippo::temp_dir("hippo-test"):
-		CASE Success(dir):
+		CASE Success(IMMUTABLE VALUE dir):
 			assert_true(dir.write("a.txt", "a").is_success())
 			assert_true(dir.write_bytes("b.bin", ARRAY 0, 255 END).is_success())
 			assert_eq(dir.read("a.txt").value_or("?"), "a")
@@ -64,25 +64,25 @@ TEST "fixture setup and teardown run":
 			assert_true(dir.cleanup().is_success())
 			assert_false(dir.exists("a.txt"))
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
 END
 
 TEST "process runs the freya binary":
-	VARIABLE binary: string = env("FREYA_TEST_BINARY").value_or(EMPTY STRING)
+	IMMUTABLE VALUE VARIABLE binary: string = env("FREYA_TEST_BINARY").value_or(EMPTY STRING)
 	IF binary EQUAL EMPTY STRING:
 		RETURN
 	END
-	MUTABLE VARIABLE spec: hippo::Spec = hippo::spec(binary, ARRAY "--version" END)
+	MUTABLE VALUE VARIABLE spec: hippo::Spec = hippo::spec(binary, ARRAY "--version" END)
 	BIND 30000 TO spec.timeout_ms
 	MATCH hippo::run(spec):
-		CASE Success(ran):
+		CASE Success(IMMUTABLE VALUE ran):
 			assert_eq(hippo::expect_status(ran, 0), EMPTY STRING)
 			assert_eq(hippo::expect_stdout_contains(ran, "freya"), EMPTY STRING)
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END

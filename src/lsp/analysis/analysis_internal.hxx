@@ -151,8 +151,7 @@ struct Builder {
 
     /* Renders one COMMENT block token as Markdown: the
        DESCRIPTION prose, the EXAMPLE as a fenced code
-       block, its OUTPUT under its label, and the RETURNS
-       prose under its label. A member block is indented
+       block, its OUTPUT under its label, and the RETURNS prose under its label. A member block is indented
        with its member; the section headers carry that
        indent, and it is stripped from every line. */
     static std::string renderCommentBlock(const std::string &block) {
@@ -393,7 +392,9 @@ struct Builder {
                     const std::string &word = tokenTexts[j];
                     if (word != "FIELD" && word != "GENERIC" &&
                         word != "OVERLOAD" && word != "STATIC" &&
-                        word != "REFERENCE" &&
+                        word != "REFERENCE" && word != "IMMUTABLE" &&
+                        word != "VALUE" && word != "SHADOW" &&
+                        word != "VARIABLE" && word != "CONSTANT" &&
                         word != "NATIVE" && word != "FOREIGN" &&
                         word != "CLASS") {
                         return std::string();

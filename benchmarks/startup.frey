@@ -6,6 +6,6 @@ process start, lexing, parsing, checking, compiling, and
 running main.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print("ready")
 END FUNCTION main

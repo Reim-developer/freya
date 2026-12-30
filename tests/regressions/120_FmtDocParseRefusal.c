@@ -92,8 +92,8 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
     char err[4096];
     char content[4096];
     const char *invalid =
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: integer = = 3\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE x: integer = = 3\n"
         "END FUNCTION main\n";
 
     /* Syntax error: fmt refuses, file untouched. */
@@ -127,16 +127,16 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
     /* A type error with valid syntax still formats: parse is
        the gate, not the checker. Formatting is idempotent
        and --check then passes. */
-    write_fixture("PRIVATE FUNCTION main() RETURNS void:\n"
-    	"VARIABLE x: integer = \"three\"\n"
+    write_fixture("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    	"IMMUTABLE VALUE VARIABLE x: integer = \"three\"\n"
     	"print(x)\n"
     	"END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(0, run_tool("fmt", out, sizeof out, err,
                                       sizeof err));
     read_fixture(content, sizeof content);
     TEST_ASSERT_EQUAL_STRING(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: integer = \"three\"\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE x: integer = \"three\"\n"
         "\tprint(x)\n"
         "END FUNCTION main\n",
         content);
@@ -146,8 +146,8 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
                                       sizeof err));
     read_fixture(content, sizeof content);
     TEST_ASSERT_EQUAL_STRING(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: integer = \"three\"\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE x: integer = \"three\"\n"
         "\tprint(x)\n"
         "END FUNCTION main\n",
         content);
@@ -158,7 +158,7 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
                   "Adds one.\n"
                   "END DESCRIPTION\n"
                   "END COMMENT\n"
-    	"PUBLIC FUNCTION add_one(x: integer) RETURNS integer:\n"
+    	"PUBLIC FUNCTION add_one(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
     	"\tRETURN x + 1\n"
     	"END FUNCTION add_one\n");
     TEST_ASSERT_EQUAL_INT(0, run_tool("doc", out, sizeof out, err,

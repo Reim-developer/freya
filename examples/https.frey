@@ -14,12 +14,12 @@ checks validation so it runs without a network; replace the
 URL in fetch with a real https:// endpoint to fetch it.
 END DESCRIPTION
 END COMMENT
-PRIVATE ASYNCHRONOUS FUNCTION fetch(url: string) RETURNS Future OF string:
-	VARIABLE result: Result OF string AND string = AWAIT https::get_follow_asynchronous(url)
+PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE url: string) RETURNS IMMUTABLE VALUE Future OF string:
+	IMMUTABLE VALUE VARIABLE result: Result OF string AND string = AWAIT https::get_follow_asynchronous(url)
 	RETURN result.value_or("fetch failed")
 END FUNCTION fetch
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(https::DEFAULT_MAX_REDIRECTS)
 	print(https::get("http://example.com/").is_failure())
 	print(https::get_any_scheme("ftp://example.com/").is_failure())
@@ -28,7 +28,7 @@ PRIVATE FUNCTION main() RETURNS void:
 		proxy_url: "gopher://127.0.0.1:70").is_failure())
 	print(https::request("GET", "http://example.com/", ARRAY END,
 		proxy_url: "socks5://user:pass@127.0.0.1:1080").is_failure())
-	MUTABLE VARIABLE session: https::Session =
+	MUTABLE VALUE VARIABLE session: https::Session =
 		https::session(headers: ARRAY "X-App: example" END, total_timeout_ms: 5000)
 	print(session.max_redirects)
 	print(len(session.cookies))

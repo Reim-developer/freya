@@ -4,19 +4,19 @@ Default, named, and variadic arguments.
 Run with: freya run examples/arguments.frey
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION greet(name: string = "world", punct: string = "!") RETURNS string:
+PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string = "world", IMMUTABLE VALUE punct: string = "!") RETURNS IMMUTABLE VALUE string:
 	RETURN "hello, " + name + punct
 END FUNCTION greet
 
-PRIVATE FUNCTION sum(values: integer...) RETURNS integer:
-	MUTABLE VARIABLE total: integer = 0
-	FOR v: integer IN values:
+PRIVATE FUNCTION sum(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE total: integer = 0
+	FOR IMMUTABLE VALUE v: integer IN values:
 		BIND total + v TO total
 	END
 	RETURN total
 END FUNCTION sum
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(greet())
 	print(greet(punct: "?"))
 	print(sum(1, 2, 3, 4))

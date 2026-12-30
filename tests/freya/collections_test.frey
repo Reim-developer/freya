@@ -7,20 +7,20 @@ std/collections tests. Run with:
 or the whole suite: freya test tests/freya
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION sorted_ints() RETURNS ARRAY OF integer:
+PRIVATE FUNCTION sorted_ints() RETURNS IMMUTABLE VALUE ARRAY OF integer:
 	RETURN ARRAY 1, 3, 3, 7, 9 END
 END FUNCTION sorted_ints
 
-PRIVATE FUNCTION filled_heap() RETURNS collections::Heap OF integer:
-	MUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
-	FOR n: integer IN ARRAY 5, 1, 9, 3, 9 END:
+PRIVATE FUNCTION filled_heap() RETURNS IMMUTABLE VALUE collections::Heap OF integer:
+	MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+	FOR IMMUTABLE VALUE n: integer IN ARRAY 5, 1, 9, 3, 9 END:
 		heap.push OF integer(n)
 	END
 	RETURN heap
 END FUNCTION filled_heap
 
-PRIVATE FUNCTION filled_deque() RETURNS collections::Deque OF string:
-	MUTABLE VARIABLE deque: collections::Deque OF string = collections::deque_new OF string()
+PRIVATE FUNCTION filled_deque() RETURNS IMMUTABLE VALUE collections::Deque OF string:
+	MUTABLE VALUE VARIABLE deque: collections::Deque OF string = collections::deque_new OF string()
 	deque.push_back OF string("b")
 	deque.push_front OF string("a")
 	deque.push_back OF string("c")
@@ -48,22 +48,22 @@ TEST "binary_search empty":
 END
 
 TEST "heap peek":
-	MUTABLE VARIABLE heap: collections::Heap OF integer = filled_heap()
+	MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = filled_heap()
 	assert_eq(heap.peek OF integer().value_or(0), 9)
 END
 
 TEST "heap order":
-	MUTABLE VARIABLE heap: collections::Heap OF integer = filled_heap()
-	MUTABLE VARIABLE drained: ARRAY OF integer = ARRAY END
+	MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = filled_heap()
+	MUTABLE VALUE VARIABLE drained: ARRAY OF integer = ARRAY END
 	WHILE heap.is_empty OF integer() EQUAL FALSE:
-		VARIABLE element: integer = heap.pop OF integer() OTHERWISE ABSENT
+		IMMUTABLE VALUE VARIABLE element: integer = heap.pop OF integer() OTHERWISE ABSENT
 		drained.push(element)
 	END
 	assert_eq(drained, ARRAY 9, 9, 5, 3, 1 END)
 END
 
 TEST "heap empty pop":
-	MUTABLE VARIABLE heap: collections::Heap OF integer = filled_heap()
+	MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = filled_heap()
 	WHILE heap.is_empty OF integer() EQUAL FALSE:
 		heap.pop OF integer()
 	END
@@ -71,30 +71,30 @@ TEST "heap empty pop":
 END
 
 TEST "deque front":
-	MUTABLE VARIABLE deque: collections::Deque OF string = filled_deque()
+	MUTABLE VALUE VARIABLE deque: collections::Deque OF string = filled_deque()
 	assert_eq(deque.pop_front OF string().value_or("?"), "a")
 END
 
 TEST "deque back":
-	MUTABLE VARIABLE deque: collections::Deque OF string = filled_deque()
+	MUTABLE VALUE VARIABLE deque: collections::Deque OF string = filled_deque()
 	assert_eq(deque.pop_back OF string().value_or("?"), "c")
 END
 
 TEST "deque size":
-	MUTABLE VARIABLE deque: collections::Deque OF string = filled_deque()
+	MUTABLE VALUE VARIABLE deque: collections::Deque OF string = filled_deque()
 	deque.pop_front OF string()
 	deque.pop_back OF string()
 	assert_eq(deque.size OF string(), 1)
 END
 
 TEST "frequencies":
-	VARIABLE counts: Map OF string TO integer =
+	IMMUTABLE VALUE VARIABLE counts: Map OF string TO integer =
 		collections::frequencies OF string(ARRAY "a", "b", "a" END)
 	assert_eq(counts.get("a").value_or(0), 2)
 END
 
 TEST "group_by":
-	VARIABLE groups: Map OF integer TO (ARRAY OF integer) = collections::group_by OF integer AND
-		integer(ARRAY 1, 2, 3, 4 END, ANONYMOUS FUNCTION (n: integer) RETURNS integer THEN n % 2)
+	IMMUTABLE VALUE VARIABLE groups: Map OF integer TO (ARRAY OF integer) = collections::group_by OF integer AND
+		integer(ARRAY 1, 2, 3, 4 END, ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n % 2)
 	assert_eq(len(groups.get(0).value_or(ARRAY END)), 2)
 END

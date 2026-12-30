@@ -9,7 +9,7 @@
 void test_regression_032_http_url_validation(void) {
     RunResult result = run_source(
         "FROM std IMPORT https\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(https::get_any_scheme(\"http://localhost:0/\").is_failure())\n"
         "\tprint(https::get_any_scheme(\"http://localhost:65536/\").is_failure())\n"
         "\tprint(https::get_any_scheme(\"http:///path\").is_failure())\n"

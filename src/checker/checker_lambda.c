@@ -48,13 +48,25 @@ static void validate_declared_captures(FreyaChecker *checker,
                     decl->name);
             }
         }
+        {
+            const FreyaCheckerSymbol *symbol =
+                freya_checker_find_symbol(checker, decl->name);
+            if (symbol != NULL &&
+                (symbol->mutable != decl->is_mutable ||
+                 symbol->is_reference != decl->is_reference)) {
+                freya_checker_diag(
+                    checker, decl->span, FREYA_DIAG_CAPTURE_INVALID,
+                    "capture '%s' mode conflicts with its binding",
+                    decl->name);
+            }
+        }
         if (freya_checker_find_symbol(checker, decl->name) == NULL) {
             if (strcmp(decl->name, "SELF") == 0) {
                 freya_checker_diag_ex(
                     checker, decl->span,
                         FREYA_DIAG_CAPTURE_INVALID, "capture of 'SELF'",
-                    "write 'CAPTURE SELF' only inside a "
-                    "method, where 'SELF' is a binding",
+                    "capture SELF only inside a method, where "
+                    "SELF is a binding",
                     "capture 'SELF' has no binding here; 'SELF' "
                     "is captured explicitly inside a method");
             } else if (freya_checker_find_function(checker,
@@ -79,13 +91,11 @@ static void validate_declared_captures(FreyaChecker *checker,
                 char help[256];
                 if (suggestion != NULL) {
                     snprintf(help, sizeof help,
-                             "did you mean 'CAPTURE %s'?",
-                             suggestion);
+                             "did you mean '%s'?", suggestion);
                 } else {
                     snprintf(help, sizeof help,
                              "capture a binding declared in the "
-                             "enclosing scope, as in 'CAPTURE "
-                             "total'");
+                             "enclosing scope");
                 }
                 freya_checker_diag_ex(
                     checker, decl->span,
@@ -133,8 +143,10 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                 char prefix[224];
                 snprintf(what, sizeof what, "parameter '%s'",
                          param->name);
-                snprintf(prefix, sizeof prefix, "%s%s",
-                         param->is_mutable ? "MUTABLE VARIABLE " : "",
+                snprintf(prefix, sizeof prefix, "%s %s %s%s",
+                         param->is_mutable ? "MUTABLE" : "IMMUTABLE",
+                         param->is_reference ? "REFERENCE" : "VALUE",
+                         param->is_shadow ? "SHADOW " : "",
                          param->name);
                 freya_checker_diag_missing_annotation(
                     checker, param->span, what, NULL, prefix, "");
@@ -144,7 +156,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                         FREYA_DIAG_TYPE_MISSING_ANNOTATION,
                         "missing type annotation",
                     "annotate it, as in 'ANONYMOUS FUNCTION "
-                    "(name: integer) RETURNS integer:', "
+                    "(IMMUTABLE VALUE name: integer) RETURNS IMMUTABLE VALUE integer:', "
                     "or use it where the expected type is "
                     "known",
                     "cannot infer the type of parameter '%s'; "
@@ -161,8 +173,10 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
             char prefix[224];
             snprintf(what, sizeof what, "parameter '%s'",
                      param->name);
-            snprintf(prefix, sizeof prefix, "%s%s",
-                     param->is_mutable ? "MUTABLE VARIABLE " : "",
+            snprintf(prefix, sizeof prefix, "%s %s %s%s",
+                     param->is_mutable ? "MUTABLE" : "IMMUTABLE",
+                     param->is_reference ? "REFERENCE" : "VALUE",
+                     param->is_shadow ? "SHADOW " : "",
                      param->name);
             freya_checker_diag_missing_annotation(
                 checker, param->span, what, param->type, prefix,
@@ -173,7 +187,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         freya_checker_diag(
             checker, expr->span, FREYA_DIAG_TYPE_INVALID,
             "an anonymous function cannot return a reference; "
-            "Function(...) returns T cannot express the mode, so "
+            "Function(IMMUTABLE VALUE ...) returns T cannot express the mode, so "
             "declare a named function");
     }
     for (i = 0; i < function->params.count; i++) {
@@ -184,7 +198,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
             freya_checker_diag(
                 checker, param->span, FREYA_DIAG_TYPE_INVALID,
                 "an anonymous function cannot take a reference "
-                "parameter; Function(...) returns T cannot express "
+                "parameter; Function(IMMUTABLE VALUE ...) returns T cannot express "
                 "the mode, so declare a named function");
         }
         freya_checker_validate_type(checker, param->type, 0, "a parameter");
@@ -205,11 +219,11 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         freya_checker_diag_ex(
             checker, expr->span,
                 FREYA_DIAG_TYPE_MISSING_ANNOTATION, "missing type annotation",
-            "write 'ANONYMOUS FUNCTION (...) RETURNS TYPE:'; "
+            "write 'ANONYMOUS FUNCTION (...) RETURNS IMMUTABLE VALUE TYPE:'; "
             "return annotations are required",
             "missing return type annotation for anonymous "
             "function: expected "
-            "an explicit 'RETURNS TYPE' annotation, found none");
+            "an explicit 'RETURNS IMMUTABLE VALUE TYPE' annotation, found none");
     }
     if (function->is_generator &&
         function->return_type->kind != FREYA_TYPE_ITERATOR) {

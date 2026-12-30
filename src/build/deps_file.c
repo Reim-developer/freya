@@ -298,7 +298,7 @@ int freya_analyze_deps_file(FreyaArena *arena, const char *path,
     memset(manifest_out, 0, sizeof *manifest_out);
     status = freya_declared_run_sandbox(
         arena, path, "std::deps", "deps", "manifest",
-        "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest",
+        "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest",
         ".Deps", seed_deps, diags, &result, &compiled);
     if (status != 0) return status;
 

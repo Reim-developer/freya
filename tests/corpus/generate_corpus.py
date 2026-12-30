@@ -64,7 +64,7 @@ def main_wrap(statements, prelude=""):
     indented = "\n".join(
         "\t" + line if line else line
         for line in statements.strip("\n").split("\n"))
-    return (f"{prelude}PRIVATE FUNCTION main() RETURNS void:\n"
+    return (f"{prelude}PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             f"{indented}\nEND FUNCTION main\n")
 
 
@@ -75,26 +75,26 @@ def case_wrap(body, prelude, control):
         "\t" + line if line else line
         for line in body.strip("\n").split("\n"))
     program = (f"{prelude}PRIVATE FUNCTION run_case() "
-               f"RETURNS void:\n{indented}\n"
+               f"RETURNS IMMUTABLE VALUE void:\n{indented}\n"
                f"END FUNCTION run_case\n\n")
     controls = [
         ("run_case()", 1),
-        ("FOR i: integer IN 0..2:\n\trun_case()\nEND", 2),
-        ("MUTABLE VARIABLE n: integer = 0\n"
+        ("FOR IMMUTABLE VALUE i: integer IN 0..2:\n\trun_case()\nEND", 2),
+        ("MUTABLE VALUE VARIABLE n: integer = 0\n"
          "WHILE n LESS THAN 2:\n\trun_case()\n"
          "\tBIND n + 1 TO n\nEND", 2),
         ("IF TRUE:\n\trun_case()\nELSE:\n"
          "\tprint(\"unreachable\")\nEND", 1),
         ("MATCH TRUE:\n\tCASE TRUE THEN run_case()\n"
          "\tCASE FALSE THEN print(\"unreachable\")\nEND", 1),
-        ("FOR i: integer IN 0..3:\n"
+        ("FOR IMMUTABLE VALUE i: integer IN 0..3:\n"
          "\tIF i EQUAL 1:\n\t\tCONTINUE\n\tEND\n"
          "\trun_case()\nEND", 2),
-        ("FOR i: integer IN 0..5:\n"
+        ("FOR IMMUTABLE VALUE i: integer IN 0..5:\n"
          "\tIF i EQUAL 2:\n\t\tBREAK\n\tEND\n"
          "\trun_case()\nEND", 2),
-        ("FOR i: integer IN 0..2:\n"
-         "\tFOR j: integer IN 0..1:\n\t\trun_case()\n"
+        ("FOR IMMUTABLE VALUE i: integer IN 0..2:\n"
+         "\tFOR IMMUTABLE VALUE j: integer IN 0..1:\n\t\trun_case()\n"
          "\tEND\nEND", 2),
     ]
     statements, repeats = controls[control]
@@ -109,213 +109,211 @@ def int_source(index, a, b):
     """Return (prelude, statements, value). Statements bind
     the mutable integer variable `value`."""
     sources = [
-        ("", f"MUTABLE VARIABLE value: integer = {a}", a),
-        ("", f"MUTABLE VARIABLE value: integer = {a} + {b} * 3",
+        ("", f"MUTABLE VALUE VARIABLE value: integer = {a}", a),
+        ("", f"MUTABLE VALUE VARIABLE value: integer = {a} + {b} * 3",
          a + b * 3),
-        ("", f"VARIABLE items: ARRAY OF integer = ARRAY {a}, "
+        ("", f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a}, "
              f"{b}, {a} + {b} END\n"
-             f"MUTABLE VARIABLE value: integer = items AT 2",
+             f"MUTABLE VALUE VARIABLE value: integer = items AT 2",
          a + b),
-        ("", f"VARIABLE items: ARRAY OF integer = ARRAY {a}, "
+        ("", f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a}, "
              f"{b}, {a}, {b} END\n"
-             f"MUTABLE VARIABLE value: integer = "
+             f"MUTABLE VALUE VARIABLE value: integer = "
              f"len(items AT 1..3) + {a}", 2 + a),
-        ("", f"VARIABLE table: Map OF string TO integer = "
+        ("", f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = "
              f"Map OF string TO integer {{ \"k\": {a} }}\n"
-             f"MUTABLE VARIABLE value: integer = "
+             f"MUTABLE VALUE VARIABLE value: integer = "
              f"table.get(\"k\").value_or({b}) + {b}", a + b),
-        ("", f"VARIABLE seen: Set OF integer = Set OF integer "
+        ("", f"IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer "
              f"{{ {a}, {b}, {a} }}\n"
-             f"MUTABLE VARIABLE value: integer = len(seen) + {a}",
+             f"MUTABLE VALUE VARIABLE value: integer = len(seen) + {a}",
          (1 if a == b else 2) + a),
-        ("", f"VARIABLE word: string = \"freya-explicit\"\n"
-             f"MUTABLE VARIABLE value: integer = len(word) + {a}",
+        ("", f"IMMUTABLE VALUE VARIABLE word: string = \"freya-explicit\"\n"
+             f"MUTABLE VALUE VARIABLE value: integer = len(word) + {a}",
          14 + a),
-        ("EXPORT STRUCTURE Point:\n\tEXPORT FIELD x: integer\n"
-         "\tPUBLIC FIELD y: integer\nEND STRUCTURE Point\n\n"
-         "IMPLEMENT Point:\n\tPUBLIC FUNCTION sum(SELF: Point) "
-         "RETURNS integer:\n\t\tRETURN SELF.x + SELF.y\n"
+        ("EXPORT STRUCTURE Point:\n\tEXPORT MUTABLE VALUE FIELD x: integer\n"
+         "\tPUBLIC MUTABLE VALUE FIELD y: integer\nEND STRUCTURE Point\n\n"
+         "IMPLEMENT Point:\n\tPUBLIC FUNCTION sum(IMMUTABLE VALUE SELF: Point) "
+         "RETURNS IMMUTABLE VALUE integer:\n\t\tRETURN SELF.x + SELF.y\n"
          "\tEND FUNCTION sum\nEND IMPLEMENT Point\n\n",
-         f"VARIABLE point: Point = NEW Point(x: {a}, y: {b})\n"
-         f"MUTABLE VARIABLE value: integer = point.sum()",
+         f"IMMUTABLE VALUE VARIABLE point: Point = NEW Point(x: {a}, y: {b})\n"
+         f"MUTABLE VALUE VARIABLE value: integer = point.sum()",
          a + b),
-        ("EXPORT CLASS Counter:\n\tPRIVATE MUTABLE FIELD "
-         "count: integer\n\n\tPUBLIC CONSTRUCTOR(start: "
+        ("EXPORT CLASS Counter:\n\tPRIVATE MUTABLE VALUE FIELD "
+         "count: integer\n\n\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE start: "
          "integer):\n\t\tBIND start TO SELF.count\n"
-         "\tEND CONSTRUCTOR\n\n\tPUBLIC FUNCTION bump(MUTABLE "
-         "VARIABLE SELF: SELF, amount: integer) RETURNS void:\n"
+         "\tEND CONSTRUCTOR\n\n\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE amount: integer) RETURNS IMMUTABLE VALUE void:\n"
          "\t\tBIND SELF.count + amount TO SELF.count\n"
-         "\tEND FUNCTION bump\n\n\tPUBLIC FUNCTION value(SELF: "
-         "SELF) RETURNS integer:\n\t\tRETURN SELF.count\n"
+         "\tEND FUNCTION bump\n\n\tPUBLIC FUNCTION value(IMMUTABLE VALUE SELF: "
+         "SELF) RETURNS IMMUTABLE VALUE integer:\n\t\tRETURN SELF.count\n"
          "\tEND FUNCTION value\nEND CLASS Counter\n\n",
-         f"MUTABLE VARIABLE counter: Counter = NEW Counter("
+         f"MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("
          f"start: {a})\ncounter.bump({b})\n"
-         f"MUTABLE VARIABLE value: integer = counter.value()",
+         f"MUTABLE VALUE VARIABLE value: integer = counter.value()",
          a + b),
         ("FROM std IMPORT typing\n\n"
          "PRIVATE GENERIC STRUCTURE Box WHERE T: "
-         "typing::AnyType:\n\tPUBLIC FIELD value: T\n"
+         "typing::AnyType:\n\tPUBLIC MUTABLE VALUE FIELD value: T\n"
          "END STRUCTURE Box\n\n",
-         f"VARIABLE boxed: Box OF (Box OF integer) = NEW Box "
+         f"IMMUTABLE VALUE VARIABLE boxed: Box OF (Box OF integer) = NEW Box "
          f"OF (Box OF integer)(value: NEW Box OF integer("
-         f"value: {a}))\nMUTABLE VARIABLE value: integer = "
+         f"value: {a}))\nMUTABLE VALUE VARIABLE value: integer = "
          f"boxed.value.value + {b}", a + b),
         ("FROM std IMPORT typing\n\n"
-         "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: "
-         "typing::AnyType RETURNS T:\n\tRETURN value\n"
+         "PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: "
+         "typing::AnyType RETURNS IMMUTABLE VALUE T:\n\tRETURN value\n"
          "END FUNCTION identity\n\n",
-         f"MUTABLE VARIABLE value: integer = identity OF "
+         f"MUTABLE VALUE VARIABLE value: integer = identity OF "
          f"integer({a}) + {b}", a + b),
-        ("", f"VARIABLE maybe: Maybe OF (Result OF integer AND "
+        ("", f"IMMUTABLE VALUE VARIABLE maybe: Maybe OF (Result OF integer AND "
              f"string) = Some(Success({a}))\n"
-             f"MUTABLE VARIABLE value: integer = MATCH maybe "
-             f"{{ CASE Some(Success(inner)) THEN inner + {b}, "
-             f"CASE Some(Failure(message)) THEN len(message), "
+             f"MUTABLE VALUE VARIABLE value: integer = MATCH maybe "
+             f"{{ CASE Some(Success(IMMUTABLE VALUE inner)) THEN inner + {b}, "
+             f"CASE Some(Failure(IMMUTABLE VALUE message)) THEN len(message), "
              f"CASE None THEN {b} }}", a + b),
-        ("", f"VARIABLE channel: Channel OF integer = NEW "
+        ("", f"IMMUTABLE VALUE VARIABLE channel: Channel OF integer = NEW "
              f"Channel OF integer(capacity: 2)\n"
              f"channel.send({a})\nchannel.send({b})\n"
-             f"VARIABLE first: integer = channel.recv() "
-             f"OTHERWISE ABSENT\nVARIABLE second: integer = "
+             f"IMMUTABLE VALUE VARIABLE first: integer = channel.recv() "
+             f"OTHERWISE ABSENT\nIMMUTABLE VALUE VARIABLE second: integer = "
              f"channel.recv() OTHERWISE ABSENT\n"
-             f"MUTABLE VARIABLE value: integer = first + second",
+             f"MUTABLE VALUE VARIABLE value: integer = first + second",
              a + b),
-        ("PRIVATE STRUCTURE Celsius:\n\tPUBLIC FIELD degrees: "
+        ("PRIVATE STRUCTURE Celsius:\n\tPUBLIC MUTABLE VALUE FIELD degrees: "
          "integer\nEND STRUCTURE Celsius\n\n"
-         "PRIVATE STRUCTURE Fahrenheit:\n\tPUBLIC FIELD "
+         "PRIVATE STRUCTURE Fahrenheit:\n\tPUBLIC MUTABLE VALUE FIELD "
          "degrees: integer\nEND STRUCTURE Fahrenheit\n\n"
          "FROM std IMPORT typing\n\n"
          "IMPLEMENT typing::Convert OF Fahrenheit FOR "
-         "Celsius:\n\tPUBLIC FUNCTION convert(SELF: Celsius) "
-         "RETURNS Fahrenheit:\n\t\tRETURN NEW Fahrenheit("
+         "Celsius:\n\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) "
+         "RETURNS IMMUTABLE VALUE Fahrenheit:\n\t\tRETURN NEW Fahrenheit("
          "degrees: SELF.degrees * 9 / 5 + 32)\n"
          "\tEND FUNCTION convert\nEND IMPLEMENT Celsius\n\n",
-         f"VARIABLE warm: Fahrenheit = NEW Celsius(degrees: "
-         f"{a}) AS Fahrenheit\nMUTABLE VARIABLE value: "
+         f"IMMUTABLE VALUE VARIABLE warm: Fahrenheit = NEW Celsius(degrees: "
+         f"{a}) AS Fahrenheit\nMUTABLE VALUE VARIABLE value: "
          f"integer = warm.degrees + {b}",
          int(a * 9 / 5) + 32 + b),
         ("PRIVATE ENUMERATION Sign:\n\tPositive(integer)\n"
          "\tZero\nEND ENUMERATION Sign\n\n",
-         f"VARIABLE sign: Sign = Sign::Positive({a})\n"
-         f"MUTABLE VARIABLE value: integer = MATCH sign "
-         f"{{ CASE Positive(inner) THEN inner + {b}, "
+         f"IMMUTABLE VALUE VARIABLE sign: Sign = Sign::Positive({a})\n"
+         f"MUTABLE VALUE VARIABLE value: integer = MATCH sign "
+         f"{{ CASE Positive(IMMUTABLE VALUE inner) THEN inner + {b}, "
          f"CASE Zero THEN {b} }}", a + b),
-        ("", f"MUTABLE VARIABLE value: integer = {a}\n"
-             f"IF TRUE:\n\tSHADOW VARIABLE value: integer = "
+        ("", f"MUTABLE VALUE VARIABLE value: integer = {a}\n"
+             f"IF TRUE:\n\tIMMUTABLE VALUE SHADOW VARIABLE value: integer = "
              f"value + {b}\n\tDO NOTHING\nEND",
          a),
-        ("PRIVATE CLASS Node:\n\tPUBLIC MUTABLE FIELD value: "
-         "integer\n\n\tPUBLIC CONSTRUCTOR(value: integer):\n"
+        ("PRIVATE CLASS Node:\n\tPUBLIC MUTABLE VALUE FIELD value: "
+         "integer\n\n\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE value: integer):\n"
          "\t\tBIND value TO SELF.value\n\tEND CONSTRUCTOR\n"
          "END CLASS Node\n\n",
-         f"MUTABLE VARIABLE node: Node = NEW Node(value: {a})\n"
-         f"REFERENCE VARIABLE alias: Node = node\n"
-         f"VARIABLE bonus: integer = CHOOSE 1 WHEN alias "
+         f"MUTABLE VALUE VARIABLE node: Node = NEW Node(value: {a})\n"
+         f"IMMUTABLE REFERENCE VARIABLE alias: Node = node\n"
+         f"IMMUTABLE VALUE VARIABLE bonus: integer = CHOOSE 1 WHEN alias "
          f"IDENTICAL TO node OTHERWISE 0\n"
-         f"MUTABLE VARIABLE value: integer = alias.value + {b}"
+         f"MUTABLE VALUE VARIABLE value: integer = alias.value + {b}"
          f" + bonus", a + b + 1),
-        ("PRIVATE FUNCTION apply(f: Function(integer) RETURNS "
-         "integer, x: integer) RETURNS integer:\n"
+        ("PRIVATE FUNCTION apply(IMMUTABLE VALUE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE "
+         "integer, IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
          "\tRETURN f(x)\nEND FUNCTION apply\n\n",
-         f"VARIABLE offset: integer = {b}\n"
-         f"MUTABLE VARIABLE value: integer = apply(ANONYMOUS "
-         f"FUNCTION CAPTURE offset (x: integer) RETURNS "
+         f"IMMUTABLE VALUE VARIABLE offset: integer = {b}\n"
+         f"MUTABLE VALUE VARIABLE value: integer = apply(ANONYMOUS "
+         f"FUNCTION CAPTURE IMMUTABLE VALUE offset (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE "
          f"integer THEN x + offset, {a})", a + b),
-        ("PRIVATE FUNCTION sum_to(n: integer) RETURNS "
+        ("PRIVATE FUNCTION sum_to(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE "
          "integer:\n\tRETURN CHOOSE 0 WHEN n LESS THAN OR "
          "EQUAL 0 OTHERWISE n + sum_to(n - 1)\n"
          "END FUNCTION sum_to\n\n",
-         f"MUTABLE VARIABLE value: integer = sum_to("
+         f"MUTABLE VALUE VARIABLE value: integer = sum_to("
          f"{abs(a) % 10}) + {b}",
          (abs(a) % 10) * (abs(a) % 10 + 1) // 2 + b),
         ("ANNOTATIONS\n\tmust_use()\n\tAND inline()\nEND\n"
-         "PRIVATE FUNCTION answer() RETURNS integer:\n"
+         "PRIVATE FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n"
          f"\tRETURN {a}\nEND FUNCTION answer\n\n",
-         f"MUTABLE VARIABLE value: integer = answer() + {b}",
+         f"MUTABLE VALUE VARIABLE value: integer = answer() + {b}",
          a + b),
         # A closure capturing a REFERENCE binding shares the
         # place: both bumps land in s_n, visible outside.
-        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
-             "REFERENCE VARIABLE s_alias: integer = s_n\n"
-             "VARIABLE s_bump: Function() RETURNS integer = "
-             "ANONYMOUS FUNCTION CAPTURE s_alias () "
-             "RETURNS integer:\n"
+        ("", f"MUTABLE VALUE VARIABLE s_n: integer = {a}\n"
+             "IMMUTABLE REFERENCE VARIABLE s_alias: integer = s_n\n"
+             "IMMUTABLE VALUE VARIABLE s_bump: Function() RETURNS IMMUTABLE VALUE integer = "
+             "ANONYMOUS FUNCTION CAPTURE IMMUTABLE REFERENCE s_alias () "
+             "RETURNS IMMUTABLE VALUE integer:\n"
              "\tBIND s_alias + 1 TO s_alias\n"
              "\tRETURN s_alias\nEND\n"
-             f"MUTABLE VARIABLE value: integer = s_bump() + "
+             f"MUTABLE VALUE VARIABLE value: integer = s_bump() + "
              f"s_bump() + {b}",
          2 * a + 3 + b),
         # A mutable reference capture shares the binding:
         # rebinding inside the closure retargets s_r to s_m
         # and leaves s_n untouched.
-        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
-             f"MUTABLE VARIABLE s_m: integer = {b}\n"
+        ("", f"MUTABLE VALUE VARIABLE s_n: integer = {a}\n"
+             f"MUTABLE VALUE VARIABLE s_m: integer = {b}\n"
              "MUTABLE REFERENCE VARIABLE s_r: integer = s_n\n"
-             "VARIABLE s_retarget: Function() RETURNS integer = "
-             "ANONYMOUS FUNCTION CAPTURE s_r, s_m () "
-             "RETURNS integer:\n"
+             "IMMUTABLE VALUE VARIABLE s_retarget: Function() RETURNS IMMUTABLE VALUE integer = "
+             "ANONYMOUS FUNCTION CAPTURE MUTABLE REFERENCE s_r, MUTABLE VALUE s_m () "
+             "RETURNS IMMUTABLE VALUE integer:\n"
              "\tBIND s_m TO s_r\n"
              "\tRETURN s_r\nEND\n"
-             "MUTABLE VARIABLE value: integer = s_retarget() "
+             "MUTABLE VALUE VARIABLE value: integer = s_retarget() "
              "+ s_n",
          a + b),
         # An element reference capture aliases the array
         # element in both directions.
-        ("", f"MUTABLE VARIABLE s_xs: ARRAY OF integer = "
+        ("", f"MUTABLE VALUE VARIABLE s_xs: ARRAY OF integer = "
              f"ARRAY {a}, {b} END\n"
-             "REFERENCE VARIABLE s_first: integer = s_xs AT 0\n"
-             "VARIABLE s_bump: Function() RETURNS integer = "
-             "ANONYMOUS FUNCTION CAPTURE s_first () "
-             "RETURNS integer:\n"
+             "IMMUTABLE REFERENCE VARIABLE s_first: integer = s_xs AT 0\n"
+             "IMMUTABLE VALUE VARIABLE s_bump: Function() RETURNS IMMUTABLE VALUE integer = "
+             "ANONYMOUS FUNCTION CAPTURE IMMUTABLE REFERENCE s_first () "
+             "RETURNS IMMUTABLE VALUE integer:\n"
              "\tBIND s_first + 1 TO s_first\n"
              "\tRETURN s_first\nEND\n"
-             "MUTABLE VARIABLE value: integer = s_bump() + "
+             "MUTABLE VALUE VARIABLE value: integer = s_bump() + "
              "s_xs AT 1",
          a + 1 + b),
         # A generator closure capturing a reference suspends
         # between yields and resumes on the same place.
-        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
-             "REFERENCE VARIABLE s_alias: integer = s_n\n"
-             "VARIABLE s_gen: Function() RETURNS Iterator OF "
-             "integer = GENERATOR ANONYMOUS FUNCTION CAPTURE "
-             "s_alias () RETURNS Iterator OF integer:\n"
+        ("", f"MUTABLE VALUE VARIABLE s_n: integer = {a}\n"
+             "IMMUTABLE REFERENCE VARIABLE s_alias: integer = s_n\n"
+             "IMMUTABLE VALUE VARIABLE s_gen: Function() RETURNS IMMUTABLE VALUE Iterator OF "
+             "integer = GENERATOR ANONYMOUS FUNCTION CAPTURE IMMUTABLE REFERENCE s_alias () RETURNS IMMUTABLE VALUE Iterator OF integer:\n"
              "\tYIELD s_alias\n"
              f"\tBIND s_alias + {b} TO s_alias\n"
              "\tYIELD s_alias\nEND\n"
-             "MUTABLE VARIABLE s_total: integer = 0\n"
-             "FOR s_v: integer IN s_gen():\n"
+             "MUTABLE VALUE VARIABLE s_total: integer = 0\n"
+             "FOR IMMUTABLE VALUE s_v: integer IN s_gen():\n"
              "\tBIND s_total + s_v TO s_total\nEND\n"
-             "MUTABLE VARIABLE value: integer = s_total",
+             "MUTABLE VALUE VARIABLE value: integer = s_total",
          2 * a + b),
         # A known leaf closure over a captured mutable cell,
         # called in a loop: the body splices into the caller
         # behind the closure guard, and the cell mutation is
         # visible on every trip.
-        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
-             "VARIABLE s_bump: Function() RETURNS integer = "
-             "ANONYMOUS FUNCTION CAPTURE s_n () "
-             "RETURNS integer:\n"
+        ("", f"MUTABLE VALUE VARIABLE s_n: integer = {a}\n"
+             "IMMUTABLE VALUE VARIABLE s_bump: Function() RETURNS IMMUTABLE VALUE integer = "
+             "ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE s_n () "
+             "RETURNS IMMUTABLE VALUE integer:\n"
              "\tBIND s_n + 1 TO s_n\n"
              "\tRETURN s_n\nEND\n"
-             "MUTABLE VARIABLE s_total: integer = 0\n"
-             "MUTABLE VARIABLE s_i: integer = 0\n"
+             "MUTABLE VALUE VARIABLE s_total: integer = 0\n"
+             "MUTABLE VALUE VARIABLE s_i: integer = 0\n"
              "WHILE s_i LESS THAN 3:\n"
              "\tBIND s_total + s_bump() TO s_total\n"
              "\tBIND s_i + 1 TO s_i\nEND\n"
-             f"MUTABLE VARIABLE value: integer = s_total + {b}",
+             f"MUTABLE VALUE VARIABLE value: integer = s_total + {b}",
          3 * a + 6 + b),
         # The closure variable is rebound to a different body
         # between calls: the guard misses and the shared path
         # runs the new body over the same captured cell.
-        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
-             "MUTABLE VARIABLE s_step: Function() RETURNS "
-             "integer = ANONYMOUS FUNCTION CAPTURE s_n () "
-             "RETURNS integer:\n"
+        ("", f"MUTABLE VALUE VARIABLE s_n: integer = {a}\n"
+             "MUTABLE VALUE VARIABLE s_step: Function() RETURNS IMMUTABLE VALUE "
+             "integer = ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE s_n () "
+             "RETURNS IMMUTABLE VALUE integer:\n"
              "\tBIND s_n + 1 TO s_n\n"
              "\tRETURN s_n\nEND\n"
-             "MUTABLE VARIABLE value: integer = s_step()\n"
-             "BIND ANONYMOUS FUNCTION CAPTURE s_n () "
-             "RETURNS integer:\n"
+             "MUTABLE VALUE VARIABLE value: integer = s_step()\n"
+             "BIND ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE s_n () "
+             "RETURNS IMMUTABLE VALUE integer:\n"
              "\tBIND s_n + 100 TO s_n\n"
              "\tRETURN s_n\nEND TO s_step\n"
              f"BIND value + s_step() + {b} TO value",
@@ -323,57 +321,57 @@ def int_source(index, a, b):
         # A nested closure: the outer body creates the inner
         # one over the same cell, and the inner leaf body
         # splices at its own call site.
-        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
-             "VARIABLE s_outer: Function() RETURNS Function() "
-             "RETURNS integer = ANONYMOUS FUNCTION CAPTURE s_n "
-             "() RETURNS Function() RETURNS integer:\n"
-             "\tRETURN ANONYMOUS FUNCTION CAPTURE s_n () "
-             "RETURNS integer:\n"
+        ("", f"MUTABLE VALUE VARIABLE s_n: integer = {a}\n"
+             "IMMUTABLE VALUE VARIABLE s_outer: Function() RETURNS IMMUTABLE VALUE Function() "
+             "RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE s_n "
+             "() RETURNS IMMUTABLE VALUE Function() RETURNS IMMUTABLE VALUE integer:\n"
+             "\tRETURN ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE s_n () "
+             "RETURNS IMMUTABLE VALUE integer:\n"
              "\t\tBIND s_n + 1 TO s_n\n"
              "\t\tRETURN s_n\n\tEND\nEND\n"
-             "VARIABLE s_inner: Function() RETURNS integer = "
+             "IMMUTABLE VALUE VARIABLE s_inner: Function() RETURNS IMMUTABLE VALUE integer = "
              "s_outer()\n"
-             f"MUTABLE VARIABLE value: integer = s_inner() + "
+             f"MUTABLE VALUE VARIABLE value: integer = s_inner() + "
              f"s_inner() + {b}",
          2 * a + 3 + b),
         # An argument-taking leaf closure mutating its
         # captured cell by the argument on each call.
-        ("", f"MUTABLE VARIABLE s_n: integer = {a}\n"
-             "VARIABLE s_bump_by: Function(integer) RETURNS "
-             "integer = ANONYMOUS FUNCTION CAPTURE s_n "
-             "(x: integer) RETURNS integer:\n"
+        ("", f"MUTABLE VALUE VARIABLE s_n: integer = {a}\n"
+             "IMMUTABLE VALUE VARIABLE s_bump_by: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE "
+             "integer = ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE s_n "
+             "(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
              "\tBIND s_n + x TO s_n\n"
              "\tRETURN s_n\nEND\n"
-             f"MUTABLE VARIABLE value: integer = "
+             f"MUTABLE VALUE VARIABLE value: integer = "
              f"s_bump_by({b}) + s_bump_by(1)",
          2 * a + 2 * b + 1),
         # A string and an array payload built, matched, and
         # value_or-ed in a loop: the single-word heap
         # payload rides in the enumeration value on both
         # tiers, with no slot per trip.
-        ("", "VARIABLE s_word: string = \"freya\"\n"
-             f"VARIABLE s_xs: ARRAY OF integer = ARRAY {a}, "
+        ("", "IMMUTABLE VALUE VARIABLE s_word: string = \"freya\"\n"
+             f"IMMUTABLE VALUE VARIABLE s_xs: ARRAY OF integer = ARRAY {a}, "
              f"{b} END\n"
-             "MUTABLE VARIABLE s_total: integer = 0\n"
-             "MUTABLE VARIABLE s_i: integer = 0\n"
+             "MUTABLE VALUE VARIABLE s_total: integer = 0\n"
+             "MUTABLE VALUE VARIABLE s_i: integer = 0\n"
              "WHILE s_i LESS THAN 3:\n"
              "\tBIND s_total + len(Some(s_word)"
              ".value_or(\"x\")) + len(MATCH Some(s_xs) "
-             "{ CASE Some(ys) THEN ys, CASE None THEN s_xs }) "
+             "{ CASE Some(IMMUTABLE VALUE ys) THEN ys, CASE None THEN s_xs }) "
              "TO s_total\n"
              "\tBIND s_i + 1 TO s_i\nEND\n"
-             f"MUTABLE VARIABLE value: integer = s_total + {b}",
+             f"MUTABLE VALUE VARIABLE value: integer = s_total + {b}",
          21 + b),
         # Wider payloads - a tuple, a nested enumeration,
         # and a range - value_or-ed and tested in a loop:
         # the payload keeps its owned slot and the winner
         # transfers out of the receiver on both tiers.
-        ("", f"VARIABLE s_pair: (integer, integer) = "
+        ("", f"IMMUTABLE VALUE VARIABLE s_pair: (integer, integer) = "
              f"({a}, {b})\n"
-             f"VARIABLE s_inner: Maybe OF integer = "
+             f"IMMUTABLE VALUE VARIABLE s_inner: Maybe OF integer = "
              f"Some({a})\n"
-             "MUTABLE VARIABLE s_total: integer = 0\n"
-             "MUTABLE VARIABLE s_i: integer = 0\n"
+             "MUTABLE VALUE VARIABLE s_total: integer = 0\n"
+             "MUTABLE VALUE VARIABLE s_i: integer = 0\n"
              "WHILE s_i LESS THAN 3:\n"
              "\tBIND s_total + Some(s_pair).value_or((0, 0)).0"
              " + Some(s_inner).value_or(None OF integer())"
@@ -382,33 +380,33 @@ def int_source(index, a, b):
              "{ CASE TRUE THEN 11, CASE FALSE THEN 0 }"
              " TO s_total\n"
              "\tBIND s_i + 1 TO s_i\nEND\n"
-             f"MUTABLE VARIABLE value: integer = s_total + {b}",
+             f"MUTABLE VALUE VARIABLE value: integer = s_total + {b}",
          3 * (2 * a + 11) + b),
         # A reference pattern binding rewrites a string
         # payload in place; the copy taken before the
         # promotion keeps the old payload.
-        ("", "MUTABLE VARIABLE s_m: Maybe OF string = "
+        ("", "MUTABLE VALUE VARIABLE s_m: Maybe OF string = "
              "Some(\"first\")\n"
-             "VARIABLE s_before: Maybe OF string = s_m\n"
+             "IMMUTABLE VALUE VARIABLE s_before: Maybe OF string = s_m\n"
              "MATCH s_m:\n"
-             "\tCASE Some(REFERENCE t):\n"
+             "\tCASE Some(IMMUTABLE REFERENCE t):\n"
              "\t\tBIND \"changed\" TO t\n"
              "\tEND\n"
              "\tCASE None:\n"
              "\t\tDO NOTHING\n"
              "\tEND\n"
              "END\n"
-             "MUTABLE VARIABLE value: integer = "
+             "MUTABLE VALUE VARIABLE value: integer = "
              "len(s_m.value_or(\"x\")) + "
              f"len(s_before.value_or(\"x\")) + {a}",
          12 + a),
         # An enumeration element indexed out of an array and
         # a Failure payload replaced by value_or: the heap
         # payloads copy and release exactly once.
-        ("", "VARIABLE s_arr: ARRAY OF (Maybe OF string) = "
+        ("", "IMMUTABLE VALUE VARIABLE s_arr: ARRAY OF (Maybe OF string) = "
              "ARRAY Some(\"one\"), None OF string() END\n"
-             "MUTABLE VARIABLE value: integer = "
-             "len(MATCH s_arr AT 0 { CASE Some(t) THEN t, "
+             "MUTABLE VALUE VARIABLE value: integer = "
+             "len(MATCH s_arr AT 0 { CASE Some(IMMUTABLE VALUE t) THEN t, "
              "CASE None THEN \"x\" }) + "
              "len(Failure OF string AND string(\"bad\")"
              f".value_or(\"fallback\")) + {b}",
@@ -440,24 +438,24 @@ def int_transform(index, b):
              f"\tBIND value * 2 TO value\nEND",
          lambda v: v - b if v > b else
          (v + b if v < b else v * 2)),
-        ("", "FOR i: integer IN 0..3:\n"
+        ("", "FOR IMMUTABLE VALUE i: integer IN 0..3:\n"
              "\tBIND value + i TO value\nEND",
          lambda v: v + 3),
-        ("", f"MUTABLE VARIABLE rounds: integer = 3\n"
+        ("", f"MUTABLE VALUE VARIABLE rounds: integer = 3\n"
              f"WHILE rounds GREATER THAN 0:\n"
              f"\tBIND value + {b} TO value\n"
              f"\tBIND rounds - 1 TO rounds\nEND",
          lambda v: v + 3 * b),
-        ("", f"VARIABLE step: Function(integer) RETURNS "
-             f"integer = ANONYMOUS FUNCTION (x: integer) "
-             f"RETURNS integer THEN x * 2 + {b}\n"
+        ("", f"IMMUTABLE VALUE VARIABLE step: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE "
+             f"integer = ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) "
+             f"RETURNS IMMUTABLE VALUE integer THEN x * 2 + {b}\n"
              f"BIND step(value) TO value",
          lambda v: v * 2 + b),
-        ("", "MUTABLE VARIABLE t_items: ARRAY OF integer = ARRAY value "
+        ("", "MUTABLE VALUE VARIABLE t_items: ARRAY OF integer = ARRAY value "
              "END\nt_items.push(value)\n"
              "BIND (t_items AT 0) + len(t_items) TO value",
          lambda v: v + 2),
-        ("", f"VARIABLE t_table: Map OF string TO integer = "
+        ("", f"IMMUTABLE VALUE VARIABLE t_table: Map OF string TO integer = "
              f"Map OF string TO integer {{ \"v\": value }}\n"
              f"BIND t_table.get(\"v\").value_or({b}) + "
              f"len(t_table) TO value",
@@ -467,13 +465,13 @@ def int_transform(index, b):
         ("", "BIND (value AS float / 2.0) AS integer * 2 "
              "TO value",
          lambda v: int(v / 2) * 2),
-        ("", f"VARIABLE t_maybe: Maybe OF integer = Some(value)\n"
+        ("", f"IMMUTABLE VALUE VARIABLE t_maybe: Maybe OF integer = Some(value)\n"
              f"BIND t_maybe.value_or({b}) + 1 TO value",
          lambda v: v + 1),
-        ("", f"VARIABLE t_channel: Channel OF integer = NEW "
+        ("", f"IMMUTABLE VALUE VARIABLE t_channel: Channel OF integer = NEW "
              f"Channel OF integer(capacity: unbounded)\n"
              f"t_channel.send(value + {b})\n"
-             f"VARIABLE t_received: integer = t_channel.recv() "
+             f"IMMUTABLE VALUE VARIABLE t_received: integer = t_channel.recv() "
              f"OTHERWISE ABSENT\nBIND t_received TO value",
          lambda v: v + b),
     ]
@@ -491,51 +489,51 @@ def int_sink(index, b):
                     bool_text(v <= b)]),
         ("", f"print(value + {b})\nprint(value - {b})",
          lambda v: [str(v + b), str(v - b)]),
-        ("PRIVATE STRUCTURE KHolder:\n\tPUBLIC FIELD held: "
+        ("PRIVATE STRUCTURE KHolder:\n\tPUBLIC MUTABLE VALUE FIELD held: "
          "integer\nEND STRUCTURE KHolder\n\n",
-         "VARIABLE k_holders: ARRAY OF KHolder = ARRAY NEW "
+         "IMMUTABLE VALUE VARIABLE k_holders: ARRAY OF KHolder = ARRAY NEW "
          "KHolder(held: value), NEW KHolder(held: value + 1) "
          "END\nprint((k_holders AT 1).held - 1)\n"
          "print((k_holders AT 0).held)",
          lambda v: [str(v), str(v)]),
-        ("", "VARIABLE k_items: ARRAY OF integer = ARRAY value, "
+        ("", "IMMUTABLE VALUE VARIABLE k_items: ARRAY OF integer = ARRAY value, "
              "value + 1 END\nprint(k_items AT 1)\n"
              "print(len(k_items))",
          lambda v: [str(v + 1), "2"]),
-        ("", "VARIABLE k_table: Map OF string TO integer = "
+        ("", "IMMUTABLE VALUE VARIABLE k_table: Map OF string TO integer = "
              "Map OF string TO integer { \"v\": value }\n"
              "print(k_table.get(\"v\").value_or(0))\n"
              "print(k_table.get(\"missing\").value_or(-1))",
          lambda v: [str(v), "-1"]),
-        ("", "VARIABLE k_channel: Channel OF integer = NEW "
+        ("", "IMMUTABLE VALUE VARIABLE k_channel: Channel OF integer = NEW "
              "Channel OF integer(capacity: 1)\n"
              "k_channel.send(value)\n"
-             "VARIABLE k_received: integer = k_channel.recv() "
+             "IMMUTABLE VALUE VARIABLE k_received: integer = k_channel.recv() "
              "OTHERWISE ABSENT\nprint(k_received)",
          lambda v: [str(v)]),
-        ("PRIVATE STRUCTURE KHolder:\n\tPUBLIC FIELD held: "
+        ("PRIVATE STRUCTURE KHolder:\n\tPUBLIC MUTABLE VALUE FIELD held: "
          "integer\nEND STRUCTURE KHolder\n\n",
-         "VARIABLE k_maybe: Maybe OF KHolder = Some(NEW "
+         "IMMUTABLE VALUE VARIABLE k_maybe: Maybe OF KHolder = Some(NEW "
          "KHolder(held: value))\n"
-         "MATCH k_maybe:\n\tCASE Some(inner) THEN "
+         "MATCH k_maybe:\n\tCASE Some(IMMUTABLE VALUE inner) THEN "
          "print(inner.held)\n\tCASE None THEN "
          "print(\"none\")\n"
              "END",
          lambda v: [str(v)]),
-        ("", "VARIABLE k_result: Result OF integer AND string = "
+        ("", "IMMUTABLE VALUE VARIABLE k_result: Result OF integer AND string = "
              "Success(value)\nMATCH k_result:\n"
-             "\tCASE Success(inner) THEN print(inner)\n"
-             "\tCASE Failure(message) THEN print(message)\nEND",
+             "\tCASE Success(IMMUTABLE VALUE inner) THEN print(inner)\n"
+             "\tCASE Failure(IMMUTABLE VALUE message) THEN print(message)\nEND",
          lambda v: [str(v)]),
-        ("", f"IF TRUE:\n\tSHADOW VARIABLE value: integer = "
+        ("", f"IF TRUE:\n\tIMMUTABLE VALUE SHADOW VARIABLE value: integer = "
              f"value + {b}\n\tprint(value)\nEND\nprint(value)",
          lambda v: [str(v + b), str(v)]),
-        ("PRIVATE CLASS KCell:\n\tPUBLIC MUTABLE FIELD held: "
-         "integer\n\n\tPUBLIC CONSTRUCTOR(held: integer):\n"
+        ("PRIVATE CLASS KCell:\n\tPUBLIC MUTABLE VALUE FIELD held: "
+         "integer\n\n\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE held: integer):\n"
          "\t\tBIND held TO SELF.held\n\tEND CONSTRUCTOR\n"
          "END CLASS KCell\n\n",
-         "MUTABLE VARIABLE k_cell: KCell = NEW KCell(held: value)\n"
-         "REFERENCE VARIABLE k_alias: KCell = k_cell\n"
+         "MUTABLE VALUE VARIABLE k_cell: KCell = NEW KCell(held: value)\n"
+         "IMMUTABLE REFERENCE VARIABLE k_alias: KCell = k_cell\n"
          "print(k_alias IDENTICAL TO k_cell)\nprint(k_alias.held)",
          lambda v: ["true", str(v)]),
         ("", "print(\"value={value}\")\n"
@@ -571,71 +569,71 @@ def string_case(axes):
     word = WORDS[value_i % len(WORDS)]
     other = WORDS[(value_i // len(WORDS)) % len(WORDS)]
     sources = [
-        (f"VARIABLE word: string = \"{word}\"", word),
-        (f"VARIABLE word: string = \"{word}\" + \"-\" + "
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"{word}\"", word),
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"{word}\" + \"-\" + "
          f"\"{other}\"", f"{word}-{other}"),
-        (f"VARIABLE word: string = \"{word}\" + EMPTY STRING",
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"{word}\" + EMPTY STRING",
          word),
-        (f"VARIABLE items: ARRAY OF string = ARRAY \"{word}\", "
-         f"\"{other}\" END\nVARIABLE word: string = items AT 1",
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF string = ARRAY \"{word}\", "
+         f"\"{other}\" END\nIMMUTABLE VALUE VARIABLE word: string = items AT 1",
          other),
-        (f"VARIABLE table: Map OF string TO string = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO string = Map OF "
          f"string TO string {{ \"k\": \"{word}\" }}\n"
-         f"VARIABLE word: string = table.get(\"k\")"
+         f"IMMUTABLE VALUE VARIABLE word: string = table.get(\"k\")"
          f".value_or(\"{other}\")", word),
-        (f"VARIABLE maybe: Maybe OF string = Some(\"{word}\")\n"
-         f"VARIABLE word: string = maybe.value_or(\"{other}\")",
+        (f"IMMUTABLE VALUE VARIABLE maybe: Maybe OF string = Some(\"{word}\")\n"
+         f"IMMUTABLE VALUE VARIABLE word: string = maybe.value_or(\"{other}\")",
          word),
-        (f"VARIABLE channel: Channel OF string = NEW Channel "
+        (f"IMMUTABLE VALUE VARIABLE channel: Channel OF string = NEW Channel "
          f"OF string(capacity: 1)\nchannel.send(\"{word}\")\n"
-         f"VARIABLE word: string = channel.recv() OTHERWISE "
+         f"IMMUTABLE VALUE VARIABLE word: string = channel.recv() OTHERWISE "
          f"ABSENT", word),
-        (f"VARIABLE word: string = MATCH \"{word}\" "
+        (f"IMMUTABLE VALUE VARIABLE word: string = MATCH \"{word}\" "
          f"{{ CASE \"{word}\" THEN \"{other}\", "
-         f"CASE text THEN text }}", other),
-        (f"VARIABLE word: string = CHOOSE \"{word}\" WHEN "
+         f"CASE IMMUTABLE VALUE text THEN text }}", other),
+        (f"IMMUTABLE VALUE VARIABLE word: string = CHOOSE \"{word}\" WHEN "
          f"len(\"{word}\") GREATER THAN len(\"{other}\") "
          f"OTHERWISE \"{other}\"",
          word if len(word) > len(other) else other),
-        (f"VARIABLE word: string = \"{word}{word}\"",
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"{word}{word}\"",
          word + word),
-        (f"VARIABLE word: string = \" {word} \".trim()", word),
-        (f"VARIABLE word: string = \"{word} {other}\""
+        (f"IMMUTABLE VALUE VARIABLE word: string = \" {word} \".trim()", word),
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"{word} {other}\""
          f".split(\" \") AT 0", word),
     ]
     body_s, value = sources[source_i]
     transforms = [
-        ("MUTABLE VARIABLE text: string = word", value),
-        (f"MUTABLE VARIABLE text: string = word + \"!\"",
+        ("MUTABLE VALUE VARIABLE text: string = word", value),
+        (f"MUTABLE VALUE VARIABLE text: string = word + \"!\"",
          value + "!"),
-        (f"MUTABLE VARIABLE text: string = \"{other}:\" + word",
+        (f"MUTABLE VALUE VARIABLE text: string = \"{other}:\" + word",
          f"{other}:{value}"),
-        ("MUTABLE VARIABLE text: string = word.upper()",
+        ("MUTABLE VALUE VARIABLE text: string = word.upper()",
          value.upper()),
-        ("MUTABLE VARIABLE text: string = word + word",
+        ("MUTABLE VALUE VARIABLE text: string = word + word",
          value + value),
-        (f"MUTABLE VARIABLE text: string = MATCH word "
+        (f"MUTABLE VALUE VARIABLE text: string = MATCH word "
          f"{{ CASE \"{value}\" THEN \"matched\", "
-         f"CASE text THEN text }}", "matched"),
-        ("MUTABLE VARIABLE text: string = EMPTY STRING\n"
-         "FOR c: character IN word:\n"
+         f"CASE IMMUTABLE VALUE text THEN text }}", "matched"),
+        ("MUTABLE VALUE VARIABLE text: string = EMPTY STRING\n"
+         "FOR IMMUTABLE VALUE c: character IN word:\n"
          "\tBIND text + \"{c}\" TO text\nEND", value),
-        (f"VARIABLE t_maybe: Maybe OF string = Some(word)\n"
-         f"MUTABLE VARIABLE text: string = "
+        (f"IMMUTABLE VALUE VARIABLE t_maybe: Maybe OF string = Some(word)\n"
+         f"MUTABLE VALUE VARIABLE text: string = "
          f"t_maybe.value_or(\"{other}\") + \"?\"", value + "?"),
-        (f"VARIABLE t_channel: Channel OF string = NEW Channel "
+        (f"IMMUTABLE VALUE VARIABLE t_channel: Channel OF string = NEW Channel "
          f"OF string(capacity: unbounded)\n"
-         f"t_channel.send(word)\nMUTABLE VARIABLE text: string "
+         f"t_channel.send(word)\nMUTABLE VALUE VARIABLE text: string "
          f"= t_channel.recv() OTHERWISE ABSENT", value),
-        ("MUTABLE VARIABLE text: string = word\n"
+        ("MUTABLE VALUE VARIABLE text: string = word\n"
          "IF len(text) GREATER THAN 3:\n"
          "\tBIND text + \"-long\" TO text\nELSE:\n"
          "\tBIND text + \"-short\" TO text\nEND",
          value + ("-long" if len(value) > 3 else "-short")),
-        (f"VARIABLE t_items: ARRAY OF string = ARRAY word, "
-         f"\"{other}\" END\nMUTABLE VARIABLE text: string = "
+        (f"IMMUTABLE VALUE VARIABLE t_items: ARRAY OF string = ARRAY word, "
+         f"\"{other}\" END\nMUTABLE VALUE VARIABLE text: string = "
          f"(t_items AT 0) + (t_items AT 1)", value + other),
-        ("MUTABLE VARIABLE text: string = \"[{word}]\"",
+        ("MUTABLE VALUE VARIABLE text: string = \"[{word}]\"",
          f"[{value}]"),
     ]
     body_t, value = transforms[transform_i]
@@ -647,16 +645,16 @@ def string_case(axes):
          f"print(text.contains(\"{value[:2]}\"))",
          ["true", bool_text(value[:2] in value)]),
         ("print(text AT 0)", [value[0]]),
-        ("VARIABLE k_maybe: Maybe OF string = Some(text)\n"
-         "MATCH k_maybe:\n\tCASE Some(inner) THEN print(inner)\n"
+        ("IMMUTABLE VALUE VARIABLE k_maybe: Maybe OF string = Some(text)\n"
+         "MATCH k_maybe:\n\tCASE Some(IMMUTABLE VALUE inner) THEN print(inner)\n"
          "\tCASE None THEN print(\"none\")\nEND", [value]),
-        ("VARIABLE k_channel: Channel OF string = NEW Channel "
+        ("IMMUTABLE VALUE VARIABLE k_channel: Channel OF string = NEW Channel "
          "OF string(capacity: 1)\nk_channel.send(text)\n"
-         "VARIABLE received: string = k_channel.recv() "
+         "IMMUTABLE VALUE VARIABLE received: string = k_channel.recv() "
          "OTHERWISE ABSENT\nprint(received)", [value]),
         ("print(text.upper())\nprint(len(text))",
          [value.upper(), str(len(value))]),
-        (f"IF TRUE:\n\tSHADOW VARIABLE text: string = "
+        (f"IF TRUE:\n\tIMMUTABLE VALUE SHADOW VARIABLE text: string = "
          f"text + \"-shadow\"\n\tprint(text)\nEND\nprint(text)",
          [value + "-shadow", value]),
     ]
@@ -676,65 +674,65 @@ def boolean_case(axes):
     a = A_POOL[value_i % len(A_POOL)]
     b = A_POOL[(value_i // len(A_POOL)) % len(A_POOL)]
     sources = [
-        (f"VARIABLE flag: boolean = {a} GREATER THAN {b}",
+        (f"IMMUTABLE VALUE VARIABLE flag: boolean = {a} GREATER THAN {b}",
          a > b),
-        (f"VARIABLE flag: boolean = {a} EQUAL {b}", a == b),
-        (f"VARIABLE flag: boolean = {a} LESS THAN OR EQUAL {b} "
+        (f"IMMUTABLE VALUE VARIABLE flag: boolean = {a} EQUAL {b}", a == b),
+        (f"IMMUTABLE VALUE VARIABLE flag: boolean = {a} LESS THAN OR EQUAL {b} "
          f"AND {b} NOT EQUAL 0", a <= b and b != 0),
-        (f"VARIABLE flag: boolean = NOT ({a} EQUAL {b})",
+        (f"IMMUTABLE VALUE VARIABLE flag: boolean = NOT ({a} EQUAL {b})",
          a != b),
-        (f"VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
-         f"END\nVARIABLE flag: boolean = {a} IN items", True),
-        (f"VARIABLE seen: Set OF integer = Set OF integer "
-         f"{{ {a}, {b} }}\nVARIABLE flag: boolean = "
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
+         f"END\nIMMUTABLE VALUE VARIABLE flag: boolean = {a} IN items", True),
+        (f"IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer "
+         f"{{ {a}, {b} }}\nIMMUTABLE VALUE VARIABLE flag: boolean = "
          f"{b} IN seen", True),
-        (f"VARIABLE flag: boolean = \"freya\".contains(\"rey\")",
+        (f"IMMUTABLE VALUE VARIABLE flag: boolean = \"freya\".contains(\"rey\")",
          True),
-        (f"VARIABLE maybe: Maybe OF integer = Some({a})\n"
-         f"VARIABLE flag: boolean = MATCH maybe "
-         f"{{ CASE Some(inner) THEN inner GREATER THAN {b}, "
+        (f"IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some({a})\n"
+         f"IMMUTABLE VALUE VARIABLE flag: boolean = MATCH maybe "
+         f"{{ CASE Some(IMMUTABLE VALUE inner) THEN inner GREATER THAN {b}, "
          f"CASE None THEN FALSE }}", a > b),
-        (f"VARIABLE flag: boolean = CHOOSE TRUE WHEN {a} "
+        (f"IMMUTABLE VALUE VARIABLE flag: boolean = CHOOSE TRUE WHEN {a} "
          f"GREATER THAN OR EQUAL {b} OTHERWISE FALSE", a >= b),
-        (f"VARIABLE flag: boolean = len(\"explicit\") EQUAL 8",
+        (f"IMMUTABLE VALUE VARIABLE flag: boolean = len(\"explicit\") EQUAL 8",
          True),
-        (f"VARIABLE channel: Channel OF boolean = NEW Channel "
+        (f"IMMUTABLE VALUE VARIABLE channel: Channel OF boolean = NEW Channel "
          f"OF boolean(capacity: 1)\nchannel.send({a} GREATER "
-         f"THAN {b})\nVARIABLE flag: boolean = channel.recv() "
+         f"THAN {b})\nIMMUTABLE VALUE VARIABLE flag: boolean = channel.recv() "
          f"OTHERWISE ABSENT", a > b),
-        (f"VARIABLE flag: boolean = {a} + {b} GREATER THAN "
+        (f"IMMUTABLE VALUE VARIABLE flag: boolean = {a} + {b} GREATER THAN "
          f"{a}", a + b > a),
     ]
     body_s, value = sources[source_i]
     transforms = [
-        ("MUTABLE VARIABLE result: boolean = flag", value),
-        ("MUTABLE VARIABLE result: boolean = NOT flag",
+        ("MUTABLE VALUE VARIABLE result: boolean = flag", value),
+        ("MUTABLE VALUE VARIABLE result: boolean = NOT flag",
          not value),
-        (f"MUTABLE VARIABLE result: boolean = flag AND {a} "
+        (f"MUTABLE VALUE VARIABLE result: boolean = flag AND {a} "
          f"NOT EQUAL {b}", value and a != b),
-        (f"MUTABLE VARIABLE result: boolean = flag OR {a} "
+        (f"MUTABLE VALUE VARIABLE result: boolean = flag OR {a} "
          f"EQUAL {b}", value or a == b),
-        ("MUTABLE VARIABLE result: boolean = MATCH flag "
+        ("MUTABLE VALUE VARIABLE result: boolean = MATCH flag "
          "{ CASE TRUE THEN FALSE, CASE FALSE THEN TRUE }",
          not value),
-        ("MUTABLE VARIABLE result: boolean = CHOOSE FALSE "
+        ("MUTABLE VALUE VARIABLE result: boolean = CHOOSE FALSE "
          "WHEN flag OTHERWISE TRUE", not value),
-        ("MUTABLE VARIABLE result: boolean = flag\n"
+        ("MUTABLE VALUE VARIABLE result: boolean = flag\n"
          "IF flag:\n\tBIND FALSE TO result\nELSE:\n"
          "\tBIND TRUE TO result\nEND", not value),
-        ("VARIABLE t_maybe: Maybe OF boolean = Some(flag)\n"
-         "MUTABLE VARIABLE result: boolean = "
+        ("IMMUTABLE VALUE VARIABLE t_maybe: Maybe OF boolean = Some(flag)\n"
+         "MUTABLE VALUE VARIABLE result: boolean = "
          "t_maybe.value_or(FALSE)", value),
-        ("VARIABLE t_items: ARRAY OF boolean = ARRAY flag, "
-         "TRUE END\nMUTABLE VARIABLE result: boolean = "
+        ("IMMUTABLE VALUE VARIABLE t_items: ARRAY OF boolean = ARRAY flag, "
+         "TRUE END\nMUTABLE VALUE VARIABLE result: boolean = "
          "(t_items AT 0) AND (t_items AT 1)", value),
-        ("MUTABLE VARIABLE result: boolean = flag EQUAL TRUE",
+        ("MUTABLE VALUE VARIABLE result: boolean = flag EQUAL TRUE",
          value),
     ]
     body_t, value = transforms[transform_i]
     sinks = [
         ("print(result)", [bool_text(value)]),
-        ("VARIABLE picked: integer = CHOOSE 1 WHEN result "
+        ("IMMUTABLE VALUE VARIABLE picked: integer = CHOOSE 1 WHEN result "
          "OTHERWISE 0\nprint(picked)",
          ["1" if value else "0"]),
         ("MATCH result:\n\tCASE TRUE THEN print(\"yes\")\n"
@@ -742,12 +740,12 @@ def boolean_case(axes):
          ["yes" if value else "no"]),
         ("print(result)\nprint(NOT result)",
          [bool_text(value), bool_text(not value)]),
-        ("VARIABLE k_channel: Channel OF boolean = NEW Channel "
+        ("IMMUTABLE VALUE VARIABLE k_channel: Channel OF boolean = NEW Channel "
          "OF boolean(capacity: 1)\nk_channel.send(result)\n"
-         "VARIABLE received: boolean = k_channel.recv() "
+         "IMMUTABLE VALUE VARIABLE received: boolean = k_channel.recv() "
          "OTHERWISE ABSENT\nprint(received)",
          [bool_text(value)]),
-        ("VARIABLE k_maybe: Maybe OF boolean = Some(result)\n"
+        ("IMMUTABLE VALUE VARIABLE k_maybe: Maybe OF boolean = Some(result)\n"
          "print(k_maybe.value_or(FALSE))", [bool_text(value)]),
         ("print(\"flag={result}\")", [f"flag={bool_text(value)}"]),
         ("IF result:\n\tprint(\"taken\")\nELSE:\n"
@@ -765,57 +763,57 @@ def float_case(axes):
     a = A_POOL[value_i % len(A_POOL)] % 64
     b = A_POOL[(value_i // len(A_POOL)) % len(A_POOL)] % 16
     sources = [
-        (f"VARIABLE value: float = {a}.5", a + 0.5),
-        (f"VARIABLE value: float = {a} AS float + 0.5",
+        (f"IMMUTABLE VALUE VARIABLE value: float = {a}.5", a + 0.5),
+        (f"IMMUTABLE VALUE VARIABLE value: float = {a} AS float + 0.5",
          a + 0.5),
-        (f"VARIABLE value: float = {a}.0 + {b}.5", a + b + 0.5),
-        (f"VARIABLE items: ARRAY OF float = ARRAY {a}.5, "
-         f"{b}.5 END\nVARIABLE value: float = items AT 0",
+        (f"IMMUTABLE VALUE VARIABLE value: float = {a}.0 + {b}.5", a + b + 0.5),
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF float = ARRAY {a}.5, "
+         f"{b}.5 END\nIMMUTABLE VALUE VARIABLE value: float = items AT 0",
          a + 0.5),
-        (f"VARIABLE maybe: Maybe OF float = Some({a}.5)\n"
-         f"VARIABLE value: float = maybe.value_or(0.5)",
+        (f"IMMUTABLE VALUE VARIABLE maybe: Maybe OF float = Some({a}.5)\n"
+         f"IMMUTABLE VALUE VARIABLE value: float = maybe.value_or(0.5)",
          a + 0.5),
-        (f"VARIABLE channel: Channel OF float = NEW Channel "
+        (f"IMMUTABLE VALUE VARIABLE channel: Channel OF float = NEW Channel "
          f"OF float(capacity: 1)\nchannel.send({a}.5)\n"
-         f"VARIABLE value: float = channel.recv() OTHERWISE "
+         f"IMMUTABLE VALUE VARIABLE value: float = channel.recv() OTHERWISE "
          f"ABSENT", a + 0.5),
-        (f"VARIABLE value: float = CHOOSE {a}.5 WHEN {a} "
+        (f"IMMUTABLE VALUE VARIABLE value: float = CHOOSE {a}.5 WHEN {a} "
          f"GREATER THAN {b} OTHERWISE {b}.5",
          (a if a > b else b) + 0.5),
-        (f"VARIABLE value: float = ({a} + {b}) AS float / 2.0",
+        (f"IMMUTABLE VALUE VARIABLE value: float = ({a} + {b}) AS float / 2.0",
          (a + b) / 2),
-        (f"VARIABLE table: Map OF string TO float = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO float = Map OF "
          f"string TO float {{ \"v\": {a}.5 }}\n"
-         f"VARIABLE value: float = table.get(\"v\")"
+         f"IMMUTABLE VALUE VARIABLE value: float = table.get(\"v\")"
          f".value_or(0.5)", a + 0.5),
-        (f"VARIABLE value: float = {a}.5 * 2.0", (a + 0.5) * 2),
+        (f"IMMUTABLE VALUE VARIABLE value: float = {a}.5 * 2.0", (a + 0.5) * 2),
     ]
     body_s, value = sources[source_i]
     transforms = [
-        ("MUTABLE VARIABLE result: float = value", value),
-        (f"MUTABLE VARIABLE result: float = value + {b}.5",
+        ("MUTABLE VALUE VARIABLE result: float = value", value),
+        (f"MUTABLE VALUE VARIABLE result: float = value + {b}.5",
          value + b + 0.5),
-        ("MUTABLE VARIABLE result: float = value * 2.0",
+        ("MUTABLE VALUE VARIABLE result: float = value * 2.0",
          value * 2),
-        ("MUTABLE VARIABLE result: float = value / 2.0",
+        ("MUTABLE VALUE VARIABLE result: float = value / 2.0",
          value / 2),
-        (f"MUTABLE VARIABLE result: float = value - {b}.0",
+        (f"MUTABLE VALUE VARIABLE result: float = value - {b}.0",
          value - b),
-        ("MUTABLE VARIABLE result: float = CHOOSE value WHEN "
+        ("MUTABLE VALUE VARIABLE result: float = CHOOSE value WHEN "
          "value GREATER THAN OR EQUAL 0.0 OTHERWISE -value",
          abs(value)),
-        ("MUTABLE VARIABLE result: float = value\n"
-         "FOR i: integer IN 0..2:\n"
+        ("MUTABLE VALUE VARIABLE result: float = value\n"
+         "FOR IMMUTABLE VALUE i: integer IN 0..2:\n"
          "\tBIND result + 0.5 TO result\nEND", value + 1),
-        ("VARIABLE t_maybe: Maybe OF float = Some(value)\n"
-         "MUTABLE VARIABLE result: float = "
+        ("IMMUTABLE VALUE VARIABLE t_maybe: Maybe OF float = Some(value)\n"
+         "MUTABLE VALUE VARIABLE result: float = "
          "t_maybe.value_or(0.5) + 0.5", value + 0.5),
-        ("VARIABLE t_channel: Channel OF float = NEW Channel "
+        ("IMMUTABLE VALUE VARIABLE t_channel: Channel OF float = NEW Channel "
          "OF float(capacity: 1)\nt_channel.send(value)\n"
-         "MUTABLE VARIABLE result: float = t_channel.recv() "
+         "MUTABLE VALUE VARIABLE result: float = t_channel.recv() "
          "OTHERWISE ABSENT", value),
-        (f"MUTABLE VARIABLE result: float = MATCH value "
-         f"{{ CASE 0.5 THEN {b}.5, CASE other THEN other }}",
+        (f"MUTABLE VALUE VARIABLE result: float = MATCH value "
+         f"{{ CASE 0.5 THEN {b}.5, CASE IMMUTABLE VALUE other THEN other }}",
          b + 0.5 if value == 0.5 else value),
     ]
     body_t, value = transforms[transform_i]
@@ -825,14 +823,14 @@ def float_case(axes):
          [bool_text(value > b)]),
         ("print(result EQUAL result)\n"
          "print(result AS integer)", ["true", str(int(value))]),
-        ("VARIABLE picked: string = CHOOSE \"big\" WHEN result "
+        ("IMMUTABLE VALUE VARIABLE picked: string = CHOOSE \"big\" WHEN result "
          "GREATER THAN 10.0 OTHERWISE \"small\"\nprint(picked)",
          ["big" if value > 10 else "small"]),
-        ("VARIABLE k_maybe: Maybe OF float = Some(result)\n"
-         "MATCH k_maybe:\n\tCASE Some(inner) THEN "
+        ("IMMUTABLE VALUE VARIABLE k_maybe: Maybe OF float = Some(result)\n"
+         "MATCH k_maybe:\n\tCASE Some(IMMUTABLE VALUE inner) THEN "
          "print(inner AS integer)\n\tCASE None THEN "
          "print(\"none\")\nEND", [str(int(value))]),
-        ("VARIABLE k_items: ARRAY OF float = ARRAY result END\n"
+        ("IMMUTABLE VALUE VARIABLE k_items: ARRAY OF float = ARRAY result END\n"
          "print((k_items AT 0) AS integer)\nprint(len(k_items))",
          [str(int(value)), "1"]),
         ("print(result LESS THAN 0.0)\n"
@@ -860,191 +858,191 @@ def container_case(axes):
     # Each container exposes twelve operations producing an
     # integer `value`.
     array_ops = [
-        (f"VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
-         f"END\nMUTABLE VARIABLE value: integer = items AT 0",
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
+         f"END\nMUTABLE VALUE VARIABLE value: integer = items AT 0",
          a),
-        (f"VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
-         f"END\nMUTABLE VARIABLE value: integer = len(items) "
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
+         f"END\nMUTABLE VALUE VARIABLE value: integer = len(items) "
          f"+ {a}", 2 + a),
-        (f"MUTABLE VARIABLE items: ARRAY OF integer = ARRAY "
-         f"{a} END\nitems.push({b})\nMUTABLE VARIABLE value: "
+        (f"MUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY "
+         f"{a} END\nitems.push({b})\nMUTABLE VALUE VARIABLE value: "
          f"integer = (items AT 1) + len(items)", b + 2),
-        (f"VARIABLE items: ARRAY OF integer = ARRAY {a}, {b}, "
-         f"{a} END\nMUTABLE VARIABLE value: integer = "
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a}, {b}, "
+         f"{a} END\nMUTABLE VALUE VARIABLE value: integer = "
          f"len(items AT 1..3) + (items AT 2)", 2 + a),
-        (f"VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
-         f"END\nMUTABLE VARIABLE value: integer = 0\n"
-         f"FOR item: integer IN items:\n"
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
+         f"END\nMUTABLE VALUE VARIABLE value: integer = 0\n"
+         f"FOR IMMUTABLE VALUE item: integer IN items:\n"
          f"\tBIND value + item TO value\nEND", a + b),
-        (f"VARIABLE items: ARRAY OF integer = EMPTY ARRAY OF "
-         f"integer\nMUTABLE VARIABLE value: integer = "
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = EMPTY ARRAY OF "
+         f"integer\nMUTABLE VALUE VARIABLE value: integer = "
          f"len(items) + {a}", a),
-        (f"MUTABLE VARIABLE items: ARRAY OF integer = ARRAY "
+        (f"MUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY "
          f"{a}, {b} END\nBIND items AT 0 + {b} TO items AT 0\n"
-         f"MUTABLE VARIABLE value: integer = items AT 0",
+         f"MUTABLE VALUE VARIABLE value: integer = items AT 0",
          a + b),
-        (f"VARIABLE grid: ARRAY OF (ARRAY OF integer) = ARRAY "
+        (f"IMMUTABLE VALUE VARIABLE grid: ARRAY OF (ARRAY OF integer) = ARRAY "
          f"ARRAY {a} END, ARRAY {b} END END\n"
-         f"MUTABLE VARIABLE value: integer = "
+         f"MUTABLE VALUE VARIABLE value: integer = "
          f"(grid AT 0) AT 0 + (grid AT 1) AT 0", a + b),
-        (f"VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
-         f"END\nMUTABLE VARIABLE value: integer = CHOOSE 1 "
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
+         f"END\nMUTABLE VALUE VARIABLE value: integer = CHOOSE 1 "
          f"WHEN {a} IN items OTHERWISE 0", 1),
-        (f"VARIABLE items: ARRAY OF integer = ARRAY {a}, {b}, "
-         f"{a} + {b} END\nMUTABLE VARIABLE value: integer = "
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a}, {b}, "
+         f"{a} + {b} END\nMUTABLE VALUE VARIABLE value: integer = "
          f"items AT 2", a + b),
-        (f"MUTABLE VARIABLE items: ARRAY OF integer = ARRAY "
-         f"END\nFOR i: integer IN 0..3:\n"
+        (f"MUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY "
+         f"END\nFOR IMMUTABLE VALUE i: integer IN 0..3:\n"
          f"\titems.push(i + {a})\nEND\n"
-         f"MUTABLE VARIABLE value: integer = items AT 2",
+         f"MUTABLE VALUE VARIABLE value: integer = items AT 2",
          a + 2),
-        (f"VARIABLE items: ARRAY OF integer = ARRAY {a} END\n"
-         f"VARIABLE maybe: Maybe OF (ARRAY OF integer) = "
-         f"Some(items)\nMUTABLE VARIABLE value: integer = "
-         f"MATCH maybe {{ CASE Some(inner) THEN inner AT 0, "
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a} END\n"
+         f"IMMUTABLE VALUE VARIABLE maybe: Maybe OF (ARRAY OF integer) = "
+         f"Some(items)\nMUTABLE VALUE VARIABLE value: integer = "
+         f"MATCH maybe {{ CASE Some(IMMUTABLE VALUE inner) THEN inner AT 0, "
          f"CASE None THEN {b} }}", a),
     ]
     map_ops = [
-        (f"VARIABLE table: Map OF string TO integer = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = Map OF "
          f"string TO integer {{ \"a\": {a}, \"b\": {b} }}\n"
-         f"MUTABLE VARIABLE value: integer = "
+         f"MUTABLE VALUE VARIABLE value: integer = "
          f"table.get(\"a\").value_or(0)", a),
-        (f"VARIABLE table: Map OF string TO integer = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = Map OF "
          f"string TO integer {{ \"a\": {a} }}\n"
-         f"MUTABLE VARIABLE value: integer = len(table) + {a}",
+         f"MUTABLE VALUE VARIABLE value: integer = len(table) + {a}",
          1 + a),
-        (f"VARIABLE table: Map OF string TO integer = EMPTY "
-         f"MAP OF string TO integer\nMUTABLE VARIABLE value: "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = EMPTY "
+         f"MAP OF string TO integer\nMUTABLE VALUE VARIABLE value: "
          f"integer = len(table) + {a}", a),
-        (f"VARIABLE table: Map OF string TO integer = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = Map OF "
          f"string TO integer {{ \"a\": {a}, \"b\": {b} }}\n"
-         f"MUTABLE VARIABLE value: integer = "
+         f"MUTABLE VALUE VARIABLE value: integer = "
          f"table.get(\"missing\").value_or({b})", b),
-        (f"VARIABLE table: Map OF integer TO integer = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF integer TO integer = Map OF "
          f"integer TO integer {{ {a}: {b} }}\n"
-         f"MUTABLE VARIABLE value: integer = "
+         f"MUTABLE VALUE VARIABLE value: integer = "
          f"table.get({a}).value_or(0)", b),
-        (f"VARIABLE table: Map OF string TO integer = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = Map OF "
          f"string TO integer {{ \"a\": {a}, \"b\": {b} }}\n"
-         f"MUTABLE VARIABLE value: integer = 0\n"
-         f"FOR entry: (string, integer) IN table:\n"
+         f"MUTABLE VALUE VARIABLE value: integer = 0\n"
+         f"FOR IMMUTABLE VALUE entry: (string, integer) IN table:\n"
          f"\tBIND value + entry.1 TO value\nEND", a + b),
-        (f"VARIABLE table: Map OF string TO (ARRAY OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO (ARRAY OF "
          f"integer) = Map OF string TO (ARRAY OF integer) "
          f"{{ \"a\": ARRAY {a}, {b} END }}\n"
-         f"MUTABLE VARIABLE value: integer = MATCH "
-         f"table.get(\"a\") {{ CASE Some(inner) THEN "
+         f"MUTABLE VALUE VARIABLE value: integer = MATCH "
+         f"table.get(\"a\") {{ CASE Some(IMMUTABLE VALUE inner) THEN "
          f"inner AT 1, CASE None THEN 0 }}", b),
-        (f"VARIABLE table: Map OF string TO integer = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = Map OF "
          f"string TO integer {{ \"a\": {a} }}\n"
-         f"MUTABLE VARIABLE value: integer = MATCH "
-         f"table.get(\"a\") {{ CASE Some(inner) THEN inner, "
+         f"MUTABLE VALUE VARIABLE value: integer = MATCH "
+         f"table.get(\"a\") {{ CASE Some(IMMUTABLE VALUE inner) THEN inner, "
          f"CASE None THEN {b} }}", a),
-        (f"VARIABLE table: Map OF string TO string = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO string = Map OF "
          f"string TO string {{ \"a\": \"freya\" }}\n"
-         f"MUTABLE VARIABLE value: integer = MATCH "
-         f"table.get(\"a\") {{ CASE Some(inner) THEN "
+         f"MUTABLE VALUE VARIABLE value: integer = MATCH "
+         f"table.get(\"a\") {{ CASE Some(IMMUTABLE VALUE inner) THEN "
          f"len(inner) + {a}, CASE None THEN {b} }}", 5 + a),
-        (f"VARIABLE table: Map OF string TO integer = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = Map OF "
          f"string TO integer {{ \"a\": {a}, \"b\": {b}, "
-         f"\"c\": {a} }}\nMUTABLE VARIABLE value: integer = "
+         f"\"c\": {a} }}\nMUTABLE VALUE VARIABLE value: integer = "
          f"len(table) + table.get(\"c\").value_or(0)", 3 + a),
-        (f"VARIABLE maybe: Maybe OF (Map OF string TO "
+        (f"IMMUTABLE VALUE VARIABLE maybe: Maybe OF (Map OF string TO "
          f"integer) = Some(Map OF string TO integer "
-         f"{{ \"a\": {a} }})\nMUTABLE VARIABLE value: integer "
-         f"= MATCH maybe {{ CASE Some(inner) THEN "
+         f"{{ \"a\": {a} }})\nMUTABLE VALUE VARIABLE value: integer "
+         f"= MATCH maybe {{ CASE Some(IMMUTABLE VALUE inner) THEN "
          f"inner.get(\"a\").value_or(0), CASE None THEN {b} }}",
          a),
-        (f"VARIABLE table: Map OF string TO integer = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = Map OF "
          f"string TO integer {{ \"a\": {a} + {b} }}\n"
-         f"MUTABLE VARIABLE value: integer = "
+         f"MUTABLE VALUE VARIABLE value: integer = "
          f"table.get(\"a\").value_or(0)", a + b),
     ]
     set_ops = [
-        (f"VARIABLE seen: Set OF integer = Set OF integer "
-         f"{{ {a}, {b} }}\nMUTABLE VARIABLE value: integer = "
+        (f"IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer "
+         f"{{ {a}, {b} }}\nMUTABLE VALUE VARIABLE value: integer = "
          f"len(seen) + {a}", (1 if a == b else 2) + a),
-        (f"VARIABLE seen: Set OF integer = EMPTY SET OF "
-         f"integer\nMUTABLE VARIABLE value: integer = "
+        (f"IMMUTABLE VALUE VARIABLE seen: Set OF integer = EMPTY SET OF "
+         f"integer\nMUTABLE VALUE VARIABLE value: integer = "
          f"len(seen) + {a}", a),
-        (f"VARIABLE seen: Set OF integer = Set OF integer "
-         f"{{ {a}, {b}, {a} }}\nMUTABLE VARIABLE value: "
+        (f"IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer "
+         f"{{ {a}, {b}, {a} }}\nMUTABLE VALUE VARIABLE value: "
          f"integer = CHOOSE 1 WHEN {a} IN seen OTHERWISE 0", 1),
-        (f"VARIABLE seen: Set OF string = Set OF string "
-         f"{{ \"freya\", \"explicit\" }}\nMUTABLE VARIABLE "
+        (f"IMMUTABLE VALUE VARIABLE seen: Set OF string = Set OF string "
+         f"{{ \"freya\", \"explicit\" }}\nMUTABLE VALUE VARIABLE "
          f"value: integer = len(seen) + {a}", 2 + a),
-        (f"VARIABLE seen: Set OF integer = Set OF integer "
-         f"{{ {a} }}\nMUTABLE VARIABLE value: integer = 0\n"
-         f"FOR item: integer IN seen:\n"
+        (f"IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer "
+         f"{{ {a} }}\nMUTABLE VALUE VARIABLE value: integer = 0\n"
+         f"FOR IMMUTABLE VALUE item: integer IN seen:\n"
          f"\tBIND value + item TO value\nEND", a),
-        (f"VARIABLE seen: Set OF integer = Set OF integer "
-         f"{{ {a}, {b} }}\nMUTABLE VARIABLE value: integer = "
+        (f"IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer "
+         f"{{ {a}, {b} }}\nMUTABLE VALUE VARIABLE value: integer = "
          f"CHOOSE {a} WHEN {b} IN seen OTHERWISE {b}", a),
-        (f"VARIABLE maybe: Maybe OF (Set OF integer) = "
+        (f"IMMUTABLE VALUE VARIABLE maybe: Maybe OF (Set OF integer) = "
          f"Some(Set OF integer {{ {a}, {b} }})\n"
-         f"MUTABLE VARIABLE value: integer = MATCH maybe "
-         f"{{ CASE Some(inner) THEN len(inner) + {a}, "
+         f"MUTABLE VALUE VARIABLE value: integer = MATCH maybe "
+         f"{{ CASE Some(IMMUTABLE VALUE inner) THEN len(inner) + {a}, "
          f"CASE None THEN {b} }}",
          (1 if a == b else 2) + a),
-        (f"VARIABLE seen: Set OF integer = Set OF integer "
-         f"{{ {a}, {a} + 1, {a} + 2 }}\nMUTABLE VARIABLE "
+        (f"IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer "
+         f"{{ {a}, {a} + 1, {a} + 2 }}\nMUTABLE VALUE VARIABLE "
          f"value: integer = len(seen) + {b}", 3 + b),
-        (f"VARIABLE seen: Set OF boolean = Set OF boolean "
-         f"{{ TRUE, FALSE }}\nMUTABLE VARIABLE value: "
+        (f"IMMUTABLE VALUE VARIABLE seen: Set OF boolean = Set OF boolean "
+         f"{{ TRUE, FALSE }}\nMUTABLE VALUE VARIABLE value: "
          f"integer = len(seen) + {a}", 2 + a),
-        (f"VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
-         f"END\nVARIABLE seen: Set OF integer = Set OF "
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a}, {b} "
+         f"END\nIMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF "
          f"integer {{ items AT 0, items AT 1 }}\n"
-         f"MUTABLE VARIABLE value: integer = len(seen)",
+         f"MUTABLE VALUE VARIABLE value: integer = len(seen)",
          1 if a == b else 2),
-        (f"VARIABLE seen: Set OF integer = Set OF integer "
-         f"{{ {a} }}\nVARIABLE channel: Channel OF integer = "
+        (f"IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer "
+         f"{{ {a} }}\nIMMUTABLE VALUE VARIABLE channel: Channel OF integer = "
          f"NEW Channel OF integer(capacity: 1)\n"
-         f"channel.send(len(seen) + {a})\nMUTABLE VARIABLE "
+         f"channel.send(len(seen) + {a})\nMUTABLE VALUE VARIABLE "
          f"value: integer = channel.recv() OTHERWISE ABSENT",
          1 + a),
-        (f"VARIABLE seen: Set OF integer = Set OF integer "
-         f"{{ {b} }}\nMUTABLE VARIABLE value: integer = "
+        (f"IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer "
+         f"{{ {b} }}\nMUTABLE VALUE VARIABLE value: integer = "
          f"CHOOSE 1 WHEN {a} IN seen OTHERWISE 2",
          1 if a == b else 2),
     ]
     string_ops = [
-        (f"VARIABLE word: string = \"freya\"\nMUTABLE VARIABLE "
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"freya\"\nMUTABLE VALUE VARIABLE "
          f"value: integer = len(word) + {a}", 5 + a),
-        (f"VARIABLE word: string = \"explicit\"\nMUTABLE "
-         f"VARIABLE value: integer = len(word.upper()) + {a}",
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"explicit\"\nMUTABLE VALUE VARIABLE "
+         f" value: integer = len(word.upper()) + {a}",
          8 + a),
-        (f"VARIABLE word: string = \"  freya  \"\nMUTABLE "
-         f"VARIABLE value: integer = len(word.trim()) + {a}",
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"  freya  \"\nMUTABLE VALUE VARIABLE "
+         f" value: integer = len(word.trim()) + {a}",
          5 + a),
-        (f"VARIABLE word: string = \"a b c\"\nMUTABLE VARIABLE "
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"a b c\"\nMUTABLE VALUE VARIABLE "
          f"value: integer = len(word.split(\" \")) + {a}",
          3 + a),
-        (f"VARIABLE word: string = \"freya\"\nMUTABLE VARIABLE "
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"freya\"\nMUTABLE VALUE VARIABLE "
          f"value: integer = CHOOSE 1 WHEN word.contains(\"rey\")"
          f" OTHERWISE 0", 1),
-        (f"VARIABLE word: string = EMPTY STRING\nMUTABLE "
-         f"VARIABLE value: integer = len(word) + {a}", a),
-        (f"MUTABLE VARIABLE value: integer = 0\n"
-         f"FOR c: character IN \"abc\":\n"
+        (f"IMMUTABLE VALUE VARIABLE word: string = EMPTY STRING\nMUTABLE VALUE VARIABLE "
+         f" value: integer = len(word) + {a}", a),
+        (f"MUTABLE VALUE VARIABLE value: integer = 0\n"
+         f"FOR IMMUTABLE VALUE c: character IN \"abc\":\n"
          f"\tBIND value + 1 TO value\nEND\n"
          f"BIND value + {a} TO value", 3 + a),
-        (f"VARIABLE word: string = \"value={a}\"\nMUTABLE "
-         f"VARIABLE value: integer = len(word)",
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"value={a}\"\nMUTABLE VALUE VARIABLE "
+         f" value: integer = len(word)",
          len(f"value={a}")),
-        (f"VARIABLE word: string = \"freya\" + \"explicit\"\n"
-         f"MUTABLE VARIABLE value: integer = len(word) + {b}",
+        (f"IMMUTABLE VALUE VARIABLE word: string = \"freya\" + \"explicit\"\n"
+         f"MUTABLE VALUE VARIABLE value: integer = len(word) + {b}",
          13 + b),
-        (f"VARIABLE items: ARRAY OF string = ARRAY \"a\", "
-         f"\"bb\" END\nMUTABLE VARIABLE value: integer = "
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF string = ARRAY \"a\", "
+         f"\"bb\" END\nMUTABLE VALUE VARIABLE value: integer = "
          f"len(items AT 1) + {a}", 2 + a),
-        (f"VARIABLE word: string = MATCH \"freya\" "
+        (f"IMMUTABLE VALUE VARIABLE word: string = MATCH \"freya\" "
          f"{{ CASE \"freya\" THEN \"explicit\", "
-         f"CASE text THEN text }}\nMUTABLE VARIABLE value: "
+         f"CASE IMMUTABLE VALUE text THEN text }}\nMUTABLE VALUE VARIABLE value: "
          f"integer = len(word) + {a}", 8 + a),
-        (f"VARIABLE maybe: Maybe OF string = Some(\"freya\")\n"
-         f"MUTABLE VARIABLE value: integer = MATCH maybe "
-         f"{{ CASE Some(inner) THEN len(inner) + {a}, "
+        (f"IMMUTABLE VALUE VARIABLE maybe: Maybe OF string = Some(\"freya\")\n"
+         f"MUTABLE VALUE VARIABLE value: integer = MATCH maybe "
+         f"{{ CASE Some(IMMUTABLE VALUE inner) THEN len(inner) + {a}, "
          f"CASE None THEN {b} }}", 5 + a),
     ]
     body, value = [array_ops, map_ops, set_ops,
@@ -1066,138 +1064,137 @@ def declaration_case(axes):
     kinds = []
     # Each kind: (prelude, use statements producing value)
     kinds.append((
-        "PRIVATE STRUCTURE IntPair:\n\tPUBLIC FIELD first: "
-        "integer\n\tPUBLIC FIELD second: integer\n"
+        "PRIVATE STRUCTURE IntPair:\n\tPUBLIC MUTABLE VALUE FIELD first: "
+        "integer\n\tPUBLIC MUTABLE VALUE FIELD second: integer\n"
         "END STRUCTURE IntPair\n\n",
-        [f"VARIABLE pair: IntPair = NEW IntPair(first: {a}, second: "
-         f"{b})\nMUTABLE VARIABLE value: integer = pair.first "
+        [f"IMMUTABLE VALUE VARIABLE pair: IntPair = NEW IntPair(first: {a}, second: "
+         f"{b})\nMUTABLE VALUE VARIABLE value: integer = pair.first "
          f"+ pair.second",
-         f"VARIABLE pair: IntPair = NEW IntPair(first: {a}, second: "
-         f"{b})\nMUTABLE VARIABLE value: integer = MATCH pair "
-         f"{{ CASE IntPair {{ first: 0, second }} THEN second, "
-         f"CASE IntPair {{ first, .. }} THEN first }}",
-         f"MUTABLE VARIABLE pair: IntPair = NEW IntPair(first: {a}, "
+         f"IMMUTABLE VALUE VARIABLE pair: IntPair = NEW IntPair(first: {a}, second: "
+         f"{b})\nMUTABLE VALUE VARIABLE value: integer = MATCH pair "
+         f"{{ CASE IntPair {{ first: 0, second: IMMUTABLE VALUE second }} THEN second, "
+         f"CASE IntPair {{ first: IMMUTABLE VALUE first, .. }} THEN first }}",
+         f"MUTABLE VALUE VARIABLE pair: IntPair = NEW IntPair(first: {a}, "
          f"second: {b})\nBIND pair.first + {b} TO pair.first\n"
-         f"MUTABLE VARIABLE value: integer = pair.first"]))
+         f"MUTABLE VALUE VARIABLE value: integer = pair.first"]))
     kinds.append((
-        "PRIVATE CLASS Accumulator:\n\tPRIVATE MUTABLE FIELD "
-        "total: integer\n\n\tPUBLIC CONSTRUCTOR(start: "
+        "PRIVATE CLASS Accumulator:\n\tPRIVATE MUTABLE VALUE FIELD "
+        "total: integer\n\n\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE start: "
         "integer):\n\t\tBIND start TO SELF.total\n"
-        "\tEND CONSTRUCTOR\n\n\tPUBLIC FUNCTION add(MUTABLE "
-        "VARIABLE SELF: SELF, amount: integer) RETURNS void:\n"
+        "\tEND CONSTRUCTOR\n\n\tPUBLIC FUNCTION add(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE amount: integer) RETURNS IMMUTABLE VALUE void:\n"
         "\t\tBIND SELF.total + amount TO SELF.total\n"
-        "\tEND FUNCTION add\n\n\tPUBLIC FUNCTION total(SELF: "
-        "SELF) RETURNS integer:\n\t\tRETURN SELF.total\n"
+        "\tEND FUNCTION add\n\n\tPUBLIC FUNCTION total(IMMUTABLE VALUE SELF: "
+        "SELF) RETURNS IMMUTABLE VALUE integer:\n\t\tRETURN SELF.total\n"
         "\tEND FUNCTION total\nEND CLASS Accumulator\n\n",
-        [f"MUTABLE VARIABLE acc: Accumulator = NEW "
+        [f"MUTABLE VALUE VARIABLE acc: Accumulator = NEW "
          f"Accumulator(start: {a})\nacc.add({b})\n"
-         f"MUTABLE VARIABLE value: integer = acc.total()",
-         f"MUTABLE VARIABLE acc: Accumulator = NEW "
-         f"Accumulator(start: {a})\nFOR i: integer IN 0..3:\n"
-         f"\tacc.add({b})\nEND\nMUTABLE VARIABLE value: "
+         f"MUTABLE VALUE VARIABLE value: integer = acc.total()",
+         f"MUTABLE VALUE VARIABLE acc: Accumulator = NEW "
+         f"Accumulator(start: {a})\nFOR IMMUTABLE VALUE i: integer IN 0..3:\n"
+         f"\tacc.add({b})\nEND\nMUTABLE VALUE VARIABLE value: "
          f"integer = acc.total()",
-         f"MUTABLE VARIABLE acc: Accumulator = NEW "
-         f"Accumulator(start: {a})\nREFERENCE VARIABLE alias: "
+         f"MUTABLE VALUE VARIABLE acc: Accumulator = NEW "
+         f"Accumulator(start: {a})\nIMMUTABLE REFERENCE VARIABLE alias: "
          f"Accumulator = acc\nalias.add({b})\n"
-         f"MUTABLE VARIABLE value: integer = acc.total()"]))
+         f"MUTABLE VALUE VARIABLE value: integer = acc.total()"]))
     kinds.append((
         "PRIVATE ENUMERATION Outcome:\n\tValue(integer)\n"
         "\tEmpty\nEND ENUMERATION Outcome\n\n",
-        [f"VARIABLE outcome: Outcome = Outcome::Value({a})\n"
-         f"MUTABLE VARIABLE value: integer = MATCH outcome "
-         f"{{ CASE Value(inner) THEN inner + {b}, "
+        [f"IMMUTABLE VALUE VARIABLE outcome: Outcome = Outcome::Value({a})\n"
+         f"MUTABLE VALUE VARIABLE value: integer = MATCH outcome "
+         f"{{ CASE Value(IMMUTABLE VALUE inner) THEN inner + {b}, "
          f"CASE Empty THEN {b} }}",
-         f"VARIABLE outcome: Outcome = Outcome::Empty\n"
-         f"MUTABLE VARIABLE value: integer = MATCH outcome "
-         f"{{ CASE Value(inner) THEN inner, "
+         f"IMMUTABLE VALUE VARIABLE outcome: Outcome = Outcome::Empty\n"
+         f"MUTABLE VALUE VARIABLE value: integer = MATCH outcome "
+         f"{{ CASE Value(IMMUTABLE VALUE inner) THEN inner, "
          f"CASE Empty THEN {a} + {b} }}",
-         f"VARIABLE outcomes: ARRAY OF Outcome = ARRAY "
+         f"IMMUTABLE VALUE VARIABLE outcomes: ARRAY OF Outcome = ARRAY "
          f"Outcome::Value({a}), Outcome::Empty END\n"
-         f"MUTABLE VARIABLE value: integer = MATCH outcomes "
-         f"AT 0 {{ CASE Value(inner) THEN inner, "
+         f"MUTABLE VALUE VARIABLE value: integer = MATCH outcomes "
+         f"AT 0 {{ CASE Value(IMMUTABLE VALUE inner) THEN inner, "
          f"CASE Empty THEN 0 }}"]))
     kinds.append((
         "FROM std IMPORT typing\n\n"
         "PRIVATE GENERIC STRUCTURE Duo WHERE T: "
         "typing::AnyType, U: typing::AnyType:\n"
-        "\tPUBLIC FIELD first: T\n\tPUBLIC FIELD second: U\n"
+        "\tPUBLIC MUTABLE VALUE FIELD first: T\n\tPUBLIC MUTABLE VALUE FIELD second: U\n"
         "END STRUCTURE Duo\n\n",
-        [f"VARIABLE duo: Duo OF integer AND integer = NEW Duo "
+        [f"IMMUTABLE VALUE VARIABLE duo: Duo OF integer AND integer = NEW Duo "
          f"OF integer AND integer(first: {a}, second: {b})\n"
-         f"MUTABLE VARIABLE value: integer = duo.first + "
+         f"MUTABLE VALUE VARIABLE value: integer = duo.first + "
          f"duo.second",
-         f"VARIABLE duo: Duo OF string AND integer = NEW Duo "
+         f"IMMUTABLE VALUE VARIABLE duo: Duo OF string AND integer = NEW Duo "
          f"OF string AND integer(first: \"freya\", second: "
-         f"{a})\nMUTABLE VARIABLE value: integer = "
+         f"{a})\nMUTABLE VALUE VARIABLE value: integer = "
          f"len(duo.first) + duo.second",
-         f"VARIABLE duo: Duo OF (ARRAY OF integer) AND "
+         f"IMMUTABLE VALUE VARIABLE duo: Duo OF (ARRAY OF integer) AND "
          f"integer = NEW Duo OF (ARRAY OF integer) AND "
          f"integer(first: ARRAY {a}, {b} END, second: {b})\n"
-         f"MUTABLE VARIABLE value: integer = "
+         f"MUTABLE VALUE VARIABLE value: integer = "
          f"(duo.first AT 0) + duo.second"]))
     kinds.append((
         "FROM std IMPORT typing\n\n"
-        "PRIVATE GENERIC FUNCTION pick(value: T, fallback: T) "
-        "WHERE T: typing::AnyType RETURNS T:\n"
+        "PRIVATE GENERIC FUNCTION pick(IMMUTABLE VALUE value: T, IMMUTABLE VALUE fallback: T) "
+        "WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:\n"
         "\tRETURN value\nEND FUNCTION pick\n\n",
-        [f"MUTABLE VARIABLE value: integer = pick OF integer"
+        [f"MUTABLE VALUE VARIABLE value: integer = pick OF integer"
          f"({a}, {b}) + {b}",
-         f"MUTABLE VARIABLE value: integer = len(pick OF "
+         f"MUTABLE VALUE VARIABLE value: integer = len(pick OF "
          f"string(\"explicit\", \"freya\")) + {a}",
-         f"MUTABLE VARIABLE value: integer = (pick OF (ARRAY "
+         f"MUTABLE VALUE VARIABLE value: integer = (pick OF (ARRAY "
          f"OF integer)(ARRAY {a} END, ARRAY {b} END) AT 0) "
          f"+ {b}"]))
     kinds.append((
         "FROM std IMPORT typing\n\n"
-        "PRIVATE STRUCTURE Meters:\n\tPUBLIC FIELD amount: "
+        "PRIVATE STRUCTURE Meters:\n\tPUBLIC MUTABLE VALUE FIELD amount: "
         "integer\nEND STRUCTURE Meters\n\n"
-        "PRIVATE STRUCTURE Centimeters:\n\tPUBLIC FIELD "
+        "PRIVATE STRUCTURE Centimeters:\n\tPUBLIC MUTABLE VALUE FIELD "
         "amount: integer\nEND STRUCTURE Centimeters\n\n"
         "IMPLEMENT typing::Convert OF Centimeters FOR "
-        "Meters:\n\tPUBLIC FUNCTION convert(SELF: Meters) "
-        "RETURNS Centimeters:\n\t\tRETURN NEW Centimeters("
+        "Meters:\n\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Meters) "
+        "RETURNS IMMUTABLE VALUE Centimeters:\n\t\tRETURN NEW Centimeters("
         "amount: SELF.amount * 100)\n\tEND FUNCTION convert\n"
         "END IMPLEMENT Meters\n\n",
-        [f"VARIABLE converted: Centimeters = NEW Meters("
-         f"amount: {a}) AS Centimeters\nMUTABLE VARIABLE "
+        [f"IMMUTABLE VALUE VARIABLE converted: Centimeters = NEW Meters("
+         f"amount: {a}) AS Centimeters\nMUTABLE VALUE VARIABLE "
          f"value: integer = converted.amount + {b}",
-         f"MUTABLE VARIABLE value: integer = (NEW Meters("
+         f"MUTABLE VALUE VARIABLE value: integer = (NEW Meters("
          f"amount: {a}) AS Centimeters).amount",
-         f"VARIABLE items: ARRAY OF Meters = ARRAY NEW "
-         f"Meters(amount: {a}) END\nMUTABLE VARIABLE value: "
+         f"IMMUTABLE VALUE VARIABLE items: ARRAY OF Meters = ARRAY NEW "
+         f"Meters(amount: {a}) END\nMUTABLE VALUE VARIABLE value: "
          f"integer = ((items AT 0) AS Centimeters).amount "
          f"+ {b}"]))
     kinds.append((
-        "PRIVATE OVERLOAD FUNCTION render(value: integer) "
-        "RETURNS integer:\n\tRETURN value * 2\n"
+        "PRIVATE OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n\tRETURN value * 2\n"
         "END FUNCTION render\n\n"
-        "PRIVATE OVERLOAD FUNCTION render(value: string) "
-        "RETURNS integer:\n\tRETURN len(value)\n"
+        "PRIVATE OVERLOAD FUNCTION render(IMMUTABLE VALUE value: string) "
+        "RETURNS IMMUTABLE VALUE integer:\n\tRETURN len(value)\n"
         "END FUNCTION render\n\n",
-        [f"MUTABLE VARIABLE value: integer = render({a}) + {b}",
-         f"MUTABLE VARIABLE value: integer = render"
+        [f"MUTABLE VALUE VARIABLE value: integer = render({a}) + {b}",
+         f"MUTABLE VALUE VARIABLE value: integer = render"
          f"(\"explicit\") + {a}",
-         f"MUTABLE VARIABLE value: integer = render({a}) + "
+         f"MUTABLE VALUE VARIABLE value: integer = render({a}) + "
          f"render(\"freya\")"]))
     kinds.append((
         "PRIVATE TRAIT Measure:\n\tPUBLIC FUNCTION measure"
-        "(SELF: SELF) RETURNS integer\nEND TRAIT Measure\n\n"
-        "PRIVATE STRUCTURE Span:\n\tPUBLIC FIELD length: "
+        "(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer\nEND TRAIT Measure\n\n"
+        "PRIVATE STRUCTURE Span:\n\tPUBLIC MUTABLE VALUE FIELD length: "
         "integer\nEND STRUCTURE Span\n\n"
         "IMPLEMENT Measure FOR Span:\n\tPUBLIC FUNCTION "
-        "measure(SELF: Span) RETURNS integer:\n"
+        "measure(IMMUTABLE VALUE SELF: Span) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN SELF.length * 2\n\tEND FUNCTION measure\n"
         "END IMPLEMENT Span\n\n",
-        [f"VARIABLE span: Span = NEW Span(length: {a})\n"
-         f"MUTABLE VARIABLE value: integer = span.measure() "
+        [f"IMMUTABLE VALUE VARIABLE span: Span = NEW Span(length: {a})\n"
+         f"MUTABLE VALUE VARIABLE value: integer = span.measure() "
          f"+ {b}",
-         f"VARIABLE spans: ARRAY OF Span = ARRAY NEW Span("
+         f"IMMUTABLE VALUE VARIABLE spans: ARRAY OF Span = ARRAY NEW Span("
          f"length: {a}), NEW Span(length: {b}) END\n"
-         f"MUTABLE VARIABLE value: integer = "
+         f"MUTABLE VALUE VARIABLE value: integer = "
          f"(spans AT 0).measure() + (spans AT 1).measure()",
-         f"VARIABLE maybe: Maybe OF Span = Some(NEW Span("
-         f"length: {a}))\nMUTABLE VARIABLE value: integer = "
-         f"MATCH maybe {{ CASE Some(inner) THEN "
+         f"IMMUTABLE VALUE VARIABLE maybe: Maybe OF Span = Some(NEW Span("
+         f"length: {a}))\nMUTABLE VALUE VARIABLE value: integer = "
+         f"MATCH maybe {{ CASE Some(IMMUTABLE VALUE inner) THEN "
          f"inner.measure(), CASE None THEN {b} }}"]))
     prelude, uses = kinds[kind_i]
     body = uses[shape_i % len(uses)]
@@ -1227,16 +1224,16 @@ def hostile_case(axes):
     mutation_i, base_i, value_i = axes
     a = A_POOL[value_i % len(A_POOL)]
     bases = [
-        f"PRIVATE FUNCTION main() RETURNS void:\n"
-        f"\tMUTABLE VARIABLE x: integer = {a}\n"
+        f"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        f"\tMUTABLE VALUE VARIABLE x: integer = {a}\n"
         f"\tBIND x + 1 TO x\n\tprint(x)\nEND FUNCTION main\n",
-        f"PRIVATE FUNCTION main() RETURNS void:\n"
+        f"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         f"\tprint({a} GREATER THAN 0)\nEND FUNCTION main\n",
-        f"PRIVATE FUNCTION main() RETURNS void:\n"
-        f"\tVARIABLE word: string = \"freya\"\n"
+        f"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        f"\tIMMUTABLE VALUE VARIABLE word: string = \"freya\"\n"
         f"\tprint(len(word))\nEND FUNCTION main\n",
-        f"PRIVATE FUNCTION main() RETURNS void:\n"
-        f"\tVARIABLE items: ARRAY OF integer = ARRAY {a} END\n"
+        f"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        f"\tIMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a} END\n"
         f"\tprint(items AT 0)\nEND FUNCTION main\n",
     ]
     # Each mutation names the base it applies to; the base
@@ -1259,19 +1256,19 @@ def hostile_case(axes):
          "does not close"),
         (2, lambda t: t.replace("PRIVATE FUNCTION",
                                 "private function"), "error["),
-        (3, lambda t: t.replace("RETURNS void",
-                                "RETURNS integer"), "error["),
+        (3, lambda t: t.replace("RETURNS IMMUTABLE VALUE void",
+                                "RETURNS IMMUTABLE VALUE integer"), "error["),
         (0, lambda t: t.replace("print(",
                                 "print(unknown_name + "),
          "error["),
         (1, lambda t: t.replace("GREATER THAN 0",
                                 "GREATER THAN \"text\""),
          "error["),
-        (2, lambda t: t + "PRIVATE FUNCTION main() RETURNS "
+        (2, lambda t: t + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
          "void:\n\tDO NOTHING\nEND FUNCTION main\n",
          "error["),
         (3, lambda t: t.replace(
-            "\tprint", "\tVARIABLE value: integer = "
+            "\tprint", "\tIMMUTABLE VALUE VARIABLE value: integer = "
             "\"text\"\n\tprint"), "error["),
     ]
     base_index, mutate, needle = mutations[
@@ -1284,23 +1281,23 @@ def runtime_error_case(axes):
     fault_i, context_i, value_i = axes
     a = A_POOL[value_i % len(A_POOL)]
     faults = [
-        (f"VARIABLE items: ARRAY OF integer = ARRAY {a} END\n"
+        (f"IMMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY {a} END\n"
          f"print(items AT 5)", "error["),
         (f"print({a} / 0)", "error["),
         (f"print({a} % 0)", "error["),
-        ("VARIABLE maybe: Maybe OF integer = None\n"
-         "VARIABLE unwrapped: integer = maybe OTHERWISE "
+        ("IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = None\n"
+         "IMMUTABLE VALUE VARIABLE unwrapped: integer = maybe OTHERWISE "
          "ABSENT\nprint(unwrapped)", "error["),
-        ("VARIABLE word: string = \"freya\"\n"
+        ("IMMUTABLE VALUE VARIABLE word: string = \"freya\"\n"
          "print(word AT 99)", "error["),
-        (f"VARIABLE table: Map OF string TO integer = Map OF "
+        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = Map OF "
          f"string TO integer {{ \"a\": {a} }}\n"
-         f"VARIABLE unwrapped: integer = "
+         f"IMMUTABLE VALUE VARIABLE unwrapped: integer = "
          f"table.get(\"missing\") OTHERWISE ABSENT\n"
          f"print(unwrapped)", "error["),
-        ("VARIABLE channel: Channel OF integer = NEW Channel "
+        ("IMMUTABLE VALUE VARIABLE channel: Channel OF integer = NEW Channel "
          "OF integer(capacity: 0)\nchannel.close()\n"
-         "VARIABLE received: integer = channel.recv() "
+         "IMMUTABLE VALUE VARIABLE received: integer = channel.recv() "
          "OTHERWISE ABSENT\nprint(received)", "error["),
         (f"print((ARRAY {a} END) AT (0 - 1))", "error["),
     ]
@@ -1309,7 +1306,7 @@ def runtime_error_case(axes):
         body,
         f"IF TRUE:\n\t{body.replace(chr(10), chr(10) + chr(9))}"
         f"\nEND",
-        f"FOR i: integer IN 0..1:\n"
+        f"FOR IMMUTABLE VALUE i: integer IN 0..1:\n"
         f"\t{body.replace(chr(10), chr(10) + chr(9))}\nEND",
         f"MATCH TRUE:\n\tCASE TRUE THEN print(0)\n"
         f"\tCASE FALSE THEN print(1)\nEND\n{body}",
@@ -1537,17 +1534,17 @@ def asynchronous_cases():
             "FROM std IMPORT asynchronous\n"
             "FROM std::asynchronous IMPORT spawn_task, "
             "block_on_task\n\n"
-            "PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) "
-            "RETURNS Future OF integer:\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE x: integer) "
+            "RETURNS IMMUTABLE VALUE Future OF integer:\n"
             "\tAWAIT asynchronous::sleep(1)\n"
             "\tRETURN x * 2\nEND FUNCTION fetch\n\n"
-            "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS "
+            "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE "
             "Future OF integer:\n"
-            f"\tVARIABLE task: Task OF integer = spawn_task(fetch("
+            f"\tIMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(fetch("
             f"{value}))\n"
-            "\tVARIABLE direct: integer = AWAIT fetch(21)\n"
+            "\tIMMUTABLE VALUE VARIABLE direct: integer = AWAIT fetch(21)\n"
             "\tRETURN direct + AWAIT task\nEND FUNCTION run\n\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(block_on_task(run()))\nEND FUNCTION main\n",
             f"{42 + value * 2}\n"))
         cases.append((
@@ -1555,24 +1552,24 @@ def asynchronous_cases():
             "FROM std IMPORT asynchronous\n"
             "FROM std::asynchronous IMPORT spawn_task, "
             "block_on_task\n\n"
-            "PRIVATE ASYNCHRONOUS FUNCTION produce(channel: "
-            "Channel OF integer, value: integer) RETURNS "
+            "PRIVATE ASYNCHRONOUS FUNCTION produce(IMMUTABLE VALUE channel: "
+            "Channel OF integer, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE "
             "Future OF void:\n"
             "\tAWAIT asynchronous::sleep(1)\n"
             "\tchannel.send(value)\n"
             "\tRETURN\nEND FUNCTION produce\n\n"
-            "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS "
+            "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE "
             "Future OF integer:\n"
-            "\tVARIABLE channel: Channel OF integer = NEW "
+            "\tIMMUTABLE VALUE VARIABLE channel: Channel OF integer = NEW "
             "Channel OF integer(capacity: 1)\n"
-            f"\tVARIABLE task: Task OF void = spawn_task(produce("
+            f"\tIMMUTABLE VALUE VARIABLE task: Task OF void = spawn_task(produce("
             f"channel, {value}))\n"
-            "\tVARIABLE received: integer = MATCH AWAIT "
-            "asynchronous::recv OF integer(channel) { CASE Some(inner) "
+            "\tIMMUTABLE VALUE VARIABLE received: integer = MATCH AWAIT "
+            "asynchronous::recv OF integer(channel) { CASE Some(IMMUTABLE VALUE inner) "
             "THEN inner, CASE None THEN -1 }\n"
             "\tAWAIT task\n"
             "\tRETURN received\nEND FUNCTION run\n\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(block_on_task(run()))\nEND FUNCTION main\n",
             f"{value}\n"))
     cases.append((
@@ -1580,46 +1577,46 @@ def asynchronous_cases():
         "FROM std IMPORT tcp\n"
         "FROM std::asynchronous IMPORT spawn_task, "
         "block_on_task\n\n"
-        "PRIVATE ASYNCHRONOUS FUNCTION echo_server(listener: "
-        "tcp::TcpListener) RETURNS Future OF (Result OF void "
+        "PRIVATE ASYNCHRONOUS FUNCTION echo_server(IMMUTABLE VALUE listener: "
+        "tcp::TcpListener) RETURNS IMMUTABLE VALUE Future OF (Result OF void "
         "AND string):\n"
-        "\tVARIABLE stream: tcp::TcpStream = AWAIT listener."
+        "\tIMMUTABLE VALUE VARIABLE stream: tcp::TcpStream = AWAIT listener."
         "accept_asynchronous() OTHERWISE ERROR\n"
-        "\tVARIABLE text: string = AWAIT stream."
+        "\tIMMUTABLE VALUE VARIABLE text: string = AWAIT stream."
         "read_asynchronous(64) OTHERWISE ERROR\n"
-        "\tVARIABLE sent: integer = AWAIT stream."
+        "\tIMMUTABLE VALUE VARIABLE sent: integer = AWAIT stream."
         "write_asynchronous(text + \"!\") OTHERWISE ERROR\n"
         "\tprint(sent)\n"
         "\tstream.close()\n"
         "\tRETURN Success()\nEND FUNCTION echo_server\n\n"
-        "PRIVATE ASYNCHRONOUS FUNCTION client(port: integer) "
-        "RETURNS Future OF (Result OF string AND string):\n"
-        "\tVARIABLE stream: tcp::TcpStream = AWAIT tcp::"
+        "PRIVATE ASYNCHRONOUS FUNCTION client(IMMUTABLE VALUE port: integer) "
+        "RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):\n"
+        "\tIMMUTABLE VALUE VARIABLE stream: tcp::TcpStream = AWAIT tcp::"
         "TcpStream::connect_asynchronous(\"127.0.0.1\", port) "
         "OTHERWISE ERROR\n"
-        "\tVARIABLE sent: integer = AWAIT stream."
+        "\tIMMUTABLE VALUE VARIABLE sent: integer = AWAIT stream."
         "write_asynchronous(\"ping\") OTHERWISE ERROR\n"
         "\tprint(sent)\n"
-        "\tVARIABLE reply: string = AWAIT stream."
+        "\tIMMUTABLE VALUE VARIABLE reply: string = AWAIT stream."
         "read_asynchronous(64) OTHERWISE ERROR\n"
         "\tstream.close()\n"
         "\tRETURN Success(reply)\nEND FUNCTION client\n\n"
-        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS Future "
+        "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future "
         "OF (Result OF string AND string):\n"
-        "\tVARIABLE listener: tcp::TcpListener = tcp::"
+        "\tIMMUTABLE VALUE VARIABLE listener: tcp::TcpListener = tcp::"
         "TcpListener::bind(0) OTHERWISE ERROR\n"
-        "\tVARIABLE port: integer = listener.local_port() "
+        "\tIMMUTABLE VALUE VARIABLE port: integer = listener.local_port() "
         "OTHERWISE ERROR\n"
-        "\tVARIABLE server: Task OF (Result OF void AND "
+        "\tIMMUTABLE VALUE VARIABLE server: Task OF (Result OF void AND "
         "string) = spawn_task(echo_server(listener))\n"
-        "\tVARIABLE reply: string = AWAIT client(port) "
+        "\tIMMUTABLE VALUE VARIABLE reply: string = AWAIT client(port) "
         "OTHERWISE ERROR\n"
-        "\tVARIABLE served: Result OF void AND string = AWAIT "
+        "\tIMMUTABLE VALUE VARIABLE served: Result OF void AND string = AWAIT "
         "server\n"
         "\tprint(served.is_success())\n"
         "\tlistener.close()\n"
         "\tRETURN Success(reply)\nEND FUNCTION run\n\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(block_on_task(run()).value_or(\"failed\"))\n"
         "END FUNCTION main\n",
         "4\n5\ntrue\nping!\n"))
@@ -1629,44 +1626,44 @@ def asynchronous_cases():
 def ffi_cases():
     return [
         ("ffi-labs-strlen",
-         "PRIVATE UNSAFE FOREIGN FUNCTION labs(x: i32) "
-         "RETURNS i32 FROM LIBRARY \"c\" SYMBOL \"labs\"\n"
-         "PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(s: string) "
-         "RETURNS u32 FROM LIBRARY \"c\" SYMBOL \"strlen\"\n\n"
-         "PRIVATE FUNCTION main() RETURNS void:\n"
+         "PRIVATE UNSAFE FOREIGN FUNCTION labs(IMMUTABLE VALUE x: i32) "
+         "RETURNS IMMUTABLE VALUE i32 FROM LIBRARY \"c\" SYMBOL \"labs\"\n"
+         "PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(IMMUTABLE VALUE s: string) "
+         "RETURNS IMMUTABLE VALUE u32 FROM LIBRARY \"c\" SYMBOL \"strlen\"\n\n"
+         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
          "\tprint(UNSAFE labs(-42 AS i32))\n"
          "\tprint(UNSAFE c_strlen(\"explicit\"))\n"
          "END FUNCTION main\n",
          "42\n8\n"),
         ("ffi-sqrt",
-         "PRIVATE UNSAFE FOREIGN FUNCTION c_sqrt(x: float) "
-         "RETURNS float FROM LIBRARY \"m\" SYMBOL \"sqrt\"\n\n"
-         "PRIVATE FUNCTION main() RETURNS void:\n"
+         "PRIVATE UNSAFE FOREIGN FUNCTION c_sqrt(IMMUTABLE VALUE x: float) "
+         "RETURNS IMMUTABLE VALUE float FROM LIBRARY \"m\" SYMBOL \"sqrt\"\n\n"
+         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
          "\tprint(UNSAFE c_sqrt(16.0))\n"
          "\tprint(UNSAFE c_sqrt(2.0) GREATER THAN 1.4)\n"
          "END FUNCTION main\n",
          "4\ntrue\n"),
         ("ffi-qsort-callback",
          "FROM std IMPORT ffi\n\n"
-         "PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(base: "
-         "pointer, count: u32, size: u32, compare: Function"
-         "(pointer, pointer) RETURNS integer) RETURNS void "
+         "PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(IMMUTABLE VALUE base: "
+         "pointer, IMMUTABLE VALUE count: u32, IMMUTABLE VALUE size: u32, IMMUTABLE VALUE compare: Function"
+         "(IMMUTABLE VALUE pointer, IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE void "
          "FROM LIBRARY \"c\" SYMBOL \"qsort\"\n\n"
-         "PRIVATE FUNCTION main() RETURNS void:\n"
-         "\tVARIABLE p: pointer = UNSAFE ffi::alloc(40)\n"
-         "\tMUTABLE VARIABLE values: ARRAY OF integer = "
+         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+         "\tIMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(40)\n"
+         "\tMUTABLE VALUE VARIABLE values: ARRAY OF integer = "
          "ARRAY 5, 2, 9, 1, 7 END\n"
-         "\tFOR i: integer IN 0..5:\n"
+         "\tFOR IMMUTABLE VALUE i: integer IN 0..5:\n"
          "\t\tUNSAFE ffi::write_integer(UNSAFE ffi::"
          "pointer_add(p, i * 8), values AT i)\n\tEND\n"
          "\tUNSAFE c_qsort(p, 5 AS u32, 8 AS u32, ANONYMOUS "
-         "FUNCTION (a: pointer, b: pointer) RETURNS integer:\n"
-         "\t\tVARIABLE x: integer = UNSAFE ffi::read_integer(a)\n"
-         "\t\tVARIABLE y: integer = UNSAFE ffi::read_integer(b)\n"
+         "FUNCTION (IMMUTABLE VALUE a: pointer, IMMUTABLE VALUE b: pointer) RETURNS IMMUTABLE VALUE integer:\n"
+         "\t\tIMMUTABLE VALUE VARIABLE x: integer = UNSAFE ffi::read_integer(a)\n"
+         "\t\tIMMUTABLE VALUE VARIABLE y: integer = UNSAFE ffi::read_integer(b)\n"
          "\t\tIF x LESS THAN y:\n\t\t\tRETURN -1\n\t\tEND\n"
          "\t\tIF x GREATER THAN y:\n\t\t\tRETURN 1\n\t\tEND\n"
          "\t\tRETURN 0\n\tEND)\n"
-         "\tFOR i: integer IN 0..5:\n"
+         "\tFOR IMMUTABLE VALUE i: integer IN 0..5:\n"
          "\t\tprint(UNSAFE ffi::read_integer(UNSAFE ffi::"
          "pointer_add(p, i * 8)))\n\tEND\n"
          "\tUNSAFE ffi::free(p)\nEND FUNCTION main\n",

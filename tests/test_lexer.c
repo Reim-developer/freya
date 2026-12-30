@@ -14,7 +14,7 @@ static void test_keywords_and_symbols(void) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     FreyaLexResult result =
-        lex("PRIVATE FUNCTION greet(name: string) RETURNS void:", arena, &diags);
+        lex("PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE void:", arena, &diags);
     TEST_ASSERT_FALSE(freya_diag_has_errors(&diags));
     TEST_ASSERT_EQUAL_INT(FREYA_TOK_PRIVATE,
                           ((FreyaToken *)freya_vec_get(&result.tokens, 0))->kind);
@@ -330,7 +330,7 @@ static void test_programs_run_identically_with_any_newlines(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "/* heading */%sPRIVATE FUNCTION main() RETURNS void:%s"
+                 "/* heading */%sPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:%s"
                  "    print(\"a{1 +%s2}b\")%s"
                  "    print(\"x\\ny\")%sEND FUNCTION main%s",
                  eol, eol, eol, eol, eol, eol);
@@ -341,7 +341,7 @@ static void test_programs_run_identically_with_any_newlines(void) {
     /* Mixed endings in one file, no trailing newline. */
     {
         RunResult result = run_source(
-            "PRIVATE FUNCTION main() RETURNS void:\r\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\r\n"
             "    print(1)\r    print(2)\n"
             "END FUNCTION main");
         TEST_ASSERT_EQUAL_INT(0, result.status);
@@ -356,7 +356,7 @@ static void test_diagnostic_position_with_any_newlines(void) {
         char source[256];
         RunResult result;
         snprintf(source, sizeof source,
-                 "PRIVATE FUNCTION main() RETURNS void:%s    print(unknown_name)%sEND FUNCTION main%s",
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:%s    print(unknown_name)%sEND FUNCTION main%s",
                  eol, eol, eol);
         result = run_source(source);
         TEST_ASSERT_EQUAL_INT(1, result.status);

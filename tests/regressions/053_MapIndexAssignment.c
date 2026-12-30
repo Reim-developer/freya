@@ -11,8 +11,8 @@
    through a nested path, with a diagnostic naming insert. */
 void test_regression_053_map_index_assignment(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
         "\tBIND 2 TO m AT \"a\"\n"
         "\tprint(m AT \"a\")\n"
         "END FUNCTION main\n");
@@ -23,10 +23,10 @@ void test_regression_053_map_index_assignment(void) {
 
     result = run_source(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE m: Map OF string TO Point = Map OF string TO Point { \"a\": NEW Point(x: 1) }\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE m: Map OF string TO Point = Map OF string TO Point { \"a\": NEW Point(x: 1) }\n"
         "\tBIND 2 TO m AT \"a\".x\n"
         "\tprint(m AT \"a\".x)\n"
         "END FUNCTION main\n");
@@ -36,9 +36,9 @@ void test_regression_053_map_index_assignment(void) {
 
     /* The documented write path still works. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
-        "\tVARIABLE previous: Maybe OF integer = m.insert(\"a\", 2)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
+        "\tIMMUTABLE VALUE VARIABLE previous: Maybe OF integer = m.insert(\"a\", 2)\n"
         "\tprint(m AT \"a\")\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

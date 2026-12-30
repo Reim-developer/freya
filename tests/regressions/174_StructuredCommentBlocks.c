@@ -2,8 +2,7 @@
 #include "../test_util.h"
 
 /* Regression: a structured COMMENT block before a top-level
-   declaration carries DESCRIPTION, EXAMPLE, and RETURNS
-   sections. The EXAMPLE statements are syntax- and
+   declaration carries DESCRIPTION, EXAMPLE, and RETURNS IMMUTABLE VALUE sections. The EXAMPLE statements are syntax- and
    type-checked in module scope and never executed. */
 
 static void expect_comment_rejected(const char *source,
@@ -31,11 +30,11 @@ void test_regression_174_structured_comment_blocks(void) {
         "The sum.\n"
         "END RETURNS\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION add(a: integer, b: integer) "
-        "RETURNS integer:\n"
+        "PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN a + b\n"
         "END FUNCTION add\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(add(1, 2))\n"
         "END FUNCTION main\n",
         "3\n");
@@ -47,9 +46,9 @@ void test_regression_174_structured_comment_blocks(void) {
         "The answer.\n"
         "END DESCRIPTION\n"
         "END COMMENT\n"
-        "PRIVATE CONSTANT answer: integer = 42\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE COMMENT: integer = answer\n"
+        "PRIVATE IMMUTABLE VALUE CONSTANT answer: integer = 42\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE COMMENT: integer = answer\n"
         "\tprint(COMMENT)\n"
         "END FUNCTION main\n",
         "42\n");
@@ -59,7 +58,7 @@ void test_regression_174_structured_comment_blocks(void) {
         "DESCRIPTION\n"
         "Adds.\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "unclosed DESCRIPTION section");
@@ -69,7 +68,7 @@ void test_regression_174_structured_comment_blocks(void) {
         "DESCRIPTION\n"
         "Adds.\n"
         "END DESCRIPTION\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "unterminated COMMENT block");
@@ -80,11 +79,11 @@ void test_regression_174_structured_comment_blocks(void) {
         "print(add(2,)\n"
         "END EXAMPLE\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION add(a: integer, b: integer) "
-        "RETURNS integer:\n"
+        "PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN a + b\n"
         "END FUNCTION add\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "expected an expression");
@@ -95,11 +94,11 @@ void test_regression_174_structured_comment_blocks(void) {
         "print(add(\"x\", 3))\n"
         "END EXAMPLE\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION add(a: integer, b: integer) "
-        "RETURNS integer:\n"
+        "PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN a + b\n"
         "END FUNCTION add\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "argument type mismatch");
@@ -113,7 +112,7 @@ void test_regression_174_structured_comment_blocks(void) {
         "Two.\n"
         "END DESCRIPTION\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "duplicate DESCRIPTION section");
@@ -123,7 +122,7 @@ void test_regression_174_structured_comment_blocks(void) {
         "Nope.\n"
         "END NOTES\n"
         "END COMMENT\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "expected DESCRIPTION, EXAMPLE, OUTPUT, RETURNS");
@@ -136,12 +135,12 @@ void test_regression_174_structured_comment_blocks(void) {
         "END DESCRIPTION\n"
         "END COMMENT\n"
         "FROM std IMPORT math\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(math::gcd(4, 6))\n"
         "END FUNCTION main\n",
         "2\n");
     expect_comment_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n"
         "COMMENT\n"

@@ -13,14 +13,14 @@ the installed layout), never through the working
 directory. The summary line pins the native test count.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS integer:
-	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
-	MUTABLE VARIABLE argv: ARRAY OF string = ARRAY "test" END
-	FOR program: string IN args():
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
+	MUTABLE VALUE VARIABLE argv: ARRAY OF string = ARRAY "test" END
+	FOR IMMUTABLE VALUE program: string IN args():
 		argv.push(h.resolve(program))
 	END
-	VARIABLE foreign: string = h.temp_dir("std-native")
-	VARIABLE ran: process::Output =
+	IMMUTABLE VALUE VARIABLE foreign: string = h.temp_dir("std-native")
+	IMMUTABLE VALUE VARIABLE ran: process::Output =
 		h.run_full(argv, ARRAY "FREYA_TEST_BINARY={h.binary}" END, EMPTY STRING, FALSE, foreign,
 		120000)
 	h.check("std native tests exit cleanly", len(argv) GREATER THAN 1 AND ran.status EQUAL 0,

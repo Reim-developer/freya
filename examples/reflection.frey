@@ -12,26 +12,26 @@ serialized. Run with: freya run examples/reflection.frey
 END DESCRIPTION
 END COMMENT
 PRIVATE TRAIT Named:
-	PUBLIC FUNCTION name(SELF: SELF) RETURNS string
+	PUBLIC FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
 END TRAIT Named
 
 PRIVATE TRAIT Tagged: Named:
-	PUBLIC FUNCTION tag(SELF: SELF) RETURNS string:
+	PUBLIC FUNCTION tag(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:
 		RETURN "tag=" + SELF.name()
 	END FUNCTION tag
 END TRAIT Tagged
 
 PRIVATE CLASS Item:
-	PUBLIC FIELD id: integer
-	PRIVATE FIELD secret: string
-	PUBLIC CONSTRUCTOR(id: integer, secret: string)
-	PUBLIC FUNCTION label(SELF: SELF) RETURNS string:
+	PUBLIC MUTABLE VALUE FIELD id: integer
+	PRIVATE MUTABLE VALUE FIELD secret: string
+	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE id: integer, IMMUTABLE VALUE secret: string)
+	PUBLIC FUNCTION label(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:
 		RETURN SELF.secret
 	END FUNCTION label
 END CLASS Item
 
 IMPLEMENT Named FOR Item:
-	PUBLIC FUNCTION name(SELF: Item) RETURNS string:
+	PUBLIC FUNCTION name(IMMUTABLE VALUE SELF: Item) RETURNS IMMUTABLE VALUE string:
 		RETURN "item"
 	END FUNCTION name
 END IMPLEMENT Item
@@ -40,21 +40,21 @@ IMPLEMENT Tagged FOR Item:
 END IMPLEMENT Item
 
 PRIVATE STRUCTURE Config:
-	PUBLIC FIELD host: string
-	PUBLIC FIELD port: integer
-	PUBLIC FIELD tags: ARRAY OF string
+	PUBLIC MUTABLE VALUE FIELD host: string
+	PUBLIC MUTABLE VALUE FIELD port: integer
+	PUBLIC MUTABLE VALUE FIELD tags: ARRAY OF string
 END STRUCTURE Config
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MATCH reflect::type_info("Item"):
-		CASE Some(info):
+		CASE Some(IMMUTABLE VALUE info):
 			print(info.kind)
 			print(len(info.fields))
 			print(reflect::field(info, "secret")
-				.map(ANONYMOUS FUNCTION (f: reflect::FieldInfo) RETURNS boolean THEN f.is_public)
+				.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE f: reflect::FieldInfo) RETURNS IMMUTABLE VALUE boolean THEN f.is_public)
 				.value_or(TRUE))
 			print(reflect::method(info, "tag")
-				.map(ANONYMOUS FUNCTION (m: reflect::MethodInfo) RETURNS string THEN m
+				.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE m: reflect::MethodInfo) RETURNS IMMUTABLE VALUE string THEN m
 				.declaring_trait.value_or("?")).value_or("?"))
 		END
 		CASE None:
@@ -62,40 +62,40 @@ PRIVATE FUNCTION main() RETURNS void:
 		END
 	END
 	print(reflect::type_info("Nope").is_none())
-	VARIABLE item: Item = NEW Item(1, "s3cret")
+	IMMUTABLE VALUE VARIABLE item: Item = NEW Item(1, "s3cret")
 	print(reflect::type_name OF Item(item))
 	MATCH reflect::get_field OF Item(item, "secret"):
-		CASE Success(value):
+		CASE Success(IMMUTABLE VALUE value):
 			print(json::stringify(value))
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			print(message)
 		END
 	END
-	MUTABLE VARIABLE shown: DYNAMIC Tagged = item
+	MUTABLE VALUE VARIABLE shown: DYNAMIC Tagged = item
 	MATCH reflect::call_dynamic OF DYNAMIC Tagged(shown, "tag", ARRAY END):
-		CASE Success(value):
+		CASE Success(IMMUTABLE VALUE value):
 			print(json::stringify(value))
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			print(message)
 		END
 	END
-	VARIABLE config: Config = NEW Config(host: "localhost", port: 8080, tags: ARRAY "a", "b" END)
+	IMMUTABLE VALUE VARIABLE config: Config = NEW Config(host: "localhost", port: 8080, tags: ARRAY "a", "b" END)
 	MATCH reflect::to_json OF Config(config):
-		CASE Success(value):
+		CASE Success(IMMUTABLE VALUE value):
 			print(json::stringify(value))
 			MATCH reflect::from_json OF Config(value):
-				CASE Success(back):
+				CASE Success(IMMUTABLE VALUE back):
 					print(back.host)
 					print(back.port)
 				END
-				CASE Failure(message):
+				CASE Failure(IMMUTABLE VALUE message):
 					print(message)
 				END
 			END
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			print(message)
 		END
 	END

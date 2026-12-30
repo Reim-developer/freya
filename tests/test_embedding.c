@@ -64,10 +64,10 @@ static void test_call_and_native(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "TEST.frey",
-            "PRIVATE FUNCTION compute(x: integer) RETURNS integer:\n"
+            "PRIVATE FUNCTION compute(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN native_add(x, 22)\n"
             "END FUNCTION compute\n"
-            "PRIVATE FUNCTION greet() RETURNS string:\n"
+            "PRIVATE FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n"
             "\tRETURN \"hi\"\n"
             "END FUNCTION greet\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
@@ -93,15 +93,15 @@ static void test_errors_are_values(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_load_source(vm, "bad.frey",
-                                "PRIVATE FUNCTION f() RETURNS integer:\n"
+                                "PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE integer:\n"
                                 "\tRETURN \"no\"\n"
                                 "END FUNCTION f\n"));
     TEST_ASSERT_NOT_EQUAL(0, freya_embed_last_error(vm)[0]);
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(vm, "ok.frey",
-                                "PRIVATE FUNCTION boom() RETURNS integer:\n"
-                                "\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
+                                "PRIVATE FUNCTION boom() RETURNS IMMUTABLE VALUE integer:\n"
+                                "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
                                 "\tRETURN xs AT 9\n"
                                 "END FUNCTION boom\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
@@ -126,7 +126,7 @@ static void test_native_error_propagates(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(vm, "t.frey",
-                                "PRIVATE FUNCTION f() RETURNS integer:\n"
+                                "PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE integer:\n"
                                 "\tRETURN host_fail()\n"
                                 "END FUNCTION f\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
@@ -149,10 +149,10 @@ static void test_capability_sandbox(void) {
         freya_embed_load_source(
             vm, "t.frey",
             "FROM std IMPORT fs\n"
-            "PRIVATE FUNCTION read_it() RETURNS Result OF string AND string:\n"
+            "PRIVATE FUNCTION read_it() RETURNS IMMUTABLE VALUE Result OF string AND string:\n"
             "\tRETURN fs::read(\"secret.txt\")\n"
             "END FUNCTION read_it\n"
-            "PRIVATE FUNCTION pure() RETURNS integer:\n"
+            "PRIVATE FUNCTION pure() RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN 7\n"
             "END FUNCTION pure\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
@@ -180,8 +180,8 @@ static void test_instruction_budget(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "PRIVATE FUNCTION spin() RETURNS integer:\n"
-            "\tMUTABLE VARIABLE total: integer = 0\n"
+            "PRIVATE FUNCTION spin() RETURNS IMMUTABLE VALUE integer:\n"
+            "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
             "\tWHILE TRUE:\n"
             "\t\tBIND total + 1 TO total\n"
             "\tEND\n"
@@ -207,14 +207,14 @@ static void test_memory_cap_recovers(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "PRIVATE FUNCTION grow() RETURNS integer:\n"
-            "\tMUTABLE VARIABLE xs: ARRAY OF string = ARRAY END\n"
-            "\tFOR i: integer IN 0..100000:\n"
+            "PRIVATE FUNCTION grow() RETURNS IMMUTABLE VALUE integer:\n"
+            "\tMUTABLE VALUE VARIABLE xs: ARRAY OF string = ARRAY END\n"
+            "\tFOR IMMUTABLE VALUE i: integer IN 0..100000:\n"
             "\t\txs.push(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\")\n"
             "\tEND\n"
             "\tRETURN len(xs)\n"
             "END FUNCTION grow\n"
-            "PRIVATE FUNCTION pure() RETURNS integer:\n"
+            "PRIVATE FUNCTION pure() RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN 1\n"
             "END FUNCTION pure\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_ERROR,
@@ -240,7 +240,7 @@ static void test_exit_is_value(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(vm, "t.frey",
-                                "PRIVATE FUNCTION main() RETURNS void:\n"
+                                "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                                 "\texit(3)\n"
                                 "END FUNCTION main\n"));
     TEST_ASSERT_EQUAL_INT(
@@ -277,19 +277,19 @@ static void test_value_trees_and_typed_native(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_sum", "Function(ARRAY OF integer) RETURNS integer", host_sum, NULL));
+            vm, "host_sum", "Function(IMMUTABLE VALUE ARRAY OF integer) RETURNS IMMUTABLE VALUE integer", host_sum, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
             "PRIVATE STRUCTURE Point:\n"
-            "\tPUBLIC FIELD x: integer\n"
-            "\tPUBLIC FIELD y: integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
             "END STRUCTURE Point\n"
-            "PRIVATE FUNCTION make(xs: ARRAY OF integer) RETURNS Point:\n"
+            "PRIVATE FUNCTION make(IMMUTABLE VALUE xs: ARRAY OF integer) RETURNS IMMUTABLE VALUE Point:\n"
             "\tRETURN NEW Point(x: host_sum(xs), y: len(xs))\n"
             "END FUNCTION make\n"
-            "PRIVATE FUNCTION tally() RETURNS Map OF string TO integer:\n"
+            "PRIVATE FUNCTION tally() RETURNS IMMUTABLE VALUE Map OF string TO integer:\n"
             "\tRETURN Map OF string TO integer { \"a\": 1, \"b\": 2 }\n"
             "END FUNCTION tally\n"));
     items[0] = freya_embed_integer(10);
@@ -348,26 +348,26 @@ static void test_declared_host_functions(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_sum", "Function(ARRAY OF integer) RETURNS integer", host_sum, NULL));
+            vm, "host_sum", "Function(IMMUTABLE VALUE ARRAY OF integer) RETURNS IMMUTABLE VALUE integer", host_sum, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_count", "Function(integer) RETURNS integer", native_identity,
+            vm, "host_count", "Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer", native_identity,
             NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "declared.frey",
             "PRIVATE TYPE Count = integer\n"
-            "PRIVATE NATIVE FUNCTION host_count(x: Count) RETURNS Count\n"
-            "PRIVATE NATIVE FUNCTION host_missing(x: integer) RETURNS integer\n"
-            "PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer\n"
-            "PRIVATE NATIVE FUNCTION host_sum(xs: ARRAY OF integer) RETURNS integer\n"
-            "PRIVATE FUNCTION compute(x: integer) RETURNS integer:\n"
-            "\tVARIABLE add: Function(integer, integer) RETURNS integer = native_add\n"
+            "PRIVATE NATIVE FUNCTION host_count(IMMUTABLE VALUE x: Count) RETURNS IMMUTABLE VALUE Count\n"
+            "PRIVATE NATIVE FUNCTION host_missing(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer\n"
+            "PRIVATE NATIVE FUNCTION native_add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer\n"
+            "PRIVATE NATIVE FUNCTION host_sum(IMMUTABLE VALUE xs: ARRAY OF integer) RETURNS IMMUTABLE VALUE integer\n"
+            "PRIVATE FUNCTION compute(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
+            "\tIMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer, IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = native_add\n"
             "\tRETURN add(x, 22) + host_sum(ARRAY 1, 2, 3 END) - 6 + host_count(0)\n"
             "END FUNCTION compute\n"
-            "PRIVATE FUNCTION missing(x: integer) RETURNS integer:\n"
+            "PRIVATE FUNCTION missing(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN host_missing(x)\n"
             "END FUNCTION missing\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
@@ -427,13 +427,13 @@ static void test_imported_declared_host_function(void) {
     lib = fopen(lib_path, "wb");
     TEST_ASSERT_NOT_NULL(lib);
     fputs("PUBLIC STRUCTURE Point:\n"
-    	"\tPUBLIC FIELD x: integer\n"
-    	"\tPUBLIC FIELD y: integer\n"
+    	"\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+    	"\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
     	"END STRUCTURE Point\n"
     	"\n"
-    	"PUBLIC NATIVE FUNCTION host_shift(p: Point) RETURNS Point\n"
+    	"PUBLIC NATIVE FUNCTION host_shift(IMMUTABLE VALUE p: Point) RETURNS IMMUTABLE VALUE Point\n"
     	"\n"
-    	"PUBLIC FUNCTION shifted() RETURNS Point:\n"
+    	"PUBLIC FUNCTION shifted() RETURNS IMMUTABLE VALUE Point:\n"
     	"\tRETURN host_shift(NEW Point(x: 1, y: 2))\n"
     	"END FUNCTION shifted\n",
           lib);
@@ -442,9 +442,9 @@ static void test_imported_declared_host_function(void) {
     TEST_ASSERT_NOT_NULL(build);
     fputs("FROM std IMPORT build\n"
     	"\n"
-    	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+    	"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
     	"\tb.crate(\"lib\", root: \"lib.frey\")\n"
-    	"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+    	"\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
     	"\tRETURN b.graph(ARRAY app END)\n"
     	"END FUNCTION targets\n",
           build);
@@ -454,16 +454,16 @@ static void test_imported_declared_host_function(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "host_shift", "Function(Point) RETURNS Point", native_shift,
+            vm, "host_shift", "Function(IMMUTABLE VALUE Point) RETURNS IMMUTABLE VALUE Point", native_shift,
             NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "test_host_decl_tmp/main.frey",
             "FROM lib IMPORT lib\n"
-            "PRIVATE FUNCTION compute() RETURNS integer:\n"
-            "\tVARIABLE p: lib::Point = lib::shifted()\n"
-            "\tVARIABLE q: lib::Point = lib::host_shift(p)\n"
+            "PRIVATE FUNCTION compute() RETURNS IMMUTABLE VALUE integer:\n"
+            "\tIMMUTABLE VALUE VARIABLE p: lib::Point = lib::shifted()\n"
+            "\tIMMUTABLE VALUE VARIABLE q: lib::Point = lib::host_shift(p)\n"
             "\tRETURN q.x + q.y\n"
             "END FUNCTION compute\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
@@ -479,18 +479,18 @@ static void test_imported_declared_host_function(void) {
 static void test_declared_host_signature_mismatch(void) {
     static const char *const sources[] = {
         /* Return kind differs from the scalar registration. */
-        "PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS string\n"
-        "PRIVATE FUNCTION f() RETURNS string:\n"
+        "PRIVATE NATIVE FUNCTION native_add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE string\n"
+        "PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE string:\n"
         "\tRETURN native_add(1, 2)\n"
         "END FUNCTION f\n",
         /* Arity differs from the scalar registration. */
-        "PRIVATE NATIVE FUNCTION native_add(x: integer) RETURNS integer\n"
-        "PRIVATE FUNCTION f() RETURNS integer:\n"
+        "PRIVATE NATIVE FUNCTION native_add(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer\n"
+        "PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN native_add(1)\n"
         "END FUNCTION f\n",
         /* Parameter type differs from the typed registration. */
-        "PRIVATE NATIVE FUNCTION host_sum(xs: ARRAY OF string) RETURNS integer\n"
-        "PRIVATE FUNCTION f() RETURNS integer:\n"
+        "PRIVATE NATIVE FUNCTION host_sum(IMMUTABLE VALUE xs: ARRAY OF string) RETURNS IMMUTABLE VALUE integer\n"
+        "PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN host_sum(ARRAY \"a\" END)\n"
         "END FUNCTION f\n",
     };
@@ -508,7 +508,7 @@ static void test_declared_host_signature_mismatch(void) {
         TEST_ASSERT_EQUAL_INT(
             FREYA_EMBED_OK,
             freya_embed_register_native_typed(
-                vm, "host_sum", "Function(ARRAY OF integer) RETURNS integer", host_sum,
+                vm, "host_sum", "Function(IMMUTABLE VALUE ARRAY OF integer) RETURNS IMMUTABLE VALUE integer", host_sum,
                 NULL));
         TEST_ASSERT_EQUAL_INT(
             FREYA_EMBED_ERROR,
@@ -586,12 +586,12 @@ static void test_embed_null_and_registration_edges(void) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_register_native_typed(
-            vm, "typed_ident", "Function(integer) RETURNS integer",
+            vm, "typed_ident", "Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer",
             native_identity, NULL));
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_ERROR,
         freya_embed_register_native_typed(
-            vm, "typed_ident", "Function(integer) RETURNS integer",
+            vm, "typed_ident", "Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer",
             native_identity, NULL));
     TEST_ASSERT_NOT_NULL(strstr(freya_embed_last_error(vm),
                                 "already registered"));
@@ -609,8 +609,8 @@ static void test_embed_null_and_registration_edges(void) {
             FREYA_EMBED_ERROR,
             freya_embed_load_source(
                 bad, "t.frey",
-                "PRIVATE NATIVE FUNCTION broken(x: integer) RETURNS integer\n"
-                "PRIVATE FUNCTION f(x: integer) RETURNS integer:\n"
+                "PRIVATE NATIVE FUNCTION broken(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer\n"
+                "PRIVATE FUNCTION f(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
                 "\tRETURN broken(x)\n"
                 "END FUNCTION f\n"));
         TEST_ASSERT_NOT_NULL(strstr(
@@ -629,7 +629,7 @@ static void test_embed_null_and_registration_edges(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "PRIVATE FUNCTION f(x: integer) RETURNS integer:\n"
+            "PRIVATE FUNCTION f(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN ident(x) + 1\n"
             "END FUNCTION f\n"));
     TEST_ASSERT_EQUAL_INT(
@@ -653,16 +653,16 @@ static void test_embed_call_edges(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "PRIVATE FUNCTION f(x: integer) RETURNS integer:\n"
+            "PRIVATE FUNCTION f(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN x + 1\n"
             "END FUNCTION f\n"
-            "PRIVATE ASYNCHRONOUS FUNCTION fetch(x: integer) RETURNS Future OF integer:\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer:\n"
             "\tRETURN x\n"
             "END FUNCTION fetch\n"
-            "PRIVATE GENERATOR FUNCTION gen() RETURNS Iterator OF integer:\n"
+            "PRIVATE GENERATOR FUNCTION gen() RETURNS IMMUTABLE VALUE Iterator OF integer:\n"
             "\tYIELD 1\n"
             "END FUNCTION gen\n"
-            "PRIVATE FUNCTION boom() RETURNS integer:\n"
+            "PRIVATE FUNCTION boom() RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN 1 / 0\n"
             "END FUNCTION boom\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
@@ -717,7 +717,7 @@ static void test_embed_call_edges(void) {
         FREYA_EMBED_OK,
         freya_embed_load_source(
             vm, "t.frey",
-            "PRIVATE FUNCTION main() RETURNS integer:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN 7\n"
             "END FUNCTION main\n"));
     TEST_ASSERT_EQUAL_INT(
@@ -739,10 +739,10 @@ static void test_embed_load_file_and_eval_kinds(void) {
     char buffer[256];
     size_t got;
     TEST_ASSERT_NOT_NULL(file);
-    fputs("PRIVATE FUNCTION triple(x: integer) RETURNS integer:\n"
+    fputs("PRIVATE FUNCTION triple(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
     	"\tRETURN x * 3\n"
     	"END FUNCTION triple\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(triple(14))\n"
     	"END FUNCTION main\n",
           file);
@@ -847,9 +847,9 @@ static void test_embed_value_tree_kinds(void) {
             "\tCircle(float)\n"
             "\tPoint\n"
             "END ENUMERATION Shape\n"
-            "PRIVATE FUNCTION area(shape: Shape) RETURNS integer:\n"
+            "PRIVATE FUNCTION area(IMMUTABLE VALUE shape: Shape) RETURNS IMMUTABLE VALUE integer:\n"
             "\tMATCH shape:\n"
-            "\t\tCASE Circle(r):\n"
+            "\t\tCASE Circle(IMMUTABLE VALUE r):\n"
             "\t\t\tRETURN CHOOSE 4 WHEN r GREATER THAN 1.5 OTHERWISE 1\n"
             "\t\tEND\n"
             "\t\tCASE Point:\n"
@@ -857,30 +857,30 @@ static void test_embed_value_tree_kinds(void) {
             "\t\tEND\n"
             "\tEND\n"
             "END FUNCTION area\n"
-            "PRIVATE FUNCTION make_shape() RETURNS Shape:\n"
+            "PRIVATE FUNCTION make_shape() RETURNS IMMUTABLE VALUE Shape:\n"
             "\tRETURN Shape::Circle(3.0)\n"
             "END FUNCTION make_shape\n"
-            "PRIVATE FUNCTION set_sum(xs: Set OF integer) RETURNS integer:\n"
-            "\tMUTABLE VARIABLE total: integer = 0\n"
-            "\tFOR x: integer IN xs:\n"
+            "PRIVATE FUNCTION set_sum(IMMUTABLE VALUE xs: Set OF integer) RETURNS IMMUTABLE VALUE integer:\n"
+            "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+            "\tFOR IMMUTABLE VALUE x: integer IN xs:\n"
             "\t\tBIND total + x TO total\n"
             "\tEND\n"
             "\tRETURN total\n"
             "END FUNCTION set_sum\n"
-            "PRIVATE FUNCTION make_set() RETURNS Set OF integer:\n"
+            "PRIVATE FUNCTION make_set() RETURNS IMMUTABLE VALUE Set OF integer:\n"
             "\tRETURN Set OF integer { 4, 5, 6 }\n"
             "END FUNCTION make_set\n"
-            "PRIVATE FUNCTION range_sum(r: range) RETURNS integer:\n"
-            "\tMUTABLE VARIABLE total: integer = 0\n"
-            "\tFOR x: integer IN r:\n"
+            "PRIVATE FUNCTION range_sum(IMMUTABLE VALUE r: range) RETURNS IMMUTABLE VALUE integer:\n"
+            "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+            "\tFOR IMMUTABLE VALUE x: integer IN r:\n"
             "\t\tBIND total + x TO total\n"
             "\tEND\n"
             "\tRETURN total\n"
             "END FUNCTION range_sum\n"
-            "PRIVATE FUNCTION make_range() RETURNS range:\n"
+            "PRIVATE FUNCTION make_range() RETURNS IMMUTABLE VALUE range:\n"
             "\tRETURN 1..=4\n"
             "END FUNCTION make_range\n"
-            "PRIVATE FUNCTION pair_sum(p: (integer, integer)) RETURNS integer:\n"
+            "PRIVATE FUNCTION pair_sum(IMMUTABLE VALUE p: (integer, integer)) RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN p.0 + p.1\n"
             "END FUNCTION pair_sum\n"));
     TEST_ASSERT_EQUAL_INT(FREYA_EMBED_OK,
@@ -961,10 +961,10 @@ static void test_embed_value_tree_kinds(void) {
         freya_embed_load_source(
             vm, "t.frey",
             "PRIVATE STRUCTURE Point:\n"
-            "\tPUBLIC FIELD x: integer\n"
-            "\tPUBLIC FIELD y: integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
             "END STRUCTURE Point\n"
-            "PRIVATE FUNCTION sum(p: Point) RETURNS integer:\n"
+            "PRIVATE FUNCTION sum(IMMUTABLE VALUE p: Point) RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN p.x + p.y\n"
             "END FUNCTION sum\n"));
     {

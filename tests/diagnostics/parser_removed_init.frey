@@ -1,7 +1,7 @@
 PRIVATE CLASS Box:
-	PRIVATE FIELD value: integer
+	PRIVATE MUTABLE VALUE FIELD value: integer
 	PRIVATE init(value: integer)
 END CLASS Box
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(1)
 END FUNCTION main

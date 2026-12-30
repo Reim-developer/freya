@@ -35,7 +35,7 @@ void test_regression_036_proxy_env_opt_in(void) {
     snprintf(source, sizeof source,
              "FROM std IMPORT env\n"
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tenv::set(\"HTTP_PROXY\", \"http://127.0.0.1:%d\")\n"
              "\tenv::set(\"http_proxy\", \"http://127.0.0.1:%d\")\n"
              "\tenv::set(\"NO_PROXY\", EMPTY STRING)\n"

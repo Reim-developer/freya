@@ -7,11 +7,11 @@ containers crate declared in build.frey.
 Run with: freya run examples/generics/main.frey
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
 		containers::wrap OF (containers::Box OF integer)(NEW containers::Box OF integer(value: 42))
 	print(containers::identity OF integer(boxed.value.value))
-	VARIABLE pair: containers::Duo OF string AND integer = NEW containers::Duo OF string AND
+	IMMUTABLE VALUE VARIABLE pair: containers::Duo OF string AND integer = NEW containers::Duo OF string AND
 		integer(first: "freya", second: 7)
 	print(pair.first)
 	print(pair.second)

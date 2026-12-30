@@ -37,23 +37,23 @@ static void expect_both(const char *source, int status,
 
 #define WIDE_HEAD                                              \
     "PRIVATE STRUCTURE Wide:\n"                                \
-    "\tPUBLIC FIELD a: integer\n"                              \
-    "\tPUBLIC FIELD b: integer\n"                              \
-    "\tPUBLIC FIELD c: integer\n"                              \
-    "\tPUBLIC FIELD d: integer\n"                              \
-    "\tPUBLIC FIELD e: integer\n"                              \
-    "\tPUBLIC FIELD f: integer\n"                              \
-    "\tPUBLIC FIELD g: integer\n"                              \
-    "\tPUBLIC FIELD h: integer\n"                              \
-    "\tPUBLIC FIELD name: string\n"                            \
+    "\tPUBLIC MUTABLE VALUE FIELD a: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD b: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD c: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD d: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD e: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD f: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD g: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD h: integer\n"                              \
+    "\tPUBLIC MUTABLE VALUE FIELD name: string\n"                            \
     "END STRUCTURE Wide\n"
 
 #define WIDE_MAIN                                              \
-    "PRIVATE FUNCTION main() RETURNS void:\n"                  \
-    "\tMUTABLE VARIABLE item: Wide = NEW Wide(0, 1, 2, 3, "    \
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"                  \
+    "\tMUTABLE VALUE VARIABLE item: Wide = NEW Wide(0, 1, 2, 3, "    \
     "4, 5, 6, 7, \"alpha\")\n"                                 \
-    "\tMUTABLE VARIABLE total: integer = 0\n"                  \
-    "\tMUTABLE VARIABLE i: integer = 0\n"                      \
+    "\tMUTABLE VALUE VARIABLE total: integer = 0\n"                  \
+    "\tMUTABLE VALUE VARIABLE i: integer = 0\n"                      \
     "\tWHILE i LESS THAN 20000:\n"                             \
     "\t\tBIND total + item.bump() TO total\n"                  \
     "\t\tBIND i + 1 TO i\n"                                    \
@@ -94,8 +94,8 @@ void test_regression_223_method_receiver_move(void) {
     expect_no_allocation_per_trip(
         WIDE_HEAD
         "IMPLEMENT Wide:\n"
-        "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Wide) "
-        "RETURNS integer:\n"
+        "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Wide) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tBIND SELF.a + 1 TO SELF.a\n"
         "\t\tRETURN SELF.a + SELF.h\n"
         "\tEND FUNCTION bump\n"
@@ -104,8 +104,8 @@ void test_regression_223_method_receiver_move(void) {
     expect_no_allocation_per_trip(
         WIDE_HEAD
         "IMPLEMENT Wide:\n"
-        "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Wide) "
-        "RETURNS integer:\n"
+        "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Wide) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tBIND SELF.a + 1 TO SELF.a\n"
         "\t\tRETURN SELF.a + SELF.h\n"
         "\tEND FUNCTION bump\n"
@@ -115,13 +115,13 @@ void test_regression_223_method_receiver_move(void) {
        return take the frame and helper paths. */
     expect_no_allocation_per_trip(
         WIDE_HEAD
-        "PRIVATE FUNCTION inc(value: integer) RETURNS "
-        "integer:\n"
+        "PRIVATE FUNCTION inc(IMMUTABLE VALUE value: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN value + 1\n"
         "END FUNCTION inc\n"
         "IMPLEMENT Wide:\n"
-        "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Wide) "
-        "RETURNS integer:\n"
+        "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Wide) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tBIND inc(SELF.a) TO SELF.a\n"
         "\t\tRETURN SELF.a + SELF.h\n"
         "\tEND FUNCTION bump\n"
@@ -134,38 +134,38 @@ void test_regression_223_method_receiver_move(void) {
        reference alias observes the writeback. */
     expect_both(
         "PRIVATE STRUCTURE Counter:\n"
-        "\tPUBLIC FIELD value: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "END STRUCTURE Counter\n"
         "IMPLEMENT Counter:\n"
-        "\tPUBLIC FUNCTION add_other(MUTABLE VARIABLE SELF: "
-        "Counter, other: Counter) RETURNS integer:\n"
+        "\tPUBLIC FUNCTION add_other(MUTABLE VALUE SELF: "
+        "Counter, IMMUTABLE VALUE other: Counter) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tBIND SELF.value + 100 TO SELF.value\n"
         "\t\tRETURN other.value\n"
         "\tEND FUNCTION add_other\n"
-        "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: "
-        "Counter) RETURNS integer:\n"
+        "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: "
+        "Counter) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tBIND SELF.value + 1 TO SELF.value\n"
         "\t\tRETURN SELF.value\n"
         "\tEND FUNCTION bump\n"
-        "\tPUBLIC FUNCTION add(MUTABLE VARIABLE SELF: "
-        "Counter, amount: integer) RETURNS integer:\n"
+        "\tPUBLIC FUNCTION add(MUTABLE VALUE SELF: "
+        "Counter, IMMUTABLE VALUE amount: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tBIND SELF.value + amount TO SELF.value\n"
         "\t\tRETURN SELF.value\n"
         "\tEND FUNCTION add\n"
         "END IMPLEMENT Counter\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE counter: Counter = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE counter: Counter = "
         "NEW Counter(value: 7)\n"
         "\tprint(counter.add_other(counter))\n"
         "\tprint(counter.value)\n"
         "\tprint(counter.add(counter.bump()))\n"
         "\tprint(counter.value)\n"
-        "\tVARIABLE read: Function() RETURNS integer = "
-        "ANONYMOUS FUNCTION CAPTURE counter () "
-        "RETURNS integer THEN counter.value\n"
+        "\tIMMUTABLE VALUE VARIABLE read: Function() RETURNS IMMUTABLE VALUE integer = "
+        "ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE counter () "
+        "RETURNS IMMUTABLE VALUE integer THEN counter.value\n"
         "\tprint(counter.bump())\n"
         "\tprint(read())\n"
-        "\tREFERENCE VARIABLE alias: Counter = counter\n"
+        "\tMUTABLE REFERENCE VARIABLE alias: Counter = counter\n"
         "\tprint(alias.bump())\n"
         "\tprint(counter.value)\n"
         "\tprint(counter.bump())\n"
@@ -180,17 +180,17 @@ void test_regression_223_method_receiver_move(void) {
     {
         RunResult jit = run_source_options(
             "PRIVATE STRUCTURE Counter:\n"
-            "\tPUBLIC FIELD value: integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
             "END STRUCTURE Counter\n"
             "IMPLEMENT Counter:\n"
-            "\tPUBLIC FUNCTION fail(MUTABLE VARIABLE SELF: "
-            "Counter) RETURNS integer:\n"
+            "\tPUBLIC FUNCTION fail(MUTABLE VALUE SELF: "
+            "Counter) RETURNS IMMUTABLE VALUE integer:\n"
             "\t\tBIND SELF.value + 1 TO SELF.value\n"
             "\t\tRETURN ARRAY 1 END AT 9\n"
             "\tEND FUNCTION fail\n"
             "END IMPLEMENT Counter\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tMUTABLE VARIABLE counter: Counter = "
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tMUTABLE VALUE VARIABLE counter: Counter = "
             "NEW Counter(value: 41)\n"
             "\tDEFER print(counter.value)\n"
             "\tprint(counter.fail())\n"
@@ -198,17 +198,17 @@ void test_regression_223_method_receiver_move(void) {
             1, 1);
         RunResult vm = run_source_options(
             "PRIVATE STRUCTURE Counter:\n"
-            "\tPUBLIC FIELD value: integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
             "END STRUCTURE Counter\n"
             "IMPLEMENT Counter:\n"
-            "\tPUBLIC FUNCTION fail(MUTABLE VARIABLE SELF: "
-            "Counter) RETURNS integer:\n"
+            "\tPUBLIC FUNCTION fail(MUTABLE VALUE SELF: "
+            "Counter) RETURNS IMMUTABLE VALUE integer:\n"
             "\t\tBIND SELF.value + 1 TO SELF.value\n"
             "\t\tRETURN ARRAY 1 END AT 9\n"
             "\tEND FUNCTION fail\n"
             "END IMPLEMENT Counter\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tMUTABLE VARIABLE counter: Counter = "
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tMUTABLE VALUE VARIABLE counter: Counter = "
             "NEW Counter(value: 41)\n"
             "\tDEFER print(counter.value)\n"
             "\tprint(counter.fail())\n"

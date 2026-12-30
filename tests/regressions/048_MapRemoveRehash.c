@@ -10,9 +10,9 @@
    wrong loses or resurrects keys after growth. */
 void test_regression_048_map_remove_rehash(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE scores: Map OF string TO integer = Map OF string TO integer {}\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer {}\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 500:\n"
         "\t\tscores.insert(\"key{i}\", i)\n"
         "\t\tBIND i + 1 TO i\n"
@@ -24,7 +24,7 @@ void test_regression_048_map_remove_rehash(void) {
         "\t\tEND\n"
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
         "\tBIND 0 TO i\n"
         "\tWHILE i LESS THAN 500:\n"
         "\t\tBIND total + scores.get(\"key{i}\").value_or(-1) TO total\n"

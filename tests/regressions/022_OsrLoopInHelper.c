@@ -55,42 +55,42 @@ void test_regression_022_osr_loop_in_helper(void) {
     /* Scalar path: integer and float locals, nested loops, and a
        while loop with a short-circuit condition. */
     expect_osr(
-        "PRIVATE FUNCTION helper() RETURNS integer:\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tFOR i: integer IN 0..100000:\n"
+        "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..100000:\n"
         "\t\tBIND total + (i % 7) TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
         "END FUNCTION helper\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(helper())\n"
         "END FUNCTION main\n",
         "299995\n");
     expect_osr(
-        "PRIVATE FUNCTION helper() RETURNS float:\n"
-        "\tMUTABLE VARIABLE total: float = 0.0\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE float:\n"
+        "\tMUTABLE VALUE VARIABLE total: float = 0.0\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 10000 AND total LESS THAN 100000.0:\n"
         "\t\tBIND total + 0.5 TO total\n"
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tRETURN total\n"
         "END FUNCTION helper\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(helper())\n"
         "END FUNCTION main\n",
         "5000\n");
     expect_osr(
-        "PRIVATE FUNCTION helper() RETURNS integer:\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tFOR i: integer IN 0..200:\n"
-        "\t\tFOR j: integer IN 0..200:\n"
+        "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n"
+        "\t\tFOR IMMUTABLE VALUE j: integer IN 0..200:\n"
         "\t\t\tBIND total + ((i + j) % 3) TO total\n"
         "\t\tEND\n"
         "\tEND\n"
         "\tRETURN total\n"
         "END FUNCTION helper\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(helper())\n"
         "END FUNCTION main\n",
         "40000\n");
@@ -103,17 +103,17 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tSquare(integer)\n"
         "END ENUMERATION Shape\n"
         "PRIVATE STRUCTURE Bag:\n"
-        "\tPUBLIC FIELD name: string\n"
-        "\tPUBLIC FIELD count: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD name: string\n"
+        "\tPUBLIC MUTABLE VALUE FIELD count: integer\n"
         "END STRUCTURE Bag\n"
-        "PRIVATE FUNCTION helper() RETURNS integer:\n"
-        "\tMUTABLE VARIABLE bag: Bag = NEW Bag(name: EMPTY STRING, count: 0)\n"
-        "\tMUTABLE VARIABLE items: ARRAY OF integer = ARRAY END\n"
-        "\tMUTABLE VARIABLE counts: Map OF string TO integer = Map OF string TO integer { \"k\": 0 }\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tFOR i: integer IN 0..20000:\n"
-        "\t\tVARIABLE shape: Shape = CHOOSE Shape::Circle(i % 5) WHEN i % 2 EQUAL 0 OTHERWISE Shape::Square(i % 3)\n"
-        "\t\tBIND total + (MATCH shape { CASE Circle(r) THEN r, CASE Square(s) THEN s }) TO total\n"
+        "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n"
+        "\tMUTABLE VALUE VARIABLE bag: Bag = NEW Bag(name: EMPTY STRING, count: 0)\n"
+        "\tMUTABLE VALUE VARIABLE items: ARRAY OF integer = ARRAY END\n"
+        "\tMUTABLE VALUE VARIABLE counts: Map OF string TO integer = Map OF string TO integer { \"k\": 0 }\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..20000:\n"
+        "\t\tIMMUTABLE VALUE VARIABLE shape: Shape = CHOOSE Shape::Circle(i % 5) WHEN i % 2 EQUAL 0 OTHERWISE Shape::Square(i % 3)\n"
+        "\t\tBIND total + (MATCH shape { CASE Circle(IMMUTABLE VALUE r) THEN r, CASE Square(IMMUTABLE VALUE s) THEN s }) TO total\n"
         "\t\titems.push(i % 13)\n"
         "\t\tIF len(items) GREATER THAN 64:\n"
         "\t\t\tBIND total + items AT 0 TO total\n"
@@ -129,7 +129,7 @@ void test_regression_022_osr_loop_in_helper(void) {
         "\tEND\n"
         "\tRETURN total + len(items) + counts.get(\"k\").value_or(0) + bag.count\n"
         "END FUNCTION helper\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(helper())\n"
         "END FUNCTION main\n",
         "209653\n");
@@ -138,18 +138,18 @@ void test_regression_022_osr_loop_in_helper(void) {
        mutated receiver back on return. */
     expect_osr(
         "PRIVATE STRUCTURE Counter:\n"
-        "\tPUBLIC FIELD current: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD current: integer\n"
         "END STRUCTURE Counter\n"
         "IMPLEMENT Counter:\n"
-        "\tPUBLIC FUNCTION advance_many(MUTABLE VARIABLE SELF: Counter, n: integer) RETURNS integer:\n"
-        "\t\tFOR i: integer IN 0..n:\n"
+        "\tPUBLIC FUNCTION advance_many(MUTABLE VALUE SELF: Counter, IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tFOR IMMUTABLE VALUE i: integer IN 0..n:\n"
         "\t\t\tBIND SELF.current + 1 TO SELF.current\n"
         "\t\tEND\n"
         "\t\tRETURN SELF.current\n"
         "\tEND FUNCTION advance_many\n"
         "END IMPLEMENT Counter\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE counter: Counter = NEW Counter(current: 0)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE counter: Counter = NEW Counter(current: 0)\n"
         "\tprint(counter.advance_many(50000))\n"
         "\tprint(counter.current)\n"
         "END FUNCTION main\n",
@@ -159,27 +159,27 @@ void test_regression_022_osr_loop_in_helper(void) {
        as the VM, on both paths. The faulting iteration is well
        past the back-edge threshold. */
     expect_osr_error(
-        "PRIVATE FUNCTION helper() RETURNS integer:\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tFOR i: integer IN 0..1000:\n"
+        "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..1000:\n"
         "\t\tBIND total + (10 / (100 - i)) TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
         "END FUNCTION helper\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(helper())\n"
         "END FUNCTION main\n",
         "division by zero");
     expect_osr_error(
-        "PRIVATE FUNCTION helper() RETURNS integer:\n"
-        "\tMUTABLE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3 END\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tFOR i: integer IN 0..1000:\n"
+        "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3 END\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..1000:\n"
         "\t\tBIND total + (xs AT ((i / 50) % 4)) TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
         "END FUNCTION helper\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(helper())\n"
         "END FUNCTION main\n",
         "out of bounds");
@@ -187,14 +187,14 @@ void test_regression_022_osr_loop_in_helper(void) {
     /* The shared recursion limit still applies when the looping
        frame tiers up and then recurses natively. */
     expect_osr_error(
-        "PRIVATE FUNCTION helper(n: integer) RETURNS integer:\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tFOR i: integer IN 0..100:\n"
+        "PRIVATE FUNCTION helper(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..100:\n"
         "\t\tBIND total + i TO total\n"
         "\tEND\n"
         "\tRETURN total + helper(n + 1)\n"
         "END FUNCTION helper\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(helper(0))\n"
         "END FUNCTION main\n",
         "recursion limit");
@@ -206,21 +206,21 @@ void test_regression_022_osr_loop_in_helper(void) {
     {
         const char *source =
             "PRIVATE STRUCTURE Node:\n"
-            "\tPUBLIC FIELD items: ARRAY OF Node\n"
-            "\tPUBLIC FIELD value: integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+            "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
             "END STRUCTURE Node\n"
-            "PRIVATE FUNCTION helper() RETURNS integer:\n"
-            "\tMUTABLE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
+            "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n"
+            "\tMUTABLE VALUE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
             "\tBIND keep TO keep AT 0.items\n"
-            "\tMUTABLE VARIABLE total: integer = 0\n"
-            "\tFOR i: integer IN 0..5000:\n"
-            "\t\tMUTABLE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END\n"
+            "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+            "\tFOR IMMUTABLE VALUE i: integer IN 0..5000:\n"
+            "\t\tMUTABLE VALUE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END\n"
             "\t\tBIND nodes TO nodes AT 0.items\n"
             "\t\tBIND total + nodes AT 0.items AT 0.value TO total\n"
             "\tEND\n"
             "\tRETURN total + keep AT 0.items AT 0.value\n"
             "END FUNCTION helper\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(helper())\n"
             "END FUNCTION main\n";
         size_t baseline = freya_runtime_live_objects();

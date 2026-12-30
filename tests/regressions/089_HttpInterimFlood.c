@@ -54,12 +54,12 @@ static void run_case(const char *response, int framed_proxy,
            by framing, so this exercises the framed reader. */
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tMATCH https::request(\"GET\", \"http://example.com/\", ARRAY END, proxy_url: \"http://127.0.0.1:%d\", proxy_username: \"Domain\\\\User\", proxy_password: \"Password\", allow_ntlm_proxy_auth: TRUE):\n"
-                 "\t\tCASE Success(body):\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE body):\n"
                  "\t\t\tprint(body)\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(message)\n"
                  "\t\tEND\n"
                  "\tEND\n"
@@ -68,12 +68,12 @@ static void run_case(const char *response, int framed_proxy,
     } else {
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/\", ARRAY END):\n"
-                 "\t\tCASE Success(body):\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE body):\n"
                  "\t\t\tprint(body)\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(message)\n"
                  "\t\tEND\n"
                  "\tEND\n"

@@ -11,25 +11,25 @@ built from.
 END DESCRIPTION
 END COMMENT
 EXPORT CLASS TempDir:
-	EXPORT FIELD path: string
-	EXPORT CONSTRUCTOR(path: string):
+	EXPORT MUTABLE VALUE FIELD path: string
+	EXPORT CONSTRUCTOR(IMMUTABLE VALUE path: string):
 		BIND path TO SELF.path
 	END CONSTRUCTOR
-	EXPORT FUNCTION write(SELF: SELF, name: string, content: string) RETURNS Result OF integer AND
+	EXPORT FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE Result OF integer AND
 		string:
 		RETURN fs::write("{SELF.path}/{name}", content)
 	END FUNCTION write
-	EXPORT FUNCTION write_bytes(SELF: SELF, name: string,
-		bytes: ARRAY OF integer) RETURNS Result OF integer AND string:
+	EXPORT FUNCTION write_bytes(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
+		IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 		RETURN fs::write_bytes("{SELF.path}/{name}", bytes)
 	END FUNCTION write_bytes
-	EXPORT FUNCTION read(SELF: SELF, name: string) RETURNS Result OF string AND string:
+	EXPORT FUNCTION read(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
 		RETURN fs::read("{SELF.path}/{name}")
 	END FUNCTION read
-	EXPORT FUNCTION exists(SELF: SELF, name: string) RETURNS boolean:
+	EXPORT FUNCTION exists(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE boolean:
 		RETURN fs::exists("{SELF.path}/{name}")
 	END FUNCTION exists
-	EXPORT FUNCTION join(SELF: SELF, name: string) RETURNS string:
+	EXPORT FUNCTION join(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:
 		RETURN "{SELF.path}/{name}"
 	END FUNCTION join
 	COMMENT
@@ -38,17 +38,17 @@ EXPORT CLASS TempDir:
 	may call it unconditionally.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION cleanup(SELF: SELF) RETURNS Result OF integer AND string:
+	EXPORT FUNCTION cleanup(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 		RETURN fs::remove_all(SELF.path)
 	END FUNCTION cleanup
 END CLASS TempDir
 
-EXPORT FUNCTION temp_dir(prefix: string) RETURNS Result OF TempDir AND string:
+EXPORT FUNCTION temp_dir(IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE Result OF TempDir AND string:
 	MATCH fs::temp_dir(prefix):
-		CASE Success(path):
+		CASE Success(IMMUTABLE VALUE path):
 			RETURN Success(NEW TempDir(path))
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			RETURN Failure(message)
 		END
 	END
@@ -60,19 +60,19 @@ The empty string when both files hold identical bytes,
 else the first difference or the read failure.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION files_message(actual_path: string, expected_path: string) RETURNS string:
+EXPORT FUNCTION files_message(IMMUTABLE VALUE actual_path: string, IMMUTABLE VALUE expected_path: string) RETURNS IMMUTABLE VALUE string:
 	MATCH fs::read_bytes(actual_path):
-		CASE Success(actual):
+		CASE Success(IMMUTABLE VALUE actual):
 			MATCH fs::read_bytes(expected_path):
-				CASE Success(expected):
+				CASE Success(IMMUTABLE VALUE expected):
 					RETURN assert::bytes_message(actual, expected)
 				END
-				CASE Failure(message):
+				CASE Failure(IMMUTABLE VALUE message):
 					RETURN message
 				END
 			END
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			RETURN message
 		END
 	END

@@ -9,85 +9,85 @@ std/tcp tests. Run with:
 or the whole suite: freya test tests/freya
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION bind_ephemeral() RETURNS(tcp::TcpListener, integer):
-	VARIABLE listener: tcp::TcpListener =
-		MATCH tcp::TcpListener::bind(0) { CASE Success(value) THEN value,
-		CASE Failure(message) THEN panic(message) }
-	VARIABLE port: integer =
-		MATCH listener.local_port() { CASE Success(value) THEN value,
-		CASE Failure(message) THEN panic(message) }
+PRIVATE FUNCTION bind_ephemeral() RETURNS IMMUTABLE VALUE (tcp::TcpListener, integer):
+	IMMUTABLE VALUE VARIABLE listener: tcp::TcpListener =
+		MATCH tcp::TcpListener::bind(0) { CASE Success(IMMUTABLE VALUE value) THEN value,
+		CASE Failure(IMMUTABLE VALUE message) THEN panic(message) }
+	IMMUTABLE VALUE VARIABLE port: integer =
+		MATCH listener.local_port() { CASE Success(IMMUTABLE VALUE value) THEN value,
+		CASE Failure(IMMUTABLE VALUE message) THEN panic(message) }
 	assert_true(port GREATER THAN 0)
 	RETURN (listener, port)
 END FUNCTION bind_ephemeral
 
 TEST "tcp loopback":
-	VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
-	VARIABLE listener: tcp::TcpListener = bound.0
-	VARIABLE handle: JoinHandle OF string =
-		thread_spawn(ANONYMOUS FUNCTION CAPTURE listener () RETURNS string:
+	IMMUTABLE VALUE VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
+	IMMUTABLE VALUE VARIABLE listener: tcp::TcpListener = bound.0
+	IMMUTABLE VALUE VARIABLE handle: JoinHandle OF string =
+		thread_spawn(ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE listener () RETURNS IMMUTABLE VALUE string:
 		MATCH listener.accept():
-			CASE Success(stream):
-				VARIABLE text: string = stream.read(64).value_or("?")
+			CASE Success(IMMUTABLE VALUE stream):
+				IMMUTABLE VALUE VARIABLE text: string = stream.read(64).value_or("?")
 				MATCH stream.write(text + "!"):
 					CASE Success(_):
 						DO NOTHING
 					END
-					CASE Failure(message) THEN panic(message)
+					CASE Failure(IMMUTABLE VALUE message) THEN panic(message)
 				END
 				stream.close()
 				RETURN text
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				RETURN message
 			END
 		END
 	END)
-	VARIABLE stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1) OTHERWISE ERROR
 	assert_true(stream.write("ping").is_success())
 	assert_eq(stream.read(64).value_or("?"), "ping!")
 	stream.close()
 	stream.close()
 	listener.close()
 	MATCH handle.join():
-		CASE Success(text):
+		CASE Success(IMMUTABLE VALUE text):
 			assert_eq(text, "ping")
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
 END
 
 TEST "tcp byte loopback":
-	VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
-	VARIABLE listener: tcp::TcpListener = bound.0
-	VARIABLE handle: JoinHandle OF (ARRAY OF integer) =
-		thread_spawn(ANONYMOUS FUNCTION CAPTURE listener () RETURNS ARRAY OF integer:
+	IMMUTABLE VALUE VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
+	IMMUTABLE VALUE VARIABLE listener: tcp::TcpListener = bound.0
+	IMMUTABLE VALUE VARIABLE handle: JoinHandle OF (ARRAY OF integer) =
+		thread_spawn(ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE listener () RETURNS IMMUTABLE VALUE ARRAY OF integer:
 		MATCH listener.accept():
-			CASE Success(stream):
-				VARIABLE bytes: ARRAY OF integer = stream.read_bytes(64).value_or(ARRAY END)
+			CASE Success(IMMUTABLE VALUE stream):
+				IMMUTABLE VALUE VARIABLE bytes: ARRAY OF integer = stream.read_bytes(64).value_or(ARRAY END)
 				MATCH stream.write_bytes(bytes):
 					CASE Success(_):
 						DO NOTHING
 					END
-					CASE Failure(message) THEN panic(message)
+					CASE Failure(IMMUTABLE VALUE message) THEN panic(message)
 				END
-				VARIABLE second: ARRAY OF integer = stream.read_bytes(64).value_or(ARRAY END)
+				IMMUTABLE VALUE VARIABLE second: ARRAY OF integer = stream.read_bytes(64).value_or(ARRAY END)
 				MATCH stream.write_bytes(second):
 					CASE Success(_):
 						DO NOTHING
 					END
-					CASE Failure(message) THEN panic(message)
+					CASE Failure(IMMUTABLE VALUE message) THEN panic(message)
 				END
 				stream.close()
 				RETURN bytes
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				RETURN ARRAY END
 			END
 		END
 	END)
-	VARIABLE stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", bound.1) OTHERWISE ERROR
 	assert_eq(stream.write_bytes(ARRAY 0, 255, 104, 105 END).value_or(-1), 4)
 	assert_eq(stream.read_bytes(64).value_or(ARRAY END), ARRAY 0, 255, 104, 105 END)
 	assert_true(stream.write_bytes(ARRAY 256 END).is_failure())
@@ -97,40 +97,40 @@ TEST "tcp byte loopback":
 	stream.close()
 	listener.close()
 	MATCH handle.join():
-		CASE Success(bytes):
+		CASE Success(IMMUTABLE VALUE bytes):
 			assert_eq(bytes, ARRAY 0, 255, 104, 105 END)
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
 END
 
-PRIVATE ASYNCHRONOUS FUNCTION accept_once(listener: tcp::TcpListener) RETURNS Future OF (Result OF tcp::TcpStream AND
+PRIVATE ASYNCHRONOUS FUNCTION accept_once(IMMUTABLE VALUE listener: tcp::TcpListener) RETURNS IMMUTABLE VALUE Future OF (Result OF tcp::TcpStream AND
 	string):
 	RETURN AWAIT listener.accept_asynchronous()
 END FUNCTION accept_once
 
-PRIVATE ASYNCHRONOUS FUNCTION read_once(stream: tcp::TcpStream) RETURNS Future OF (Result OF string AND
+PRIVATE ASYNCHRONOUS FUNCTION read_once(IMMUTABLE VALUE stream: tcp::TcpStream) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND
 	string):
 	RETURN AWAIT stream.read_asynchronous(64)
 END FUNCTION read_once
 
-PRIVATE ASYNCHRONOUS FUNCTION asynchronous_loopback(listener: tcp::TcpListener,
-	port: integer) RETURNS Future OF (Result OF string AND string):
-	VARIABLE server: Task OF (Result OF tcp::TcpStream AND string) =
+PRIVATE ASYNCHRONOUS FUNCTION asynchronous_loopback(IMMUTABLE VALUE listener: tcp::TcpListener,
+	IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
+	IMMUTABLE VALUE VARIABLE server: Task OF (Result OF tcp::TcpStream AND string) =
 		spawn_task(accept_once(listener))
-	VARIABLE stream: tcp::TcpStream =
+	IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream =
 		AWAIT tcp::TcpStream::connect_asynchronous("127.0.0.1", port) OTHERWISE ERROR
-	VARIABLE accepted: tcp::TcpStream = AWAIT server OTHERWISE ERROR
-	VARIABLE sent: integer = AWAIT stream.write_asynchronous("ping") OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE accepted: tcp::TcpStream = AWAIT server OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE sent: integer = AWAIT stream.write_asynchronous("ping") OTHERWISE ERROR
 	assert_eq(sent, 4)
-	VARIABLE text: string = AWAIT accepted.read_asynchronous(64) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE text: string = AWAIT accepted.read_asynchronous(64) OTHERWISE ERROR
 	assert_eq(text, "ping")
-	VARIABLE byte_sent: integer =
+	IMMUTABLE VALUE VARIABLE byte_sent: integer =
 		AWAIT accepted.write_bytes_asynchronous(ARRAY 0, 255 END) OTHERWISE ERROR
 	assert_eq(byte_sent, 2)
-	VARIABLE bytes: ARRAY OF integer = AWAIT stream.read_bytes_asynchronous(64) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE bytes: ARRAY OF integer = AWAIT stream.read_bytes_asynchronous(64) OTHERWISE ERROR
 	assert_eq(bytes, ARRAY 0, 255 END)
 	stream.close()
 	accepted.close()
@@ -139,34 +139,34 @@ PRIVATE ASYNCHRONOUS FUNCTION asynchronous_loopback(listener: tcp::TcpListener,
 END FUNCTION asynchronous_loopback
 
 TEST "tcp asynchronous loopback":
-	VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
+	IMMUTABLE VALUE VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
 	assert_eq(block_on_task(asynchronous_loopback(bound.0, bound.1)).value_or("failed"), "done")
 END
 
-PRIVATE ASYNCHRONOUS FUNCTION cancel_and_close(listener: tcp::TcpListener,
-	port: integer) RETURNS Future OF (Result OF string AND string):
-	VARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) =
+PRIVATE ASYNCHRONOUS FUNCTION cancel_and_close(IMMUTABLE VALUE listener: tcp::TcpListener,
+	IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
+	IMMUTABLE VALUE VARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) =
 		spawn_task(accept_once(listener))
 	AWAIT asynchronous::sleep(50)
 	assert_true(pending.cancel())
 	AWAIT asynchronous::sleep(50)
-	VARIABLE server: Task OF (Result OF tcp::TcpStream AND string) =
+	IMMUTABLE VALUE VARIABLE server: Task OF (Result OF tcp::TcpStream AND string) =
 		spawn_task(accept_once(listener))
-	VARIABLE client: tcp::TcpStream =
+	IMMUTABLE VALUE VARIABLE client: tcp::TcpStream =
 		AWAIT tcp::TcpStream::connect_asynchronous("127.0.0.1", port) OTHERWISE ERROR
-	VARIABLE accepted: Result OF tcp::TcpStream AND string = AWAIT server
+	IMMUTABLE VALUE VARIABLE accepted: Result OF tcp::TcpStream AND string = AWAIT server
 	assert_true(accepted.is_success())
-	VARIABLE pending_read: Task OF (Result OF string AND string) = spawn_task(read_once(client))
+	IMMUTABLE VALUE VARIABLE pending_read: Task OF (Result OF string AND string) = spawn_task(read_once(client))
 	AWAIT asynchronous::sleep(50)
 	client.close()
 	client.close()
-	VARIABLE read_result: Result OF string AND string = AWAIT pending_read
+	IMMUTABLE VALUE VARIABLE read_result: Result OF string AND string = AWAIT pending_read
 	assert_true(read_result.is_failure())
 	listener.close()
 	RETURN Success("done")
 END FUNCTION cancel_and_close
 
 TEST "tcp asynchronous cancel and close pending":
-	VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
+	IMMUTABLE VALUE VARIABLE bound: (tcp::TcpListener, integer) = bind_ephemeral()
 	assert_eq(block_on_task(cancel_and_close(bound.0, bound.1)).value_or("failed"), "done")
 END

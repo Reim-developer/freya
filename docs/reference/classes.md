@@ -12,34 +12,34 @@ whose values alias like arrays.
 
 ```freya run
 PRIVATE CLASS Counter:
-    PRIVATE FIELD n: integer
-    PUBLIC FIELD name: string
-    PUBLIC CONSTRUCTOR(name: string):
+    PRIVATE MUTABLE VALUE FIELD n: integer
+    PUBLIC MUTABLE VALUE FIELD name: string
+    PUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):
         BIND 10 TO SELF.n
     END CONSTRUCTOR
-    PUBLIC FUNCTION get(SELF: SELF) RETURNS integer:
+    PUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
         RETURN SELF.n
     END FUNCTION get
-    PUBLIC PROPERTY doubled: integer:
+    PUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:
         RETURN SELF.n * 2
     END PROPERTY doubled
-    PUBLIC PROPERTY doubled SET(value: integer):
+    PUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):
         BIND value / 2 TO SELF.n
     END PROPERTY doubled
-    PUBLIC STATIC FUNCTION starting_at(n: integer) RETURNS SELF:
-        MUTABLE VARIABLE counter: Counter = NEW Counter("seed")
+    PUBLIC STATIC FUNCTION starting_at(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE SELF:
+        MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("seed")
         BIND n * 2 TO counter.doubled
         RETURN counter
     END FUNCTION starting_at
 END CLASS Counter
 
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE counter: Counter = NEW Counter("main")
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("main")
     print(counter.get())
     BIND 50 TO counter.doubled
     print(counter.get())
     print(Counter::starting_at(3).get())
-    MUTABLE VARIABLE copy: Counter = counter
+    MUTABLE VALUE VARIABLE copy: Counter = counter
     BIND 2 TO copy.doubled
     print(counter.get())
     print(copy.get())
@@ -68,7 +68,7 @@ inherent implement, the class body:
   `init(...)` spellings are diagnosed with a suggestion to
   write the current form;
 - - a property getter is an inherent method named for the property, and
-  a setter is a `MUTABLE VARIABLE SELF` method with an internal name
+  a setter is a `MUTABLE VALUE SELF` method with an internal name
   that source code cannot spell;
 - a static method is an inherent method with no `SELF`, called
   `Counter::starting_at(...)`.
@@ -114,12 +114,12 @@ them outside the class body.
 
 ```freya compile-error
 PRIVATE CLASS Point:
-    PRIVATE FIELD x: integer
-    PUBLIC CONSTRUCTOR(x: integer)
+    PRIVATE MUTABLE VALUE FIELD x: integer
+    PUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer)
 END CLASS Point
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE point: Point = NEW Point(1)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE point: Point = NEW Point(1)
     print(point.x)
 END FUNCTION main
 ```
@@ -171,8 +171,8 @@ diagnosed with the correct form.
 
 A property getter is read as `value.doubled`, without parentheses.
 A setter is written `BIND 50 TO value.doubled` and desugars to a
-`MUTABLE VARIABLE SELF` method call, so the receiver must be a mutable
-variable, exactly as for a `MUTABLE VARIABLE SELF` method; a nested field
+`MUTABLE VALUE SELF` method call, so the receiver must be a mutable
+variable, exactly as for a `MUTABLE VALUE SELF` method; a nested field
 receiver is rejected for the same reason. A getter without a
 setter is read-only, a setter without a getter is write-only, and
 a getter/setter pair must agree on the property type. A property

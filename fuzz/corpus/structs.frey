@@ -1,16 +1,16 @@
 PRIVATE STRUCTURE Point:
-	PUBLIC FIELD x: integer
-	PUBLIC FIELD y: integer
+	PUBLIC MUTABLE VALUE FIELD x: integer
+	PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Point
 
-PRIVATE FUNCTION manhattan(p: Point) RETURNS integer:
+PRIVATE FUNCTION manhattan(IMMUTABLE VALUE p: Point) RETURNS IMMUTABLE VALUE integer:
 	RETURN p.x + p.y
 END FUNCTION manhattan
 
-PRIVATE FUNCTION main() RETURNS void:
-	MUTABLE VARIABLE points: ARRAY OF Point = ARRAY NEW Point(x: 1, y: 2), NEW Point(x: 3, y: 4) END
-	MUTABLE VARIABLE total: integer = 0
-	FOR i: integer IN 0..len(points):
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	MUTABLE VALUE VARIABLE points: ARRAY OF Point = ARRAY NEW Point(x: 1, y: 2), NEW Point(x: 3, y: 4) END
+	MUTABLE VALUE VARIABLE total: integer = 0
+	FOR IMMUTABLE VALUE i: integer IN 0..len(points):
 		BIND total + manhattan(points AT i) TO total
 	END
 	print(total)

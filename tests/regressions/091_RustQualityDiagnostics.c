@@ -7,8 +7,8 @@
    carry a code, caret label, and help line. */
 void test_regression_091_rust_quality_diagnostics(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: integer = \"three\"\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE x: integer = \"three\"\n"
         "\tprint(x)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -21,8 +21,8 @@ void test_regression_091_rust_quality_diagnostics(void) {
         "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(float)\n"
         "END ENUMERATION Shape\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE s: Shape = NEW Shape(1.0)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE s: Shape = NEW Shape(1.0)\n"
         "\tprint(s)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -33,7 +33,7 @@ void test_regression_091_rust_quality_diagnostics(void) {
                                 "construct a variant instead"));
 
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1 / 0)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

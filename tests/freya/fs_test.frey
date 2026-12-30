@@ -9,7 +9,7 @@ or the whole suite: freya test tests/freya
 END DESCRIPTION
 END COMMENT
 TEST "fs round trip":
-	VARIABLE path: string = "freya-std-test.txt"
+	IMMUTABLE VALUE VARIABLE path: string = "freya-std-test.txt"
 	assert_true(fs::write(path, "hello").is_success())
 	assert_true(fs::exists(path))
 	assert_eq(fs::read(path).value_or("?"), "hello")
@@ -19,12 +19,12 @@ TEST "fs round trip":
 END
 
 TEST "fs asynchronous round trip":
-	VARIABLE path: string = "freya-std-test-asynchronous.txt"
-	VARIABLE run: Function() RETURNS Future OF boolean =
-		ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE path () RETURNS Future OF boolean:
-		VARIABLE written: Result OF integer AND string =
+	IMMUTABLE VALUE VARIABLE path: string = "freya-std-test-asynchronous.txt"
+	IMMUTABLE VALUE VARIABLE run: Function() RETURNS IMMUTABLE VALUE Future OF boolean =
+		ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE path () RETURNS IMMUTABLE VALUE Future OF boolean:
+		IMMUTABLE VALUE VARIABLE written: Result OF integer AND string =
 			AWAIT fs::write_asynchronous(path, "asynchronous hello")
-		VARIABLE read: Result OF string AND string = AWAIT fs::read_asynchronous(path)
+		IMMUTABLE VALUE VARIABLE read: Result OF string AND string = AWAIT fs::read_asynchronous(path)
 		RETURN written.is_success() AND read.value_or("?") EQUAL "asynchronous hello"
 	END
 	assert_true(block_on_task(run()))
@@ -36,7 +36,7 @@ TEST "fs bytes tree and modified time":
 	assert_true(fs::is_dir("freya-fs-test-tree/sub"))
 	assert_true(fs::write_bytes("freya-fs-test-tree/sub/data.bin", ARRAY 0, 255, 65 END)
 		.is_success())
-	VARIABLE bytes: ARRAY OF integer = fs::read_bytes("freya-fs-test-tree/sub/data.bin")
+	IMMUTABLE VALUE VARIABLE bytes: ARRAY OF integer = fs::read_bytes("freya-fs-test-tree/sub/data.bin")
 		.value_or(ARRAY END)
 	assert_eq(len(bytes), 3)
 	assert_eq(bytes AT 1, 255)
@@ -44,7 +44,7 @@ TEST "fs bytes tree and modified time":
 	assert_true(fs::rename("freya-fs-test-tree/sub/data.bin", "freya-fs-test-tree/sub/moved.bin")
 		.is_success())
 	assert_true(fs::set_modified_ms("freya-fs-test-tree/sub/moved.bin", 1700000000000).is_success())
-	VARIABLE modified: integer = fs::modified_ms("freya-fs-test-tree/sub/moved.bin").value_or(0)
+	IMMUTABLE VALUE VARIABLE modified: integer = fs::modified_ms("freya-fs-test-tree/sub/moved.bin").value_or(0)
 	assert_true(modified GREATER THAN OR EQUAL 1699999999000 AND
 		modified LESS THAN OR EQUAL 1700000001000)
 	assert_true(fs::remove_all("freya-fs-test-tree").is_success())
@@ -54,32 +54,32 @@ END
 
 TEST "fs temp dir and glob":
 	MATCH fs::temp_dir("freya-fs-test"):
-		CASE Success(dir):
+		CASE Success(IMMUTABLE VALUE dir):
 			assert_true(fs::is_dir(dir))
 			assert_true(fs::write("{dir}/a.txt", "a").is_success())
 			assert_true(fs::write("{dir}/b.log", "b").is_success())
 			assert_true(fs::write("{dir}/ab.txt", "ab").is_success())
 			MATCH fs::glob(dir, "*.txt"):
-				CASE Success(names):
+				CASE Success(IMMUTABLE VALUE names):
 					assert_eq(len(names), 2)
 				END
-				CASE Failure(message):
+				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
 				END
 			END
 			MATCH fs::glob(dir, "?.log"):
-				CASE Success(names):
+				CASE Success(IMMUTABLE VALUE names):
 					assert_eq(len(names), 1)
 					assert_eq(names AT 0, "b.log")
 				END
-				CASE Failure(message):
+				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
 				END
 			END
 			assert_true(fs::remove_all(dir).is_success())
 			assert_false(fs::exists(dir))
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END
@@ -88,7 +88,7 @@ END
 
 TEST "fs walk_files":
 	MATCH fs::temp_dir("freya-fs-walk"):
-		CASE Success(dir):
+		CASE Success(IMMUTABLE VALUE dir):
 			assert_true(fs::mkdir_all("{dir}/sub/deep").is_success())
 			assert_true(fs::write("{dir}/a.txt", "a").is_success())
 			assert_true(fs::write("{dir}/b.md", "b").is_success())
@@ -96,32 +96,32 @@ TEST "fs walk_files":
 			assert_true(fs::write("{dir}/sub/a.log", "log").is_success())
 			assert_true(fs::write("{dir}/sub/deep/d.md", "d").is_success())
 			MATCH fs::walk_files(dir, 0):
-				CASE Success(files):
+				CASE Success(IMMUTABLE VALUE files):
 					assert_eq(len(files), 2)
 					assert_eq(files AT 0, "{dir}/a.txt")
 					assert_eq(files AT 1, "{dir}/b.md")
 				END
-				CASE Failure(message):
+				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
 				END
 			END
 			MATCH fs::walk_files("{dir}/", 1):
-				CASE Success(files):
+				CASE Success(IMMUTABLE VALUE files):
 					assert_eq(len(files), 4)
 					assert_eq(files AT 0, "{dir}/a.txt")
 					assert_eq(files AT 2, "{dir}/sub/a.log")
 					assert_eq(files AT 3, "{dir}/sub/c.md")
 				END
-				CASE Failure(message):
+				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
 				END
 			END
 			MATCH fs::walk_files(dir, 16):
-				CASE Success(files):
+				CASE Success(IMMUTABLE VALUE files):
 					assert_eq(len(files), 5)
 					assert_eq(files AT 4, "{dir}/sub/deep/d.md")
 				END
-				CASE Failure(message):
+				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
 				END
 			END
@@ -130,7 +130,7 @@ TEST "fs walk_files":
 			assert_true(fs::walk_files("{dir}/a.txt", 1).is_failure())
 			assert_true(fs::remove_all(dir).is_success())
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
 		END
 	END

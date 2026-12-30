@@ -1825,8 +1825,8 @@ static void test_https_get_ca_verified(void) {
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tVARIABLE ca: string = \"%s\"\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+             "\tIMMUTABLE VALUE VARIABLE ca: string = \"%s\"\n"
              "\tprint(https::get_ca(\"https://localhost:%d/hello?x=1\", ca).value_or(\"ERR\"))\n"
              "END FUNCTION main\n",
              ca, running.server.port);
@@ -1846,13 +1846,13 @@ static void test_https_wrong_ca_rejected(void) {
     start_server(&running, 1, 1, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tVARIABLE ca: string = \"%s\"\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+             "\tIMMUTABLE VALUE VARIABLE ca: string = \"%s\"\n"
              "\tMATCH https::get_ca(\"https://localhost:%d/\", ca):\n"
-             "\t\tCASE Success(body):\n"
+             "\t\tCASE Success(IMMUTABLE VALUE body):\n"
              "\t\t\tprint(\"unexpected ok\")\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(message.contains(\"verification\"))\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -1875,7 +1875,7 @@ static void test_https_system_roots_reject_test_ca(void) {
     start_server(&running, 1, 2, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(https::get(\"https://localhost:%d/\").is_failure())\n"
              "\tprint(https::get_any_scheme(\"https://localhost:%d/\").is_failure())\n"
              "END FUNCTION main\n",
@@ -1896,11 +1896,11 @@ static void test_async_https_get_ca(void) {
     snprintf(source, sizeof source,
              "FROM std::asynchronous IMPORT block_on_task\n"
              "FROM std IMPORT https\n"
-             "PRIVATE ASYNCHRONOUS FUNCTION fetch(ca: string) RETURNS Future OF string:\n"
-             "\tVARIABLE result: Result OF string AND string = AWAIT https::get_ca_asynchronous(\"https://127.0.0.1:%d/asynchronous\", ca)\n"
+             "PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE ca: string) RETURNS IMMUTABLE VALUE Future OF string:\n"
+             "\tIMMUTABLE VALUE VARIABLE result: Result OF string AND string = AWAIT https::get_ca_asynchronous(\"https://127.0.0.1:%d/asynchronous\", ca)\n"
              "\tRETURN result.value_or(\"ERR\")\n"
              "END FUNCTION fetch\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(block_on_task(fetch(\"%s\")))\n"
              "END FUNCTION main\n",
              running.server.port, ca);
@@ -1919,7 +1919,7 @@ static void test_http_chunked_and_content_length(void) {
     start_server(&running, 0, 2, CHUNKED_RESPONSE);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/a\").value_or(\"ERR\"))\n"
              "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/b\").value_or(\"ERR\"))\n"
              "END FUNCTION main\n",
@@ -1935,7 +1935,7 @@ static void test_http_chunked_and_content_length(void) {
 static void test_url_rejections(void) {
     RunResult result = run_source(
         "FROM std IMPORT https\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(https::get(\"http://localhost/\").is_failure())\n"
         "\tprint(https::get_any_scheme(\"ftp://localhost/\").is_failure())\n"
         "\tprint(https::get_any_scheme(\"http://user@localhost/\").is_failure())\n"
@@ -1975,12 +1975,12 @@ static RunResult run_redirect(const char *method, const char *path,
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tMATCH https::request(\"%s\", \"http://127.0.0.1:%d%s\", %s, \"%s\", %d, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-             "\t\tCASE Success(body):\n"
+             "\t\tCASE Success(IMMUTABLE VALUE body):\n"
              "\t\t\tprint(body)\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -2017,7 +2017,7 @@ static void test_redirect_chain_relative_and_absolute(void) {
     responses[2] = OK_FINAL;
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/a/b/start\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
              "END FUNCTION main\n",
              running.server.port);
@@ -2124,7 +2124,7 @@ static void test_redirect_cross_host_strips_credentials(void) {
              running.server.port);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY \"Authorization: Bearer secret\", \"Cookie: session=abc\", \"X-Test: yes\" END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
              "END FUNCTION main\n",
              running.server.port);
@@ -2159,12 +2159,12 @@ static void test_redirect_loop_too_many_and_zero(void) {
         start_scripted(&running, 3, responses);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/loop\", ARRAY END, EMPTY STRING, 2, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-                 "\t\tCASE Success(body):\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(message.contains(\"too many redirects\"))\n"
                  "\t\tEND\n"
                  "\tEND\n"
@@ -2189,12 +2189,12 @@ static void test_redirect_loop_too_many_and_zero(void) {
         start_scripted(&running, 2, responses);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/a\", ARRAY END, EMPTY STRING, 1, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-                 "\t\tCASE Success(body):\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(message.contains(\"too many redirects\"))\n"
                  "\t\tEND\n"
                  "\tEND\n"
@@ -2216,7 +2216,7 @@ static void test_redirect_loop_too_many_and_zero(void) {
         start_scripted(&running, 1, responses);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/a\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
                  "END FUNCTION main\n",
                  running.server.port);
@@ -2238,12 +2238,12 @@ static void test_redirect_loop_too_many_and_zero(void) {
         start_scripted(&running, 1, responses);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/a\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-                 "\t\tCASE Success(body):\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(message.contains(\"non-http(s)\"))\n"
                  "\t\tEND\n"
                  "\tEND\n"
@@ -2285,13 +2285,13 @@ static void test_redirect_downgrade_policy(void) {
         start_server(&tls, 1, 1, tls_response);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
-                 "\tVARIABLE ca: string = \"%s\"\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                 "\tIMMUTABLE VALUE VARIABLE ca: string = \"%s\"\n"
                  "\tMATCH https::request(\"GET\", \"https://localhost:%d/start\", ARRAY END, EMPTY STRING, 10, %s, ca, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-                 "\t\tCASE Success(body):\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE body):\n"
                  "\t\t\tprint(body)\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(message.contains(\"downgrade\"))\n"
                  "\t\tEND\n"
                  "\tEND\n"
@@ -2330,7 +2330,7 @@ static void test_proxy_plain_and_auth(void) {
     /* The origin host is never resolved: the proxy answers. */
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(https::request(\"GET\", \"http://example.invalid:8080/path?q=1\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
              "END FUNCTION main\n",
              proxy.server.port);
@@ -2365,12 +2365,12 @@ static void test_proxy_auth_failure_407(void) {
         start_scripted(&proxy, 1, responses);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tMATCH https::request(\"GET\", \"http://example.invalid/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", \"alice\", \"wrong\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-                 "\t\tCASE Success(body):\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(message.contains(\"407\"))\n"
                  "\t\tEND\n"
                  "\tEND\n"
@@ -2393,12 +2393,12 @@ static void test_proxy_auth_failure_407(void) {
         start_scripted(&proxy, 1, responses);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tMATCH https::request(\"GET\", \"https://example.invalid/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-                 "\t\tCASE Success(body):\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(message.contains(\"407\"))\n"
                  "\t\tEND\n"
                  "\tEND\n"
@@ -2422,8 +2422,8 @@ static void test_proxy_connect_tls_tunnel(void) {
     start_relay(&proxy, origin.server.port);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tVARIABLE ca: string = \"%s\"\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+             "\tIMMUTABLE VALUE VARIABLE ca: string = \"%s\"\n"
              "\tprint(https::request(\"GET\", \"https://localhost:%d/hello\", ARRAY END, EMPTY STRING, 10, FALSE, ca, \"http://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
              "END FUNCTION main\n",
              ca, origin.server.port, proxy.server.port);
@@ -2496,7 +2496,7 @@ static void test_proxy_env_opt_in_and_no_proxy(void) {
             snprintf(source, sizeof source,
                  "FROM std IMPORT env\n"
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tenv::set(\"HTTP_PROXY\", \"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"http_proxy\", \"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"NO_PROXY\", %s)\n"
@@ -2542,11 +2542,11 @@ static void test_async_http_request_redirect(void) {
     snprintf(source, sizeof source,
              "FROM std::asynchronous IMPORT block_on_task\n"
              "FROM std IMPORT https\n"
-             "PRIVATE ASYNCHRONOUS FUNCTION fetch() RETURNS Future OF string:\n"
-             "\tVARIABLE result: Result OF string AND string = AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END)\n"
+             "PRIVATE ASYNCHRONOUS FUNCTION fetch() RETURNS IMMUTABLE VALUE Future OF string:\n"
+             "\tIMMUTABLE VALUE VARIABLE result: Result OF string AND string = AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END)\n"
              "\tRETURN result.value_or(\"ERR\")\n"
              "END FUNCTION fetch\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(block_on_task(fetch()))\n"
              "\tprint(https::get(\"http://example.com/\").is_failure())\n"
              "END FUNCTION main\n",
@@ -2561,7 +2561,7 @@ static void test_async_http_request_redirect(void) {
 static void test_http_request_validation(void) {
     RunResult result = run_source(
         "FROM std IMPORT https\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(https::request(\"BAD METHOD\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY \"Host: evil\" END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
         "\tprint(https::request(\"GET\", \"http://127.0.0.1/\", ARRAY \"Proxy-Authorization: Basic x\" END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).is_failure())\n"
@@ -2596,7 +2596,7 @@ static void test_content_length_last_header(void) {
     start_scripted(&running, 1, responses);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(https::get_any_scheme(\"http://127.0.0.1:%d/\").value_or(\"ERR\"))\n"
              "END FUNCTION main\n",
              running.server.port);
@@ -2621,7 +2621,7 @@ static void test_explicit_proxy_precedence(void) {
     snprintf(source, sizeof source,
              "FROM std IMPORT env\n"
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tenv::set(\"NO_PROXY\", \"*\")\n"
              "\tenv::set(\"no_proxy\", \"*\")\n"
              "\tprint(https::request(\"GET\", \"http://example.invalid/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", EMPTY STRING, EMPTY STRING, TRUE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
@@ -2642,16 +2642,16 @@ static void test_env_proxy_userinfo_rejected(void) {
     RunResult result = run_source(
         "FROM std IMPORT env\n"
         "FROM std IMPORT https\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tenv::set(\"HTTP_PROXY\", \"http://user:pass@127.0.0.1:8080\")\n"
         "\tenv::set(\"http_proxy\", \"http://user:pass@127.0.0.1:8080\")\n"
         "\tenv::set(\"NO_PROXY\", EMPTY STRING)\n"
         "\tenv::set(\"no_proxy\", EMPTY STRING)\n"
         "\tMATCH https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-        "\t\tCASE Success(body):\n"
+        "\t\tCASE Success(IMMUTABLE VALUE body):\n"
         "\t\t\tprint(\"unexpected ok\")\n"
         "\t\tEND\n"
-        "\t\tCASE Failure(message):\n"
+        "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
         "\t\t\tprint(message.contains(\"explicitly\"))\n"
         "\t\tEND\n"
         "\tEND\n"
@@ -2682,36 +2682,36 @@ static void test_http_request_full_native(void) {
     snprintf(source, sizeof source,
              "FROM std::asynchronous IMPORT block_on_task\n"
              "FROM std IMPORT https\n"
-             "PRIVATE ASYNCHRONOUS FUNCTION fetch() RETURNS Future OF string:\n"
+             "PRIVATE ASYNCHRONOUS FUNCTION fetch() RETURNS IMMUTABLE VALUE Future OF string:\n"
              "\tMATCH AWAIT https::request_full_asynchronous(\"GET\", \"http://127.0.0.1:%d/x\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-             "\t\tCASE Success(parts):\n"
-             "\t\t\tVARIABLE status: integer = parts.status\n"
-             "\t\t\tVARIABLE headers: ARRAY OF string = parts.headers\n"
-             "\t\t\tVARIABLE body: string = parts.body\n"
-             "\t\t\tVARIABLE cookies: ARRAY OF string = parts.cookies\n"
-             "\t\t\tVARIABLE version: string = parts.version\n"
+             "\t\tCASE Success(IMMUTABLE VALUE parts):\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE status: integer = parts.status\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE headers: ARRAY OF string = parts.headers\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE body: string = parts.body\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE cookies: ARRAY OF string = parts.cookies\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE version: string = parts.version\n"
              "\t\t\tRETURN \"{status}:{body}\"\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tRETURN message\n"
              "\t\tEND\n"
              "\tEND\n"
              "END FUNCTION fetch\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tMATCH https::request_full(\"GET\", \"http://127.0.0.1:%d/x\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-             "\t\tCASE Success(parts):\n"
-             "\t\t\tVARIABLE status: integer = parts.status\n"
-             "\t\t\tVARIABLE headers: ARRAY OF string = parts.headers\n"
-             "\t\t\tVARIABLE body: string = parts.body\n"
-             "\t\t\tVARIABLE cookies: ARRAY OF string = parts.cookies\n"
-             "\t\t\tVARIABLE version: string = parts.version\n"
+             "\t\tCASE Success(IMMUTABLE VALUE parts):\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE status: integer = parts.status\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE headers: ARRAY OF string = parts.headers\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE body: string = parts.body\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE cookies: ARRAY OF string = parts.cookies\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE version: string = parts.version\n"
              "\t\t\tprint(status)\n"
              "\t\t\tprint(len(headers))\n"
              "\t\t\tprint(headers AT 0)\n"
              "\t\t\tprint(headers AT 2)\n"
              "\t\t\tprint(body)\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(message)\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -2750,7 +2750,7 @@ static void test_socks5h_remote_dns_auth(void) {
     start_socks(&proxy, origin.server.port, -1, 0, 0);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tprint(https::request(\"GET\", \"http://example.invalid/path\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"socks5h://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
              "END FUNCTION main\n",
              proxy.server.port);
@@ -2790,8 +2790,8 @@ static void test_socks5_local_dns_tls(void) {
     start_socks(&proxy, origin.server.port, -1, 0, 0);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tVARIABLE ca: string = \"%s\"\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+             "\tIMMUTABLE VALUE VARIABLE ca: string = \"%s\"\n"
              "\tprint(https::request(\"GET\", \"https://localhost:%d/hello\", ARRAY END, EMPTY STRING, 10, FALSE, ca, \"socks5://127.0.0.1:%d\", EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
              "END FUNCTION main\n",
              ca, origin.server.port, proxy.server.port);
@@ -2856,12 +2856,12 @@ static void test_socks5_auth_failures(void) {
                            cases[i].password);
             snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tMATCH https::request(\"GET\", \"http://example.invalid/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"socks5h://127.0.0.1:%d\", %s, %s, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-                 "\t\tCASE Success(body):\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(message.contains(\"%s\"))\n"
                  "\t\tEND\n"
                  "\tEND\n"
@@ -2892,8 +2892,8 @@ static void test_https_proxy_absolute_and_connect(void) {
                      "Connection: close\r\n\r\nvia proxy");
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
-                 "\tVARIABLE ca: string = \"%s\"\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                 "\tIMMUTABLE VALUE VARIABLE ca: string = \"%s\"\n"
                  "\tprint(https::request(\"GET\", \"http://example.invalid/path\", ARRAY END, EMPTY STRING, 10, FALSE, ca, \"https://localhost:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
                  "END FUNCTION main\n",
                  ca, proxy.server.port);
@@ -2919,8 +2919,8 @@ static void test_https_proxy_absolute_and_connect(void) {
         start_tls_proxy(&proxy, origin.server.port);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
-                 "\tVARIABLE ca: string = \"%s\"\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                 "\tIMMUTABLE VALUE VARIABLE ca: string = \"%s\"\n"
                  "\tprint(https::request(\"GET\", \"https://localhost:%d/hello\", ARRAY END, EMPTY STRING, 10, FALSE, ca, \"https://localhost:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
                  "END FUNCTION main\n",
                  ca, origin.server.port, proxy.server.port);
@@ -2983,7 +2983,7 @@ static void test_proxy_digest_auth(void) {
         start_scripted(&proxy, 2, responses);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tprint(https::request(\"GET\", \"http://example.invalid/path\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
                  "END FUNCTION main\n",
                  proxy.server.port);
@@ -3045,12 +3045,12 @@ static void test_proxy_digest_auth(void) {
         start_scripted(&proxy, 2, responses);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tMATCH https::request(\"GET\", \"https://example.invalid/\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, \"http://127.0.0.1:%d\", \"alice\", \"secret\", FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-                 "\t\tCASE Success(body):\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE body):\n"
                  "\t\t\tprint(\"unexpected ok\")\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(message.contains(\"407\"))\n"
                  "\t\tEND\n"
                  "\tEND\n"
@@ -3104,7 +3104,7 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
         snprintf(source, sizeof source,
                  "FROM std IMPORT env\n"
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tenv::set(\"HTTP_PROXY\", \"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"http_proxy\", \"http://127.0.0.1:%d\")\n"
                  "\tenv::set(\"ALL_PROXY\", EMPTY STRING)\n"
@@ -3162,7 +3162,7 @@ static void test_no_proxy_ipv6_and_all_proxy(void) {
         snprintf(source, sizeof source,
                  "FROM std IMPORT env\n"
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tenv::set(\"HTTP_PROXY\", EMPTY STRING)\n"
                  "\tenv::set(\"http_proxy\", EMPTY STRING)\n"
                  "\tenv::set(\"ALL_PROXY\", \"socks5h://127.0.0.1:%d\")\n"
@@ -3204,12 +3204,12 @@ static void test_http_timeouts(void) {
     }
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 5000, 200, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-             "\t\tCASE Success(body):\n"
+             "\t\tCASE Success(IMMUTABLE VALUE body):\n"
              "\t\t\tprint(body)\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -3234,12 +3234,12 @@ static void test_http_timeouts(void) {
     }
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 5000, 5000, 300, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-             "\t\tCASE Success(body):\n"
+             "\t\tCASE Success(IMMUTABLE VALUE body):\n"
              "\t\t\tprint(body)\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -3331,12 +3331,12 @@ static RunResult run_encoded(const char *coding,
                        accept);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tMATCH https::request(\"GET\", \"http://127.0.0.1:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", %s, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-             "\t\tCASE Success(body):\n"
+             "\t\tCASE Success(IMMUTABLE VALUE body):\n"
              "\t\t\tprint(body)\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -3410,20 +3410,20 @@ static void test_http_cookie_jar(void) {
     start_scripted(&running, 2, responses);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tMATCH https::request_full(\"GET\", \"http://127.0.0.1:%d/start\", ARRAY END, EMPTY STRING, 10, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, ARRAY END):\n"
-             "\t\tCASE Success(parts):\n"
-             "\t\t\tVARIABLE status: integer = parts.status\n"
-             "\t\t\tVARIABLE headers: ARRAY OF string = parts.headers\n"
-             "\t\t\tVARIABLE body: string = parts.body\n"
-             "\t\t\tVARIABLE cookies: ARRAY OF string = parts.cookies\n"
-             "\t\t\tVARIABLE version: string = parts.version\n"
+             "\t\tCASE Success(IMMUTABLE VALUE parts):\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE status: integer = parts.status\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE headers: ARRAY OF string = parts.headers\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE body: string = parts.body\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE cookies: ARRAY OF string = parts.cookies\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE version: string = parts.version\n"
              "\t\t\tprint(body)\n"
-             "\t\t\tFOR entry: string IN cookies:\n"
+             "\t\t\tFOR IMMUTABLE VALUE entry: string IN cookies:\n"
              "\t\t\t\tprint(entry)\n"
              "\t\t\tEND\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -3455,7 +3455,7 @@ static void test_http_cookie_jar(void) {
         snprintf(
             source, sizeof source,
             "FROM std IMPORT https\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(https::request(\"GET\", \"http://127.0.0.1:%d/app/page\", ARRAY END, EMPTY STRING, 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, ARRAY \"good=1; Domain=127.0.0.1; Path=/\", \"wrong=1; Domain=example.com; Path=/\", \"pathy=1; Domain=127.0.0.1; Path=/app\", \"elsewhere=1; Domain=127.0.0.1; Path=/other\", \"secret=1; Domain=127.0.0.1; Path=/; Secure\", \"stale=1; Domain=127.0.0.1; Path=/; Expires=1000000000\" END).value_or(\"ERR\"))\n"
             "END FUNCTION main\n",
             running.server.port);
@@ -3504,15 +3504,15 @@ static RunResult run_mtls(const char *client_pem,
         string_literal(key_literal, sizeof key_literal, key);
         snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
-             "\tVARIABLE ca: string = %s\n"
-             "\tVARIABLE cert: string = %s\n"
-             "\tVARIABLE key: string = %s\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+             "\tIMMUTABLE VALUE VARIABLE ca: string = %s\n"
+             "\tIMMUTABLE VALUE VARIABLE cert: string = %s\n"
+             "\tIMMUTABLE VALUE VARIABLE key: string = %s\n"
              "\tMATCH https::request(\"GET\", \"https://localhost:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, ca, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, cert, key, FALSE, ARRAY END):\n"
-             "\t\tCASE Success(body):\n"
+             "\t\tCASE Success(IMMUTABLE VALUE body):\n"
              "\t\t\tprint(body)\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -3559,21 +3559,21 @@ static void test_http2_h2c_and_alpn(void) {
     start_server_ex(&running, 0, 1, "", 1, 0);
     snprintf(source, sizeof source,
              "FROM std IMPORT https\n"
-             "PRIVATE FUNCTION main() RETURNS void:\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tMATCH https::request_full(\"POST\", \"http://127.0.0.1:%d/submit?x=1\", ARRAY \"X-Test: yes\" END, \"payload\", 0, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"2\", EMPTY STRING, EMPTY STRING, EMPTY STRING, TRUE, ARRAY END):\n"
-             "\t\tCASE Success(parts):\n"
-             "\t\t\tVARIABLE status: integer = parts.status\n"
-             "\t\t\tVARIABLE headers: ARRAY OF string = parts.headers\n"
-             "\t\t\tVARIABLE body: string = parts.body\n"
-             "\t\t\tVARIABLE cookies: ARRAY OF string = parts.cookies\n"
-             "\t\t\tVARIABLE version: string = parts.version\n"
+             "\t\tCASE Success(IMMUTABLE VALUE parts):\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE status: integer = parts.status\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE headers: ARRAY OF string = parts.headers\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE body: string = parts.body\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE cookies: ARRAY OF string = parts.cookies\n"
+             "\t\t\tIMMUTABLE VALUE VARIABLE version: string = parts.version\n"
              "\t\t\tprint(version)\n"
              "\t\t\tprint(body)\n"
-             "\t\t\tFOR entry: string IN cookies:\n"
+             "\t\t\tFOR IMMUTABLE VALUE entry: string IN cookies:\n"
              "\t\t\t\tprint(entry)\n"
              "\t\t\tEND\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(\"ERR:\" + message)\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -3602,8 +3602,8 @@ static void test_http2_h2c_and_alpn(void) {
         start_server(&running, 1, 1, CHUNKED_RESPONSE);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
-                 "\tVARIABLE ca: string = \"%s\"\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                 "\tIMMUTABLE VALUE VARIABLE ca: string = \"%s\"\n"
                  "\tprint(https::request(\"GET\", \"https://localhost:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, ca, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"2\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END).value_or(\"ERR\"))\n"
                  "END FUNCTION main\n",
                  ca, running.server.port);
@@ -3619,19 +3619,19 @@ static void test_http2_h2c_and_alpn(void) {
         start_server_ex(&running, 1, 1, "", 1, 0);
         snprintf(source, sizeof source,
                  "FROM std IMPORT https\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
-                 "\tVARIABLE ca: string = \"%s\"\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+                 "\tIMMUTABLE VALUE VARIABLE ca: string = \"%s\"\n"
                  "\tMATCH https::request_full(\"GET\", \"https://localhost:%d/\", ARRAY END, EMPTY STRING, 0, FALSE, ca, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END):\n"
-                 "\t\tCASE Success(parts):\n"
-                 "\t\t\tVARIABLE status: integer = parts.status\n"
-                 "\t\t\tVARIABLE headers: ARRAY OF string = parts.headers\n"
-                 "\t\t\tVARIABLE body: string = parts.body\n"
-                 "\t\t\tVARIABLE cookies: ARRAY OF string = parts.cookies\n"
-                 "\t\t\tVARIABLE version: string = parts.version\n"
+                 "\t\tCASE Success(IMMUTABLE VALUE parts):\n"
+                 "\t\t\tIMMUTABLE VALUE VARIABLE status: integer = parts.status\n"
+                 "\t\t\tIMMUTABLE VALUE VARIABLE headers: ARRAY OF string = parts.headers\n"
+                 "\t\t\tIMMUTABLE VALUE VARIABLE body: string = parts.body\n"
+                 "\t\t\tIMMUTABLE VALUE VARIABLE cookies: ARRAY OF string = parts.cookies\n"
+                 "\t\t\tIMMUTABLE VALUE VARIABLE version: string = parts.version\n"
                  "\t\t\tprint(version)\n"
                  "\t\t\tprint(body)\n"
                  "\t\tEND\n"
-                 "\t\tCASE Failure(message):\n"
+                 "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
                  "\t\t\tprint(\"ERR:\" + message)\n"
                  "\t\tEND\n"
                  "\tEND\n"

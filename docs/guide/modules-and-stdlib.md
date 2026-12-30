@@ -24,13 +24,13 @@ This example is three files. First `math.frey`, the root of
 the `math` crate:
 
 ```freya file group=guide-modules file=math.frey
-PUBLIC CONSTANT ANSWER: integer = 42
+PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42
 
-PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:
+PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
     RETURN a + b
 END FUNCTION add
 
-PRIVATE FUNCTION hidden() RETURNS integer:
+PRIVATE FUNCTION hidden() RETURNS IMMUTABLE VALUE integer:
     RETURN 0
 END FUNCTION hidden
 ```
@@ -40,7 +40,7 @@ The crate is declared in `build.frey`:
 ```freya file group=guide-modules file=build.frey
 FROM std IMPORT build
 
-PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
+PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
     b.crate("math", root: "math.frey")
     RETURN b.graph(ARRAY END)
 END FUNCTION targets
@@ -53,7 +53,7 @@ FROM math IMPORT math
 
 FROM math IMPORT add AS sum
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(math::add(1, 2))
     print(sum(3, 4))
     print(math::ANSWER)
@@ -106,12 +106,12 @@ program's native surface is visible in its imports.
 ```freya run
 FROM std IMPORT random
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     random::seed(42)
     print(random::integer(1, 100))
     print(len(args()))
     MATCH env("FREYA_EXAMPLE_UNSET"):
-        CASE Some(value):
+        CASE Some(IMMUTABLE VALUE value):
             print(value)
         END
         CASE None:
@@ -149,9 +149,9 @@ FROM std IMPORT math
 FROM std IMPORT iter
 FROM std IMPORT path
 
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
-    FOR n: integer IN ARRAY 5, 1, 9, 3 END:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+    FOR IMMUTABLE VALUE n: integer IN ARRAY 5, 1, 9, 3 END:
         heap.push OF integer(n)
     END
     print(heap.pop OF integer().value_or(0))
@@ -190,14 +190,14 @@ preserves object insertion order.
 ```freya run
 FROM std IMPORT json
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
     MATCH json::parse(text):
-        CASE Success(value):
+        CASE Success(IMMUTABLE VALUE value):
             print(json::stringify(value))
             print(json::string_field(value, "name").value_or("?"))
         END
-        CASE Failure(message):
+        CASE Failure(IMMUTABLE VALUE message):
             print(message)
         END
     END

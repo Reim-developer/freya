@@ -9,7 +9,7 @@ END DESCRIPTION
 END COMMENT
 TEST "maybe zip":
 	assert_eq(maybe::zip OF integer AND integer(Some(2), Some(3))
-		.map(ANONYMOUS FUNCTION (pair: (integer, integer)) RETURNS integer THEN pair.0 * pair.1)
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE pair: (integer, integer)) RETURNS IMMUTABLE VALUE integer THEN pair.0 * pair.1)
 		.value_or(0), 6)
 END
 
@@ -19,12 +19,12 @@ END
 
 TEST "maybe filter":
 	assert_true(maybe::filter OF integer(Some(3),
-		ANONYMOUS FUNCTION (n: integer) RETURNS boolean THEN n GREATER THAN 5).is_none())
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE boolean THEN n GREATER THAN 5).is_none())
 END
 
 TEST "maybe or_else":
 	assert_eq(maybe::or_else OF integer(None,
-		ANONYMOUS FUNCTION () RETURNS Maybe OF integer THEN Some(9)).value_or(0), 9)
+		ANONYMOUS FUNCTION () RETURNS IMMUTABLE VALUE Maybe OF integer THEN Some(9)).value_or(0), 9)
 END
 
 TEST "maybe transpose err":

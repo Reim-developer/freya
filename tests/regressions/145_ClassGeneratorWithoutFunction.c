@@ -13,22 +13,22 @@
 void test_regression_145_class_generator_without_function(void) {
     RunResult result = run_source(
         "PRIVATE CLASS C:\n"
-        "\tPUBLIC GENERATOR foo() RETURNS integer:\n"
+        "\tPUBLIC GENERATOR foo() RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN 1\n"
         "\tEND CLASS C\n"
         "END\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
     result = run_source(
         "PRIVATE CLASS C:\n"
-        "\tPUBLIC STATIC GENERATOR foo() RETURNS integer:\n"
+        "\tPUBLIC STATIC GENERATOR foo() RETURNS IMMUTABLE VALUE integer:\n"
         "\t\tRETURN 1\n"
         "\tEND CLASS C\n"
         "END\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,

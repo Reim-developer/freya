@@ -163,24 +163,24 @@ void freya_parser_require_visibility(Parser *parser, int written,
                                      FreyaSpan span,
                                      const char *what,
                                      const char *help);
-int freya_parser_parse_mutable_param(Parser *parser);
-/* Contextual 'reference' binding prefix. reference is an ordinary
-   identifier; it is a prefix only where a binding form follows. */
 int freya_parser_at_reference(const Parser *parser, size_t ahead);
 int freya_parser_reference_prefix_ahead(const Parser *parser);
-/* Parameter prefix: [mutable] reference, mutable variable, or
-   none. Stores both modes; a parameter named reference (colon
-   follows) is not a prefix. */
+/* The complete binding mode: MUTABLE or IMMUTABLE, then VALUE
+   or REFERENCE, then optional SHADOW where is_shadow is given. */
+void freya_parser_parse_binding_mode(Parser *parser, int *is_mutable,
+                                     int *is_reference,
+                                     int *is_shadow);
+void freya_parser_parse_binding_mode_restricted(
+    Parser *parser, int *is_mutable, int *is_reference,
+    int *is_shadow, int allow_mutable, int allow_reference,
+    const char *what);
 void freya_parser_parse_param_prefix(Parser *parser, int *is_mutable,
                                     int *is_shadow,
                                     int *is_reference);
-/* Field prefix: [mutable] [reference] field, in that order.
-   The field keyword is mandatory on every storage member. */
 void freya_parser_parse_field_prefix(Parser *parser, int *is_mutable,
                                     int *is_reference);
-/* Return type after 'returns': optional reference mode, then the type.
-   'mutable reference' is diagnosed; the receiving binding decides
-   rebindability. A return type named reference still parses. */
+/* Return type after RETURNS: IMMUTABLE VALUE or IMMUTABLE
+   REFERENCE, then the type. */
 FreyaType *freya_parser_parse_return_type(Parser *parser,
                                          int *return_is_reference);
 /* The removed alias.name module access: a caret diagnostic

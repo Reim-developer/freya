@@ -16,12 +16,12 @@ static void expect_no_leak(const char *source, const char *expected) {
 
 static const char *SHOW =
     "FROM std IMPORT json\n"
-    "PRIVATE FUNCTION show(text: string) RETURNS void:\n"
+    "PRIVATE FUNCTION show(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE void:\n"
     "\tMATCH json::parse(text):\n"
-    "\t\tCASE Success(value):\n"
+    "\t\tCASE Success(IMMUTABLE VALUE value):\n"
     "\t\t\tprint(json::stringify(value))\n"
     "\t\tEND\n"
-    "\t\tCASE Failure(message):\n"
+    "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
     "\t\t\tprint(message)\n"
     "\t\tEND\n"
     "\tEND\n"
@@ -30,7 +30,7 @@ static const char *SHOW =
 static void test_roundtrip(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%sPRIVATE FUNCTION main() RETURNS void:\n"
+             "%sPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tshow(\"{{\\\"name\\\": \\\"freya\\\", \\\"tags\\\": [1, 2.5, true, null]}\")\n"
              "\tshow(\"[[] , {{}, \\\"\\\", 0, -0, 1e3, -0.5E-2]\")\n"
              /* Duplicate keys: last value, first position. */
@@ -48,7 +48,7 @@ static void test_roundtrip(void) {
 static void test_string_escapes_and_unicode(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%sPRIVATE FUNCTION main() RETURNS void:\n"
+             "%sPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              /* JSON escapes: quote, slash, controls, \\u00e9, and a
                 surrogate pair for U+1F600. Stringify emits the
                 decoded UTF-8 raw and re-escapes controls. */
@@ -76,7 +76,7 @@ static void test_string_escapes_and_unicode(void) {
 static void test_invalid_inputs(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%sPRIVATE FUNCTION main() RETURNS void:\n"
+             "%sPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              "\tshow(EMPTY STRING)\n"
              "\tshow(\"[1, 2,]\")\n"
              "\tshow(\"{{\\\"a\\\": 1,}\")\n"
@@ -132,13 +132,13 @@ static void test_invalid_inputs(void) {
 static void test_depth_cap(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%sPRIVATE FUNCTION main() RETURNS void:\n"
-             "\tVARIABLE ok: string = \"[\" * 128 + \"]\" * 128\n"
+             "%sPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+             "\tIMMUTABLE VALUE VARIABLE ok: string = \"[\" * 128 + \"]\" * 128\n"
              "\tMATCH json::parse(ok):\n"
-             "\t\tCASE Success(value):\n"
+             "\t\tCASE Success(IMMUTABLE VALUE value):\n"
              "\t\t\tprint(len(json::stringify(value)))\n"
              "\t\tEND\n"
-             "\t\tCASE Failure(message):\n"
+             "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
              "\t\t\tprint(message)\n"
              "\t\tEND\n"
              "\tEND\n"
@@ -157,15 +157,15 @@ static void test_depth_cap(void) {
 static void test_construct_match_and_propagate(void) {
     expect_no_leak(
         "FROM std IMPORT json\n"
-        "PRIVATE FUNCTION load(text: string) RETURNS Result OF JsonValue AND string:\n"
-        "\tVARIABLE value: JsonValue = json::parse(text) OTHERWISE ERROR\n"
+        "PRIVATE FUNCTION load(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF JsonValue AND string:\n"
+        "\tIMMUTABLE VALUE VARIABLE value: JsonValue = json::parse(text) OTHERWISE ERROR\n"
         "\tRETURN Success(value)\n"
         "END FUNCTION load\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE value: JsonValue = JsonValue::Object(Map OF string TO JsonValue { \"x\": JsonValue::Array(ARRAY JsonValue::Number(1.5), JsonValue::Null, JsonValue::Boolean(TRUE), JsonValue::String(\"s\") END) })\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE value: JsonValue = JsonValue::Object(Map OF string TO JsonValue { \"x\": JsonValue::Array(ARRAY JsonValue::Number(1.5), JsonValue::Null, JsonValue::Boolean(TRUE), JsonValue::String(\"s\") END) })\n"
         "\tprint(json::stringify(value))\n"
         "\tMATCH value:\n"
-        "\t\tCASE JsonValue::Object(fields):\n"
+        "\t\tCASE JsonValue::Object(IMMUTABLE VALUE fields):\n"
         "\t\t\tprint(len(fields))\n"
         "\t\t\tprint(json::stringify(fields AT \"x\"))\n"
         "\t\tEND\n"
@@ -174,18 +174,18 @@ static void test_construct_match_and_propagate(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tMATCH load(\"[3]\"):\n"
-        "\t\tCASE Success(parsed):\n"
+        "\t\tCASE Success(IMMUTABLE VALUE parsed):\n"
         "\t\t\tprint(json::stringify(parsed))\n"
         "\t\tEND\n"
-        "\t\tCASE Failure(message):\n"
+        "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
         "\tMATCH load(\"no\"):\n"
-        "\t\tCASE Success(parsed):\n"
+        "\t\tCASE Success(IMMUTABLE VALUE parsed):\n"
         "\t\t\tprint(json::stringify(parsed))\n"
         "\t\tEND\n"
-        "\t\tCASE Failure(message):\n"
+        "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"
@@ -201,15 +201,15 @@ static void test_construct_match_and_propagate(void) {
 static void test_stringify_hostile_values(void) {
     /* Non-finite numbers are a runtime error, not a fake null. */
     expect_error("FROM std IMPORT json\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(json::stringify(JsonValue::Number(pow(10.0, 400.0))))\n"
     	"END FUNCTION main\n",
                  "non-finite JSON number");
     /* Hand-built nesting past the cap is a runtime error. */
     expect_error("FROM std IMPORT json\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tMUTABLE VARIABLE value: JsonValue = JsonValue::Null\n"
-    	"\tMUTABLE VARIABLE i: integer = 0\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    	"\tMUTABLE VALUE VARIABLE value: JsonValue = JsonValue::Null\n"
+    	"\tMUTABLE VALUE VARIABLE i: integer = 0\n"
     	"\tWHILE i LESS THAN 200:\n"
     	"\t\tBIND JsonValue::Array(ARRAY value END) TO value\n"
     	"\t\tBIND i + 1 TO i\n"
@@ -222,8 +222,8 @@ static void test_stringify_hostile_values(void) {
         size_t baseline = freya_runtime_live_objects();
         RunResult result = run_source(
             "FROM std IMPORT json\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tMUTABLE VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tMUTABLE VALUE VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}\n"
             "\tfields.insert(\"self\", JsonValue::Object(fields))\n"
             "\tprint(json::stringify(JsonValue::Object(fields)))\n"
             "END FUNCTION main\n");
@@ -240,7 +240,7 @@ static void test_stringify_hostile_values(void) {
 static void test_number_precision_is_float(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%sPRIVATE FUNCTION main() RETURNS void:\n"
+             "%sPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              /* Numbers are float: above 2^53 precision is lost,
                 explicitly. */
              "\tshow(\"9007199254740993\")\n"
@@ -252,31 +252,31 @@ static void test_number_precision_is_float(void) {
 
 static void test_type_errors(void) {
     expect_error("FROM std IMPORT json\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(json::parse(1))\n"
     	"END FUNCTION main\n",
                  "argument type mismatch");
     expect_error("FROM std IMPORT json\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(json::stringify(\"x\"))\n"
     	"END FUNCTION main\n",
                  "argument type mismatch");
     expect_error("FROM std IMPORT json\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tVARIABLE value: JsonValue = JsonValue::Number(\"x\")\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    	"\tIMMUTABLE VALUE VARIABLE value: JsonValue = JsonValue::Number(\"x\")\n"
     	"\tprint(json::stringify(value))\n"
     	"END FUNCTION main\n",
                  "expected float, found string");
     expect_error("PRIVATE ENUMERATION JsonValue:\n"
     	"\tMine\n"
     	"END ENUMERATION JsonValue\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(1)\n"
     	"END FUNCTION main\n",
                  "reserved");
     expect_error("FROM std IMPORT json\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
-    	"\tVARIABLE value: JsonValue OF integer = JsonValue::Null\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    	"\tIMMUTABLE VALUE VARIABLE value: JsonValue OF integer = JsonValue::Null\n"
     	"\tprint(json::stringify(value))\n"
     	"END FUNCTION main\n",
                  "is not generic");
@@ -285,7 +285,7 @@ static void test_type_errors(void) {
 static void test_hostile_inputs(void) {
     char source[8192];
     snprintf(source, sizeof source,
-             "%sPRIVATE FUNCTION main() RETURNS void:\n"
+             "%sPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
              /* Escaped and literal spellings of one key collide:
                 last value, first position. */
              "\tshow(\"{{\\\"\\\\u0061\\\": 1, \\\"a\\\": 2, "

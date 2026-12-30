@@ -148,9 +148,9 @@ parse or type error in an imported module, are reported with that
 file's path and location.
 
 ```freya compile-error
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print("before")
-    VARIABLE count: integer = "three"
+    IMMUTABLE VALUE VARIABLE count: integer = "three"
     print(count)
 END FUNCTION main
 ```
@@ -206,8 +206,8 @@ machine. The conditions are:
   deeper than 128.
 
 ```freya runtime-error
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE biggest: integer = 9223372036854775807
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE biggest: integer = 9223372036854775807
     print(biggest + 1)
 END FUNCTION main
 ```

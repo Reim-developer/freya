@@ -14,27 +14,27 @@ Import with: FROM std IMPORT tcp
 END DESCRIPTION
 END COMMENT
 EXPORT CLASS TcpStream:
-	PRIVATE FIELD handle: integer
+	PRIVATE MUTABLE VALUE FIELD handle: integer
 	COMMENT
 	DESCRIPTION
 	The handle is opaque: obtain streams from connect and
 	accept, listeners from bind.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE CONSTRUCTOR(handle: integer)
+	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer)
 	COMMENT
 	DESCRIPTION
 	Connects to host:port. Failure is Failure, never a runtime
 	error.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT STATIC FUNCTION connect(host: string, port: integer) RETURNS Result OF TcpStream AND
+	EXPORT STATIC FUNCTION connect(IMMUTABLE VALUE host: string, IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Result OF TcpStream AND
 		string:
 		MATCH builtin::tcp_connect(host, port):
-			CASE Success(handle):
+			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TcpStream(handle))
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
 			END
 		END
@@ -48,13 +48,13 @@ EXPORT CLASS TcpStream:
 	connect; no stream is created for it.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT STATIC ASYNCHRONOUS FUNCTION connect_asynchronous(host: string,
-		port: integer) RETURNS Future OF (Result OF TcpStream AND string):
+	EXPORT STATIC ASYNCHRONOUS FUNCTION connect_asynchronous(IMMUTABLE VALUE host: string,
+		IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF TcpStream AND string):
 		MATCH AWAIT builtin::asynchronous_tcp_connect(host, port):
-			CASE Success(handle):
+			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TcpStream(handle))
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
 			END
 		END
@@ -64,7 +64,7 @@ EXPORT CLASS TcpStream:
 	Up to max bytes; empty at end of stream.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION read(SELF: SELF, max: integer) RETURNS Result OF string AND string:
+	EXPORT FUNCTION read(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Result OF string AND string:
 		RETURN builtin::tcp_read(SELF.handle, max)
 	END FUNCTION read
 	COMMENT
@@ -73,8 +73,8 @@ EXPORT CLASS TcpStream:
 	of stream, the same 30 second inactivity bound.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT ASYNCHRONOUS FUNCTION read_asynchronous(SELF: SELF,
-		max: integer) RETURNS Future OF (Result OF string AND string):
+	EXPORT ASYNCHRONOUS FUNCTION read_asynchronous(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
 		RETURN AWAIT builtin::asynchronous_tcp_read(SELF.handle, max)
 	END FUNCTION read_asynchronous
 	COMMENT
@@ -82,7 +82,7 @@ EXPORT CLASS TcpStream:
 	Bytes sent.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION write(SELF: SELF, text: string) RETURNS Result OF integer AND string:
+	EXPORT FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 		RETURN builtin::tcp_write(SELF.handle, text)
 	END FUNCTION write
 	COMMENT
@@ -91,8 +91,8 @@ EXPORT CLASS TcpStream:
 	than the text length, as the synchronous form returns.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT ASYNCHRONOUS FUNCTION write_asynchronous(SELF: SELF,
-		text: string) RETURNS Future OF (Result OF integer AND string):
+	EXPORT ASYNCHRONOUS FUNCTION write_asynchronous(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Future OF (Result OF integer AND string):
 		RETURN AWAIT builtin::asynchronous_tcp_write(SELF.handle, text)
 	END FUNCTION write_asynchronous
 	COMMENT
@@ -102,7 +102,7 @@ EXPORT CLASS TcpStream:
 	whose payload is not UTF-8 text.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION read_bytes(SELF: SELF, max: integer) RETURNS Result OF (ARRAY OF integer) AND
+	EXPORT FUNCTION read_bytes(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF integer) AND
 		string:
 		RETURN builtin::tcp_read_bytes(SELF.handle, max)
 	END FUNCTION read_bytes
@@ -111,8 +111,8 @@ EXPORT CLASS TcpStream:
 	The asynchronous form of read_bytes.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT ASYNCHRONOUS FUNCTION read_bytes_asynchronous(SELF: SELF,
-		max: integer) RETURNS Future OF (Result OF (ARRAY OF integer) AND string):
+	EXPORT ASYNCHRONOUS FUNCTION read_bytes_asynchronous(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF (ARRAY OF integer) AND string):
 		RETURN AWAIT builtin::asynchronous_tcp_read_bytes(SELF.handle, max)
 	END FUNCTION read_bytes_asynchronous
 	COMMENT
@@ -122,7 +122,7 @@ EXPORT CLASS TcpStream:
 	value is Failure and sends nothing, never a partial prefix.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION write_bytes(SELF: SELF, bytes: ARRAY OF integer) RETURNS Result OF integer AND
+	EXPORT FUNCTION write_bytes(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF integer AND
 		string:
 		RETURN builtin::tcp_write_bytes(SELF.handle, bytes)
 	END FUNCTION write_bytes
@@ -132,8 +132,8 @@ EXPORT CLASS TcpStream:
 	validated before sending, as the synchronous form.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT ASYNCHRONOUS FUNCTION write_bytes_asynchronous(SELF: SELF,
-		bytes: ARRAY OF integer) RETURNS Future OF (Result OF integer AND string):
+	EXPORT ASYNCHRONOUS FUNCTION write_bytes_asynchronous(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Future OF (Result OF integer AND string):
 		RETURN AWAIT builtin::asynchronous_tcp_write_bytes(SELF.handle, bytes)
 	END FUNCTION write_bytes_asynchronous
 	COMMENT
@@ -144,20 +144,20 @@ EXPORT CLASS TcpStream:
 	reset. Closing twice is a no-op.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION close(SELF: SELF) RETURNS void:
+	EXPORT FUNCTION close(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		builtin::tcp_close(SELF.handle)
 	END FUNCTION close
 END CLASS TcpStream
 
 EXPORT CLASS TcpListener:
-	PRIVATE FIELD handle: integer
+	PRIVATE MUTABLE VALUE FIELD handle: integer
 	COMMENT
 	DESCRIPTION
 	The handle is opaque: obtain streams from connect and
 	accept, listeners from bind.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE CONSTRUCTOR(handle: integer)
+	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer)
 	COMMENT
 	DESCRIPTION
 	Listens on port on all interfaces. Port 0 asks the
@@ -166,12 +166,12 @@ EXPORT CLASS TcpListener:
 	fixed port another process may already hold.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT STATIC FUNCTION bind(port: integer) RETURNS Result OF TcpListener AND string:
+	EXPORT STATIC FUNCTION bind(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Result OF TcpListener AND string:
 		MATCH builtin::tcp_listen(port):
-			CASE Success(handle):
+			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TcpListener(handle))
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
 			END
 		END
@@ -181,12 +181,12 @@ EXPORT CLASS TcpListener:
 	The next connection; blocks until one arrives.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION accept(SELF: SELF) RETURNS Result OF TcpStream AND string:
+	EXPORT FUNCTION accept(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF TcpStream AND string:
 		MATCH builtin::tcp_accept(SELF.handle):
-			CASE Success(handle):
+			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TcpStream(handle))
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
 			END
 		END
@@ -200,13 +200,13 @@ EXPORT CLASS TcpListener:
 	fails it.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT ASYNCHRONOUS FUNCTION accept_asynchronous(SELF: SELF) RETURNS Future OF (Result OF TcpStream AND
+	EXPORT ASYNCHRONOUS FUNCTION accept_asynchronous(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Future OF (Result OF TcpStream AND
 		string):
 		MATCH AWAIT builtin::asynchronous_tcp_accept(SELF.handle):
-			CASE Success(handle):
+			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TcpStream(handle))
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
 			END
 		END
@@ -217,7 +217,7 @@ EXPORT CLASS TcpListener:
 	port when bind asked for port 0.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION local_port(SELF: SELF) RETURNS Result OF integer AND string:
+	EXPORT FUNCTION local_port(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 		RETURN builtin::tcp_local_port(SELF.handle)
 	END FUNCTION local_port
 	COMMENT
@@ -225,7 +225,7 @@ EXPORT CLASS TcpListener:
 	Closes the listener; closing twice is a no-op.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION close(SELF: SELF) RETURNS void:
+	EXPORT FUNCTION close(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		builtin::tcp_close(SELF.handle)
 	END FUNCTION close
 END CLASS TcpListener

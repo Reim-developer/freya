@@ -28,17 +28,17 @@ static RunResult run_trips(int trips, int jit_enabled) {
     char source[4096];
     snprintf(
         source, sizeof source,
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE total: integer = 0\n"
-        "\tMUTABLE VARIABLE i: integer = 0\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN %d:\n"
         "\t\tBIND total + Some(i).value_or(0) TO total\n"
         "\t\tBIND total + MATCH Some(i + 1) "
-        "{ CASE Some(n) THEN n, CASE None THEN 0 } TO total\n"
-        "\t\tVARIABLE m: Maybe OF integer = Some(i + 2)\n"
+        "{ CASE Some(IMMUTABLE VALUE n) THEN n, CASE None THEN 0 } TO total\n"
+        "\t\tIMMUTABLE VALUE VARIABLE m: Maybe OF integer = Some(i + 2)\n"
         "\t\tBIND total + m.value_or(0) TO total\n"
         "\t\tBIND total + MATCH m "
-        "{ CASE Some(n) THEN n, CASE None THEN 0 } TO total\n"
+        "{ CASE Some(IMMUTABLE VALUE n) THEN n, CASE None THEN 0 } TO total\n"
         "\t\tBIND total + None OF integer().value_or(1) "
         "TO total\n"
         "\t\tBIND i + 1 TO i\n"
@@ -117,23 +117,23 @@ void test_regression_204_enum_build_overhead(void) {
         "\tUnsigned(u32)\n"
         "\tRatio(f32)\n"
         "END ENUMERATION Shape\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(MATCH Shape::Circle(2.5) "
-        "{ CASE Circle(r) THEN r, CASE _ THEN 0.0 })\n"
+        "{ CASE Circle(IMMUTABLE VALUE r) THEN r, CASE _ THEN 0.0 })\n"
         "\tprint(MATCH Shape::Point "
         "{ CASE Point THEN 1, CASE _ THEN 0 })\n"
         "\tprint(MATCH Shape::Count(18446744073709551615u64) "
-        "{ CASE Count(n) THEN n, CASE _ THEN 0u64 })\n"
+        "{ CASE Count(IMMUTABLE VALUE n) THEN n, CASE _ THEN 0u64 })\n"
         "\tprint(MATCH Shape::Flag(TRUE) "
-        "{ CASE Flag(b) THEN b, CASE _ THEN FALSE })\n"
+        "{ CASE Flag(IMMUTABLE VALUE b) THEN b, CASE _ THEN FALSE })\n"
         "\tprint(MATCH Shape::Letter('x') "
-        "{ CASE Letter(c) THEN c, CASE _ THEN '?' })\n"
+        "{ CASE Letter(IMMUTABLE VALUE c) THEN c, CASE _ THEN '?' })\n"
         "\tprint(MATCH Shape::Small(-3i32) "
-        "{ CASE Small(n) THEN n, CASE _ THEN 0i32 })\n"
+        "{ CASE Small(IMMUTABLE VALUE n) THEN n, CASE _ THEN 0i32 })\n"
         "\tprint(MATCH Shape::Unsigned(4000000000u32) "
-        "{ CASE Unsigned(n) THEN n, CASE _ THEN 0u32 })\n"
+        "{ CASE Unsigned(IMMUTABLE VALUE n) THEN n, CASE _ THEN 0u32 })\n"
         "\tprint(MATCH Shape::Ratio(1.5f32) "
-        "{ CASE Ratio(n) THEN n, CASE _ THEN 0.0f32 })\n"
+        "{ CASE Ratio(IMMUTABLE VALUE n) THEN n, CASE _ THEN 0.0f32 })\n"
         "\tprint(Some(1) EQUAL Some(1))\n"
         "\tprint(Some(1) EQUAL Some(2))\n"
         "\tprint(None OF integer().is_none())\n"
@@ -153,11 +153,11 @@ void test_regression_204_enum_build_overhead(void) {
        promotion shares the place, exactly as a reference
        field copy does. */
     expect_both(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE m: Maybe OF integer = Some(7)\n"
-        "\tVARIABLE before: Maybe OF integer = m\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE m: Maybe OF integer = Some(7)\n"
+        "\tIMMUTABLE VALUE VARIABLE before: Maybe OF integer = m\n"
         "\tMATCH m:\n"
-        "\t\tCASE Some(REFERENCE n):\n"
+        "\t\tCASE Some(IMMUTABLE REFERENCE n):\n"
         "\t\t\tBIND 99 TO n\n"
         "\t\tEND\n"
         "\t\tCASE None:\n"
@@ -165,12 +165,12 @@ void test_regression_204_enum_build_overhead(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tprint(m.value_or(0))\n"
-        "\tprint(MATCH m { CASE Some(n) THEN n, "
+        "\tprint(MATCH m { CASE Some(IMMUTABLE VALUE n) THEN n, "
         "CASE None THEN 0 })\n"
         "\tprint(before.value_or(0))\n"
-        "\tVARIABLE after: Maybe OF integer = m\n"
+        "\tIMMUTABLE VALUE VARIABLE after: Maybe OF integer = m\n"
         "\tMATCH m:\n"
-        "\t\tCASE Some(REFERENCE n):\n"
+        "\t\tCASE Some(IMMUTABLE REFERENCE n):\n"
         "\t\t\tBIND 100 TO n\n"
         "\t\tEND\n"
         "\t\tCASE None:\n"
@@ -189,13 +189,13 @@ void test_regression_204_enum_build_overhead(void) {
        copy-on-write result master produces), on both
        tiers. */
     expect_both(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE xs: ARRAY OF integer = "
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
         "ARRAY 1, 2 END\n"
-        "\tVARIABLE m: Maybe OF (ARRAY OF integer) = Some(xs)\n"
+        "\tIMMUTABLE VALUE VARIABLE m: Maybe OF (ARRAY OF integer) = Some(xs)\n"
         "\txs.push(3)\n"
         "\tprint(m.value_or(ARRAY END).sum())\n"
-        "\tprint(MATCH m { CASE Some(ys) THEN ys.sum(), "
+        "\tprint(MATCH m { CASE Some(IMMUTABLE VALUE ys) THEN ys.sum(), "
         "CASE None THEN 0 })\n"
         "END FUNCTION main\n",
         "3\n3\n");
@@ -206,7 +206,7 @@ void test_regression_204_enum_build_overhead(void) {
        default evaluates even when the value is present. */
     {
         const char *failing =
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(Some(10 / 0).value_or(0))\n"
             "END FUNCTION main\n";
         RunResult jit = run_source_options(failing, 1, 1);
@@ -218,7 +218,7 @@ void test_regression_204_enum_build_overhead(void) {
     }
     {
         const char *failing =
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(Some(1).value_or(10 / 0))\n"
             "END FUNCTION main\n";
         RunResult jit = run_source_options(failing, 1, 1);

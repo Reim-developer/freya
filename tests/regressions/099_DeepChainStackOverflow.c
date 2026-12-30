@@ -37,7 +37,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     char *source;
 
     /* Inside the bound a long chain still evaluates. */
-    source = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n"
+    source = repeat_join("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(1",
                          " + 1", 400, ")\n"
                          	"END FUNCTION main\n");
@@ -47,7 +47,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     free(source);
 
     /* Past the bound it is a refusal, not a segfault. */
-    source = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n"
+    source = repeat_join("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(1",
                          " + 1", 5000, ")\n"
                          	"END FUNCTION main\n");
@@ -57,8 +57,8 @@ void test_regression_099_deep_chain_stack_overflow(void) {
 
     /* Postfix chains build the same left spine. */
     source = repeat_join(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE xs: ARRAY OF (ARRAY OF integer) = ARRAY ARRAY 1 END END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF (ARRAY OF integer) = ARRAY ARRAY 1 END END\n"
         "\tprint(xs",
         "[0]", 5000, ")\n"
         	"END FUNCTION main\n");
@@ -69,7 +69,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
     /* Nested blocks inside the bound run; past it they are
        refused instead of overflowing the parser stack. */
     {
-        char *open = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n",
+        char *open = repeat_join("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n",
                                  "\tIF TRUE:\n", 100,
                                  "\tprint(7)\n");
         char *close = repeat_join("", "\tEND\n", 100, "END FUNCTION main\n");
@@ -85,7 +85,7 @@ void test_regression_099_deep_chain_stack_overflow(void) {
         free(source);
     }
     {
-        char *open = repeat_join("PRIVATE FUNCTION main() RETURNS void:\n",
+        char *open = repeat_join("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n",
                                  "\tIF TRUE:\n", 5000,
                                  "\tprint(7)\n");
         char *close = repeat_join("", "\tEND\n", 5000, "END FUNCTION main\n");

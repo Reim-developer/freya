@@ -32,49 +32,49 @@ void test_regression_140_concise_mode_removed(void) {
     /* Pipeline, dollar application, sections, backslash
        lambdas, and comprehensions. */
     expect_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(ARRAY 1, 2 END | GREATER THAN print)\n"
         "END FUNCTION main\n");
     expect_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint $ 42\n"
         "END FUNCTION main\n");
     expect_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
         "\tprint(xs.map((+1)).sum())\n"
         "END FUNCTION main\n");
     expect_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE f: Function(integer) RETURNS integer = \\x - GREATER THAN x + 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = \\x - GREATER THAN x + 1\n"
         "\tprint(f(41))\n"
         "END FUNCTION main\n");
     expect_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE xs: ARRAY OF integer = ARRAY x * x | x LESS THAN - ARRAY 1, 2 END END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY x * x | x LESS THAN - ARRAY 1, 2 END END\n"
         "\tprint(xs.sum())\n"
         "END FUNCTION main\n");
 
     /* Juxtaposition, currying, equations, and guards. */
     expect_rejected(
-        "PRIVATE FUNCTION add(x: integer, y: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN x + y\n"
         "END FUNCTION add\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(add 1 2)\n"
         "END FUNCTION main\n");
     expect_rejected(
-        "PRIVATE FUNCTION add(x: integer, y: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN x + y\n"
         "END FUNCTION add\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE inc: Function(integer) RETURNS integer = add(1)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE inc: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = add(1)\n"
         "\tprint(inc(41))\n"
         "END FUNCTION main\n");
     expect_rejected("fib 0 = 0\nfib n = n\n");
     expect_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE total: integer = 40\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE total: integer = 40\n"
         "\tprint(total)\n"
         "END FUNCTION main\n"
         "classify x\n"
@@ -83,38 +83,38 @@ void test_regression_140_concise_mode_removed(void) {
 
     /* Bare prelude names are not values or functions. */
     expect_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(map(1))\n"
         "END FUNCTION main\n");
     expect_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(filter(1))\n"
         "END FUNCTION main\n");
     expect_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(sum(ARRAY 1, 2 END))\n"
         "END FUNCTION main\n");
     expect_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(even(2))\n"
         "END FUNCTION main\n");
 
     /* Composition is not an operator; >> is right shift
        and ^ is bitwise xor. */
     expect_rejected(
-        "PRIVATE FUNCTION inc(x: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION inc(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN x + 1\n"
         "END FUNCTION inc\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE f: Function(integer) RETURNS integer = inc >> inc\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = inc >> inc\n"
         "\tprint(f(40))\n"
         "END FUNCTION main\n");
 
     /* Annotation omission is diagnosed without naming a
        mode. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE total = 42\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE total = 42\n"
         "\tprint(total)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -124,15 +124,15 @@ void test_regression_140_concise_mode_removed(void) {
 
     /* Explicit forms keep working. */
     result = run_source(
-        "PRIVATE FUNCTION total(values: integer...) RETURNS integer:\n"
+        "PRIVATE FUNCTION total(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN values.sum()\n"
         "END FUNCTION total\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE base: integer = 40\n"
-        "\tVARIABLE inc: Function(integer) RETURNS integer = ANONYMOUS FUNCTION AUTO CAPTURE (x: integer) RETURNS integer THEN x + base\n"
-        "\tVARIABLE xs: ARRAY OF integer = ARRAY 1, -2, 3 END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE base: integer = 40\n"
+        "\tIMMUTABLE VALUE VARIABLE inc: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE base (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + base\n"
+        "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, -2, 3 END\n"
         "\tprint(inc(2))\n"
-        "\tprint(xs.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1).filter(ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x GREATER THAN 0).sum())\n"
+        "\tprint(xs.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + 1).filter(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x GREATER THAN 0).sum())\n"
         "\tprint(8 >> 1)\n"
         "\tprint(5 ^ 3)\n"
         "\tprint(total(1, 2, 3))\n"

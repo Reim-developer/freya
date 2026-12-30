@@ -9,7 +9,7 @@ END DESCRIPTION
 END COMMENT
 PRIVATE FROM mid IMPORT add AS sum
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(mid::add(1, 2))
 	print(sum(3, 4))
 	print(mid::ANSWER)

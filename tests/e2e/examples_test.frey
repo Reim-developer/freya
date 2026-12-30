@@ -7,70 +7,70 @@ DESCRIPTION
 Examples run with exact output, and check cleanly.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS integer:
-	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
-	VARIABLE names: ARRAY OF string =
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
+	IMMUTABLE VALUE VARIABLE names: ARRAY OF string =
 		ARRAY "hello.frey", "fib.frey", "structures.frey", "classes.frey", "reflection.frey", "operators.frey", "iterators.frey", "closures.frey", "adapters.frey", "core.frey", "tuples.frey", "propagation.frey", "arguments.frey", "interpolation.frey", "stdlib.frey", "traits.frey", "numeric.frey", "unicode.frey", "collections.frey", "generators.frey", "json.frey", "asynchronous.frey", "ffi.frey", "explicit_functions.frey", "threads.frey", "word_count.frey", "patterns.frey", "overloading.frey" END
-	VARIABLE expected: ARRAY OF string =
+	IMMUTABLE VALUE VARIABLE expected: ARRAY OF string =
 		ARRAY "hello, freya\n", "6765\n", "10\n", "10\n20\n25\n3\nmain\n7\n25\n1\n", "class\n2\nfalse\nTagged\ntrue\nItem\nfield 'secret' of class Item is private; reflection does not bypass visibility\n\"tag=item\"\n{{\"host\":\"localhost\",\"port\":8080,\"tags\":[\"a\",\"b\"]}\nlocalhost\n8080\n", "2\n1024\n-4\n1024\n-4\n-4\nababab\n61\nbig\ntrue\ntrue\n2\nell\n4\ntrue\n", "4\n9\n42\n10\n20\n30\na\nb\n0\n1\n2\n0\n1\n2\n3\n", "41\n42\n36\n42\n41\n120\n", "56\n6\n0\na\n1\nb\n20\n", "apple, fig, pear\n60\nFREYA\n43\ntrue\n42\n", "42\nfreya\n3\n2\n", "42\n-1\ntrue\n", "hello, world!\nhello, world?\n10\n", "hello, freya! n=43\n{{literal}} brace\n", "1\n0\nunset\n", "[vec]\n4\n5\ntrue\ntrue\n4\n6\n[vec]\nvec\nvec\n3\n", "42\n18446744073709551615\n0\n0.300000012\n42\n", "6\n10\né\n😀\n   42|3.14\n", "2\nb\na\ntrue\n3\n", "20\n0\n1\n4\n9\n", "{{\"name\":\"freya\",\"tags\":[1,2.5,true,null]}\n\"freya\"\ninvalid JSON at byte 3: unexpected end of data\n", "242\n", "42\n3\n2\n5\n1234\n", "10\n42\n42\n42\n", "150\n", "the: 4\nfox: 2\ndog: 2\nquick: 1\nbrown: 1\njumps: 1\nover: 1\nlazy: 1\nruns: 1\nand: 1\nsleeps: 1\ndistinct: 11\n", "zero\nbig\nsmall\ninner none\nnone\nnamed\n7\nmid\nnegative\n1\nyes\n18\nguarded\n", "integer 42\nstring freya\nconcrete vec\ndynamic vec\n15\n13\n7\n4\ninteger 1\ngeneric\ngeneric array\ngeneric\n1\n3\nshow generic\nshow array\n4\n", END
-	MUTABLE VARIABLE i: integer = 0
+	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN len(names):
-		VARIABLE file: string = path::join(h.subject, names AT i)
-		VARIABLE ran: process::Output = h.run(ARRAY "run", file END)
+		IMMUTABLE VALUE VARIABLE file: string = path::join(h.subject, names AT i)
+		IMMUTABLE VALUE VARIABLE ran: process::Output = h.run(ARRAY "run", file END)
 		h.check("example {names AT i}", ran.status EQUAL 0 AND ran.stdout EQUAL expected AT i,
 			"rc={ran.status} out={ran.stdout} err={ran.stderr}")
-		VARIABLE checked: process::Output = h.run(ARRAY "check", file END)
+		IMMUTABLE VALUE VARIABLE checked: process::Output = h.run(ARRAY "check", file END)
 		h.check("check {names AT i}", checked.status EQUAL 0 AND checked.stdout EQUAL EMPTY STRING,
 			"rc={checked.status} err={checked.stderr}")
 		BIND i + 1 TO i
 	END
-	VARIABLE generics: string = path::join(h.subject, "generics/main.frey")
-	VARIABLE generics_run: process::Output = h.run(ARRAY "run", generics END)
+	IMMUTABLE VALUE VARIABLE generics: string = path::join(h.subject, "generics/main.frey")
+	IMMUTABLE VALUE VARIABLE generics_run: process::Output = h.run(ARRAY "run", generics END)
 	h.check("example generics/main.frey", generics_run.status EQUAL 0 AND generics_run.stdout EQUAL
 		"42\nfreya\n7\n",
 		"rc={generics_run.status} out={generics_run.stdout} err={generics_run.stderr}")
-	VARIABLE generics_disasm: process::Output = h.run(ARRAY "disasm", generics END)
+	IMMUTABLE VALUE VARIABLE generics_disasm: process::Output = h.run(ARRAY "disasm", generics END)
 	h.check("disasm qualified instantiations", generics_disasm.status EQUAL 0 AND
 		count_occurrences(generics_disasm.stdout, "function containers.identity OF integer") EQUAL
 		1 AND generics_disasm.stdout
 		.contains("function containers.wrap OF containers.Box OF integer"),
 		"rc={generics_disasm.status} out={generics_disasm.stdout} err={generics_disasm.stderr}")
-	VARIABLE no_jit: process::Output =
+	IMMUTABLE VALUE VARIABLE no_jit: process::Output =
 		h.run(ARRAY "run", "--no-jit", path::join(h.subject, "hello.frey") END)
 	h.check("no-jit hello", no_jit.status EQUAL 0 AND no_jit.stdout EQUAL "hello, freya\n", no_jit
 		.stdout)
-	VARIABLE reexport: process::Output =
+	IMMUTABLE VALUE VARIABLE reexport: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "reexport/main.frey") END)
 	h.check("example reexport", reexport.status EQUAL 0 AND reexport.stdout EQUAL "3\n7\n42\n",
 		"rc={reexport.status} out={reexport.stdout} err={reexport.stderr}")
-	VARIABLE explicit_import: process::Output =
+	IMMUTABLE VALUE VARIABLE explicit_import: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "explicit_import/main.frey") END)
 	h.check("example explicit_import", explicit_import.status EQUAL 0 AND explicit_import.stdout EQUAL
 		"3\n42\n", "rc={explicit_import.status} out={explicit_import.stdout} err={explicit_import.stderr}")
-	VARIABLE crate_modules: process::Output =
+	IMMUTABLE VALUE VARIABLE crate_modules: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "crate-modules/src/main.frey") END)
 	h.check("example crate-modules", crate_modules.status EQUAL 0 AND crate_modules.stdout EQUAL
 		"242\n207\nFreya\n",
 		"rc={crate_modules.status} out={crate_modules.stdout} err={crate_modules.stderr}")
-	VARIABLE build_system: process::Output =
+	IMMUTABLE VALUE VARIABLE build_system: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "build-system/src/main.frey") END)
 	h.check("example build-system", build_system.status EQUAL 0 AND build_system.stdout EQUAL
 		"42\n", "rc={build_system.status} out={build_system.stdout} err={build_system.stderr}")
-	VARIABLE tour: process::Output =
+	IMMUTABLE VALUE VARIABLE tour: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "stdlib_modules.frey") END)
 	h.check("example stdlib_modules", tour.status EQUAL 0 AND tour.stdout EQUAL
 		"9\n00042\n12\n18\na/c\n64\non\n2m 05s\nhi\n",
 		"rc={tour.status} out={tour.stdout} err={tour.stderr}")
-	VARIABLE testing_run: process::Output =
+	IMMUTABLE VALUE VARIABLE testing_run: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "testing.frey") END)
 	h.check("example testing run", testing_run.status EQUAL 0 AND testing_run.stdout EQUAL "10\n",
 		"rc={testing_run.status} out={testing_run.stdout}")
-	VARIABLE testing_test: process::Output =
+	IMMUTABLE VALUE VARIABLE testing_test: process::Output =
 		h.run(ARRAY "test", path::join(h.subject, "testing.frey") END)
 	h.check("example testing test", testing_test.status EQUAL 0 AND testing_test.stdout
 		.ends_with("4 passed, 0 failed, 1 skipped\n"),
 		"rc={testing_test.status} out={testing_test.stdout}")
-	VARIABLE fib_disasm: process::Output =
+	IMMUTABLE VALUE VARIABLE fib_disasm: process::Output =
 		h.run(ARRAY "disasm", path::join(h.subject, "fib.frey") END)
 	h.check("disasm fib", fib_disasm.status EQUAL 0 AND fib_disasm.stdout
 		.contains("function fib/1") AND fib_disasm.stdout.contains("CALL") AND fib_disasm.stdout
@@ -79,19 +79,19 @@ PRIVATE FUNCTION main() RETURNS integer:
 	RETURN h.finish("examples", 67)
 END FUNCTION main
 
-PRIVATE FUNCTION count_occurrences(text: string, needle: string) RETURNS integer:
-	MUTABLE VARIABLE count: integer = 0
-	MUTABLE VARIABLE rest: string = text
+PRIVATE FUNCTION count_occurrences(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE count: integer = 0
+	MUTABLE VALUE VARIABLE rest: string = text
 	WHILE rest.contains(needle):
 		BIND count + 1 TO count
-		VARIABLE at: integer = index_of(rest, needle)
+		IMMUTABLE VALUE VARIABLE at: integer = index_of(rest, needle)
 		BIND rest AT (at + len(needle))..len(rest) TO rest
 	END
 	RETURN count
 END FUNCTION count_occurrences
 
-PRIVATE FUNCTION index_of(text: string, needle: string) RETURNS integer:
-	MUTABLE VARIABLE i: integer = 0
+PRIVATE FUNCTION index_of(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i + len(needle) LESS THAN OR EQUAL len(text):
 		IF text AT i..(i + len(needle)) EQUAL needle:
 			RETURN i

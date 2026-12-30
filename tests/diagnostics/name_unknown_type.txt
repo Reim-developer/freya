@@ -1,6 +1,6 @@
 exit: 1
-name_unknown_type.frey:2:14: error[E0303]: unknown type 'integr'
+name_unknown_type.frey:2:30: error[E0303]: unknown type 'integr'
   |
-2 |     VARIABLE x: integr = 1
-  |                 ^^^^^^ unknown type
+2 |     IMMUTABLE VALUE VARIABLE x: integr = 1
+  |                                 ^^^^^^ unknown type
   = help: did you mean 'integer'?

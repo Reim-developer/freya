@@ -40,20 +40,6 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         any_reference = 1;
                     }
                 }
-                if (stmt->is_mutable && any_reference) {
-                    freya_checker_diag_ex(
-                        checker, stmt->span,
-                        FREYA_DIAG_MUTABILITY_IMMUTABLE,
-                        "ambiguous mutable destructuring",
-                        "write 'MUTABLE REFERENCE' on the "
-                        "reference binding itself, and "
-                        "'MUTABLE VARIABLE' only when every "
-                        "binding is plain",
-                        "'MUTABLE VARIABLE' destructuring with a "
-                        "reference binding is ambiguous: mutable "
-                        "governs rebinding, which is per-binding "
-                        "for references");
-                }
                 actual = any_reference
                              ? freya_checker_check_reference_expr(
                                    checker, stmt->expr, expected, 0,
@@ -122,9 +108,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 }
                 freya_checker_declare_symbol_shadow(
                     checker, binding->name, binding->type,
-                    binding->is_reference
-                        ? binding->is_mutable
-                        : stmt->is_mutable,
+                    binding->is_mutable,
                     binding->is_reference, binding->is_shadow,
                     binding->span,
                     &binding->is_captured, &binding->result_used);
@@ -161,8 +145,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 char prefix[224];
                 snprintf(what, sizeof what, "variable '%s'",
                          stmt->name);
-                snprintf(prefix, sizeof prefix, "%sVARIABLE %s",
-                         stmt->is_mutable ? "MUTABLE " : "",
+                snprintf(prefix, sizeof prefix, "%s %s %sVARIABLE %s",
+                         stmt->is_mutable ? "MUTABLE" : "IMMUTABLE",
+                         stmt->is_reference ? "REFERENCE" : "VALUE",
+                         stmt->is_shadow ? "SHADOW " : "",
                          stmt->name);
                 freya_checker_diag_missing_annotation(
                     checker, stmt->name_span, what, actual, prefix,
@@ -514,7 +500,9 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             if (arm->binding != NULL &&
                 arm->binding_type != NULL) {
                 freya_checker_declare_symbol_shadow(
-                    checker, arm->binding, arm->binding_type, 0, 0,
+                    checker, arm->binding, arm->binding_type,
+                    arm->binding_is_mutable,
+                    arm->binding_is_reference,
                     arm->binding_is_shadow, arm->binding_span,
                     &arm->binding_is_captured, NULL);
             }
@@ -548,8 +536,12 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             freya_checker_validate_type(checker, stmt->declared, 0,
                                         "a resource");
         }
-        actual = freya_checker_check_expr(checker, stmt->expr,
-                                          stmt->declared);
+        actual = stmt->is_reference
+                     ? freya_checker_check_reference_expr(
+                           checker, stmt->expr, stmt->declared, 0,
+                           "a reference resource binding")
+                     : freya_checker_check_expr(checker, stmt->expr,
+                                                stmt->declared);
         if (stmt->declared == NULL) {
             stmt->declared = actual;
             if (stmt->annotation_missing) {
@@ -569,9 +561,9 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                                       "resource type mismatch");
         }
         mark = freya_checker_scope_enter(checker);
-        /* Mutable so close may take mutable variable self. */
         freya_checker_declare_symbol_shadow(
-            checker, stmt->name, stmt->declared, 1, 0,
+            checker, stmt->name, stmt->declared, stmt->is_mutable,
+            stmt->is_reference,
             stmt->is_shadow, stmt->name_span,
             &stmt->is_captured, NULL);
         /* Checking the synthesized close lambda here gives a
@@ -807,8 +799,10 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 char prefix[224];
                 snprintf(what, sizeof what, "loop variable '%s'",
                          stmt->name);
-                snprintf(prefix, sizeof prefix, "FOR %s%s",
-                         stmt->is_mutable ? "MUTABLE VARIABLE " : "",
+                snprintf(prefix, sizeof prefix, "FOR %s %s %s%s",
+                         stmt->is_mutable ? "MUTABLE" : "IMMUTABLE",
+                         stmt->is_reference ? "REFERENCE" : "VALUE",
+                         stmt->is_shadow ? "SHADOW " : "",
                          stmt->name);
                 freya_checker_diag_missing_annotation(
                     checker, stmt->name_span, what, elem, prefix,

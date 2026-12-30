@@ -36,7 +36,7 @@ caller does not name one. Zero disables following: the 3xx
 body is returned like any other response body.
 END DESCRIPTION
 END COMMENT
-EXPORT CONSTANT DEFAULT_MAX_REDIRECTS: integer = 10
+EXPORT IMMUTABLE VALUE CONSTANT DEFAULT_MAX_REDIRECTS: integer = 10
 
 COMMENT
 DESCRIPTION
@@ -48,7 +48,7 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION get(url: string) RETURNS Result OF string AND string:
+EXPORT FUNCTION get(IMMUTABLE VALUE url: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
 	RETURN builtin::https_get(url)
 END FUNCTION get
 
@@ -62,7 +62,7 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION get_ca(url: string, ca_pem: string) RETURNS Result OF string AND string:
+EXPORT FUNCTION get_ca(IMMUTABLE VALUE url: string, IMMUTABLE VALUE ca_pem: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
 	RETURN builtin::https_get_ca(url, ca_pem)
 END FUNCTION get_ca
 
@@ -72,7 +72,7 @@ Asynchronous form of get: the fetch runs off the event loop and the
 future completes with the same Result.
 END DESCRIPTION
 END COMMENT
-EXPORT ASYNCHRONOUS FUNCTION get_asynchronous(url: string) RETURNS Future OF (Result OF string AND
+EXPORT ASYNCHRONOUS FUNCTION get_asynchronous(IMMUTABLE VALUE url: string) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND
 	string):
 	RETURN AWAIT builtin::asynchronous_https_get(url)
 END FUNCTION get_asynchronous
@@ -82,8 +82,8 @@ DESCRIPTION
 Asynchronous form of get_ca.
 END DESCRIPTION
 END COMMENT
-EXPORT ASYNCHRONOUS FUNCTION get_ca_asynchronous(url: string,
-	ca_pem: string) RETURNS Future OF (Result OF string AND string):
+EXPORT ASYNCHRONOUS FUNCTION get_ca_asynchronous(IMMUTABLE VALUE url: string,
+	IMMUTABLE VALUE ca_pem: string) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
 	RETURN AWAIT builtin::asynchronous_https_get_ca(url, ca_pem)
 END FUNCTION get_ca_asynchronous
 
@@ -98,7 +98,7 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION get_any_scheme(url: string) RETURNS Result OF string AND string:
+EXPORT FUNCTION get_any_scheme(IMMUTABLE VALUE url: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
 	RETURN builtin::http_get(url)
 END FUNCTION get_any_scheme
 
@@ -146,15 +146,15 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION request(method: string, url: string, headers: ARRAY OF string, body: string =
-	EMPTY STRING, max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE,
-	ca_pem: string = EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string =
-	EMPTY STRING, proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF string AND string:
+EXPORT FUNCTION request(IMMUTABLE VALUE method: string, IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string, IMMUTABLE VALUE body: string =
+	EMPTY STRING, IMMUTABLE VALUE max_redirects: integer = 10, IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE,
+	IMMUTABLE VALUE ca_pem: string = EMPTY STRING, IMMUTABLE VALUE proxy_url: string = EMPTY STRING, IMMUTABLE VALUE proxy_username: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_password: string = EMPTY STRING, IMMUTABLE VALUE use_env_proxy: boolean = FALSE,
+	IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer = 30000,
+	IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE use_cookie_jar: boolean = FALSE, IMMUTABLE VALUE cookie_jar: ARRAY OF string = ARRAY END,
+	IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Result OF string AND string:
 	RETURN builtin::http_request(method, url, headers, body, max_redirects, allow_https_downgrade,
 		ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy, connect_timeout_ms,
 		read_timeout_ms, total_timeout_ms, http_version, accept_encoding, client_cert_pem,
@@ -168,15 +168,15 @@ the event loop and the future completes with the same
 Result.
 END DESCRIPTION
 END COMMENT
-EXPORT ASYNCHRONOUS FUNCTION request_asynchronous(method: string, url: string,
-	headers: ARRAY OF string, body: string = EMPTY STRING, max_redirects: integer = 10,
-	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
-	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Future OF (Result OF string AND string):
+EXPORT ASYNCHRONOUS FUNCTION request_asynchronous(IMMUTABLE VALUE method: string, IMMUTABLE VALUE url: string,
+	IMMUTABLE VALUE headers: ARRAY OF string, IMMUTABLE VALUE body: string = EMPTY STRING, IMMUTABLE VALUE max_redirects: integer = 10,
+	IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE, IMMUTABLE VALUE ca_pem: string = EMPTY STRING, IMMUTABLE VALUE proxy_url: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_username: string = EMPTY STRING, IMMUTABLE VALUE proxy_password: string = EMPTY STRING,
+	IMMUTABLE VALUE use_env_proxy: boolean = FALSE, IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer =
+	30000, IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE use_cookie_jar: boolean = FALSE, IMMUTABLE VALUE cookie_jar: ARRAY OF string = ARRAY END,
+	IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
 	RETURN AWAIT builtin::asynchronous_http_request(method, url, headers, body, max_redirects,
 		allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy,
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
@@ -192,14 +192,14 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION get_follow(url: string, max_redirects: integer = 10,
-	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
-	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF string AND string:
+EXPORT FUNCTION get_follow(IMMUTABLE VALUE url: string, IMMUTABLE VALUE max_redirects: integer = 10,
+	IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE, IMMUTABLE VALUE ca_pem: string = EMPTY STRING, IMMUTABLE VALUE proxy_url: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_username: string = EMPTY STRING, IMMUTABLE VALUE proxy_password: string = EMPTY STRING,
+	IMMUTABLE VALUE use_env_proxy: boolean = FALSE, IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer =
+	30000, IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE use_cookie_jar: boolean = FALSE, IMMUTABLE VALUE cookie_jar: ARRAY OF string = ARRAY END,
+	IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Result OF string AND string:
 	RETURN request("GET", url, ARRAY END, max_redirects: max_redirects,
 		allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url,
 		proxy_username: proxy_username, proxy_password: proxy_password,
@@ -216,14 +216,14 @@ DESCRIPTION
 Asynchronous form of get_follow.
 END DESCRIPTION
 END COMMENT
-EXPORT ASYNCHRONOUS FUNCTION get_follow_asynchronous(url: string, max_redirects: integer = 10,
-	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
-	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Future OF (Result OF string AND string):
+EXPORT ASYNCHRONOUS FUNCTION get_follow_asynchronous(IMMUTABLE VALUE url: string, IMMUTABLE VALUE max_redirects: integer = 10,
+	IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE, IMMUTABLE VALUE ca_pem: string = EMPTY STRING, IMMUTABLE VALUE proxy_url: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_username: string = EMPTY STRING, IMMUTABLE VALUE proxy_password: string = EMPTY STRING,
+	IMMUTABLE VALUE use_env_proxy: boolean = FALSE, IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer =
+	30000, IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE use_cookie_jar: boolean = FALSE, IMMUTABLE VALUE cookie_jar: ARRAY OF string = ARRAY END,
+	IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
 	RETURN AWAIT request_asynchronous("GET", url, ARRAY END, max_redirects: max_redirects,
 		allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url,
 		proxy_username: proxy_username, proxy_password: proxy_password,
@@ -247,11 +247,11 @@ alone.
 END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE HttpResponse:
-	EXPORT FIELD status: integer
-	EXPORT FIELD headers: ARRAY OF string
-	EXPORT FIELD body: string
-	EXPORT FIELD cookies: ARRAY OF string
-	EXPORT FIELD version: string
+	EXPORT MUTABLE VALUE FIELD status: integer
+	EXPORT MUTABLE VALUE FIELD headers: ARRAY OF string
+	EXPORT MUTABLE VALUE FIELD body: string
+	EXPORT MUTABLE VALUE FIELD cookies: ARRAY OF string
+	EXPORT MUTABLE VALUE FIELD version: string
 END STRUCTURE HttpResponse
 
 COMMENT
@@ -265,26 +265,26 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION request_full(method: string, url: string, headers: ARRAY OF string, body: string =
-	EMPTY STRING, max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE,
-	ca_pem: string = EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string =
-	EMPTY STRING, proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
+EXPORT FUNCTION request_full(IMMUTABLE VALUE method: string, IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string, IMMUTABLE VALUE body: string =
+	EMPTY STRING, IMMUTABLE VALUE max_redirects: integer = 10, IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE,
+	IMMUTABLE VALUE ca_pem: string = EMPTY STRING, IMMUTABLE VALUE proxy_url: string = EMPTY STRING, IMMUTABLE VALUE proxy_username: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_password: string = EMPTY STRING, IMMUTABLE VALUE use_env_proxy: boolean = FALSE,
+	IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer = 30000,
+	IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE use_cookie_jar: boolean = FALSE, IMMUTABLE VALUE cookie_jar: ARRAY OF string = ARRAY END,
+	IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
 	MATCH builtin::http_request_full(method, url, headers, body, max_redirects,
 		allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy,
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
 		client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth):
-		CASE Success(parts):
-			VARIABLE (status: integer, response_headers: ARRAY OF string, response_body: string,
-				response_cookies: ARRAY OF string, response_version: string) = parts
+		CASE Success(IMMUTABLE VALUE parts):
+			VARIABLE (IMMUTABLE VALUE status: integer, IMMUTABLE VALUE response_headers: ARRAY OF string, IMMUTABLE VALUE response_body: string,
+				IMMUTABLE VALUE response_cookies: ARRAY OF string, IMMUTABLE VALUE response_version: string) = parts
 			RETURN Success(NEW HttpResponse(status: status, headers: response_headers,
 				body: response_body, cookies: response_cookies, version: response_version))
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			RETURN Failure(message)
 		END
 	END
@@ -295,26 +295,26 @@ DESCRIPTION
 Asynchronous form of request_full.
 END DESCRIPTION
 END COMMENT
-EXPORT ASYNCHRONOUS FUNCTION request_full_asynchronous(method: string, url: string,
-	headers: ARRAY OF string, body: string = EMPTY STRING, max_redirects: integer = 10,
-	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
-	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, use_cookie_jar: boolean = FALSE, cookie_jar: ARRAY OF string = ARRAY END,
-	allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Future OF (Result OF HttpResponse AND string):
+EXPORT ASYNCHRONOUS FUNCTION request_full_asynchronous(IMMUTABLE VALUE method: string, IMMUTABLE VALUE url: string,
+	IMMUTABLE VALUE headers: ARRAY OF string, IMMUTABLE VALUE body: string = EMPTY STRING, IMMUTABLE VALUE max_redirects: integer = 10,
+	IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE, IMMUTABLE VALUE ca_pem: string = EMPTY STRING, IMMUTABLE VALUE proxy_url: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_username: string = EMPTY STRING, IMMUTABLE VALUE proxy_password: string = EMPTY STRING,
+	IMMUTABLE VALUE use_env_proxy: boolean = FALSE, IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer =
+	30000, IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE use_cookie_jar: boolean = FALSE, IMMUTABLE VALUE cookie_jar: ARRAY OF string = ARRAY END,
+	IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Future OF (Result OF HttpResponse AND string):
 	MATCH AWAIT builtin::asynchronous_http_request_full(method, url, headers, body, max_redirects,
 		allow_https_downgrade, ca_pem, proxy_url, proxy_username, proxy_password, use_env_proxy,
 		connect_timeout_ms, read_timeout_ms, total_timeout_ms, http_version, accept_encoding,
 		client_cert_pem, client_key_pem, use_cookie_jar, cookie_jar, allow_ntlm_proxy_auth):
-		CASE Success(parts):
-			VARIABLE (status: integer, response_headers: ARRAY OF string, response_body: string,
-				response_cookies: ARRAY OF string, response_version: string) = parts
+		CASE Success(IMMUTABLE VALUE parts):
+			VARIABLE (IMMUTABLE VALUE status: integer, IMMUTABLE VALUE response_headers: ARRAY OF string, IMMUTABLE VALUE response_body: string,
+				IMMUTABLE VALUE response_cookies: ARRAY OF string, IMMUTABLE VALUE response_version: string) = parts
 			RETURN Success(NEW HttpResponse(status: status, headers: response_headers,
 				body: response_body, cookies: response_cookies, version: response_version))
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			RETURN Failure(message)
 		END
 	END
@@ -326,13 +326,13 @@ Every value of the named response header, in wire order.
 The name matches case-insensitively; values are trimmed.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION headers_all(response: HttpResponse, name: string) RETURNS ARRAY OF string:
-	MUTABLE VARIABLE values: ARRAY OF string = ARRAY END
-	FOR line: string IN response.headers:
-		VARIABLE parts: ARRAY OF string = line.split(":")
+EXPORT FUNCTION headers_all(IMMUTABLE VALUE response: HttpResponse, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
+	MUTABLE VALUE VARIABLE values: ARRAY OF string = ARRAY END
+	FOR IMMUTABLE VALUE line: string IN response.headers:
+		IMMUTABLE VALUE VARIABLE parts: ARRAY OF string = line.split(":")
 		IF len(parts) GREATER THAN 1 AND parts AT 0.lower() EQUAL name.lower():
-			MUTABLE VARIABLE value: string = parts AT 1
-			MUTABLE VARIABLE at: integer = 2
+			MUTABLE VALUE VARIABLE value: string = parts AT 1
+			MUTABLE VALUE VARIABLE at: integer = 2
 			WHILE at LESS THAN len(parts):
 				BIND value + ":" + parts AT at TO value
 				BIND at + 1 TO at
@@ -350,8 +350,8 @@ the response does not carry it. Use headers_all when
 duplicates matter.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION header(response: HttpResponse, name: string) RETURNS Maybe OF string:
-	VARIABLE values: ARRAY OF string = headers_all(response, name)
+EXPORT FUNCTION header(IMMUTABLE VALUE response: HttpResponse, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF string:
+	IMMUTABLE VALUE VARIABLE values: ARRAY OF string = headers_all(response, name)
 	IF len(values) EQUAL 0:
 		RETURN None
 	END
@@ -370,23 +370,23 @@ headers are appended after them.
 END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Session:
-	EXPORT FIELD headers: ARRAY OF string
-	EXPORT FIELD cookies: ARRAY OF string
-	EXPORT FIELD max_redirects: integer
-	EXPORT FIELD allow_https_downgrade: boolean
-	EXPORT FIELD ca_pem: string
-	EXPORT FIELD proxy_url: string
-	EXPORT FIELD proxy_username: string
-	EXPORT FIELD proxy_password: string
-	EXPORT FIELD use_env_proxy: boolean
-	EXPORT FIELD connect_timeout_ms: integer
-	EXPORT FIELD read_timeout_ms: integer
-	EXPORT FIELD total_timeout_ms: integer
-	EXPORT FIELD http_version: string
-	EXPORT FIELD accept_encoding: string
-	EXPORT FIELD client_cert_pem: string
-	EXPORT FIELD client_key_pem: string
-	EXPORT FIELD allow_ntlm_proxy_auth: boolean
+	EXPORT MUTABLE VALUE FIELD headers: ARRAY OF string
+	EXPORT MUTABLE VALUE FIELD cookies: ARRAY OF string
+	EXPORT MUTABLE VALUE FIELD max_redirects: integer
+	EXPORT MUTABLE VALUE FIELD allow_https_downgrade: boolean
+	EXPORT MUTABLE VALUE FIELD ca_pem: string
+	EXPORT MUTABLE VALUE FIELD proxy_url: string
+	EXPORT MUTABLE VALUE FIELD proxy_username: string
+	EXPORT MUTABLE VALUE FIELD proxy_password: string
+	EXPORT MUTABLE VALUE FIELD use_env_proxy: boolean
+	EXPORT MUTABLE VALUE FIELD connect_timeout_ms: integer
+	EXPORT MUTABLE VALUE FIELD read_timeout_ms: integer
+	EXPORT MUTABLE VALUE FIELD total_timeout_ms: integer
+	EXPORT MUTABLE VALUE FIELD http_version: string
+	EXPORT MUTABLE VALUE FIELD accept_encoding: string
+	EXPORT MUTABLE VALUE FIELD client_cert_pem: string
+	EXPORT MUTABLE VALUE FIELD client_key_pem: string
+	EXPORT MUTABLE VALUE FIELD allow_ntlm_proxy_auth: boolean
 END STRUCTURE Session
 
 COMMENT
@@ -401,14 +401,14 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION session(headers: ARRAY OF string = ARRAY END, cookies: ARRAY OF string = ARRAY END,
-	max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string =
-	EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string = EMPTY STRING,
-	proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Session:
+EXPORT FUNCTION session(IMMUTABLE VALUE headers: ARRAY OF string = ARRAY END, IMMUTABLE VALUE cookies: ARRAY OF string = ARRAY END,
+	IMMUTABLE VALUE max_redirects: integer = 10, IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE, IMMUTABLE VALUE ca_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_url: string = EMPTY STRING, IMMUTABLE VALUE proxy_username: string = EMPTY STRING,
+	IMMUTABLE VALUE proxy_password: string = EMPTY STRING, IMMUTABLE VALUE use_env_proxy: boolean = FALSE,
+	IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer = 30000,
+	IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Session:
 	RETURN NEW Session(headers: headers, cookies: cookies, max_redirects: max_redirects,
 		allow_https_downgrade: allow_https_downgrade, ca_pem: ca_pem, proxy_url: proxy_url,
 		proxy_username: proxy_username, proxy_password: proxy_password,
@@ -427,14 +427,14 @@ IMPLEMENT Session:
 	updated jar replaces session.cookies on success.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION request(MUTABLE VARIABLE SELF: Session, method: string, url: string,
-		headers: ARRAY OF string = ARRAY END, body: string =
-		EMPTY STRING) RETURNS Result OF HttpResponse AND string:
-		MUTABLE VARIABLE sent: ARRAY OF string = SELF.headers
-		FOR line: string IN headers:
+	EXPORT FUNCTION request(MUTABLE VALUE SELF: Session, IMMUTABLE VALUE method: string, IMMUTABLE VALUE url: string,
+		IMMUTABLE VALUE headers: ARRAY OF string = ARRAY END, IMMUTABLE VALUE body: string =
+		EMPTY STRING) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
+		MUTABLE VALUE VARIABLE sent: ARRAY OF string = SELF.headers
+		FOR IMMUTABLE VALUE line: string IN headers:
 			sent.push(line)
 		END
-		VARIABLE result: Result OF HttpResponse AND string =
+		IMMUTABLE VALUE VARIABLE result: Result OF HttpResponse AND string =
 			request_full(method, url, sent, body: body, max_redirects: SELF.max_redirects,
 			allow_https_downgrade: SELF.allow_https_downgrade, ca_pem: SELF.ca_pem,
 			proxy_url: SELF.proxy_url, proxy_username: SELF.proxy_username,
@@ -445,37 +445,37 @@ IMPLEMENT Session:
 			client_key_pem: SELF.client_key_pem, use_cookie_jar: TRUE, cookie_jar: SELF.cookies,
 			allow_ntlm_proxy_auth: SELF.allow_ntlm_proxy_auth)
 		MATCH result:
-			CASE Success(response):
+			CASE Success(IMMUTABLE VALUE response):
 				BIND response.cookies TO SELF.cookies
 			END
-			CASE Failure(message):
+			CASE Failure(IMMUTABLE VALUE message):
 				DO NOTHING
 			END
 		END
 		RETURN result
 	END FUNCTION request
-	EXPORT FUNCTION get(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
-		ARRAY END) RETURNS Result OF HttpResponse AND string:
+	EXPORT FUNCTION get(MUTABLE VALUE SELF: Session, IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string =
+		ARRAY END) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
 		RETURN SELF.request("GET", url, headers: headers)
 	END FUNCTION get
-	EXPORT FUNCTION head(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
-		ARRAY END) RETURNS Result OF HttpResponse AND string:
+	EXPORT FUNCTION head(MUTABLE VALUE SELF: Session, IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string =
+		ARRAY END) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
 		RETURN SELF.request("HEAD", url, headers: headers)
 	END FUNCTION head
-	EXPORT FUNCTION delete(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
-		ARRAY END) RETURNS Result OF HttpResponse AND string:
+	EXPORT FUNCTION delete(MUTABLE VALUE SELF: Session, IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string =
+		ARRAY END) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
 		RETURN SELF.request("DELETE", url, headers: headers)
 	END FUNCTION delete
-	EXPORT FUNCTION post(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
-		ARRAY END, body: string = EMPTY STRING) RETURNS Result OF HttpResponse AND string:
+	EXPORT FUNCTION post(MUTABLE VALUE SELF: Session, IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string =
+		ARRAY END, IMMUTABLE VALUE body: string = EMPTY STRING) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
 		RETURN SELF.request("POST", url, headers: headers, body: body)
 	END FUNCTION post
-	EXPORT FUNCTION put(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
-		ARRAY END, body: string = EMPTY STRING) RETURNS Result OF HttpResponse AND string:
+	EXPORT FUNCTION put(MUTABLE VALUE SELF: Session, IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string =
+		ARRAY END, IMMUTABLE VALUE body: string = EMPTY STRING) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
 		RETURN SELF.request("PUT", url, headers: headers, body: body)
 	END FUNCTION put
-	EXPORT FUNCTION patch(MUTABLE VARIABLE SELF: Session, url: string, headers: ARRAY OF string =
-		ARRAY END, body: string = EMPTY STRING) RETURNS Result OF HttpResponse AND string:
+	EXPORT FUNCTION patch(MUTABLE VALUE SELF: Session, IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string =
+		ARRAY END, IMMUTABLE VALUE body: string = EMPTY STRING) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
 		RETURN SELF.request("PATCH", url, headers: headers, body: body)
 	END FUNCTION patch
 	COMMENT
@@ -485,26 +485,26 @@ IMPLEMENT Session:
 	caller already named a content type.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION post_json(MUTABLE VARIABLE SELF: Session, url: string, value: JsonValue,
-		headers: ARRAY OF string = ARRAY END) RETURNS Result OF HttpResponse AND string:
+	EXPORT FUNCTION post_json(MUTABLE VALUE SELF: Session, IMMUTABLE VALUE url: string, IMMUTABLE VALUE value: JsonValue,
+		IMMUTABLE VALUE headers: ARRAY OF string = ARRAY END) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
 		RETURN SELF.request("POST", url, headers: with_json_content_type(headers),
 			body: builtin::json_stringify(value))
 	END FUNCTION post_json
-	EXPORT FUNCTION put_json(MUTABLE VARIABLE SELF: Session, url: string, value: JsonValue,
-		headers: ARRAY OF string = ARRAY END) RETURNS Result OF HttpResponse AND string:
+	EXPORT FUNCTION put_json(MUTABLE VALUE SELF: Session, IMMUTABLE VALUE url: string, IMMUTABLE VALUE value: JsonValue,
+		IMMUTABLE VALUE headers: ARRAY OF string = ARRAY END) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
 		RETURN SELF.request("PUT", url, headers: with_json_content_type(headers),
 			body: builtin::json_stringify(value))
 	END FUNCTION put_json
 END IMPLEMENT Session
 
-PRIVATE FUNCTION with_json_content_type(headers: ARRAY OF string) RETURNS ARRAY OF string:
-	FOR line: string IN headers:
-		VARIABLE parts: ARRAY OF string = line.split(":")
+PRIVATE FUNCTION with_json_content_type(IMMUTABLE VALUE headers: ARRAY OF string) RETURNS IMMUTABLE VALUE ARRAY OF string:
+	FOR IMMUTABLE VALUE line: string IN headers:
+		IMMUTABLE VALUE VARIABLE parts: ARRAY OF string = line.split(":")
 		IF len(parts) GREATER THAN 1 AND parts AT 0.lower() EQUAL "content-type":
 			RETURN headers
 		END
 	END
-	MUTABLE VARIABLE sent: ARRAY OF string = headers
+	MUTABLE VALUE VARIABLE sent: ARRAY OF string = headers
 	sent.push("Content-Type: application/json")
 	RETURN sent
 END FUNCTION with_json_content_type
@@ -518,7 +518,7 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION response_json(response: HttpResponse) RETURNS Result OF JsonValue AND string:
+EXPORT FUNCTION response_json(IMMUTABLE VALUE response: HttpResponse) RETURNS IMMUTABLE VALUE Result OF JsonValue AND string:
 	RETURN builtin::json_parse(response.body)
 END FUNCTION response_json
 
@@ -528,7 +528,7 @@ Whether the status is 2xx, the requests-style success
 check. Transport success alone does not imply this.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION ok(response: HttpResponse) RETURNS boolean:
+EXPORT FUNCTION ok(IMMUTABLE VALUE response: HttpResponse) RETURNS IMMUTABLE VALUE boolean:
 	RETURN response.status GREATER THAN OR EQUAL 200 AND response.status LESS THAN 300
 END FUNCTION ok
 
@@ -544,15 +544,15 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION post(url: string, headers: ARRAY OF string = ARRAY END, body: string = EMPTY STRING,
-	max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string =
-	EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string = EMPTY STRING,
-	proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
-	MUTABLE VARIABLE fresh: Session =
+EXPORT FUNCTION post(IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string = ARRAY END, IMMUTABLE VALUE body: string = EMPTY STRING,
+	IMMUTABLE VALUE max_redirects: integer = 10, IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE, IMMUTABLE VALUE ca_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_url: string = EMPTY STRING, IMMUTABLE VALUE proxy_username: string = EMPTY STRING,
+	IMMUTABLE VALUE proxy_password: string = EMPTY STRING, IMMUTABLE VALUE use_env_proxy: boolean = FALSE,
+	IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer = 30000,
+	IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
+	MUTABLE VALUE VARIABLE fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -566,15 +566,15 @@ END FUNCTION post
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION put(url: string, headers: ARRAY OF string = ARRAY END, body: string = EMPTY STRING,
-	max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE, ca_pem: string =
-	EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string = EMPTY STRING,
-	proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
-	MUTABLE VARIABLE fresh: Session =
+EXPORT FUNCTION put(IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string = ARRAY END, IMMUTABLE VALUE body: string = EMPTY STRING,
+	IMMUTABLE VALUE max_redirects: integer = 10, IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE, IMMUTABLE VALUE ca_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_url: string = EMPTY STRING, IMMUTABLE VALUE proxy_username: string = EMPTY STRING,
+	IMMUTABLE VALUE proxy_password: string = EMPTY STRING, IMMUTABLE VALUE use_env_proxy: boolean = FALSE,
+	IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer = 30000,
+	IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
+	MUTABLE VALUE VARIABLE fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -588,15 +588,15 @@ END FUNCTION put
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION patch(url: string, headers: ARRAY OF string = ARRAY END, body: string =
-	EMPTY STRING, max_redirects: integer = 10, allow_https_downgrade: boolean = FALSE,
-	ca_pem: string = EMPTY STRING, proxy_url: string = EMPTY STRING, proxy_username: string =
-	EMPTY STRING, proxy_password: string = EMPTY STRING, use_env_proxy: boolean = FALSE,
-	connect_timeout_ms: integer = 30000, read_timeout_ms: integer = 30000,
-	total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
-	MUTABLE VARIABLE fresh: Session =
+EXPORT FUNCTION patch(IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string = ARRAY END, IMMUTABLE VALUE body: string =
+	EMPTY STRING, IMMUTABLE VALUE max_redirects: integer = 10, IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE,
+	IMMUTABLE VALUE ca_pem: string = EMPTY STRING, IMMUTABLE VALUE proxy_url: string = EMPTY STRING, IMMUTABLE VALUE proxy_username: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_password: string = EMPTY STRING, IMMUTABLE VALUE use_env_proxy: boolean = FALSE,
+	IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer = 30000,
+	IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
+	MUTABLE VALUE VARIABLE fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -610,14 +610,14 @@ END FUNCTION patch
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION delete(url: string, headers: ARRAY OF string = ARRAY END, max_redirects: integer =
-	10, allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
-	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
-	MUTABLE VARIABLE fresh: Session =
+EXPORT FUNCTION delete(IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string = ARRAY END, IMMUTABLE VALUE max_redirects: integer =
+	10, IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE, IMMUTABLE VALUE ca_pem: string = EMPTY STRING, IMMUTABLE VALUE proxy_url: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_username: string = EMPTY STRING, IMMUTABLE VALUE proxy_password: string = EMPTY STRING,
+	IMMUTABLE VALUE use_env_proxy: boolean = FALSE, IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer =
+	30000, IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
+	MUTABLE VALUE VARIABLE fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,
@@ -631,14 +631,14 @@ END FUNCTION delete
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION head(url: string, headers: ARRAY OF string = ARRAY END, max_redirects: integer = 10,
-	allow_https_downgrade: boolean = FALSE, ca_pem: string = EMPTY STRING, proxy_url: string =
-	EMPTY STRING, proxy_username: string = EMPTY STRING, proxy_password: string = EMPTY STRING,
-	use_env_proxy: boolean = FALSE, connect_timeout_ms: integer = 30000, read_timeout_ms: integer =
-	30000, total_timeout_ms: integer = 0, http_version: string = "auto", accept_encoding: string =
-	"gzip, deflate, br", client_cert_pem: string = EMPTY STRING, client_key_pem: string =
-	EMPTY STRING, allow_ntlm_proxy_auth: boolean = FALSE) RETURNS Result OF HttpResponse AND string:
-	MUTABLE VARIABLE fresh: Session =
+EXPORT FUNCTION head(IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY OF string = ARRAY END, IMMUTABLE VALUE max_redirects: integer = 10,
+	IMMUTABLE VALUE allow_https_downgrade: boolean = FALSE, IMMUTABLE VALUE ca_pem: string = EMPTY STRING, IMMUTABLE VALUE proxy_url: string =
+	EMPTY STRING, IMMUTABLE VALUE proxy_username: string = EMPTY STRING, IMMUTABLE VALUE proxy_password: string = EMPTY STRING,
+	IMMUTABLE VALUE use_env_proxy: boolean = FALSE, IMMUTABLE VALUE connect_timeout_ms: integer = 30000, IMMUTABLE VALUE read_timeout_ms: integer =
+	30000, IMMUTABLE VALUE total_timeout_ms: integer = 0, IMMUTABLE VALUE http_version: string = "auto", IMMUTABLE VALUE accept_encoding: string =
+	"gzip, deflate, br", IMMUTABLE VALUE client_cert_pem: string = EMPTY STRING, IMMUTABLE VALUE client_key_pem: string =
+	EMPTY STRING, IMMUTABLE VALUE allow_ntlm_proxy_auth: boolean = FALSE) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
+	MUTABLE VALUE VARIABLE fresh: Session =
 		session(max_redirects: max_redirects, allow_https_downgrade: allow_https_downgrade,
 		ca_pem: ca_pem, proxy_url: proxy_url, proxy_username: proxy_username,
 		proxy_password: proxy_password, use_env_proxy: use_env_proxy,

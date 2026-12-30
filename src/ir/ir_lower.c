@@ -43,6 +43,30 @@ static void lower_type_vec(Lower *lower, const FreyaVec *from,
    arguments explicit again by parsing them back out of the
    mangled name, so an IR type carries both the instantiation
    name and its arguments. */
+static int parse_mangled_binding_mode(const char **cursor,
+                                      int *is_mutable,
+                                      int *is_reference) {
+    if (strncmp(*cursor, "MUTABLE ", 8) == 0) {
+        *is_mutable = 1;
+        *cursor += 8;
+    } else if (strncmp(*cursor, "IMMUTABLE ", 10) == 0) {
+        *is_mutable = 0;
+        *cursor += 10;
+    } else {
+        return 0;
+    }
+    if (strncmp(*cursor, "REFERENCE ", 10) == 0) {
+        *is_reference = 1;
+        *cursor += 10;
+    } else if (strncmp(*cursor, "VALUE ", 6) == 0) {
+        *is_reference = 0;
+        *cursor += 6;
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
 static FreyaIrType *parse_mangled_type(Lower *lower,
                                        const char **cursor,
                                        FreyaSpan span);
@@ -112,9 +136,17 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
                                  span);
         if (**cursor != ')') {
             for (;;) {
-                FreyaIrType *elem =
-                    parse_mangled_type(lower, cursor, span);
+                int is_mutable = 0;
+                int is_reference = 0;
+                FreyaIrType *elem;
+                if (!parse_mangled_binding_mode(
+                        cursor, &is_mutable, &is_reference)) {
+                    return NULL;
+                }
+                elem = parse_mangled_type(lower, cursor, span);
                 if (elem == NULL) return NULL;
+                elem->binding_is_mutable = is_mutable;
+                elem->binding_is_reference = is_reference;
                 FREYA_VEC_PUSH(lower->arena, &type->params,
                                FreyaIrType *, elem);
                 if (**cursor == ',') {
@@ -127,15 +159,23 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
         }
         if (**cursor != ')') return NULL;
         (*cursor)++;
-    } else if (strncmp(*cursor, "Function(", 9) == 0) {
+    } else if (strncmp(*cursor, "Function(IMMUTABLE VALUE ", 9) == 0) {
         *cursor += 9;
         type = freya_ir_type_new(lower->arena, FREYA_TYPE_FUNCTION,
                                  span);
         if (**cursor != ')') {
             for (;;) {
-                FreyaIrType *elem =
-                    parse_mangled_type(lower, cursor, span);
+                int is_mutable = 0;
+                int is_reference = 0;
+                FreyaIrType *elem;
+                if (!parse_mangled_binding_mode(
+                        cursor, &is_mutable, &is_reference)) {
+                    return NULL;
+                }
+                elem = parse_mangled_type(lower, cursor, span);
                 if (elem == NULL) return NULL;
+                elem->binding_is_mutable = is_mutable;
+                elem->binding_is_reference = is_reference;
                 FREYA_VEC_PUSH(lower->arena, &type->params,
                                FreyaIrType *, elem);
                 if (**cursor == ',') {
@@ -145,10 +185,21 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
                 break;
             }
         }
-        if (strncmp(*cursor, ") RETURNS ", 10) != 0) return NULL;
+        if (strncmp(*cursor, ") RETURNS IMMUTABLE VALUE ", 10) != 0) return NULL;
         *cursor += 10;
-        type->return_type = parse_mangled_type(lower, cursor, span);
-        if (type->return_type == NULL) return NULL;
+        {
+            int is_mutable = 0;
+            int is_reference = 0;
+            if (!parse_mangled_binding_mode(
+                    cursor, &is_mutable, &is_reference)) {
+                return NULL;
+            }
+            type->return_type =
+                parse_mangled_type(lower, cursor, span);
+            if (type->return_type == NULL) return NULL;
+            type->return_type->binding_is_mutable = is_mutable;
+            type->return_type->binding_is_reference = is_reference;
+        }
     } else {
         while ((**cursor >= 'A' && **cursor <= 'Z') ||
                (**cursor >= 'a' && **cursor <= 'z') ||
@@ -248,6 +299,8 @@ static FreyaIrType *lower_type(Lower *lower, const FreyaType *type) {
     out->elem = lower_type(lower, type->elem);
     out->struct_name = type->struct_name;
     out->module_alias = type->module_alias;
+    out->binding_is_mutable = type->binding_is_mutable;
+    out->binding_is_reference = type->binding_is_reference;
     lower_type_vec(lower, &type->type_args, &out->type_args);
     if (out->type_args.count == 0 && type->struct_name != NULL &&
         strstr(type->struct_name, " OF ") != NULL &&
@@ -565,6 +618,8 @@ static FreyaIrStmt *lower_stmt(Lower *lower, const FreyaStmt *stmt) {
         out_arm.binding_span = arm->binding_span;
         out_arm.binding_type = lower_type(lower, arm->binding_type);
         out_arm.binding_is_captured = arm->binding_is_captured;
+        out_arm.binding_is_mutable = arm->binding_is_mutable;
+        out_arm.binding_is_reference = arm->binding_is_reference;
         out_arm.channel = lower_expr(lower, arm->channel);
         out_arm.value = lower_expr(lower, arm->value);
         freya_vec_init(&out_arm.body, sizeof(FreyaIrStmt *));

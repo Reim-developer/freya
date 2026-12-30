@@ -1,4 +1,9 @@
 exit: 1
+parser_removed_init.frey:3:10: error[E0202]: every binding declares MUTABLE or IMMUTABLE, then VALUE or REFERENCE
+  |
+3 |     PRIVATE init(value: integer)
+  |             ^^^^ invalid binding mode
+  = help: compare with the grammar in the language reference
 parser_removed_init.frey:3:10: error[E0201]: expected 'FIELD' before the field name
   |
 3 |     PRIVATE init(value: integer)

@@ -6,23 +6,23 @@ function it runs and evaluates its arguments once.
 Run with: freya run examples/explicit_functions.frey
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION sum(values: integer...) RETURNS integer:
+PRIVATE FUNCTION sum(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE integer:
 	RETURN values.sum()
 END FUNCTION sum
 
-PRIVATE FUNCTION twice(value: integer) RETURNS integer:
+PRIVATE FUNCTION twice(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
 	RETURN value + value
 END FUNCTION twice
 
-PRIVATE FUNCTION doubled(value: integer) RETURNS integer:
+PRIVATE FUNCTION doubled(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
 	RETURN twice(value)
 END FUNCTION doubled
 
-PRIVATE FUNCTION answer() RETURNS integer:
+PRIVATE FUNCTION answer() RETURNS IMMUTABLE VALUE integer:
 	RETURN 42
 END FUNCTION answer
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(sum(1, 2, 3, 4))
 	print(twice(21))
 	print(doubled(21))

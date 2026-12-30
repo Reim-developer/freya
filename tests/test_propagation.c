@@ -6,14 +6,14 @@ void tearDown(void) {}
 
 static void test_result_propagation(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION parse_positive(text: string) RETURNS Result OF integer AND string:\n"
-        "\tVARIABLE value: integer = text.parse_integer() OTHERWISE ERROR\n"
+        "PRIVATE FUNCTION parse_positive(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:\n"
+        "\tIMMUTABLE VALUE VARIABLE value: integer = text.parse_integer() OTHERWISE ERROR\n"
         "\tIF value LESS THAN OR EQUAL 0:\n"
         "\t\tRETURN Failure(\"not positive\")\n"
         "\tEND\n"
         "\tRETURN Success(value)\n"
         "END FUNCTION parse_positive\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(parse_positive(\"42\").value_or(-1))\n"
         "\tprint(parse_positive(\"x\").value_or(-1))\n"
         "\tprint(parse_positive(\"-3\").is_failure())\n"
@@ -24,11 +24,11 @@ static void test_result_propagation(void) {
 
 static void test_option_propagation(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION head_plus(MUTABLE VARIABLE xs: ARRAY OF integer) RETURNS Maybe OF integer:\n"
-        "\tVARIABLE head: integer = xs.pop() OTHERWISE ABSENT\n"
+        "PRIVATE FUNCTION head_plus(MUTABLE VALUE xs: ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe OF integer:\n"
+        "\tIMMUTABLE VALUE VARIABLE head: integer = xs.pop() OTHERWISE ABSENT\n"
         "\tRETURN Some(head + 1)\n"
         "END FUNCTION head_plus\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(head_plus(ARRAY 10, 20 END).value_or(-1))\n"
         "\tprint(head_plus(ARRAY END).value_or(-1))\n"
         "END FUNCTION main\n");
@@ -38,17 +38,17 @@ static void test_option_propagation(void) {
 
 static void test_propagation_mid_expression(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION maybe(flag: boolean) RETURNS Maybe OF string:\n"
+        "PRIVATE FUNCTION maybe(IMMUTABLE VALUE flag: boolean) RETURNS IMMUTABLE VALUE Maybe OF string:\n"
         "\tIF flag:\n"
         "\t\tRETURN Some(\"value\")\n"
         "\tEND\n"
         "\tRETURN None\n"
         "END FUNCTION maybe\n"
-        "PRIVATE FUNCTION join(flag: boolean) RETURNS Maybe OF string:\n"
-        "\tVARIABLE inner: string = maybe(flag) OTHERWISE ABSENT\n"
+        "PRIVATE FUNCTION join(IMMUTABLE VALUE flag: boolean) RETURNS IMMUTABLE VALUE Maybe OF string:\n"
+        "\tIMMUTABLE VALUE VARIABLE inner: string = maybe(flag) OTHERWISE ABSENT\n"
         "\tRETURN Some(\"prefix-\" + inner + \"-suffix\")\n"
         "END FUNCTION join\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(join(TRUE).value_or(\"none\"))\n"
         "\tprint(join(FALSE).value_or(\"none\"))\n"
         "END FUNCTION main\n");
@@ -60,15 +60,15 @@ static void test_propagation_mid_expression(void) {
 static void test_propagation_in_lambda_and_generic(void) {
     RunResult result = run_source(
         "FROM std IMPORT typing\n"
-        "PRIVATE GENERIC FUNCTION value_or(value: Maybe OF T, fallback: T) WHERE T: typing::AnyType RETURNS T:\n"
-        "\tVARIABLE f: Function(Maybe OF T) RETURNS Maybe OF T =\n"
-        "\t\tANONYMOUS FUNCTION (v: Maybe OF T) RETURNS Maybe OF T:\n"
-        "\t\t\tVARIABLE inner: T = v OTHERWISE ABSENT\n"
+        "PRIVATE GENERIC FUNCTION value_or(IMMUTABLE VALUE value: Maybe OF T, IMMUTABLE VALUE fallback: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:\n"
+        "\tIMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE Maybe OF T) RETURNS IMMUTABLE VALUE Maybe OF T =\n"
+        "\t\tANONYMOUS FUNCTION (IMMUTABLE VALUE v: Maybe OF T) RETURNS IMMUTABLE VALUE Maybe OF T:\n"
+        "\t\t\tIMMUTABLE VALUE VARIABLE inner: T = v OTHERWISE ABSENT\n"
         "\t\t\tRETURN Some(inner)\n"
         "\t\tEND\n"
         "\tRETURN f(value).value_or(fallback)\n"
         "END FUNCTION value_or\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(value_or OF integer(Some(3), 9))\n"
         "\tprint(value_or OF integer(None, 9))\n"
         "END FUNCTION main\n");
@@ -79,18 +79,18 @@ static void test_propagation_in_lambda_and_generic(void) {
 static void test_propagation_method_writeback(void) {
     RunResult result = run_source(
         "PRIVATE STRUCTURE Counter:\n"
-        "\tPUBLIC FIELD current: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD current: integer\n"
         "END STRUCTURE Counter\n"
         "IMPLEMENT Counter:\n"
-        "\tPUBLIC FUNCTION take(MUTABLE VARIABLE SELF: Counter) RETURNS Maybe OF integer:\n"
+        "\tPUBLIC FUNCTION take(MUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE Maybe OF integer:\n"
         "\t\tBIND SELF.current + 1 TO SELF.current\n"
-        "\t\tVARIABLE value: Maybe OF integer = None\n"
-        "\t\tVARIABLE ignored: integer = value OTHERWISE ABSENT\n"
+        "\t\tIMMUTABLE VALUE VARIABLE value: Maybe OF integer = None\n"
+        "\t\tIMMUTABLE VALUE VARIABLE ignored: integer = value OTHERWISE ABSENT\n"
         "\t\tRETURN Some(ignored)\n"
         "\tEND FUNCTION take\n"
         "END IMPLEMENT Counter\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE counter: Counter = NEW Counter(current: 41)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE counter: Counter = NEW Counter(current: 41)\n"
         "\tprint(counter.take().value_or(-1))\n"
         "\tprint(counter.current)\n"
         "END FUNCTION main\n");
@@ -100,8 +100,8 @@ static void test_propagation_method_writeback(void) {
 
 static void test_conditional_still_works(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE flag: boolean = TRUE\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE flag: boolean = TRUE\n"
         "\tprint(CHOOSE \"yes\" WHEN flag OTHERWISE \"no\")\n"
         "\tprint(CHOOSE 10 WHEN 1 LESS THAN 2 OTHERWISE 20)\n"
         "END FUNCTION main\n");
@@ -111,10 +111,10 @@ static void test_conditional_still_works(void) {
 
 static void test_otherwise_wrong_return_type(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION f(value: Maybe OF integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION f(IMMUTABLE VALUE value: Maybe OF integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN value OTHERWISE ABSENT\n"
         "END FUNCTION f\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(f(Some(1)))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -124,11 +124,11 @@ static void test_otherwise_wrong_return_type(void) {
 
 static void test_otherwise_error_type_mismatch(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION f(value: Result OF integer AND string) RETURNS Result OF integer AND integer:\n"
-        "\tVARIABLE n: integer = value OTHERWISE ERROR\n"
+        "PRIVATE FUNCTION f(IMMUTABLE VALUE value: Result OF integer AND string) RETURNS IMMUTABLE VALUE Result OF integer AND integer:\n"
+        "\tIMMUTABLE VALUE VARIABLE n: integer = value OTHERWISE ERROR\n"
         "\tRETURN Success(n)\n"
         "END FUNCTION f\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(f(Success(1)).value_or(-1))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -137,11 +137,11 @@ static void test_otherwise_error_type_mismatch(void) {
 
 static void test_otherwise_non_option_operand(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION f() RETURNS Maybe OF integer:\n"
-        "\tVARIABLE n: integer = 42 OTHERWISE ABSENT\n"
+        "PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE Maybe OF integer:\n"
+        "\tIMMUTABLE VALUE VARIABLE n: integer = 42 OTHERWISE ABSENT\n"
         "\tRETURN Some(n)\n"
         "END FUNCTION f\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(f().value_or(-1))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -151,11 +151,11 @@ static void test_otherwise_non_option_operand(void) {
 
 static void test_otherwise_option_in_result_function(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION f(value: Maybe OF integer) RETURNS Result OF integer AND string:\n"
-        "\tVARIABLE n: integer = value OTHERWISE ABSENT\n"
+        "PRIVATE FUNCTION f(IMMUTABLE VALUE value: Maybe OF integer) RETURNS IMMUTABLE VALUE Result OF integer AND string:\n"
+        "\tIMMUTABLE VALUE VARIABLE n: integer = value OTHERWISE ABSENT\n"
         "\tRETURN Success(n)\n"
         "END FUNCTION f\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(f(Some(1)).value_or(-1))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

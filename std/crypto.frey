@@ -8,7 +8,7 @@ Import with: FROM std IMPORT crypto
 SHA-256 digest of the text as lowercase hex.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION sha256(text: string) RETURNS string:
+EXPORT FUNCTION sha256(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE string:
 	RETURN builtin::crypto_sha256(text)
 END FUNCTION sha256
 
@@ -20,7 +20,7 @@ fs::read_bytes would build an integer per byte. An unreadable
 file is Failure, never a digest of a prefix.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION sha256_file(path: string) RETURNS Result OF string AND string:
+EXPORT FUNCTION sha256_file(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
 	RETURN builtin::crypto_sha256_file(path)
 END FUNCTION sha256_file
 
@@ -29,7 +29,7 @@ DESCRIPTION
 HMAC-SHA-256 of the text under the key, as lowercase hex.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION hmac_sha256(key: string, text: string) RETURNS string:
+EXPORT FUNCTION hmac_sha256(IMMUTABLE VALUE key: string, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE string:
 	RETURN builtin::crypto_hmac_sha256(key, text)
 END FUNCTION hmac_sha256
 
@@ -40,6 +40,6 @@ entropy source. Failure is a runtime error, never a
 seeded-generator fallback.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION random_bytes(count: integer) RETURNS string:
+EXPORT FUNCTION random_bytes(IMMUTABLE VALUE count: integer) RETURNS IMMUTABLE VALUE string:
 	RETURN builtin::random_bytes(count)
 END FUNCTION random_bytes

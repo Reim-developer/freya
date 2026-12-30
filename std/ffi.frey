@@ -14,7 +14,7 @@ END COMMENT
 ANNOTATIONS
 	inline()
 END
-EXPORT FUNCTION null() RETURNS pointer:
+EXPORT FUNCTION null() RETURNS IMMUTABLE VALUE pointer:
 	RETURN builtin::ffi_null()
 END FUNCTION null
 
@@ -26,7 +26,7 @@ END COMMENT
 ANNOTATIONS
 	inline()
 END
-EXPORT FUNCTION is_null(p: pointer) RETURNS boolean:
+EXPORT FUNCTION is_null(IMMUTABLE VALUE p: pointer) RETURNS IMMUTABLE VALUE boolean:
 	RETURN builtin::ffi_is_null(p)
 END FUNCTION is_null
 
@@ -36,7 +36,7 @@ Zeroed owned memory, 1 byte to 256 MiB; other sizes are
 runtime errors. Release with free.
 END DESCRIPTION
 END COMMENT
-EXPORT UNSAFE FUNCTION alloc(bytes: integer) RETURNS pointer:
+EXPORT UNSAFE FUNCTION alloc(IMMUTABLE VALUE bytes: integer) RETURNS IMMUTABLE VALUE pointer:
 	RETURN UNSAFE builtin::ffi_alloc(bytes)
 END FUNCTION alloc
 
@@ -46,7 +46,7 @@ Releases alloc memory. Freeing any other pointer, or freeing
 twice, is undefined behavior at the C boundary.
 END DESCRIPTION
 END COMMENT
-EXPORT UNSAFE FUNCTION free(p: pointer) RETURNS void:
+EXPORT UNSAFE FUNCTION free(IMMUTABLE VALUE p: pointer) RETURNS IMMUTABLE VALUE void:
 	UNSAFE builtin::ffi_free(p)
 END FUNCTION free
 
@@ -55,7 +55,7 @@ DESCRIPTION
 Byte offset from p; a null base is a runtime error.
 END DESCRIPTION
 END COMMENT
-EXPORT UNSAFE FUNCTION pointer_add(p: pointer, offset: integer) RETURNS pointer:
+EXPORT UNSAFE FUNCTION pointer_add(IMMUTABLE VALUE p: pointer, IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE pointer:
 	RETURN UNSAFE builtin::ffi_pointer_add(p, offset)
 END FUNCTION pointer_add
 
@@ -64,11 +64,11 @@ DESCRIPTION
 8-byte integer at p; null is a runtime error.
 END DESCRIPTION
 END COMMENT
-EXPORT UNSAFE FUNCTION read_integer(p: pointer) RETURNS integer:
+EXPORT UNSAFE FUNCTION read_integer(IMMUTABLE VALUE p: pointer) RETURNS IMMUTABLE VALUE integer:
 	RETURN UNSAFE builtin::ffi_read_integer(p)
 END FUNCTION read_integer
 
-EXPORT UNSAFE FUNCTION write_integer(p: pointer, value: integer) RETURNS void:
+EXPORT UNSAFE FUNCTION write_integer(IMMUTABLE VALUE p: pointer, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE void:
 	UNSAFE builtin::ffi_write_integer(p, value)
 END FUNCTION write_integer
 
@@ -77,11 +77,11 @@ DESCRIPTION
 8-byte float at p; null is a runtime error.
 END DESCRIPTION
 END COMMENT
-EXPORT UNSAFE FUNCTION read_float(p: pointer) RETURNS float:
+EXPORT UNSAFE FUNCTION read_float(IMMUTABLE VALUE p: pointer) RETURNS IMMUTABLE VALUE float:
 	RETURN UNSAFE builtin::ffi_read_float(p)
 END FUNCTION read_float
 
-EXPORT UNSAFE FUNCTION write_float(p: pointer, value: float) RETURNS void:
+EXPORT UNSAFE FUNCTION write_float(IMMUTABLE VALUE p: pointer, IMMUTABLE VALUE value: float) RETURNS IMMUTABLE VALUE void:
 	UNSAFE builtin::ffi_write_float(p, value)
 END FUNCTION write_float
 
@@ -90,11 +90,11 @@ DESCRIPTION
 One byte at p; null is a runtime error.
 END DESCRIPTION
 END COMMENT
-EXPORT UNSAFE FUNCTION read_byte(p: pointer) RETURNS integer:
+EXPORT UNSAFE FUNCTION read_byte(IMMUTABLE VALUE p: pointer) RETURNS IMMUTABLE VALUE integer:
 	RETURN UNSAFE builtin::ffi_read_byte(p)
 END FUNCTION read_byte
 
-EXPORT UNSAFE FUNCTION write_byte(p: pointer, value: integer) RETURNS void:
+EXPORT UNSAFE FUNCTION write_byte(IMMUTABLE VALUE p: pointer, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE void:
 	UNSAFE builtin::ffi_write_byte(p, value)
 END FUNCTION write_byte
 
@@ -106,6 +106,6 @@ closure alive; its pointer() method exposes the C function
 pointer for foreign calls.
 END DESCRIPTION
 END COMMENT
-EXPORT GENERIC UNSAFE FUNCTION callback(closure: F) WHERE F: typing::AnyType RETURNS Callback OF F:
+EXPORT GENERIC UNSAFE FUNCTION callback(IMMUTABLE VALUE closure: F) WHERE F: typing::AnyType RETURNS IMMUTABLE VALUE Callback OF F:
 	RETURN UNSAFE builtin::ffi_callback(closure)
 END FUNCTION callback

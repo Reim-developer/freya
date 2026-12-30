@@ -21,9 +21,14 @@ FreyaType *freya_mono_clone_type(Mono *mono, const FreyaType *type,
                 (const FreyaTypeParam *)freya_vec_get(params, i);
             if (type->struct_name != NULL &&
                 strcmp(param->name, type->struct_name) == 0) {
-                return freya_mono_clone_type(
+                FreyaType *substituted = freya_mono_clone_type(
                     mono, *(FreyaType **)freya_vec_get(args, i), NULL,
                     NULL);
+                substituted->binding_is_mutable =
+                    type->binding_is_mutable;
+                substituted->binding_is_reference =
+                    type->binding_is_reference;
+                return substituted;
             }
         }
     }
@@ -32,6 +37,8 @@ FreyaType *freya_mono_clone_type(Mono *mono, const FreyaType *type,
     result->span = type->span;
     result->struct_name = type->struct_name;
     result->module_alias = type->module_alias;
+    result->binding_is_mutable = type->binding_is_mutable;
+    result->binding_is_reference = type->binding_is_reference;
     freya_vec_init(&result->type_args, sizeof(FreyaType *));
     freya_vec_init(&result->params, sizeof(FreyaType *));
     if (type->elem != NULL) {

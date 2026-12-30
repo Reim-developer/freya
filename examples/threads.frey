@@ -4,14 +4,14 @@ Threads and channels: isolated heaps, deep-copy messages.
 Run with: freya run examples/threads.frey
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
-	VARIABLE handle: JoinHandle OF integer =
-		thread_spawn(ANONYMOUS FUNCTION CAPTURE ch () RETURNS integer:
-		MUTABLE VARIABLE total: integer = 0
-		FOR i: integer IN 0..5:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
+	IMMUTABLE VALUE VARIABLE handle: JoinHandle OF integer =
+		thread_spawn(ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE ch () RETURNS IMMUTABLE VALUE integer:
+		MUTABLE VALUE VARIABLE total: integer = 0
+		FOR IMMUTABLE VALUE i: integer IN 0..5:
 			MATCH ch.recv():
-				CASE Some(v):
+				CASE Some(IMMUTABLE VALUE v):
 					BIND total + v TO total
 				END
 				CASE None:
@@ -21,14 +21,14 @@ PRIVATE FUNCTION main() RETURNS void:
 		END
 		RETURN total
 	END)
-	FOR i: integer IN 1..6:
+	FOR IMMUTABLE VALUE i: integer IN 1..6:
 		ch.send(i * 10)
 	END
 	MATCH handle.join():
-		CASE Success(v):
+		CASE Success(IMMUTABLE VALUE v):
 			print(v)
 		END
-		CASE Failure(e):
+		CASE Failure(IMMUTABLE VALUE e):
 			print(e)
 		END
 	END

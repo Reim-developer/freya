@@ -9,13 +9,13 @@ or the whole suite: freya test tests/freya
 END DESCRIPTION
 END COMMENT
 TEST "https session defaults and json helpers":
-	MUTABLE VARIABLE session: https::Session =
+	MUTABLE VALUE VARIABLE session: https::Session =
 		https::session(headers: ARRAY "X-App: test" END, total_timeout_ms: 5000)
 	assert_eq(session.max_redirects, 10)
 	assert_eq(session.total_timeout_ms, 5000)
 	assert_eq(len(session.cookies), 0)
 	assert_eq(len(session.headers), 1)
-	VARIABLE response: https::HttpResponse =
+	IMMUTABLE VALUE VARIABLE response: https::HttpResponse =
 		NEW https::HttpResponse(status: 200, headers: ARRAY END, body: "{{\"answer\":42}",
 		cookies: ARRAY END, version: "HTTP/2")
 	assert_true(https::ok(response))
@@ -24,7 +24,7 @@ TEST "https session defaults and json helpers":
 END
 
 TEST "https response header helpers":
-	VARIABLE response: https::HttpResponse =
+	IMMUTABLE VALUE VARIABLE response: https::HttpResponse =
 		NEW https::HttpResponse(status: 404, headers: ARRAY "X-Tag: one",
 		"Content-Type: text/plain", "X-Tag: two" END, body: "missing", cookies: ARRAY END,
 		version: "HTTP/1.1")

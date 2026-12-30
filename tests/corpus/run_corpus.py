@@ -200,27 +200,27 @@ def package_cases():
         ("print(alpha::value())", "42\n"),
         ("print(alpha::value() + 1)", "43\n"),
         ("print(alpha::value() * 2)", "84\n"),
-        ("VARIABLE xs: ARRAY OF integer = ARRAY "
+        ("IMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY "
          "alpha::value(), 1 END\n\tprint(xs AT 0 + xs AT 1)",
          "43\n"),
-        ("VARIABLE picked: integer = CHOOSE 1 WHEN "
+        ("IMMUTABLE VALUE VARIABLE picked: integer = CHOOSE 1 WHEN "
          "alpha::value() EQUAL 42 OTHERWISE 0\nprint(picked)",
          "1\n"),
-        ("VARIABLE ch: Channel OF integer = NEW Channel "
+        ("IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel "
          "OF integer(capacity: 1)\n\tch.send(alpha::value())"
-         "\n\tVARIABLE received: integer = ch.recv() "
+         "\n\tIMMUTABLE VALUE VARIABLE received: integer = ch.recv() "
          "OTHERWISE ABSENT\n\tprint(received)", "42\n"),
         ("print(alpha::value() GREATER THAN 41 AND "
          "alpha::value() LESS THAN 43)", "true\n"),
-        ("MUTABLE VARIABLE total: integer = 0\n"
-         "\tFOR i: integer IN 0..3:\n"
+        ("MUTABLE VALUE VARIABLE total: integer = 0\n"
+         "\tFOR IMMUTABLE VALUE i: integer IN 0..3:\n"
          "\t\tBIND total + alpha::value() TO total\n"
          "\tEND\n\tprint(total)", "126\n"),
     ]
     cases = []
     for index, (body, expected) in enumerate(variants):
         source = ("FROM alpha IMPORT alpha\n\n"
-                  "PRIVATE FUNCTION main() RETURNS void:\n\t"
+                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n\t"
                   + body + "\nEND FUNCTION main\n")
         cases.append(Case(f"package-{index}", "output",
                               expected, source))
@@ -229,13 +229,13 @@ def package_cases():
     # re-exports from beta.
     forms = [
         ("FROM alpha IMPORT value\n\n"
-         "PRIVATE FUNCTION main() RETURNS void:\n"
+         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
          "\tprint(value())\nEND FUNCTION main\n", "42\n"),
         ("FROM alpha IMPORT alpha AS a\n\n"
-         "PRIVATE FUNCTION main() RETURNS void:\n"
+         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
          "\tprint(a::value())\nEND FUNCTION main\n", "42\n"),
         ("FROM alpha IMPORT base, value AS v\n\n"
-         "PRIVATE FUNCTION main() RETURNS void:\n"
+         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
          "\tprint(base() + v())\nEND FUNCTION main\n",
          "62\n"),
     ]

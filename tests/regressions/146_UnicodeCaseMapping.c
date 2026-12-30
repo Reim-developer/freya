@@ -20,7 +20,7 @@ void test_regression_146_unicode_case_mapping(void) {
     /* Length-changing and context-sensitive mapping through
        the language surface. */
     expect_output(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"stra\\u{DF}e\".upper())\n"
         "\tprint(\"\\u{130}\".lower())\n"
         "\tprint(\"\\u{39F}\\u{3A3}\".lower())\n"
@@ -37,28 +37,28 @@ void test_regression_146_unicode_case_mapping(void) {
        in the string literal count eight, so the caret lands
        under the n of nosuch instead of four columns early. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-	        "\tVARIABLE s: string = \"\xe4\xb8\xad\xe6\x96\x87\xe4\xb8\xad\xe6\x96\x87\" + nosuch\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+	        "\tIMMUTABLE VALUE VARIABLE s: string = \"\xe4\xb8\xad\xe6\x96\x87\xe4\xb8\xad\xe6\x96\x87\" + nosuch\n"
         "\tprint(s)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(result.diagnostics,
-               "  |                                       "
+                 "|                                                       "
                "^^^^^^ not found in this scope"),
         result.diagnostics);
 
     /* Combining marks count zero columns: e plus U+0301
        before the span shifts the caret by one, not two. */
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-	        "\tVARIABLE s: string = \"e\xcc\x81\" + nosuch\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+	        "\tIMMUTABLE VALUE VARIABLE s: string = \"e\xcc\x81\" + nosuch\n"
         "\tprint(s)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(result.diagnostics,
-               "  |                                "
+                 "|                                                "
                "^^^^^^ not found in this scope"),
         result.diagnostics);
 

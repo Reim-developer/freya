@@ -10,6 +10,6 @@ terminator is Some, and an empty line is Some(EMPTY STRING). Invalid
 UTF-8 input is a runtime error.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION read_line() RETURNS Maybe OF string:
+EXPORT FUNCTION read_line() RETURNS IMMUTABLE VALUE Maybe OF string:
 	RETURN builtin::read_line()
 END FUNCTION read_line

@@ -58,34 +58,34 @@ static void expect_runs(char *source, const char *output) {
 void test_regression_118_parser_nesting_depth(void) {
     /* Prefix operator chains. */
     expect_too_deep(repeat_join(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(", "NOT ", 20000,
         "TRUE)\n"
         "END FUNCTION main\n"));
     expect_too_deep(repeat_join(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(", "- ", 20000,
         "1)\n"
         "END FUNCTION main\n"));
     expect_too_deep(repeat_join(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(", "~", 20000,
         "1)\n"
         "END FUNCTION main\n"));
     expect_too_deep(repeat_join(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(", "AWAIT ",
         20000, "1)\n"
         	"END FUNCTION main\n"));
     expect_too_deep(repeat_join(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(", "UNSAFE ",
         20000, "1)\n"
         	"END FUNCTION main\n"));
 
     /* Right-associative power chain. */
     expect_too_deep(repeat_join(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1", " ** 1",
         20000, ")\n"
         	"END FUNCTION main\n"));
@@ -93,13 +93,13 @@ void test_regression_118_parser_nesting_depth(void) {
     /* Type nesting: parentheses, function return types,
        generic arguments, and array suffixes. */
     {
-        char *open = repeat_join("PRIVATE FUNCTION f(x: ", "(",
+        char *open = repeat_join("PRIVATE FUNCTION f(IMMUTABLE VALUE x: ", "(",
                                  20000, "integer");
         char *close = repeat_join("", ")", 20000,
-                                  ") RETURNS integer:\n"
+                                  ") RETURNS IMMUTABLE VALUE integer:\n"
                                   "\tRETURN 1\n"
                                   "END FUNCTION f\n"
-                                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                                   "\tprint(1)\n"
                                   "END FUNCTION main\n");
         char *source =
@@ -112,21 +112,21 @@ void test_regression_118_parser_nesting_depth(void) {
         expect_too_deep(source);
     }
     expect_too_deep(repeat_join(
-        "PRIVATE FUNCTION f(x: ", "Function(integer) RETURNS ", 20000,
-        "integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION f(IMMUTABLE VALUE x: ", "Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE ", 20000,
+        "integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN 1\n"
         "END FUNCTION f\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n"));
     {
-        char *open = repeat_join("PRIVATE FUNCTION f(x: ",
+        char *open = repeat_join("PRIVATE FUNCTION f(IMMUTABLE VALUE x: ",
                                  "Maybe OF (", 19999, "Maybe OF integer");
         char *close = repeat_join("", ")", 19999,
-                                  ") RETURNS integer:\n"
+                                  ") RETURNS IMMUTABLE VALUE integer:\n"
                                   "\tRETURN 1\n"
                                   "END FUNCTION f\n"
-                                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                                   "\tprint(1)\n"
                                   "END FUNCTION main\n");
         char *source =
@@ -139,14 +139,14 @@ void test_regression_118_parser_nesting_depth(void) {
         expect_too_deep(source);
     }
     {
-        char *open = repeat_join("PRIVATE FUNCTION f(x: ",
+        char *open = repeat_join("PRIVATE FUNCTION f(IMMUTABLE VALUE x: ",
                                  "ARRAY OF (", 19999,
                                  "ARRAY OF integer");
         char *close = repeat_join("", ")", 19999,
-                                  ") RETURNS integer:\n"
+                                  ") RETURNS IMMUTABLE VALUE integer:\n"
                                   "\tRETURN 1\n"
                                   "END FUNCTION f\n"
-                                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                                   "\tprint(1)\n"
                                   "END FUNCTION main\n");
         char *source =
@@ -161,14 +161,14 @@ void test_regression_118_parser_nesting_depth(void) {
     /* Suffixes count toward total type depth, including
        suffixes stacked between generic levels. */
     {
-        char *open = repeat_join("PRIVATE FUNCTION f(x: Maybe OF (",
+        char *open = repeat_join("PRIVATE FUNCTION f(IMMUTABLE VALUE x: Maybe OF (",
                                  "ARRAY OF (", 63,
                                  "ARRAY OF integer");
         char *close = repeat_join("", ")", 64,
-                                  ") RETURNS integer:\n"
+                                  ") RETURNS IMMUTABLE VALUE integer:\n"
                                   "\tRETURN 1\n"
                                   "END FUNCTION f\n"
-                                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                                   "\tprint(1)\n"
                                   "END FUNCTION main\n");
         char *source =
@@ -186,39 +186,39 @@ void test_regression_118_parser_nesting_depth(void) {
        operators in return position, 65 power terms, 64
        parenthesized, function, or array type levels. */
     expect_runs(repeat_join(
-                    "PRIVATE FUNCTION f() RETURNS boolean:\n"
+                    "PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE boolean:\n"
                     "\tRETURN ",
                     "NOT ", 64,
                     "TRUE\n"
                     "END FUNCTION f\n"
-                    "PRIVATE FUNCTION main() RETURNS void:\n"
+                    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                     "\tprint(f())\n"
                     "END FUNCTION main\n"),
                 "true\n");
     expect_runs(repeat_join(
-                    "PRIVATE FUNCTION main() RETURNS void:\n"
+                    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                     "\tprint(",
                     "- ", 64, "1)\n"
                     	"END FUNCTION main\n"),
                 "1\n");
     expect_runs(repeat_join(
-                    "PRIVATE FUNCTION f() RETURNS integer:\n"
+                    "PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE integer:\n"
                     "\tRETURN 1",
                     " ** 1", 64,
                     "\n"
                     "END FUNCTION f\n"
-                    "PRIVATE FUNCTION main() RETURNS void:\n"
+                    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                     "\tprint(f())\n"
                     "END FUNCTION main\n"),
                 "1\n");
     {
         char *open =
-            repeat_join("PRIVATE FUNCTION f(x: ", "(", 64, "integer");
+            repeat_join("PRIVATE FUNCTION f(IMMUTABLE VALUE x: ", "(", 64, "integer");
         char *close = repeat_join("", ")", 64,
-                                  ") RETURNS integer:\n"
+                                  ") RETURNS IMMUTABLE VALUE integer:\n"
                                   "\tRETURN x\n"
                                   "END FUNCTION f\n"
-                                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                                   "\tprint(f(7))\n"
                                   "END FUNCTION main\n");
         char *source =
@@ -231,24 +231,24 @@ void test_regression_118_parser_nesting_depth(void) {
         expect_runs(source, "7\n");
     }
     expect_runs(repeat_join(
-                    "PRIVATE FUNCTION f(x: ", "Function(integer) RETURNS ",
+                    "PRIVATE FUNCTION f(IMMUTABLE VALUE x: ", "Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE ",
                     64,
-                    "integer) RETURNS integer:\n"
+                    "integer) RETURNS IMMUTABLE VALUE integer:\n"
                     "\tRETURN 1\n"
                     "END FUNCTION f\n"
-                    "PRIVATE FUNCTION main() RETURNS void:\n"
+                    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                     "\tprint(1)\n"
                     "END FUNCTION main\n"),
                 "1\n");
     {
-        char *open = repeat_join("PRIVATE FUNCTION f(x: ",
+        char *open = repeat_join("PRIVATE FUNCTION f(IMMUTABLE VALUE x: ",
                                  "ARRAY OF (", 31,
                                  "ARRAY OF integer");
         char *close = repeat_join("", ")", 31,
-                                  ") RETURNS integer:\n"
+                                  ") RETURNS IMMUTABLE VALUE integer:\n"
                                   "\tRETURN 1\n"
                                   "END FUNCTION f\n"
-                                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                                   "\tprint(1)\n"
                                   "END FUNCTION main\n");
         char *source =
@@ -261,13 +261,13 @@ void test_regression_118_parser_nesting_depth(void) {
         expect_runs(source, "1\n");
     }
     {
-        char *open = repeat_join("PRIVATE FUNCTION f(x: ",
+        char *open = repeat_join("PRIVATE FUNCTION f(IMMUTABLE VALUE x: ",
                                  "Maybe OF (", 31, "Maybe OF integer");
         char *close = repeat_join("", ")", 31,
-                                  ") RETURNS integer:\n"
+                                  ") RETURNS IMMUTABLE VALUE integer:\n"
                                   "\tRETURN 1\n"
                                   "END FUNCTION f\n"
-                                  "PRIVATE FUNCTION main() RETURNS void:\n"
+                                  "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                                   "\tprint(1)\n"
                                   "END FUNCTION main\n");
         char *source =

@@ -27,21 +27,21 @@
 
 static const char *VALUE_SOURCE =
     "FROM std IMPORT typing\n"
-    "PRIVATE GENERIC FUNCTION lookup(m: Map OF K TO V, key: K, "
-    "fallback: V) WHERE K: Hash, V: typing::AnyType RETURNS V:\n"
+    "PRIVATE GENERIC FUNCTION lookup(IMMUTABLE VALUE m: Map OF K TO V, IMMUTABLE VALUE key: K, "
+    "IMMUTABLE VALUE fallback: V) WHERE K: Hash, V: typing::AnyType RETURNS IMMUTABLE VALUE V:\n"
     "\tRETURN m.get_or(key, fallback)\n"
     "END FUNCTION lookup\n"
     "PRIVATE STRUCTURE Holder:\n"
-    "\tPUBLIC FIELD scores: Map OF string TO integer\n"
+    "\tPUBLIC MUTABLE VALUE FIELD scores: Map OF string TO integer\n"
     "END STRUCTURE Holder\n"
-    "PRIVATE FUNCTION mutate(m: Map OF string TO integer, "
-    "key: string, value: integer) RETURNS integer:\n"
+    "PRIVATE FUNCTION mutate(IMMUTABLE VALUE m: Map OF string TO integer, "
+    "IMMUTABLE VALUE key: string, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tprint(\"default {key}\")\n"
     "\tm.insert(key, value)\n"
     "\tRETURN 99\n"
     "END FUNCTION mutate\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tVARIABLE m: Map OF string TO integer = "
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tIMMUTABLE VALUE VARIABLE m: Map OF string TO integer = "
     "Map OF string TO integer { \"a\": 1 }\n"
     "\tprint(m.get_or(\"a\", 9))\n"
     "\tprint(m.get_or(\"z\", 9))\n"
@@ -49,7 +49,7 @@ static const char *VALUE_SOURCE =
     "\tprint(m.get(\"z\").value_or(9))\n"
     "\tprint(lookup OF string AND integer(m, \"a\", 9))\n"
     "\tprint(lookup OF string AND integer(m, \"z\", 9))\n"
-    "\tVARIABLE h: Holder = NEW Holder(scores: m)\n"
+    "\tIMMUTABLE VALUE VARIABLE h: Holder = NEW Holder(scores: m)\n"
     "\tprint(h.scores.get_or(\"a\", 9))\n"
     "\tprint(h.scores.get(\"z\").value_or(9))\n"
     /* The default mutates the map after the lookup: the stored
@@ -63,7 +63,7 @@ static const char *VALUE_SOURCE =
     "\tprint(m AT \"a\")\n"
     /* A stored None is a value: only an absent key takes the
        default, for both spellings. */
-    "\tVARIABLE e: Map OF string TO (Maybe OF integer) = "
+    "\tIMMUTABLE VALUE VARIABLE e: Map OF string TO (Maybe OF integer) = "
     "Map OF string TO (Maybe OF integer) "
     "{ \"x\": Some(3), \"y\": None }\n"
     "\tprint(e.get_or(\"x\", None).value_or(0))\n"
@@ -73,11 +73,11 @@ static const char *VALUE_SOURCE =
     "\tprint(e.get(\"z\").value_or(Some(8)).value_or(0))\n"
     /* Heap values survive the probe and the select with their
        ownership intact, present and absent. */
-    "\tVARIABLE words: Map OF string TO string = "
+    "\tIMMUTABLE VALUE VARIABLE words: Map OF string TO string = "
     "Map OF string TO string { \"a\": \"stored\" }\n"
     "\tprint(words.get_or(\"a\", \"fallback\"))\n"
     "\tprint(words.get(\"z\").value_or(\"fallback\"))\n"
-    "\tVARIABLE lists: Map OF string TO (ARRAY OF integer) = "
+    "\tIMMUTABLE VALUE VARIABLE lists: Map OF string TO (ARRAY OF integer) = "
     "Map OF string TO (ARRAY OF integer) "
     "{ \"a\": ARRAY 4, 5 END }\n"
     "\tprint(lists.get_or(\"a\", ARRAY 9 END) AT 1)\n"
@@ -85,17 +85,17 @@ static const char *VALUE_SOURCE =
     "END FUNCTION main\n";
 
 static const char *ORDER_SOURCE =
-    "PRIVATE FUNCTION side(x: integer) RETURNS integer:\n"
+    "PRIVATE FUNCTION side(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tprint(\"side{x}\")\n"
     "\tRETURN x\n"
     "END FUNCTION side\n"
-    "PRIVATE FUNCTION boom() RETURNS integer:\n"
+    "PRIVATE FUNCTION boom() RETURNS IMMUTABLE VALUE integer:\n"
     "\tprint(\"boom\")\n"
-    "\tVARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
+    "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
     "\tRETURN xs AT 5\n"
     "END FUNCTION boom\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tVARIABLE m: Map OF integer TO integer = "
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tIMMUTABLE VALUE VARIABLE m: Map OF integer TO integer = "
     "Map OF integer TO integer { 1: 10 }\n"
     /* The default evaluates for a present key too, after the
        key, in both spellings. */
@@ -109,15 +109,15 @@ static const char *ORDER_SOURCE =
     "END FUNCTION main\n";
 
 static const char *LOOP_SOURCE =
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tMUTABLE VARIABLE m: Map OF integer TO integer = "
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tMUTABLE VALUE VARIABLE m: Map OF integer TO integer = "
     "Map OF integer TO integer {}\n"
-    "\tMUTABLE VARIABLE i: integer = 0\n"
+    "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
     "\tWHILE i LESS THAN 100:\n"
     "\t\tm.insert(i, i * 3)\n"
     "\t\tBIND i + 1 TO i\n"
     "\tEND\n"
-    "\tMUTABLE VARIABLE total: integer = 0\n"
+    "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
     "\tBIND 0 TO i\n"
     "\tWHILE i LESS THAN 1000:\n"
     "\t\tBIND total + m.get(i % 100).value_or(0) + "
@@ -180,8 +180,8 @@ void test_regression_191_map_get_or(void) {
        and value types. */
     {
         RunResult bad = run_source_options(
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tVARIABLE m: Map OF string TO integer = "
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tIMMUTABLE VALUE VARIABLE m: Map OF string TO integer = "
             "Map OF string TO integer { \"a\": 1 }\n"
             "\tprint(m.get_or(\"a\"))\n"
             "\tprint(m.get_or(1, 2))\n"

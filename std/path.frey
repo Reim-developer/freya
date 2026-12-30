@@ -6,10 +6,10 @@ are treated as separators on input; join and normalize emit
 Import with: FROM std IMPORT path
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION last_separator(text: string) RETURNS integer:
-	MUTABLE VARIABLE found: integer = -1
-	VARIABLE characters: ARRAY OF character = text.characters()
-	FOR i: integer IN 0..len(characters):
+PRIVATE FUNCTION last_separator(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE found: integer = -1
+	IMMUTABLE VALUE VARIABLE characters: ARRAY OF character = text.characters()
+	FOR IMMUTABLE VALUE i: integer IN 0..len(characters):
 		IF characters AT i EQUAL '/' OR characters AT i EQUAL '\\':
 			BIND i TO found
 		END
@@ -23,12 +23,12 @@ Final component: basename("a/b/c.txt") is "c.txt". A trailing
 separator is ignored; the root has an empty basename.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION basename(path: string) RETURNS string:
-	MUTABLE VARIABLE text: string = path
+EXPORT FUNCTION basename(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
+	MUTABLE VALUE VARIABLE text: string = path
 	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
 		BIND text AT 0..(len(text) - 1) TO text
 	END
-	VARIABLE at: integer = last_separator(text)
+	IMMUTABLE VALUE VARIABLE at: integer = last_separator(text)
 	IF at LESS THAN 0:
 		RETURN text
 	END
@@ -41,12 +41,12 @@ Everything before the final component: dirname("a/b") is "a",
 dirname("b") is ".", dirname("/b") is "/".
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION dirname(path: string) RETURNS string:
-	MUTABLE VARIABLE text: string = path
+EXPORT FUNCTION dirname(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
+	MUTABLE VALUE VARIABLE text: string = path
 	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
 		BIND text AT 0..(len(text) - 1) TO text
 	END
-	VARIABLE at: integer = last_separator(text)
+	IMMUTABLE VALUE VARIABLE at: integer = last_separator(text)
 	IF at LESS THAN 0:
 		RETURN "."
 	END
@@ -62,11 +62,11 @@ Extension without the dot, or EMPTY STRING when there is none. A leading
 dot in the basename does not start an extension.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION extension(path: string) RETURNS string:
-	VARIABLE base: string = basename(path)
-	MUTABLE VARIABLE found: integer = -1
-	VARIABLE characters: ARRAY OF character = base.characters()
-	FOR i: integer IN 1..len(characters):
+EXPORT FUNCTION extension(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
+	IMMUTABLE VALUE VARIABLE base: string = basename(path)
+	MUTABLE VALUE VARIABLE found: integer = -1
+	IMMUTABLE VALUE VARIABLE characters: ARRAY OF character = base.characters()
+	FOR IMMUTABLE VALUE i: integer IN 1..len(characters):
 		IF characters AT i EQUAL '.':
 			BIND i TO found
 		END
@@ -82,23 +82,23 @@ DESCRIPTION
 Basename without its extension.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION stem(path: string) RETURNS string:
-	VARIABLE base: string = basename(path)
-	VARIABLE ext: string = extension(path)
+EXPORT FUNCTION stem(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
+	IMMUTABLE VALUE VARIABLE base: string = basename(path)
+	IMMUTABLE VALUE VARIABLE ext: string = extension(path)
 	IF len(ext) EQUAL 0:
 		RETURN base
 	END
 	RETURN base AT 0..(len(base) - len(ext) - 1)
 END FUNCTION stem
 
-EXPORT FUNCTION is_absolute(path: string) RETURNS boolean:
+EXPORT FUNCTION is_absolute(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE boolean:
 	IF path.starts_with("/") OR path.starts_with("\\"):
 		RETURN TRUE
 	END
-	VARIABLE characters: ARRAY OF character = path.characters()
+	IMMUTABLE VALUE VARIABLE characters: ARRAY OF character = path.characters()
 	IF len(characters) GREATER THAN OR EQUAL 3 AND characters AT 1 EQUAL ':' AND
 		(characters AT 2 EQUAL '/' OR characters AT 2 EQUAL '\\'):
-		VARIABLE letter: character = characters AT 0
+		IMMUTABLE VALUE VARIABLE letter: character = characters AT 0
 		RETURN (letter GREATER THAN OR EQUAL 'a' AND letter LESS THAN OR EQUAL 'z') OR
 			(letter GREATER THAN OR EQUAL 'A' AND letter LESS THAN OR EQUAL 'Z')
 	END
@@ -110,7 +110,7 @@ DESCRIPTION
 Joins with "/". An absolute right side replaces the left.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION join(left: string, right: string) RETURNS string:
+EXPORT FUNCTION join(IMMUTABLE VALUE left: string, IMMUTABLE VALUE right: string) RETURNS IMMUTABLE VALUE string:
 	IF len(right) EQUAL 0:
 		RETURN left
 	END
@@ -130,16 +130,16 @@ preceding normal component and is kept only when it would
 escape a relative path::The result uses "/".
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION normalize(path: string) RETURNS string:
-	VARIABLE absolute: boolean = is_absolute(path)
-	MUTABLE VARIABLE parts: ARRAY OF string = ARRAY END
-	FOR part: string IN path.replace("\\", "/").split("/"):
+EXPORT FUNCTION normalize(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
+	IMMUTABLE VALUE VARIABLE absolute: boolean = is_absolute(path)
+	MUTABLE VALUE VARIABLE parts: ARRAY OF string = ARRAY END
+	FOR IMMUTABLE VALUE part: string IN path.replace("\\", "/").split("/"):
 		IF len(part) EQUAL 0 OR part EQUAL ".":
 			CONTINUE
 		END
 		IF part EQUAL "..":
 			IF len(parts) GREATER THAN 0 AND parts AT (len(parts) - 1) NOT EQUAL "..":
-				VARIABLE dropped: Maybe OF string = parts.pop()
+				IMMUTABLE VALUE VARIABLE dropped: Maybe OF string = parts.pop()
 				assert(dropped.is_some())
 			ELSE IF NOT absolute:
 				parts.push(part)
@@ -148,7 +148,7 @@ EXPORT FUNCTION normalize(path: string) RETURNS string:
 			parts.push(part)
 		END
 	END
-	VARIABLE joined: string = parts.join("/")
+	IMMUTABLE VALUE VARIABLE joined: string = parts.join("/")
 	IF absolute:
 		RETURN "/" + joined
 	END

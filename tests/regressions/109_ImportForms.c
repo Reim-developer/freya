@@ -108,51 +108,51 @@ void test_regression_109_import_forms(void) {
     test_make_dir_in(work_dir, "lib/core/net");
     test_write_file_in(work_dir, "build.frey",
                "FROM std IMPORT build\n"
-               "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+               "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
                "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
                "\tb.public_module(\"core::net\", files: ARRAY \"lib/core/net.frey\" END)\n"
                "\tb.public_module(\"core::net::http\", files: ARRAY \"lib/core/net/http.frey\" END)\n"
-               "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+               "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
                "\tRETURN b.graph(ARRAY app END)\n"
                "END FUNCTION targets\n");
     test_write_file_in(work_dir, "lib/core.frey",
-               "PUBLIC CONSTANT ANSWER: integer = 42\n"
-               "PUBLIC FUNCTION answer() RETURNS integer:\n"
+               "PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42\n"
+               "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN ANSWER\n"
                "END FUNCTION answer\n");
     test_write_file_in(work_dir, "lib/core/net.frey",
-               "PUBLIC CONSTANT NET: integer = 7\n");
+               "PUBLIC IMMUTABLE VALUE CONSTANT NET: integer = 7\n");
     test_write_file_in(work_dir, "lib/core/net/http.frey",
-               "PUBLIC FUNCTION status() RETURNS integer:\n"
+               "PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 200\n"
                "END FUNCTION status\n");
 
     /* Whole submodule: access is http::status, and the
        full path is not bound beside it. */
     expect_ok("FROM core::net IMPORT http\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(http::status())\n"
     	"END FUNCTION main\n");
     expect_load_error("FROM core::net IMPORT http\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(core::net::http::status())\n"
     	"END FUNCTION main\n",
                  NULL);
 
     /* Alias: access is web::status, http stays unbound. */
     expect_ok("FROM core::net IMPORT http AS web\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(web::status())\n"
     	"END FUNCTION main\n");
     expect_load_error("FROM core::net IMPORT http AS web\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(http::status())\n"
     	"END FUNCTION main\n",
                  NULL);
 
     /* Crate root binds whole by naming itself. */
     expect_ok("FROM core IMPORT core\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(core::answer())\n"
     	"END FUNCTION main\n");
 
@@ -160,33 +160,33 @@ void test_regression_109_import_forms(void) {
        and from a crate root; the module stays unbound. */
     expect_ok("FROM core::net::http IMPORT status\n"
     	"FROM core IMPORT ANSWER, answer AS reply\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(status() + ANSWER + reply())\n"
     	"END FUNCTION main\n");
     expect_load_error("FROM core::net::http IMPORT status\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(http::status())\n"
     	"END FUNCTION main\n",
                  NULL);
 
     /* Plain errors, named by crate-qualified path. */
     expect_load_error("FROM \"core/net\" IMPORT http\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(http::status())\n"
     	"END FUNCTION main\n",
                  "a string is not an import path");
     expect_load_error("FROM nope IMPORT nope\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(1)\n"
     	"END FUNCTION main\n",
                  "unknown crate 'nope'");
     expect_load_error("FROM core IMPORT nope\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(1)\n"
     	"END FUNCTION main\n",
                  "has no declaration 'nope'");
     expect_load_error("FROM core::net::http IMPORT nope\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(1)\n"
     	"END FUNCTION main\n",
                  "module 'core::net::http' has no declaration "

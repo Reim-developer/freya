@@ -9,13 +9,13 @@
 void test_regression_055_http_version_embedded_nul(void) {
     RunResult result = run_source(
         "FROM std IMPORT https\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tMATCH https::request(\"GET\", \"http://127.0.0.1/\", ARRAY END,\n"
         "\t\thttp_version: \"auto\\0\"):\n"
-        "\t\tCASE Success(body):\n"
+        "\t\tCASE Success(IMMUTABLE VALUE body):\n"
         "\t\t\tprint(\"ok\")\n"
         "\t\tEND\n"
-        "\t\tCASE Failure(message):\n"
+        "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
         "\t\t\tprint(message)\n"
         "\t\tEND\n"
         "\tEND\n"

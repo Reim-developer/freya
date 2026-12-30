@@ -676,7 +676,7 @@ static const Symbol SYMBOLS[] = {
    line, section lines, and END COMMENT alone on a line. The
    whole block is one token carrying its source text; the
    parser splits and validates the sections, so DESCRIPTION
-   and RETURNS prose is never tokenized as code. Returns 1
+   and RETURNS IMMUTABLE VALUE prose is never tokenized as code. Returns 1
    when a block was consumed. COMMENT in any other position
    stays an ordinary identifier. */
 static int lex_comment_block(Lexer *lx) {

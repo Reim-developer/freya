@@ -1,8 +1,8 @@
 exit: 1
-type_mismatch.frey:2:28: error[E0401]: initializer type mismatch: expected integer, found string
+type_mismatch.frey:2:44: error[E0401]: initializer type mismatch: expected integer, found string
   |
-2 |     VARIABLE count: integer = "three"
-  |                               ^^^^^^^ type mismatch
+2 |     IMMUTABLE VALUE VARIABLE count: integer = "three"
+  |                                               ^^^^^^^ type mismatch
   = expected: integer
   = found: string
   = help: change the value to the expected type, or change the annotation to match the value

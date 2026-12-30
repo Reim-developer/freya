@@ -28,51 +28,51 @@ void test_regression_172_convert_as_conversion(void) {
     expect_output(
         "FROM std IMPORT typing\n"
         "PRIVATE STRUCTURE Celsius:\n"
-        "\tPUBLIC FIELD degrees: float\n"
+        "\tPUBLIC MUTABLE VALUE FIELD degrees: float\n"
         "END STRUCTURE Celsius\n"
         "PRIVATE STRUCTURE Fahrenheit:\n"
-        "\tPUBLIC FIELD degrees: float\n"
+        "\tPUBLIC MUTABLE VALUE FIELD degrees: float\n"
         "END STRUCTURE Fahrenheit\n"
         "IMPLEMENT typing::Convert OF Fahrenheit FOR Celsius:\n"
-        "\tPUBLIC FUNCTION convert(SELF: Celsius) "
-        "RETURNS Fahrenheit:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) "
+        "RETURNS IMMUTABLE VALUE Fahrenheit:\n"
         "\t\tRETURN NEW Fahrenheit(degrees: "
         "SELF.degrees * 1.8 + 32.0)\n"
         "\tEND FUNCTION convert\n"
         "END IMPLEMENT Celsius\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE ratio: float = 0.0\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE ratio: float = 0.0\n"
         "\tBIND 1 + 2 AS float TO ratio\n"
         "\tprint(ratio)\n"
         "\tprint(2.9 AS integer)\n"
         "\tprint('a' AS integer)\n"
         "\tprint(98 AS character)\n"
-        "\tVARIABLE boiling: Celsius = "
+        "\tIMMUTABLE VALUE VARIABLE boiling: Celsius = "
         "NEW Celsius(degrees: 100.0)\n"
-        "\tVARIABLE converted: Fahrenheit = "
+        "\tIMMUTABLE VALUE VARIABLE converted: Fahrenheit = "
         "boiling AS Fahrenheit\n"
         "\tprint(converted.degrees)\n"
-        "\tMUTABLE VARIABLE count: integer = 0\n"
+        "\tMUTABLE VALUE VARIABLE count: integer = 0\n"
         "\tBIND 7 TO count\n"
         "\tprint(count)\n"
         "END FUNCTION main\n",
         "3\n2\n97\nb\n212\n7\n");
     /* Range-checked: out of range is a runtime error. */
     expect_convert_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(3000000000 AS i32)\n"
         "END FUNCTION main\n");
     /* Unrelated custom types name both types. */
     {
         RunResult result = run_source(
             "PRIVATE STRUCTURE Left:\n"
-            "\tPUBLIC FIELD value: integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
             "END STRUCTURE Left\n"
             "PRIVATE STRUCTURE Right:\n"
-            "\tPUBLIC FIELD value: integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
             "END STRUCTURE Right\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tVARIABLE left: Left = NEW Left(value: 1)\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tIMMUTABLE VALUE VARIABLE left: Left = NEW Left(value: 1)\n"
             "\tprint(left AS Right)\n"
             "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
@@ -86,21 +86,21 @@ void test_regression_172_convert_as_conversion(void) {
     }
     /* Same-type AS is redundant. */
     expect_convert_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE count: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE count: integer = 1\n"
         "\tprint(count AS integer)\n"
         "END FUNCTION main\n");
     /* Old conversion calls are plain errors. */
     expect_convert_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(float(1))\n"
         "END FUNCTION main\n");
     expect_convert_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(integer(2.5))\n"
         "END FUNCTION main\n");
     expect_convert_rejected(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(character(98))\n"
         "END FUNCTION main\n");
 }

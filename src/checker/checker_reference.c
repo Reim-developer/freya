@@ -119,9 +119,9 @@ static void diag_temporary(FreyaChecker *checker, FreyaExpr *expr,
     freya_checker_diag_ex(
         checker, expr->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
         "not a place",
-        "bind the value to a 'MUTABLE VARIABLE' first, then "
+        "bind the value to a mutable value binding first, then "
         "alias that binding",
-        "%s requires a place: a mutable variable, a reference "
+        "%s requires a place: a mutable value binding, a reference "
         "binding or parameter, a reference field, or an array "
         "element of one; a temporary value has no place to alias",
         what);
@@ -199,6 +199,8 @@ void freya_checker_mark_reference_place(FreyaChecker *checker,
         return;
     }
     capability = symbol->mutable || symbol->is_reference;
+    {
+        int blocked_by_immutable_field = 0;
     /* Steps were collected outermost first; walk root outward. */
     for (i = step_count; i-- > 0;) {
         FreyaExpr *step = steps[i];
@@ -229,9 +231,21 @@ void freya_checker_mark_reference_place(FreyaChecker *checker,
                     final_is_reference_field = 1;
                 } else {
                     capability = 1;
+                    blocked_by_immutable_field = 0;
                 }
+            } else if (field != NULL && !field->is_mutable) {
+                blocked_by_immutable_field = 1;
             }
         }
+    }
+    if (blocked_by_immutable_field &&
+        !final_is_reference_field) {
+        freya_checker_diag(
+            checker, expr->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
+            "%s cannot alias through an immutable value field",
+            what);
+        return;
+    }
     }
     if (!capability && !final_is_reference_field) {
         if (allow_wrap) {
@@ -241,7 +255,7 @@ void freya_checker_mark_reference_place(FreyaChecker *checker,
         freya_checker_diag_ex(
             checker, expr->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
             "immutable place",
-            "declare the root 'MUTABLE VARIABLE', or alias a "
+            "declare the root mutable, or alias a "
             "reference field of it",
             "%s cannot alias '%s' because it is immutable; "
             "aliasing would allow mutation through the reference",
@@ -342,12 +356,12 @@ void freya_checker_reject_reference_function_value(
     }
     freya_checker_diag_ex(
         checker, span, FREYA_DIAG_TYPE_INVALID,
-        "reference signature has no function type",
+        "reference signature cannot be called through a value",
         "call it directly, or wrap it in an anonymous function "
         "that takes plain values",
         "'%s' has a reference parameter or return and cannot be "
-        "used as a value; Function(...) returns T cannot express the "
-        "reference mode",
+        "used as a value; a call through a function value cannot "
+        "pass or return a place",
         name);
 }
 
@@ -507,10 +521,10 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
             freya_checker_diag_ex(
                 checker, target->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
                 "reference binding cannot rebind",
-                "declare it 'MUTABLE REFERENCE VARIABLE' to "
+                "declare it MUTABLE REFERENCE to "
                 "rebind, or assign through a field to mutate the "
                 "pointee",
-                "cannot rebind reference '%s'; a plain reference "
+                "cannot rebind reference '%s'; an IMMUTABLE REFERENCE "
                 "binding is fixed to its place (mutation through "
                 "it is always allowed)",
                 root->text);
@@ -525,6 +539,11 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
         return type;
     }
     capability = symbol->mutable || symbol->is_reference;
+    {
+        int blocked_by_immutable_field = 0;
+        int constructor_self =
+            checker->current_is_constructor &&
+            strcmp(root->text, "SELF") == 0;
     for (i = step_count; i-- > 0;) {
         FreyaExpr *step = steps[i];
         int is_final = i == 0;
@@ -533,12 +552,27 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
             continue;
         }
         field = field_of(checker, step);
-        if (field == NULL || !field->is_reference) {
+        if (field == NULL) {
+            continue;
+        }
+        if (!field->is_reference) {
+            if (!field->is_mutable && !constructor_self) {
+                blocked_by_immutable_field = 1;
+            }
             continue;
         }
         if (!is_final) {
             capability = 1;
+            blocked_by_immutable_field = 0;
             continue;
+        }
+        if (blocked_by_immutable_field && !stmt->is_compound) {
+            freya_checker_diag(
+                checker, target->span,
+                FREYA_DIAG_MUTABILITY_IMMUTABLE,
+                "cannot rebind a reference field through an "
+                "immutable value field");
+            return type;
         }
         /* Final reference field. */
         if (stmt->is_compound) {
@@ -548,7 +582,7 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
             freya_checker_diag_ex(
                 checker, target->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
                 "reference field cannot rebind",
-                "declare the field 'MUTABLE REFERENCE' to "
+                "declare the field MUTABLE REFERENCE to "
                 "rebind it, or assign through it to mutate the "
                 "pointee",
                 "cannot rebind reference field '%s'; a plain "
@@ -568,11 +602,16 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
         stmt->is_rebind = 1;
         return type;
     }
-    if (!capability) {
+    if (blocked_by_immutable_field) {
+        freya_checker_diag(
+            checker, target->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
+            "cannot assign through an immutable value field");
+    } else if (!capability) {
         freya_checker_diag_immutable(
             checker, target->span, root->text,
             "cannot assign to '%s' because it is immutable",
             root->text);
+    }
     }
     return type;
 }

@@ -20,13 +20,15 @@ END COMMENT
 ANNOTATIONS
 \tmust_use(reason = "the point")
 END
-EXPORT GENERIC FUNCTION add(value: T) WHERE T: Ord RETURNS Maybe OF T:
+EXPORT GENERIC FUNCTION add(IMMUTABLE VALUE value: T) WHERE T: Ord RETURNS IMMUTABLE VALUE Maybe OF T:
+\tMUTABLE VALUE VARIABLE result: T = value
 \tBIND CHOOSE value WHEN value GREATER THAN 0 OTHERWISE value TO result
-\tVARIABLE empty: string = EMPTY STRING
+\tMUTABLE REFERENCE VARIABLE alias: T = result
+\tIMMUTABLE VALUE VARIABLE empty: string = EMPTY STRING
 \tRETURN Some(result)
 END FUNCTION add
 GENERIC IMPLEMENT Convert OF T FOR Box OF T WHERE T: Ord:
-\tPUBLIC FUNCTION convert(SELF: Box OF T) RETURNS T:
+\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) RETURNS IMMUTABLE VALUE T:
 \t\tRETURN SELF.value
 \tEND FUNCTION convert
 END IMPLEMENT Box
@@ -109,6 +111,8 @@ test("token scopes cover the current syntax", async () => {
   assertScope(scopes, "WHERE", "keyword.declaration.freya");
   assertScope(scopes, "Maybe", "support.type.builtin.freya");
   assertScope(scopes, "OF", "keyword.declaration.freya");
+  assertScope(scopes, "IMMUTABLE VALUE", "keyword.declaration.freya");
+  assertScope(scopes, "MUTABLE REFERENCE", "keyword.declaration.freya");
   assertScope(scopes, "BIND", "keyword.operator.assignment.freya");
   assertScope(scopes, "TO", "keyword.operator.assignment.freya");
   assertScope(scopes, "CHOOSE", "keyword.control.flow.freya");

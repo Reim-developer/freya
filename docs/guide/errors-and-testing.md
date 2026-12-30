@@ -7,13 +7,13 @@ failure is `Result OF T AND E`, and both are handled explicitly with
 ## Maybe and Result
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE parsed: Result OF integer AND string = "42".parse_integer()
-    print(parsed.map(ANONYMOUS FUNCTION (n: integer) RETURNS integer THEN n + 1).value_or(0))
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE parsed: Result OF integer AND string = "42".parse_integer()
+    print(parsed.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n + 1).value_or(0))
     print("nope".parse_integer().is_failure())
-    VARIABLE maybe: Maybe OF integer = Some(41)
-    print(maybe.map(ANONYMOUS FUNCTION (n: integer) RETURNS integer THEN n + 1).value_or(0))
-    VARIABLE missing: Maybe OF integer = None
+    IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
+    print(maybe.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n + 1).value_or(0))
+    IMMUTABLE VALUE VARIABLE missing: Maybe OF integer = None
     print(missing.is_none())
 END FUNCTION main
 ```
@@ -33,7 +33,7 @@ The core methods are `is_some`, `is_none`, `is_success`, `is_failure`,
 `value_or`, `map`, and `and_then`; see
 [Core methods](../stdlib/core-methods.md). There is no `unwrap` or
 `expect`: the manual panic path is a match arm,
-`CASE Failure(error) THEN panic(error)`.
+`CASE Failure(IMMUTABLE VALUE error) THEN panic(error)`.
 
 ## Propagation with otherwise
 
@@ -48,15 +48,15 @@ value, or returns `None` from an enclosing `Maybe`-returning
 function.
 
 ```freya run
-PRIVATE FUNCTION parse_positive(text: string) RETURNS Result OF integer AND string:
-    VARIABLE value: integer = text.parse_integer() OTHERWISE ERROR
+PRIVATE FUNCTION parse_positive(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+    IMMUTABLE VALUE VARIABLE value: integer = text.parse_integer() OTHERWISE ERROR
     IF value LESS THAN OR EQUAL 0:
         RETURN Failure("not positive")
     END
     RETURN Success(value)
 END FUNCTION parse_positive
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(parse_positive("42").value_or(-1))
     print(parse_positive("x").value_or(-1))
     print(parse_positive("-3").is_failure())
@@ -94,7 +94,7 @@ enumerations, structures, maps, and sets built from scalars all compare, and
 a failure reports both values.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     assert_eq(ARRAY 1, 2 END, ARRAY 1, 2 END)
     assert_ne("freya", "other")
     assert_true(3 GREATER THAN 2)
@@ -116,7 +116,7 @@ by `freya test`. There is no harness to import and no `main` to
 write for a test file.
 
 ```freya test
-PRIVATE FUNCTION clamp(value: integer, low: integer, high: integer) RETURNS integer:
+PRIVATE FUNCTION clamp(IMMUTABLE VALUE value: integer, IMMUTABLE VALUE low: integer, IMMUTABLE VALUE high: integer) RETURNS IMMUTABLE VALUE integer:
     IF value LESS THAN low:
         RETURN low
     END
@@ -169,8 +169,8 @@ Checked arithmetic, bounds checks, and the call-depth limit make
 runtime errors explicit and located instead of crashes:
 
 ```freya runtime-error
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3 END
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3 END
     print(values AT 10)
 END FUNCTION main
 ```

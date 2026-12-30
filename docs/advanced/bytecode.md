@@ -92,9 +92,9 @@ on the right.
 | TAKE_LOCAL | u16 slot | `-> value` | Move a plain local onto the stack, leaving void in the slot, with no retain. A slot holding a capture or reference cell keeps its pointee and pushes a retained copy, exactly as LOAD_LOCAL does. Emitted only by the JIT method splice exit, for the writeback move. |
 | MAKE_DYNAMIC | u8 mode, u16 count, count u16 entries | `TRAIT-name concrete-name value - GREATER THAN DYNAMIC`, or `TRAIT-name DYNAMIC - GREATER THAN DYNAMIC` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Maybe OF T` enumeration index for a `DYNAMIC Iterator OF T` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator coercion; an upcast copies the selected vtable slots from the source `DYNAMIC` value. |
 | CALL_DYNAMIC | u16 slot, u16 argc, u8 variable-self | `DYNAMIC arg... - GREATER THAN value` | Call the trait method in vtable slot of a trait object. When variable-self is set, the mutated concrete value is written back into the shared `DYNAMIC` value, so every alias observes it. |
-| MAKE_CELL | | `value -> cell` | Box a captured `MUTABLE VARIABLE` value in a shared cell. Only `MUTABLE VARIABLE` bindings captured by an anonymous function are boxed. |
-| LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `MUTABLE VARIABLE` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
-| MAKE_CLOSURE | u16 function, u16 capture count | `CAPTURE... - GREATER THAN closure` | Build a closure value: function index plus captured values (cells for `MUTABLE VARIABLE` captures, copies otherwise). A named function value is a closure with zero captures. |
+| MAKE_CELL | | `value -> cell` | Box a captured `MUTABLE VALUE VARIABLE` value in a shared cell. Only `MUTABLE VALUE VARIABLE` bindings captured by an anonymous function are boxed. |
+| LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `MUTABLE VALUE VARIABLE` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
+| MAKE_CLOSURE | u16 function, u16 capture count | `CAPTURE... - GREATER THAN closure` | Build a closure value: function index plus captured values (cells for `MUTABLE VALUE VARIABLE` captures, copies otherwise). A named function value is a closure with zero captures. |
 | CALL_VALUE | u16 argc | `closure arg... -> value` | Call a closure; captures become locals after the parameters. |
 | MAKE_ITERATOR | u8 source kind, u16 aux | `source -> iterator` | Wrap an array, string, range, or user iterator (aux is the `next` function index) as lazy adapter state. |
 | ITER_NEXT | u16 enumeration | `iterator - GREATER THAN Maybe OF T` | Pull one element from adapter state; the operand is the concrete `Maybe OF T` enumeration index. |
@@ -145,10 +145,10 @@ on the right.
   the iterable and length in hidden locals; a user iterator calls
   `next` through CALL_METHOD each iteration and ends on `None`.
 - - Anonymous functions compile to ordinary functions whose captures are
-  extra locals after the parameters. Only a `MUTABLE VARIABLE` that an
+  extra locals after the parameters. Only a `MUTABLE VALUE VARIABLE` that an
   anonymous function captures is boxed in a cell (MAKE_CELL at
-  declaration, or at function entry for a captured `MUTABLE VARIABLE`
-  parameter); uncaptured `MUTABLE VARIABLE` locals stay plain slots, so
+  declaration, or at function entry for a captured `MUTABLE VALUE VARIABLE`
+  parameter); uncaptured `MUTABLE VALUE VARIABLE` locals stay plain slots, so
   scalar loops remain on the scalar JIT path.
 - A generator call (CALL or CALL_VALUE to a function marked as a
   generator) does not enter a frame: it packages the arguments and

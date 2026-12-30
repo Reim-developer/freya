@@ -98,7 +98,7 @@ int freya_lint_command(int argc, char **argv, FILE *out, FILE *err) {
 /* One documented declaration or member as Markdown: the
    heading, the DESCRIPTION, the EXAMPLE as a fenced
    block, its OUTPUT under a Results label,
-   and the RETURNS prose. */
+   and the RETURNS IMMUTABLE VALUE prose. */
 static void doc_emit(FILE *out, int level, const char *heading,
                      const char *description,
                      const char *example,

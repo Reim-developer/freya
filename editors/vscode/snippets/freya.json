@@ -1,14 +1,14 @@
 {
   "Anonymous function": {
     "body": [
-      "ANONYMOUS FUNCTION CAPTURE ${1:name} (${2:x}: ${3:integer}) RETURNS ${4:integer} THEN $0"
+      "ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE ${1:name} (IMMUTABLE VALUE ${2:x}: ${3:integer}) RETURNS IMMUTABLE VALUE ${4:integer} THEN $0"
     ],
     "description": "Anonymous function with explicit captures",
     "prefix": "anonymous"
   },
   "Channel": {
     "body": [
-      "VARIABLE ${1:channel}: Channel OF ${2:integer} = NEW Channel OF $2(capacity: ${3:unbounded})"
+      "IMMUTABLE VALUE VARIABLE ${1:channel}: Channel OF ${2:integer} = NEW Channel OF $2(capacity: ${3:unbounded})"
     ],
     "description": "Channel with explicit capacity (0 is rendezvous)",
     "prefix": "channel"
@@ -16,8 +16,8 @@
   "Class": {
     "body": [
       "PRIVATE CLASS ${1:Name}:",
-      "\tPRIVATE FIELD ${2:field}: ${3:integer}",
-      "\tPUBLIC CONSTRUCTOR($2: $3)",
+      "\tPRIVATE MUTABLE VALUE FIELD ${2:field}: ${3:integer}",
+      "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE $2: $3)",
       "END CLASS $1"
     ],
     "description": "Class with explicit visibility and constructor",
@@ -34,7 +34,7 @@
   },
   "For": {
     "body": [
-      "FOR ${1:i}: integer IN ${2:0}..${3:10}:",
+      "FOR IMMUTABLE VALUE ${1:i}: integer IN ${2:0}..${3:10}:",
       "\t$0",
       "END"
     ],
@@ -43,7 +43,7 @@
   },
   "Function": {
     "body": [
-      "PRIVATE FUNCTION ${1:name}(${2}) RETURNS ${3:void}:",
+      "PRIVATE FUNCTION ${1:name}(${2}) RETURNS IMMUTABLE VALUE ${3:void}:",
       "\t$0",
       "END FUNCTION $1"
     ],
@@ -52,7 +52,7 @@
   },
   "Generic function": {
     "body": [
-      "PRIVATE GENERIC FUNCTION ${1:name}(value: T) WHERE T: ${2:typing::AnyType} RETURNS T:",
+      "PRIVATE GENERIC FUNCTION ${1:name}(IMMUTABLE VALUE value: T) WHERE T: ${2:typing::AnyType} RETURNS IMMUTABLE VALUE T:",
       "\t$0",
       "END FUNCTION $1"
     ],
@@ -61,7 +61,7 @@
   },
   "Function type": {
     "body": [
-      "Function(${1:integer}) RETURNS ${2:integer}"
+      "Function(IMMUTABLE VALUE ${1:integer}) RETURNS IMMUTABLE VALUE ${2:integer}"
     ],
     "description": "Function type",
     "prefix": "Function"
@@ -78,7 +78,7 @@
   "Implement": {
     "body": [
       "IMPLEMENT ${1:Type}:",
-      "\tPUBLIC FUNCTION ${2:method}(SELF: $1) RETURNS ${3:void}:",
+      "\tPUBLIC FUNCTION ${2:method}(IMMUTABLE VALUE SELF: $1) RETURNS IMMUTABLE VALUE ${3:void}:",
       "\t\t$0",
       "\tEND FUNCTION $2",
       "END IMPLEMENT $1"
@@ -109,7 +109,7 @@
   },
   "Main": {
     "body": [
-      "PRIVATE FUNCTION main() RETURNS void:",
+      "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:",
       "\t$0",
       "END FUNCTION main"
     ],
@@ -128,7 +128,7 @@
   "Select": {
     "body": [
       "SELECT:",
-      "\tCASE ${1:value} = ${2:channel}.recv():",
+      "\tCASE IMMUTABLE VALUE ${1:value} = ${2:channel}.recv():",
       "\t\t$0",
       "\tEND",
       "\tDEFAULT:",
@@ -142,7 +142,7 @@
   "Structure": {
     "body": [
       "PRIVATE STRUCTURE ${1:Name}:",
-      "\tPUBLIC FIELD ${2:field}: ${3:integer}",
+      "\tPUBLIC MUTABLE VALUE FIELD ${2:field}: ${3:integer}",
       "END STRUCTURE $1"
     ],
     "description": "Structure declaration",

@@ -11,7 +11,7 @@
    annotation is a NULL type in the AST, and trait
    signature validation dereferenced it. show(self) crashed
    in the first-parameter self: Self check itself;
-   show(selfdivelf) and show(self: Self, x) crashed when an
+   show(IMMUTABLE VALUE selfdivelf) and show(self: Self, x) crashed when an
    implement's signature comparison substituted the NULL trait
    parameter type (found by the libFuzzer front-end smoke
    mutating examples/classes.frey); and a later untyped
@@ -37,9 +37,9 @@ void test_regression_106_trait_param_missing_annotation(
        in the check that emits it. */
     expect_error_contains(
         "PRIVATE TRAIT Show:\n"
-        "\tPUBLIC FUNCTION show(SELF) RETURNS string\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF) RETURNS IMMUTABLE VALUE string\n"
         "END TRAIT Show\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "must be self: Self");
@@ -49,20 +49,20 @@ void test_regression_106_trait_param_missing_annotation(
        parameter types and must not dereference NULL. */
     expect_error_contains(
         "PRIVATE TRAIT Show:\n"
-        "\tPUBLIC FUNCTION show(selfdivelf) RETURNS string\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE selfdivelf) RETURNS IMMUTABLE VALUE string\n"
         "END TRAIT Show\n"
         "PRIVATE CLASS Counter:\n"
-        "\tPUBLIC FIELD name: string\n"
-        "\tPUBLIC CONSTRUCTOR(name: string):\n"
+        "\tPUBLIC MUTABLE VALUE FIELD name: string\n"
+        "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):\n"
         "\t\tBIND name TO SELF.name\n"
         "\tEND CONSTRUCTOR\n"
         "END CLASS Counter\n"
         "IMPLEMENT Show FOR Counter:\n"
-        "\tPUBLIC FUNCTION show(SELF: Counter) RETURNS string:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE string:\n"
         "\t\tRETURN SELF.name\n"
         "\tEND FUNCTION show\n"
         "END IMPLEMENT Counter\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "must be self: Self");
@@ -71,15 +71,15 @@ void test_regression_106_trait_param_missing_annotation(
        with or without an implement to compare against. */
     expect_error_contains(
         "PRIVATE TRAIT Show:\n"
-        "\tPUBLIC FUNCTION show(SELF: SELF, x) RETURNS string\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE x) RETURNS IMMUTABLE VALUE string\n"
         "END TRAIT Show\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "missing type annotation for parameter 'x'");
     expect_error_contains(
         "PRIVATE TRAIT Show:\n"
-        "\tPUBLIC FUNCTION show(SELF: SELF, x) RETURNS string\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE x) RETURNS IMMUTABLE VALUE string\n"
         "END TRAIT Show\n"
         "PRIVATE CLASS Counter:\n"
         "\tPUBLIC CONSTRUCTOR():\n"
@@ -87,11 +87,11 @@ void test_regression_106_trait_param_missing_annotation(
         "\tEND CONSTRUCTOR\n"
         "END CLASS Counter\n"
         "IMPLEMENT Show FOR Counter:\n"
-        "\tPUBLIC FUNCTION show(SELF: Counter, x: string) RETURNS string:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Counter, IMMUTABLE VALUE x: string) RETURNS IMMUTABLE VALUE string:\n"
         "\t\tRETURN x\n"
         "\tEND FUNCTION show\n"
         "END IMPLEMENT Counter\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
         "missing type annotation for parameter 'x'");
@@ -100,7 +100,7 @@ void test_regression_106_trait_param_missing_annotation(
     {
         RunResult result = run_source(
             "PRIVATE TRAIT Show:\n"
-            "\tPUBLIC FUNCTION show(SELF: SELF, x: string) RETURNS string\n"
+            "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE x: string) RETURNS IMMUTABLE VALUE string\n"
             "END TRAIT Show\n"
             "PRIVATE CLASS Counter:\n"
             "\tPUBLIC CONSTRUCTOR():\n"
@@ -108,13 +108,13 @@ void test_regression_106_trait_param_missing_annotation(
             "\tEND CONSTRUCTOR\n"
             "END CLASS Counter\n"
             "IMPLEMENT Show FOR Counter:\n"
-            "\tPUBLIC FUNCTION show(SELF: Counter, x: string) RETURNS string:\n"
+            "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Counter, IMMUTABLE VALUE x: string) RETURNS IMMUTABLE VALUE string:\n"
             "\t\tRETURN x\n"
             "\tEND FUNCTION show\n"
             "END IMPLEMENT Counter\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tVARIABLE counter: Counter = NEW Counter()\n"
-            "\tVARIABLE shown: DYNAMIC Show = counter\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tIMMUTABLE VALUE VARIABLE counter: Counter = NEW Counter()\n"
+            "\tIMMUTABLE VALUE VARIABLE shown: DYNAMIC Show = counter\n"
             "\tprint(shown.show(\"hi\"))\n"
             "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

@@ -5,9 +5,9 @@
    3 in 1..4 grouped as (3 in 1)..4 and r == 2..5 as (r == 2)..5. */
 void test_regression_009_range_membership_grouping(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(3 IN 1..4)\n"
-        "\tVARIABLE r: range = 2..5\n"
+        "\tIMMUTABLE VALUE VARIABLE r: range = 2..5\n"
         "\tprint(r EQUAL 2..5)\n"
         "\tprint(2..5 EQUAL r)\n"
         "END FUNCTION main\n");

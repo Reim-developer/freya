@@ -9,22 +9,22 @@ until the result has at least width codepoints. An empty pad
 returns the original string.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION pad_left(text: string, width: integer, pad: string) RETURNS string:
+EXPORT FUNCTION pad_left(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer, IMMUTABLE VALUE pad: string) RETURNS IMMUTABLE VALUE string:
 	IF len(text) GREATER THAN OR EQUAL width OR len(pad) EQUAL 0:
 		RETURN text
 	END
-	MUTABLE VARIABLE filler: string = EMPTY STRING
+	MUTABLE VALUE VARIABLE filler: string = EMPTY STRING
 	WHILE len(filler) LESS THAN width - len(text):
 		BIND filler + pad TO filler
 	END
 	RETURN filler AT 0..(width - len(text)) + text
 END FUNCTION pad_left
 
-EXPORT FUNCTION pad_right(text: string, width: integer, pad: string) RETURNS string:
+EXPORT FUNCTION pad_right(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer, IMMUTABLE VALUE pad: string) RETURNS IMMUTABLE VALUE string:
 	IF len(text) GREATER THAN OR EQUAL width OR len(pad) EQUAL 0:
 		RETURN text
 	END
-	MUTABLE VARIABLE filler: string = EMPTY STRING
+	MUTABLE VALUE VARIABLE filler: string = EMPTY STRING
 	WHILE len(filler) LESS THAN width - len(text):
 		BIND filler + pad TO filler
 	END
@@ -37,11 +37,11 @@ Centers text in width codepoints; the extra codepoint of an odd
 margin goes on the right.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION center(text: string, width: integer, pad: string) RETURNS string:
+EXPORT FUNCTION center(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer, IMMUTABLE VALUE pad: string) RETURNS IMMUTABLE VALUE string:
 	IF len(text) GREATER THAN OR EQUAL width:
 		RETURN text
 	END
-	VARIABLE left: integer = (width - len(text)) / 2
+	IMMUTABLE VALUE VARIABLE left: integer = (width - len(text)) / 2
 	RETURN pad_right(pad_left(text, len(text) + left, pad), width, pad)
 END FUNCTION center
 
@@ -51,12 +51,12 @@ Splits into lines on "\n", stripping a trailing "\r" from each.
 A trailing newline does not produce a final empty line.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION lines(text: string) RETURNS ARRAY OF string:
+EXPORT FUNCTION lines(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	IF len(text) EQUAL 0:
 		RETURN ARRAY END
 	END
-	MUTABLE VARIABLE result: ARRAY OF string = ARRAY END
-	FOR line: string IN text.split("\n"):
+	MUTABLE VALUE VARIABLE result: ARRAY OF string = ARRAY END
+	FOR IMMUTABLE VALUE line: string IN text.split("\n"):
 		IF line.ends_with("\r"):
 			result.push(line AT 0..(len(line) - 1))
 		ELSE:
@@ -64,7 +64,7 @@ EXPORT FUNCTION lines(text: string) RETURNS ARRAY OF string:
 		END
 	END
 	IF text.ends_with("\n") AND len(result) GREATER THAN 0:
-		VARIABLE dropped: Maybe OF string = result.pop()
+		IMMUTABLE VALUE VARIABLE dropped: Maybe OF string = result.pop()
 		assert(dropped.is_some())
 	END
 	RETURN result
@@ -75,10 +75,10 @@ DESCRIPTION
 Splits on runs of whitespace, dropping empty parts.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION words(text: string) RETURNS ARRAY OF string:
-	MUTABLE VARIABLE result: ARRAY OF string = ARRAY END
-	MUTABLE VARIABLE current: string = EMPTY STRING
-	FOR c: character IN text.characters():
+EXPORT FUNCTION words(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
+	MUTABLE VALUE VARIABLE result: ARRAY OF string = ARRAY END
+	MUTABLE VALUE VARIABLE current: string = EMPTY STRING
+	FOR IMMUTABLE VALUE c: character IN text.characters():
 		IF c EQUAL ' ' OR c EQUAL '\t' OR c EQUAL '\n' OR c EQUAL '\r':
 			IF len(current) GREATER THAN 0:
 				result.push(current)
@@ -100,7 +100,7 @@ Uppercases the first codepoint (full mapping, so it may
 expand, as sharp s to SS), leaving the rest unchanged.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION capitalize(text: string) RETURNS string:
+EXPORT FUNCTION capitalize(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE string:
 	IF len(text) EQUAL 0:
 		RETURN text
 	END
@@ -112,7 +112,7 @@ DESCRIPTION
 Reverses by codepoint, not by byte. Native hot path.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION reverse(text: string) RETURNS string:
+EXPORT FUNCTION reverse(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE string:
 	RETURN builtin::string_reverse(text)
 END FUNCTION reverse
 
@@ -122,25 +122,25 @@ Non-overlapping occurrences of needle. An empty needle counts 0.
 Native hot path.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION count_occurrences(text: string, needle: string) RETURNS integer:
+EXPORT FUNCTION count_occurrences(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
 	RETURN builtin::string_count(text, needle)
 END FUNCTION count_occurrences
 
-EXPORT FUNCTION strip_prefix(text: string, prefix: string) RETURNS Maybe OF string:
+EXPORT FUNCTION strip_prefix(IMMUTABLE VALUE text: string, IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE Maybe OF string:
 	IF text.starts_with(prefix):
 		RETURN Some(text AT len(prefix)..)
 	END
 	RETURN None
 END FUNCTION strip_prefix
 
-EXPORT FUNCTION strip_suffix(text: string, suffix: string) RETURNS Maybe OF string:
+EXPORT FUNCTION strip_suffix(IMMUTABLE VALUE text: string, IMMUTABLE VALUE suffix: string) RETURNS IMMUTABLE VALUE Maybe OF string:
 	IF text.ends_with(suffix):
 		RETURN Some(text AT 0..(len(text) - len(suffix)))
 	END
 	RETURN None
 END FUNCTION strip_suffix
 
-EXPORT FUNCTION is_blank(text: string) RETURNS boolean:
+EXPORT FUNCTION is_blank(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE boolean:
 	RETURN len(text.trim()) EQUAL 0
 END FUNCTION is_blank
 
@@ -150,7 +150,7 @@ Truncates to at most width codepoints, ending with an ellipsis
 when truncation happened and width leaves room for it.
 END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION truncate(text: string, width: integer) RETURNS string:
+EXPORT FUNCTION truncate(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer) RETURNS IMMUTABLE VALUE string:
 	IF width LESS THAN OR EQUAL 0:
 		RETURN EMPTY STRING
 	END
@@ -172,6 +172,6 @@ END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION from_bytes(bytes: ARRAY OF integer) RETURNS Result OF string AND string:
+EXPORT FUNCTION from_bytes(IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF string AND string:
 	RETURN builtin::string_from_bytes(bytes)
 END FUNCTION from_bytes

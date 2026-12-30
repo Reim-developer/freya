@@ -8,8 +8,8 @@ Import with: FROM std IMPORT typing
 AnyType is the explicitly unconstrained bound: every type
 satisfies it and it guarantees no capability. A generic
 declaration writes it where no narrower bound applies, as
-in: PRIVATE GENERIC FUNCTION identity(value: T)
-WHERE T: typing::AnyType RETURNS T:
+in: PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T)
+WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
 AnyType cannot be implemented by hand.
 
 Convert OF Target is the custom conversion contract:
@@ -27,5 +27,5 @@ EXPORT TRAIT AnyType:
 END TRAIT AnyType
 
 EXPORT GENERIC TRAIT Convert WHERE T: AnyType:
-	PUBLIC FUNCTION convert(SELF: SELF) RETURNS T
+	PUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE T
 END TRAIT Convert

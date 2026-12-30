@@ -9,8 +9,8 @@
 
 void test_regression_096_extern_missing_param_type(void) {
     RunResult result = run_source(
-        "PRIVATE UNSAFE FOREIGN FUNCTION f(x) RETURNS integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE UNSAFE FOREIGN FUNCTION f(IMMUTABLE VALUE x) RETURNS IMMUTABLE VALUE integer FROM LIBRARY \"c\" SYMBOL \"f\"\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

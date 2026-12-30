@@ -92,12 +92,12 @@ void test_regression_078_build_file_sandbox(void) {
     test_make_dir_in(work_dir, "src");
     test_make_dir_in(work_dir, "lib");
     test_write_file_in(work_dir, "lib/core.frey",
-               "PUBLIC FUNCTION answer() RETURNS integer:\n"
+               "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n"
                "\tRETURN 42\n"
                "END FUNCTION answer\n");
     test_write_file_in(work_dir, "src/main.frey",
                "FROM core IMPORT core\n"
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(core::answer())\n"
                "END FUNCTION main\n");
 
@@ -105,9 +105,9 @@ void test_regression_078_build_file_sandbox(void) {
        declared test target. */
     result = analyze(
         "FROM std IMPORT build\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
-        "\tVARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"src/main.frey\")\n"
+        "\tIMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"src/main.frey\")\n"
         "\tRETURN b.graph(ARRAY tests END)\n"
         "END FUNCTION targets\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -131,24 +131,24 @@ void test_regression_078_build_file_sandbox(void) {
     expect_analysis_error(
         "FROM std IMPORT build\n"
         "FROM std IMPORT fs\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+        "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
         "END FUNCTION targets\n",
         "not allowed in a build file");
     expect_analysis_error(
         "FROM std IMPORT build\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-        "\tVARIABLE home: string = env(\"HOME\").value_or(EMPTY STRING)\n"
-        "\tVARIABLE app: build::Target = b.freya_test(home, entry: \"src/main.frey\")\n"
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+        "\tIMMUTABLE VALUE VARIABLE home: string = env(\"HOME\").value_or(EMPTY STRING)\n"
+        "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(home, entry: \"src/main.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
         "END FUNCTION targets\n",
         "capability");
     expect_analysis_error(
         "FROM std IMPORT build\n"
-        "PRIVATE NATIVE FUNCTION steal() RETURNS string\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+        "PRIVATE NATIVE FUNCTION steal() RETURNS IMMUTABLE VALUE string\n"
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+        "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
         "END FUNCTION targets\n",
         "not allowed in a build file");
@@ -156,23 +156,23 @@ void test_regression_078_build_file_sandbox(void) {
     /* Graph validation: glob, escape, and duplicate. */
     expect_analysis_error(
         "FROM std IMPORT build\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/*.frey\")\n"
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+        "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/*.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
         "END FUNCTION targets\n",
         "glob");
     expect_analysis_error(
         "FROM std IMPORT build\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"../outside.frey\")\n"
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+        "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"../outside.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
         "END FUNCTION targets\n",
         "escapes the project root");
     expect_analysis_error(
         "FROM std IMPORT build\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-        "\tVARIABLE a: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
-        "\tVARIABLE c: build::Target = b.freya_test(\"app\", entry: \"lib/core.frey\")\n"
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+        "\tIMMUTABLE VALUE VARIABLE a: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+        "\tIMMUTABLE VALUE VARIABLE c: build::Target = b.freya_test(\"app\", entry: \"lib/core.frey\")\n"
         "\tRETURN b.graph(ARRAY a, c END)\n"
         "END FUNCTION targets\n",
         "duplicate build target");

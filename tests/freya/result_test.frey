@@ -10,8 +10,8 @@ END COMMENT
 TEST "result map_err":
 	assert_eq(result::value_or_else OF integer AND
 		string(result::map_err OF integer AND string AND
-		string(Failure("bad"), ANONYMOUS FUNCTION (e: string) RETURNS string THEN e + "!"),
-		ANONYMOUS FUNCTION (e: string) RETURNS integer THEN len(e)), 4)
+		string(Failure("bad"), ANONYMOUS FUNCTION (IMMUTABLE VALUE e: string) RETURNS IMMUTABLE VALUE string THEN e + "!"),
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE e: string) RETURNS IMMUTABLE VALUE integer THEN len(e)), 4)
 END
 
 TEST "result collect":

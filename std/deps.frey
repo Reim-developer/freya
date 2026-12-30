@@ -41,13 +41,13 @@ constraint for "registry".
 END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Dependency:
-	EXPORT FIELD name: string
-	EXPORT FIELD kind: string
-	EXPORT FIELD constraint: string
-	EXPORT FIELD path: string
-	EXPORT FIELD git: string
-	EXPORT FIELD rev: string
-	EXPORT FIELD subdir: string
+	EXPORT MUTABLE VALUE FIELD name: string
+	EXPORT MUTABLE VALUE FIELD kind: string
+	EXPORT MUTABLE VALUE FIELD constraint: string
+	EXPORT MUTABLE VALUE FIELD path: string
+	EXPORT MUTABLE VALUE FIELD git: string
+	EXPORT MUTABLE VALUE FIELD rev: string
+	EXPORT MUTABLE VALUE FIELD subdir: string
 END STRUCTURE Dependency
 
 COMMENT
@@ -58,9 +58,9 @@ declaration order.
 END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Manifest:
-	EXPORT FIELD name: string
-	EXPORT FIELD version: string
-	EXPORT FIELD dependencies: ARRAY OF Dependency
+	EXPORT MUTABLE VALUE FIELD name: string
+	EXPORT MUTABLE VALUE FIELD version: string
+	EXPORT MUTABLE VALUE FIELD dependencies: ARRAY OF Dependency
 END STRUCTURE Manifest
 
 COMMENT
@@ -81,8 +81,8 @@ EXPORT CLASS Deps:
 	builder's settings.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE FIELD identity: ARRAY OF string
-	PRIVATE FIELD declared: Map OF string TO integer
+	PRIVATE MUTABLE VALUE FIELD identity: ARRAY OF string
+	PRIVATE MUTABLE VALUE FIELD declared: Map OF string TO integer
 	PRIVATE CONSTRUCTOR():
 		BIND ARRAY EMPTY STRING, EMPTY STRING END TO SELF.identity
 		BIND Map OF string TO integer {} TO SELF.declared
@@ -94,11 +94,11 @@ EXPORT CLASS Deps:
 	be depended on or locked.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION package(SELF: SELF, name: string, version: string) RETURNS void:
+	EXPORT FUNCTION package(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE version: string) RETURNS IMMUTABLE VALUE void:
 		assert(len(name) GREATER THAN 0, "package declares no name")
 		assert(len(version) GREATER THAN 0, "package '" + name + "' declares no version")
 		assert(len(SELF.identity AT 0) EQUAL 0, "package identity is declared twice")
-		MUTABLE VARIABLE identity: ARRAY OF string = SELF.identity
+		MUTABLE VALUE VARIABLE identity: ARRAY OF string = SELF.identity
 		BIND name TO identity AT 0
 		BIND version TO identity AT 1
 	END FUNCTION package
@@ -110,7 +110,7 @@ EXPORT CLASS Deps:
 	applies to a directory the developer controls.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION path(SELF: SELF, name: string, path: string) RETURNS Dependency:
+	EXPORT FUNCTION path(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Dependency:
 		assert(len(path) GREATER THAN 0, "dependency '" + name + "' declares no path")
 		RETURN SELF.declare(NEW Dependency(name: name, kind: "path", constraint: EMPTY STRING,
 			path: path, git: EMPTY STRING, rev: EMPTY STRING, subdir: EMPTY STRING))
@@ -130,8 +130,8 @@ EXPORT CLASS Deps:
 	installed and locked. EMPTY STRING is the repository root.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION git(SELF: SELF, name: string, url: string, tag: string = EMPTY STRING,
-		rev: string = EMPTY STRING, subdir: string = EMPTY STRING) RETURNS Dependency:
+	EXPORT FUNCTION git(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE url: string, IMMUTABLE VALUE tag: string = EMPTY STRING,
+		IMMUTABLE VALUE rev: string = EMPTY STRING, IMMUTABLE VALUE subdir: string = EMPTY STRING) RETURNS IMMUTABLE VALUE Dependency:
 		assert(len(url) GREATER THAN 0, "dependency '" + name + "' declares no git url")
 		assert(len(tag) EQUAL 0 OR len(rev) EQUAL 0, "dependency '" + name +
 			"' declares both a tag and a rev; name one")
@@ -148,7 +148,7 @@ EXPORT CLASS Deps:
 	never implied.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION registry(SELF: SELF, name: string, constraint: string) RETURNS Dependency:
+	EXPORT FUNCTION registry(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE constraint: string) RETURNS IMMUTABLE VALUE Dependency:
 		assert(len(constraint) GREATER THAN 0, "dependency '" + name +
 			"' declares no version constraint; write \"*\" for any version")
 		RETURN SELF.declare(NEW Dependency(name: name, kind: "registry", constraint: constraint,
@@ -162,11 +162,11 @@ EXPORT CLASS Deps:
 	declared through this declarator.
 	END DESCRIPTION
 	END COMMENT
-	EXPORT FUNCTION manifest(SELF: SELF, dependencies: ARRAY OF Dependency) RETURNS Manifest:
+	EXPORT FUNCTION manifest(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE dependencies: ARRAY OF Dependency) RETURNS IMMUTABLE VALUE Manifest:
 		assert(len(SELF.identity AT 0) GREATER THAN 0,
 			"deps file declares no package; call d.package(name, version: ...) first")
-		MUTABLE VARIABLE seen: Map OF string TO integer = Map OF string TO integer {}
-		FOR dependency: Dependency IN dependencies:
+		MUTABLE VALUE VARIABLE seen: Map OF string TO integer = Map OF string TO integer {}
+		FOR IMMUTABLE VALUE dependency: Dependency IN dependencies:
 			assert(SELF.declared.get(dependency.name).is_some(), "dependency '" + dependency.name +
 				"' was not declared through the declarator")
 			assert(seen.get(dependency.name).is_none(), "dependency '" + dependency.name +
@@ -176,11 +176,11 @@ EXPORT CLASS Deps:
 		RETURN NEW Manifest(name: SELF.identity AT 0, version: SELF.identity AT 1,
 			dependencies: dependencies)
 	END FUNCTION manifest
-	PRIVATE FUNCTION declare(SELF: SELF, dependency: Dependency) RETURNS Dependency:
+	PRIVATE FUNCTION declare(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE dependency: Dependency) RETURNS IMMUTABLE VALUE Dependency:
 		assert(len(dependency.name) GREATER THAN 0, "dependency declares no name")
 		assert(SELF.declared.get(dependency.name).is_none(), "duplicate dependency '" + dependency
 			.name + "'")
-		VARIABLE declared: Map OF string TO integer = SELF.declared
+		IMMUTABLE VALUE VARIABLE declared: Map OF string TO integer = SELF.declared
 		declared.insert(dependency.name, 1)
 		RETURN dependency
 	END FUNCTION declare

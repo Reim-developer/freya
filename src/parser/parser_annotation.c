@@ -11,7 +11,7 @@
  *                           replacement = "g")
  *       AND must_use()
  *   END
- *   PRIVATE FUNCTION f() RETURNS integer: ... END
+ *   PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE integer: ... END
  *
  *   PUBLIC ANNOTATION Route(target = ARRAY FUNCTION, METHOD END,
  *                           retention = runtime, repeatable = TRUE):
@@ -496,10 +496,14 @@ void freya_parser_parse_annotation_decl(Parser *parser,
     skip_newlines(parser);
     while (!check(parser, FREYA_TOK_END) &&
            !check(parser, FREYA_TOK_EOF)) {
-        const FreyaToken *param_name = freya_parser_expect(
-            parser, FREYA_TOK_IDENT, "an annotation parameter name");
         FreyaAnnotationParam param;
+        const FreyaToken *param_name;
         memset(&param, 0, sizeof param);
+        freya_parser_parse_binding_mode_restricted(
+            parser, &param.is_mutable, &param.is_reference, NULL,
+            0, 0, "an annotation parameter binding");
+        param_name = freya_parser_expect(
+            parser, FREYA_TOK_IDENT, "an annotation parameter name");
         param.name = param_name->text;
         param.span = param_name->span;
         freya_parser_expect(parser, FREYA_TOK_COLON,

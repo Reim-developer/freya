@@ -7,11 +7,11 @@
 void test_regression_011_function_field_call(void) {
     RunResult result = run_source(
         "PRIVATE STRUCTURE Holder:\n"
-        "\tPUBLIC FIELD callback: Function(integer) RETURNS integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD callback: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer\n"
         "END STRUCTURE Holder\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE fns: ARRAY OF (Function(integer) RETURNS integer) = ARRAY ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x + 1 END\n"
-        "\tVARIABLE holder: Holder = NEW Holder(callback: fns AT 0)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE fns: ARRAY OF (Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer) = ARRAY ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + 1 END\n"
+        "\tIMMUTABLE VALUE VARIABLE holder: Holder = NEW Holder(callback: fns AT 0)\n"
         "\tprint(holder.callback(41))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status, result.diagnostics);

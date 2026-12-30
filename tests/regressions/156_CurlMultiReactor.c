@@ -252,18 +252,18 @@ static void drip_server_join(DripServer *server) {
 #define FETCH_SOURCE                                                    \
     "FROM std IMPORT https\n"                              \
     "FROM std::asynchronous IMPORT spawn_task, block_on_task\n" \
-    "PRIVATE ASYNCHRONOUS FUNCTION fetch(port: integer, path: string, "        \
-    "read_ms: integer, total_ms: integer) RETURNS Future OF string:\n"         \
-    "\tVARIABLE result: Result OF string AND string = AWAIT "                \
+    "PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE port: integer, IMMUTABLE VALUE path: string, "        \
+    "IMMUTABLE VALUE read_ms: integer, IMMUTABLE VALUE total_ms: integer) RETURNS IMMUTABLE VALUE Future OF string:\n"         \
+    "\tIMMUTABLE VALUE VARIABLE result: Result OF string AND string = AWAIT "                \
     "https::request_asynchronous(\"GET\", "                                     \
     "\"http://127.0.0.1:{port}\" + path, ARRAY END, EMPTY STRING, 0, FALSE, "           \
     "EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, read_ms, total_ms, \"auto\", "     \
     "EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END)\n"                                     \
     "\tMATCH result:\n"                                                 \
-    "\t\tCASE Success(body):\n"                                         \
+    "\t\tCASE Success(IMMUTABLE VALUE body):\n"                                         \
     "\t\t\tRETURN body\n"                                               \
     "\t\tEND\n"                                                         \
-    "\t\tCASE Failure(message):\n"                                      \
+    "\t\tCASE Failure(IMMUTABLE VALUE message):\n"                                      \
     "\t\t\tRETURN message\n"                                            \
     "\t\tEND\n"                                                         \
     "\tEND\n"                                                           \
@@ -290,8 +290,8 @@ static RunResult expect_output_stats(const char *source,
    margin over the two the queue order needs. */
 #define SETTLE_SOURCE                                                   \
     "FROM std IMPORT asynchronous\n"              \
-    "PRIVATE ASYNCHRONOUS FUNCTION settle() RETURNS Future OF void:\n"  \
-    "\tMUTABLE VARIABLE turn: integer = 0\n"                           \
+    "PRIVATE ASYNCHRONOUS FUNCTION settle() RETURNS IMMUTABLE VALUE Future OF void:\n"  \
+    "\tMUTABLE VALUE VARIABLE turn: integer = 0\n"                           \
     "\tWHILE turn LESS THAN 8:\n"                                      \
     "\t\tAWAIT asynchronous::yield_now()\n"                           \
     "\t\tBIND turn + 1 TO turn\n"                                     \
@@ -327,25 +327,25 @@ void test_regression_156_curl_multi_reactor(void) {
             FETCH_SOURCE
             SETTLE_SOURCE
             "FROM std IMPORT fs\n"
-            "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer, blockers: integer) RETURNS Future OF void:\n"
-            "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF string) = ARRAY END\n"
-            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(IMMUTABLE VALUE port: integer, IMMUTABLE VALUE blockers: integer) RETURNS IMMUTABLE VALUE Future OF void:\n"
+            "\tMUTABLE VALUE VARIABLE tasks: ARRAY OF (Task OF string) = ARRAY END\n"
+            "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN blockers:\n"
             "\t\ttasks.push(spawn_task(fetch(port, \"/hold\", 0, 10000)))\n"
             "\t\tBIND i + 1 TO i\n"
             "\tEND\n"
             "\tAWAIT settle()\n"
-            "\tVARIABLE written: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-156-write.txt\", \"landed\")\n"
+            "\tIMMUTABLE VALUE VARIABLE written: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-156-write.txt\", \"landed\")\n"
             "\tprint(written.value_or(0))\n"
-            "\tMUTABLE VARIABLE cancels: integer = 0\n"
-            "\tFOR task: Task OF string IN tasks:\n"
+            "\tMUTABLE VALUE VARIABLE cancels: integer = 0\n"
+            "\tFOR IMMUTABLE VALUE task: Task OF string IN tasks:\n"
             "\t\tIF task.cancel():\n"
             "\t\t\tBIND cancels + 1 TO cancels\n"
             "\t\tEND\n"
             "\tEND\n"
             "\tprint(cancels)\n"
             "END FUNCTION run\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tblock_on_task(run(%d, %d))\n"
             "END FUNCTION main\n",
             hold.port, pool);
@@ -407,30 +407,30 @@ void test_regression_156_curl_multi_reactor(void) {
             FETCH_SOURCE
             SETTLE_SOURCE
             "FROM std IMPORT fs\n"
-            "PRIVATE ASYNCHRONOUS FUNCTION fifo_writer(n: integer) RETURNS Future OF boolean:\n"
-            "\tVARIABLE result: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-fifo-156-{n}\", \"fifo\")\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION fifo_writer(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE Future OF boolean:\n"
+            "\tIMMUTABLE VALUE VARIABLE result: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-fifo-156-{n}\", \"fifo\")\n"
             "\tRETURN result.is_success()\n"
             "END FUNCTION fifo_writer\n"
-            "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer, blockers: integer) RETURNS Future OF void:\n"
-            "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF boolean) = ARRAY END\n"
-            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(IMMUTABLE VALUE port: integer, IMMUTABLE VALUE blockers: integer) RETURNS IMMUTABLE VALUE Future OF void:\n"
+            "\tMUTABLE VALUE VARIABLE tasks: ARRAY OF (Task OF boolean) = ARRAY END\n"
+            "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN blockers:\n"
             "\t\ttasks.push(spawn_task(fifo_writer(i)))\n"
             "\t\tBIND i + 1 TO i\n"
             "\tEND\n"
             "\tAWAIT settle()\n"
             "\tprint(AWAIT fetch(port, \"/ok\", 0, 0))\n"
-            "\tVARIABLE released: Result OF integer AND string = fs::write(\"freya-regression-156-release.txt\", \"go\")\n"
+            "\tIMMUTABLE VALUE VARIABLE released: Result OF integer AND string = fs::write(\"freya-regression-156-release.txt\", \"go\")\n"
             "\tprint(released.value_or(0))\n"
-            "\tMUTABLE VARIABLE successes: integer = 0\n"
-            "\tFOR task: Task OF boolean IN tasks:\n"
+            "\tMUTABLE VALUE VARIABLE successes: integer = 0\n"
+            "\tFOR IMMUTABLE VALUE task: Task OF boolean IN tasks:\n"
             "\t\tIF AWAIT task:\n"
             "\t\t\tBIND successes + 1 TO successes\n"
             "\t\tEND\n"
             "\tEND\n"
             "\tprint(successes)\n"
             "END FUNCTION run\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tblock_on_task(run(%d, %d))\n"
             "END FUNCTION main\n",
             server.port, pool);
@@ -474,31 +474,31 @@ void test_regression_156_curl_multi_reactor(void) {
             source, sizeof source,
             FETCH_SOURCE
             SETTLE_SOURCE
-            "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer, count: integer) RETURNS Future OF void:\n"
-            "\tMUTABLE VARIABLE tasks: ARRAY OF (Task OF string) = ARRAY END\n"
-            "\tMUTABLE VARIABLE i: integer = 0\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(IMMUTABLE VALUE port: integer, IMMUTABLE VALUE count: integer) RETURNS IMMUTABLE VALUE Future OF void:\n"
+            "\tMUTABLE VALUE VARIABLE tasks: ARRAY OF (Task OF string) = ARRAY END\n"
+            "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN count:\n"
             "\t\ttasks.push(spawn_task(fetch(port, \"/hold\", 0, 0)))\n"
             "\t\tBIND i + 1 TO i\n"
             "\tEND\n"
             "\tAWAIT settle()\n"
-            "\tMUTABLE VARIABLE cancels: integer = 0\n"
-            "\tFOR task: Task OF string IN tasks:\n"
+            "\tMUTABLE VALUE VARIABLE cancels: integer = 0\n"
+            "\tFOR IMMUTABLE VALUE task: Task OF string IN tasks:\n"
             "\t\tIF task.cancel():\n"
             "\t\t\tBIND cancels + 1 TO cancels\n"
             "\t\tEND\n"
             "\tEND\n"
             "\tprint(cancels)\n"
             "\tAWAIT settle()\n"
-            "\tMUTABLE VARIABLE dones: integer = 0\n"
-            "\tFOR task: Task OF string IN tasks:\n"
+            "\tMUTABLE VALUE VARIABLE dones: integer = 0\n"
+            "\tFOR IMMUTABLE VALUE task: Task OF string IN tasks:\n"
             "\t\tIF task.is_done():\n"
             "\t\t\tBIND dones + 1 TO dones\n"
             "\t\tEND\n"
             "\tEND\n"
             "\tprint(dones)\n"
             "END FUNCTION run\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tblock_on_task(run(%d, %d))\n"
             "END FUNCTION main\n",
             hold.port, count);
@@ -549,10 +549,10 @@ void test_regression_156_curl_multi_reactor(void) {
             FETCH_SOURCE
             "FROM std IMPORT asynchronous\n"
             "FROM std IMPORT fs\n"
-            "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF void:\n"
             "\tprint(AWAIT fetch(port, \"/stall\", 1000, 0))\n"
             "\tprint(AWAIT fetch(port, \"/drip\", 1000, 0))\n"
-            "\tVARIABLE task: Task OF string = spawn_task(fetch(port, \"/partial\", 0, 0))\n"
+            "\tIMMUTABLE VALUE VARIABLE task: Task OF string = spawn_task(fetch(port, \"/partial\", 0, 0))\n"
             "\tWHILE NOT fs::exists(\"freya-regression-156-partial.txt\"):\n"
             "\t\tIF task.is_done():\n"
             "\t\t\tBREAK\n"
@@ -566,7 +566,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\tprint(task.is_done())\n"
             "\tprint(AWAIT fetch(port, \"/ok\", 0, 0))\n"
             "END FUNCTION run\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tblock_on_task(run(%d))\n"
             "END FUNCTION main\n",
             drip.port);
@@ -602,18 +602,18 @@ void test_regression_156_curl_multi_reactor(void) {
             source, sizeof source,
             "FROM std::asynchronous IMPORT block_on_task\n"
             "FROM std IMPORT https\n"
-            "PRIVATE ASYNCHRONOUS FUNCTION fetch(port: integer) RETURNS Future OF string:\n"
-            "\tVARIABLE result: Result OF string AND string = AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:{port}/loop\", ARRAY END, EMPTY STRING, 3, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END)\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF string:\n"
+            "\tIMMUTABLE VALUE VARIABLE result: Result OF string AND string = AWAIT https::request_asynchronous(\"GET\", \"http://127.0.0.1:{port}/loop\", ARRAY END, EMPTY STRING, 3, FALSE, EMPTY STRING, EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, 0, 0, 0, \"auto\", EMPTY STRING, EMPTY STRING, EMPTY STRING, FALSE, ARRAY END)\n"
             "\tMATCH result:\n"
-            "\t\tCASE Success(body):\n"
+            "\t\tCASE Success(IMMUTABLE VALUE body):\n"
             "\t\t\tRETURN body\n"
             "\t\tEND\n"
-            "\t\tCASE Failure(message):\n"
+            "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
             "\t\t\tRETURN message\n"
             "\t\tEND\n"
             "\tEND\n"
             "END FUNCTION fetch\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(block_on_task(fetch(%d)))\n"
             "END FUNCTION main\n",
             server.port);
@@ -647,8 +647,8 @@ void test_regression_156_curl_multi_reactor(void) {
             FETCH_SOURCE
             "FROM std IMPORT asynchronous\n"
             "FROM std IMPORT fs\n"
-            "PRIVATE ASYNCHRONOUS FUNCTION run(port: integer) RETURNS Future OF void:\n"
-            "\tVARIABLE held: Task OF string = spawn_task(fetch(port, \"/partial\", 0, 0))\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF void:\n"
+            "\tIMMUTABLE VALUE VARIABLE held: Task OF string = spawn_task(fetch(port, \"/partial\", 0, 0))\n"
             "\tWHILE NOT fs::exists(\"freya-regression-156-partial.txt\"):\n"
             "\t\tIF held.is_done():\n"
             "\t\t\tBREAK\n"
@@ -656,7 +656,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\t\tAWAIT asynchronous::sleep(5)\n"
             "\tEND\n"
             "END FUNCTION run\n"
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tblock_on_task(run(%d))\n"
             "\tprint(\"main done\")\n"
             "END FUNCTION main\n",
@@ -669,7 +669,7 @@ void test_regression_156_curl_multi_reactor(void) {
         snprintf(
             source, sizeof source,
             FETCH_SOURCE
-            "PRIVATE FUNCTION main() RETURNS void:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(block_on_task(fetch(%d, \"/ok\", 0, 0)))\n"
             "END FUNCTION main\n",
             drip.port);

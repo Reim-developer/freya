@@ -119,7 +119,7 @@ static void test_blocks_run_without_main(void) {
     char output[1024];
     char diagnostics[1024];
     size_t count = run_tests(
-        "PRIVATE FUNCTION double(n: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION double(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN n * 2\n"
         "END FUNCTION double\n"
         "TEST \"doubles\":\n"
@@ -147,7 +147,7 @@ static void test_failure_is_isolated_and_located(void) {
     char output[1024];
     char diagnostics[2048];
     size_t count = run_tests(
-        "PRIVATE FUNCTION check_positive(n: integer) RETURNS void:\n"
+        "PRIVATE FUNCTION check_positive(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE void:\n"
         "\tassert_eq(n, 1)\n"
         "END FUNCTION check_positive\n"
         "TEST \"fails in helper\":\n"
@@ -264,7 +264,7 @@ static void test_recursion_limit_does_not_abort_suite(void) {
     char output[1024];
     char diagnostics[1024];
     size_t count = run_tests(
-        "PRIVATE FUNCTION f(n: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION f(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN f(n + 1)\n"
         "END FUNCTION f\n"
         "TEST \"infinite recursion\":\n"
@@ -304,11 +304,11 @@ static void test_exit_in_test_is_isolated(void) {
 static void test_assert_eq_structural_values(void) {
     RunResult result = run_source(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
-        "\tPUBLIC FIELD y: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE nested: ARRAY OF (ARRAY OF integer) = ARRAY ARRAY 1 END, ARRAY 2, 3 END END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE nested: ARRAY OF (ARRAY OF integer) = ARRAY ARRAY 1 END, ARRAY 2, 3 END END\n"
         "\tassert_eq(nested, ARRAY ARRAY 1 END, ARRAY 2, 3 END END)\n"
         "\tassert_eq(NEW Point(x: 1, y: 2), NEW Point(x: 1, y: 2))\n"
         "\tassert_eq((1, \"a\"), (1, \"a\"))\n"
@@ -328,10 +328,10 @@ static void test_assert_eq_structural_values(void) {
 static void test_assert_eq_failure_message_formats_values(void) {
     RunResult result = run_source(
         "PRIVATE STRUCTURE Point:\n"
-        "\tPUBLIC FIELD x: integer\n"
-        "\tPUBLIC FIELD y: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tassert_eq(NEW Point(x: 1, y: 2), NEW Point(x: 1, y: 3),\n"
         "\t\t\"point\")\n"
         "END FUNCTION main\n");
@@ -341,7 +341,7 @@ static void test_assert_eq_failure_message_formats_values(void) {
         "assert_eq failed: expected new Point(x: 1, y: 3), "
         "got new Point(x: 1, y: 2): point"));
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tassert_eq(\"a\\nb\", \"c\")\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -352,7 +352,7 @@ static void test_assert_eq_failure_message_formats_values(void) {
 
 static void test_assert_eq_long_value_truncates(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tassert_eq(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"b\")\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -362,32 +362,32 @@ static void test_assert_eq_long_value_truncates(void) {
 
 static void test_assert_type_errors(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tassert_eq(1, \"one\")\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "assert_eq requires"));
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE f: Function(integer) RETURNS integer = ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x\n"
         "\tassert_eq(f, f)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "assert_eq requires"));
     result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tassert_true(1)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
     TEST_ASSERT_NOT_NULL(
         strstr(result.diagnostics, "assert_true condition"));
     result = run_source(
-        "PRIVATE FUNCTION assert_eq(a: integer, b: integer) RETURNS void:\n"
+        "PRIVATE FUNCTION assert_eq(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE void:\n"
         "\tDO NOTHING\n"
         "END FUNCTION assert_eq\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tDO NOTHING\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -396,11 +396,11 @@ static void test_assert_type_errors(void) {
 
 static void test_blocks_ignored_by_ordinary_run(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"main\")\n"
         "END FUNCTION main\n"
         "TEST \"broken and failing\":\n"
-        "\tVARIABLE x: integer = \"nope\"\n"
+        "\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\n"
         "\tassert_eq(1, 2)\n"
         "END\n"
         "SETUP:\n"
@@ -419,7 +419,7 @@ static void test_test_mode_diagnostics(void) {
     /* Type error inside a test is reported, not a crash. */
     count = run_tests(
         "TEST \"broken\":\n"
-        "\tVARIABLE x: integer = \"nope\"\n"
+        "\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\n"
         "END\n",
         statuses, 2, output, sizeof output, diagnostics,
         sizeof diagnostics);
@@ -477,12 +477,12 @@ static void test_test_mode_diagnostics(void) {
 
 static void test_identifiers_stay_ordinary(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION test(n: integer) RETURNS integer:\n"
-        "\tVARIABLE setup: integer = n + 1\n"
-        "\tVARIABLE skip: integer = setup + 1\n"
+        "PRIVATE FUNCTION test(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\tIMMUTABLE VALUE VARIABLE setup: integer = n + 1\n"
+        "\tIMMUTABLE VALUE VARIABLE skip: integer = setup + 1\n"
         "\tRETURN skip\n"
         "END FUNCTION test\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(test(40))\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -496,7 +496,7 @@ static void test_generic_code_from_tests(void) {
     char diagnostics[1024];
     size_t count = run_tests(
         "FROM std IMPORT typing\n"
-        "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
+        "PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:\n"
         "\tRETURN value\n"
         "END FUNCTION identity\n"
         "TEST \"generic\":\n"

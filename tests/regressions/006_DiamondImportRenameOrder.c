@@ -50,7 +50,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     snprintf(path, sizeof path, "%s/math.frey", pattern);
     file = fopen(path, "w");
     TEST_ASSERT_NOT_NULL(file);
-    fputs("PUBLIC FUNCTION add(a: integer, b: integer) RETURNS integer:\n"
+    fputs("PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n"
     	"\tRETURN a + b\n"
     	"END FUNCTION add\n",
           file);
@@ -60,7 +60,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     file = fopen(path, "w");
     TEST_ASSERT_NOT_NULL(file);
     fputs("FROM math IMPORT math\n"
-    	"PUBLIC FUNCTION left() RETURNS integer:\n"
+    	"PUBLIC FUNCTION left() RETURNS IMMUTABLE VALUE integer:\n"
     	"\tRETURN math::add(1, 2)\n"
     	"END FUNCTION left\n",
           file);
@@ -71,7 +71,7 @@ void test_regression_006_diamond_import_rename_order(void) {
     TEST_ASSERT_NOT_NULL(file);
     fputs("FROM math IMPORT math\n"
     	"FROM left IMPORT left\n"
-    	"PRIVATE FUNCTION main() RETURNS void:\n"
+    	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     	"\tprint(math::add(left::left(), 4))\n"
     	"END FUNCTION main\n",
           file);
@@ -82,10 +82,10 @@ void test_regression_006_diamond_import_rename_order(void) {
     TEST_ASSERT_NOT_NULL(file);
     fputs("FROM std IMPORT build\n"
     	"\n"
-    	"PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+    	"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
     	"\tb.crate(\"math\", root: \"math.frey\")\n"
     	"\tb.crate(\"left\", root: \"left.frey\")\n"
-    	"\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+    	"\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
     	"\tRETURN b.graph(ARRAY app END)\n"
     	"END FUNCTION targets\n",
           file);

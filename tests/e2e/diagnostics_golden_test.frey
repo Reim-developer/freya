@@ -17,27 +17,27 @@ case, never regenerated blindly. The check total pins the
 corpus size, so adding a case updates the pin on purpose.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS integer:
-	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
-	FOR name: string IN h.list_dir(h.subject):
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
+	FOR IMMUTABLE VALUE name: string IN h.list_dir(h.subject):
 		IF NOT name.ends_with(".frey"):
 			CONTINUE
 		END
-		VARIABLE case_file: string = path::join(h.subject, name)
-		VARIABLE snapshot_name: string = "{path::stem(name)}.txt"
-		VARIABLE snapshot_file: string = path::join(h.subject, snapshot_name)
-		VARIABLE snapshot_exists: boolean = h.exists(snapshot_file)
-		VARIABLE ran: process::Output =
+		IMMUTABLE VALUE VARIABLE case_file: string = path::join(h.subject, name)
+		IMMUTABLE VALUE VARIABLE snapshot_name: string = "{path::stem(name)}.txt"
+		IMMUTABLE VALUE VARIABLE snapshot_file: string = path::join(h.subject, snapshot_name)
+		IMMUTABLE VALUE VARIABLE snapshot_exists: boolean = h.exists(snapshot_file)
+		IMMUTABLE VALUE VARIABLE ran: process::Output =
 			h.run_full(ARRAY "run", case_file END, ARRAY END, EMPTY STRING, FALSE, EMPTY STRING,
 			60000)
-		MUTABLE VARIABLE rendered: string = ran.stderr.replace("\r\n", "\n").replace("\r", "\n")
+		MUTABLE VALUE VARIABLE rendered: string = ran.stderr.replace("\r\n", "\n").replace("\r", "\n")
 		BIND rendered.replace(case_file, name) TO rendered
 		BIND rendered.replace(case_file.replace("\\", "/"), name) TO rendered
 		BIND rendered.replace(case_file.replace("/", "\\"), name) TO rendered
-		VARIABLE actual: string = "exit: {ran.status}\n{rendered}"
-		VARIABLE expected: string = CHOOSE fs::read_text(snapshot_file).value_or(EMPTY STRING) WHEN
+		IMMUTABLE VALUE VARIABLE actual: string = "exit: {ran.status}\n{rendered}"
+		IMMUTABLE VALUE VARIABLE expected: string = CHOOSE fs::read_text(snapshot_file).value_or(EMPTY STRING) WHEN
 			snapshot_exists OTHERWISE EMPTY STRING
-		VARIABLE detail: string = CHOOSE "--- expected ---\n{expected}--- actual ---\n{actual}" WHEN
+		IMMUTABLE VALUE VARIABLE detail: string = CHOOSE "--- expected ---\n{expected}--- actual ---\n{actual}" WHEN
 			snapshot_exists OTHERWISE "missing snapshot {snapshot_name}"
 		h.check(name, snapshot_exists AND actual EQUAL expected, detail)
 	END

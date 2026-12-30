@@ -1,8 +1,8 @@
 exit: 1
-parser_expected.frey:1:37: error[E0201]: expected ':' after the return type, found newline
+parser_expected.frey:1:53: error[E0201]: expected ':' after the return type, found newline
   |
-1 | PRIVATE FUNCTION main() RETURNS void
-  |                                     ^ expected ':' after the return type
+1 | PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void
+  |                                                     ^ expected ':' after the return type
   = expected: ':' after the return type
   = found: newline
   = help: compare with the grammar in the language reference

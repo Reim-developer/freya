@@ -84,33 +84,33 @@ static const char *LIB =
     "Adds two numbers.\n"
     "END DESCRIPTION\n"
     "END COMMENT\n"
-    "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left + right\n"
     "END FUNCTION add\n"
     "\n"
     "PUBLIC STRUCTURE Point:\n"
-    "\tPUBLIC FIELD x: integer\n"
-    "\tPUBLIC FIELD y: integer\n"
+    "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+    "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
     "END STRUCTURE Point\n"
     "\n"
     "IMPLEMENT Point:\n"
-    "\tPUBLIC FUNCTION norm2(SELF: Point) RETURNS integer:\n"
+    "\tPUBLIC FUNCTION norm2(IMMUTABLE VALUE SELF: Point) RETURNS IMMUTABLE VALUE integer:\n"
     "\t\tRETURN SELF.x * SELF.x + SELF.y * SELF.y\n"
     "\tEND FUNCTION norm2\n"
     "END IMPLEMENT Point\n"
     "\n"
-    "PUBLIC CONSTANT ANSWER: integer = 42\n";
+    "PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42\n";
 
 static const char *MAIN =
     "FROM lib IMPORT lib\n"
     "\n"
-    "PRIVATE FUNCTION greet(name: string) RETURNS string:\n"
+    "PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:\n"
     "\tRETURN \"hi \" + name\n"
     "END FUNCTION greet\n"
     "\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tVARIABLE total: integer = lib::add(20, 22)\n"
-    "\tVARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tIMMUTABLE VALUE VARIABLE total: integer = lib::add(20, 22)\n"
+    "\tIMMUTABLE VALUE VARIABLE point: lib::Point = NEW lib::Point(x: 3, y: 4)\n"
     "\tprint(greet(\"greet\"))\n"
     "\tprint(total + point.norm2() + lib::ANSWER)\n"
     "END FUNCTION main\n";
@@ -145,49 +145,49 @@ static const char *RICH =
     "END ENUMERATION Shape\n"
     "\n"
     "PRIVATE TRAIT Show:\n"
-    "\tPUBLIC FUNCTION show(SELF: SELF) RETURNS string\n"
-    "\tPUBLIC FUNCTION label(SELF: SELF) RETURNS string:\n"
+    "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
+    "\tPUBLIC FUNCTION label(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:\n"
     "\t\tRETURN \"[\" + SELF.show() + \"]\"\n"
     "\tEND FUNCTION label\n"
     "END TRAIT Show\n"
     "\n"
     "PRIVATE STRUCTURE Vec:\n"
-    "\tPUBLIC FIELD x: integer\n"
-    "\tPUBLIC FIELD y: integer\n"
+    "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
+    "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
     "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Vec\n"
     "END STRUCTURE Vec\n"
     "\n"
-    "PRIVATE FUNCTION bump(REFERENCE vec: Vec) RETURNS REFERENCE Vec:\n"
+    "PRIVATE FUNCTION bump(IMMUTABLE REFERENCE vec: Vec) RETURNS IMMUTABLE REFERENCE Vec:\n"
     "\tBIND vec.x + 1 TO vec.x\n"
     "\tRETURN vec\n"
     "END FUNCTION bump\n"
     "\n"
     "IMPLEMENT Show FOR Vec:\n"
-    "\tPUBLIC FUNCTION show(SELF: Vec) RETURNS string:\n"
+    "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Vec) RETURNS IMMUTABLE VALUE string:\n"
     "\t\tRETURN \"vec {SELF.x},{SELF.y}\"\n"
     "\tEND FUNCTION show\n"
     "END IMPLEMENT Vec\n"
     "\n"
-    "PRIVATE GENERIC FUNCTION describe(value: T) WHERE T: Show RETURNS string:\n"
+    "PRIVATE GENERIC FUNCTION describe(IMMUTABLE VALUE value: T) WHERE T: Show RETURNS IMMUTABLE VALUE string:\n"
     "\tRETURN value.label()\n"
     "END FUNCTION describe\n"
     "\n"
-    "PRIVATE GENERATOR FUNCTION squares(limit: integer) RETURNS Iterator OF integer:\n"
-    "\tFOR i: integer IN 0..limit:\n"
+    "PRIVATE GENERATOR FUNCTION squares(IMMUTABLE VALUE limit: integer) RETURNS IMMUTABLE VALUE Iterator OF integer:\n"
+    "\tFOR IMMUTABLE VALUE i: integer IN 0..limit:\n"
     "\t\tYIELD i * i\n"
     "\tEND\n"
     "END FUNCTION squares\n"
     "\n"
-    "PRIVATE FUNCTION twice(value: integer) RETURNS integer:\n"
+    "PRIVATE FUNCTION twice(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN value + value\n"
     "END FUNCTION twice\n"
     "\n"
-    "PRIVATE FUNCTION classify(shape: Shape) RETURNS integer:\n"
+    "PRIVATE FUNCTION classify(IMMUTABLE VALUE shape: Shape) RETURNS IMMUTABLE VALUE integer:\n"
     "\tMATCH shape:\n"
-    "\t\tCASE Circle(radius) IF radius GREATER THAN 1.0:\n"
+    "\t\tCASE Circle(IMMUTABLE VALUE radius) IF radius GREATER THAN 1.0:\n"
     "\t\t\tRETURN 2\n"
     "\t\tEND\n"
-    "\t\tCASE Circle(radius):\n"
+    "\t\tCASE Circle(IMMUTABLE VALUE radius):\n"
     "\t\t\tRETURN 1\n"
     "\t\tEND\n"
     "\t\tCASE Point:\n"
@@ -196,27 +196,27 @@ static const char *RICH =
     "\tEND\n"
     "END FUNCTION classify\n"
     "\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tVARIABLE vec: Vec = NEW Vec(x: 3, y: 4)\n"
-    "\tVARIABLE total: integer = twice(vec.x) + vec.y\n"
-    "\tVARIABLE shapes: ARRAY OF Shape = ARRAY Circle(2.0), Point END\n"
-    "\tVARIABLE pair: (integer, string) = (total, describe(vec))\n"
-    "\tVARIABLE add: Function(integer) RETURNS integer = ANONYMOUS FUNCTION CAPTURE total (step: integer) RETURNS integer THEN total + step\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tIMMUTABLE VALUE VARIABLE vec: Vec = NEW Vec(x: 3, y: 4)\n"
+    "\tIMMUTABLE VALUE VARIABLE total: integer = twice(vec.x) + vec.y\n"
+    "\tIMMUTABLE VALUE VARIABLE shapes: ARRAY OF Shape = ARRAY Circle(2.0), Point END\n"
+    "\tIMMUTABLE VALUE VARIABLE pair: (integer, string) = (total, describe(vec))\n"
+    "\tIMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE step: integer) RETURNS IMMUTABLE VALUE integer THEN total + step\n"
     "\tprint(pair.1)\n"
     "\tprint(add(classify(shapes AT 0)))\n"
     "\tprint(squares(4).sum())\n"
     "\tMATCH pair:\n"
-    "\t\tCASE (10, text):\n"
+    "\t\tCASE (10, IMMUTABLE VALUE text):\n"
     "\t\t\tprint(text)\n"
     "\t\tEND\n"
-    "\t\tCASE (_, text):\n"
+    "\t\tCASE (IMMUTABLE VALUE _, IMMUTABLE VALUE text):\n"
     "\t\t\tprint(text)\n"
     "\t\tEND\n"
     "\tEND\n"
-    "\tVARIABLE jobs: Channel OF integer = NEW Channel OF integer(capacity: 1)\n"
+    "\tIMMUTABLE VALUE VARIABLE jobs: Channel OF integer = NEW Channel OF integer(capacity: 1)\n"
     "\tjobs.send(total)\n"
     "\tSELECT:\n"
-    "\t\tCASE value = jobs.recv():\n"
+    "\t\tCASE IMMUTABLE VALUE value = jobs.recv():\n"
     "\t\t\tprint(value.value_or(-1))\n"
     "\t\tEND\n"
     "\t\tDEFAULT:\n"
@@ -271,8 +271,8 @@ static void rich_session(const std::string &root) {
     check(write_file(dir + "/build.frey",
                      "FROM std IMPORT build\n"
                      "\n"
-                     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-                     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"rich.frey\")\n"
+                     "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+                     "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"rich.frey\")\n"
                      "\tRETURN b.graph(ARRAY app END)\n"
                      "END FUNCTION targets\n"),
           "write rich build.frey");
@@ -520,7 +520,7 @@ static void rich_session(const std::string &root) {
           "reference field detail");
     check(contains(output, "REFERENCE vec"),
           "reference parameter detail");
-    check(contains(output, "RETURNS REFERENCE Vec"),
+    check(contains(output, "RETURNS IMMUTABLE REFERENCE Vec"),
           "reference return detail");
     /* Rename produced edits under the new name and the
        invalid name was refused by name. */
@@ -563,9 +563,9 @@ static void cache_session(const std::string &root) {
           "cache write main");
     check(write_file(dir + "/build.frey",
                      "FROM std IMPORT build\n"
-                     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+                     "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
                      "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-                     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+                     "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
                      "\tRETURN b.graph(ARRAY app END)\n"
                      "END FUNCTION targets\n"),
           "cache write build");
@@ -644,8 +644,11 @@ static void cache_session(const std::string &root) {
        importer's diagnostics must move. */
     std::string lib_v2 = LIB;
     lib_v2.replace(lib_v2.find(
-                       "add(left: integer, right: integer)"),
-                   34, "add(left: integer)               ");
+                       "add(IMMUTABLE VALUE left: integer, "
+                       "IMMUTABLE VALUE right: integer)"),
+                   66,
+                   "add(IMMUTABLE VALUE left: integer)"
+                   "                                ");
     lib_v2.replace(lib_v2.find("RETURN left + right"), 19,
                    "RETURN left        ");
     change_doc(lib_uri, 2, lib_v2);
@@ -659,7 +662,7 @@ static void cache_session(const std::string &root) {
     /* Removing the import, then re-adding it with a call
        to a missing member, then fixing the call. */
     change_doc(main_uri, 3,
-               "PRIVATE FUNCTION main() RETURNS void:\n"
+               "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                "\tprint(1)\n"
                "END FUNCTION main\n");
     request(307, "textDocument/documentSymbol",
@@ -815,35 +818,35 @@ static void remove_dir(const std::string &dir) {
 }
 
 static const char *STAMP_LIB_V1 =
-    "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left + right\n"
     "END FUNCTION add\n";
 static const char *STAMP_LIB_V2 =
-    "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left - right\n"
     "END FUNCTION add\n";
 static const char *STAMP_LIB_V3 =
-    "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left * right\n"
     "END FUNCTION add\n";
 static const char *STAMP_ALT =
-    "PUBLIC FUNCTION add(left: integer, right: integer, extra: integer) RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer, IMMUTABLE VALUE extra: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left + right + extra\n"
     "END FUNCTION add\n";
 static const char *STAMP_MAIN =
     "FROM lib IMPORT lib\n"
     "\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
     "\tprint(lib::add(20, 22))\n"
     "END FUNCTION main\n";
 
 static std::string stamp_build(const char *lib_file) {
     return "FROM std IMPORT build\n"
-           "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+           "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
            "\tb.crate(\"lib\", root: \"" +
            std::string(lib_file) +
            "\")\n"
-           "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+           "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
            "\tRETURN b.graph(ARRAY app END)\n"
            "END FUNCTION targets\n";
 }
@@ -863,7 +866,7 @@ static void stamp_cache_session(const std::string &root) {
     check(write_file(build_path, stamp_build("lib.frey").c_str()),
           "stamp write build");
     check(write_file(thing_path,
-                     "PUBLIC FUNCTION thing() RETURNS integer:\n"
+                     "PUBLIC FUNCTION thing() RETURNS IMMUTABLE VALUE integer:\n"
                      "\tRETURN 1\n"
                      "END FUNCTION thing\n"),
           "stamp write std thing");
@@ -976,7 +979,7 @@ static void stamp_cache_session(const std::string &root) {
               .empty(),
           "stamp deleted std module unresolved");
     check(write_file(thing_path,
-                     "PUBLIC FUNCTION thing() RETURNS integer:\n"
+                     "PUBLIC FUNCTION thing() RETURNS IMMUTABLE VALUE integer:\n"
                      "\tRETURN 2\n"
                      "END FUNCTION thing\n"),
           "stamp recreate std thing");
@@ -996,16 +999,16 @@ static void stamp_cache_session(const std::string &root) {
           "stamp deps write main");
     check(write_file(deps_dir + "/build.frey",
                      "FROM std IMPORT build\n"
-                     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
-                     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+                     "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+                     "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
                      "\tRETURN b.graph(ARRAY app END)\n"
                      "END FUNCTION targets\n"),
           "stamp deps write build");
     auto deps_text = [](const char *where) {
         return "FROM std IMPORT deps\n"
-               "PUBLIC FUNCTION manifest(d: deps::Deps) RETURNS deps::Manifest:\n"
+               "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
                "\td.package(\"stamp-deps\", version: \"0.1.0\")\n"
-               "\tVARIABLE dep: deps::Dependency = d.path(\"dep\", \"" +
+               "\tIMMUTABLE VALUE VARIABLE dep: deps::Dependency = d.path(\"dep\", \"" +
                std::string(where) +
                "\")\n"
                "\tRETURN d.manifest(ARRAY dep END)\n"
@@ -1023,7 +1026,7 @@ static void stamp_cache_session(const std::string &root) {
         std::string package = deps_dir + "/vendor/" + where;
         check(write_file(package + "/build.frey",
                          "FROM std IMPORT build\n"
-                         "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+                         "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
                          "\tb.crate(\"dep\", root: \"dep.frey\")\n"
                          "\tRETURN b.graph(ARRAY END)\n"
                          "END FUNCTION targets\n"),
@@ -1104,48 +1107,48 @@ static void stamp_cache_session(const std::string &root) {
    resolution memo, or dependency memo anywhere in the
    chain leaves one event clean that must be dirty. */
 static const char *PROTO_DEEP_V1 =
-    "PUBLIC FUNCTION value() RETURNS integer:\n"
+    "PUBLIC FUNCTION value() RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN 1\n"
     "END FUNCTION value\n";
 static const char *PROTO_DEEP_V2 =
-    "PUBLIC FUNCTION value() RETURNS string:\n"
+    "PUBLIC FUNCTION value() RETURNS IMMUTABLE VALUE string:\n"
     "\tRETURN \"x\"\n"
     "END FUNCTION value\n";
 static const char *PROTO_LIB =
     "FROM deep IMPORT deep\n"
     "\n"
-    "PUBLIC FUNCTION add(left: integer, right: integer) RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left + right + deep::value()\n"
     "END FUNCTION add\n";
 static const char *PROTO_LIB_BUFFER =
     "FROM deep IMPORT deep\n"
     "\n"
-    "PUBLIC FUNCTION add(left: integer) RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left + deep::value()\n"
     "END FUNCTION add\n";
 static const char *PROTO_ALT =
     "FROM deep IMPORT deep\n"
     "\n"
-    "PUBLIC FUNCTION add(left: integer, right: integer, extra: integer) RETURNS integer:\n"
+    "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer, IMMUTABLE VALUE extra: integer) RETURNS IMMUTABLE VALUE integer:\n"
     "\tRETURN left + right + extra + deep::value()\n"
     "END FUNCTION add\n";
 static const char *PROTO_MAIN =
     "FROM lib IMPORT lib\n"
     "FROM deep IMPORT deep\n"
     "\n"
-    "PRIVATE FUNCTION main() RETURNS void:\n"
-    "\tVARIABLE total: integer = lib::add(20, 22) + deep::value()\n"
+    "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+    "\tIMMUTABLE VALUE VARIABLE total: integer = lib::add(20, 22) + deep::value()\n"
     "\tprint(total)\n"
     "END FUNCTION main\n";
 
 static std::string proto_build(const char *lib_file) {
     return "FROM std IMPORT build\n"
-           "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+           "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
            "\tb.crate(\"lib\", root: \"" +
            std::string(lib_file) +
            "\")\n"
            "\tb.crate(\"deep\", root: \"deep.frey\")\n"
-           "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+           "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
            "\tRETURN b.graph(ARRAY app END)\n"
            "END FUNCTION targets\n";
 }
@@ -1363,18 +1366,18 @@ static void stamp_protocol_session(const std::string &root) {
         return found == responses.end() ? std::string()
                                         : found->second;
     };
-    check(contains(hover(401), "RETURNS integer"),
+    check(contains(hover(401), "RETURNS IMMUTABLE VALUE integer"),
           "proto hover deep integer");
     check(contains(hover(402), "right: integer") &&
               !contains(hover(402), "extra"),
           "proto hover lib before build edit");
-    check(contains(hover(403), "RETURNS string"),
+    check(contains(hover(403), "RETURNS IMMUTABLE VALUE string"),
           "proto hover deep edit watched");
-    check(contains(hover(404), "RETURNS integer"),
+    check(contains(hover(404), "RETURNS IMMUTABLE VALUE integer"),
           "proto hover deep restored");
-    check(contains(hover(405), "RETURNS string"),
+    check(contains(hover(405), "RETURNS IMMUTABLE VALUE string"),
           "proto hover deep edit without event");
-    check(contains(hover(413), "RETURNS integer"),
+    check(contains(hover(413), "RETURNS IMMUTABLE VALUE integer"),
           "proto hover deep restored again");
     check(contains(hover(406), "extra: integer"),
           "proto hover lib after build edit");
@@ -1385,7 +1388,7 @@ static void stamp_protocol_session(const std::string &root) {
     check(contains(hover(410), "right: integer") &&
               !contains(hover(410), "extra"),
           "proto hover lib after build restore");
-    check(contains(hover(411), "add(left: integer) RETURNS"),
+    check(contains(hover(411), "add(IMMUTABLE VALUE left: integer) RETURNS"),
           "proto hover unsaved imported buffer");
     check(contains(hover(412), "right: integer"),
           "proto hover after buffer close");
@@ -1437,31 +1440,31 @@ static void database_session() {
     static const char *CLEAN =
         "FROM lib IMPORT lib\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(lib::add(20, 22))\n"
         "END FUNCTION main\n";
     static const char *BODY_EDIT =
         "FROM lib IMPORT lib\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(lib::add(20, 23))\n"
         "END FUNCTION main\n";
     static const char *IMPORT_EDIT =
         "FROM lib IMPORT lib\n"
         "FROM stray IMPORT stray\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(lib::add(20, 23) + stray::value())\n"
         "END FUNCTION main\n";
     static const char *NO_MAIN =
         "FROM lib IMPORT lib\n"
         "FROM stray IMPORT stray\n"
         "\n"
-        "PRIVATE FUNCTION run() RETURNS void:\n"
+        "PRIVATE FUNCTION run() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(lib::add(20, 23) + stray::value())\n"
         "END FUNCTION run\n";
     static const char *BROKEN =
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1 +\n"
         "END FUNCTION main\n";
     database.setInput(uri, path, CLEAN, 1, Durability::Low);
@@ -1516,31 +1519,31 @@ static void linkage_session(const std::string &root) {
     std::string dir = root + "/linkage";
     make_dir(dir);
     static const char *LINK_LIB =
-        "PUBLIC FUNCTION add(left: integer, right: integer) "
-        "RETURNS integer:\n"
+        "PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN left + right\n"
         "END FUNCTION add\n";
     static const char *LINK_STRAY =
-        "PUBLIC FUNCTION value() RETURNS integer:\n"
+        "PUBLIC FUNCTION value() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN 7\n"
         "END FUNCTION value\n";
     static const char *LINK_MAIN_V1 =
         "FROM lib IMPORT lib\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(lib::add(20, 22))\n"
         "END FUNCTION main\n";
     static const char *LINK_MAIN_BODY =
         "FROM lib IMPORT lib\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(lib::add(20, 23))\n"
         "END FUNCTION main\n";
     static const char *LINK_MAIN_V2 =
         "FROM lib IMPORT lib\n"
         "FROM stray IMPORT stray\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(lib::add(20, 22) + stray::value())\n"
         "END FUNCTION main\n";
     check(write_file(dir + "/lib.frey", LINK_LIB),
@@ -1552,11 +1555,11 @@ static void linkage_session(const std::string &root) {
     check(write_file(
               dir + "/build.frey",
               "FROM std IMPORT build\n"
-              "PUBLIC FUNCTION targets(b: build::Builder) "
-              "RETURNS build::Graph:\n"
+              "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) "
+              "RETURNS IMMUTABLE VALUE build::Graph:\n"
               "\tb.crate(\"lib\", root: \"lib.frey\")\n"
               "\tb.crate(\"stray\", root: \"stray.frey\")\n"
-              "\tVARIABLE app: build::Target = "
+              "\tIMMUTABLE VALUE VARIABLE app: build::Target = "
               "b.freya_test(\"app\", entry: \"main.frey\")\n"
               "\tRETURN b.graph(ARRAY app END)\n"
               "END FUNCTION targets\n"),
@@ -1691,39 +1694,39 @@ static void linkage_session(const std::string &root) {
 static void completion_cache_session() {
     using namespace freya::lsp;
     static const char *V1 =
-        "PRIVATE FUNCTION greet(name: string) RETURNS string:\n"
+        "PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:\n"
         "\tRETURN \"hi \" + name\n"
         "END FUNCTION greet\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE total: integer = 42\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE total: integer = 42\n"
         "\tprint(greet(\"greet\") + total)\n"
         "END FUNCTION main\n";
     static const char *BODY_EDIT =
-        "PRIVATE FUNCTION greet(name: string) RETURNS string:\n"
+        "PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:\n"
         "\tRETURN \"hello \" + name\n"
         "END FUNCTION greet\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE total: integer = 42\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE total: integer = 42\n"
         "\tprint(greet(\"greet\") + total)\n"
         "END FUNCTION main\n";
     static const char *SIGNATURE_EDIT =
-        "PRIVATE FUNCTION greet(name: string) RETURNS integer:\n"
+        "PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN 7\n"
         "END FUNCTION greet\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE total: integer = 42\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE total: integer = 42\n"
         "\tprint(greet(\"greet\") + total)\n"
         "END FUNCTION main\n";
     static const char *RENAME_EDIT =
-        "PRIVATE FUNCTION salute(name: string) RETURNS integer:\n"
+        "PRIVATE FUNCTION salute(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN 7\n"
         "END FUNCTION salute\n"
         "\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE total: integer = 42\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE total: integer = 42\n"
         "\tprint(salute(\"greet\") + total)\n"
         "END FUNCTION main\n";
     Index index;
@@ -1772,7 +1775,7 @@ static void completion_cache_session() {
         complete(SIGNATURE_EDIT, "greet(\"greet\")", 2);
     check(features.completionCacheStats().misses == 2,
           "completion cache signature edit misses");
-    check(contains(signature, "RETURNS integer"),
+    check(contains(signature, "RETURNS IMMUTABLE VALUE integer"),
           "completion cache signature detail updated");
     std::string renamed =
         complete(RENAME_EDIT, "salute(\"greet\")", 2);
@@ -1812,9 +1815,9 @@ int main() {
     check(write_file(root + "/build.frey",
                      "FROM std IMPORT build\n"
                      "\n"
-                     "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+                     "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
                      "\tb.crate(\"lib\", root: \"lib.frey\")\n"
-                     "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+                     "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
                      "\tRETURN b.graph(ARRAY app END)\n"
                      "END FUNCTION targets\n"),
           "write build.frey");

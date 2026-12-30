@@ -10,7 +10,7 @@ END DESCRIPTION
 END COMMENT
 TEST "crypto hashes and random bytes":
 	assert_eq(len(crypto::sha256("freya")), 64)
-	VARIABLE digest_path: string = "freya-std-test-digest.txt"
+	IMMUTABLE VALUE VARIABLE digest_path: string = "freya-std-test-digest.txt"
 	assert_true(fs::write(digest_path, "abc").is_success())
 	assert_eq(crypto::sha256_file(digest_path).value_or("?"),
 		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")

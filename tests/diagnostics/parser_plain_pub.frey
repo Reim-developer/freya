@@ -1,3 +1,3 @@
-pub FUNCTION main() RETURNS void:
+pub FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(1)
 END FUNCTION main

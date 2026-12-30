@@ -8,12 +8,12 @@
 void test_regression_017_class_init_unnamed_param(void) {
     RunResult result = run_source(
         "PRIVATE CLASS Counter:\n"
-        "\tPRIVATE FIELD n: integer\n"
+        "\tPRIVATE MUTABLE VALUE FIELD n: integer\n"
         "\tPUBLIC CONSTRUCTOR(: integer):\n"
         "\t\tBIND 1 TO SELF.n\n"
         "\tEND CONSTRUCTOR\n"
         "END CLASS Counter\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

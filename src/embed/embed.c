@@ -1394,7 +1394,7 @@ FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
         }
         snprintf(source, capacity,
                  "%s\n"
-                 "PRIVATE FUNCTION __freya_embed_eval() RETURNS %s:\n"
+                 "PRIVATE FUNCTION __freya_embed_eval() RETURNS IMMUTABLE VALUE %s:\n"
                  "\tRETURN %s\n"
                  "END FUNCTION __freya_embed_eval\n",
                  vm->source_text == NULL ? "" : vm->source_text,
@@ -1403,7 +1403,7 @@ FreyaEmbedStatus freya_embed_eval(FreyaEmbedVm *vm,
             /* void: the expression is a statement. */
             snprintf(source, capacity,
                      "%s\n"
-                     "PRIVATE FUNCTION __freya_embed_eval() RETURNS void:\n"
+                     "PRIVATE FUNCTION __freya_embed_eval() RETURNS IMMUTABLE VALUE void:\n"
                      "\t%s\n"
                      "END FUNCTION __freya_embed_eval\n",
                      vm->source_text == NULL ? ""

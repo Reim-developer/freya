@@ -6,8 +6,8 @@ merge, and the private base below is visible in both
 files and nowhere else.
 END DESCRIPTION
 END COMMENT
-PUBLIC CONSTANT NET: integer = 7
+PUBLIC IMMUTABLE VALUE CONSTANT NET: integer = 7
 
-PRIVATE FUNCTION base() RETURNS integer:
+PRIVATE FUNCTION base() RETURNS IMMUTABLE VALUE integer:
 	RETURN 200
 END FUNCTION base

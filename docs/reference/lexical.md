@@ -82,10 +82,10 @@ RETURNS
 The sum.
 END RETURNS
 END COMMENT
-PRIVATE FUNCTION add(a: integer, b: integer) RETURNS integer:
+PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
     RETURN a + b
 END FUNCTION add
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(add(1, 2))
 END FUNCTION main
 ```
@@ -114,8 +114,8 @@ PUBLIC STRUCTURE Point:
     1
     END OUTPUT
     END COMMENT
-    PUBLIC FIELD x: integer
-    PUBLIC FIELD y: integer
+    PUBLIC MUTABLE VALUE FIELD x: integer
+    PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Point
 
 COMMENT
@@ -126,13 +126,13 @@ OUTPUT WITHOUT TRAILING NEWLINE
 5
 END OUTPUT WITHOUT TRAILING NEWLINE
 END COMMENT
-PRIVATE UNSAFE FOREIGN FUNCTION putchar(c: integer) RETURNS integer FROM LIBRARY "c" SYMBOL "putchar"
+PRIVATE UNSAFE FOREIGN FUNCTION putchar(IMMUTABLE VALUE c: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY "c" SYMBOL "putchar"
 ```
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     /* A block comment /* nests */ like this. */
-    VARIABLE total: integer = 1 +
+    IMMUTABLE VALUE VARIABLE total: integer = 1 +
         2
     print(total)
 END FUNCTION main
@@ -223,16 +223,16 @@ so existing identifiers with those names keep working. See
 Integer literals are decimal. A sized literal carries an adjacent
 suffix: `42i32`, `42u32`, `42u64`, `1.5f32`, `2f32`. A plain literal
 is always `integer` or `float`, even where a sized type is annotated,
-so `VARIABLE x: i32 = 1` is a type error and `VARIABLE x: i32 = 1i32` is
+so `IMMUTABLE VALUE VARIABLE x: i32 = 1` is a type error and `IMMUTABLE VALUE VARIABLE x: i32 = 1i32` is
 required. Any other adjacent suffix is a diagnostic. A suffixed
 literal outside its type range is a diagnostic, except the signed
 minima written with a leading `-`: `-2147483648i32` and
 `-9223372036854775808`.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE answer: i32 = 40i32 + 2i32
-    VARIABLE biggest: u64 = 18446744073709551615u64
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE answer: i32 = 40i32 + 2i32
+    IMMUTABLE VALUE VARIABLE biggest: u64 = 18446744073709551615u64
     print(answer)
     print(biggest)
     print(biggest.wrapping_add(1u64))
@@ -273,9 +273,9 @@ places for `float` and `f32`, and a maximum codepoint count for
 Width and precision are at most 1000.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE name: string = "freya"
-    VARIABLE n: integer = 42
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE name: string = "freya"
+    IMMUTABLE VALUE VARIABLE n: integer = 42
     print("hello, {name}! n={n + 1}")
     print("{{literal} brace")
     print("{42:5}|{3.14159:.2}")

@@ -6,8 +6,8 @@ void tearDown(void) {}
 
 static void test_tuple_literal_and_index(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE pair: (integer, string) = (42, \"freya\")\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE pair: (integer, string) = (42, \"freya\")\n"
         "\tprint(pair.0)\n"
         "\tprint(pair.1)\n"
         "END FUNCTION main\n");
@@ -17,9 +17,9 @@ static void test_tuple_literal_and_index(void) {
 
 static void test_one_element_and_nested(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE one: (integer,) = (7,)\n"
-        "\tVARIABLE nested: ((integer, integer), string) = ((3, 4), \"x\")\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE one: (integer,) = (7,)\n"
+        "\tIMMUTABLE VALUE VARIABLE nested: ((integer, integer), string) = ((3, 4), \"x\")\n"
         "\tprint(one.0 + nested.0.1)\n"
         "\tprint(nested.1)\n"
         "END FUNCTION main\n");
@@ -29,12 +29,12 @@ static void test_one_element_and_nested(void) {
 
 static void test_destructuring(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS (integer, integer):\n"
+        "PRIVATE FUNCTION divmod(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE (integer, integer):\n"
         "\tRETURN (a / b, a % b)\n"
         "END FUNCTION divmod\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE (q: integer, r: integer) = divmod(17, 5)\n"
-        "\tMUTABLE VARIABLE (x: integer, _) = (1, \"drop\")\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tVARIABLE (IMMUTABLE VALUE q: integer, IMMUTABLE VALUE r: integer) = divmod(17, 5)\n"
+        "\tVARIABLE (MUTABLE VALUE x: integer, _) = (1, \"drop\")\n"
         "\tBIND x + (q + r) TO x\n"
         "\tprint(x)\n"
         "END FUNCTION main\n");
@@ -44,8 +44,8 @@ static void test_destructuring(void) {
 
 static void test_tuple_mutation_and_equality(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE point: (integer, integer) = (1, 2)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE point: (integer, integer) = (1, 2)\n"
         "\tBIND 10 TO point.0\n"
         "\tBIND point.1 + 20 TO point.1\n"
         "\tprint(point EQUAL (10, 22))\n"
@@ -60,15 +60,15 @@ static void test_tuple_in_containers(void) {
     RunResult result = run_source(
         "FROM std IMPORT typing\n"
         "PRIVATE STRUCTURE Entry:\n"
-        "\tPUBLIC FIELD key: (string, integer)\n"
+        "\tPUBLIC MUTABLE VALUE FIELD key: (string, integer)\n"
         "END STRUCTURE Entry\n"
-        "PRIVATE GENERIC FUNCTION identity(value: T) WHERE T: typing::AnyType RETURNS T:\n"
+        "PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:\n"
         "\tRETURN value\n"
         "END FUNCTION identity\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE rows: ARRAY OF (integer, string) = ARRAY (1, \"a\"), (2, \"b\") END\n"
-        "\tVARIABLE entry: Entry = NEW Entry(key: (\"k\", 9))\n"
-        "\tVARIABLE pair: (integer, integer) = identity OF (integer, integer)((4, 5))\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE rows: ARRAY OF (integer, string) = ARRAY (1, \"a\"), (2, \"b\") END\n"
+        "\tIMMUTABLE VALUE VARIABLE entry: Entry = NEW Entry(key: (\"k\", 9))\n"
+        "\tIMMUTABLE VALUE VARIABLE pair: (integer, integer) = identity OF (integer, integer)((4, 5))\n"
         "\tprint(rows AT (1).1)\n"
         "\tprint(entry.key.1)\n"
         "\tprint(pair.0 + pair.1)\n"
@@ -81,8 +81,8 @@ static void test_tuple_cycle_collected(void) {
     /* A tuple inside an array that contains the array again forms a
        collectable cycle through tuple storage. */
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tMUTABLE VARIABLE items: ARRAY OF (integer, ARRAY OF (integer, integer)) = ARRAY END\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE items: ARRAY OF (integer, ARRAY OF (integer, integer)) = ARRAY END\n"
         "\titems.push((1, ARRAY END))\n"
         "\tprint(items AT (0).0)\n"
         "END FUNCTION main\n");
@@ -92,8 +92,8 @@ static void test_tuple_cycle_collected(void) {
 
 static void test_destructuring_arity_mismatch(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE (a: integer, b: integer, c: integer) = (1, 2)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tVARIABLE (IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer, IMMUTABLE VALUE c: integer) = (1, 2)\n"
         "\tprint(a + b + c)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -102,8 +102,8 @@ static void test_destructuring_arity_mismatch(void) {
 
 static void test_destructuring_non_tuple(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE (a: integer, b: integer) = 42\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tVARIABLE (IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) = 42\n"
         "\tprint(a + b)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -113,8 +113,8 @@ static void test_destructuring_non_tuple(void) {
 
 static void test_tuple_index_out_of_range(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE pair: (integer, integer) = (1, 2)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE pair: (integer, integer) = (1, 2)\n"
         "\tprint(pair.2)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -123,8 +123,8 @@ static void test_tuple_index_out_of_range(void) {
 
 static void test_tuple_named_field_rejected(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE pair: (integer, integer) = (1, 2)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE pair: (integer, integer) = (1, 2)\n"
         "\tprint(pair.first)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -133,8 +133,8 @@ static void test_tuple_named_field_rejected(void) {
 
 static void test_tuple_type_mismatch(void) {
     RunResult result = run_source(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE pair: (integer, string) = (1, 2)\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE pair: (integer, string) = (1, 2)\n"
         "\tprint(pair.0)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);
@@ -144,9 +144,9 @@ static void test_tuple_type_mismatch(void) {
 static void test_struct_tuple_self_containment(void) {
     RunResult result = run_source(
         "PRIVATE STRUCTURE Node:\n"
-        "\tPUBLIC FIELD pair: (Node, integer)\n"
+        "\tPUBLIC MUTABLE VALUE FIELD pair: (Node, integer)\n"
         "END STRUCTURE Node\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT(1, result.status);

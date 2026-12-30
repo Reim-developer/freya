@@ -10,18 +10,18 @@ return; arrays, strings, maps, and sets are shared references.
 
 ```freya run
 PRIVATE STRUCTURE Point:
-    PUBLIC FIELD x: integer
-    PUBLIC FIELD y: integer
+    PUBLIC MUTABLE VALUE FIELD x: integer
+    PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Point
 
-PRIVATE FUNCTION manhattan(p: Point) RETURNS integer:
+PRIVATE FUNCTION manhattan(IMMUTABLE VALUE p: Point) RETURNS IMMUTABLE VALUE integer:
     RETURN p.x + p.y
 END FUNCTION manhattan
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE points: ARRAY OF Point = ARRAY NEW Point(1, 2), NEW Point(3, 4) END
-    MUTABLE VARIABLE total: integer = 0
-    FOR p: Point IN points:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE points: ARRAY OF Point = ARRAY NEW Point(1, 2), NEW Point(3, 4) END
+    MUTABLE VALUE VARIABLE total: integer = 0
+    FOR IMMUTABLE VALUE p: Point IN points:
         BIND total + manhattan(p) TO total
     END
     print(total)
@@ -34,29 +34,28 @@ END FUNCTION main
 10
 ```
 
-Methods live in `IMPLEMENT` blocks. The first parameter is `SELF`; a `MUTABLE
-VARIABLE SELF` method writes its mutated copy back to the receiver
+Methods live in `IMPLEMENT` blocks. The first parameter is `SELF`; a `MUTABLE VALUE SELF` method writes its mutated copy back to the receiver
 variable when it returns, so it must be called on a mutable variable.
 
 ```freya run
 PRIVATE STRUCTURE Counter:
-    PUBLIC FIELD current: integer
-    PUBLIC FIELD limit: integer
+    PUBLIC MUTABLE VALUE FIELD current: integer
+    PUBLIC MUTABLE VALUE FIELD limit: integer
 END STRUCTURE Counter
 
 IMPLEMENT Counter:
-    PUBLIC FUNCTION advance(MUTABLE VARIABLE SELF: Counter) RETURNS integer:
-        VARIABLE value: integer = SELF.current
+    PUBLIC FUNCTION advance(MUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE integer:
+        IMMUTABLE VALUE VARIABLE value: integer = SELF.current
         BIND SELF.current + 1 TO SELF.current
         RETURN value
     END FUNCTION advance
-    PUBLIC FUNCTION remaining(SELF: Counter) RETURNS integer:
+    PUBLIC FUNCTION remaining(IMMUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE integer:
         RETURN SELF.limit - SELF.current
     END FUNCTION remaining
 END IMPLEMENT Counter
 
-PRIVATE FUNCTION main() RETURNS void:
-    MUTABLE VARIABLE counter: Counter = NEW Counter(current: 0, limit: 3)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(current: 0, limit: 3)
     print(counter.advance())
     print(counter.advance())
     print(counter.remaining())
@@ -80,24 +79,24 @@ name, exactly like a structure.
 
 ```freya run
 PRIVATE CLASS Account:
-    PRIVATE FIELD owner: string
-    PRIVATE FIELD balance: integer
-    PUBLIC CONSTRUCTOR(owner: string, opening: integer):
+    PRIVATE MUTABLE VALUE FIELD owner: string
+    PRIVATE MUTABLE VALUE FIELD balance: integer
+    PUBLIC CONSTRUCTOR(IMMUTABLE VALUE owner: string, IMMUTABLE VALUE opening: integer):
         BIND opening TO SELF.balance
     END CONSTRUCTOR
-    PUBLIC FUNCTION describe(SELF: Account) RETURNS string:
+    PUBLIC FUNCTION describe(IMMUTABLE VALUE SELF: Account) RETURNS IMMUTABLE VALUE string:
         RETURN "{SELF.owner}: {SELF.balance}"
     END FUNCTION describe
 END CLASS Account
 
 PRIVATE CLASS Duo:
-    PUBLIC FIELD first: integer
-    PUBLIC FIELD second: integer
+    PUBLIC MUTABLE VALUE FIELD first: integer
+    PUBLIC MUTABLE VALUE FIELD second: integer
 END CLASS Duo
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE account: Account = NEW Account(opening: 7, owner: "ada")
-    VARIABLE duo: Duo = NEW Duo(second: 2, first: 1)
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE account: Account = NEW Account(opening: 7, owner: "ada")
+    IMMUTABLE VALUE VARIABLE duo: Duo = NEW Duo(second: 2, first: 1)
     print(account.describe())
     print(duo.first + duo.second)
 END FUNCTION main
@@ -118,15 +117,15 @@ element at once. A one-element tuple is written `(integer,)`; there is
 no zero-element tuple, because `void` is that type.
 
 ```freya run
-PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS (integer, integer):
+PRIVATE FUNCTION divmod(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE (integer, integer):
     RETURN (a / b, a % b)
 END FUNCTION divmod
 
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE pair: (integer, string) = (42, "freya")
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE pair: (integer, string) = (42, "freya")
     print(pair.0)
     print(pair.1)
-    VARIABLE (q: integer, r: integer) = divmod(17, 5)
+    VARIABLE (IMMUTABLE VALUE q: integer, IMMUTABLE VALUE r: integer) = divmod(17, 5)
     print(q)
     print(r)
 END FUNCTION main
@@ -153,14 +152,14 @@ PRIVATE ENUMERATION Shape:
     Point
 END ENUMERATION Shape
 
-PRIVATE FUNCTION area(shape: Shape) RETURNS float:
-    RETURN MATCH shape { CASE Circle(radius) THEN radius * radius, CASE Point THEN 0.0 }
+PRIVATE FUNCTION area(IMMUTABLE VALUE shape: Shape) RETURNS IMMUTABLE VALUE float:
+    RETURN MATCH shape { CASE Circle(IMMUTABLE VALUE radius) THEN radius * radius, CASE Point THEN 0.0 }
 END FUNCTION area
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(area(Shape::Circle(2.0)))
     print(area(Shape::Point))
-    VARIABLE maybe: Maybe OF integer = Some(41)
+    IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
     print(maybe.value_or(0) + 1)
 END FUNCTION main
 ```
@@ -184,26 +183,26 @@ an unreachable-arm error.
 
 ```freya run
 PRIVATE STRUCTURE Point:
-    PUBLIC FIELD x: integer
-    PUBLIC FIELD y: integer
+    PUBLIC MUTABLE VALUE FIELD x: integer
+    PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Point
 
-PRIVATE FUNCTION classify(value: Maybe OF (Maybe OF integer)) RETURNS string:
+PRIVATE FUNCTION classify(IMMUTABLE VALUE value: Maybe OF (Maybe OF integer)) RETURNS IMMUTABLE VALUE string:
     RETURN MATCH value {
         CASE Some(Some(0)) THEN "zero",
-        CASE Some(Some(n)) IF n GREATER THAN 10 THEN "big",
-        CASE Some(Some(n)) THEN "small",
+        CASE Some(Some(IMMUTABLE VALUE n)) IF n GREATER THAN 10 THEN "big",
+        CASE Some(Some(IMMUTABLE VALUE n)) THEN "small",
         CASE Some(None) THEN "inner none",
         CASE None THEN "none"
     }
 END FUNCTION classify
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(classify(Some(Some(0))))
     print(classify(Some(Some(20))))
     print(classify(None))
-    VARIABLE point: Point = NEW Point(x: 0, y: 7)
-    print(MATCH point { CASE Point { x: 0, y } THEN y, CASE Point { x, .. } THEN x })
+    IMMUTABLE VALUE VARIABLE point: Point = NEW Point(x: 0, y: 7)
+    print(MATCH point { CASE Point { x: 0, y: IMMUTABLE VALUE y } THEN y, CASE Point { x: IMMUTABLE VALUE x, .. } THEN x })
     print(MATCH 5 { CASE 0 THEN "zero", CASE 1..5 THEN "low", CASE 5..=10 THEN "mid", CASE _ THEN "high" })
 END FUNCTION main
 ```
@@ -225,8 +224,8 @@ anything without binding.
 Forgetting a case is caught before the program runs:
 
 ```freya compile-error
-PRIVATE FUNCTION describe(value: Maybe OF integer) RETURNS string:
-    RETURN MATCH value { CASE Some(n) THEN "some" }
+PRIVATE FUNCTION describe(IMMUTABLE VALUE value: Maybe OF integer) RETURNS IMMUTABLE VALUE string:
+    RETURN MATCH value { CASE Some(IMMUTABLE VALUE n) THEN "some" }
 END FUNCTION describe
 ```
 
@@ -244,13 +243,13 @@ references: `insert` and `add` mutate in place and aliases observe
 the change, unlike array write-back.
 
 ```freya run
-PRIVATE FUNCTION main() RETURNS void:
-    VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "b": 2, "a": 1 }
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "b": 2, "a": 1 }
     print(len(scores))
-    FOR entry: (string, integer) IN scores:
+    FOR IMMUTABLE VALUE entry: (string, integer) IN scores:
         print(entry.0)
     END
-    VARIABLE seen: Set OF integer = Set OF integer { 1, 2, 3 }
+    IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 1, 2, 3 }
     print(2 IN seen)
     print(scores.get("b").value_or(0) + 1)
     print(scores.get("missing").is_none())

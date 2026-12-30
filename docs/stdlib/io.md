@@ -15,9 +15,9 @@ FROM std IMPORT io
 ```freya check
 FROM std IMPORT io
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MATCH io::read_line():
-        CASE Some(line):
+        CASE Some(IMMUTABLE VALUE line):
             print(line)
         END
         CASE None:

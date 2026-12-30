@@ -7,9 +7,9 @@ std/json tests. Run with:
 or the whole suite: freya test tests/freya
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION parsed_json() RETURNS JsonValue:
-	RETURN MATCH json::parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}") { CASE Success(value) THEN value,
-		CASE Failure(message) THEN panic(message) }
+PRIVATE FUNCTION parsed_json() RETURNS IMMUTABLE VALUE JsonValue:
+	RETURN MATCH json::parse("{{\"name\": \"freya\", \"n\": 42, \"tags\": [\"a\"]}") { CASE Success(IMMUTABLE VALUE value) THEN value,
+		CASE Failure(IMMUTABLE VALUE message) THEN panic(message) }
 END FUNCTION parsed_json
 
 TEST "json string_field":
@@ -38,7 +38,7 @@ TEST "json is_null":
 END
 
 TEST "json typed stub parse":
-	VARIABLE parsed: JsonValue = json::parse("[1, 2]") OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE parsed: JsonValue = json::parse("[1, 2]") OTHERWISE ERROR
 	assert_eq(json::stringify(parsed), "[1,2]")
 END
 

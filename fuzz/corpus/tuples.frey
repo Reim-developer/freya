@@ -1,12 +1,12 @@
-PRIVATE FUNCTION divmod(a: integer, b: integer) RETURNS(integer, integer):
+PRIVATE FUNCTION divmod(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE (integer, integer):
 	RETURN (a / b, a % b)
 END FUNCTION divmod
 
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE pair: (integer, string) = (42, "freya")
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE pair: (integer, string) = (42, "freya")
 	print(pair.0)
 	print(pair.1)
-	VARIABLE (q: integer, r: integer) = divmod(17, 5)
+	VARIABLE (IMMUTABLE VALUE q: integer, IMMUTABLE VALUE r: integer) = divmod(17, 5)
 	print(q)
 	print(r)
 END FUNCTION main

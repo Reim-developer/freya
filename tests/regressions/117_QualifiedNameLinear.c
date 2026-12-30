@@ -53,7 +53,7 @@ void test_regression_117_qualified_name_linear(void) {
        type name. */
     result = run_source(
         "FROM std IMPORT build\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n");
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
@@ -61,11 +61,11 @@ void test_regression_117_qualified_name_linear(void) {
     TEST_ASSERT_EQUAL_STRING("1\n", result.output);
 
     /* Type qualifier: the audited form. */
-    source = repeat_join("PUBLIC FUNCTION f(x: ", "a::", 60000,
-                         "T) RETURNS integer:\n"
+    source = repeat_join("PUBLIC FUNCTION f(IMMUTABLE VALUE x: ", "a::", 60000,
+                         "T) RETURNS IMMUTABLE VALUE integer:\n"
                          "\tRETURN 1\n"
                          "END FUNCTION f\n"
-                         "PRIVATE FUNCTION main() RETURNS void:\n"
+                         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                          "\tprint(1)\n"
                          "END FUNCTION main\n");
     start = clock();
@@ -78,7 +78,7 @@ void test_regression_117_qualified_name_linear(void) {
 
     /* Expression qualifier chain. */
     source = repeat_join(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(", "a::", 60000,
         "f())\n"
         "END FUNCTION main\n");
@@ -90,8 +90,8 @@ void test_regression_117_qualified_name_linear(void) {
 
     /* Pattern qualifier chain. */
     source = repeat_join(
-        "PRIVATE FUNCTION main() RETURNS void:\n"
-        "\tVARIABLE x: integer = 1\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE x: integer = 1\n"
         "\tMATCH x:\n"
         "\t\t",
         "a::", 60000,
@@ -108,12 +108,12 @@ void test_regression_117_qualified_name_linear(void) {
     TEST_ASSERT_EQUAL_INT(1, result.status);
 
     /* Trait bound qualifier chain. */
-    source = repeat_join("PRIVATE GENERIC FUNCTION f(x: T) WHERE T: ",
+    source = repeat_join("PRIVATE GENERIC FUNCTION f(IMMUTABLE VALUE x: T) WHERE T: ",
                          "a::", 60000,
-                         "Trait RETURNS integer:\n"
+                         "Trait RETURNS IMMUTABLE VALUE integer:\n"
                          "\tRETURN 1\n"
                          "END FUNCTION f\n"
-                         "PRIVATE FUNCTION main() RETURNS void:\n"
+                         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                          "\tprint(1)\n"
                          "END FUNCTION main\n");
     start = clock();
@@ -125,7 +125,7 @@ void test_regression_117_qualified_name_linear(void) {
     /* Import path chain. */
     source = repeat_join("IMPORT ", "a::", 60000,
                          "b FROM a\n"
-                         "PRIVATE FUNCTION main() RETURNS void:\n"
+                         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                          "\tprint(1)\n"
                          "END FUNCTION main\n");
     start = clock();
@@ -138,7 +138,7 @@ void test_regression_117_qualified_name_linear(void) {
     source = repeat_join("ANNOTATIONS\n\t", "a::", 60000,
                          "note()\n"
                          "END\n"
-                         "PRIVATE FUNCTION main() RETURNS void:\n"
+                         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                          "\tprint(1)\n"
                          "END FUNCTION main\n");
     start = clock();

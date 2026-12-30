@@ -4,16 +4,16 @@ Select: wait on several channel operations at once.
 Run with: freya run examples/select.frey
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE jobs: Channel OF integer = NEW Channel OF integer(capacity: 0)
-	VARIABLE results: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
-	VARIABLE worker: JoinHandle OF integer =
-		thread_spawn(ANONYMOUS FUNCTION CAPTURE jobs, results () RETURNS integer:
-		MUTABLE VARIABLE total: integer = 0
-		MUTABLE VARIABLE done: boolean = FALSE
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE jobs: Channel OF integer = NEW Channel OF integer(capacity: 0)
+	IMMUTABLE VALUE VARIABLE results: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
+	IMMUTABLE VALUE VARIABLE worker: JoinHandle OF integer =
+		thread_spawn(ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE jobs, IMMUTABLE VALUE results () RETURNS IMMUTABLE VALUE integer:
+		MUTABLE VALUE VARIABLE total: integer = 0
+		MUTABLE VALUE VARIABLE done: boolean = FALSE
 		WHILE done EQUAL FALSE:
 			SELECT:
-				CASE value = jobs.recv():
+				CASE IMMUTABLE VALUE value = jobs.recv():
 					BIND total + value.value_or(0) TO total
 				END
 				CASE AFTER(50):
@@ -27,7 +27,7 @@ PRIVATE FUNCTION main() RETURNS void:
 	jobs.send(10)
 	jobs.send(32)
 	SELECT:
-		CASE value = results.recv():
+		CASE IMMUTABLE VALUE value = results.recv():
 			print(value.value_or(-1))
 		END
 		CASE AFTER(2000):

@@ -350,13 +350,13 @@ and the environment is not consulted.
 ```freya run
 FROM std IMPORT https
 
-PRIVATE ASYNCHRONOUS FUNCTION fetch(url: string) RETURNS Future OF string:
-    VARIABLE result: Result OF string AND string =
+PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE url: string) RETURNS IMMUTABLE VALUE Future OF string:
+    IMMUTABLE VALUE VARIABLE result: Result OF string AND string =
         AWAIT https::get_follow_asynchronous(url)
     RETURN result.value_or("fetch failed")
 END FUNCTION fetch
 
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(https::DEFAULT_MAX_REDIRECTS)
     print(https::get("http://example.com/").is_failure())
     print(https::get_any_scheme("ftp://example.com/").is_failure())

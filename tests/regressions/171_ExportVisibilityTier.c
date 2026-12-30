@@ -105,11 +105,11 @@ void test_regression_171_export_visibility_tier(void) {
     test_write_file_in(
         tier_work_dir, "build.frey",
         "FROM std IMPORT build\n"
-        "PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:\n"
+        "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
         "\tb.crate(\"core\", root: \"lib/core.frey\")\n"
         "\tb.export_module(\"core::api\", files: ARRAY \"lib/api.frey\" END)\n"
         "\tb.public_module(\"core::inner\", files: ARRAY \"lib/inner.frey\" END)\n"
-        "\tVARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
+        "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n"
         "\tRETURN b.graph(ARRAY app END)\n"
         "END FUNCTION targets\n");
     test_write_file_in(
@@ -117,25 +117,25 @@ void test_regression_171_export_visibility_tier(void) {
         "FROM core IMPORT api\n"
         "EXPORT FROM core::api IMPORT exported\n"
         "PUBLIC FROM core::api IMPORT project\n"
-        "EXPORT CONSTANT ANSWER: integer = 42\n");
+        "EXPORT IMMUTABLE VALUE CONSTANT ANSWER: integer = 42\n");
     test_write_file_in(
         tier_work_dir, "lib/api.frey",
-        "PRIVATE FUNCTION hidden() RETURNS integer:\n"
+        "PRIVATE FUNCTION hidden() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN 1\n"
         "END FUNCTION hidden\n"
-        "PUBLIC FUNCTION project() RETURNS integer:\n"
+        "PUBLIC FUNCTION project() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN hidden() + 1\n"
         "END FUNCTION project\n"
-        "EXPORT FUNCTION exported() RETURNS integer:\n"
+        "EXPORT FUNCTION exported() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN project() + 1\n"
         "END FUNCTION exported\n"
         "EXPORT STRUCTURE Point:\n"
-        "\tEXPORT FIELD x: integer\n"
-        "\tPUBLIC FIELD y: integer\n"
+        "\tEXPORT MUTABLE VALUE FIELD x: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD y: integer\n"
         "END STRUCTURE Point\n");
     test_write_file_in(
         tier_work_dir, "lib/inner.frey",
-        "PUBLIC FUNCTION inner() RETURNS integer:\n"
+        "PUBLIC FUNCTION inner() RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN 7\n"
         "END FUNCTION inner\n");
 
@@ -146,13 +146,13 @@ void test_regression_171_export_visibility_tier(void) {
     expect_tier_ok("FROM core IMPORT core\n"
               "FROM core IMPORT api\n"
               "FROM core IMPORT inner\n"
-              "PRIVATE FUNCTION main() RETURNS void:\n"
+              "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
               "\tprint(api::project() + api::exported() + "
               "core::exported() + core::project() + "
               "inner::inner() + core::ANSWER)\n"
               "END FUNCTION main\n");
     expect_tier_error("FROM core IMPORT api\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tprint(api::hidden())\n"
                  "END FUNCTION main\n",
                  "is private in module");
@@ -160,29 +160,29 @@ void test_regression_171_export_visibility_tier(void) {
     /* The std surface is EXPORT: usable outside its
        package. */
     expect_tier_ok("FROM std IMPORT math\n"
-              "PRIVATE FUNCTION main() RETURNS void:\n"
+              "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
               "\tprint(math::gcd(12, 18))\n"
               "END FUNCTION main\n");
 
     /* Stacked tiers are compile errors, every order. */
-    expect_tier_error("EXPORT PUBLIC FUNCTION f() RETURNS void:\n"
+    expect_tier_error("EXPORT PUBLIC FUNCTION f() RETURNS IMMUTABLE VALUE void:\n"
                  "\tDO NOTHING\n"
                  "END FUNCTION f\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tDO NOTHING\n"
                  "END FUNCTION main\n",
                  "visibility is declared more than once");
-    expect_tier_error("EXPORT PRIVATE FUNCTION f() RETURNS void:\n"
+    expect_tier_error("EXPORT PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE void:\n"
                  "\tDO NOTHING\n"
                  "END FUNCTION f\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tDO NOTHING\n"
                  "END FUNCTION main\n",
                  "visibility is declared more than once");
-    expect_tier_error("PUBLIC EXPORT FUNCTION f() RETURNS void:\n"
+    expect_tier_error("PUBLIC EXPORT FUNCTION f() RETURNS IMMUTABLE VALUE void:\n"
                  "\tDO NOTHING\n"
                  "END FUNCTION f\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tDO NOTHING\n"
                  "END FUNCTION main\n",
                  "visibility is declared more than once");
@@ -195,7 +195,7 @@ void test_regression_171_export_visibility_tier(void) {
         "FROM core IMPORT api\n"
         "EXPORT FROM core::api IMPORT project\n");
     expect_tier_error("FROM core IMPORT core\n"
-                 "PRIVATE FUNCTION main() RETURNS void:\n"
+                 "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                  "\tprint(core::project())\n"
                  "END FUNCTION main\n",
                  "EXPORT import re-exports only EXPORT");

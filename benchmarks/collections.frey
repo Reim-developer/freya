@@ -4,13 +4,13 @@ Collections workload: map insert/lookup/update, array push,
 sort, and set membership. Prints a checksum.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS void:
-	MUTABLE VARIABLE total: integer = 0
-	MUTABLE VARIABLE round: integer = 0
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	MUTABLE VALUE VARIABLE total: integer = 0
+	MUTABLE VALUE VARIABLE round: integer = 0
 	WHILE round LESS THAN 10:
-		MUTABLE VARIABLE scores: Map OF string TO integer = Map OF string TO integer {}
-		MUTABLE VARIABLE values: ARRAY OF integer = ARRAY END
-		MUTABLE VARIABLE i: integer = 0
+		MUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer {}
+		MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY END
+		MUTABLE VALUE VARIABLE i: integer = 0
 		WHILE i LESS THAN 5000:
 			scores.insert("key{i}", i * 3 % 1009)
 			values.push((i * 7919) % 5000)
@@ -21,9 +21,9 @@ PRIVATE FUNCTION main() RETURNS void:
 			BIND total + scores.get("key{i}").value_or(0) TO total
 			BIND i + 7 TO i
 		END
-		VARIABLE sorted: ARRAY OF integer = values.sort()
+		IMMUTABLE VALUE VARIABLE sorted: ARRAY OF integer = values.sort()
 		BIND total + sorted AT 0 + sorted AT 2500 + sorted AT 4999 TO total
-		MUTABLE VARIABLE seen: Set OF integer = Set OF integer {}
+		MUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer {}
 		BIND 0 TO i
 		WHILE i LESS THAN 5000:
 			seen.add(i % 997)

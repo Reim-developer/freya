@@ -1,6 +1,6 @@
 exit: 1
 parser_missing_visibility.frey:1:1: error[E0209]: a function declaration must declare 'PRIVATE', 'PUBLIC', or 'EXPORT'; visibility has no default
   |
-1 | FUNCTION main() RETURNS void:
+1 | FUNCTION main() RETURNS IMMUTABLE VALUE void:
   | ^^^^^^^^ explicit visibility required
   = help: write 'PRIVATE' for the module, 'PUBLIC' for the project, or 'EXPORT' for outside the package

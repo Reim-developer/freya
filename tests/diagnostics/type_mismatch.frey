@@ -1,4 +1,4 @@
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE count: integer = "three"
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE count: integer = "three"
 	print(count)
 END FUNCTION main

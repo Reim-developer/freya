@@ -1,4 +1,4 @@
 FROM "std/strings" IMPORT strings
-PRIVATE FUNCTION main() RETURNS void:
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(strings::capitalize("freya"))
 END FUNCTION main

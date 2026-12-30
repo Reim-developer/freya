@@ -26,7 +26,7 @@ arguments in the first four positions.
 # short macro invocation: the table stays a fraction of the
 # size of spelling every case out, and the expansion is
 # identical C.
-RETURNS = ["I", "D", "V", "II", "ID", "DI", "DD", "DDD", "DDDD"]
+RETURNS IMMUTABLE VALUE = ["I", "D", "V", "II", "ID", "DI", "DD", "DDD", "DDDD"]
 
 
 def prototype(types, variadic_after=None):

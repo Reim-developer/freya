@@ -12,25 +12,25 @@
    whole binary before the fix. */
 void test_regression_016_jit_entry_under_ubsan(void) {
     RunResult scalar = run_source_options(
-        "PRIVATE FUNCTION fib(n: integer) RETURNS integer:\n"
+        "PRIVATE FUNCTION fib(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tIF n LESS THAN 2:\n"
         "\t\tRETURN n\n"
         "\tEND\n"
         "\tRETURN fib(n - 1) + fib(n - 2)\n"
         "END FUNCTION fib\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(fib(20))\n"
         "END FUNCTION main\n",
         1, 1);
     RunResult general = run_source_options(
-        "PRIVATE FUNCTION shout(words: ARRAY OF string) RETURNS string:\n"
-        "\tMUTABLE VARIABLE joined: string = EMPTY STRING\n"
-        "\tFOR word: string IN words:\n"
+        "PRIVATE FUNCTION shout(IMMUTABLE VALUE words: ARRAY OF string) RETURNS IMMUTABLE VALUE string:\n"
+        "\tMUTABLE VALUE VARIABLE joined: string = EMPTY STRING\n"
+        "\tFOR IMMUTABLE VALUE word: string IN words:\n"
         "\t\tBIND joined + word + \"!\" TO joined\n"
         "\tEND\n"
         "\tRETURN joined\n"
         "END FUNCTION shout\n"
-        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(shout(ARRAY \"a\", \"b\" END))\n"
         "END FUNCTION main\n",
         1, 1);

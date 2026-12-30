@@ -29,38 +29,38 @@ failure unit tests cannot see: the loader was correct for
 every layout except the one the installer produces.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS integer:
-	MUTABLE VARIABLE h: harness::Harness = harness::harness_new()
-	VARIABLE exe_name: string = CHOOSE "freya.exe" WHEN h.is_windows() OTHERWISE "freya"
-	VARIABLE lsp_name: string = CHOOSE "freya-lsp.exe" WHEN h.is_windows() OTHERWISE "freya-lsp"
-	VARIABLE first: (harness::Harness, integer, string, string) =
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
+	IMMUTABLE VALUE VARIABLE exe_name: string = CHOOSE "freya.exe" WHEN h.is_windows() OTHERWISE "freya"
+	IMMUTABLE VALUE VARIABLE lsp_name: string = CHOOSE "freya-lsp.exe" WHEN h.is_windows() OTHERWISE "freya-lsp"
+	IMMUTABLE VALUE VARIABLE first: (harness::Harness, integer, string, string) =
 		extract_archive(h, "archive-extract")
 	BIND first.0 TO h
-	VARIABLE root: string = first.2
-	VARIABLE archive_exe: string = CHOOSE EMPTY STRING WHEN root EQUAL
+	IMMUTABLE VALUE VARIABLE root: string = first.2
+	IMMUTABLE VALUE VARIABLE archive_exe: string = CHOOSE EMPTY STRING WHEN root EQUAL
 		EMPTY STRING OTHERWISE path::join(root, "bin/{exe_name}")
-	MUTABLE VARIABLE shape: boolean = first.1 EQUAL 0 AND root NOT EQUAL EMPTY STRING AND h
+	MUTABLE VALUE VARIABLE shape: boolean = first.1 EQUAL 0 AND root NOT EQUAL EMPTY STRING AND h
 		.exists(archive_exe) AND h.exists(path::join(root, "bin/{lsp_name}")) AND h
 		.is_dir(path::join(root, "share/freya/std"))
 	IF h.exists(archive_exe):
 		BIND shape AND make_executable(h, archive_exe) TO shape
 	END
-	VARIABLE shape_detail: string = "tar rc={first.1} err={first.3} root={root}"
+	IMMUTABLE VALUE VARIABLE shape_detail: string = "tar rc={first.1} err={first.3} root={root}"
 	h.check("archive layout shape", shape, shape_detail)
 	IF h.exists(archive_exe):
 		BIND smoke_layout(h, "archive", archive_exe) TO h
 	ELSE:
 		BIND skipped_layout(h, "archive", shape_detail) TO h
 	END
-	VARIABLE second: (harness::Harness, integer, string, string) = extract_archive(h, "msi-extract")
+	IMMUTABLE VALUE VARIABLE second: (harness::Harness, integer, string, string) = extract_archive(h, "msi-extract")
 	BIND second.0 TO h
-	VARIABLE staging: string = second.2
-	VARIABLE msi_root: string = h.temp_dir("msi-layout")
-	VARIABLE msi_exe: string = path::join(msi_root, exe_name)
-	MUTABLE VARIABLE assembled: boolean = staging NOT EQUAL EMPTY STRING AND
+	IMMUTABLE VALUE VARIABLE staging: string = second.2
+	IMMUTABLE VALUE VARIABLE msi_root: string = h.temp_dir("msi-layout")
+	IMMUTABLE VALUE VARIABLE msi_exe: string = path::join(msi_root, exe_name)
+	MUTABLE VALUE VARIABLE assembled: boolean = staging NOT EQUAL EMPTY STRING AND
 		rename_ok(path::join(staging, "bin/{exe_name}"), msi_exe) AND
 		rename_ok(path::join(staging, "share"), path::join(msi_root, "share"))
-	VARIABLE dll: string = CHOOSE EMPTY STRING WHEN staging EQUAL
+	IMMUTABLE VALUE VARIABLE dll: string = CHOOSE EMPTY STRING WHEN staging EQUAL
 		EMPTY STRING OTHERWISE path::join(staging, "bin/libfreya.dll")
 	IF assembled AND h.exists(dll):
 		BIND rename_ok(dll, path::join(msi_root, "libfreya.dll")) TO assembled
@@ -84,24 +84,24 @@ when the archive does not hold exactly one), and tar's
 stderr for the failure detail.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION extract_archive(MUTABLE VARIABLE h: harness::Harness,
-	label: string) RETURNS(harness::Harness, integer, string, string):
-	VARIABLE extract: string = h.temp_dir(label)
-	VARIABLE extracted: process::Output =
+PRIVATE FUNCTION extract_archive(MUTABLE VALUE h: harness::Harness,
+	IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE (harness::Harness, integer, string, string):
+	IMMUTABLE VALUE VARIABLE extract: string = h.temp_dir(label)
+	IMMUTABLE VALUE VARIABLE extracted: process::Output =
 		h.run_program_full(tar_program(h), ARRAY "-xzf", h.subject, "-C", extract END, ARRAY END,
 		ARRAY END, EMPTY STRING, 180000)
-	MUTABLE VARIABLE roots: ARRAY OF string = ARRAY END
-	FOR name: string IN h.list_dir(extract):
+	MUTABLE VALUE VARIABLE roots: ARRAY OF string = ARRAY END
+	FOR IMMUTABLE VALUE name: string IN h.list_dir(extract):
 		IF h.is_dir(path::join(extract, name)):
 			roots.push(name)
 		END
 	END
-	VARIABLE root: string = CHOOSE path::join(extract, roots AT 0) WHEN len(roots) EQUAL
+	IMMUTABLE VALUE VARIABLE root: string = CHOOSE path::join(extract, roots AT 0) WHEN len(roots) EQUAL
 		1 OTHERWISE EMPTY STRING
 	RETURN (h, extracted.status, root, extracted.stderr)
 END FUNCTION extract_archive
 
-PRIVATE FUNCTION rename_ok(from_file: string, to_file: string) RETURNS boolean:
+PRIVATE FUNCTION rename_ok(IMMUTABLE VALUE from_file: string, IMMUTABLE VALUE to_file: string) RETURNS IMMUTABLE VALUE boolean:
 	RETURN NOT fs::rename(from_file, to_file).is_failure()
 END FUNCTION rename_ok
 
@@ -114,32 +114,32 @@ check as failed instead of skipping it, so the pinned
 total holds on every path.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION smoke_layout(MUTABLE VARIABLE h: harness::Harness, label: string,
-	exe: string) RETURNS harness::Harness:
-	VARIABLE program: string = "FROM std IMPORT strings\n" +
+PRIVATE FUNCTION smoke_layout(MUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE label: string,
+	IMMUTABLE VALUE exe: string) RETURNS IMMUTABLE VALUE harness::Harness:
+	IMMUTABLE VALUE VARIABLE program: string = "FROM std IMPORT strings\n" +
 		"FROM std IMPORT random\n" + "\n" +
-		"PRIVATE FUNCTION main() RETURNS void:\n" + "\trandom::seed(7)\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\trandom::seed(7)\n" +
 		"\tprint(strings::capitalize(\"freya\"))\n" + "\tprint(random::integer(1, 1))\n" +
 		"END FUNCTION main\n"
-	FOR env_label: string IN ARRAY "unset", "empty" END:
-		VARIABLE env_pairs: ARRAY OF string = CHOOSE ARRAY "FREYA_STD=" END WHEN env_label EQUAL
+	FOR IMMUTABLE VALUE env_label: string IN ARRAY "unset", "empty" END:
+		IMMUTABLE VALUE VARIABLE env_pairs: ARRAY OF string = CHOOSE ARRAY "FREYA_STD=" END WHEN env_label EQUAL
 			"empty" OTHERWISE ARRAY END
-		VARIABLE env_removals: ARRAY OF string = CHOOSE ARRAY "FREYA_STD" END WHEN env_label EQUAL
+		IMMUTABLE VALUE VARIABLE env_removals: ARRAY OF string = CHOOSE ARRAY "FREYA_STD" END WHEN env_label EQUAL
 			"unset" OTHERWISE ARRAY END
-		VARIABLE project: string = h.temp_dir("{label}-{env_label}")
+		IMMUTABLE VALUE VARIABLE project: string = h.temp_dir("{label}-{env_label}")
 		h.write(path::join(project, "main.frey"), program)
-		VARIABLE ran: process::Output =
+		IMMUTABLE VALUE VARIABLE ran: process::Output =
 			h.run_program_full(exe, ARRAY "run", "main.frey" END, env_pairs, env_removals, project,
 			180000)
 		h.check("{label} std import (FREYA_STD {env_label})", ran.status EQUAL 0 AND ran
 			.stdout EQUAL "Freya\n1\n", "rc={ran.status} out={ran.stdout} err={ran.stderr}")
-		VARIABLE created: process::Output =
+		IMMUTABLE VALUE VARIABLE created: process::Output =
 			h.run_program_full(exe, ARRAY "new", "app" END, env_pairs, env_removals, project,
 			180000)
 		h.check("{label} freya new (FREYA_STD {env_label})", created.status EQUAL 0,
 			"rc={created.status} err={created.stderr}")
 		IF created.status EQUAL 0:
-			VARIABLE built: process::Output =
+			IMMUTABLE VALUE VARIABLE built: process::Output =
 				h.run_program_full(exe, ARRAY "build" END, env_pairs, env_removals,
 				path::join(project, "app"), 180000)
 			h.check("{label} freya build (FREYA_STD {env_label})", built.status EQUAL 0,
@@ -159,10 +159,10 @@ materialized, recorded as failures so the pinned total
 holds and the shape check above carries the cause.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION skipped_layout(MUTABLE VARIABLE h: harness::Harness, label: string,
-	cause: string) RETURNS harness::Harness:
-	FOR env_label: string IN ARRAY "unset", "empty" END:
-		FOR step: string IN ARRAY "std import", "freya new", "freya build" END:
+PRIVATE FUNCTION skipped_layout(MUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE label: string,
+	IMMUTABLE VALUE cause: string) RETURNS IMMUTABLE VALUE harness::Harness:
+	FOR IMMUTABLE VALUE env_label: string IN ARRAY "unset", "empty" END:
+		FOR IMMUTABLE VALUE step: string IN ARRAY "std import", "freya new", "freya build" END:
 			h.check("{label} {step} (FREYA_STD {env_label})", FALSE,
 				"installed executable missing: {cause}")
 		END
@@ -178,7 +178,7 @@ Windows has no such bit. std/fs has no chmod, so the host
 chmod is the explicit tool, as tar is for extraction.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION make_executable(h: harness::Harness, file: string) RETURNS boolean:
+PRIVATE FUNCTION make_executable(IMMUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE boolean:
 	IF h.is_windows():
 		RETURN TRUE
 	END
@@ -195,11 +195,11 @@ the file, while the system bsdtar takes the drive path
 as given. Elsewhere the PATH tar is the platform tar.
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION tar_program(h: harness::Harness) RETURNS string:
+PRIVATE FUNCTION tar_program(IMMUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE string:
 	IF h.is_windows():
-		VARIABLE system_root: string = env("SystemRoot").value_or(EMPTY STRING)
+		IMMUTABLE VALUE VARIABLE system_root: string = env("SystemRoot").value_or(EMPTY STRING)
 		IF system_root NOT EQUAL EMPTY STRING:
-			VARIABLE candidate: string = path::join(system_root, "System32/tar.exe")
+			IMMUTABLE VALUE VARIABLE candidate: string = path::join(system_root, "System32/tar.exe")
 			IF h.exists(candidate):
 				RETURN candidate
 			END

@@ -41,8 +41,8 @@ int main(void) {
                                     NULL) != FREYA_EMBED_OK ||
         freya_embed_load_source(
             vm, "example.frey",
-            "PRIVATE NATIVE FUNCTION native_add(x: integer, y: integer) RETURNS integer\n"
-            "PRIVATE FUNCTION compute(x: integer) RETURNS integer:\n"
+            "PRIVATE NATIVE FUNCTION native_add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer\n"
+            "PRIVATE FUNCTION compute(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
             "\tRETURN native_add(x, 22)\n"
             "END FUNCTION compute\n") != FREYA_EMBED_OK ||
         freya_embed_call(vm, "compute", args, 1, &result, NULL) !=

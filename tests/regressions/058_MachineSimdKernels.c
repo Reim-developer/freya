@@ -75,9 +75,9 @@ void test_regression_058_machine_simd_kernels(void) {
     /* The VM recognizes the patterns in IR. */
     {
         RunResult result = run_source(
-            "PRIVATE FUNCTION main() RETURNS void:\n"
-            "\tMUTABLE VARIABLE xs: ARRAY OF integer = ARRAY END\n"
-            "\tFOR i: integer IN 0..100:\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY END\n"
+            "\tFOR IMMUTABLE VALUE i: integer IN 0..100:\n"
             "\t\txs.push(i)\n"
             "\tEND\n"
             "\tprint(xs.sum())\n"

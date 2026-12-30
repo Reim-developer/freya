@@ -77,6 +77,8 @@ typedef struct FreyaType {
     FreyaVec type_args; /* FreyaType* for generic struct types */
     FreyaVec params; /* FreyaType* for function types */
     struct FreyaType *return_type; /* function types */
+    int binding_is_mutable; /* function-type parameter/return mode */
+    int binding_is_reference; /* function-type parameter/return mode */
     FreyaSpan span;
 } FreyaType;
 
@@ -468,6 +470,8 @@ typedef enum {
 typedef struct {
     const char *name;
     FreyaSpan span;
+    int is_mutable;
+    int is_reference;
 } FreyaCaptureDecl;
 
 typedef enum {
@@ -717,6 +721,8 @@ typedef struct {
     FreyaSpan binding_span;
     FreyaType *binding_type; /* filled by the checker */
     int binding_is_captured;
+    int binding_is_mutable;
+    int binding_is_reference;
     int binding_is_shadow; /* binding shadows an outer name */
     FreyaExpr *channel;
     FreyaExpr *value;
@@ -817,6 +823,8 @@ typedef struct {
     const char *type_name; /* string, integer, float, boolean, or name */
     int has_default;
     FreyaAnnotationArg default_value;
+    int is_mutable;
+    int is_reference;
 } FreyaAnnotationParam;
 
 typedef struct {
@@ -1161,6 +1169,8 @@ typedef struct {
     const char *file;
     FreyaType *type; /* NULL until checker fills an omitted one */
     int annotation_missing;
+    int is_mutable;
+    int is_reference;
     FreyaExpr *value;
     FreyaVec annotations; /* FreyaAnnotation */
     /* Defining module qualifier stamped by the loader, as on

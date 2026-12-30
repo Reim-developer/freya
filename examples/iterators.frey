@@ -13,46 +13,46 @@ PRIVATE ENUMERATION Shape:
 END ENUMERATION Shape
 
 PRIVATE STRUCTURE Counter:
-	PUBLIC FIELD current: integer
-	PUBLIC FIELD limit: integer
+	PUBLIC MUTABLE VALUE FIELD current: integer
+	PUBLIC MUTABLE VALUE FIELD limit: integer
 END STRUCTURE Counter
 
 IMPLEMENT Iterator OF integer FOR Counter:
-	PUBLIC FUNCTION next(MUTABLE VARIABLE SELF: Counter) RETURNS Maybe OF integer:
+	PUBLIC FUNCTION next(MUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE Maybe OF integer:
 		IF SELF.current GREATER THAN OR EQUAL SELF.limit:
 			RETURN None
 		END
-		VARIABLE value: integer = SELF.current
+		IMMUTABLE VALUE VARIABLE value: integer = SELF.current
 		BIND SELF.current + 1 TO SELF.current
 		RETURN Some(value)
 	END FUNCTION next
 END IMPLEMENT Counter
 
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE shape: Shape = Shape::Circle(2.0)
-	print(MATCH shape { CASE Circle(radius) THEN radius * radius, CASE Point THEN 0.0 })
-	SHADOW VARIABLE Circle: integer = 9
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE shape: Shape = Shape::Circle(2.0)
+	print(MATCH shape { CASE Circle(IMMUTABLE VALUE radius) THEN radius * radius, CASE Point THEN 0.0 })
+	IMMUTABLE VALUE SHADOW VARIABLE Circle: integer = 9
 	print(Circle)
-	VARIABLE maybe: Maybe OF integer = Some(41)
+	IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
 	MATCH maybe:
-		CASE Some(value):
+		CASE Some(IMMUTABLE VALUE value):
 			print(value + 1)
 		END
 		CASE None:
 			print(0)
 		END
 	END
-	FOR x: integer IN ARRAY 10, 20, 30 END:
+	FOR IMMUTABLE VALUE x: integer IN ARRAY 10, 20, 30 END:
 		print(x)
 	END
-	FOR c: character IN "ab":
+	FOR IMMUTABLE VALUE c: character IN "ab":
 		print(c)
 	END
-	FOR i: integer IN 0..3:
+	FOR IMMUTABLE VALUE i: integer IN 0..3:
 		print(i)
 	END
-	MUTABLE VARIABLE counter: Counter = NEW Counter(current: 0, limit: 3)
-	FOR n: integer IN counter:
+	MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(current: 0, limit: 3)
+	FOR IMMUTABLE VALUE n: integer IN counter:
 		print(n)
 	END
 	print(counter.current)

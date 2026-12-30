@@ -9,20 +9,20 @@ END DESCRIPTION
 END COMMENT
 TEST "take_while":
 	assert_eq(iter::take_while OF integer((0..100)
-		.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x),
-		ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x LESS THAN 4).sum(), 6)
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x),
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x LESS THAN 4).sum(), 6)
 END
 
 TEST "drop_while":
 	assert_eq(iter::drop_while OF integer(ARRAY 1, 2, 9, 1 END
-		.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x),
-		ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x LESS THAN 5).sum(), 10)
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x),
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x LESS THAN 5).sum(), 10)
 END
 
 TEST "scan":
 	assert_eq(iter::scan OF integer AND integer(
-		ARRAY 1, 2, 3 END.map(ANONYMOUS FUNCTION (x: integer) RETURNS integer THEN x), 0,
-		ANONYMOUS FUNCTION (acc: integer, x: integer) RETURNS integer THEN acc + x).collect() AT 2,
+		ARRAY 1, 2, 3 END.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x), 0,
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE acc: integer, IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN acc + x).collect() AT 2,
 		6)
 END
 
@@ -55,8 +55,8 @@ TEST "unique":
 END
 
 TEST "partition":
-	VARIABLE parts: (ARRAY OF integer, ARRAY OF integer) =
+	IMMUTABLE VALUE VARIABLE parts: (ARRAY OF integer, ARRAY OF integer) =
 		iter::partition OF integer(ARRAY 1, 2, 3, 4 END,
-		ANONYMOUS FUNCTION (x: integer) RETURNS boolean THEN x % 2 EQUAL 0)
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x % 2 EQUAL 0)
 	assert_eq(len(parts.0) * 10 + len(parts.1), 22)
 END

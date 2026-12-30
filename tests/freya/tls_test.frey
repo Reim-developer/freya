@@ -9,20 +9,20 @@ END DESCRIPTION
 END COMMENT
 TEST "tls bind validation":
 	MATCH tls::TlsListener::bind(49441, EMPTY STRING, EMPTY STRING):
-		CASE Success(listener):
+		CASE Success(IMMUTABLE VALUE listener):
 			listener.close()
 			assert_true(FALSE)
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_true(message.contains("explicit certificate"))
 		END
 	END
 	MATCH tls::TlsListener::bind(49441, "not a certificate", "not a key"):
-		CASE Success(listener):
+		CASE Success(IMMUTABLE VALUE listener):
 			listener.close()
 			assert_true(FALSE)
 		END
-		CASE Failure(message):
+		CASE Failure(IMMUTABLE VALUE message):
 			assert_true(message.contains("did not parse"))
 		END
 	END

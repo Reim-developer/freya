@@ -10,8 +10,8 @@ Expected output:
    42|3.14
 END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION main() RETURNS void:
-	VARIABLE greeting: string = "héllo😀"
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	IMMUTABLE VALUE VARIABLE greeting: string = "héllo😀"
 	print(len(greeting))
 	print(greeting.byte_len())
 	print(greeting AT 1)
