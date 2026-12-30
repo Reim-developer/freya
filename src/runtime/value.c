@@ -616,21 +616,36 @@ FreyaValue freya_value_retain_slow(FreyaValue value) {
         return freya_value_enum(value.enum_decl, value.enum_variant,
                                 freya_value_retain(*value.enum_payload));
     }
-    if (value.kind == FREYA_TYPE_TUPLE) {
-        FreyaValue copy = freya_value_tuple(value.tuple_length);
+    if (value.kind == FREYA_TYPE_TUPLE ||
+        value.kind == FREYA_TYPE_STRUCT) {
+        /* Copy the field slots with one memcpy instead of
+           zeroing the fresh slots and retaining field by
+           field: scalars ride along in the copy, and only
+           heap fields need their retain. The slots are
+           filled before the allocation hook runs, so a
+           collection the hook triggers sees the same fully
+           formed value the zero-then-fill order produced,
+           and a reference field shares its place exactly
+           as the per-field retain shared it. */
+        size_t count = value.kind == FREYA_TYPE_TUPLE
+                           ? value.tuple_length
+                           : value.struct_decl->fields.count;
+        const FreyaValue *fields =
+            value.kind == FREYA_TYPE_TUPLE
+                ? value.tuple_fields
+                : value.struct_fields;
+        FreyaValue copy = value;
         size_t i;
-        for (i = 0; i < value.tuple_length; i++) {
-            copy.tuple_fields[i] =
-                freya_value_retain(value.tuple_fields[i]);
-        }
-        return copy;
-    }
-    if (value.kind == FREYA_TYPE_STRUCT) {
-        FreyaValue copy = freya_value_struct(value.struct_decl);
-        size_t i;
-        for (i = 0; i < value.struct_decl->fields.count; i++) {
-            copy.struct_fields[i] =
-                freya_value_retain(value.struct_fields[i]);
+        copy.struct_fields = pool_alloc_slots(count);
+        memcpy(copy.struct_fields, fields,
+               count * sizeof *fields);
+        freya_gc_on_allocation();
+        for (i = 0; i < count; i++) {
+            if (copy.struct_fields[i].kind >=
+                FREYA_TYPE_STRING) {
+                copy.struct_fields[i] = freya_value_retain(
+                    copy.struct_fields[i]);
+            }
         }
         return copy;
     }

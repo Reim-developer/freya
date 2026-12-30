@@ -24,6 +24,9 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Structure and tuple copies now memcpy the field slots
+  and retain only heap fields, instead of zeroing the
+  fresh slots and retaining every scalar field.
 - The async scheduler no longer runs the reactor between
   turns of pure channel or spawn work: with no pending io
   the non-blocking run could only deliver the no-op async
