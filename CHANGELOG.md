@@ -153,7 +153,13 @@ in the superseded 0.2.0 section.
   parameter leaf pays no per-call native frame setup. The
   finalizer drain and recursion depth check still run at the
   call site, errors report the callee span, and on-stack
-  replacement enters inlined code through an entry map.
+  replacement enters inlined code through an entry map. A
+  known small leaf closure inlines the same way behind a
+  run-time guard on the closure value: its arguments and
+  retained cell or `REFERENCE` captures bind in the inline
+  area, and a rebound, generator, or async closure keeps the
+  shared call path. Heap slot releases decrement inline with
+  collector timing unchanged.
 
 - An enumeration whose payload is a scalar (void, a numeric
   kind, character, or boolean) now carries the payload in
