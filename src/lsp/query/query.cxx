@@ -313,7 +313,8 @@ std::shared_ptr<const ParsedAst> Database::query(
             if (verifyGreen(memo->second, input,
                             check ? &dependencies : nullptr) &&
                 (!retainEntryParse ||
-                 memo->second.value->hasEntryParse())) {
+                 memo->second.value->hasEntryParse() ||
+                 memo->second.retainAttempted)) {
                 return memo->second.value;
             }
         }
@@ -390,6 +391,7 @@ std::shared_ptr<const ParsedAst> Database::query(
         unknownLinkage_--;
     }
     Memo memo;
+    memo.retainAttempted = retainEntryParse;
     memo.value = value;
     memo.inputHash = input.hash;
     memo.signature = signature;

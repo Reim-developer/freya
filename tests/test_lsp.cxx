@@ -28,6 +28,7 @@
 #include <unistd.h>
 #endif
 
+#include "lsp/query/query.hxx"
 #include "lsp/server/server.hxx"
 
 /* In-process LSP session test. The Python harness drives
@@ -1421,6 +1422,87 @@ static void stamp_protocol_session(const std::string &root) {
     remove_dir(dir);
 }
 
+
+/* Query database work bounds behind the didChange rebuild:
+   a clean open document retains its entry parse, a broken
+   one retains nothing and is not rebuilt hunting for it,
+   and the linkage revision advances on import and main
+   changes but not on a body edit. */
+static void database_session() {
+    using namespace freya::lsp;
+    Database database;
+    const std::string uri = "file:///db/main.frey";
+    const std::string path = "/db/main.frey";
+    static const char *CLEAN =
+        "FROM lib IMPORT lib\n"
+        "\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(lib::add(20, 22))\n"
+        "END FUNCTION main\n";
+    static const char *BODY_EDIT =
+        "FROM lib IMPORT lib\n"
+        "\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(lib::add(20, 23))\n"
+        "END FUNCTION main\n";
+    static const char *IMPORT_EDIT =
+        "FROM lib IMPORT lib\n"
+        "FROM stray IMPORT stray\n"
+        "\n"
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(lib::add(20, 23) + stray::value())\n"
+        "END FUNCTION main\n";
+    static const char *NO_MAIN =
+        "FROM lib IMPORT lib\n"
+        "FROM stray IMPORT stray\n"
+        "\n"
+        "PRIVATE FUNCTION run() RETURNS void:\n"
+        "\tprint(lib::add(20, 23) + stray::value())\n"
+        "END FUNCTION run\n";
+    static const char *BROKEN =
+        "PRIVATE FUNCTION main() RETURNS void:\n"
+        "\tprint(1 +\n"
+        "END FUNCTION main\n";
+    database.setInput(uri, path, CLEAN, 1, Durability::Low);
+    auto clean = database.syntax(uri, true);
+    check(clean != nullptr && clean->hasEntryParse(),
+          "database clean entry parse retained");
+    check(database.linkageSettled(),
+          "database linkage settled after syntax");
+    Revision linkage = database.linkageRevision();
+    database.setInput(uri, path, BODY_EDIT, 2,
+                      Durability::Low);
+    check(!database.linkageSettled(),
+          "database linkage unsettled after edit");
+    auto body = database.syntax(uri, true);
+    check(body != nullptr && body->hasEntryParse(),
+          "database body edit entry parse retained");
+    check(database.linkageRevision() == linkage,
+          "database body edit keeps linkage revision");
+    database.setInput(uri, path, IMPORT_EDIT, 3,
+                      Durability::Low);
+    database.syntax(uri, true);
+    check(database.linkageRevision() > linkage,
+          "database import edit advances linkage revision");
+    linkage = database.linkageRevision();
+    database.setInput(uri, path, NO_MAIN, 4, Durability::Low);
+    database.syntax(uri, true);
+    check(database.linkageRevision() > linkage,
+          "database main removal advances linkage revision");
+    database.setInput(uri, path, BROKEN, 5, Durability::Low);
+    auto broken = database.syntax(uri, true);
+    check(broken != nullptr && !broken->hasEntryParse(),
+          "database broken entry parse not retained");
+    std::size_t recomputes = database.stats().syntaxRecomputes;
+    database.syntax(uri, true);
+    database.syntax(uri, true);
+    check(database.stats().syntaxRecomputes == recomputes,
+          "database broken retain does not rebuild");
+    database.removeInput(uri);
+    check(database.linkageSettled(),
+          "database linkage settled after remove");
+}
+
 /* Linkage invalidation across edits: the reachable set is
    cached against the linkage revision, which a body edit
    must not advance and an import edit must. A stray module
@@ -1812,6 +1894,7 @@ int main() {
     stamp_cache_session(root);
     stamp_protocol_session(root);
     linkage_session(root);
+    database_session();
     std::remove((root + "/lib.frey").c_str());
     std::remove((root + "/main.frey").c_str());
     std::remove((root + "/build.frey").c_str());

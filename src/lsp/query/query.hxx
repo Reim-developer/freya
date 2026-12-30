@@ -176,6 +176,11 @@ private:
         Durability durability = Durability::Low;
         Revision verifiedAt = 0;
         Revision changedAt = 0;
+        /* A retain request already built this memo: a parse
+           with diagnostics retains nothing, and without this
+           mark every retain query would rebuild the syntax
+           snapshot hunting for a parse that cannot exist. */
+        bool retainAttempted = false;
     };
 
     /* Green check shared by both queries. Caller holds the
