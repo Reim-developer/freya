@@ -730,7 +730,7 @@ static void compile_expr_inner(Compiler *compiler,
     case FREYA_EXPR_NAME: {
         size_t slot;
         if (freya_compiler_resolve_local(compiler, expr->text, &slot)) {
-            /* A proven last use of a mutable value binding
+            /* A proven last use of a value binding
                moves instead of copying (compiler_move.c):
                TAKE_LOCAL transfers the slot value and
                leaves void behind, so a structure, tuple,
