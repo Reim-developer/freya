@@ -40,8 +40,13 @@
    transformed chunk at the same instruction with the inline
    area zeroed below the operand stack.
 
-   A known small leaf closure call splices the same way on
-   the general path, behind a guard on the closure value
+   A small leaf method call splices the same way on the
+   general path: the receiver is argument zero, and the
+   splice exit copies self back to the caller's writeback
+   slot before releasing the callee locals, exactly as the
+   RETURN handler does. A known small leaf closure call
+   splices the same way on the general path, behind a
+   guard on the closure value
    itself. Provenance (which MAKE_CLOSURE a local was last
    stored from, tracked in program order) only names the
    candidate callee; the flagged CALL_VALUE the emitters see
@@ -520,6 +525,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
         int32_t depth =
             caller_depths != NULL ? caller_depths[ip] : -1;
         if ((opcode == FREYA_OPCODE_CALL ||
+             (opcode == FREYA_OPCODE_CALL_METHOD && general) ||
              (opcode == FREYA_OPCODE_CALL_VALUE && general &&
               candidates != NULL && candidates[ip] >= 0 &&
               depth > freya_jit_read_u16(chunk, ip + 1))) &&
@@ -560,6 +566,12 @@ static int inline_callees(const FreyaCompiledProgram *program,
                         : depth - (int32_t)argc -
                               (is_closure ? 1 : 0);
                 size_t flagged_offset = 0;
+                /* Method writeback slot in the caller, or
+                   0xFFFF when self does not copy back. */
+                uint16_t writeback =
+                    opcode == FREYA_OPCODE_CALL_METHOD
+                        ? freya_jit_read_u16(chunk, ip + 5)
+                        : 0xFFFFu;
                 /* Append the callee constants. */
                 if (constant_count + callee_chunk->constant_count >
                     constant_capacity) {
@@ -790,9 +802,40 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 if (failed) {
                     goto fail;
                 }
-                /* Splice exit (general path): release every
+                /* Splice exit (general path): copy self back
+                   for a method writeback, then release every
                    callee local, leaving the result on the
-                   stack. Scalar locals own nothing. */
+                   stack. Scalar locals own nothing. The
+                   writeback load dereferences a capture or
+                   reference cell holding self and the store
+                   writes through a cell or reference in the
+                   caller slot, retaining the copy and
+                   releasing the old receiver before the
+                   callee locals release, exactly as the
+                   RETURN handler orders it. */
+                if (general && writeback != 0xFFFFu &&
+                    callee->arity > 0) {
+                    uint8_t load[3];
+                    uint8_t store[3];
+                    load[0] = (uint8_t)FREYA_OPCODE_LOAD_LOCAL;
+                    load[1] = (uint8_t)(base & 0xff);
+                    load[2] = (uint8_t)(base >> 8);
+                    store[0] = (uint8_t)FREYA_OPCODE_STORE_LOCAL;
+                    store[1] = (uint8_t)(writeback & 0xff);
+                    store[2] = (uint8_t)(writeback >> 8);
+                    if (!builder_emit(
+                            &builder, load, 3,
+                            (uint32_t)function_index, (uint32_t)ip,
+                            stack_base < 0 ? -1
+                                           : stack_base + 1) ||
+                        !builder_emit(
+                            &builder, store, 3,
+                            (uint32_t)function_index, (uint32_t)ip,
+                            stack_base < 0 ? -1
+                                           : stack_base + 2)) {
+                        goto fail;
+                    }
+                }
                 if (general) {
                     /* Newest local first, as the compiler's
                        own scope releases run. */

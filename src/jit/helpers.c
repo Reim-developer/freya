@@ -529,7 +529,11 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
             self_value = self_value.array->items[0];
         }
         self_copy = freya_value_retain(self_value);
-        while (target->kind == FREYA_TYPE_REFERENCE) {
+        /* Write through a capture cell as the VM RETURN
+           handler does: replacing the cell itself would
+           leave closures reading the stale pointee. */
+        while (target->kind == FREYA_TYPE_CELL ||
+               target->kind == FREYA_TYPE_REFERENCE) {
             target = &target->array->items[0];
         }
         old = *target;
