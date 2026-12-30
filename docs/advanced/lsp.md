@@ -214,14 +214,28 @@ durable input has changed, however many keystrokes land
 elsewhere. Each snapshot is immutable -- tokens, symbols,
 references, diagnostics, no compiler pointer escaping the
 analysis layer -- so a stale snapshot can be read while a
-newer version is analyzed.
+newer version is analyzed. An open document's syntax
+snapshot also retains its clean entry parse inside the
+analysis layer, and the checked build of the same text
+hands that tree to the loader instead of lexing and
+parsing the entry file a second time; the loader compares
+the supplied source byte for byte, so a parse retained
+from a previous version is refused, and a parse with
+diagnostics is never retained. The reachable module set
+behind linkage is keyed by a linkage revision that only
+an import change, a `main` appearing or disappearing, a
+file entering or leaving the input set, or a wholesale
+resolution invalidation advances, so a body edit does not
+re-walk the import graph.
 
 Checking sees the editor's text, not the disk's. The
 database inputs form a virtual filesystem overlay for the
 module loader: an import resolves to the open buffer for
 its path when there is one, including a module that exists
 only as an unsaved buffer, and falls through to disk
-otherwise.
+otherwise. Overlay probes resolve through an index by
+normalized path, maintained as inputs are set, rather
+than scanning every input per probe.
 
 The index is clangd's merged shape: a dynamic layer of
 open documents, always fresh and shadowing everything,

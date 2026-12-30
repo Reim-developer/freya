@@ -607,6 +607,17 @@ in the superseded 0.2.0 section.
   still advances on every document change -- so renames
   and watched-file edits are reflected immediately.
 
+- An edit no longer pays the entry front end twice or
+  re-walks the import graph for linkage: the syntax
+  snapshot of an open document retains its clean entry
+  parse for the checked load (guarded by a byte comparison,
+  so a stale parse is refused), overlay probes resolve
+  through a normalized path index instead of scanning every
+  input, and the reachable module set is keyed by a linkage
+  revision that only import, `main`, membership, and
+  resolution changes advance. Diagnostics, hover,
+  completion, definition, and references are unchanged.
+
 - `freya bench` now does what its documentation claimed:
   the file is loaded, checked, and compiled once before
   timing, and each timed run executes the compiled program
