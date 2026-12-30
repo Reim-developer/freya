@@ -730,7 +730,21 @@ static void compile_expr_inner(Compiler *compiler,
     case FREYA_EXPR_NAME: {
         size_t slot;
         if (freya_compiler_resolve_local(compiler, expr->text, &slot)) {
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_LOAD_LOCAL, expr->span);
+            /* A proven last use of a mutable value binding
+               moves instead of copying (compiler_move.c):
+               TAKE_LOCAL transfers the slot value and
+               leaves void behind, so a structure, tuple,
+               or enumeration read allocates nothing and
+               the slot release at scope exit is free. A
+               slot that somehow holds a capture or
+               reference cell keeps its pointee and copies,
+               exactly as LOAD_LOCAL does. */
+            freya_compiler_emit_op(
+                compiler,
+                freya_compiler_expr_moves(compiler, expr)
+                    ? FREYA_OPCODE_TAKE_LOCAL
+                    : FREYA_OPCODE_LOAD_LOCAL,
+                expr->span);
             freya_compiler_emit_u16(compiler, slot, expr->span);
         } else {
             const FreyaIrConstantDecl *decl = NULL;

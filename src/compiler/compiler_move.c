@@ -1,0 +1,548 @@
+#include "compiler/internal.h"
+
+#include "core/alloc.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* Last-use move elision for MUTABLE VALUE bindings.
+   The explicit binding mode is the proof obligation: a
+   value binding is not an alias, so its slot holds the
+   only name for the value unless a reference binding, a
+   mutable capture, or a deferred cleanup reaches the
+   place, each of which this analysis records as a
+   disqualifying use. When the last read of a structure,
+   tuple, or enumeration binding is proven, that read
+   moves the value with TAKE_LOCAL instead of copying it
+   with LOAD_LOCAL: no field array is allocated, no field
+   is retained, and the void left in the slot releases
+   for free at scope exit. A read inside a return moves
+   on that path alone, because the activation ends there;
+   any other read must sit at the same loop depth as the
+   declaration, so a binding declared outside a loop is
+   never moved by a read the loop repeats, while a
+   binding declared inside the loop body is stored fresh
+   on every trip before its last read. The analysis is
+   conservative in the same direction everywhere: an
+   unrecognized shape records a plain use, and the
+   copying load is always correct. */
+
+typedef struct {
+    const char *name;
+    int eligible_mode;
+    int disqualified;
+    int decl_loop_depth;
+    const FreyaIrExpr *candidate;
+    int candidate_loop_depth;
+    int candidate_in_return;
+} MoveBinding;
+
+typedef struct {
+    Compiler *compiler;
+    MoveBinding *bindings;
+    size_t count;
+    size_t capacity;
+    int loop_depth;
+    int in_return;
+    int in_defer;
+} MoveAnalyzer;
+
+static int compare_expr_pointers(const void *left,
+                                 const void *right) {
+    uintptr_t a = (uintptr_t)*(const FreyaIrExpr *const *)left;
+    uintptr_t b = (uintptr_t)*(const FreyaIrExpr *const *)right;
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
+static void add_move_expr(Compiler *compiler,
+                          const FreyaIrExpr *expr) {
+    if (compiler->move_count == compiler->move_capacity) {
+        compiler->move_capacity =
+            compiler->move_capacity == 0
+                ? 16
+                : compiler->move_capacity * 2;
+        compiler->move_exprs =
+            (const FreyaIrExpr **)freya_xrealloc(
+                compiler->move_exprs,
+                compiler->move_capacity *
+                    sizeof *compiler->move_exprs);
+    }
+    compiler->move_exprs[compiler->move_count++] = expr;
+}
+
+int freya_compiler_expr_moves(Compiler *compiler,
+                              const FreyaIrExpr *expr) {
+    size_t lo = 0;
+    size_t hi = compiler->move_count;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        uintptr_t at = (uintptr_t)compiler->move_exprs[mid];
+        uintptr_t want = (uintptr_t)expr;
+        if (at < want) {
+            lo = mid + 1;
+        } else if (at > want) {
+            hi = mid;
+        } else {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void freya_compiler_clear_moves(Compiler *compiler) {
+    free(compiler->move_exprs);
+    compiler->move_exprs = NULL;
+    compiler->move_count = 0;
+    compiler->move_capacity = 0;
+}
+
+static void declare_binding(MoveAnalyzer *analyzer,
+                            const char *name, int is_mutable,
+                            int is_reference, int is_captured,
+                            int is_self) {
+    MoveBinding *binding;
+    if (name == NULL) {
+        return;
+    }
+    if (analyzer->count == analyzer->capacity) {
+        analyzer->capacity =
+            analyzer->capacity == 0 ? 32 : analyzer->capacity * 2;
+        analyzer->bindings = (MoveBinding *)freya_xrealloc(
+            analyzer->bindings,
+            analyzer->capacity * sizeof *analyzer->bindings);
+    }
+    binding = &analyzer->bindings[analyzer->count++];
+    memset(binding, 0, sizeof *binding);
+    binding->name = name;
+    /* Only a mutable value binding in a plain slot moves:
+       a reference binding names another place, a captured
+       mutable binding lives in a shared cell, method self
+       must stay for the receiver write-back, and an
+       immutable value binding is left to constant
+       propagation. */
+    binding->eligible_mode =
+        is_mutable && !is_reference && !is_captured && !is_self;
+    binding->decl_loop_depth = analyzer->loop_depth;
+}
+
+static MoveBinding *lookup_binding(MoveAnalyzer *analyzer,
+                                   const char *name) {
+    size_t i = analyzer->count;
+    if (name == NULL) {
+        return NULL;
+    }
+    while (i > 0) {
+        MoveBinding *binding = &analyzer->bindings[--i];
+        if (strcmp(binding->name, name) == 0) {
+            return binding;
+        }
+    }
+    return NULL;
+}
+
+/* Records one use of a binding. A candidate use is a
+   whole-value read the compiler may turn into a move;
+   every later use replaces the candidate, so only the
+   last use in walk order can move. A disqualifying use
+   reaches the place itself: a reference alias, a mutable
+   or reference capture, or a deferred cleanup. */
+static void record_use(MoveAnalyzer *analyzer, const char *name,
+                       const FreyaIrExpr *candidate,
+                       int disqualify) {
+    MoveBinding *binding = lookup_binding(analyzer, name);
+    if (binding == NULL) {
+        return;
+    }
+    binding->candidate = analyzer->in_defer ? NULL : candidate;
+    binding->candidate_loop_depth = analyzer->loop_depth;
+    binding->candidate_in_return = analyzer->in_return > 0;
+    if (disqualify || analyzer->in_defer) {
+        binding->disqualified = 1;
+    }
+}
+
+static void pop_bindings(MoveAnalyzer *analyzer, size_t mark) {
+    while (analyzer->count > mark) {
+        MoveBinding *binding =
+            &analyzer->bindings[--analyzer->count];
+        const FreyaIrExpr *candidate = binding->candidate;
+        if (candidate == NULL || !binding->eligible_mode ||
+            binding->disqualified || candidate->type == NULL) {
+            continue;
+        }
+        if (candidate->type->kind != FREYA_TYPE_STRUCT &&
+            candidate->type->kind != FREYA_TYPE_TUPLE &&
+            candidate->type->kind != FREYA_TYPE_ENUM) {
+            continue;
+        }
+        if (!binding->candidate_in_return &&
+            binding->candidate_loop_depth !=
+                binding->decl_loop_depth) {
+            continue;
+        }
+        add_move_expr(analyzer->compiler, candidate);
+    }
+}
+
+static void analyze_expr(MoveAnalyzer *analyzer,
+                         const FreyaIrExpr *expr);
+static void analyze_stmt(MoveAnalyzer *analyzer,
+                         const FreyaIrStmt *stmt);
+static void analyze_block(MoveAnalyzer *analyzer,
+                          const FreyaVec *body) {
+    size_t i;
+    for (i = 0; i < body->count; i++) {
+        analyze_stmt(analyzer,
+                     *(FreyaIrStmt *const *)freya_vec_get(body, i));
+    }
+}
+
+static void declare_pattern(MoveAnalyzer *analyzer,
+                            const FreyaIrPattern *pattern) {
+    size_t i;
+    if (pattern == NULL) {
+        return;
+    }
+    switch (pattern->kind) {
+    case FREYA_PATTERN_BINDING:
+    case FREYA_PATTERN_NAME:
+        declare_binding(analyzer, pattern->name,
+                        pattern->is_mutable,
+                        pattern->is_reference,
+                        pattern->is_captured, 0);
+        break;
+    case FREYA_PATTERN_AT:
+        declare_binding(analyzer, pattern->name,
+                        pattern->is_mutable,
+                        pattern->is_reference,
+                        pattern->is_captured, 0);
+        declare_pattern(analyzer, pattern->sub);
+        break;
+    case FREYA_PATTERN_VARIANT:
+        declare_pattern(analyzer, pattern->sub);
+        break;
+    case FREYA_PATTERN_STRUCT:
+        for (i = 0; i < pattern->fields.count; i++) {
+            const FreyaIrPatternField *field =
+                (const FreyaIrPatternField *)freya_vec_get(
+                    &pattern->fields, i);
+            declare_pattern(analyzer, field->pattern);
+        }
+        break;
+    case FREYA_PATTERN_TUPLE:
+        for (i = 0; i < pattern->elems.count; i++) {
+            declare_pattern(
+                analyzer,
+                *(FreyaIrPattern *const *)freya_vec_get(
+                    &pattern->elems, i));
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+static void analyze_arm(MoveAnalyzer *analyzer,
+                        const FreyaIrMatchArm *arm) {
+    size_t mark = analyzer->count;
+    declare_pattern(analyzer, arm->pattern);
+    analyze_expr(analyzer, arm->guard);
+    analyze_expr(analyzer, arm->value);
+    analyze_block(analyzer, &arm->body);
+    pop_bindings(analyzer, mark);
+}
+
+static void analyze_expr(MoveAnalyzer *analyzer,
+                         const FreyaIrExpr *expr) {
+    size_t i;
+    if (expr == NULL) {
+        return;
+    }
+    if (expr->kind == FREYA_EXPR_NAME) {
+        /* A reference-context read names the place, not
+           the value: an alias is born there. */
+        if (expr->is_reference_context) {
+            record_use(analyzer, expr->text, NULL, 1);
+        } else {
+            record_use(analyzer, expr->text, expr, 0);
+        }
+        return;
+    }
+    if (expr->kind == FREYA_EXPR_LAMBDA) {
+        /* The body is a separate function; only the
+           captures use bindings of this one. A mutable or
+           reference capture shares the place, so it
+           disqualifies; an immutable value capture copies
+           at creation and only counts as a use. */
+        for (i = 0; i < expr->captures.count; i++) {
+            const FreyaIrCapture *capture =
+                (const FreyaIrCapture *)freya_vec_get(
+                    &expr->captures, i);
+            record_use(analyzer, capture->name, NULL,
+                       capture->is_mutable ||
+                           capture->is_reference);
+        }
+        return;
+    }
+    /* Generic child walk over the resolved tree. The same
+       child can sit in two slots of one node (a slice
+       bound, a conditional arm); walking it twice would
+       only replace its own candidate, but the walk stays
+       exact by skipping repeats. */
+    {
+        const FreyaIrExpr *seen[4];
+        size_t seen_count = 0;
+        const FreyaIrExpr *children[2];
+        children[0] = expr->left;
+        children[1] = expr->right;
+        for (i = 0; i < 2; i++) {
+            size_t j;
+            int repeat = 0;
+            if (children[i] == NULL) {
+                continue;
+            }
+            for (j = 0; j < seen_count; j++) {
+                if (seen[j] == children[i]) {
+                    repeat = 1;
+                }
+            }
+            if (!repeat) {
+                seen[seen_count++] = children[i];
+                analyze_expr(analyzer, children[i]);
+            }
+        }
+        for (i = 0; i < expr->args.count; i++) {
+            const FreyaIrExpr *arg =
+                *(FreyaIrExpr *const *)freya_vec_get(&expr->args,
+                                                     i);
+            size_t j;
+            int repeat = 0;
+            for (j = 0; j < seen_count; j++) {
+                if (seen[j] == arg) {
+                    repeat = 1;
+                }
+            }
+            if (!repeat) {
+                if (seen_count < 4) {
+                    seen[seen_count++] = arg;
+                }
+                analyze_expr(analyzer, arg);
+            }
+        }
+    }
+    for (i = 0; i < expr->fields.count; i++) {
+        const FreyaIrFieldInit *init =
+            (const FreyaIrFieldInit *)freya_vec_get(&expr->fields,
+                                                    i);
+        analyze_expr(analyzer, init->value);
+    }
+    for (i = 0; i < expr->arms.count; i++) {
+        analyze_arm(analyzer,
+                    (const FreyaIrMatchArm *)freya_vec_get(
+                        &expr->arms, i));
+    }
+}
+
+/* Assignment target: index expressions evaluate before
+   the value, and the root place is stored after it, so a
+   value read of the root binding is never its last use
+   here and a store through a moved root cannot happen. */
+static void analyze_target_indices(MoveAnalyzer *analyzer,
+                                   const FreyaIrExpr *target) {
+    if (target == NULL) {
+        return;
+    }
+    if (target->kind == FREYA_EXPR_FIELD ||
+        target->kind == FREYA_EXPR_INDEX) {
+        analyze_target_indices(analyzer, target->left);
+        if (target->kind == FREYA_EXPR_INDEX) {
+            analyze_expr(analyzer, target->right);
+        }
+    }
+}
+
+static const char *target_root_name(const FreyaIrExpr *target) {
+    while (target != NULL &&
+           (target->kind == FREYA_EXPR_FIELD ||
+            target->kind == FREYA_EXPR_INDEX)) {
+        target = target->left;
+    }
+    return target != NULL && target->kind == FREYA_EXPR_NAME
+               ? target->text
+               : NULL;
+}
+
+static void analyze_stmt(MoveAnalyzer *analyzer,
+                         const FreyaIrStmt *stmt) {
+    size_t i;
+    size_t mark;
+    switch (stmt->kind) {
+    case FREYA_STMT_VARIABLE:
+        if (stmt->bindings.count > 0) {
+            analyze_expr(analyzer, stmt->expr);
+            for (i = 0; i < stmt->bindings.count; i++) {
+                const FreyaIrBinding *binding =
+                    (const FreyaIrBinding *)freya_vec_get(
+                        &stmt->bindings, i);
+                declare_binding(analyzer, binding->name,
+                                binding->is_mutable,
+                                binding->is_reference,
+                                binding->is_captured, 0);
+            }
+        } else if (stmt->is_mutable && stmt->expr != NULL &&
+                   stmt->expr->kind == FREYA_EXPR_LAMBDA) {
+            /* A recursive mutable lambda binding is declared
+               before its initializer so the capture resolves
+               to itself, exactly as the compiler declares
+               the slot first. */
+            declare_binding(analyzer, stmt->name, stmt->is_mutable,
+                            stmt->is_reference,
+                            stmt->is_captured, 0);
+            analyze_expr(analyzer, stmt->expr);
+        } else {
+            analyze_expr(analyzer, stmt->expr);
+            declare_binding(analyzer, stmt->name, stmt->is_mutable,
+                            stmt->is_reference,
+                            stmt->is_captured, 0);
+        }
+        break;
+    case FREYA_STMT_ASSIGN:
+        analyze_target_indices(analyzer, stmt->target);
+        analyze_expr(analyzer, stmt->expr);
+        record_use(analyzer, target_root_name(stmt->target),
+                   NULL, 0);
+        break;
+    case FREYA_STMT_IF:
+        for (i = 0; i < stmt->branches.count; i++) {
+            const FreyaIrBranch *branch =
+                (const FreyaIrBranch *)freya_vec_get(
+                    &stmt->branches, i);
+            analyze_expr(analyzer, branch->condition);
+            mark = analyzer->count;
+            analyze_block(analyzer, &branch->body);
+            pop_bindings(analyzer, mark);
+        }
+        break;
+    case FREYA_STMT_WHILE:
+        /* The condition repeats with the body, so its reads
+           sit at the loop depth too. */
+        analyzer->loop_depth++;
+        analyze_expr(analyzer, stmt->expr);
+        mark = analyzer->count;
+        analyze_block(analyzer, &stmt->body);
+        pop_bindings(analyzer, mark);
+        analyzer->loop_depth--;
+        break;
+    case FREYA_STMT_FOR:
+        analyze_expr(analyzer, stmt->expr);
+        analyze_expr(analyzer, stmt->range_end);
+        analyzer->loop_depth++;
+        mark = analyzer->count;
+        declare_binding(analyzer, stmt->name, stmt->is_mutable,
+                        stmt->is_reference, stmt->is_captured, 0);
+        analyze_block(analyzer, &stmt->body);
+        pop_bindings(analyzer, mark);
+        analyzer->loop_depth--;
+        break;
+    case FREYA_STMT_RETURN:
+        analyzer->in_return++;
+        analyze_expr(analyzer, stmt->expr);
+        analyzer->in_return--;
+        break;
+    case FREYA_STMT_DEFER:
+        /* The cleanup observes its captures at exit time,
+           after every move in the block. */
+        analyzer->in_defer++;
+        analyze_expr(analyzer, stmt->expr);
+        analyzer->in_defer--;
+        break;
+    case FREYA_STMT_USING:
+        analyze_expr(analyzer, stmt->expr);
+        mark = analyzer->count;
+        declare_binding(analyzer, stmt->name, stmt->is_mutable,
+                        stmt->is_reference, stmt->is_captured, 0);
+        analyze_expr(analyzer, stmt->target);
+        analyze_block(analyzer, &stmt->body);
+        pop_bindings(analyzer, mark);
+        break;
+    case FREYA_STMT_MATCH:
+        analyze_expr(analyzer, stmt->expr);
+        for (i = 0; i < stmt->arms.count; i++) {
+            analyze_arm(analyzer,
+                        (const FreyaIrMatchArm *)freya_vec_get(
+                            &stmt->arms, i));
+        }
+        break;
+    case FREYA_STMT_SELECT:
+        /* Every arm operand evaluates before the chosen
+           arm body runs, as the compiler emits them. */
+        for (i = 0; i < stmt->select_arms.count; i++) {
+            const FreyaIrSelectArm *arm =
+                (const FreyaIrSelectArm *)freya_vec_get(
+                    &stmt->select_arms, i);
+            analyze_expr(analyzer, arm->channel);
+            analyze_expr(analyzer, arm->value);
+        }
+        for (i = 0; i < stmt->select_arms.count; i++) {
+            const FreyaIrSelectArm *arm =
+                (const FreyaIrSelectArm *)freya_vec_get(
+                    &stmt->select_arms, i);
+            mark = analyzer->count;
+            declare_binding(analyzer, arm->binding,
+                            arm->binding_is_mutable,
+                            arm->binding_is_reference,
+                            arm->binding_is_captured, 0);
+            analyze_block(analyzer, &arm->body);
+            pop_bindings(analyzer, mark);
+        }
+        break;
+    case FREYA_STMT_EXPR:
+    case FREYA_STMT_YIELD:
+        analyze_expr(analyzer, stmt->expr);
+        break;
+    case FREYA_STMT_BREAK:
+    case FREYA_STMT_CONTINUE:
+    case FREYA_STMT_DO_NOTHING:
+        break;
+    }
+}
+
+void freya_compiler_analyze_moves(Compiler *compiler,
+                                  const FreyaIrFunction *function) {
+    MoveAnalyzer analyzer;
+    size_t i;
+    memset(&analyzer, 0, sizeof analyzer);
+    analyzer.compiler = compiler;
+    freya_compiler_clear_moves(compiler);
+    if (!function->has_body) {
+        return;
+    }
+    for (i = 0; i < function->params.count; i++) {
+        const FreyaIrParam *param =
+            (const FreyaIrParam *)freya_vec_get(&function->params,
+                                                i);
+        declare_binding(&analyzer, param->name, param->is_mutable,
+                        param->is_reference, param->is_captured,
+                        function->is_method && i == 0);
+    }
+    for (i = 0; i < function->captures.count; i++) {
+        const FreyaIrCapture *capture =
+            (const FreyaIrCapture *)freya_vec_get(
+                &function->captures, i);
+        /* A capture slot is a cell for a mutable or
+           reference capture and a copy for an immutable
+           value capture; neither is a plain mutable value
+           slot, so captures never move. Declaring them
+           still resolves reads and shadowing. */
+        declare_binding(&analyzer, capture->name, 0,
+                        capture->is_reference, 1, 0);
+    }
+    analyze_block(&analyzer, &function->body);
+    pop_bindings(&analyzer, 0);
+    free(analyzer.bindings);
+    if (compiler->move_count > 1) {
+        qsort(compiler->move_exprs, compiler->move_count,
+              sizeof *compiler->move_exprs,
+              compare_expr_pointers);
+    }
+}
