@@ -220,8 +220,17 @@ void freya_vm_reactor_wake(FreyaReactor *reactor) {
 
 void freya_vm_reactor_run_nowait(FreyaVm *vm) {
     if (vm->reactor != NULL) {
+        if (vm->stats != NULL) {
+            vm->stats->reactor_nowait_runs++;
+        }
         uv_run(&vm->reactor->loop, UV_RUN_NOWAIT);
     }
+}
+
+int freya_vm_reactor_needs_nowait(FreyaVm *vm) {
+    return vm->reactor != NULL &&
+           (vm->reactor->pending_io > 0 ||
+            vm->reactor->closing_timers > 0);
 }
 
 void freya_vm_reactor_run_once(FreyaVm *vm) {
@@ -505,6 +514,7 @@ static void timer_glue_finish(TimerGlue *glue) {
     if (reactor->pending_io > 0) {
         reactor->pending_io--;
     }
+    reactor->closing_timers++;
     uv_timer_stop(&glue->timer);
     uv_close((uv_handle_t *)&glue->timer, timer_glue_close);
 }
@@ -512,6 +522,9 @@ static void timer_glue_finish(TimerGlue *glue) {
 static void timer_glue_close(uv_handle_t *handle) {
     TimerGlue *glue = (TimerGlue *)handle->data;
     FreyaValue future = glue->future;
+    if (glue->reactor->closing_timers > 0) {
+        glue->reactor->closing_timers--;
+    }
     glue->future = freya_value_void();
     freya_value_release(future);
     free(glue);
@@ -563,6 +576,7 @@ int freya_vm_reactor_timer_start(FreyaVm *vm, FreyaValue future,
     glue->timer.data = glue;
     if (uv_timer_start(&glue->timer, timer_glue_fire,
                        timer_arm_timeout(deadline_ms), 0) != 0) {
+        reactor->closing_timers++;
         uv_close((uv_handle_t *)&glue->timer, timer_glue_close);
         return 0;
     }

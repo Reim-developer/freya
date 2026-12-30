@@ -38,6 +38,11 @@ struct FreyaReactor {
     FreyaVm *vm; /* VM thread only; NULL once destroy begins */
     size_t pending_io; /* VM thread only: armed timers, queued
                           work, and tcp waits not yet observed */
+    size_t closing_timers; /* VM thread only: finished timer
+                              glue whose close callback has not
+                              run yet, so a non-blocking loop
+                              run still has a callback to
+                              deliver */
     TimerGlue *timers;
     FreyaWork *works; /* queued or running, after callback
                          not yet delivered */
