@@ -467,8 +467,10 @@ JsonBuilder::Value Features::completion(
     CompletionDedupSet seen;
     /* Storage for candidate views that name local strings
        (qualified path segments) and for index snapshots
-       whose symbols candidates view into. */
-    std::vector<std::string> keepAlive;
+       whose symbols candidates view into. A deque, not a
+       vector: pushing another segment must not move a
+       short string whose bytes a candidate already views. */
+    std::deque<std::string> keepAlive;
     std::vector<std::shared_ptr<const ParsedAst>> allFiles;
     std::shared_ptr<const ParsedAst> importTarget;
     auto addCandidate = [&](std::string_view label, int kind,

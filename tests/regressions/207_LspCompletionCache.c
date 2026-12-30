@@ -324,8 +324,21 @@ void test_regression_207_lsp_completion_cache(void) {
 #else
         TEST_ASSERT_NOT_NULL(getcwd(cwd, sizeof cwd));
 #endif
-        snprintf(root_uri, sizeof root_uri, "file://%s/%s", cwd,
-                 test_dir);
+        /* A file URI carries forward slashes and, for a
+           Windows drive path, the third slash:
+           file:///C:/work/dir. The raw cwd would put
+           backslashes and a drive colon where the server
+           rightly reads a URI, not a path. */
+        {
+            size_t i;
+            for (i = 0; cwd[i] != '\0'; i++) {
+                if (cwd[i] == '\\') {
+                    cwd[i] = '/';
+                }
+            }
+        }
+        snprintf(root_uri, sizeof root_uri, "file://%s%s/%s",
+                 cwd[0] == '/' ? "" : "/", cwd, test_dir);
     }
     snprintf(main_uri, sizeof main_uri, "%s/main.frey", root_uri);
     snprintf(lib_uri, sizeof lib_uri, "%s/lib.frey", root_uri);
@@ -407,6 +420,26 @@ void test_regression_207_lsp_completion_cache(void) {
           "\"params\":null}");
     rewind(session_in);
     status = freya_lsp_command(session_in, out, err);
+    if (status == 2) {
+        /* The tier-2 armv7 and riscv64 cross builds carry
+           the explicit LSP stub (no C++ compiler for the
+           target) and say so with E1105. That build has no
+           completion to cache; every other platform runs
+           the full session below. */
+        static char err_text[512];
+        size_t err_got;
+        fflush(err);
+        rewind(err);
+        err_got = fread(err_text, 1, sizeof err_text - 1, err);
+        err_text[err_got] = '\0';
+        if (strstr(err_text, "E1105") != NULL) {
+            fclose(session_in);
+            fclose(out);
+            fclose(err);
+            TEST_IGNORE_MESSAGE(
+                "language server unavailable in this build");
+        }
+    }
     TEST_ASSERT_EQUAL_INT(0, status);
     fflush(out);
     size = ftell(out);
