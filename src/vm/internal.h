@@ -424,6 +424,10 @@ size_t freya_vm_string_key_hashes(void);
 size_t freya_vm_collection_probes(void);
 FreyaValue freya_vm_set_new(void);
 void freya_vm_set_insert_owned(FreyaValue *set, FreyaValue element);
+/* Live count and borrowed entries of a map (interleaved
+   key/value pairs) or a set (elements), in insertion order.
+   The layout behind them is vm_collection.c's contract;
+   callers never read the shell slots directly. */
 size_t freya_vm_map_count(const FreyaValue *map);
 const FreyaValue *freya_vm_map_entries(const FreyaValue *map);
 /* json::parse / json::stringify; see vm_json.c. Both take
