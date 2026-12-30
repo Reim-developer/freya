@@ -267,6 +267,91 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
     freya_a64_add_imm(gen, TOP, TOP, 32, 17);
 }
 
+/* Release the owned value in the slot in x9 and zero the
+   slot, mirroring emit_release_slot_rcx in general.c: inline
+   decrement for a string or array-like count staying
+   positive, the collector hook skipped only for an
+   already-buffered purple root with no collection due, and
+   the release helper (count restored) for every other
+   shape. Clobbers x10-x12; x9 survives for the helper
+   argument. */
+static void emit_release_slot_x9(Gen *gen) {
+    size_t zero[7];
+    size_t helper[5];
+    size_t restore[6];
+    size_t done;
+    size_t i;
+    freya_a64_ldr_w(gen, 10, 9, 0);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
+    zero[0] = freya_a64_b_cond(gen, FREYA_A64_LO);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_RANGE);
+    zero[1] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PTR);
+    zero[2] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_REFERENCE);
+    helper[0] = freya_a64_b_cond(gen, FREYA_A64_HI);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PARAM);
+    helper[1] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRUCT);
+    helper[2] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_TUPLE);
+    helper[3] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
+    {
+        size_t heap = freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_ldr_w(gen, 10, 9, 4); /* inline marker */
+        helper[4] = freya_a64_cbz_w(gen, 10);
+        zero[3] = freya_a64_b_local(gen);
+        freya_a64_patch_here(gen, heap);
+    }
+    freya_a64_ldr(gen, 10, 9, 8);  /* heap object */
+    freya_a64_ldr(gen, 11, 10, 0); /* refcount */
+    freya_a64_cmp_reg(gen, 11, 31);
+    zero[4] = freya_a64_b_cond(gen, FREYA_A64_LT);
+    freya_a64_sub_imm(gen, 11, 11, 1, 17);
+    freya_a64_str(gen, 11, 10, 0);
+    restore[0] = freya_a64_cbz(gen, 11);
+    freya_a64_ldr_w(gen, 11, 9, 0);
+    freya_a64_cmp_imm(gen, 11, FREYA_TYPE_STRING);
+    zero[5] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_ldr_w(gen, 11, 10, 28); /* gc_buffered */
+    restore[1] = freya_a64_cbz_w(gen, 11);
+    freya_a64_ldr_w(gen, 11, 10, 24); /* gc_color */
+    freya_a64_cmp_imm(gen, 11, FREYA_GC_PURPLE);
+    restore[2] = freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_ldr(gen, 11, CTX, 72); /* threshold pointer */
+    restore[3] = freya_a64_cbz(gen, 11);
+    freya_a64_ldr(gen, 11, 11, 0); /* threshold */
+    {
+        size_t due = freya_a64_cbnz(gen, 11);
+        zero[6] = freya_a64_b_local(gen);
+        freya_a64_patch_here(gen, due);
+    }
+    freya_a64_ldr(gen, 12, CTX, 64); /* roots pointer */
+    restore[4] = freya_a64_cbz(gen, 12);
+    freya_a64_ldr(gen, 12, 12, 0); /* roots count */
+    freya_a64_cmp_reg(gen, 12, 11);
+    restore[5] = freya_a64_b_cond(gen, FREYA_A64_HS);
+    for (i = 0; i < 7; i++) {
+        freya_a64_patch_here(gen, zero[i]);
+    }
+    freya_a64_stp(gen, 31, 31, 9, 0);
+    freya_a64_stp(gen, 31, 31, 9, 16);
+    done = freya_a64_b_local(gen);
+    for (i = 0; i < 6; i++) {
+        freya_a64_patch_here(gen, restore[i]);
+    }
+    freya_a64_ldr(gen, 11, 10, 0);
+    freya_a64_add_imm(gen, 11, 11, 1, 17);
+    freya_a64_str(gen, 11, 10, 0);
+    for (i = 0; i < 5; i++) {
+        freya_a64_patch_here(gen, helper[i]);
+    }
+    freya_a64_mov_reg(gen, 0, 9);
+    emit_call(gen, (uintptr_t)&freya_jit_release_slot);
+    freya_a64_patch_here(gen, done);
+}
+
 /* Guarded closure splice entry at a flagged CALL_VALUE,
    mirroring emit_closure_inline in general.c: drain, guard
    the closure operand against the candidate function and
@@ -330,8 +415,8 @@ static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
                           (site->base + argc + i) * 32, 17);
         emit_load_retain(gen, 0);
     }
-    freya_a64_add_imm(gen, 0, SLOTS, closure_slot * 32, 17);
-    emit_call(gen, (uintptr_t)&freya_jit_release_slot);
+    freya_a64_add_imm(gen, 9, SLOTS, closure_slot * 32, 17);
+    emit_release_slot_x9(gen);
     freya_a64_add_imm(gen, TOP, SLOTS, closure_slot * 32, 17);
     done = freya_a64_b_local(gen);
     for (i = 0; i < 3; i++) {
@@ -1552,9 +1637,6 @@ FreyaJitCode *freya_jit_compile_general(
             uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
             uint8_t slot_kind = freya_jit_slot_kind(
                 kind_states, kind_width, offset, slot);
-            size_t zero;
-            size_t zero2;
-            size_t next;
             emit_local_addr(&gen, slot);
             if (freya_jit_kind_is_proven(slot_kind) &&
                 kind_is_scalar(slot_kind)) {
@@ -1562,31 +1644,7 @@ FreyaJitCode *freya_jit_compile_general(
                 freya_a64_stp(&gen, 31, 31, 9, 16);
                 break;
             }
-            freya_a64_ldr_w(&gen, 10, 9, 0);
-            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_STRING);
-            zero = freya_a64_b_cond(&gen, FREYA_A64_LO);
-            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_RANGE);
-            zero2 = freya_a64_b_cond(&gen, FREYA_A64_EQ);
-            {
-                size_t call;
-                size_t zero3;
-                freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_ENUM);
-                call = freya_a64_b_cond(&gen, FREYA_A64_NE);
-                freya_a64_ldr_w(&gen, 10, 9, 4);
-                /* inline marker */
-                zero3 = freya_a64_cbnz_w(&gen, 10);
-                freya_a64_patch_here(&gen, call);
-                freya_a64_mov_reg(&gen, 0, 9);
-                emit_call(&gen,
-                          (uintptr_t)&freya_jit_release_slot);
-                next = freya_a64_b_local(&gen);
-                freya_a64_patch_here(&gen, zero2);
-                freya_a64_patch_here(&gen, zero3);
-            }
-            freya_a64_patch_here(&gen, zero);
-            freya_a64_stp(&gen, 31, 31, 9, 0);
-            freya_a64_stp(&gen, 31, 31, 9, 16);
-            freya_a64_patch_here(&gen, next);
+            emit_release_slot_x9(&gen);
             break;
         }
         case FREYA_OPCODE_INC_LOCAL: {
@@ -1630,34 +1688,13 @@ FreyaJitCode *freya_jit_compile_general(
                           kind_states, kind_width, offset,
                           locals + (size_t)depth - 1)
                     : (uint8_t)FREYA_JIT_KIND_UNKNOWN;
-            size_t done;
-            size_t done2;
             if (freya_jit_kind_is_proven(top_kind) &&
                 kind_is_scalar(top_kind)) {
                 freya_a64_sub_imm(&gen, TOP, TOP, 32, 17);
                 break;
             }
-            freya_a64_ldur_w(&gen, 10, TOP, -32);
-            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_STRING);
-            done = freya_a64_b_cond(&gen, FREYA_A64_LO);
-            freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_RANGE);
-            done2 = freya_a64_b_cond(&gen, FREYA_A64_EQ);
-            {
-                size_t call;
-                size_t done3;
-                freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_ENUM);
-                call = freya_a64_b_cond(&gen, FREYA_A64_NE);
-                freya_a64_ldur_w(&gen, 10, TOP, -28);
-                /* inline marker */
-                done3 = freya_a64_cbnz_w(&gen, 10);
-                freya_a64_patch_here(&gen, call);
-                freya_a64_sub_imm(&gen, 0, TOP, 32, 17);
-                emit_call(&gen,
-                          (uintptr_t)&freya_jit_release_slot);
-                freya_a64_patch_here(&gen, done2);
-                freya_a64_patch_here(&gen, done3);
-            }
-            freya_a64_patch_here(&gen, done);
+            freya_a64_sub_imm(&gen, 9, TOP, 32, 17);
+            emit_release_slot_x9(&gen);
             freya_a64_sub_imm(&gen, TOP, TOP, 32, 17);
             break;
         }

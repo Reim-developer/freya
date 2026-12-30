@@ -328,6 +328,111 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
     EMIT(gen, 0x49, 0x83, 0xc4, 0x20); /* add r12, 32 */
 }
 
+/* Release the owned value in the slot in rcx and zero the
+   slot, mirroring freya_value_release exactly. Scalars,
+   range, ptr, and inline scalar enums zero inline. A string
+   or array-like value decrements its count inline when the
+   count stays positive; an array-like decrement also skips
+   the collector hook only when the object is already a
+   buffered purple root and no collection is due, which is
+   exactly when freya_gc_on_array_decrement would do
+   nothing. Every other shape - struct, tuple, slotted
+   enum, a count reaching zero, an unbuffered object, a due
+   collection - restores the count and takes the release
+   helper, so collection timing and finalizer order are the
+   VM's. Clobbers rax, rdx, and rsi; rcx survives for the
+   helper argument. */
+static void emit_release_slot_rcx(Gen *gen) {
+    size_t zero[7];
+    size_t helper[5];
+    size_t restore[6];
+    size_t done;
+    size_t i;
+    EMIT(gen, 0x8b, 0x01); /* mov eax, [rcx] */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRING);
+    zero[0] = emit_jcc(gen, 0x82); /* jb zero (scalar) */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_RANGE);
+    zero[1] = emit_jcc(gen, 0x84); /* je zero */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_PTR);
+    zero[2] = emit_jcc(gen, 0x84); /* je zero */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_REFERENCE);
+    helper[0] = emit_jcc(gen, 0x87); /* ja helper */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_PARAM);
+    helper[1] = emit_jcc(gen, 0x84); /* je helper */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRUCT);
+    helper[2] = emit_jcc(gen, 0x84); /* je helper */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_TUPLE);
+    helper[3] = emit_jcc(gen, 0x84); /* je helper */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_ENUM);
+    {
+        size_t heap = emit_jcc(gen, 0x85); /* jne heap */
+        EMIT(gen, 0x83, 0x79, 0x04, 0x00);
+        /* cmp dword [rcx+4], 0 (inline marker) */
+        helper[4] = emit_jcc(gen, 0x84); /* je helper */
+        zero[3] = emit_jmp(gen);
+        patch_here(gen, heap);
+    }
+    EMIT(gen, 0x48, 0x8b, 0x41, 0x08); /* mov rax, [rcx+8] */
+    EMIT(gen, 0x48, 0x83, 0x38, 0x00); /* cmp qword [rax], 0 */
+    zero[4] = emit_jcc(gen, 0x88);     /* js zero (immortal) */
+    EMIT(gen, 0x48, 0xff, 0x08);       /* dec qword [rax] */
+    restore[0] = emit_jcc(gen, 0x84);  /* je restore (zero) */
+    EMIT(gen, 0x83, 0x39, FREYA_TYPE_STRING);
+    zero[5] = emit_jcc(gen, 0x84); /* je zero (string) */
+    EMIT(gen, 0x83, 0x78, 0x1c, 0x00);
+    /* cmp dword [rax+28], 0 (gc_buffered) */
+    restore[1] = emit_jcc(gen, 0x84); /* je restore */
+    EMIT(gen, 0x83, 0x78, 0x18, FREYA_GC_PURPLE);
+    /* cmp dword [rax+24], purple (gc_color) */
+    restore[2] = emit_jcc(gen, 0x85); /* jne restore */
+    EMIT(gen, 0x48, 0x8b, 0x53, 0x48);
+    /* mov rdx, [rbx+72] (threshold pointer) */
+    EMIT(gen, 0x48, 0x85, 0xd2); /* test rdx, rdx */
+    restore[3] = emit_jcc(gen, 0x84); /* je restore */
+    EMIT(gen, 0x48, 0x8b, 0x12);      /* mov rdx, [rdx] */
+    EMIT(gen, 0x48, 0x85, 0xd2);      /* test rdx, rdx */
+    {
+        /* Threshold zero disables automatic collection, so
+           the hook would do nothing: zero the slot. */
+        size_t due = emit_jcc(gen, 0x85); /* jne due check */
+        size_t skip = emit_jmp(gen);
+        patch_here(gen, due);
+        /* Land the disabled-threshold jump on the zero block
+           by chaining it through the string zero jump's
+           target below. */
+        zero[6] = skip;
+    }
+    EMIT(gen, 0x48, 0x8b, 0x73, 0x40);
+    /* mov rsi, [rbx+64] (roots pointer) */
+    EMIT(gen, 0x48, 0x85, 0xf6); /* test rsi, rsi */
+    restore[4] = emit_jcc(gen, 0x84); /* je restore */
+    EMIT(gen, 0x48, 0x8b, 0x36);      /* mov rsi, [rsi] */
+    EMIT(gen, 0x48, 0x39, 0xd6);      /* cmp rsi, rdx */
+    restore[5] = emit_jcc(gen, 0x83); /* jae restore (due) */
+    /* Zero the slot. */
+    for (i = 0; i < 7; i++) {
+        patch_here(gen, zero[i]);
+    }
+    EMIT(gen, 0x31, 0xc0);             /* xor eax, eax */
+    EMIT(gen, 0x48, 0x89, 0x01);       /* mov [rcx], rax */
+    EMIT(gen, 0x48, 0x89, 0x41, 0x08); /* mov [rcx+8], rax */
+    EMIT(gen, 0x48, 0x89, 0x41, 0x10); /* mov [rcx+16], rax */
+    EMIT(gen, 0x48, 0x89, 0x41, 0x18); /* mov [rcx+24], rax */
+    done = emit_jmp(gen);
+    for (i = 0; i < 6; i++) {
+        patch_here(gen, restore[i]);
+    }
+    EMIT(gen, 0x48, 0xff, 0x00); /* inc qword [rax] */
+    for (i = 0; i < 5; i++) {
+        patch_here(gen, helper[i]);
+    }
+#if !FREYA_JIT_WINDOWS
+    EMIT(gen, 0x48, 0x89, 0xcf); /* mov rdi, rcx */
+#endif
+    emit_call_rax(gen, (uintptr_t)&freya_jit_release_slot);
+    patch_here(gen, done);
+}
+
 /* Guarded closure splice entry at a flagged CALL_VALUE: drain
    queued finalizers, check the closure operand really is the
    candidate function with the candidate capture count, check
@@ -412,13 +517,9 @@ static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
             (uint32_t)((site->base + argc + i) * 32));
         emit_load_retain(gen, 0);
     }
-#if FREYA_JIT_WINDOWS
     EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+closure*32] */
-#else
-    EMIT(gen, 0x49, 0x8d, 0xbe); /* lea rdi, [r14+closure*32] */
-#endif
     freya_emit_u32(&gen->code, (uint32_t)(closure_slot * 32));
-    emit_call_rax(gen, (uintptr_t)&freya_jit_release_slot);
+    emit_release_slot_rcx(gen);
     EMIT(gen, 0x4d, 0x8d, 0xa6); /* lea r12, [r14+disp] */
     freya_emit_u32(&gen->code, (uint32_t)(closure_slot * 32));
     done = emit_jmp(gen);
@@ -1892,8 +1993,6 @@ FreyaJitCode *freya_jit_compile_general(
             uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
             uint8_t slot_kind = freya_jit_slot_kind(
                 kind_states, kind_width, offset, slot);
-            size_t zero;
-            size_t next;
             EMIT(&gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+slot*32] */
             freya_emit_u32(&gen.code, (uint32_t)(slot * 32));
             if (freya_jit_kind_is_proven(slot_kind) &&
@@ -1905,36 +2004,7 @@ FreyaJitCode *freya_jit_compile_general(
                 EMIT(&gen, 0x48, 0x89, 0x41, 0x18);
                 break;
             }
-            EMIT(&gen, 0x83, 0x39, FREYA_TYPE_STRING);
-            zero = emit_jcc(&gen, 0x82); /* jb zero */
-            EMIT(&gen, 0x83, 0x39, FREYA_TYPE_RANGE);
-            {
-                size_t zero2 = emit_jcc(&gen, 0x84);
-                size_t call;
-                size_t zero3;
-                EMIT(&gen, 0x83, 0x39, FREYA_TYPE_ENUM);
-                call = emit_jcc(&gen, 0x85); /* jne call */
-                EMIT(&gen, 0x83, 0x79, 0x04, 0x00);
-                /* cmp dword [rcx+4], 0 (inline marker) */
-                zero3 = emit_jcc(&gen, 0x85); /* jne zero */
-                patch_here(&gen, call);
-#if !FREYA_JIT_WINDOWS
-                EMIT(&gen, 0x48, 0x89, 0xcf); /* mov rdi, rcx */
-#endif
-                /* Windows: the slot is already in rcx. */
-                emit_call_rax(&gen,
-                              (uintptr_t)&freya_jit_release_slot);
-                next = emit_jmp(&gen);
-                patch_here(&gen, zero2);
-                patch_here(&gen, zero3);
-            }
-            patch_here(&gen, zero);
-            EMIT(&gen, 0x31, 0xc0);
-            EMIT(&gen, 0x48, 0x89, 0x01);
-            EMIT(&gen, 0x48, 0x89, 0x41, 0x08);
-            EMIT(&gen, 0x48, 0x89, 0x41, 0x10);
-            EMIT(&gen, 0x48, 0x89, 0x41, 0x18);
-            patch_here(&gen, next);
+            emit_release_slot_rcx(&gen);
             break;
         }
         case FREYA_OPCODE_INC_LOCAL: {
@@ -1975,37 +2045,14 @@ FreyaJitCode *freya_jit_compile_general(
                           kind_states, kind_width, offset,
                           locals + (size_t)depth - 1)
                     : (uint8_t)FREYA_JIT_KIND_UNKNOWN;
-            size_t done;
             if (freya_jit_kind_is_proven(top_kind) &&
                 kind_is_scalar(top_kind)) {
                 EMIT(&gen, 0x49, 0x83, 0xec, 0x20);
                 break;
             }
-            EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_STRING);
-            done = emit_jcc(&gen, 0x82); /* jb done */
-            EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_RANGE);
-            {
-                size_t done2 = emit_jcc(&gen, 0x84);
-                size_t call;
-                size_t done3;
-                EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xe0,
-                     FREYA_TYPE_ENUM);
-                call = emit_jcc(&gen, 0x85); /* jne call */
-                EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xe4, 0x00);
-                /* cmp dword [r12-28], 0 (inline marker) */
-                done3 = emit_jcc(&gen, 0x85); /* jne done */
-                patch_here(&gen, call);
-#if FREYA_JIT_WINDOWS
-                EMIT(&gen, 0x49, 0x8d, 0x4c, 0x24, 0xe0); /* lea rcx, [r12-32] */
-#else
-                EMIT(&gen, 0x49, 0x8d, 0x7c, 0x24, 0xe0); /* lea rdi, [r12-32] */
-#endif
-                emit_call_rax(&gen,
-                              (uintptr_t)&freya_jit_release_slot);
-                patch_here(&gen, done2);
-                patch_here(&gen, done3);
-            }
-            patch_here(&gen, done);
+            EMIT(&gen, 0x49, 0x8d, 0x4c, 0x24, 0xe0);
+            /* lea rcx, [r12-32] */
+            emit_release_slot_rcx(&gen);
             EMIT(&gen, 0x49, 0x83, 0xec, 0x20);
             break;
         }

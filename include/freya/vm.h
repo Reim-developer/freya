@@ -91,6 +91,13 @@ typedef struct {
     size_t *jit_calls_ptr;
     size_t osr_offset;
     size_t *finalizers_ptr;
+    /* Collector possible-roots count and threshold at 64 and
+       72: generated code's inline release decrements a heap
+       count itself only when the object is already a buffered
+       purple root and no collection is due, which is exactly
+       when the collector decrement hook would do nothing. */
+    size_t *gc_roots_ptr;
+    size_t *gc_threshold_ptr;
 } FreyaJitContext;
 
 typedef int64_t (*FreyaJitEntry)(FreyaJitContext *context,
