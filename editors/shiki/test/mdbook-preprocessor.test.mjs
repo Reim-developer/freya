@@ -45,7 +45,7 @@ test("checked-example fences highlight keywords, strings, types", async () => {
       "# Hello",
       "",
       "```freya run",
-      "PRIVATE FUNCTION greet(name: string) RETURNS void:",
+      "PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE void:",
       '    print("hello, " + name)',
       "END FUNCTION greet",
       "```",
@@ -78,7 +78,7 @@ test("other fences and their contents pass through verbatim", async () => {
     const chapter = [
       "```text",
       "```freya run",
-      "PRIVATE FUNCTION main() RETURNS void:",
+      "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:",
       "```",
       "",
       "```sh",
@@ -93,7 +93,7 @@ test("tilde fences, frey alias, and blank lines highlight", async () => {
   await withHighlighter((highlighter) => {
     const chapter = [
       "~~~frey",
-      "PRIVATE FUNCTION main() RETURNS void:",
+      "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:",
       "",
       "    print(1)",
       "END FUNCTION main",
@@ -110,7 +110,7 @@ test("tilde fences, frey alias, and blank lines highlight", async () => {
 
 test("unclosed fence passes through verbatim", async () => {
   await withHighlighter((highlighter) => {
-    const chapter = "```freya run\nPRIVATE FUNCTION main() RETURNS void:";
+    const chapter = "```freya run\nPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:";
     assert.equal(highlightChapter(highlighter, chapter), chapter);
   });
 });
@@ -124,7 +124,7 @@ test("preprocessor protocol: supports and book transform", async () => {
       {
         Chapter: {
           name: "Hello",
-          content: "```freya check\nVARIABLE count: integer = 1\n```\n",
+          content: "```freya check\nIMMUTABLE VALUE VARIABLE count: integer = 1\n```\n",
           number: [1],
           sub_items: [
             {
