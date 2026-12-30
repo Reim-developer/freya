@@ -24,6 +24,10 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Array push now appends inline in the general JIT when
+  the receiver is the uniquely owned local array with
+  spare capacity; a shared receiver or a full array takes
+  the shared handler exactly as before.
 - The JIT leaf-inline callee budget doubled, so a small
   enumeration match function inlines into its caller
   instead of taking the call helper on every trip; the

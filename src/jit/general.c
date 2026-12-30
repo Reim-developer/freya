@@ -1661,6 +1661,90 @@ static void emit_top_adjust(Gen *gen, long slots) {
     }
 }
 
+/* Inline array push for the uniquely owned receiver with
+   spare capacity: the writeback slot and the receiver
+   operand are the array's two owners, exactly the
+   copy-on-write uniqueness proof the VM handler makes, so
+   the value operand moves into the spare slot, the length
+   grows, and the receiver operand stays as the result the
+   writeback and the following pop account for. Every other
+   shape - a queued finalizer, a shared receiver, a full
+   array that must grow, a writeback slot naming another
+   array - takes the general helper with the operands
+   intact, keeping the exact semantics and diagnostics.
+   Returns 1 when emitted. */
+static int emit_core_method_push_inline(Gen *gen,
+                                        const FreyaChunk *chunk,
+                                        size_t offset,
+                                        size_t locals, long depth) {
+    uint16_t method = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t writeback = freya_jit_read_u16(chunk, offset + 5);
+    size_t helper[8];
+    size_t helper_count = 0;
+    size_t next;
+    size_t i;
+    if (method != FREYA_CORE_ARRAY_PUSH || argc != 2 ||
+        writeback == 0xFFFFu) {
+        return 0;
+    }
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x38);
+    /* mov rax, [rbx+56] (finalizers pointer) */
+    EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+    /* cmp qword [rax], 0 */
+    helper[helper_count++] = emit_jcc(gen, 0x85); /* jne helper */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xc0, FREYA_TYPE_ARRAY);
+    /* cmp dword [r12-64], array (receiver) */
+    helper[helper_count++] = emit_jcc(gen, 0x85);
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xc8);
+    /* mov rax, [r12-56] (array object) */
+    EMIT(gen, 0x48, 0x83, 0x38, 0x02);
+    /* cmp qword [rax], 2 (refcount) */
+    helper[helper_count++] = emit_jcc(gen, 0x85);
+    EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+writeback*32] */
+    freya_emit_u32(&gen->code, (uint32_t)(writeback * 32));
+    EMIT(gen, 0x83, 0x39, FREYA_TYPE_ARRAY);
+    /* cmp dword [rcx], array */
+    helper[helper_count++] = emit_jcc(gen, 0x85);
+    EMIT(gen, 0x48, 0x3b, 0x41, 0x08);
+    /* cmp rax, [rcx+8] (same array object) */
+    helper[helper_count++] = emit_jcc(gen, 0x85);
+    EMIT(gen, 0x48, 0x8b, 0x50, 0x08);
+    /* mov rdx, [rax+8] (length) */
+    EMIT(gen, 0x48, 0x3b, 0x50, 0x20);
+    /* cmp rdx, [rax+32] (capacity) */
+    helper[helper_count++] = emit_jcc(gen, 0x83);
+    /* jae helper (full: growth takes the helper) */
+    EMIT(gen, 0x48, 0x8d, 0x48, 0x28);
+    /* lea rcx, [rax+40] (items) */
+    EMIT(gen, 0x48, 0xc1, 0xe2, 0x05); /* shl rdx, 5 */
+    EMIT(gen, 0x48, 0x01, 0xd1);       /* add rcx, rdx */
+    EMIT(gen, 0x41, 0x0f, 0x10, 0x44, 0x24, 0xe0);
+    /* movups xmm0, [r12-32] (value operand, moved) */
+    EMIT(gen, 0x0f, 0x11, 0x01);
+    /* movups [rcx], xmm0 */
+    EMIT(gen, 0x41, 0x0f, 0x10, 0x44, 0x24, 0xf0);
+    /* movups xmm0, [r12-16] */
+    EMIT(gen, 0x0f, 0x11, 0x41, 0x10);
+    /* movups [rcx+16], xmm0 */
+    EMIT(gen, 0x48, 0xff, 0x40, 0x08);
+    /* inc qword [rax+8] (length) */
+    EMIT(gen, 0x49, 0x83, 0xec, 0x20); /* sub r12, 32 */
+    next = emit_jmp(gen);
+    for (i = 0; i < helper_count; i++) {
+        patch_here(gen, helper[i]);
+    }
+    emit_helper_call(
+        gen, (uintptr_t)&freya_jit_op_core_method,
+        (uint64_t)method | ((uint64_t)argc << 16) |
+            ((uint64_t)writeback << 32) |
+            ((uint64_t)freya_jit_read_u16(chunk, offset + 7)
+             << 48),
+        offset, locals, depth);
+    patch_here(gen, next);
+    return 1;
+}
+
 /* Inline value_or and the is_some/is_none/is_success/
    is_failure tests for an enum receiver. The general
    core-method helper is a finalizer safepoint, so the
@@ -2788,7 +2872,9 @@ FreyaJitCode *freya_jit_compile_general(
             }
             break;
         case FREYA_OPCODE_CALL_CORE_METHOD:
-            if (!emit_core_method_enum_inline(&gen, chunk, offset,
+            if (!emit_core_method_push_inline(&gen, chunk, offset,
+                                              locals, depth) &&
+                !emit_core_method_enum_inline(&gen, chunk, offset,
                                               locals, depth)) {
                 emit_helper_call(
                     &gen, (uintptr_t)&freya_jit_op_core_method,
