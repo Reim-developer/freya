@@ -321,6 +321,11 @@ typedef struct {
        precedence. This count stays at zero over any number
        of successful parses, however large the documents. */
     size_t json_input_scans;
+    /* Buffer growths the JSON stringify writer performed.
+       The buffer doubles, so one stringify grows it
+       logarithmically in the output size, never per node:
+       a 1000-object document stays in single digits. */
+    size_t json_writer_growths;
 } FreyaVmStats;
 
 /* Executes main() on the stack VM, with hot scalar functions

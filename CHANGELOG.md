@@ -33,6 +33,10 @@ in the superseded 0.2.0 section.
   retained list as it fills, so sequential spawn-and-await
   returns leaf futures to the allocation pool instead of
   keeping every one live until block_on_task exits.
+- JSON stringify now walks the value once into a plain
+  buffer instead of building a second yyjson mutable tree
+  with a copy of every key and string; output bytes are
+  unchanged, escapes included.
 - An async poll now recycles its defer buffer and
   suspended stack shell instead of freeing and
   reallocating both on every suspend.

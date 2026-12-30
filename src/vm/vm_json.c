@@ -13,9 +13,10 @@
    enum (Null, Boolean, Number(float), String, Array, Object with a
    Map OF string AND JsonValue payload, insertion-ordered).
 
-   Parsing and writing are yyjson (a Bzlmod dependency, never
-   copied source); this file is the thin wrapper that preserves
-   Freya semantics around it:
+   Parsing is yyjson (a Bzlmod dependency, never copied
+   source); stringifying walks the value once into a plain
+   buffer (see the writer below). This file is the thin
+   wrapper that preserves Freya semantics around both:
 
    - Nesting is capped at 128 in both directions, so hostile
      input, hand-built deep values, and cyclic objects (a map
@@ -60,7 +61,7 @@
      and stringifying a non-finite number is a runtime error
      rather than a fabricated null. Integral numbers stringify as
      integers and other numbers with %.15g, exactly as before;
-     the formatted text is handed to yyjson as a raw value.
+     the formatted text is written to the output directly.
    - Invalid UTF-8 is an explicit Failure naming the byte offset,
      and it outranks every other failure. Freya strings are
      valid UTF-8 by construction, so this is defense in depth
@@ -466,9 +467,117 @@ FreyaValue freya_vm_json_parse(FreyaVm *vm, size_t result_enum_index,
     return result;
 }
 
-static yyjson_mut_val *build_value(FreyaVm *vm, yyjson_mut_doc *doc,
-                                   const FreyaValue *value, size_t depth,
-                                   FreyaSpan span) {
+/* Stringify walks the JsonValue once into a growable plain
+   buffer instead of building a second yyjson mutable tree:
+   the tree cost one mutable value per node, a copy of every
+   key and string into the document, and a second traversal
+   to write it, before the result string copied the output
+   again. Freya strings are valid UTF-8 by construction, so
+   bytes at or above 0x20 other than quote and backslash pass
+   through raw exactly as yyjson wrote them, DEL included;
+   C0 controls escape in short form where JSON names one
+   and as \u00XX otherwise. The buffer is plain malloc
+   memory, never a heap value, so an error partway (depth,
+   cycle, non-finite number, invalid variant) frees it and
+   returns the empty string with the same diagnostic the
+   tree build produced. */
+typedef struct {
+    FreyaVm *vm;
+    char *data;
+    size_t length;
+    size_t capacity;
+    int failed; /* out of memory */
+} JsonWriter;
+
+static void json_writer_reserve(JsonWriter *writer, size_t extra) {
+    size_t needed;
+    size_t capacity;
+    char *data;
+    if (writer->failed) {
+        return;
+    }
+    needed = writer->length + extra;
+    if (needed <= writer->capacity) {
+        return;
+    }
+    capacity = writer->capacity == 0 ? 256 : writer->capacity;
+    while (capacity < needed) {
+        capacity *= 2;
+    }
+    data = (char *)realloc(writer->data, capacity);
+    if (writer->vm->stats != NULL) {
+        writer->vm->stats->json_writer_growths++;
+    }
+    if (data == NULL) {
+        writer->failed = 1;
+        return;
+    }
+    writer->data = data;
+    writer->capacity = capacity;
+}
+
+static void json_writer_append(JsonWriter *writer, const char *bytes,
+                               size_t length) {
+    json_writer_reserve(writer, length);
+    if (writer->failed) {
+        return;
+    }
+    memcpy(writer->data + writer->length, bytes, length);
+    writer->length += length;
+}
+
+static void json_writer_append_byte(JsonWriter *writer, char byte) {
+    json_writer_append(writer, &byte, 1);
+}
+
+static void json_writer_string(JsonWriter *writer, const char *data,
+                               size_t length) {
+    static const char hex[] = "0123456789ABCDEF";
+    size_t run = 0;
+    size_t i;
+    json_writer_append_byte(writer, '"');
+    for (i = 0; i < length; i++) {
+        unsigned char byte = (unsigned char)data[i];
+        const char *escape = NULL;
+        char control[6];
+        if (byte >= 0x20 && byte != '"' && byte != '\\') {
+            continue;
+        }
+        if (i > run) {
+            json_writer_append(writer, data + run, i - run);
+        }
+        switch (byte) {
+        case '"': escape = "\\\""; break;
+        case '\\': escape = "\\\\"; break;
+        case '\b': escape = "\\b"; break;
+        case '\f': escape = "\\f"; break;
+        case '\n': escape = "\\n"; break;
+        case '\r': escape = "\\r"; break;
+        case '\t': escape = "\\t"; break;
+        default:
+            control[0] = '\\';
+            control[1] = 'u';
+            control[2] = '0';
+            control[3] = '0';
+            control[4] = hex[byte >> 4];
+            control[5] = hex[byte & 0xF];
+            json_writer_append(writer, control, sizeof control);
+            break;
+        }
+        if (escape != NULL) {
+            json_writer_append(writer, escape, 2);
+        }
+        run = i + 1;
+    }
+    if (length > run) {
+        json_writer_append(writer, data + run, length - run);
+    }
+    json_writer_append_byte(writer, '"');
+}
+
+static int write_value(FreyaVm *vm, JsonWriter *writer,
+                       const FreyaValue *value, size_t depth,
+                       FreyaSpan span) {
     FreyaValue payload_value =
         freya_value_enum_payload_borrowed(value);
     const FreyaValue *payload = &payload_value;
@@ -480,103 +589,105 @@ static yyjson_mut_val *build_value(FreyaVm *vm, yyjson_mut_doc *doc,
             vm, span, FREYA_DIAG_RUNTIME_CONVERSION,
             "JSON value is nested deeper than 128 (or cyclic) and "
             "cannot be stringified");
-        return NULL;
+        return 0;
     }
     switch (value->enum_variant) {
     case JSON_NULL:
-        return yyjson_mut_null(doc);
+        json_writer_append(writer, "null", 4);
+        return 1;
     case JSON_BOOLEAN:
-        return yyjson_mut_bool(doc, payload->boolean_value != 0);
+        if (payload->boolean_value != 0) {
+            json_writer_append(writer, "true", 4);
+        } else {
+            json_writer_append(writer, "false", 5);
+        }
+        return 1;
     case JSON_NUMBER: {
         char number[64];
+        int written;
         if (!isfinite(payload->float_value)) {
             freya_vm_runtime_error(
                 vm, span, FREYA_DIAG_RUNTIME_CONVERSION,
                 "cannot stringify a non-finite JSON number");
-            return NULL;
+            return 0;
         }
         if (payload->float_value == trunc(payload->float_value) &&
             fabs(payload->float_value) <= 9007199254740992.0) {
             /* Integral values print as integers, exactly. */
-            snprintf(number, sizeof number, "%.0f",
-                     payload->float_value);
+            written = snprintf(number, sizeof number, "%.0f",
+                               payload->float_value);
         } else {
-            snprintf(number, sizeof number, "%.15g",
-                     payload->float_value);
+            written = snprintf(number, sizeof number, "%.15g",
+                               payload->float_value);
         }
-        return yyjson_mut_rawncpy(doc, number, strlen(number));
+        json_writer_append(writer, number, (size_t)written);
+        return 1;
     }
     case JSON_STRING:
-        return yyjson_mut_strncpy(doc, payload->string->data,
-                                  payload->string->length);
-    case JSON_ARRAY: {
-        yyjson_mut_val *array = yyjson_mut_arr(doc);
+        json_writer_string(writer, payload->string->data,
+                           payload->string->length);
+        return 1;
+    case JSON_ARRAY:
+        json_writer_append_byte(writer, '[');
         for (i = 0; i < payload->array->length; i++) {
-            yyjson_mut_val *element = build_value(
-                vm, doc, &payload->array->items[i], depth + 1, span);
-            if (element == NULL ||
-                !yyjson_mut_arr_add_val(array, element)) {
-                return NULL;
+            if (i > 0) {
+                json_writer_append_byte(writer, ',');
+            }
+            if (!write_value(vm, writer,
+                             &payload->array->items[i],
+                             depth + 1, span)) {
+                return 0;
             }
         }
-        return array;
-    }
+        json_writer_append_byte(writer, ']');
+        return 1;
     case JSON_OBJECT: {
-        yyjson_mut_val *object = yyjson_mut_obj(doc);
         size_t count = freya_vm_map_count(payload);
         const FreyaValue *entries = freya_vm_map_entries(payload);
+        json_writer_append_byte(writer, '{');
         for (i = 0; i < count; i++) {
-            yyjson_mut_val *key = yyjson_mut_strncpy(
-                doc, entries[i * 2].string->data,
-                entries[i * 2].string->length);
-            yyjson_mut_val *element = build_value(
-                vm, doc, &entries[i * 2 + 1], depth + 1, span);
-            if (key == NULL || element == NULL ||
-                !yyjson_mut_obj_add(object, key, element)) {
-                return NULL;
+            if (i > 0) {
+                json_writer_append_byte(writer, ',');
+            }
+            json_writer_string(writer,
+                               entries[i * 2].string->data,
+                               entries[i * 2].string->length);
+            json_writer_append_byte(writer, ':');
+            if (!write_value(vm, writer, &entries[i * 2 + 1],
+                             depth + 1, span)) {
+                return 0;
             }
         }
-        return object;
+        json_writer_append_byte(writer, '}');
+        return 1;
     }
     default:
         freya_vm_runtime_error(vm, span,
             FREYA_DIAG_RUNTIME_INVALID, "invalid JsonValue variant");
-        return NULL;
+        return 0;
     }
 }
 
 FreyaValue freya_vm_json_stringify(FreyaVm *vm, FreyaValue value,
                                    FreyaSpan span) {
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
-    yyjson_mut_val *root;
-    yyjson_write_err error;
-    size_t length = 0;
-    char *text;
+    JsonWriter writer;
     FreyaValue result;
-    if (doc == NULL) {
+    memset(&writer, 0, sizeof writer);
+    writer.vm = vm;
+    if (!write_value(vm, &writer, &value, 0, span)) {
+        free(writer.data);
+        freya_value_release(value);
+        return freya_value_string("", 0);
+    }
+    if (writer.failed) {
+        free(writer.data);
         freya_vm_runtime_error(vm, span,
             FREYA_DIAG_RUNTIME_RESOURCE, "out of memory");
         freya_value_release(value);
         return freya_value_string("", 0);
     }
-    root = build_value(vm, doc, &value, 0, span);
-    if (root == NULL) {
-        yyjson_mut_doc_free(doc);
-        freya_value_release(value);
-        return freya_value_string("", 0);
-    }
-    yyjson_mut_doc_set_root(doc, root);
-    memset(&error, 0, sizeof error);
-    text = yyjson_mut_write_opts(doc, 0, NULL, &length, &error);
-    yyjson_mut_doc_free(doc);
-    if (text == NULL) {
-        freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_CONVERSION,
-                               "cannot stringify JSON value");
-        freya_value_release(value);
-        return freya_value_string("", 0);
-    }
-    result = freya_value_string(text, length);
-    free(text);
+    result = freya_value_string(writer.data, writer.length);
+    free(writer.data);
     freya_value_release(value);
     return result;
 }
