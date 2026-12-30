@@ -120,14 +120,23 @@ Index::reachablePaths(const std::string &forPath, bool &known) {
        and then threw the result away on a cache hit. The
        key carries the build file stamp, so an external
        edit misses and re-analyzes for the cost of one stat
-       instead of a full read and hash; the database
-       revision still invalidates on any document change. */
+       instead of a full read and hash. The revision in the
+       key is the linkage revision, not the database
+       revision: it advances only when a file's imports or
+       main declaration moves, an input appears or leaves,
+       or resolution is invalidated wholesale, so a body
+       edit keeps the reachable set cached instead of
+       re-walking the import graph on every keystroke. The
+       set is trusted only while every input's imports are
+       known; an unsettled input forces the walk, which
+       builds the syntax that settles it. */
     auto cached = [&]() -> std::shared_ptr<
         const std::set<std::string>> {
-        Revision revision = database_.revision();
+        Revision revision = database_.linkageRevision();
         std::lock_guard<std::mutex> lock(linkageMutex_);
         if (reachableKnown_ && reachableKey_ == key &&
-            reachableRevision_ == revision) {
+            reachableRevision_ == revision &&
+            database_.linkageSettled()) {
             known = true;
             return reachableCache_;
         }
@@ -318,9 +327,9 @@ Index::reachablePaths(const std::string &forPath, bool &known) {
         reachableCache_ = shared;
         reachableKey_ = key;
         reachableKnown_ = true;
-        /* Loading may have advanced the revision; cache
-           against the settled one. */
-        reachableRevision_ = database_.revision();
+        /* Loading may have advanced the linkage revision;
+           cache against the settled one. */
+        reachableRevision_ = database_.linkageRevision();
     }
     return shared;
 }

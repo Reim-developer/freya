@@ -329,6 +329,11 @@ void Index::invalidateResolution() {
     }
     std::lock_guard<std::mutex> lock(resolveMutex_);
     resolveCache_.clear();
+    /* Resolution answers feed the reachable set, so a
+       wholesale resolution invalidation -- a created or
+       deleted file, a build or manifest edit, new roots --
+       advances the linkage revision with them. */
+    database_.invalidateLinkage();
 }
 
 std::vector<std::pair<std::string, FileStamp>>
@@ -1017,6 +1022,11 @@ std::shared_ptr<const ParsedAst> Index::loadPath(
                 database_.setInput(uri, normalized,
                                    cached->text(), 0,
                                    durabilityFor(normalized));
+                /* Settle the linkage surface of the restored
+                   disk text now; leaving it unknown would
+                   keep every reachable set untrusted until
+                   some later query built this syntax. */
+                database_.syntax(uri);
                 updateBackground(cached);
             }
             return cached;

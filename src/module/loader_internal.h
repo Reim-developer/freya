@@ -160,6 +160,9 @@ typedef struct {
     FreyaModuleCache *cache;
     /* Load info sink, or NULL. Filled on a successful load. */
     FreyaLoadInfo *info_out;
+    /* Retained clean parse of the entry source, or NULL.
+       See FreyaEntryParse in freya/loader.h. */
+    const FreyaEntryParse *entry_parse;
 } Loader;
 
 typedef struct {
@@ -342,6 +345,10 @@ void freya_module_cache_store(FreyaModuleCache *cache,
                               const FreyaProgram *program);
 FreyaProgram freya_loader_copy_program(
     FreyaArena *arena, const FreyaProgram *src);
+/* Records one entry parse reuse in the cache statistics.
+   A NULL cache records nothing. */
+void freya_module_cache_note_entry_reuse(
+    FreyaModuleCache *cache);
 
 /* Declaration resolution and rewriting (loader_rewrite.c). */
 const char *freya_loader_qualified_name(Loader *loader,

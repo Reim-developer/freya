@@ -113,6 +113,7 @@ static int load_program_common(FreyaArena *arena,
                                const FreyaLoadPolicy *policy,
                                const FreyaSourceOverlay *overlay,
                                FreyaModuleCache *cache,
+                               const FreyaEntryParse *entry_parse,
                                FreyaProgram *program_out,
                                FreyaDiagList *diags,
                                FreyaLoadInfo *info_out) {
@@ -129,6 +130,7 @@ static int load_program_common(FreyaArena *arena,
     loader.policy = policy;
     loader.overlay = overlay;
     loader.cache = cache;
+    loader.entry_parse = entry_parse;
     loader.info_out = info_out;
     loader.project_dir = NULL;
     loader.lock_malformed = 0;
@@ -718,8 +720,8 @@ static int load_program_common(FreyaArena *arena,
 int freya_load_program(FreyaArena *arena, const char *entry_path,
                        FreyaProgram *program_out, FreyaDiagList *diags) {
     return load_program_common(arena, entry_path, NULL, 0, NULL,
-                               NULL, NULL, program_out, diags,
-                               NULL);
+                               NULL, NULL, NULL, program_out,
+                               diags, NULL);
 }
 
 int freya_load_program_source(FreyaArena *arena, const char *name,
@@ -727,8 +729,8 @@ int freya_load_program_source(FreyaArena *arena, const char *name,
                               FreyaProgram *program_out,
                               FreyaDiagList *diags) {
     return load_program_common(arena, name, source, length, NULL,
-                               NULL, NULL, program_out, diags,
-                               NULL);
+                               NULL, NULL, NULL, program_out,
+                               diags, NULL);
 }
 
 int freya_load_program_source_overlay(
@@ -736,8 +738,8 @@ int freya_load_program_source_overlay(
     size_t length, const FreyaSourceOverlay *overlay,
     FreyaProgram *program_out, FreyaDiagList *diags) {
     return load_program_common(arena, name, source, length, NULL,
-                               overlay, NULL, program_out, diags,
-                               NULL);
+                               overlay, NULL, NULL, program_out,
+                               diags, NULL);
 }
 
 int freya_load_program_source_overlay_cached(
@@ -746,8 +748,8 @@ int freya_load_program_source_overlay_cached(
     FreyaModuleCache *cache, FreyaProgram *program_out,
     FreyaDiagList *diags, FreyaLoadInfo *info_out) {
     return load_program_common(arena, name, source, length, NULL,
-                               overlay, cache, program_out, diags,
-                               info_out);
+                               overlay, cache, NULL, program_out,
+                               diags, info_out);
 }
 
 int freya_load_program_with_policy(FreyaArena *arena,
@@ -756,8 +758,8 @@ int freya_load_program_with_policy(FreyaArena *arena,
                                    FreyaProgram *program_out,
                                    FreyaDiagList *diags) {
     return load_program_common(arena, entry_path, NULL, 0, policy,
-                               NULL, NULL, program_out, diags,
-                               NULL);
+                               NULL, NULL, NULL, program_out,
+                               diags, NULL);
 }
 
 int freya_load_program_source_with_policy(
@@ -765,6 +767,17 @@ int freya_load_program_source_with_policy(
     size_t length, const FreyaLoadPolicy *policy,
     FreyaProgram *program_out, FreyaDiagList *diags) {
     return load_program_common(arena, name, source, length,
-                               policy, NULL, NULL, program_out,
-                               diags, NULL);
+                               policy, NULL, NULL, NULL,
+                               program_out, diags, NULL);
+}
+
+int freya_load_program_source_overlay_cached_with_entry_parse(
+    FreyaArena *arena, const char *name, const char *source,
+    size_t length, const FreyaSourceOverlay *overlay,
+    FreyaModuleCache *cache, const FreyaEntryParse *entry_parse,
+    FreyaProgram *program_out, FreyaDiagList *diags,
+    FreyaLoadInfo *info_out) {
+    return load_program_common(arena, name, source, length, NULL,
+                               overlay, cache, entry_parse,
+                               program_out, diags, info_out);
 }

@@ -7,6 +7,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -96,9 +97,15 @@ public:
     std::optional<std::uint64_t> inputHash(
         const std::string &uri) const;
 
-    /* Memoized derived queries. Absent input, absent result. */
+    /* Memoized derived queries. Absent input, absent result.
+       retainEntryParse keeps the clean entry parse in the
+       syntax snapshot for the checked build of the same
+       text; it is monotonic, so a later plain syntax query
+       returns the retained snapshot instead of rebuilding
+       without it. Open documents retain, background files
+       do not. */
     std::shared_ptr<const ParsedAst> syntax(
-        const std::string &uri);
+        const std::string &uri, bool retainEntryParse = false);
     /* The checked query additionally records the signatures
        of the files it imports; it recomputes when its own
        text changes or any recorded signature moves. The
@@ -121,6 +128,26 @@ public:
     Revision revision() const;
     QueryStats stats() const;
 
+    /* The linkage revision: advances only when something
+       the reachable module set reads actually moves -- a
+       file's imports, whether it declares main, an input
+       appearing or disappearing, or an explicit resolution
+       invalidation. A body edit advances the database
+       revision but not this one, so linkage answers verify
+       against it instead of recomputing the reachable set
+       on every keystroke. linkageSettled is false while
+       some input's imports are not yet known (text set,
+       syntax not yet built); a cached reachable set is
+       only trusted once settled. */
+    Revision linkageRevision() const;
+    bool linkageSettled() const;
+    void invalidateLinkage();
+
+    /* Fingerprint of one snapshot's import list, the
+       linkage-relevant surface beside hasMain. */
+    static std::uint64_t importsHashOf(
+        const ParsedAst &snapshot);
+
     /* The fingerprint itself, exposed for tests and for
        callers that already hold a snapshot. */
     static std::uint64_t signatureOf(const ParsedAst &snapshot);
@@ -134,6 +161,12 @@ private:
         std::uint64_t hash = 0;
         Durability durability = Durability::Low;
         Revision changedAt = 0;
+        /* Linkage surface of the last syntax build of this
+           text. linkageKnown is false between a text change
+           and the syntax build that reads its imports. */
+        std::uint64_t importsHash = 0;
+        bool hasMain = false;
+        bool linkageKnown = false;
     };
     struct Memo {
         std::shared_ptr<const ParsedAst> value;
@@ -143,6 +176,11 @@ private:
         Durability durability = Durability::Low;
         Revision verifiedAt = 0;
         Revision changedAt = 0;
+        /* A retain request already built this memo: a parse
+           with diagnostics retains nothing, and without this
+           mark every retain query would rebuild the syntax
+           snapshot hunting for a parse that cannot exist. */
+        bool retainAttempted = false;
     };
 
     /* Green check shared by both queries. Caller holds the
@@ -151,7 +189,13 @@ private:
                      const std::vector<Dependency> *dependencies);
     std::shared_ptr<const ParsedAst> query(
         const std::string &uri, bool check,
-        std::vector<Dependency> dependencies);
+        std::vector<Dependency> dependencies,
+        bool retainEntryParse = false);
+    /* Path index maintenance. Caller holds the lock. */
+    void indexPath(const std::string &uri,
+                   const std::string &path);
+    void unindexPath(const std::string &uri,
+                     const std::string &path);
 
     /* Parsed imported modules and checked-body records,
        shared by every checked query in this process: an
@@ -166,7 +210,14 @@ private:
        compares a memo against its own level only. */
     Revision durabilityChangedAt_[2] = {0, 0};
     std::map<std::string, Input> inputs_;
+    /* Normalized path to the inputs at that path, for the
+       source overlay: an import probe resolves through this
+       index instead of scanning and normalizing every input
+       per probe, which was quadratic in workspace size. */
+    std::map<std::string, std::set<std::string>> pathIndex_;
     std::map<std::pair<std::string, bool>, Memo> memos_;
+    Revision linkageRevision_ = 1;
+    std::size_t unknownLinkage_ = 0;
     QueryStats stats_;
 };
 

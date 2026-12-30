@@ -91,6 +91,11 @@ typedef struct {
     size_t parse_misses;
     size_t entries;
     size_t checked_entries;
+    /* Checked loads that reused a supplied entry parse
+       instead of lexing and parsing the entry file again.
+       The work bound a language server edit is held to:
+       one reuse per checked load of a clean entry. */
+    size_t entry_parse_reuses;
 } FreyaModuleCacheStats;
 
 void freya_module_cache_stats(const FreyaModuleCache *cache,
@@ -124,6 +129,35 @@ int freya_load_program_source_overlay_cached(
     size_t length, const FreyaSourceOverlay *overlay,
     FreyaModuleCache *cache, FreyaProgram *program_out,
     FreyaDiagList *diags, FreyaLoadInfo *info_out);
+
+/* A clean parse of the entry source, retained by the
+   caller: the language server's syntax snapshot of the
+   exact text being checked. program is the pristine parse
+   of source[0..length), produced with no diagnostics; the
+   loader deep-copies it into the load arena in place of
+   lexing and parsing the entry file a second time, and
+   never mutates or retains the supplied tree. The source
+   is compared byte for byte against the entry source of
+   the load, so a parse retained from a previous version
+   of the file is refused and the entry is parsed fresh:
+   reuse can never check a stale tree. A caller whose
+   entry parse produced diagnostics supplies no entry
+   parse at all, and the ordinary load reports them. */
+typedef struct {
+    const FreyaProgram *program;
+    const char *source;
+    size_t length;
+} FreyaEntryParse;
+
+/* freya_load_program_source_overlay_cached with a retained
+   entry parse. entry_parse may be NULL, which is the
+   ordinary cached load. */
+int freya_load_program_source_overlay_cached_with_entry_parse(
+    FreyaArena *arena, const char *name, const char *source,
+    size_t length, const FreyaSourceOverlay *overlay,
+    FreyaModuleCache *cache, const FreyaEntryParse *entry_parse,
+    FreyaProgram *program_out, FreyaDiagList *diags,
+    FreyaLoadInfo *info_out);
 
 /* Checked-body record: after a load and a checker run in
    which a non-entry file produced no diagnostics, the
