@@ -279,7 +279,7 @@ function Invoke-InstalledFreya {
             'FROM std IMPORT strings',
             'FROM std IMPORT random',
             '',
-            'PRIVATE FUNCTION main() RETURNS void:',
+            'PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:',
             "`trandom::seed(7)",
             "`tprint(strings::capitalize(`"freya`"))",
             "`tprint(random::integer(1, 1))",
@@ -314,9 +314,9 @@ function New-StdProbeProject {
     $buildFrey = @'
 FROM std IMPORT build
 
-PUBLIC FUNCTION targets(b: build::Builder) RETURNS build::Graph:
+PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 `tb.crate("core", root: "lib/core.frey")
-`tVARIABLE tests: build::Target = b.freya_test("core-tests", entry: "src/main.frey")
+`tIMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test("core-tests", entry: "src/main.frey")
 `tRETURN b.graph(ARRAY tests END)
 END FUNCTION targets
 '@
@@ -326,7 +326,7 @@ END FUNCTION targets
     Set-Content -Path (Join-Path $probe 'build.frey') `
         -Value $buildFrey -Encoding utf8
     $coreFrey = @'
-PUBLIC FUNCTION answer() RETURNS integer:
+PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:
 `tRETURN 42
 END FUNCTION answer
 '@
@@ -336,8 +336,8 @@ END FUNCTION answer
 FROM std IMPORT collections
 FROM core IMPORT core
 
-PRIVATE FUNCTION main() RETURNS void:
-`tMUTABLE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+`tMUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
 `theap.push(3)
 `theap.push(9)
 `tprint(heap.pop().value_or(0))
