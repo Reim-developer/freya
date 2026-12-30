@@ -12,6 +12,7 @@
      compiler_expr.c    expressions and calls
      compiler_pattern.c patterns and match arms
      compiler_stmt.c    statements and assignment paths
+     compiler_move.c    last-use move elision analysis
      compiler_reflect.c controlled-reflection registry snapshot
    Cross-unit functions carry a freya_compiler_ prefix so no
    generic names leak into the static library symbol table. */
@@ -98,6 +99,13 @@ typedef struct {
     size_t loop_capacity;
     size_t defer_depth; /* cleanups registered in this function */
     int failed;
+    /* Last-use move reads of the function being compiled,
+       sorted by node address for binary search; owned by
+       the analysis in compiler_move.c and cleared at the
+       end of compile_function. */
+    const FreyaIrExpr **move_exprs;
+    size_t move_count;
+    size_t move_capacity;
 } Compiler;
 
 /* One step of a place path from a root local. Kinds match the
@@ -207,6 +215,13 @@ void freya_compiler_emit_path_op(Compiler *compiler,
 /* Statements (compiler_stmt.c). */
 void freya_compiler_compile_block(Compiler *compiler,
                                   const FreyaVec *body);
+
+/* Last-use move elision (compiler_move.c). */
+void freya_compiler_analyze_moves(
+    Compiler *compiler, const FreyaIrFunction *function);
+void freya_compiler_clear_moves(Compiler *compiler);
+int freya_compiler_expr_moves(Compiler *compiler,
+                              const FreyaIrExpr *expr);
 
 /* Reflection registry (compiler_reflect.c). */
 void freya_compiler_reflect_snapshot(FreyaArena *arena,

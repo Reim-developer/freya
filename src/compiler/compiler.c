@@ -673,7 +673,9 @@ static void compile_function(Compiler *compiler,
             freya_compiler_emit_store_local(compiler, i, function->span);
         }
     }
+    freya_compiler_analyze_moves(compiler, function);
     freya_compiler_compile_block(compiler, &function->body);
+    freya_compiler_clear_moves(compiler);
     /* Falling off the end returns void; the checker proves non-void
        functions return on every path, so this is reachable only for
        void functions. */

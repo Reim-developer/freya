@@ -37,6 +37,13 @@ in the superseded 0.2.0 section.
   a handle as its retained native state. Values with nested
   heap values still deep-copy through the tree, preserving
   sharing and cycles.
+- The proven last read of a `MUTABLE VALUE` structure,
+  tuple, or enumeration binding now moves the value
+  instead of copying it, so returning or transferring a
+  local allocates no fresh field array. A binding read
+  again afterwards, declared outside the loop that reads
+  it, captured, aliased by a reference, or observed by a
+  deferred cleanup keeps the copy.
 - A method writeback now moves self back into the
   caller's slot instead of copying it there and then
   releasing the self copy, in the inlined splice, the
