@@ -232,6 +232,14 @@ int freya_jit_op_await(FreyaJitContext *context, FreyaJitFrame *frame,
 void freya_jit_field_load(FreyaValue *sp, uint16_t field);
 void freya_jit_enum_tag(FreyaValue *sp);
 void freya_jit_enum_payload(FreyaValue *sp);
+/* value_or and the is_some/is_none/is_success/is_failure
+   tests on a slotted enumeration receiver, guarded in
+   generated code to that shape with no finalizer queued:
+   the winner transfers instead of copying, the loser
+   releases exactly once, and generated code drains any
+   finalizer that release queued. */
+void freya_jit_enum_value_or_slotted(FreyaValue *sp);
+void freya_jit_enum_is_slotted(FreyaValue *sp, uint16_t variant_zero);
 void freya_jit_build_array(FreyaValue *sp, uint16_t count);
 void freya_jit_build_tuple(FreyaValue *sp, uint16_t count);
 void freya_jit_build_enum(FreyaValue *sp, const FreyaIrEnumDecl *decl,

@@ -364,6 +364,26 @@ def int_source(index, a, b):
              "\tBIND s_i + 1 TO s_i\nEND\n"
              f"MUTABLE VARIABLE value: integer = s_total + {b}",
          21 + b),
+        # Wider payloads - a tuple, a nested enumeration,
+        # and a range - value_or-ed and tested in a loop:
+        # the payload keeps its owned slot and the winner
+        # transfers out of the receiver on both tiers.
+        ("", f"VARIABLE s_pair: (integer, integer) = "
+             f"({a}, {b})\n"
+             f"VARIABLE s_inner: Maybe OF integer = "
+             f"Some({a})\n"
+             "MUTABLE VARIABLE s_total: integer = 0\n"
+             "MUTABLE VARIABLE s_i: integer = 0\n"
+             "WHILE s_i LESS THAN 3:\n"
+             "\tBIND s_total + Some(s_pair).value_or((0, 0)).0"
+             " + Some(s_inner).value_or(None OF integer())"
+             ".value_or(0)"
+             " + MATCH Some(2..=9).is_some() "
+             "{ CASE TRUE THEN 11, CASE FALSE THEN 0 }"
+             " TO s_total\n"
+             "\tBIND s_i + 1 TO s_i\nEND\n"
+             f"MUTABLE VARIABLE value: integer = s_total + {b}",
+         3 * (2 * a + 11) + b),
         # A reference pattern binding rewrites a string
         # payload in place; the copy taken before the
         # promotion keeps the old payload.

@@ -1373,12 +1373,18 @@ static void emit_top_adjust(Gen *gen, long slots) {
 }
 
 /* Inline value_or and the is_some/is_none/is_success/
-   is_failure tests for an inline enum receiver, mirroring
+   is_failure tests for an enum receiver, mirroring
    emit_core_method_enum_inline in general.c: the general
    helper is a finalizer safepoint, so the inline form runs
    only when no finalizer is queued, the winning value
    transfers to the result slot, and the loser releases in
-   place or the helper takes the operands intact. */
+   place. A slotted (wider) payload takes the specialized
+   stack-top helper, which transfers the winner out of the
+   owned receiver instead of retaining a second copy, and
+   generated code then drains any finalizer the loser
+   release queued before the next instruction. Every other
+   shape takes the general helper with the operands
+   intact. */
 static int emit_core_method_enum_inline(Gen *gen,
                                         const FreyaChunk *chunk,
                                         size_t offset,
@@ -1392,6 +1398,7 @@ static int emit_core_method_enum_inline(Gen *gen,
                        method == FREYA_CORE_RESULT_IS_SUCCESS;
     size_t helper[24];
     size_t helper_count = 0;
+    size_t slotted;
     size_t next;
     size_t i;
     if (writeback != 0xFFFFu || (value_or && argc != 2) ||
@@ -1412,7 +1419,7 @@ static int emit_core_method_enum_inline(Gen *gen,
         helper[helper_count++] =
             freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldur_w(gen, 10, TOP, -60); /* inline marker */
-        helper[helper_count++] = freya_a64_cbz_w(gen, 10);
+        slotted = freya_a64_cbz_w(gen, 10);
         freya_a64_ldur(gen, 10, TOP, -48); /* variant */
         use_default = freya_a64_cbnz(gen, 10);
         /* The payload wins and transfers; the default is
@@ -1444,7 +1451,7 @@ static int emit_core_method_enum_inline(Gen *gen,
         helper[helper_count++] =
             freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldur_w(gen, 10, TOP, -28); /* inline marker */
-        helper[helper_count++] = freya_a64_cbz_w(gen, 10);
+        slotted = freya_a64_cbz_w(gen, 10);
         /* The payload is the loser and releases in place
            before the boolean replaces the receiver. */
         emit_release_easy(gen, -28, -8, 1, helper,
@@ -1460,15 +1467,45 @@ static int emit_core_method_enum_inline(Gen *gen,
         freya_a64_stp(gen, 31, 31, TOP, -16);
     }
     next = freya_a64_b_local(gen);
-    for (i = 0; i < helper_count; i++) {
-        freya_a64_patch_here(gen, helper[i]);
+    freya_a64_patch_here(gen, slotted);
+    if (value_or) {
+        emit_sp_call_none(
+            gen, (uintptr_t)&freya_jit_enum_value_or_slotted);
+        freya_a64_sub_imm(gen, TOP, TOP, 32, 17);
+    } else {
+        emit_sp_call_imm(gen,
+                         (uintptr_t)&freya_jit_enum_is_slotted,
+                         variant_zero ? 1 : 0);
     }
-    emit_helper_call(
-        gen, (uintptr_t)&freya_jit_op_core_method,
-        (uint64_t)method | ((uint64_t)argc << 16) |
-            ((uint64_t)writeback << 32) |
-            ((uint64_t)freya_jit_read_u16(chunk, offset + 7) << 48),
-        offset, locals, depth);
+    {
+        /* The loser release may have queued a generator-drop
+           finalizer; drain it before the next instruction
+           observes the program, exactly as the general
+           helper's finish drain would. The operand depth
+           after the operation is what the drain syncs. */
+        size_t skip_drain;
+        freya_a64_ldr(gen, 9, CTX, 56); /* finalizers pointer */
+        freya_a64_ldr(gen, 10, 9, 0);
+        skip_drain = freya_a64_cbz(gen, 10);
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_drain, 0,
+                         offset, locals,
+                         depth - (value_or ? 1 : 0));
+        freya_a64_patch_here(gen, skip_drain);
+    }
+    {
+        size_t slotted_next = freya_a64_b_local(gen);
+        for (i = 0; i < helper_count; i++) {
+            freya_a64_patch_here(gen, helper[i]);
+        }
+        emit_helper_call(
+            gen, (uintptr_t)&freya_jit_op_core_method,
+            (uint64_t)method | ((uint64_t)argc << 16) |
+                ((uint64_t)writeback << 32) |
+                ((uint64_t)freya_jit_read_u16(chunk, offset + 7)
+                 << 48),
+            offset, locals, depth);
+        freya_a64_patch_here(gen, slotted_next);
+    }
     freya_a64_patch_here(gen, next);
     return 1;
 }

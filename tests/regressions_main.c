@@ -190,6 +190,7 @@ void test_regression_205_lsp_didchange_rebuild(void);
 void test_regression_206_jit_closure_inline(void);
 void test_regression_207_lsp_completion_cache(void);
 void test_regression_208_enum_heap_payload_inline(void);
+void test_regression_209_enum_wider_payload_value_or(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -382,5 +383,6 @@ int main(void) {
     RUN_TEST(test_regression_206_jit_closure_inline);
     RUN_TEST(test_regression_207_lsp_completion_cache);
     RUN_TEST(test_regression_208_enum_heap_payload_inline);
+    RUN_TEST(test_regression_209_enum_wider_payload_value_or);
     return UNITY_END();
 }

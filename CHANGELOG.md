@@ -174,7 +174,15 @@ in the superseded 0.2.0 section.
   pattern binding stays independent, a copy made after
   shares the place, `value_or` after a reference write
   reads the written value, and cycles, finalizers, and
-  diagnostics behave as before.
+  diagnostics behave as before. On the general JIT path,
+  `value_or` and the `is_some`, `is_none`, `is_success`,
+  and `is_failure` tests on a wider-payload receiver now
+  transfer the winning payload or default out of the
+  owned receiver through a specialized helper instead of
+  retaining a second copy through the general core-method
+  helper, on x86-64 and ARM64; a finalizer queued by the
+  losing value's release still runs before the next
+  instruction.
 
 - `LIBRARY "c"` and `LIBRARY "m"` resolve a finite,
   documented registry of C library symbols (the
