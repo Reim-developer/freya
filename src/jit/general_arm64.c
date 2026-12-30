@@ -23,7 +23,7 @@
  *
  * Simple operations are emitted natively with inline
  * retain/release fast paths for scalars, strings, array-like
- * values, and inline scalar enums; struct, tuple, and slotted
+ * values, and inline enums; struct, tuple, and slotted
  * enum copies go through the retain helper. Complex opcodes
  * call per-category helpers with operands
  * baked in as packed immediates. Eligibility proved the operand
@@ -155,10 +155,106 @@ static void emit_deref_x9(Gen *gen) {
     freya_a64_patch_here(gen, have);
 }
 
+/* Retain the inline enumeration payload whose marker sits
+   at [x20+marker_disp] and whose word sits at
+   [x20+bits_disp], mirroring emit_retain_inline_payload in
+   general.c: a scalar, range, or ptr payload retains as
+   the no-op it is, and a heap payload increments its
+   refcount unless the count is immortal. The caller has
+   already proved the marker is nonzero. Clobbers x10-x12. */
+static void emit_retain_inline_payload(Gen *gen, int marker_disp,
+                                       int bits_disp) {
+    size_t done[4];
+    size_t i;
+    freya_a64_ldur_w(gen, 10, TOP, marker_disp);
+    freya_a64_sub_imm(gen, 10, 10, 1, 17); /* payload kind */
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
+    done[0] = freya_a64_b_cond(gen, FREYA_A64_LO);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_RANGE);
+    done[1] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PTR);
+    done[2] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_ldur(gen, 11, TOP, bits_disp); /* payload object */
+    freya_a64_ldr(gen, 12, 11, 0);           /* refcount */
+    freya_a64_cmp_reg(gen, 12, 31);
+    done[3] = freya_a64_b_cond(gen, FREYA_A64_LT); /* immortal */
+    freya_a64_add_imm(gen, 12, 12, 1, 17);
+    freya_a64_str(gen, 12, 11, 0);
+    for (i = 0; i < 4; i++) {
+        freya_a64_patch_here(gen, done[i]);
+    }
+}
+
+/* Release the value whose kind (or, when kind_is_marker, an
+   inline enumeration marker naming the payload kind) sits
+   at [x20+kind_disp] and whose object word sits at
+   [x20+bits_disp], but only when the release finishes
+   inline exactly as freya_value_release would, mirroring
+   emit_release_easy in general.c. Every other shape
+   branches to the caller's fallback with the operands
+   untouched, before anything is decremented. Clobbers
+   x10-x12. */
+static void emit_release_easy(Gen *gen, int kind_disp, int bits_disp,
+                              int kind_is_marker, size_t *fallback,
+                              size_t *fallback_count) {
+    size_t done[4];
+    size_t dec_path;
+    size_t i;
+    freya_a64_ldur_w(gen, 10, TOP, kind_disp);
+    if (kind_is_marker) {
+        freya_a64_sub_imm(gen, 10, 10, 1, 17); /* payload kind */
+    }
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
+    done[0] = freya_a64_b_cond(gen, FREYA_A64_LO);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_RANGE);
+    done[1] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PTR);
+    done[2] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_REFERENCE);
+    fallback[(*fallback_count)++] =
+        freya_a64_b_cond(gen, FREYA_A64_HI);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PARAM);
+    fallback[(*fallback_count)++] =
+        freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRUCT);
+    fallback[(*fallback_count)++] =
+        freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_TUPLE);
+    fallback[(*fallback_count)++] =
+        freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
+    fallback[(*fallback_count)++] =
+        freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_ldur(gen, 11, TOP, bits_disp); /* heap object */
+    freya_a64_ldr(gen, 12, 11, 0);           /* refcount */
+    freya_a64_cmp_reg(gen, 12, 31);
+    done[3] = freya_a64_b_cond(gen, FREYA_A64_LT); /* immortal */
+    freya_a64_cmp_imm(gen, 12, 1);
+    fallback[(*fallback_count)++] =
+        freya_a64_b_cond(gen, FREYA_A64_LS);
+    /* release would free it */
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
+    dec_path = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_ldr_w(gen, 12, 11, 28); /* gc_buffered */
+    fallback[(*fallback_count)++] = freya_a64_cbz_w(gen, 12);
+    freya_a64_ldr_w(gen, 12, 11, 24); /* gc_color */
+    freya_a64_cmp_imm(gen, 12, FREYA_GC_PURPLE);
+    fallback[(*fallback_count)++] =
+        freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_patch_here(gen, dec_path);
+    freya_a64_ldr(gen, 12, 11, 0);
+    freya_a64_sub_imm(gen, 12, 12, 1, 17);
+    freya_a64_str(gen, 12, 11, 0);
+    for (i = 0; i < 4; i++) {
+        freya_a64_patch_here(gen, done[i]);
+    }
+}
+
 /* Copy the 32-byte value at x9 to the operand top and retain it.
    Struct, tuple, and slotted enum values copy through the
-   helper; an inline scalar enum copies plainly; strings and
-   array-like values retain by incrementing the refcount inline. */
+   helper; an inline enum copies plainly and retains its
+   payload in place; strings and array-like values retain by
+   incrementing the refcount inline. */
 static void emit_load_retain(Gen *gen, int deref_cell) {
     size_t slow[3];
     size_t done;
@@ -184,8 +280,9 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     {
         size_t not_enum = freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldr_w(gen, 11, TOP, 4); /* inline marker */
-        enum_done = freya_a64_cbnz_w(gen, 11);
-        slow[1] = freya_a64_b_local(gen);
+        slow[1] = freya_a64_cbz_w(gen, 11); /* slotted */
+        emit_retain_inline_payload(gen, 4, 24);
+        enum_done = freya_a64_b_local(gen);
         freya_a64_patch_here(gen, not_enum);
     }
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_TUPLE);
@@ -244,9 +341,13 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
     if (kind == FREYA_TYPE_STRUCT || kind == FREYA_TYPE_TUPLE ||
         kind == FREYA_TYPE_ENUM) {
         size_t inline_done = 0;
+        size_t call_path = 0;
         if (kind == FREYA_TYPE_ENUM) {
             freya_a64_ldr_w(gen, 10, TOP, 4); /* inline marker */
-            inline_done = freya_a64_cbnz_w(gen, 10);
+            call_path = freya_a64_cbz_w(gen, 10); /* slotted */
+            emit_retain_inline_payload(gen, 4, 24);
+            inline_done = freya_a64_b_local(gen);
+            freya_a64_patch_here(gen, call_path);
         }
         freya_a64_mov_reg(gen, 0, TOP);
         freya_a64_mov_reg(gen, 1, 9);
@@ -276,9 +377,10 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
    shape. Clobbers x10-x12; x9 survives for the helper
    argument. */
 static void emit_release_slot_x9(Gen *gen) {
-    size_t zero[7];
-    size_t helper[5];
+    size_t zero[9];
+    size_t helper[10];
     size_t restore[6];
+    size_t heap_path;
     size_t done;
     size_t i;
     freya_a64_ldr_w(gen, 10, 9, 0);
@@ -300,9 +402,36 @@ static void emit_release_slot_x9(Gen *gen) {
     {
         size_t heap = freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldr_w(gen, 10, 9, 4); /* inline marker */
-        helper[4] = freya_a64_cbz_w(gen, 10);
-        zero[3] = freya_a64_b_local(gen);
+        helper[4] = freya_a64_cbz_w(gen, 10); /* slotted */
+        freya_a64_sub_imm(gen, 10, 10, 1, 17); /* payload kind */
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
+        zero[3] = freya_a64_b_cond(gen, FREYA_A64_LO);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_RANGE);
+        zero[7] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PTR);
+        zero[8] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_REFERENCE);
+        helper[5] = freya_a64_b_cond(gen, FREYA_A64_HI);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PARAM);
+        helper[6] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRUCT);
+        helper[7] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_TUPLE);
+        helper[8] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
+        helper[9] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        /* Rewrite the slot as the payload value, mirroring
+           general.c: the heap decrement, its restore, and
+           the release helper then all act on the payload
+           alone. */
+        freya_a64_ldr(gen, 11, 9, 24); /* payload object */
+        freya_a64_str(gen, 11, 9, 8);
+        freya_a64_str_w(gen, 10, 9, 0);
+        freya_a64_str_w(gen, 31, 9, 4);
+        freya_a64_stp(gen, 31, 31, 9, 16);
+        heap_path = freya_a64_b_local(gen);
         freya_a64_patch_here(gen, heap);
+        freya_a64_patch_here(gen, heap_path);
     }
     freya_a64_ldr(gen, 10, 9, 8);  /* heap object */
     freya_a64_ldr(gen, 11, 10, 0); /* refcount */
@@ -332,7 +461,7 @@ static void emit_release_slot_x9(Gen *gen) {
     freya_a64_ldr(gen, 12, 12, 0); /* roots count */
     freya_a64_cmp_reg(gen, 12, 11);
     restore[5] = freya_a64_b_cond(gen, FREYA_A64_HS);
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < 9; i++) {
         freya_a64_patch_here(gen, zero[i]);
     }
     freya_a64_stp(gen, 31, 31, 9, 0);
@@ -344,7 +473,7 @@ static void emit_release_slot_x9(Gen *gen) {
     freya_a64_ldr(gen, 11, 10, 0);
     freya_a64_add_imm(gen, 11, 11, 1, 17);
     freya_a64_str(gen, 11, 10, 0);
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < 10; i++) {
         freya_a64_patch_here(gen, helper[i]);
     }
     freya_a64_mov_reg(gen, 0, 9);
@@ -435,8 +564,10 @@ static void emit_store_value_x9(Gen *gen, int value_disp,
                                 int pop_bytes) {
     size_t slow;
     size_t slow2;
+    size_t slow3;
     size_t inline_old;
     size_t inline_old2;
+    size_t inline_old3;
     size_t next;
     freya_a64_ldr_w(gen, 10, 9, 0);
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
@@ -446,9 +577,16 @@ static void emit_store_value_x9(Gen *gen, int value_disp,
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
     slow = freya_a64_b_cond(gen, FREYA_A64_NE);
     freya_a64_ldr_w(gen, 10, 9, 4); /* inline marker */
-    slow2 = freya_a64_cbz_w(gen, 10);
+    slow2 = freya_a64_cbz_w(gen, 10); /* slotted */
+    freya_a64_sub_imm(gen, 10, 10, 1, 17); /* payload kind */
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
+    inline_old3 = freya_a64_b_cond(gen, FREYA_A64_LO);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PTR);
+    slow3 = freya_a64_b_cond(gen, FREYA_A64_NE);
+    /* heap payload */
     freya_a64_patch_here(gen, inline_old);
     freya_a64_patch_here(gen, inline_old2);
+    freya_a64_patch_here(gen, inline_old3);
     /* Copy the value to [x9]; ownership transfers. */
     freya_a64_ldp(gen, 10, 11, TOP, value_disp);
     freya_a64_stp(gen, 10, 11, 9, 0);
@@ -458,6 +596,7 @@ static void emit_store_value_x9(Gen *gen, int value_disp,
     next = freya_a64_b_local(gen);
     freya_a64_patch_here(gen, slow);
     freya_a64_patch_here(gen, slow2);
+    freya_a64_patch_here(gen, slow3);
     freya_a64_mov_reg(gen, 0, 9);
     freya_a64_sub_imm(gen, 1, TOP, (uint64_t)-value_disp, 17);
     emit_call(gen, (uintptr_t)&freya_jit_store_slot);
@@ -541,15 +680,39 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
             } else {
                 size_t slot_path = freya_a64_cbz_w(gen, 10);
                 /* Decode the inline payload into the result
-                   slot over the consumed index operands. */
+                   slot over the consumed index operands.
+                   The root local keeps its enumeration, so a
+                   heap payload retains here. */
                 freya_a64_ldr_w(gen, 10, 9, 4);
                 freya_a64_sub_imm(gen, 10, 10, 1, 17);
-                freya_a64_ldr(gen, 11, 9, 24); /* payload bits */
+                freya_a64_ldr(gen, 11, 9, 24); /* payload word */
                 freya_a64_sub_imm(gen, 12, TOP,
                                   (uint64_t)indexes * 32, 17);
                 freya_a64_str_w(gen, 10, 12, 0);
                 freya_a64_str_w(gen, 31, 12, 4);
                 freya_a64_str(gen, 11, 12, 8);
+                {
+                    size_t retain_done[4];
+                    size_t r;
+                    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
+                    retain_done[0] =
+                        freya_a64_b_cond(gen, FREYA_A64_LO);
+                    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_RANGE);
+                    retain_done[1] =
+                        freya_a64_b_cond(gen, FREYA_A64_EQ);
+                    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PTR);
+                    retain_done[2] =
+                        freya_a64_b_cond(gen, FREYA_A64_EQ);
+                    freya_a64_ldr(gen, 10, 11, 0); /* refcount */
+                    freya_a64_cmp_reg(gen, 10, 31);
+                    retain_done[3] =
+                        freya_a64_b_cond(gen, FREYA_A64_LT);
+                    freya_a64_add_imm(gen, 10, 10, 1, 17);
+                    freya_a64_str(gen, 10, 11, 0);
+                    for (r = 0; r < 4; r++) {
+                        freya_a64_patch_here(gen, retain_done[r]);
+                    }
+                }
                 freya_a64_stp(gen, 31, 31, 12, 16);
                 freya_a64_add_imm(gen, TOP, 12, 32, 17);
                 if (fusion >= 0) {
@@ -1028,12 +1191,18 @@ static void emit_enum_tag_inline(Gen *gen) {
     size_t helper;
     size_t next;
     size_t release_path;
+    size_t fallback[8];
+    size_t fallback_count = 0;
+    size_t f;
     freya_a64_ldur_w(gen, 10, TOP, -32);
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
     helper = freya_a64_b_cond(gen, FREYA_A64_NE);
     freya_a64_ldur_w(gen, 10, TOP, -28); /* inline marker */
     release_path = freya_a64_cbz_w(gen, 10);
-    /* Inline payload: releasing the enum is a no-op. */
+    /* Inline payload: release it in place when that
+       finishes inline, mirroring general.c; otherwise the
+       release path below takes the enum intact. */
+    emit_release_easy(gen, -28, -8, 1, fallback, &fallback_count);
     freya_a64_ldur(gen, 11, TOP, -16); /* variant */
     freya_a64_mov_imm32(gen, 10, FREYA_TYPE_INTEGER);
     freya_a64_stur_w(gen, 10, TOP, -32);
@@ -1042,6 +1211,9 @@ static void emit_enum_tag_inline(Gen *gen) {
     freya_a64_stp(gen, 31, 31, TOP, -16);
     next = freya_a64_b_local(gen);
     freya_a64_patch_here(gen, release_path);
+    for (f = 0; f < fallback_count; f++) {
+        freya_a64_patch_here(gen, fallback[f]);
+    }
     freya_a64_sub_imm(gen, SP, SP, 48, 17);
     freya_a64_ldur(gen, 10, TOP, -16); /* variant */
     freya_a64_str(gen, 10, SP, 32);
@@ -1185,10 +1357,12 @@ static void emit_top_adjust(Gen *gen, long slots) {
 }
 
 /* Inline value_or and the is_some/is_none/is_success/
-   is_failure tests for an inline scalar enum receiver,
-   mirroring emit_core_method_enum_inline in general.c: the
-   general helper is a finalizer safepoint, so the inline
-   form runs only when no finalizer is queued. */
+   is_failure tests for an inline enum receiver, mirroring
+   emit_core_method_enum_inline in general.c: the general
+   helper is a finalizer safepoint, so the inline form runs
+   only when no finalizer is queued, the winning value
+   transfers to the result slot, and the loser releases in
+   place or the helper takes the operands intact. */
 static int emit_core_method_enum_inline(Gen *gen,
                                         const FreyaChunk *chunk,
                                         size_t offset,
@@ -1200,7 +1374,7 @@ static int emit_core_method_enum_inline(Gen *gen,
                    method == FREYA_CORE_RESULT_VALUE_OR;
     int variant_zero = method == FREYA_CORE_OPTION_IS_SOME ||
                        method == FREYA_CORE_RESULT_IS_SUCCESS;
-    size_t helper[8];
+    size_t helper[24];
     size_t helper_count = 0;
     size_t next;
     size_t i;
@@ -1217,37 +1391,31 @@ static int emit_core_method_enum_inline(Gen *gen,
     if (value_or) {
         size_t use_default;
         size_t done;
-        size_t default_ok;
-        size_t default_ok2;
-        size_t default_ok3;
         freya_a64_ldur_w(gen, 10, TOP, -64); /* receiver kind */
         freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
         helper[helper_count++] =
             freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldur_w(gen, 10, TOP, -60); /* inline marker */
         helper[helper_count++] = freya_a64_cbz_w(gen, 10);
-        freya_a64_ldur_w(gen, 10, TOP, -32); /* default kind */
-        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
-        default_ok = freya_a64_b_cond(gen, FREYA_A64_LO);
-        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_RANGE);
-        default_ok2 = freya_a64_b_cond(gen, FREYA_A64_EQ);
-        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PTR);
-        default_ok3 = freya_a64_b_cond(gen, FREYA_A64_EQ);
-        helper[helper_count++] = freya_a64_b_local(gen);
-        freya_a64_patch_here(gen, default_ok);
-        freya_a64_patch_here(gen, default_ok2);
-        freya_a64_patch_here(gen, default_ok3);
         freya_a64_ldur(gen, 10, TOP, -48); /* variant */
         use_default = freya_a64_cbnz(gen, 10);
+        /* The payload wins and transfers; the default is
+           the loser and releases in place. */
+        emit_release_easy(gen, -32, -24, 0, helper,
+                          &helper_count);
         freya_a64_ldur_w(gen, 10, TOP, -60); /* marker */
         freya_a64_sub_imm(gen, 10, 10, 1, 17);
-        freya_a64_ldur(gen, 11, TOP, -40); /* payload bits */
+        freya_a64_ldur(gen, 11, TOP, -40); /* payload word */
         freya_a64_stur_w(gen, 10, TOP, -64);
         freya_a64_stur_w(gen, 31, TOP, -60);
         freya_a64_stur(gen, 11, TOP, -56);
         freya_a64_stp(gen, 31, 31, TOP, -48);
         done = freya_a64_b_local(gen);
         freya_a64_patch_here(gen, use_default);
+        /* The default wins and transfers; the payload is
+           the loser and releases in place. */
+        emit_release_easy(gen, -60, -40, 1, helper,
+                          &helper_count);
         freya_a64_ldp(gen, 10, 11, TOP, -32);
         freya_a64_stp(gen, 10, 11, TOP, -64);
         freya_a64_ldp(gen, 10, 11, TOP, -16);
@@ -1261,6 +1429,10 @@ static int emit_core_method_enum_inline(Gen *gen,
             freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldur_w(gen, 10, TOP, -28); /* inline marker */
         helper[helper_count++] = freya_a64_cbz_w(gen, 10);
+        /* The payload is the loser and releases in place
+           before the boolean replaces the receiver. */
+        emit_release_easy(gen, -28, -8, 1, helper,
+                          &helper_count);
         freya_a64_ldur(gen, 10, TOP, -16); /* variant */
         freya_a64_cmp_reg(gen, 10, 31);
         freya_a64_cset(gen, 10,
@@ -2452,8 +2624,16 @@ FreyaJitCode *freya_jit_compile_general(
                 retain_ptr = freya_a64_b_cond(&gen, FREYA_A64_NE);
                 freya_a64_ldur_w(&gen, 11, TOP, -60);
                 /* inline marker */
-                enum_done = freya_a64_cbnz_w(&gen, 11);
-                freya_a64_patch_here(&gen, retain_ptr);
+                enum_done = freya_a64_cbz_w(&gen, 11);
+                /* A slotted element never reaches here; the
+                   element check sent it to the helper. An
+                   inline payload retains in place. */
+                emit_retain_inline_payload(&gen, -60, -40);
+                {
+                    size_t retained = freya_a64_b_local(&gen);
+                    freya_a64_patch_here(&gen, retain_ptr);
+                    retain_ptr = retained;
+                }
                 freya_a64_ldur(&gen, 11, TOP, -56);
                 freya_a64_ldr(&gen, 12, 11, 0);
                 freya_a64_cmp_reg(&gen, 12, 31);
@@ -2464,6 +2644,7 @@ FreyaJitCode *freya_jit_compile_general(
                     freya_a64_str(&gen, 12, 11, 0);
                     freya_a64_patch_here(&gen, immortal_done);
                 }
+                freya_a64_patch_here(&gen, retain_ptr);
                 freya_a64_patch_here(&gen, enum_done);
                 freya_a64_patch_here(&gen, range_done);
                 freya_a64_patch_here(&gen, done);
