@@ -849,6 +849,34 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             freya_vm_push(vm, freya_value_retain(vm->stack[frame->base + slot]));
             break;
         }
+        case FREYA_OPCODE_TAKE_LOCAL: {
+            /* Move a plain local onto the stack, leaving
+               void behind, instead of retaining a copy the
+               caller then releases from the slot. A slot
+               holding a capture or reference cell is shared
+               with closures or aliases, so it keeps its
+               pointee and the load retains a copy, exactly
+               as LOAD_LOCAL does. Only the JIT splice exit
+               emits this, for the method writeback; the
+               handler keeps the VM semantics identical if
+               a chunk ever carries it. */
+            uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
+            FreyaValue *source = &vm->stack[frame->base + slot];
+            if (source->kind == FREYA_TYPE_CELL ||
+                source->kind == FREYA_TYPE_REFERENCE) {
+                FreyaValue value = *source;
+                while (value.kind == FREYA_TYPE_CELL ||
+                       value.kind == FREYA_TYPE_REFERENCE) {
+                    value = value.array->items[0];
+                }
+                freya_vm_push(vm, freya_value_retain(value));
+            } else {
+                FreyaValue value = *source;
+                *source = freya_value_void();
+                freya_vm_push(vm, value);
+            }
+            break;
+        }
         case FREYA_OPCODE_MAKE_CELL: {
             FreyaValue value = freya_vm_pop(vm);
             FreyaValue cell = freya_value_heap(FREYA_TYPE_CELL, 1);
@@ -1202,40 +1230,22 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_RETURN: {
             FreyaValue value = freya_vm_pop(vm);
             size_t i;
-            FreyaValue self_value = vm->stack[frame->base];
-            while (self_value.kind == FREYA_TYPE_CELL ||
-                   self_value.kind == FREYA_TYPE_REFERENCE) {
-                self_value = self_value.array->items[0];
-            }
             /* The writeback target can be a heap slot (iterator or
-               dynamic state, a cell): store the copy before releasing
-               the old value, which can collect synchronously. */
+               dynamic state, a cell): move self there before
+               releasing the old value, which can collect
+               synchronously. A self slot shared through a
+               capture or reference cell copies instead; see
+               freya_vm_writeback_self. */
             if (frame->writeback_value != NULL) {
-                FreyaValue self_copy = freya_value_retain(self_value);
-                FreyaValue *target = frame->writeback_value;
-                FreyaValue old;
-                while (target->kind == FREYA_TYPE_CELL ||
-                       target->kind == FREYA_TYPE_REFERENCE) {
-                    target = &target->array->items[0];
-                }
-                old = *target;
-                *target = self_copy;
-                freya_value_release(old);
+                freya_vm_writeback_self(&vm->stack[frame->base],
+                                        frame->writeback_value);
             } else if (frame->writeback_slot != (size_t)-1 &&
                        vm->frame_count > 1) {
                 FreyaVmFrame *caller = &vm->frames[vm->frame_count - 2];
-                FreyaValue self_copy = freya_value_retain(self_value);
-                FreyaValue *target =
-                    &vm->stack[caller->base + frame->writeback_slot];
-                while (target->kind == FREYA_TYPE_CELL ||
-                       target->kind == FREYA_TYPE_REFERENCE) {
-                    target = &target->array->items[0];
-                }
-                {
-                    FreyaValue old = *target;
-                    *target = self_copy;
-                    freya_value_release(old);
-                }
+                freya_vm_writeback_self(
+                    &vm->stack[frame->base],
+                    &vm->stack[caller->base +
+                               frame->writeback_slot]);
             }
             /* A session chunk frame keeps its locals: extract
                them for the caller instead of releasing them, so

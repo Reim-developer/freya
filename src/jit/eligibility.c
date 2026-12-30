@@ -367,6 +367,7 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         break;
     case FREYA_OPCODE_LOAD_LOCAL:
     case FREYA_OPCODE_LOAD_RAW_LOCAL:
+    case FREYA_OPCODE_TAKE_LOCAL:
         if (freya_jit_read_u16(chunk, offset + 1) >=
             function->max_locals) {
             return 0;

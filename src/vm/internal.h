@@ -587,6 +587,14 @@ void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
                                      uint16_t step_count,
                                      FreyaSpan span);
 void freya_vm_op_make_reference(FreyaVm *vm);
+/* Method writeback: move a plain self slot into the target,
+   writing through a capture or reference cell there, and
+   release the old receiver after the store. A self slot
+   holding a cell or reference keeps its pointee for the
+   closures or aliases sharing that place, so that case
+   retains a copy of the pointee exactly as before. */
+void freya_vm_writeback_self(FreyaValue *self_slot,
+                             FreyaValue *target);
 void freya_vm_op_deref_reference(FreyaVm *vm);
 void freya_vm_op_identity(FreyaVm *vm, FreyaOpcode opcode);
 void freya_vm_op_collection_compare(FreyaVm *vm, FreyaOpcode opcode);

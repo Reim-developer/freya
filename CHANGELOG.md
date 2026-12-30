@@ -24,6 +24,13 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A method writeback now moves self back into the
+  caller's slot instead of copying it there and then
+  releasing the self copy, in the inlined splice, the
+  VM frame return, and the JIT return helper alike. A
+  self slot shared through a capture or reference cell
+  still copies its pointee, so a closure capturing self
+  keeps reading it after the return.
 - Structure and tuple copies now memcpy the field slots
   and retain only heap fields, instead of zeroing the
   fresh slots and retaining every scalar field.

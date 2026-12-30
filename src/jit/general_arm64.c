@@ -368,6 +368,41 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
     freya_a64_add_imm(gen, TOP, TOP, 32, 17);
 }
 
+/* TAKE_LOCAL: move the 32-byte value at x9 to the operand
+   top and zero the slot, with no retain, mirroring
+   emit_take_local in general.c. A slot holding a capture
+   or reference cell retains a copy of the pointee and
+   leaves the cell in place, exactly as LOAD_LOCAL does; a
+   proven plain kind moves unconditionally. */
+static void emit_take_local(Gen *gen, uint8_t slot_kind) {
+    size_t copy_path[2];
+    size_t done;
+    size_t i;
+    if (!freya_jit_kind_is_proven(slot_kind)) {
+        freya_a64_ldr_w(gen, 10, 9, 0);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_CELL);
+        copy_path[0] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_REFERENCE);
+        copy_path[1] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    }
+    freya_a64_ldp(gen, 10, 11, 9, 0);
+    freya_a64_stp(gen, 10, 11, TOP, 0);
+    freya_a64_ldp(gen, 10, 11, 9, 16);
+    freya_a64_stp(gen, 10, 11, TOP, 16);
+    freya_a64_stp(gen, 31, 31, 9, 0);
+    freya_a64_stp(gen, 31, 31, 9, 16);
+    freya_a64_add_imm(gen, TOP, TOP, 32, 17);
+    if (freya_jit_kind_is_proven(slot_kind)) {
+        return;
+    }
+    done = freya_a64_b_local(gen);
+    for (i = 0; i < 2; i++) {
+        freya_a64_patch_here(gen, copy_path[i]);
+    }
+    emit_load_retain(gen, 1);
+    freya_a64_patch_here(gen, done);
+}
+
 /* Release the owned value in the slot in x9 and zero the
    slot, mirroring emit_release_slot_rcx in general.c: inline
    decrement for a string or array-like count staying
@@ -1854,6 +1889,14 @@ FreyaJitCode *freya_jit_compile_general(
                 emit_load_retain(
                     &gen, opcode == FREYA_OPCODE_LOAD_LOCAL);
             }
+            break;
+        }
+        case FREYA_OPCODE_TAKE_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            uint8_t slot_kind = freya_jit_slot_kind(
+                kind_states, kind_width, offset, slot);
+            emit_local_addr(&gen, slot);
+            emit_take_local(&gen, slot_kind);
             break;
         }
         case FREYA_OPCODE_DUP: {

@@ -426,6 +426,51 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
     EMIT(gen, 0x49, 0x83, 0xc4, 0x20); /* add r12, 32 */
 }
 
+/* TAKE_LOCAL: move the 32-byte value at rsi to the operand
+   top and zero the slot, with no retain. A slot holding a
+   capture or reference cell is shared with closures or
+   aliases, so that case retains a copy of the pointee and
+   leaves the cell in place, exactly as LOAD_LOCAL does; a
+   proven plain kind cannot be a cell, so it moves
+   unconditionally. This is the method splice writeback:
+   self transfers to the caller slot instead of being
+   copied there and then released from the inline local. */
+static void emit_take_local(Gen *gen, uint8_t slot_kind) {
+    size_t copy_path[2];
+    size_t done;
+    size_t i;
+    if (!freya_jit_kind_is_proven(slot_kind)) {
+        EMIT(gen, 0x83, 0x3e, FREYA_TYPE_CELL);
+        /* cmp dword [rsi], cell */
+        copy_path[0] = emit_jcc(gen, 0x84); /* je copy */
+        EMIT(gen, 0x83, 0x3e, FREYA_TYPE_REFERENCE);
+        copy_path[1] = emit_jcc(gen, 0x84); /* je copy */
+    }
+    EMIT(gen, 0x48, 0x8b, 0x06);
+    EMIT(gen, 0x49, 0x89, 0x04, 0x24);
+    EMIT(gen, 0x48, 0x8b, 0x46, 0x08);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x08);
+    EMIT(gen, 0x48, 0x8b, 0x46, 0x10);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x10);
+    EMIT(gen, 0x48, 0x8b, 0x46, 0x18);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0x18);
+    EMIT(gen, 0x31, 0xc0);       /* xor eax, eax */
+    EMIT(gen, 0x48, 0x89, 0x06); /* mov [rsi], rax */
+    EMIT(gen, 0x48, 0x89, 0x46, 0x08);
+    EMIT(gen, 0x48, 0x89, 0x46, 0x10);
+    EMIT(gen, 0x48, 0x89, 0x46, 0x18);
+    EMIT(gen, 0x49, 0x83, 0xc4, 0x20); /* add r12, 32 */
+    if (freya_jit_kind_is_proven(slot_kind)) {
+        return;
+    }
+    done = emit_jmp(gen);
+    for (i = 0; i < 2; i++) {
+        patch_here(gen, copy_path[i]);
+    }
+    emit_load_retain(gen, 1);
+    patch_here(gen, done);
+}
+
 /* Release the owned value in the slot in rcx and zero the
    slot, mirroring freya_value_release exactly. Scalars,
    range, ptr, and inline enums with a scalar payload zero
@@ -2223,6 +2268,15 @@ FreyaJitCode *freya_jit_compile_general(
                 emit_load_retain(
                     &gen, opcode == FREYA_OPCODE_LOAD_LOCAL);
             }
+            break;
+        }
+        case FREYA_OPCODE_TAKE_LOCAL: {
+            uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+            uint8_t slot_kind = freya_jit_slot_kind(
+                kind_states, kind_width, offset, slot);
+            EMIT(&gen, 0x49, 0x8d, 0xb6); /* lea rsi, [r14+slot*32] */
+            freya_emit_u32(&gen.code, (uint32_t)(slot * 32));
+            emit_take_local(&gen, slot_kind);
             break;
         }
         case FREYA_OPCODE_DUP: {
