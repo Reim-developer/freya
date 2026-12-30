@@ -651,14 +651,21 @@ void freya_value_release_slow(FreyaValue value) {
         if (freya_gc_extract_generator_drop(value.array, value.kind)) {
             return;
         }
-        for (i = 0; i < value.array->length; i++) {
+        /* Reverse construction order, so queued
+           generator-drop finalizers drain newest first
+           as locals do at a scope exit. */
+        i = value.array->length;
+        while (i > 0) {
+            i--;
             freya_value_release(value.array->items[i]);
         }
         freya_runtime_pool_array(value.array);
         return;
     }
     if (value.kind == FREYA_TYPE_STRUCT) {
-        for (i = 0; i < value.struct_decl->fields.count; i++) {
+        i = value.struct_decl->fields.count;
+        while (i > 0) {
+            i--;
             freya_value_release(value.struct_fields[i]);
         }
         freya_runtime_pool_slots(value.struct_fields,
@@ -666,7 +673,9 @@ void freya_value_release_slow(FreyaValue value) {
         return;
     }
     if (value.kind == FREYA_TYPE_TUPLE) {
-        for (i = 0; i < value.tuple_length; i++) {
+        i = value.tuple_length;
+        while (i > 0) {
+            i--;
             freya_value_release(value.tuple_fields[i]);
         }
         freya_runtime_pool_slots(value.tuple_fields,

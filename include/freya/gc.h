@@ -114,6 +114,11 @@ typedef struct {
     FreyaValue waiting;
     FreyaValue defers;
     const void *program;
+    /* Enqueue order on this thread, from one. The VM drain
+       uses it to run finalizers in queue order without
+       nesting a finalizer that was already queued when the
+       running cleanup started inside that cleanup. */
+    uint64_t sequence;
 } FreyaGeneratorFinalizer;
 
 /* Deterministic drop: called by the value layer when an
@@ -128,6 +133,16 @@ int freya_gc_extract_generator_drop(FreyaArray *array,
 /* Takes the oldest queued finalizer for program, if any. */
 int freya_gc_take_generator_finalizer(
     const void *program, FreyaGeneratorFinalizer *out);
+/* Takes the oldest queued finalizer for program whose
+   sequence is greater than after_sequence: the finalizers
+   queued since a drain floor was taken. */
+int freya_gc_take_generator_finalizer_after(
+    const void *program, uint64_t after_sequence,
+    FreyaGeneratorFinalizer *out);
+/* The last sequence this thread assigned, or zero when no
+   finalizer has ever queued. A drain floor is this value
+   taken when a cleanup starts running. */
+uint64_t freya_gc_finalizer_sequence(void);
 int freya_gc_has_generator_finalizer(const void *program);
 /* Address of this thread's queued-finalizer count, for the JIT
    context's pending check. Valid on the calling thread, which

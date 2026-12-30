@@ -24,6 +24,17 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Local cleanup order is now identical in the VM and the
+  JIT and on runtime-error unwind: locals release newest
+  first on scope, return, break, and continue exits,
+  interleaved with `DEFER` and `USING` cleanups in
+  last-registered-first order, and a suspended generator
+  or future held by a local runs its cleanups at its place
+  in that order. Generated code previously queued
+  generator-drop finalizers and drained a later one nested
+  inside an earlier cleanup, reversing the observable
+  order; containers likewise release their contents in
+  reverse construction order.
 - Imports have one form: `FROM std::build IMPORT Builder`,
   several names in one statement with an `AS` alias each
   (`FROM std::build IMPORT Builder, Runner AS

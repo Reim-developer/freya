@@ -163,7 +163,12 @@ typedef struct {
     FreyaVmDefer *defers;
     size_t defer_count;
     size_t defer_capacity;
-    int draining_finalizers;
+    /* Finalizers with a sequence at or below this floor
+       were queued before the cleanup now running started;
+       a nested drain leaves them to the outer drain so
+       queue order is sequential, never nested. Zero
+       outside a finalizer cleanup. */
+    uint64_t finalizer_drain_floor;
     int cap_recovery;
     int session_frame;
     FreyaValue *session_locals;

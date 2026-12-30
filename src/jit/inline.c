@@ -794,9 +794,14 @@ static int inline_callees(const FreyaCompiledProgram *program,
                    callee local, leaving the result on the
                    stack. Scalar locals own nothing. */
                 if (general) {
-                    for (i = 0; i < callee->max_locals; i++) {
+                    /* Newest local first, as the compiler's
+                       own scope releases run. */
+                    i = callee->max_locals;
+                    while (i > 0) {
                         uint8_t release[3];
-                        uint16_t slot = (uint16_t)(base + i);
+                        uint16_t slot;
+                        i--;
+                        slot = (uint16_t)(base + i);
                         release[0] =
                             (uint8_t)FREYA_OPCODE_RELEASE_LOCAL;
                         release[1] = (uint8_t)(slot & 0xff);

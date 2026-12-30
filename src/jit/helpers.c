@@ -536,8 +536,15 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
         *target = self_copy;
         freya_value_release(old);
     }
-    for (i = 0; i < vm->stack_count; i++) {
-        FreyaValue old = vm->stack[i];
+    /* Reverse order, mirroring the VM RETURN handler:
+       operand temporaries first, then locals newest
+       first, so queued finalizers drain in destruction
+       order. */
+    i = vm->stack_count;
+    while (i > 0) {
+        FreyaValue old;
+        i--;
+        old = vm->stack[i];
         vm->stack[i] = freya_value_void();
         freya_value_release(old);
     }
