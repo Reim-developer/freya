@@ -207,6 +207,7 @@ void test_regression_222_json_map_backing(void);
 void test_regression_223_method_receiver_move(void);
 void test_regression_224_explicit_binding_modes(void);
 void test_regression_225_function_value_reference(void);
+void test_regression_226_channel_heap_leaf(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -416,5 +417,6 @@ int main(void) {
     RUN_TEST(test_regression_223_method_receiver_move);
     RUN_TEST(test_regression_224_explicit_binding_modes);
     RUN_TEST(test_regression_225_function_value_reference);
+    RUN_TEST(test_regression_226_channel_heap_leaf);
     return UNITY_END();
 }

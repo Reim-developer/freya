@@ -229,6 +229,26 @@ FreyaValue freya_value_string(const char *data, size_t length);
    caller fills exactly length bytes before the value escapes;
    the NUL terminator is already set. */
 FreyaValue freya_value_string_buffer(size_t length, char **data_out);
+/* Transit adoption for a channel leaf value: the sender
+   allocates one plain malloc block shaped exactly like the
+   receiver heap object (header, capacity rounded by the
+   capacity helpers below, payload filled), and the receiver
+   adopts it as its own object in one step instead of copying
+   out of a serialized tree into a second allocation. The
+   block is unaccounted while in transit, like serialized
+   bytes; adoption charges this thread's live-object, total
+   allocation, and byte counters exactly as a pool allocation
+   of the same capacity would, so the later release (pool or
+   free, by exact capacity class) balances on the receiving
+   thread. The caller sets refcount 1, length, and capacity
+   and fills the payload before the block crosses; adoption
+   runs the collector allocation hook on the receiving
+   thread, as every fresh heap object does. */
+size_t freya_value_string_capacity_for(size_t length);
+size_t freya_value_array_capacity_for(size_t length);
+FreyaValue freya_value_string_adopt(FreyaString *string);
+FreyaValue freya_value_array_adopt(FreyaArray *array,
+                                   FreyaTypeKind kind);
 FreyaValue freya_value_string_concat(const FreyaValue *left,
                                      const FreyaValue *right);
 FreyaValue freya_value_array(size_t length); /* elements are void */

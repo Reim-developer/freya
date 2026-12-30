@@ -322,6 +322,53 @@ static void pool_free_string(FreyaString *string) {
     }
 }
 
+/* Capacity a transit block for length payload units must
+   carry so the receiving thread's pool accepts it by exact
+   class on release, or the exact length above the largest
+   class, where release frees it. Mirrors the capacity
+   pool_alloc_string and pool_alloc_array choose. */
+size_t freya_value_string_capacity_for(size_t length) {
+    int class_index = pool_class(pool_string_sizes,
+                                 FREYA_POOL_STRING_CLASSES, length);
+    return class_index >= 0 ? pool_string_sizes[class_index]
+                            : length;
+}
+
+size_t freya_value_array_capacity_for(size_t length) {
+    int class_index = pool_class(pool_array_sizes,
+                                 FREYA_POOL_ARRAY_CLASSES, length);
+    return class_index >= 0 ? pool_array_sizes[class_index]
+                            : length;
+}
+
+/* Adopts a transit block as this thread's heap object; see
+   the declaration in freya/value.h. The charge mirrors pool
+   reuse of the same capacity, so release accounting (which
+   discharges by capacity) balances exactly. */
+FreyaValue freya_value_string_adopt(FreyaString *string) {
+    FreyaValue value = freya_value_void();
+    live_objects++;
+    total_allocations++;
+    charge_bytes(sizeof(FreyaString) + string->capacity + 1);
+    value.kind = FREYA_TYPE_STRING;
+    value.string = string;
+    freya_gc_on_allocation();
+    return value;
+}
+
+FreyaValue freya_value_array_adopt(FreyaArray *array,
+                                   FreyaTypeKind kind) {
+    FreyaValue value = freya_value_void();
+    live_objects++;
+    total_allocations++;
+    charge_bytes(sizeof(FreyaArray) +
+                 array->capacity * sizeof(FreyaValue));
+    value.kind = kind;
+    value.array = array;
+    freya_gc_on_allocation();
+    return value;
+}
+
 /* Frees this thread's pooled storage. Worker threads call this
    before exiting so their pools do not leak with the thread;
    the main thread keeps its pools for the process lifetime. */
