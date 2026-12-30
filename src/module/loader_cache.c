@@ -52,6 +52,7 @@ struct FreyaModuleCache {
     uint64_t tick;
     size_t parse_hits;
     size_t parse_misses;
+    size_t entry_parse_reuses;
 };
 
 static void cache_lock(FreyaModuleCache *cache) {
@@ -137,7 +138,18 @@ void freya_module_cache_stats(const FreyaModuleCache *cache,
     stats_out->parse_misses = cache->parse_misses;
     stats_out->entries = cache->entry_count;
     stats_out->checked_entries = cache->checked_count;
+    stats_out->entry_parse_reuses = cache->entry_parse_reuses;
     cache_unlock(mutable_cache);
+}
+
+void freya_module_cache_note_entry_reuse(
+    FreyaModuleCache *cache) {
+    if (cache == NULL) {
+        return;
+    }
+    cache_lock(cache);
+    cache->entry_parse_reuses++;
+    cache_unlock(cache);
 }
 
 static ParseEntry *cache_find(FreyaModuleCache *cache,

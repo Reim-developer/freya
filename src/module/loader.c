@@ -361,6 +361,27 @@ static uint64_t parse_module_file(Loader *loader,
                                   FreyaProgram *program_out) {
     uint64_t hash =
         freya_loader_content_hash(source, length);
+    /* The retained entry parse: the syntax snapshot of this
+       exact text already lexed and parsed the entry file,
+       so the checked load copies that tree instead of
+       running the front end over the entry a second time.
+       The byte comparison is the stale guard -- a parse
+       retained from a previous version never matches the
+       edited source, and the entry parses fresh. Only the
+       entry file itself reuses; sibling files of a
+       multi-file entry module load as they always have. */
+    if (loader->entry_parse != NULL &&
+        loader->entry_parse->program != NULL &&
+        loader->entry_path != NULL &&
+        strcmp(path, loader->entry_path) == 0 &&
+        loader->entry_parse->length == length &&
+        memcmp(loader->entry_parse->source, source, length) ==
+            0) {
+        *program_out = freya_loader_copy_program(
+            loader->arena, loader->entry_parse->program);
+        freya_module_cache_note_entry_reuse(loader->cache);
+        return hash;
+    }
     FreyaLexResult lexed;
     FreyaParseResult parsed;
     size_t diags_before;
