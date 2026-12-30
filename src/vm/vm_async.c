@@ -794,6 +794,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     int resume_error = 0;
     char resume_message[512];
     size_t i;
+    int shell_owned = 1;
 
     /* Deliver the awaited result or error, when resuming. */
     started = future.array->items[FUT_STARTED].integer_value != 0;
@@ -852,8 +853,14 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     vm->defer_capacity = 0;
     {
         FreyaValue task_defers = future.array->items[FUT_DEFERS];
+        FreyaVmDefer *scratch = vm->gen_scratch_defers;
+        size_t scratch_capacity =
+            vm->gen_scratch_defers_capacity;
         future.array->items[FUT_DEFERS] = freya_value_void();
-        freya_vm_defers_unpack_into(vm, task_defers, NULL, 0);
+        vm->gen_scratch_defers = NULL;
+        vm->gen_scratch_defers_capacity = 0;
+        freya_vm_defers_unpack_into(vm, task_defers, scratch,
+                                    scratch_capacity);
     }
 
     stack_array = future.array->items[FUT_STACK];
@@ -869,9 +876,11 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     }
     vm->poll_stack_capacity = 0;
     memcpy(buffer, stack_array.array->items, count * sizeof *buffer);
+    /* Void the heap slots so the shell, kept to hold the
+       stack again at the next suspend, does not release the
+       transferred values a second time. */
     memset(stack_array.array->items, 0, count * sizeof *buffer);
     future.array->items[FUT_STACK] = freya_value_void();
-    freya_value_release(stack_array);
     fut_set_state(future, FUT_RUNNING);
     future.array->items[FUT_STARTED] = freya_value_integer(1);
 
@@ -969,8 +978,16 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
         /* Awaited a pending future: record the wait, register as
            a waiter, and enqueue the dependency. */
         FreyaValue awaited = vm->yield_value;
-        FreyaValue suspended_stack =
-            freya_value_array_raw(vm->stack_count);
+        FreyaValue suspended_stack;
+        if (stack_array.array->capacity >= vm->stack_count) {
+            suspended_stack = stack_array;
+            suspended_stack.array->length = vm->stack_count;
+        } else {
+            freya_value_release(stack_array);
+            suspended_stack =
+                freya_value_array_raw(vm->stack_count);
+        }
+        shell_owned = 0;
         memcpy(suspended_stack.array->items, vm->stack,
                vm->stack_count * sizeof *suspended_stack.array->items);
         future.array->items[FUT_STACK] = suspended_stack;
@@ -1054,6 +1071,12 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
         freya_vm_future_complete(vm, future, result);
     }
 
+    if (shell_owned) {
+        /* The task finished, failed, or exited without
+           suspending, so the shell never held the stack
+           again. */
+        freya_value_release(stack_array);
+    }
     if (vm->poll_stack == NULL) {
         vm->poll_stack = vm->stack;
         vm->poll_stack_capacity = vm->stack_capacity;
@@ -1079,7 +1102,12 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
         freya_value_release(saved_result);
     }
     vm->suspended = saved_suspended;
-    free(vm->defers);
+    if (vm->gen_scratch_defers == NULL) {
+        vm->gen_scratch_defers = vm->defers;
+        vm->gen_scratch_defers_capacity = vm->defer_capacity;
+    } else {
+        free(vm->defers);
+    }
     vm->defers = saved_defers;
     vm->defer_count = saved_defer_count;
     vm->defer_capacity = saved_defer_capacity;
