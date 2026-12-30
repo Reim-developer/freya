@@ -1210,7 +1210,8 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                 FreyaValue self_copy = freya_value_retain(self_value);
                 FreyaValue *target = frame->writeback_value;
                 FreyaValue old;
-                while (target->kind == FREYA_TYPE_REFERENCE) {
+                while (target->kind == FREYA_TYPE_CELL ||
+                       target->kind == FREYA_TYPE_REFERENCE) {
                     target = &target->array->items[0];
                 }
                 old = *target;

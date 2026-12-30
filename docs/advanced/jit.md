@@ -343,7 +343,12 @@ inlined into, because a live VM frame must transfer slot for
 slot; general code inlines under both entries, with the resume
 dispatch mapping each original loop head to its transformed
 offset and the transfer zeroing the inline area below the
-operand stack. A known small leaf closure inlines the same way
+operand stack. A small leaf method call inlines into a general
+caller the same way, with the receiver as argument zero; the
+splice exit copies self back to the caller's writeback slot,
+writing through a capture or reference cell there, before
+releasing the callee locals, exactly as a frame return does. A
+known small leaf closure inlines the same way
 into a general caller, behind a run-time guard on the closure
 value itself: a matching closure binds its arguments and its
 retained captures - a captured mutable cell, a captured

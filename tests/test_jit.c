@@ -773,13 +773,19 @@ static void test_heap_closures_cells(void) {
 }
 
 static void test_heap_methods_writeback(void) {
+    /* bump calls step, so it is not a leaf and compiles as
+       its own function instead of splicing into main; the
+       writeback then runs through the general call path. */
     expect_heap_differential(
+        "PRIVATE FUNCTION step(by: integer) RETURNS integer:\n"
+        "\tRETURN by\n"
+        "END FUNCTION step\n"
         "PRIVATE STRUCTURE Counter:\n"
         "\tPUBLIC FIELD value: integer\n"
         "END STRUCTURE Counter\n"
         "IMPLEMENT Counter:\n"
         "\tPUBLIC FUNCTION bump(MUTABLE VARIABLE SELF: Counter, by: integer) RETURNS integer:\n"
-        "\t\tBIND SELF.value + by TO SELF.value\n"
+        "\t\tBIND SELF.value + step(by) TO SELF.value\n"
         "\t\tRETURN SELF.value\n"
         "\tEND FUNCTION bump\n"
         "END IMPLEMENT Counter\n"

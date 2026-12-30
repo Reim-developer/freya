@@ -24,6 +24,13 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A small leaf method call now inlines into a general JIT
+  caller like a small leaf function or closure, with the
+  mutable-self writeback copied back through a capture or
+  reference cell in the receiver slot; the non-inlined
+  writeback likewise writes through the cell instead of
+  replacing it, so a closure capturing the receiver no
+  longer reads a stale value after the caller tiers up.
 - Local cleanup order is now identical in the VM and the
   JIT and on runtime-error unwind: locals release newest
   first on scope, return, break, and continue exits,
