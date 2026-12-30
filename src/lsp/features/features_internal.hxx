@@ -50,7 +50,8 @@ inline const std::vector<std::string> &keywords() {
         "ENUMERATION", "EQUAL", "ERROR", "EXAMPLE", "FALSE", "FIELD",
         "FOREIGN", "FOR", "FROM", "FUNCTION", "GENERATOR",
         "GENERIC", "GREATER", "IDENTICAL", "IF", "IMPLEMENT",
-        "IMPORT", "IN", "LESS", "LIBRARY", "MATCH", "MUTABLE",
+        "IMMUTABLE", "IMPORT", "IN", "LESS", "LIBRARY", "MATCH",
+        "MUTABLE",
         "NEW", "NOT",
         "EMPTY", "EXPORT", "NATIVE", "NOTHING", "OF", "OTHERWISE", "OVERLOAD",
         "OR", "PRIVATE",
@@ -58,7 +59,7 @@ inline const std::vector<std::string> &keywords() {
         "RETURNS", "SELECT", "SELF", "SETUP", "SHADOW", "STATIC",
         "STRING", "STRUCTURE", "SYMBOL", "TEARDOWN", "TEST",
         "THAN", "THEN", "TO", "TRAIT", "TRUE", "TYPE", "UNSAFE",
-        "USING", "VARIABLE", "WHEN", "WHERE", "WHILE",
+        "USING", "VALUE", "VARIABLE", "WHEN", "WHERE", "WHILE",
         "YIELD",
     };
     return words;

@@ -188,20 +188,21 @@ anonymous function.
 
 ## Functions
 
-A parameter may declare a literal default: `name: string =
+A parameter may declare a literal default: `IMMUTABLE VALUE name: string =
 "world"`. Defaults are literals only (`integer`, `float`, `boolean`,
 `string`, with a leading `-` on numbers), matching constants.
 Parameters with defaults must come after every required parameter.
 A parameter may alias the caller's place instead of copying
-it: `REFERENCE name: T`, or `MUTABLE REFERENCE name: T` when
-the parameter may rebind locally. A function may return a
+it: `IMMUTABLE REFERENCE name: T`, or
+`MUTABLE REFERENCE name: T` when the parameter may rebind
+locally. A function may return a
 reference with `RETURNS IMMUTABLE REFERENCE T`, and an inherent or class
-method may declare `REFERENCE SELF: SELF` to observe the
+method may declare `IMMUTABLE REFERENCE SELF: SELF` to observe the
 receiver place itself, including reentrant mutation. Reference
 parameters cannot have defaults and cannot be variadic.
 Overload members cannot differ only by reference mode, and a
 trait implementation must match the declared reference modes.
-The last parameter may be variadic: `values: integer...` collects the
+The last parameter may be variadic: `IMMUTABLE VALUE values: integer...` collects the
 trailing positional arguments into an `ARRAY OF integer` local. It may follow
 defaulted parameters, cannot itself have a default, and cannot be
 passed by name. `SELF` cannot have a default or be variadic.

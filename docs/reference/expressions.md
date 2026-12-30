@@ -246,7 +246,7 @@ parameter names are known. Builtins, core methods, enumeration variants,
 function fields, and function values reject named arguments; pass
 positionally. A parameter may declare a literal default; defaults
 must come after every required parameter. The last parameter may be
-variadic (`values: integer...`), collecting trailing positional
+variadic (`IMMUTABLE VALUE values: integer...`), collecting trailing positional
 arguments into an array. It cannot itself have a default and cannot
 be passed by name.
 

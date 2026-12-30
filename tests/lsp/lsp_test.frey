@@ -607,6 +607,11 @@ PRIVATE FUNCTION completion_checks(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 	BIND done.0 TO s
 	s.check("completion general", client::contains_str(done.1, "greet") AND
 		client::contains_str(done.1, "FUNCTION"), done.1.join(","))
+	s.check("completion binding mode keywords",
+		client::contains_str(done.1, "IMMUTABLE") AND
+		client::contains_str(done.1, "MUTABLE") AND
+		client::contains_str(done.1, "VALUE") AND
+		client::contains_str(done.1, "REFERENCE"), done.1.join(","))
 	RETURN s
 END FUNCTION completion_checks
 
