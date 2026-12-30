@@ -184,22 +184,32 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         }
     }
     if (function->return_is_reference) {
-        freya_checker_diag(
-            checker, expr->span, FREYA_DIAG_TYPE_INVALID,
-            "an anonymous function cannot return a reference; "
-            "Function(IMMUTABLE VALUE ...) returns T cannot express the mode, so "
-            "declare a named function");
+        freya_checker_reference_kind_allowed(
+            checker, function->return_type, expr->span,
+            "a reference return");
+        if (function->is_async) {
+            freya_checker_diag(
+                checker, expr->span,
+                FREYA_DIAG_CONCURRENCY_ASYNC,
+                "an asynchronous anonymous function cannot "
+                "return a reference; the place cannot cross "
+                "the suspension boundary as a Future element");
+        }
+        if (function->is_generator) {
+            freya_checker_diag(
+                checker, expr->span, FREYA_DIAG_TYPE_INVALID,
+                "a generator anonymous function cannot return "
+                "a reference; yield values, not places");
+        }
     }
     for (i = 0; i < function->params.count; i++) {
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, i);
         size_t j;
         if (param->is_reference) {
-            freya_checker_diag(
-                checker, param->span, FREYA_DIAG_TYPE_INVALID,
-                "an anonymous function cannot take a reference "
-                "parameter; Function(IMMUTABLE VALUE ...) returns T cannot express "
-                "the mode, so declare a named function");
+            freya_checker_reference_kind_allowed(
+                checker, param->type, param->span,
+                "a reference parameter");
         }
         freya_checker_validate_type(checker, param->type, 0, "a parameter");
         for (j = 0; j < i; j++) {
@@ -261,7 +271,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
                 function->return_type->kind == FREYA_TYPE_FUTURE
             ? function->return_type->elem
             : function->return_type;
-    checker->return_is_reference = 0;
+    checker->return_is_reference = function->return_is_reference;
     checker->in_async = function->is_async;
     checker->in_unsafe = 0;
     checker->yield_type =

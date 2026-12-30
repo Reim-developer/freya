@@ -1159,6 +1159,13 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             }
             return freya_checker_error_type(checker, expr->span);
         }
+        if (arg->return_type->binding_is_reference) {
+            freya_checker_diag(
+                checker, expr->span, FREYA_DIAG_CONCURRENCY_SEND,
+                "a thread cannot return a reference; the place "
+                "names the worker heap - return a value or "
+                "send it over a channel");
+        }
         {
             const char *blocked =
                 freya_checker_nontransferable_kind(arg->return_type);

@@ -290,13 +290,15 @@ int freya_checker_extern_type_ok(const FreyaType *type, int is_return) {
     case FREYA_TYPE_VOID:
         return is_return;
     case FREYA_TYPE_FUNCTION:
-        if (is_return || type->params.count > 6) {
+        if (is_return || type->params.count > 6 ||
+            type->return_type->binding_is_reference) {
             return 0;
         }
         for (i = 0; i < type->params.count; i++) {
             const FreyaType *param = *(FreyaType *const *)freya_vec_get(
                 &type->params, i);
-            if (!freya_checker_extern_type_ok(param, 0) ||
+            if (param->binding_is_reference ||
+                !freya_checker_extern_type_ok(param, 0) ||
                 param->kind == FREYA_TYPE_FUNCTION) {
                 return 0;
             }

@@ -460,7 +460,7 @@ static void verify_function(Verify *verify,
     if (function->return_is_reference &&
         (function->is_native || function->is_foreign ||
          function->is_async || function->is_generator ||
-         function->is_constructor || function->is_lambda)) {
+         function->is_constructor)) {
         verify_fail(verify, function->span,
                     "reference return on a function kind that "
                     "cannot return a place");
@@ -482,7 +482,7 @@ static void verify_function(Verify *verify,
         if (param->is_reference &&
             (param->is_variadic ||
              param->default_value != NULL || function->is_native ||
-             function->is_foreign || function->is_lambda)) {
+             function->is_foreign)) {
             verify_fail(verify, param->span,
                         "reference parameter on a function kind "
                         "that cannot take a place");

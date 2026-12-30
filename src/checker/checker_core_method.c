@@ -164,18 +164,24 @@ static FreyaType *closure_arg(FreyaChecker *checker, FreyaExpr *expr,
         return actual;
     }
     if (actual->params.count != 1 ||
+        (*(FreyaType **)freya_vec_get(&actual->params, 0))
+            ->binding_is_reference ||
+        actual->return_type->binding_is_reference ||
         !freya_type_equal(*(FreyaType **)freya_vec_get(&actual->params, 0),
                           param) ||
         (returned != NULL &&
          !freya_type_equal(actual->return_type, returned))) {
+        char param_buffer[160];
+        char returned_buffer[160];
         freya_checker_diag(checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
                            "%s expects Function(IMMUTABLE VALUE %s) returns %s, found %s", what,
-                           freya_type_name(param, name_buffer,
-                                           sizeof name_buffer),
+                           freya_type_name(param, param_buffer,
+                                           sizeof param_buffer),
                            returned == NULL
                                ? "?"
-                               : freya_type_name(returned, name_buffer,
-                                                 sizeof name_buffer),
+                               : freya_type_name(returned,
+                                                 returned_buffer,
+                                                 sizeof returned_buffer),
                            freya_type_name(actual, name_buffer,
                                            sizeof name_buffer));
     }
@@ -580,6 +586,11 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                 FreyaType *closure = arg_type(checker, expr, 0, NULL);
                 if (closure->kind != FREYA_TYPE_FUNCTION ||
                     closure->params.count != 2 ||
+                    (*(FreyaType **)freya_vec_get(&closure->params, 0))
+                        ->binding_is_reference ||
+                    (*(FreyaType **)freya_vec_get(&closure->params, 1))
+                        ->binding_is_reference ||
+                    closure->return_type->binding_is_reference ||
                     !freya_type_equal(
                         *(FreyaType **)freya_vec_get(&closure->params, 0),
                         inner) ||
