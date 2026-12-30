@@ -274,29 +274,32 @@ General path:
   decrement, allocation, or exit; it cannot change which objects
   are collected. Maps, strings, out-of-bounds indexes, and
   structure/tuple elements take the shared helper. An
-  enumeration element whose payload is a scalar (void, a
-  numeric kind, character, or boolean) copies inline, because
-  that payload lives in the value itself; an enumeration with
-  a heap payload takes the helper.
-- Enumeration construction with a scalar payload, the tag and
-  payload reads of such an enumeration, a borrowed payload
-  read that ends a `LOAD_PATH` walk, and `value_or`,
-  `is_some`, `is_none`, `is_success`, and `is_failure` on
-  `Maybe` and `Result` values with a scalar payload are
-  emitted inline on x86-64 and ARM64: no payload slot is
-  allocated and no helper is called. A heap payload, a heap
-  `value_or` default, and a queued finalizer (the shared
-  handler is the finalizer safepoint) take the shared
-  handler with the operands intact, so identity, mutation
-  through a reference binding, cycle collection, and
-  diagnostics are unchanged. A reference pattern binding
-  materializes a private payload slot before the first
-  write, exactly where the old representation already had
-  one.
+  enumeration element whose payload is a single word copies
+  inline and retains that payload in place, because the
+  payload lives in the value itself; an enumeration with a
+  wider payload takes the helper.
+- Enumeration construction with a single-word payload (a
+  scalar, a string, an array, a map, a function, or any
+  other shared heap object), the tag and payload reads of
+  such an enumeration, a borrowed payload read that ends a
+  `LOAD_PATH` walk, and `value_or`, `is_some`, `is_none`,
+  `is_success`, and `is_failure` on `Maybe` and `Result`
+  values are emitted inline on x86-64 and ARM64: no payload
+  slot is allocated and no helper is called. A wider
+  payload (a structure, a tuple, a nested enumeration, or a
+  range), a losing `value_or` value whose release would
+  free it or run the cycle-collector hook, and a queued
+  finalizer (the shared handler is the finalizer safepoint)
+  take the shared handler with the operands intact, so
+  identity, mutation through a reference binding, cycle
+  collection, and diagnostics are unchanged. A reference
+  pattern binding materializes a private payload slot
+  before the first write, exactly where the old
+  representation already had one.
 - Infallible operations that never grow the stack -- field
-  load, enumeration tag and payload with a heap payload,
+  load, enumeration tag and payload with a wider payload,
   array, tuple, and structure construction, enumeration
-  construction with a heap payload, cell creation, and
+  construction with a wider payload, cell creation, and
   concatenation -- call specialized helpers with the
   operand-stack top pointer directly, without stack-count
   synchronization, span lookup, dispatch, or frame reload.
