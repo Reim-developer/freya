@@ -517,6 +517,27 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
         state->sources[state->count] = value.array;
         state->nodes[state->count] = node;
         state->count++;
+        if (value.kind == FREYA_TYPE_MAP ||
+            value.kind == FREYA_TYPE_SET) {
+            /* A collection crosses as its live entries alone
+               (interleaved pairs for a map, elements for a
+               set); the bucket region is derived state the
+               receiving side rebuilds by inserting, so the
+               backing layout never crosses the thread
+               boundary. */
+            size_t stride = value.kind == FREYA_TYPE_MAP ? 2 : 1;
+            const FreyaValue *entries =
+                freya_vm_map_entries(&value);
+            node->length = freya_vm_map_count(&value) * stride;
+            node->items = (Serial **)freya_xrealloc(
+                NULL, (node->length == 0 ? 1 : node->length) *
+                          sizeof *node->items);
+            for (i = 0; i < node->length; i++) {
+                node->items[i] =
+                    serialize_value(state, entries[i], depth + 1);
+            }
+            return node;
+        }
         node->length = value.array->length;
         if (value.kind == FREYA_TYPE_ARRAY && node->length > 0) {
             /* Flat fast path: one scalar kind throughout
@@ -591,6 +612,33 @@ typedef struct {
     size_t capacity;
 } MaterializeState;
 
+/* Registers a materialized array-like value under its node id
+   before its contents fill, so a cycle back to it resolves to
+   the same object. */
+static void materialize_register(MaterializeState *state,
+                                 const Serial *node,
+                                 FreyaValue value) {
+    if (node->id > state->count) {
+        if (node->id > state->capacity) {
+            size_t capacity = state->capacity == 0
+                                  ? 16
+                                  : state->capacity;
+            size_t i;
+            while (capacity < node->id) {
+                capacity *= 2;
+            }
+            state->values = (FreyaValue *)freya_xrealloc(
+                state->values, capacity * sizeof *state->values);
+            for (i = state->capacity; i < capacity; i++) {
+                state->values[i] = freya_value_void();
+            }
+            state->capacity = capacity;
+        }
+        state->count = node->id;
+    }
+    state->values[node->id - 1] = freya_value_retain(value);
+}
+
 static FreyaValue materialize_value(MaterializeState *state,
                                     const Serial *node) {
     FreyaValue value;
@@ -631,32 +679,39 @@ static FreyaValue materialize_value(MaterializeState *state,
         return native_handle_value(FREYA_TYPE_JOIN_HANDLE,
                                    node->native,
                                    FREYA_NATIVE_JOIN_TAG);
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET: {
+        /* Entries crossed alone; insert rebuilds the buckets
+           on this side. Registering first keeps a collection
+           containing itself one object after the crossing. */
+        size_t stride = node->kind == FREYA_TYPE_MAP ? 2 : 1;
+        value = node->kind == FREYA_TYPE_MAP
+                    ? freya_vm_map_new_sized(node->length / 2)
+                    : freya_vm_set_new();
+        materialize_register(state, node, value);
+        for (i = 0; i + stride <= node->length; i += stride) {
+            if (node->kind == FREYA_TYPE_MAP) {
+                FreyaValue key =
+                    materialize_value(state, node->items[i]);
+                FreyaValue entry_value =
+                    materialize_value(state, node->items[i + 1]);
+                freya_vm_map_insert_owned(&value, key,
+                                          entry_value);
+            } else {
+                freya_vm_set_insert_owned(
+                    &value,
+                    materialize_value(state, node->items[i]));
+            }
+        }
+        return value;
+    }
     case FREYA_TYPE_ARRAY:
     case FREYA_TYPE_FUNCTION:
     case FREYA_TYPE_CELL:
     case FREYA_TYPE_REFERENCE:
-    case FREYA_TYPE_MAP:
-    case FREYA_TYPE_SET:
     case FREYA_TYPE_DYNAMIC:
         value = freya_value_heap(node->kind, node->length);
-        if (node->id > state->count) {
-            if (node->id > state->capacity) {
-                size_t capacity = state->capacity == 0
-                                      ? 16
-                                      : state->capacity;
-                while (capacity < node->id) {
-                    capacity *= 2;
-                }
-                state->values = (FreyaValue *)freya_xrealloc(
-                    state->values, capacity * sizeof *state->values);
-                for (i = state->capacity; i < capacity; i++) {
-                    state->values[i] = freya_value_void();
-                }
-                state->capacity = capacity;
-            }
-            state->count = node->id;
-        }
-        state->values[node->id - 1] = freya_value_retain(value);
+        materialize_register(state, node, value);
         if (node->flat_kind != 0) {
             const uint64_t *slots = (const uint64_t *)node->bytes;
             for (i = 0; i < node->length; i++) {

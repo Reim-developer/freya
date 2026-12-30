@@ -508,10 +508,8 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
         return 1;
     }
     case FREYA_TYPE_SET: {
-        size_t count =
-            (size_t)value->array->items[2].integer_value;
-        const FreyaValue *entries =
-            value->array->items[0].array->items;
+        size_t count = freya_vm_map_count(value);
+        const FreyaValue *entries = freya_vm_map_entries(value);
         FreyaValue array = freya_value_array(count);
         for (i = 0; i < count; i++) {
             if (!value_to_json(vm, &entries[i], depth + 1,

@@ -202,6 +202,7 @@ void test_regression_217_spawned_list_compaction(void);
 void test_regression_218_json_direct_stringify(void);
 void test_regression_219_struct_copy_memcpy(void);
 void test_regression_220_channel_eager_poll(void);
+void test_regression_222_json_map_backing(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -406,5 +407,6 @@ int main(void) {
     RUN_TEST(test_regression_218_json_direct_stringify);
     RUN_TEST(test_regression_219_struct_copy_memcpy);
     RUN_TEST(test_regression_220_channel_eager_poll);
+    RUN_TEST(test_regression_222_json_map_backing);
     return UNITY_END();
 }

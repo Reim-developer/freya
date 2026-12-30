@@ -390,17 +390,16 @@ static int assert_values_equal(const FreyaValue *left,
         return 1;
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_SET: {
-        /* Order-insensitive, like collection ==. Layout is the
-           collection contract in vm_collection.c: entries array,
-           buckets, live count. */
+        /* Order-insensitive, like collection ==. Entries and
+           count come through the collection accessors, whose
+           layout contract lives in vm_collection.c. */
         size_t stride = left->kind == FREYA_TYPE_MAP ? 2 : 1;
-        size_t count =
-            (size_t)left->array->items[2].integer_value;
+        size_t count = freya_vm_map_count(left);
         const FreyaValue *left_entries =
-            left->array->items[0].array->items;
+            freya_vm_map_entries(left);
         const FreyaValue *right_entries =
-            right->array->items[0].array->items;
-        if (count != (size_t)right->array->items[2].integer_value) {
+            freya_vm_map_entries(right);
+        if (count != freya_vm_map_count(right)) {
             return 0;
         }
         for (i = 0; i < count; i++) {
@@ -555,9 +554,8 @@ static void display_value(AssertDisplay *display,
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_SET: {
         size_t stride = value->kind == FREYA_TYPE_MAP ? 2 : 1;
-        size_t count = (size_t)value->array->items[2].integer_value;
-        const FreyaValue *entries =
-            value->array->items[0].array->items;
+        size_t count = freya_vm_map_count(value);
+        const FreyaValue *entries = freya_vm_map_entries(value);
         display_text(display, "{");
         for (i = 0; i < count; i++) {
             if (i > 0) display_text(display, ", ");

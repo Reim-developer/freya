@@ -55,7 +55,10 @@
      node: their lifetime is the value's own, and no
      per-parse arena can outlive values that escape the
      parse, alias through maps, or enter reference cycles
-     the collector must walk.
+     the collector must walk. An object map itself is two
+     heap objects, the shell and one backing holding its
+     entries and buckets together (see vm_collection.c),
+     presized exactly to the object's entry count.
    - Numbers are float: integers above 2^53 lose precision, a
      number that overflows float is a Failure, -0 keeps its sign,
      and stringifying a non-finite number is a runtime error
