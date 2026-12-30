@@ -1406,7 +1406,7 @@ static int emit_core_method_push_inline(Gen *gen,
     freya_a64_cmp_imm(gen, 10, 2);
     helper[helper_count++] =
         freya_a64_b_cond(gen, FREYA_A64_NE);
-    freya_a64_add_imm(gen, 12, FRAME,
+    freya_a64_add_imm(gen, 12, SLOTS,
                       (uint64_t)writeback * 32, 17);
     freya_a64_ldr_w(gen, 10, 12, 0); /* writeback kind */
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
