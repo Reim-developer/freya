@@ -1,10 +1,10 @@
 COMMENT
-DESCRIPTION
-The core::net module, declared in ../../build.frey and
-split across this file and net/extra.frey: declarations
-merge, and the private base below is visible in both
-files and nowhere else.
-END DESCRIPTION
+	DESCRIPTION
+	The core::net module, declared in ../../build.frey and
+	split across this file and net/extra.frey: declarations
+	merge, and the private base below is visible in both
+	files and nowhere else.
+	  END DESCRIPTION
 END COMMENT
 PUBLIC IMMUTABLE VALUE CONSTANT NET: integer = 7
 

@@ -3,17 +3,17 @@ FROM std IMPORT env
 FROM std IMPORT fs
 
 COMMENT
-DESCRIPTION
-A small Hippo suite: explicit registration, a fixture
-with setup and teardown, assertions that report every
-failure, and the runner's filter/list/shard arguments.
+	DESCRIPTION
+	A small Hippo suite: explicit registration, a fixture
+	with setup and teardown, assertions that report every
+	failure, and the runner's filter/list/shard arguments.
 
-  freya pkg install
-  freya run src/main.frey
-  freya run src/main.frey -- --list
-  freya run src/main.frey -- --filter fixture
-  freya run src/main.frey -- --shard 1/2
-END DESCRIPTION
+	  freya pkg install
+	  freya run src/main.frey
+	  freya run src/main.frey -- --list
+	  freya run src/main.frey -- --filter fixture
+	  freya run src/main.frey -- --shard 1/2
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION setup() RETURNS IMMUTABLE VALUE string:
 	MATCH hippo::temp_dir("hippo-example"):
@@ -22,16 +22,18 @@ PRIVATE FUNCTION setup() RETURNS IMMUTABLE VALUE string:
 			MATCH dir.write("greeting.txt", "hello, hippo\n"):
 				CASE Success(IMMUTABLE VALUE _):
 					RETURN EMPTY STRING
-				END
+				  END
+
 				CASE Failure(IMMUTABLE VALUE message):
 					RETURN message
-				END
-			END
-		END
+				  END
+			  END
+		  END
+
 		CASE Failure(IMMUTABLE VALUE message):
 			RETURN message
-		END
-	END
+		  END
+	  END
 END FUNCTION setup
 
 PRIVATE FUNCTION teardown() RETURNS IMMUTABLE VALUE void:
@@ -40,8 +42,8 @@ PRIVATE FUNCTION teardown() RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE removed: Result OF integer AND string = fs::remove_all(dir)
 		IF removed.is_failure():
 			print("teardown: could not remove {dir}")
-		END
-	END
+		  END
+	  END
 END FUNCTION teardown
 
 PRIVATE FUNCTION arithmetic() RETURNS IMMUTABLE VALUE hippo::Outcome:
@@ -60,19 +62,23 @@ PRIVATE FUNCTION fixture_files() RETURNS IMMUTABLE VALUE hippo::Outcome:
 	MATCH fs::read("{dir}/greeting.txt"):
 		CASE Success(IMMUTABLE VALUE content):
 			ctx.eq_string("greeting file", content, "hello, hippo\n")
-		END
+		  END
+
 		CASE Failure(IMMUTABLE VALUE message):
 			ctx.check("greeting readable", FALSE, message)
-		END
-	END
+		  END
+	  END
+
 	MATCH fs::glob(dir, "*.txt"):
 		CASE Success(IMMUTABLE VALUE names):
 			ctx.eq_integer("glob finds the greeting", len(names), 1)
-		END
+		  END
+
 		CASE Failure(IMMUTABLE VALUE message):
 			ctx.check("glob runs", FALSE, message)
-		END
-	END
+		  END
+	  END
+
 	RETURN ctx.outcome()
 END FUNCTION fixture_files
 

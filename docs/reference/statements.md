@@ -222,9 +222,10 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     FOR IMMUTABLE VALUE x: integer IN xs:
         IF x EQUAL 1:
             BIND 20 TO xs AT 1
-        END
+          END
+
         print(x)
-    END
+      END
 END FUNCTION main
 ```
 
@@ -251,9 +252,10 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MATCH maybe:
         CASE Some(IMMUTABLE VALUE value):
             print(value + 1)
-        END
+          END
+
         CASE None THEN print(0)
-    END
+      END
 END FUNCTION main
 ```
 
@@ -311,11 +313,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     SELECT:
         CASE IMMUTABLE VALUE value = ch.recv():
             print(value.value_or(-1))
-        END
+          END
+
         DEFAULT:
             print("closed and drained")
-        END
-    END
+          END
+      END
 END FUNCTION main
 ```
 
@@ -353,7 +356,7 @@ END STRUCTURE Connection
 IMPLEMENT Connection:
     PUBLIC FUNCTION close(MUTABLE VALUE SELF: Connection) RETURNS IMMUTABLE VALUE void:
         print("closed " + SELF.name)
-    END FUNCTION close
+      END FUNCTION close
 END IMPLEMENT Connection
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -361,7 +364,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     USING MUTABLE VALUE conn: Connection = NEW Connection(name: "db"):
         DEFER print("block cleanup")
         print("using " + conn.name)
-    END
+      END
+
     print("after block")
 END FUNCTION main
 ```

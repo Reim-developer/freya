@@ -1,40 +1,45 @@
 COMMENT
-DESCRIPTION
-Assertion and test-harness helpers, written in Freya.
-Import with: FROM std IMPORT testing
+	DESCRIPTION
+	Assertion and test-harness helpers, written in Freya.
+	Import with: FROM std IMPORT testing
 
-Native testing (test "...": blocks, freya test, and the builtin
-assert_eq/assert_ne/assert_true/assert_false) is the primary
-mechanism; see docs/advanced/testing.md. This module is kept for
-programs already using the harness.
-END DESCRIPTION
+	Native testing (test "...": blocks, freya test, and the builtin
+	assert_eq/assert_ne/assert_true/assert_false) is the primary
+	mechanism; see docs/advanced/testing.md. This module is kept for
+	programs already using the harness.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION assert_eq_integer(IMMUTABLE VALUE actual: integer, IMMUTABLE VALUE expected: integer, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void:
+EXPORT FUNCTION assert_eq_integer(IMMUTABLE VALUE actual: integer,
+	IMMUTABLE VALUE expected: integer, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void:
 	assert(actual EQUAL expected, "{label}: expected {expected}, got {actual}")
 END FUNCTION assert_eq_integer
 
-EXPORT FUNCTION assert_eq_string(IMMUTABLE VALUE actual: string, IMMUTABLE VALUE expected: string, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void:
+EXPORT FUNCTION assert_eq_string(IMMUTABLE VALUE actual: string, IMMUTABLE VALUE expected: string,
+	IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void:
 	assert(actual EQUAL expected, "{label}: expected \"{expected}\", got \"{actual}\"")
 END FUNCTION assert_eq_string
 
-EXPORT FUNCTION assert_eq_boolean(IMMUTABLE VALUE actual: boolean, IMMUTABLE VALUE expected: boolean, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void:
+EXPORT FUNCTION assert_eq_boolean(IMMUTABLE VALUE actual: boolean,
+	IMMUTABLE VALUE expected: boolean, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void:
 	assert(actual EQUAL expected, "{label}: expected {expected}, got {actual}")
 END FUNCTION assert_eq_boolean
 
-EXPORT FUNCTION assert_true(IMMUTABLE VALUE condition: boolean, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void:
+EXPORT FUNCTION assert_true(IMMUTABLE VALUE condition: boolean,
+	IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void:
 	assert(condition, label)
 END FUNCTION assert_true
 
-EXPORT FUNCTION assert_false(IMMUTABLE VALUE condition: boolean, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void:
+EXPORT FUNCTION assert_false(IMMUTABLE VALUE condition: boolean,
+	IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void:
 	assert(NOT condition, label)
 END FUNCTION assert_false
 
 COMMENT
-DESCRIPTION
-A counting harness: check records a result and prints only
-failures; summary prints the totals and returns the exit code
-main should return (0 when everything passed).
-END DESCRIPTION
+	DESCRIPTION
+	A counting harness: check records a result and prints only
+	failures; summary prints the totals and returns the exit code
+	main should return (0 when everything passed).
+	  END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Harness:
 	EXPORT MUTABLE VALUE FIELD passed: integer
@@ -53,28 +58,33 @@ IMPLEMENT Harness:
 		ELSE:
 			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}")
-		END
-	END FUNCTION check
-	EXPORT FUNCTION check_eq_integer(MUTABLE VALUE SELF: Harness, IMMUTABLE VALUE label: string, IMMUTABLE VALUE actual: integer,
+		  END
+	  END FUNCTION check
+
+	EXPORT FUNCTION check_eq_integer(MUTABLE VALUE SELF: Harness, IMMUTABLE VALUE label: string,
+		IMMUTABLE VALUE actual: integer,
 		IMMUTABLE VALUE expected: integer) RETURNS IMMUTABLE VALUE void:
 		IF actual EQUAL expected:
 			BIND SELF.passed + 1 TO SELF.passed
 		ELSE:
 			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}: expected {expected}, got {actual}")
-		END
-	END FUNCTION check_eq_integer
-	EXPORT FUNCTION check_eq_string(MUTABLE VALUE SELF: Harness, IMMUTABLE VALUE label: string, IMMUTABLE VALUE actual: string,
+		  END
+	  END FUNCTION check_eq_integer
+
+	EXPORT FUNCTION check_eq_string(MUTABLE VALUE SELF: Harness, IMMUTABLE VALUE label: string,
+		IMMUTABLE VALUE actual: string,
 		IMMUTABLE VALUE expected: string) RETURNS IMMUTABLE VALUE void:
 		IF actual EQUAL expected:
 			BIND SELF.passed + 1 TO SELF.passed
 		ELSE:
 			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}: expected \"{expected}\", got \"{actual}\"")
-		END
-	END FUNCTION check_eq_string
+		  END
+	  END FUNCTION check_eq_string
+
 	EXPORT FUNCTION summary(IMMUTABLE VALUE SELF: Harness) RETURNS IMMUTABLE VALUE integer:
 		print("{SELF.passed} passed, {SELF.failed} failed")
 		RETURN CHOOSE 0 WHEN SELF.failed EQUAL 0 OTHERWISE 1
-	END FUNCTION summary
+	  END FUNCTION summary
 END IMPLEMENT Harness

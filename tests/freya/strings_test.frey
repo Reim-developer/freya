@@ -1,11 +1,11 @@
 FROM std IMPORT strings
 
 COMMENT
-DESCRIPTION
-std/strings tests. Run with:
-  freya test tests/freya/strings_test.frey
-or the whole suite: freya test tests/freya
-END DESCRIPTION
+	DESCRIPTION
+	std/strings tests. Run with:
+	  freya test tests/freya/strings_test.frey
+	or the whole suite: freya test tests/freya
+	  END DESCRIPTION
 END COMMENT
 TEST "pad_left":
 	assert_eq(strings::pad_left("42", 5, "0"), "00042")

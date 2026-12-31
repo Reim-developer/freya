@@ -1,35 +1,37 @@
 FROM hippo IMPORT assert
 
 COMMENT
-DESCRIPTION
-Explicit test declaration. A suite is a value: a name,
-setup and teardown functions, and the list of tests.
-Registration is the list itself, written in the suite
-program; nothing is discovered by scanning, naming
-convention, or import side effect. The runner half of
-this module lives in runner.frey; the two files form
-the one hippo::suite module.
-END DESCRIPTION
+	DESCRIPTION
+	Explicit test declaration. A suite is a value: a name,
+	setup and teardown functions, and the list of tests.
+	Registration is the list itself, written in the suite
+	program; nothing is discovered by scanning, naming
+	convention, or import side effect. The runner half of
+	this module lives in runner.frey; the two files form
+	the one hippo::suite module.
+	  END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE TestCase:
 	EXPORT MUTABLE VALUE FIELD name: string
 	EXPORT MUTABLE VALUE FIELD run: Function() RETURNS IMMUTABLE VALUE assert::Outcome
 END STRUCTURE TestCase
 
-EXPORT FUNCTION test_case(IMMUTABLE VALUE name: string, IMMUTABLE VALUE run: Function() RETURNS IMMUTABLE VALUE assert::Outcome) RETURNS IMMUTABLE VALUE TestCase:
+EXPORT FUNCTION test_case(IMMUTABLE VALUE name: string,
+	IMMUTABLE VALUE run: Function() RETURNS IMMUTABLE VALUE assert::Outcome) RETURNS IMMUTABLE VALUE TestCase:
 	RETURN NEW TestCase(name: name, run: run)
 END FUNCTION test_case
 
 EXPORT STRUCTURE Suite:
 	EXPORT MUTABLE VALUE FIELD name: string
+
 	COMMENT
-	DESCRIPTION
-	Setup returns the empty string on success or the
-	failure message; teardown always runs after setup
-	was attempted, so fixtures release what they took
-	even when a test or the setup itself failed.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Setup returns the empty string on success or the
+		failure message; teardown always runs after setup
+		was attempted, so fixtures release what they took
+		even when a test or the setup itself failed.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT MUTABLE VALUE FIELD setup: Function() RETURNS IMMUTABLE VALUE string
 	EXPORT MUTABLE VALUE FIELD teardown: Function() RETURNS IMMUTABLE VALUE void
 	EXPORT MUTABLE VALUE FIELD tests: ARRAY OF TestCase
@@ -43,11 +45,14 @@ PRIVATE FUNCTION no_teardown() RETURNS IMMUTABLE VALUE void:
 	DO NOTHING
 END FUNCTION no_teardown
 
-EXPORT FUNCTION suite(IMMUTABLE VALUE name: string, IMMUTABLE VALUE tests: ARRAY OF TestCase) RETURNS IMMUTABLE VALUE Suite:
+EXPORT FUNCTION suite(IMMUTABLE VALUE name: string,
+	IMMUTABLE VALUE tests: ARRAY OF TestCase) RETURNS IMMUTABLE VALUE Suite:
 	RETURN NEW Suite(name: name, setup: no_setup, teardown: no_teardown, tests: tests)
 END FUNCTION suite
 
-EXPORT FUNCTION suite_with_fixture(IMMUTABLE VALUE name: string, IMMUTABLE VALUE setup: Function() RETURNS IMMUTABLE VALUE string,
-	IMMUTABLE VALUE teardown: Function() RETURNS IMMUTABLE VALUE void, IMMUTABLE VALUE tests: ARRAY OF TestCase) RETURNS IMMUTABLE VALUE Suite:
+EXPORT FUNCTION suite_with_fixture(IMMUTABLE VALUE name: string,
+	IMMUTABLE VALUE setup: Function() RETURNS IMMUTABLE VALUE string,
+	IMMUTABLE VALUE teardown: Function() RETURNS IMMUTABLE VALUE void,
+	IMMUTABLE VALUE tests: ARRAY OF TestCase) RETURNS IMMUTABLE VALUE Suite:
 	RETURN NEW Suite(name: name, setup: setup, teardown: teardown, tests: tests)
 END FUNCTION suite_with_fixture

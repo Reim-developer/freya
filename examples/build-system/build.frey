@@ -1,18 +1,19 @@
 FROM std IMPORT build
 
 COMMENT
-DESCRIPTION
-A declared project graph: the module tree and the test
-targets. b.crate names the core crate root, so
-src/main.frey imports it as `FROM core IMPORT core`, never
-by a relative path. From this directory:
-  freya build
-  freya run src/main.frey
-  freya test
-END DESCRIPTION
+	DESCRIPTION
+	A declared project graph: the module tree and the test
+	targets. b.crate names the core crate root, so
+	src/main.frey imports it as `FROM core IMPORT core`, never
+	by a relative path. From this directory:
+	  freya build
+	  freya run src/main.frey
+	  freya test
+	  END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 	b.crate("core", root: "lib/core.frey")
-	IMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
+	IMMUTABLE VALUE VARIABLE tests: build::Target =
+		b.freya_test("core-tests", entry: "tests/core_test.frey")
 	RETURN b.graph(ARRAY tests END)
 END FUNCTION targets

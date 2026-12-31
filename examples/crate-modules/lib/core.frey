@@ -1,10 +1,10 @@
 FROM core IMPORT helper
 
 COMMENT
-DESCRIPTION
-The core crate root, declared in ../build.frey. The
-private helper module is importable only inside core.
-END DESCRIPTION
+	DESCRIPTION
+	The core crate root, declared in ../build.frey. The
+	private helper module is importable only inside core.
+	  END DESCRIPTION
 END COMMENT
 PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42
 

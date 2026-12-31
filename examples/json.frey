@@ -1,9 +1,9 @@
 FROM std IMPORT json
 
 COMMENT
-DESCRIPTION
-JSON through std/json over JsonValue.
-END DESCRIPTION
+	DESCRIPTION
+	JSON through std/json over JsonValue.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
@@ -13,22 +13,26 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 			MATCH value:
 				CASE JsonValue::Object(IMMUTABLE VALUE fields):
 					print(json::stringify(fields AT "name"))
-				END
+				  END
+
 				CASE _:
 					print("not an object")
-				END
-			END
-		END
+				  END
+			  END
+		  END
+
 		CASE Failure(IMMUTABLE VALUE message):
 			print(message)
-		END
-	END
+		  END
+	  END
+
 	MATCH json::parse("[1,"):
 		CASE Success(IMMUTABLE VALUE value):
 			print(json::stringify(value))
-		END
+		  END
+
 		CASE Failure(IMMUTABLE VALUE message):
 			print(message)
-		END
-	END
+		  END
+	  END
 END FUNCTION main

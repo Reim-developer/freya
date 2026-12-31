@@ -1,11 +1,11 @@
 FROM std IMPORT random
 
 COMMENT
-DESCRIPTION
-std/random tests. Run with:
-  freya test tests/freya/random_test.frey
-or the whole suite: freya test tests/freya
-END DESCRIPTION
+	DESCRIPTION
+	std/random tests. Run with:
+	  freya test tests/freya/random_test.frey
+	or the whole suite: freya test tests/freya
+	  END DESCRIPTION
 END COMMENT
 SETUP:
 	random::seed(42)

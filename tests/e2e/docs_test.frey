@@ -5,27 +5,27 @@ FROM std IMPORT path
 FROM std IMPORT process
 
 COMMENT
-DESCRIPTION
-Documentation examples and internal Markdown links,
-verified with the real binary as a Hippo suite. Every
-fenced Freya block in README.md, CONTRIBUTING.md, and
-docs/ declares its checking mode in the info string
-(docs_markdown.frey spells the contract); run, check,
-compile-error, runtime-error, and test examples execute
-through the shipped binary, multi-file groups are
-written out whole, internal links and anchors resolve,
-docs/SUMMARY.md lists every docs page, book pages carry
-Previous/Next navigation, and repo prose uses ASCII
-quotes and hyphens.
+	DESCRIPTION
+	Documentation examples and internal Markdown links,
+	verified with the real binary as a Hippo suite. Every
+	fenced Freya block in README.md, CONTRIBUTING.md, and
+	docs/ declares its checking mode in the info string
+	(docs_markdown.frey spells the contract); run, check,
+	compile-error, runtime-error, and test examples execute
+	through the shipped binary, multi-file groups are
+	written out whole, internal links and anchors resolve,
+	docs/SUMMARY.md lists every docs page, book pages carry
+	Previous/Next navigation, and repo prose uses ASCII
+	quotes and hyphens.
 
-The launcher passes the repository root in its third
-argument slot (the examples directory for the other
-shards; BUILD.bazel passes "." for this one), the binary
-and a fresh work directory through the environment as
-usual. Extracted counts are pinned below, so a dropped
-example, link, or anchor cannot pass silently: adding
-documentation updates the pins in the same change.
-END DESCRIPTION
+	The launcher passes the repository root in its third
+	argument slot (the examples directory for the other
+	shards; BUILD.bazel passes "." for this one), the binary
+	and a fresh work directory through the environment as
+	usual. Extracted counts are pinned below, so a dropped
+	example, link, or anchor cannot pass silently: adding
+	documentation updates the pins in the same change.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_PAGES: integer = 68
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_DOCS_PAGES: integer = 66
@@ -38,14 +38,15 @@ PRIVATE IMMUTABLE VALUE CONSTANT PIN_TEST: integer = 4
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_FILE: integer = 7
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_LINKS: integer = 418
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_ANCHORS: integer = 49
+
 COMMENT
-DESCRIPTION
-Hippo checks recorded by a clean run: ASCII prose per
-page, declaration per example, one per internal link,
-one per anchor, SUMMARY listing and navigation per docs
-page, one per group, companion file, and executed
-example, and the eleven count pins above.
-END DESCRIPTION
+	DESCRIPTION
+	Hippo checks recorded by a clean run: ASCII prose per
+	page, declaration per example, one per internal link,
+	one per anchor, SUMMARY listing and navigation per docs
+	page, one per group, companion file, and executed
+	example, and the eleven count pins above.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_TOTAL: integer = 980
 
@@ -59,14 +60,16 @@ PRIVATE CLASS Docs:
 	PRIVATE MUTABLE VALUE FIELD anchors_checked: integer
 	PRIVATE MUTABLE VALUE FIELD cache_paths: ARRAY OF string
 	PRIVATE MUTABLE VALUE FIELD cache_anchors: ARRAY OF (ARRAY OF string)
+
 	COMMENT
-	DESCRIPTION
-	Extracted and executed example counts by mode:
-	run, check, compile-error, runtime-error, test, file.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Extracted and executed example counts by mode:
+		run, check, compile-error, runtime-error, test, file.
+		  END DESCRIPTION
+	  END COMMENT
 	PRIVATE MUTABLE VALUE FIELD extracted: ARRAY OF integer
 	PRIVATE MUTABLE VALUE FIELD executed: ARRAY OF integer
+
 	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE root: string):
 		BIND h TO SELF.h
 		BIND root TO SELF.root
@@ -79,18 +82,20 @@ PRIVATE CLASS Docs:
 		BIND ARRAY END TO SELF.cache_anchors
 		BIND ARRAY 0, 0, 0, 0, 0, 0 END TO SELF.extracted
 		BIND ARRAY 0, 0, 0, 0, 0, 0 END TO SELF.executed
-	END CONSTRUCTOR
+	  END CONSTRUCTOR
+
 	PUBLIC FUNCTION run(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
 		MUTABLE VALUE VARIABLE examples: ARRAY OF markdown::Example = ARRAY END
 		FOR IMMUTABLE VALUE rel: string IN SELF.page_list():
 			BIND SELF.process_page(rel, examples) TO examples
-		END
+		  END
+
 		SELF.check_summary()
 		SELF.execute(examples)
 		SELF.check_pins()
 		IMMUTABLE VALUE VARIABLE done: ARRAY OF integer = SELF.executed
-		IMMUTABLE VALUE VARIABLE total: integer = done AT 0 + done AT 1 + done AT 2 + done AT 3 + done AT 4 +
-			done AT 5
+		IMMUTABLE VALUE VARIABLE total: integer = done AT 0 + done AT 1 + done AT 2 + done AT 3 +
+			done AT 4 + done AT 5
 		IMMUTABLE VALUE VARIABLE run_count: integer = done AT 0
 		IMMUTABLE VALUE VARIABLE check_count: integer = done AT 1
 		IMMUTABLE VALUE VARIABLE compile_count: integer = done AT 2
@@ -102,57 +107,67 @@ PRIVATE CLASS Docs:
 		print("docs examples verified: {total} ({run_count} run, {check_count} check, {compile_count} compile-error, {runtime_count} runtime-error, {test_count} test, {file_count} companion files); {links} internal links checked, {anchors} anchors checked")
 		IMMUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
 		RETURN h.finish("docs", PIN_TOTAL)
-	END FUNCTION run
-	PRIVATE FUNCTION check(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE condition: boolean,
+	  END FUNCTION run
+
+	PRIVATE FUNCTION check(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
+		IMMUTABLE VALUE condition: boolean,
 		IMMUTABLE VALUE detail: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
 		h.check(name, condition, detail)
 		BIND h TO SELF.h
-	END FUNCTION check
-	PRIVATE FUNCTION check_eq(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE actual: integer,
+	  END FUNCTION check
+
+	PRIVATE FUNCTION check_eq(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
+		IMMUTABLE VALUE actual: integer,
 		IMMUTABLE VALUE expected: integer) RETURNS IMMUTABLE VALUE void:
 		SELF.check(name, actual EQUAL expected, "expected {expected}, got {actual}")
-	END FUNCTION check_eq
+	  END FUNCTION check_eq
+
 	COMMENT
-	DESCRIPTION
-	README.md, CONTRIBUTING.md when present, then every
-	Markdown page under docs/ in path order. Discovery
-	is fs::walk_files with an explicit depth bound far
-	past the book's nesting; the count pin catches a
-	page the bound or the walk ever misses.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		README.md, CONTRIBUTING.md when present, then every
+		Markdown page under docs/ in path order. Discovery
+		is fs::walk_files with an explicit depth bound far
+		past the book's nesting; the count pin catches a
+		page the bound or the walk ever misses.
+		  END DESCRIPTION
+	  END COMMENT
 	PRIVATE FUNCTION page_list(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE ARRAY OF string:
 		MUTABLE VALUE VARIABLE pages: ARRAY OF string = ARRAY "README.md" END
 		IF fs::exists("{SELF.root}/CONTRIBUTING.md"):
 			pages.push("CONTRIBUTING.md")
-		END
+		  END
+
 		MUTABLE VALUE VARIABLE docs: ARRAY OF string = ARRAY END
 		MATCH fs::walk_files("{SELF.root}/docs", 16):
 			CASE Success(IMMUTABLE VALUE found):
 				FOR IMMUTABLE VALUE file: string IN found:
 					IF file.ends_with(".md"):
 						docs.push(file AT (len(SELF.root) + 1)..)
-					END
-				END
-			END
+					  END
+				  END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				SELF.check("walk docs", FALSE, message)
-			END
-		END
+			  END
+		  END
+
 		docs.sort()
 		BIND docs TO SELF.docs_pages
 		FOR IMMUTABLE VALUE rel: string IN docs:
 			pages.push(rel)
-		END
+		  END
+
 		RETURN pages
-	END FUNCTION page_list
+	  END FUNCTION page_list
+
 	COMMENT
-	DESCRIPTION
-	Parses one page, records its prose, declaration, and
-	link checks, and appends its examples.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Parses one page, records its prose, declaration, and
+		link checks, and appends its examples.
+		  END DESCRIPTION
+	  END COMMENT
 	PRIVATE FUNCTION process_page(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE rel: string,
 		IMMUTABLE VALUE examples: ARRAY OF markdown::Example) RETURNS IMMUTABLE VALUE ARRAY OF markdown::Example:
 		MUTABLE VALUE VARIABLE all: ARRAY OF markdown::Example = examples
@@ -169,7 +184,8 @@ PRIVATE CLASS Docs:
 					.join("; "))
 				FOR IMMUTABLE VALUE issue: string IN page.parse_issues:
 					SELF.check(issue, FALSE, EMPTY STRING)
-				END
+				  END
+
 				FOR IMMUTABLE VALUE example: markdown::Example IN page.examples:
 					SELF.check(example.where, len(example.issues) EQUAL 0, example.issues
 						.join("; "))
@@ -178,48 +194,59 @@ PRIVATE CLASS Docs:
 					BIND counts AT at + 1 TO counts AT at
 					BIND counts TO SELF.extracted
 					all.push(example)
-				END
+				  END
+
 				FOR IMMUTABLE VALUE link: markdown::Link IN page.links:
 					SELF.check_link(rel, link)
-				END
-			END
+				  END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				SELF.check("read {rel}", FALSE, message)
-			END
-		END
+			  END
+		  END
+
 		RETURN all
-	END FUNCTION process_page
+	  END FUNCTION process_page
+
 	PRIVATE FUNCTION check_link(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE rel: string,
 		IMMUTABLE VALUE link: markdown::Link) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE target: string = link.target
 		IF target.starts_with("http://") OR target.starts_with("https://") OR target
 			.starts_with("mailto:"):
 			RETURN
-		END
+		  END
+
 		BIND SELF.links_checked + 1 TO SELF.links_checked
 		IMMUTABLE VALUE VARIABLE hash: integer = index_of(target, "#")
-		IMMUTABLE VALUE VARIABLE path_part: string = CHOOSE target WHEN hash LESS THAN 0 OTHERWISE target AT 0..hash
+		IMMUTABLE VALUE VARIABLE path_part: string = CHOOSE target WHEN
+			hash LESS THAN 0 OTHERWISE target AT 0..hash
 		IMMUTABLE VALUE VARIABLE anchor: string = CHOOSE EMPTY STRING WHEN
 			hash LESS THAN 0 OTHERWISE target AT (hash + 1)..
 		IMMUTABLE VALUE VARIABLE page_path: string = "{SELF.root}/{rel}"
 		IMMUTABLE VALUE VARIABLE resolved: string = CHOOSE page_path WHEN path_part EQUAL
 			EMPTY STRING OTHERWISE path::join(path::dirname(page_path), path_part)
-		IMMUTABLE VALUE VARIABLE exists: boolean = path_part EQUAL EMPTY STRING OR fs::exists(resolved)
+		IMMUTABLE VALUE VARIABLE exists: boolean = path_part EQUAL EMPTY STRING OR
+			fs::exists(resolved)
 		IMMUTABLE VALUE VARIABLE line: integer = link.line
 		SELF.check("{rel}:{line}", exists, "dead link '{target}'")
 		IF exists AND anchor NOT EQUAL EMPTY STRING AND path::extension(resolved) EQUAL "md":
 			BIND SELF.anchors_checked + 1 TO SELF.anchors_checked
 			SELF.check("{rel}:{line}", SELF.anchors_of(resolved).contains(anchor),
 				"dead anchor '{target}'")
-		END
-	END FUNCTION check_link
-	PRIVATE FUNCTION anchors_of(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
+		  END
+	  END FUNCTION check_link
+
+	PRIVATE FUNCTION anchors_of(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 		FOR IMMUTABLE VALUE i: integer IN 0..len(SELF.cache_paths):
 			IF SELF.cache_paths AT i EQUAL file:
 				RETURN SELF.cache_anchors AT i
-			END
-		END
-		IMMUTABLE VALUE VARIABLE found: ARRAY OF string = markdown::anchors(fs::read(file).value_or(EMPTY STRING))
+			  END
+		  END
+
+		IMMUTABLE VALUE VARIABLE found: ARRAY OF string =
+			markdown::anchors(fs::read(file).value_or(EMPTY STRING))
 		MUTABLE VALUE VARIABLE paths: ARRAY OF string = SELF.cache_paths
 		paths.push(file)
 		BIND paths TO SELF.cache_paths
@@ -227,50 +254,59 @@ PRIVATE CLASS Docs:
 		cached.push(found)
 		BIND cached TO SELF.cache_anchors
 		RETURN found
-	END FUNCTION anchors_of
+	  END FUNCTION anchors_of
+
 	COMMENT
-	DESCRIPTION
-	docs/SUMMARY.md, when present, lists every docs page
-	and book pages carry Previous/Next navigation. The
-	summary is parsed a second time for its links, so
-	its own prose and declarations are checked again
-	exactly as the page pass checked them.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		docs/SUMMARY.md, when present, lists every docs page
+		and book pages carry Previous/Next navigation. The
+		summary is parsed a second time for its links, so
+		its own prose and declarations are checked again
+		exactly as the page pass checked them.
+		  END DESCRIPTION
+	  END COMMENT
 	PRIVATE FUNCTION check_summary(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		IF NOT fs::exists("{SELF.root}/docs/SUMMARY.md"):
 			RETURN
-		END
+		  END
+
 		IF NOT SELF.page_rels.contains("docs/SUMMARY.md"):
 			RETURN
-		END
+		  END
+
 		IMMUTABLE VALUE VARIABLE page: markdown::Page =
 			markdown::parse_page("docs/SUMMARY.md", SELF.text_of("docs/SUMMARY.md"))
 		FOR IMMUTABLE VALUE issue: string IN page.prose_issues:
 			SELF.check(issue, FALSE, EMPTY STRING)
-		END
+		  END
+
 		FOR IMMUTABLE VALUE issue: string IN page.parse_issues:
 			SELF.check(issue, FALSE, EMPTY STRING)
-		END
+		  END
+
 		FOR IMMUTABLE VALUE example: markdown::Example IN page.examples:
 			IF len(example.issues) GREATER THAN 0:
 				SELF.check(example.where, FALSE, example.issues.join("; "))
-			END
-		END
+			  END
+		  END
+
 		MUTABLE VALUE VARIABLE listed: ARRAY OF string = ARRAY END
 		FOR IMMUTABLE VALUE link: markdown::Link IN page.links:
 			IF link.target.starts_with("http://") OR link.target.starts_with("https://"):
 				CONTINUE
-			END
+			  END
+
 			IMMUTABLE VALUE VARIABLE hash: integer = index_of(link.target, "#")
-			IMMUTABLE VALUE VARIABLE path_part: string = CHOOSE link.target WHEN hash LESS THAN 0 OTHERWISE link
-				.target AT 0..hash
+			IMMUTABLE VALUE VARIABLE path_part: string = CHOOSE link.target WHEN
+				hash LESS THAN 0 OTHERWISE link.target AT 0..hash
 			listed.push(path::normalize(path::join("{SELF.root}/docs", path_part)))
-		END
+		  END
+
 		FOR IMMUTABLE VALUE rel: string IN SELF.docs_pages:
 			IF rel EQUAL "docs/SUMMARY.md":
 				CONTINUE
-			END
+			  END
+
 			SELF.check(rel, listed.contains(path::normalize("{SELF.root}/{rel}")),
 				"page is not listed in docs/SUMMARY.md")
 			IF path::basename(rel) NOT EQUAL "README.md":
@@ -278,24 +314,28 @@ PRIVATE CLASS Docs:
 				SELF.check(rel, SELF.page_rels.contains(rel) AND
 					(text.contains("Previous:") OR text.contains("Next:")),
 					"book page has no Previous/Next navigation")
-			END
-		END
-	END FUNCTION check_summary
-	PRIVATE FUNCTION text_of(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE rel: string) RETURNS IMMUTABLE VALUE string:
+			  END
+		  END
+	  END FUNCTION check_summary
+
+	PRIVATE FUNCTION text_of(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE rel: string) RETURNS IMMUTABLE VALUE string:
 		FOR IMMUTABLE VALUE i: integer IN 0..len(SELF.page_rels):
 			IF SELF.page_rels AT i EQUAL rel:
 				RETURN SELF.page_texts AT i
-			END
-		END
+			  END
+		  END
+
 		RETURN EMPTY STRING
-	END FUNCTION text_of
+	  END FUNCTION text_of
+
 	COMMENT
-	DESCRIPTION
-	Singles first in page order, then groups in name
-	order, each written under the work directory and
-	driven through the real binary.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Singles first in page order, then groups in name
+		order, each written under the work directory and
+		driven through the real binary.
+		  END DESCRIPTION
+	  END COMMENT
 	PRIVATE FUNCTION execute(MUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE examples: ARRAY OF markdown::Example) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
@@ -308,28 +348,33 @@ PRIVATE CLASS Docs:
 				singles.push(example)
 			ELSE IF NOT groups.contains(example.group):
 				groups.push(example.group)
-			END
-		END
+			  END
+		  END
+
 		MUTABLE VALUE VARIABLE number: integer = 0
 		FOR IMMUTABLE VALUE example: markdown::Example IN singles:
 			MUTABLE VALUE VARIABLE source: string = example.source
 			IF (example.mode EQUAL "check" OR example.mode EQUAL "compile-error") AND
 				NOT source.contains("PRIVATE FUNCTION main("):
-				BIND source + "\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tDO NOTHING\n" +
-					"END FUNCTION main\n" TO source
-			END
+				BIND source + "\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+					"\tDO NOTHING\n" + "END FUNCTION main\n" TO source
+			  END
+
 			IMMUTABLE VALUE VARIABLE file: string = "{base}/example-{number}.frey"
 			BIND number + 1 TO number
 			SELF.write(file, source)
 			SELF.check_example(example, file, base)
-		END
+		  END
+
 		groups.sort()
 		FOR IMMUTABLE VALUE name: string IN groups:
 			SELF.execute_group(name, examples, base)
-		END
-	END FUNCTION execute
+		  END
+	  END FUNCTION execute
+
 	PRIVATE FUNCTION execute_group(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
-		IMMUTABLE VALUE examples: ARRAY OF markdown::Example, IMMUTABLE VALUE base: string) RETURNS IMMUTABLE VALUE void:
+		IMMUTABLE VALUE examples: ARRAY OF markdown::Example,
+		IMMUTABLE VALUE base: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE members: ARRAY OF markdown::Example = ARRAY END
 		MUTABLE VALUE VARIABLE entries: integer = 0
 		FOR IMMUTABLE VALUE example: markdown::Example IN examples:
@@ -337,14 +382,16 @@ PRIVATE CLASS Docs:
 				members.push(example)
 				IF example.mode NOT EQUAL "file":
 					BIND entries + 1 TO entries
-				END
-			END
-		END
+				  END
+			  END
+		  END
+
 		SELF.check("group {name}", entries EQUAL 1,
 			"group '{name}' needs exactly one entry block, found {entries}")
 		IF entries NOT EQUAL 1:
 			RETURN
-		END
+		  END
+
 		IMMUTABLE VALUE VARIABLE dir: string = "{base}/group-{name}"
 		MUTABLE VALUE VARIABLE entry: markdown::Example = members AT 0
 		FOR IMMUTABLE VALUE member: markdown::Example IN members:
@@ -357,32 +404,39 @@ PRIVATE CLASS Docs:
 					"companion file {member.file} was not written")
 			ELSE:
 				BIND member TO entry
-			END
-		END
+			  END
+		  END
+
 		SELF.check_example(entry, "{dir}/{entry.file}", dir)
-	END FUNCTION execute_group
-	PRIVATE FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string, IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE void:
+	  END FUNCTION execute_group
+
+	PRIVATE FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string,
+		IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
 		h.write(file, content)
-	END FUNCTION write
+	  END FUNCTION write
+
 	COMMENT
-	DESCRIPTION
-	One example through the real binary with a 15 second
-	bound: every example normally finishes in well under
-	a second, so the bound only ever fires on a hang,
-	which the timeout status then reports as a failure.
-	END DESCRIPTION
-	END COMMENT
-	PRIVATE FUNCTION check_example(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE example: markdown::Example,
-		IMMUTABLE VALUE entry: string, IMMUTABLE VALUE cwd: string) RETURNS IMMUTABLE VALUE void:
+		DESCRIPTION
+		One example through the real binary with a 15 second
+		bound: every example normally finishes in well under
+		a second, so the bound only ever fires on a hang,
+		which the timeout status then reports as a failure.
+		  END DESCRIPTION
+	  END COMMENT
+	PRIVATE FUNCTION check_example(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE example: markdown::Example, IMMUTABLE VALUE entry: string,
+		IMMUTABLE VALUE cwd: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE counts: ARRAY OF integer = SELF.executed
 		IMMUTABLE VALUE VARIABLE at: integer = mode_index(example.mode)
 		BIND counts AT at + 1 TO counts AT at
 		BIND counts TO SELF.executed
 		IF example.mode EQUAL "file":
 			RETURN
-		END
-		IMMUTABLE VALUE VARIABLE command: string = CHOOSE "run" WHEN example.mode EQUAL "run" OR example.mode EQUAL
+		  END
+
+		IMMUTABLE VALUE VARIABLE command: string = CHOOSE "run" WHEN example.mode EQUAL "run" OR
+			example.mode EQUAL
 			"runtime-error" OTHERWISE(CHOOSE "test" WHEN example.mode EQUAL
 			"test" OTHERWISE "check")
 		IMMUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
@@ -391,7 +445,8 @@ PRIVATE CLASS Docs:
 		MUTABLE VALUE VARIABLE expected: string = EMPTY STRING
 		FOR IMMUTABLE VALUE line: string IN example.output:
 			BIND expected + (line + "\n") TO expected
-		END
+		  END
+
 		IF example.mode EQUAL "run":
 			SELF.check(example.where, ran.status EQUAL 0 AND ran.stdout EQUAL expected,
 				"run rc={ran.status} stdout=\"{ran.stdout}\" expected=\"{expected}\" stderr=\"{ran.stderr}\"")
@@ -410,13 +465,15 @@ PRIVATE CLASS Docs:
 			FOR IMMUTABLE VALUE text: string IN example.contains:
 				IF NOT ran.stdout.contains(text):
 					missing.push(text)
-				END
-			END
+				  END
+			  END
+
 			IMMUTABLE VALUE VARIABLE missing_text: string = missing.join(", ")
 			SELF.check(example.where, ran.status EQUAL 0 AND len(missing) EQUAL 0,
 				"TEST rc={ran.status} stdout=\"{ran.stdout}\" stderr=\"{ran.stderr}\" missing={missing_text}")
-		END
-	END FUNCTION check_example
+		  END
+	  END FUNCTION check_example
+
 	PRIVATE FUNCTION check_pins(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE found: ARRAY OF integer = SELF.extracted
 		SELF.check_eq("pages pinned", len(SELF.page_rels), PIN_PAGES)
@@ -431,7 +488,7 @@ PRIVATE CLASS Docs:
 		SELF.check_eq("companion files pinned", found AT 5, PIN_FILE)
 		SELF.check_eq("internal links pinned", SELF.links_checked, PIN_LINKS)
 		SELF.check_eq("anchors pinned", SELF.anchors_checked, PIN_ANCHORS)
-	END FUNCTION check_pins
+	  END FUNCTION check_pins
 END CLASS Docs
 
 PRIVATE FUNCTION mode_index(IMMUTABLE VALUE mode: string) RETURNS IMMUTABLE VALUE integer:
@@ -445,18 +502,22 @@ PRIVATE FUNCTION mode_index(IMMUTABLE VALUE mode: string) RETURNS IMMUTABLE VALU
 		RETURN 3
 	ELSE IF mode EQUAL "test":
 		RETURN 4
-	END
+	  END
+
 	RETURN 5
 END FUNCTION mode_index
 
-PRIVATE FUNCTION index_of(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
+PRIVATE FUNCTION index_of(IMMUTABLE VALUE text: string,
+	IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i + len(needle) LESS THAN OR EQUAL len(text):
 		IF text AT i..(i + len(needle)) EQUAL needle:
 			RETURN i
-		END
+		  END
+
 		BIND i + 1 TO i
-	END
+	  END
+
 	RETURN -1
 END FUNCTION index_of
 
@@ -465,7 +526,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE root: string = h.subject
 	WHILE len(root) GREATER THAN 1 AND (root.ends_with("/") OR root.ends_with("\\")):
 		BIND root AT 0..(len(root) - 1) TO root
-	END
+	  END
+
 	MUTABLE VALUE VARIABLE docs: Docs = NEW Docs(h, root)
 	RETURN docs.run()
 END FUNCTION main

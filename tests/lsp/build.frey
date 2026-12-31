@@ -1,11 +1,11 @@
 FROM std IMPORT build
 
 COMMENT
-DESCRIPTION
-The LSP suite's declared tree: the client is the lsp
-crate root, and Hippo resolves through deps.frey as a
-path dependency on libs/hippo.
-END DESCRIPTION
+	DESCRIPTION
+	The LSP suite's declared tree: the client is the lsp
+	crate root, and Hippo resolves through deps.frey as a
+	path dependency on libs/hippo.
+	  END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 	b.crate("lsp", root: "client.frey")

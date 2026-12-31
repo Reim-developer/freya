@@ -2,10 +2,10 @@ FROM std IMPORT asynchronous
 FROM std::asynchronous IMPORT spawn_task, block_on_task
 
 COMMENT
-DESCRIPTION
-Asynchronous/await: futures, spawn_task, timers, and cancellation.
-Run with: freya run examples/asynchronous.frey
-END DESCRIPTION
+	DESCRIPTION
+	Asynchronous/await: futures, spawn_task, timers, and cancellation.
+	Run with: freya run examples/asynchronous.frey
+	  END DESCRIPTION
 END COMMENT
 PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer:
 	AWAIT asynchronous::sleep(1)

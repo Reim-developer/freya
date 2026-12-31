@@ -2,23 +2,24 @@ FROM e2e IMPORT e2e AS harness
 FROM std IMPORT process
 
 COMMENT
-DESCRIPTION
-Run the standard library's native test programs.
+	DESCRIPTION
+	Run the standard library's native test programs.
 
-The test programs arrive as arguments (paths relative to
-the launcher root) and run from a fresh temporary working
-directory, so their `import std::... from std` lines must
-resolve through the binary (its runfiles under Bazel, or
-the installed layout), never through the working
-directory. The summary line pins the native test count.
-END DESCRIPTION
+	The test programs arrive as arguments (paths relative to
+	the launcher root) and run from a fresh temporary working
+	directory, so their `import std::... from std` lines must
+	resolve through the binary (its runfiles under Bazel, or
+	the installed layout), never through the working
+	directory. The summary line pins the native test count.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
 	MUTABLE VALUE VARIABLE argv: ARRAY OF string = ARRAY "test" END
 	FOR IMMUTABLE VALUE program: string IN args():
 		argv.push(h.resolve(program))
-	END
+	  END
+
 	IMMUTABLE VALUE VARIABLE foreign: string = h.temp_dir("std-native")
 	IMMUTABLE VALUE VARIABLE ran: process::Output =
 		h.run_full(argv, ARRAY "FREYA_TEST_BINARY={h.binary}" END, EMPTY STRING, FALSE, foreign,

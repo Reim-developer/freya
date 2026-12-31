@@ -1,14 +1,14 @@
 COMMENT
-DESCRIPTION
-Sized numeric types: explicit suffixes, checked overflow,
-explicit conversions, and wrapping methods.
-Expected output:
-42
-18446744073709551615
-0
-0.300000012
-42
-END DESCRIPTION
+	DESCRIPTION
+	Sized numeric types: explicit suffixes, checked overflow,
+	explicit conversions, and wrapping methods.
+	Expected output:
+	42
+	18446744073709551615
+	0
+	0.300000012
+	42
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE answer: i32 = 40i32 + 2i32

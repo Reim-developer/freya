@@ -1,11 +1,11 @@
 FROM std IMPORT ffi
 
 COMMENT
-DESCRIPTION
-FFI: typed extern declarations into the C library, called
-only inside an unsafe expression.
-Run with: freya run examples/ffi.frey
-END DESCRIPTION
+	DESCRIPTION
+	FFI: typed extern declarations into the C library, called
+	only inside an unsafe expression.
+	Run with: freya run examples/ffi.frey
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	REPRESENTATION(C)
@@ -16,8 +16,10 @@ PRIVATE STRUCTURE DivResult:
 END STRUCTURE DivResult
 
 PRIVATE UNSAFE FOREIGN FUNCTION labs(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY "c" SYMBOL "labs"
+
 PRIVATE UNSAFE FOREIGN FUNCTION c_div(IMMUTABLE VALUE numer: i32,
 	IMMUTABLE VALUE denom: i32) RETURNS IMMUTABLE VALUE DivResult FROM LIBRARY "c" SYMBOL "div"
+
 PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(IMMUTABLE VALUE s: string) RETURNS IMMUTABLE VALUE u64 FROM LIBRARY "c" SYMBOL "strlen"
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:

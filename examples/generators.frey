@@ -1,7 +1,7 @@
 COMMENT
-DESCRIPTION
-Generators: lazy Iterator<T> values produced with yield.
-END DESCRIPTION
+	DESCRIPTION
+	Generators: lazy Iterator<T> values produced with yield.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE GENERATOR FUNCTION fibonacci() RETURNS IMMUTABLE VALUE Iterator OF integer:
 	MUTABLE VALUE VARIABLE a: integer = 0
@@ -11,18 +11,18 @@ PRIVATE GENERATOR FUNCTION fibonacci() RETURNS IMMUTABLE VALUE Iterator OF integ
 		IMMUTABLE VALUE VARIABLE next: integer = a + b
 		BIND b TO a
 		BIND next TO b
-	END
+	  END
 END FUNCTION fibonacci
 
 PRIVATE GENERATOR FUNCTION squares(IMMUTABLE VALUE limit: integer) RETURNS IMMUTABLE VALUE Iterator OF integer:
 	FOR IMMUTABLE VALUE i: integer IN 0..limit:
 		YIELD i * i
-	END
+	  END
 END FUNCTION squares
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(fibonacci().take(7).sum())
 	FOR IMMUTABLE VALUE x: integer IN squares(4):
 		print(x)
-	END
+	  END
 END FUNCTION main

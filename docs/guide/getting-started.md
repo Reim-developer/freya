@@ -87,7 +87,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE total: integer = 0
     FOR IMMUTABLE VALUE i: integer IN 1..=limit:
         BIND total + i TO total
-    END
+      END
+
     print("sum 1..={limit} is {total}")
 END FUNCTION main
 ```

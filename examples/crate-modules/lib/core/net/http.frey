@@ -1,9 +1,9 @@
 COMMENT
-DESCRIPTION
-The core::net::http module, declared in
-../../../build.frey and imported by that name from
-anywhere in the project.
-END DESCRIPTION
+	DESCRIPTION
+	The core::net::http module, declared in
+	../../../build.frey and imported by that name from
+	anywhere in the project.
+	  END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:
 	RETURN 200

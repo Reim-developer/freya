@@ -5,25 +5,27 @@ FROM std IMPORT process
 FROM std IMPORT time
 
 COMMENT
-DESCRIPTION
-A real LSP client over stdio, written in Freya on
-std/process spawn_piped: Content-Length framing, request
-ids matched against responses, notifications queued until
-waited for. Every wait is bounded, and a dead or silent
-server yields JsonValue::Null instead of hanging or
-crashing, so the suite records the failed check and keeps
-reporting. The JSON accessors below are total for the
-same reason: a missing field reads as Null, "", 0, or []
-and the check that expected a value fails by name.
+	DESCRIPTION
+	A real LSP client over stdio, written in Freya on
+	std/process spawn_piped: Content-Length framing, request
+	ids matched against responses, notifications queued until
+	waited for. Every wait is bounded, and a dead or silent
+	server yields JsonValue::Null instead of hanging or
+	crashing, so the suite records the failed check and keeps
+	reporting. The JSON accessors below are total for the
+	same reason: a missing field reads as Null, "", 0, or []
+	and the check that expected a value fails by name.
 
----- JSON accessors ----
-END DESCRIPTION
+	---- JSON accessors ----
+	  END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION obj(IMMUTABLE VALUE keys: ARRAY OF string, IMMUTABLE VALUE values: ARRAY OF JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
+PUBLIC FUNCTION obj(IMMUTABLE VALUE keys: ARRAY OF string,
+	IMMUTABLE VALUE values: ARRAY OF JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
 	RETURN json::from_pairs(keys, values)
 END FUNCTION obj
 
-PUBLIC FUNCTION jget(IMMUTABLE VALUE value: JsonValue, IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE JsonValue:
+PUBLIC FUNCTION jget(IMMUTABLE VALUE value: JsonValue,
+	IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE JsonValue:
 	RETURN json::get(value, field).value_or(JsonValue::Null)
 END FUNCTION jget
 
@@ -43,11 +45,13 @@ PUBLIC FUNCTION jarr(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE A
 	RETURN json::as_array(value).value_or(ARRAY END)
 END FUNCTION jarr
 
-PUBLIC FUNCTION jat(IMMUTABLE VALUE value: JsonValue, IMMUTABLE VALUE index: integer) RETURNS IMMUTABLE VALUE JsonValue:
+PUBLIC FUNCTION jat(IMMUTABLE VALUE value: JsonValue,
+	IMMUTABLE VALUE index: integer) RETURNS IMMUTABLE VALUE JsonValue:
 	IMMUTABLE VALUE VARIABLE items: ARRAY OF JsonValue = jarr(value)
 	IF index LESS THAN 0 OR index GREATER THAN OR EQUAL len(items):
 		RETURN JsonValue::Null
-	END
+	  END
+
 	RETURN items AT index
 END FUNCTION jat
 
@@ -60,55 +64,60 @@ PUBLIC FUNCTION jnull(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE 
 END FUNCTION jnull
 
 COMMENT
-DESCRIPTION
-Whether the value is an array at all: an empty result
-and a dead server both read as length zero through jlen,
-and only this tells them apart.
-END DESCRIPTION
+	DESCRIPTION
+	Whether the value is an array at all: an empty result
+	and a dead server both read as length zero through jlen,
+	and only this tells them apart.
+	  END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION jis_array(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE boolean:
 	RETURN json::as_array(value).is_some()
 END FUNCTION jis_array
 
 COMMENT
-DESCRIPTION
-Whether an object carries a field, present-but-null
-included: a hover result of null is an answer, a missing
-result is a failed request.
-END DESCRIPTION
+	DESCRIPTION
+	Whether an object carries a field, present-but-null
+	included: a hover result of null is an answer, a missing
+	result is a failed request.
+	  END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION jhas(IMMUTABLE VALUE value: JsonValue, IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE boolean:
+PUBLIC FUNCTION jhas(IMMUTABLE VALUE value: JsonValue,
+	IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE boolean:
 	RETURN json::get(value, field).is_some()
 END FUNCTION jhas
 
 COMMENT
-DESCRIPTION
-The named string field of every object in an array, in
-order: completion labels, symbol names, hint labels.
-END DESCRIPTION
+	DESCRIPTION
+	The named string field of every object in an array, in
+	order: completion labels, symbol names, hint labels.
+	  END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION fields_of(IMMUTABLE VALUE items: JsonValue, IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
+PUBLIC FUNCTION fields_of(IMMUTABLE VALUE items: JsonValue,
+	IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	MUTABLE VALUE VARIABLE out: ARRAY OF string = ARRAY END
 	FOR IMMUTABLE VALUE item: JsonValue IN jarr(items):
 		out.push(jstr(jget(item, field)))
-	END
+	  END
+
 	RETURN out
 END FUNCTION fields_of
 
-PUBLIC FUNCTION contains_str(IMMUTABLE VALUE items: ARRAY OF string, IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE boolean:
+PUBLIC FUNCTION contains_str(IMMUTABLE VALUE items: ARRAY OF string,
+	IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE boolean:
 	FOR IMMUTABLE VALUE item: string IN items:
 		IF item EQUAL needle:
 			RETURN TRUE
-		END
-	END
+		  END
+	  END
+
 	RETURN FALSE
 END FUNCTION contains_str
 
 COMMENT
-DESCRIPTION
-Sorted copy joined for one comparison, so a check pins
-the whole set and its failure detail shows both sides.
-END DESCRIPTION
+	DESCRIPTION
+	Sorted copy joined for one comparison, so a check pins
+	the whole set and its failure detail shows both sides.
+	  END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION sorted_join(IMMUTABLE VALUE items: ARRAY OF string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE copy: ARRAY OF string = items
@@ -117,28 +126,32 @@ PUBLIC FUNCTION sorted_join(IMMUTABLE VALUE items: ARRAY OF string) RETURNS IMMU
 END FUNCTION sorted_join
 
 COMMENT
-DESCRIPTION
----- Positions and URIs ----
-END DESCRIPTION
+	DESCRIPTION
+	---- Positions and URIs ----
+	  END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION find_from(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string, IMMUTABLE VALUE start: integer) RETURNS IMMUTABLE VALUE integer:
+PRIVATE FUNCTION find_from(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string,
+	IMMUTABLE VALUE start: integer) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE at: integer = start
 	WHILE at + len(needle) LESS THAN OR EQUAL len(text):
 		IF text AT at..(at + len(needle)) EQUAL needle:
 			RETURN at
-		END
+		  END
+
 		BIND at + 1 TO at
-	END
+	  END
+
 	RETURN -1
 END FUNCTION find_from
 
 COMMENT
-DESCRIPTION
-UTF-16 code units in a byte range, the LSP position
-measure: a code point above U+FFFF counts twice.
-END DESCRIPTION
+	DESCRIPTION
+	UTF-16 code units in a byte range, the LSP position
+	measure: a code point above U+FFFF counts twice.
+	  END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION utf16_units(IMMUTABLE VALUE text: string, IMMUTABLE VALUE start: integer, IMMUTABLE VALUE stop: integer) RETURNS IMMUTABLE VALUE integer:
+PRIVATE FUNCTION utf16_units(IMMUTABLE VALUE text: string, IMMUTABLE VALUE start: integer,
+	IMMUTABLE VALUE stop: integer) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE units: integer = 0
 	MUTABLE VALUE VARIABLE at: integer = start
 	WHILE at LESS THAN stop:
@@ -155,31 +168,36 @@ PRIVATE FUNCTION utf16_units(IMMUTABLE VALUE text: string, IMMUTABLE VALUE start
 					BIND at + 3 TO at
 				ELSE:
 					BIND at + 2 TO at
-				END
+				  END
+
 				BIND units + 1 TO units
-			END
-		END
-	END
+			  END
+		  END
+	  END
+
 	RETURN units
 END FUNCTION utf16_units
 
 COMMENT
-DESCRIPTION
-The (line, character) of the occurrence-th needle in
-text, character in UTF-16 units, shifted by offset.
-END DESCRIPTION
+	DESCRIPTION
+	The (line, character) of the occurrence-th needle in
+	text, character in UTF-16 units, shifted by offset.
+	  END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION pos_of(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string, IMMUTABLE VALUE occurrence: integer,
-	IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE (integer, integer):
+PUBLIC FUNCTION pos_of(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string,
+	IMMUTABLE VALUE occurrence: integer,
+	IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE(integer, integer):
 	MUTABLE VALUE VARIABLE at: integer = -1
 	MUTABLE VALUE VARIABLE seen: integer = 0
 	WHILE seen LESS THAN OR EQUAL occurrence:
 		BIND find_from(text, needle, at + 1) TO at
 		IF at LESS THAN 0:
 			RETURN (0, offset)
-		END
+		  END
+
 		BIND seen + 1 TO seen
-	END
+	  END
+
 	MUTABLE VALUE VARIABLE line: integer = 0
 	MUTABLE VALUE VARIABLE line_start: integer = 0
 	MUTABLE VALUE VARIABLE i: integer = 0
@@ -187,55 +205,62 @@ PUBLIC FUNCTION pos_of(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: str
 		IF text.byte_at(i) EQUAL 10:
 			BIND line + 1 TO line
 			BIND i + 1 TO line_start
-		END
+		  END
+
 		BIND i + 1 TO i
-	END
+	  END
+
 	RETURN (line, utf16_units(text, line_start, at) + offset)
 END FUNCTION pos_of
 
-PUBLIC FUNCTION position_json(IMMUTABLE VALUE line: integer, IMMUTABLE VALUE character: integer) RETURNS IMMUTABLE VALUE JsonValue:
+PUBLIC FUNCTION position_json(IMMUTABLE VALUE line: integer,
+	IMMUTABLE VALUE character: integer) RETURNS IMMUTABLE VALUE JsonValue:
 	RETURN obj(ARRAY "line", "character" END, ARRAY JsonValue::Number((line AS float)),
 		JsonValue::Number((character AS float)) END)
 END FUNCTION position_json
 
-PUBLIC FUNCTION at_json(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string, IMMUTABLE VALUE occurrence: integer,
+PUBLIC FUNCTION at_json(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string,
+	IMMUTABLE VALUE occurrence: integer,
 	IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE JsonValue:
 	IMMUTABLE VALUE VARIABLE found: (integer, integer) = pos_of(text, needle, occurrence, offset)
 	RETURN position_json(found.0, found.1)
 END FUNCTION at_json
 
 COMMENT
-DESCRIPTION
-A file URI for an absolute path, Windows separators and
-drive letters included; the characters a URI cannot carry
-raw in a test path are percent-encoded.
-END DESCRIPTION
+	DESCRIPTION
+	A file URI for an absolute path, Windows separators and
+	drive letters included; the characters a URI cannot carry
+	raw in a test path are percent-encoded.
+	  END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION uri_of(IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE string:
 	IMMUTABLE VALUE VARIABLE slashed: string = file.replace("\\", "/")
-	IMMUTABLE VALUE VARIABLE encoded: string = slashed.replace(" ", "%20").replace("#", "%23").replace("?", "%3F")
+	IMMUTABLE VALUE VARIABLE encoded: string = slashed.replace(" ", "%20").replace("#", "%23")
+		.replace("?", "%3F")
 	IF encoded.starts_with("/"):
 		RETURN "file://" + encoded
-	END
+	  END
+
 	RETURN "file:///" + encoded
 END FUNCTION uri_of
 
 COMMENT
-DESCRIPTION
-Writes a fixture file, creating parents. False is a
-harness failure the suite checks by name.
-END DESCRIPTION
+	DESCRIPTION
+	Writes a fixture file, creating parents. False is a
+	harness failure the suite checks by name.
+	  END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION write_file(IMMUTABLE VALUE file: string, IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE boolean:
+PUBLIC FUNCTION write_file(IMMUTABLE VALUE file: string,
+	IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE boolean:
 	IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(path::dirname(file))
 	IMMUTABLE VALUE VARIABLE written: Result OF integer AND string = fs::write(file, content)
 	RETURN made.is_success() AND written.is_success()
 END FUNCTION write_file
 
 COMMENT
-DESCRIPTION
----- The client ----
-END DESCRIPTION
+	DESCRIPTION
+	---- The client ----
+	  END DESCRIPTION
 END COMMENT
 PUBLIC CLASS Client:
 	PRIVATE MUTABLE VALUE FIELD child: process::Child
@@ -246,6 +271,7 @@ PUBLIC CLASS Client:
 	PRIVATE MUTABLE VALUE FIELD failure_reason: string
 	PRIVATE MUTABLE VALUE FIELD failure_detail: string
 	PRIVATE MUTABLE VALUE FIELD last_seen: string
+
 	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE child: process::Child):
 		BIND child TO SELF.child
 		BIND EMPTY STRING TO SELF.buffer
@@ -255,15 +281,17 @@ PUBLIC CLASS Client:
 		BIND EMPTY STRING TO SELF.failure_reason
 		BIND EMPTY STRING TO SELF.failure_detail
 		BIND EMPTY STRING TO SELF.last_seen
-	END CONSTRUCTOR
+	  END CONSTRUCTOR
+
 	COMMENT
-	DESCRIPTION
-	Writes every byte or marks the client dead; a short
-	write is retried on the remainder inside the same
-	overall bound.
-	END DESCRIPTION
-	END COMMENT
-	PRIVATE FUNCTION write_all(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE void:
+		DESCRIPTION
+		Writes every byte or marks the client dead; a short
+		write is retried on the remainder inside the same
+		overall bound.
+		  END DESCRIPTION
+	  END COMMENT
+	PRIVATE FUNCTION write_all(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE sent: integer = 0
 		WHILE sent LESS THAN len(text) AND NOT SELF.dead:
 			MATCH SELF.child.write_stdin(text AT sent.., 60000):
@@ -271,58 +299,70 @@ PUBLIC CLASS Client:
 					IF written LESS THAN OR EQUAL 0:
 						BIND TRUE TO SELF.dead
 						BIND "stdin write made no progress" TO SELF.failure_reason
-					END
+					  END
+
 					BIND sent + written TO sent
-				END
+				  END
+
 				CASE Failure(IMMUTABLE VALUE message):
 					BIND TRUE TO SELF.dead
 					BIND "stdin write failed: " + message TO SELF.failure_reason
-				END
-			END
-		END
-	END FUNCTION write_all
+				  END
+			  END
+		  END
+	  END FUNCTION write_all
+
 	COMMENT
-	DESCRIPTION
-	One framed message from a raw body: the hostile
-	protocol cases send bodies that are not JSON at all.
-	END DESCRIPTION
-	END COMMENT
-	PUBLIC FUNCTION send_raw(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE body: string) RETURNS IMMUTABLE VALUE void:
+		DESCRIPTION
+		One framed message from a raw body: the hostile
+		protocol cases send bodies that are not JSON at all.
+		  END DESCRIPTION
+	  END COMMENT
+	PUBLIC FUNCTION send_raw(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE body: string) RETURNS IMMUTABLE VALUE void:
 		SELF.write_all("Content-Length: {len(body)}\r\n\r\n" + body)
-	END FUNCTION send_raw
+	  END FUNCTION send_raw
+
 	COMMENT
-	DESCRIPTION
-	Bytes exactly as given, framing included or broken:
-	the malformed-framing cases.
-	END DESCRIPTION
-	END COMMENT
-	PUBLIC FUNCTION send_bytes(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE frame: string) RETURNS IMMUTABLE VALUE void:
+		DESCRIPTION
+		Bytes exactly as given, framing included or broken:
+		the malformed-framing cases.
+		  END DESCRIPTION
+	  END COMMENT
+	PUBLIC FUNCTION send_bytes(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE frame: string) RETURNS IMMUTABLE VALUE void:
 		SELF.write_all(frame)
-	END FUNCTION send_bytes
-	PUBLIC FUNCTION send(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE message: JsonValue) RETURNS IMMUTABLE VALUE void:
+	  END FUNCTION send_bytes
+
+	PUBLIC FUNCTION send(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE message: JsonValue) RETURNS IMMUTABLE VALUE void:
 		SELF.send_raw(json::stringify(message))
-	END FUNCTION send
+	  END FUNCTION send
+
 	COMMENT
-	DESCRIPTION
-	The next message, or Null when the server closed the
-	stream, broke framing, or stayed silent past the
-	bound. Partial frames stay buffered across reads.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The next message, or Null when the server closed the
+		stream, broke framing, or stayed silent past the
+		bound. Partial frames stay buffered across reads.
+		  END DESCRIPTION
+	  END COMMENT
 	PUBLIC FUNCTION recv(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE JsonValue:
 		IMMUTABLE VALUE VARIABLE deadline: float = time::now() + 240.0
 		WHILE NOT SELF.dead:
 			IMMUTABLE VALUE VARIABLE header_end: integer = find_from(SELF.buffer, "\r\n\r\n", 0)
 			IF header_end GREATER THAN OR EQUAL 0:
-				IMMUTABLE VALUE VARIABLE length: integer = content_length(SELF.buffer AT 0..header_end)
+				IMMUTABLE VALUE VARIABLE length: integer =
+					content_length(SELF.buffer AT 0..header_end)
 				IF length LESS THAN 0:
 					BIND TRUE TO SELF.dead
 					BIND "bad response framing" TO SELF.failure_reason
 					RETURN JsonValue::Null
-				END
+				  END
+
 				IMMUTABLE VALUE VARIABLE body_start: integer = header_end + 4
 				IF len(SELF.buffer) GREATER THAN OR EQUAL body_start + length:
-					IMMUTABLE VALUE VARIABLE body: string = SELF.buffer AT body_start..(body_start + length)
+					IMMUTABLE VALUE VARIABLE body: string =
+						SELF.buffer AT body_start..(body_start + length)
 					BIND SELF.buffer AT (body_start + length)..TO SELF.buffer
 					MATCH json::parse(body):
 						CASE Success(IMMUTABLE VALUE message):
@@ -330,23 +370,28 @@ PUBLIC CLASS Client:
 							IF len(SELF.last_seen) GREATER THAN 600:
 								BIND SELF.last_seen AT (len(SELF.last_seen) - 600)..TO SELF
 									.last_seen
-							END
+							  END
+
 							RETURN message
-						END
+						  END
+
 						CASE Failure(IMMUTABLE VALUE _message):
 							BIND TRUE TO SELF.dead
 							BIND "unparseable response" TO SELF.failure_reason
 							RETURN JsonValue::Null
-						END
-					END
-				END
-			END
-			IMMUTABLE VALUE VARIABLE remaining_ms: integer = ((deadline - time::now()) * 1000.0 AS integer)
+						  END
+					  END
+				  END
+			  END
+
+			IMMUTABLE VALUE VARIABLE remaining_ms: integer =
+				((deadline - time::now()) * 1000.0 AS integer)
 			IF remaining_ms LESS THAN OR EQUAL 0:
 				BIND TRUE TO SELF.dead
 				BIND "no response within 240s" TO SELF.failure_reason
 				RETURN JsonValue::Null
-			END
+			  END
+
 			MATCH SELF.child.read_stdout(65536, remaining_ms):
 				CASE Success(IMMUTABLE VALUE chunk):
 					IF chunk.eof OR chunk.timed_out:
@@ -355,25 +400,30 @@ PUBLIC CLASS Client:
 							.eof OTHERWISE "no response within 240s" TO SELF.failure_reason
 
 						RETURN JsonValue::Null
-					END
+					  END
+
 					BIND SELF.buffer + chunk.data TO SELF.buffer
-				END
+				  END
+
 				CASE Failure(IMMUTABLE VALUE message):
 					BIND TRUE TO SELF.dead
 					BIND "read failed: " + message TO SELF.failure_reason
 					RETURN JsonValue::Null
-				END
-			END
-		END
+				  END
+			  END
+		  END
+
 		RETURN JsonValue::Null
-	END FUNCTION recv
+	  END FUNCTION recv
+
 	COMMENT
-	DESCRIPTION
-	Sends a request and returns its response, queueing
-	any notifications that arrive first.
-	END DESCRIPTION
-	END COMMENT
-	PUBLIC FUNCTION request_id(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string, IMMUTABLE VALUE params: JsonValue,
+		DESCRIPTION
+		Sends a request and returns its response, queueing
+		any notifications that arrive first.
+		  END DESCRIPTION
+	  END COMMENT
+	PUBLIC FUNCTION request_id(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
+		IMMUTABLE VALUE params: JsonValue,
 		IMMUTABLE VALUE id: JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
 		SELF.send(obj(ARRAY "jsonrpc", "id", "method", "params" END, ARRAY JsonValue::String("2.0"),
 			id, JsonValue::String(method), params END))
@@ -381,34 +431,40 @@ PUBLIC CLASS Client:
 			IMMUTABLE VALUE VARIABLE message: JsonValue = SELF.recv()
 			IF jnull(message):
 				RETURN message
-			END
+			  END
+
 			IF json::stringify(jget(message, "id")) EQUAL json::stringify(id):
 				RETURN message
-			END
+			  END
+
 			MUTABLE VALUE VARIABLE queued: ARRAY OF JsonValue = SELF.notifications
 			queued.push(message)
 			BIND queued TO SELF.notifications
-		END
+		  END
+
 		RETURN JsonValue::Null
-	END FUNCTION request_id
+	  END FUNCTION request_id
+
 	PUBLIC FUNCTION request(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
 		IMMUTABLE VALUE params: JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
 		IMMUTABLE VALUE VARIABLE id: integer = SELF.next_id
 		BIND SELF.next_id + 1 TO SELF.next_id
 		RETURN SELF.request_id(method, params, JsonValue::Number((id AS float)))
-	END FUNCTION request
+	  END FUNCTION request
+
 	PUBLIC FUNCTION notify(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
 		IMMUTABLE VALUE params: JsonValue) RETURNS IMMUTABLE VALUE void:
 		SELF.send(obj(ARRAY "jsonrpc", "method", "params" END, ARRAY JsonValue::String("2.0"),
 			JsonValue::String(method), params END))
-	END FUNCTION notify
+	  END FUNCTION notify
+
 	COMMENT
-	DESCRIPTION
-	The next notification of a method, optionally for one
-	document URI ("" matches any), from the queue or the
-	wire. Null past the bound.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The next notification of a method, optionally for one
+		document URI ("" matches any), from the queue or the
+		wire. Null past the bound.
+		  END DESCRIPTION
+	  END COMMENT
 	PUBLIC FUNCTION wait_notification(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
 		IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE JsonValue:
 		IMMUTABLE VALUE VARIABLE deadline: float = time::now() + 240.0
@@ -422,139 +478,167 @@ PUBLIC CLASS Client:
 					WHILE j LESS THAN len(SELF.notifications):
 						IF j NOT EQUAL i:
 							kept.push(SELF.notifications AT j)
-						END
+						  END
+
 						BIND j + 1 TO j
-					END
+					  END
+
 					BIND kept TO SELF.notifications
 					RETURN queued
-				END
+				  END
+
 				BIND i + 1 TO i
-			END
+			  END
+
 			IF time::now() GREATER THAN OR EQUAL deadline:
 				BIND "timed out waiting for " + method + " " + uri TO SELF.failure_reason
 				RETURN JsonValue::Null
-			END
+			  END
+
 			IMMUTABLE VALUE VARIABLE message: JsonValue = SELF.recv()
 			IF jnull(message):
 				RETURN message
-			END
+			  END
+
 			IF notification_matches(message, method, uri):
 				BIND EMPTY STRING TO SELF.failure_reason
 				BIND EMPTY STRING TO SELF.failure_detail
 				RETURN message
-			END
+			  END
+
 			MUTABLE VALUE VARIABLE queued_all: ARRAY OF JsonValue = SELF.notifications
 			queued_all.push(message)
 			BIND queued_all TO SELF.notifications
-		END
+		  END
+
 		RETURN JsonValue::Null
-	END FUNCTION wait_notification
+	  END FUNCTION wait_notification
+
 	COMMENT
-	DESCRIPTION
-	Queued notifications, for the checks that a publish
-	did not happen.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Queued notifications, for the checks that a publish
+		did not happen.
+		  END DESCRIPTION
+	  END COMMENT
 	PUBLIC FUNCTION queued(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE ARRAY OF JsonValue:
 		RETURN SELF.notifications
-	END FUNCTION queued
-	PUBLIC FUNCTION diagnostics(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE JsonValue:
-		IMMUTABLE VALUE VARIABLE note: JsonValue = SELF.wait_notification("textDocument/publishDiagnostics", uri)
+	  END FUNCTION queued
+
+	PUBLIC FUNCTION diagnostics(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE JsonValue:
+		IMMUTABLE VALUE VARIABLE note: JsonValue =
+			SELF.wait_notification("textDocument/publishDiagnostics", uri)
 		RETURN jget(jget(note, "params"), "diagnostics")
-	END FUNCTION diagnostics
-	PUBLIC FUNCTION open(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE uri: string, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE JsonValue:
+	  END FUNCTION diagnostics
+
+	PUBLIC FUNCTION open(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE uri: string,
+		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE JsonValue:
 		SELF.notify("textDocument/didOpen",
 			obj(ARRAY "textDocument" END,
 			ARRAY obj(ARRAY "uri", "languageId", "version", "text" END,
 			ARRAY JsonValue::String(uri), JsonValue::String("freya"), JsonValue::Number(1.0),
 			JsonValue::String(text) END) END))
 		RETURN SELF.diagnostics(uri)
-	END FUNCTION open
+	  END FUNCTION open
+
 	PUBLIC FUNCTION close_stdin(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE closed: Result OF integer AND string = SELF.child.close_stdin()
 		IF closed.is_failure():
 			BIND TRUE TO SELF.dead
-		END
-	END FUNCTION close_stdin
+		  END
+	  END FUNCTION close_stdin
+
 	COMMENT
-	DESCRIPTION
-	Waits for exit inside the bound; -999 when the wait
-	itself failed or timed out, after killing the child
-	so a hung server cannot hang the suite.
-	END DESCRIPTION
-	END COMMENT
-	PUBLIC FUNCTION wait_status(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE integer:
+		DESCRIPTION
+		Waits for exit inside the bound; -999 when the wait
+		itself failed or timed out, after killing the child
+		so a hung server cannot hang the suite.
+		  END DESCRIPTION
+	  END COMMENT
+	PUBLIC FUNCTION wait_status(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE integer:
 		MATCH SELF.child.wait_timeout(timeout_ms):
 			CASE Success(IMMUTABLE VALUE out):
 				IF out.timed_out:
 					RETURN -999
-				END
+				  END
+
 				RETURN out.status
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE _message):
 				RETURN -999
-			END
-		END
-	END FUNCTION wait_status
+			  END
+		  END
+	  END FUNCTION wait_status
+
 	COMMENT
-	DESCRIPTION
-	Whatever the server wrote to stderr, for failure
-	detail. Bounded and best-effort.
-	Why the client died, with the server's stderr, for
-	failure detail; "" while it is alive. Computed once:
-	the stderr read is bounded but not free.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Whatever the server wrote to stderr, for failure
+		detail. Bounded and best-effort.
+		Why the client died, with the server's stderr, for
+		failure detail; "" while it is alive. Computed once:
+		the stderr read is bounded but not free.
+		  END DESCRIPTION
+	  END COMMENT
 	PUBLIC FUNCTION failure(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:
 		IF SELF.failure_reason EQUAL EMPTY STRING:
 			RETURN EMPTY STRING
-		END
+		  END
+
 		IF SELF.failure_detail EQUAL EMPTY STRING:
 			MUTABLE VALUE VARIABLE queued: string = EMPTY STRING
 			FOR IMMUTABLE VALUE note: JsonValue IN SELF.notifications:
 				BIND queued + " | " + describe(note) TO queued
-			END
+			  END
+
 			BIND SELF.failure_reason + "; queued:" + queued + "; buffer " +
 				"{len(SELF.buffer)} characters; last seen:" + SELF.last_seen + "; server stderr: " +
 				SELF.stderr_tail() TO SELF.failure_detail
-		END
+		  END
+
 		RETURN SELF.failure_detail
-	END FUNCTION failure
+	  END FUNCTION failure
+
 	PUBLIC FUNCTION stderr_tail(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:
 		MATCH SELF.child.read_stderr(65536, 100):
 			CASE Success(IMMUTABLE VALUE chunk):
 				RETURN chunk.data
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE _message):
 				RETURN EMPTY STRING
-			END
-		END
-	END FUNCTION stderr_tail
+			  END
+		  END
+	  END FUNCTION stderr_tail
 END CLASS Client
 
 COMMENT
-DESCRIPTION
-One line naming a message for failure detail: its method
-and document URI, or its response id.
-END DESCRIPTION
+	DESCRIPTION
+	One line naming a message for failure detail: its method
+	and document URI, or its response id.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION describe(IMMUTABLE VALUE message: JsonValue) RETURNS IMMUTABLE VALUE string:
 	IMMUTABLE VALUE VARIABLE method: string = jstr(jget(message, "method"))
 	IF method NOT EQUAL EMPTY STRING:
 		IMMUTABLE VALUE VARIABLE uri: string = jstr(jget(jget(message, "params"), "uri"))
 		RETURN CHOOSE method WHEN uri EQUAL EMPTY STRING OTHERWISE method + " " + uri
-	END
+	  END
+
 	RETURN "response id=" + json::stringify(jget(message, "id"))
 END FUNCTION describe
 
-PRIVATE FUNCTION notification_matches(IMMUTABLE VALUE message: JsonValue, IMMUTABLE VALUE method: string,
-	IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE boolean:
+PRIVATE FUNCTION notification_matches(IMMUTABLE VALUE message: JsonValue,
+	IMMUTABLE VALUE method: string, IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE boolean:
 	IF jstr(jget(message, "method")) NOT EQUAL method:
 		RETURN FALSE
-	END
+	  END
+
 	IF uri EQUAL EMPTY STRING:
 		RETURN TRUE
-	END
+	  END
+
 	RETURN jstr(jget(jget(message, "params"), "uri")) EQUAL uri
 END FUNCTION notification_matches
 
@@ -562,18 +646,20 @@ PRIVATE FUNCTION content_length(IMMUTABLE VALUE header: string) RETURNS IMMUTABL
 	FOR IMMUTABLE VALUE line: string IN header.split("\r\n"):
 		IF line.starts_with("Content-Length:"):
 			RETURN (line AT 15..).trim().parse_integer().value_or(-1)
-		END
-	END
+		  END
+	  END
+
 	RETURN -1
 END FUNCTION content_length
 
 COMMENT
-DESCRIPTION
-Spawns a server with piped stdio in cwd. None when the
-spawn itself failed; the suite checks that by name.
-END DESCRIPTION
+	DESCRIPTION
+	Spawns a server with piped stdio in cwd. None when the
+	spawn itself failed; the suite checks that by name.
+	  END DESCRIPTION
 END COMMENT
-PUBLIC FUNCTION spawn_client(IMMUTABLE VALUE program: string, IMMUTABLE VALUE arguments: ARRAY OF string,
+PUBLIC FUNCTION spawn_client(IMMUTABLE VALUE program: string,
+	IMMUTABLE VALUE arguments: ARRAY OF string,
 	IMMUTABLE VALUE cwd: string) RETURNS IMMUTABLE VALUE Maybe OF Client:
 	MUTABLE VALUE VARIABLE cmd: process::Command = process::command(program)
 	cmd.args(arguments)
@@ -581,9 +667,10 @@ PUBLIC FUNCTION spawn_client(IMMUTABLE VALUE program: string, IMMUTABLE VALUE ar
 	MATCH cmd.spawn_piped():
 		CASE Success(IMMUTABLE VALUE child):
 			RETURN Some(NEW Client(child))
-		END
+		  END
+
 		CASE Failure(IMMUTABLE VALUE _message):
 			RETURN None
-		END
-	END
+		  END
+	  END
 END FUNCTION spawn_client

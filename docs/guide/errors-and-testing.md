@@ -52,7 +52,8 @@ PRIVATE FUNCTION parse_positive(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE 
     IMMUTABLE VALUE VARIABLE value: integer = text.parse_integer() OTHERWISE ERROR
     IF value LESS THAN OR EQUAL 0:
         RETURN Failure("not positive")
-    END
+      END
+
     RETURN Success(value)
 END FUNCTION parse_positive
 
@@ -119,10 +120,12 @@ write for a test file.
 PRIVATE FUNCTION clamp(IMMUTABLE VALUE value: integer, IMMUTABLE VALUE low: integer, IMMUTABLE VALUE high: integer) RETURNS IMMUTABLE VALUE integer:
     IF value LESS THAN low:
         RETURN low
-    END
+      END
+
     IF value GREATER THAN high:
         RETURN high
-    END
+      END
+
     RETURN value
 END FUNCTION clamp
 

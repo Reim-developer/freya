@@ -1,59 +1,60 @@
 COMMENT
-DESCRIPTION
-Child processes. Exiting and reading argv are the exit and
-args builtins; running another program is an explicit
-import.
-Import with: FROM std IMPORT process
+	DESCRIPTION
+	Child processes. Exiting and reading argv are the exit and
+	args builtins; running another program is an explicit
+	import.
+	Import with: FROM std IMPORT process
 
-Command is the explicit argv form, modeled on Rust's
-std::process::Command: the program and its arguments are
-separate values, never a shell string, so nothing is quoted
-or expanded implicitly. The environment is inherited unless
-env_clear opts out; env and env_remove adjust it by name.
-stdin is the null device unless stdin_data pipes bytes in.
-output captures stdout and stderr; status inherits them.
-Captured output must be valid UTF-8 and at most 64 MiB per
-stream. A timeout kills the child and reports timed_out in
-the Output instead of failing. spawn_piped keeps all three
-pipes open for interactive protocols (a language server, a
-REPL): write_stdin, read_stdout and read_stderr with an
-explicit positive timeout, close_stdin, then wait collects
-whatever output remains unread. The asynchronous forms
-(output_asynchronous, status_asynchronous, spawn_asynchronous,
-spawn_piped_asynchronous, and the Child wait, write, and read
-forms) carry the same Result contract on the event loop:
-the child is bound to the loop that spawned it, so its
-asynchronous operations, kill, close_stdin, and a synchronous
-wait belong on that loop, while id works anywhere. A
-synchronous spawn has no asynchronous forms; spawn_asynchronous is the
-entry to them.
+	Command is the explicit argv form, modeled on Rust's
+	std::process::Command: the program and its arguments are
+	separate values, never a shell string, so nothing is quoted
+	or expanded implicitly. The environment is inherited unless
+	env_clear opts out; env and env_remove adjust it by name.
+	stdin is the null device unless stdin_data pipes bytes in.
+	output captures stdout and stderr; status inherits them.
+	Captured output must be valid UTF-8 and at most 64 MiB per
+	stream. A timeout kills the child and reports timed_out in
+	the Output instead of failing. spawn_piped keeps all three
+	pipes open for interactive protocols (a language server, a
+	REPL): write_stdin, read_stdout and read_stderr with an
+	explicit positive timeout, close_stdin, then wait collects
+	whatever output remains unread. The asynchronous forms
+	(output_asynchronous, status_asynchronous, spawn_asynchronous,
+	spawn_piped_asynchronous, and the Child wait, write, and read
+	forms) carry the same Result contract on the event loop:
+	the child is bound to the loop that spawned it, so its
+	asynchronous operations, kill, close_stdin, and a synchronous
+	wait belong on that loop, while id works anywhere. A
+	synchronous spawn has no asynchronous forms; spawn_asynchronous is the
+	entry to them.
 
-Runs a shell command and waits for it. Success is the shell's
-exit code, the same status Command reports in
-Output.status: -1 when a signal killed the shell (the
-signal number itself needs Command), and a missing
-command is the shell's own exit code, 127 on POSIX. Failure
-is only a shell that cannot start, or a command string
-containing a NUL byte. The command is one shell string,
-with everything that implies: quote untrusted input
-yourself, or do not put it in the string at all. Prefer
-Command, whose argv needs no quoting.
-END DESCRIPTION
+	Runs a shell command and waits for it. Success is the shell's
+	exit code, the same status Command reports in
+	Output.status: -1 when a signal killed the shell (the
+	signal number itself needs Command), and a missing
+	command is the shell's own exit code, 127 on POSIX. Failure
+	is only a shell that cannot start, or a command string
+	containing a NUL byte. The command is one shell string,
+	with everything that implies: quote untrusted input
+	yourself, or do not put it in the string at all. Prefer
+	Command, whose argv needs no quoting.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION run_shell(IMMUTABLE VALUE SHADOW command: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+EXPORT FUNCTION run_shell(IMMUTABLE VALUE SHADOW command: string) RETURNS IMMUTABLE VALUE Result OF integer AND
+	string:
 	RETURN builtin::process_run(command)
 END FUNCTION run_shell
 
 COMMENT
-DESCRIPTION
-One finished child: status is the exit code, or -1 when
-signal names the terminating signal (POSIX) or the wait
-timed out. stdout and stderr are empty when the streams
-were inherited instead of captured.
-END DESCRIPTION
+	DESCRIPTION
+	One finished child: status is the exit code, or -1 when
+	signal names the terminating signal (POSIX) or the wait
+	timed out. stdout and stderr are empty when the streams
+	were inherited instead of captured.
+	  END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Output:
 	EXPORT MUTABLE VALUE FIELD status: integer
@@ -64,14 +65,14 @@ EXPORT STRUCTURE Output:
 END STRUCTURE Output
 
 COMMENT
-DESCRIPTION
-One incremental pipe read from read_stdout or read_stderr.
-Exactly one outcome holds: data is non-empty, eof is true
-(the stream is closed and drained), or timed_out is true
-(the deadline passed with no data). Data is raw bytes and
-may split a multi-byte UTF-8 sequence; frame by length or
-accumulate before decoding.
-END DESCRIPTION
+	DESCRIPTION
+	One incremental pipe read from read_stdout or read_stderr.
+	Exactly one outcome holds: data is non-empty, eof is true
+	(the stream is closed and drained), or timed_out is true
+	(the deadline passed with no data). Data is raw bytes and
+	may split a multi-byte UTF-8 sequence; frame by length or
+	accumulate before decoding.
+	  END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE PipeRead:
 	EXPORT MUTABLE VALUE FIELD data: string
@@ -79,20 +80,22 @@ EXPORT STRUCTURE PipeRead:
 	EXPORT MUTABLE VALUE FIELD timed_out: boolean
 END STRUCTURE PipeRead
 
-PRIVATE FUNCTION pipe_read_from(IMMUTABLE VALUE raw: (string, boolean, boolean)) RETURNS IMMUTABLE VALUE PipeRead:
+PRIVATE FUNCTION pipe_read_from(IMMUTABLE VALUE raw: (string, boolean,
+	boolean)) RETURNS IMMUTABLE VALUE PipeRead:
 	RETURN NEW PipeRead(data: raw.0, eof: raw.1, timed_out: raw.2)
 END FUNCTION pipe_read_from
 
-PRIVATE FUNCTION output_from(IMMUTABLE VALUE raw: (integer, integer, string, string, boolean)) RETURNS IMMUTABLE VALUE Output:
+PRIVATE FUNCTION output_from(IMMUTABLE VALUE raw: (integer, integer, string, string,
+	boolean)) RETURNS IMMUTABLE VALUE Output:
 	RETURN NEW Output(status: raw.0, signal: raw.1, stdout: raw.2, stderr: raw.3, timed_out: raw.4)
 END FUNCTION output_from
 
 COMMENT
-DESCRIPTION
-A child process specification, built by mutation and run
-with output, status, or spawn. A Command may be run more
-than once; each run spawns a fresh child.
-END DESCRIPTION
+	DESCRIPTION
+	A child process specification, built by mutation and run
+	with output, status, or spawn. A Command may be run more
+	than once; each run spawns a fresh child.
+	  END DESCRIPTION
 END COMMENT
 EXPORT CLASS Command:
 	PRIVATE MUTABLE VALUE FIELD program: string
@@ -104,6 +107,7 @@ EXPORT CLASS Command:
 	PRIVATE MUTABLE VALUE FIELD env_cleared: boolean
 	PRIVATE MUTABLE VALUE FIELD working_dir: string
 	PRIVATE MUTABLE VALUE FIELD timeout: integer
+
 	EXPORT CONSTRUCTOR(IMMUTABLE VALUE program: string):
 		BIND program TO SELF.program
 		BIND ARRAY END TO SELF.arguments
@@ -114,512 +118,588 @@ EXPORT CLASS Command:
 		BIND FALSE TO SELF.env_cleared
 		BIND EMPTY STRING TO SELF.working_dir
 		BIND 0 TO SELF.timeout
-	END CONSTRUCTOR
+	  END CONSTRUCTOR
+
 	COMMENT
-	DESCRIPTION
-	Appends one argument.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION arg(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE argument: string) RETURNS IMMUTABLE VALUE void:
+		DESCRIPTION
+		Appends one argument.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION arg(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE argument: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE arguments: ARRAY OF string = SELF.arguments
 		arguments.push(argument)
 		BIND arguments TO SELF.arguments
-	END FUNCTION arg
+	  END FUNCTION arg
+
 	COMMENT
-	DESCRIPTION
-	Appends several arguments.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION args(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE arguments: ARRAY OF string) RETURNS IMMUTABLE VALUE void:
+		DESCRIPTION
+		Appends several arguments.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION args(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE arguments: ARRAY OF string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE collected: ARRAY OF string = SELF.arguments
 		FOR IMMUTABLE VALUE argument: string IN arguments:
 			collected.push(argument)
-		END
+		  END
+
 		BIND collected TO SELF.arguments
-	END FUNCTION args
+	  END FUNCTION args
+
 	COMMENT
-	DESCRIPTION
-	Pipes text to the child's stdin and closes it. Without
-	this, stdin is the null device.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION stdin_data(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE void:
+		DESCRIPTION
+		Pipes text to the child's stdin and closes it. Without
+		this, stdin is the null device.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION stdin_data(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE void:
 		BIND text TO SELF.stdin_text
 		BIND TRUE TO SELF.stdin_piped
-	END FUNCTION stdin_data
+	  END FUNCTION stdin_data
+
 	COMMENT
-	DESCRIPTION
-	Sets one environment variable for the child, overriding
-	any inherited value of the same name.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION env(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE void:
+		DESCRIPTION
+		Sets one environment variable for the child, overriding
+		any inherited value of the same name.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION env(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
+		IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE pairs: ARRAY OF string = SELF.env_pairs
 		pairs.push("{name}={value}")
 		BIND pairs TO SELF.env_pairs
-	END FUNCTION env
+	  END FUNCTION env
+
 	COMMENT
-	DESCRIPTION
-	Removes one variable from the child's environment.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION env_remove(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE void:
+		DESCRIPTION
+		Removes one variable from the child's environment.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION env_remove(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE removals: ARRAY OF string = SELF.env_removals
 		removals.push(name)
 		BIND removals TO SELF.env_removals
-	END FUNCTION env_remove
+	  END FUNCTION env_remove
+
 	COMMENT
-	DESCRIPTION
-	Starts from an empty environment instead of inheriting.
-	Explicit env entries still apply.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Starts from an empty environment instead of inheriting.
+		Explicit env entries still apply.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT FUNCTION env_clear(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		BIND TRUE TO SELF.env_cleared
-	END FUNCTION env_clear
+	  END FUNCTION env_clear
+
 	COMMENT
-	DESCRIPTION
-	Runs the child in dir instead of the current directory.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION current_dir(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE dir: string) RETURNS IMMUTABLE VALUE void:
+		DESCRIPTION
+		Runs the child in dir instead of the current directory.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION current_dir(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE dir: string) RETURNS IMMUTABLE VALUE void:
 		BIND dir TO SELF.working_dir
-	END FUNCTION current_dir
+	  END FUNCTION current_dir
+
 	COMMENT
-	DESCRIPTION
-	Bounds the whole run; on expiry the child is killed and
-	the Output reports timed_out. Zero, the default, is no
-	deadline. A negative value is a Failure at run time.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION timeout_ms(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE milliseconds: integer) RETURNS IMMUTABLE VALUE void:
+		DESCRIPTION
+		Bounds the whole run; on expiry the child is killed and
+		the Output reports timed_out. Zero, the default, is no
+		deadline. A negative value is a Failure at run time.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION timeout_ms(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE milliseconds: integer) RETURNS IMMUTABLE VALUE void:
 		BIND milliseconds TO SELF.timeout
-	END FUNCTION timeout_ms
+	  END FUNCTION timeout_ms
+
 	PRIVATE FUNCTION argv(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE ARRAY OF string:
 		MUTABLE VALUE VARIABLE argv: ARRAY OF string = ARRAY SELF.program END
 		FOR IMMUTABLE VALUE argument: string IN SELF.arguments:
 			argv.push(argument)
-		END
+		  END
+
 		RETURN argv
-	END FUNCTION argv
+	  END FUNCTION argv
+
 	COMMENT
-	DESCRIPTION
-	Spawns the child, captures stdout and stderr, feeds any
-	stdin_data, and waits. Failure to spawn is Failure; a child
-	that exits nonzero is Success with its status.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION output(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF Output AND string:
+		DESCRIPTION
+		Spawns the child, captures stdout and stderr, feeds any
+		stdin_data, and waits. Failure to spawn is Failure; a child
+		that exits nonzero is Success with its status.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION output(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF Output AND
+		string:
 		IF SELF.timeout LESS THAN 0:
 			RETURN Failure("process::command timeout_ms must not be negative")
-		END
+		  END
+
 		MATCH builtin::process_command(SELF.argv(), SELF.stdin_text, SELF.stdin_piped, SELF
 			.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir, SELF.timeout, TRUE):
 			CASE Success(IMMUTABLE VALUE raw):
 				RETURN Success(output_from(raw))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION output
+			  END
+		  END
+	  END FUNCTION output
+
 	COMMENT
-	DESCRIPTION
-	Spawns the child with stdout and stderr inherited and
-	waits; the Output carries only status, signal, and
-	timed_out.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION status(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF Output AND string:
+		DESCRIPTION
+		Spawns the child with stdout and stderr inherited and
+		waits; the Output carries only status, signal, and
+		timed_out.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION status(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF Output AND
+		string:
 		IF SELF.timeout LESS THAN 0:
 			RETURN Failure("process::command timeout_ms must not be negative")
-		END
+		  END
+
 		MATCH builtin::process_command(SELF.argv(), SELF.stdin_text, SELF.stdin_piped, SELF
 			.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir, SELF.timeout, FALSE):
 			CASE Success(IMMUTABLE VALUE raw):
 				RETURN Success(output_from(raw))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION status
+			  END
+		  END
+	  END FUNCTION status
+
 	COMMENT
-	DESCRIPTION
-	Spawns the child with captured stdout and stderr and
-	returns it running; wait or wait_timeout collects it
-	exactly once. timeout_ms does not apply to a spawned
-	child: bound the wait instead.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION spawn(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF Child AND string:
+		DESCRIPTION
+		Spawns the child with captured stdout and stderr and
+		returns it running; wait or wait_timeout collects it
+		exactly once. timeout_ms does not apply to a spawned
+		child: bound the wait instead.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION spawn(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF Child AND
+		string:
 		MATCH builtin::process_spawn(SELF.argv(), SELF.stdin_text, SELF.stdin_piped, SELF.env_pairs,
 			SELF.env_removals, SELF.env_cleared, SELF.working_dir):
 			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW Child(handle))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION spawn
+			  END
+		  END
+	  END FUNCTION spawn
+
 	COMMENT
-	DESCRIPTION
-	Spawns the child with stdin, stdout, and stderr all
-	piped and open, for interactive protocols: feed it
-	with write_stdin, drain it with read_stdout and
-	read_stderr, close_stdin when done writing, and wait
-	or wait_timeout to collect the exit and any output
-	left unread. stdin_data is a Failure here, because the
-	caller owns stdin; timeout_ms does not apply, bound
-	each pipe operation and the wait instead.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION spawn_piped(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF Child AND string:
+		DESCRIPTION
+		Spawns the child with stdin, stdout, and stderr all
+		piped and open, for interactive protocols: feed it
+		with write_stdin, drain it with read_stdout and
+		read_stderr, close_stdin when done writing, and wait
+		or wait_timeout to collect the exit and any output
+		left unread. stdin_data is a Failure here, because the
+		caller owns stdin; timeout_ms does not apply, bound
+		each pipe operation and the wait instead.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION spawn_piped(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF Child AND
+		string:
 		IF SELF.stdin_piped:
 			RETURN Failure("process::command spawn_piped owns stdin; write with write_stdin instead of stdin_data")
-		END
+		  END
+
 		MATCH builtin::process_spawn_piped(SELF.argv(), EMPTY STRING, FALSE, SELF.env_pairs, SELF
 			.env_removals, SELF.env_cleared, SELF.working_dir):
 			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW Child(handle))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION spawn_piped
+			  END
+		  END
+	  END FUNCTION spawn_piped
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of output: spawn, capture, feed any
-	stdin_data, and wait without blocking the event loop,
-	so other tasks and children run meanwhile. The
-	timeout_ms deadline and the Result contract are
-	output's. Cancelling the awaiting task kills and
-	discards the child, because nobody else can collect
-	it; the future fails cancelled at once.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of output: spawn, capture, feed any
+		stdin_data, and wait without blocking the event loop,
+		so other tasks and children run meanwhile. The
+		timeout_ms deadline and the Result contract are
+		output's. Cancelling the awaiting task kills and
+		discards the child, because nobody else can collect
+		it; the future fails cancelled at once.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION output_asynchronous(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Future OF (Result OF Output AND
 		string):
 		IF SELF.timeout LESS THAN 0:
 			RETURN Failure("process::command timeout_ms must not be negative")
-		END
+		  END
+
 		MATCH AWAIT builtin::asynchronous_process_command(SELF.argv(), SELF.stdin_text, SELF
 			.stdin_piped, SELF.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir,
 			SELF.timeout, TRUE):
 			CASE Success(IMMUTABLE VALUE raw):
 				RETURN Success(output_from(raw))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION output_asynchronous
+			  END
+		  END
+	  END FUNCTION output_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of status: stdout and stderr are
-	inherited and the Output carries only status, signal,
-	and timed_out. Cancellation kills and discards the
-	child, as output_asynchronous.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of status: stdout and stderr are
+		inherited and the Output carries only status, signal,
+		and timed_out. Cancellation kills and discards the
+		child, as output_asynchronous.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION status_asynchronous(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Future OF (Result OF Output AND
 		string):
 		IF SELF.timeout LESS THAN 0:
 			RETURN Failure("process::command timeout_ms must not be negative")
-		END
+		  END
+
 		MATCH AWAIT builtin::asynchronous_process_command(SELF.argv(), SELF.stdin_text, SELF
 			.stdin_piped, SELF.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir,
 			SELF.timeout, FALSE):
 			CASE Success(IMMUTABLE VALUE raw):
 				RETURN Success(output_from(raw))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION status_asynchronous
+			  END
+		  END
+	  END FUNCTION status_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of spawn: captured stdout and stderr
-	drain into their buffers while the loop is driven, so
-	a child filling a pipe cannot deadlock against a
-	caller doing other work. Collect the child with
-	wait_asynchronous or wait; timeout_ms does not apply, bound
-	the wait instead.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of spawn: captured stdout and stderr
+		drain into their buffers while the loop is driven, so
+		a child filling a pipe cannot deadlock against a
+		caller doing other work. Collect the child with
+		wait_asynchronous or wait; timeout_ms does not apply, bound
+		the wait instead.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION spawn_asynchronous(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Future OF (Result OF Child AND
 		string):
 		MATCH AWAIT builtin::asynchronous_process_spawn(SELF.argv(), SELF.stdin_text, SELF
 			.stdin_piped, SELF.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir):
 			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW Child(handle))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION spawn_asynchronous
+			  END
+		  END
+	  END FUNCTION spawn_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of spawn_piped: stdin, stdout, and
-	stderr all piped and open. Feed it with
-	write_stdin_asynchronous, drain it with read_stdout_asynchronous
-	and read_stderr_asynchronous (the two reads and a write may
-	wait at once), close_stdin when done writing, and
-	wait_asynchronous or wait to collect the exit and any output
-	left unread. stdin_data is a Failure here, as
-	spawn_piped; timeout_ms does not apply.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of spawn_piped: stdin, stdout, and
+		stderr all piped and open. Feed it with
+		write_stdin_asynchronous, drain it with read_stdout_asynchronous
+		and read_stderr_asynchronous (the two reads and a write may
+		wait at once), close_stdin when done writing, and
+		wait_asynchronous or wait to collect the exit and any output
+		left unread. stdin_data is a Failure here, as
+		spawn_piped; timeout_ms does not apply.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION spawn_piped_asynchronous(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Future OF (Result OF Child AND
 		string):
 		IF SELF.stdin_piped:
 			RETURN Failure("process::command spawn_piped_asynchronous owns stdin; write with write_stdin_asynchronous instead of stdin_data")
-		END
+		  END
+
 		MATCH AWAIT builtin::asynchronous_process_spawn_piped(SELF.argv(), EMPTY STRING, FALSE, SELF
 			.env_pairs, SELF.env_removals, SELF.env_cleared, SELF.working_dir):
 			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW Child(handle))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION spawn_piped_asynchronous
+			  END
+		  END
+	  END FUNCTION spawn_piped_asynchronous
 END CLASS Command
 
 COMMENT
-DESCRIPTION
-A running child from Command::spawn or spawn_asynchronous.
-Values copy like other class values, so a copy names the
-same child; waiting twice is a Failure, never a crash.
-END DESCRIPTION
+	DESCRIPTION
+	A running child from Command::spawn or spawn_asynchronous.
+	Values copy like other class values, so a copy names the
+	same child; waiting twice is a Failure, never a crash.
+	  END DESCRIPTION
 END COMMENT
 EXPORT CLASS Child:
 	PRIVATE MUTABLE VALUE FIELD handle: integer
+
 	COMMENT
-	DESCRIPTION
-	The handle is opaque: obtain children from spawn.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The handle is opaque: obtain children from spawn.
+		  END DESCRIPTION
+	  END COMMENT
 	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer):
 		BIND handle TO SELF.handle
-	END CONSTRUCTOR
+	  END CONSTRUCTOR
+
 	COMMENT
-	DESCRIPTION
-	The operating-system process id, or 0 once waited on.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The operating-system process id, or 0 once waited on.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT FUNCTION id(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
 		RETURN builtin::process_id(SELF.handle)
-	END FUNCTION id
+	  END FUNCTION id
+
 	COMMENT
-	DESCRIPTION
-	Writes text to a spawn_piped child's stdin, waiting at
-	most timeout_ms (which must be positive: a pipe write
-	never blocks without a bound the caller named). Success is
-	the bytes written, short of len(text) only when the
-	timeout expired; write the remainder again to finish.
-	Writing after close_stdin, or to a child that has
-	exited, is Failure.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Writes text to a spawn_piped child's stdin, waiting at
+		most timeout_ms (which must be positive: a pipe write
+		never blocks without a bound the caller named). Success is
+		the bytes written, short of len(text) only when the
+		timeout expired; write the remainder again to finish.
+		Writing after close_stdin, or to a child that has
+		exited, is Failure.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT FUNCTION write_stdin(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE text: string,
 		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 		RETURN builtin::process_write_stdin(SELF.handle, text, timeout_ms)
-	END FUNCTION write_stdin
+	  END FUNCTION write_stdin
+
 	COMMENT
-	DESCRIPTION
-	Reads up to max_bytes from a spawn_piped child's
-	stdout, waiting at most timeout_ms (positive, as
-	write_stdin). The PipeRead says which outcome held:
-	data, eof, or timed_out. Reading stderr is drained
-	into its buffer meanwhile, so a child filling stderr
-	cannot deadlock a stdout read; unread buffered output
-	is bounded at 64 MiB per stream.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Reads up to max_bytes from a spawn_piped child's
+		stdout, waiting at most timeout_ms (positive, as
+		write_stdin). The PipeRead says which outcome held:
+		data, eof, or timed_out. Reading stderr is drained
+		into its buffer meanwhile, so a child filling stderr
+		cannot deadlock a stdout read; unread buffered output
+		is bounded at 64 MiB per stream.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT FUNCTION read_stdout(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE max_bytes: integer,
 		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE Result OF PipeRead AND string:
 		MATCH builtin::process_read_pipe(SELF.handle, 0, max_bytes, timeout_ms):
 			CASE Success(IMMUTABLE VALUE raw):
 				RETURN Success(pipe_read_from(raw))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION read_stdout
+			  END
+		  END
+	  END FUNCTION read_stdout
+
 	COMMENT
-	DESCRIPTION
-	Reads up to max_bytes from a spawn_piped child's
-	stderr; the read_stdout contract, streams swapped.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Reads up to max_bytes from a spawn_piped child's
+		stderr; the read_stdout contract, streams swapped.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT FUNCTION read_stderr(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE max_bytes: integer,
 		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE Result OF PipeRead AND string:
 		MATCH builtin::process_read_pipe(SELF.handle, 1, max_bytes, timeout_ms):
 			CASE Success(IMMUTABLE VALUE raw):
 				RETURN Success(pipe_read_from(raw))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION read_stderr
+			  END
+		  END
+	  END FUNCTION read_stderr
+
 	COMMENT
-	DESCRIPTION
-	Closes a spawn_piped child's stdin, so a child reading
-	to end of file can finish. Closing twice is Success; the
-	streams stay readable and wait still collects the
-	exit.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION close_stdin(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND string:
-		RETURN builtin::process_close_stdin(SELF.handle)
-	END FUNCTION close_stdin
-	COMMENT
-	DESCRIPTION
-	Kills the child. The exit is still collected with wait.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION kill(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND string:
-		RETURN builtin::process_kill(SELF.handle)
-	END FUNCTION kill
-	COMMENT
-	DESCRIPTION
-	Waits without a deadline and collects the captured
-	output. For a spawn_piped child this closes stdin
-	first and the Output carries the output left unread,
-	as raw bytes. On a spawn_asynchronous child this pumps the
-	spawning loop until the child is collected; inside an
-	asynchronous function prefer wait_asynchronous, which lets other
-	tasks run.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION wait(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF Output AND string:
-		RETURN SELF.wait_timeout(0)
-	END FUNCTION wait
-	COMMENT
-	DESCRIPTION
-	Waits at most milliseconds (0 is no deadline); on expiry
-	the child is killed and the Output reports timed_out.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION wait_timeout(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE milliseconds: integer) RETURNS IMMUTABLE VALUE Result OF Output AND
+		DESCRIPTION
+		Closes a spawn_piped child's stdin, so a child reading
+		to end of file can finish. Closing twice is Success; the
+		streams stay readable and wait still collects the
+		exit.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION close_stdin(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND
 		string:
+		RETURN builtin::process_close_stdin(SELF.handle)
+	  END FUNCTION close_stdin
+
+	COMMENT
+		DESCRIPTION
+		Kills the child. The exit is still collected with wait.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION kill(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND
+		string:
+		RETURN builtin::process_kill(SELF.handle)
+	  END FUNCTION kill
+
+	COMMENT
+		DESCRIPTION
+		Waits without a deadline and collects the captured
+		output. For a spawn_piped child this closes stdin
+		first and the Output carries the output left unread,
+		as raw bytes. On a spawn_asynchronous child this pumps the
+		spawning loop until the child is collected; inside an
+		asynchronous function prefer wait_asynchronous, which lets other
+		tasks run.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION wait(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF Output AND
+		string:
+		RETURN SELF.wait_timeout(0)
+	  END FUNCTION wait
+
+	COMMENT
+		DESCRIPTION
+		Waits at most milliseconds (0 is no deadline); on expiry
+		the child is killed and the Output reports timed_out.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION wait_timeout(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE milliseconds: integer) RETURNS IMMUTABLE VALUE Result OF Output AND string:
 		IF milliseconds LESS THAN 0:
 			RETURN Failure("process::command timeout_ms must not be negative")
-		END
+		  END
+
 		MATCH builtin::process_wait(SELF.handle, milliseconds):
 			CASE Success(IMMUTABLE VALUE raw):
 				RETURN Success(output_from(raw))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION wait_timeout
+			  END
+		  END
+	  END FUNCTION wait_timeout
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of write_stdin, for a spawn_piped_asynchronous
-	child. Success is the bytes confirmed written, short
-	of len(text) only when the timeout expired. A chunk
-	still in flight at the deadline is not recalled: it
-	keeps delivering as the child reads, so do not write
-	the unconfirmed remainder again; the next write queues
-	behind it or fails while it is still in flight.
-	Cancelling the awaiting task has the same in-flight
-	shape and leaves the child usable.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT ASYNCHRONOUS FUNCTION write_stdin_asynchronous(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE text: string,
-		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF integer AND string):
+		DESCRIPTION
+		The asynchronous form of write_stdin, for a spawn_piped_asynchronous
+		child. Success is the bytes confirmed written, short
+		of len(text) only when the timeout expired. A chunk
+		still in flight at the deadline is not recalled: it
+		keeps delivering as the child reads, so do not write
+		the unconfirmed remainder again; the next write queues
+		behind it or fails while it is still in flight.
+		Cancelling the awaiting task has the same in-flight
+		shape and leaves the child usable.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT ASYNCHRONOUS FUNCTION write_stdin_asynchronous(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE text: string,
+		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF integer AND
+		string):
 		RETURN AWAIT builtin::asynchronous_process_write_stdin(SELF.handle, text, timeout_ms)
-	END FUNCTION write_stdin_asynchronous
+	  END FUNCTION write_stdin_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of read_stdout, for a
-	spawn_piped_asynchronous child: the PipeRead contract is
-	read_stdout's, waited for on the event loop. Reading
-	stderr is drained into its buffer meanwhile, and a
-	read_stdout_asynchronous and a read_stderr_asynchronous may wait at
-	once. Cancelling leaves the child usable and the
-	buffered output unread.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT ASYNCHRONOUS FUNCTION read_stdout_asynchronous(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE max_bytes: integer,
-		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF PipeRead AND string):
+		DESCRIPTION
+		The asynchronous form of read_stdout, for a
+		spawn_piped_asynchronous child: the PipeRead contract is
+		read_stdout's, waited for on the event loop. Reading
+		stderr is drained into its buffer meanwhile, and a
+		read_stdout_asynchronous and a read_stderr_asynchronous may wait at
+		once. Cancelling leaves the child usable and the
+		buffered output unread.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT ASYNCHRONOUS FUNCTION read_stdout_asynchronous(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE max_bytes: integer,
+		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF PipeRead AND
+		string):
 		MATCH AWAIT builtin::asynchronous_process_read_pipe(SELF.handle, 0, max_bytes, timeout_ms):
 			CASE Success(IMMUTABLE VALUE raw):
 				RETURN Success(pipe_read_from(raw))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION read_stdout_asynchronous
+			  END
+		  END
+	  END FUNCTION read_stdout_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of read_stderr; the read_stdout_asynchronous
-	contract, streams swapped.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT ASYNCHRONOUS FUNCTION read_stderr_asynchronous(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE max_bytes: integer,
-		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF PipeRead AND string):
+		DESCRIPTION
+		The asynchronous form of read_stderr; the read_stdout_asynchronous
+		contract, streams swapped.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT ASYNCHRONOUS FUNCTION read_stderr_asynchronous(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE max_bytes: integer,
+		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF PipeRead AND
+		string):
 		MATCH AWAIT builtin::asynchronous_process_read_pipe(SELF.handle, 1, max_bytes, timeout_ms):
 			CASE Success(IMMUTABLE VALUE raw):
 				RETURN Success(pipe_read_from(raw))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION read_stderr_asynchronous
+			  END
+		  END
+	  END FUNCTION read_stderr_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of wait, for a spawn_asynchronous or
-	spawn_piped_asynchronous child: waits without a deadline and
-	collects the captured output, closing stdin first for
-	an interactive child. Cancelling the awaiting task
-	leaves the child running; wait again to collect it.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of wait, for a spawn_asynchronous or
+		spawn_piped_asynchronous child: waits without a deadline and
+		collects the captured output, closing stdin first for
+		an interactive child. Cancelling the awaiting task
+		leaves the child running; wait again to collect it.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION wait_asynchronous(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Future OF (Result OF Output AND
 		string):
 		RETURN AWAIT SELF.wait_timeout_asynchronous(0)
-	END FUNCTION wait_asynchronous
+	  END FUNCTION wait_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of wait_timeout: on expiry the child
-	is killed and the Output reports timed_out.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of wait_timeout: on expiry the child
+		is killed and the Output reports timed_out.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION wait_timeout_asynchronous(IMMUTABLE VALUE SELF: SELF,
-		IMMUTABLE VALUE milliseconds: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF Output AND string):
+		IMMUTABLE VALUE milliseconds: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF Output AND
+		string):
 		IF milliseconds LESS THAN 0:
 			RETURN Failure("process::command timeout_ms must not be negative")
-		END
+		  END
+
 		MATCH AWAIT builtin::asynchronous_process_wait(SELF.handle, milliseconds):
 			CASE Success(IMMUTABLE VALUE raw):
 				RETURN Success(output_from(raw))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION wait_timeout_asynchronous
+			  END
+		  END
+	  END FUNCTION wait_timeout_asynchronous
 END CLASS Child
 
 COMMENT
-DESCRIPTION
-Starts a Command for program, resolved against the
-effective PATH at spawn time. A program containing a path
-separator is used as given.
-END DESCRIPTION
+	DESCRIPTION
+	Starts a Command for program, resolved against the
+	effective PATH at spawn time. A program containing a path
+	separator is used as given.
+	  END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION command(IMMUTABLE VALUE program: string) RETURNS IMMUTABLE VALUE Command:
 	RETURN NEW Command(program)

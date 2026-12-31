@@ -5,55 +5,59 @@ FROM std IMPORT path
 FROM std IMPORT process
 
 COMMENT
-DESCRIPTION
-Static checks for the release and nightly asset wiring.
+	DESCRIPTION
+	Static checks for the release and nightly asset wiring.
 
-The distribution workflow builds one installer set per
-platform and the nightly workflow publishes every artifact
-file into a single rolling prerelease, so asset basenames
-must be unique per platform and every installer build must
-use the same tooling contract as its smoke script. These
-checks pin that wiring: the Windows MSI is built with the
-pinned WixToolset.UI extension its authoring requires and
-smoke-tested through the both-scope smoke script (the
-package defaults to a per-user install, so a hard-coded
-Program Files path is wrong), and the macOS package is
-renamed per architecture instead of colliding on one
-version-only name. Every installer shape also installs
-freya-lsp beside freya, as the tarball does: the deb and
-rpm payloads and the rpm %files list, the macOS pkg
-payload, and the Homebrew formula are pinned here (the
-MSI component is pinned by tests/windows_installer.py).
-The packaging scripts also assert the built payload
-contents themselves (dpkg-deb -c, rpm -qpl, pkgutil
---payload-files), so a staging-tree copy that never lands
-in the shipped package fails the release build; those
-assertions are pinned here too. A release ships one
-CHECKSUMS.txt for every artifact, never one .sha256 file
-per artifact: the release workflow generates no per-file
-checksum, the nightly publish step runs
-packaging/checksums.sh over the collected artifacts, and
-the script itself is exercised below on fixture files
-(exact sorted content against independently computed
-digests, verification, tamper, duplicate and missing
-rejection). The script checks need a POSIX shell, so
-they run everywhere except Windows; the workflow pins
-run everywhere.
-The subject path is the repository root.
-END DESCRIPTION
+	The distribution workflow builds one installer set per
+	platform and the nightly workflow publishes every artifact
+	file into a single rolling prerelease, so asset basenames
+	must be unique per platform and every installer build must
+	use the same tooling contract as its smoke script. These
+	checks pin that wiring: the Windows MSI is built with the
+	pinned WixToolset.UI extension its authoring requires and
+	smoke-tested through the both-scope smoke script (the
+	package defaults to a per-user install, so a hard-coded
+	Program Files path is wrong), and the macOS package is
+	renamed per architecture instead of colliding on one
+	version-only name. Every installer shape also installs
+	freya-lsp beside freya, as the tarball does: the deb and
+	rpm payloads and the rpm %files list, the macOS pkg
+	payload, and the Homebrew formula are pinned here (the
+	MSI component is pinned by tests/windows_installer.py).
+	The packaging scripts also assert the built payload
+	contents themselves (dpkg-deb -c, rpm -qpl, pkgutil
+	--payload-files), so a staging-tree copy that never lands
+	in the shipped package fails the release build; those
+	assertions are pinned here too. A release ships one
+	CHECKSUMS.txt for every artifact, never one .sha256 file
+	per artifact: the release workflow generates no per-file
+	checksum, the nightly publish step runs
+	packaging/checksums.sh over the collected artifacts, and
+	the script itself is exercised below on fixture files
+	(exact sorted content against independently computed
+	digests, verification, tamper, duplicate and missing
+	rejection). The script checks need a POSIX shell, so
+	they run everywhere except Windows; the workflow pins
+	run everywhere.
+	The subject path is the repository root.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
-	IMMUTABLE VALUE VARIABLE release_file: string = path::join(h.subject, ".github/workflows/release.yml")
-	IMMUTABLE VALUE VARIABLE nightly_file: string = path::join(h.subject, ".github/workflows/nightly.yml")
-	IMMUTABLE VALUE VARIABLE release_exists: boolean = h.exists(release_file) AND NOT h.is_dir(release_file)
-	IMMUTABLE VALUE VARIABLE nightly_exists: boolean = h.exists(nightly_file) AND NOT h.is_dir(nightly_file)
+	IMMUTABLE VALUE VARIABLE release_file: string =
+		path::join(h.subject, ".github/workflows/release.yml")
+	IMMUTABLE VALUE VARIABLE nightly_file: string =
+		path::join(h.subject, ".github/workflows/nightly.yml")
+	IMMUTABLE VALUE VARIABLE release_exists: boolean = h.exists(release_file) AND NOT h
+		.is_dir(release_file)
+	IMMUTABLE VALUE VARIABLE nightly_exists: boolean = h.exists(nightly_file) AND NOT h
+		.is_dir(nightly_file)
 	h.check(".github/workflows/release.yml exists", release_exists, release_file)
 	h.check(".github/workflows/nightly.yml exists", nightly_exists, nightly_file)
-	IMMUTABLE VALUE VARIABLE release: string = CHOOSE fs::read(release_file).value_or(EMPTY STRING) WHEN
-		release_exists OTHERWISE EMPTY STRING
-	IMMUTABLE VALUE VARIABLE nightly: string = CHOOSE fs::read(nightly_file).value_or(EMPTY STRING) WHEN
-		nightly_exists OTHERWISE EMPTY STRING
+	IMMUTABLE VALUE VARIABLE release: string = CHOOSE fs::read(release_file)
+		.value_or(EMPTY STRING) WHEN release_exists OTHERWISE EMPTY STRING
+	IMMUTABLE VALUE VARIABLE nightly: string = CHOOSE fs::read(nightly_file)
+		.value_or(EMPTY STRING) WHEN nightly_exists OTHERWISE EMPTY STRING
 	IMMUTABLE VALUE VARIABLE release_needles: ARRAY OF string =
 		ARRAY "WixToolset.UI.wixext/5.0.2", "-ext WixToolset.UI.wixext", "smoke-msi.ps1", "mv \"freya-$version.pkg\" \"freya-${{{{ matrix.slug }}.pkg\"", "-nightly.$(date -u +%Y%m%d)", END
 	IMMUTABLE VALUE VARIABLE release_messages: ARRAY OF string =
@@ -63,11 +67,13 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.check(release_messages AT i, release_exists AND release.contains(release_needles AT i),
 			"missing: {release_needles AT i}")
 		BIND i + 1 TO i
-	END
+	  END
+
 	h.check("release workflow does not assume a per-machine Program Files install",
 		release_exists AND NOT release.contains("ProgramFiles"),
 		"ProgramFiles appears in release.yml")
-	IMMUTABLE VALUE VARIABLE nightly_needles: ARRAY OF string = ARRAY "--prerelease", "channel: nightly" END
+	IMMUTABLE VALUE VARIABLE nightly_needles: ARRAY OF string =
+		ARRAY "--prerelease", "channel: nightly" END
 	IMMUTABLE VALUE VARIABLE nightly_messages: ARRAY OF string =
 		ARRAY "nightly publishes as a prerelease", "nightly builds through the release workflow", END
 	BIND 0 TO i
@@ -75,13 +81,14 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.check(nightly_messages AT i, nightly_exists AND nightly.contains(nightly_needles AT i),
 			"missing: {nightly_needles AT i}")
 		BIND i + 1 TO i
-	END
+	  END
+
 	IMMUTABLE VALUE VARIABLE linux_packages: string =
 		fs::read(path::join(h.subject, "packaging/linux/build-packages.sh")).value_or(EMPTY STRING)
-	IMMUTABLE VALUE VARIABLE macos_package: string = fs::read(path::join(h.subject, "packaging/macos/build-pkg.sh"))
-		.value_or(EMPTY STRING)
-	IMMUTABLE VALUE VARIABLE homebrew: string = fs::read(path::join(h.subject, "packaging/homebrew/freya.rb"))
-		.value_or(EMPTY STRING)
+	IMMUTABLE VALUE VARIABLE macos_package: string =
+		fs::read(path::join(h.subject, "packaging/macos/build-pkg.sh")).value_or(EMPTY STRING)
+	IMMUTABLE VALUE VARIABLE homebrew: string =
+		fs::read(path::join(h.subject, "packaging/homebrew/freya.rb")).value_or(EMPTY STRING)
 	IMMUTABLE VALUE VARIABLE packaging_texts: ARRAY OF string =
 		ARRAY linux_packages, linux_packages, linux_packages, macos_package, homebrew, linux_packages, linux_packages, macos_package END
 	IMMUTABLE VALUE VARIABLE packaging_needles: ARRAY OF string =
@@ -93,7 +100,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.check(packaging_messages AT i, packaging_texts AT i.contains(packaging_needles AT i),
 			"missing: {packaging_needles AT i}")
 		BIND i + 1 TO i
-	END
+	  END
+
 	BIND checksum_checks(h, release, nightly) TO h
 	RETURN h.finish("release_assets", CHOOSE 20 WHEN h.is_windows() OTHERWISE 27)
 END FUNCTION main
@@ -108,38 +116,44 @@ PRIVATE FUNCTION checksum_checks(MUTABLE VALUE h: harness::Harness, IMMUTABLE VA
 		"nightly.yml does not publish a single CHECKSUMS.txt")
 	IF h.is_windows():
 		RETURN h
-	END
+	  END
+
 	IMMUTABLE VALUE VARIABLE script: string = path::join(h.subject, "packaging/checksums.sh")
 	IMMUTABLE VALUE VARIABLE dir: string = h.temp_dir("checksums")
 	h.write(path::join(dir, "zeta.bin"), "zeta\n")
 	h.write(path::join(dir, "alpha.bin"), "alpha\n")
 	IMMUTABLE VALUE VARIABLE made: process::Output =
 		h.run_program_in("sh", ARRAY script, "zeta.bin", "alpha.bin" END, dir)
-	IMMUTABLE VALUE VARIABLE alpha_digest: string = crypto::sha256_file(path::join(dir, "alpha.bin"))
-		.value_or(EMPTY STRING)
+	IMMUTABLE VALUE VARIABLE alpha_digest: string =
+		crypto::sha256_file(path::join(dir, "alpha.bin")).value_or(EMPTY STRING)
 	IMMUTABLE VALUE VARIABLE zeta_digest: string = crypto::sha256_file(path::join(dir, "zeta.bin"))
 		.value_or(EMPTY STRING)
-	IMMUTABLE VALUE VARIABLE expected: string = "{alpha_digest}  alpha.bin\n" + "{zeta_digest}  zeta.bin\n"
+	IMMUTABLE VALUE VARIABLE expected: string = "{alpha_digest}  alpha.bin\n" +
+		"{zeta_digest}  zeta.bin\n"
 	IMMUTABLE VALUE VARIABLE actual: string = h.read(path::join(dir, "CHECKSUMS.txt"))
 	h.check("checksums.sh writes one sorted CHECKSUMS.txt with exact digests", made.status EQUAL
 		0 AND actual EQUAL expected AND alpha_digest NOT EQUAL EMPTY STRING AND
 		zeta_digest NOT EQUAL EMPTY STRING,
 		"status {made.status} stderr {made.stderr} content {actual}")
-	IMMUTABLE VALUE VARIABLE verify_command: string = "if command -v sha256sum >/dev/null 2>&1; then " +
-		"sha256sum -c CHECKSUMS.txt; else " + "shasum -a 256 -c CHECKSUMS.txt; fi"
-	IMMUTABLE VALUE VARIABLE verified: process::Output = h.run_program_in("sh", ARRAY "-c", verify_command END, dir)
+	IMMUTABLE VALUE VARIABLE verify_command: string =
+		"if command -v sha256sum >/dev/null 2>&1; then " + "sha256sum -c CHECKSUMS.txt; else " +
+		"shasum -a 256 -c CHECKSUMS.txt; fi"
+	IMMUTABLE VALUE VARIABLE verified: process::Output =
+		h.run_program_in("sh", ARRAY "-c", verify_command END, dir)
 	h.check("sha256sum -c CHECKSUMS.txt verifies every artifact", verified.status EQUAL 0,
 		"status {verified.status} stdout {verified.stdout} " + "stderr {verified.stderr}")
 	h.write(path::join(dir, "alpha.bin"), "tampered\n")
-	IMMUTABLE VALUE VARIABLE tampered: process::Output = h.run_program_in("sh", ARRAY "-c", verify_command END, dir)
+	IMMUTABLE VALUE VARIABLE tampered: process::Output =
+		h.run_program_in("sh", ARRAY "-c", verify_command END, dir)
 	h.check("a tampered artifact fails CHECKSUMS.txt verification", tampered.status NOT EQUAL 0,
 		"status {tampered.status} stdout {tampered.stdout}")
 	MUTABLE VALUE VARIABLE scattered: boolean = FALSE
 	FOR IMMUTABLE VALUE name: string IN h.list_dir(dir):
 		IF name.ends_with(".sha256"):
 			BIND TRUE TO scattered
-		END
-	END
+		  END
+	  END
+
 	h.check("checksums.sh produces no per-file .sha256 files", NOT scattered,
 		"a .sha256 file appeared beside CHECKSUMS.txt")
 	IMMUTABLE VALUE VARIABLE dup_dir: string = h.temp_dir("checksums-duplicate")
@@ -155,7 +169,8 @@ PRIVATE FUNCTION checksum_checks(MUTABLE VALUE h: harness::Harness, IMMUTABLE VA
 	h.check("checksums.sh rejects a missing artifact", missing.status NOT EQUAL 0 AND NOT h
 		.exists(path::join(dup_dir, "CHECKSUMS.txt")),
 		"status {missing.status} stderr {missing.stderr}")
-	IMMUTABLE VALUE VARIABLE bare: process::Output = h.run_program_in("sh", ARRAY script END, dup_dir)
+	IMMUTABLE VALUE VARIABLE bare: process::Output =
+		h.run_program_in("sh", ARRAY script END, dup_dir)
 	h.check("checksums.sh rejects an empty artifact list", bare.status NOT EQUAL 0 AND NOT h
 		.exists(path::join(dup_dir, "CHECKSUMS.txt")), "status {bare.status} stderr {bare.stderr}")
 	RETURN h

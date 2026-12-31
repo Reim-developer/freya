@@ -1,11 +1,11 @@
 FROM std IMPORT math
 
 COMMENT
-DESCRIPTION
-std/math tests. Run with:
-  freya test tests/freya/math_test.frey
-or the whole suite: freya test tests/freya
-END DESCRIPTION
+	DESCRIPTION
+	std/math tests. Run with:
+	  freya test tests/freya/math_test.frey
+	or the whole suite: freya test tests/freya
+	  END DESCRIPTION
 END COMMENT
 TEST "clamp":
 	assert_eq(math::clamp OF integer(10, 0, 5), 5)

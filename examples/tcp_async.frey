@@ -2,22 +2,25 @@ FROM std IMPORT tcp
 FROM std::asynchronous IMPORT spawn_task, block_on_task
 
 COMMENT
-DESCRIPTION
-Asynchronous TCP: an echo server and client on one event loop.
-Run with: freya run examples/tcp_asynchronous.frey
-END DESCRIPTION
+	DESCRIPTION
+	Asynchronous TCP: an echo server and client on one event loop.
+	Run with: freya run examples/tcp_asynchronous.frey
+	  END DESCRIPTION
 END COMMENT
 PRIVATE ASYNCHRONOUS FUNCTION echo_server(IMMUTABLE VALUE listener: tcp::TcpListener) RETURNS IMMUTABLE VALUE Future OF (Result OF void AND
 	string):
-	IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream =
+		AWAIT listener.accept_asynchronous() OTHERWISE ERROR
 	IMMUTABLE VALUE VARIABLE text: string = AWAIT stream.read_asynchronous(64) OTHERWISE ERROR
-	IMMUTABLE VALUE VARIABLE sent: integer = AWAIT stream.write_asynchronous(text + "!") OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE sent: integer =
+		AWAIT stream.write_asynchronous(text + "!") OTHERWISE ERROR
 	print(sent)
 	stream.close()
 	RETURN Success()
 END FUNCTION echo_server
 
-PRIVATE ASYNCHRONOUS FUNCTION client(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
+PRIVATE ASYNCHRONOUS FUNCTION client(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND
+	string):
 	IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream =
 		AWAIT tcp::TcpStream::connect_asynchronous("127.0.0.1", port) OTHERWISE ERROR
 	IMMUTABLE VALUE VARIABLE sent: integer = AWAIT stream.write_asynchronous("ping") OTHERWISE ERROR
@@ -30,7 +33,8 @@ END FUNCTION client
 PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
 	IMMUTABLE VALUE VARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR
 	IMMUTABLE VALUE VARIABLE port: integer = listener.local_port() OTHERWISE ERROR
-	IMMUTABLE VALUE VARIABLE server: Task OF (Result OF void AND string) = spawn_task(echo_server(listener))
+	IMMUTABLE VALUE VARIABLE server: Task OF (Result OF void AND string) =
+		spawn_task(echo_server(listener))
 	IMMUTABLE VALUE VARIABLE reply: string = AWAIT client(port) OTHERWISE ERROR
 	IMMUTABLE VALUE VARIABLE served: Result OF void AND string = AWAIT server
 	print(served.is_success())

@@ -1,17 +1,17 @@
 FROM std IMPORT typing
 
 COMMENT
-DESCRIPTION
-Seeded pseudo-random generation. The generator is xorshift64*
-with a fixed default seed: an unseeded program draws the same
-sequence on every run, and seed makes a sequence reproducible.
-It is not cryptographic; use std/crypto random_bytes for
-secrets.
-Import with: FROM std IMPORT random
+	DESCRIPTION
+	Seeded pseudo-random generation. The generator is xorshift64*
+	with a fixed default seed: an unseeded program draws the same
+	sequence on every run, and seed makes a sequence reproducible.
+	It is not cryptographic; use std/crypto random_bytes for
+	secrets.
+	Import with: FROM std IMPORT random
 
-Fisher-Yates shuffle in place; the caller observes the new
-order through the shared array.
-END DESCRIPTION
+	Fisher-Yates shuffle in place; the caller observes the new
+	order through the shared array.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION shuffle(MUTABLE VALUE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE i: integer = len(xs) - 1
@@ -21,29 +21,31 @@ EXPORT GENERIC FUNCTION shuffle(MUTABLE VALUE xs: ARRAY OF T) WHERE T: typing::A
 		BIND xs AT j TO xs AT i
 		BIND held TO xs AT j
 		BIND i - 1 TO i
-	END
+	  END
 END FUNCTION shuffle
 
 EXPORT GENERIC FUNCTION choice(IMMUTABLE VALUE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Maybe OF T:
 	IF len(xs) EQUAL 0:
 		RETURN None
-	END
+	  END
+
 	RETURN Some(xs AT builtin::random_integer(0, len(xs) - 1))
 END FUNCTION choice
 
 COMMENT
-DESCRIPTION
-k distinct elements in random order. k is clamped to the
-array length; a non-positive k yields an empty array. The
-input array is not modified.
-END DESCRIPTION
+	DESCRIPTION
+	k distinct elements in random order. k is clamped to the
+	array length; a non-positive k yields an empty array. The
+	input array is not modified.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION sample(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE k: integer) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE ARRAY OF T:
 	MUTABLE VALUE VARIABLE copy: ARRAY OF T = ARRAY END
 	FOR IMMUTABLE VALUE x: T IN xs:
 		copy.push(x)
-	END
+	  END
+
 	shuffle OF T(copy)
 	IMMUTABLE VALUE VARIABLE count: integer = min(max(k, 0), len(copy))
 	RETURN copy AT 0..count
@@ -54,20 +56,21 @@ EXPORT FUNCTION boolean() RETURNS IMMUTABLE VALUE boolean:
 END FUNCTION boolean
 
 COMMENT
-DESCRIPTION
-Reseeds the generator. Seed 0 selects the default state.
-END DESCRIPTION
+	DESCRIPTION
+	Reseeds the generator. Seed 0 selects the default state.
+	  END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION seed(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE void:
 	builtin::random_seed(value)
 END FUNCTION seed
 
 COMMENT
-DESCRIPTION
-Uniform in the inclusive range, without modulo bias.
-min > max is a runtime error.
-END DESCRIPTION
+	DESCRIPTION
+	Uniform in the inclusive range, without modulo bias.
+	min > max is a runtime error.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION integer(IMMUTABLE VALUE min: integer, IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE integer:
+EXPORT FUNCTION integer(IMMUTABLE VALUE min: integer,
+	IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE integer:
 	RETURN builtin::random_integer(min, max)
 END FUNCTION integer

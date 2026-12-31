@@ -4,11 +4,11 @@ FROM std IMPORT path
 FROM std IMPORT process
 
 COMMENT
-DESCRIPTION
-build.frey end to end: sandboxed analysis, the declared
-graph check, scaffolding, and deps.frey (including git
-subdirectory dependencies).
-END DESCRIPTION
+	DESCRIPTION
+	build.frey end to end: sandboxed analysis, the declared
+	graph check, scaffolding, and deps.frey (including git
+	subdirectory dependencies).
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -20,17 +20,18 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 END FUNCTION main
 
 COMMENT
-DESCRIPTION
-Sandboxed analysis and the declared graph check: the
-project checks, runs on the VM, and hostile build files
-are analysis errors through the real binary.
-END DESCRIPTION
+	DESCRIPTION
+	Sandboxed analysis and the declared graph check: the
+	project checks, runs on the VM, and hostile build files
+	are analysis errors through the real binary.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION declared_project(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE work: string) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE project: string = path::join(work, "project")
-	h.write(path::join(project, "lib/core.frey"), "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n" +
-		"\tRETURN 42\n" + "END FUNCTION answer\n")
+	h.write(path::join(project, "lib/core.frey"),
+		"PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 42\n" +
+		"END FUNCTION answer\n")
 	h.write(path::join(project, "src/main.frey"), "FROM core IMPORT core\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(core::answer())\n" +
 		"END FUNCTION main\n")
@@ -46,10 +47,12 @@ PRIVATE FUNCTION declared_project(MUTABLE VALUE h: harness::Harness,
 		.contains("checked core-tests (tests/core_test.frey)") AND NOT h
 		.exists(path::join(project, "build")),
 		"rc={built.status} out={built.stdout} err={built.stderr}")
-	IMMUTABLE VALUE VARIABLE ran: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, project)
+	IMMUTABLE VALUE VARIABLE ran: process::Output =
+		h.run_long(ARRAY "run", "src/main.frey" END, project)
 	h.check("build.frey project runs on the VM", ran.status EQUAL 0 AND ran.stdout EQUAL "42\n",
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
-	IMMUTABLE VALUE VARIABLE unknown: process::Output = h.run_long(ARRAY "build", "missing" END, project)
+	IMMUTABLE VALUE VARIABLE unknown: process::Output =
+		h.run_long(ARRAY "build", "missing" END, project)
 	h.check("build.frey unknown target", unknown.status EQUAL 1 AND unknown.stderr
 		.contains("not declared"), "rc={unknown.status} err={unknown.stderr}")
 	IMMUTABLE VALUE VARIABLE hostile_names: ARRAY OF string =
@@ -59,8 +62,7 @@ PRIVATE FUNCTION declared_project(MUTABLE VALUE h: harness::Harness,
 		"\tIMMUTABLE VALUE VARIABLE home: string = env(\"HOME\").value_or(EMPTY STRING)\n" +
 		"\tIMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test(home, entry: \"tests/core_test.frey\")\n" +
 		"\tRETURN b.graph(ARRAY tests END)\n" +
-		"END FUNCTION targets\n", "FROM std IMPORT build\n" +
-		"FROM std IMPORT fs\n" +
+		"END FUNCTION targets\n", "FROM std IMPORT build\n" + "FROM std IMPORT fs\n" +
 		"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 		"\tIMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test(\"core-tests\", entry: \"tests/core_test.frey\")\n" +
 		"\tRETURN b.graph(ARRAY tests END)\n" +
@@ -86,31 +88,33 @@ PRIVATE FUNCTION declared_project(MUTABLE VALUE h: harness::Harness,
 		h.check("build.frey hostile {hostile_names AT i}", hostile.status EQUAL 1 AND hostile.stderr
 			.contains(hostile_needles AT i), "rc={hostile.status} err={hostile.stderr}")
 		BIND i + 1 TO i
-	END
+	  END
+
 	RETURN h
 END FUNCTION declared_project
 
 COMMENT
-DESCRIPTION
-build.frey is a standard requirement: bare freya new
-creates the whole standard project shape in the current
-directory and it checks and runs; the removed freya pkg init is
-diagnosed with the migration and scaffolds nothing; a
-package directory without build.frey is refused by build
-and by pkg install with the migration path. deps.frey is
-the manifest: pkg add records a path dependency
-declaratively, install locks it in place (no vendor
-copy, no store entry), and the build imports it by
-crate name with no crate declaration in build.frey.
-A stale lock and a
-hostile deps file are refused.
-END DESCRIPTION
+	DESCRIPTION
+	build.frey is a standard requirement: bare freya new
+	creates the whole standard project shape in the current
+	directory and it checks and runs; the removed freya pkg init is
+	diagnosed with the migration and scaffolds nothing; a
+	package directory without build.frey is refused by build
+	and by pkg install with the migration path. deps.frey is
+	the manifest: pkg add records a path dependency
+	declaratively, install locks it in place (no vendor
+	copy, no store entry), and the build imports it by
+	crate name with no crate declaration in build.frey.
+	A stale lock and a
+	hostile deps file are refused.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION scaffold_and_deps(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE work: string) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE scaffold: string = path::join(work, "scaffold")
 	IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(scaffold)
-	IMMUTABLE VALUE VARIABLE pkg_init: process::Output = h.run_long(ARRAY "pkg", "init" END, scaffold)
+	IMMUTABLE VALUE VARIABLE pkg_init: process::Output =
+		h.run_long(ARRAY "pkg", "init" END, scaffold)
 	h.check("pkg init removed with migration", made.is_success() AND pkg_init.status EQUAL 2 AND
 		pkg_init.stderr.contains("freya new") AND NOT h
 		.exists(path::join(scaffold, "deps.frey")) AND NOT h
@@ -127,13 +131,16 @@ PRIVATE FUNCTION scaffold_and_deps(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE VARIABLE recreated: process::Output = h.run_long(ARRAY "new" END, scaffold)
 	h.check("freya new bare refuses existing project", recreated.status EQUAL 1 AND recreated.stderr
 		.contains("already exists"), "rc={recreated.status} err={recreated.stderr}")
-	IMMUTABLE VALUE VARIABLE scaffold_build: process::Output = h.run_long(ARRAY "build" END, scaffold)
+	IMMUTABLE VALUE VARIABLE scaffold_build: process::Output =
+		h.run_long(ARRAY "build" END, scaffold)
 	h.check("freya new bare project checks", scaffold_build.status EQUAL 0 AND scaffold_build.stdout
 		.contains("checked app-tests"), "rc={scaffold_build.status} err={scaffold_build.stderr}")
-	IMMUTABLE VALUE VARIABLE scaffold_run: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, scaffold)
+	IMMUTABLE VALUE VARIABLE scaffold_run: process::Output =
+		h.run_long(ARRAY "run", "src/main.frey" END, scaffold)
 	h.check("freya new bare project runs", scaffold_run.status EQUAL 0 AND scaffold_run.stdout EQUAL
 		"hello, freya\n", "rc={scaffold_run.status} out={scaffold_run.stdout}")
-	IMMUTABLE VALUE VARIABLE scaffold_tests: process::Output = h.run_long(ARRAY "test" END, scaffold)
+	IMMUTABLE VALUE VARIABLE scaffold_tests: process::Output =
+		h.run_long(ARRAY "test" END, scaffold)
 	h.check("freya new bare project tests run", scaffold_tests.status EQUAL 0 AND scaffold_tests
 		.stdout.contains("tests/app_test.frey::arithmetic ... ok") AND scaffold_tests.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
@@ -144,7 +151,8 @@ PRIVATE FUNCTION scaffold_and_deps(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE VARIABLE legacy_build: process::Output = h.run_long(ARRAY "build" END, legacy)
 	h.check("build without build.frey refused", legacy_build.status EQUAL 2 AND legacy_build.stderr
 		.contains("build.frey is required"), "rc={legacy_build.status} err={legacy_build.stderr}")
-	IMMUTABLE VALUE VARIABLE legacy_install: process::Output = h.run_long(ARRAY "pkg", "install" END, legacy)
+	IMMUTABLE VALUE VARIABLE legacy_install: process::Output =
+		h.run_long(ARRAY "pkg", "install" END, legacy)
 	h.check("pkg install with freya.toml refused", legacy_install.status EQUAL 2 AND legacy_install
 		.stderr.contains("freya.toml is not read"),
 		"rc={legacy_install.status} err={legacy_install.stderr}")
@@ -153,8 +161,9 @@ PRIVATE FUNCTION scaffold_and_deps(MUTABLE VALUE h: harness::Harness,
 		"PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n" +
 		"\td.package(\"greeter\", version: \"0.2.0\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
 		"END FUNCTION manifest\n")
-	h.write(path::join(greeter, "mod.frey"), "EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n" +
-		"\tRETURN \"hi\"\n" + "END FUNCTION greet\n")
+	h.write(path::join(greeter, "mod.frey"),
+		"EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n" + "\tRETURN \"hi\"\n" +
+		"END FUNCTION greet\n")
 	IMMUTABLE VALUE VARIABLE added: process::Output =
 		h.run_long(ARRAY "pkg", "add", "greeter", "--path", "../greeter" END, scaffold)
 	h.check("pkg add records deps.frey dependency", added.status EQUAL 0 AND h
@@ -168,18 +177,21 @@ PRIVATE FUNCTION scaffold_and_deps(MUTABLE VALUE h: harness::Harness,
 		"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
 	h.write(path::join(scaffold, "src/main.frey"), "FROM greeter IMPORT greeter AS g\n" + "\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(g::greet())\n" + "END FUNCTION main\n")
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(g::greet())\n" +
+		"END FUNCTION main\n")
 	IMMUTABLE VALUE VARIABLE path_build: process::Output = h.run_long(ARRAY "build" END, scaffold)
 	h.check("build imports path dependency", path_build.status EQUAL 0,
 		"rc={path_build.status} err={path_build.stderr}")
-	IMMUTABLE VALUE VARIABLE path_run: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, scaffold)
+	IMMUTABLE VALUE VARIABLE path_run: process::Output =
+		h.run_long(ARRAY "run", "src/main.frey" END, scaffold)
 	h.check("path dependency runs", path_run.status EQUAL 0 AND path_run.stdout EQUAL "hi\n",
 		"rc={path_run.status} out={path_run.stdout}")
 	h.write(path::join(scaffold, "freya.lock"), "# Generated by freya pkg install. Do not edit.\n")
 	IMMUTABLE VALUE VARIABLE stale_lock: process::Output = h.run_long(ARRAY "build" END, scaffold)
 	h.check("build with stale lock refused", stale_lock.status EQUAL 1 AND stale_lock.stderr
 		.contains("not in freya.lock"), "rc={stale_lock.status} err={stale_lock.stderr}")
-	IMMUTABLE VALUE VARIABLE relocked: process::Output = h.run_long(ARRAY "pkg", "install" END, scaffold)
+	IMMUTABLE VALUE VARIABLE relocked: process::Output =
+		h.run_long(ARRAY "pkg", "install" END, scaffold)
 	h.check("pkg install relocks", relocked.status EQUAL 0 AND h
 		.read(path::join(scaffold, "freya.lock")).contains("greeter\t0.2.0"),
 		"rc={relocked.status} err={relocked.stderr}")
@@ -192,31 +204,38 @@ PRIVATE FUNCTION scaffold_and_deps(MUTABLE VALUE h: harness::Harness,
 	h.write(path::join(hostile_deps, "build.frey"), "FROM std IMPORT build\n" +
 		"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
-	h.write(path::join(hostile_deps, "main.frey"), "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tprint(1)\n" + "END FUNCTION main\n")
-	IMMUTABLE VALUE VARIABLE hostile_install: process::Output = h.run_long(ARRAY "pkg", "install" END, hostile_deps)
+	h.write(path::join(hostile_deps, "main.frey"),
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(1)\n" +
+		"END FUNCTION main\n")
+	IMMUTABLE VALUE VARIABLE hostile_install: process::Output =
+		h.run_long(ARRAY "pkg", "install" END, hostile_deps)
 	h.check("hostile deps.frey refused", hostile_install.status EQUAL 1 AND hostile_install.stderr
 		.contains("not allowed in a deps file"),
 		"rc={hostile_install.status} err={hostile_install.stderr}")
-	IMMUTABLE VALUE VARIABLE fresh_created: process::Output = h.run_long(ARRAY "new", "fresh" END, work)
+	IMMUTABLE VALUE VARIABLE fresh_created: process::Output =
+		h.run_long(ARRAY "new", "fresh" END, work)
 	h.check("freya new scaffolds standard project", fresh_created.status EQUAL 0 AND h
 		.exists(path::join(work, "fresh/deps.frey")) AND h
 		.exists(path::join(work, "fresh/build.frey")) AND h
 		.exists(path::join(work, "fresh/src/main.frey")) AND h
 		.exists(path::join(work, "fresh/tests/fresh_test.frey")),
 		"rc={fresh_created.status} err={fresh_created.stderr}")
-	IMMUTABLE VALUE VARIABLE fresh_again: process::Output = h.run_long(ARRAY "new", "fresh" END, work)
+	IMMUTABLE VALUE VARIABLE fresh_again: process::Output =
+		h.run_long(ARRAY "new", "fresh" END, work)
 	h.check("freya new refuses existing directory", fresh_again.status EQUAL 1 AND fresh_again
 		.stderr.contains("already exists"), "rc={fresh_again.status} err={fresh_again.stderr}")
-	IMMUTABLE VALUE VARIABLE extra_args: process::Output = h.run_long(ARRAY "new", "a", "b" END, work)
+	IMMUTABLE VALUE VARIABLE extra_args: process::Output =
+		h.run_long(ARRAY "new", "a", "b" END, work)
 	h.check("freya new refuses extra arguments", extra_args.status EQUAL 2 AND extra_args.stderr
 		.contains("usage: freya new [name]") AND NOT h.exists(path::join(work, "a")),
 		"rc={extra_args.status} err={extra_args.stderr}")
-	IMMUTABLE VALUE VARIABLE option_name: process::Output = h.run_long(ARRAY "new", "--bogus" END, work)
+	IMMUTABLE VALUE VARIABLE option_name: process::Output =
+		h.run_long(ARRAY "new", "--bogus" END, work)
 	h.check("freya new refuses option name", option_name.status EQUAL 2 AND option_name.stderr
 		.contains("unknown option '--bogus'") AND NOT h.exists(path::join(work, "--bogus")),
 		"rc={option_name.status} err={option_name.stderr}")
-	IMMUTABLE VALUE VARIABLE fresh_build: process::Output = h.run_long(ARRAY "build" END, path::join(work, "fresh"))
+	IMMUTABLE VALUE VARIABLE fresh_build: process::Output =
+		h.run_long(ARRAY "build" END, path::join(work, "fresh"))
 	h.check("freya new project checks", fresh_build.status EQUAL 0 AND fresh_build.stdout
 		.contains("checked fresh-tests"), "rc={fresh_build.status} err={fresh_build.stderr}")
 	IMMUTABLE VALUE VARIABLE doctor: process::Output = h.run_long(ARRAY "doctor" END, work)
@@ -226,22 +245,22 @@ PRIVATE FUNCTION scaffold_and_deps(MUTABLE VALUE h: harness::Harness,
 END FUNCTION scaffold_and_deps
 
 COMMENT
-DESCRIPTION
-A git dependency may name a subdirectory of the
-repository: only that directory is installed, into the
-FreyaPackages store at <name>@<version>, read-only, and
-the lock records the pin and the tree hash. The fixture
-package mirrors tests/fixtures/freya_package_repo,
-committed into a local upstream at two tagged versions
-so the check needs no network and proves two versions
-coexist in one store. No vendor directory is created in
-any consumer. Hostile, missing, and symlinked
-subdirectories are refused, a tampered store entry is a
-hash mismatch, and an undeclared import is an error even
-though the store holds the package. The symlinked case
-needs a POSIX symlink, so Windows runs one check fewer
-and the pin says so.
-END DESCRIPTION
+	DESCRIPTION
+	A git dependency may name a subdirectory of the
+	repository: only that directory is installed, into the
+	FreyaPackages store at <name>@<version>, read-only, and
+	the lock records the pin and the tree hash. The fixture
+	package mirrors tests/fixtures/freya_package_repo,
+	committed into a local upstream at two tagged versions
+	so the check needs no network and proves two versions
+	coexist in one store. No vendor directory is created in
+	any consumer. Hostile, missing, and symlinked
+	subdirectories are refused, a tampered store entry is a
+	hash mismatch, and an undeclared import is an error even
+	though the store holds the package. The symlinked case
+	needs a POSIX symlink, so Windows runs one check fewer
+	and the pin says so.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION git_subdir_checks(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE work: string) RETURNS IMMUTABLE VALUE harness::Harness:
@@ -257,25 +276,31 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VALUE h: harness::Harness,
 		IF linked.status NOT EQUAL 0:
 			print("harness: cannot create symlink fixture: {linked.stderr}")
 			exit(2)
-		END
-	END
+		  END
+	  END
+
 	IMMUTABLE VALUE VARIABLE git_steps: ARRAY OF (ARRAY OF string) =
 		ARRAY ARRAY "init", "-b", "main" END, ARRAY "config", "user.email", "e2e@example.com" END, ARRAY "config", "user.name", "Freya E2E" END, ARRAY "add", "-A" END, ARRAY "commit", "-m", "greeter 0.1.0" END, ARRAY "tag", "greeter/v0.1.0" END END
 	FOR IMMUTABLE VALUE step: ARRAY OF string IN git_steps:
-		IMMUTABLE VALUE VARIABLE git_result: process::Output = h.run_program_in("git", step, upstream)
+		IMMUTABLE VALUE VARIABLE git_result: process::Output =
+			h.run_program_in("git", step, upstream)
 		h.check("git subdir fixture {step AT 0} {step AT 1}", git_result.status EQUAL 0,
 			"rc={git_result.status} err={git_result.stderr}")
-	END
+	  END
+
 	write_greeter(h, upstream, "0.2.0")
 	IMMUTABLE VALUE VARIABLE git_steps_v2: ARRAY OF (ARRAY OF string) =
 		ARRAY ARRAY "add", "-A" END, ARRAY "commit", "-m", "greeter 0.2.0" END, ARRAY "tag", "greeter/v0.2.0" END END
 	FOR IMMUTABLE VALUE step: ARRAY OF string IN git_steps_v2:
-		IMMUTABLE VALUE VARIABLE git_result: process::Output = h.run_program_in("git", step, upstream)
+		IMMUTABLE VALUE VARIABLE git_result: process::Output =
+			h.run_program_in("git", step, upstream)
 		h.check("git subdir fixture v2 {step AT 0} {step AT 1}", git_result.status EQUAL 0,
 			"rc={git_result.status} err={git_result.stderr}")
-	END
+	  END
+
 	IMMUTABLE VALUE VARIABLE consumer: string = path::join(work, "greeter-consumer")
-	IMMUTABLE VALUE VARIABLE added: process::Output = greeter_consumer(h, consumer, upstream_url, "greeter/v0.1.0")
+	IMMUTABLE VALUE VARIABLE added: process::Output =
+		greeter_consumer(h, consumer, upstream_url, "greeter/v0.1.0")
 	IMMUTABLE VALUE VARIABLE entry_v1: string = path::join(store, "greeter@0.1.0")
 	h.check("pkg add git subdir installs only the package", added.status EQUAL 0 AND h
 		.read(path::join(consumer, "deps.frey")).contains("subdir: \"packages/greeter\"") AND h
@@ -290,15 +315,18 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE VARIABLE built: process::Output = h.run_long(ARRAY "build" END, consumer)
 	h.check("git subdir dependency checks", built.status EQUAL 0,
 		"rc={built.status} err={built.stderr}")
-	IMMUTABLE VALUE VARIABLE consumer_run: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, consumer)
+	IMMUTABLE VALUE VARIABLE consumer_run: process::Output =
+		h.run_long(ARRAY "run", "src/main.frey" END, consumer)
 	h.check("git subdir dependency runs", consumer_run.status EQUAL 0 AND consumer_run.stdout EQUAL
 		"hello, greeter 0.1.0\n", "rc={consumer_run.status} out={consumer_run.stdout}")
 	IMMUTABLE VALUE VARIABLE consumer2: string = path::join(work, "greeter-consumer-v2")
 	IMMUTABLE VALUE VARIABLE added_v2: process::Output =
 		greeter_consumer(h, consumer2, upstream_url, "greeter/v0.2.0")
 	IMMUTABLE VALUE VARIABLE entry_v2: string = path::join(store, "greeter@0.2.0")
-	IMMUTABLE VALUE VARIABLE ran_v2: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, consumer2)
-	IMMUTABLE VALUE VARIABLE ran_v1: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, consumer)
+	IMMUTABLE VALUE VARIABLE ran_v2: process::Output =
+		h.run_long(ARRAY "run", "src/main.frey" END, consumer2)
+	IMMUTABLE VALUE VARIABLE ran_v1: process::Output =
+		h.run_long(ARRAY "run", "src/main.frey" END, consumer)
 	h.check("two versions coexist in the store", added_v2.status EQUAL 0 AND h
 		.exists(path::join(entry_v1, "mod.frey")) AND h.exists(path::join(entry_v2, "mod.frey")) AND
 		ran_v2.status EQUAL 0 AND ran_v2.stdout EQUAL "hello, greeter 0.2.0\n" AND ran_v1
@@ -321,16 +349,19 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE VARIABLE original: string = h.read(tampered)
 	set_writable(h, tampered, TRUE)
 	h.write(tampered, original + "tampered\n")
-	IMMUTABLE VALUE VARIABLE tamper_install: process::Output = h.run_long(ARRAY "pkg", "install" END, consumer)
+	IMMUTABLE VALUE VARIABLE tamper_install: process::Output =
+		h.run_long(ARRAY "pkg", "install" END, consumer)
 	h.check("tampered store entry is a hash mismatch", tamper_install.status NOT EQUAL 0 AND
 		tamper_install.stderr.contains("hash mismatch for greeter 0.1.0"),
 		"rc={tamper_install.status} err={tamper_install.stderr}")
 	h.write(tampered, original)
 	set_writable(h, tampered, FALSE)
-	IMMUTABLE VALUE VARIABLE restored: process::Output = h.run_long(ARRAY "pkg", "install" END, consumer)
+	IMMUTABLE VALUE VARIABLE restored: process::Output =
+		h.run_long(ARRAY "pkg", "install" END, consumer)
 	h.check("restored store entry installs clean", restored.status EQUAL 0,
 		"rc={restored.status} err={restored.stderr}")
-	IMMUTABLE VALUE VARIABLE labels: ARRAY OF string = ARRAY "hostile", "absolute", "missing", "symlinked" END
+	IMMUTABLE VALUE VARIABLE labels: ARRAY OF string =
+		ARRAY "hostile", "absolute", "missing", "symlinked" END
 	IMMUTABLE VALUE VARIABLE subdirs: ARRAY OF string =
 		ARRAY "../outside", "/etc", "packages/nope", "packages/link" END
 	IMMUTABLE VALUE VARIABLE needles: ARRAY OF string =
@@ -345,26 +376,29 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VALUE h: harness::Harness,
 				harness::string_literal(subdirs AT i) +
 				")\n\tRETURN d.manifest(ARRAY greeter END)\nEND FUNCTION manifest\n")
 			h.write(path::join(refused, "build.frey"), consumer_build_file())
-			IMMUTABLE VALUE VARIABLE refused_run: process::Output = h.run_long(ARRAY "pkg", "install" END, refused)
+			IMMUTABLE VALUE VARIABLE refused_run: process::Output =
+				h.run_long(ARRAY "pkg", "install" END, refused)
 			h.check("git subdir {labels AT i} refused", refused_run.status NOT EQUAL 0 AND
 				refused_run.stderr.contains(needles AT i) AND NOT h
 				.exists(path::join(refused, "vendor")),
 				"rc={refused_run.status} err={refused_run.stderr}")
-		END
+		  END
+
 		BIND i + 1 TO i
-	END
+	  END
+
 	RETURN h
 END FUNCTION git_subdir_checks
 
-PRIVATE FUNCTION write_greeter(IMMUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE upstream: string, IMMUTABLE VALUE version: string) RETURNS IMMUTABLE VALUE void:
-	h.write(path::join(upstream, "packages/greeter/deps.frey"),
-		"FROM std IMPORT deps\n" + "\n" +
+PRIVATE FUNCTION write_greeter(IMMUTABLE VALUE h: harness::Harness,
+	IMMUTABLE VALUE upstream: string, IMMUTABLE VALUE version: string) RETURNS IMMUTABLE VALUE void:
+	h.write(path::join(upstream, "packages/greeter/deps.frey"), "FROM std IMPORT deps\n" + "\n" +
 		"PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n" +
 		"\td.package(\"greeter\", version: \"{version}\")\n" + "\tRETURN d.manifest(ARRAY END)\n" +
 		"END FUNCTION manifest\n")
 	h.write(path::join(upstream, "packages/greeter/mod.frey"),
-		"EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n" + "\tRETURN \"hello, greeter {version}\"\n" +
-		"END FUNCTION greet\n")
+		"EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n" +
+		"\tRETURN \"hello, greeter {version}\"\n" + "END FUNCTION greet\n")
 END FUNCTION write_greeter
 
 PRIVATE FUNCTION consumer_build_file() RETURNS IMMUTABLE VALUE string:
@@ -374,11 +408,13 @@ PRIVATE FUNCTION consumer_build_file() RETURNS IMMUTABLE VALUE string:
 END FUNCTION consumer_build_file
 
 PRIVATE FUNCTION consumer_main_file() RETURNS IMMUTABLE VALUE string:
-	RETURN "FROM greeter IMPORT greeter\n" + "\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tprint(greeter::greet())\n" + "END FUNCTION main\n"
+	RETURN "FROM greeter IMPORT greeter\n" + "\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(greeter::greet())\n" +
+		"END FUNCTION main\n"
 END FUNCTION consumer_main_file
 
-PRIVATE FUNCTION greeter_consumer(IMMUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE consumer: string, IMMUTABLE VALUE upstream_url: string,
+PRIVATE FUNCTION greeter_consumer(IMMUTABLE VALUE h: harness::Harness,
+	IMMUTABLE VALUE consumer: string, IMMUTABLE VALUE upstream_url: string,
 	IMMUTABLE VALUE tag: string) RETURNS IMMUTABLE VALUE process::Output:
 	h.write(path::join(consumer, "deps.frey"), "FROM std IMPORT deps\n" + "\n" +
 		"PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n" +
@@ -391,21 +427,23 @@ PRIVATE FUNCTION greeter_consumer(IMMUTABLE VALUE h: harness::Harness, IMMUTABLE
 END FUNCTION greeter_consumer
 
 COMMENT
-DESCRIPTION
-Store entries are read-only; the tamper check makes the
-file writable, edits it, then restores both content and
-the read-only state.
-END DESCRIPTION
+	DESCRIPTION
+	Store entries are read-only; the tamper check makes the
+	file writable, edits it, then restores both content and
+	the read-only state.
+	  END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION set_writable(IMMUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE file: string, IMMUTABLE VALUE writable: boolean) RETURNS IMMUTABLE VALUE void:
+PRIVATE FUNCTION set_writable(IMMUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE file: string,
+	IMMUTABLE VALUE writable: boolean) RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE ran: process::Output =
 		h.run_program("chmod", ARRAY CHOOSE "644" WHEN writable OTHERWISE "444", file END)
 	IF h.is_windows():
 		BIND h.run_program("attrib", ARRAY CHOOSE "-R" WHEN writable OTHERWISE "+R",
 			file END) TO ran
-	END
+	  END
+
 	IF ran.status NOT EQUAL 0:
 		print("harness: cannot change permissions on {file}: {ran.stderr}")
 		exit(2)
-	END
+	  END
 END FUNCTION set_writable

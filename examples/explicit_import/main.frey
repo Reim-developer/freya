@@ -1,10 +1,10 @@
 COMMENT
-DESCRIPTION
-Multi-file example: one FROM ... IMPORT statement binds
-each named declaration under its own name. Private
-declarations of lib are never bound.
-Run with: freya run examples/explicit_import/main.frey
-END DESCRIPTION
+	DESCRIPTION
+	Multi-file example: one FROM ... IMPORT statement binds
+	each named declaration under its own name. Private
+	declarations of lib are never bound.
+	Run with: freya run examples/explicit_import/main.frey
+	  END DESCRIPTION
 END COMMENT
 FROM mid IMPORT add, ANSWER
 

@@ -1,19 +1,19 @@
 COMMENT
-DESCRIPTION
-Reference binding: a binding property, not a type. A
-reference alias names the same place as its source, so
-mutation through either name is visible through both,
-while a plain copy still copies. Mutable governs
-rebinding only; mutation through an alias is always
-allowed. Run with: freya run examples/reference_binding.frey
-Expected output:
-42
-41
-true
-43
-2
-99
-END DESCRIPTION
+	DESCRIPTION
+	Reference binding: a binding property, not a type. A
+	reference alias names the same place as its source, so
+	mutation through either name is visible through both,
+	while a plain copy still copies. Mutable governs
+	rebinding only; mutation through an alias is always
+	allowed. Run with: freya run examples/reference_binding.frey
+	Expected output:
+	42
+	41
+	true
+	43
+	2
+	99
+	  END DESCRIPTION
 END COMMENT
 PRIVATE STRUCTURE Counter:
 	PUBLIC MUTABLE VALUE FIELD value: integer
@@ -40,22 +40,26 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 		bump
 	bump_value(counter)
 	print(counter.value)
-	MUTABLE VALUE VARIABLE head: Node = NEW Node(value: 1, next: Some(NEW Node(value: 2, next: None)))
+	MUTABLE VALUE VARIABLE head: Node =
+		NEW Node(value: 1, next: Some(NEW Node(value: 2, next: None)))
 	MATCH head.next:
 		CASE Some(IMMUTABLE REFERENCE tail):
 			print(tail.value)
 			BIND 99 TO tail.value
-		END
+		  END
+
 		CASE None:
 			print("none")
-		END
-	END
+		  END
+	  END
+
 	MATCH head.next:
 		CASE Some(IMMUTABLE VALUE tail):
 			print(tail.value)
-		END
+		  END
+
 		CASE None:
 			print("none")
-		END
-	END
+		  END
+	  END
 END FUNCTION main

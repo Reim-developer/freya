@@ -1,11 +1,11 @@
 FROM std IMPORT collections
 
 COMMENT
-DESCRIPTION
-std/collections tests. Run with:
-  freya test tests/freya/collections_test.frey
-or the whole suite: freya test tests/freya
-END DESCRIPTION
+	DESCRIPTION
+	std/collections tests. Run with:
+	  freya test tests/freya/collections_test.frey
+	or the whole suite: freya test tests/freya
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION sorted_ints() RETURNS IMMUTABLE VALUE ARRAY OF integer:
 	RETURN ARRAY 1, 3, 3, 7, 9 END
@@ -15,7 +15,8 @@ PRIVATE FUNCTION filled_heap() RETURNS IMMUTABLE VALUE collections::Heap OF inte
 	MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
 	FOR IMMUTABLE VALUE n: integer IN ARRAY 5, 1, 9, 3, 9 END:
 		heap.push OF integer(n)
-	END
+	  END
+
 	RETURN heap
 END FUNCTION filled_heap
 
@@ -58,7 +59,8 @@ TEST "heap order":
 	WHILE heap.is_empty OF integer() EQUAL FALSE:
 		IMMUTABLE VALUE VARIABLE element: integer = heap.pop OF integer() OTHERWISE ABSENT
 		drained.push(element)
-	END
+	  END
+
 	assert_eq(drained, ARRAY 9, 9, 5, 3, 1 END)
 END
 
@@ -66,7 +68,8 @@ TEST "heap empty pop":
 	MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = filled_heap()
 	WHILE heap.is_empty OF integer() EQUAL FALSE:
 		heap.pop OF integer()
-	END
+	  END
+
 	assert_true(heap.pop OF integer().is_none())
 END
 
@@ -94,7 +97,9 @@ TEST "frequencies":
 END
 
 TEST "group_by":
-	IMMUTABLE VALUE VARIABLE groups: Map OF integer TO (ARRAY OF integer) = collections::group_by OF integer AND
-		integer(ARRAY 1, 2, 3, 4 END, ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n % 2)
+	IMMUTABLE VALUE VARIABLE groups: Map OF integer TO (ARRAY OF integer) =
+		collections::group_by OF integer AND
+		integer(ARRAY 1, 2, 3, 4 END,
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n % 2)
 	assert_eq(len(groups.get(0).value_or(ARRAY END)), 2)
 END
