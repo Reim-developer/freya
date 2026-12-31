@@ -121,6 +121,13 @@ static FreyaValue *walk_path(FreyaVm *vm, const FreyaChunk *chunk,
             if (shared_out != NULL) {
                 *shared_out = 1;
             }
+            if (mutating &&
+                freya_vm_sort_guard_blocks_crossing(
+                    vm, slot, i, step_count,
+                    vm->stack[index_pos].integer_value)) {
+                freya_vm_sort_guard_error(vm, span);
+                return NULL;
+            }
             if (mutating && slot->kind == FREYA_TYPE_ARRAY &&
                 !freya_value_is_shared(slot) &&
                 slot->array->refcount > 1) {
@@ -203,6 +210,48 @@ static FreyaValue *walk_path(FreyaVm *vm, const FreyaChunk *chunk,
     return slot;
 }
 
+/* STORE_LOCAL: stack top is the value. An ordinary store
+   writes through capture and reference cells while the stored
+   value is not a cell of the same kind, which is how
+   assignment to a promoted place or through an alias updates
+   the pointee; storing a cell of the same kind replaces the
+   slot, which is how a fresh binding takes a reused slot.
+   STORE_RAW_LOCAL rebinds a mutable reference: it replaces
+   the cell in the binding slot (inside its capture cell when
+   captured), never the pointee. The new value is stored
+   before the old one is released: release can collect
+   synchronously, and a stale heap slot still holding the old
+   value would make trial deletion subtract that edge twice.
+   An ordinary store into the sorted array's heap place from
+   inside its comparator is the sort-comparator mutation
+   error; rebinding an alias or a reference stands. */
+void freya_vm_op_store_local(FreyaVm *vm, size_t base,
+                             uint16_t slot, int raw,
+                             FreyaSpan span) {
+    FreyaValue value = freya_vm_pop(vm);
+    FreyaValue *target = &vm->stack[base + slot];
+    FreyaValue old;
+    if (raw) {
+        if (target->kind == FREYA_TYPE_CELL) {
+            target = &target->array->items[0];
+        }
+    } else {
+        while ((target->kind == FREYA_TYPE_CELL ||
+                target->kind == FREYA_TYPE_REFERENCE) &&
+               value.kind != target->kind) {
+            target = &target->array->items[0];
+        }
+        if (freya_vm_sort_guard_blocks_place(vm, target, 0)) {
+            freya_vm_sort_guard_error(vm, span);
+            freya_value_release(value);
+            return;
+        }
+    }
+    old = *target;
+    *target = value;
+    freya_value_release(old);
+}
+
 /* STORE_PATH: stack holds [value, index0, index1, ...] for the index
    steps in path order. Traverses from the root local through field
    and index steps to the destination slot, then stores value,
@@ -242,10 +291,16 @@ static void store_path(FreyaVm *vm, size_t base, const FreyaChunk *chunk,
         if (!raw) {
             slot = deref_slot(slot);
         }
-        old = *slot;
-        *slot = value; /* ownership moves into the slot */
-        vm->stack[value_pos] = freya_value_void();
-        freya_value_release(old);
+        if (!raw &&
+            freya_vm_sort_guard_blocks_place(vm, slot,
+                                             step_count > 0)) {
+            freya_vm_sort_guard_error(vm, span);
+        } else {
+            old = *slot;
+            *slot = value; /* ownership moves into the slot */
+            vm->stack[value_pos] = freya_value_void();
+            freya_value_release(old);
+        }
     }
     while (vm->stack_count > value_pos) {
         freya_value_release(freya_vm_pop(vm));
@@ -303,6 +358,17 @@ void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
         freya_value_release(freya_vm_pop(vm));
     }
     if (slot == NULL) {
+        freya_vm_push(vm, freya_value_void());
+        return;
+    }
+    if (step_count > 0 &&
+        freya_vm_sort_guard_blocks_place(vm, deref_slot(slot), 1)) {
+        /* Promoting a nested sorted place to a reference
+           would let writes land where the sort storeback
+           overwrites them. Promoting the sorted binding
+           itself stands: the writeback follows the cell,
+           and a mutation through the alias still blocks. */
+        freya_vm_sort_guard_error(vm, span);
         freya_vm_push(vm, freya_value_void());
         return;
     }

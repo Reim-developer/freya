@@ -913,45 +913,12 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
         case FREYA_OPCODE_NE_IDENTITY:
             freya_vm_op_identity(vm, opcode);
             break;
-        case FREYA_OPCODE_STORE_LOCAL: {
-            uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
-            FreyaValue value = freya_vm_pop(vm);
-            FreyaValue *target = &vm->stack[frame->base + slot];
-            /* Store before releasing the old value: release can
-               collect synchronously, and a stale heap slot (a cell)
-               still holding the old value would make trial
-               deletion subtract that edge twice. */
-            /* An ordinary store writes through capture and
-               reference cells: assignment to a promoted place
-               or through an alias updates the pointee. Storing
-               a cell of the same kind replaces the slot, which
-               is how a fresh binding takes a reused slot. */
-            while ((target->kind == FREYA_TYPE_CELL ||
-                    target->kind == FREYA_TYPE_REFERENCE) &&
-                   value.kind != target->kind) {
-                target = &target->array->items[0];
-            }
-            {
-                FreyaValue old = *target;
-                *target = value;
-                freya_value_release(old);
-            }
-            break;
-        }
+        case FREYA_OPCODE_STORE_LOCAL:
         case FREYA_OPCODE_STORE_RAW_LOCAL: {
-            /* Rebind a mutable reference: replace the cell in
-               the binding slot (inside its capture cell when
-               captured), never the pointee. */
             uint16_t slot = freya_vm_read_u16(chunk, &frame->ip);
-            FreyaValue value = freya_vm_pop(vm);
-            FreyaValue *target = &vm->stack[frame->base + slot];
-            FreyaValue old;
-            if (target->kind == FREYA_TYPE_CELL) {
-                target = &target->array->items[0];
-            }
-            old = *target;
-            *target = value;
-            freya_value_release(old);
+            freya_vm_op_store_local(
+                vm, frame->base, slot,
+                opcode == FREYA_OPCODE_STORE_RAW_LOCAL, span);
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {

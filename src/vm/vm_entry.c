@@ -147,6 +147,7 @@ static void vm_init(FreyaVm *vm, FreyaArena *arena,
         freya_gc_finalizer_pending_count();
     vm->jit_ctx.gc_roots_ptr = freya_gc_roots_count();
     vm->jit_ctx.gc_threshold_ptr = freya_gc_root_threshold();
+    vm->jit_ctx.sort_guard_ptr = (void **)&vm->sort_guard;
 }
 
 /* Runs one zero-argument entry function (main, a test, setup, or
@@ -165,6 +166,7 @@ static int vm_run_entry(FreyaVm *vm, size_t index, int is_main) {
     vm->failed = 0;
     vm->exited = 0;
     vm->exit_code = 0;
+    vm->sort_guard = NULL;
     vm->jit_ctx.error_code = FREYA_JIT_OK;
     vm->result = freya_value_void();
     vm->call_counts[index]++;
@@ -502,6 +504,9 @@ int freya_vm_call_function(FreyaArena *arena,
             *options.memory_cap_exceeded = 1;
         }
         vm.cap_recovery = 1;
+        /* The longjmp abandoned any sort handler frame; its
+           guard entry no longer exists. */
+        vm.sort_guard = NULL;
         while (vm.cap_root_count > 0) {
             freya_value_release(
                 vm.cap_roots[--vm.cap_root_count]);

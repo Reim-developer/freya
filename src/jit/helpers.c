@@ -82,6 +82,8 @@ _Static_assert(offsetof(FreyaJitContext, gc_threshold_ptr) == 72,
                "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, finalizers_ptr) == 56,
                "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, sort_guard_ptr) == 80,
+               "ctx layout");
 #endif /* FREYA_JIT_SUPPORTED */
 
 /* Slot stores void or store the new value before releasing the old
@@ -403,6 +405,12 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
         break;
     case FREYA_OPCODE_BUILD_STRING:
         freya_vm_build_string(vm, chunk, (size_t)offset + 1, span);
+        break;
+    case FREYA_OPCODE_STORE_LOCAL:
+    case FREYA_OPCODE_STORE_RAW_LOCAL:
+        freya_vm_op_store_local(
+            vm, 0, first,
+            opcode == FREYA_OPCODE_STORE_RAW_LOCAL, span);
         break;
     case FREYA_OPCODE_STORE_PATH:
         freya_vm_op_store_path(vm, 0, chunk, (size_t)offset + 5, first,

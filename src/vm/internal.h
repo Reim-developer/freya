@@ -98,6 +98,29 @@ typedef struct {
     uint8_t kind;
 } FreyaVmJitCache;
 
+/* One comparator sort in progress, linked on the C stack of
+   the sort handler for exactly the synchronous comparator
+   calls. A mutation of the array being sorted from inside
+   the comparator is a runtime error, never a write the
+   sorted spine swap or place writeback silently overwrites:
+   the guard names the array by every identity a mutation
+   route can present - the SHARED shell, the bare spine, and
+   the heap place slot a captured or reference binding writes
+   back through (NULL for a plain local or field/index place,
+   whose mutations the spine identity and the store path
+   destination check catch). mutation_failed marks the sort
+   whose comparator attempted the mutation, so that sort
+   installs nothing and the array keeps its pre-sort contents;
+   an ordinary comparator failure keeps the established
+   permutation-of-the-snapshot outcome. */
+typedef struct FreyaSortGuard {
+    struct FreyaSortGuard *prev;
+    FreyaArray *shell; /* SHARED shell, NULL for a bare array */
+    FreyaArray *spine; /* bare spine, or the shell backing */
+    FreyaValue *place; /* heap writeback slot, or NULL */
+    int mutation_failed;
+} FreyaSortGuard;
+
 typedef struct {
     FreyaArena *arena;
     const FreyaCompiledProgram *program;
@@ -227,12 +250,43 @@ typedef struct {
        outside a finalizer cleanup. */
     uint64_t finalizer_drain_floor;
     int cap_recovery;
+    /* Active comparator sorts, innermost first; entries live
+       on the sort handler's C stack. A memory-cap longjmp
+       abandons those frames, so recovery clears the head
+       before unwinding. */
+    FreyaSortGuard *sort_guard;
     int session_frame;
     FreyaValue *session_locals;
     size_t session_local_count;
 } FreyaVm;
 
 void *freya_vm_xrealloc(void *ptr, size_t size);
+/* Sort-comparator mutation guard (vm_core.c). The block
+   predicates only test identity; the caller records the
+   error through freya_vm_sort_guard_error at its own span
+   and abandons the mutation, so the sorted array keeps its
+   pre-sort contents. blocks_array tests a mutating core
+   method receiver and its writeback place (NULL when the
+   method rebinds no place). blocks_place tests a store
+   destination slot: the sorted heap place itself, or a
+   nested field/index/payload place (nested set) currently
+   holding the sorted bare spine, which the sort storeback
+   would overwrite; a plain alias binding rebinds freely.
+   blocks_crossing tests a mutating path walk stepping into
+   the sorted array at step of step_count: an element store
+   or reference promotion there, and a deeper store into a
+   value-copy element, would be overwritten by the sort,
+   while a deeper store into a SHARED or reference element
+   aliases that element and stands. */
+int freya_vm_sort_guard_blocks_array(FreyaVm *vm, FreyaValue receiver,
+                                     FreyaValue *writeback_place);
+int freya_vm_sort_guard_blocks_place(FreyaVm *vm, FreyaValue *slot,
+                                     int nested);
+int freya_vm_sort_guard_blocks_crossing(FreyaVm *vm, FreyaValue *slot,
+                                        uint16_t step,
+                                        uint16_t step_count,
+                                        int64_t index);
+void freya_vm_sort_guard_error(FreyaVm *vm, FreyaSpan span);
 void freya_vm_cap_roots_push(FreyaVm *vm, const FreyaValue *values,
                              size_t count);
 void freya_vm_cap_roots_pop(FreyaVm *vm, size_t count);
@@ -635,6 +689,9 @@ void freya_vm_op_map_get_or_select(FreyaVm *vm);
 void freya_vm_op_field_load(FreyaVm *vm, uint16_t field);
 void freya_vm_op_slice(FreyaVm *vm, uint8_t flags, FreyaSpan span,
                        int is_string);
+void freya_vm_op_store_local(FreyaVm *vm, size_t base,
+                             uint16_t slot, int raw,
+                             FreyaSpan span);
 void freya_vm_op_store_path(FreyaVm *vm, size_t base,
                             const FreyaChunk *chunk,
                             size_t steps_offset, uint16_t root_slot,

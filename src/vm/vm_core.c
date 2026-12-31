@@ -140,6 +140,125 @@ static void array_refresh_writeback(FreyaVm *vm, FreyaVmFrame *frame,
     }
 }
 
+/* Sort-comparator mutation guard: see FreyaSortGuard in
+   vm/internal.h. The predicates mark every guard they match
+   so the owning sort installs nothing; the caller records
+   the error and abandons the mutation before it happens,
+   which is what leaves the array in its pre-sort contents
+   instead of a permutation or a silently overwritten
+   mutation. A bare copy alias is a different array under
+   value semantics: its mutation copy-on-writes and stands,
+   so a bare spine match alone never blocks a core method or
+   a plain binding store - only the sorted place, the SHARED
+   shell, and a nested place the sort storeback overwrites
+   block. */
+static int sort_guard_place_matches(const FreyaSortGuard *guard,
+                                    const FreyaValue *slot) {
+    const FreyaValue *place = guard->place;
+    while (place != NULL) {
+        if (place == slot) {
+            return 1;
+        }
+        if (place->kind != FREYA_TYPE_CELL &&
+            place->kind != FREYA_TYPE_REFERENCE) {
+            return 0;
+        }
+        /* A reference promotion during the comparator wraps
+           the sorted place in a cell; writes through the
+           alias land in the pointee slot inside it. */
+        place = &place->array->items[0];
+    }
+    return 0;
+}
+
+int freya_vm_sort_guard_blocks_array(FreyaVm *vm, FreyaValue receiver,
+                                     FreyaValue *writeback_place) {
+    FreyaSortGuard *guard;
+    int blocked = 0;
+    if (vm->sort_guard == NULL || receiver.kind != FREYA_TYPE_ARRAY) {
+        return 0;
+    }
+    for (guard = vm->sort_guard; guard != NULL; guard = guard->prev) {
+        if (freya_value_is_shared(&receiver)
+                ? guard->shell == receiver.array
+                : writeback_place != NULL &&
+                      sort_guard_place_matches(guard,
+                                               writeback_place)) {
+            guard->mutation_failed = 1;
+            blocked = 1;
+        }
+    }
+    return blocked;
+}
+
+int freya_vm_sort_guard_blocks_place(FreyaVm *vm, FreyaValue *slot,
+                                     int nested) {
+    FreyaSortGuard *guard;
+    int blocked = 0;
+    if (vm->sort_guard == NULL || slot == NULL) {
+        return 0;
+    }
+    for (guard = vm->sort_guard; guard != NULL; guard = guard->prev) {
+        if (sort_guard_place_matches(guard, slot) ||
+            (nested && slot->kind == FREYA_TYPE_ARRAY &&
+             !freya_value_is_shared(slot) &&
+             guard->spine == slot->array)) {
+            guard->mutation_failed = 1;
+            blocked = 1;
+        }
+    }
+    return blocked;
+}
+
+int freya_vm_sort_guard_blocks_crossing(FreyaVm *vm, FreyaValue *slot,
+                                        uint16_t step,
+                                        uint16_t step_count,
+                                        int64_t index) {
+    FreyaSortGuard *guard;
+    int blocked = 0;
+    if (vm->sort_guard == NULL || slot == NULL ||
+        slot->kind != FREYA_TYPE_ARRAY) {
+        return 0;
+    }
+    for (guard = vm->sort_guard; guard != NULL; guard = guard->prev) {
+        int target = freya_value_is_shared(slot)
+                         ? guard->shell == slot->array
+                         : sort_guard_place_matches(guard, slot) ||
+                               (step > 0 &&
+                                guard->spine == slot->array);
+        const FreyaValue *backing;
+        FreyaValue element;
+        if (!target) {
+            continue;
+        }
+        if (step + 1 < step_count) {
+            backing = freya_array_backing(slot);
+            if (index < 0 ||
+                (uint64_t)index >= backing->array->length) {
+                continue; /* the bounds error reports instead */
+            }
+            element = backing->array->items[index];
+            if (freya_value_is_shared(&element) ||
+                element.kind == FREYA_TYPE_CELL ||
+                element.kind == FREYA_TYPE_REFERENCE) {
+                continue; /* the deeper store aliases it */
+            }
+        }
+        guard->mutation_failed = 1;
+        blocked = 1;
+    }
+    return blocked;
+}
+
+void freya_vm_sort_guard_error(FreyaVm *vm, FreyaSpan span) {
+    freya_vm_runtime_error_ex(
+        vm, span, FREYA_DIAG_RUNTIME_INVALID,
+        "sort comparator mutation",
+        "mutate the array before or after the sort, or sort "
+        "a clone",
+        "sort comparator mutated the array being sorted");
+}
+
 static int natural_compare(const FreyaValue *left, const FreyaValue *right) {
     if (left->kind == FREYA_TYPE_STRING) {
         return freya_vm_string_compare(left, right);
@@ -267,12 +386,35 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                           freya_value_void()};
     FreyaValue receiver;
     FreyaValue result = freya_value_void();
+    int sort_mutation_failed = 0;
     size_t i;
     for (i = argc; i > 0; i--) {
         args[i - 1] = freya_vm_pop(vm);
     }
     freya_vm_cap_roots_push(vm, args, argc);
     receiver = args[0];
+    if ((method == FREYA_CORE_ARRAY_PUSH ||
+         method == FREYA_CORE_ARRAY_POP ||
+         method == FREYA_CORE_ARRAY_INSERT ||
+         method == FREYA_CORE_ARRAY_REMOVE ||
+         method == FREYA_CORE_ARRAY_SORT ||
+         method == FREYA_CORE_ARRAY_REVERSE ||
+         method == FREYA_CORE_ARRAY_CLEAR) &&
+        freya_vm_sort_guard_blocks_array(
+            vm, receiver,
+            array_writeback_slot(vm, frame, writeback))) {
+        /* The comparator mutated the array being sorted:
+           abandon this mutation and its writeback, so the
+           sort installs nothing over the pre-sort contents. */
+        freya_vm_sort_guard_error(vm, span);
+        freya_vm_cap_roots_clear(vm, argc);
+        for (i = 0; i < argc; i++) {
+            freya_value_release(args[i]);
+        }
+        freya_vm_cap_roots_pop(vm, argc);
+        freya_vm_push(vm, freya_value_void());
+        return;
+    }
     if (method >= FREYA_CORE_MAP_GET &&
         method <= FREYA_CORE_COLLECTION_CLEAR) {
         FreyaValue collection_args[3];
@@ -763,15 +905,51 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         {
             FreyaValue *scratch = (FreyaValue *)freya_vm_xrealloc(
                 NULL, (length == 0 ? 1 : length) * sizeof *scratch);
-            stable_sort(vm, sorted.array->items, scratch, length,
-                        argc == 2 ? &args[1] : NULL, span);
+            if (argc == 2) {
+                /* Comparator closures run synchronously and
+                   can reach this array through a SHARED alias,
+                   a captured or reference binding, or a nested
+                   place. Guard it for exactly those calls: a
+                   mutation attempt inside the comparator is a
+                   runtime error, and this sort then installs
+                   nothing, leaving the pre-sort contents. A
+                   plain local place needs no place identity -
+                   the comparator cannot name it - and a field
+                   or index place is caught by spine identity
+                   at its store destination. */
+                FreyaSortGuard guard;
+                FreyaValue *slot =
+                    writeback == 0xFFFFu
+                        ? NULL
+                        : &vm->stack[frame->base + writeback];
+                guard.prev = vm->sort_guard;
+                guard.shell = shared ? receiver.array : NULL;
+                guard.spine =
+                    freya_array_backing(&receiver)->array;
+                guard.place =
+                    slot != NULL &&
+                            (slot->kind == FREYA_TYPE_CELL ||
+                             slot->kind == FREYA_TYPE_REFERENCE)
+                        ? array_writeback_slot(vm, frame, writeback)
+                        : NULL;
+                guard.mutation_failed = 0;
+                vm->sort_guard = &guard;
+                stable_sort(vm, sorted.array->items, scratch,
+                            length, &args[1], span);
+                vm->sort_guard = guard.prev;
+                sort_mutation_failed = guard.mutation_failed;
+            } else {
+                stable_sort(vm, sorted.array->items, scratch,
+                            length, NULL, span);
+            }
             free(scratch);
         }
-        if (shared) {
+        if (sort_mutation_failed) {
+            freya_value_release(sorted);
+            result = freya_value_void();
+        } else if (shared) {
             /* The sorted spine swaps into the shell, so every
-               alias observes the new order. A comparator that
-               mutated the shared array during the sort is
-               overwritten by the swap. */
+               alias observes the new order. */
             FreyaValue old = receiver.array->items[0];
             receiver.array->items[0] = sorted;
             freya_value_release(old);
