@@ -23,7 +23,7 @@ END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
-	IMMUTABLE VALUE VARIABLE expected_seeds: ARRAY OF integer = ARRAY 28, 4, 4, 6, 4 END
+	IMMUTABLE VALUE VARIABLE expected_seeds: ARRAY OF integer = ARRAY 28, 4, 6, 6, 4 END
 	IMMUTABLE VALUE VARIABLE work: string = h.temp_dir("fuzz-replay")
 	MUTABLE VALUE VARIABLE index: integer = 0
 	FOR IMMUTABLE VALUE pair: string IN args():

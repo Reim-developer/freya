@@ -209,8 +209,9 @@ static int writable_literal(const char *text) {
 static int pkg_add(FILE *out, FILE *err, int argc,
                    char **argv) {
     /* freya pkg add <name> [--path <dir> |
-       --git <url> [--tag <tag> | --rev <rev>]
-       [--subdir <dir>] | <constraint>] */
+       --git <url> (--tag <tag> | --rev <rev> |
+       --branch <branch>) [--subdir <dir>] |
+       <constraint>] */
     FreyaDepsManifest manifest;
     char *text;
     char *updated;
@@ -220,6 +221,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
     const char *value;
     const char *tag = NULL;
     const char *rev = NULL;
+    const char *branch = NULL;
     const char *subdir = NULL;
     char *manifest_call;
     char *list_close;
@@ -229,8 +231,9 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         fputs("freya pkg add: error[E1902]: expected a "
               "package name\n", err);
         fprintf(err, "usage: freya pkg add <name> [--path "
-                     "<dir> | --git <url> [--tag <tag> | "
-                     "--rev <rev>] [--subdir <dir>] | "
+                     "<dir> | --git <url> (--tag <tag> | "
+                     "--rev <rev> | --branch <branch>) "
+                     "[--subdir <dir>] | "
                      "<constraint>]\n");
         return 2;
     }
@@ -293,7 +296,8 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                     "expects a value\n", argv[4]);
             fprintf(err, "usage: freya pkg add <name> "
                          "[--path <dir> | --git <url> "
-                         "[--tag <tag> | --rev <rev>] "
+                         "(--tag <tag> | --rev <rev> | "
+                         "--branch <branch>) "
                          "[--subdir <dir>] | "
                          "<constraint>]\n");
             return 2;
@@ -305,7 +309,8 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                     "option '%s'\n", argv[4]);
             fprintf(err, "usage: freya pkg add <name> "
                          "[--path <dir> | --git <url> "
-                         "[--tag <tag> | --rev <rev>] "
+                         "(--tag <tag> | --rev <rev> | "
+                         "--branch <branch>) "
                          "[--subdir <dir>] | "
                          "<constraint>]\n");
             return 2;
@@ -334,22 +339,41 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                 return 2;
             }
             if (strcmp(argv[at], "--tag") == 0 &&
-                tag == NULL && rev == NULL) {
+                tag == NULL && rev == NULL &&
+                branch == NULL) {
                 tag = argv[at + 1];
             } else if (strcmp(argv[at], "--rev") == 0 &&
-                       rev == NULL && tag == NULL) {
+                       rev == NULL && tag == NULL &&
+                       branch == NULL) {
                 rev = argv[at + 1];
+            } else if (strcmp(argv[at], "--branch") == 0 &&
+                       branch == NULL && tag == NULL &&
+                       rev == NULL) {
+                branch = argv[at + 1];
             } else if (strcmp(argv[at], "--subdir") == 0 &&
                        subdir == NULL) {
                 subdir = argv[at + 1];
             } else {
                 fprintf(err, "freya pkg: error[E1902]: "
                              "unknown or repeated git "
-                             "option '%s'; write --tag, "
-                             "--rev, or --subdir once\n",
+                             "option '%s'; write exactly "
+                             "one of --tag, --rev, or "
+                             "--branch, and --subdir "
+                             "once\n",
                         argv[at]);
                 return 2;
             }
+        }
+        if (tag == NULL && rev == NULL && branch == NULL) {
+            fprintf(err, "freya pkg add: error[E1902]: "
+                         "--git declares no revision; "
+                         "name exactly one of --tag, "
+                         "--rev, or --branch\n");
+            fprintf(err, "usage: freya pkg add <name> "
+                         "--git <url> (--tag <tag> | "
+                         "--rev <rev> | --branch "
+                         "<branch>) [--subdir <dir>]\n");
+            return 2;
         }
     } else if (argc >= 5) {
         if (argc > 5) {
@@ -370,6 +394,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
         !writable_literal(value) ||
         (tag != NULL && !writable_literal(tag)) ||
         (rev != NULL && !writable_literal(rev)) ||
+        (branch != NULL && !writable_literal(branch)) ||
         (subdir != NULL && !writable_literal(subdir))) {
         fprintf(err, "freya pkg: error[E1104]: dependency name and source "
                      "must be non-empty and contain no "
@@ -387,6 +412,11 @@ static int pkg_add(FILE *out, FILE *err, int argc,
             snprintf(options + strlen(options),
                      sizeof options - strlen(options),
                      ", rev: \"%s\"", rev);
+        }
+        if (branch != NULL) {
+            snprintf(options + strlen(options),
+                     sizeof options - strlen(options),
+                     ", branch: \"%s\"", branch);
         }
         if (subdir != NULL) {
             snprintf(options + strlen(options),
@@ -453,8 +483,8 @@ static int pkg_add(FILE *out, FILE *err, int argc,
     free(updated);
     /* The add is atomic from the project's side: the
        declaration is recorded so install can resolve it,
-       but a failed install (a tag that does not exist, an
-       unreachable remote) restores deps.frey byte for byte
+       but a failed install (a tag, rev, or branch that
+       does not exist, an unreachable remote) restores deps.frey byte for byte
        instead of leaving a dependency the project cannot
        build against, and "added" is printed only once the
        dependency is actually installed and locked. */

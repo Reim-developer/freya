@@ -150,7 +150,8 @@ static const Command COMMANDS[] = {
      cmd_doctor},
     {"pkg",
      "freya pkg add <name> [--path <dir> | --git <url>\n"
-     "                  [--tag <tag> | --rev <rev>]\n"
+     "                  (--tag <tag> | --rev <rev> |\n"
+     "                   --branch <branch>)\n"
      "                  [--subdir <dir>] | <constraint>]\n"
      "       freya pkg install",
      "Manage package dependencies declared in deps.frey.\n"

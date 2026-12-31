@@ -341,7 +341,7 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VALUE h: harness::Harness,
 			IMMUTABLE VALUE VARIABLE refused: string = path::join(work, "greeter-{labels AT i}")
 			h.write(path::join(refused, "deps.frey"),
 				"FROM std IMPORT deps\n\nPUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n\td.package(\"refused\", version: \"0.1.0\")\n\tIMMUTABLE VALUE VARIABLE greeter: deps::Dependency = d.git(\"greeter\", " +
-				harness::string_literal(upstream_url) + ", subdir: " +
+				harness::string_literal(upstream_url) + ", branch: \"main\", subdir: " +
 				harness::string_literal(subdirs AT i) +
 				")\n\tRETURN d.manifest(ARRAY greeter END)\nEND FUNCTION manifest\n")
 			h.write(path::join(refused, "build.frey"), consumer_build_file())

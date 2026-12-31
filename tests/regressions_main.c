@@ -220,6 +220,7 @@ void test_regression_235_borrowed_pattern_field_reads(void);
 void test_regression_236_immutable_value_alias_local(void);
 void test_regression_237_fused_enum_payload_slot(void);
 void test_regression_238_embed_capability_defaults(void);
+void test_regression_239_git_dependency_revision(void);
 void test_regression_240_std_path_fail_fast(void);
 
 int main(void) {
@@ -443,6 +444,7 @@ int main(void) {
     RUN_TEST(test_regression_236_immutable_value_alias_local);
     RUN_TEST(test_regression_237_fused_enum_payload_slot);
     RUN_TEST(test_regression_238_embed_capability_defaults);
+    RUN_TEST(test_regression_239_git_dependency_revision);
     RUN_TEST(test_regression_240_std_path_fail_fast);
     return UNITY_END();
 }

@@ -227,12 +227,21 @@ static int validate_dependency(FreyaArena *arena,
                 dep->name);
             ok = 0;
         }
-        if (dep->rev != NULL && !valid_git_argument(dep->rev)) {
+        if (dep->rev == NULL) {
             freya_declared_diag(
                 arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
-                "git dependency '%s' rev is not a valid git "
-                "revision; it must not start with '-' or "
-                "contain whitespace or control characters",
+                "git dependency '%s' declares no tag, rev, "
+                "or branch; name exactly one of tag:, rev:, "
+                "or branch:",
+                dep->name);
+            ok = 0;
+        } else if (!valid_git_argument(dep->rev)) {
+            freya_declared_diag(
+                arena, diags, path, FREYA_DIAG_BUILD_PACKAGE,
+                "git dependency '%s' tag, rev, or branch is "
+                "not a valid git revision; it must not start "
+                "with '-' or contain whitespace or control "
+                "characters",
                 dep->name);
             ok = 0;
         }

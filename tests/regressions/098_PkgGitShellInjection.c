@@ -112,7 +112,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "FROM std IMPORT deps\n"
         "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
-        "\tIMMUTABLE VALUE VARIABLE evil: deps::Dependency = d.git(\"evil\", \"$(touch pwned)\")\n"
+        "\tIMMUTABLE VALUE VARIABLE evil: deps::Dependency = d.git(\"evil\", \"$(touch pwned)\", branch: \"main\")\n"
         "\tRETURN d.manifest(ARRAY evil END)\n"
         "END FUNCTION manifest\n",
         "pwned");
@@ -121,7 +121,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "FROM std IMPORT deps\n"
         "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
-        "\tIMMUTABLE VALUE VARIABLE evil: deps::Dependency = d.git(\"evil\", \"x\\\"; touch pwned2; echo \\\"\")\n"
+        "\tIMMUTABLE VALUE VARIABLE evil: deps::Dependency = d.git(\"evil\", \"x\\\"; touch pwned2; echo \\\"\", branch: \"main\")\n"
         "\tRETURN d.manifest(ARRAY evil END)\n"
         "END FUNCTION manifest\n",
         "pwned2");
@@ -130,7 +130,7 @@ void test_regression_098_pkg_git_shell_injection(void) {
         "FROM std IMPORT deps\n"
         "PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:\n"
         "\td.package(\"app\", version: \"0.1.0\")\n"
-        "\tIMMUTABLE VALUE VARIABLE evil: deps::Dependency = d.git(\"evil\", \"--upload-pack=touch pwned3\")\n"
+        "\tIMMUTABLE VALUE VARIABLE evil: deps::Dependency = d.git(\"evil\", \"--upload-pack=touch pwned3\", branch: \"main\")\n"
         "\tRETURN d.manifest(ARRAY evil END)\n"
         "END FUNCTION manifest\n",
         "pwned3");
