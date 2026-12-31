@@ -3434,6 +3434,7 @@ static int own_stmt(Own *own, FreyaStmt *stmt) {
                 OwnSnapshot falls[2];
                 OwnBinding cleared;
                 int have_cleared = 0;
+                memset(&cleared, 0, sizeof cleared);
                 falls[0] = entry;
                 falls[1] = own_snapshot(own);
                 if (iterable >= 0 && binding_kind != 0 &&
