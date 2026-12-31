@@ -82,6 +82,16 @@ in the superseded 0.2.0 section.
   `--rev`, or `--branch` and records the pin it was
   given. Pinned dependencies install and lock exactly
   as before, a branch as `git:<url>@<branch>`.
+- A decimal float literal that would round to infinity is
+  now a compile-time diagnostic (`E0106`) instead of a
+  silent `inf`, for the plain `float` form and the `f32`
+  suffix alike, in every context a literal can appear.
+  The largest finite spellings, subnormal results, and
+  gradual underflow to zero are unchanged; the `f32` form
+  converts directly from the decimal text, so a spelling
+  just below the binary32 overflow threshold rounds to
+  the largest finite `f32` instead of being rejected by
+  double rounding through binary64.
 - A wider `IMMUTABLE VALUE` variable reload that the
   rest of its block only reads through its fields no
   longer copies the bound value: when the remaining

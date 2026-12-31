@@ -263,7 +263,10 @@ static void rich_session(const std::string &root) {
 #endif
     check(write_file(dir + "/rich.frey", RICH), "write rich.frey");
     check(write_file(dir + "/broken.frey",
-                     "PRIVATE FUNCTION broken(:\n"),
+                     "PRIVATE FUNCTION main() RETURNS IMMUTABLE "
+                     "VALUE void:\n"
+                     "\tprint(1e309)\n"
+                     "END FUNCTION main\n"),
           "write broken.frey");
     check(write_file(dir + "/empty.frey", ""), "write empty.frey");
     /* The rich document is its own declared project, so the
@@ -273,7 +276,10 @@ static void rich_session(const std::string &root) {
                      "\n"
                      "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
                      "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"rich.frey\")\n"
-                     "\tRETURN b.graph(ARRAY app END)\n"
+                     "\tIMMUTABLE VALUE VARIABLE broken: "
+                     "build::Target = b.freya_test(\"broken\", "
+                     "entry: \"broken.frey\")\n"
+                     "\tRETURN b.graph(ARRAY app, broken END)\n"
                      "END FUNCTION targets\n"),
           "write rich build.frey");
     std::string root_uri = "file://" + dir;
@@ -310,7 +316,11 @@ static void rich_session(const std::string &root) {
                   json_escape(text) + "\"}}}");
     };
     open_doc(rich_uri, RICH);
-    open_doc(broken_uri, "PRIVATE FUNCTION broken(:\n");
+    open_doc(broken_uri,
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+             "void:\n"
+             "\tprint(1e309)\n"
+             "END FUNCTION main\n");
     open_doc(empty_uri, "");
     auto request = [&](int id, const char *method,
                        const std::string &params) {
@@ -532,6 +542,11 @@ static void rich_session(const std::string &root) {
        fatal to the session. */
     check(contains(output, "publishDiagnostics"),
           "rich diagnostics published");
+    /* The overflowing float literal in broken.frey is
+       published with its stable code, exactly as the
+       command line reports it. */
+    check(contains(output, "\"code\":\"E0106\""),
+          "float literal overflow diagnostic published");
     std::remove((dir + "/rich.frey").c_str());
     std::remove((dir + "/broken.frey").c_str());
     std::remove((dir + "/empty.frey").c_str());

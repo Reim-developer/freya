@@ -32,6 +32,13 @@ GENERIC IMPLEMENT Convert OF T FOR Box OF T WHERE T: Ord:
 \t\tRETURN SELF.value
 \tEND FUNCTION convert
 END IMPLEMENT Box
+PRIVATE FUNCTION limits() RETURNS IMMUTABLE VALUE void:
+\tIMMUTABLE VALUE VARIABLE biggest: float = 1.7976931348623157e308
+\tIMMUTABLE VALUE VARIABLE smallest: float = 5e-324
+\tIMMUTABLE VALUE VARIABLE narrow: f32 = 2f32
+\tIMMUTABLE VALUE VARIABLE scaled: f32 = 1.5e-3f32
+\tIMMUTABLE VALUE VARIABLE count: u64 = 42u64
+END FUNCTION limits
 `;
 
 async function tokenScopes() {
@@ -125,6 +132,15 @@ test("token scopes cover the current syntax", async () => {
   assertScope(scopes, "Convert", "entity.name.type.trait.freya");
   assertScope(scopes, "FOR", "keyword.control.freya");
   assertScope(scopes, "Box", "entity.name.type.freya");
+  assertScope(
+    scopes,
+    "1.7976931348623157e308",
+    "constant.numeric.float.freya",
+  );
+  assertScope(scopes, "5e-324", "constant.numeric.float.freya");
+  assertScope(scopes, "2f32", "constant.numeric.float.freya");
+  assertScope(scopes, "1.5e-3f32", "constant.numeric.float.freya");
+  assertScope(scopes, "42u64", "constant.numeric.integer.freya");
 });
 
 test("shiki renders highlighted HTML", async () => {

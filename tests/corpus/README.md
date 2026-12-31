@@ -4,7 +4,7 @@ The corpus is a deterministic case space, not a directory
 of committed programs. `generate_corpus.py` defines eight
 families as full cross products of feature axes (source,
 transform, sink, control, and a boundary value set), for a
-space of 65,908,368 cases over 61,072 distinct structures.
+space of 65,917,080 cases over 61,080 distinct structures.
 A case is addressed by one integer id; the id is permuted
 inside its family before mixed-radix decomposition, so a
 contiguous shard samples the whole axis space instead of
@@ -44,7 +44,7 @@ interacts in every family: integer triples 6144/6144,
 1152/1152, 768/768, and 768/768; boolean 960/960;
 float 800/800; container 576/576; declaration 288/288;
 hostile and runtime-error have two structural axes and
-cover all 48 and 32 pairs. `--coverage 60000` prints the
+cover all 56 and 32 pairs. `--coverage 60000` prints the
 exact pair and triple counts per family, and the runner
 fails a shard at least that large if coverage regresses.
 CI runs that 60,000-case shard on every job that runs the

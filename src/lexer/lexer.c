@@ -251,6 +251,7 @@ static void lex_number(Lexer *lx) {
     size_t start = lx->pos;
     size_t digits_end;
     int is_float = 0;
+    int invalid_suffix = 0;
     int tuple_index = lx->tokens.count > 0 &&
         ((FreyaToken *)freya_vec_get(&lx->tokens,
                                      lx->tokens.count - 1))
@@ -317,6 +318,7 @@ static void lex_number(Lexer *lx) {
             token.literal_kind = FREYA_TYPE_F32;
             is_float = 1;
         } else {
+            invalid_suffix = 1;
             freya_diag_add(lx->arena, lx->diags,
                            span_at(lx, suffix_start, suffix_length),
                                FREYA_DIAG_LEX_INVALID_LITERAL,
@@ -330,15 +332,51 @@ static void lex_number(Lexer *lx) {
                             digits_end - start);
     if (is_float) {
         token.kind = FREYA_TOK_FLOAT;
-        token.float_value = strtod(token.text, NULL);
-        if (token.literal_kind == FREYA_TYPE_F32) {
-            float narrowed = (float)token.float_value;
-            if (isinf(narrowed) && isfinite(token.float_value)) {
-                freya_diag_add(lx->arena, lx->diags, token.span,
+        /* A float literal rounds to the nearest value of its
+           type, subnormal results included, and a magnitude
+           below half the smallest subnormal rounds to zero.
+           A magnitude that would round to infinity is a
+           diagnostic, never a silent inf: the literal type
+           is fixed by the suffix alone, so no annotation
+           context can widen or narrow it after the fact.
+           The f32 form converts straight from the decimal
+           text with strtof; going through binary64 first
+           double-rounds at the overflow and underflow
+           edges. An invalid suffix already diagnosed the
+           literal, so the range check does not cascade
+           behind it, and the token value is poisoned to
+           zero like an overflowing integer literal. */
+        if (invalid_suffix) {
+            token.float_value = 0.0;
+        } else if (token.literal_kind == FREYA_TYPE_F32) {
+            float narrowed = strtof(token.text, NULL);
+            if (isinf(narrowed)) {
+                freya_diag_add_ex(
+                    lx->arena, lx->diags, token.span,
                     FREYA_DIAG_LEX_LITERAL_RANGE,
-                               "f32 literal is out of range");
+                    "literal out of range",
+                    "write a finite f32 literal; the largest "
+                    "finite f32 is 3.4028235e38, and a plain "
+                    "float literal has the wider range",
+                    "f32 literal is out of range");
+                token.float_value = 0.0;
+            } else {
+                token.float_value = (double)narrowed;
             }
-            token.float_value = (double)narrowed;
+        } else {
+            double value = strtod(token.text, NULL);
+            if (isinf(value)) {
+                freya_diag_add_ex(
+                    lx->arena, lx->diags, token.span,
+                    FREYA_DIAG_LEX_LITERAL_RANGE,
+                    "literal out of range",
+                    "write a finite float literal; the largest "
+                    "finite float is 1.7976931348623157e308",
+                    "float literal is out of range");
+                token.float_value = 0.0;
+            } else {
+                token.float_value = value;
+            }
         }
     } else {
         /* Hand-rolled on purpose: the accepted range depends on
