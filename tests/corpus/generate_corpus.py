@@ -1659,6 +1659,17 @@ def trait_sharing_case(axes):
             f"\t  END FUNCTION next\n"
             f"END IMPLEMENT {end_name}\n\n")
 
+    def inherent_implement(form_prefix, form_offset):
+        form_type = form_prefix + bare_type
+        return (
+            f"IMPLEMENT {form_type}:\n"
+            f"\tPUBLIC FUNCTION inherent_score(IMMUTABLE "
+            f"VALUE SELF: {form_type}) RETURNS IMMUTABLE "
+            f"VALUE integer:\n"
+            f"\t\tRETURN len(SELF) + {form_offset}\n"
+            f"\t  END FUNCTION inherent_score\n"
+            f"END IMPLEMENT {end_name}\n\n")
+
     prelude = (
         "FROM std IMPORT typing\n\n"
         "PRIVATE TRAIT Score:\n"
@@ -1694,7 +1705,9 @@ def trait_sharing_case(axes):
           f"\t  END FUNCTION convert\n"
           f"END IMPLEMENT {end_name}\n\n"
         + iterator_implement("", 100)
-        + iterator_implement("SHARED ", 1000))
+        + iterator_implement("SHARED ", 1000)
+        + inherent_implement("", 100)
+        + inherent_implement("SHARED ", 1000))
     # Generic Convert with no parameters is written without
     # GENERIC; the two blocks above use the plain form.
     prelude = prelude.replace("GENERIC IMPLEMENT typing::Convert",
@@ -1735,7 +1748,7 @@ def trait_sharing_case(axes):
         body = ("MUTABLE VALUE VARIABLE value: integer = "
                 "items AS integer")
         value = length + offset
-    else:
+    elif mode_i == 6:
         # FOR dispatches the exact-form Iterator implement:
         # one yielded length-plus-offset value, then None.
         body = ("MUTABLE VALUE VARIABLE value: integer = 0\n"
@@ -1743,6 +1756,21 @@ def trait_sharing_case(axes):
                 "items:\n"
                 "\tBIND value + yielded TO value\n"
                 "  END")
+        value = length + offset
+    elif mode_i == 7:
+        # Adapters dispatch the exact-form Iterator
+        # implement: one yielded length-plus-offset value,
+        # mapped up by one.
+        body = ("MUTABLE VALUE VARIABLE value: integer = "
+                "items.map(ANONYMOUS FUNCTION (IMMUTABLE "
+                "VALUE yielded: integer) RETURNS IMMUTABLE "
+                "VALUE integer THEN yielded + 1).sum()")
+        value = length + offset + 1
+    else:
+        # Inherent container implements dispatch by exact
+        # form.
+        body = ("MUTABLE VALUE VARIABLE value: integer = "
+                "items.inherent_score()")
         value = length + offset
     prelude_k, body_k, lines = int_sink(sink_i % 12, b)
     source = main_wrap(f"{decl}{body}\n{body_k}",
@@ -1767,7 +1795,7 @@ FAMILIES = [
      container_case),
     ("sharing", [12, 12, 3, 2, len(A_POOL) ** 2],
      sharing_case),
-    ("trait-sharing", [7, 12, 3, 2, len(A_POOL) ** 2],
+    ("trait-sharing", [9, 12, 3, 2, len(A_POOL) ** 2],
      trait_sharing_case),
     ("declaration", [12, 3, 12, len(A_POOL) ** 2],
      declaration_case),
