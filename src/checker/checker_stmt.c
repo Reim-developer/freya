@@ -2,6 +2,45 @@
 
 /* Statement checking: assignments, control flow, blocks. */
 
+/* Whether a cleanup expression awaits at its own level. An
+   await inside a nested anonymous function belongs to that
+   function, not to the cleanup. */
+static int cleanup_expr_awaits(const FreyaExpr *expr) {
+    size_t i;
+    if (expr == NULL || expr->kind == FREYA_EXPR_LAMBDA) {
+        return 0;
+    }
+    if (expr->kind == FREYA_EXPR_AWAIT) {
+        return 1;
+    }
+    if (cleanup_expr_awaits(expr->left) ||
+        cleanup_expr_awaits(expr->right)) {
+        return 1;
+    }
+    for (i = 0; i < expr->args.count; i++) {
+        if (cleanup_expr_awaits(
+                *(FreyaExpr **)freya_vec_get(&expr->args, i))) {
+            return 1;
+        }
+    }
+    for (i = 0; i < expr->fields.count; i++) {
+        FreyaFieldInit *field =
+            (FreyaFieldInit *)freya_vec_get(&expr->fields, i);
+        if (cleanup_expr_awaits(field->value)) {
+            return 1;
+        }
+    }
+    for (i = 0; i < expr->arms.count; i++) {
+        FreyaMatchArm *arm =
+            (FreyaMatchArm *)freya_vec_get(&expr->arms, i);
+        if (cleanup_expr_awaits(arm->guard) ||
+            cleanup_expr_awaits(arm->value)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Returns 1 when the block definitely returns on every path. */
 static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
     size_t i;
@@ -610,11 +649,32 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                          stmt->span, &all_return);
         return all_return;
     }
-    case FREYA_STMT_DEFER:
+    case FREYA_STMT_DEFER: {
         /* The cleanup lambda captures like a written lambda;
-           its result is discarded at scope exit. */
+           its result is discarded at scope exit. Inside an
+           asynchronous function a cleanup that awaits is an
+           asynchronous cleanup: the VM drives its future at
+           scope exit, so DEFER AWAIT task and DEFER AWAIT
+           group.join() consume at exit. Outside one, AWAIT
+           in a cleanup keeps the ordinary diagnostic. */
+        FreyaFunction *cleanup = stmt->expr == NULL
+                                     ? NULL
+                                     : stmt->expr->lambda;
+        if (checker->in_async && cleanup != NULL &&
+            cleanup->body.count == 1 &&
+            cleanup_expr_awaits(
+                (*(FreyaStmt **)freya_vec_get(&cleanup->body, 0))
+                    ->expr)) {
+            FreyaType *future = freya_checker_make_type(
+                checker, FREYA_TYPE_FUTURE, stmt->span);
+            future->elem = freya_checker_make_type(
+                checker, FREYA_TYPE_VOID, stmt->span);
+            cleanup->is_async = 1;
+            cleanup->return_type = future;
+        }
         freya_checker_check_expr(checker, stmt->expr, NULL);
         return 0;
+    }
     case FREYA_STMT_USING: {
         FreyaType *actual;
         size_t mark;
