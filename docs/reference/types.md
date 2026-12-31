@@ -316,7 +316,12 @@ UTF-8 there is a runtime error naming the source.
   `SHARED Set OF T` alias one shell. Hashable key and element types are
   `integer`, `i32`, `u32`, `u64`, `boolean`, `character`, `string`, `range`,
   tuples of hashable types, enumerations whose payloads are all hashable,
-  and type parameters bounded by `Hash`. Any other key type,
+  and type parameters bounded by `Hash`. A recursive enumeration is
+  hashable when every payload reachable through its variants is: a
+  payload that reaches a non-hashable type through a different
+  instantiation of the same enumeration makes the key type
+  non-hashable, and a type parameter no payload hashes through does
+  not constrain the instantiation. Any other key type,
   including `float`, arrays, maps, sets, structures, and functions, is
   a type error wherever the collection type appears.
 - Function types `Function(IMMUTABLE VALUE A) RETURNS IMMUTABLE VALUE B` are values. A variadic function value

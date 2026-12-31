@@ -24,6 +24,23 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Hashing a deeply nested map key or set element no longer
+  recurses with its depth, and a recursive enumeration is a
+  hashable key type. Hashing a key nested 200,000 levels deep
+  overflowed the C stack and segfaulted on insert and on lookup,
+  and the hashable check recursed through a recursive
+  enumeration payload with no seen set, so any recursive
+  enumeration key type segfaulted the checker however shallow
+  the value. Hashing now runs on an explicit heap worklist
+  mirroring the recursive definition step for step, so every
+  existing key hashes exactly as it did, and the hashable check
+  is coinductive over the enumeration declarations on its path:
+  an instantiation that reaches a non-hashable payload through
+  a different instantiation of the same enumeration stays
+  non-hashable, and a type parameter no payload hashes through
+  does not constrain the instantiation. The worklist is runtime
+  scratch not charged to an embedding memory cap and grows only
+  through the fatal out-of-memory path.
 - Copying, comparing, and deep-copying a deeply nested value no
   longer recurse with its depth either. Retaining a structure,
   tuple, or enumeration nested 200,000 levels deep overflowed the

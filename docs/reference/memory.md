@@ -292,8 +292,11 @@ comparing two deeply nested values for equality (including
 depth-capped; only their failure display is truncated), and
 deep-copying a value across a thread boundary - channel send and
 receive, thread entry captures, and join results, including
-disposing of a queued message nobody receives - likewise run on
-explicit worklists with no depth limit. Sharing, identity, and
+disposing of a queued message nobody receives - and hashing a
+deeply nested map key or set element likewise run on
+explicit worklists with no depth limit. Hash values are
+unchanged: tuple fields hash left to right, and a key hashes
+exactly as it did at shallow depth. Sharing, identity, and
 cycles inside a compared or copied graph are preserved exactly
 as at shallow depth. The worklists are runtime scratch bounded
 by the nesting depth being walked; they are not charged to an

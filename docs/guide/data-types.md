@@ -299,8 +299,10 @@ Indexing a map with an absent key is a runtime error; `get` is the
 explicit optional form, and `get_or(key, default)` returns the
 stored value or the default. Key types must be hashable: scalars,
 strings, characters, ranges, tuples of hashable types, and enumerations with
-hashable payloads. `float` keys are a type error, because NaN
-cannot be a key.
+hashable payloads, including a recursive enumeration whose payloads
+are hashable. `float` keys are a type error, because NaN
+cannot be a key. A key nested however deep hashes, inserts, and
+looks up without a depth limit.
 
 ---
 
