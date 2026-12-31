@@ -907,9 +907,10 @@ JsonBuilder::Value Features::completion(
         }
         for (const char *variant :
              {"Some", "None", "Success", "Failure"}) {
-            for (const char *qualifier : {"Maybe", "Result"}) {
-                if (auto symbol =
-                        builtinVariantSymbol(qualifier, variant)) {
+            for (const char *variantQualifier :
+                 {"Maybe", "Result"}) {
+                if (auto symbol = builtinVariantSymbol(
+                        variantQualifier, variant)) {
                     addSynthesized(symbol->name, 20, symbol->detail,
                                    symbol->documentation);
                 }
