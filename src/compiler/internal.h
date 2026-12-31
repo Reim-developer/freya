@@ -14,9 +14,29 @@
      compiler_stmt.c    statements and assignment paths
      compiler_move.c    last-use move elision analysis
      compiler_promotion.c reference pattern promotion scan
+     compiler_borrow.c  borrowed pattern binding scan
      compiler_reflect.c controlled-reflection registry snapshot
    Cross-unit functions carry a freya_compiler_ prefix so no
    generic names leak into the static library symbol table. */
+
+/* One step of a place path from a root local. Kinds match the
+   path opcode encoding: 0 field/tuple, 1 index, 2 enum payload. */
+typedef struct {
+    int is_index;
+    int kind;
+    size_t field;     /* field steps only */
+    FreyaIrExpr *index; /* index steps only */
+} PathStep;
+
+/* The longest borrowed place a pattern binding may alias in
+   place of a copied wider value (compiler_borrow.c). Longer
+   places keep the binding copy, so the cap is a proof bound,
+   not a language limit. */
+#define FREYA_MAX_ALIAS_STEPS 16
+
+/* A collected place path holds at most 64 written steps
+   plus the borrowed binding steps prepended to it. */
+#define FREYA_MAX_PATH_STEPS (64 + FREYA_MAX_ALIAS_STEPS)
 
 typedef struct {
     const char *name; /* NULL for hidden slots */
@@ -25,6 +45,16 @@ typedef struct {
     int active;
     size_t debug_index; /* into Compiler.debug_locals, or (size_t)-1
                            for a hidden slot */
+    /* Borrowed pattern binding: when alias_root is not
+       (size_t)-1 the slot itself stays void and the binding names the
+       place at alias_root plus alias_steps inside the match
+       scrutinee, which the borrow scan proved stable for
+       every read in the arm. Field reads prepend the steps
+       to their LOAD_PATH walk; a whole read materializes
+       the copy the binding would have taken. */
+    size_t alias_root;
+    size_t alias_count;
+    PathStep alias_steps[FREYA_MAX_ALIAS_STEPS];
 } Local;
 
 typedef struct {
@@ -113,16 +143,20 @@ typedef struct {
     const FreyaIrExpr **promo_exprs;
     size_t promo_count;
     size_t promo_capacity;
+    /* Borrowed pattern binding candidates of the function
+       being compiled (compiler_borrow.c), sorted by node
+       address like the move reads: pattern bindings whose
+       wider value may alias the scrutinee place, and match
+       scrutinee reads whose guard arms the scan proved
+       stable enough to borrow the scrutinee place instead
+       of snapshotting it into a hidden local. */
+    const FreyaIrPattern **alias_patterns;
+    size_t alias_pattern_count;
+    size_t alias_pattern_capacity;
+    const FreyaIrExpr **borrow_guard_exprs;
+    size_t borrow_guard_count;
+    size_t borrow_guard_capacity;
 } Compiler;
-
-/* One step of a place path from a root local. Kinds match the
-   path opcode encoding: 0 field/tuple, 1 index, 2 enum payload. */
-typedef struct {
-    int is_index;
-    int kind;
-    size_t field;     /* field steps only */
-    FreyaIrExpr *index; /* index steps only */
-} PathStep;
 
 /* Controlled reflection registry snapshot. Taken before
    monomorphization clears trait/implement declarations; generic
@@ -160,6 +194,31 @@ size_t freya_compiler_declare_local(Compiler *compiler,
                                     const char *name);
 int freya_compiler_resolve_local(Compiler *compiler,
                                  const char *name, size_t *slot_out);
+/* Declares a borrowed pattern binding naming the place at
+   root_slot plus steps; the slot stays void and reads walk
+   the place instead of loading the slot. */
+size_t freya_compiler_declare_alias_local(
+    Compiler *compiler, const char *name, size_t root_slot,
+    const PathStep *steps, size_t step_count);
+/* Resolves a borrowed pattern binding to its place: root
+   slot plus steps copied into steps_out, which holds at
+   least FREYA_MAX_ALIAS_STEPS entries. Returns 0 when the
+   name is not a borrowed binding. */
+int freya_compiler_resolve_alias(Compiler *compiler,
+                                 const char *name,
+                                 size_t *root_slot_out,
+                                 PathStep *steps_out,
+                                 size_t *step_count_out);
+/* Prepends a borrowed binding's steps to a collected
+   path rooted at its name and retargets the root slot
+   to the scrutinee place. The steps array holds at
+   least FREYA_MAX_PATH_STEPS entries. Returns 1 when
+   the name is a borrowed binding. */
+int freya_compiler_prepend_alias(Compiler *compiler,
+                                 const char *name,
+                                 PathStep *steps,
+                                 size_t *step_count,
+                                 size_t *root_slot);
 void freya_compiler_emit_releases_from(Compiler *compiler,
                                        size_t mark, FreyaSpan span);
 void freya_compiler_scope_enter(Compiler *compiler);
@@ -275,6 +334,11 @@ MoveBinding *freya_compiler_move_lookup(MoveAnalyzer *analyzer,
 void freya_compiler_maybe_register_promo(
     MoveAnalyzer *analyzer, const FreyaIrExpr *scrutinee,
     const FreyaVec *arms);
+/* Borrowed pattern binding scan (compiler_borrow.c),
+   registered from the same walk. */
+void freya_compiler_maybe_register_borrow(
+    MoveAnalyzer *analyzer, const FreyaIrExpr *scrutinee,
+    const FreyaVec *arms);
 
 /* Last-use move and promotion elision (compiler_move.c). */
 void freya_compiler_analyze_moves(
@@ -284,6 +348,14 @@ int freya_compiler_expr_moves(Compiler *compiler,
                               const FreyaIrExpr *expr);
 int freya_compiler_expr_elides_promotion(
     Compiler *compiler, const FreyaIrExpr *expr);
+int freya_compiler_pattern_aliases(
+    Compiler *compiler, const FreyaIrPattern *pattern);
+int freya_compiler_scrutinee_borrows_with_guard(
+    Compiler *compiler, const FreyaIrExpr *scrutinee);
+void freya_compiler_register_alias_pattern(
+    Compiler *compiler, const FreyaIrPattern *pattern);
+void freya_compiler_register_borrow_guard(
+    Compiler *compiler, const FreyaIrExpr *scrutinee);
 
 /* Reflection registry (compiler_reflect.c). */
 void freya_compiler_reflect_snapshot(FreyaArena *arena,

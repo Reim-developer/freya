@@ -575,7 +575,7 @@ static void compile_expr_inner(Compiler *compiler,
    on. Returns 1 when the path was emitted. */
 static int try_compile_load_path(Compiler *compiler,
                                  FreyaIrExpr *expr) {
-    PathStep steps[64];
+    PathStep steps[FREYA_MAX_PATH_STEPS];
     size_t step_count = 0;
     size_t index_steps = 0;
     size_t root_slot;
@@ -655,6 +655,11 @@ static int try_compile_load_path(Compiler *compiler,
         steps[i] = steps[step_count - 1 - i];
         steps[step_count - 1 - i] = swap;
     }
+    /* A borrowed pattern binding names a place inside
+       the scrutinee: the field read walks that place
+       directly instead of loading a copied binding. */
+    freya_compiler_prepend_alias(compiler, node->text, steps,
+                                 &step_count, &root_slot);
     for (i = 0; i < step_count; i++) {
         if (steps[i].is_index) {
             freya_compiler_compile_expr(compiler, steps[i].index);
@@ -681,7 +686,7 @@ void freya_compiler_compile_expr(Compiler *compiler,
             return;
         }
         {
-            PathStep steps[64];
+            PathStep steps[FREYA_MAX_PATH_STEPS];
             size_t root_slot;
             size_t step_count = freya_compiler_collect_path_expr(
                 compiler, expr, steps, &root_slot);
@@ -741,7 +746,22 @@ static void compile_expr_inner(Compiler *compiler,
         break;
     case FREYA_EXPR_NAME: {
         size_t slot;
-        if (freya_compiler_resolve_local(compiler, expr->text, &slot)) {
+        PathStep alias_steps[FREYA_MAX_ALIAS_STEPS];
+        size_t alias_count;
+        size_t alias_root;
+        if (freya_compiler_resolve_alias(compiler, expr->text,
+                                         &alias_root, alias_steps,
+                                         &alias_count)) {
+            /* A whole read of a borrowed pattern binding
+               materializes the copy the binding would have
+               taken, from the place it aliases. The borrow
+               scan keeps such reads out of aliased arms;
+               this keeps every other path exact. */
+            freya_compiler_emit_path_op(compiler,
+                                        FREYA_OPCODE_LOAD_PATH,
+                                        expr->span, alias_steps,
+                                        alias_count, alias_root);
+        } else if (freya_compiler_resolve_local(compiler, expr->text, &slot)) {
             /* A proven last use of a value binding
                moves instead of copying (compiler_move.c):
                TAKE_LOCAL transfers the slot value and
@@ -794,13 +814,34 @@ static void compile_expr_inner(Compiler *compiler,
                     FREYA_DIAG_COMPILER_INTERNAL, "unknown capture");
                 slot = 0;
             }
-            freya_compiler_emit_op(
-                compiler,
-                capture->is_mutable || capture->is_reference
-                    ? FREYA_OPCODE_LOAD_RAW_LOCAL
-                    : FREYA_OPCODE_LOAD_LOCAL,
-                expr->span);
-            freya_compiler_emit_u16(compiler, slot, expr->span);
+            {
+                PathStep alias_steps[FREYA_MAX_ALIAS_STEPS];
+                size_t alias_count;
+                size_t alias_root;
+                if (freya_compiler_resolve_alias(
+                        compiler, capture->name, &alias_root,
+                        alias_steps, &alias_count)) {
+                    /* The borrow scan keeps an aliased
+                       binding out of captures; a capture
+                       that reaches here copies the place,
+                       exactly as an immutable capture of
+                       the copied binding would. */
+                    freya_compiler_emit_path_op(
+                        compiler, FREYA_OPCODE_LOAD_PATH,
+                        expr->span, alias_steps, alias_count,
+                        alias_root);
+                } else {
+                    freya_compiler_emit_op(
+                        compiler,
+                        capture->is_mutable ||
+                                capture->is_reference
+                            ? FREYA_OPCODE_LOAD_RAW_LOCAL
+                            : FREYA_OPCODE_LOAD_LOCAL,
+                        expr->span);
+                    freya_compiler_emit_u16(compiler, slot,
+                                            expr->span);
+                }
+            }
         }
         if (index < 0) {
             freya_compiler_error(compiler, expr->span,
@@ -1760,6 +1801,14 @@ size_t freya_compiler_collect_path_expr(Compiler *compiler,
         freya_compiler_error(compiler, target->span,
             FREYA_DIAG_COMPILER_INTERNAL, "unknown variable");
         *root_slot_out = 0;
+    } else {
+        /* A path rooted at a borrowed pattern binding
+           names the scrutinee place it aliases, so the
+           binding steps prepend to the written steps.
+           Callers size their step arrays for the sum. */
+        freya_compiler_prepend_alias(compiler, target->text,
+                                     steps, &step_count,
+                                     root_slot_out);
     }
     return step_count;
 }

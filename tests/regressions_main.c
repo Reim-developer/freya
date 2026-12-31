@@ -216,6 +216,7 @@ void test_regression_231_reference_pattern_promotion_elision(void);
 void test_regression_232_pattern_binding_move(void);
 void test_regression_233_promoted_reference_path_jit(void);
 void test_regression_234_borrowed_scrutinee_tag_path(void);
+void test_regression_235_borrowed_pattern_field_reads(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -434,5 +435,6 @@ int main(void) {
     RUN_TEST(test_regression_232_pattern_binding_move);
     RUN_TEST(test_regression_233_promoted_reference_path_jit);
     RUN_TEST(test_regression_234_borrowed_scrutinee_tag_path);
+    RUN_TEST(test_regression_235_borrowed_pattern_field_reads);
     return UNITY_END();
 }

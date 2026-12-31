@@ -292,6 +292,12 @@ General path:
   arm has a guard and no pattern binds by `REFERENCE`, so
   a retained scrutinee is not copied into a hidden local
   per match; its bindings copy from the borrowed place.
+  A guard proven to run no user code that could mutate
+  the scrutinee borrows the place the same way, and a
+  wider `IMMUTABLE VALUE` binding in such a stable arm
+  that is only read through its fields aliases the
+  place, so the guard and field reads are native
+  `LOAD_PATH` walks with no binding copy at all.
 - Array indexing has a native fast path for an in-bounds `integer`
   index whose element is not a structure or tuple, when
   releasing the base array cannot free it and the array is

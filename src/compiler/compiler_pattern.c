@@ -32,7 +32,7 @@ typedef struct {
    wider scrutinee is allocated or released per match. */
 typedef struct {
     size_t slot;
-    PathStep prefix[64];
+    PathStep prefix[FREYA_MAX_PATH_STEPS];
     size_t prefix_count;
 } ScrutineePlace;
 
@@ -48,7 +48,8 @@ static void emit_pattern_load(Compiler *compiler,
        and reads only the tag, so the destination value is
        never copied at all. Zero steps is the scrutinee
        itself. */
-    PathStep path[64 + FREYA_MAX_PATTERN_DEPTH];
+    PathStep path[FREYA_MAX_PATH_STEPS +
+                  FREYA_MAX_PATTERN_DEPTH];
     size_t i;
     for (i = 0; i < place->prefix_count; i++) {
         path[i] = place->prefix[i];
@@ -284,6 +285,10 @@ typedef struct {
     size_t next;
     int allowed;
     int elide_promotion;
+    /* The scrutinee place is borrowed from the caller, so
+       a binding the borrow scan registered may alias it
+       instead of copying (compiler_borrow.c). */
+    int borrowed_place;
 } PatternMoveBindings;
 
 static void collect_pattern_move_binding(PatternMoveBindings *moves,
@@ -384,13 +389,15 @@ static int pattern_move_paths_overlap(const PatternMoveBinding *left,
 
 static void prove_pattern_move_bindings(PatternMoveBindings *moves,
                                 const FreyaIrPattern *pattern,
-                                int allowed, int elide_promotion) {
+                                int allowed, int elide_promotion,
+                                int borrowed_place) {
     PatternStep steps[FREYA_MAX_PATTERN_DEPTH];
     size_t i;
     size_t j;
     memset(moves, 0, sizeof *moves);
     moves->allowed = allowed;
     moves->elide_promotion = elide_promotion;
+    moves->borrowed_place = borrowed_place;
     collect_pattern_move_bindings(moves, pattern, steps, 0);
     if (!moves->allowed) {
         for (i = 0; i < moves->count; i++) {
@@ -416,7 +423,11 @@ static void prove_pattern_move_bindings(PatternMoveBindings *moves,
    promotion would have created, so the cell and the
    materialized payload slot are never allocated. A wider
    binding the move proof admits takes its place out of
-   the hidden scrutinee instead of copying it. */
+   the hidden scrutinee instead of copying it, and a wider
+   immutable binding the borrow scan admits over a
+   borrowed scrutinee aliases its place: no load or store
+   is emitted, the slot stays void, and each field read
+   walks the scrutinee place the scan proved stable. */
 static void compile_pattern_binding(Compiler *compiler,
                                     const FreyaIrPattern *pattern,
                                     const ScrutineePlace *place,
@@ -424,11 +435,33 @@ static void compile_pattern_binding(Compiler *compiler,
                                     size_t step_count,
                                     FreyaSpan span,
                                     PatternMoveBindings *moves) {
-    size_t slot = freya_compiler_declare_local(compiler,
-                                               pattern->name);
+    size_t slot;
     int take = moves->next < moves->count &&
                moves->bindings[moves->next].eligible;
     moves->next++;
+    if (moves->borrowed_place &&
+        place->prefix_count + step_count <=
+            FREYA_MAX_ALIAS_STEPS &&
+        freya_compiler_pattern_aliases(compiler, pattern)) {
+        PathStep alias_steps[FREYA_MAX_ALIAS_STEPS];
+        size_t i;
+        for (i = 0; i < place->prefix_count; i++) {
+            alias_steps[i] = place->prefix[i];
+        }
+        for (i = 0; i < step_count; i++) {
+            PathStep *step =
+                &alias_steps[place->prefix_count + i];
+            step->is_index = 0;
+            step->kind = steps[i].is_payload ? 2 : 0;
+            step->field = steps[i].field;
+            step->index = NULL;
+        }
+        freya_compiler_declare_alias_local(
+            compiler, pattern->name, place->slot, alias_steps,
+            place->prefix_count + step_count);
+        return;
+    }
+    slot = freya_compiler_declare_local(compiler, pattern->name);
     if (pattern->is_reference && !moves->elide_promotion) {
         emit_pattern_load(compiler, place, steps,
                           step_count, span,
@@ -558,17 +591,21 @@ static int pattern_has_reference_binding(
    the scrutinee would have been copied and the point the
    chosen arm's bindings are stored, and nothing can
    observe that the tests read the scrutinee's own place
-   instead of a snapshot. A guard runs user code before the
-   next arm tests again, and a REFERENCE binding promotes
-   the place it names, so both keep the hidden local and
-   its snapshot exactly. A last-use move already allocates
-   nothing and keeps its move, and a reference-context,
-   reference-result, or wrapped scrutinee keeps the
-   promotion sequence. Bindings from a borrowed place copy
-   with LOAD_PATH, never TAKE_PATH: the place is the
-   caller's own, still live after the match. The root local
-   keeps the scrutinee alive for every walk, including a
-   collection a binding copy allocation triggers. */
+   instead of a snapshot. A guard the borrow scan proved
+   stable (compiler_borrow.c) borrows the same way: it
+   runs no user code that could mutate the place before
+   the next arm tests again. Any other guard, and a
+   REFERENCE binding, which promotes the place it names,
+   keep the hidden local and its snapshot exactly. A
+   last-use move already allocates nothing and keeps its
+   move, and a reference-context, reference-result, or
+   wrapped scrutinee keeps the promotion sequence.
+   Bindings from a borrowed place copy with LOAD_PATH,
+   never TAKE_PATH, or alias the place when the borrow
+   scan admits the binding: the place is the caller's own,
+   still live after the match. The root local keeps the
+   scrutinee alive for every walk, including a collection
+   a binding copy allocation triggers. */
 static int prove_borrowed_scrutinee(Compiler *compiler,
                                     FreyaIrExpr *scrutinee,
                                     FreyaVec *arms,
@@ -623,14 +660,19 @@ static int prove_borrowed_scrutinee(Compiler *compiler,
     for (i = 0; i < arms->count; i++) {
         FreyaIrMatchArm *arm =
             (FreyaIrMatchArm *)freya_vec_get(arms, i);
-        if (arm->guard != NULL ||
+        if ((arm->guard != NULL &&
+             !freya_compiler_scrutinee_borrows_with_guard(
+                 compiler, scrutinee)) ||
             pattern_has_reference_binding(arm->pattern)) {
             return 0;
         }
     }
     place->prefix_count = freya_compiler_collect_path_expr(
         compiler, scrutinee, place->prefix, &place->slot);
-    return place->prefix_count == depth;
+    /* A scrutinee rooted at a borrowed pattern binding
+       collects that binding's steps ahead of the written
+       field steps, so the prefix can exceed the depth. */
+    return place->prefix_count >= depth;
 }
 
 void freya_compiler_compile_match(Compiler *compiler, FreyaIrExpr *scrutinee,
@@ -654,8 +696,9 @@ void freya_compiler_compile_match(Compiler *compiler, FreyaIrExpr *scrutinee,
     if (borrowed) {
         /* No hidden local and no release at the end of the
            match: the place belongs to the scrutinee's own
-           binding, whose scope releases it. Bindings copy,
-           so the pattern move proof stays off. */
+           binding, whose scope releases it. Bindings copy
+           or alias the place, so the pattern move proof
+           stays off. */
         move_allowed = 0;
     } else {
         /* A proven promotion elision compiles the
@@ -692,7 +735,7 @@ void freya_compiler_compile_match(Compiler *compiler, FreyaIrExpr *scrutinee,
             prove_pattern_move_bindings(&moves, arm->pattern,
                                 move_allowed &&
                                     arm->guard == NULL,
-                                elide_promotion);
+                                elide_promotion, borrowed);
             compile_pattern_bindings(compiler, arm->pattern,
                                      &place, steps, 0,
                                      span, &moves);

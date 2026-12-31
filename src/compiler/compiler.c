@@ -136,6 +136,8 @@ size_t freya_compiler_declare_local(Compiler *compiler, const char *name) {
     local->depth = compiler->scope_depth;
     local->active = 1;
     local->debug_index = (size_t)-1;
+    local->alias_root = (size_t)-1;
+    local->alias_count = 0;
     if (name != NULL) {
         /* Record the debugger range. It opens at the next
            instruction to be emitted: parameters and captures are
@@ -185,33 +187,98 @@ void freya_compiler_close_debug_local(Compiler *compiler, const Local *local,
     }
 }
 
-int freya_compiler_resolve_local(Compiler *compiler, const char *name,
-                         size_t *slot_out) {
+static Local *resolve_local_entry(Compiler *compiler,
+                                  const char *name) {
     size_t i = compiler->local_count;
     size_t at;
+    if (name == NULL) {
+        return NULL;
+    }
     if (compiler->local_index.capacity != 0 &&
         freya_name_index_get(&compiler->local_index, name, &at)) {
         Local *local = &compiler->locals[at - 1];
         if (local->active && local->name != NULL &&
             strcmp(local->name, name) == 0) {
-            *slot_out = local->slot;
-            return 1;
+            return local;
         }
         /* The index and the locals array disagree only if a
            path deactivated a local without truncating; fall
            through to the scan, which is the definition. */
     } else if (compiler->local_index.capacity != 0) {
-        return 0;
+        return NULL;
     }
     while (i > 0) {
         Local *local = &compiler->locals[--i];
         if (local->active && local->name != NULL &&
             strcmp(local->name, name) == 0) {
-            *slot_out = local->slot;
-            return 1;
+            return local;
         }
     }
-    return 0;
+    return NULL;
+}
+
+int freya_compiler_resolve_local(Compiler *compiler, const char *name,
+                         size_t *slot_out) {
+    Local *local = resolve_local_entry(compiler, name);
+    if (local == NULL) {
+        return 0;
+    }
+    *slot_out = local->slot;
+    return 1;
+}
+
+size_t freya_compiler_declare_alias_local(
+    Compiler *compiler, const char *name, size_t root_slot,
+    const PathStep *steps, size_t step_count) {
+    size_t slot = freya_compiler_declare_local(compiler, name);
+    Local *local = &compiler->locals[compiler->local_count - 1];
+    size_t i;
+    local->alias_root = root_slot;
+    local->alias_count = step_count;
+    for (i = 0; i < step_count; i++) {
+        local->alias_steps[i] = steps[i];
+        local->alias_steps[i].index = NULL;
+    }
+    return slot;
+}
+
+int freya_compiler_resolve_alias(Compiler *compiler,
+                                 const char *name,
+                                 size_t *root_slot_out,
+                                 PathStep *steps_out,
+                                 size_t *step_count_out) {
+    Local *local = resolve_local_entry(compiler, name);
+    size_t i;
+    if (local == NULL || local->alias_root == (size_t)-1) {
+        return 0;
+    }
+    *root_slot_out = local->alias_root;
+    *step_count_out = local->alias_count;
+    for (i = 0; i < local->alias_count; i++) {
+        steps_out[i] = local->alias_steps[i];
+    }
+    return 1;
+}
+
+int freya_compiler_prepend_alias(Compiler *compiler,
+                                 const char *name,
+                                 PathStep *steps,
+                                 size_t *step_count,
+                                 size_t *root_slot) {
+    PathStep alias_steps[FREYA_MAX_ALIAS_STEPS];
+    size_t alias_count;
+    size_t alias_root;
+    if (!freya_compiler_resolve_alias(compiler, name,
+                                      &alias_root, alias_steps,
+                                      &alias_count)) {
+        return 0;
+    }
+    memmove(&steps[alias_count], steps,
+            *step_count * sizeof *steps);
+    memcpy(steps, alias_steps, alias_count * sizeof *steps);
+    *step_count += alias_count;
+    *root_slot = alias_root;
+    return 1;
 }
 
 void freya_compiler_locals_truncate(Compiler *compiler,

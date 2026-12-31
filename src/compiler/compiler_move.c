@@ -5,8 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Last-use move elision for VALUE bindings, and reference
-   pattern promotion elision.
+/* Last-use move elision for VALUE bindings, reference
+   pattern promotion elision, and the borrowed pattern
+   binding registration in compiler_borrow.c.
 
    Promotion elision: a match whose scrutinee is a plain
    local VALUE binding, whose every REFERENCE pattern
@@ -54,32 +55,37 @@
    unrecognized shape records a plain use, and the
    copying load is always correct. */
 
-static int compare_expr_pointers(const void *left,
-                                 const void *right) {
-    uintptr_t a = (uintptr_t)*(const FreyaIrExpr *const *)left;
-    uintptr_t b = (uintptr_t)*(const FreyaIrExpr *const *)right;
+static int compare_pointers(const void *left,
+                            const void *right) {
+    uintptr_t a = (uintptr_t)*(const void *const *)left;
+    uintptr_t b = (uintptr_t)*(const void *const *)right;
     return a < b ? -1 : a > b ? 1 : 0;
+}
+
+static void add_set_pointer(const void ***items, size_t *count,
+                            size_t *capacity, const void *item) {
+    if (*count == *capacity) {
+        *capacity = *capacity == 0 ? 16 : *capacity * 2;
+        *items = (const void **)freya_xrealloc(
+            *items, *capacity * sizeof **items);
+    }
+    (*items)[(*count)++] = item;
 }
 
 static void add_set_expr(const FreyaIrExpr ***exprs,
                          size_t *count, size_t *capacity,
                          const FreyaIrExpr *expr) {
-    if (*count == *capacity) {
-        *capacity = *capacity == 0 ? 16 : *capacity * 2;
-        *exprs = (const FreyaIrExpr **)freya_xrealloc(
-            *exprs, *capacity * sizeof **exprs);
-    }
-    (*exprs)[(*count)++] = expr;
+    add_set_pointer((const void ***)exprs, count, capacity, expr);
 }
 
-static int set_contains(const FreyaIrExpr **exprs, size_t count,
-                        const FreyaIrExpr *expr) {
+static int set_contains_pointer(const void **items, size_t count,
+                                const void *item) {
     size_t lo = 0;
     size_t hi = count;
     while (lo < hi) {
         size_t mid = lo + (hi - lo) / 2;
-        uintptr_t at = (uintptr_t)exprs[mid];
-        uintptr_t want = (uintptr_t)expr;
+        uintptr_t at = (uintptr_t)items[mid];
+        uintptr_t want = (uintptr_t)item;
         if (at < want) {
             lo = mid + 1;
         } else if (at > want) {
@@ -91,10 +97,15 @@ static int set_contains(const FreyaIrExpr **exprs, size_t count,
     return 0;
 }
 
-static void clear_set(const FreyaIrExpr ***exprs, size_t *count,
+static int set_contains(const FreyaIrExpr **exprs, size_t count,
+                        const FreyaIrExpr *expr) {
+    return set_contains_pointer((const void **)exprs, count, expr);
+}
+
+static void clear_set(const void ***items, size_t *count,
                       size_t *capacity) {
-    free(*exprs);
-    *exprs = NULL;
+    free(*items);
+    *items = NULL;
     *count = 0;
     *capacity = 0;
 }
@@ -117,11 +128,44 @@ int freya_compiler_expr_elides_promotion(
                         compiler->promo_count, expr);
 }
 
+int freya_compiler_pattern_aliases(
+    Compiler *compiler, const FreyaIrPattern *pattern) {
+    return set_contains_pointer(
+        (const void **)compiler->alias_patterns,
+        compiler->alias_pattern_count, pattern);
+}
+
+int freya_compiler_scrutinee_borrows_with_guard(
+    Compiler *compiler, const FreyaIrExpr *scrutinee) {
+    return set_contains(compiler->borrow_guard_exprs,
+                        compiler->borrow_guard_count, scrutinee);
+}
+
+void freya_compiler_register_alias_pattern(
+    Compiler *compiler, const FreyaIrPattern *pattern) {
+    add_set_pointer((const void ***)&compiler->alias_patterns,
+                    &compiler->alias_pattern_count,
+                    &compiler->alias_pattern_capacity, pattern);
+}
+
+void freya_compiler_register_borrow_guard(
+    Compiler *compiler, const FreyaIrExpr *scrutinee) {
+    add_set_expr(&compiler->borrow_guard_exprs,
+                 &compiler->borrow_guard_count,
+                 &compiler->borrow_guard_capacity, scrutinee);
+}
+
 void freya_compiler_clear_moves(Compiler *compiler) {
-    clear_set(&compiler->move_exprs, &compiler->move_count,
-              &compiler->move_capacity);
-    clear_set(&compiler->promo_exprs, &compiler->promo_count,
-              &compiler->promo_capacity);
+    clear_set((const void ***)&compiler->move_exprs,
+              &compiler->move_count, &compiler->move_capacity);
+    clear_set((const void ***)&compiler->promo_exprs,
+              &compiler->promo_count, &compiler->promo_capacity);
+    clear_set((const void ***)&compiler->alias_patterns,
+              &compiler->alias_pattern_count,
+              &compiler->alias_pattern_capacity);
+    clear_set((const void ***)&compiler->borrow_guard_exprs,
+              &compiler->borrow_guard_count,
+              &compiler->borrow_guard_capacity);
 }
 
 static void declare_binding(MoveAnalyzer *analyzer,
@@ -347,6 +391,8 @@ static void analyze_expr(MoveAnalyzer *analyzer,
     if (expr->kind == FREYA_EXPR_MATCH) {
         freya_compiler_maybe_register_promo(analyzer, expr->left,
                                             &expr->arms);
+        freya_compiler_maybe_register_borrow(analyzer, expr->left,
+                                             &expr->arms);
     }
     if (expr->kind == FREYA_EXPR_LAMBDA) {
         /* The body is a separate function; only the
@@ -550,6 +596,8 @@ static void analyze_stmt(MoveAnalyzer *analyzer,
     case FREYA_STMT_MATCH:
         freya_compiler_maybe_register_promo(analyzer, stmt->expr,
                                             &stmt->arms);
+        freya_compiler_maybe_register_borrow(analyzer, stmt->expr,
+                                             &stmt->arms);
         analyze_expr(analyzer, stmt->expr);
         for (i = 0; i < stmt->arms.count; i++) {
             analyze_arm(analyzer,
@@ -627,11 +675,23 @@ void freya_compiler_analyze_moves(Compiler *compiler,
     if (compiler->move_count > 1) {
         qsort(compiler->move_exprs, compiler->move_count,
               sizeof *compiler->move_exprs,
-              compare_expr_pointers);
+              compare_pointers);
     }
     if (compiler->promo_count > 1) {
         qsort(compiler->promo_exprs, compiler->promo_count,
               sizeof *compiler->promo_exprs,
-              compare_expr_pointers);
+              compare_pointers);
+    }
+    if (compiler->alias_pattern_count > 1) {
+        qsort(compiler->alias_patterns,
+              compiler->alias_pattern_count,
+              sizeof *compiler->alias_patterns,
+              compare_pointers);
+    }
+    if (compiler->borrow_guard_count > 1) {
+        qsort(compiler->borrow_guard_exprs,
+              compiler->borrow_guard_count,
+              sizeof *compiler->borrow_guard_exprs,
+              compare_pointers);
     }
 }

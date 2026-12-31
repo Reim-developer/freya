@@ -8,7 +8,7 @@
 
 /* Statements, control flow, and assignment. */
 static void compile_assign(Compiler *compiler, FreyaIrStmt *stmt) {
-    PathStep steps[64];
+    PathStep steps[FREYA_MAX_PATH_STEPS];
     size_t root_slot;
     size_t step_count = freya_compiler_collect_path(compiler, stmt, steps, &root_slot);
     size_t i;
@@ -20,7 +20,7 @@ static void compile_assign(Compiler *compiler, FreyaIrStmt *stmt) {
            xs AT i, where the target place is resolved once
            before the value reads it. */
         size_t mark = compiler->local_count;
-        size_t index_slots[64];
+        size_t index_slots[FREYA_MAX_PATH_STEPS];
         freya_compiler_scope_enter(compiler);
         for (i = 0; i < step_count; i++) {
             index_slots[i] = 0;
@@ -63,7 +63,7 @@ static void compile_assign(Compiler *compiler, FreyaIrStmt *stmt) {
        path, combined, and stored back through the same path. */
     {
         size_t mark = compiler->local_count;
-        size_t index_slots[64];
+        size_t index_slots[FREYA_MAX_PATH_STEPS];
         size_t rhs_slot;
         freya_compiler_scope_enter(compiler);
         for (i = 0; i < step_count; i++) {

@@ -24,6 +24,22 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A wider `IMMUTABLE VALUE` pattern binding that an arm
+  only reads through its fields no longer copies the
+  bound value: when the guard and the arm run no user
+  code that could mutate the scrutinee place - no call,
+  trait dispatch, identity test, or reference-context
+  use, and assignments only rebind plain value locals -
+  the binding aliases the borrowed scrutinee place and
+  each field read walks it in place, in the VM and
+  natively in the JIT. The same stability proof lets a
+  guarded arm borrow the scrutinee place instead of
+  snapshotting it into a hidden local, so a guard that
+  only reads binding fields pays neither copy. A guard
+  or arm that calls user code, rebinds the scrutinee,
+  stores through a reference alias, or captures or
+  whole-reads the binding keeps the snapshot and the
+  copy exactly as before.
 - A match over a retained wider scrutinee no longer copies
   it: when the scrutinee is a plain local or a field path
   from one, no arm has a guard, and no pattern binds by
