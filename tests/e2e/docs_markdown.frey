@@ -239,6 +239,7 @@ PRIVATE FUNCTION stale_issues(IMMUTABLE VALUE rel: string, IMMUTABLE VALUE start
 	IMMUTABLE VALUE body: ARRAY OF string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	MUTABLE VALUE VARIABLE issues: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE named: boolean = FALSE
+
 	FOR IMMUTABLE VALUE line: string IN body:
 		IF line.contains(" FUNCTION ") OR line.starts_with("FUNCTION ") OR line
 			.contains(" STRUCTURE ") OR line.contains(" CLASS ") OR line.contains(" TRAIT ") OR line
@@ -251,6 +252,7 @@ PRIVATE FUNCTION stale_issues(IMMUTABLE VALUE rel: string, IMMUTABLE VALUE start
 		IMMUTABLE VALUE VARIABLE line: string = body AT i
 		IMMUTABLE VALUE VARIABLE trimmed: string = line.trim()
 		MUTABLE VALUE VARIABLE stale: boolean = FALSE
+
 		FOR IMMUTABLE VALUE prefix: string IN ARRAY "private function", "public function", "export function", "private structure", "public structure", "private class", "public class", "mutable variable", "immutable variable" END:
 			IF trimmed.starts_with(prefix):
 				BIND TRUE TO stale
@@ -329,6 +331,7 @@ PRIVATE FUNCTION link_targets(IMMUTABLE VALUE line: string) RETURNS IMMUTABLE VA
 			IF j LESS THAN len(line) AND line AT j..(j + 1) EQUAL ")" AND j GREATER THAN i + 2:
 				targets.push(line AT (i + 2)..j)
 				BIND j + 1 TO i
+
 				CONTINUE
 			END
 		END

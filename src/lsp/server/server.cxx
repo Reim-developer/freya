@@ -586,6 +586,7 @@ bool Server::refuseUnlinked(Json id, const std::string &method,
                method == "textDocument/documentHighlight" ||
                method == "textDocument/documentSymbol" ||
                method == "textDocument/formatting" ||
+               method == "textDocument/onTypeFormatting" ||
                method == "textDocument/codeAction" ||
                method == "textDocument/inlayHint") {
         sendResult(id, json, json.array());
@@ -899,6 +900,16 @@ void Server::handleInitialize(Json id, Json params) {
     json.add(caps, "documentFormattingProvider",
              json.boolean(true));
     {
+        JsonBuilder::Value onType = json.object();
+        json.add(onType, "firstTriggerCharacter",
+                 json.string(":"));
+        JsonBuilder::Value more = json.array();
+        json.push(more, json.string("D"));
+        json.add(onType, "moreTriggerCharacter", more);
+        json.add(caps, "documentOnTypeFormattingProvider",
+                 onType);
+    }
+    {
         JsonBuilder::Value semantic = json.object();
         JsonBuilder::Value legend = json.object();
         JsonBuilder::Value types = json.array();
@@ -1157,7 +1168,8 @@ void Server::handle(Json root) {
         method == "textDocument/prepareRename" ||
         method == "textDocument/rename" ||
         method == "textDocument/completion" ||
-        method == "textDocument/signatureHelp";
+        method == "textDocument/signatureHelp" ||
+        method == "textDocument/onTypeFormatting";
     if (needsPosition &&
         !positionParams(params, uri, offset, snapshot)) {
         /* A position in a document the server does not know
@@ -1215,6 +1227,14 @@ void Server::handle(Json root) {
     } else if (method == "textDocument/signatureHelp") {
         sendResult(id, json, features_.signatureHelp(json, snapshot,
                                                      offset));
+    } else if (method == "textDocument/onTypeFormatting") {
+        auto character = params.get("ch").asString();
+        sendResult(id, json,
+                   features_.onTypeFormatting(
+                       json, snapshot, offset,
+                       character.has_value()
+                           ? std::string(*character)
+                           : std::string()));
     } else if (method == "textDocument/documentSymbol" ||
                method == "textDocument/formatting" ||
                method == "textDocument/semanticTokens/full" ||

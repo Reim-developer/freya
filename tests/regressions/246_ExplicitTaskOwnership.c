@@ -427,7 +427,7 @@ void test_regression_246_explicit_task_ownership(void) {
             "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
             "\tFOR IMMUTABLE VALUE task: Task OF integer IN tasks:\n"
             "\t\tBIND total + AWAIT task TO total\n"
-            "\t  END\n"
+            "\tEND\n"
             "\tRETURN total\n"
             "END FUNCTION drain\n"
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"

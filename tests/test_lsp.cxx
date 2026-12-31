@@ -2214,13 +2214,53 @@ int main() {
                 "\"},\"positions\":[{\"line\":7,"
                 "\"character\":24}]}");
 
+    /* On-type formatting dedents ELSE and END to their
+       opener as typed: both sit at body indent in this
+       edit, and each answer replaces the leading tabs with
+       the single tab of the IF line. */
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"textDocument/didChange\",\"params\":"
+              "{\"textDocument\":{\"uri\":\"" +
+                  main_uri +
+                  "\",\"version\":2},\"contentChanges\":"
+                  "[{\"text\":\"" +
+                  json_escape(
+                      "PRIVATE FUNCTION main() RETURNS "
+                      "IMMUTABLE VALUE void:\n"
+                      "\tIF TRUE:\n"
+                      "\t\tprint(1)\n"
+                      "\t\tELSE:\n"
+                      "\t\tprint(2)\n"
+                      "\t\tEND\n"
+                      "END FUNCTION main\n") +
+                  "\"}]}}");
+    request(27, "textDocument/onTypeFormatting",
+            "{\"textDocument\":{\"uri\":\"" + main_uri +
+                "\"},\"position\":{\"line\":3,"
+                "\"character\":7},\"ch\":\":\","
+                "\"options\":{\"tabSize\":4,"
+                "\"insertSpaces\":false}}");
+    request(28, "textDocument/onTypeFormatting",
+            "{\"textDocument\":{\"uri\":\"" + main_uri +
+                "\"},\"position\":{\"line\":5,"
+                "\"character\":5},\"ch\":\"D\","
+                "\"options\":{\"tabSize\":4,"
+                "\"insertSpaces\":false}}");
+    frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
+              "\"textDocument/didChange\",\"params\":"
+              "{\"textDocument\":{\"uri\":\"" +
+                  main_uri +
+                  "\",\"version\":3},\"contentChanges\":"
+                  "[{\"text\":\"" +
+                  json_escape(MAIN) + "\"}]}}");
+
     /* An edit that breaks the file, then one that fixes it:
        diagnostics publish both ways. */
     frame(in, "{\"jsonrpc\":\"2.0\",\"method\":"
               "\"textDocument/didChange\",\"params\":"
               "{\"textDocument\":{\"uri\":\"" +
                   main_uri +
-                  "\",\"version\":2},\"contentChanges\":"
+                  "\",\"version\":4},\"contentChanges\":"
                   "[{\"text\":\"" +
                   json_escape(std::string(MAIN) +
                               "\n"
@@ -2230,7 +2270,7 @@ int main() {
               "\"textDocument/didChange\",\"params\":"
               "{\"textDocument\":{\"uri\":\"" +
                   main_uri +
-                  "\",\"version\":3},\"contentChanges\":"
+                  "\",\"version\":5},\"contentChanges\":"
                   "[{\"text\":\"" +
                   json_escape(MAIN) + "\"}]}}");
     request(26, "textDocument/hover", at(main_uri, 7, 24));
@@ -2284,6 +2324,12 @@ int main() {
     check(contains(output, "\"id\":20"), "rename answered");
     check(contains(output, "\"id\":26"),
           "hover after edit answered");
+    check(contains(output, "documentOnTypeFormattingProvider"),
+          "on-type formatting advertised");
+    check(contains(output, "\"id\":27") &&
+              contains(output, "\"id\":28") &&
+              contains(output, "\"newText\":\"\\t\""),
+          "on-type ELSE and END dedent to opener");
     check(contains(output, "\"id\":99"), "shutdown answered");
     check(contains(output, "\"id\":100"),
           "request after shutdown answered with error");

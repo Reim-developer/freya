@@ -22,6 +22,7 @@ FROM std IMPORT deps
 
 PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
 	d.package("app", version: "0.1.0")
+
 	IMMUTABLE VALUE VARIABLE hippo: deps::Dependency = d.git("hippo",
 		"https://github.com/Reim-developer/freya.git",
 		rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
@@ -56,6 +57,7 @@ FROM hippo IMPORT hippo
 
 PRIVATE FUNCTION adds() RETURNS IMMUTABLE VALUE hippo::Outcome:
 	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
+
 	ctx.eq_integer("addition", 1 + 2, 3)
 	ctx.eq_string("concatenation", "hip" + "po", "hippo")
 	ctx.contains("substring", "hippopotamus", "popo")
@@ -101,6 +103,7 @@ FROM hippo IMPORT hippo
 PRIVATE FUNCTION version() RETURNS IMMUTABLE VALUE hippo::Outcome:
 	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
 	MUTABLE VALUE VARIABLE spec: hippo::Spec = hippo::spec("freya", ARRAY "--version" END)
+
 	BIND 30000 TO spec.timeout_ms
 
 	MATCH hippo::run(spec):

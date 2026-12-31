@@ -11,6 +11,16 @@ notes.
 
 ## Unreleased
 
+- Auto-indent follows the canonical layout while typing:
+  `END`, `ELSE`, `ELSE IF`, `CASE`, and `DEFAULT` dedent
+  to their opener, the line after an opener, `ELSE`, or
+  arm indents into its body, and the line after `END`
+  keeps the `END` line's indent instead of outdenting
+  past it. Formatting also removes author blank lines
+  inside a variable-declaration group and separates
+  `YIELD`, `BREAK`, and `CONTINUE` from what precedes
+  them, as it already did for `RETURN`.
+
 ## 0.3.3 (nightly)
 
 - Grammar, snippets, semantic tokens, completion, hover,

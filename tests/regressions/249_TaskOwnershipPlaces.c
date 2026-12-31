@@ -115,14 +115,14 @@ static const char *head =
     "Counter) RETURNS IMMUTABLE VALUE integer:\n"
     "\t\tBIND SELF.current + 1 TO SELF.current\n"
     "\t\tRETURN SELF.current\n"
-    "\t  END FUNCTION advance\n"
+    "\tEND FUNCTION advance\n"
     "END IMPLEMENT Counter\n"
     "IMPLEMENT Bump FOR Counter:\n"
     "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Counter) "
     "RETURNS IMMUTABLE VALUE integer:\n"
     "\t\tBIND SELF.current + 1 TO SELF.current\n"
     "\t\tRETURN SELF.current\n"
-    "\t  END FUNCTION bump\n"
+    "\tEND FUNCTION bump\n"
     "END IMPLEMENT Counter\n"
     "PRIVATE STRUCTURE CounterHolder:\n"
     "\tPUBLIC MUTABLE VALUE FIELD counter: Counter\n"
@@ -195,7 +195,7 @@ void test_regression_249_task_ownership_places(void) {
             "\tFOR IMMUTABLE VALUE task: Task OF integer IN "
             "tasks:\n"
             "\t\tBIND total + AWAIT task TO total\n"
-            "\t  END\n"
+            "\tEND\n"
             "\tRETURN total\n"
             "END FUNCTION drain\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS "
@@ -218,12 +218,12 @@ void test_regression_249_task_ownership_places(void) {
             "\tMATCH previous:\n"
             "\t\tCASE Some(IMMUTABLE VALUE task):\n"
             "\t\t\tBIND total + AWAIT task TO total\n"
-            "\t\t  END\n"
+            "\t\tEND\n"
             "\n"
             "\t\tCASE None:\n"
             "\t\t\tprint(0)\n"
-            "\t\t  END\n"
-            "\t  END\n"
+            "\t\tEND\n"
+            "\tEND\n"
             "\tBIND total + AWAIT by_name AT \"a\" TO total\n"
             "\tMUTABLE VALUE VARIABLE bag: Bag = "
             "NEW Bag(tasks: ARRAY spawn_task(work(40)) END)\n"
@@ -455,7 +455,7 @@ void test_regression_249_task_ownership_places(void) {
             "tasks:\n"
             "\t\tprint(AWAIT task)\n"
             "\t\tBREAK\n"
-            "\t  END\n"),
+            "\tEND\n"),
         "is not consumed at scope exit");
     expect_plain_error(
         run_body(
@@ -465,7 +465,7 @@ void test_regression_249_task_ownership_places(void) {
             "\tFOR IMMUTABLE REFERENCE task: Task OF integer "
             "IN tasks:\n"
             "\t\tprint(task.is_done())\n"
-            "\t  END\n"),
+            "\tEND\n"),
         "is not consumed at scope exit");
 
     /* Untrackable stores and reads are plain errors. */
@@ -510,7 +510,7 @@ void test_regression_249_task_ownership_places(void) {
             "\tFOR IMMUTABLE VALUE task: Task OF integer IN "
             "copy:\n"
             "\t\tprint(AWAIT task)\n"
-            "\t  END\n"),
+            "\tEND\n"),
         "cannot be cloned");
 
     /* Reference aliases share the owner's state. */

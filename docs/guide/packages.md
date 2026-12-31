@@ -17,6 +17,7 @@ FROM std IMPORT deps
 
 PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
 	d.package("app", version: "0.1.0")
+
 	IMMUTABLE VALUE VARIABLE greeter: deps::Dependency = d.path("greeter", "../greeter")
 	IMMUTABLE VALUE VARIABLE helper: deps::Dependency = d.git("helper",
 		"https://example.com/helper.git", tag: "v1.0.0")

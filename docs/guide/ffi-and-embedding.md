@@ -197,6 +197,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     UNSAFE c_qsort(p, 5 AS u64, 8 AS u64, ANONYMOUS FUNCTION (IMMUTABLE VALUE a: pointer, IMMUTABLE VALUE b: pointer) RETURNS IMMUTABLE VALUE integer:
         IMMUTABLE VALUE VARIABLE x: integer = UNSAFE ffi::read_integer(a)
         IMMUTABLE VALUE VARIABLE y: integer = UNSAFE ffi::read_integer(b)
+
         IF x LESS THAN y:
             RETURN -1
         END
@@ -206,7 +207,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
         END
 
         RETURN 0
-      END)
+    END)
 
     FOR IMMUTABLE VALUE i: integer IN 0..5:
         print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
@@ -246,6 +247,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE cmp: Callback OF Function(IMMUTABLE VALUE pointer, IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer = UNSAFE ffi::callback OF Function(IMMUTABLE VALUE pointer, IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer(ANONYMOUS FUNCTION (IMMUTABLE VALUE a: pointer, IMMUTABLE VALUE b: pointer) RETURNS IMMUTABLE VALUE integer:
         IMMUTABLE VALUE VARIABLE x: integer = UNSAFE ffi::read_integer(a)
         IMMUTABLE VALUE VARIABLE y: integer = UNSAFE ffi::read_integer(b)
+
         IF x LESS THAN y:
             RETURN -1
         END
@@ -255,7 +257,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
         END
 
         RETURN 0
-      END)
+    END)
 
     IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(24)
     MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 3, 1, 2 END

@@ -13,6 +13,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
     IMMUTABLE VALUE VARIABLE handle: JoinHandle OF integer = thread_spawn(ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE ch () RETURNS IMMUTABLE VALUE integer:
         MUTABLE VALUE VARIABLE total: integer = 0
+
         FOR IMMUTABLE VALUE i: integer IN 0..5:
             MATCH ch.recv():
                 CASE Some(IMMUTABLE VALUE v):
@@ -26,7 +27,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
         END
 
         RETURN total
-      END)
+    END)
 
     FOR IMMUTABLE VALUE i: integer IN 1..6:
         ch.send(i * 10)

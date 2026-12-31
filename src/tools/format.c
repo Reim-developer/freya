@@ -42,11 +42,13 @@
    prefix from what precedes it, a completed block from the
    next sibling, a variable-declaration group from the
    statement before or after it, a control header or match
-   arm from a preceding simple statement, and a RETURN from
-   what precedes it; no blank line stands after an opener,
-   before END or ELSE, or between an attached prefix and
-   its declaration. Other author blank lines collapse to
-   one and stay. */
+   arm from a preceding simple statement, and a RETURN,
+   YIELD, BREAK, or CONTINUE from what precedes it; no
+   blank line stands after an opener, before END or ELSE,
+   between consecutive variable declarations, or between
+   an attached prefix or standalone comment and the
+   statement it introduces. Other author blank lines
+   collapse to one and stay. */
 
 /* What the previous emitted statement was, for canonical
    blank lines. An attached prefix is a COMMENT block or a
@@ -61,7 +63,8 @@ typedef enum {
     PREV_DECLARATION,
     PREV_ATTACHED,
     PREV_ANNOTATIONS,
-    PREV_STANDALONE_COMMENT
+    PREV_STANDALONE_COMMENT,
+    PREV_HEADER_COMMENT
 } FreyaFormatPrevious;
 
 static int statement_is_declaration(const FreyaToken *tokens,
@@ -114,6 +117,75 @@ static int statement_is_variable(const FreyaToken *tokens,
            tokens[at].kind == FREYA_TOK_VARIABLE;
 }
 
+/* The same classification over the element stream, for a
+   standalone comment: the comment takes the group of the
+   statement it introduces, so a comment between two
+   variable declarations does not split their group. */
+static int elements_start_variable(
+    const FreyaFormatElements *elements, size_t at) {
+    while (at < elements->count &&
+           elements->items[at].is_comment) {
+        at++;
+    }
+    while (at < elements->count &&
+           !elements->items[at].is_comment &&
+           (elements->items[at].token->kind ==
+                FREYA_TOK_MUTABLE ||
+            freya_format_ident_is(elements->items[at].token,
+                                  "IMMUTABLE") ||
+            freya_format_ident_is(elements->items[at].token,
+                                  "VALUE") ||
+            freya_format_ident_is(elements->items[at].token,
+                                  "REFERENCE") ||
+            freya_format_ident_is(elements->items[at].token,
+                                  "SHADOW"))) {
+        at++;
+    }
+    return at < elements->count &&
+           !elements->items[at].is_comment &&
+           elements->items[at].token->kind ==
+               FREYA_TOK_VARIABLE;
+}
+
+/* The first token after any standalone comments, for the
+   same lookahead: a comment before an exit statement, a
+   control header, or a declaration carries that
+   statement's group boundary before itself. */
+static const FreyaToken *elements_first_token(
+    const FreyaFormatElements *elements, size_t at) {
+    while (at < elements->count &&
+           elements->items[at].is_comment) {
+        at++;
+    }
+    return at < elements->count ? elements->items[at].token
+                                : NULL;
+}
+
+static int elements_start_exit(
+    const FreyaFormatElements *elements, size_t at) {
+    const FreyaToken *token = elements_first_token(elements, at);
+    return token != NULL &&
+           (token->kind == FREYA_TOK_RETURN ||
+            token->kind == FREYA_TOK_YIELD ||
+            token->kind == FREYA_TOK_BREAK ||
+            token->kind == FREYA_TOK_CONTINUE);
+}
+
+static int elements_start_control(
+    const FreyaFormatElements *elements, size_t at) {
+    const FreyaToken *token = elements_first_token(elements, at);
+    return token != NULL &&
+           (token->kind == FREYA_TOK_IF ||
+            token->kind == FREYA_TOK_WHILE ||
+            token->kind == FREYA_TOK_FOR ||
+            token->kind == FREYA_TOK_MATCH ||
+            token->kind == FREYA_TOK_USING ||
+            token->kind == FREYA_TOK_DEFER ||
+            freya_format_ident_is(token, "SELECT") ||
+            freya_format_ident_is(token, "CASE") ||
+            freya_format_ident_is(token, "DEFAULT"));
+}
+
 /* A control header opens a logic group of its own. Match and
    select arms are classified by their parent block at the
    call site; declaration headers keep the declaration rule. */
@@ -135,21 +207,29 @@ static int statement_is_control(const FreyaToken *tokens,
 /* Whether one blank line stands before the current statement.
    Author blank lines survive except where the canonical
    layout forbids one; declarations, attached prefixes,
-   completed blocks, logic-group boundaries, and RETURN
-   force one. A standalone comment attaches to what follows
-   it, so no boundary is forced between the two. */
+   completed blocks, logic-group boundaries, and exit
+   statements force one. Consecutive variable declarations
+   form one group, so an author blank line between them is
+   removed. A standalone comment attaches to what follows
+   it, so no blank line stands between the two. */
 static int blank_line_before(FreyaFormatPrevious previous,
                              int author_blank, int is_end_or_else,
                              int is_attached_prefix,
                              int is_declaration, int is_variable,
-                             int is_return, int is_control) {
+                             int is_exit, int is_control) {
     if (previous == PREV_NONE || is_end_or_else ||
         previous == PREV_OPENER || previous == PREV_ATTACHED ||
         previous == PREV_ANNOTATIONS) {
         return 0;
     }
     if (previous == PREV_STANDALONE_COMMENT) {
+        return 0;
+    }
+    if (previous == PREV_HEADER_COMMENT) {
         return author_blank;
+    }
+    if (previous == PREV_VARIABLE && is_variable) {
+        return 0;
     }
     if (is_attached_prefix || is_declaration ||
         previous == PREV_END || previous == PREV_DECLARATION) {
@@ -161,7 +241,7 @@ static int blank_line_before(FreyaFormatPrevious previous,
     if (is_variable && previous == PREV_OTHER) {
         return 1;
     }
-    if (is_return) {
+    if (is_exit) {
         return 1;
     }
     if (is_control && previous == PREV_OTHER) {
@@ -221,14 +301,17 @@ char *freya_format_source(FreyaArena *arena, const char *source,
         int is_annotations_end;
         int is_declaration;
         int is_variable;
-        int is_return;
+        int is_exit;
         int is_control;
         if (element->is_comment) {
             /* A standalone comment between statements. Trailing
                comments are consumed by their statement. */
             if (wrote &&
-                blank_line_before(previous, element->blank_before,
-                                  0, 0, 0, 0, 0, 0)) {
+                blank_line_before(
+                    previous, element->blank_before, 0, 0, 0,
+                    elements_start_variable(&elements, at + 1),
+                    elements_start_exit(&elements, at + 1),
+                    elements_start_control(&elements, at + 1))) {
                 freya_format_buffer_append_character(&out, '\n');
             }
             freya_format_buffer_append_indent(
@@ -236,8 +319,9 @@ char *freya_format_source(FreyaArena *arena, const char *source,
             freya_format_buffer_append(&out, element->comment,
                           element->comment_length);
             freya_format_buffer_append_character(&out, '\n');
+            previous = wrote ? PREV_STANDALONE_COMMENT
+                             : PREV_HEADER_COMMENT;
             wrote = 1;
-            previous = PREV_STANDALONE_COMMENT;
             at++;
             continue;
         }
@@ -351,7 +435,10 @@ char *freya_format_source(FreyaArena *arena, const char *source,
             statement_is_declaration(stmt.tokens, stmt.count);
         is_variable =
             statement_is_variable(stmt.tokens, stmt.count);
-        is_return = first == FREYA_TOK_RETURN;
+        is_exit = first == FREYA_TOK_RETURN ||
+            first == FREYA_TOK_YIELD ||
+            first == FREYA_TOK_BREAK ||
+            first == FREYA_TOK_CONTINUE;
         if (first == FREYA_TOK_END || first == FREYA_TOK_ELSE) {
             /* END and ELSE align with their opener. */
             stmt_indent = (stack.count > 0
@@ -376,7 +463,7 @@ char *freya_format_source(FreyaArena *arena, const char *source,
                 first == FREYA_TOK_END ||
                     first == FREYA_TOK_ELSE,
                 is_comment_block || is_annotations_header,
-                is_declaration, is_variable, is_return,
+                is_declaration, is_variable, is_exit,
                 is_control)) {
             freya_format_buffer_append_character(&out, '\n');
         }
