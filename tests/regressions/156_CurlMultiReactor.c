@@ -25,8 +25,14 @@
    deadline while a slow drip inside it succeeds (the
    one inherently timed phase: the assertion is the
    outcome against a server that never releases the
-   stall, with drip gaps a quarter of the deadline and
-   a total drip longer than it); a redirect loop
+   stall, with drip gaps an eighth of the deadline and
+   a total drip longer than it, inside a bound far below
+   the connect timeout a lost readiness event would wait
+   out); sequential fetches on one VM each land, so a
+   socket value reused after its predecessor closed never
+   inherits the predecessor's poll watcher; a refused
+   connection fails as itself, distinct from every
+   timeout; a redirect loop
    exhausts the budget with the established text; and
    dropping a spawned transfer the server is holding
    open, with no deadline to wait out, closes its
@@ -57,7 +63,7 @@ static int pool_size_for_test(void) {
 }
 
 /* Scripted drip server: /stall sends a partial body and
-   then holds the socket, /drip sends one byte every 150
+   then holds the socket, /drip sends one byte every 125
    ms, /partial sends a partial body and records whether
    the client closes the socket (real cancellation), and
    every other path answers "ok". One thread serves the
@@ -137,13 +143,13 @@ static void *drip_server_main(void *argument)
             (void)recv(client, buffer, sizeof buffer, 0);
         } else if (strstr(request, " /drip ") != NULL) {
             const char *head =
-                "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n"
+                "HTTP/1.1 200 OK\r\nContent-Length: 12\r\n"
                 "Connection: close\r\n\r\n";
-            const char *letters = "abcde";
+            const char *letters = "abcdefghijkl";
             int byte;
             regression_send_all(client, head, strlen(head));
-            for (byte = 0; byte < 5; byte++) {
-                drip_sleep_ms(250);
+            for (byte = 0; byte < 12; byte++) {
+                drip_sleep_ms(125);
                 if (!regression_send_all(
                         client, letters + byte, 1)) {
                     break;
@@ -536,14 +542,23 @@ void test_regression_156_curl_multi_reactor(void) {
            body fails on read inactivity against a server
            that never releases it, the drip inside the
            deadline succeeds byte by byte over a total
-           longer than the deadline (gaps of 250 ms
-           against a 1000 ms deadline), and the cancelled
-           partial transfer closes its socket so the
-           server serves the next fetch. The program
+           longer than the deadline (gaps of 125 ms
+           against a 1000 ms deadline, an eightfold margin
+           for scheduler delay on either side), and the
+           cancelled partial transfer closes its socket so
+           the server serves the next fetch. The program
            waits for the server's partial-body flag, an
            event, before cancelling, and waits for the
-           task to report done, a condition, after it. */
+           task to report done, a condition, after it.
+           The server accepted every request, and the
+           whole phase lands far inside the 30 second
+           connect timeout: a readiness event lost to a
+           reused socket value (the Windows flake this
+           phase caught, where the drip failed as "connect
+           timeout exceeded") waits that timeout out and
+           breaks both the output and the bound. */
         DripServer drip;
+        int64_t phase_started_ms = regression_now_ms();
         remove("freya-regression-156-partial.txt");
         TEST_ASSERT_TRUE(drip_server_start(
             &drip, 4, "freya-regression-156-partial.txt"));
@@ -576,15 +591,115 @@ void test_regression_156_curl_multi_reactor(void) {
             drip.port);
         result = expect_output_stats(source,
                                      "read timeout exceeded\n"
-                                     "abcde\n"
+                                     "abcdefghijkl\n"
                                      "true\n"
                                      "true\n"
                                      "ok\n");
         TEST_ASSERT_TRUE(
             result.stats.threadpool_work_queued == 0);
+        snprintf(message, sizeof message,
+                 "stall and drip phase took %lld ms, past "
+                 "the bound a lost readiness event breaks",
+                 (long long)(regression_now_ms() -
+                             phase_started_ms));
+        TEST_ASSERT_TRUE_MESSAGE(
+            regression_now_ms() - phase_started_ms < 20000,
+            message);
         drip_server_join(&drip);
+        TEST_ASSERT_TRUE(drip.accepted == 4);
         TEST_ASSERT_TRUE(drip.partial_closed);
         remove("freya-regression-156-partial.txt");
+    }
+
+    {
+        /* Sequential fetches on one VM: every response
+           closes its connection, so each fetch opens a
+           fresh socket that may reuse its predecessor's
+           value. Every one lands: a poll entry cached
+           across the close would watch the dead socket on
+           Windows and the fetch would wait out the connect
+           timeout instead of readiness. Sixteen rounds
+           make value reuse the common case, and the bound
+           is far below one connect timeout. */
+        DripServer drip;
+        int64_t phase_started_ms = regression_now_ms();
+        char expected[64];
+        int i;
+        TEST_ASSERT_TRUE(
+            drip_server_start(&drip, 16, NULL));
+        snprintf(
+            source, sizeof source,
+            FETCH_SOURCE
+            "PRIVATE ASYNCHRONOUS FUNCTION run(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF void:\n"
+            "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
+            "\tWHILE i LESS THAN 16:\n"
+            "\t\tprint(AWAIT fetch(port, \"/ok\", 5000, 0))\n"
+            "\t\tBIND i + 1 TO i\n"
+            "\tEND\n"
+            "END FUNCTION run\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tblock_on_task(run(%d))\n"
+            "END FUNCTION main\n",
+            drip.port);
+        expected[0] = '\0';
+        for (i = 0; i < 16; i++) {
+            strcat(expected, "ok\n");
+        }
+        result = expect_output_stats(source, expected);
+        TEST_ASSERT_TRUE(
+            result.stats.threadpool_work_queued == 0);
+        snprintf(message, sizeof message,
+                 "sequential fetches took %lld ms, past "
+                 "the bound a lost readiness event breaks",
+                 (long long)(regression_now_ms() -
+                             phase_started_ms));
+        TEST_ASSERT_TRUE_MESSAGE(
+            regression_now_ms() - phase_started_ms < 20000,
+            message);
+        drip_server_join(&drip);
+        TEST_ASSERT_TRUE(drip.accepted == 16);
+    }
+
+    {
+        /* Connection refused is its own outcome, distinct
+           from every timeout class: a port bound and
+           released before the fetch refuses at once, and
+           the failure names the connect failure, never a
+           deadline. */
+        RegressionSocket probe;
+        struct sockaddr_in address;
+        socklen_t address_length = sizeof address;
+        int refused_port;
+        char expected[96];
+#if defined(_WIN32)
+        WSADATA data;
+        WSAStartup(MAKEWORD(2, 2), &data);
+#endif
+        probe = socket(AF_INET, SOCK_STREAM, 0);
+        TEST_ASSERT_TRUE(probe != REGRESSION_INVALID_SOCKET);
+        memset(&address, 0, sizeof address);
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(0x7f000001u);
+        address.sin_port = 0;
+        TEST_ASSERT_TRUE(
+            bind(probe, (struct sockaddr *)&address,
+                 sizeof address) == 0);
+        TEST_ASSERT_TRUE(
+            getsockname(probe, (struct sockaddr *)&address,
+                        &address_length) == 0);
+        refused_port = (int)ntohs(address.sin_port);
+        regression_close(probe);
+        snprintf(
+            source, sizeof source,
+            FETCH_SOURCE
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tprint(block_on_task(fetch(%d, \"/ok\", 1000, 0)))\n"
+            "END FUNCTION main\n",
+            refused_port);
+        snprintf(expected, sizeof expected,
+                 "cannot connect to 127.0.0.1:%d\n",
+                 refused_port);
+        expect_output(source, expected);
     }
 
     {

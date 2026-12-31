@@ -731,7 +731,7 @@ void freya_vm_reactor_destroy(FreyaVm *vm) {
     freya_vm_reactor_tcp_destroy(reactor);
     /* In-flight https transfers next: each handle leaves
        the multi handle and its state detaches while the
-       heap is whole, and the curl timer and cached poll
+       heap is whole, and the curl timer and live poll
        entries close before the walk below, so the walk
        never mistakes them for timer or tcp glue. */
     freya_vm_reactor_https_destroy(reactor);

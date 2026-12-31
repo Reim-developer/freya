@@ -21,7 +21,7 @@
  * HTTPS does not queue on uv_queue_work and a saturated
  * pool cannot delay it. libcurl names the sockets it
  * wants watched through its socket callback, mapped here
- * to one cached uv_poll handle per socket, and its next
+ * to one uv_poll handle per socket lifetime, and its next
  * timeout through its timer callback, mapped to the
  * reactor's one uv_timer armed at the earliest of that
  * timeout and every transfer's Freya policy deadline
@@ -39,13 +39,21 @@
  * once on the loop thread. Cancellation and destroy
  * remove the easy handle from the multi handle for real:
  * libcurl closes its sockets and no callback for the
- * transfer fires again. Poll entries stay cached in the
- * reactor for the next transfer on a reused socket
- * instead of closing on remove interest, for the same
- * watcher reason as async TCP (vm_reactor_tcp.c): libuv
- * keeps one io watcher per descriptor, so a closing entry
- * and a fresh entry for one socket would clobber each
- * other. Entries and the timer close only at reactor
+ * transfer fires again. A poll entry closes on remove
+ * interest and never outlives its socket: a later socket
+ * may reuse the same value, but on Windows uv_poll_init
+ * captures that socket's base handle and a stopped entry
+ * may still hold submitted poll requests whose event mask
+ * suppresses a fresh submission, so reusing the entry
+ * watches the dead socket and the new transfer waits for
+ * libcurl's connect timeout instead of readiness (the
+ * regression 156 Windows flake: a slow drip inside its
+ * read deadline failed as "connect timeout exceeded").
+ * Closing is safe for a fresh entry on the same value:
+ * uv_close stops the old watcher synchronously, clearing
+ * the one-watcher-per-descriptor slot on POSIX, and the
+ * fresh entry resolves the new socket's base handle on
+ * Windows. Live entries and the timer close at reactor
  * destroy, before the destroy walk, so the walk never
  * mistakes them for timer or tcp glue.
  */
@@ -155,27 +163,46 @@ static void https_timer_callback(uv_timer_t *timer) {
     https_after_action(reactor);
 }
 
-/* libcurl socket interest: arm, rearm, or stop the cached
-   uv_poll for the socket. Returning 0 fails the transfer
-   that needed the socket, never a silent hang. */
+static void https_poll_close(uv_handle_t *handle) {
+    free(handle->data);
+}
+
+/* Unlinks one poll entry and closes its handle: the entry
+   ends with its socket lifetime, so no later socket that
+   reuses the value can inherit its watcher. The close
+   callback frees the entry. */
+static void https_poll_entry_close(FreyaReactor *reactor,
+                                   FreyaCurlPoll *entry) {
+    FreyaCurlPoll **link;
+    for (link = &reactor->http_polls; *link != NULL;
+         link = &(*link)->next) {
+        if (*link == entry) {
+            *link = entry->next;
+            break;
+        }
+    }
+    entry->next = NULL;
+    entry->events = 0;
+    uv_poll_stop(&entry->poll);
+    uv_close((uv_handle_t *)&entry->poll, https_poll_close);
+}
+
+/* libcurl socket interest: arm or rearm the uv_poll for
+   this socket lifetime, or close it on remove interest.
+   The entry arrives through libcurl's per-socket slot,
+   never through a value lookup: a reused socket value is
+   a new lifetime and gets a fresh entry. Returning 0
+   fails the transfer that needed the socket, never a
+   silent hang. */
 static int https_socket_interest(void *context,
                                  uint64_t socket_value,
                                  int events,
                                  void **socket_data) {
     FreyaReactor *reactor = (FreyaReactor *)context;
     FreyaCurlPoll *entry = (FreyaCurlPoll *)*socket_data;
-    if (entry == NULL) {
-        for (entry = reactor->http_polls; entry != NULL;
-             entry = entry->next) {
-            if (entry->socket_value == socket_value) {
-                break;
-            }
-        }
-    }
     if (events == 0) {
-        if (entry != NULL && entry->events != 0) {
-            entry->events = 0;
-            uv_poll_stop(&entry->poll);
+        if (entry != NULL) {
+            https_poll_entry_close(reactor, entry);
         }
         *socket_data = NULL;
         return 1;
@@ -370,14 +397,10 @@ void freya_vm_reactor_https_cancel(FreyaHttpsWait *wait) {
     https_rearm_timer(reactor);
 }
 
-static void https_poll_close(uv_handle_t *handle) {
-    free(handle->data);
-}
-
 /* VM destroy with transfers in flight: remove every
    handle (libcurl closes its sockets), detach each
    operation state while the heap is whole, release each
-   future exactly once, then close the timer and cached
+   future exactly once, then close the timer and live
    poll entries before the destroy walk. Nothing waits
    for a transfer and nothing touches the VM after. */
 void freya_vm_reactor_https_destroy(FreyaReactor *reactor) {
@@ -409,11 +432,6 @@ void freya_vm_reactor_https_destroy(FreyaReactor *reactor) {
         uv_close((uv_handle_t *)&reactor->http_timer, NULL);
     }
     while (reactor->http_polls != NULL) {
-        FreyaCurlPoll *entry = reactor->http_polls;
-        reactor->http_polls = entry->next;
-        entry->next = NULL;
-        entry->events = 0;
-        uv_poll_stop(&entry->poll);
-        uv_close((uv_handle_t *)&entry->poll, https_poll_close);
+        https_poll_entry_close(reactor, reactor->http_polls);
     }
 }

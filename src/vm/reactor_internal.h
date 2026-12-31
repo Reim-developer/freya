@@ -56,7 +56,7 @@ struct FreyaReactor {
     int http_timer_init;
     int64_t http_curl_deadline_ms; /* libcurl's next timeout,
                                       0 for none */
-    FreyaCurlPoll *http_polls; /* cached uv_poll per socket */
+    FreyaCurlPoll *http_polls; /* live uv_poll per socket lifetime */
     FreyaHttpsWait *https_waits; /* every live https wait */
     size_t https_active; /* live https waits, for the
                             FreyaVmStats maximum */
@@ -76,7 +76,7 @@ void freya_vm_reactor_tcp_destroy(FreyaReactor *reactor);
 /* vm_reactor_curl.c: removes every in-flight https
    transfer at VM destroy, detaching each operation state
    while the heap is whole, and closes the curl timer and
-   cached poll entries. Called by
+   live poll entries. Called by
    freya_vm_reactor_destroy before the handle walk. */
 void freya_vm_reactor_https_destroy(FreyaReactor *reactor);
 
