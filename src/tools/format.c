@@ -32,10 +32,92 @@
    decision depends only on the statement's tokens, its forced
    breaks, and its indent, so formatting is idempotent.
 
-   Indentation follows block depth: a statement ending in a
-   block-opening colon indents the next statement, end, else,
-   and elif dedent, and continuation lines indent one more tab
-   than their statement. */
+   Indentation follows block depth in half-tab units: a
+   statement ending in a block-opening colon indents its body
+   one tab, its END line sits half a tab (two spaces) past the
+   opener -- except at column zero, where a top-level END
+   stays at column zero -- ELSE aligns with its opener, and
+   continuation lines indent one more tab than their
+   statement. Blank lines are canonical around blocks and
+   declarations: one blank line separates sibling
+   declarations, a COMMENT or ANNOTATIONS prefix from what
+   precedes it, and a completed block from the next sibling;
+   no blank line stands after an opener, before END or ELSE,
+   or between an attached prefix and its declaration. Other
+   author blank lines collapse to one and stay. */
+
+/* What the previous emitted statement was, for canonical
+   blank lines. An attached prefix is a COMMENT block or a
+   closed ANNOTATIONS block: its declaration follows with no
+   blank line. */
+typedef enum {
+    PREV_NONE,
+    PREV_OTHER,
+    PREV_OPENER,
+    PREV_END,
+    PREV_DECLARATION,
+    PREV_ATTACHED,
+    PREV_ANNOTATIONS,
+    PREV_STANDALONE_COMMENT
+} FreyaFormatPrevious;
+
+static int statement_is_declaration(const FreyaToken *tokens,
+                                    size_t count) {
+    size_t at = 0;
+    while (at < count &&
+           (tokens[at].kind == FREYA_TOK_PUBLIC ||
+            tokens[at].kind == FREYA_TOK_PRIVATE ||
+            tokens[at].kind == FREYA_TOK_EXPORT ||
+            tokens[at].kind == FREYA_TOK_GENERATOR ||
+            tokens[at].kind == FREYA_TOK_ASYNC ||
+            tokens[at].kind == FREYA_TOK_UNSAFE ||
+            freya_format_ident_is(&tokens[at], "GENERIC") ||
+            freya_format_ident_is(&tokens[at], "NATIVE") ||
+            freya_format_ident_is(&tokens[at], "FOREIGN"))) {
+        at++;
+    }
+    if (at >= count) {
+        return 0;
+    }
+    return tokens[at].kind == FREYA_TOK_FUNCTION ||
+           tokens[at].kind == FREYA_TOK_STRUCT ||
+           tokens[at].kind == FREYA_TOK_ENUM ||
+           tokens[at].kind == FREYA_TOK_TRAIT ||
+           tokens[at].kind == FREYA_TOK_IMPLEMENT ||
+           tokens[at].kind == FREYA_TOK_TYPE ||
+           freya_format_ident_is(&tokens[at], "CLASS") ||
+           freya_format_ident_is(&tokens[at], "PROPERTY") ||
+           freya_format_ident_is(&tokens[at], "CONSTRUCTOR") ||
+           freya_format_ident_is(&tokens[at], "TEST") ||
+           freya_format_ident_is(&tokens[at], "SETUP") ||
+           freya_format_ident_is(&tokens[at], "TEARDOWN");
+}
+
+/* Whether one blank line stands before the current statement.
+   Author blank lines survive except where the canonical
+   layout forbids one; declarations, attached prefixes, and
+   completed blocks force one. */
+static int blank_line_before(FreyaFormatPrevious previous,
+                             int author_blank, int is_end_or_else,
+                             int is_attached_prefix,
+                             int is_declaration) {
+    if (previous == PREV_NONE || is_end_or_else ||
+        previous == PREV_OPENER || previous == PREV_ATTACHED ||
+        previous == PREV_ANNOTATIONS) {
+        return 0;
+    }
+    if (is_attached_prefix) {
+        return 1;
+    }
+    if (is_declaration &&
+        previous != PREV_STANDALONE_COMMENT) {
+        return 1;
+    }
+    if (previous == PREV_END || previous == PREV_DECLARATION) {
+        return 1;
+    }
+    return author_blank;
+}
 
 char *freya_format_source(FreyaArena *arena, const char *source,
                           size_t length, FreyaDiagList *diags) {
@@ -49,6 +131,8 @@ char *freya_format_source(FreyaArena *arena, const char *source,
     size_t at = 0;
     int bracket_depth = 0;
     int wrote = 0;
+    int annotations_depth = 0;
+    FreyaFormatPrevious previous = PREV_NONE;
     memset(&stack, 0, sizeof stack);
     memset(&out, 0, sizeof out);
     if (freya_diag_has_errors(diags)) {
@@ -79,23 +163,31 @@ char *freya_format_source(FreyaArena *arena, const char *source,
         size_t head;
         FreyaTokenKind first;
         int is_header;
+        int author_blank;
+        int is_comment_block;
+        int is_annotations_header;
+        int is_annotations_entry;
+        int is_annotations_end;
+        int is_declaration;
         if (element->is_comment) {
             /* A standalone comment between statements. Trailing
                comments are consumed by their statement. */
-            if (wrote && element->blank_before) {
+            if (wrote &&
+                blank_line_before(previous, element->blank_before,
+                                  0, 0, 0)) {
                 freya_format_buffer_append_character(&out, '\n');
             }
-            freya_format_buffer_append_tabs(&out, (int)stack.count);
+            freya_format_buffer_append_indent(
+                &out, (int)stack.count * FORMAT_INDENT_UNIT);
             freya_format_buffer_append(&out, element->comment,
                           element->comment_length);
             freya_format_buffer_append_character(&out, '\n');
             wrote = 1;
+            previous = PREV_STANDALONE_COMMENT;
             at++;
             continue;
         }
-        if (wrote && element->blank_before) {
-            freya_format_buffer_append_character(&out, '\n');
-        }
+        author_blank = element->blank_before;
         memset(&stmt, 0, sizeof stmt);
         /* Collect one logical statement. */
         for (;;) {
@@ -170,16 +262,82 @@ char *freya_format_source(FreyaArena *arena, const char *source,
         }
         head = freya_format_statement_head(stmt.tokens, stmt.count);
         first = stmt.tokens[head].kind;
-        if (first == FREYA_TOK_END || first == FREYA_TOK_ELSE) {
-            stmt_indent = stack.count > 0 ? (int)stack.count - 1 : 0;
+        is_comment_block = stmt.count == 1 &&
+                           stmt.tokens[0].kind ==
+                               FREYA_TOK_COMMENT_BLOCK;
+        is_annotations_header =
+            first == FREYA_TOK_ANNOTATIONS &&
+            stmt.count - head == 1;
+        is_annotations_entry = annotations_depth > 0 &&
+                               first != FREYA_TOK_END;
+        is_annotations_end = annotations_depth > 0 &&
+                             first == FREYA_TOK_END;
+        is_declaration =
+            statement_is_declaration(stmt.tokens, stmt.count);
+        if (first == FREYA_TOK_END) {
+            int opener = stack.count > 0
+                             ? (int)stack.count - 1
+                             : 0;
+            /* Half a tab past the opener, except a top-level
+               END, which stays at column zero. */
+            stmt_indent = opener == 0
+                              ? 0
+                              : opener * FORMAT_INDENT_UNIT + 1;
+        } else if (first == FREYA_TOK_ELSE) {
+            stmt_indent = (stack.count > 0
+                               ? (int)stack.count - 1
+                               : 0) *
+                          FORMAT_INDENT_UNIT;
         } else {
-            stmt_indent = (int)stack.count;
+            stmt_indent =
+                (int)stack.count * FORMAT_INDENT_UNIT;
         }
         is_header = freya_format_is_block_colon(stmt.tokens, stmt.count, &stack,
                                    rel_bracket, bracket_depth);
-        freya_format_emit_statement(&out, source, &stmt, stmt_indent,
-                       bracket_depth);
+        if (wrote &&
+            blank_line_before(
+                previous, author_blank,
+                first == FREYA_TOK_END ||
+                    first == FREYA_TOK_ELSE,
+                is_comment_block || is_annotations_header,
+                is_declaration)) {
+            freya_format_buffer_append_character(&out, '\n');
+        }
+        if (is_comment_block && stmt.event_count == 0) {
+            freya_format_emit_comment_block(&out, &stmt.tokens[0],
+                                            stmt_indent);
+        } else {
+            freya_format_emit_statement(&out, source, &stmt,
+                                        stmt_indent,
+                                        bracket_depth);
+        }
         wrote = 1;
+        if (is_comment_block || is_annotations_end ||
+            (stmt.count == 1 &&
+             (first == FREYA_TOK_PUBLIC ||
+              first == FREYA_TOK_PRIVATE ||
+              first == FREYA_TOK_EXPORT))) {
+            /* A visibility word alone on its line attaches to
+               the COMMENT, ANNOTATIONS, or declaration that
+               follows it. */
+            previous = PREV_ATTACHED;
+        } else if (is_annotations_header ||
+                   is_annotations_entry) {
+            previous = PREV_ANNOTATIONS;
+        } else if (first == FREYA_TOK_END && !is_header) {
+            previous = PREV_END;
+        } else if (is_header || first == FREYA_TOK_ELSE) {
+            previous = PREV_OPENER;
+        } else if (is_declaration) {
+            previous = PREV_DECLARATION;
+        } else {
+            previous = PREV_OTHER;
+        }
+        if (is_annotations_header) {
+            annotations_depth++;
+        } else if (is_annotations_end) {
+            annotations_depth--;
+        }
         bracket_depth += rel_bracket;
         if (bracket_depth < 0) {
             bracket_depth = 0;

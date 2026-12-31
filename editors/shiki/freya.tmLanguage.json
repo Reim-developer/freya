@@ -130,13 +130,13 @@
               ]
             },
             {
-              "begin": "^\\s*(OUTPUT)\\s*$",
+              "begin": "^\\s*(OUTPUT(?:\\s+WITHOUT\\s+TRAILING\\s+NEWLINE)?)\\s*$",
               "beginCaptures": {
                 "1": {
                   "name": "keyword.control.documentation.section.freya"
                 }
               },
-              "end": "^\\s*(END)\\s+(OUTPUT)\\s*$",
+              "end": "^\\s*(END)\\s+(OUTPUT(?:\\s+WITHOUT\\s+TRAILING\\s+NEWLINE)?)\\s*$",
               "endCaptures": {
                 "1": {
                   "name": "keyword.control.documentation.section.freya"

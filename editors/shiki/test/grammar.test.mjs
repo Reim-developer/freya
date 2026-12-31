@@ -7,15 +7,17 @@ import { createHighlighter } from "shiki";
 import { freyaGrammar, freyaLanguage } from "../index.mjs";
 
 const SAMPLE = `COMMENT
-DESCRIPTION
-Adds two integers.
-END DESCRIPTION
-EXAMPLE
-print(add(2, 3))
-END EXAMPLE
-OUTPUT
-5
-END OUTPUT
+\tDESCRIPTION
+\tAdds two integers.
+\t  END DESCRIPTION
+
+\tEXAMPLE
+\tprint(add(2, 3))
+\t  END EXAMPLE
+
+\tOUTPUT WITHOUT TRAILING NEWLINE
+\t5
+\t  END OUTPUT WITHOUT TRAILING NEWLINE
 END COMMENT
 ANNOTATIONS
 \tmust_use(reason = "the point")
@@ -27,11 +29,13 @@ EXPORT GENERIC FUNCTION add(IMMUTABLE VALUE value: T) WHERE T: Ord RETURNS IMMUT
 \tIMMUTABLE VALUE VARIABLE empty: string = EMPTY STRING
 \tRETURN Some(result)
 END FUNCTION add
+
 GENERIC IMPLEMENT Convert OF T FOR Box OF T WHERE T: Ord:
 \tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) RETURNS IMMUTABLE VALUE T:
 \t\tRETURN SELF.value
-\tEND FUNCTION convert
+\t  END FUNCTION convert
 END IMPLEMENT Box
+
 PRIVATE FUNCTION limits() RETURNS IMMUTABLE VALUE void:
 \tIMMUTABLE VALUE VARIABLE biggest: float = 1.7976931348623157e308
 \tIMMUTABLE VALUE VARIABLE smallest: float = 5e-324
@@ -39,11 +43,13 @@ PRIVATE FUNCTION limits() RETURNS IMMUTABLE VALUE void:
 \tIMMUTABLE VALUE VARIABLE scaled: f32 = 1.5e-3f32
 \tIMMUTABLE VALUE VARIABLE count: u64 = 42u64
 END FUNCTION limits
+
 PRIVATE CLASS Counter:
 \tPUBLIC MUTABLE VALUE FIELD count: integer = 0
+
 \tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE start: integer):
 \t\tBIND start TO SELF.count
-\tEND CONSTRUCTOR
+\t  END CONSTRUCTOR
 END CLASS Counter
 `;
 
@@ -111,10 +117,10 @@ test("token scopes cover the current syntax", async () => {
   );
   assertScope(
     scopes,
-    "OUTPUT",
+    "OUTPUT WITHOUT TRAILING NEWLINE",
     "keyword.control.documentation.section.freya",
   );
-  assertScope(scopes, "5", "markup.raw.output.freya");
+  assertScope(scopes, "\t5", "markup.raw.output.freya");
   assertScope(scopes, "ANNOTATIONS", "keyword.declaration.annotation.freya");
   assertScope(scopes, "must_use", "entity.name.function.annotation.freya");
   assertScope(scopes, "EXPORT", "keyword.declaration.freya");

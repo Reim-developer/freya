@@ -522,7 +522,7 @@ static void emit_line(FreyaFormatBuffer *out, const char *source,
                       size_t start, size_t end, int indent,
                       const FreyaFormatEvent *trailing) {
     size_t i;
-    freya_format_buffer_append_tabs(out, indent);
+    freya_format_buffer_append_indent(out, indent);
     for (i = start; i < end; i++) {
         if (i > start && layout->space_before[i]) {
             freya_format_buffer_append_character(out, ' ');
@@ -550,7 +550,12 @@ static int continuation_indent(const FreyaFormatStatement *stmt, size_t start,
           stmt->tokens[start + 1].kind == FREYA_TOK_DOT)) {
         return stmt_indent;
     }
-    return stmt_indent + 1;
+    if (stmt->tokens[start].kind == FREYA_TOK_END) {
+        /* A wrapped ARRAY literal closes half a tab past the
+           statement, like a block END past its opener. */
+        return stmt_indent + 1;
+    }
+    return stmt_indent + FORMAT_INDENT_UNIT;
 }
 
 /* Emits one forced segment, wrapping at FORMAT_WIDTH columns.
@@ -613,7 +618,7 @@ static void emit_segment(FreyaFormatBuffer *out, const char *source,
     }
     if (trailing != NULL && start == end) {
         /* Unreachable in collected statements; keep the comment. */
-        freya_format_buffer_append_tabs(out, stmt_indent + 1);
+        freya_format_buffer_append_indent(out, stmt_indent + FORMAT_INDENT_UNIT);
         freya_format_buffer_append(out, trailing->comment, trailing->comment_length);
         freya_format_buffer_append_character(out, '\n');
     }
@@ -639,7 +644,7 @@ void freya_format_emit_statement(FreyaFormatBuffer *out, const char *source,
                       ? continuation_indent(stmt, segment_start,
                                             event->token_pos,
                                             stmt_indent)
-                      : stmt_indent + 1;
+                      : stmt_indent + FORMAT_INDENT_UNIT;
         if (event->kind == EVENT_TRAILING_COMMENT) {
             emit_segment(out, source, stmt, &layout, segment_start,
                          event->token_pos, stmt_indent, first_indent,
@@ -649,7 +654,7 @@ void freya_format_emit_statement(FreyaFormatBuffer *out, const char *source,
                          event->token_pos, stmt_indent, first_indent,
                          NULL);
             if (event->kind == EVENT_STANDALONE_COMMENT) {
-                freya_format_buffer_append_tabs(out, stmt_indent + 1);
+                freya_format_buffer_append_indent(out, stmt_indent + FORMAT_INDENT_UNIT);
                 freya_format_buffer_append(out, event->comment,
                               event->comment_length);
                 freya_format_buffer_append_character(out, '\n');
@@ -667,7 +672,188 @@ void freya_format_emit_statement(FreyaFormatBuffer *out, const char *source,
                            ? continuation_indent(stmt, segment_start,
                                                  stmt->count,
                                                  stmt_indent)
-                           : stmt_indent + 1,
+                           : stmt_indent + FORMAT_INDENT_UNIT,
                  NULL);
     freya_format_layout_free(&layout);
+}
+
+/* Structured COMMENT emission. The token text is the whole
+   block; the parser has already validated its sections, so
+   this only re-indents: COMMENT at the declaration indent,
+   section headers one tab in, content at the section indent
+   (the parser removes exactly the header indent, so OUTPUT
+   text is preserved byte for byte past that indent), END
+   lines half a tab past their opener, and one blank line
+   between sections. Content keeps everything past the old
+   header indent, so a line that means to start with
+   whitespace still does. */
+static int comment_trimmed_is(const char *start, size_t length,
+                              const char *word) {
+    size_t word_length = strlen(word);
+    while (length > 0 && (*start == ' ' || *start == '\t')) {
+        start++;
+        length--;
+    }
+    while (length > 0 &&
+           (start[length - 1] == ' ' || start[length - 1] == '\t')) {
+        length--;
+    }
+    return length == word_length &&
+           memcmp(start, word, word_length) == 0;
+}
+
+static const char *comment_section_closer(const char *start,
+                                          size_t length,
+                                          int *is_output) {
+    static const char *const headers[] = {
+        "DESCRIPTION", "EXAMPLE", "OUTPUT", "RETURNS",
+        "OUTPUT WITHOUT TRAILING NEWLINE",
+    };
+    static const char *const closers[] = {
+        "END DESCRIPTION", "END EXAMPLE", "END OUTPUT",
+        "END RETURNS", "END OUTPUT WITHOUT TRAILING NEWLINE",
+    };
+    size_t i;
+    *is_output = 0;
+    for (i = 0; i < sizeof headers / sizeof headers[0]; i++) {
+        if (comment_trimmed_is(start, length, headers[i])) {
+            *is_output = i == 2 || i == 4;
+            return closers[i];
+        }
+    }
+    return NULL;
+}
+
+void freya_format_emit_comment_block(FreyaFormatBuffer *out,
+                                     const FreyaToken *token,
+                                     int base_indent) {
+    const char *text = token->text;
+    size_t length = token->text_length;
+    size_t pos = 0;
+    int first_line = 1;
+    int seen_section = 0;
+    const char *closer = NULL;
+    const char *header_indent = NULL;
+    size_t header_indent_length = 0;
+    int in_output = 0;
+    while (pos <= length) {
+        size_t end = pos;
+        const char *line;
+        size_t line_length;
+        const char *trimmed;
+        size_t trimmed_length;
+        while (end < length && text[end] != '\n' &&
+               text[end] != '\r') {
+            end++;
+        }
+        line = text + pos;
+        line_length = end - pos;
+        trimmed = line;
+        trimmed_length = line_length;
+        while (trimmed_length > 0 &&
+               (*trimmed == ' ' || *trimmed == '\t')) {
+            trimmed++;
+            trimmed_length--;
+        }
+        while (trimmed_length > 0 &&
+               (trimmed[trimmed_length - 1] == ' ' ||
+                trimmed[trimmed_length - 1] == '\t')) {
+            trimmed_length--;
+        }
+        if (first_line) {
+            freya_format_buffer_append_indent(out, base_indent);
+            freya_format_buffer_append(out, "COMMENT", 7);
+            freya_format_buffer_append_character(out, '\n');
+            first_line = 0;
+        } else if (closer == NULL) {
+            int is_output = 0;
+            const char *section_closer =
+                comment_section_closer(line, line_length,
+                                       &is_output);
+            if (trimmed_length == 0) {
+                /* Blank lines between sections normalize to
+                   the one emitted before a later section. */
+            } else if (comment_trimmed_is(line, line_length,
+                                          "END COMMENT")) {
+                freya_format_buffer_append_indent(
+                    out, base_indent + (base_indent > 0 ? 1 : 0));
+                freya_format_buffer_append(out, trimmed,
+                                           trimmed_length);
+                freya_format_buffer_append_character(out, '\n');
+            } else if (section_closer != NULL) {
+                if (seen_section) {
+                    freya_format_buffer_append_character(out, '\n');
+                }
+                seen_section = 1;
+                closer = section_closer;
+                in_output = is_output;
+                header_indent = line;
+                header_indent_length =
+                    (size_t)(trimmed - line);
+                freya_format_buffer_append_indent(
+                    out, base_indent + FORMAT_INDENT_UNIT);
+                freya_format_buffer_append(out, trimmed,
+                                           trimmed_length);
+                freya_format_buffer_append_character(out, '\n');
+            } else {
+                /* Unreachable after the parse gate; keep the
+                   line rather than dropping it. */
+                freya_format_buffer_append_indent(
+                    out, base_indent + FORMAT_INDENT_UNIT);
+                freya_format_buffer_append(out, trimmed,
+                                           trimmed_length);
+                freya_format_buffer_append_character(out, '\n');
+            }
+        } else if (comment_trimmed_is(line, line_length, closer)) {
+            freya_format_buffer_append_indent(
+                out, base_indent + FORMAT_INDENT_UNIT + 1);
+            freya_format_buffer_append(out, trimmed,
+                                       trimmed_length);
+            freya_format_buffer_append_character(out, '\n');
+            closer = NULL;
+            in_output = 0;
+        } else {
+            const char *content = line;
+            size_t content_length = line_length;
+            size_t i;
+            int blank = 1;
+            if (header_indent_length > 0 &&
+                content_length >= header_indent_length &&
+                memcmp(content, header_indent,
+                       header_indent_length) == 0) {
+                content += header_indent_length;
+                content_length -= header_indent_length;
+            }
+            for (i = 0; i < content_length; i++) {
+                if (content[i] != ' ' && content[i] != '\t') {
+                    blank = 0;
+                    break;
+                }
+            }
+            if (blank && !(in_output && content_length > 0)) {
+                freya_format_buffer_append_character(out, '\n');
+            } else {
+                if (!in_output) {
+                    while (content_length > 0 &&
+                           (content[content_length - 1] == ' ' ||
+                            content[content_length - 1] == '\t')) {
+                        content_length--;
+                    }
+                }
+                freya_format_buffer_append_indent(
+                    out, base_indent + FORMAT_INDENT_UNIT);
+                freya_format_buffer_append(out, content,
+                                           content_length);
+                freya_format_buffer_append_character(out, '\n');
+            }
+        }
+        if (end >= length) {
+            break;
+        }
+        pos = end + 1;
+        if (text[end] == '\r' && pos < length &&
+            text[pos] == '\n') {
+            pos++;
+        }
+    }
 }
