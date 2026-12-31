@@ -39,6 +39,12 @@ PRIVATE FUNCTION limits() RETURNS IMMUTABLE VALUE void:
 \tIMMUTABLE VALUE VARIABLE scaled: f32 = 1.5e-3f32
 \tIMMUTABLE VALUE VARIABLE count: u64 = 42u64
 END FUNCTION limits
+PRIVATE CLASS Counter:
+\tPUBLIC MUTABLE VALUE FIELD count: integer = 0
+\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE start: integer):
+\t\tBIND start TO SELF.count
+\tEND CONSTRUCTOR
+END CLASS Counter
 `;
 
 async function tokenScopes() {
@@ -141,6 +147,9 @@ test("token scopes cover the current syntax", async () => {
   assertScope(scopes, "2f32", "constant.numeric.float.freya");
   assertScope(scopes, "1.5e-3f32", "constant.numeric.float.freya");
   assertScope(scopes, "42u64", "constant.numeric.integer.freya");
+  assertScope(scopes, "CLASS", "keyword.declaration.freya");
+  assertScope(scopes, "FIELD", "keyword.declaration.field.freya");
+  assertScope(scopes, "CONSTRUCTOR", "keyword.declaration.freya");
 });
 
 test("shiki renders highlighted HTML", async () => {

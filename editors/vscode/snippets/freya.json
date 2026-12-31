@@ -17,7 +17,9 @@
     "body": [
       "PRIVATE CLASS ${1:Name}:",
       "\tPRIVATE MUTABLE VALUE FIELD ${2:field}: ${3:integer}",
-      "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE $2: $3)",
+      "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE $2: $3):",
+      "\t\tBIND $2 TO SELF.$2",
+      "\tEND CONSTRUCTOR",
       "END CLASS $1"
     ],
     "description": "Class with explicit visibility and constructor",
