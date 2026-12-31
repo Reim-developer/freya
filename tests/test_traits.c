@@ -402,7 +402,7 @@ static void test_implement_errors(void) {
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(1)\n"
         "END FUNCTION main\n",
-        "implement receiver must be a structure or enumeration type");
+        "trait implement receiver must be a structure, enumeration, ARRAY, Map, or Set type, found integer");
 }
 
 static void test_mutable_variable_self_trait_bound(void) {

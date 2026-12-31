@@ -280,7 +280,6 @@ void freya_compiler_compile_iterable(Compiler *compiler,
 void freya_compiler_emit_trait_call(Compiler *compiler,
                                     const char *resolved_name,
                                     size_t argc, FreyaSpan span);
-int freya_compiler_is_user_type(const FreyaIrType *type);
 size_t freya_compiler_collect_path(Compiler *compiler,
                                    FreyaIrStmt *stmt, PathStep *steps,
                                    size_t *root_slot_out);

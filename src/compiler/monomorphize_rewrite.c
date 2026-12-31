@@ -282,6 +282,190 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
     return type;
 }
 
+
+static FreyaType *normalize_receiver_type(Mono *mono,
+                                          const FreyaType *type,
+                                          int depth) {
+    FreyaType *copy;
+    size_t i;
+    if (type == NULL || depth > 512) {
+        return (FreyaType *)type;
+    }
+    if ((type->kind == FREYA_TYPE_STRUCT ||
+         type->kind == FREYA_TYPE_ENUM) &&
+        type->struct_name != NULL && type->type_args.count == 0 &&
+        strstr(type->struct_name, " OF ") != NULL) {
+        const char *cursor = type->struct_name;
+        FreyaType *parsed = parse_mangled_type(mono, &cursor);
+        if (parsed != NULL && *cursor == '\0') {
+            parsed->kind = type->kind;
+            parsed->is_shared = type->is_shared;
+            parsed->binding_is_mutable =
+                type->binding_is_mutable;
+            parsed->binding_is_reference =
+                type->binding_is_reference;
+            parsed->span = type->span;
+            type = parsed;
+        }
+    }
+    copy = (FreyaType *)freya_arena_alloc(mono->arena, sizeof *copy);
+    *copy = *type;
+    freya_vec_init(&copy->type_args, sizeof(FreyaType *));
+    freya_vec_init(&copy->params, sizeof(FreyaType *));
+    copy->elem = normalize_receiver_type(mono, type->elem,
+                                         depth + 1);
+    copy->return_type = normalize_receiver_type(
+        mono, type->return_type, depth + 1);
+    for (i = 0; i < type->type_args.count; i++) {
+        FreyaType *arg = normalize_receiver_type(
+            mono,
+            *(FreyaType *const *)freya_vec_get(&type->type_args, i),
+            depth + 1);
+        FREYA_VEC_PUSH(mono->arena, &copy->type_args, FreyaType *,
+                       arg);
+    }
+    for (i = 0; i < type->params.count; i++) {
+        FreyaType *arg = normalize_receiver_type(
+            mono,
+            *(FreyaType *const *)freya_vec_get(&type->params, i),
+            depth + 1);
+        FREYA_VEC_PUSH(mono->arena, &copy->params, FreyaType *,
+                       arg);
+    }
+    return copy;
+}
+
+static int mono_implement_param_index(
+    const FreyaImplementDecl *implement, const FreyaType *type,
+    size_t *index_out) {
+    size_t i;
+    if (type == NULL || type->kind != FREYA_TYPE_PARAM ||
+        type->struct_name == NULL) {
+        return 0;
+    }
+    for (i = 0; i < implement->type_params.count; i++) {
+        const FreyaTypeParam *param =
+            (const FreyaTypeParam *)freya_vec_get(
+                &implement->type_params, i);
+        if (strcmp(param->name, type->struct_name) == 0) {
+            *index_out = i;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int mono_pattern_contains_param(
+    const FreyaImplementDecl *implement, const FreyaType *type,
+    int depth) {
+    size_t index;
+    size_t i;
+    if (type == NULL || depth > 512) {
+        return 0;
+    }
+    if (mono_implement_param_index(implement, type, &index)) {
+        return 1;
+    }
+    if (mono_pattern_contains_param(implement, type->elem,
+                                    depth + 1) ||
+        mono_pattern_contains_param(implement, type->return_type,
+                                    depth + 1)) {
+        return 1;
+    }
+    for (i = 0; i < type->type_args.count; i++) {
+        if (mono_pattern_contains_param(
+                implement,
+                *(FreyaType *const *)freya_vec_get(
+                    &type->type_args, i),
+                depth + 1)) {
+            return 1;
+        }
+    }
+    for (i = 0; i < type->params.count; i++) {
+        if (mono_pattern_contains_param(
+                implement,
+                *(FreyaType *const *)freya_vec_get(&type->params, i),
+                depth + 1)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int mono_unify_receiver_pattern(
+    const FreyaImplementDecl *implement, const FreyaType *pattern,
+    const FreyaType *receiver, FreyaType **bindings, int depth) {
+    size_t index;
+    size_t i;
+    if (pattern == NULL || receiver == NULL) {
+        return pattern == receiver;
+    }
+    if (depth > 512) {
+        return 0;
+    }
+    if (mono_implement_param_index(implement, pattern, &index)) {
+        if (bindings[index] == NULL) {
+            bindings[index] = (FreyaType *)receiver;
+            return 1;
+        }
+        return freya_type_equal(bindings[index], receiver);
+    }
+    if (!mono_pattern_contains_param(implement, pattern, 0)) {
+        return freya_type_equal(pattern, receiver);
+    }
+    if (pattern->kind != receiver->kind ||
+        pattern->is_shared != receiver->is_shared ||
+        pattern->type_args.count != receiver->type_args.count ||
+        pattern->params.count != receiver->params.count ||
+        (depth > 0 &&
+         (pattern->binding_is_mutable !=
+              receiver->binding_is_mutable ||
+          pattern->binding_is_reference !=
+              receiver->binding_is_reference)) ||
+        (pattern->struct_name == NULL) !=
+            (receiver->struct_name == NULL) ||
+        (pattern->struct_name != NULL &&
+         strcmp(pattern->struct_name, receiver->struct_name) != 0) ||
+        (pattern->module_alias == NULL) !=
+            (receiver->module_alias == NULL) ||
+        (pattern->module_alias != NULL &&
+         strcmp(pattern->module_alias, receiver->module_alias) != 0)) {
+        return 0;
+    }
+    if (!mono_unify_receiver_pattern(implement, pattern->elem,
+                                     receiver->elem, bindings,
+                                     depth + 1) ||
+        !mono_unify_receiver_pattern(implement,
+                                     pattern->return_type,
+                                     receiver->return_type,
+                                     bindings, depth + 1)) {
+        return 0;
+    }
+    for (i = 0; i < pattern->type_args.count; i++) {
+        if (!mono_unify_receiver_pattern(
+                implement,
+                *(FreyaType *const *)freya_vec_get(
+                    &pattern->type_args, i),
+                *(FreyaType *const *)freya_vec_get(
+                    &receiver->type_args, i),
+                bindings, depth + 1)) {
+            return 0;
+        }
+    }
+    for (i = 0; i < pattern->params.count; i++) {
+        if (!mono_unify_receiver_pattern(
+                implement,
+                *(FreyaType *const *)freya_vec_get(
+                    &pattern->params, i),
+                *(FreyaType *const *)freya_vec_get(
+                    &receiver->params, i),
+                bindings, depth + 1)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* Resolves trait dispatch recorded by the checker on an abstract
    receiver, now that monomorphization has substituted a concrete
    receiver type. Primitive receivers keep resolved_name NULL; the
@@ -308,66 +492,53 @@ static void resolve_trait_dispatch(Mono *mono, const char *trait_name,
     if (trait_name == NULL || method_name == NULL ||
         *resolved_name != NULL || receiver == NULL ||
         (receiver->kind != FREYA_TYPE_STRUCT &&
-         receiver->kind != FREYA_TYPE_ENUM) ||
-        receiver->struct_name == NULL) {
+         receiver->kind != FREYA_TYPE_ENUM &&
+         receiver->kind != FREYA_TYPE_ARRAY &&
+         receiver->kind != FREYA_TYPE_MAP &&
+         receiver->kind != FREYA_TYPE_SET)) {
         return;
     }
+    receiver = normalize_receiver_type(mono, receiver, 0);
     for (i = 0; i < mono->implement_blocks.count; i++) {
         const FreyaImplementDecl *implement =
             (const FreyaImplementDecl *)freya_vec_get(&mono->implement_blocks, i);
         char receiver_name[512];
         char buffer[1536];
         FreyaVec receiver_args;
-        {
-            /* The receiver name may already be mangled with its
-               type arguments (Box OF Vec); compare the base name. */
-            const char *lt = strstr(receiver->struct_name, " OF ");
-            size_t base_length =
-                lt == NULL ? strlen(receiver->struct_name)
-                           : (size_t)(lt - receiver->struct_name);
-            if (implement->trait_name == NULL ||
-                strcmp(implement->trait_name, trait_name) != 0 ||
-                implement->receiver->kind != receiver->kind ||
-                implement->receiver->struct_name == NULL ||
-                strlen(implement->receiver->struct_name) != base_length ||
-                strncmp(implement->receiver->struct_name,
-                        receiver->struct_name, base_length) != 0) {
-                continue;
-            }
+        if (implement->trait_name == NULL ||
+            strcmp(implement->trait_name, trait_name) != 0 ||
+            implement->receiver->kind != receiver->kind ||
+            implement->receiver->is_shared != receiver->is_shared) {
+            continue;
         }
         freya_vec_init(&receiver_args, sizeof(FreyaType *));
-        if (implement->type_params.count > 0) {
-            if (receiver->type_args.count > 0) {
-                receiver_args = receiver->type_args;
-            } else {
-                const char *cursor = receiver->struct_name;
-                FreyaType *parsed =
-                    parse_mangled_type(mono, &cursor);
-                if (parsed != NULL) {
-                    receiver_args = parsed->type_args;
-                }
-            }
-            if (receiver_args.count !=
-                implement->type_params.count) {
+        {
+            FreyaType **bindings = (FreyaType **)freya_arena_alloc(
+                mono->arena,
+                sizeof(FreyaType *) *
+                    (implement->type_params.count == 0
+                         ? 1
+                         : implement->type_params.count));
+            int bound = 1;
+            memset(bindings, 0,
+                   sizeof(FreyaType *) *
+                       (implement->type_params.count == 0
+                            ? 1
+                            : implement->type_params.count));
+            if (!mono_unify_receiver_pattern(
+                    implement, implement->receiver, receiver,
+                    bindings, 0)) {
                 continue;
             }
-        } else {
-            /* A non-generic implement matches only its exact
-               receiver instantiation. */
-            char wanted_receiver[512];
-            freya_type_mangled_name(implement->receiver,
-                                    receiver_name,
-                                    sizeof receiver_name);
-            if (receiver->type_args.count > 0) {
-                freya_type_mangled_name(receiver,
-                                        wanted_receiver,
-                                        sizeof wanted_receiver);
-            } else {
-                snprintf(wanted_receiver,
-                         sizeof wanted_receiver, "%s",
-                         receiver->struct_name);
+            for (j = 0; j < implement->type_params.count; j++) {
+                if (bindings[j] == NULL) {
+                    bound = 0;
+                    break;
+                }
+                FREYA_VEC_PUSH(mono->arena, &receiver_args,
+                               FreyaType *, bindings[j]);
             }
-            if (strcmp(receiver_name, wanted_receiver) != 0) {
+            if (!bound) {
                 continue;
             }
         }

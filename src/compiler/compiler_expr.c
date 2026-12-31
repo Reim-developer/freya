@@ -658,11 +658,6 @@ void freya_compiler_emit_trait_call(Compiler *compiler, const char *resolved_nam
     freya_compiler_emit_u16(compiler, 0xFFFFu, span);
 }
 
-int freya_compiler_is_user_type(const FreyaIrType *type) {
-    return type != NULL && (type->kind == FREYA_TYPE_STRUCT ||
-                            type->kind == FREYA_TYPE_ENUM);
-}
-
 static void compile_expr_inner(Compiler *compiler,
                                FreyaIrExpr *expr);
 
@@ -1033,7 +1028,7 @@ static void compile_expr_inner(Compiler *compiler,
     }
     case FREYA_EXPR_UNARY:
         freya_compiler_compile_expr(compiler, expr->left);
-        if (expr->trait_name != NULL && freya_compiler_is_user_type(expr->left->type)) {
+        if (expr->trait_name != NULL && expr->resolved_name != NULL) {
             freya_compiler_emit_trait_call(compiler, expr->resolved_name, 1, expr->span);
         } else if (expr->op == FREYA_OP_NOT) {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_NOT, expr->span);
@@ -1093,7 +1088,7 @@ static void compile_expr_inner(Compiler *compiler,
             expr->left->type->kind == FREYA_TYPE_STRING) {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHARACTER, expr->span);
         }
-        if (expr->trait_name != NULL && freya_compiler_is_user_type(expr->left->type)) {
+        if (expr->trait_name != NULL && expr->resolved_name != NULL) {
             freya_compiler_emit_trait_call(compiler, expr->resolved_name, 2, expr->span);
             if (expr->op == FREYA_OP_NE) {
                 freya_compiler_emit_op(compiler, FREYA_OPCODE_NOT, expr->span);
@@ -1783,7 +1778,7 @@ static void compile_expr_inner(Compiler *compiler,
             }
             break;
         }
-        if (expr->trait_name != NULL && !freya_compiler_is_user_type(expr->left->type) &&
+        if (expr->trait_name != NULL && expr->resolved_name == NULL &&
             expr->core_method < 0) {
             /* Builtin trait method on a primitive receiver, or an
                abstract receiver instantiated with a primitive type:

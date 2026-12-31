@@ -939,6 +939,7 @@ static int convert_unify(FreyaChecker *checker,
                              left, left_side, depth + 1);
     }
     if (left->kind != right->kind ||
+        left->is_shared != right->is_shared ||
         left->type_args.count != right->type_args.count ||
         left->params.count != right->params.count) {
         return 0;
@@ -986,18 +987,19 @@ static int convert_unify(FreyaChecker *checker,
     return 1;
 }
 
-static int convert_implements_overlap(
+static int trait_implements_overlap(
     FreyaChecker *checker, const FreyaImplementDecl *left,
-    const FreyaImplementDecl *right) {
+    const FreyaImplementDecl *right, int include_trait_args) {
     ConvertOverlap overlap;
     size_t i;
-    if (strcmp(left->trait_name, right->trait_name) != 0 ||
+    if (left->trait_name == NULL || right->trait_name == NULL ||
+        strcmp(left->trait_name, right->trait_name) != 0 ||
+        !freya_checker_is_trait_receiver_type(left->receiver) ||
+        !freya_checker_is_trait_receiver_type(right->receiver) ||
         left->receiver->kind != right->receiver->kind ||
-        left->receiver->struct_name == NULL ||
-        right->receiver->struct_name == NULL ||
-        strcmp(left->receiver->struct_name,
-               right->receiver->struct_name) != 0 ||
-        left->trait_args.count != right->trait_args.count) {
+        left->receiver->is_shared != right->receiver->is_shared ||
+        (include_trait_args &&
+         left->trait_args.count != right->trait_args.count)) {
         return 0;
     }
     overlap.implement[0] = left;
@@ -1006,6 +1008,9 @@ static int convert_implements_overlap(
     if (!convert_unify(checker, &overlap, left->receiver, 0,
                        right->receiver, 1, 0)) {
         return 0;
+    }
+    if (!include_trait_args) {
+        return 1;
     }
     for (i = 0; i < left->trait_args.count; i++) {
         if (!convert_unify(
@@ -1022,6 +1027,42 @@ static int convert_implements_overlap(
     return 1;
 }
 
+static int receiver_pattern_mentions_param(const FreyaType *type,
+                                           const char *name,
+                                           int depth) {
+    size_t i;
+    if (type == NULL || depth > 512) {
+        return 0;
+    }
+    if (type->kind == FREYA_TYPE_PARAM &&
+        type->struct_name != NULL &&
+        strcmp(type->struct_name, name) == 0) {
+        return 1;
+    }
+    if (receiver_pattern_mentions_param(type->elem, name,
+                                        depth + 1) ||
+        receiver_pattern_mentions_param(type->return_type, name,
+                                        depth + 1)) {
+        return 1;
+    }
+    for (i = 0; i < type->type_args.count; i++) {
+        if (receiver_pattern_mentions_param(
+                *(FreyaType *const *)freya_vec_get(
+                    &type->type_args, i),
+                name, depth + 1)) {
+            return 1;
+        }
+    }
+    for (i = 0; i < type->params.count; i++) {
+        if (receiver_pattern_mentions_param(
+                *(FreyaType *const *)freya_vec_get(&type->params, i),
+                name, depth + 1)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void validate_impls(FreyaChecker *checker) {
     size_t i;
     size_t j;
@@ -1035,6 +1076,12 @@ static void validate_impls(FreyaChecker *checker) {
        second implement of the trait. */
     FreyaVec convert_seen;
     freya_vec_init(&convert_seen,
+                   sizeof(const FreyaImplementDecl *));
+    /* Earlier non-Convert trait implements for container
+       receivers, whose duplicate rule is receiver-pattern
+       overlap in the exact bare or SHARED form. */
+    FreyaVec container_trait_seen;
+    freya_vec_init(&container_trait_seen,
                    sizeof(const FreyaImplementDecl *));
     const char **receiver_names = (const char **)freya_arena_alloc(
         checker->arena, sizeof(const char *) *
@@ -1095,11 +1142,30 @@ static void validate_impls(FreyaChecker *checker) {
         }
         freya_checker_validate_type(checker, implement->receiver, 0,
                                     "an implement receiver");
-        if (implement->receiver->kind != FREYA_TYPE_STRUCT &&
-            implement->receiver->kind != FREYA_TYPE_ENUM &&
-            implement->receiver->kind != FREYA_TYPE_ERROR) {
-            freya_checker_diag(checker, implement->span, FREYA_DIAG_TYPE_MISMATCH,
-                 "implement receiver must be a structure or enumeration type");
+        if (implement->trait_name != NULL) {
+            if (!freya_checker_is_trait_receiver_type(
+                    implement->receiver) &&
+                implement->receiver->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, implement->span,
+                    FREYA_DIAG_TYPE_MISMATCH,
+                    "trait implement receiver must be a structure, "
+                    "enumeration, ARRAY, Map, or Set type, found %s",
+                    freya_type_name(implement->receiver,
+                                    name_buffer,
+                                    sizeof name_buffer));
+            }
+        } else if (implement->receiver->kind != FREYA_TYPE_STRUCT &&
+                   implement->receiver->kind != FREYA_TYPE_ENUM &&
+                   implement->receiver->kind != FREYA_TYPE_ERROR) {
+            char name_buffer[160];
+            freya_checker_diag(
+                checker, implement->span, FREYA_DIAG_TYPE_MISMATCH,
+                "inherent implement receiver must be a structure "
+                "or enumeration type, found %s",
+                freya_type_name(implement->receiver, name_buffer,
+                                sizeof name_buffer));
         }
         if (implement->type_params.count > 0 &&
             (implement->receiver->kind == FREYA_TYPE_STRUCT ||
@@ -1124,6 +1190,32 @@ static void validate_impls(FreyaChecker *checker) {
                 freya_checker_diag(checker, implement->span,
                     FREYA_DIAG_TYPE_INVALID,
                      "generic implement receiver must apply the IMPLEMENT TYPE parameters IN order, AS IN generic implement Box OF T WHERE T: typing::AnyType:");
+            }
+        }
+        if (implement->type_params.count > 0 &&
+            (implement->receiver->kind == FREYA_TYPE_ARRAY ||
+             implement->receiver->kind == FREYA_TYPE_MAP ||
+             implement->receiver->kind == FREYA_TYPE_SET)) {
+            size_t k;
+            for (k = 0; k < implement->type_params.count; k++) {
+                const FreyaTypeParam *param =
+                    (const FreyaTypeParam *)freya_vec_get(
+                        &implement->type_params, k);
+                if (!receiver_pattern_mentions_param(
+                        implement->receiver, param->name, 0)) {
+                    char name_buffer[160];
+                    freya_checker_diag(
+                        checker, implement->span,
+                        FREYA_DIAG_TYPE_INVALID,
+                        "generic implement type parameter '%s' does "
+                        "not occur in receiver %s; every implement "
+                        "type parameter is determined by the "
+                        "receiver pattern",
+                        param->name,
+                        freya_type_name(implement->receiver,
+                                        name_buffer,
+                                        sizeof name_buffer));
+                }
             }
         }
         if (implement->trait_name != NULL) {
@@ -1188,8 +1280,7 @@ static void validate_impls(FreyaChecker *checker) {
                 freya_checker_check_implement_supertraits(checker, implement,
                                                      trait);
             }
-            if (implement->receiver->struct_name != NULL &&
-                trait != NULL &&
+            if (trait != NULL &&
                 freya_checker_is_convert_trait_name(
                     implement->trait_name)) {
                 size_t earlier_index;
@@ -1200,8 +1291,8 @@ static void validate_impls(FreyaChecker *checker) {
                         *(const FreyaImplementDecl *const *)
                             freya_vec_get(&convert_seen,
                                           earlier_index);
-                    if (convert_implements_overlap(
-                            checker, earlier, implement)) {
+                    if (trait_implements_overlap(
+                            checker, earlier, implement, 1)) {
                         char name_buffer[160];
                         char trait_buffer[192];
                         char target_buffer[160];
@@ -1235,6 +1326,38 @@ static void validate_impls(FreyaChecker *checker) {
                     }
                 }
                 FREYA_VEC_PUSH(checker->arena, &convert_seen,
+                               const FreyaImplementDecl *,
+                               implement);
+            } else if (implement->receiver->kind ==
+                           FREYA_TYPE_ARRAY ||
+                       implement->receiver->kind == FREYA_TYPE_MAP ||
+                       implement->receiver->kind == FREYA_TYPE_SET) {
+                size_t earlier_index;
+                for (earlier_index = 0;
+                     earlier_index < container_trait_seen.count;
+                     earlier_index++) {
+                    const FreyaImplementDecl *earlier =
+                        *(const FreyaImplementDecl *const *)
+                            freya_vec_get(&container_trait_seen,
+                                          earlier_index);
+                    if (trait_implements_overlap(
+                            checker, earlier, implement, 0)) {
+                        char name_buffer[160];
+                        freya_checker_diag(
+                            checker, implement->span,
+                            FREYA_DIAG_NAME_DUPLICATE,
+                            "duplicate implement of trait '%s' "
+                            "for type %s; a type implements a "
+                            "trait at most once",
+                            implement->trait_name,
+                            freya_type_name(
+                                implement->receiver, name_buffer,
+                                sizeof name_buffer));
+                        break;
+                    }
+                }
+                FREYA_VEC_PUSH(checker->arena,
+                               &container_trait_seen,
                                const FreyaImplementDecl *,
                                implement);
             } else if (implement->receiver->struct_name != NULL) {

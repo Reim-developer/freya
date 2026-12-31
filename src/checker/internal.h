@@ -574,6 +574,7 @@ typedef struct {
     const FreyaFunction *method;      /* trait signature */
     const FreyaFunction *implement_method; /* NULL default or abstract */
     FreyaVec trait_args; /* FreyaType*, substituted for the receiver */
+    FreyaVec implement_args; /* FreyaType*, unified from the receiver */
 } FreyaTraitMethodMatch;
 
 const FreyaTraitDecl *freya_checker_find_trait(
@@ -623,6 +624,7 @@ const FreyaImplementDecl *freya_checker_find_trait_implement_for(
     const char *trait_name, const FreyaVec *wanted_args,
     FreyaVec *trait_args_out, FreyaVec *implement_args_out,
     int *ambiguous_out);
+int freya_checker_is_trait_receiver_type(const FreyaType *type);
 int freya_checker_find_trait_method_in(FreyaChecker *checker,
                                        const FreyaType *receiver,
                                        const char *trait_name,

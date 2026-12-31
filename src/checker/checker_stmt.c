@@ -392,15 +392,17 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 const char *trait_name = NULL;
                 const char *method_name = NULL;
                 FreyaTraitMethodMatch tmatch;
-                if ((target_type->kind == FREYA_TYPE_STRUCT ||
-                     target_type->kind == FREYA_TYPE_ENUM ||
+                if ((freya_checker_is_trait_receiver_type(
+                         target_type) ||
                      target_type->kind == FREYA_TYPE_PARAM) &&
                     freya_type_equal(target_type, actual) &&
                     freya_checker_operator_trait(stmt->op, &trait_name,
                                                  &method_name) &&
                     freya_checker_find_trait_method_in(
                         checker, target_type, trait_name, method_name,
-                        &tmatch)) {
+                        &tmatch) &&
+                    (tmatch.implement != NULL ||
+                     target_type->kind == FREYA_TYPE_PARAM)) {
                     stmt->trait_name = trait_name;
                     if (tmatch.implement != NULL) {
                         char receiver_name[512];
@@ -414,15 +416,16 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         stmt->resolved_name = freya_arena_strdup(
                             checker->arena, buffer);
                         stmt->type_args.count = 0;
-                        if (tmatch.implement->type_params.count > 0) {
+                        {
                             size_t k;
                             for (k = 0;
-                                 k < target_type->type_args.count; k++) {
+                                 k < tmatch.implement_args.count;
+                                 k++) {
                                 FREYA_VEC_PUSH(
                                     checker->arena, &stmt->type_args,
                                     FreyaType *,
                                     *(FreyaType **)freya_vec_get(
-                                        &target_type->type_args, k));
+                                        &tmatch.implement_args, k));
                             }
                         }
                     }
@@ -858,19 +861,23 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     stmt->resolved_name =
                         freya_arena_strdup(checker->arena, buffer);
                     stmt->type_args.count = 0;
-                    if (tmatch.implement->type_params.count > 0) {
+                    {
                         size_t k;
-                        for (k = 0; k < iterable->type_args.count; k++) {
+                        for (k = 0;
+                             k < tmatch.implement_args.count; k++) {
                             FREYA_VEC_PUSH(
                                 checker->arena, &stmt->type_args,
                                 FreyaType *,
                                 *(FreyaType **)freya_vec_get(
-                                    &iterable->type_args, k));
+                                    &tmatch.implement_args, k));
                         }
-                        freya_checker_check_bounds(
-                            checker, &tmatch.implement->type_params,
-                            &stmt->type_args, stmt->expr->span,
-                            receiver_name);
+                        if (tmatch.implement->type_params.count > 0) {
+                            freya_checker_check_bounds(
+                                checker,
+                                &tmatch.implement->type_params,
+                                &stmt->type_args, stmt->expr->span,
+                                receiver_name);
+                        }
                     }
                 }
                 /* next takes mutable variable self: a named iterator must be

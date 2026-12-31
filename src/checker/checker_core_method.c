@@ -96,13 +96,13 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
                  receiver_name);
         expr->resolved_name = freya_arena_strdup(checker->arena, buffer);
         expr->type_args.count = 0;
+        for (i = 0; i < tmatch.implement_args.count; i++) {
+            FREYA_VEC_PUSH(
+                checker->arena, &expr->type_args, FreyaType *,
+                *(FreyaType **)freya_vec_get(&tmatch.implement_args,
+                                             i));
+        }
         if (tmatch.implement->type_params.count > 0) {
-            for (i = 0; i < receiver->type_args.count; i++) {
-                FREYA_VEC_PUSH(
-                    checker->arena, &expr->type_args, FreyaType *,
-                    *(FreyaType **)freya_vec_get(&receiver->type_args,
-                                                 i));
-            }
             freya_checker_check_bounds(checker,
                                        &tmatch.implement->type_params,
                                        &expr->type_args, expr->span,

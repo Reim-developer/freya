@@ -579,7 +579,155 @@ static int trait_args_equal(const FreyaVec *left,
     return 1;
 }
 
-/* Finds the implement of a trait for a struct/enum receiver type.
+
+int freya_checker_is_trait_receiver_type(const FreyaType *type) {
+    return type != NULL &&
+           (type->kind == FREYA_TYPE_STRUCT ||
+            type->kind == FREYA_TYPE_ENUM ||
+            type->kind == FREYA_TYPE_ARRAY ||
+            type->kind == FREYA_TYPE_MAP ||
+            type->kind == FREYA_TYPE_SET);
+}
+
+static int implement_param_index(const FreyaImplementDecl *implement,
+                                 const FreyaType *type,
+                                 size_t *index_out) {
+    size_t i;
+    if (type == NULL || type->kind != FREYA_TYPE_PARAM ||
+        type->struct_name == NULL) {
+        return 0;
+    }
+    for (i = 0; i < implement->type_params.count; i++) {
+        const FreyaTypeParam *param =
+            (const FreyaTypeParam *)freya_vec_get(
+                &implement->type_params, i);
+        if (strcmp(param->name, type->struct_name) == 0) {
+            *index_out = i;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int receiver_pattern_contains_param(
+    const FreyaImplementDecl *implement, const FreyaType *type,
+    int depth) {
+    size_t index;
+    size_t i;
+    if (type == NULL || depth > 512) {
+        return 0;
+    }
+    if (implement_param_index(implement, type, &index)) {
+        return 1;
+    }
+    if (receiver_pattern_contains_param(implement, type->elem,
+                                        depth + 1) ||
+        receiver_pattern_contains_param(implement,
+                                        type->return_type,
+                                        depth + 1)) {
+        return 1;
+    }
+    for (i = 0; i < type->type_args.count; i++) {
+        if (receiver_pattern_contains_param(
+                implement,
+                *(FreyaType *const *)freya_vec_get(
+                    &type->type_args, i),
+                depth + 1)) {
+            return 1;
+        }
+    }
+    for (i = 0; i < type->params.count; i++) {
+        if (receiver_pattern_contains_param(
+                implement,
+                *(FreyaType *const *)freya_vec_get(&type->params, i),
+                depth + 1)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Unifies an implement receiver pattern with a receiver type.
+   The implement parameters are the pattern variables; every
+   other part must match exactly, including the SHARED form at
+   every nesting level. A repeated parameter must bind the same
+   type each time. Bindings are stored by parameter position. */
+static int unify_receiver_pattern(
+    const FreyaImplementDecl *implement, const FreyaType *pattern,
+    const FreyaType *receiver, FreyaType **bindings, int depth) {
+    size_t index;
+    size_t i;
+    if (pattern == NULL || receiver == NULL) {
+        return pattern == receiver;
+    }
+    if (depth > 512) {
+        return 0;
+    }
+    if (implement_param_index(implement, pattern, &index)) {
+        if (bindings[index] == NULL) {
+            bindings[index] = (FreyaType *)receiver;
+            return 1;
+        }
+        return freya_type_equal(bindings[index], receiver);
+    }
+    if (!receiver_pattern_contains_param(implement, pattern, 0)) {
+        return freya_type_equal(pattern, receiver);
+    }
+    if (pattern->kind != receiver->kind ||
+        pattern->is_shared != receiver->is_shared ||
+        pattern->type_args.count != receiver->type_args.count ||
+        pattern->params.count != receiver->params.count ||
+        (depth > 0 &&
+         (pattern->binding_is_mutable !=
+              receiver->binding_is_mutable ||
+          pattern->binding_is_reference !=
+              receiver->binding_is_reference)) ||
+        (pattern->struct_name == NULL) !=
+            (receiver->struct_name == NULL) ||
+        (pattern->struct_name != NULL &&
+         strcmp(pattern->struct_name, receiver->struct_name) != 0) ||
+        (pattern->module_alias == NULL) !=
+            (receiver->module_alias == NULL) ||
+        (pattern->module_alias != NULL &&
+         strcmp(pattern->module_alias, receiver->module_alias) != 0)) {
+        return 0;
+    }
+    if (!unify_receiver_pattern(implement, pattern->elem,
+                                receiver->elem, bindings,
+                                depth + 1) ||
+        !unify_receiver_pattern(implement, pattern->return_type,
+                                receiver->return_type, bindings,
+                                depth + 1)) {
+        return 0;
+    }
+    for (i = 0; i < pattern->type_args.count; i++) {
+        if (!unify_receiver_pattern(
+                implement,
+                *(FreyaType *const *)freya_vec_get(
+                    &pattern->type_args, i),
+                *(FreyaType *const *)freya_vec_get(
+                    &receiver->type_args, i),
+                bindings, depth + 1)) {
+            return 0;
+        }
+    }
+    for (i = 0; i < pattern->params.count; i++) {
+        if (!unify_receiver_pattern(
+                implement,
+                *(FreyaType *const *)freya_vec_get(
+                    &pattern->params, i),
+                *(FreyaType *const *)freya_vec_get(
+                    &receiver->params, i),
+                bindings, depth + 1)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Finds the implement of a trait for a structure, enumeration,
+   or container receiver type. Bare and SHARED container forms
+   are distinct receiver patterns.
    On success trait_args_out receives the implement trait arguments with
    implement parameters unified from the receiver, and implement_args_out the
    unified implement parameter arguments (empty for a non-generic implement).
@@ -603,9 +751,8 @@ const FreyaImplementDecl *freya_checker_find_trait_implement_for(
     if (ambiguous_out != NULL) {
         *ambiguous_out = 0;
     }
-    if ((receiver->kind != FREYA_TYPE_STRUCT &&
-         receiver->kind != FREYA_TYPE_ENUM) ||
-        receiver->struct_name == NULL || trait_name == NULL) {
+    if (!freya_checker_is_trait_receiver_type(receiver) ||
+        trait_name == NULL) {
         return NULL;
     }
     freya_vec_init(&found_trait_args, sizeof(FreyaType *));
@@ -618,28 +765,43 @@ const FreyaImplementDecl *freya_checker_find_trait_implement_for(
         FreyaVec candidate_implement_args;
         if (implement->trait_name == NULL ||
             strcmp(implement->trait_name, trait_name) != 0 ||
+            !freya_checker_is_trait_receiver_type(
+                implement->receiver) ||
             implement->receiver->kind != receiver->kind ||
-            implement->receiver->struct_name == NULL ||
-            strcmp(implement->receiver->struct_name,
-                   receiver->struct_name) != 0) {
+            implement->receiver->is_shared != receiver->is_shared) {
             continue;
         }
         freya_vec_init(&candidate_trait_args, sizeof(FreyaType *));
         freya_vec_init(&candidate_implement_args,
                        sizeof(FreyaType *));
-        if (implement->type_params.count == 0) {
-            if (!freya_type_equal(implement->receiver, receiver)) {
+        {
+            FreyaType **bindings = (FreyaType **)freya_arena_alloc(
+                checker->arena,
+                sizeof(FreyaType *) *
+                    (implement->type_params.count == 0
+                         ? 1
+                         : implement->type_params.count));
+            int bound = 1;
+            memset(bindings, 0,
+                   sizeof(FreyaType *) *
+                       (implement->type_params.count == 0
+                            ? 1
+                            : implement->type_params.count));
+            if (!unify_receiver_pattern(implement,
+                                        implement->receiver,
+                                        receiver, bindings, 0)) {
                 continue;
             }
-            for (j = 0; j < implement->trait_args.count; j++) {
-                FREYA_VEC_PUSH(
-                    checker->arena, &candidate_trait_args, FreyaType *,
-                    *(FreyaType **)freya_vec_get(
-                        &implement->trait_args, j));
+            for (j = 0; j < implement->type_params.count; j++) {
+                if (bindings[j] == NULL) {
+                    bound = 0;
+                    break;
+                }
+                FREYA_VEC_PUSH(checker->arena,
+                               &candidate_implement_args,
+                               FreyaType *, bindings[j]);
             }
-        } else {
-            if (receiver->type_args.count !=
-                implement->type_params.count) {
+            if (!bound) {
                 continue;
             }
             for (j = 0; j < implement->trait_args.count; j++) {
@@ -650,14 +812,7 @@ const FreyaImplementDecl *freya_checker_find_trait_implement_for(
                         *(FreyaType **)freya_vec_get(
                             &implement->trait_args, j),
                         &implement->type_params,
-                        &receiver->type_args));
-            }
-            for (j = 0; j < receiver->type_args.count; j++) {
-                FREYA_VEC_PUSH(
-                    checker->arena, &candidate_implement_args,
-                    FreyaType *,
-                    *(FreyaType **)freya_vec_get(
-                        &receiver->type_args, j));
+                        &candidate_implement_args));
             }
         }
         if (wanted_args != NULL &&
@@ -983,8 +1138,7 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
     if (strcmp(bound->trait_name, "Hash") == 0) {
         return freya_checker_type_is_hashable(checker, type);
     }
-    if (type->kind != FREYA_TYPE_STRUCT &&
-        type->kind != FREYA_TYPE_ENUM) {
+    if (!freya_checker_is_trait_receiver_type(type)) {
         return primitive_satisfies(type, bound->trait_name);
     }
     {
@@ -997,7 +1151,7 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
                 NULL);
         if (implement == NULL ||
             trait_args.count != bound->type_args.count) {
-            return 0;
+            return primitive_satisfies(type, bound->trait_name);
         }
         for (i = 0; i < trait_args.count; i++) {
             if (!freya_type_equal(
@@ -1021,7 +1175,8 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
                     &implement->type_params, &implement_args);
                 if (!bound_expr_satisfies(checker, arg, needed,
                                           depth + 1)) {
-                    return 0;
+                    return primitive_satisfies(type,
+                                               bound->trait_name);
                 }
                 continue;
             }
@@ -1032,7 +1187,8 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
                     &implement->type_params, &implement_args);
                 if (!satisfies_depth(checker, arg, &needed,
                                      depth + 1)) {
-                    return 0;
+                    return primitive_satisfies(type,
+                                               bound->trait_name);
                 }
             }
         }
@@ -1050,7 +1206,8 @@ static int satisfies_depth(FreyaChecker *checker, const FreyaType *type,
                         checker, type,
                         (const FreyaBound *)freya_vec_get(&closure, i),
                         depth + 1)) {
-                    return 0;
+                    return primitive_satisfies(type,
+                                               bound->trait_name);
                 }
             }
         }
@@ -1354,7 +1511,8 @@ static const FreyaFunction *find_trait_method_decl(
 }
 
 /* Finds a method of one named trait for a receiver: a bound on an
-   abstract parameter, a trait implement for a struct/enum, or a builtin
+   abstract parameter, a trait implement for a structure,
+   enumeration, or exact bare or SHARED container form, or a builtin
    trait method on a primitive. wanted_args, when given, selects
    the bound or implement with exactly those trait arguments:
    a parameter may be bounded by Convert OF integer and Convert
@@ -1384,6 +1542,7 @@ int freya_checker_find_trait_method_in_for(
     out->trait = trait;
     out->method = method;
     freya_vec_init(&out->trait_args, sizeof(FreyaType *));
+    freya_vec_init(&out->implement_args, sizeof(FreyaType *));
     if (receiver->kind == FREYA_TYPE_PARAM) {
         const FreyaTypeParam *param =
             freya_checker_find_type_param(checker,
@@ -1440,14 +1599,12 @@ int freya_checker_find_trait_method_in_for(
         }
         return found;
     }
-    if (receiver->kind == FREYA_TYPE_STRUCT ||
-        receiver->kind == FREYA_TYPE_ENUM) {
-        FreyaVec implement_args;
+    if (freya_checker_is_trait_receiver_type(receiver)) {
         out->implement = freya_checker_find_trait_implement_for(
             checker, receiver, trait_name, wanted_args,
-            &out->trait_args, &implement_args, ambiguous_out);
+            &out->trait_args, &out->implement_args, ambiguous_out);
         if (out->implement == NULL) {
-            return 0;
+            return primitive_satisfies(receiver, trait_name);
         }
         for (i = 0; i < out->implement->methods.count; i++) {
             const FreyaFunction *candidate =
@@ -1534,8 +1691,7 @@ int freya_checker_find_trait_method(FreyaChecker *checker,
         }
         return found;
     }
-    if (receiver->kind == FREYA_TYPE_STRUCT ||
-        receiver->kind == FREYA_TYPE_ENUM) {
+    if (freya_checker_is_trait_receiver_type(receiver)) {
         for (i = 0; i < checker->program->implement_blocks.count; i++) {
             const FreyaImplementDecl *implement =
                 (const FreyaImplementDecl *)freya_vec_get(
@@ -1580,7 +1736,10 @@ int freya_checker_find_trait_method(FreyaChecker *checker,
                 }
             }
         }
-        return found;
+        if (receiver->kind == FREYA_TYPE_STRUCT ||
+            receiver->kind == FREYA_TYPE_ENUM) {
+            return found;
+        }
     }
     {
         static const char *const builtin_traits[] = {
@@ -1589,6 +1748,10 @@ int freya_checker_find_trait_method(FreyaChecker *checker,
         for (i = 0;
              i < sizeof builtin_traits / sizeof builtin_traits[0]; i++) {
             FreyaTraitMethodMatch candidate;
+            if (found && out->trait != NULL &&
+                strcmp(out->trait->name, builtin_traits[i]) == 0) {
+                continue;
+            }
             if (freya_checker_find_trait_method_in(
                     checker, receiver, builtin_traits[i], method_name,
                     &candidate)) {
@@ -1647,14 +1810,13 @@ void freya_checker_annotate_trait_dispatch(
                      match->trait->name, method_name);
         }
         expr->resolved_name = freya_arena_strdup(checker->arena, buffer);
+        (void)receiver;
         expr->type_args.count = 0;
-        if (match->implement->type_params.count > 0) {
-            for (i = 0; i < receiver->type_args.count; i++) {
-                FREYA_VEC_PUSH(
-                    checker->arena, &expr->type_args, FreyaType *,
-                    *(FreyaType **)freya_vec_get(&receiver->type_args,
-                                                 i));
-            }
+        for (i = 0; i < match->implement_args.count; i++) {
+            FREYA_VEC_PUSH(
+                checker->arena, &expr->type_args, FreyaType *,
+                *(FreyaType **)freya_vec_get(&match->implement_args,
+                                             i));
         }
     }
 }
