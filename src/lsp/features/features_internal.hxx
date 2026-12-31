@@ -5,6 +5,7 @@
 #include <cctype>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -69,57 +70,126 @@ inline const std::vector<std::string> &keywords() {
 struct Builtin {
     const char *name;
     const char *detail;
+    std::vector<const char *> params;
+    const char *returnType = "";
+    const char *documentation = "";
 };
 
 inline const std::vector<Builtin> &builtins() {
     static const std::vector<Builtin> items = {
-        {"print", "FUNCTION print(IMMUTABLE VALUE value) RETURNS IMMUTABLE VALUE void"},
-        {"len", "FUNCTION len(IMMUTABLE VALUE value) RETURNS IMMUTABLE VALUE integer"},
-        {"abs", "FUNCTION abs(IMMUTABLE VALUE value) RETURNS IMMUTABLE VALUE value"},
-        {"min", "FUNCTION min(IMMUTABLE VALUE a, IMMUTABLE VALUE b) RETURNS IMMUTABLE VALUE value"},
-        {"max", "FUNCTION max(IMMUTABLE VALUE a, IMMUTABLE VALUE b) RETURNS IMMUTABLE VALUE value"},
-        {"sqrt", "FUNCTION sqrt(IMMUTABLE VALUE value: float) RETURNS IMMUTABLE VALUE float"},
-        {"floor", "FUNCTION floor(IMMUTABLE VALUE value: float) RETURNS IMMUTABLE VALUE float"},
-        {"ceil", "FUNCTION ceil(IMMUTABLE VALUE value: float) RETURNS IMMUTABLE VALUE float"},
-        {"pow", "FUNCTION pow(IMMUTABLE VALUE base: float, IMMUTABLE VALUE exponent: float) RETURNS IMMUTABLE VALUE float"},
-        {"assert", "FUNCTION assert(IMMUTABLE VALUE condition: boolean) RETURNS IMMUTABLE VALUE void"},
-        {"assert_eq", "FUNCTION assert_eq(IMMUTABLE VALUE actual, IMMUTABLE VALUE expected) RETURNS IMMUTABLE VALUE void"},
-        {"assert_ne", "FUNCTION assert_ne(IMMUTABLE VALUE actual, IMMUTABLE VALUE expected) RETURNS IMMUTABLE VALUE void"},
-        {"assert_true", "FUNCTION assert_true(IMMUTABLE VALUE condition: boolean) RETURNS IMMUTABLE VALUE void"},
-        {"assert_false",
-         "FUNCTION assert_false(IMMUTABLE VALUE condition: boolean) RETURNS IMMUTABLE VALUE void"},
-        {"args", "FUNCTION args() RETURNS IMMUTABLE VALUE ARRAY OF string"},
-        {"env", "FUNCTION env(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF string"},
-        {"exit", "FUNCTION exit(IMMUTABLE VALUE code: integer) RETURNS IMMUTABLE VALUE void"},
-        {"Channel", "NEW Channel OF T(capacity: integer) RETURNS IMMUTABLE VALUE Channel OF T; NEW Channel OF T(capacity: unbounded) RETURNS IMMUTABLE VALUE Channel OF T"},
-        {"thread_spawn",
-         "FUNCTION thread_spawn(IMMUTABLE VALUE work: Function() RETURNS IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE JoinHandle OF T"},
+        {"print", "FUNCTION print(IMMUTABLE VALUE value: numeric OR boolean OR string OR character) RETURNS IMMUTABLE VALUE void", {"IMMUTABLE VALUE value: numeric OR boolean OR string OR character"}, "void", "Builtin: no import needed."},
+        {"len", "FUNCTION len(IMMUTABLE VALUE value: string OR ARRAY OR range OR Map OR Set) RETURNS IMMUTABLE VALUE integer", {"IMMUTABLE VALUE value: string OR ARRAY OR range OR Map OR Set"}, "integer", "Builtin: no import needed."},
+        {"panic", "FUNCTION panic(IMMUTABLE VALUE value: non-void) RETURNS IMMUTABLE VALUE never", {"IMMUTABLE VALUE value: non-void"}, "never", "Builtin: diverges; fits any expected type."},
+        {"abs", "GENERIC FUNCTION abs(IMMUTABLE VALUE value: T) WHERE T: numeric RETURNS IMMUTABLE VALUE T", {"IMMUTABLE VALUE value: T"}, "T", "Builtin: returns the argument numeric type."},
+        {"min", "GENERIC FUNCTION min(IMMUTABLE VALUE a: T, IMMUTABLE VALUE b: T) WHERE T: numeric RETURNS IMMUTABLE VALUE T", {"IMMUTABLE VALUE a: T", "IMMUTABLE VALUE b: T"}, "T", "Builtin: both operands share one numeric type."},
+        {"max", "GENERIC FUNCTION max(IMMUTABLE VALUE a: T, IMMUTABLE VALUE b: T) WHERE T: numeric RETURNS IMMUTABLE VALUE T", {"IMMUTABLE VALUE a: T", "IMMUTABLE VALUE b: T"}, "T", "Builtin: both operands share one numeric type."},
+        {"sqrt", "GENERIC FUNCTION sqrt(IMMUTABLE VALUE value: T) WHERE T: float OR f32 RETURNS IMMUTABLE VALUE T", {"IMMUTABLE VALUE value: T"}, "T", "Builtin: float or f32, returns that type."},
+        {"floor", "GENERIC FUNCTION floor(IMMUTABLE VALUE value: T) WHERE T: float OR f32 RETURNS IMMUTABLE VALUE T", {"IMMUTABLE VALUE value: T"}, "T", "Builtin: float or f32, returns that type."},
+        {"ceil", "GENERIC FUNCTION ceil(IMMUTABLE VALUE value: T) WHERE T: float OR f32 RETURNS IMMUTABLE VALUE T", {"IMMUTABLE VALUE value: T"}, "T", "Builtin: float or f32, returns that type."},
+        {"pow", "GENERIC FUNCTION pow(IMMUTABLE VALUE base: T, IMMUTABLE VALUE exponent: T) WHERE T: float OR f32 RETURNS IMMUTABLE VALUE T", {"IMMUTABLE VALUE base: T", "IMMUTABLE VALUE exponent: T"}, "T", "Builtin: both operands share float or f32."},
+        {"assert", "FUNCTION assert(IMMUTABLE VALUE condition: boolean, IMMUTABLE VALUE message: string = \"\") RETURNS IMMUTABLE VALUE void", {"IMMUTABLE VALUE condition: boolean", "IMMUTABLE VALUE message: string = \"\""}, "void", "Builtin: message is optional."},
+        {"assert_eq", "GENERIC FUNCTION assert_eq(IMMUTABLE VALUE actual: T, IMMUTABLE VALUE expected: T, IMMUTABLE VALUE message: string = \"\") WHERE T: comparable RETURNS IMMUTABLE VALUE void", {"IMMUTABLE VALUE actual: T", "IMMUTABLE VALUE expected: T", "IMMUTABLE VALUE message: string = \"\""}, "void", "Builtin: values share one comparable type; message optional."},
+        {"assert_ne", "GENERIC FUNCTION assert_ne(IMMUTABLE VALUE actual: T, IMMUTABLE VALUE expected: T, IMMUTABLE VALUE message: string = \"\") WHERE T: comparable RETURNS IMMUTABLE VALUE void", {"IMMUTABLE VALUE actual: T", "IMMUTABLE VALUE expected: T", "IMMUTABLE VALUE message: string = \"\""}, "void", "Builtin: values share one comparable type; message optional."},
+        {"assert_true", "FUNCTION assert_true(IMMUTABLE VALUE condition: boolean, IMMUTABLE VALUE message: string = \"\") RETURNS IMMUTABLE VALUE void", {"IMMUTABLE VALUE condition: boolean", "IMMUTABLE VALUE message: string = \"\""}, "void", "Builtin: message is optional."},
+        {"assert_false", "FUNCTION assert_false(IMMUTABLE VALUE condition: boolean, IMMUTABLE VALUE message: string = \"\") RETURNS IMMUTABLE VALUE void", {"IMMUTABLE VALUE condition: boolean", "IMMUTABLE VALUE message: string = \"\""}, "void", "Builtin: message is optional."},
+        {"args", "FUNCTION args() RETURNS IMMUTABLE VALUE ARRAY OF string", {}, "ARRAY OF string", "Builtin: no import needed."},
+        {"env", "FUNCTION env(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF string", {"IMMUTABLE VALUE name: string"}, "Maybe OF string", "Builtin: no import needed."},
+        {"exit", "FUNCTION exit(IMMUTABLE VALUE code: integer) RETURNS IMMUTABLE VALUE void", {"IMMUTABLE VALUE code: integer"}, "void", "Builtin: no import needed."},
+        {"thread_spawn", "GENERIC FUNCTION thread_spawn(IMMUTABLE VALUE work: Function() RETURNS IMMUTABLE VALUE T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE JoinHandle OF T", {"IMMUTABLE VALUE work: Function() RETURNS IMMUTABLE VALUE T"}, "JoinHandle OF T", "Builtin: captures must be transferable."},
+        {"integer", "FUNCTION integer(IMMUTABLE VALUE value: numeric OR character) RETURNS IMMUTABLE VALUE integer", {"IMMUTABLE VALUE value: numeric OR character"}, "integer", "Builtin conversion; AS integer is the explicit form."},
+        {"float", "FUNCTION float(IMMUTABLE VALUE value: numeric) RETURNS IMMUTABLE VALUE float", {"IMMUTABLE VALUE value: numeric"}, "float", "Builtin conversion; AS float is the explicit form."},
+        {"i32", "FUNCTION i32(IMMUTABLE VALUE value: numeric OR character) RETURNS IMMUTABLE VALUE i32", {"IMMUTABLE VALUE value: numeric OR character"}, "i32", "Builtin conversion; AS i32 is the explicit form."},
+        {"u32", "FUNCTION u32(IMMUTABLE VALUE value: numeric OR character) RETURNS IMMUTABLE VALUE u32", {"IMMUTABLE VALUE value: numeric OR character"}, "u32", "Builtin conversion; AS u32 is the explicit form."},
+        {"u64", "FUNCTION u64(IMMUTABLE VALUE value: numeric OR character) RETURNS IMMUTABLE VALUE u64", {"IMMUTABLE VALUE value: numeric OR character"}, "u64", "Builtin conversion; AS u64 is the explicit form."},
+        {"f32", "FUNCTION f32(IMMUTABLE VALUE value: numeric) RETURNS IMMUTABLE VALUE f32", {"IMMUTABLE VALUE value: numeric"}, "f32", "Builtin conversion; AS f32 is the explicit form."},
+        {"character", "FUNCTION character(IMMUTABLE VALUE value: integer OR character) RETURNS IMMUTABLE VALUE character", {"IMMUTABLE VALUE value: integer OR character"}, "character", "Builtin conversion; AS character is the explicit form."},
     };
     return items;
 }
 
 inline const std::vector<Builtin> &builtinAnnotations() {
     static const std::vector<Builtin> items = {
-        {"deprecated",
-         "deprecated::warning(since, reason, replacement)"},
-        {"must_use", "must_use(reason)"},
-        {"inline", "inline()"},
-        {"noinline", "noinline()"},
-        {"REPRESENTATION",
-         "REPRESENTATION(C | PACKED | TRANSPARENT)"},
-        {"ANNOTATIONS", "ANNOTATIONS ... END"},
+        {"deprecated", "ANNOTATION deprecated(since: string, reason: string, replacement: string)", {"since: string", "reason: string", "replacement: string"}, "", "Builtin annotation."},
+        {"must_use", "ANNOTATION must_use(reason: string)", {"reason: string"}, "", "Builtin annotation."},
+        {"inline", "ANNOTATION inline()", {}, "", "Builtin annotation."},
+        {"noinline", "ANNOTATION noinline()", {}, "", "Builtin annotation."},
+        {"REPRESENTATION", "REPRESENTATION(C OR PACKED OR TRANSPARENT)", {}, "", "Builtin annotation."},
+        {"ANNOTATIONS", "ANNOTATIONS ... END", {}, "", "Builtin annotation block."},
+    };
+    return items;
+}
+
+struct BuiltinType {
+    const char *name;
+    const char *detail;
+    const char *documentation = "Builtin type: no source declaration; definition has no location.";
+};
+
+inline const std::vector<BuiltinType> &builtinTypeDefs() {
+    static const std::vector<BuiltinType> items = {
+        {"boolean", "TYPE boolean"},
+        {"character", "TYPE character"},
+        {"f32", "TYPE f32"},
+        {"float", "TYPE float"},
+        {"i32", "TYPE i32"},
+        {"integer", "TYPE integer"},
+        {"pointer", "TYPE pointer", "Builtin type: unsafe raw pointer."},
+        {"range", "TYPE range"},
+        {"string", "TYPE string"},
+        {"u32", "TYPE u32"},
+        {"u64", "TYPE u64"},
+        {"void", "TYPE void"},
+        {"Maybe", "GENERIC ENUMERATION Maybe WHERE T: typing::AnyType:\n    Some(IMMUTABLE VALUE value: T)\n    None", "Builtin type: write Maybe OF T; Some and None may be bare."},
+        {"Result", "GENERIC ENUMERATION Result WHERE T: typing::AnyType, E: typing::AnyType:\n    Success(IMMUTABLE VALUE value: T)\n    Failure(IMMUTABLE VALUE error: E)", "Builtin type: write Result OF T AND E; Success and Failure may be bare."},
+        {"Map", "GENERIC TYPE Map OF K TO V WHERE K: Hash AND typing::AnyType, V: typing::AnyType", "Builtin type: write Map OF K TO V, or SHARED Map OF K TO V."},
+        {"Set", "GENERIC TYPE Set OF T WHERE T: Hash AND typing::AnyType", "Builtin type: write Set OF T, or SHARED Set OF T."},
+        {"ARRAY", "GENERIC TYPE ARRAY OF T WHERE T: typing::AnyType", "Builtin type: write ARRAY OF T, or SHARED ARRAY OF T."},
+        {"Iterator", "GENERIC TRAIT Iterator WHERE Item: typing::AnyType:\n    FUNCTION next(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Maybe OF Item", "Builtin trait: write Iterator OF Item."},
+        {"Future", "GENERIC TYPE Future OF T WHERE T: typing::AnyType", "Builtin type: await yields T."},
+        {"Task", "GENERIC TYPE Task OF T WHERE T: typing::AnyType", "Builtin type: write Task OF T; cancel() and is_done() borrow, await yields T."},
+        {"Channel", "GENERIC TYPE Channel OF T WHERE T: typing::AnyType\nNEW Channel OF T(capacity: integer) RETURNS IMMUTABLE VALUE Channel OF T\nNEW Channel OF T(capacity: unbounded) RETURNS IMMUTABLE VALUE Channel OF T", "Builtin type: write Channel OF T; send/recv/try_recv/close/is_closed are core methods."},
+        {"JoinHandle", "GENERIC TYPE JoinHandle OF T WHERE T: typing::AnyType", "Builtin type: join() returns Result OF T AND string."},
+        {"Callback", "GENERIC TYPE Callback OF F", "Builtin type: release/is_released; pointer is unsafe only."},
+        {"Pair", "GENERIC STRUCTURE Pair WHERE A: typing::AnyType, B: typing::AnyType:\n    FIELD first: A\n    FIELD second: B", "Builtin type: write Pair OF A AND B."},
+        {"Function", "TYPE Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE U", "Builtin function type: parameter modes and RETURNS mode are written."},
+        {"JsonValue", "ENUMERATION JsonValue:\n    Null\n    Boolean(IMMUTABLE VALUE value: boolean)\n    Number(IMMUTABLE VALUE value: float)\n    String(IMMUTABLE VALUE value: string)\n    Array(IMMUTABLE VALUE value: ARRAY OF JsonValue)\n    Object(IMMUTABLE VALUE value: Map OF string TO JsonValue)", "Builtin type: variants are JsonValue::Null, JsonValue::Boolean, JsonValue::Number, JsonValue::String, JsonValue::Array, JsonValue::Object."},
+        {"Add", "TRAIT Add:\n    FUNCTION add(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE other: SELF) RETURNS IMMUTABLE VALUE SELF", "Builtin trait."},
+        {"Sub", "TRAIT Sub:\n    FUNCTION sub(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE other: SELF) RETURNS IMMUTABLE VALUE SELF", "Builtin trait."},
+        {"Mul", "TRAIT Mul:\n    FUNCTION mul(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE other: SELF) RETURNS IMMUTABLE VALUE SELF", "Builtin trait."},
+        {"Div", "TRAIT Div:\n    FUNCTION DIV(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE other: SELF) RETURNS IMMUTABLE VALUE SELF", "Builtin trait."},
+        {"Mod", "TRAIT Mod:\n    FUNCTION mod(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE other: SELF) RETURNS IMMUTABLE VALUE SELF", "Builtin trait."},
+        {"Neg", "TRAIT Neg:\n    FUNCTION neg(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE SELF", "Builtin trait."},
+        {"Eq", "TRAIT Eq:\n    FUNCTION eq(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE other: SELF) RETURNS IMMUTABLE VALUE boolean", "Builtin trait."},
+        {"Ord", "TRAIT Ord:\n    FUNCTION cmp(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE other: SELF) RETURNS IMMUTABLE VALUE integer", "Builtin trait."},
+        {"Hash", "TRAIT Hash", "Builtin trait: hashing is builtin; hash is not a callable user method."},
     };
     return items;
 }
 
 inline const std::vector<std::string> &builtinTypes() {
-    static const std::vector<std::string> types = {
-        "boolean", "character", "f32", "float", "i32", "integer", "pointer",
-        "range", "string", "u32", "u64", "void", "Maybe",
-        "Result", "Map", "Set", "Iterator", "Future", "Task", "TaskGroup",
-        "Channel", "JoinHandle", "Callback", "Pair", "Function",
-    };
+    static const std::vector<std::string> types = [] {
+        std::vector<std::string> out;
+        for (const BuiltinType &item : builtinTypeDefs())
+            out.push_back(item.name);
+        return out;
+    }();
     return types;
+}
+
+inline const Builtin *builtinNamed(const std::string &name) {
+    for (const Builtin &item : builtins())
+        if (name == item.name) return &item;
+    return nullptr;
+}
+inline const BuiltinType *builtinTypeNamed(const std::string &name) {
+    for (const BuiltinType &item : builtinTypeDefs())
+        if (name == item.name) return &item;
+    return nullptr;
+}
+inline bool isBuiltinTraitName(const std::string &name) {
+    static const char *names[] = {"Add","Sub","Mul","Div","Mod","Neg","Eq","Ord","Hash","Iterator"};
+    for (const char *n : names) if (name == n) return true;
+    return false;
 }
 
 inline bool isBuiltinName(const std::string &name) {
@@ -297,6 +367,342 @@ inline bool isContainerRendered(const std::string &rendered) {
            rendered.starts_with("SHARED Set OF ");
 }
 
+
+inline std::string stripShared(std::string type) {
+    if (type.starts_with("SHARED DYNAMIC ")) return type.substr(15);
+    if (type.starts_with("SHARED ")) return type.substr(7);
+    return type;
+}
+inline std::string argOfRendered(const std::string &type,
+                                 const std::string &head) {
+    std::string text = stripShared(type);
+    std::string prefix = head + " OF ";
+    if (!text.starts_with(prefix)) return "";
+    std::string rest = text.substr(prefix.size());
+    if (rest.starts_with("(") && rest.ends_with(")"))
+        rest = rest.substr(1, rest.size() - 2);
+    return rest;
+}
+inline std::vector<std::string> splitRenderedArgs(
+    const std::string &text) {
+    std::vector<std::string> out;
+    int depth = 0;
+    std::size_t start = 0;
+    for (std::size_t i = 0; i < text.size(); i++) {
+        if (text[i] == '(') depth++;
+        if (text[i] == ')') depth--;
+        if (depth == 0 && text.compare(i, 5, " AND ") == 0) {
+            out.push_back(text.substr(start, i - start));
+            i += 4; start = i + 1;
+        } else if (depth == 0 && text.compare(i, 4, " TO ") == 0) {
+            out.push_back(text.substr(start, i - start));
+            i += 3; start = i + 1;
+        }
+    }
+    if (!text.empty()) out.push_back(text.substr(start));
+    return out;
+}
+inline std::string receiverCategory(const std::string &receiver) {
+    std::string text = stripShared(receiver);
+    if (text == "string") return "string";
+    if (text.starts_with("ARRAY OF ")) return "ARRAY";
+    std::string base = baseContainerOf(receiver);
+    static const char *cats[] = {"Map","Set","Maybe","Result","Iterator","Task","Future","Channel","JoinHandle","Callback","integer","i32","u32","u64","JsonValue","Pair"};
+    for (const char *c : cats) if (base == c) return c;
+    if (text == "range") return "range";
+    return "";
+}
+inline bool isCoreReceiver(const std::string &receiver) {
+    return !receiverCategory(receiver).empty();
+}
+
+struct CoreMethod {
+    std::string name;
+    std::string detail;
+    std::string signature;
+    std::vector<std::string> parameterNames;
+    std::vector<std::string> parameterTypes;
+    std::string returnType;
+    std::string container;
+};
+
+inline CoreMethod makeCore(const std::string &receiver,
+                           const std::string &name,
+                           const std::vector<std::string> &params,
+                           const std::string &ret,
+                           const std::string &selfMode = "IMMUTABLE VALUE") {
+    CoreMethod m;
+    m.name = name;
+    m.container = receiver;
+    m.returnType = ret;
+    std::string paramText = selfMode + " SELF: " + receiver;
+    for (const std::string &param : params) {
+        paramText += ", " + param;
+        std::size_t colon = param.find(": ");
+        std::string before = colon == std::string::npos ? param : param.substr(0, colon);
+        std::size_t sp = before.rfind(' ');
+        m.parameterNames.push_back(sp == std::string::npos ? before : before.substr(sp + 1));
+        m.parameterTypes.push_back(param);
+    }
+    m.signature = "FUNCTION " + receiver + "::" + name + "(" + paramText +
+                  ") RETURNS IMMUTABLE VALUE " + ret;
+    m.detail = m.signature + "\nCore method on " + receiver + ".";
+    return m;
+}
+
+inline std::vector<CoreMethod> coreMethods(
+    const std::string &receiverInput) {
+    std::string receiver = receiverInput;
+    std::string cat = receiverCategory(receiver);
+    std::vector<CoreMethod> out;
+    if (cat.empty()) return out;
+    auto add = [&](const std::string &name,
+                   std::vector<std::string> params,
+                   const std::string &ret,
+                   const std::string &selfMode = "IMMUTABLE VALUE") {
+        out.push_back(makeCore(receiver, name, params, ret, selfMode));
+    };
+    auto iterMethods = [&](const std::string &elem) {
+        std::string t = elem.empty() ? "T" : elem;
+        add("map", {"IMMUTABLE VALUE transform: Function(IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE U"}, "Iterator OF U");
+        add("filter", {"IMMUTABLE VALUE predicate: Function(IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE boolean"}, "Iterator OF " + t);
+        add("take", {"IMMUTABLE VALUE count: integer"}, "Iterator OF " + t);
+        add("skip", {"IMMUTABLE VALUE count: integer"}, "Iterator OF " + t);
+        add("enumerate", {}, "Iterator OF Pair OF integer AND " + t);
+        add("zip", {"IMMUTABLE VALUE other: Iterator OF U"}, "Iterator OF Pair OF " + t + " AND U");
+        add("collect", {}, "ARRAY OF " + t);
+        add("count", {}, "integer");
+        add("sum", {}, t);
+        add("any", {"IMMUTABLE VALUE predicate: Function(IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE boolean"}, "boolean");
+        add("all", {"IMMUTABLE VALUE predicate: Function(IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE boolean"}, "boolean");
+        add("find", {"IMMUTABLE VALUE predicate: Function(IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE boolean"}, "Maybe OF " + t);
+        add("for_each", {"IMMUTABLE VALUE action: Function(IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE void"}, "void");
+        add("fold", {"IMMUTABLE VALUE initial: U", "IMMUTABLE VALUE combine: Function(IMMUTABLE VALUE U, IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE U"}, "U");
+        add("reduce", {"IMMUTABLE VALUE initial: U", "IMMUTABLE VALUE combine: Function(IMMUTABLE VALUE U, IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE U"}, "U");
+    };
+    if (cat == "string") {
+        add("split", {"IMMUTABLE VALUE separator: string"}, "ARRAY OF string");
+        add("trim", {}, "string"); add("upper", {}, "string"); add("lower", {}, "string");
+        add("starts_with", {"IMMUTABLE VALUE prefix: string"}, "boolean");
+        add("ends_with", {"IMMUTABLE VALUE suffix: string"}, "boolean");
+        add("contains", {"IMMUTABLE VALUE needle: string"}, "boolean");
+        add("replace", {"IMMUTABLE VALUE from: string", "IMMUTABLE VALUE to: string"}, "string");
+        add("byte_len", {}, "integer"); add("bytes", {}, "ARRAY OF integer");
+        add("byte_at", {"IMMUTABLE VALUE index: integer"}, "Maybe OF integer");
+        add("characters", {}, "ARRAY OF character");
+        for (const char *target : {"integer","float","i32","u32","u64","f32"})
+            add(std::string("parse_") + target, {}, std::string("Result OF ") + target + " AND string");
+        iterMethods("character");
+    } else if (cat == "ARRAY") {
+        std::string t = argOfRendered(receiver, "ARRAY");
+        if (t.empty()) t = "T";
+        bool shared = receiver.starts_with("SHARED ");
+        std::string mut = shared ? "IMMUTABLE VALUE" : "MUTABLE VALUE";
+        add("push", {"IMMUTABLE VALUE value: " + t}, "void", mut);
+        add("pop", {}, "Maybe OF " + t, mut);
+        add("insert", {"IMMUTABLE VALUE index: integer", "IMMUTABLE VALUE value: " + t}, "void", mut);
+        add("remove", {"IMMUTABLE VALUE index: integer"}, "Maybe OF " + t, mut);
+        add("contains", {"IMMUTABLE VALUE value: " + t}, "boolean");
+        add("sort", {"IMMUTABLE VALUE compare: Function(IMMUTABLE VALUE " + t + ", IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE integer = absent"}, receiver, mut);
+        add("reverse", {}, receiver, mut);
+        add("clear", {}, "void", mut);
+        if (t == "string") add("join", {"IMMUTABLE VALUE separator: string"}, "string");
+        add("clone", {}, "ARRAY OF " + t);
+        add("share", {}, "SHARED ARRAY OF " + t);
+        iterMethods(t);
+    } else if (cat == "Map") {
+        auto parts = splitRenderedArgs(argOfRendered(receiver, "Map"));
+        std::string k = parts.empty() ? "K" : parts[0];
+        std::string v = parts.size() > 1 ? parts[1] : "V";
+        bool shared = receiver.starts_with("SHARED ");
+        std::string mut = shared ? "IMMUTABLE VALUE" : "MUTABLE VALUE";
+        add("get", {"IMMUTABLE VALUE key: " + k}, "Maybe OF " + v);
+        add("get_or", {"IMMUTABLE VALUE key: " + k, "IMMUTABLE VALUE fallback: " + v}, v);
+        add("insert", {"IMMUTABLE VALUE key: " + k, "IMMUTABLE VALUE value: " + v}, "Maybe OF " + v, mut);
+        add("remove", {"IMMUTABLE VALUE key: " + k}, "Maybe OF " + v, mut);
+        add("contains", {"IMMUTABLE VALUE key: " + k}, "boolean");
+        add("contains_key", {"IMMUTABLE VALUE key: " + k}, "boolean");
+        add("keys", {}, "ARRAY OF " + k);
+        add("values", {}, "ARRAY OF " + v);
+        add("entries", {}, "ARRAY OF (" + k + ", " + v + ")");
+        add("is_empty", {}, "boolean");
+        add("clear", {}, "void", mut);
+        add("clone", {}, "Map OF " + k + " TO " + v);
+        add("share", {}, "SHARED Map OF " + k + " TO " + v);
+        iterMethods("(" + k + ", " + v + ")");
+    } else if (cat == "Set") {
+        std::string t = argOfRendered(receiver, "Set");
+        if (t.empty()) t = "T";
+        bool shared = receiver.starts_with("SHARED ");
+        std::string mut = shared ? "IMMUTABLE VALUE" : "MUTABLE VALUE";
+        add("add", {"IMMUTABLE VALUE value: " + t}, "boolean", mut);
+        add("remove", {"IMMUTABLE VALUE value: " + t}, "boolean", mut);
+        add("contains", {"IMMUTABLE VALUE value: " + t}, "boolean");
+        add("elements", {}, "ARRAY OF " + t);
+        add("is_empty", {}, "boolean");
+        add("clear", {}, "void", mut);
+        add("clone", {}, "Set OF " + t);
+        add("share", {}, "SHARED Set OF " + t);
+        iterMethods(t);
+    } else if (cat == "Maybe") {
+        std::string t = argOfRendered(receiver, "Maybe");
+        if (t.empty()) t = "T";
+        add("is_some", {}, "boolean"); add("is_none", {}, "boolean");
+        add("value_or", {"IMMUTABLE VALUE fallback: " + t}, t);
+        add("map", {"IMMUTABLE VALUE transform: Function(IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE U"}, "Maybe OF U");
+        add("and_then", {"IMMUTABLE VALUE transform: Function(IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE Maybe OF U"}, "Maybe OF U");
+    } else if (cat == "Result") {
+        auto parts = splitRenderedArgs(argOfRendered(receiver, "Result"));
+        std::string t = parts.empty() ? "T" : parts[0];
+        std::string e = parts.size() > 1 ? parts[1] : "E";
+        add("is_success", {}, "boolean"); add("is_failure", {}, "boolean");
+        add("value_or", {"IMMUTABLE VALUE fallback: " + t}, t);
+        add("map", {"IMMUTABLE VALUE transform: Function(IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE U"}, "Result OF U AND " + e);
+        add("and_then", {"IMMUTABLE VALUE transform: Function(IMMUTABLE VALUE " + t + ") RETURNS IMMUTABLE VALUE Result OF U AND " + e}, "Result OF U AND " + e);
+    } else if (cat == "Iterator" || cat == "range") {
+        std::string t = cat == "range" ? "integer" : argOfRendered(receiver, "Iterator");
+        if (t.empty()) t = "Item";
+        if (cat == "Iterator") add("next", {}, "Maybe OF " + t, "MUTABLE VALUE");
+        iterMethods(t);
+    } else if (cat == "Task") {
+        add("cancel", {}, "boolean"); add("is_done", {}, "boolean");
+    } else if (cat == "Future") {
+        add("is_done", {}, "boolean");
+    } else if (cat == "Channel") {
+        std::string t = argOfRendered(receiver, "Channel");
+        if (t.empty()) t = "T";
+        add("send", {"IMMUTABLE VALUE value: " + t}, "boolean");
+        add("recv", {}, "Maybe OF " + t);
+        add("try_recv", {}, "Maybe OF " + t);
+        add("close", {}, "void");
+        add("is_closed", {}, "boolean");
+    } else if (cat == "JoinHandle") {
+        std::string t = argOfRendered(receiver, "JoinHandle");
+        if (t.empty()) t = "T";
+        add("join", {}, "Result OF " + t + " AND string");
+    } else if (cat == "Callback") {
+        add("release", {}, "boolean");
+        add("is_released", {}, "boolean");
+        add("pointer", {}, "pointer");
+    } else if (cat == "integer" || cat == "i32" || cat == "u32" || cat == "u64") {
+        add("wrapping_add", {"IMMUTABLE VALUE other: " + cat}, cat);
+        add("wrapping_sub", {"IMMUTABLE VALUE other: " + cat}, cat);
+        add("wrapping_mul", {"IMMUTABLE VALUE other: " + cat}, cat);
+    }
+    return out;
+}
+inline std::optional<CoreMethod> coreMethodNamed(
+    const std::string &receiver, const std::string &name) {
+    for (CoreMethod &m : coreMethods(receiver))
+        if (m.name == name) return m;
+    return std::nullopt;
+}
+
+inline Symbol syntheticSymbol(const std::string &name,
+                              SymbolKind kind,
+                              const std::string &detail,
+                              const std::string &signature,
+                              const std::string &container,
+                              const std::string &documentation) {
+    Symbol symbol;
+    symbol.name = name;
+    symbol.kind = kind;
+    symbol.uri = "freya-builtin:///" + container + "/" + name;
+    symbol.detail = detail;
+    symbol.signature = signature;
+    symbol.container = container;
+    symbol.documentation = documentation;
+    symbol.isPublic = true;
+    symbol.visibility = 2;
+    return symbol;
+}
+inline Symbol builtinFunctionSymbol(const Builtin &item) {
+    Symbol s = syntheticSymbol(item.name, SymbolKind::Function,
+                               item.detail, item.detail, "builtin",
+                               item.documentation);
+    for (const char *param : item.params) {
+        s.parameterTypes.push_back(param);
+        std::string text = param;
+        std::size_t colon = text.find(": ");
+        std::string before = colon == std::string::npos ? text : text.substr(0, colon);
+        std::size_t sp = before.rfind(' ');
+        s.parameterNames.push_back(sp == std::string::npos ? before : before.substr(sp + 1));
+    }
+    s.returnType = std::string("IMMUTABLE VALUE ") + item.returnType;
+    return s;
+}
+inline Symbol builtinTypeSymbol(const BuiltinType &item) {
+    SymbolKind kind = isBuiltinTraitName(item.name)
+                          ? SymbolKind::Trait
+                          : (std::string(item.name) == "Maybe" ||
+                                     std::string(item.name) == "Result" ||
+                                     std::string(item.name) == "JsonValue"
+                                 ? SymbolKind::Enum
+                                 : SymbolKind::Struct);
+    Symbol s = syntheticSymbol(item.name, kind, item.detail, "",
+                               "builtin", item.documentation);
+    s.typeName = item.name;
+    return s;
+}
+inline std::optional<Symbol> builtinVariantSymbol(
+    const std::string &qualifier, const std::string &name) {
+    struct Variant { const char *qual; const char *name; const char *payload; const char *ret; };
+    static const Variant variants[] = {
+        {"Maybe","Some","T","Maybe OF T"},{"Maybe","None","","Maybe OF T"},
+        {"Result","Success","T","Result OF T AND E"},{"Result","Failure","E","Result OF T AND E"},
+        {"JsonValue","Null","","JsonValue"},
+        {"JsonValue","Boolean","boolean","JsonValue"},
+        {"JsonValue","Number","float","JsonValue"},
+        {"JsonValue","String","string","JsonValue"},
+        {"JsonValue","Array","ARRAY OF JsonValue","JsonValue"},
+        {"JsonValue","Object","Map OF string TO JsonValue","JsonValue"},
+    };
+    for (const Variant &v : variants) {
+        if (qualifier == v.qual && name == v.name) {
+            std::string detail = std::string(v.qual) + "::" + v.name;
+            std::string signature = detail;
+            Symbol s;
+            if (std::string(v.payload).empty()) {
+                detail += "\n" + std::string(v.ret);
+            } else {
+                detail += "(IMMUTABLE VALUE value: " + std::string(v.payload) + ") RETURNS IMMUTABLE VALUE " + v.ret;
+                signature = detail;
+                s.parameterNames = {"value"};
+                s.parameterTypes = {"IMMUTABLE VALUE value: " + std::string(v.payload)};
+            }
+            Symbol out = syntheticSymbol(name, SymbolKind::EnumVariant,
+                                         detail, signature, qualifier,
+                                         "Builtin variant: no source declaration; definition has no location.");
+            out.parameterNames = s.parameterNames;
+            out.parameterTypes = s.parameterTypes;
+            out.returnType = std::string("IMMUTABLE VALUE ") + v.ret;
+            out.typeName = v.ret;
+            return out;
+        }
+    }
+    return std::nullopt;
+}
+inline std::optional<Symbol> builtinFieldSymbol(
+    const std::string &receiver, const std::string &name) {
+    if (baseContainerOf(receiver) == "Pair") {
+        auto parts = splitRenderedArgs(argOfRendered(receiver, "Pair"));
+        std::string type;
+        if (name == "first") type = parts.empty() ? "A" : parts[0];
+        if (name == "second") type = parts.size() > 1 ? parts[1] : "B";
+        if (!type.empty()) {
+            Symbol s = syntheticSymbol(name, SymbolKind::Field,
+                "GENERIC STRUCTURE Pair WHERE A: typing::AnyType, B: typing::AnyType\nFIELD " + name + ": " + type,
+                "", receiver, "Builtin field.");
+            s.typeName = type;
+            return s;
+        }
+    }
+    return std::nullopt;
+}
+inline bool isSynthetic(const Symbol &symbol) {
+    return symbol.uri.starts_with("freya-builtin:///");
+}
+
 struct FeatureResolver {
     Features &features;
     Index &index;
@@ -340,7 +746,8 @@ struct FeatureResolver {
             const Symbol &symbol = symbols[i];
             if (symbol.scopeOffset == 0 &&
                 symbol.container.empty() &&
-                symbol.kind != SymbolKind::Module) {
+                symbol.kind != SymbolKind::Module &&
+                symbol.kind != SymbolKind::Implement) {
                 built->topLevel[symbol.name].push_back(i);
             }
             if (symbol.kind == SymbolKind::Variable ||
@@ -351,7 +758,8 @@ struct FeatureResolver {
                     .push_back(i);
             }
             if (symbol.scopeOffset == 0 &&
-                !symbol.container.empty()) {
+                !symbol.container.empty() &&
+                symbol.kind != SymbolKind::Implement) {
                 built->members[symbol.container + '\x1f' +
                                symbol.name]
                     .push_back(i);
@@ -823,6 +1231,7 @@ struct FeatureResolver {
             for (const Symbol &symbol : file->file().symbols) {
                 if (symbol.scopeOffset == 0 &&
                     !symbol.container.empty() &&
+                    symbol.kind != SymbolKind::Implement &&
                     symbol.name == name &&
                     symbolMatchesReceiver(symbol, form, owner)) {
                     result.push_back(symbol);
@@ -832,35 +1241,104 @@ struct FeatureResolver {
         return result;
     }
 
+    std::vector<std::size_t> scopeChain(
+        const std::shared_ptr<const ParsedAst> &snapshot,
+        std::size_t scope) const {
+        std::vector<std::size_t> chain;
+        std::size_t at = scope;
+        while (at != 0 && chain.size() < 256) {
+            chain.push_back(at);
+            std::size_t parent = 0;
+            bool found = false;
+            for (const auto &entry : snapshot->file().scopes) {
+                if (entry.id == at) {
+                    parent = entry.parent;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) break;
+            at = parent;
+        }
+        chain.push_back(0);
+        return chain;
+    }
+
+    std::size_t scopeAt(
+        const std::shared_ptr<const ParsedAst> &snapshot,
+        std::size_t offset) const {
+        std::size_t best = 0;
+        int bestDepth = -1;
+        std::size_t bestStart = 0;
+        for (const auto &entry : snapshot->file().scopes) {
+            std::size_t end = entry.end == 0
+                                  ? snapshot->text().size()
+                                  : entry.end;
+            if (offset >= entry.start && offset <= end &&
+                (entry.depth > bestDepth ||
+                 (entry.depth == bestDepth &&
+                  entry.start >= bestStart))) {
+                best = entry.id;
+                bestDepth = entry.depth;
+                bestStart = entry.start;
+            }
+        }
+        if (best != 0) return best;
+        for (const Symbol &symbol : snapshot->file().symbols) {
+            if ((symbol.kind == SymbolKind::Function ||
+                 symbol.kind == SymbolKind::Method) &&
+                symbol.fullRange.contains(offset)) {
+                /* Function scope id is declaration span offset,
+                   which lies inside fullRange; recover it from
+                   a parameter/local scope when present. */
+                for (const Symbol &local :
+                     snapshot->file().symbols) {
+                    if (local.parentOffset ==
+                            symbol.nameRange.offset &&
+                        local.scopeOffset != 0) {
+                        return local.scopeOffset;
+                    }
+                }
+            }
+        }
+        return 0;
+    }
+
     const Symbol *localNamed(
         const std::shared_ptr<const ParsedAst> &snapshot,
         const std::string &name, std::size_t scope,
         std::size_t before) {
-        const Symbol *best = nullptr;
         SnapshotIndex &built = indexFor(snapshot);
-        auto found = built.locals.find(std::to_string(scope) +
-                                       '\x1f' + name);
-        if (found == built.locals.end()) {
-            return nullptr;
-        }
-        for (std::size_t at : found->second) {
-            const Symbol &symbol = snapshot->file().symbols[at];
-            if ((symbol.visibleFrom == 0
-                     ? symbol.nameRange.offset
-                     : symbol.visibleFrom) > before) {
-                continue;
+        for (std::size_t current : scopeChain(snapshot, scope)) {
+            const Symbol *best = nullptr;
+            auto found = built.locals.find(
+                std::to_string(current) + '\x1f' + name);
+            if (found == built.locals.end()) continue;
+            for (std::size_t at : found->second) {
+                const Symbol &symbol =
+                    snapshot->file().symbols[at];
+                if ((symbol.visibleFrom == 0
+                         ? symbol.nameRange.offset
+                         : symbol.visibleFrom) > before) {
+                    continue;
+                }
+                if (best == nullptr ||
+                    symbol.nameRange.offset >
+                        best->nameRange.offset) {
+                    best = &symbol;
+                }
             }
-            if (best == nullptr ||
-                symbol.nameRange.offset > best->nameRange.offset) {
-                best = &symbol;
-            }
+            if (best != nullptr) return best;
         }
-        return best;
+        return nullptr;
     }
 
     std::string receiverType(
         const std::shared_ptr<const ParsedAst> &snapshot,
         const Reference &ref) {
+        if (!ref.receiverType.empty()) {
+            return expandAliasType(ref.receiverType, snapshot);
+        }
         if (ref.qualifier.empty()) {
             return "";
         }
@@ -868,10 +1346,9 @@ struct FeatureResolver {
                                          ref.scopeOffset,
                                          ref.range.offset);
         if (local != nullptr && !local->typeName.empty()) {
-            return local->typeName;
+            return expandAliasType(local->typeName, snapshot);
         }
-        /* A type name used as receiver: Type::member and
-           Type.member both land here. */
+        if (local != nullptr) return "";
         return ref.qualifier;
     }
 
@@ -882,6 +1359,15 @@ struct FeatureResolver {
         if (snapshot == nullptr) {
             return result;
         }
+        if (ref.targetOffset != 0) {
+            for (const Symbol &symbol :
+                 snapshot->file().symbols) {
+                if (symbol.nameRange.offset == ref.targetOffset) {
+                    result.push_back(symbol);
+                    return result;
+                }
+            }
+        }
         /* alias::name */
         if (!ref.qualifier.empty() &&
             importNamed(*snapshot, ref.qualifier) != nullptr &&
@@ -890,6 +1376,12 @@ struct FeatureResolver {
             auto target = importTarget(*snapshot, ref.qualifier);
             result = topLevelIn(target, ref.name);
             if (!result.empty()) {
+                return result;
+            }
+            /* alias::Enum::Variant carries qualifier Enum in
+               the member reference; handled below. */
+            if (ref.role != ReferenceRole::Variant &&
+                ref.role != ReferenceRole::Call) {
                 return result;
             }
         }
@@ -902,15 +1394,30 @@ struct FeatureResolver {
                 if (!result.empty()) {
                     return result;
                 }
-                /* A known receiver form resolves only against
-                   that form: a SHARED container method is not
-                   the bare container method, and the reverse. */
-                if (isContainerRendered(
-                        expandAliasType(receiver, snapshot))) {
+                if (auto core = coreMethodNamed(receiver, ref.name)) {
+                    Symbol symbol = syntheticSymbol(
+                        core->name, SymbolKind::Method, core->detail,
+                        core->signature, core->container,
+                        "Core method: no source declaration; definition has no location.");
+                    symbol.parameterNames = core->parameterNames;
+                    symbol.parameterTypes = core->parameterTypes;
+                    symbol.returnType =
+                        "IMMUTABLE VALUE " + core->returnType;
+                    symbol.typeName = receiver;
+                    result.push_back(symbol);
                     return result;
                 }
+                if (auto field = builtinFieldSymbol(receiver, ref.name)) {
+                    result.push_back(*field);
+                    return result;
+                }
+                /* Known receiver: never fall back to a
+                   same-named member of another type. */
+                return result;
             }
-            return membersNamed("", ref.name, true);
+            result = membersNamed("", ref.name, true);
+            if (result.size() == 1) return result;
+            return {};
         }
         if (ref.role == ReferenceRole::Variant ||
             (ref.role == ReferenceRole::Qualified &&
@@ -918,19 +1425,67 @@ struct FeatureResolver {
             (ref.role == ReferenceRole::Call &&
              !ref.qualifier.empty())) {
             result = membersNamed(ref.qualifier, ref.name, false);
+            /* Filter to the enum/type identity when the
+               qualifier resolves in this file or an import:
+               same container spelling in another module is
+               a different declaration. */
             if (!result.empty()) {
+                auto decl = typeDeclIn(snapshot, ref.qualifier);
+                if (!decl.has_value()) {
+                    for (const Import &import :
+                         snapshot->file().imports) {
+                        auto target =
+                            importTarget(*snapshot, import.alias);
+                        decl = typeDeclIn(target, ref.qualifier);
+                        if (decl.has_value()) break;
+                    }
+                }
+                if (decl.has_value()) {
+                    std::vector<Symbol> filtered;
+                    for (const Symbol &candidate : result) {
+                        if (candidate.parentOffset ==
+                                decl->symbol.nameRange.offset &&
+                            candidate.uri == decl->symbol.uri) {
+                            filtered.push_back(candidate);
+                        }
+                    }
+                    if (!filtered.empty()) return filtered;
+                    /* Parent identity may be absent for
+                       class-body members; fall through only
+                       when the candidate file is the decl
+                       file. */
+                    for (const Symbol &candidate : result) {
+                        if (candidate.uri == decl->symbol.uri)
+                            filtered.push_back(candidate);
+                    }
+                    if (!filtered.empty()) return filtered;
+                    return {};
+                }
                 return result;
             }
-            /* Enum::Variant where the enum lives in an imported
-               file reached as alias::Enum::Variant: the member
-               reference only carries the enum name. */
-            if (ref.role == ReferenceRole::Variant ||
-                ref.role == ReferenceRole::Call) {
-                return membersNamed("", ref.name, true);
+            if (auto variant =
+                    builtinVariantSymbol(ref.qualifier, ref.name)) {
+                result.push_back(*variant);
+                return result;
             }
+            if (ref.role == ReferenceRole::Call) {
+                /* Constructor: NEW Type(...) records the type
+                   name as the call; Type::NEW likewise. */
+                std::string typeName =
+                    ref.name == "NEW" || ref.name == "CONSTRUCTOR"
+                        ? ref.qualifier
+                        : ref.name;
+                result = topLevelIn(snapshot, typeName);
+                if (!result.empty()) return result;
+                if (const BuiltinType *type =
+                        builtinTypeNamed(typeName)) {
+                    result.push_back(builtinTypeSymbol(*type));
+                    return result;
+                }
+            }
+            return result;
         }
         if (ref.role == ReferenceRole::Qualified) {
-            /* The qualifier itself: a module alias or a type. */
             {
                 SnapshotIndex &built = indexFor(snapshot);
                 auto found = built.modules.find(ref.name);
@@ -944,16 +1499,30 @@ struct FeatureResolver {
             if (!result.empty()) {
                 return result;
             }
+            if (const BuiltinType *type =
+                    builtinTypeNamed(ref.name)) {
+                result.push_back(builtinTypeSymbol(*type));
+                return result;
+            }
+            /* Collect every import candidate instead of
+               silently choosing the first module. */
+            std::set<std::string> seen;
             for (const Import &import : snapshot->file().imports) {
                 auto target = importTarget(*snapshot, import.alias);
-                result = topLevelIn(target, ref.name);
-                if (!result.empty()) {
-                    return result;
+                for (const Symbol &candidate :
+                     topLevelIn(target, ref.name)) {
+                    std::string key =
+                        candidate.uri + "#" +
+                        std::to_string(candidate.nameRange.offset);
+                    if (seen.insert(key).second)
+                        result.push_back(candidate);
                 }
             }
             return result;
         }
-        /* Plain name: local, then top level, then use. */
+        /* Plain name: local, then top level, then use,
+           then language builtins. A local or declared name
+           shadows a builtin of the same spelling. */
         if (const Symbol *local =
                 localNamed(snapshot, ref.name, ref.scopeOffset,
                            ref.range.offset)) {
@@ -970,6 +1539,29 @@ struct FeatureResolver {
             if (found != built.modules.end()) {
                 result.push_back(
                     snapshot->file().symbols[found->second]);
+                return result;
+            }
+        }
+        if (ref.role == ReferenceRole::Type ||
+            ref.role == ReferenceRole::Qualified) {
+            if (const BuiltinType *type =
+                    builtinTypeNamed(ref.name)) {
+                result.push_back(builtinTypeSymbol(*type));
+                return result;
+            }
+        }
+        if (const Builtin *builtin = builtinNamed(ref.name)) {
+            result.push_back(builtinFunctionSymbol(*builtin));
+            return result;
+        }
+        if (const BuiltinType *type = builtinTypeNamed(ref.name)) {
+            result.push_back(builtinTypeSymbol(*type));
+            return result;
+        }
+        for (const char *qualifier : {"Maybe", "Result"}) {
+            if (auto variant =
+                    builtinVariantSymbol(qualifier, ref.name)) {
+                result.push_back(*variant);
                 return result;
             }
         }
@@ -1023,6 +1615,9 @@ struct FeatureResolver {
                     symbol.name == decl.name &&
                     symbol.kind == decl.kind &&
                     symbol.container == decl.container &&
+                    symbol.receiverPattern ==
+                        decl.receiverPattern &&
+                    symbol.uri == decl.uri &&
                     symbol.isStatic == decl.isStatic &&
                     symbol.scopeOffset == 0) {
                     result.push_back(symbol);
@@ -1036,6 +1631,12 @@ struct FeatureResolver {
     }
 
     static bool sameDecl(const Symbol &left, const Symbol &right) {
+        if (isSynthetic(left) || isSynthetic(right)) {
+            return left.uri == right.uri &&
+                   left.name == right.name &&
+                   left.container == right.container &&
+                   left.detail == right.detail;
+        }
         return left.uri == right.uri && left.name == right.name &&
                left.nameRange.offset == right.nameRange.offset;
     }

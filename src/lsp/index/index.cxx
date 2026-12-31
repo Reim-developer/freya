@@ -990,6 +990,32 @@ std::string Index::importPathForFile(
             return declared.first;
         }
     }
+    /* A declared crate or module nobody imports yet is
+       exactly what an import quickfix offers: the declared
+       graph only carries reachable modules, so also read
+       the literal declarations in build.frey. */
+    std::string root = projectRootFor(fromPath);
+    if (root.empty()) return "";
+    std::string buildText;
+    if (!readFile(joinPath(root, "build.frey"), buildText,
+                  kMaxBackgroundFileBytes)) {
+        return "";
+    }
+    for (const char *method : {"crate", "public_module", "module"}) {
+        std::string needle = std::string(".") + method + "(";
+        std::size_t at = 0;
+        while ((at = buildText.find(needle, at)) !=
+               std::string::npos) {
+            std::string name;
+            std::string file;
+            if (literalCallArgs(buildText, at + needle.size(),
+                                name, file) &&
+                normalizePath(joinPath(root, file)) == target) {
+                return name;
+            }
+            at += needle.size();
+        }
+    }
     return "";
 }
 

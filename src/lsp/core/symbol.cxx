@@ -21,6 +21,7 @@ int lspSymbolKind(SymbolKind kind) {
     case SymbolKind::Parameter: return 13;
     case SymbolKind::Variable: return 13;
     case SymbolKind::TypeParameter: return 26;
+    case SymbolKind::Implement: return 3; /* Namespace */
     }
     return 13;
 }
@@ -43,6 +44,7 @@ const char *symbolKindName(SymbolKind kind) {
     case SymbolKind::Parameter: return "parameter";
     case SymbolKind::Variable: return "variable";
     case SymbolKind::TypeParameter: return "type parameter";
+    case SymbolKind::Implement: return "implement";
     }
     return "symbol";
 }

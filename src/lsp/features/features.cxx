@@ -38,42 +38,6 @@ bool isValidIdentifier(const std::string &name) {
 }
 
 
-/* Named blocks close with END KIND name, so renaming a
-   declaration also renames its closing name. Scan the
-   declaration file for END KIND <name> occurrences and
-   return the name ranges. */
-static std::vector<ByteRange> namedEndRanges(
-    const std::string &text, const std::string &name) {
-    static const char *kinds[] = {
-        "FUNCTION", "CLASS", "STRUCTURE", "ENUMERATION",
-        "TRAIT", "IMPLEMENT", "PROPERTY", "ANNOTATION",
-    };
-    std::vector<ByteRange> ranges;
-    for (const char *kind : kinds) {
-        std::string needle = std::string("END ") + kind + " " + name;
-        std::size_t at = 0;
-        while ((at = text.find(needle, at)) != std::string::npos) {
-            std::size_t nameAt = at + needle.size() - name.size();
-            std::size_t after = at + needle.size();
-            bool boundaryBefore =
-                at == 0 ||
-                !(std::isalnum(static_cast<unsigned char>(
-                      text[at - 1])) ||
-                  text[at - 1] == '_');
-            bool boundaryAfter =
-                after >= text.size() ||
-                !(std::isalnum(static_cast<unsigned char>(
-                      text[after])) ||
-                  text[after] == '_');
-            if (boundaryBefore && boundaryAfter) {
-                ranges.push_back({nameAt, name.size()});
-            }
-            at = after;
-        }
-    }
-    return ranges;
-}
-
 JsonBuilder::Value Features::positionJson(JsonBuilder &json,
                                           Position position) {
     JsonBuilder::Value result = json.object();
@@ -154,17 +118,14 @@ JsonBuilder::Value Features::hover(
                    }
                    return false;
                }()) {
-    } else if (isBuiltinName(occurrence.name)) {
-        for (const Builtin &builtin : builtins()) {
-            if (occurrence.name == builtin.name) {
-                markdown = "```freya\n" + std::string(builtin.detail) +
-                           "\n```\n\nBuiltin: no import needed.";
-            }
-        }
-    } else if (std::find(builtinTypes().begin(), builtinTypes().end(),
-                         occurrence.name) != builtinTypes().end()) {
-        markdown = "```freya\ntype " + occurrence.name +
-                   "\n```\n\nBuiltin type.";
+    } else if (const Builtin *builtin =
+                   builtinNamed(occurrence.name)) {
+        markdown = "```freya\n" + std::string(builtin->detail) +
+                   "\n```\n\n" + builtin->documentation;
+    } else if (const BuiltinType *type =
+                   builtinTypeNamed(occurrence.name)) {
+        markdown = "```freya\n" + std::string(type->detail) +
+                   "\n```\n\n" + type->documentation;
     } else {
         return json.null();
     }
@@ -194,6 +155,9 @@ JsonBuilder::Value Features::definition(
     JsonBuilder::Value result = json.array();
     std::set<std::string> seen;
     for (const Symbol &decl : occurrence.declarations) {
+        if (isSynthetic(decl)) {
+            continue;
+        }
         std::string key = decl.uri + ":" +
                           std::to_string(decl.nameRange.offset);
         if (!seen.insert(key).second) {
@@ -204,6 +168,9 @@ JsonBuilder::Value Features::definition(
                                            : file->text();
         json.push(result, locationJson(json, decl.uri, text,
                                        decl.nameRange));
+    }
+    if (seen.empty()) {
+        return json.null();
     }
     return result;
 }
@@ -221,6 +188,7 @@ JsonBuilder::Value Features::references(
     const Symbol &decl = occurrence.declarations.front();
     if (includeDeclaration) {
         for (const Symbol &member : resolver.overloadSet(decl)) {
+            if (isSynthetic(member)) continue;
             auto file = index_.findByUri(member.uri);
             json.push(result,
                       locationJson(json, member.uri,
@@ -281,8 +249,10 @@ std::optional<std::string> Features::prepareRename(
         return std::string("no symbol at this position to rename");
     }
     const Symbol &decl = occurrence.declarations.front();
-    if (decl.detail.find("constructor(") != std::string::npos ||
-        decl.name == "SELF") {
+    if (isSynthetic(decl) || decl.name == "SELF" ||
+        decl.name == "NEW" || decl.name == "CONSTRUCTOR" ||
+        decl.kind == SymbolKind::Implement ||
+        decl.kind == SymbolKind::Module) {
         return std::string("this name is fixed by the language");
     }
     Document document(snapshot->uri(), snapshot->text(), 0);
@@ -311,7 +281,10 @@ std::optional<std::string> Features::rename(
         return std::string("no symbol at this position to rename");
     }
     const Symbol &decl = occurrence.declarations.front();
-    if (decl.name == "SELF" || decl.name == "NEW") {
+    if (isSynthetic(decl) || decl.name == "SELF" ||
+        decl.name == "NEW" || decl.name == "CONSTRUCTOR" ||
+        decl.kind == SymbolKind::Implement ||
+        decl.kind == SymbolKind::Module) {
         return std::string("this name is fixed by the language");
     }
     /* WorkspaceEdit with documentChanges, so each file edit
@@ -330,10 +303,6 @@ std::optional<std::string> Features::rename(
         }
         byUri[member.uri].emplace_back(memberFile,
                                        member.nameRange);
-        for (ByteRange range :
-             namedEndRanges(memberFile->text(), decl.name)) {
-            byUri[member.uri].emplace_back(memberFile, range);
-        }
     }
     for (const auto &[file, ref] : resolver.referencesTo(decl)) {
         byUri[file->uri()].emplace_back(file, ref.range);

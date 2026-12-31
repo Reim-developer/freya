@@ -32,6 +32,7 @@ enum class SymbolKind {
     Parameter,
     Variable,
     TypeParameter,
+    Implement,
 };
 
 struct ByteRange {
@@ -49,8 +50,16 @@ struct Symbol {
     std::string uri;
     ByteRange nameRange;
     ByteRange fullRange;
-    /* Signature or declaration line, for hover and completion. */
+    /* Signature or declaration line, for hover and completion.
+       A member detail carries its enclosing declaration
+       header (structure, trait, implement, class) on the
+       line before the member line, so generic bounds and
+       the implement receiver and trait stay visible. */
     std::string detail;
+    /* One-line callable signature for signature help: the
+       declaration line without annotations or the enclosing
+       header. Empty for non-callables. */
+    std::string signature;
     /* Doc comment text above the declaration, when present. */
     std::string documentation;
     /* Enclosing declaration name: struct of a field, function
@@ -66,6 +75,20 @@ struct Symbol {
     std::string receiverPattern;
     std::vector<std::string> receiverTypeParams;
     bool isPublic = false;
+    /* Visibility tier as written: 0 PRIVATE, 1 PUBLIC,
+       2 EXPORT, -1 when the declaration carries none
+       (implement blocks, variants, locals). isPublic is
+       tier >= 1, the access question; detail and the
+       signature fingerprint need the exact tier. */
+    int visibility = -1;
+    /* Byte offset of the enclosing declaration (structure,
+       enumeration, trait, class, implement block), or 0.
+       Identity, not the container name: a member name may
+       equal another container name. */
+    std::size_t parentOffset = 0;
+    /* A trait method signature or foreign/native
+       declaration has no body and no named END. */
+    bool hasBody = true;
     bool isStatic = false;
     bool isAsync = false;
     /* One member of an explicit overload set: hover,
@@ -79,8 +102,10 @@ struct Symbol {
     /* typeName came from the initializer, not an annotation:
        an inlay hint may show it, hover states it as inferred. */
     bool typeIsInferred = false;
-    /* Parameter names and types for functions and methods,
-       in order, for signature help and inlay hints. */
+    /* Parameter names and rendered parameters (binding
+       mode, name, type, default, variadic marker) for
+       functions, methods, and function-typed bindings, in
+       order, for signature help and inlay hints. */
     std::vector<std::string> parameterNames;
     std::vector<std::string> parameterTypes;
     std::string returnType;
@@ -126,6 +151,19 @@ struct Reference {
     /* Parallel to argumentRanges: the argument was written
        with an explicit name, so no hint is needed. */
     std::vector<bool> argumentNamed;
+    /* Rendered receiver type for Field and Method when
+       analysis could determine it from the receiver
+       expression, not only a plain local name: a call
+       result, a field, a construction, a literal. Empty
+       when unknown; resolution then falls back to the
+       qualifier name and, failing that, reports every
+       candidate instead of guessing one. */
+    std::string receiverType;
+    /* Same-file declaration identity for occurrences the
+       syntax binds directly, such as the name in a named
+       END: the declaration name offset. Zero means resolve
+       by name, scope, and container as usual. */
+    std::size_t targetOffset = 0;
 };
 
 struct Import {
@@ -142,6 +180,7 @@ struct Import {
     std::string alias;
     ByteRange range; /* the AS alias, or the item name */
     bool isPublic = false;
+    int visibility = -1; /* 0 PRIVATE, 1 PUBLIC, 2 EXPORT */
     bool synthetic = false;
 };
 
@@ -162,10 +201,25 @@ struct FileSymbols {
         std::string name;
         std::string asName;
         bool isPublic = false;
+        int visibility = -1;
         ByteRange range;
     };
     std::vector<Use> uses;
-    /* Inlay hints naming what an [auto capture] anonymous
+    /* Lexical scopes: function, lambda, and block scopes
+       with their parent, so a binding declared in a match
+       arm, select arm, loop, or anonymous function is not
+       visible after it. Ranges are byte offsets; the end
+       is where the next sibling statement begins, or the
+       end of the enclosing declaration. */
+    struct Scope {
+        std::size_t id = 0;
+        std::size_t parent = 0;
+        std::size_t start = 0;
+        std::size_t end = 0;
+        int depth = 0;
+    };
+    std::vector<Scope> scopes;
+    /* Inlay hints naming what an AUTO CAPTURE anonymous
        function actually captures, at the end of its capture
        list. */
     struct CaptureHint {
