@@ -207,8 +207,8 @@ void test_regression_243_formatter_end_indent(void) {
     /* END IMPLEMENT ARRAY names a container receiver form;
        it does not open an array literal and swallow the
        following declarations. Bare and SHARED ARRAY, Map,
-       and Set implements format idempotently beside an
-       ordinary array literal. */
+       and Set trait and inherent implements format
+       idempotently beside an ordinary array literal. */
     formatted = format_exact(
         "PRIVATE TRAIT Show:\n"
         "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
@@ -233,6 +233,16 @@ void test_regression_243_formatter_end_indent(void) {
         "\t\tRETURN \"set\"\n"
         "\t  END FUNCTION show\n"
         "END IMPLEMENT Set\n"
+        "IMPLEMENT ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION tag(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tRETURN 1\n"
+        "\t  END FUNCTION tag\n"
+        "END IMPLEMENT ARRAY\n"
+        "GENERIC IMPLEMENT SHARED Map OF K TO V WHERE K: Hash, V: typing::AnyType:\n"
+        "\tPUBLIC FUNCTION tag(IMMUTABLE VALUE SELF: SHARED Map OF K TO V) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tRETURN 2\n"
+        "\t  END FUNCTION tag\n"
+        "END IMPLEMENT Map\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
         "\tprint(xs.show())\n"
@@ -264,6 +274,18 @@ void test_regression_243_formatter_end_indent(void) {
         "\t\tRETURN \"set\"\n"
         "\t  END FUNCTION show\n"
         "END IMPLEMENT Set\n"
+        "\n"
+        "IMPLEMENT ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION tag(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tRETURN 1\n"
+        "\t  END FUNCTION tag\n"
+        "END IMPLEMENT ARRAY\n"
+        "\n"
+        "GENERIC IMPLEMENT SHARED Map OF K TO V WHERE K: Hash, V: typing::AnyType:\n"
+        "\tPUBLIC FUNCTION tag(IMMUTABLE VALUE SELF: SHARED Map OF K TO V) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tRETURN 2\n"
+        "\t  END FUNCTION tag\n"
+        "END IMPLEMENT Map\n"
         "\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"

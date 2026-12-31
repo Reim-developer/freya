@@ -987,6 +987,23 @@ static int convert_unify(FreyaChecker *checker,
     return 1;
 }
 
+int freya_checker_receiver_patterns_overlap(
+    FreyaChecker *checker, const FreyaImplementDecl *left,
+    const FreyaImplementDecl *right) {
+    ConvertOverlap overlap;
+    if (!freya_checker_is_trait_receiver_type(left->receiver) ||
+        !freya_checker_is_trait_receiver_type(right->receiver) ||
+        left->receiver->kind != right->receiver->kind ||
+        left->receiver->is_shared != right->receiver->is_shared) {
+        return 0;
+    }
+    overlap.implement[0] = left;
+    overlap.implement[1] = right;
+    freya_vec_init(&overlap.bindings, sizeof(ConvertBinding));
+    return convert_unify(checker, &overlap, left->receiver, 0,
+                         right->receiver, 1, 0);
+}
+
 static int trait_implements_overlap(
     FreyaChecker *checker, const FreyaImplementDecl *left,
     const FreyaImplementDecl *right, int include_trait_args) {
@@ -994,12 +1011,10 @@ static int trait_implements_overlap(
     size_t i;
     if (left->trait_name == NULL || right->trait_name == NULL ||
         strcmp(left->trait_name, right->trait_name) != 0 ||
-        !freya_checker_is_trait_receiver_type(left->receiver) ||
-        !freya_checker_is_trait_receiver_type(right->receiver) ||
-        left->receiver->kind != right->receiver->kind ||
-        left->receiver->is_shared != right->receiver->is_shared ||
         (include_trait_args &&
-         left->trait_args.count != right->trait_args.count)) {
+         left->trait_args.count != right->trait_args.count) ||
+        !freya_checker_receiver_patterns_overlap(checker, left,
+                                                 right)) {
         return 0;
     }
     overlap.implement[0] = left;
@@ -1063,6 +1078,12 @@ static int receiver_pattern_mentions_param(const FreyaType *type,
     return 0;
 }
 
+typedef struct {
+    const FreyaImplementDecl *implement;
+    const FreyaFunction *method;
+    size_t implement_index;
+} ContainerInherentMethod;
+
 static void validate_impls(FreyaChecker *checker) {
     size_t i;
     size_t j;
@@ -1083,6 +1104,15 @@ static void validate_impls(FreyaChecker *checker) {
     FreyaVec container_trait_seen;
     freya_vec_init(&container_trait_seen,
                    sizeof(const FreyaImplementDecl *));
+    /* Earlier plain inherent methods on container
+       receivers, with their implement index: the duplicate
+       rule is receiver-pattern overlap in the exact form,
+       so a generic pattern beside a concrete receiver it
+       covers is one method declared twice, while concrete
+       receivers with different element types coexist. */
+    FreyaVec container_inherent_seen;
+    freya_vec_init(&container_inherent_seen,
+                   sizeof(ContainerInherentMethod));
     const char **receiver_names = (const char **)freya_arena_alloc(
         checker->arena, sizeof(const char *) *
                    (checker->program->implement_blocks.count == 0 ? 1
@@ -1156,14 +1186,14 @@ static void validate_impls(FreyaChecker *checker) {
                                     name_buffer,
                                     sizeof name_buffer));
             }
-        } else if (implement->receiver->kind != FREYA_TYPE_STRUCT &&
-                   implement->receiver->kind != FREYA_TYPE_ENUM &&
+        } else if (!freya_checker_is_trait_receiver_type(
+                       implement->receiver) &&
                    implement->receiver->kind != FREYA_TYPE_ERROR) {
             char name_buffer[160];
             freya_checker_diag(
                 checker, implement->span, FREYA_DIAG_TYPE_MISMATCH,
-                "inherent implement receiver must be a structure "
-                "or enumeration type, found %s",
+                "inherent implement receiver must be a structure, "
+                "enumeration, ARRAY, Map, or Set type, found %s",
                 freya_type_name(implement->receiver, name_buffer,
                                 sizeof name_buffer));
         }
@@ -1634,6 +1664,58 @@ static void validate_impls(FreyaChecker *checker) {
                          "method '%s' is already declared for "
                          "type %s",
                          method->name, receiver_names[i]);
+                }
+                if (implement->trait_name == NULL &&
+                    !method->is_overload &&
+                    (implement->receiver->kind ==
+                         FREYA_TYPE_ARRAY ||
+                     implement->receiver->kind == FREYA_TYPE_MAP ||
+                     implement->receiver->kind ==
+                         FREYA_TYPE_SET)) {
+                    size_t earlier_index;
+                    for (earlier_index = 0;
+                         earlier_index <
+                             container_inherent_seen.count;
+                         earlier_index++) {
+                        const ContainerInherentMethod *earlier =
+                            (const ContainerInherentMethod *)
+                                freya_vec_get(
+                                    &container_inherent_seen,
+                                    earlier_index);
+                        if (strcmp(earlier->method->name,
+                                   method->name) != 0 ||
+                            strcmp(receiver_names
+                                       [earlier
+                                            ->implement_index],
+                                   receiver_names[i]) == 0) {
+                            /* The identical receiver pattern
+                               is the inherent_seen duplicate
+                               above. */
+                            continue;
+                        }
+                        if (freya_checker_receiver_patterns_overlap(
+                                checker, earlier->implement,
+                                implement)) {
+                            freya_checker_diag(
+                                checker, method->span,
+                                FREYA_DIAG_NAME_DUPLICATE,
+                                "method '%s' is already "
+                                "declared for type %s",
+                                method->name,
+                                receiver_names[i]);
+                            break;
+                        }
+                    }
+                    {
+                        ContainerInherentMethod record;
+                        record.implement = implement;
+                        record.method = method;
+                        record.implement_index = i;
+                        FREYA_VEC_PUSH(checker->arena,
+                                       &container_inherent_seen,
+                                       ContainerInherentMethod,
+                                       record);
+                    }
                 }
             }
         }

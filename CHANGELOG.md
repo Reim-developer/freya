@@ -100,7 +100,13 @@ in the superseded 0.2.0 section.
   rest, including a `zip` argument) dispatch the same
   exact-form implement; a form with no implement keeps builtin
   element iteration. Overlapping patterns in one form are
-  duplicate implements. A container or `SHARED DYNAMIC` value has
+  duplicate implements. An inherent implement may also name an
+  exact bare or `SHARED` container receiver pattern, with
+  pattern-bound generic parameters, overlap duplicate
+  detection, and overload sets per exact form; resolution is
+  inherent, then trait, then core, so an inherent container
+  method shadows a trait or core method of the same name.
+  A container or `SHARED DYNAMIC` value has
   no C ABI mapping in either form: crossing a `FOREIGN` boundary
   directly, through a type alias or alias chain, as a represented
   structure field, inside a callback, or in a variadic tail is a

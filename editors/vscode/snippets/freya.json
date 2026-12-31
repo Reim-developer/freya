@@ -224,5 +224,16 @@
     ],
     "description": "Trait implement for the SHARED array form, distinct from the bare form",
     "prefix": "shared trait implement"
+  },
+  "Inherent container implement": {
+    "body": [
+      "IMPLEMENT ARRAY OF ${1:integer}:",
+      "\tPUBLIC FUNCTION ${2:method}(IMMUTABLE VALUE SELF: ARRAY OF $1) RETURNS IMMUTABLE VALUE ${3:void}:",
+      "\t\t$0",
+      "\t  END FUNCTION $2",
+      "END IMPLEMENT ARRAY"
+    ],
+    "description": "Inherent implement for the bare array form, distinct from the SHARED form",
+    "prefix": "inherent container implement"
   }
 }

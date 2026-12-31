@@ -1802,10 +1802,11 @@ static void completion_cache_session() {
 }
 
 
-/* Bare and SHARED container trait implements are distinct
-   in hover, completion, document symbols, and semantic
-   token resolution: each receiver form resolves only to
-   its exact implement, including a generic Map pattern. */
+/* Bare and SHARED container trait and inherent implements
+   are distinct in hover, completion, document symbols,
+   and semantic token resolution: each receiver form
+   resolves only to its exact implement, including a
+   generic Map pattern. */
 static void container_trait_session() {
     using namespace freya::lsp;
     static const char *TEXT =
@@ -1833,6 +1834,16 @@ static void container_trait_session() {
         "\t\tRETURN \"shared map\"\n"
         "\tEND FUNCTION show\n"
         "END IMPLEMENT Map\n"
+        "IMPLEMENT ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION tag(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tRETURN 1\n"
+        "\tEND FUNCTION tag\n"
+        "END IMPLEMENT ARRAY\n"
+        "IMPLEMENT SHARED ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION tag(IMMUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tRETURN 2\n"
+        "\tEND FUNCTION tag\n"
+        "END IMPLEMENT ARRAY\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
         "\tIMMUTABLE VALUE VARIABLE ys: SHARED ARRAY OF integer = xs AS SHARED ARRAY OF integer\n"
@@ -1842,6 +1853,8 @@ static void container_trait_session() {
         "\tprint(ys.show())\n"
         "\tprint(m.show())\n"
         "\tprint(sm.show())\n"
+        "\tprint(xs.tag())\n"
+        "\tprint(ys.tag())\n"
         "END FUNCTION main\n";
     Index index;
     Features features(index, PositionEncoding::Utf8,
@@ -1880,6 +1893,17 @@ static void container_trait_session() {
     check(contains(shared_map_hover,
                    "SHARED Map OF K TO V::show"),
           "container hover generic shared map");
+    std::string bare_tag_hover =
+        call(&Features::hover, "xs.tag()", 4);
+    check(contains(bare_tag_hover, "ARRAY OF integer::tag") &&
+              !contains(bare_tag_hover,
+                        "SHARED ARRAY OF integer::tag"),
+          "container hover inherent bare exact form");
+    std::string shared_tag_hover =
+        call(&Features::hover, "ys.tag()", 4);
+    check(contains(shared_tag_hover,
+                   "SHARED ARRAY OF integer::tag"),
+          "container hover inherent shared exact form");
     std::string bare_completion =
         call(&Features::completion, "xs.show()", 3);
     check(contains(bare_completion, "ARRAY OF integer::show") &&

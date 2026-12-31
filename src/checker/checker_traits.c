@@ -725,6 +725,36 @@ static int unify_receiver_pattern(
     return 1;
 }
 
+int freya_checker_unify_receiver_pattern(
+    FreyaChecker *checker, const FreyaImplementDecl *implement,
+    const FreyaType *receiver, FreyaVec *args_out) {
+    FreyaType **bindings = (FreyaType **)freya_arena_alloc(
+        checker->arena,
+        sizeof(FreyaType *) *
+            (implement->type_params.count == 0
+                 ? 1
+                 : implement->type_params.count));
+    size_t j;
+    memset(bindings, 0,
+           sizeof(FreyaType *) *
+               (implement->type_params.count == 0
+                    ? 1
+                    : implement->type_params.count));
+    if (!unify_receiver_pattern(implement, implement->receiver,
+                                receiver, bindings, 0)) {
+        return 0;
+    }
+    freya_vec_init(args_out, sizeof(FreyaType *));
+    for (j = 0; j < implement->type_params.count; j++) {
+        if (bindings[j] == NULL) {
+            return 0;
+        }
+        FREYA_VEC_PUSH(checker->arena, args_out, FreyaType *,
+                       bindings[j]);
+    }
+    return 1;
+}
+
 /* Finds the implement of a trait for a structure, enumeration,
    or container receiver type. Bare and SHARED container forms
    are distinct receiver patterns.

@@ -112,8 +112,12 @@ There is no orphan rule: an implement may live in any module, and the
 duplicate check is program-wide. A trait implement for a primitive
 type, a tuple, a function type, or a `SHARED DYNAMIC` type is an
 error; primitives already implement the builtin traits below. An
-inherent implement remains for a structure or enumeration receiver
-only.
+inherent implement names the same receiver forms, structure,
+enumeration, or exact bare or `SHARED` container pattern; see
+[Declarations](declarations.md#implement-blocks-and-methods).
+Method resolution is inherent first, then trait, then core, so
+an inherent container method shadows a trait or core method of
+the same name.
 
 ```freya run
 PRIVATE TRAIT Show:

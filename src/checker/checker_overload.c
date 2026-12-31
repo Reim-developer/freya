@@ -338,6 +338,8 @@ static void validate_set(FreyaChecker *checker, const char *name,
             candidate.implement = member->implement;
             freya_vec_init(&candidate.type_args,
                            sizeof(FreyaType *));
+            freya_vec_init(&candidate.implement_args,
+                           sizeof(FreyaType *));
             FREYA_VEC_PUSH(checker->arena,
                            &checker->overload_methods,
                            FreyaOverloadCandidate, candidate);
@@ -676,6 +678,8 @@ static void receiver_type_key(FreyaChecker *checker, FreyaVec *text,
         return;
     }
     key_append_size(checker, text, (size_t)type->kind);
+    key_append(checker, text,
+               type->is_shared ? "shared;" : "bare;");
     key_append_name(checker, text, type->struct_name);
     if (type->elem == NULL) {
         key_append(checker, text, "elem0;");
@@ -749,6 +753,9 @@ static const char *overlap_key(FreyaChecker *checker,
     freya_vec_init(&text, sizeof(char));
     key_append_size(checker, &text,
                     (size_t)implement->receiver->kind);
+    key_append(checker, &text,
+               implement->receiver->is_shared ? "shared;"
+                                               : "bare;");
     key_append_name(checker, &text,
                     implement->receiver->struct_name);
     key_append_size(checker, &text,
@@ -880,11 +887,17 @@ static void validate_method_sets(FreyaChecker *checker) {
        one lookup: a second alpha pattern in its bucket, or
        a representative pattern that is not its own, is the
        overlapping set, with the generic side required on
-       the overload member when the plain side is concrete. */
+       the overload member when the plain side is concrete.
+       A container pattern is richer than an instantiation
+       of one declaration, so container members check exact
+       receiver-pattern overlap instead of the bucket. */
     {
         FreyaNameIndex bucket_index;
         FreyaVec buckets;
+        FreyaVec container_overloads;
         freya_vec_init(&buckets, sizeof(OverlapBucket));
+        freya_vec_init(&container_overloads,
+                       sizeof(FreyaOverloadCandidate));
         freya_name_index_init(&bucket_index, 64);
         for (i = 0; i < checker->program->implement_blocks.count;
              i++) {
@@ -892,8 +905,7 @@ static void validate_method_sets(FreyaChecker *checker) {
                 (const FreyaImplementDecl *)freya_vec_get(
                     &checker->program->implement_blocks, i);
             if (implement->trait_name != NULL ||
-                implement->receiver == NULL ||
-                implement->receiver->struct_name == NULL) {
+                implement->receiver == NULL) {
                 continue;
             }
             for (j = 0; j < implement->methods.count; j++) {
@@ -904,6 +916,25 @@ static void validate_method_sets(FreyaChecker *checker) {
                 size_t value;
                 OverlapBucket *bucket;
                 if (!method->is_overload) {
+                    continue;
+                }
+                if (implement->receiver->kind ==
+                        FREYA_TYPE_ARRAY ||
+                    implement->receiver->kind == FREYA_TYPE_MAP ||
+                    implement->receiver->kind ==
+                        FREYA_TYPE_SET) {
+                    FreyaOverloadCandidate candidate;
+                    candidate.function =
+                        (FreyaFunction *)method;
+                    candidate.implement = implement;
+                    freya_vec_init(&candidate.type_args,
+                                   sizeof(FreyaType *));
+                    freya_vec_init(&candidate.implement_args,
+                                   sizeof(FreyaType *));
+                    FREYA_VEC_PUSH(checker->arena,
+                                   &container_overloads,
+                                   FreyaOverloadCandidate,
+                                   candidate);
                     continue;
                 }
                 key = overlap_key(checker, implement, method);
@@ -928,8 +959,7 @@ static void validate_method_sets(FreyaChecker *checker) {
                 (const FreyaImplementDecl *)freya_vec_get(
                     &checker->program->implement_blocks, i);
             if (implement->trait_name != NULL ||
-                implement->receiver == NULL ||
-                implement->receiver->struct_name == NULL) {
+                implement->receiver == NULL) {
                 continue;
             }
             for (j = 0; j < implement->methods.count; j++) {
@@ -943,6 +973,44 @@ static void validate_method_sets(FreyaChecker *checker) {
                 if (method->is_overload ||
                     !freya_name_index_get(&overload_names,
                                           method->name, NULL)) {
+                    continue;
+                }
+                if (implement->receiver->kind ==
+                        FREYA_TYPE_ARRAY ||
+                    implement->receiver->kind == FREYA_TYPE_MAP ||
+                    implement->receiver->kind ==
+                        FREYA_TYPE_SET) {
+                    size_t k;
+                    overlaps = 0;
+                    for (k = 0;
+                         k < container_overloads.count && !overlaps;
+                         k++) {
+                        const FreyaOverloadCandidate *member =
+                            (const FreyaOverloadCandidate *)
+                                freya_vec_get(
+                                    &container_overloads, k);
+                        overlaps =
+                            strcmp(member->function->name,
+                                   method->name) == 0 &&
+                            !receiver_alpha_equal(
+                                member->implement, implement) &&
+                            freya_checker_receiver_patterns_overlap(
+                                checker, member->implement,
+                                implement);
+                    }
+                    if (!overlaps) {
+                        continue;
+                    }
+                    checker->diags->current_file = method->file;
+                    freya_checker_diag(
+                        checker, method->span,
+                        FREYA_DIAG_OVERLOAD_INVALID,
+                        "'%s' shares its name with an "
+                        "overload set on an instantiation "
+                        "of its receiver; every member of "
+                        "an overload set must carry the "
+                        "'OVERLOAD' marker",
+                        method->name);
                     continue;
                 }
                 key = overlap_key(checker, implement, method);
@@ -1081,6 +1149,8 @@ size_t freya_checker_overload_candidates(FreyaChecker *checker,
             candidate.implement = NULL;
             freya_vec_init(&candidate.type_args,
                            sizeof(FreyaType *));
+            freya_vec_init(&candidate.implement_args,
+                           sizeof(FreyaType *));
             FREYA_VEC_PUSH(checker->arena, out,
                            FreyaOverloadCandidate, candidate);
         }
@@ -1088,21 +1158,43 @@ size_t freya_checker_overload_candidates(FreyaChecker *checker,
     return out->count;
 }
 
-/* Whether an inherent implement applies to a call receiver:
-   a concrete receiver must equal it, a generic receiver
-   pattern matches any instantiation of the same type. */
-static int receiver_matches(const FreyaImplementDecl *implement,
-                            const FreyaType *receiver) {
+/* Whether an inherent implement applies to a call receiver,
+   and the implement arguments the receiver binds: a
+   structure or enumeration pattern applies its parameters
+   in order, a container pattern binds them by exact-form
+   unification, and a concrete receiver must equal the
+   pattern. */
+static int receiver_matches(FreyaChecker *checker,
+                            const FreyaImplementDecl *implement,
+                            const FreyaType *receiver,
+                            FreyaVec *args_out) {
+    size_t i;
+    freya_vec_init(args_out, sizeof(FreyaType *));
+    if (implement->receiver->kind == FREYA_TYPE_ARRAY ||
+        implement->receiver->kind == FREYA_TYPE_MAP ||
+        implement->receiver->kind == FREYA_TYPE_SET) {
+        return receiver->kind == implement->receiver->kind &&
+               freya_checker_unify_receiver_pattern(
+                   checker, implement, receiver, args_out);
+    }
     if (implement->type_params.count == 0) {
         return freya_type_equal(implement->receiver, receiver);
     }
-    return implement->receiver->kind == receiver->kind &&
-           implement->receiver->struct_name != NULL &&
-           receiver->struct_name != NULL &&
-           strcmp(implement->receiver->struct_name,
-                  receiver->struct_name) == 0 &&
-           receiver->type_args.count ==
-               implement->type_params.count;
+    if (implement->receiver->kind != receiver->kind ||
+        implement->receiver->struct_name == NULL ||
+        receiver->struct_name == NULL ||
+        strcmp(implement->receiver->struct_name,
+               receiver->struct_name) != 0 ||
+        receiver->type_args.count !=
+            implement->type_params.count) {
+        return 0;
+    }
+    for (i = 0; i < receiver->type_args.count; i++) {
+        FREYA_VEC_PUSH(checker->arena, args_out, FreyaType *,
+                       *(FreyaType **)freya_vec_get(
+                           &receiver->type_args, i));
+    }
+    return 1;
 }
 
 /* Collects the inherent method set for a receiver type, name,
@@ -1121,12 +1213,15 @@ size_t freya_checker_method_overload_candidates(
             member->function->overload_name != NULL
                 ? member->function->overload_name
                 : member->function->name;
+        FreyaVec implement_args;
         if (strcmp(set_name, name) == 0 &&
             member->function->is_static == is_static &&
-            receiver_matches(member->implement, receiver)) {
+            receiver_matches(checker, member->implement,
+                             receiver, &implement_args)) {
             FreyaOverloadCandidate candidate = *member;
             freya_vec_init(&candidate.type_args,
                            sizeof(FreyaType *));
+            candidate.implement_args = implement_args;
             FREYA_VEC_PUSH(checker->arena, out,
                            FreyaOverloadCandidate, candidate);
         }
@@ -1321,23 +1416,25 @@ static int candidate_eligible(FreyaChecker *checker,
         return 1;
     }
     if (supplied == 0) {
-        if (function_arity != 0) {
+        if (function_arity != 0 ||
+            candidate->implement_args.count != implement_arity) {
             return 0;
         }
         for (i = 0; i < implement_arity; i++) {
             FREYA_VEC_PUSH(checker->arena, combined_args,
                            FreyaType *,
                            *(FreyaType **)freya_vec_get(
-                               &receiver->type_args, i));
+                               &candidate->implement_args, i));
         }
         return 1;
     }
-    if (implement_arity + function_arity != supplied) {
+    if (implement_arity + function_arity != supplied ||
+        candidate->implement_args.count != implement_arity) {
         return 0;
     }
     for (i = 0; i < implement_arity; i++) {
         FreyaType *want = *(FreyaType **)freya_vec_get(
-            &receiver->type_args, i);
+            &candidate->implement_args, i);
         FreyaType *given =
             *(FreyaType **)freya_vec_get(&expr->type_args, i);
         if (!freya_type_equal(want, given)) {

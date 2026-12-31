@@ -219,7 +219,11 @@ true
 ## Iterator adapters
 
 Adapters are methods on arrays, strings, ranges, maps, sets,
-`Iterator OF T`, and user iterators. A container whose exact
+`Iterator OF T`, and user iterators. An inherent or trait
+method of the same name wins over a core method, adapters
+included, by the method resolution order in
+[Declarations](../reference/declarations.md#implement-blocks-and-methods).
+A container whose exact
 bare or `SHARED` form implements `Iterator OF Item` adapts
 through that implement, with `Item` as the element type; the
 adapter owns the receiver value, so a bare source binding does

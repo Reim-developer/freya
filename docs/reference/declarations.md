@@ -435,12 +435,28 @@ immutable variable and cannot be assigned or captured mutably.
 
 ## Implement blocks and methods
 
-An inherent `IMPLEMENT` block declares methods for a structure or
-enumeration receiver type. A trait implement,
-`IMPLEMENT Trait FOR Receiver:`, may also name an exact bare or
-`SHARED` `ARRAY`, `Map`, or `Set` receiver pattern; the two forms
-are distinct trait receivers and close with `END IMPLEMENT ARRAY`,
-`END IMPLEMENT Map`, or `END IMPLEMENT Set`. A method's first
+An inherent `IMPLEMENT` block declares methods for a structure,
+enumeration, or exact bare or `SHARED` `ARRAY`, `Map`, or `Set`
+receiver pattern, as in `IMPLEMENT ARRAY OF integer:`,
+`GENERIC IMPLEMENT SHARED ARRAY OF T WHERE T: typing::AnyType:`,
+and `GENERIC IMPLEMENT Map OF K TO V WHERE K: Hash, V: typing::AnyType:`.
+A trait implement, `IMPLEMENT Trait FOR Receiver:`, names the
+same receiver forms. The bare and `SHARED` forms are distinct
+receivers with no fallback between them, every generic
+implement parameter must occur in a container receiver pattern
+so the receiver binds it, a repeated parameter must bind the
+same type at every occurrence, and nested forms match exactly.
+Container blocks close with `END IMPLEMENT ARRAY`,
+`END IMPLEMENT Map`, or `END IMPLEMENT Set`; an alias receiver
+closes with the alias name. Two plain inherent methods of one
+name whose container receiver patterns can match one type in
+the same form are one method declared twice, including a
+generic pattern beside a concrete receiver it covers; concrete
+receivers with different element, key, or value types coexist,
+and overload sets follow the overloading rules per exact form.
+There is no orphan rule. A static method or property is class
+syntax, not implement syntax, for a container receiver as for a
+structure receiver. A method's first
 parameter is named `SELF` and has the receiver type.
 `IMMUTABLE VALUE SELF` is an immutable copy; `MUTABLE VALUE SELF` is a mutable copy
 that is written back to the receiver variable when the method returns,
@@ -458,6 +474,14 @@ function value, which is called with method-call syntax:
 `holder.callback(1)`. If two traits provide the same method name
 for a receiver, the call is ambiguous and is a type error; an
 inherent method of that name resolves the ambiguity by winning.
+An inherent container method therefore shadows a trait or core
+method of the same name, including a core container method such
+as `push` and an adapter name such as `map`; no signature
+distinction is required, because the order is explicit. An
+inherent `next` wins the direct call, while `FOR` and adapters
+still dispatch the `Iterator` implement. A private inherent
+container method is accessible only from its declaring module,
+as for a structure receiver.
 
 An anonymous function captures only the bindings its capture
 list names, each with the exact mode of its outer binding:
