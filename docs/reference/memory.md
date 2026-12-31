@@ -80,7 +80,8 @@ Mutation rules follow the form, and the difference is explicit:
   or moving or removing the sorted element inside an ancestor
   array, so the sorted place would change is the same mutation;
   a sibling change, an append to the ancestor, and an
-  identity-preserving ancestor replacement stand.
+  identity-preserving ancestor replacement stand, at any
+  ancestor depth.
 - A `MUTABLE VALUE SELF` method mutates a copy and writes it back
   to the receiver place on return: a mutable variable, or a
   mutable field, tuple element, array element, or map entry of

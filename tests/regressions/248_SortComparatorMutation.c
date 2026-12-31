@@ -19,9 +19,10 @@
    spine, decides. Replacing or moving an ancestor place so
    the sorted place would change is the same mutation, while
    a sibling change that leaves the sorted place identical
-   stands. The teeth are behavior in the VM and the forced
-   JIT: without the guard every mutation program sorts and
-   prints "sorted" with the mutation gone, and with a
+   stands, at any ancestor depth. The teeth are behavior in
+   the VM and the forced JIT: without the guard every
+   mutation program sorts and prints "sorted" with the
+   mutation gone, and with a
    spine-only guard every bare-copy program below fails. */
 
 static void expect_mutation_error(const char *source) {
@@ -179,6 +180,116 @@ static void expect_outer_case(const char *sort_expr,
         expect_mutation_error(source);
     } else {
         expect_output_both(source, expected);
+    }
+}
+
+
+/* A sorted SHARED shell at the leaf of a chain nested depth
+   links deep, each link a shared map so building the chain
+   stays shallow-copy cheap at any depth. The comparator
+   replaces the root with a second chain of the same shape:
+   preserving keeps the same shell at the leaf and changes
+   only the root mark, so the replacement stands and the
+   mark print proves it was installed; changing puts a
+   different shell at the leaf, which is the E1010 mutation
+   error with the pre-sort contents observed by the deferred
+   prints. Depth past the written place-path bound and a
+   hostile depth of five thousand links both prove identity,
+   with no fixed route bound. */
+static void expect_deep_ancestor_case(int depth, int preserving) {
+    char source[4096];
+    int jit;
+    snprintf(
+        source, sizeof source,
+        "PRIVATE ENUMERATION Chain:\n"
+        "\tLeaf(SHARED ARRAY OF integer)\n"
+        "\tLink(SHARED Map OF string TO Chain)\n"
+        "END ENUMERATION Chain\n"
+        "PRIVATE FUNCTION build(IMMUTABLE VALUE depth: integer, "
+        "IMMUTABLE VALUE leaf: SHARED ARRAY OF integer, "
+        "IMMUTABLE VALUE mark: integer) RETURNS IMMUTABLE "
+        "VALUE Chain:\n"
+        "\tMUTABLE VALUE VARIABLE chain: Chain = "
+        "Chain::Leaf(leaf)\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..depth:\n"
+        "\t\tMUTABLE VALUE VARIABLE table: SHARED Map OF "
+        "string TO Chain = Map OF string TO Chain { \"next\": "
+        "chain } AS SHARED Map OF string TO Chain\n"
+        "\t\tBIND Chain::Link(table) TO chain\n"
+        "\tEND\n"
+        "\tMUTABLE VALUE VARIABLE marked: SHARED ARRAY OF "
+        "integer = ARRAY mark END AS SHARED ARRAY OF integer\n"
+        "\tMUTABLE VALUE VARIABLE outer: SHARED Map OF string "
+        "TO Chain = Map OF string TO Chain { \"next\": chain, "
+        "\"mark\": Chain::Leaf(marked) } AS SHARED Map OF "
+        "string TO Chain\n"
+        "\tRETURN Chain::Link(outer)\n"
+        "END FUNCTION build\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: SHARED ARRAY OF integer "
+        "= ARRAY 3, 1, 2 END AS SHARED ARRAY OF integer\n"
+        "%s"
+        "\tMUTABLE VALUE VARIABLE root: Chain = build(%d, xs, "
+        "7)\n"
+        "\tMUTABLE VALUE VARIABLE replacement: Chain = "
+        "build(%d, %s, 8)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\tDEFER print(len(xs))\n"
+        "\tDEFER print(xs AT 0)\n"
+        "\txs.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE "
+        "root, MUTABLE VALUE replacement, MUTABLE VALUE done "
+        "(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: "
+        "integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\tBIND replacement TO root\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(xs AT 0)\n"
+        "\tMATCH root:\n"
+        "\t\tCASE Link(IMMUTABLE VALUE table):\n"
+        "\t\t\tMATCH table.get(\"mark\").value_or("
+        "Chain::Leaf(xs)):\n"
+        "\t\t\t\tCASE Leaf(IMMUTABLE VALUE marked):\n"
+        "\t\t\t\t\tprint(marked AT 0)\n"
+        "\t\t\t\tEND\n"
+        "\t\t\t\tCASE Link(IMMUTABLE VALUE ignored):\n"
+        "\t\t\t\t\tprint(0)\n"
+        "\t\t\t\tEND\n"
+        "\t\t\tEND\n"
+        "\t\tEND\n"
+        "\t\tCASE Leaf(IMMUTABLE VALUE ignored):\n"
+        "\t\t\tprint(0)\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "END FUNCTION main\n",
+        preserving
+            ? ""
+            : "\tMUTABLE VALUE VARIABLE ys: SHARED ARRAY OF "
+              "integer = ARRAY 9 END AS SHARED ARRAY OF "
+              "integer\n",
+        depth, depth, preserving ? "xs" : "ys");
+    for (jit = 1; jit >= 0; jit--) {
+        RunResult result = run_source_options(source, jit, 1);
+        if (preserving) {
+            TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                          result.diagnostics);
+            TEST_ASSERT_EQUAL_STRING("1\n8\n1\n3\n",
+                                     result.output);
+        } else {
+            TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
+                                          result.diagnostics);
+            TEST_ASSERT_EQUAL_STRING("3\n3\n", result.output);
+            TEST_ASSERT_NOT_NULL_MESSAGE(
+                strstr(result.diagnostics, "error[E1010]"),
+                result.diagnostics);
+            TEST_ASSERT_NOT_NULL_MESSAGE(
+                strstr(result.diagnostics,
+                       "sort comparator mutated the array "
+                       "being sorted"),
+                result.diagnostics);
+        }
     }
 }
 
@@ -881,10 +992,10 @@ void test_regression_248_sort_comparator_mutation(void) {
         "END FUNCTION main\n");
 
 
-    /* An ancestor chain deeper than the place-path bound:
-       replacing the root still blocks, because the route
-       search follows identity past the bound and the caller
-       cannot prove the sorted place survives. */
+    /* An ancestor chain deeper than the written place-path
+       bound: replacing the root so the sorted place changes
+       still blocks, because the route search follows
+       identity past the bound. */
     expect_mutation_error(
         "PRIVATE ENUMERATION Chain:\n"
         "\tLeaf(ARRAY OF integer)\n"
@@ -926,6 +1037,74 @@ void test_regression_248_sort_comparator_mutation(void) {
         "\tEND\n"
         "\tsort_leaf(chain, chain, done)\n"
         "END FUNCTION main\n");
+
+    /* Deep ancestor replacement: identity preserved at the
+       leaf stands past the written place-path bound and at
+       a hostile depth, and identity changed there is the
+       E1010 mutation error. */
+    expect_deep_ancestor_case(90, 1);
+    expect_deep_ancestor_case(90, 0);
+    expect_deep_ancestor_case(5000, 1);
+    expect_deep_ancestor_case(5000, 0);
+
+    /* A cyclic ancestor: the route search visited set keeps
+       the shared cycle finite, and an identity-preserving
+       replacement of the cyclic root stands. */
+    expect_output_both(
+        "PRIVATE ENUMERATION Chain:\n"
+        "\tLeaf(SHARED ARRAY OF integer)\n"
+        "\tLink(SHARED Map OF string TO Chain)\n"
+        "END ENUMERATION Chain\n"
+        "PRIVATE FUNCTION build(IMMUTABLE VALUE leaf: SHARED "
+        "ARRAY OF integer, IMMUTABLE VALUE mark: integer) "
+        "RETURNS IMMUTABLE VALUE Chain:\n"
+        "\tMUTABLE VALUE VARIABLE marked: SHARED ARRAY OF "
+        "integer = ARRAY mark END AS SHARED ARRAY OF integer\n"
+        "\tMUTABLE VALUE VARIABLE table: SHARED Map OF string "
+        "TO Chain = Map OF string TO Chain { \"leaf\": "
+        "Chain::Leaf(leaf), \"mark\": Chain::Leaf(marked) } AS "
+        "SHARED Map OF string TO Chain\n"
+        "\tMUTABLE VALUE VARIABLE root: Chain = "
+        "Chain::Link(table)\n"
+        "\ttable.insert(\"self\", root)\n"
+        "\tRETURN root\n"
+        "END FUNCTION build\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: SHARED ARRAY OF integer "
+        "= ARRAY 3, 1, 2 END AS SHARED ARRAY OF integer\n"
+        "\tMUTABLE VALUE VARIABLE root: Chain = build(xs, 7)\n"
+        "\tMUTABLE VALUE VARIABLE replacement: Chain = "
+        "build(xs, 8)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\txs.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE "
+        "root, MUTABLE VALUE replacement, MUTABLE VALUE done "
+        "(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: "
+        "integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\tBIND replacement TO root\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(xs AT 0)\n"
+        "\tMATCH root:\n"
+        "\t\tCASE Link(IMMUTABLE VALUE table):\n"
+        "\t\t\tMATCH table.get(\"mark\").value_or("
+        "Chain::Leaf(xs)):\n"
+        "\t\t\t\tCASE Leaf(IMMUTABLE VALUE marked):\n"
+        "\t\t\t\t\tprint(marked AT 0)\n"
+        "\t\t\t\tEND\n"
+        "\t\t\t\tCASE Link(IMMUTABLE VALUE ignored):\n"
+        "\t\t\t\t\tprint(0)\n"
+        "\t\t\t\tEND\n"
+        "\t\t\tEND\n"
+        "\t\tEND\n"
+        "\t\tCASE Leaf(IMMUTABLE VALUE ignored):\n"
+        "\t\t\tprint(0)\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "END FUNCTION main\n",
+        "1\n8\n");
 
     /* An ordinary comparator failure keeps its own error. */
     {

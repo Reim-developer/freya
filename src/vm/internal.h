@@ -114,7 +114,11 @@ typedef struct {
    named by its address, which copy-on-write cloning of an
    ancestor can move - the path identity catches that case,
    and the guard refreshes its slot identities when an
-   ancestor clone or growth moves them. */
+   ancestor clone or growth moves them. The step bound is
+   the written place path the compiler collects (64 written
+   steps plus 16 borrowed alias steps); a route searched
+   through a runtime ancestor value has no such bound and
+   is heap allocated in vm_core.c. */
 #define FREYA_PLACE_MAX_STEPS 80
 
 typedef struct {

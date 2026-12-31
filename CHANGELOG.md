@@ -158,7 +158,7 @@ in the superseded 0.2.0 section.
   place, or moving or removing the sorted element inside an
   ancestor array, so the sorted place would change is the same
   mutation; sibling changes and identity-preserving ancestor
-  replacements stand.
+  replacements stand, at any ancestor depth.
 - Trait-object conversion is explicit. A concrete, bounded,
   subtrait, or iterable value no longer converts implicitly
   where a `SHARED DYNAMIC Trait` type is expected: declaration
