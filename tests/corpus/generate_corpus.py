@@ -1428,6 +1428,24 @@ def runtime_error_case(axes):
          "IMMUTABLE VALUE VARIABLE received: integer = channel.recv() "
          "OTHERWISE ABSENT\nprint(received)", "error["),
         (f"print((ARRAY {a} END) AT (0 - 1))", "error["),
+        ("MUTABLE VALUE VARIABLE items: SHARED ARRAY OF integer = "
+         f"ARRAY {a}, {a} + 1 END AS SHARED ARRAY OF integer\n"
+         "items.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE "
+         "items (IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: "
+         "integer) RETURNS IMMUTABLE VALUE integer:\n"
+         "\titems.push(x)\n"
+         "\tRETURN x - y\n"
+         "END)",
+         "sort comparator mutated"),
+        ("MUTABLE VALUE VARIABLE items: ARRAY OF integer = "
+         f"ARRAY {a}, {a} + 1 END\n"
+         "items.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE "
+         "items (IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: "
+         "integer) RETURNS IMMUTABLE VALUE integer:\n"
+         "\tBIND x TO items AT 0\n"
+         "\tRETURN x - y\n"
+         "END)",
+         "sort comparator mutated"),
     ]
     body, needle = faults[fault_i % len(faults)]
     contexts = [
@@ -1800,7 +1818,7 @@ FAMILIES = [
     ("declaration", [12, 3, 12, len(A_POOL) ** 2],
      declaration_case),
     ("hostile", [14, 4, len(A_POOL) ** 2], hostile_case),
-    ("runtime-error", [8, 4, len(A_POOL) ** 2],
+    ("runtime-error", [10, 4, len(A_POOL) ** 2],
      runtime_error_case),
 ]
 

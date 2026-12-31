@@ -54,7 +54,7 @@ for `Maybe`; the manual panic path is a match arm such as
 | `remove(index) RETURNS IMMUTABLE VALUE Maybe OF T` | Remove and return the element; `None` out of range. |
 | `contains(value) RETURNS IMMUTABLE VALUE boolean` | Membership by contents equality. |
 | `sort()` | Stable sort for `integer`, `float`, or `string` elements. Returns the receiver array for chaining. |
-| `sort(Function(IMMUTABLE VALUE T, IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE integer)` | Stable sort with a comparator returning negative, zero, or positive. |
+| `sort(Function(IMMUTABLE VALUE T, IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE integer)` | Stable sort with a comparator returning negative, zero, or positive. The comparator must not mutate the array being sorted; the attempt is a runtime error and the array keeps its pre-sort contents. |
 | `reverse()` | Reverse. Returns the receiver form for chaining. |
 | `clear()` | Remove every element. |
 | `clone() RETURNS IMMUTABLE VALUE ARRAY OF T` | Bare shallow clone, from either form. |
@@ -68,7 +68,13 @@ observes the mutation (copy-on-write: in-place growth only when the
 receiver spine is provably unshared). On a `SHARED ARRAY` the same
 methods mutate the shell through any binding, and every alias
 observes the change. Sorting is stable: equal elements keep their
-original order.
+original order. A comparator that mutates the array being sorted,
+through a `SHARED` alias, a captured or reference binding, or a
+field or index place, is a runtime error naming the sort
+comparator mutation; the attempted mutation does not happen, the
+sort installs nothing, and the array keeps its pre-sort contents.
+Mutating or sorting a different array inside the comparator,
+including a bare copy of the sorted array, is unaffected.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
