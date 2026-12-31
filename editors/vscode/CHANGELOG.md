@@ -11,6 +11,23 @@ notes.
 
 ## Unreleased
 
+## 0.3.3 (nightly)
+
+- Grammar, snippets, semantic tokens, completion, hover,
+  and signature help cover explicit binding modes
+  (`MUTABLE`/`IMMUTABLE` with `VALUE`/`REFERENCE`),
+  `SHARED` container and `DYNAMIC` types with explicit
+  `AS` conversion, field initializers, and the
+  `std::asynchronous` task imports (`spawn_task`,
+  `block_on_task`, `detach_task`, `detach_group`,
+  `TaskGroup`) with must-use task ownership diagnostics.
+- Formatting aligns every block `END` and `ELSE` with its
+  opener at each nesting depth and separates logical
+  groups with one blank line, including `COMMENT`
+  sections.
+- Compatibility: pair with the Freya nightly installers,
+  which contain `freya-lsp` beside `freya`; the language
+  forms above need a current nightly FreyaLSP.
 - A configured server path that does not exist now fails
   the launch naming the setting (`freya.server.path`, or
   the active `freya.server.stablePath` /
