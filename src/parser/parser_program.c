@@ -37,6 +37,7 @@ FreyaParseResult freya_parse(FreyaArena *arena, const FreyaLexResult *lexed,
     parser.suppress_at = 0;
     parser.suppress_dot = 0;
     parser.allow_otherwise = 0;
+    parser.shared_dynamic_ok = 0;
     parser.test_count = 0;
     parser.has_pending_doc = 0;
     memset(&parser.pending_doc, 0, sizeof parser.pending_doc);

@@ -839,9 +839,12 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
     uint16_t i;
     uint16_t indexes = 0;
     uint16_t index_pos = 0;
-    /* Eight index steps branch to the helper three times
-       each, plus one fused tag, payload, or field check. */
-    size_t helper[32];
+    /* Eight index steps branch to the helper four times
+       each (kind, SHARED form, index kind, bounds), plus
+       one fused tag, payload, or field check. A SHARED
+       array declines: its shell length is not the element
+       length, so the helper resolves the backing. */
+    size_t helper[40];
     size_t helper_count = 0;
     size_t inline_done = 0;
     size_t next;
@@ -984,6 +987,10 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
             /* cmp dword [rsi], array */
             helper[helper_count++] = emit_jcc(gen, 0x85);
             /* jne helper */
+            EMIT(gen, 0x83, 0x7e, 0x04, 0x01);
+            /* cmp dword [rsi+4], SHARED */
+            helper[helper_count++] = emit_jcc(gen, 0x84);
+            /* je helper */
             EMIT(gen, 0x41, 0x83, 0xbc, 0x24);
             /* cmp dword [r12+slot_disp], integer */
             freya_emit_u32(&gen->code, (uint32_t)slot_disp);
@@ -1307,7 +1314,7 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         return 1;
     }
     if (chunk->code[offset + 5] == 1) {
-        size_t helper[3];
+        size_t helper[5];
         size_t next;
         size_t i;
         EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+root*32] */
@@ -1315,11 +1322,19 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         emit_deref_rcx(gen);
         EMIT(gen, 0x83, 0x39, FREYA_TYPE_ARRAY);
         helper[0] = emit_jcc(gen, 0x85); /* jne helper */
+        EMIT(gen, 0x83, 0x79, 0x04, 0x01);
+        /* cmp dword [rcx+4], SHARED: the helper copy-on-writes
+           a bare spine and writes through a shared shell. */
+        helper[3] = emit_jcc(gen, 0x84); /* je helper */
         EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0,
              FREYA_TYPE_INTEGER); /* cmp [r12-32], integer */
         helper[1] = emit_jcc(gen, 0x85); /* jne helper */
         EMIT(gen, 0x48, 0x8b, 0x41, 0x08);
         /* mov rax, [rcx+8] (array object) */
+        EMIT(gen, 0x48, 0x83, 0x38, 0x01);
+        /* cmp qword [rax], 1 (refcount): an aliased bare
+           spine copy-on-writes in the helper, never here. */
+        helper[4] = emit_jcc(gen, 0x85); /* jne helper */
         EMIT(gen, 0x49, 0x8b, 0x54, 0x24, 0xe8);
         /* mov rdx, [r12-24] (index payload) */
         EMIT(gen, 0x48, 0x3b, 0x50, 0x08);
@@ -1334,7 +1349,7 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         }
         emit_store_value_rcx(gen, -64, 64);
         next = emit_jmp(gen);
-        for (i = 0; i < 3; i++) {
+        for (i = 0; i < 5; i++) {
             patch_here(gen, helper[i]);
         }
         emit_helper_call(
@@ -1835,7 +1850,7 @@ static void emit_enum_payload_inline(Gen *gen) {
    exactly as the VM handler does. */
 static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
                                    uint16_t variant) {
-    size_t helper[2];
+    size_t helper[3];
     size_t inline_path[4];
     size_t next;
     size_t not_bool;
@@ -1844,6 +1859,12 @@ static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
     size_t not_char;
     size_t not_void;
     size_t i;
+    /* A SHARED container or dynamic payload rides in the
+       owned slot, never inline, so the marker never has to
+       encode the form. */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe4, 0x01);
+    /* cmp dword [r12-28], SHARED */
+    helper[2] = emit_jcc(gen, 0x84); /* je helper */
     /* The single-word kinds: every kind up to array,
        function, iterator through ptr, and callback. */
     EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_ARRAY);
@@ -1911,6 +1932,7 @@ static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
     next = emit_jmp(gen);
     patch_here(gen, helper[0]);
     patch_here(gen, helper[1]);
+    patch_here(gen, helper[2]);
     emit_sp_call_ptr_imm(gen, (uintptr_t)&freya_jit_build_enum,
                          decl, variant);
     patch_here(gen, next);
@@ -1983,6 +2005,9 @@ static int emit_core_method_push_inline(Gen *gen,
     EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xc0, FREYA_TYPE_ARRAY);
     /* cmp dword [r12-64], array (receiver) */
     helper[helper_count++] = emit_jcc(gen, 0x85);
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xc4, 0x01);
+    /* cmp dword [r12-60], SHARED (shell, not spine) */
+    helper[helper_count++] = emit_jcc(gen, 0x84);
     EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xc8);
     /* mov rax, [r12-56] (array object) */
     EMIT(gen, 0x48, 0x83, 0x38, 0x02);
@@ -2284,6 +2309,12 @@ static int emit_len_inline(Gen *gen, uint8_t kind, size_t offset,
         EMIT(gen, 0x48, 0xff, 0x08);       /* dec qword [rax] */
         patch_here(gen, done);
     } else {
+        if (kind == FREYA_TYPE_ARRAY) {
+            EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe4, 0x01);
+            /* cmp dword [r12-28], SHARED (shell length) */
+            helper[helper_count++] = emit_jcc(gen, 0x84);
+            /* je helper */
+        }
         EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xe8);
         /* mov rax, [r12-24] (array object) */
         if (kind == FREYA_TYPE_ARRAY) {
@@ -3458,7 +3489,7 @@ FreyaJitCode *freya_jit_compile_general(
                helper, which keeps the exact diagnostics. An
                inline enum element copies plainly and retains
                its payload in place. */
-            size_t helper[11];
+            size_t helper[12];
             size_t done;
             size_t range_done;
             size_t next;
@@ -3466,6 +3497,9 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xc0,
                  FREYA_TYPE_ARRAY);            /* cmp [r12-64], array */
             helper[0] = emit_jcc(&gen, 0x85);
+            EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xc4, 0x01);
+            /* cmp dword [r12-60], SHARED */
+            helper[11] = emit_jcc(&gen, 0x84); /* je helper */
             EMIT(&gen, 0x41, 0x83, 0x7c, 0x24, 0xe0,
                  FREYA_TYPE_INTEGER);              /* cmp [r12-32], integer */
             helper[1] = emit_jcc(&gen, 0x85);
@@ -3559,7 +3593,7 @@ FreyaJitCode *freya_jit_compile_general(
                 /* sub r12, 32 */
                 next = emit_jmp(&gen);
             }
-            for (i = 0; i < 11; i++) {
+            for (i = 0; i < 12; i++) {
                 patch_here(&gen, helper[i]);
             }
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,

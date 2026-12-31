@@ -221,6 +221,58 @@ static FreyaType *parse_type_depth_of(Parser *parser, int *depth_out,
                                      peek(parser)->span);
     }
     *depth_out = 1;
+    if (check(parser, FREYA_TOK_SHARED)) {
+        /* SHARED ARRAY OF T, SHARED Map OF K TO V,
+           SHARED Set OF T, SHARED DYNAMIC Trait: the
+           sharing form is part of the type. SHARED on any
+           other type is a plain error; string sharing is
+           unobservable and scalars, structures, enumerations,
+           functions, futures, tasks, and iterators have no
+           SHARED form. A SHARED type written directly as an
+           OF argument is parenthesized, like every nested
+           OF form. */
+        FreyaSpan span = advance(parser)->span; /* SHARED */
+        FreyaType *inner;
+        int inner_depth;
+        if (!allow_of) {
+            reject_flat_of_chain(parser, span);
+        }
+        skip_newlines(parser);
+        if (check(parser, FREYA_TOK_IDENT) &&
+            peek(parser)->text != NULL &&
+            strcmp(peek(parser)->text, "DYNAMIC") == 0) {
+            parser->shared_dynamic_ok = 1;
+        }
+        parser->depth++;
+        inner = parse_type_depth_of(parser, &inner_depth, 1);
+        parser->depth--;
+        parser->shared_dynamic_ok = 0;
+        *depth_out = inner_depth + 1;
+        if (inner->kind != FREYA_TYPE_ARRAY &&
+            inner->kind != FREYA_TYPE_MAP &&
+            inner->kind != FREYA_TYPE_SET &&
+            inner->kind != FREYA_TYPE_DYNAMIC) {
+            freya_parser_error_ex(
+                parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
+                "'SHARED' on a type with no shared form",
+                "'SHARED' applies only to ARRAY, Map, Set, and "
+                "DYNAMIC types",
+                "'SHARED' applies only to ARRAY, Map, Set, and "
+                "DYNAMIC types");
+            return inner;
+        }
+        if (inner->is_shared) {
+            freya_parser_error_ex(
+                parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
+                "repeated 'SHARED'",
+                "write 'SHARED' once",
+                "'SHARED' is written once in a type");
+            return inner;
+        }
+        inner->is_shared = 1;
+        inner->span = span;
+        return inner;
+    }
     if (check(parser, FREYA_TOK_ARRAY)) {
         FreyaSpan span = advance(parser)->span; /* ARRAY */
         if (!allow_of) {
@@ -308,10 +360,20 @@ static FreyaType *parse_type_depth_of(Parser *parser, int *depth_out,
     if (check(parser, FREYA_TOK_IDENT) &&
         strcmp(peek(parser)->text, "DYNAMIC") == 0 &&
         peek_at(parser, 1)->kind == FREYA_TOK_IDENT) {
-        /* Trait object type: dynamic Trait, dynamic module::Trait<args>.
-           dynamic is contextual in type position, so a type named dynamic
-           still parses when no trait name follows. */
-        FreyaSpan span = advance(parser)->span; /* dynamic */
+        /* Trait object type: SHARED DYNAMIC Trait. DYNAMIC is
+           contextual in type position, so a type named DYNAMIC
+           still parses when no trait name follows; with a trait
+           name and no SHARED before it, it is a plain error:
+           the sharing form is part of the type. */
+        FreyaSpan span = advance(parser)->span; /* DYNAMIC */
+        if (!parser->shared_dynamic_ok) {
+            freya_parser_error_ex(
+                parser, span, FREYA_DIAG_PARSE_INVALID_DECLARATION,
+                "incomplete dynamic type",
+                "a dynamic type states its sharing form",
+                "'DYNAMIC' alone does not name a type");
+        }
+        parser->shared_dynamic_ok = 0;
         const FreyaToken *trait = advance(parser);
         FreyaType *type = freya_parser_new_type(parser, FREYA_TYPE_DYNAMIC, span);
         FreyaQualifiedName qualified;

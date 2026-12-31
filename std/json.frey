@@ -147,7 +147,7 @@ COMMENT
 END COMMENT
 EXPORT FUNCTION from_pairs(IMMUTABLE VALUE keys: ARRAY OF string,
 	IMMUTABLE VALUE values: ARRAY OF JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
-	IMMUTABLE VALUE VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}
+	MUTABLE VALUE VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}
 	IMMUTABLE VALUE VARIABLE count: integer = min(len(keys), len(values))
 	FOR IMMUTABLE VALUE i: integer IN 0..count:
 		fields.insert(keys AT i, values AT i)

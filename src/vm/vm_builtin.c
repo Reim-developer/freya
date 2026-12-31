@@ -347,10 +347,11 @@ static int assert_values_equal(const FreyaValue *left,
     }
     switch (left->kind) {
     case FREYA_TYPE_ARRAY:
-        if (left->array->length != right->array->length) return 0;
-        for (i = 0; i < left->array->length; i++) {
-            if (!assert_values_equal(&left->array->items[i],
-                                     &right->array->items[i],
+        if (freya_array_length(left) != freya_array_length(right))
+            return 0;
+        for (i = 0; i < freya_array_length(left); i++) {
+            if (!assert_values_equal(&freya_array_items(left)[i],
+                                     &freya_array_items(right)[i],
                                      depth + 1)) {
                 return 0;
             }
@@ -498,9 +499,9 @@ static void display_value(AssertDisplay *display,
         return;
     case FREYA_TYPE_ARRAY:
         display_text(display, "[");
-        for (i = 0; i < value->array->length; i++) {
+        for (i = 0; i < freya_array_length(value); i++) {
             if (i > 0) display_text(display, ", ");
-            display_value(display, &value->array->items[i],
+            display_value(display, &freya_array_items(value)[i],
                           depth + 1);
             if (display->truncated) return;
         }
@@ -650,7 +651,7 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
                          : value.kind == FREYA_TYPE_MAP ||
                                    value.kind == FREYA_TYPE_SET
                                ? (int64_t)freya_vm_map_count(&value)
-                               : (int64_t)value.array->length;
+                               : (int64_t)freya_array_length(&value);
         }
         freya_value_release(value);
         freya_vm_push(vm, freya_value_integer(length));

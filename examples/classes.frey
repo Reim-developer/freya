@@ -5,7 +5,7 @@ COMMENT
 	Classes are syntax sugar over a structure and its inherent implement:
 	private fields by default, a constructor, static methods, and
 	properties. Class values are structure values, so they copy by
-	value; trait objects (dynamic) are the shared, dispatched form.
+	value; trait objects (SHARED DYNAMIC) are the shared, dispatched form.
 	Run with: freya run examples/classes.frey
 	  END DESCRIPTION
 END COMMENT
@@ -70,7 +70,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	BIND 50 TO counter.doubled
 	print(counter.get())
 	print(Counter::starting_at(3).get())
-	IMMUTABLE VALUE VARIABLE shown: DYNAMIC Show = counter
+	IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = counter
 	print(shown.show())
 	IMMUTABLE VALUE VARIABLE boxed: Box OF integer = NEW Box OF integer(7)
 	print(boxed.get())

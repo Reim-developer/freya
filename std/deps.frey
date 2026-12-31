@@ -82,12 +82,12 @@ EXPORT CLASS Deps:
 		builder's settings.
 		  END DESCRIPTION
 	  END COMMENT
-	PRIVATE MUTABLE VALUE FIELD identity: ARRAY OF string
-	PRIVATE MUTABLE VALUE FIELD declared: Map OF string TO integer
+	PRIVATE MUTABLE VALUE FIELD identity: SHARED ARRAY OF string
+	PRIVATE MUTABLE VALUE FIELD declared: SHARED Map OF string TO integer
 
 	PRIVATE CONSTRUCTOR():
-		BIND ARRAY EMPTY STRING, EMPTY STRING END TO SELF.identity
-		BIND Map OF string TO integer {} TO SELF.declared
+		BIND ARRAY EMPTY STRING, EMPTY STRING END AS SHARED ARRAY OF string TO SELF.identity
+		BIND Map OF string TO integer {} AS SHARED Map OF string TO integer TO SELF.declared
 	  END CONSTRUCTOR
 
 	COMMENT
@@ -102,7 +102,7 @@ EXPORT CLASS Deps:
 		assert(len(name) GREATER THAN 0, "package declares no name")
 		assert(len(version) GREATER THAN 0, "package '" + name + "' declares no version")
 		assert(len(SELF.identity AT 0) EQUAL 0, "package identity is declared twice")
-		MUTABLE VALUE VARIABLE identity: ARRAY OF string = SELF.identity
+		MUTABLE VALUE VARIABLE identity: SHARED ARRAY OF string = SELF.identity
 		BIND name TO identity AT 0
 		BIND version TO identity AT 1
 	  END FUNCTION package
@@ -203,7 +203,7 @@ EXPORT CLASS Deps:
 		assert(len(dependency.name) GREATER THAN 0, "dependency declares no name")
 		assert(SELF.declared.get(dependency.name).is_none(), "duplicate dependency '" + dependency
 			.name + "'")
-		IMMUTABLE VALUE VARIABLE declared: Map OF string TO integer = SELF.declared
+		IMMUTABLE VALUE VARIABLE declared: SHARED Map OF string TO integer = SELF.declared
 		declared.insert(dependency.name, 1)
 		RETURN dependency
 	  END FUNCTION declare

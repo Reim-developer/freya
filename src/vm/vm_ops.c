@@ -115,23 +115,42 @@ static FreyaValue *walk_path(FreyaVm *vm, const FreyaChunk *chunk,
         }
         slot = deref_slot(slot);
         if (kind == 1) {
+            FreyaValue index;
+            const FreyaValue *backing;
             if (shared_out != NULL) {
                 *shared_out = 1;
             }
-            FreyaValue index = vm->stack[index_pos++];
+            if (mutating && slot->kind == FREYA_TYPE_ARRAY &&
+                !freya_value_is_shared(slot) &&
+                slot->array->refcount > 1) {
+                /* Bare value semantics: another owner names
+                   this spine (an alias binding, an iterator,
+                   a temporary), so the write that follows
+                   must land on a private clone stored back
+                   into this place. The clone retains every
+                   element; a SHARED element still aliases,
+                   a bare element copy-on-writes in turn. */
+                FreyaValue clone = freya_vm_container_clone(slot);
+                FreyaValue old = *slot;
+                *slot = clone;
+                freya_value_release(old);
+            }
+            index = vm->stack[index_pos++];
+            backing = freya_array_backing(slot);
             if (index.integer_value < 0 ||
-                (uint64_t)index.integer_value >= slot->array->length) {
+                (uint64_t)index.integer_value >=
+                    backing->array->length) {
                 char message[128];
                 snprintf(message, sizeof message,
                          "array index %lld is out of bounds for "
                          "length %zu",
                          (long long)index.integer_value,
-                         slot->array->length);
+                         backing->array->length);
                 freya_vm_runtime_error(vm, span,
                     FREYA_DIAG_RUNTIME_BOUNDS, message);
                 return NULL;
             }
-            slot = &slot->array->items[index.integer_value];
+            slot = &backing->array->items[index.integer_value];
         } else if (kind == 2) {
             if (mutating) {
                 freya_value_enum_materialize_payload(slot);
@@ -871,6 +890,180 @@ int freya_vm_scalar_equal(const FreyaValue *left,
     }
 }
 
+typedef struct {
+    const void *left;
+    const void *right;
+} EqualPair;
+
+typedef struct {
+    EqualPair *pairs;
+    size_t count;
+    size_t capacity;
+} EqualSeen;
+
+static int value_equal_inner(const FreyaValue *left,
+                             const FreyaValue *right,
+                             EqualSeen *seen);
+
+static int equal_seen_enter(EqualSeen *seen, const void *left,
+                            const void *right) {
+    size_t i;
+    for (i = 0; i < seen->count; i++) {
+        if (seen->pairs[i].left == left &&
+            seen->pairs[i].right == right) {
+            return 0;
+        }
+    }
+    if (seen->count == seen->capacity) {
+        seen->capacity = seen->capacity == 0 ? 16 : seen->capacity * 2;
+        seen->pairs = (EqualPair *)freya_vm_xrealloc(
+            seen->pairs, seen->capacity * sizeof *seen->pairs);
+    }
+    seen->pairs[seen->count].left = left;
+    seen->pairs[seen->count].right = right;
+    seen->count++;
+    return 1;
+}
+
+static int value_equal_inner(const FreyaValue *left,
+                             const FreyaValue *right,
+                             EqualSeen *seen) {
+    while (left->kind == FREYA_TYPE_REFERENCE) {
+        left = &left->array->items[0];
+    }
+    while (right->kind == FREYA_TYPE_REFERENCE) {
+        right = &right->array->items[0];
+    }
+    if (left->kind != right->kind) {
+        return 0;
+    }
+    switch (left->kind) {
+    case FREYA_TYPE_ARRAY: {
+        const FreyaValue *left_backing = freya_array_backing(left);
+        const FreyaValue *right_backing = freya_array_backing(right);
+        size_t i;
+        if (left_backing->array == right_backing->array) {
+            return 1;
+        }
+        if (left_backing->array->length !=
+            right_backing->array->length) {
+            return 0;
+        }
+        if (!equal_seen_enter(seen, left_backing->array,
+                              right_backing->array)) {
+            return 1;
+        }
+        for (i = 0; i < left_backing->array->length; i++) {
+            if (!value_equal_inner(&left_backing->array->items[i],
+                                   &right_backing->array->items[i],
+                                   seen)) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET: {
+        size_t count;
+        size_t stride;
+        size_t i;
+        if (left->array == right->array) {
+            return 1;
+        }
+        if (!equal_seen_enter(seen, left->array, right->array)) {
+            return 1;
+        }
+        count = freya_vm_map_count(left);
+        if (count != freya_vm_map_count(right)) {
+            return 0;
+        }
+        stride = left->kind == FREYA_TYPE_MAP ? 2 : 1;
+        for (i = 0; i < count; i++) {
+            const FreyaValue *left_entries =
+                freya_vm_map_entries(left);
+            const FreyaValue *right_entries =
+                freya_vm_map_entries(right);
+            size_t j;
+            int found = 0;
+            for (j = 0; j < count && !found; j++) {
+                if (!value_equal_inner(
+                        &left_entries[i * stride],
+                        &right_entries[j * stride], seen)) {
+                    continue;
+                }
+                if (stride == 1 ||
+                    value_equal_inner(
+                        &left_entries[i * stride + 1],
+                        &right_entries[j * stride + 1], seen)) {
+                    found = 1;
+                }
+            }
+            if (!found) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    case FREYA_TYPE_ENUM: {
+        FreyaValue left_payload =
+            freya_value_enum_payload_borrowed(left);
+        FreyaValue right_payload =
+            freya_value_enum_payload_borrowed(right);
+        return left->enum_decl == right->enum_decl &&
+               left->enum_variant == right->enum_variant &&
+               value_equal_inner(&left_payload, &right_payload,
+                                 seen);
+    }
+    case FREYA_TYPE_TUPLE: {
+        size_t i;
+        if (left->tuple_length != right->tuple_length) {
+            return 0;
+        }
+        for (i = 0; i < left->tuple_length; i++) {
+            if (!value_equal_inner(&left->tuple_fields[i],
+                                   &right->tuple_fields[i], seen)) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    case FREYA_TYPE_STRUCT: {
+        size_t i;
+        if (left->struct_decl != right->struct_decl) {
+            return 0;
+        }
+        if (left->struct_fields == right->struct_fields) {
+            return 1;
+        }
+        if (!equal_seen_enter(seen, left->struct_fields,
+                              right->struct_fields)) {
+            return 1;
+        }
+        for (i = 0; i < left->struct_decl->fields.count; i++) {
+            if (!value_equal_inner(&left->struct_fields[i],
+                                   &right->struct_fields[i], seen)) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    default:
+        return freya_vm_scalar_equal(left, right);
+    }
+}
+
+int freya_vm_value_equal(const FreyaValue *left,
+                         const FreyaValue *right) {
+    EqualSeen seen;
+    int equal;
+    seen.pairs = NULL;
+    seen.count = 0;
+    seen.capacity = 0;
+    equal = value_equal_inner(left, right, &seen);
+    free(seen.pairs);
+    return equal;
+}
+
 void freya_vm_op_comparison(FreyaVm *vm, FreyaOpcode opcode) {
     FreyaValue right = freya_vm_pop(vm);
     FreyaValue left = freya_vm_pop(vm);
@@ -1048,18 +1241,20 @@ void freya_vm_op_index_load(FreyaVm *vm, FreyaSpan span) {
                 return;
             }
             if (index.integer_value < 0 ||
-                (uint64_t)index.integer_value >= base.array->length) {
+                (uint64_t)index.integer_value >=
+                    freya_array_length(&base)) {
                 char message[128];
                 snprintf(message, sizeof message,
                          "array index %lld is out of bounds for length %zu",
-                         (long long)index.integer_value, base.array->length);
+                         (long long)index.integer_value,
+                         freya_array_length(&base));
                 freya_vm_runtime_error(vm, span,
                     FREYA_DIAG_RUNTIME_BOUNDS, message);
                 freya_value_release(base);
                 freya_vm_push(vm, freya_value_void());
             } else {
                 FreyaValue element = freya_value_retain(
-                    base.array->items[index.integer_value]);
+                    freya_array_items(&base)[index.integer_value]);
                 freya_value_release(base);
                 freya_vm_push(vm, deref_value(element));
             }
@@ -1159,8 +1354,9 @@ void freya_vm_op_contains(FreyaVm *vm, FreyaOpcode opcode) {
                 (right.range_inclusive ? value <= right.range_end
                                        : value < right.range_end);
     } else {
-        for (i = 0; i < right.array->length && !found; i++) {
-            found = freya_vm_scalar_equal(&left, &right.array->items[i]);
+        for (i = 0; i < freya_array_length(&right) && !found; i++) {
+            found = freya_vm_value_equal(
+                &left, &freya_array_items(&right)[i]);
         }
     }
     freya_value_release(left);
@@ -1176,7 +1372,7 @@ void freya_vm_op_slice(FreyaVm *vm, uint8_t flags, FreyaSpan span,
     int64_t length = is_string
                          ? (int64_t)freya_utf8_count(base.string->data,
                                                      base.string->length)
-                         : (int64_t)base.array->length;
+                         : (int64_t)freya_array_length(&base);
     int64_t start = (flags & 1) ? start_value.integer_value : 0;
     int64_t end = (flags & 2) ? end_value.integer_value : length;
     if (start < 0 || end < start || end > length) {
@@ -1206,7 +1402,7 @@ void freya_vm_op_slice(FreyaVm *vm, uint8_t flags, FreyaSpan span,
         int64_t i;
         for (i = start; i < end; i++) {
             result.array->items[i - start] =
-                freya_value_retain(base.array->items[i]);
+                freya_value_retain(freya_array_items(&base)[i]);
         }
         freya_value_release(base);
         freya_vm_push(vm, result);
@@ -1248,7 +1444,7 @@ void freya_vm_op_collection_compare(FreyaVm *vm, FreyaOpcode opcode) {
     FreyaValue right = freya_vm_pop(vm);
     FreyaValue left = freya_vm_pop(vm);
     int outcome = opcode == FREYA_OPCODE_EQ_COLLECTION
-                      ? freya_vm_collection_equal(&left, &right)
+                      ? freya_vm_value_equal(&left, &right)
                       : freya_vm_collection_contains(&right, &left);
     freya_value_release(left);
     freya_value_release(right);

@@ -9,7 +9,7 @@ Usage:
 The generated space is defined by generate_corpus.py: tens
 of millions of cases addressed by global integer id, never
 committed as files. The default shard is stratified: the
-count is split evenly across the eight families, and each
+count is split evenly across the nine families, and each
 family's share starts with a deterministic covering core
 (generate_corpus.shard_indices), so every pair and every
 triple of structural axis values interacts in every family

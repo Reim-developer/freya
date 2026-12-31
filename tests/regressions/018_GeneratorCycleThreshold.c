@@ -13,14 +13,14 @@
 void test_regression_018_generator_cycle_threshold(void) {
     const char *source =
         "PRIVATE STRUCTURE Node:\n"
-        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node\n"
         "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "END STRUCTURE Node\n"
         "PRIVATE GENERATOR FUNCTION live_cycle() RETURNS IMMUTABLE VALUE Iterator OF integer:\n"
-        "\tMUTABLE VALUE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
+        "\tMUTABLE VALUE VARIABLE nodes: SHARED ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: 7) END AS SHARED ARRAY OF Node\n"
         "\tBIND nodes TO nodes AT 0.items\n"
         "\tYIELD nodes AT 0.items AT 0.value\n"
-        "\tBIND ARRAY END TO nodes AT 0.items\n"
+        "\tBIND ARRAY END AS SHARED ARRAY OF Node TO nodes AT 0.items\n"
         "\tYIELD nodes AT 0.value\n"
         "\tBIND nodes TO nodes AT 0.items\n"
         "\tYIELD nodes AT 0.items AT 0.items AT 0.value\n"

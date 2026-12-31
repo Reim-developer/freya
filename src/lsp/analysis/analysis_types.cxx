@@ -17,6 +17,7 @@ std::string renderTypeList(const FreyaVec &types,
 
 bool needsOfParens(const FreyaType *type) {
     if (type == nullptr) return false;
+    if (type->is_shared) return true;
     switch (type->kind) {
     case FREYA_TYPE_ARRAY:
     case FREYA_TYPE_ITERATOR:
@@ -71,7 +72,8 @@ std::string renderType(const FreyaType *type) {
     case FREYA_TYPE_RANGE: return "range";
     case FREYA_TYPE_PTR: return "pointer";
     case FREYA_TYPE_ARRAY:
-        return "ARRAY OF " + renderArgType(type->elem);
+        return std::string(type->is_shared ? "SHARED " : "") +
+               "ARRAY OF " + renderArgType(type->elem);
     case FREYA_TYPE_ITERATOR:
         return "Iterator OF " + renderArgType(type->elem);
     case FREYA_TYPE_FUTURE:
@@ -108,11 +110,13 @@ std::string renderType(const FreyaType *type) {
         return result;
     }
     case FREYA_TYPE_MAP:
-        return "Map" + renderOfArgs(type->type_args, true);
+        return std::string(type->is_shared ? "SHARED " : "") +
+               "Map" + renderOfArgs(type->type_args, true);
     case FREYA_TYPE_SET:
-        return "Set" + renderOfArgs(type->type_args, false);
+        return std::string(type->is_shared ? "SHARED " : "") +
+               "Set" + renderOfArgs(type->type_args, false);
     case FREYA_TYPE_DYNAMIC: {
-        std::string result = "DYNAMIC ";
+        std::string result = "SHARED DYNAMIC ";
         if (type->module_alias != nullptr) {
             result += type->module_alias;
             result += "::";
@@ -163,6 +167,11 @@ std::string baseTypeName(const FreyaType *type) {
 
 std::string baseTypeNameOfRendered(const std::string &rendered) {
     std::string name = rendered;
+    if (name.starts_with("SHARED DYNAMIC ")) {
+        name = name.substr(15);
+    } else if (name.starts_with("SHARED ")) {
+        name = name.substr(7);
+    }
     std::size_t cut = name.find_first_of(" (");
     if (cut != std::string::npos) {
         name = name.substr(0, cut);
@@ -170,9 +179,6 @@ std::string baseTypeNameOfRendered(const std::string &rendered) {
     std::size_t colon = name.rfind("::");
     if (colon != std::string::npos) {
         name = name.substr(colon + 2);
-    }
-    if (name.starts_with("DYNAMIC ")) {
-        name = name.substr(8);
     }
     return name;
 }

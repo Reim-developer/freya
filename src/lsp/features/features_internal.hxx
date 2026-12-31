@@ -56,7 +56,7 @@ inline const std::vector<std::string> &keywords() {
         "EMPTY", "EXPORT", "NATIVE", "NOTHING", "OF", "OTHERWISE", "OVERLOAD",
         "OR", "PRIVATE",
         "PROPERTY", "PUBLIC", "REFERENCE", "RETURN",
-        "RETURNS", "SELECT", "SELF", "SETUP", "SHADOW", "STATIC",
+        "RETURNS", "SELECT", "SELF", "SETUP", "SHADOW", "SHARED", "STATIC",
         "STRING", "STRUCTURE", "SYMBOL", "TEARDOWN", "TEST",
         "THAN", "THEN", "TO", "TRAIT", "TRUE", "TYPE", "UNSAFE",
         "USING", "VALUE", "VARIABLE", "WHEN", "WHERE", "WHILE",

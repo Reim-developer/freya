@@ -264,7 +264,7 @@ static int core_method_aux_ok(const FreyaCompiledProgram *program,
     case FREYA_CORE_ITER_SUM_FLOAT:
         return aux == FREYA_TYPE_FLOAT || aux == FREYA_TYPE_F32;
     default:
-        return method <= FREYA_CORE_JOIN_HANDLE_JOIN;
+        return method <= FREYA_CORE_ARRAY_CLEAR;
     }
 }
 

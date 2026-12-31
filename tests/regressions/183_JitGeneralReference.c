@@ -160,12 +160,12 @@ void test_regression_183_jit_general_reference(void) {
             freya_gc_cycle_objects_collected();
         RunResult cycle = run_source_options(
             "PRIVATE STRUCTURE Node:\n"
-            "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+            "\tPUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node\n"
             "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
             "END STRUCTURE Node\n"
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-            "\tMUTABLE VALUE VARIABLE nodes: ARRAY OF Node = "
-            "ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
+            "\tMUTABLE VALUE VARIABLE nodes: SHARED ARRAY OF Node = "
+            "ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: 7) END AS SHARED ARRAY OF Node\n"
             "\tIMMUTABLE REFERENCE VARIABLE alias: Node = nodes AT 0\n"
             "\tBIND nodes TO alias.items\n"
             "\tMUTABLE VALUE VARIABLE i: integer = 0\n"

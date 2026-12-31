@@ -61,8 +61,8 @@ base-type  = "void" | "integer" | "float" | "i32" | "u32" | "u64"
 type-args  = "OF" type { ( "AND" | "TO" ) type } ;
 ```
 
-`DYNAMIC Trait` is a trait object type, optionally module-qualified and with
-trait type arguments, as in `DYNAMIC Show`, `DYNAMIC show::Show`, and `DYNAMIC
+`SHARED DYNAMIC Trait` is a trait object type, optionally module-qualified and with
+trait type arguments, as in `SHARED DYNAMIC Show`, `SHARED DYNAMIC show::Show`, and `DYNAMIC
 Iterator OF integer`; see [Traits](traits.md#trait-objects-dynamic-trait).
 `Function(IMMUTABLE VALUE A) RETURNS IMMUTABLE VALUE B` is a type only, and `Function` is reserved in type
 position: a bare `Function`, a generic `Function OF T`, and a user type
@@ -193,7 +193,7 @@ target selects the implement, and two implements that could
 convert the same source to the same target are a
 duplicate-implement error. A parameter
 bounded by `typing::Convert OF Target` converts to `Target`,
-and a `DYNAMIC typing::Convert OF Target` value converts
+and a `SHARED DYNAMIC typing::Convert OF Target` value converts
 through its vtable:
 
 ```freya run
@@ -221,7 +221,7 @@ END FUNCTION main
 41
 ```
 
-The dynamic coercion to `DYNAMIC Trait` is not a conversion:
+The dynamic coercion to `SHARED DYNAMIC Trait` is not a conversion:
 it states the trait view explicitly in the annotation and
 boxes the value.
 
@@ -283,8 +283,9 @@ UTF-8 there is a runtime error naming the source.
 
 ## Composite types
 
-- Arrays `ARRAY OF T` are shared references.
-- Structures, classes, and enumerations copy by value. A `DYNAMIC Trait` value
+- Arrays `ARRAY OF T` are value containers. `SHARED ARRAY OF T`
+  aliases one shell; see [Memory and sharing](memory.md).
+- Structures, classes, and enumerations copy by value. A `SHARED DYNAMIC Trait` value
   is a shared heap object: copying it aliases the same concrete
   value; see [Memory and sharing](memory.md). A structure must declare
   at least one field and must not contain itself by value, directly or
@@ -294,8 +295,9 @@ UTF-8 there is a runtime error naming the source.
 - Tuples copy by value. Elements are read by compile-time numeric
   index (`pair.0`); there are no named tuple fields and no dynamic
   tuple indexing.
-- `Map OF K TO V` and `Set OF T` are shared mutable references with
-  insertion-order iteration. Hashable key and element types are
+- `Map OF K TO V` and `Set OF T` are value containers with
+  insertion-order iteration. `SHARED Map OF K TO V` and
+  `SHARED Set OF T` alias one shell. Hashable key and element types are
   `integer`, `i32`, `u32`, `u64`, `boolean`, `character`, `string`, `range`,
   tuples of hashable types, enumerations whose payloads are all hashable,
   and type parameters bounded by `Hash`. Any other key type,

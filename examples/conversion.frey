@@ -57,7 +57,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE named: Box OF string = NEW Box OF string(value: "boxed")
 	print(named AS string)
 	print(to_integer OF (Box OF integer)(box))
-	IMMUTABLE VALUE VARIABLE dynamic_box: DYNAMIC typing::Convert OF integer = box
+	IMMUTABLE VALUE VARIABLE dynamic_box: SHARED DYNAMIC typing::Convert OF integer = box
 	print(dynamic_box AS integer)
 	IMMUTABLE VALUE VARIABLE boiling: Celsius = NEW Celsius(degrees: 100.0)
 	print((boiling AS Fahrenheit).degrees)

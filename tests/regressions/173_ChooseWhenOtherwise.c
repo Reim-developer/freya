@@ -23,7 +23,7 @@ static void expect_conditional_rejected(const char *source,
 void test_regression_173_choose_when_otherwise(void) {
     expect_output(
         "PRIVATE FUNCTION bump(MUTABLE VALUE state: "
-        "ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tBIND state AT 0 + 1 TO state AT 0\n"
         "\tRETURN state AT 0\n"
         "END FUNCTION bump\n"
@@ -33,8 +33,8 @@ void test_regression_173_choose_when_otherwise(void) {
         "\tprint(CHOOSE \"big\" WHEN 1 GREATER THAN 2 "
         "OTHERWISE \"small\")\n"
         "\tprint(CHOOSE 1 / 0 WHEN FALSE OTHERWISE 42)\n"
-        "\tMUTABLE VALUE VARIABLE state: ARRAY OF integer = "
-        "ARRAY 0 END\n"
+        "\tMUTABLE VALUE VARIABLE state: SHARED ARRAY OF integer = "
+        "ARRAY 0 END AS SHARED ARRAY OF integer\n"
         "\tprint(CHOOSE bump(state) WHEN TRUE OTHERWISE "
         "bump(state))\n"
         "\tprint(CHOOSE bump(state) WHEN FALSE OTHERWISE "

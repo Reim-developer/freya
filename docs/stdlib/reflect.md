@@ -74,9 +74,9 @@ Freya: `reflect::to_json OF Config(config)`.
 | `field(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF FieldInfo` | Field by name, or `None`. |
 | `variant(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF VariantInfo` | Enum variant by name, or `None`. |
 | `method(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF MethodInfo` | Method by name, walking supertraits for trait types, or `None`. |
-| `type_name(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE string` | Declared type name of a value. A `DYNAMIC` value reports its concrete type; a generic instantiation reports `Box OF integer`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
-| `get_field(IMMUTABLE VALUE value: T, IMMUTABLE VALUE name: string) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string` | Public field of a structure or class value by name, converted to `JsonValue`. Private fields, unknown fields, `DYNAMIC` values, and non-structure values are `Failure`. |
-| `call_dynamic(IMMUTABLE VALUE value: T, IMMUTABLE VALUE name: string, IMMUTABLE VALUE args: ARRAY OF JsonValue) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string` | Trait or supertrait method of a `DYNAMIC` value by name. Arguments convert from `JsonValue` by the registry signature; a `MUTABLE VALUE SELF` method writes back into the `DYNAMIC` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
+| `type_name(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE string` | Declared type name of a value. A `SHARED DYNAMIC` value reports its concrete type; a generic instantiation reports `Box OF integer`; scalars report `integer`, `string`, and so on; arrays, tuples, maps, and sets report `array`, `tuple`, `Map`, and `Set`. |
+| `get_field(IMMUTABLE VALUE value: T, IMMUTABLE VALUE name: string) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string` | Public field of a structure or class value by name, converted to `JsonValue`. Private fields, unknown fields, `SHARED DYNAMIC` values, and non-structure values are `Failure`. |
+| `call_dynamic(IMMUTABLE VALUE value: T, IMMUTABLE VALUE name: string, IMMUTABLE VALUE args: ARRAY OF JsonValue) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string` | Trait or supertrait method of a `SHARED DYNAMIC` value by name. Arguments convert from `JsonValue` by the registry signature; a `MUTABLE VALUE SELF` method writes back into the `SHARED DYNAMIC` value; the return converts to `JsonValue`. Unknown methods, wrong argument counts, and shape mismatches are `Failure`. |
 | `to_json(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string` | Serialize by reflection (below). |
 | `from_json(IMMUTABLE VALUE value: JsonValue) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF T AND string` | Deserialize by reflection (below). |
 
@@ -98,7 +98,7 @@ Freya: `reflect::to_json OF Config(config)`.
 - An enumeration becomes `{"variant": name, "payload": value}`, with
   `payload` omitted for a unit variant. `Maybe` is the
   exception: `None` is null and `Some` is its payload.
-- A `DYNAMIC` value serializes its concrete value.
+- A `SHARED DYNAMIC` value serializes its concrete value.
 - Function, iterator, and cell values are `Failure`. Nesting deeper
   than 128, which includes cyclic values, is `Failure`.
 
@@ -109,7 +109,7 @@ class objects require exactly the declared public fields, enumeration
 objects require a declared variant, and `Maybe` accepts null
 or a payload. A class with private fields cannot be
 deserialized, because reflection will not invent private state;
-neither can `DYNAMIC`, function, iterator, or type-parameter types,
+neither can `SHARED DYNAMIC`, function, iterator, or type-parameter types,
 whose concrete form JSON alone does not name. Every mismatch is
 a `Failure` naming the expected form.
 

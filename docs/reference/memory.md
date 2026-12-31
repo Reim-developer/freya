@@ -6,61 +6,123 @@ Structures, classes, enumerations, and tuples copy by value on assignment,
 argument passing, and return: a class value is a structure value, so
 mutating a copy through a `MUTABLE VALUE SELF` method or a property
 setter does not affect the original, apart from shared fields inside it.
-Scalars are values. Arrays, strings, maps, sets, trait objects (`DYNAMIC
-Trait`), closure environments, iterator adapter and generator state, and
-captured `MUTABLE VALUE VARIABLE` cells are shared references: assigning one
-binds another name to the same heap value. Copying a `DYNAMIC` value aliases
-the same concrete value, so a `MUTABLE VALUE SELF` trait method call
-through one alias is visible through every alias; this is the shared,
-dynamically dispatched form of a structure or class value. See
-[Classes](classes.md) and [Traits](traits.md#trait-objects-dynamic-trait).
+Scalars are values. Strings are immutable values. Closure environments,
+iterator adapter and generator state, and captured `MUTABLE VALUE
+VARIABLE` cells are shared references: assigning one binds another name
+to the same heap value.
 
-Mutation rules differ by type, and the difference is explicit:
+Containers state their sharing in the type. A bare `ARRAY OF T`,
+`Map OF K TO V`, or `Set OF T` is a value container: assignment,
+argument passing, return, and field storage copy it, and no mutation
+through one bare binding is ever observable through another. The copy
+is shallow and may share a spine internally as copy-on-write; the
+first mutation through a binding whose spine is shared clones the
+spine before writing. Elements follow their own type: a `SHARED`
+element still aliases, and a bare element container copy-on-writes on
+its own mutation. A `SHARED ARRAY OF T`, `SHARED Map OF K TO V`, or
+`SHARED Set OF T` aliases one shell on assignment, argument passing,
+return, and field storage: every mutation, including array growth and
+element assignment, is visible through every alias, and the shell
+identity is stable across growth. A trait object is written `SHARED
+DYNAMIC Trait`: copying it aliases the same concrete value, so a
+`MUTABLE VALUE SELF` trait method call through one alias is visible
+through every alias; this is the shared, dynamically dispatched form
+of a structure or class value. See [Classes](classes.md) and
+[Traits](traits.md#trait-objects-dynamic-trait). `SHARED` applies only
+to `ARRAY`, `Map`, `Set`, and `DYNAMIC` types; `SHARED string` and
+`SHARED` on a scalar, structure, enumeration, function, `Future`,
+`Task`, or non-dynamic `Iterator` type are plain errors. A bare
+`DYNAMIC Trait` does not name a type.
 
-- Array mutating methods (`push`, `pop`, `insert`, `remove`,
-  `sort`, `reverse`) require a `VARIABLE` receiver and write the
-  result back to it. Other aliases of the old array do not
-  observe the mutation: growth is copy-on-write, mutating in
-  place only when the receiver is provably unaliased, so
-  builder loops (`xs.push(x)`, `BIND s + x TO s`) grow geometrically
-  instead of copying per step. Element assignment `BIND value TO xs AT i` writes
-  through the shared array and aliases do observe it.
-- Map and set methods (`insert`, `remove`, `add`, `clear`) mutate
-  in place. Aliases observe the change and no `VARIABLE` receiver is
-  required.
-- - A `MUTABLE VALUE SELF` method mutates a copy and writes it back
-  to the receiver variable on return. Through a `DYNAMIC` value the
-  write-back lands in the shared concrete value, so every alias observes
-  it.
-- - A captured `MUTABLE VALUE VARIABLE` is a shared cell; a captured immutable
-  binding is a copy made at closure creation (for heap values, a
-  retained reference to the same array or string).
+Conversion between the bare and `SHARED` forms is explicit only.
+`value AS SHARED ARRAY OF T` creates the shared form from a bare
+value, and `shared AS ARRAY OF T` creates a bare value with a cloned
+spine; the same conversions apply to `Map` and `Set`. A same-form
+`AS` conversion is a redundant-conversion error. No implicit
+conversion exists in assignment, argument passing, return, branch,
+enumeration payload, or array element position, and a container
+literal is bare: assigning a literal to a `SHARED` annotation is a
+type mismatch until the literal is converted with `AS` or `share()`.
+The method sugar states the same conversions: `clone()` on a bare or
+`SHARED` container returns a bare shallow clone, and `share()`
+returns the `SHARED` form, aliasing the receiver when it is already
+shared.
+
+Mutation rules follow the form, and the difference is explicit:
+
+- A bare container mutating method (`push`, `pop`, `insert`,
+  `remove`, `sort`, `reverse`, `add`, `clear`) writes the updated
+  spine back to its receiver place, so the receiver must be an
+  assignable place: a mutable or reference root with no immutable
+  value field on the path. Element assignment `BIND value TO xs AT i`
+  likewise copy-on-writes a shared spine before writing. Other
+  bindings never observe the mutation. Growth is copy-on-write,
+  mutating in place only when the receiver spine is provably
+  unshared, so builder loops grow geometrically instead of copying
+  per step.
+- A `SHARED` container mutating method mutates the shell and rebinds
+  no place, so it is allowed through an immutable binding, field, or
+  element, and every alias observes the change. Sorting a `SHARED`
+  array sorts a copy of the spine and swaps it into the shell, so a
+  comparator that mutates the same shared array has that mutation
+  overwritten by the swap.
+- A `MUTABLE VALUE SELF` method mutates a copy and writes it back
+  to the receiver variable on return. Through a `SHARED DYNAMIC`
+  value the write-back lands in the shared concrete value, so every
+  alias observes it.
+- A captured `MUTABLE VALUE VARIABLE` is a shared cell; a captured
+  immutable binding is a copy made at closure creation (for a
+  container, the value or shell its type states).
+
+Equality is by contents in both forms, and `EQUAL` and `NOT EQUAL`
+compare across forms: a `SHARED` container equals a bare container
+with the same contents, recursively at every nesting level. Cyclic
+shared values compare coinductively. Containers are not hashable in
+either form and cannot be map keys or set elements. `IDENTICAL TO`
+remains a reference-place comparison. Iteration over a bare array
+sees a spine snapshot: mutating the bare container after the iterator
+is created does not change what the iterator yields. Iteration over a
+`SHARED` array observes element writes within the length snapshot
+taken at iterator creation; growth past that length is not yielded,
+and shrinking below the current position ends iteration. Map and set
+iterators snapshot their entries and elements in both forms.
+
+Sending a container over a channel snapshots it at send time. The
+sharing graph inside the transferred value is preserved for `SHARED`
+containers, including cycles, while identity with the sender is cut
+at the thread boundary. JSON and standard library APIs return bare
+containers, and a bare parameter does not accept a `SHARED` argument
+implicitly, nor the reverse. Reflection type names include the
+`SHARED` form. A `SHARED` container has no C ABI mapping and cannot
+cross a `FOREIGN` boundary.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END
-    IMMUTABLE VALUE VARIABLE alias: ARRAY OF integer = xs
+    IMMUTABLE VALUE VARIABLE copy: ARRAY OF integer = xs
     BIND 10 TO xs AT 0
-    print(alias AT 0)
     xs.push(3)
-    print(len(xs))
+    print(copy AT 0)
+    print(len(copy))
+    MUTABLE VALUE VARIABLE shared: SHARED ARRAY OF integer = xs AS SHARED ARRAY OF integer
+    IMMUTABLE VALUE VARIABLE alias: SHARED ARRAY OF integer = shared
+    BIND 99 TO shared AT 0
+    shared.push(4)
+    print(alias AT 0)
     print(len(alias))
-    IMMUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "a": 1 }
-    IMMUTABLE VALUE VARIABLE same: Map OF string TO integer = scores
-    scores.insert("b", 2)
-    print(len(same))
+    print(shared EQUAL ARRAY 99, 2, 3, 4 END)
 END FUNCTION main
 ```
 
 **Results**
 
 ```text
-10
-3
+1
 2
-2
+99
+4
+true
 ```
-
 
 ## Reference binding
 
@@ -170,7 +232,7 @@ The rules are explicit:
   plain value dereferences and copies, as usual.
 - `void`, `pointer`, `Callback`, `Future`, `Task`, and
   `Iterator` cannot be aliased. A concrete value cannot
-  coerce to `DYNAMIC Trait` in reference context; bind the
+  coerce to `SHARED DYNAMIC Trait` in reference context; bind the
   dynamic value first, then alias that binding.
 
 ## Reference counting and cycle collection
@@ -182,7 +244,7 @@ long-running program that drops its references runs in bounded
 memory.
 
 Reference cycles are collected automatically. A cycle is
-constructible, for example a `STRUCTURE Node` with an `items: ARRAY OF Node`
+constructible, for example a `STRUCTURE Node` with an `items: SHARED ARRAY OF Node`
 field stored into its own array; when the last external reference
 to such a cycle goes away, the cycle collector reclaims it without
 user action. A cycle that is still reachable is never collected,
@@ -197,14 +259,14 @@ correctness.
 
 ```freya run
 PRIVATE STRUCTURE Node:
-    PUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node
+    PUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node
     PUBLIC MUTABLE VALUE FIELD value: integer
 END STRUCTURE Node
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE total: integer = 0
     FOR IMMUTABLE VALUE i: integer IN 0..1000:
-        MUTABLE VALUE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END
+        MUTABLE VALUE VARIABLE nodes: SHARED ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: i) END AS SHARED ARRAY OF Node
         BIND nodes TO nodes AT 0.items
         BIND total + nodes AT 0.items AT 0.value TO total
       END

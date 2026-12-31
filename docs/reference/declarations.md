@@ -298,7 +298,7 @@ selects only non-generic members, and a call with type
 arguments selects only generic members of that arity, so
 `render(1)` and `render OF integer(1)` can select different
 members. Parameter matching uses the substituted parameter
-types, including coercion to a substituted `DYNAMIC Trait`
+types, including coercion to a substituted `SHARED DYNAMIC Trait`
 parameter and deferred arguments such as `None` and an empty
 array. When the only applicable member fails its bounds, the
 error names the bound. A method set on a generic receiver
@@ -312,7 +312,7 @@ arguments, as in `Box::make OF integer(7)`.
 A call selects the member whose parameter types match the
 argument types exactly. Resolution performs no implicit
 numeric conversion. The one implicit conversion is coercion
-of an argument to a `DYNAMIC Trait` parameter; a member matching
+of an argument to a `SHARED DYNAMIC Trait` parameter; a member matching
 exactly beats a member needing a coercion, and a call where
 two members apply only through different coercions, or where
 no member is strictly more specific than another applicable

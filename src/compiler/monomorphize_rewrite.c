@@ -91,6 +91,14 @@ static FreyaType *parse_mangled_type(Mono *mono, const char **cursor) {
     const char *start = *cursor;
     size_t length;
     char name[256];
+    if (strncmp(*cursor, "SHARED ", 7) == 0) {
+        FreyaType *inner;
+        *cursor += 7;
+        inner = parse_mangled_type(mono, cursor);
+        if (inner == NULL) return NULL;
+        inner->is_shared = 1;
+        return inner;
+    }
     if (strncmp(*cursor, "ARRAY OF ", 9) == 0) {
         FreyaType *elem;
         *cursor += 9;

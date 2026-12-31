@@ -382,6 +382,7 @@ typedef struct {
 typedef struct FreyaReflectDescriptor FreyaReflectDescriptor;
 struct FreyaReflectDescriptor {
     FreyaTypeKind kind;
+    int is_shared; /* SHARED array, map, set, or dynamic form */
     const char *name;
     FreyaReflectDescriptor *elem;
     FreyaReflectDescriptor **args; /* type args, tuple/function params */

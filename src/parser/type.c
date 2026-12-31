@@ -14,6 +14,13 @@ int freya_type_equal(const FreyaType *a, const FreyaType *b) {
     if (a->kind != b->kind) {
         return 0;
     }
+    if (a->is_shared != b->is_shared) {
+        /* The bare and SHARED forms of one container or
+           dynamic type are distinct types: assignment,
+           argument, return, and payload positions never
+           convert between them implicitly. */
+        return 0;
+    }
     if (a->kind == FREYA_TYPE_ARRAY || a->kind == FREYA_TYPE_ITERATOR ||
         a->kind == FREYA_TYPE_CELL || a->kind == FREYA_TYPE_FUTURE ||
         a->kind == FREYA_TYPE_TASK || a->kind == FREYA_TYPE_CHANNEL ||
@@ -111,6 +118,7 @@ char *freya_display_qualified_name(const char *name, char *buffer,
    element needs parentheses: any nested OF form. */
 static int type_needs_of_parens(const FreyaType *type) {
     if (type == NULL) return 0;
+    if (type->is_shared) return 1;
     switch (type->kind) {
     case FREYA_TYPE_ARRAY:
     case FREYA_TYPE_ITERATOR:
@@ -236,17 +244,19 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
                                          display,
                                          sizeof display);
             if (type->kind == FREYA_TYPE_DYNAMIC) {
-                snprintf(buffer, size, "DYNAMIC %s%s%s",
+                snprintf(buffer, size, "SHARED DYNAMIC %s%s%s",
                          type->module_alias == NULL
                              ? ""
                              : type->module_alias,
                          type->module_alias == NULL ? "" : "::",
                          display);
             } else if (type->module_alias != NULL) {
-                snprintf(buffer, size, "%s::%s",
+                snprintf(buffer, size, "%s%s::%s",
+                         type->is_shared ? "SHARED " : "",
                          type->module_alias, display);
             } else {
-                snprintf(buffer, size, "%s", display);
+                snprintf(buffer, size, "%s%s",
+                         type->is_shared ? "SHARED " : "", display);
             }
         }
         if (type->type_args.count > 0) {
@@ -275,7 +285,8 @@ char *freya_type_name(const FreyaType *type, char *buffer, size_t size) {
     case FREYA_TYPE_ARRAY: {
         char inner[128];
         type_arg_name(type->elem, inner, sizeof inner);
-        snprintf(buffer, size, "ARRAY OF %s", inner);
+        snprintf(buffer, size, "%sARRAY OF %s",
+                 type->is_shared ? "SHARED " : "", inner);
         break;
     }
     case FREYA_TYPE_REFERENCE:
@@ -304,7 +315,8 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
     case FREYA_TYPE_ARRAY: {
         char inner[256];
         freya_type_mangled_name(type->elem, inner, sizeof inner);
-        snprintf(buffer, size, "ARRAY OF %s", inner);
+        snprintf(buffer, size, "%sARRAY OF %s",
+                 type->is_shared ? "SHARED " : "", inner);
         break;
     }
     case FREYA_TYPE_ITERATOR:
@@ -369,7 +381,7 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
     case FREYA_TYPE_DYNAMIC: {
         char inner[256];
         size_t j;
-        snprintf(buffer, size, "DYNAMIC %s%s%s",
+        snprintf(buffer, size, "SHARED DYNAMIC %s%s%s",
                  type->module_alias == NULL ? "" : type->module_alias,
                  type->module_alias == NULL ? "" : ".",
                  type->struct_name == NULL ? "?" : type->struct_name);
@@ -402,10 +414,13 @@ char *freya_type_mangled_name(const FreyaType *type, char *buffer,
     }
     default:
         if (type->module_alias != NULL) {
-            snprintf(buffer, size, "%s.%s", type->module_alias,
+            snprintf(buffer, size, "%s%s.%s",
+                     type->is_shared ? "SHARED " : "",
+                     type->module_alias,
                      type->struct_name == NULL ? "?" : type->struct_name);
         } else {
-            snprintf(buffer, size, "%s",
+            snprintf(buffer, size, "%s%s",
+                     type->is_shared ? "SHARED " : "",
                      type->struct_name == NULL ? "?" : type->struct_name);
         }
         if (type->type_args.count > 0) {

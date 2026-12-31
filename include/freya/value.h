@@ -97,6 +97,18 @@ typedef struct FreyaArray FreyaArray;
    can never reach the threshold by incrementing. */
 #define FREYA_REFCOUNT_IMMORTAL (SIZE_MAX / 2 + 1)
 
+/* The value_aux marker of a SHARED array, map, set, or
+   dynamic value. The bare form carries zero. A SHARED array
+   value points at a one-slot shell whose item is the backing
+   bare array, so growth replaces the backing and every alias
+   observes it through the stable shell; SHARED map and set
+   values use the collection shell directly, and a SHARED
+   dynamic value is the trait object heap value itself. A
+   shared container or dynamic payload of an enumeration
+   always rides in the owned payload slot, never inline, so
+   the inline marker never has to encode the form. */
+#define FREYA_VALUE_SHARED 1u
+
 /* The value_aux marker of an enum whose payload slot is
    fused into the tail of the containing structure field
    array. The marker is the all-ones word so native marker
@@ -193,6 +205,37 @@ struct FreyaArray {
                          and writers store before growing length */
     FreyaValue items[1]; /* capacity values follow the header */
 };
+
+static inline int freya_value_is_shared(const FreyaValue *value) {
+    return value->value_aux == FREYA_VALUE_SHARED &&
+           (value->kind == FREYA_TYPE_ARRAY ||
+            value->kind == FREYA_TYPE_MAP ||
+            value->kind == FREYA_TYPE_SET ||
+            value->kind == FREYA_TYPE_DYNAMIC);
+}
+
+/* The backing bare array of a SHARED array value, borrowed;
+   a bare array value itself. Every array reader resolves
+   through here, and every shared mutation writes the grown
+   backing back into the shell slot. */
+static inline const FreyaValue *freya_array_backing(
+    const FreyaValue *value) {
+    if (value->kind == FREYA_TYPE_ARRAY &&
+        value->value_aux == FREYA_VALUE_SHARED) {
+        return &value->array->items[0];
+    }
+    return value;
+}
+
+static inline size_t freya_array_length(const FreyaValue *value) {
+    return freya_array_backing(value)->array->length;
+}
+
+static inline const FreyaValue *freya_array_items(
+    const FreyaValue *value) {
+    return freya_array_backing(value)->array->items;
+}
+
 
 /* Scalar constructors are inline: they run per bytecode
    instruction in the VM hot loop. */

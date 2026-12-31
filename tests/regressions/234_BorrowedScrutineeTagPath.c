@@ -62,7 +62,7 @@ static void expect_both(const char *source, int status,
     "\tPUBLIC MUTABLE VALUE FIELD a: integer\n"                \
     "\tPUBLIC MUTABLE VALUE FIELD h: integer\n"                \
     "\tPUBLIC MUTABLE VALUE FIELD name: string\n"              \
-    "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF integer\n"   \
+    "\tPUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF integer\n"   \
     "END STRUCTURE Wide\n"
 
 static void expect_no_per_trip_allocations(const char *source,
@@ -100,7 +100,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
         "void:\n"
         "\tMUTABLE VALUE VARIABLE w: Maybe OF Wide = "
-        "Some(NEW Wide(3, 7, \"alpha\", ARRAY 1, 2, 3 END))\n"
+        "Some(NEW Wide(3, 7, \"alpha\", ARRAY 1, 2, 3 END AS SHARED ARRAY OF integer))\n"
         "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
         "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 20000:\n"
@@ -109,7 +109,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tprint(total + w.value_or(NEW Wide(0, 0, "
-        "\"x\", ARRAY 0 END)).a)\n"
+        "\"x\", ARRAY 0 END AS SHARED ARRAY OF integer)).a)\n"
         "END FUNCTION main\n";
     static const char *const field_path =
         WIDE_HEAD
@@ -121,7 +121,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "void:\n"
         "\tMUTABLE VALUE VARIABLE holder: Holder = NEW "
         "Holder(m: Some(NEW Wide(5, 7, \"alpha\", ARRAY 1, "
-        "2 END)), tag: 1)\n"
+        "2 END AS SHARED ARRAY OF integer)), tag: 1)\n"
         "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
         "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 20000:\n"
@@ -133,7 +133,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
         "\tprint(total + holder.m.value_or(NEW Wide(0, 0, "
-        "\"x\", ARRAY 0 END)).a)\n"
+        "\"x\", ARRAY 0 END AS SHARED ARRAY OF integer)).a)\n"
         "END FUNCTION main\n";
     static const char *const nested =
         WIDE_HEAD
@@ -144,7 +144,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "OF (Maybe OF (Maybe OF (Maybe OF (Maybe OF "
         "Wide)))))))))) = Some(Some(Some(Some(Some(Some("
         "Some(Some(Some(Some(Some(NEW Wide(6, 7, "
-        "\"alpha\", ARRAY 9 END))))))))))))\n"
+        "\"alpha\", ARRAY 9 END AS SHARED ARRAY OF integer))))))))))))\n"
         "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
         "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 20000:\n"
@@ -178,35 +178,35 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
         "void:\n"
         "\tMUTABLE VALUE VARIABLE w: Maybe OF Wide = "
-        "Some(NEW Wide(3, 7, \"alpha\", ARRAY 1, 2 END))\n"
+        "Some(NEW Wide(3, 7, \"alpha\", ARRAY 1, 2 END AS SHARED ARRAY OF integer))\n"
         "\tMUTABLE REFERENCE VARIABLE alias: Maybe OF Wide "
         "= w\n"
         "\tprint(MATCH w { CASE Some(_) IF flip(alias) "
         "THEN 1, CASE Some(IMMUTABLE VALUE p) THEN p.a, "
         "CASE None THEN 0 })\n"
         "\tprint(w.value_or(NEW Wide(9, 0, \"x\", ARRAY 0 "
-        "END)).a)\n"
+        "END AS SHARED ARRAY OF integer)).a)\n"
         "END FUNCTION main\n",
         0, "3\n9\n");
 
-    /* Binding copy independence with shared array
-       storage, and rebinding the scrutinee inside the
+    /* Binding copy independence with a shared array
+       field, and rebinding the scrutinee inside the
        arm after the binding copy is stored. */
     expect_both(
         WIDE_HEAD
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
         "void:\n"
         "\tMUTABLE VALUE VARIABLE v: Maybe OF Wide = "
-        "Some(NEW Wide(4, 8, \"beta\", ARRAY 5, 6 END))\n"
+        "Some(NEW Wide(4, 8, \"beta\", ARRAY 5, 6 END AS SHARED ARRAY OF integer))\n"
         "\tMATCH v:\n"
         "\t\tCASE Some(MUTABLE VALUE p):\n"
         "\t\t\tBIND 99 TO p.a\n"
         "\t\t\tBIND 77 TO p.items AT 0\n"
         "\t\t\tprint(p.a)\n"
         "\t\t\tprint(v.value_or(NEW Wide(0, 0, \"x\", "
-        "ARRAY 0 END)).a)\n"
+        "ARRAY 0 END AS SHARED ARRAY OF integer)).a)\n"
         "\t\t\tprint(v.value_or(NEW Wide(0, 0, \"x\", "
-        "ARRAY 0 END)).items AT 0)\n"
+        "ARRAY 0 END AS SHARED ARRAY OF integer)).items AT 0)\n"
         "\t\t\tBIND None TO v\n"
         "\t\t\tprint(p.a + p.items AT 0)\n"
         "\t\tEND\n"
@@ -215,7 +215,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "\t\tEND\n"
         "\tEND\n"
         "\tprint(v.value_or(NEW Wide(9, 0, \"x\", ARRAY 0 "
-        "END)).a)\n"
+        "END AS SHARED ARRAY OF integer)).a)\n"
         "END FUNCTION main\n",
         0, "99\n4\n77\n176\n9\n");
 
@@ -232,7 +232,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
         "void:\n"
         "\tMUTABLE VALUE VARIABLE w: Maybe OF Wide = "
-        "Some(NEW Wide(3, 7, \"alpha\", ARRAY 1 END))\n"
+        "Some(NEW Wide(3, 7, \"alpha\", ARRAY 1 END AS SHARED ARRAY OF integer))\n"
         "\tIMMUTABLE VALUE VARIABLE link: Link = NEW "
         "Link(inner: w, tag: 1)\n"
         "\tprint(MATCH link.inner { CASE Some(IMMUTABLE "
@@ -245,7 +245,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "CASE None THEN 0 })\n"
         "\tMUTABLE VALUE VARIABLE nested: Maybe OF (Maybe "
         "OF Wide) = Some(Some(NEW Wide(6, 7, \"alpha\", "
-        "ARRAY 9 END)))\n"
+        "ARRAY 9 END AS SHARED ARRAY OF integer)))\n"
         "\tprint(MATCH nested { CASE Some(Some(IMMUTABLE "
         "VALUE p)) THEN p.a, CASE Some(None) THEN 1, "
         "CASE None THEN 0 })\n"
@@ -253,7 +253,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "CASE Some(Some(_)) THEN 2, CASE None THEN 0 })\n"
         "\tIMMUTABLE VALUE VARIABLE pair: (Maybe OF Wide, "
         "integer) = (Some(NEW Wide(8, 7, \"alpha\", ARRAY "
-        "1 END)), 2)\n"
+        "1 END AS SHARED ARRAY OF integer)), 2)\n"
         "\tprint(MATCH pair { CASE (Some(IMMUTABLE VALUE "
         "p), IMMUTABLE VALUE other) THEN p.a + other, "
         "CASE _ THEN 0 })\n"
@@ -281,7 +281,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
         "void:\n"
         "\tMUTABLE VALUE VARIABLE w: Maybe OF Wide = "
-        "Some(NEW Wide(3, 7, \"alpha\", ARRAY 1 END))\n"
+        "Some(NEW Wide(3, 7, \"alpha\", ARRAY 1 END AS SHARED ARRAY OF integer))\n"
         "\tIMMUTABLE VALUE VARIABLE read: Function() "
         "RETURNS IMMUTABLE VALUE integer = ANONYMOUS "
         "FUNCTION CAPTURE MUTABLE VALUE w () RETURNS "
@@ -290,12 +290,12 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "THEN 0 }\n"
         "\tprint(read())\n"
         "\tBIND Some(NEW Wide(7, 7, \"alpha\", ARRAY 2 "
-        "END)) TO w\n"
+        "END AS SHARED ARRAY OF integer)) TO w\n"
         "\tprint(read())\n"
         "\tBIND None TO w\n"
         "\tprint(read())\n"
         "\tMUTABLE VALUE VARIABLE m: Maybe OF Wide = "
-        "Some(NEW Wide(5, 7, \"alpha\", ARRAY 1 END))\n"
+        "Some(NEW Wide(5, 7, \"alpha\", ARRAY 1 END AS SHARED ARRAY OF integer))\n"
         "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
         "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 10:\n"
@@ -315,7 +315,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void) {
         "\tEND\n"
         "\tprint(total)\n"
         "\tprint(pick(m) + m.value_or(NEW Wide(0, 0, "
-        "\"x\", ARRAY 0 END)).a)\n"
+        "\"x\", ARRAY 0 END AS SHARED ARRAY OF integer)).a)\n"
         "END FUNCTION main\n",
         0, "3\n7\n0\n50\n10\n");
 

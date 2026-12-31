@@ -83,6 +83,7 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
     case FREYA_TYPE_STRING: append_text(mono, buffer, "string"); return;
     case FREYA_TYPE_RANGE: append_text(mono, buffer, "range"); return;
     case FREYA_TYPE_ARRAY:
+        if (type->is_shared) append_text(mono, buffer, "SHARED ");
         append_text(mono, buffer, "ARRAY OF ");
         append_type_name(mono, buffer, type->elem);
         return;
@@ -92,7 +93,7 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
         append_text(mono, buffer, "");
         return;
     case FREYA_TYPE_DYNAMIC:
-        append_text(mono, buffer, "DYNAMIC ");
+        append_text(mono, buffer, "SHARED DYNAMIC ");
         if (type->module_alias != NULL) {
             append_text(mono, buffer, type->module_alias);
             append_text(mono, buffer, ".");
@@ -115,6 +116,7 @@ static void append_type_name(Mono *mono, FreyaVec *buffer,
         return;
     case FREYA_TYPE_MAP:
     case FREYA_TYPE_SET:
+        if (type->is_shared) append_text(mono, buffer, "SHARED ");
         append_text(mono, buffer,
                     type->kind == FREYA_TYPE_MAP ? "Map OF " : "Set OF ");
         for (i = 0; i < type->type_args.count; i++) {

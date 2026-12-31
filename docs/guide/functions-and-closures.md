@@ -128,7 +128,7 @@ PRIVATE OVERLOAD FUNCTION describe(IMMUTABLE VALUE value: Vec) RETURNS IMMUTABLE
     RETURN "concrete vec"
 END FUNCTION describe
 
-PRIVATE OVERLOAD FUNCTION describe(IMMUTABLE VALUE value: DYNAMIC Show) RETURNS IMMUTABLE VALUE string:
+PRIVATE OVERLOAD FUNCTION describe(IMMUTABLE VALUE value: SHARED DYNAMIC Show) RETURNS IMMUTABLE VALUE string:
     RETURN "dynamic {value.show()}"
 END FUNCTION describe
 
@@ -137,7 +137,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(render(value: "freya"))
     IMMUTABLE VALUE VARIABLE v: Vec = NEW Vec(x: 1)
     print(describe(v))
-    IMMUTABLE VALUE VARIABLE shown: DYNAMIC Show = v
+    IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = v
     print(describe(shown))
     IMMUTABLE VALUE VARIABLE render_integer: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE string = render
     print(render_integer(1))
@@ -156,7 +156,7 @@ integer 1
 
 A call resolves by the exact argument types; resolution never
 converts between numeric types. The one implicit conversion is
-coercion to `DYNAMIC Trait`, and an exact concrete member beats a
+coercion to `SHARED DYNAMIC Trait`, and an exact concrete member beats a
 member that needs that coercion, as `describe(v)` shows. When
 two members apply only through different coercions, the call
 is ambiguous and the error lists the candidates. Named

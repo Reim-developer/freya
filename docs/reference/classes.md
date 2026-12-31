@@ -7,7 +7,7 @@ objects ([Traits](traits.md)). A class value is a structure value. It
 copies by value on assignment, argument passing, and return, its
 fields are retained and released with the ordinary structure rules,
 and cycles through it are collected by the ordinary cycle
-collector. The shared, dynamically dispatched form is `DYNAMIC Trait`,
+collector. The shared, dynamically dispatched form is `SHARED DYNAMIC Trait`,
 whose values alias like arrays.
 
 ```freya run
@@ -91,7 +91,7 @@ the receiver type unless the method declares its own.
 There are no generator methods, constants, or nested declarations
 in a class body. A class implements traits with ordinary
 `IMPLEMENT Trait FOR Counter:` blocks, and a class value coerces to
-`DYNAMIC Trait` exactly like a structure value.
+`SHARED DYNAMIC Trait` exactly like a structure value.
 
 ## Visibility
 

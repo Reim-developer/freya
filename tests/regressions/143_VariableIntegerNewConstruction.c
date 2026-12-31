@@ -82,7 +82,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tIMMUTABLE VALUE VARIABLE boxed: Box OF integer = NEW Box OF integer(value: 5)\n"
         "\tIMMUTABLE VALUE VARIABLE account: Account = NEW Account(opening: 7, owner: \"ada\")\n"
         "\tIMMUTABLE VALUE VARIABLE duo: Duo = NEW Duo(second: 2, first: 1)\n"
-        "\tIMMUTABLE VALUE VARIABLE shown: DYNAMIC Show = NEW Tag(text: \"tag\")\n"
+        "\tIMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = NEW Tag(text: \"tag\")\n"
         "\tIMMUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
         "\tIMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 1, 2 }\n"
         "\tprint(total + q + r + bump(0))\n"

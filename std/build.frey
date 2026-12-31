@@ -72,21 +72,20 @@ COMMENT
 	  END DESCRIPTION
 END COMMENT
 EXPORT CLASS Builder:
-	PRIVATE MUTABLE VALUE FIELD declared: Map OF string TO integer
+	PRIVATE MUTABLE VALUE FIELD declared: SHARED Map OF string TO integer
 
 	COMMENT
 		DESCRIPTION
 		Declared tree entries by module path, in declaration
-		order: a map is a shared mutable reference, so
-		declaring a module records it through the immutable
-		builder handle a build file receives.
+		order: the SHARED map records declarations through
+		the immutable builder handle a build file receives.
 		  END DESCRIPTION
 	  END COMMENT
-	PRIVATE MUTABLE VALUE FIELD module_entries: Map OF string TO string
+	PRIVATE MUTABLE VALUE FIELD module_entries: SHARED Map OF string TO string
 
 	PRIVATE CONSTRUCTOR():
-		BIND Map OF string TO integer {} TO SELF.declared
-		BIND Map OF string TO string {} TO SELF.module_entries
+		BIND Map OF string TO integer {} AS SHARED Map OF string TO integer TO SELF.declared
+		BIND Map OF string TO string {} AS SHARED Map OF string TO string TO SELF.module_entries
 	  END CONSTRUCTOR
 
 	COMMENT
@@ -161,7 +160,7 @@ EXPORT CLASS Builder:
 			BIND entry + "\t" + file TO entry
 		  END
 
-		IMMUTABLE VALUE VARIABLE entries: Map OF string TO string = SELF.module_entries
+		IMMUTABLE VALUE VARIABLE entries: SHARED Map OF string TO string = SELF.module_entries
 		entries.insert(path, entry)
 	  END FUNCTION declare_module
 
@@ -207,7 +206,7 @@ EXPORT CLASS Builder:
 		assert(len(target.name) GREATER THAN 0, "build target declares no name")
 		assert(SELF.declared.get(target.name).is_none(), "duplicate build target '" + target.name +
 			"'")
-		IMMUTABLE VALUE VARIABLE declared: Map OF string TO integer = SELF.declared
+		IMMUTABLE VALUE VARIABLE declared: SHARED Map OF string TO integer = SELF.declared
 		declared.insert(target.name, 1)
 		RETURN target
 	  END FUNCTION declare

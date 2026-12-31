@@ -70,6 +70,10 @@ struct Serial {
     size_t id;    /* memo id for array-like sharing */
     int flat_kind; /* scalar kind when bytes holds a flat
                       array of length elements, else 0 */
+    int is_shared; /* SHARED array, map, set, or dynamic form:
+                      the sharing graph inside the transferred
+                      value is preserved, identity across the
+                      thread is cut as for every value */
 };
 
 typedef struct {
@@ -576,6 +580,7 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
                 node = serial_new(FREYA_TYPE_ERROR);
                 node->id = i + 1;
                 node->integer_value = (int64_t)value.kind;
+                node->is_shared = freya_value_is_shared(&value);
                 return node;
             }
         }
@@ -589,6 +594,7 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
                 state->nodes, state->capacity * sizeof *state->nodes);
         }
         node = serial_new(value.kind);
+        node->is_shared = freya_value_is_shared(&value);
         node->id = state->count + 1;
         state->sources[state->count] = value.array;
         state->nodes[state->count] = node;
@@ -615,7 +621,8 @@ static Serial *serialize_value(SerializeState *state, FreyaValue value,
             return node;
         }
         node->length = value.array->length;
-        if (value.kind == FREYA_TYPE_ARRAY && node->length > 0) {
+        if (value.kind == FREYA_TYPE_ARRAY && node->length > 0 &&
+            !node->is_shared) {
             /* Flat fast path: one scalar kind throughout
                crosses as a single buffer of 64-bit slots. */
             FreyaTypeKind flat;
@@ -707,6 +714,8 @@ static FreyaValue materialize_value(MaterializeState *state,
         /* Back-reference to an array-like node already built. */
         FreyaValue shared = state->values[node->id - 1];
         shared.kind = (FreyaTypeKind)node->integer_value;
+        shared.value_aux =
+            node->is_shared ? FREYA_VALUE_SHARED : 0;
         return freya_value_retain(shared);
     }
     case FREYA_TYPE_STRING:
@@ -747,6 +756,9 @@ static FreyaValue materialize_value(MaterializeState *state,
         value = node->kind == FREYA_TYPE_MAP
                     ? freya_vm_map_new_sized(node->length / 2)
                     : freya_vm_set_new_sized(node->length);
+        if (node->is_shared) {
+            value.value_aux = FREYA_VALUE_SHARED;
+        }
         materialize_register(state, node, value);
         for (i = 0; i + stride <= node->length; i += stride) {
             if (node->kind == FREYA_TYPE_MAP) {
@@ -770,6 +782,9 @@ static FreyaValue materialize_value(MaterializeState *state,
     case FREYA_TYPE_REFERENCE:
     case FREYA_TYPE_DYNAMIC:
         value = freya_value_heap(node->kind, node->length);
+        if (node->is_shared) {
+            value.value_aux = FREYA_VALUE_SHARED;
+        }
         materialize_register(state, node, value);
         if (node->flat_kind != 0) {
             const uint64_t *slots = (const uint64_t *)node->bytes;
@@ -912,7 +927,8 @@ static int channel_value_from(FreyaVm *vm, FreyaValue value,
     }
     case FREYA_TYPE_ARRAY: {
         FreyaTypeKind flat;
-        if (flat_array_kind(value.array, &flat)) {
+        if (!freya_value_is_shared(&value) &&
+            flat_array_kind(value.array, &flat)) {
             /* One transit block with the element slots copied
                at send. The elements are scalars, so the copy
                is the whole deep copy: receiver mutation of

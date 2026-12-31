@@ -108,12 +108,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(a.x)
 	MUTABLE VALUE VARIABLE countdown: Countdown = NEW Countdown(current: 3)
 	print(drain OF Countdown(countdown))
-	IMMUTABLE VALUE VARIABLE shapes: ARRAY OF DYNAMIC Show = ARRAY NEW Vec(x: 0, y: 0) END
+	IMMUTABLE VALUE VARIABLE shapes: ARRAY OF (SHARED DYNAMIC Show) = ARRAY NEW Vec(x: 0, y: 0) END
 	print(shapes AT 0.label())
-	IMMUTABLE VALUE VARIABLE named: DYNAMIC Named = NEW Vec(x: 1, y: 1)
+	IMMUTABLE VALUE VARIABLE named: SHARED DYNAMIC Named = NEW Vec(x: 1, y: 1)
 	print(named.name())
-	IMMUTABLE VALUE VARIABLE shown: DYNAMIC Show = named
+	IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = named
 	print(shown.show())
-	MUTABLE VALUE VARIABLE dynamic_it: DYNAMIC Iterator OF integer = NEW Countdown(current: 2)
-	print(drain OF (DYNAMIC Iterator OF integer)(dynamic_it))
+	MUTABLE VALUE VARIABLE dynamic_it: SHARED DYNAMIC Iterator OF integer = NEW Countdown(current: 2)
+	print(drain OF (SHARED DYNAMIC Iterator OF integer)(dynamic_it))
 END FUNCTION main

@@ -39,7 +39,7 @@ void test_regression_141_function_overloading(void) {
         "PRIVATE OVERLOAD FUNCTION describe(IMMUTABLE VALUE value: Vec) RETURNS IMMUTABLE VALUE string:\n"
         "\tRETURN \"concrete\"\n"
         "END FUNCTION describe\n"
-        "PRIVATE OVERLOAD FUNCTION describe(IMMUTABLE VALUE value: DYNAMIC Show) RETURNS IMMUTABLE VALUE string:\n"
+        "PRIVATE OVERLOAD FUNCTION describe(IMMUTABLE VALUE value: SHARED DYNAMIC Show) RETURNS IMMUTABLE VALUE string:\n"
         "\tRETURN \"dynamic\"\n"
         "END FUNCTION describe\n"
         "PRIVATE OVERLOAD FUNCTION pick(IMMUTABLE VALUE value: Maybe OF integer) RETURNS IMMUTABLE VALUE string:\n"
@@ -83,7 +83,7 @@ void test_regression_141_function_overloading(void) {
         "\tprint(render(value: \"x\"))\n"
         "\tIMMUTABLE VALUE VARIABLE v: Vec = NEW Vec(x: 1)\n"
         "\tprint(describe(v))\n"
-        "\tIMMUTABLE VALUE VARIABLE d: DYNAMIC Show = v\n"
+        "\tIMMUTABLE VALUE VARIABLE d: SHARED DYNAMIC Show = v\n"
         "\tprint(describe(d))\n"
         "\tprint(pick(None))\n"
         "\tprint(pick(ARRAY END))\n"
@@ -286,17 +286,17 @@ void test_regression_141_function_overloading(void) {
         "\t\tRETURN \"b\"\n"
         "\tEND FUNCTION b\n"
         "END IMPLEMENT S\n"
-        "PRIVATE OVERLOAD FUNCTION f(IMMUTABLE VALUE x: DYNAMIC A) RETURNS IMMUTABLE VALUE string:\n"
+        "PRIVATE OVERLOAD FUNCTION f(IMMUTABLE VALUE x: SHARED DYNAMIC A) RETURNS IMMUTABLE VALUE string:\n"
         "\tRETURN \"A\"\n"
         "END FUNCTION f\n"
-        "PRIVATE OVERLOAD FUNCTION f(IMMUTABLE VALUE x: DYNAMIC B) RETURNS IMMUTABLE VALUE string:\n"
+        "PRIVATE OVERLOAD FUNCTION f(IMMUTABLE VALUE x: SHARED DYNAMIC B) RETURNS IMMUTABLE VALUE string:\n"
         "\tRETURN \"B\"\n"
         "END FUNCTION f\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE s: S = NEW S(x: 1)\n"
         "\tprint(f(s))\n"
         "END FUNCTION main\n",
-        "more than one overload applies: f(x: DYNAMIC A)");
+        "more than one overload applies: f(x: SHARED DYNAMIC A)");
     expect_error(
         "PRIVATE OVERLOAD FUNCTION f(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN x\n"

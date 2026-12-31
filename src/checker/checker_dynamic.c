@@ -117,7 +117,7 @@ static void check_object_safety(FreyaChecker *checker,
     if (strcmp(trait->name, "Hash") == 0) {
         freya_checker_diag(
             checker, span, FREYA_DIAG_TYPE_BOUND,
-            "DYNAMIC Hash is not allowed: Hash is a marker bound whose "
+            "SHARED DYNAMIC Hash is not allowed: Hash is a marker bound whose "
             "method is not callable, so a trait object could not "
             "dispatch anything");
         return;
@@ -135,7 +135,7 @@ static void check_object_safety(FreyaChecker *checker,
             if (type_mentions_self(param->type)) {
                 freya_checker_diag(
                     checker, span, FREYA_DIAG_TYPE_BOUND,
-                    "DYNAMIC %s is not allowed: method '%s' of trait "
+                    "SHARED DYNAMIC %s is not allowed: method '%s' of trait "
                     "'%s' takes SELF as parameter '%s', but the "
                     "concrete type behind a trait object is unknown "
                     "at the call site; object-safe methods mention "
@@ -147,7 +147,7 @@ static void check_object_safety(FreyaChecker *checker,
         if (type_mentions_self(method->return_type)) {
             freya_checker_diag(
                 checker, span, FREYA_DIAG_TYPE_BOUND,
-                "DYNAMIC %s is not allowed: method '%s' of trait '%s' "
+                "SHARED DYNAMIC %s is not allowed: method '%s' of trait '%s' "
                 "returns SELF, but the concrete type behind a trait "
                 "object is unknown at the call site; object-safe "
                 "methods mention SELF only as the receiver",
@@ -171,14 +171,14 @@ void freya_checker_validate_dynamic_type(FreyaChecker *checker,
         freya_checker_diag(
             checker, type->span, FREYA_DIAG_NAME_UNKNOWN_TYPE,
             "unknown trait '%s' in dynamic type; dynamic requires a trait, "
-            "as in DYNAMIC Show",
+            "as in SHARED DYNAMIC Show",
             type->struct_name == NULL ? "?" : type->struct_name);
         return;
     }
     if (type->type_args.count != trait->type_params.count) {
         freya_checker_diag(
             checker, type->span, FREYA_DIAG_TYPE_BOUND,
-            "DYNAMIC %s requires %zu type argument(s), found %zu",
+            "SHARED DYNAMIC %s requires %zu type argument(s), found %zu",
             trait->name, trait->type_params.count,
             type->type_args.count);
     }

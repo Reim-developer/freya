@@ -486,10 +486,43 @@ static int primitive_satisfies(const FreyaType *type,
                                const char *trait_name) {
     int numeric = freya_kind_is_numeric(type->kind);
     if (strcmp(trait_name, "Eq") == 0) {
-        return numeric || type->kind == FREYA_TYPE_BOOLEAN ||
-               type->kind == FREYA_TYPE_STRING ||
-               type->kind == FREYA_TYPE_CHARACTER ||
-               type->kind == FREYA_TYPE_RANGE;
+        size_t i;
+        if (numeric || type->kind == FREYA_TYPE_BOOLEAN ||
+            type->kind == FREYA_TYPE_STRING ||
+            type->kind == FREYA_TYPE_CHARACTER ||
+            type->kind == FREYA_TYPE_RANGE) {
+            return 1;
+        }
+        if (type->kind == FREYA_TYPE_ARRAY) {
+            return type->elem != NULL &&
+                   primitive_satisfies(type->elem, trait_name);
+        }
+        if (type->kind == FREYA_TYPE_MAP) {
+            return type->type_args.count == 2 &&
+                   primitive_satisfies(
+                       *(FreyaType *const *)freya_vec_get(
+                           &type->type_args, 1),
+                       trait_name);
+        }
+        if (type->kind == FREYA_TYPE_SET) {
+            return type->type_args.count == 1 &&
+                   primitive_satisfies(
+                       *(FreyaType *const *)freya_vec_get(
+                           &type->type_args, 0),
+                       trait_name);
+        }
+        if (type->kind == FREYA_TYPE_TUPLE) {
+            for (i = 0; i < type->params.count; i++) {
+                if (!primitive_satisfies(
+                        *(FreyaType *const *)freya_vec_get(
+                            &type->params, i),
+                        trait_name)) {
+                    return 0;
+                }
+            }
+            return 1;
+        }
+        return 0;
     }
     if (strcmp(trait_name, "Ord") == 0) {
         return numeric || type->kind == FREYA_TYPE_STRING ||

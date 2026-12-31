@@ -39,6 +39,7 @@ FreyaType *freya_mono_clone_type(Mono *mono, const FreyaType *type,
     result->module_alias = type->module_alias;
     result->binding_is_mutable = type->binding_is_mutable;
     result->binding_is_reference = type->binding_is_reference;
+    result->is_shared = type->is_shared;
     freya_vec_init(&result->type_args, sizeof(FreyaType *));
     freya_vec_init(&result->params, sizeof(FreyaType *));
     if (type->elem != NULL) {

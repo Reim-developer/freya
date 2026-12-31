@@ -33,9 +33,16 @@ static FreyaValue seed_deps(
                 freya_value_string("", 0);
             identity.array->items[1] =
                 freya_value_string("", 0);
-            deps.struct_fields[f] = identity;
+            {
+                FreyaValue shell = freya_value_array(1);
+                shell.value_aux = FREYA_VALUE_SHARED;
+                shell.array->items[0] = identity;
+                deps.struct_fields[f] = shell;
+            }
         } else if (strcmp(field->name, "declared") == 0) {
             deps.struct_fields[f] = freya_vm_map_new();
+            deps.struct_fields[f].value_aux =
+                FREYA_VALUE_SHARED;
         }
     }
     return deps;

@@ -451,6 +451,74 @@ static FreyaValue collection_new(FreyaTypeKind kind) {
     return collection_new_sized(kind, 0, 0);
 }
 
+static FreyaValue collection_insert(FreyaValue *collection,
+                                    FreyaValue key, FreyaValue value,
+                                    int *existed);
+
+/* A bare shallow clone of a collection spine: a fresh shell
+   holding the same entries in insertion order, each retained.
+   Elements follow their own form, so a SHARED element still
+   aliases and a bare element copy-on-writes on its own
+   mutation. */
+static FreyaValue collection_clone_spine(const FreyaValue *collection) {
+    size_t count = collection_count(collection);
+    size_t stride = entry_stride(collection);
+    FreyaValue clone =
+        collection_new_sized(collection->kind, count, 1);
+    size_t i;
+    for (i = 0; i < count; i++) {
+        int existed;
+        FreyaValue previous = collection_insert(
+            &clone,
+            freya_value_retain(
+                collection_entries(collection)[i * stride]),
+            collection->kind == FREYA_TYPE_MAP
+                ? freya_value_retain(
+                      collection_entries(collection)[i * stride + 1])
+                : freya_value_void(),
+            &existed);
+        freya_value_release(previous);
+    }
+    return clone;
+}
+
+static FreyaValue array_clone_spine(const FreyaValue *value) {
+    const FreyaValue *backing = freya_array_backing(value);
+    FreyaValue clone = freya_value_array(backing->array->length);
+    size_t i;
+    for (i = 0; i < backing->array->length; i++) {
+        clone.array->items[i] =
+            freya_value_retain(backing->array->items[i]);
+    }
+    return clone;
+}
+
+FreyaValue freya_vm_container_clone(const FreyaValue *value) {
+    if (value->kind == FREYA_TYPE_ARRAY) {
+        return array_clone_spine(value);
+    }
+    return collection_clone_spine(value);
+}
+
+FreyaValue freya_vm_container_share(const FreyaValue *value) {
+    FreyaValue shared;
+    if (freya_value_is_shared(value)) {
+        return freya_value_retain(*value);
+    }
+    if (value->kind == FREYA_TYPE_ARRAY) {
+        /* The shell is the identity aliases share; the backing
+           is a cloned spine, so the bare source keeps its own
+           value semantics and never observes shared mutation. */
+        shared = freya_value_array(1);
+        shared.value_aux = FREYA_VALUE_SHARED;
+        shared.array->items[0] = array_clone_spine(value);
+        return shared;
+    }
+    shared = collection_clone_spine(value);
+    shared.value_aux = FREYA_VALUE_SHARED;
+    return shared;
+}
+
 /* Inserts or replaces; takes ownership of key and value (value is
    void for sets). Returns the previous value (owned), or void with
    *existed clear. For sets the return is void and *existed reports
@@ -633,7 +701,7 @@ int freya_vm_collection_equal(const FreyaValue *left,
         size_t position = collection_find(right, key);
         if (position == (size_t)-1) return 0;
         if (left->kind == FREYA_TYPE_MAP &&
-            !freya_vm_scalar_equal(
+            !freya_vm_value_equal(
                 &collection_entries(left)[i * stride + 1],
                 &collection_entries(right)[position * stride + 1])) {
             return 0;
@@ -823,15 +891,39 @@ static FreyaValue option_result(FreyaVm *vm, size_t aux, int some,
 
 /* Core methods on maps and sets. The receiver and args are owned;
    the result is owned. Returns 0 when the method is not a
-   collection method. Mutation is in place: aliases observe it. */
+   collection method. A SHARED receiver, or a bare receiver the
+   caller proved uniquely owned (in_place), mutates in place.
+   A bare receiver with another owner copy-on-writes: the spine
+   clones first and the mutation lands on the clone, which
+   updated_out hands back for the receiver place writeback, so
+   no alias observes it. updated_out is owned and is void for
+   a non-mutating method. */
 int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
                                FreyaValue receiver, FreyaValue *args,
-                               size_t aux, FreyaSpan span,
-                               FreyaValue *result_out) {
-    size_t count = collection_count(&receiver);
-    size_t stride = entry_stride(&receiver);
+                               size_t aux, FreyaSpan span, int in_place,
+                               FreyaValue *result_out,
+                               FreyaValue *updated_out) {
+    size_t count;
+    size_t stride;
     size_t i;
+    int mutating = method == FREYA_CORE_MAP_INSERT ||
+                   method == FREYA_CORE_MAP_REMOVE ||
+                   method == FREYA_CORE_SET_ADD ||
+                   method == FREYA_CORE_SET_REMOVE ||
+                   method == FREYA_CORE_COLLECTION_CLEAR;
     (void)span;
+    *updated_out = freya_value_void();
+    if (mutating && !in_place &&
+        !freya_value_is_shared(&receiver)) {
+        FreyaValue clone =
+            method == FREYA_CORE_COLLECTION_CLEAR
+                ? collection_new(receiver.kind)
+                : collection_clone_spine(&receiver);
+        freya_value_release(receiver);
+        receiver = clone;
+    }
+    count = collection_count(&receiver);
+    stride = entry_stride(&receiver);
     switch (method) {
     case FREYA_CORE_MAP_GET: {
         size_t position = collection_find(&receiver, &args[1]);
@@ -940,6 +1032,10 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
         break;
     default:
         return 0;
+    }
+    if (mutating) {
+        *updated_out = receiver;
+        receiver = freya_value_void();
     }
     freya_value_release(receiver);
     freya_value_release(args[1]);

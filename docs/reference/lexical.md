@@ -220,11 +220,12 @@ with quotes; `EMPTY STRING` is the empty string. The words
 return type after a parameter list, and `CONSTANT` introduces a
 constant declaration after a visibility; elsewhere each remains
 an ordinary identifier. The words `CLASS`, `STATIC`, `PROPERTY`,
-`CONSTRUCTOR`, and `DYNAMIC` are contextual. `CLASS` is special
-only in declaration position, `STATIC`, `PROPERTY`, and
-`CONSTRUCTOR` only
-where a class member is expected, and `DYNAMIC` only in type position
-before a trait name; elsewhere each remains an ordinary identifier,
+`CONSTRUCTOR`, `SHARED`, and `DYNAMIC` are contextual. `CLASS` is
+special only in declaration position, `STATIC`, `PROPERTY`, and
+`CONSTRUCTOR` only where a class member is expected, `SHARED` only
+in type position before `ARRAY`, `Map`, `Set`, or `DYNAMIC`, and
+`DYNAMIC` only in type position after `SHARED` and before a trait
+name; elsewhere each remains an ordinary identifier,
 so existing identifiers with those names keep working. See
 [Classes](classes.md) and [Traits](traits.md).
 

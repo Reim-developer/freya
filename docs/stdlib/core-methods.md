@@ -48,21 +48,27 @@ for `Maybe`; the manual panic path is a match arm such as
 
 | Method | Meaning |
 | --- | --- |
-| `push(value)` | Append. Requires a `VARIABLE` receiver; writes back a new array. |
+| `push(value)` | Append. A bare receiver place is written back; a `SHARED ARRAY` receiver grows its shell. |
 | `pop() RETURNS IMMUTABLE VALUE Maybe OF T` | Remove and return the last element; `None` when empty. |
 | `insert(index, value)` | Insert at `index`; out of range is a runtime error. |
 | `remove(index) RETURNS IMMUTABLE VALUE Maybe OF T` | Remove and return the element; `None` out of range. |
-| `contains(value) RETURNS IMMUTABLE VALUE boolean` | Membership for scalar elements. |
+| `contains(value) RETURNS IMMUTABLE VALUE boolean` | Membership by contents equality. |
 | `sort()` | Stable sort for `integer`, `float`, or `string` elements. Returns the receiver array for chaining. |
 | `sort(Function(IMMUTABLE VALUE T, IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE integer)` | Stable sort with a comparator returning negative, zero, or positive. |
-| `reverse()` | Reverse in write-back form. Returns the receiver array for chaining. |
+| `reverse()` | Reverse. Returns the receiver form for chaining. |
+| `clear()` | Remove every element. |
+| `clone() RETURNS IMMUTABLE VALUE ARRAY OF T` | Bare shallow clone, from either form. |
+| `share() RETURNS IMMUTABLE VALUE SHARED ARRAY OF T` | The `SHARED` form; aliases the receiver when already shared. |
 | `join(separator) RETURNS IMMUTABLE VALUE string` | Join a `ARRAY OF string` with a separator. |
 
 The mutating methods (`push`, `pop`, `insert`, `remove`, `sort`,
-`reverse`) require a mutable variable receiver and write the result back
-to it, so other aliases of the old array do not observe the mutation
-(copy-on-write: in-place growth only when the receiver is provably
-unaliased). Sorting is stable: equal elements keep their original order.
+`reverse`, `clear`) on a bare array require an assignable receiver
+place and write the updated spine back to it, so no other binding
+observes the mutation (copy-on-write: in-place growth only when the
+receiver spine is provably unshared). On a `SHARED ARRAY` the same
+methods mutate the shell through any binding, and every alias
+observes the change. Sorting is stable: equal elements keep their
+original order.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -163,9 +169,13 @@ at the end. Duplicate keys or elements in a literal follow the same
 rule: the last value wins at the first position. Iteration and
 adapters run over a snapshot taken at loop or adapter start.
 
-Collections are shared mutable references: `insert`, `remove`,
-`add`, and `clear` mutate in place, aliases observe the change, and
-no `VARIABLE` receiver is required. Equality is order-insensitive.
+Bare collections are values: `insert`, `remove`, `add`, and `clear`
+write the updated spine back to the receiver place, and no other
+binding observes the change. `SHARED Map` and `SHARED Set` alias one
+shell: the same methods mutate the shell through any binding, and
+every alias observes the change. `clone()` returns the bare form
+and `share()` returns the `SHARED` form. Equality is by contents,
+order-insensitive, and compares across forms.
 Collections have no ordering and cannot be printed. `get`,
 `contains`, and `insert` are average O(1), insert amortized;
 `remove` is O(n) because entries shift to preserve order; `keys`,
@@ -175,13 +185,13 @@ on hash values; hash-flooding resistance is not claimed.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "b": 2, "a": 1 }
+    MUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "b": 2, "a": 1 }
     print(scores.get_or("z", 7))
     print(scores.insert("b", 20).value_or(0))
     print(scores AT "b")
     print(scores.keys() AT 0)
     print(scores.contains_key("a"))
-    IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 3, 1, 3 }
+    MUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 3, 1, 3 }
     print(len(seen))
     print(seen.add(1))
     print(seen.add(2))
