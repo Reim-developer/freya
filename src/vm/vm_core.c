@@ -146,44 +146,667 @@ static void array_refresh_writeback(FreyaVm *vm, FreyaVmFrame *frame,
    the error and abandons the mutation before it happens,
    which is what leaves the array in its pre-sort contents
    instead of a permutation or a silently overwritten
-   mutation. A bare copy alias is a different array under
-   value semantics: its mutation copy-on-writes and stands,
-   so a bare spine match alone never blocks a core method or
-   a plain binding store - only the sorted place, the SHARED
-   shell, and a nested place the sort storeback overwrites
-   block. */
-static int sort_guard_place_matches(const FreyaSortGuard *guard,
-                                    const FreyaValue *slot) {
-    const FreyaValue *place = guard->place;
-    while (place != NULL) {
-        if (place == slot) {
-            return 1;
+   mutation. Identity is exact: the SHARED shell, the
+   physical place slot, and the logical root-plus-steps
+   path. The bare spine alone never blocks, because a bare
+   copy at another field, index, or payload place shares it
+   under value semantics and mutates freely. */
+
+size_t freya_vm_decode_sort_place(const FreyaChunk *chunk,
+                                  size_t operands_offset,
+                                  FreyaSortPlaceOperands *out) {
+    size_t at = operands_offset;
+    size_t i;
+    size_t index_at = 0;
+    memset(out, 0, sizeof *out);
+    out->root_slot = freya_bytecode_read_u16(chunk, at);
+    out->step_count = freya_bytecode_read_u16(chunk, at + 2);
+    at += 4;
+    if (out->step_count > FREYA_PLACE_MAX_STEPS) {
+        out->step_count = FREYA_PLACE_MAX_STEPS;
+    }
+    for (i = 0; i < out->step_count; i++) {
+        out->kinds[i] = chunk->code[at];
+        out->fields[i] = freya_bytecode_read_u16(chunk, at + 1);
+        at += 3;
+    }
+    for (i = 0; i < out->step_count; i++) {
+        if (out->kinds[i] == 1) {
+            out->index_slots[i] =
+                freya_bytecode_read_u16(chunk, at);
+            at += 2;
+            index_at++;
         }
-        if (place->kind != FREYA_TYPE_CELL &&
-            place->kind != FREYA_TYPE_REFERENCE) {
+    }
+    (void)index_at;
+    return at - operands_offset;
+}
+
+FreyaPlaceId freya_vm_place_id(FreyaVm *vm, FreyaValue *slot) {
+    FreyaPlaceId id;
+    uintptr_t at = (uintptr_t)slot;
+    uintptr_t base = (uintptr_t)vm->stack;
+    memset(&id, 0, sizeof id);
+    if (slot == NULL) {
+        return id;
+    }
+    if (vm->stack != NULL && at >= base &&
+        at < base + vm->stack_capacity * sizeof *vm->stack &&
+        (at - base) % sizeof *vm->stack == 0) {
+        id.kind = 2;
+        id.stack_index = (at - base) / sizeof *vm->stack;
+    } else {
+        id.kind = 1;
+        id.heap = slot;
+    }
+    return id;
+}
+
+static FreyaValue *place_deref_slot(FreyaValue *slot) {
+    while (slot != NULL &&
+           (slot->kind == FREYA_TYPE_CELL ||
+            slot->kind == FREYA_TYPE_REFERENCE)) {
+        slot = &slot->array->items[0];
+    }
+    return slot;
+}
+
+FreyaPlaceId freya_vm_place_root_id(FreyaVm *vm, FreyaValue *slot) {
+    return freya_vm_place_id(vm, place_deref_slot(slot));
+}
+
+static int place_id_equal(FreyaPlaceId left, FreyaPlaceId right) {
+    if (left.kind == 0 || left.kind != right.kind) {
+        return 0;
+    }
+    return left.kind == 1 ? left.heap == right.heap
+                          : left.stack_index == right.stack_index;
+}
+
+static int place_key_equal(const FreyaValue *left,
+                           const FreyaValue *right);
+
+static int place_step_equal(const FreyaPlaceStep *left,
+                            const FreyaPlaceStep *right) {
+    if (left->kind != right->kind) {
+        return 0;
+    }
+    if (left->kind == 1) {
+        return left->index == right->index;
+    }
+    if (left->kind == 3) {
+        return place_key_equal(&left->key, &right->key);
+    }
+    return left->field == right->field;
+}
+
+static int place_key_equal(const FreyaValue *left,
+                           const FreyaValue *right) {
+    size_t i;
+    left = place_deref_slot((FreyaValue *)left);
+    right = place_deref_slot((FreyaValue *)right);
+    if (left->kind != right->kind) {
+        return 0;
+    }
+    switch (left->kind) {
+    case FREYA_TYPE_STRING:
+        return left->string->length == right->string->length &&
+               memcmp(left->string->data, right->string->data,
+                      left->string->length) == 0;
+    case FREYA_TYPE_U64:
+        return left->uint_value == right->uint_value;
+    case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_F32: {
+        uint64_t a;
+        uint64_t b;
+        memcpy(&a, &left->float_value, sizeof a);
+        memcpy(&b, &right->float_value, sizeof b);
+        return a == b;
+    }
+    case FREYA_TYPE_RANGE:
+        return left->range_start == right->range_start &&
+               left->range_end == right->range_end &&
+               left->range_inclusive == right->range_inclusive;
+    case FREYA_TYPE_TUPLE:
+        if (left->tuple_length != right->tuple_length) {
             return 0;
         }
-        /* A reference promotion during the comparator wraps
-           the sorted place in a cell; writes through the
-           alias land in the pointee slot inside it. */
-        place = &place->array->items[0];
+        for (i = 0; i < left->tuple_length; i++) {
+            if (!place_key_equal(&left->tuple_fields[i],
+                                 &right->tuple_fields[i])) {
+                return 0;
+            }
+        }
+        return 1;
+    case FREYA_TYPE_ENUM: {
+        FreyaValue a = freya_value_enum_payload_borrowed(left);
+        FreyaValue b = freya_value_enum_payload_borrowed(right);
+        return left->enum_decl == right->enum_decl &&
+               left->enum_variant == right->enum_variant &&
+               place_key_equal(&a, &b);
     }
+    default:
+        return left->integer_value == right->integer_value;
+    }
+}
+
+/* Matching leading steps between a presented path and the
+   guard path, or -1 when the roots differ. */
+static int place_path_match(const FreyaSortGuard *guard,
+                            const FreyaPlacePath *path) {
+    uint16_t limit;
+    uint16_t i;
+    if (!guard->has_path || path == NULL || !path->has_path ||
+        !place_id_equal(guard->root, path->root)) {
+        return -1;
+    }
+    limit = guard->step_count < path->step_count
+                ? guard->step_count
+                : path->step_count;
+    for (i = 0; i < limit; i++) {
+        if (!place_step_equal(&guard->steps[i], &path->steps[i])) {
+            return -1;
+        }
+    }
+    return limit;
+}
+
+static int place_slot_depth(const FreyaSortGuard *guard,
+                            FreyaPlaceId id) {
+    uint16_t i;
+    if (!guard->has_path) {
+        return place_id_equal(guard->place, id) ? 0 : -1;
+    }
+    for (i = 0; i <= guard->step_count; i++) {
+        if (place_id_equal(guard->ids[i], id)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static FreyaValue place_deref_value(FreyaValue value) {
+    while (value.kind == FREYA_TYPE_CELL ||
+           value.kind == FREYA_TYPE_REFERENCE) {
+        value = value.array->items[0];
+    }
+    if (value.kind == FREYA_TYPE_DYNAMIC) {
+        value = value.array->items[0];
+        while (value.kind == FREYA_TYPE_CELL ||
+               value.kind == FREYA_TYPE_REFERENCE) {
+            value = value.array->items[0];
+        }
+    }
+    return value;
+}
+
+/* The child slot one step names inside a value, or NULL
+   when the step cannot resolve (a replaced ancestor whose
+   sorted place is gone, an inline payload with no slot). */
+static FreyaValue *place_child_slot(FreyaValue value,
+                                    const FreyaPlaceStep *step) {
+    value = place_deref_value(value);
+    if (step->kind == 0) {
+        if (value.kind == FREYA_TYPE_STRUCT &&
+            step->field < value.struct_decl->fields.count) {
+            return &value.struct_fields[step->field];
+        }
+        if (value.kind == FREYA_TYPE_TUPLE &&
+            step->field < value.tuple_length) {
+            return &value.tuple_fields[step->field];
+        }
+        return NULL;
+    }
+    if (step->kind == 1) {
+        const FreyaValue *backing;
+        if (value.kind == FREYA_TYPE_SET) {
+            size_t count;
+            FreyaValue *entries =
+                freya_vm_collection_entries(&value, &count);
+            if (step->index < 0 ||
+                (uint64_t)step->index >= count) {
+                return NULL;
+            }
+            return &entries[step->index];
+        }
+        if (value.kind != FREYA_TYPE_ARRAY) {
+            return NULL;
+        }
+        backing = freya_array_backing(&value);
+        if (step->index < 0 ||
+            (uint64_t)step->index >= backing->array->length) {
+            return NULL;
+        }
+        return &backing->array->items[step->index];
+    }
+    if (step->kind == 2) {
+        if (value.kind != FREYA_TYPE_ENUM ||
+            freya_value_enum_is_inline(&value)) {
+            return NULL;
+        }
+        return value.enum_payload;
+    }
+    if (step->kind == 3) {
+        size_t count;
+        size_t i;
+        FreyaValue *entries;
+        if (value.kind != FREYA_TYPE_MAP) {
+            return NULL;
+        }
+        entries = freya_vm_collection_entries(&value, &count);
+        for (i = 0; i < count; i++) {
+            if (place_key_equal(&entries[i * 2], &step->key)) {
+                return &entries[i * 2 + 1];
+            }
+        }
+        return NULL;
+    }
+    return NULL;
+}
+
+static int place_navigate(FreyaValue value,
+                          const FreyaPlaceStep *steps,
+                          uint16_t step_count,
+                          FreyaValue *value_out,
+                          FreyaValue **slot_out) {
+    uint16_t i;
+    FreyaValue *slot = NULL;
+    for (i = 0; i < step_count; i++) {
+        slot = place_child_slot(value, &steps[i]);
+        if (slot == NULL) {
+            return 0;
+        }
+        value = *slot;
+    }
+    if (value_out != NULL) {
+        *value_out = value;
+    }
+    if (slot_out != NULL) {
+        *slot_out = slot;
+    }
+    return 1;
+}
+
+static int guard_array_identity(const FreyaSortGuard *guard,
+                                FreyaValue value) {
+    value = place_deref_value(value);
+    if (value.kind != FREYA_TYPE_ARRAY) {
+        return 0;
+    }
+    if (guard->shell != NULL) {
+        return freya_value_is_shared(&value) &&
+               value.array == guard->shell;
+    }
+    return !freya_value_is_shared(&value) &&
+           value.array == guard->spine;
+}
+
+/* Refresh the physical slot identities from depth onward
+   by navigating the value now at that depth: an ancestor
+   clone, growth, or replacement moved the deeper slots,
+   and the logical path is unchanged. */
+static void guard_refresh_ids(FreyaVm *vm, FreyaSortGuard *guard,
+                              uint16_t depth, FreyaValue value) {
+    uint16_t i;
+    if (!guard->has_path || depth > guard->step_count) {
+        return;
+    }
+    for (i = depth; i < guard->step_count; i++) {
+        FreyaValue *slot = place_child_slot(value, &guard->steps[i]);
+        if (slot == NULL) {
+            return;
+        }
+        guard->ids[i + 1] = freya_vm_place_root_id(vm, slot);
+        value = *slot;
+    }
+    guard->place = guard->ids[guard->step_count];
+}
+
+/* Route search: find the sorted place or shell inside an
+   old ancestor value whose path identity is unknown (a
+   pattern payload, a shared field, a map entry). Returns 1
+   and the route steps when found; a route longer than the
+   step bound reports count FREYA_PLACE_MAX_STEPS + 1, and
+   the caller blocks the replacement conservatively because
+   it cannot navigate the new ancestor to prove the sorted
+   place survives. The visited set keeps shared cycles
+   finite. */
+typedef struct {
+    const void **items;
+    size_t count;
+    size_t capacity;
+} PlaceVisited;
+
+static int place_visited_add(PlaceVisited *visited,
+                             const void *item) {
+    size_t i;
+    if (item == NULL) {
+        return 1;
+    }
+    for (i = 0; i < visited->count; i++) {
+        if (visited->items[i] == item) {
+            return 1;
+        }
+    }
+    if (visited->count == visited->capacity) {
+        size_t capacity = visited->capacity == 0
+                              ? 32
+                              : visited->capacity * 2;
+        const void **grown = (const void **)realloc(
+            (void *)visited->items, capacity * sizeof *grown);
+        if (grown == NULL) {
+            return 1; /* stop searching this branch */
+        }
+        visited->items = grown;
+        visited->capacity = capacity;
+    }
+    visited->items[visited->count++] = item;
     return 0;
 }
 
-int freya_vm_sort_guard_blocks_array(FreyaVm *vm, FreyaValue receiver,
-                                     FreyaValue *writeback_place) {
+static int guard_route_search(FreyaVm *vm,
+                              const FreyaSortGuard *guard,
+                              FreyaValue *slot,
+                              FreyaPlaceStep *route,
+                              uint16_t depth,
+                              PlaceVisited *visited,
+                              uint16_t *count_out) {
+    FreyaValue value;
+    size_t i;
+    if (slot == NULL) {
+        return 0;
+    }
+    if (depth >= 4096) {
+        *count_out = FREYA_PLACE_MAX_STEPS + 1;
+        return 1;
+    }
+    if (place_id_equal(guard->place, freya_vm_place_id(vm, slot)) ||
+        place_id_equal(guard->place,
+                       freya_vm_place_root_id(vm, slot))) {
+        *count_out = depth > FREYA_PLACE_MAX_STEPS
+                         ? FREYA_PLACE_MAX_STEPS + 1
+                         : depth;
+        return 1;
+    }
+    value = *slot;
+    while (value.kind == FREYA_TYPE_CELL ||
+           value.kind == FREYA_TYPE_REFERENCE) {
+        if (place_visited_add(visited, value.array)) {
+            return 0;
+        }
+        slot = &value.array->items[0];
+        if (place_id_equal(guard->place,
+                           freya_vm_place_id(vm, slot))) {
+            *count_out = depth > FREYA_PLACE_MAX_STEPS
+                             ? FREYA_PLACE_MAX_STEPS + 1
+                             : depth;
+            return 1;
+        }
+        value = *slot;
+    }
+    if (value.kind == FREYA_TYPE_DYNAMIC) {
+        if (place_visited_add(visited, value.array)) {
+            return 0;
+        }
+        return guard_route_search(vm, guard,
+                                  &value.array->items[0], route,
+                                  depth, visited, count_out);
+    }
+    if (guard->shell != NULL && value.kind == FREYA_TYPE_ARRAY &&
+        freya_value_is_shared(&value) &&
+        value.array == guard->shell) {
+        *count_out = depth > FREYA_PLACE_MAX_STEPS
+                         ? FREYA_PLACE_MAX_STEPS + 1
+                         : depth;
+        return 1;
+    }
+    switch (value.kind) {
+    case FREYA_TYPE_STRUCT:
+        if (place_visited_add(visited, value.struct_fields)) {
+            return 0;
+        }
+        for (i = 0; i < value.struct_decl->fields.count; i++) {
+            if (depth < FREYA_PLACE_MAX_STEPS) {
+                route[depth].kind = 0;
+                route[depth].field = (uint16_t)i;
+                route[depth].index = 0;
+            }
+            if (guard_route_search(vm, guard,
+                                   &value.struct_fields[i],
+                                   route, depth + 1, visited, count_out)) {
+                return 1;
+            }
+        }
+        return 0;
+    case FREYA_TYPE_TUPLE:
+        if (place_visited_add(visited, value.tuple_fields)) {
+            return 0;
+        }
+        for (i = 0; i < value.tuple_length; i++) {
+            if (depth < FREYA_PLACE_MAX_STEPS) {
+                route[depth].kind = 0;
+                route[depth].field = (uint16_t)i;
+                route[depth].index = 0;
+            }
+            if (guard_route_search(vm, guard,
+                                   &value.tuple_fields[i], route,
+                                   depth + 1, visited, count_out)) {
+                return 1;
+            }
+        }
+        return 0;
+    case FREYA_TYPE_ARRAY: {
+        const FreyaValue *backing = freya_array_backing(&value);
+        if (place_visited_add(visited, backing->array)) {
+            return 0;
+        }
+        for (i = 0; i < backing->array->length; i++) {
+            FreyaValue element = backing->array->items[i];
+            if (element.kind != FREYA_TYPE_STRUCT &&
+                element.kind != FREYA_TYPE_TUPLE &&
+                element.kind != FREYA_TYPE_ARRAY &&
+                element.kind != FREYA_TYPE_MAP &&
+                element.kind != FREYA_TYPE_SET &&
+                element.kind != FREYA_TYPE_ENUM &&
+                element.kind != FREYA_TYPE_DYNAMIC &&
+                element.kind != FREYA_TYPE_CELL &&
+                element.kind != FREYA_TYPE_REFERENCE) {
+                continue;
+            }
+            if (depth < FREYA_PLACE_MAX_STEPS) {
+                route[depth].kind = 1;
+                route[depth].field = 0;
+                route[depth].index = (int64_t)i;
+            }
+            if (guard_route_search(
+                    vm, guard,
+                    &backing->array->items[i], route, depth + 1,
+                    visited, count_out)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    case FREYA_TYPE_ENUM:
+        if (freya_value_enum_is_inline(&value)) {
+            return 0;
+        }
+        if (place_visited_add(visited, value.enum_payload)) {
+            return 0;
+        }
+        if (depth < FREYA_PLACE_MAX_STEPS) {
+            route[depth].kind = 2;
+            route[depth].field = 0;
+            route[depth].index = 0;
+        }
+        return guard_route_search(vm, guard, value.enum_payload,
+                                  route, depth + 1, visited, count_out);
+    case FREYA_TYPE_MAP:
+    case FREYA_TYPE_SET: {
+        size_t count;
+        FreyaValue *entries =
+            freya_vm_collection_entries(&value, &count);
+        if (place_visited_add(visited, value.array)) {
+            return 0;
+        }
+        for (i = 0; i < count; i++) {
+            if (value.kind == FREYA_TYPE_MAP) {
+                if (depth < FREYA_PLACE_MAX_STEPS) {
+                    route[depth].kind = 3;
+                    route[depth].field = 0;
+                    route[depth].index = 0;
+                    route[depth].key = entries[i * 2];
+                }
+                if (guard_route_search(vm, guard,
+                                       &entries[i * 2 + 1],
+                                       route, depth + 1,
+                                       visited, count_out)) {
+                    return 1;
+                }
+            } else {
+                if (depth < FREYA_PLACE_MAX_STEPS) {
+                    route[depth].kind = 1;
+                    route[depth].field = 0;
+                    route[depth].index = (int64_t)i;
+                }
+                if (guard_route_search(vm, guard, &entries[i],
+                                       route, depth + 1,
+                                       visited, count_out)) {
+                    return 1;
+                }
+            }
+        }
+        return 0;
+    }
+    default:
+        return 0;
+    }
+}
+
+static int guard_find_route(FreyaVm *vm, const FreyaSortGuard *guard,
+                            FreyaValue *slot, FreyaPlaceStep *route,
+                            uint16_t *count_out) {
+    PlaceVisited visited;
+    int found;
+    memset(&visited, 0, sizeof visited);
+    memset(route, 0, FREYA_PLACE_MAX_STEPS * sizeof *route);
+    *count_out = 0;
+    found = guard_route_search(vm, guard, slot, route, 0,
+                               &visited, count_out);
+    free((void *)visited.items);
+    return found;
+}
+
+int freya_vm_sort_guard_blocks_array(FreyaVm *vm,
+                                     FreyaCoreMethod method,
+                                     FreyaValue receiver,
+                                     FreyaValue *writeback_slot,
+                                     const FreyaValue *args,
+                                     size_t argc) {
     FreyaSortGuard *guard;
     int blocked = 0;
-    if (vm->sort_guard == NULL || receiver.kind != FREYA_TYPE_ARRAY) {
+    FreyaPlaceId writeback_id;
+    (void)argc;
+    if (vm->sort_guard == NULL ||
+        receiver.kind != FREYA_TYPE_ARRAY) {
+        return 0;
+    }
+    writeback_id = writeback_slot == NULL
+                       ? freya_vm_place_id(vm, NULL)
+                       : freya_vm_place_root_id(vm, writeback_slot);
+    for (guard = vm->sort_guard; guard != NULL; guard = guard->prev) {
+        int depth;
+        if (freya_value_is_shared(&receiver) &&
+            guard->shell == receiver.array) {
+            guard->mutation_failed = 1;
+            blocked = 1;
+            continue;
+        }
+        depth = place_slot_depth(guard, writeback_id);
+        if (depth < 0) {
+            continue;
+        }
+        if (depth == guard->step_count) {
+            guard->mutation_failed = 1;
+            blocked = 1;
+            continue;
+        }
+        /* An ancestor array method: appending, or inserting
+           or removing past the sorted element, keeps the
+           sorted place at its index and stands; anything
+           that shifts, removes, or reorders it blocks. */
+        if (guard->steps[depth].kind != 1) {
+            continue;
+        }
+        {
+            int64_t at = guard->steps[depth].index;
+            int64_t length = (int64_t)freya_array_length(&receiver);
+            int moves = 0;
+            switch (method) {
+            case FREYA_CORE_ARRAY_PUSH:
+                moves = 0;
+                break;
+            case FREYA_CORE_ARRAY_INSERT:
+                moves = argc > 1 &&
+                        args[1].integer_value <= at;
+                break;
+            case FREYA_CORE_ARRAY_REMOVE:
+                moves = argc > 1 &&
+                        args[1].integer_value <= at;
+                break;
+            case FREYA_CORE_ARRAY_POP:
+                moves = at == length - 1;
+                break;
+            default:
+                moves = 1;
+                break;
+            }
+            if (moves) {
+                guard->mutation_failed = 1;
+                blocked = 1;
+            }
+        }
+    }
+    return blocked;
+}
+
+int freya_vm_sort_guard_blocks_collection(FreyaVm *vm,
+                                          FreyaCoreMethod method,
+                                          FreyaValue receiver,
+                                          const FreyaValue *args,
+                                          size_t argc) {
+    FreyaSortGuard *guard;
+    int blocked = 0;
+    if (vm->sort_guard == NULL) {
         return 0;
     }
     for (guard = vm->sort_guard; guard != NULL; guard = guard->prev) {
-        if (freya_value_is_shared(&receiver)
-                ? guard->shell == receiver.array
-                : writeback_place != NULL &&
-                      sort_guard_place_matches(guard,
-                                               writeback_place)) {
+        FreyaPlaceStep route[FREYA_PLACE_MAX_STEPS];
+        uint16_t count = 0;
+        FreyaValue slot = receiver;
+        int moves = 0;
+        if (!guard_find_route(vm, guard, &slot, route, &count) ||
+            count == 0) {
+            continue;
+        }
+        if (method == FREYA_CORE_COLLECTION_CLEAR) {
+            moves = 1;
+        } else if (route[0].kind == 3 && argc > 1) {
+            moves = place_key_equal(&route[0].key, &args[1]) &&
+                    (method == FREYA_CORE_MAP_INSERT ||
+                     method == FREYA_CORE_MAP_REMOVE);
+        } else if (receiver.kind == FREYA_TYPE_SET &&
+                   method == FREYA_CORE_SET_REMOVE && argc > 1) {
+            size_t entries_count;
+            FreyaValue *entries = freya_vm_collection_entries(
+                &receiver, &entries_count);
+            if (route[0].kind == 1 && route[0].index >= 0 &&
+                (uint64_t)route[0].index < entries_count) {
+                moves = place_key_equal(
+                    &entries[route[0].index], &args[1]);
+            }
+        }
+        if (moves) {
             guard->mutation_failed = 1;
             blocked = 1;
         }
@@ -191,29 +814,162 @@ int freya_vm_sort_guard_blocks_array(FreyaVm *vm, FreyaValue receiver,
     return blocked;
 }
 
-int freya_vm_sort_guard_blocks_place(FreyaVm *vm, FreyaValue *slot,
-                                     int nested) {
+int freya_vm_sort_guard_blocks_store(FreyaVm *vm,
+                                     const FreyaPlacePath *path,
+                                     FreyaValue *slot,
+                                     FreyaValue new_value, int raw) {
     FreyaSortGuard *guard;
     int blocked = 0;
     if (vm->sort_guard == NULL || slot == NULL) {
         return 0;
     }
     for (guard = vm->sort_guard; guard != NULL; guard = guard->prev) {
-        if (sort_guard_place_matches(guard, slot) ||
-            (nested && slot->kind == FREYA_TYPE_ARRAY &&
-             !freya_value_is_shared(slot) &&
-             guard->spine == slot->array)) {
+        int match = place_path_match(guard, path);
+        int depth = -1;
+        int inside = 0;
+        if (match >= 0) {
+            if (path->step_count <= guard->step_count) {
+                depth = path->step_count;
+            } else {
+                inside = 1;
+            }
+        }
+        {
+            int slot_depth = place_slot_depth(
+                guard, freya_vm_place_root_id(vm, slot));
+            int raw_depth = place_slot_depth(
+                guard, freya_vm_place_id(vm, slot));
+            if (slot_depth > depth) {
+                depth = slot_depth;
+            }
+            if (raw_depth > depth && raw) {
+                depth = raw_depth;
+            }
+        }
+        if (inside) {
+            /* A store inside the sorted array: through a
+               SHARED or reference element it aliases that
+               element and stands; into a value-copy element
+               the sort storeback would overwrite it. */
+            FreyaValue element;
+            int aliases = 0;
+            if (guard->step_count < path->step_count &&
+                path->steps[guard->step_count].kind == 1) {
+                const FreyaValue *backing =
+                    freya_array_backing(
+                        &(FreyaValue){.kind = FREYA_TYPE_ARRAY,
+                                      .array = guard->spine});
+                int64_t index =
+                    path->steps[guard->step_count].index;
+                if (index >= 0 &&
+                    (uint64_t)index < backing->array->length) {
+                    element = backing->array->items[index];
+                    aliases =
+                        freya_value_is_shared(&element) ||
+                        element.kind == FREYA_TYPE_CELL ||
+                        element.kind == FREYA_TYPE_REFERENCE;
+                }
+            }
+            if (!aliases) {
+                guard->mutation_failed = 1;
+                blocked = 1;
+            }
+            continue;
+        }
+        if (depth == guard->step_count && guard->has_path) {
+            /* Rebinding the sorted place itself. A raw
+               rebind to the same place stands. */
+            if (raw && new_value.kind == FREYA_TYPE_REFERENCE &&
+                place_id_equal(
+                    guard->place,
+                    freya_vm_place_id(
+                        vm, &new_value.array->items[0]))) {
+                continue;
+            }
             guard->mutation_failed = 1;
             blocked = 1;
+            continue;
+        }
+        if (depth >= 0 && depth < guard->step_count) {
+            /* Replacing an ancestor place: the sorted place
+               inside the new ancestor must be the same
+               array, or the sort storeback overwrites the
+               replacement. */
+            FreyaValue at;
+            if (!place_navigate(new_value,
+                                &guard->steps[depth],
+                                (uint16_t)(guard->step_count -
+                                           depth),
+                                &at, NULL) ||
+                !guard_array_identity(guard, at)) {
+                guard->mutation_failed = 1;
+                blocked = 1;
+            } else {
+                guard_refresh_ids(vm, guard, (uint16_t)depth,
+                                  new_value);
+            }
+            continue;
+        }
+        if (!guard->has_path &&
+            place_id_equal(guard->place,
+                           freya_vm_place_root_id(vm, slot))) {
+            if (!(raw &&
+                  new_value.kind == FREYA_TYPE_REFERENCE &&
+                  place_id_equal(
+                      guard->place,
+                      freya_vm_place_id(
+                          vm, &new_value.array->items[0])))) {
+                guard->mutation_failed = 1;
+                blocked = 1;
+            }
+            continue;
+        }
+        {
+            /* Unknown-path ancestor: the old destination
+               value contains the sorted place or shell. */
+            FreyaPlaceStep route[FREYA_PLACE_MAX_STEPS];
+            uint16_t count = 0;
+            if (guard_find_route(vm, guard, slot, route,
+                                 &count)) {
+                FreyaValue at;
+                FreyaValue *at_slot = NULL;
+                if (count == 0) {
+                    if (!(raw &&
+                          new_value.kind ==
+                              FREYA_TYPE_REFERENCE &&
+                          place_id_equal(
+                              guard->place,
+                              freya_vm_place_id(
+                                  vm,
+                                  &new_value.array->items[0])))) {
+                        guard->mutation_failed = 1;
+                        blocked = 1;
+                    }
+                } else if (count > FREYA_PLACE_MAX_STEPS ||
+                           !place_navigate(new_value, route,
+                                           count, &at,
+                                           &at_slot) ||
+                           !guard_array_identity(guard, at)) {
+                    guard->mutation_failed = 1;
+                    blocked = 1;
+                } else if (at_slot != NULL &&
+                           guard->shell == NULL) {
+                    guard->place =
+                        freya_vm_place_root_id(vm, at_slot);
+                    if (guard->has_path) {
+                        guard->ids[guard->step_count] =
+                            guard->place;
+                    }
+                }
+            }
         }
     }
     return blocked;
 }
 
-int freya_vm_sort_guard_blocks_crossing(FreyaVm *vm, FreyaValue *slot,
-                                        uint16_t step,
-                                        uint16_t step_count,
-                                        int64_t index) {
+int freya_vm_sort_guard_blocks_crossing(
+    FreyaVm *vm, const FreyaPlacePath *prefix, FreyaValue *slot,
+    int64_t index, int deeper) {
     FreyaSortGuard *guard;
     int blocked = 0;
     if (vm->sort_guard == NULL || slot == NULL ||
@@ -221,18 +977,27 @@ int freya_vm_sort_guard_blocks_crossing(FreyaVm *vm, FreyaValue *slot,
         return 0;
     }
     for (guard = vm->sort_guard; guard != NULL; guard = guard->prev) {
-        int target = freya_value_is_shared(slot)
-                         ? guard->shell == slot->array
-                         : sort_guard_place_matches(guard, slot) ||
-                               (step > 0 &&
-                                guard->spine == slot->array);
-        const FreyaValue *backing;
-        FreyaValue element;
+        int target = 0;
+        int match;
+        if (freya_value_is_shared(slot) &&
+            guard->shell == slot->array) {
+            target = 1;
+        }
+        if (place_id_equal(guard->place,
+                           freya_vm_place_root_id(vm, slot))) {
+            target = 1;
+        }
+        match = place_path_match(guard, prefix);
+        if (match >= 0 && prefix->step_count ==
+                               guard->step_count + 1) {
+            target = 1;
+        }
         if (!target) {
             continue;
         }
-        if (step + 1 < step_count) {
-            backing = freya_array_backing(slot);
+        if (deeper) {
+            const FreyaValue *backing = freya_array_backing(slot);
+            FreyaValue element;
             if (index < 0 ||
                 (uint64_t)index >= backing->array->length) {
                 continue; /* the bounds error reports instead */
@@ -248,6 +1013,160 @@ int freya_vm_sort_guard_blocks_crossing(FreyaVm *vm, FreyaValue *slot,
         blocked = 1;
     }
     return blocked;
+}
+
+void freya_vm_sort_guard_promoted(FreyaVm *vm,
+                                  const FreyaPlacePath *path,
+                                  FreyaValue *pointee_slot) {
+    FreyaSortGuard *guard;
+    if (vm->sort_guard == NULL || pointee_slot == NULL) {
+        return;
+    }
+    for (guard = vm->sort_guard; guard != NULL; guard = guard->prev) {
+        int match = place_path_match(guard, path);
+        uint16_t depth;
+        uint16_t remaining;
+        uint16_t i;
+        FreyaPlaceStep steps[FREYA_PLACE_MAX_STEPS];
+        FreyaPlaceId ids[FREYA_PLACE_MAX_STEPS + 1];
+        if (match < 0 || path->step_count > guard->step_count) {
+            continue;
+        }
+        depth = path->step_count;
+        remaining = (uint16_t)(guard->step_count - depth);
+        memcpy(steps, &guard->steps[depth],
+               remaining * sizeof *steps);
+        ids[0] = freya_vm_place_id(vm, pointee_slot);
+        for (i = 0; i < remaining; i++) {
+            ids[i + 1] = guard->ids[depth + i + 1];
+        }
+        guard->root = ids[0];
+        guard->step_count = remaining;
+        memcpy(guard->steps, steps, remaining * sizeof *steps);
+        memcpy(guard->ids, ids,
+               (remaining + 1) * sizeof *ids);
+        guard->place = guard->ids[remaining];
+        guard->has_path = 1;
+    }
+}
+
+void freya_vm_sort_guard_array_cloned(FreyaVm *vm,
+                                      const FreyaPlacePath *path,
+                                      FreyaValue *slot,
+                                      FreyaValue clone) {
+    FreyaSortGuard *guard;
+    if (vm->sort_guard == NULL) {
+        return;
+    }
+    for (guard = vm->sort_guard; guard != NULL; guard = guard->prev) {
+        int match = place_path_match(guard, path);
+        int depth = -1;
+        if (match >= 0 && path->step_count < guard->step_count) {
+            depth = path->step_count;
+        } else if (slot != NULL) {
+            int slot_depth = place_slot_depth(
+                guard, freya_vm_place_root_id(vm, slot));
+            if (slot_depth >= 0 &&
+                slot_depth < guard->step_count) {
+                depth = slot_depth;
+            }
+        }
+        if (depth >= 0) {
+            guard_refresh_ids(vm, guard, (uint16_t)depth, clone);
+        }
+    }
+}
+
+int freya_vm_sort_guard_blocks_writeback(FreyaVm *vm,
+                                         FreyaValue *self_slot,
+                                         FreyaValue *target_slot) {
+    FreyaSortGuard *guard;
+    int blocked = 0;
+    if (vm->sort_guard == NULL || self_slot == NULL ||
+        target_slot == NULL) {
+        return 0;
+    }
+    for (guard = vm->sort_guard; guard != NULL; guard = guard->prev) {
+        int depth = place_slot_depth(
+            guard, freya_vm_place_root_id(vm, target_slot));
+        FreyaValue at;
+        if (depth >= 0) {
+            if (depth == guard->step_count) {
+                if (!guard_array_identity(guard, *self_slot)) {
+                    guard->mutation_failed = 1;
+                    blocked = 1;
+                }
+            } else if (!place_navigate(
+                           *self_slot, &guard->steps[depth],
+                           (uint16_t)(guard->step_count - depth),
+                           &at, NULL) ||
+                       !guard_array_identity(guard, at)) {
+                /* The self copy mutated the sorted place;
+                   writing it back would install the mutation
+                   where the sort storeback overwrites it. A
+                   sibling-only mutation keeps the same spine
+                   at the sorted place and stands. */
+                guard->mutation_failed = 1;
+                blocked = 1;
+            }
+            continue;
+        }
+        {
+            FreyaPlaceStep route[FREYA_PLACE_MAX_STEPS];
+            uint16_t count = 0;
+            FreyaValue *old_slot = place_deref_slot(target_slot);
+            if (guard_find_route(vm, guard, old_slot, route,
+                                 &count)) {
+                if (count == 0) {
+                    if (!guard_array_identity(guard,
+                                              *self_slot)) {
+                        guard->mutation_failed = 1;
+                        blocked = 1;
+                    }
+                } else if (count > FREYA_PLACE_MAX_STEPS ||
+                           !place_navigate(*self_slot, route,
+                                           count, &at, NULL) ||
+                           !guard_array_identity(guard, at)) {
+                    guard->mutation_failed = 1;
+                    blocked = 1;
+                }
+            }
+        }
+    }
+    return blocked;
+}
+
+void freya_vm_sort_guard_writeback_done(FreyaVm *vm,
+                                        FreyaValue *target_slot) {
+    FreyaSortGuard *guard;
+    if (vm->sort_guard == NULL || target_slot == NULL) {
+        return;
+    }
+    for (guard = vm->sort_guard; guard != NULL; guard = guard->prev) {
+        int depth = place_slot_depth(
+            guard, freya_vm_place_root_id(vm, target_slot));
+        FreyaValue *slot = place_deref_slot(target_slot);
+        if (depth >= 0 && depth < guard->step_count) {
+            guard_refresh_ids(vm, guard, (uint16_t)depth, *slot);
+            continue;
+        }
+        {
+            FreyaPlaceStep route[FREYA_PLACE_MAX_STEPS];
+            uint16_t count = 0;
+            FreyaValue at;
+            FreyaValue *at_slot = NULL;
+            if (guard_find_route(vm, guard, slot, route, &count) &&
+                count > 0 && count <= FREYA_PLACE_MAX_STEPS &&
+                place_navigate(*slot, route, count, &at, &at_slot) &&
+                at_slot != NULL && guard->shell == NULL) {
+                guard->place =
+                    freya_vm_place_root_id(vm, at_slot);
+                if (guard->has_path) {
+                    guard->ids[guard->step_count] = guard->place;
+                }
+            }
+        }
+    }
 }
 
 void freya_vm_sort_guard_error(FreyaVm *vm, FreyaSpan span) {
@@ -381,6 +1300,7 @@ static void split_push(FreyaValue *result, FreyaValue part) {
 void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                                FreyaCoreMethod method, size_t argc,
                                uint16_t writeback, uint16_t aux,
+                               const FreyaSortPlaceOperands *place,
                                FreyaSpan span) {
     FreyaValue args[3] = {freya_value_void(), freya_value_void(),
                           freya_value_void()};
@@ -401,11 +1321,30 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
          method == FREYA_CORE_ARRAY_REVERSE ||
          method == FREYA_CORE_ARRAY_CLEAR) &&
         freya_vm_sort_guard_blocks_array(
-            vm, receiver,
-            array_writeback_slot(vm, frame, writeback))) {
+            vm, method, receiver,
+            writeback == 0xFFFFu
+                ? NULL
+                : &vm->stack[frame->base + writeback],
+            args, argc)) {
         /* The comparator mutated the array being sorted:
            abandon this mutation and its writeback, so the
            sort installs nothing over the pre-sort contents. */
+        freya_vm_sort_guard_error(vm, span);
+        freya_vm_cap_roots_clear(vm, argc);
+        for (i = 0; i < argc; i++) {
+            freya_value_release(args[i]);
+        }
+        freya_vm_cap_roots_pop(vm, argc);
+        freya_vm_push(vm, freya_value_void());
+        return;
+    }
+    if ((method == FREYA_CORE_MAP_INSERT ||
+         method == FREYA_CORE_MAP_REMOVE ||
+         method == FREYA_CORE_SET_ADD ||
+         method == FREYA_CORE_SET_REMOVE ||
+         method == FREYA_CORE_COLLECTION_CLEAR) &&
+        freya_vm_sort_guard_blocks_collection(vm, method, receiver,
+                                              args, argc)) {
         freya_vm_sort_guard_error(vm, span);
         freya_vm_cap_roots_clear(vm, argc);
         for (i = 0; i < argc; i++) {
@@ -908,30 +1847,64 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             if (argc == 2) {
                 /* Comparator closures run synchronously and
                    can reach this array through a SHARED alias,
-                   a captured or reference binding, or a nested
-                   place. Guard it for exactly those calls: a
+                   a captured or reference binding, or a field,
+                   index, or payload place. Guard it for
+                   exactly those calls by its exact identity:
+                   the shell, the physical place slot, and the
+                   logical root-plus-steps path the storeback
+                   writes through. A bare copy at another place
+                   shares only the spine and mutates freely. A
                    mutation attempt inside the comparator is a
                    runtime error, and this sort then installs
-                   nothing, leaving the pre-sort contents. A
-                   plain local place needs no place identity -
-                   the comparator cannot name it - and a field
-                   or index place is caught by spine identity
-                   at its store destination. */
+                   nothing, leaving the pre-sort contents. */
                 FreyaSortGuard guard;
-                FreyaValue *slot =
-                    writeback == 0xFFFFu
-                        ? NULL
-                        : &vm->stack[frame->base + writeback];
+                memset(&guard, 0, sizeof guard);
                 guard.prev = vm->sort_guard;
                 guard.shell = shared ? receiver.array : NULL;
                 guard.spine =
                     freya_array_backing(&receiver)->array;
-                guard.place =
-                    slot != NULL &&
-                            (slot->kind == FREYA_TYPE_CELL ||
-                             slot->kind == FREYA_TYPE_REFERENCE)
-                        ? array_writeback_slot(vm, frame, writeback)
-                        : NULL;
+                if (place != NULL) {
+                    FreyaValue *root_slot =
+                        &vm->stack[frame->base + place->root_slot];
+                    FreyaValue *slot = place_deref_slot(root_slot);
+                    uint16_t step;
+                    guard.has_path = 1;
+                    guard.root =
+                        freya_vm_place_root_id(vm, root_slot);
+                    guard.step_count = place->step_count;
+                    guard.ids[0] = guard.root;
+                    for (step = 0; step < place->step_count;
+                         step++) {
+                        guard.steps[step].kind =
+                            place->kinds[step];
+                        guard.steps[step].field =
+                            place->fields[step];
+                        guard.steps[step].index =
+                            place->kinds[step] == 1
+                                ? vm->stack[frame->base +
+                                            place->index_slots[step]]
+                                      .integer_value
+                                : 0;
+                        slot = slot == NULL
+                                   ? NULL
+                                   : place_child_slot(
+                                         *slot,
+                                         &guard.steps[step]);
+                        guard.ids[step + 1] =
+                            freya_vm_place_root_id(vm, slot);
+                        slot = place_deref_slot(slot);
+                    }
+                    guard.place =
+                        guard.ids[guard.step_count];
+                } else if (writeback != 0xFFFFu) {
+                    FreyaValue *slot =
+                        &vm->stack[frame->base + writeback];
+                    guard.has_path = 1;
+                    guard.root =
+                        freya_vm_place_root_id(vm, slot);
+                    guard.place = guard.root;
+                    guard.ids[0] = guard.root;
+                }
                 guard.mutation_failed = 0;
                 vm->sort_guard = &guard;
                 stable_sort(vm, sorted.array->items, scratch,
@@ -1530,6 +2503,20 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             {
                 FreyaValue old = *target;
                 *target = updated;
+                if (vm->sort_guard != NULL &&
+                    updated.kind == FREYA_TYPE_ARRAY) {
+                    /* An allowed ancestor array mutation may
+                       have cloned or grown the backing; the
+                       sorted place slot moved with it. */
+                    FreyaPlacePath path;
+                    memset(&path, 0, sizeof path);
+                    path.has_path = 1;
+                    path.root =
+                        freya_vm_place_root_id(vm, target);
+                    path.slot = path.root;
+                    freya_vm_sort_guard_array_cloned(
+                        vm, &path, target, updated);
+                }
                 freya_value_release(old);
             }
         }

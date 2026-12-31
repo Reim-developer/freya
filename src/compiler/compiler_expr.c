@@ -477,9 +477,41 @@ static int compile_bare_place_core_method(Compiler *compiler,
     freya_compiler_emit_u16(compiler, expr->args.count + 1,
                             expr->span);
     freya_compiler_emit_u16(compiler, place->hidden, expr->span);
-    freya_compiler_emit_u16(compiler,
-                            core_aux_index(compiler, expr),
-                            expr->span);
+    {
+        /* A comparator sort names its receiver place after
+           the fixed operands, so the sort guard distinguishes
+           this exact place from a bare copy of the same spine
+           at another field, index, or payload place. */
+        int sort_place =
+            expr->core_method == FREYA_CORE_ARRAY_SORT &&
+            expr->args.count == 1;
+        freya_compiler_emit_u16(
+            compiler,
+            core_aux_index(compiler, expr) |
+                (sort_place ? FREYA_CORE_AUX_SORT_PLACE : 0),
+            expr->span);
+        if (sort_place) {
+            size_t index_at = 0;
+            freya_compiler_emit_u16(compiler, place->root_slot,
+                                    expr->span);
+            freya_compiler_emit_u16(compiler, place->step_count,
+                                    expr->span);
+            for (i = 0; i < place->step_count; i++) {
+                freya_compiler_emit_byte(
+                    compiler, (uint8_t)place->steps[i].kind,
+                    expr->span);
+                freya_compiler_emit_u16(
+                    compiler, place->steps[i].field, expr->span);
+            }
+            for (i = 0; i < place->step_count; i++) {
+                if (place->steps[i].is_index) {
+                    freya_compiler_emit_u16(
+                        compiler, place->index_slots[index_at++],
+                        expr->span);
+                }
+            }
+        }
+    }
     place_receiver_store(compiler, expr, place);
     place_receiver_end(compiler, expr, place);
     return 1;

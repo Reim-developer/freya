@@ -13,10 +13,16 @@
    sort installs nothing, and the array keeps its pre-sort
    contents, which the deferred prints below observe on the
    unwind. A bare copy and a different array are other
-   arrays under value semantics and mutate freely. The teeth
-   are behavior in the VM and the forced JIT: without the
-   guard every mutation program sorts and prints "sorted"
-   with the mutation gone. */
+   arrays under value semantics and mutate freely, including
+   a bare copy reached through another field, index, tuple,
+   or payload place: exact place identity, not the shared
+   spine, decides. Replacing or moving an ancestor place so
+   the sorted place would change is the same mutation, while
+   a sibling change that leaves the sorted place identical
+   stands. The teeth are behavior in the VM and the forced
+   JIT: without the guard every mutation program sorts and
+   prints "sorted" with the mutation gone, and with a
+   spine-only guard every bare-copy program below fails. */
 
 static void expect_mutation_error(const char *source) {
     RunResult jit = run_source_options(source, 1, 1);
@@ -73,6 +79,107 @@ static void expect_attempt_error(const char *decl,
              "END FUNCTION main\n",
              decl, capture, body);
     expect_mutation_error(source);
+}
+
+
+/* A Holder whose items and copy fields start as bare copies
+   of one spine. Sorting sort_expr while the comparator runs
+   body; a NULL expected means the mutation error with the
+   pre-sort items observed by the deferred prints. */
+static void expect_holder_case(const char *sort_expr,
+                               const char *body,
+                               const char *expected) {
+    char source[4096];
+    snprintf(source, sizeof source,
+             "PRIVATE STRUCTURE Holder:\n"
+             "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF "
+             "integer\n"
+             "\tPUBLIC MUTABLE VALUE FIELD copy: ARRAY OF "
+             "integer\n"
+             "\tPUBLIC MUTABLE VALUE FIELD count: integer\n"
+             "END STRUCTURE Holder\n"
+             "IMPLEMENT Holder:\n"
+             "\tPUBLIC FUNCTION poke(MUTABLE VALUE SELF: Holder) "
+             "RETURNS IMMUTABLE VALUE void:\n"
+             "\t\tSELF.items.push(99)\n"
+             "\tEND FUNCTION poke\n"
+             "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Holder) "
+             "RETURNS IMMUTABLE VALUE void:\n"
+             "\t\tBIND SELF.count + 1 TO SELF.count\n"
+             "\tEND FUNCTION bump\n"
+             "END IMPLEMENT Holder\n"
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+             "void:\n"
+             "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+             "ARRAY 3, 1, 2 END\n"
+             "\tMUTABLE VALUE VARIABLE holder: Holder = NEW "
+             "Holder(items: xs, copy: xs, count: 7)\n"
+             "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+             "\tDEFER print(len(holder.items))\n"
+             "\tDEFER print(holder.items AT 0)\n"
+             "\t%s.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE "
+             "holder, MUTABLE VALUE done (IMMUTABLE VALUE a: "
+             "integer, IMMUTABLE VALUE b: integer) RETURNS "
+             "IMMUTABLE VALUE integer:\n"
+             "\t\tIF NOT done:\n"
+             "\t\t\tBIND TRUE TO done\n"
+             "\t\t\t%s\n"
+             "\t\tEND\n"
+             "\t\tRETURN a - b\n"
+             "\tEND)\n"
+             "\tprint(holder.items AT 0)\n"
+             "\tprint(len(holder.items))\n"
+             "\tprint(len(holder.copy))\n"
+             "\tprint(holder.copy AT 0)\n"
+             "\tprint(holder.count)\n"
+             "END FUNCTION main\n",
+             sort_expr, body);
+    if (expected == NULL) {
+        expect_mutation_error(source);
+    } else {
+        expect_output_both(source, expected);
+    }
+}
+
+/* An outer array whose two elements start as bare copies of
+   one spine, plus a copy of the whole outer array. */
+static void expect_outer_case(const char *sort_expr,
+                              const char *capture,
+                              const char *body,
+                              const char *expected) {
+    char source[4096];
+    snprintf(source, sizeof source,
+             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+             "void:\n"
+             "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+             "ARRAY 3, 1, 2 END\n"
+             "\tMUTABLE VALUE VARIABLE outer: ARRAY OF (ARRAY OF "
+             "integer) = ARRAY xs, xs END\n"
+             "\tMUTABLE VALUE VARIABLE outer2: ARRAY OF (ARRAY OF "
+             "integer) = outer\n"
+             "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+             "\tDEFER print(len(outer AT 0))\n"
+             "\tDEFER print((outer AT 0) AT 0)\n"
+             "\t%s.sort(ANONYMOUS FUNCTION CAPTURE %s, MUTABLE "
+             "VALUE done (IMMUTABLE VALUE a: integer, IMMUTABLE "
+             "VALUE b: integer) RETURNS IMMUTABLE VALUE "
+             "integer:\n"
+             "\t\tIF NOT done:\n"
+             "\t\t\tBIND TRUE TO done\n"
+             "\t\t\t%s\n"
+             "\t\tEND\n"
+             "\t\tRETURN a - b\n"
+             "\tEND)\n"
+             "\tprint((outer AT 0) AT 0)\n"
+             "\tprint(len(outer AT 0))\n"
+             "\tprint(len(outer))\n"
+             "END FUNCTION main\n",
+             sort_expr, capture, body);
+    if (expected == NULL) {
+        expect_mutation_error(source);
+    } else {
+        expect_output_both(source, expected);
+    }
 }
 
 void test_regression_248_sort_comparator_mutation(void) {
@@ -272,6 +379,553 @@ void test_regression_248_sort_comparator_mutation(void) {
         "\tprint(xs AT 0)\n"
         "END FUNCTION main\n",
         "0\n9\n11\n88\n10\n0\n");
+
+
+    /* Exact place identity: a bare copy at another field
+       place mutates freely and keeps its mutation, whether
+       the sorted receiver is the binding or the field place
+       itself, and however the copy is reached. */
+    expect_holder_case("xs", "holder.copy.push(77)",
+                       "3\n3\n4\n3\n7\n3\n3\n");
+    expect_holder_case("holder.items", "holder.copy.push(77)",
+                       "1\n3\n4\n3\n7\n1\n3\n");
+    expect_holder_case("holder.items",
+                       "BIND 77 TO holder.copy AT 0",
+                       "1\n3\n3\n77\n7\n1\n3\n");
+    expect_holder_case("holder.items",
+                       "BIND ARRAY 9, 8 END TO holder.copy",
+                       "1\n3\n2\n9\n7\n1\n3\n");
+    expect_holder_case(
+        "holder.items",
+        "MUTABLE REFERENCE VARIABLE r: ARRAY OF integer = "
+        "holder.copy\n"
+        "\t\t\tr.push(77)",
+        "1\n3\n4\n3\n7\n1\n3\n");
+    expect_holder_case(
+        "holder.items",
+        "MUTABLE VALUE VARIABLE h2: Holder = holder\n"
+        "\t\t\th2.items.push(77)\n"
+        "\t\t\tprint(len(h2.items))",
+        "4\n1\n3\n3\n3\n7\n1\n3\n");
+    /* Sibling and identity-preserving ancestor changes
+       stand; promotion alone is not a mutation. */
+    expect_holder_case("holder.items",
+                       "BIND 8 TO holder.count",
+                       "1\n3\n3\n3\n8\n1\n3\n");
+    expect_holder_case("holder.items", "holder.bump()",
+                       "1\n3\n3\n3\n8\n1\n3\n");
+    expect_holder_case(
+        "holder.items",
+        "MUTABLE VALUE VARIABLE h2: Holder = holder\n"
+        "\t\t\tBIND 8 TO h2.count\n"
+        "\t\t\tBIND h2 TO holder",
+        "1\n3\n3\n3\n8\n1\n3\n");
+    expect_holder_case(
+        "holder.items",
+        "MUTABLE REFERENCE VARIABLE r: ARRAY OF integer = "
+        "holder.items\n"
+        "\t\t\tprint(len(r))",
+        "3\n1\n3\n3\n3\n7\n1\n3\n");
+    /* The actual field place, its reference alias, a
+       self-copy writeback, and an ancestor replacement that
+       changes the sorted place are the mutation. */
+    expect_holder_case("holder.items",
+                       "BIND 99 TO holder.items AT 0", NULL);
+    expect_holder_case("holder.items",
+                       "BIND ARRAY 9 END TO holder.items",
+                       NULL);
+    expect_holder_case(
+        "holder.items",
+        "MUTABLE REFERENCE VARIABLE r: ARRAY OF integer = "
+        "holder.items\n"
+        "\t\t\tr.push(99)",
+        NULL);
+    expect_holder_case(
+        "holder.items",
+        "MUTABLE REFERENCE VARIABLE h: Holder = holder\n"
+        "\t\t\th.items.push(99)",
+        NULL);
+    expect_holder_case("holder.items", "holder.poke()", NULL);
+    expect_holder_case(
+        "holder.items",
+        "BIND NEW Holder(items: ARRAY 9 END, copy: "
+        "holder.copy, count: 1) TO holder",
+        NULL);
+
+    /* Index places: the sibling element copy, a copy of the
+       whole outer array, and a copy made inside the
+       comparator mutate freely; appending to the ancestor
+       and removing or inserting past the sorted index leave
+       the sorted place where it was. */
+    expect_outer_case("(outer AT 0)", "MUTABLE VALUE outer",
+                      "(outer AT 1).push(77)\n"
+                      "\t\t\tprint(len(outer AT 1))",
+                      "4\n1\n3\n2\n1\n3\n");
+    expect_outer_case("(outer AT 0)", "MUTABLE VALUE outer2",
+                      "(outer2 AT 0).push(77)\n"
+                      "\t\t\tprint(len(outer2 AT 0))",
+                      "4\n1\n3\n2\n1\n3\n");
+    expect_outer_case(
+        "(outer AT 0)", "MUTABLE VALUE outer",
+        "MUTABLE VALUE VARIABLE o2: ARRAY OF (ARRAY OF "
+        "integer) = outer\n"
+        "\t\t\t(o2 AT 0).push(77)\n"
+        "\t\t\tprint(len(o2 AT 0))",
+        "4\n1\n3\n2\n1\n3\n");
+    expect_outer_case("(outer AT 0)", "MUTABLE VALUE outer",
+                      "outer.push(ARRAY 7 END)",
+                      "1\n3\n3\n1\n3\n");
+    expect_outer_case("(outer AT 0)", "MUTABLE VALUE outer",
+                      "outer.insert(1, ARRAY 7 END)",
+                      "1\n3\n3\n1\n3\n");
+    expect_outer_case(
+        "(outer AT 0)", "MUTABLE VALUE outer",
+        "print(outer.remove(1).value_or(ARRAY 0 END) AT 0)",
+        "3\n1\n3\n1\n1\n3\n");
+    expect_outer_case(
+        "(outer AT 0)", "MUTABLE VALUE outer",
+        "print(len(outer.pop().value_or(ARRAY 0 END)))",
+        "3\n1\n3\n1\n1\n3\n");
+    /* The actual index place and every ancestor operation
+       that moves, removes, or replaces it are the
+       mutation. */
+    expect_outer_case("(outer AT 0)", "MUTABLE VALUE outer",
+                      "(outer AT 0).push(99)", NULL);
+    expect_outer_case("(outer AT 0)", "MUTABLE VALUE outer",
+                      "BIND 99 TO (outer AT 0) AT 0", NULL);
+    expect_outer_case("(outer AT 0)", "MUTABLE VALUE outer",
+                      "BIND ARRAY 9 END TO outer AT 0", NULL);
+    expect_outer_case("(outer AT 0)", "MUTABLE VALUE outer",
+                      "outer.reverse()", NULL);
+    expect_outer_case("(outer AT 0)", "MUTABLE VALUE outer",
+                      "outer.clear()", NULL);
+    expect_outer_case("(outer AT 0)", "MUTABLE VALUE outer",
+                      "outer.insert(0, ARRAY 7 END)", NULL);
+    expect_outer_case(
+        "(outer AT 0)", "MUTABLE VALUE outer",
+        "print(len(outer.remove(0).value_or(ARRAY 0 END)))",
+        NULL);
+    expect_outer_case(
+        "(outer AT 1)", "MUTABLE VALUE outer",
+        "print(len(outer.pop().value_or(ARRAY 0 END)))",
+        NULL);
+    expect_outer_case("(outer AT 0)", "MUTABLE VALUE outer",
+                      "BIND ARRAY ARRAY 9 END END TO outer",
+                      NULL);
+
+    /* Payload places: a bare copy in another payload
+       mutates freely while the binding or the payload place
+       sorts; replacing the payload ancestor is the
+       mutation. */
+    expect_output_both(
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE maybe: Maybe OF (ARRAY OF "
+        "integer) = Some(xs)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\txs.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE "
+        "maybe, MUTABLE VALUE done (IMMUTABLE VALUE a: "
+        "integer, IMMUTABLE VALUE b: integer) RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\tMATCH maybe:\n"
+        "\t\t\t\tCASE Some(MUTABLE REFERENCE ys):\n"
+        "\t\t\t\t\tys.push(77)\n"
+        "\t\t\t\t\tprint(len(ys))\n"
+        "\t\t\t\tEND\n"
+        "\t\t\t\tCASE None:\n"
+        "\t\t\t\t\tprint(0)\n"
+        "\t\t\t\tEND\n"
+        "\t\t\tEND\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(xs AT 0)\n"
+        "END FUNCTION main\n",
+        "4\n1\n");
+    expect_output_both(
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE maybe: Maybe OF (ARRAY OF "
+        "integer) = Some(xs)\n"
+        "\tMUTABLE VALUE VARIABLE other: Maybe OF (ARRAY OF "
+        "integer) = Some(xs)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\tMATCH maybe:\n"
+        "\t\tCASE Some(MUTABLE REFERENCE ys):\n"
+        "\t\t\tys.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+        "VALUE other, MUTABLE VALUE done (IMMUTABLE VALUE a: "
+        "integer, IMMUTABLE VALUE b: integer) RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\t\t\t\tIF NOT done:\n"
+        "\t\t\t\t\tBIND TRUE TO done\n"
+        "\t\t\t\t\tMATCH other:\n"
+        "\t\t\t\t\t\tCASE Some(MUTABLE REFERENCE zs):\n"
+        "\t\t\t\t\t\t\tzs.push(77)\n"
+        "\t\t\t\t\t\t\tprint(len(zs))\n"
+        "\t\t\t\t\t\tEND\n"
+        "\t\t\t\t\t\tCASE None:\n"
+        "\t\t\t\t\t\t\tprint(0)\n"
+        "\t\t\t\t\t\tEND\n"
+        "\t\t\t\t\tEND\n"
+        "\t\t\t\tEND\n"
+        "\t\t\t\tRETURN a - b\n"
+        "\t\t\tEND)\n"
+        "\t\t\tprint(ys AT 0)\n"
+        "\t\tEND\n"
+        "\t\tCASE None:\n"
+        "\t\t\tprint(0)\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "END FUNCTION main\n",
+        "4\n1\n");
+    expect_mutation_error(
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE maybe: Maybe OF (ARRAY OF "
+        "integer) = Some(xs)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\tMATCH maybe:\n"
+        "\t\tCASE Some(MUTABLE REFERENCE ys):\n"
+        "\t\t\tDEFER print(len(ys))\n"
+        "\t\t\tDEFER print(ys AT 0)\n"
+        "\t\t\tys.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+        "VALUE maybe, MUTABLE VALUE done (IMMUTABLE VALUE a: "
+        "integer, IMMUTABLE VALUE b: integer) RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\t\t\t\tIF NOT done:\n"
+        "\t\t\t\t\tBIND TRUE TO done\n"
+        "\t\t\t\t\tBIND None TO maybe\n"
+        "\t\t\t\tEND\n"
+        "\t\t\t\tRETURN a - b\n"
+        "\t\t\tEND)\n"
+        "\t\t\tprint(\"sorted\")\n"
+        "\t\tEND\n"
+        "\t\tCASE None:\n"
+        "\t\t\tprint(0)\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "END FUNCTION main\n");
+
+    /* A SHARED field place: a sibling change and an
+       identity-preserving ancestor replacement stand;
+       rebinding the field or replacing the ancestor with a
+       different shell is the mutation. */
+    expect_output_both(
+        "PRIVATE STRUCTURE Holder:\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF "
+        "integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD count: integer\n"
+        "END STRUCTURE Holder\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE holder: Holder = NEW Holder("
+        "items: ARRAY 3, 1, 2 END AS SHARED ARRAY OF integer, "
+        "count: 7)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\tholder.items.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+        "VALUE holder, MUTABLE VALUE done (IMMUTABLE VALUE a: "
+        "integer, IMMUTABLE VALUE b: integer) RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\tMUTABLE VALUE VARIABLE h2: Holder = holder\n"
+        "\t\t\tBIND 8 TO h2.count\n"
+        "\t\t\tBIND h2 TO holder\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(holder.items AT 0)\n"
+        "\tprint(holder.count)\n"
+        "END FUNCTION main\n",
+        "1\n8\n");
+    expect_mutation_error(
+        "PRIVATE STRUCTURE Holder:\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF "
+        "integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD count: integer\n"
+        "END STRUCTURE Holder\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE holder: Holder = NEW Holder("
+        "items: ARRAY 3, 1, 2 END AS SHARED ARRAY OF integer, "
+        "count: 7)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\tDEFER print(len(holder.items))\n"
+        "\tDEFER print(holder.items AT 0)\n"
+        "\tholder.items.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+        "VALUE holder, MUTABLE VALUE done (IMMUTABLE VALUE a: "
+        "integer, IMMUTABLE VALUE b: integer) RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\tBIND ARRAY 9 END AS SHARED ARRAY OF integer TO "
+        "holder.items\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(\"sorted\")\n"
+        "END FUNCTION main\n");
+
+    /* Rebinding a mutable reference away from the sorted
+       place is the mutation; rebinding it to the same place
+       stands. */
+    expect_mutation_error(
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE ys: ARRAY OF integer = "
+        "ARRAY 9, 8 END\n"
+        "\tMUTABLE REFERENCE VARIABLE alias: ARRAY OF integer "
+        "= xs\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\tDEFER print(len(xs))\n"
+        "\tDEFER print(xs AT 0)\n"
+        "\talias.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+        "REFERENCE alias, MUTABLE VALUE ys, MUTABLE VALUE done "
+        "(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: "
+        "integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\tBIND ys TO alias\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(\"sorted\")\n"
+        "END FUNCTION main\n");
+    expect_output_both(
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE REFERENCE VARIABLE alias: ARRAY OF integer "
+        "= xs\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\talias.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+        "REFERENCE alias, MUTABLE VALUE xs, MUTABLE VALUE done "
+        "(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: "
+        "integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\tBIND xs TO alias\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(xs AT 0)\n"
+        "\tprint(alias AT 0)\n"
+        "END FUNCTION main\n",
+        "1\n1\n");
+
+    /* Tuple and reference-field places follow the same
+       exact-place rule. */
+    expect_output_both(
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE pair: (ARRAY OF integer, "
+        "ARRAY OF integer) = (xs, xs)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\t(pair.0).sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+        "VALUE pair, MUTABLE VALUE done (IMMUTABLE VALUE a: "
+        "integer, IMMUTABLE VALUE b: integer) RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\t(pair.1).push(77)\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint((pair.0) AT 0)\n"
+        "\tprint(len(pair.1))\n"
+        "END FUNCTION main\n",
+        "1\n4\n");
+    expect_mutation_error(
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE pair: (ARRAY OF integer, "
+        "ARRAY OF integer) = (xs, xs)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\tDEFER print(len(pair.0))\n"
+        "\tDEFER print((pair.0) AT 0)\n"
+        "\t(pair.0).sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+        "VALUE pair, MUTABLE VALUE done (IMMUTABLE VALUE a: "
+        "integer, IMMUTABLE VALUE b: integer) RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\t(pair.0).push(99)\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(\"sorted\")\n"
+        "END FUNCTION main\n");
+    expect_output_both(
+        "PRIVATE STRUCTURE Inner:\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD copy: ARRAY OF integer\n"
+        "END STRUCTURE Inner\n"
+        "PRIVATE STRUCTURE Outer:\n"
+        "\tPUBLIC MUTABLE REFERENCE FIELD link: Inner\n"
+        "END STRUCTURE Outer\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE inner: Inner = NEW Inner("
+        "items: xs, copy: xs)\n"
+        "\tMUTABLE VALUE VARIABLE outer: Outer = NEW Outer("
+        "link: inner)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\touter.link.items.sort(ANONYMOUS FUNCTION CAPTURE "
+        "MUTABLE VALUE inner, MUTABLE VALUE done (IMMUTABLE "
+        "VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\tinner.copy.push(77)\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(inner.items AT 0)\n"
+        "\tprint(len(inner.copy))\n"
+        "END FUNCTION main\n",
+        "1\n4\n");
+    expect_mutation_error(
+        "PRIVATE STRUCTURE Inner:\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD copy: ARRAY OF integer\n"
+        "END STRUCTURE Inner\n"
+        "PRIVATE STRUCTURE Outer:\n"
+        "\tPUBLIC MUTABLE REFERENCE FIELD link: Inner\n"
+        "END STRUCTURE Outer\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE inner: Inner = NEW Inner("
+        "items: xs, copy: xs)\n"
+        "\tMUTABLE VALUE VARIABLE outer: Outer = NEW Outer("
+        "link: inner)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\tDEFER print(len(inner.items))\n"
+        "\tDEFER print(inner.items AT 0)\n"
+        "\touter.link.items.sort(ANONYMOUS FUNCTION CAPTURE "
+        "MUTABLE VALUE inner, MUTABLE VALUE done (IMMUTABLE "
+        "VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\tinner.items.push(99)\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(\"sorted\")\n"
+        "END FUNCTION main\n");
+
+    /* A nested sort whose comparator mutates a bare copy of
+       the outer sorted array stands; mutating the outer
+       array itself is the mutation. */
+    expect_output_both(
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE ys: ARRAY OF integer = "
+        "ARRAY 30, 10, 20 END\n"
+        "\tMUTABLE VALUE VARIABLE copy: ARRAY OF integer = xs\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\txs.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE ys, "
+        "MUTABLE VALUE copy, MUTABLE VALUE done (IMMUTABLE "
+        "VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\tys.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE "
+        "copy (IMMUTABLE VALUE c: integer, IMMUTABLE VALUE d: "
+        "integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\t\t\tcopy.push(77)\n"
+        "\t\t\t\tRETURN c - d\n"
+        "\t\t\tEND)\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(xs AT 0)\n"
+        "\tprint(ys AT 0)\n"
+        "\tprint(len(copy))\n"
+        "END FUNCTION main\n",
+        "1\n10\n6\n");
+    expect_mutation_error(
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE ys: ARRAY OF integer = "
+        "ARRAY 30, 10, 20 END\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\tDEFER print(len(xs))\n"
+        "\tDEFER print(xs AT 0)\n"
+        "\txs.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE xs, "
+        "MUTABLE VALUE ys, MUTABLE VALUE done (IMMUTABLE VALUE "
+        "a: integer, IMMUTABLE VALUE b: integer) RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\t\tIF NOT done:\n"
+        "\t\t\tBIND TRUE TO done\n"
+        "\t\t\tys.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE "
+        "xs (IMMUTABLE VALUE c: integer, IMMUTABLE VALUE d: "
+        "integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\t\t\txs.push(99)\n"
+        "\t\t\t\tRETURN c - d\n"
+        "\t\t\tEND)\n"
+        "\t\tEND\n"
+        "\t\tRETURN a - b\n"
+        "\tEND)\n"
+        "\tprint(\"sorted\")\n"
+        "END FUNCTION main\n");
+
+
+    /* An ancestor chain deeper than the place-path bound:
+       replacing the root still blocks, because the route
+       search follows identity past the bound and the caller
+       cannot prove the sorted place survives. */
+    expect_mutation_error(
+        "PRIVATE ENUMERATION Chain:\n"
+        "\tLeaf(ARRAY OF integer)\n"
+        "\tLink(Chain)\n"
+        "END ENUMERATION Chain\n"
+        "PRIVATE FUNCTION sort_leaf(MUTABLE REFERENCE node: "
+        "Chain, MUTABLE REFERENCE root: Chain, MUTABLE "
+        "REFERENCE done: boolean) RETURNS IMMUTABLE VALUE "
+        "void:\n"
+        "\tMATCH node:\n"
+        "\t\tCASE Link(MUTABLE REFERENCE inner):\n"
+        "\t\t\tsort_leaf(inner, root, done)\n"
+        "\t\tEND\n"
+        "\t\tCASE Leaf(MUTABLE REFERENCE ys):\n"
+        "\t\t\tDEFER print(len(ys))\n"
+        "\t\t\tDEFER print(ys AT 0)\n"
+        "\t\t\tys.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+        "REFERENCE root, MUTABLE REFERENCE done (IMMUTABLE "
+        "VALUE a: integer, IMMUTABLE VALUE b: integer) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\t\t\tIF NOT done:\n"
+        "\t\t\t\t\tBIND TRUE TO done\n"
+        "\t\t\t\t\tBIND Chain::Leaf(ARRAY 9 END) TO root\n"
+        "\t\t\t\tEND\n"
+        "\t\t\t\tRETURN a - b\n"
+        "\t\t\tEND)\n"
+        "\t\t\tprint(\"sorted\")\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "END FUNCTION sort_leaf\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 3, 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE chain: Chain = "
+        "Chain::Leaf(xs)\n"
+        "\tMUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+        "\tFOR IMMUTABLE VALUE i: integer IN 0..90:\n"
+        "\t\tBIND Chain::Link(chain) TO chain\n"
+        "\tEND\n"
+        "\tsort_leaf(chain, chain, done)\n"
+        "END FUNCTION main\n");
 
     /* An ordinary comparator failure keeps its own error. */
     {

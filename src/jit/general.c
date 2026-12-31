@@ -2678,6 +2678,8 @@ FreyaJitCode *freya_jit_compile_general(
                releases the old cell. */
             uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
             size_t plain;
+            size_t helper = emit_sort_guard_active_jcc(&gen);
+            size_t next;
             EMIT(&gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+slot*32] */
             freya_emit_u32(&gen.code, (uint32_t)(slot * 32));
             EMIT(&gen, 0x83, 0x39, FREYA_TYPE_CELL);
@@ -2686,6 +2688,13 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x48, 0x83, 0xc1, 0x28); /* add rcx, 40 */
             patch_here(&gen, plain);
             emit_store_top_rcx(&gen);
+            next = emit_jmp(&gen);
+            patch_here(&gen, helper);
+            emit_helper_call(
+                &gen, (uintptr_t)&freya_jit_op_build,
+                pack_op(FREYA_OPCODE_STORE_RAW_LOCAL, slot, 0, 0),
+                offset, locals, depth);
+            patch_here(&gen, next);
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {

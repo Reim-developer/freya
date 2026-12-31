@@ -1159,8 +1159,16 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             uint16_t argc = freya_vm_read_u16(chunk, &frame->ip);
             uint16_t writeback = freya_vm_read_u16(chunk, &frame->ip);
             uint16_t aux = freya_vm_read_u16(chunk, &frame->ip);
+            FreyaSortPlaceOperands place;
+            const FreyaSortPlaceOperands *place_ptr = NULL;
+            if (aux & FREYA_CORE_AUX_SORT_PLACE) {
+                frame->ip += freya_vm_decode_sort_place(
+                    chunk, frame->ip, &place);
+                place_ptr = &place;
+            }
             freya_vm_call_core_method(vm, frame, method, argc,
-                                      writeback, aux, span);
+                                      writeback, aux, place_ptr,
+                                      span);
             break;
         }
         case FREYA_OPCODE_MAKE_DYNAMIC: {
@@ -1223,15 +1231,17 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                capture or reference cell copies instead; see
                freya_vm_writeback_self. */
             if (frame->writeback_value != NULL) {
-                freya_vm_writeback_self(&vm->stack[frame->base],
-                                        frame->writeback_value);
+                freya_vm_writeback_self(vm, &vm->stack[frame->base],
+                                        frame->writeback_value,
+                                        span);
             } else if (frame->writeback_slot != (size_t)-1 &&
                        vm->frame_count > 1) {
                 FreyaVmFrame *caller = &vm->frames[vm->frame_count - 2];
                 freya_vm_writeback_self(
-                    &vm->stack[frame->base],
+                    vm, &vm->stack[frame->base],
                     &vm->stack[caller->base +
-                               frame->writeback_slot]);
+                               frame->writeback_slot],
+                    span);
             }
             /* A session chunk frame keeps its locals: extract
                them for the caller instead of releasing them, so

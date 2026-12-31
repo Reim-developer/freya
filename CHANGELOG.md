@@ -151,9 +151,14 @@ in the superseded 0.2.0 section.
   writeback. The attempted mutation does not happen and the
   sort installs nothing, so the array keeps its pre-sort
   contents. Mutating or sorting a different array inside the
-  comparator, including a bare copy of the sorted array, is
-  unaffected; a bare copy reached through a field, index, or
-  payload place is treated as the sorted array.
+  comparator, including a bare copy of the sorted array reached
+  through another field, index, tuple, or payload place, is
+  unaffected: only the exact sorted place, or a `SHARED` alias
+  of the sorted shell, is protected. Replacing an ancestor
+  place, or moving or removing the sorted element inside an
+  ancestor array, so the sorted place would change is the same
+  mutation; sibling changes and identity-preserving ancestor
+  replacements stand.
 - Trait-object conversion is explicit. A concrete, bounded,
   subtrait, or iterable value no longer converts implicitly
   where a `SHARED DYNAMIC Trait` type is expected: declaration

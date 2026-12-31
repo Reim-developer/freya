@@ -168,12 +168,39 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                         peek_u16(chunk, offset + 2));
                 break;
             }
-            case FREYA_OPCODE_CALL_CORE_METHOD:
+            case FREYA_OPCODE_CALL_CORE_METHOD: {
+                uint16_t aux = peek_u16(chunk, offset + 6);
                 fprintf(out, " method=%u argc=%u writeback=%u aux=%u",
                         peek_u16(chunk, offset), peek_u16(chunk, offset + 2),
-                        peek_u16(chunk, offset + 4),
-                        peek_u16(chunk, offset + 6));
+                        peek_u16(chunk, offset + 4), aux);
+                if (aux & FREYA_CORE_AUX_SORT_PLACE) {
+                    uint16_t root = peek_u16(chunk, offset + 8);
+                    uint16_t count = peek_u16(chunk, offset + 10);
+                    size_t i;
+                    size_t index_at = offset + 12 + (size_t)count * 3;
+                    fprintf(out, " place=local %u steps=[", root);
+                    for (i = 0; i < count; i++) {
+                        uint8_t kind =
+                            chunk->code[offset + 12 + i * 3];
+                        uint16_t field = peek_u16(
+                            chunk, offset + 12 + i * 3 + 1);
+                        if (kind == 1) {
+                            fprintf(out, "%sindex local %u",
+                                    i == 0 ? "" : " ",
+                                    peek_u16(chunk, index_at));
+                            index_at += 2;
+                        } else if (kind == 2) {
+                            fprintf(out, "%spayload",
+                                    i == 0 ? "" : " ");
+                        } else {
+                            fprintf(out, "%sfield %u",
+                                    i == 0 ? "" : " ", field);
+                        }
+                    }
+                    fputc(']', out);
+                }
                 break;
+            }
             case FREYA_OPCODE_BUILD_COLLECTION:
                 fprintf(out, " %s count=%u",
                         chunk->code[offset] ? "map" : "SET",

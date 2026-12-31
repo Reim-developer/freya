@@ -72,10 +72,15 @@ Mutation rules follow the form, and the difference is explicit:
   mutation. The attempted mutation does not happen and the sort
   installs nothing, so the array keeps its pre-sort contents.
   Mutating a different array, including a bare copy of the sorted
-  array, and sorting a different array inside the comparator are
-  unaffected. A bare copy reached through a field, index, or
-  payload place is treated as the sorted array, because the sort
-  storeback overwrites that place shape.
+  array reached through another field, index, tuple, or payload
+  place, and sorting a different array inside the comparator are
+  unaffected: a bare copy is a different array under value
+  semantics, and only the exact sorted place (or a `SHARED` alias
+  of the sorted shell) is protected. Replacing an ancestor place,
+  or moving or removing the sorted element inside an ancestor
+  array, so the sorted place would change is the same mutation;
+  a sibling change, an append to the ancestor, and an
+  identity-preserving ancestor replacement stand.
 - A `MUTABLE VALUE SELF` method mutates a copy and writes it back
   to the receiver place on return: a mutable variable, or a
   mutable field, tuple element, array element, or map entry of

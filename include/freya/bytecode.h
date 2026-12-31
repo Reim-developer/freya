@@ -152,6 +152,16 @@ typedef enum {
     FREYA_OPCODE_COUNT
 } FreyaOpcode;
 
+/* CALL_CORE_METHOD aux flag: a comparator sort on a bare
+   field or index place carries its receiver place after the
+   fixed operands - root local u16, step count u16, the path
+   steps (kind byte plus field u16 each, as STORE_PATH), and
+   one index local u16 per index step - so the sort guard
+   names the exact place the storeback writes through and a
+   bare copy at another place is a different array. No other
+   core method sets it; sort aux is otherwise zero. */
+#define FREYA_CORE_AUX_SORT_PLACE 0x8000u
+
 /* The four jump opcodes, each carrying an i32 offset relative to
    the next instruction. One definition for every consumer that
    scans chunks for control flow: the VM back-edge counter and

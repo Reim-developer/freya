@@ -113,7 +113,7 @@ on the right.
 | BUILD_COLLECTION | u8 is-map, u16 count | `key value... / element... -> collection` | Build a Map (count key/value pairs) or Set (count elements) literal, insertion-ordered with duplicate keys taking the last value at the first position. |
 | EQ_COLLECTION | | `collection collection -> boolean` | Order-insensitive map/set equality. |
 | CONTAINS_COLLECTION | | `element collection -> boolean` | Map key or set element membership (`IN`). |
-| CALL_CORE_METHOD | u16 method, u16 argc, u16 writeback slot, u16 aux | `receiver arg... -> value` | Call a builtin iterator, Maybe/Result, array, or string method. The writeback slot receives the mutated array for mutating array methods (0xFFFF when none); aux is the concrete enumeration or `Pair` structure index the result needs. |
+| CALL_CORE_METHOD | u16 method, u16 argc, u16 writeback slot, u16 aux | `receiver arg... -> value` | Call a builtin iterator, Maybe/Result, array, or string method. The writeback slot receives the mutated array for mutating array methods (0xFFFF when none); aux is the concrete enumeration or `Pair` structure index the result needs. A comparator sort on a bare field or index place sets aux bit 0x8000 and appends the receiver place after the fixed operands: u16 root local, u16 step count, the path steps (kind byte plus u16 field each, as STORE_PATH), and one u16 index local per index step. |
 
 ## Compilation notes
 

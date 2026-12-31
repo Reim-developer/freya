@@ -98,26 +98,85 @@ typedef struct {
     uint8_t kind;
 } FreyaVmJitCache;
 
+/* Exact place identity for the sort-comparator guard. A
+   place is named three ways, and a mutation route may
+   present any of them: the SHARED shell of a shared array,
+   the physical slot holding a bare array, and the logical
+   path (a root place plus field, index, or payload steps)
+   the sort storeback will write through. The spine alone
+   never identifies the sorted array: a bare copy reached
+   through another field, index, or payload place shares the
+   spine under value semantics, and mutating that copy is
+   allowed and preserved. A stack slot is named by its
+   absolute stack index, never by pointer, because the
+   operand stack can move while the comparator runs; a heap
+   slot (a cell pointee, a field, an element, a payload) is
+   named by its address, which copy-on-write cloning of an
+   ancestor can move - the path identity catches that case,
+   and the guard refreshes its slot identities when an
+   ancestor clone or growth moves them. */
+#define FREYA_PLACE_MAX_STEPS 80
+
+typedef struct {
+    uint8_t kind; /* 0 field/tuple, 1 index, 2 payload,
+                     3 map value (route search only) */
+    uint16_t field;
+    int64_t index;
+    FreyaValue key; /* map key, route search only */
+} FreyaPlaceStep;
+
+typedef struct {
+    uint8_t kind; /* 0 none, 1 heap slot, 2 stack slot */
+    FreyaValue *heap;
+    size_t stack_index;
+} FreyaPlaceId;
+
+typedef struct {
+    FreyaPlaceId root;
+    FreyaPlaceId slot;
+    uint16_t step_count;
+    FreyaPlaceStep steps[FREYA_PLACE_MAX_STEPS];
+    int has_path;
+} FreyaPlacePath;
+
+/* The receiver place operands trailing a comparator sort
+   core-method call on a bare field or index place: the root
+   local, the path steps, and the local holding each index
+   step value, exactly as the storeback path names them. */
+typedef struct {
+    uint16_t root_slot;
+    uint16_t step_count;
+    uint8_t kinds[FREYA_PLACE_MAX_STEPS];
+    uint16_t fields[FREYA_PLACE_MAX_STEPS];
+    uint16_t index_slots[FREYA_PLACE_MAX_STEPS];
+} FreyaSortPlaceOperands;
+
 /* One comparator sort in progress, linked on the C stack of
    the sort handler for exactly the synchronous comparator
    calls. A mutation of the array being sorted from inside
    the comparator is a runtime error, never a write the
-   sorted spine swap or place writeback silently overwrites:
-   the guard names the array by every identity a mutation
-   route can present - the SHARED shell, the bare spine, and
-   the heap place slot a captured or reference binding writes
-   back through (NULL for a plain local or field/index place,
-   whose mutations the spine identity and the store path
-   destination check catch). mutation_failed marks the sort
-   whose comparator attempted the mutation, so that sort
-   installs nothing and the array keeps its pre-sort contents;
-   an ordinary comparator failure keeps the established
+   sorted spine swap or place writeback silently overwrites.
+   place is the exact slot the sorted array lives in (none
+   for a temporary receiver, whose sort installs nowhere);
+   root plus steps is the logical place path when the
+   receiver named one, and ids[depth] is the physical slot
+   at each path depth, root first, so an ancestor place
+   presented by slot alone still resolves its remaining
+   route. mutation_failed marks the sort whose comparator
+   attempted the mutation, so that sort installs nothing
+   and the array keeps its pre-sort contents; an ordinary
+   comparator failure keeps the established
    permutation-of-the-snapshot outcome. */
 typedef struct FreyaSortGuard {
     struct FreyaSortGuard *prev;
     FreyaArray *shell; /* SHARED shell, NULL for a bare array */
     FreyaArray *spine; /* bare spine, or the shell backing */
-    FreyaValue *place; /* heap writeback slot, or NULL */
+    FreyaPlaceId place;
+    FreyaPlaceId root;
+    uint16_t step_count;
+    FreyaPlaceStep steps[FREYA_PLACE_MAX_STEPS];
+    FreyaPlaceId ids[FREYA_PLACE_MAX_STEPS + 1];
+    int has_path;
     int mutation_failed;
 } FreyaSortGuard;
 
@@ -265,28 +324,59 @@ void *freya_vm_xrealloc(void *ptr, size_t size);
    predicates only test identity; the caller records the
    error through freya_vm_sort_guard_error at its own span
    and abandons the mutation, so the sorted array keeps its
-   pre-sort contents. blocks_array tests a mutating core
-   method receiver and its writeback place (NULL when the
-   method rebinds no place). blocks_place tests a store
-   destination slot: the sorted heap place itself, or a
-   nested field/index/payload place (nested set) currently
-   holding the sorted bare spine, which the sort storeback
-   would overwrite; a plain alias binding rebinds freely.
-   blocks_crossing tests a mutating path walk stepping into
-   the sorted array at step of step_count: an element store
-   or reference promotion there, and a deeper store into a
-   value-copy element, would be overwritten by the sort,
-   while a deeper store into a SHARED or reference element
-   aliases that element and stands. */
-int freya_vm_sort_guard_blocks_array(FreyaVm *vm, FreyaValue receiver,
-                                     FreyaValue *writeback_place);
-int freya_vm_sort_guard_blocks_place(FreyaVm *vm, FreyaValue *slot,
-                                     int nested);
-int freya_vm_sort_guard_blocks_crossing(FreyaVm *vm, FreyaValue *slot,
-                                        uint16_t step,
-                                        uint16_t step_count,
-                                        int64_t index);
+   pre-sort contents. Every route presents the exact place
+   it would write: a core method its receiver writeback
+   slot, a store its destination path and slot and the new
+   value, a mutating path walk the prefix path it steps
+   through, a method return its writeback target. A bare
+   copy place sharing the sorted spine presents a different
+   path and a different slot and stands; the sorted place,
+   an ancestor replacement that would move or replace it,
+   and a writeback copy whose sorted place changed block. */
+/* Decodes the trailing receiver place operands of a
+   comparator sort core-method call at operands_offset in
+   chunk into out; returns the operand byte count. */
+size_t freya_vm_decode_sort_place(const FreyaChunk *chunk,
+                                  size_t operands_offset,
+                                  FreyaSortPlaceOperands *out);
+FreyaPlaceId freya_vm_place_id(FreyaVm *vm, FreyaValue *slot);
+FreyaPlaceId freya_vm_place_root_id(FreyaVm *vm, FreyaValue *slot);
+int freya_vm_sort_guard_blocks_array(FreyaVm *vm,
+                                     FreyaCoreMethod method,
+                                     FreyaValue receiver,
+                                     FreyaValue *writeback_slot,
+                                     const FreyaValue *args,
+                                     size_t argc);
+int freya_vm_sort_guard_blocks_collection(FreyaVm *vm,
+                                          FreyaCoreMethod method,
+                                          FreyaValue receiver,
+                                          const FreyaValue *args,
+                                          size_t argc);
+int freya_vm_sort_guard_blocks_store(FreyaVm *vm,
+                                     const FreyaPlacePath *path,
+                                     FreyaValue *slot,
+                                     FreyaValue new_value, int raw);
+int freya_vm_sort_guard_blocks_crossing(
+    FreyaVm *vm, const FreyaPlacePath *prefix, FreyaValue *slot,
+    int64_t index, int deeper);
+void freya_vm_sort_guard_promoted(FreyaVm *vm,
+                                  const FreyaPlacePath *path,
+                                  FreyaValue *pointee_slot);
+void freya_vm_sort_guard_array_cloned(FreyaVm *vm,
+                                      const FreyaPlacePath *path,
+                                      FreyaValue *slot,
+                                      FreyaValue clone);
+int freya_vm_sort_guard_blocks_writeback(FreyaVm *vm,
+                                         FreyaValue *self_slot,
+                                         FreyaValue *target_slot);
+void freya_vm_sort_guard_writeback_done(FreyaVm *vm,
+                                        FreyaValue *target_slot);
 void freya_vm_sort_guard_error(FreyaVm *vm, FreyaSpan span);
+/* Collection entry slots for the guard route search:
+   interleaved key/value pairs for a map, elements for a
+   set, live count in count_out. */
+FreyaValue *freya_vm_collection_entries(FreyaValue *collection,
+                                        size_t *count_out);
 void freya_vm_cap_roots_push(FreyaVm *vm, const FreyaValue *values,
                              size_t count);
 void freya_vm_cap_roots_pop(FreyaVm *vm, size_t count);
@@ -653,6 +743,7 @@ void freya_vm_iter_next_op(FreyaVm *vm, uint16_t enum_index,
 void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
                                FreyaCoreMethod method, size_t argc,
                                uint16_t writeback, uint16_t aux,
+                               const FreyaSortPlaceOperands *place,
                                FreyaSpan span);
 void freya_vm_make_closure(FreyaVm *vm, uint16_t index,
                            uint16_t captures);
@@ -729,8 +820,8 @@ void freya_vm_op_make_reference(FreyaVm *vm);
    holding a cell or reference keeps its pointee for the
    closures or aliases sharing that place, so that case
    retains a copy of the pointee exactly as before. */
-void freya_vm_writeback_self(FreyaValue *self_slot,
-                             FreyaValue *target);
+void freya_vm_writeback_self(FreyaVm *vm, FreyaValue *self_slot,
+                             FreyaValue *target, FreyaSpan span);
 void freya_vm_op_deref_reference(FreyaVm *vm);
 void freya_vm_op_identity(FreyaVm *vm, FreyaOpcode opcode);
 void freya_vm_op_collection_compare(FreyaVm *vm, FreyaOpcode opcode);

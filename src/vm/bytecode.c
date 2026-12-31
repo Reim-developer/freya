@@ -80,9 +80,35 @@ size_t freya_bytecode_instruction_length(const FreyaChunk *chunk,
         }
         length = 4 + (size_t)freya_bytecode_read_u16(chunk, offset + 2) * 2;
         break;
-    case FREYA_OPCODE_CALL_CORE_METHOD:
+    case FREYA_OPCODE_CALL_CORE_METHOD: {
+        uint16_t aux;
         length = 9;
+        if (offset + length > chunk->count) {
+            return 0;
+        }
+        aux = freya_bytecode_read_u16(chunk, offset + 7);
+        if (aux & FREYA_CORE_AUX_SORT_PLACE) {
+            /* Trailing receiver place: root local, step
+               count, path steps, one index local per index
+               step. */
+            size_t steps;
+            size_t i;
+            size_t indexes = 0;
+            if (offset + length + 4 > chunk->count) {
+                return 0;
+            }
+            steps = freya_bytecode_read_u16(chunk, offset + 11);
+            if (offset + length + 4 + steps * 3 > chunk->count) {
+                return 0;
+            }
+            for (i = 0; i < steps; i++) {
+                indexes +=
+                    chunk->code[offset + 13 + i * 3] == 1;
+            }
+            length += 4 + steps * 3 + indexes * 2;
+        }
         break;
+    }
     case FREYA_OPCODE_MAKE_ITERATOR:
     case FREYA_OPCODE_BUILD_COLLECTION:
         length = 4;

@@ -2250,6 +2250,8 @@ FreyaJitCode *freya_jit_compile_general(
                capture cell when captured. */
             uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
             size_t plain;
+            size_t helper = emit_sort_guard_active_cbnz(&gen);
+            size_t next;
             emit_local_addr(&gen, slot);
             freya_a64_ldr_w(&gen, 10, 9, 0);
             freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_CELL);
@@ -2258,6 +2260,13 @@ FreyaJitCode *freya_jit_compile_general(
             freya_a64_add_imm(&gen, 9, 9, 40, 17); /* items */
             freya_a64_patch_here(&gen, plain);
             emit_store_top_x9(&gen);
+            next = freya_a64_b_local(&gen);
+            freya_a64_patch_here(&gen, helper);
+            emit_helper_call(
+                &gen, (uintptr_t)&freya_jit_op_build,
+                pack_op(FREYA_OPCODE_STORE_RAW_LOCAL, slot, 0, 0),
+                offset, locals, depth);
+            freya_a64_patch_here(&gen, next);
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {
