@@ -11,6 +11,59 @@ notes.
 
 ## Unreleased
 
+## 0.3.5 (nightly)
+
+- Syntax highlighting covers the full current syntax:
+  named `END PROPERTY`, `END ANNOTATION`,
+  `END CONSTRUCTOR`, and primitive `END IMPLEMENT`
+  receivers; `ANNOTATIONS` entries in block and
+  parameter position with qualified names, argument
+  names, and bare constant values; word operators as
+  single operators, including comparisons, `NOT IN`,
+  `DIV`, `AT`, `AS`, and `OTHERWISE ERROR` or
+  `OTHERWISE ABSENT` propagation; generic `OF`,
+  `WHERE`, and map `TO`; `SHARED` and `DYNAMIC` only
+  in type position; and `Task`, `Channel`,
+  `JsonValue`, and `AnyType` as builtin types. The
+  non-types `i8`, `i16`, `u8`, `u16`, and `byte` no
+  longer highlight as types, `range` does, and absent
+  symbol operators and numeric forms are marked
+  invalid.
+- Snippets add property, property setter, annotation
+  declaration, trait, `WHILE`, `USING`, type alias,
+  constant, asynchronous, generator, foreign, and
+  `OTHERWISE ERROR` forms; the match snippet uses
+  block arms with blank-separated cases, and the
+  annotations snippet has a named default entry.
+  Indentation follows anonymous-function and `ARRAY`
+  literal openers, and `ANNOTATIONS`, `COMMENT`
+  sections, and `ARRAY` literals fold.
+- FreyaLSP symbol surfaces preserve the written
+  declaration: hover, completion, signature help,
+  definition, references, highlight, rename, and
+  document symbols keep exact visibility, `GENERIC`
+  and `WHERE` bounds, binding modes, `RETURNS` mode,
+  `CONSTANT` values, and `IMPLEMENT` receiver and
+  trait context. Lambda captures, `SELECT` bindings,
+  core methods, `Task` and `Channel` generic forms,
+  and builtin functions and types including
+  `JsonValue` resolve, and `typing::AnyType`
+  navigates to its standard library declaration.
+- Member lookup, completion, and import quickfixes
+  no longer silently choose a same-named candidate
+  from another type, scope, or module; import
+  quickfixes offer every declared candidate
+  explicitly, direct or qualified. A receiver whose
+  type cannot be determined offers no member
+  completion or definition rather than guessing.
+- Compatibility: pair with the Freya nightly
+  installers, which contain `freya-lsp` beside
+  `freya`; the language server behavior above needs
+  a current nightly FreyaLSP. Builtin and core
+  declarations have no source location: definition
+  returns null and rename is rejected as
+  language-fixed.
+
 ## 0.3.4 (nightly)
 
 - Auto-indent follows the canonical layout while typing:
