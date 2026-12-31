@@ -249,6 +249,55 @@ END FUNCTION main
 0.300000012
 ```
 
+A float literal is decimal, with a fractional part, an exponent, or
+both, and rounds to the nearest value of its type: binary64 for a
+plain literal, binary32 for the `f32` suffix. The suffix alone fixes
+the type, so an annotation never widens or narrows a literal:
+`IMMUTABLE VALUE VARIABLE x: f32 = 1e39` is a type error because
+`1e39` is a `float`, and `1e39f32` is out of range in every context.
+A literal whose magnitude would round to infinity is a compile-time
+diagnostic (`E0106`), never a silent infinity. The largest finite
+spellings are `1.7976931348623157e308` for `float` and
+`3.4028235e38f32` for `f32`; a spelling slightly above the largest
+finite value still rounds to it and is accepted, as in
+`1.7976931348623158e308`. At the small end, subnormal results are
+kept (`5e-324` is the smallest positive `float`, `1.4e-45f32` the
+smallest positive `f32`), and a magnitude below half the smallest
+subnormal rounds to zero, so `1e-400` and `1e-50f32` are both zero.
+A zero mantissa is zero at any exponent: `0e999999` is `0.0`.
+
+```freya run
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    print(1.7976931348623157e308 EQUAL 1.7976931348623158e308)
+    print(5e-324 GREATER THAN 0.0)
+    print(1e-400 EQUAL 0.0)
+    print(3.4028235e38f32 GREATER THAN 1e38f32)
+    print(1.4e-45f32 GREATER THAN 0f32)
+END FUNCTION main
+```
+
+**Results**
+
+```text
+true
+true
+true
+true
+true
+```
+
+```freya compile-error
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    print(1e309)
+END FUNCTION main
+```
+
+**Error**
+
+```text
+float literal is out of range
+```
+
 String literals are double-quoted and support the escapes `\n`,
 `\t`, `\r`, `\\`, `\"`, `\'`, `\0`, and `\u{...}` with a hex Unicode
 scalar value; surrogates and values above U+10FFFF are diagnostics.
