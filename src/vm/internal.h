@@ -636,6 +636,11 @@ uint64_t freya_vm_map_string_hash(const char *data, size_t length);
 void freya_vm_map_insert_owned_hashed(FreyaValue *map, FreyaValue key,
                                       FreyaValue value,
                                       uint64_t hash);
+/* The collection hash of a key or element value: deterministic,
+   exact across the iterative worklist that computes it, and
+   declared here so a regression can pin shallow hash values
+   against the recursive definition. */
+uint64_t freya_vm_hash_value(const FreyaValue *value);
 /* Test/diagnostic counters: string key hashes computed and
    bucket slots examined by find/insert probing on this
    thread, never shown in program output. */
