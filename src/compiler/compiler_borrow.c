@@ -346,7 +346,10 @@ static int borrow_scan_expr(BorrowScan *scan,
         }
         break;
     case FREYA_EXPR_CONSTRUCTION:
-        if (expr->is_constructor_construction) {
+        if (expr->is_constructor_construction ||
+            expr->construction_omits_fields) {
+            /* An omitted field initializer runs code the
+               supplied field expressions do not show. */
             return 0;
         }
         break;

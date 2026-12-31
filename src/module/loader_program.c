@@ -444,10 +444,12 @@ static int load_program_common(FreyaArena *arena,
             rewrite.type_params = &decl->type_params;
             freya_loader_rewrite_bounds(&rewrite, &decl->type_params);
             for (k = 0; k < decl->fields.count; k++) {
-                freya_loader_rewrite_type(&rewrite,
-                             ((FreyaStructField *)freya_vec_get(
-                                  &decl->fields, k))
-                                 ->type);
+                FreyaStructField *field =
+                    (FreyaStructField *)freya_vec_get(
+                        &decl->fields, k);
+                freya_loader_rewrite_type(&rewrite, field->type);
+                freya_loader_rewrite_expr(&rewrite,
+                                          field->initializer);
             }
         }
         for (j = 0; j < module->program.enums.count; j++) {
@@ -612,6 +614,7 @@ static int load_program_common(FreyaArena *arena,
             if (decl->is_builtin) continue;
             decl->name = freya_loader_qualified_name(&loader, module, decl->name);
             if (decl->file == NULL) decl->file = module->path;
+            decl->module_name = module->qualifier;
             FREYA_VEC_PUSH(arena, &program_out->structs, FreyaStructDecl,
                            *decl);
         }

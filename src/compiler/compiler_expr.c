@@ -1092,10 +1092,16 @@ static void compile_expr_inner(Compiler *compiler,
         int fused_enums[FREYA_MAX_FUSED_FIELDS];
         size_t fused_variants[FREYA_MAX_FUSED_FIELDS];
         size_t fused_count = 0;
-        /* Field values evaluate in source order; the instruction
-           carries the destination field index for each. A
-           constructor construction additionally emits the zero value
-           of every omitted field. */
+        /* Supplied field values evaluate in source order; the
+           instruction carries the destination field index for
+           each. Omitted fields then evaluate their field
+           initializer in declaration order. The one exception
+           is a constructor prologue construction, which
+           supplies no fields: every initializer evaluates in
+           declaration order before the constructor body, and a
+           field without an initializer takes an internal
+           placeholder that definite assignment proves is
+           assigned before any read or exit. */
         for (i = 0; i < expr->fields.count; i++) {
             FreyaIrFieldInit *init =
                 (FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
@@ -1116,8 +1122,7 @@ static void compile_expr_inner(Compiler *compiler,
                 freya_compiler_compile_expr(compiler, init->value);
             }
         }
-        if (decl != NULL) { /* omitted fields: constructor zeros
-           and omitted reference fields (fresh wrapped zero) */
+        if (decl != NULL) { /* omitted fields */
             size_t f;
             for (f = 0; f < decl->fields.count; f++) {
                 const FreyaIrStructField *field =
@@ -1133,12 +1138,31 @@ static void compile_expr_inner(Compiler *compiler,
                     }
                 }
                 if (!provided) {
-                    freya_compiler_emit_zero_value(compiler, field->type, expr->span,
-                                    0);
-                    if (field->is_reference) {
-                        freya_compiler_emit_op(
-                            compiler, FREYA_OPCODE_MAKE_REFERENCE,
-                            expr->span);
+                    if (field->initializer != NULL) {
+                        freya_compiler_compile_expr(
+                            compiler, field->initializer);
+                        if (field->is_reference &&
+                            field->initializer->reference_wrap) {
+                            freya_compiler_emit_op(
+                                compiler,
+                                FREYA_OPCODE_MAKE_REFERENCE,
+                                expr->span);
+                        }
+                    } else {
+                        /* Constructor placeholder only: the
+                           checker rejects every other omitted
+                           field without an initializer, and
+                           definite assignment proves this
+                           slot is assigned before it can be
+                           read or escape. */
+                        freya_compiler_emit_zero_value(
+                            compiler, field->type, expr->span, 0);
+                        if (field->is_reference) {
+                            freya_compiler_emit_op(
+                                compiler,
+                                FREYA_OPCODE_MAKE_REFERENCE,
+                                expr->span);
+                        }
                     }
                     emitted++;
                 }
@@ -1158,8 +1182,7 @@ static void compile_expr_inner(Compiler *compiler,
                      decl != NULL ? freya_compiler_field_index(compiler, decl, init->name) : 0,
                      expr->span);
         }
-        if (decl != NULL) { /* omitted fields: constructor zeros
-           and omitted reference fields (fresh wrapped zero) */
+        if (decl != NULL) { /* omitted field indexes */
             size_t f;
             for (f = 0; f < decl->fields.count; f++) {
                 const FreyaIrStructField *field =

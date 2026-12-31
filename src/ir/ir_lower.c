@@ -546,6 +546,7 @@ static FreyaIrExpr *lower_expr(Lower *lower, const FreyaExpr *expr) {
     }
     out->dynamic_mode = expr->dynamic_mode;
     out->is_constructor_construction = expr->is_constructor_construction;
+    out->construction_omits_fields = expr->construction_omits_fields;
     out->reflect_type = lower_type(lower, expr->reflect_type);
     out->convert_type = lower_type(lower, expr->convert_type);
     out->convert_method = expr->convert_method;
@@ -764,6 +765,8 @@ void freya_ir_lower_program(FreyaArena *arena,
             out_field.is_pub = field->is_pub;
             out_field.is_reference = field->is_reference;
             out_field.is_mutable = field->is_mutable;
+            out_field.initializer =
+                lower_expr(&lower, field->initializer);
             FREYA_VEC_PUSH(arena, &out_decl.fields,
                            FreyaIrStructField, out_field);
         }

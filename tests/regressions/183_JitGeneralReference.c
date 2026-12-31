@@ -23,7 +23,7 @@ static const char *REFERENCE_SOURCE =
     "END STRUCTURE Counter\n"
     "PRIVATE STRUCTURE Node:\n"
     "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
-    "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node\n"
+    "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node = None\n"
     "END STRUCTURE Node\n"
     "PRIVATE FUNCTION bump(IMMUTABLE REFERENCE counter: Counter) RETURNS IMMUTABLE VALUE void:\n"
     "\tBIND counter.value + 1 TO counter.value\n"

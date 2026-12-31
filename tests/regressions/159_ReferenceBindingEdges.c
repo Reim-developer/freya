@@ -15,7 +15,7 @@ void test_regression_159_reference_binding_edges(void) {
     expect_output(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
-        "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node\n"
+        "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node = None\n"
         "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tMUTABLE VALUE VARIABLE x: Node = NEW Node(value: 9)\n"

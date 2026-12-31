@@ -377,6 +377,7 @@ static void copy_function(FreyaArena *arena, void *dst,
     out->name = copy_str(arena, in->name);
     out->file = copy_str(arena, in->file);
     out->package_root = copy_str(arena, in->package_root);
+    out->module_name = copy_str(arena, in->module_name);
     out->type_params = copy_type_params(arena,
                                         &in->type_params);
     out->params = copy_vec(arena, &in->params, copy_param);
@@ -405,6 +406,7 @@ static void copy_struct_field(FreyaArena *arena, void *dst,
     *out = *in;
     out->name = copy_str(arena, in->name);
     out->type = copy_type(arena, in->type);
+    out->initializer = copy_expr(arena, in->initializer);
     out->annotations = copy_annotations(arena,
                                         &in->annotations);
 }

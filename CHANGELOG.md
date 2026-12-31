@@ -24,6 +24,30 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Constructor initialization is explicit. A constructor
+  parameter whose name matches a field no longer assigns
+  that field, and a field without a matching parameter no
+  longer takes a zero value or a fresh wrapped zero cell.
+  A structure or class field may declare an initializer
+  after its type, as in
+  `PUBLIC MUTABLE VALUE FIELD count: integer = 0`; the
+  initializer is evaluated fresh for every construction,
+  in field declaration order, before the constructor body,
+  and may reference constants, functions, and imports of
+  the declaring module, never `SELF`, constructor
+  parameters, or other fields. Every field without an
+  initializer must be assigned by a direct
+  `BIND ... TO SELF.field` on every path through the
+  constructor body, and reading `SELF` or a field before
+  it is initialized on every path to the read is a
+  compile error. An immutable field is initialized once,
+  by its initializer or by one direct `BIND`; a mutable
+  field with an initializer may be reassigned in the
+  constructor. A field with an initializer may be omitted
+  only in named construction of a structure or a class
+  without a constructor; positional construction supplies
+  every field. The constructor body is optional only when
+  every field declares an initializer.
 - A structure construction whose field initializer builds
   a wider-payload enumeration variant, such as
   `NEW Holder(inner: Some(NEW Wide(...)), tag: 2)`, no

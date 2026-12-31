@@ -33,7 +33,9 @@ EXPORT CLASS TlsStream:
 	listeners from bind.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer)
+	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer):
+		BIND handle TO SELF.handle
+	END CONSTRUCTOR
 	COMMENT
 	DESCRIPTION
 	Up to max bytes; empty at end of stream. The first
@@ -100,7 +102,9 @@ EXPORT CLASS TlsListener:
 	listeners from bind.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer)
+	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer):
+		BIND handle TO SELF.handle
+	END CONSTRUCTOR
 	COMMENT
 	DESCRIPTION
 	Listens on port on all interfaces, presenting

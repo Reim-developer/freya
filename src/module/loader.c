@@ -326,6 +326,10 @@ static void stamp_stdlib_functions(FreyaProgram *program) {
                 ->in_stdlib_module = 1;
         }
     }
+    for (i = 0; i < program->structs.count; i++) {
+        ((FreyaStructDecl *)freya_vec_get(&program->structs, i))
+            ->in_stdlib_module = 1;
+    }
 }
 
 static int module_has_path(const Module *module,

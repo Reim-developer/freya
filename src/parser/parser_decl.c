@@ -296,6 +296,20 @@ void freya_parser_parse_bodyless_function(Parser *parser,
                    FreyaFunction, function);
 }
 
+/* Optional field initializer: '=' expression after the field
+   type. The expression is stored on the field and checked in
+   the declaring module scope; it is not a default parameter
+   value and may be any expression of the field type. */
+static void parse_field_initializer(Parser *parser,
+                                    FreyaStructField *field) {
+    if (match(parser, FREYA_TOK_ASSIGN)) {
+        skip_newlines(parser);
+        parser->depth++;
+        field->initializer = freya_parser_parse_expr(parser);
+        parser->depth--;
+    }
+}
+
 void freya_parser_parse_struct(Parser *parser, FreyaProgram *program,
                          int is_pub, int is_generic) {
     FreyaSpan span = advance(parser)->span; /* STRUCTURE */
@@ -377,6 +391,7 @@ void freya_parser_parse_struct(Parser *parser, FreyaProgram *program,
         } else {
             freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the field name");
             field.type = freya_parser_parse_type(parser);
+            parse_field_initializer(parser, &field);
         }
         field.is_pub = field_pub;
         FREYA_VEC_PUSH(parser->arena, &decl.fields, FreyaStructField, field);
@@ -770,6 +785,124 @@ static void rewrite_self_signature(Parser *parser, FreyaFunction *function,
     }
 }
 
+/* SELF as a type inside a class field initializer means the
+   class type, exactly as in the field type itself. Walk every
+   type the initializer expression carries: type arguments,
+   lambda signatures and bodies, match arms, and nested
+   constructions. A SELF value reference is left alone; the
+   checker rejects it in an initializer. */
+static void rewrite_self_expr(Parser *parser, FreyaExpr *expr,
+                              const FreyaStructDecl *decl);
+static void rewrite_self_stmt(Parser *parser, FreyaStmt *stmt,
+                              const FreyaStructDecl *decl) {
+    size_t i;
+    if (stmt == NULL) {
+        return;
+    }
+    rewrite_self_type(parser, stmt->declared, decl);
+    rewrite_self_expr(parser, stmt->expr, decl);
+    rewrite_self_expr(parser, stmt->target, decl);
+    rewrite_self_expr(parser, stmt->range_end, decl);
+    for (i = 0; i < stmt->branches.count; i++) {
+        FreyaBranch *branch =
+            (FreyaBranch *)freya_vec_get(&stmt->branches, i);
+        size_t j;
+        rewrite_self_expr(parser, branch->condition, decl);
+        for (j = 0; j < branch->body.count; j++) {
+            rewrite_self_stmt(
+                parser,
+                *(FreyaStmt **)freya_vec_get(&branch->body, j),
+                decl);
+        }
+    }
+    for (i = 0; i < stmt->body.count; i++) {
+        rewrite_self_stmt(
+            parser, *(FreyaStmt **)freya_vec_get(&stmt->body, i),
+            decl);
+    }
+    for (i = 0; i < stmt->arms.count; i++) {
+        FreyaMatchArm *arm =
+            (FreyaMatchArm *)freya_vec_get(&stmt->arms, i);
+        size_t j;
+        rewrite_self_expr(parser, arm->guard, decl);
+        rewrite_self_expr(parser, arm->value, decl);
+        for (j = 0; j < arm->body.count; j++) {
+            rewrite_self_stmt(
+                parser,
+                *(FreyaStmt **)freya_vec_get(&arm->body, j), decl);
+        }
+    }
+    for (i = 0; i < stmt->select_arms.count; i++) {
+        FreyaSelectArm *arm =
+            (FreyaSelectArm *)freya_vec_get(&stmt->select_arms, i);
+        size_t j;
+        rewrite_self_expr(parser, arm->channel, decl);
+        rewrite_self_expr(parser, arm->value, decl);
+        for (j = 0; j < arm->body.count; j++) {
+            rewrite_self_stmt(
+                parser,
+                *(FreyaStmt **)freya_vec_get(&arm->body, j), decl);
+        }
+    }
+    for (i = 0; i < stmt->type_args.count; i++) {
+        rewrite_self_type(
+            parser,
+            *(FreyaType **)freya_vec_get(&stmt->type_args, i), decl);
+    }
+    for (i = 0; i < stmt->bindings.count; i++) {
+        FreyaBinding *binding =
+            (FreyaBinding *)freya_vec_get(&stmt->bindings, i);
+        rewrite_self_type(parser, binding->type, decl);
+    }
+}
+
+static void rewrite_self_expr(Parser *parser, FreyaExpr *expr,
+                              const FreyaStructDecl *decl) {
+    size_t i;
+    if (expr == NULL) {
+        return;
+    }
+    for (i = 0; i < expr->type_args.count; i++) {
+        rewrite_self_type(
+            parser,
+            *(FreyaType **)freya_vec_get(&expr->type_args, i), decl);
+    }
+    rewrite_self_expr(parser, expr->left, decl);
+    rewrite_self_expr(parser, expr->right, decl);
+    for (i = 0; i < expr->args.count; i++) {
+        rewrite_self_expr(
+            parser, *(FreyaExpr **)freya_vec_get(&expr->args, i),
+            decl);
+    }
+    for (i = 0; i < expr->fields.count; i++) {
+        FreyaFieldInit *init =
+            (FreyaFieldInit *)freya_vec_get(&expr->fields, i);
+        rewrite_self_expr(parser, init->value, decl);
+    }
+    for (i = 0; i < expr->arms.count; i++) {
+        FreyaMatchArm *arm =
+            (FreyaMatchArm *)freya_vec_get(&expr->arms, i);
+        size_t j;
+        rewrite_self_expr(parser, arm->guard, decl);
+        rewrite_self_expr(parser, arm->value, decl);
+        for (j = 0; j < arm->body.count; j++) {
+            rewrite_self_stmt(
+                parser,
+                *(FreyaStmt **)freya_vec_get(&arm->body, j), decl);
+        }
+    }
+    if (expr->lambda != NULL) {
+        rewrite_self_signature(parser, expr->lambda, decl);
+        for (i = 0; i < expr->lambda->body.count; i++) {
+            rewrite_self_stmt(
+                parser,
+                *(FreyaStmt **)freya_vec_get(
+                    &expr->lambda->body, i),
+                decl);
+        }
+    }
+}
+
 static FreyaVec clone_type_params(Parser *parser, const FreyaVec *params) {
     FreyaVec out;
     size_t i;
@@ -795,18 +928,21 @@ static FreyaFunction *last_method(FreyaVec *methods) {
 }
 
 /* Builds the constructor prologue and epilogue once every field
-   is known: mutable variable self = new Class(matched: param, ...)
-   before the
-   written body, return self after it. Omitted fields are filled
-   with their zero value by the checker/compiler pair that
-   recognizes is_constructor_construction. */
+   is known: mutable variable SELF = NEW Class() before the
+   written body, return SELF after it. The construction carries
+   no field arguments: a parameter whose name matches a field
+   assigns nothing by itself, and an omitted field takes its
+   field initializer, evaluated in declaration order, or an
+   internal placeholder that the checker definite assignment
+   analysis proves is assigned by a direct BIND to SELF.field
+   before any read or constructor exit. */
 void freya_parser_finish_constructor(Parser *parser,
                                      FreyaFunction *function,
                                const FreyaStructDecl *decl) {
     FreyaExpr *literal = freya_parser_new_expr(parser, FREYA_EXPR_CONSTRUCTION,
                                   function->span);
     FreyaStmt *prologue = freya_parser_new_stmt(parser, FREYA_STMT_VARIABLE, function->span);
-    prologue->is_mutable = 1; /* mutable variable self */
+    prologue->is_mutable = 1; /* mutable variable SELF */
     FreyaStmt *epilogue =
         freya_parser_new_stmt(parser, FREYA_STMT_RETURN, function->span);
     FreyaExpr *self_name = freya_parser_new_expr(parser, FREYA_EXPR_NAME, function->span);
@@ -822,30 +958,8 @@ void freya_parser_finish_constructor(Parser *parser,
         FREYA_VEC_PUSH(parser->arena, &literal->type_args, FreyaType *,
                        arg);
     }
-    for (i = 0; i < decl->fields.count; i++) {
-        const FreyaStructField *field =
-            (const FreyaStructField *)freya_vec_get(&decl->fields, i);
-        size_t j;
-        for (j = 0; j < function->params.count; j++) {
-            const FreyaParam *param =
-                (const FreyaParam *)freya_vec_get(&function->params, j);
-            if (param->name != NULL && field->name != NULL &&
-                strcmp(param->name, field->name) == 0) {
-                FreyaFieldInit init;
-                FreyaExpr *value =
-                    freya_parser_new_expr(parser, FREYA_EXPR_NAME, param->span);
-                value->text = param->name;
-                memset(&init, 0, sizeof init);
-                init.name = field->name;
-                init.span = param->span;
-                init.value = value;
-                FREYA_VEC_PUSH(parser->arena, &literal->fields,
-                               FreyaFieldInit, init);
-                break;
-            }
-        }
-    }
     prologue->name = "SELF";
+    prologue->name_span = function->span;
     prologue->declared = class_self_type(parser, decl, function->span);
     prologue->expr = literal;
     self_name->text = "SELF";
@@ -1104,9 +1218,11 @@ void freya_parser_parse_class(Parser *parser, FreyaProgram *program,
             } else {
                 freya_parser_expect(parser, FREYA_TOK_COLON, "':' after the field name");
                 field.type = freya_parser_parse_type(parser);
+                parse_field_initializer(parser, &field);
             }
             field.is_pub = member_pub;
             rewrite_self_type(parser, field.type, &decl);
+            rewrite_self_expr(parser, field.initializer, &decl);
             FREYA_VEC_PUSH(parser->arena, &decl.fields, FreyaStructField,
                            field);
         } else {

@@ -486,6 +486,27 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
                             (field->is_reference ? "REFERENCE " : "VALUE ") +
                             "FIELD " + member.name +
                             ": " + member.typeName;
+            if (field->initializer != nullptr) {
+                /* The initializer as written, to the end of
+                   its first line: hover states the explicit
+                   default every construction evaluates. */
+                const std::string &source = builder.text();
+                std::size_t begin = field->initializer->span.offset;
+                if (begin < source.size()) {
+                    std::size_t end = source.find('\n', begin);
+                    if (end == std::string::npos) {
+                        end = source.size();
+                    }
+                    while (end > begin &&
+                           (source[end - 1] == ' ' ||
+                            source[end - 1] == '\t' ||
+                            source[end - 1] == '\r')) {
+                        end--;
+                    }
+                    member.detail += " = " +
+                                     source.substr(begin, end - begin);
+                }
+            }
             annotationReferences(builder, field->annotations);
             member.documentation =
                 builder.docComment(field->span.offset);
@@ -495,6 +516,9 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             member.isMutable = field->is_mutable != 0;
             file.symbols.push_back(member);
             walkType(builder, field->type, 0);
+            if (field->initializer != nullptr) {
+                walkExpr(builder, field->initializer, 0);
+            }
         }
     }
     for (std::size_t i = 0; i < program.enums.count; i++) {

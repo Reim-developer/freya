@@ -39,6 +39,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tPRIVATE MUTABLE VALUE FIELD owner: string\n"
         "\tPRIVATE MUTABLE VALUE FIELD balance: integer\n"
         "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE owner: string, IMMUTABLE VALUE opening: integer):\n"
+        "\t\tBIND owner TO SELF.owner\n"
         "\t\tBIND opening TO SELF.balance\n"
         "\tEND CONSTRUCTOR\n"
         "\tPUBLIC FUNCTION total(IMMUTABLE VALUE SELF: Account) RETURNS IMMUTABLE VALUE integer:\n"
@@ -144,7 +145,9 @@ void test_regression_143_variable_integer_new_construction(void) {
     expect_rejected_plain(
         "PRIVATE CLASS Secret:\n"
         "\tPRIVATE MUTABLE VALUE FIELD value: integer\n"
-        "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE value: integer)\n"
+        "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE value: integer):\n"
+        "\t\tBIND value TO SELF.value\n"
+        "\tEND CONSTRUCTOR\n"
         "END CLASS Secret\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE s: Secret = Secret { value: 1 }\n"
@@ -186,6 +189,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tPRIVATE MUTABLE VALUE FIELD owner: string\n"
         "\tPRIVATE MUTABLE VALUE FIELD balance: integer\n"
         "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE owner: string, IMMUTABLE VALUE opening: integer):\n"
+        "\t\tBIND owner TO SELF.owner\n"
         "\t\tBIND opening TO SELF.balance\n"
         "\tEND CONSTRUCTOR\n"
         "END CLASS Account\n"
@@ -203,7 +207,7 @@ void test_regression_143_variable_integer_new_construction(void) {
         "\tIMMUTABLE VALUE VARIABLE p: Point = NEW Point(x: 1)\n"
         "\tprint(p.x)\n"
         "END FUNCTION main\n",
-        "constructor is missing field 'y'");
+        "construction is missing field 'y'");
     expect_error(
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"

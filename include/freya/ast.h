@@ -629,8 +629,20 @@ struct FreyaExpr {
     FreyaVec interp_parts; /* FreyaInterpPart, args.count + 1 entries */
     FreyaVec dynamic_vtable; /* FreyaDynamicVtableEntry, DYNAMIC_COERCE only */
     int dynamic_mode;        /* FREYA_DYNAMIC_* for DYNAMIC_COERCE */
-    int is_constructor_construction; /* class init desugaring: omitted
-                                   fields take their zero value */
+    int is_constructor_construction; /* class constructor prologue:
+                                   omitted fields take their field
+                                   initializer, or an internal
+                                   placeholder the definite
+                                   assignment check proves is
+                                   assigned before any read or
+                                   exit */
+    int construction_has_positional; /* checker: field construction
+                                   supplied a positional argument,
+                                   so no field may be omitted */
+    int construction_omits_fields; /* checker: field construction
+                                   omits at least one field with
+                                   an initializer, which the
+                                   compiler evaluates */
     FreyaType *reflect_type; /* reflect.from_json<T>: the T */
     FreyaType *convert_type; /* CONVERT: the AS target type; an abstract convert
                            method call records its target here too */
@@ -1034,7 +1046,19 @@ typedef struct {
     int is_pub; /* struct fields are public; class fields are
                    private unless declared public */
     int is_reference; /* field slot holds a shared reference cell */
-    int is_mutable; /* reference field may rebind to another cell */
+    int is_mutable; /* mutable field may be assigned after
+                       construction; with is_reference, the field
+                       may also rebind to another cell */
+    FreyaExpr *initializer; /* field initializer expression, or
+                               NULL: evaluated fresh for every
+                               construction that omits the field
+                               (named field construction) and
+                               before every constructor body, in
+                               field declaration order. It is
+                               checked in the declaring module
+                               and type-parameter scope, with no
+                               SELF and no constructor
+                               parameters in scope. */
     FreyaVec annotations; /* FreyaAnnotation */
 } FreyaStructField;
 
@@ -1054,6 +1078,13 @@ typedef struct FreyaStructDecl {
     int is_class; /* declared with class: struct plus member
                      visibility, constructor, static methods,
                      and properties; values are struct values */
+    const char *module_name; /* defining module qualifier stamped
+                                by the loader, as on
+                                FreyaFunction: the scope a field
+                                initializer is checked in */
+    int in_stdlib_module; /* stamped by the loader when the
+                             defining module was loaded through
+                             a std::<name> import */
     FreyaVec annotations; /* FreyaAnnotation */
 } FreyaStructDecl;
 

@@ -4,7 +4,7 @@ The corpus is a deterministic case space, not a directory
 of committed programs. `generate_corpus.py` defines eight
 families as full cross products of feature axes (source,
 transform, sink, control, and a boundary value set), for a
-space of 65,917,080 cases over 61,080 distinct structures.
+space of 66,034,692 cases over 61,188 distinct structures.
 A case is addressed by one integer id; the id is permuted
 inside its family before mixed-radix decomposition, so a
 contiguous shard samples the whole axis space instead of

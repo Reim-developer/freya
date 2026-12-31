@@ -846,7 +846,13 @@ void freya_checker_check_function_body(FreyaChecker *checker,
                        *(FreyaStmt **)freya_vec_get(
                            &function->body, function->body.count - 1));
         checker->current_is_constructor = 1;
-        freya_checker_check_block(checker, &written);
+        freya_checker_constructor_begin(checker, function);
+        {
+            int written_returns =
+                freya_checker_check_block(checker, &written);
+            freya_checker_constructor_end(checker, function,
+                                          written_returns);
+        }
         checker->current_is_constructor = 0;
         definitely_returns =
             freya_checker_check_block(checker, &epilogue);

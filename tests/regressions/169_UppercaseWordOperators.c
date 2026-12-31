@@ -69,7 +69,9 @@ void test_regression_169_uppercase_word_operators(void) {
     expect_output(
         "PRIVATE CLASS Counter:\n"
         "\tPUBLIC MUTABLE VALUE FIELD count: integer\n"
-        "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE count: integer)\n"
+        "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE count: integer):\n"
+        "\t\tBIND count TO SELF.count\n"
+        "\tEND CONSTRUCTOR\n"
         "END CLASS Counter\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tMUTABLE VALUE VARIABLE counter: Counter = NEW Counter(count: 1)\n"

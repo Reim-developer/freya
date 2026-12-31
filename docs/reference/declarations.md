@@ -58,12 +58,12 @@ param       = binding-mode [ "SHADOW" ] ident ":" type
               [ "..." ] [ "=" literal ] ;
 structure   = "STRUCTURE" ident [ where-clause ] ":"
               { visibility binding-mode "FIELD" ident ":"
-                type newline }
+                type [ "=" expression ] newline }
               "END" "STRUCTURE" ident ;
 class       = "CLASS" ident [ where-clause ] ":"
               { class-member } "END" "CLASS" ident ;
 class-member = visibility ( binding-mode "FIELD" ident ":"
-                type newline
+                type [ "=" expression ] newline
             | "CONSTRUCTOR" "(" [ params ] ")"
               [ ":" block "END" "CONSTRUCTOR" ]
             | "STATIC" function
@@ -155,7 +155,7 @@ repeated, reversed, or conflicting mode is a plain error.
 | Local | `IMMUTABLE VALUE VARIABLE x: integer = 1` |
 | Destructuring element | `VARIABLE (IMMUTABLE VALUE x: integer, MUTABLE VALUE y: integer) = pair` |
 | Parameter and receiver | `MUTABLE VALUE SELF: Counter`, `IMMUTABLE REFERENCE value: Counter` |
-| Field | `PUBLIC MUTABLE VALUE FIELD count: integer` |
+| Field | `PUBLIC MUTABLE VALUE FIELD count: integer = 0` |
 | Return | `RETURNS IMMUTABLE VALUE integer`, `RETURNS IMMUTABLE REFERENCE Counter` |
 | Loop | `FOR IMMUTABLE VALUE item: integer IN items:` |
 | Pattern | `CASE Some(MUTABLE VALUE inner) THEN inner` |
@@ -178,8 +178,10 @@ Mutability governs rebinding the binding itself. For a
 `REFERENCE` binding it governs retargeting the alias;
 mutation through the alias is always allowed. An
 `IMMUTABLE VALUE FIELD` cannot be assigned through after
-construction; constructor initialization of `SELF` is the
-one exception. A return mode is always `IMMUTABLE`, because
+construction. During construction it is initialized once, by
+its field initializer or by one direct
+`BIND ... TO SELF.field` in the constructor body; see
+[Classes](classes.md#constructor). A return mode is always `IMMUTABLE`, because
 the receiving binding decides whether the result may be
 rebound. A capture mode must match the mode of the outer
 binding it names exactly. There is no automatic capture:
@@ -376,7 +378,13 @@ has no partner
 
 A structure must declare at least one field and must not contain
 itself by value, directly or through a tuple element; containing
-itself through an array is allowed.
+itself through an array is allowed. A field may declare an
+initializer after its type, as in
+`PUBLIC MUTABLE VALUE FIELD count: integer = 0`; the initializer
+is evaluated fresh for every construction that omits the field,
+which named construction may do and positional construction may
+not. See [Classes](classes.md#constructor) for the full
+initialization rules, which structure and class fields share.
 
 An enumeration variant carries zero or one payload value. Construction is
 qualified: `Shape::Circle(1.5)`, `Shape::Point`,

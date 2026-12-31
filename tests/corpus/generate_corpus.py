@@ -1217,6 +1217,66 @@ def declaration_case(axes):
          f"length: {a}))\nMUTABLE VALUE VARIABLE value: integer = "
          f"MATCH maybe {{ CASE Some(IMMUTABLE VALUE inner) THEN "
          f"inner.measure(), CASE None THEN {b} }}"]))
+    kinds.append((
+        "PRIVATE CLASS Seeded:\n\tPUBLIC MUTABLE VALUE FIELD "
+        f"count: integer = {a}\n\tPUBLIC IMMUTABLE VALUE FIELD "
+        "parity: integer\n\n\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE "
+        "flag: boolean):\n\t\tIF flag:\n\t\t\tBIND 1 TO "
+        "SELF.parity\n\t\tELSE:\n\t\t\tBIND 2 TO SELF.parity\n"
+        "\t\tEND\n"
+        f"\t\tBIND SELF.count + {b} TO SELF.count\n"
+        "\tEND CONSTRUCTOR\nEND CLASS Seeded\n\n",
+        [f"IMMUTABLE VALUE VARIABLE seeded: Seeded = NEW "
+         f"Seeded(TRUE)\nMUTABLE VALUE VARIABLE value: integer = "
+         f"seeded.count + seeded.parity",
+         f"IMMUTABLE VALUE VARIABLE seeded: Seeded = NEW "
+         f"Seeded(FALSE)\nMUTABLE VALUE VARIABLE value: integer = "
+         f"seeded.count + seeded.parity",
+         f"MUTABLE VALUE VARIABLE value: integer = NEW "
+         f"Seeded(TRUE).count + NEW Seeded(FALSE).count"]))
+    kinds.append((
+        "FROM std IMPORT typing\n\n"
+        "PRIVATE GENERIC STRUCTURE Slot WHERE T: "
+        "typing::AnyType:\n\tPUBLIC MUTABLE VALUE FIELD items: "
+        "ARRAY OF T = ARRAY END\n\tPUBLIC MUTABLE VALUE FIELD "
+        f"fill: integer = {b}\n\tPUBLIC MUTABLE VALUE FIELD "
+        "value: T\nEND STRUCTURE Slot\n\n"
+        "PRIVATE STRUCTURE Offset:\n\tPUBLIC MUTABLE VALUE FIELD "
+        f"x: integer = {a}\n\tPUBLIC MUTABLE VALUE FIELD y: "
+        "integer\nEND STRUCTURE Offset\n\n",
+        [f"IMMUTABLE VALUE VARIABLE slot: Slot OF integer = NEW "
+         f"Slot OF integer(value: {a})\nMUTABLE VALUE VARIABLE "
+         f"value: integer = len(slot.items) + slot.fill + "
+         f"slot.value",
+         f"IMMUTABLE VALUE VARIABLE offset: Offset = NEW "
+         f"Offset(y: {b})\nMUTABLE VALUE VARIABLE value: integer "
+         f"= offset.x + offset.y",
+         f"IMMUTABLE VALUE VARIABLE slot: Slot OF string = NEW "
+         f"Slot OF string(value: \"freya\")\nMUTABLE VALUE "
+         f"VARIABLE value: integer = len(slot.value) + slot.fill"]))
+    kinds.append((
+        "PRIVATE STRUCTURE Node:\n\tPUBLIC MUTABLE VALUE FIELD "
+        "value: integer\n\tPUBLIC MUTABLE REFERENCE FIELD next: "
+        "Maybe OF Node = None\nEND STRUCTURE Node\n\n"
+        "PRIVATE CLASS Holder:\n\tPUBLIC IMMUTABLE REFERENCE "
+        "FIELD held: integer\n\n\tPUBLIC CONSTRUCTOR(IMMUTABLE "
+        "REFERENCE held: integer):\n\t\tBIND held TO SELF.held\n"
+        "\tEND CONSTRUCTOR\nEND CLASS Holder\n\n",
+        [f"IMMUTABLE VALUE VARIABLE node: Node = NEW "
+         f"Node(value: {a})\nMUTABLE VALUE VARIABLE value: "
+         f"integer = MATCH node.next {{ CASE None THEN {a}, "
+         f"CASE Some(IMMUTABLE VALUE inner) THEN inner.value }}",
+         f"MUTABLE VALUE VARIABLE first_node: Node = NEW "
+         f"Node(value: {a})\nMUTABLE VALUE VARIABLE second_node: "
+         f"Node = NEW Node(value: {a})\nBIND Some(NEW "
+         f"Node(value: {b})) TO first_node.next\nMUTABLE VALUE "
+         f"VARIABLE value: integer = MATCH second_node.next "
+         f"{{ CASE None THEN {a} + {b}, CASE Some(IMMUTABLE "
+         f"VALUE inner) THEN inner.value }}",
+         f"MUTABLE VALUE VARIABLE held: integer = {a}\n"
+         f"IMMUTABLE VALUE VARIABLE holder: Holder = NEW "
+         f"Holder(held)\nBIND held + {b} TO held\nMUTABLE "
+         f"VALUE VARIABLE value: integer = holder.held"]))
     prelude, uses = kinds[kind_i]
     body = uses[shape_i % len(uses)]
     # Oracle: recompute from the shape table below.
@@ -1229,6 +1289,9 @@ def declaration_case(axes):
         [a * 100 + b, a * 100, a * 100 + b],
         [a * 2 + b, 8 + a, a * 2 + 5],
         [a * 2 + b, a * 2 + b * 2, a * 2],
+        [a + b + 1, a + b + 2, 2 * (a + b)],
+        [a + b, a + b, 5 + b],
+        [a, a + b, a + b],
     ]
     value = oracles[kind_i][shape_i % len(uses)]
     prelude_k, body_k, lines = int_sink(use_i % 12, b)
@@ -1359,7 +1422,7 @@ FAMILIES = [
     ("float", [10, 10, 8, len(A_POOL) ** 2], float_case),
     ("container", [4, 12, 12, len(A_POOL) ** 2],
      container_case),
-    ("declaration", [8, 3, 12, len(A_POOL) ** 2],
+    ("declaration", [11, 3, 12, len(A_POOL) ** 2],
      declaration_case),
     ("hostile", [14, 4, len(A_POOL) ** 2], hostile_case),
     ("runtime-error", [8, 4, len(A_POOL) ** 2],

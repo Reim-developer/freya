@@ -290,25 +290,25 @@ PRIVATE FUNCTION classes(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		class_run.stdout EQUAL "10\n25\n3\n7\n25\n1\n",
 		"rc={class_run.status} out={class_run.stdout} err={class_run.stderr}")
 	IMMUTABLE VALUE VARIABLE labels: ARRAY OF string =
-		ARRAY "PRIVATE CLASS PRIVATE MUTABLE VALUE FIELD diagnosed", "PRIVATE CLASS PRIVATE method diagnosed", "PRIVATE CLASS brace construction diagnosed", "PRIVATE CLASS STATIC on instance diagnosed", "PRIVATE CLASS read-only PROPERTY diagnosed", "PRIVATE CLASS CONSTRUCTOR zero-less field diagnosed" END
+		ARRAY "PRIVATE CLASS PRIVATE MUTABLE VALUE FIELD diagnosed", "PRIVATE CLASS PRIVATE method diagnosed", "PRIVATE CLASS brace construction diagnosed", "PRIVATE CLASS STATIC on instance diagnosed", "PRIVATE CLASS read-only PROPERTY diagnosed", "PRIVATE CLASS CONSTRUCTOR uninitialized field diagnosed" END
 	IMMUTABLE VALUE VARIABLE sources: ARRAY OF string = ARRAY "PRIVATE CLASS P:\n" +
-		"\tPRIVATE MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer)\n" + "END CLASS P\n" +
+		"\tPRIVATE MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" + "END CLASS P\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tIMMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" +
 		"\tprint(p.x)\n" + "END FUNCTION main\n", "PRIVATE CLASS P:\n" +
-		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer)\n" +
+		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" +
 		"\tPRIVATE FUNCTION hidden(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:\n" + "\t\tRETURN 1\n" +
 		"\tEND FUNCTION hidden\n" + "END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tIMMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" + "\tprint(p.hidden())\n" +
 		"END FUNCTION main\n", "PRIVATE CLASS P:\n" + "\tPRIVATE MUTABLE VALUE FIELD x: integer\n" +
-		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer)\n" + "END CLASS P\n" +
+		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" + "END CLASS P\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tIMMUTABLE VALUE VARIABLE p: P = P {{ x: 1 }\n" +
 		"\tprint(1)\n" + "END FUNCTION main\n", "PRIVATE CLASS P:\n" +
-		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer)\n" +
+		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" +
 		"\tPUBLIC STATIC FUNCTION zero() RETURNS IMMUTABLE VALUE SELF:\n" + "\t\tRETURN NEW P(0)\n" +
 		"\tEND FUNCTION zero\n" + "END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tIMMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" + "\tprint(p.zero())\n" +
 		"END FUNCTION main\n", "PRIVATE CLASS P:\n" + "\tPRIVATE MUTABLE VALUE FIELD x: integer\n" +
-		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer)\n" + "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n" +
+		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" + "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n" +
 		"\t\tRETURN SELF.x * 2\n" + "\tEND PROPERTY doubled\n" + "END CLASS P\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" +
 		"\tBIND 4 TO p.doubled\n" + "END FUNCTION main\n", "PRIVATE TRAIT Show:\n" +
@@ -317,7 +317,7 @@ PRIVATE FUNCTION classes(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		"END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(1)\n" +
 		"END FUNCTION main\n", END
 	IMMUTABLE VALUE VARIABLE needles: ARRAY OF string =
-		ARRAY "field 'x' of class 'P' is private", "method 'hidden' of class 'P' is private", "expected a newline after the statement", "is static; call it as", "is read-only", "has no zero value" END
+		ARRAY "field 'x' of class 'P' is private", "method 'hidden' of class 'P' is private", "expected a newline after the statement", "is static; call it as", "is read-only", "does not initialize field(s) 's'" END
 	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN len(labels):
 		IMMUTABLE VALUE VARIABLE diagnosed: process::Output = h.program(sources AT i, "check")
@@ -327,7 +327,7 @@ PRIVATE FUNCTION classes(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 	END
 	IMMUTABLE VALUE VARIABLE property_update: process::Output =
 		h.program("PRIVATE CLASS P:\n" + "\tPRIVATE MUTABLE VALUE FIELD x: integer\n" +
-		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer)\n" + "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n" +
+		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" + "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n" +
 		"\t\tRETURN SELF.x * 2\n" + "\tEND PROPERTY doubled\n" +
 		"\tPUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):\n" + "\t\tBIND value TO SELF.x\n" +
 		"\tEND PROPERTY doubled\n" + "END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
@@ -459,7 +459,7 @@ PRIVATE IMMUTABLE VALUE CONSTANT DYNAMIC_SOURCE: string = "PRIVATE TRAIT Show:\n
 	"END FUNCTION main\n"
 PRIVATE IMMUTABLE VALUE CONSTANT CLASS_SOURCE: string = "FROM std IMPORT typing\n" +
 	"PRIVATE CLASS Counter:\n" + "\tPRIVATE MUTABLE VALUE FIELD n: integer\n" + "\tPUBLIC MUTABLE VALUE FIELD name: string\n" +
-	"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):\n" + "\t\tBIND 10 TO SELF.n\n" + "\tEND CONSTRUCTOR\n" +
+	"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):\n" + "\t\tBIND name TO SELF.name\n" + "\t\tBIND 10 TO SELF.n\n" + "\tEND CONSTRUCTOR\n" +
 	"\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:\n" + "\t\tRETURN SELF.n\n" +
 	"\tEND FUNCTION get\n" + "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n" + "\t\tRETURN SELF.n * 2\n" +
 	"\tEND PROPERTY doubled\n" + "\tPUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):\n" +
@@ -468,7 +468,7 @@ PRIVATE IMMUTABLE VALUE CONSTANT CLASS_SOURCE: string = "FROM std IMPORT typing\
 	"\t\tMUTABLE VALUE VARIABLE c: Counter = NEW Counter(\"seed\")\n" + "\t\tBIND n * 2 TO c.doubled\n" +
 	"\t\tRETURN c\n" + "\tEND FUNCTION starting_at\n" + "END CLASS Counter\n" +
 	"PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:\n" + "\tPRIVATE MUTABLE VALUE FIELD value: T\n" +
-	"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE value: T)\n" + "\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE T:\n" +
+	"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE value: T):\n" + "\t\tBIND value TO SELF.value\n" + "\tEND CONSTRUCTOR\n" + "\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE T:\n" +
 	"\t\tRETURN SELF.value\n" + "\tEND FUNCTION get\n" + "END CLASS Box\n" +
 	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 	"\tMUTABLE VALUE VARIABLE c: Counter = NEW Counter(\"main\")\n" + "\tprint(c.get())\n" +
@@ -481,7 +481,7 @@ PRIVATE IMMUTABLE VALUE CONSTANT REFLECT_SOURCE: string = "FROM std IMPORT json\
 	"PRIVATE TRAIT Bump:\n" +
 	"\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE by: integer) RETURNS IMMUTABLE VALUE integer\n" +
 	"END TRAIT Bump\n" + "PRIVATE CLASS Counter:\n" + "\tPUBLIC MUTABLE VALUE FIELD n: integer\n" +
-	"\tPRIVATE MUTABLE VALUE FIELD secret: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE n: integer, IMMUTABLE VALUE secret: integer)\n" +
+	"\tPRIVATE MUTABLE VALUE FIELD secret: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE n: integer, IMMUTABLE VALUE secret: integer):\n" + "\t\tBIND n TO SELF.n\n" + "\t\tBIND secret TO SELF.secret\n" + "\tEND CONSTRUCTOR\n" +
 	"END CLASS Counter\n" + "IMPLEMENT Bump FOR Counter:\n" +
 	"\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Counter, IMMUTABLE VALUE by: integer) RETURNS IMMUTABLE VALUE integer:\n" +
 	"\t\tBIND SELF.n + by TO SELF.n\n" + "\t\tRETURN SELF.n\n" + "\tEND FUNCTION bump\n" +

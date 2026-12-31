@@ -32,7 +32,7 @@ PRIVATE FUNCTION lib_text() RETURNS IMMUTABLE VALUE string:
 		"\tRETURN left + right\n" + "END FUNCTION add\n" + "\n" + "PUBLIC STRUCTURE Point:\n" +
 		"\tCOMMENT\n" + "\tDESCRIPTION\n" + "\tThe horizontal coordinate.\n" +
 		"\tEND DESCRIPTION\n" + "\tEND COMMENT\n" +
-		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC MUTABLE VALUE FIELD y: integer\n" + "END STRUCTURE Point\n" +
+		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC MUTABLE VALUE FIELD y: integer = 0\n" + "END STRUCTURE Point\n" +
 		"\n" + "IMPLEMENT Point:\n" + "\tCOMMENT\n" + "\tDESCRIPTION\n" +
 		"\tThe squared length.\n" + "\tEND DESCRIPTION\n" + "\tEND COMMENT\n" +
 		"\tPUBLIC FUNCTION norm2(IMMUTABLE VALUE SELF: Point) RETURNS IMMUTABLE VALUE integer:\n" +
@@ -269,8 +269,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		run_suite(freya_lsp, ARRAY "--stdio" END, path::join(work, "binary"))
 	IMMUTABLE VALUE VARIABLE hostile: hippo::Outcome = run_hostile(freya_lsp, path::join(work, "hostile"))
 	IMMUTABLE VALUE VARIABLE total: integer = via_cli.checks + via_binary.checks + hostile.checks
-	IF total NOT EQUAL 258:
-		print("lsp harness: check count {total} does not match the pinned total 258")
+	IF total NOT EQUAL 260:
+		print("lsp harness: check count {total} does not match the pinned total 260")
 		RETURN 1
 	END
 	RETURN hippo::run_suites(ARRAY hippo::suite("lsp",
@@ -440,6 +440,8 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	BIND hovered.0 TO s
 	s.check("hover next field has no doc comment",
 		NOT hovered.1.contains("The horizontal coordinate."), hovered.1)
+	s.check("hover field shows initializer",
+		hovered.1.contains("FIELD y: integer = 0"), hovered.1)
 	BIND hover_value(s, s.main_uri, main_text(), "point.norm2", 0, 8) TO hovered
 	BIND hovered.0 TO s
 	s.check("hover method doc comment", hovered.1.contains("The squared length."), hovered.1)
