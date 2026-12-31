@@ -4,7 +4,7 @@ Cryptographic hashes and random bytes, computed by mbedTLS.
 The seeded generator in [std/random](random.md) is not
 cryptographic and never substitutes for `random_bytes` here.
 
-```text
+```freya fragment
 FROM std IMPORT crypto
 ```
 

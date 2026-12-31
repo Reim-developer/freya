@@ -6,7 +6,7 @@ testing (`TEST "...":` blocks, `freya test`, and the builtin
 primary mechanism; see [Native testing](../advanced/testing.md).
 This module is kept for programs already using the harness.
 
-```text
+```freya fragment
 FROM std IMPORT testing
 ```
 

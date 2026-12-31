@@ -3,7 +3,7 @@
 Names for bounds that state a type parameter constraint
 explicitly.
 
-```text
+```freya fragment
 FROM std IMPORT typing
 ```
 

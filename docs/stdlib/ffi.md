@@ -6,7 +6,7 @@ site must be written inside an `UNSAFE` expression, exactly
 like an foreign call. The unsafe boundary is named, never
 implied. See [FFI and embedding](../guide/ffi-and-embedding.md).
 
-```text
+```freya fragment
 FROM std IMPORT ffi
 ```
 

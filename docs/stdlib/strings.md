@@ -3,7 +3,7 @@
 String utilities, written in Freya. All operations are
 codepoint-based, matching the core string semantics.
 
-```text
+```freya fragment
 FROM std IMPORT strings
 ```
 

@@ -5,7 +5,7 @@ move the exact string bytes with no newline translation on any
 platform, and the `text` pair is the explicit translation.
 Failure is a `Failure` value, never a runtime error. The error names the path and the OS reason: `Failure("path: os error")`; rename names both paths.
 
-```text
+```freya fragment
 FROM std IMPORT fs
 ```
 

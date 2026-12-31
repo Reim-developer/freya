@@ -51,7 +51,7 @@ builds one `hippo::Context`, records checks on it, and
 returns the outcome; every broken check is reported,
 not just the first.
 
-```text
+```freya fragment
 FROM hippo IMPORT hippo
 
 PRIVATE FUNCTION adds() RETURNS IMMUTABLE VALUE hippo::Outcome:
@@ -96,7 +96,7 @@ the `std::process` Command API: explicit argv, piped
 stdin, captured stdout and stderr, environment control,
 working directory, and a timeout that kills.
 
-```text
+```freya fragment
 FROM hippo IMPORT hippo
 
 PRIVATE FUNCTION version() RETURNS IMMUTABLE VALUE hippo::Outcome:

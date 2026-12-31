@@ -4,7 +4,7 @@ Standard input. Output is the `print` builtin; reading a line
 is an explicit import, so a program that never reads stdin
 says so in its imports.
 
-```text
+```freya fragment
 FROM std IMPORT io
 ```
 

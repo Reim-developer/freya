@@ -12,7 +12,8 @@ This guide teaches the language in reading order. The
 rules, and the [standard library reference](../stdlib/index.md)
 documents every library function. Every Freya example in this
 documentation is extracted and run or checked by the test suite,
-so the output shown is the output produced.
+so the output shown is the output produced, and every example
+stands in the canonical `freya fmt` layout.
 
 ## Building Freya
 

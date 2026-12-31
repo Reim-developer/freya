@@ -6,7 +6,7 @@ sequence on every run, and `seed` makes a sequence
 reproducible. It is not cryptographic; use
 [std/crypto](crypto.md) `random_bytes` for secrets.
 
-```text
+```freya fragment
 FROM std IMPORT random
 ```
 

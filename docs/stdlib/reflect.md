@@ -4,7 +4,7 @@ Controlled reflection over the declared types of the program,
 written in Freya over the native type registry,
 imported as the one module `std::reflect`.
 
-```text
+```freya fragment
 FROM std IMPORT reflect
 ```
 

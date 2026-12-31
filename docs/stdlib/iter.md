@@ -4,7 +4,7 @@ Iterator helpers beyond the core adapters, written in Freya. The
 core adapters (`map`, `filter`, `take`, `fold`, and the rest) are
 in [Core methods](core-methods.md#iterator-adapters).
 
-```text
+```freya fragment
 FROM std IMPORT iter
 ```
 

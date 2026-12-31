@@ -4,7 +4,7 @@ Child processes. Exiting and reading argv are the `exit`
 and `args` builtins; running another program is an
 explicit import.
 
-```text
+```freya fragment
 FROM std IMPORT process
 ```
 

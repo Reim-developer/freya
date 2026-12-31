@@ -2,7 +2,7 @@
 
 Collection algorithms and containers, written in Freya.
 
-```text
+```freya fragment
 FROM std IMPORT collections
 ```
 

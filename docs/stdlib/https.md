@@ -17,7 +17,7 @@ Policy is explicit: redirects are followed
 only when the caller asks with a budget, and a proxy is used
 only when the caller names one or opts into the environment.
 
-```text
+```freya fragment
 FROM std IMPORT https
 ```
 

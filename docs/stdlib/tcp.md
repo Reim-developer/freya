@@ -13,7 +13,7 @@ several threads, as when one thread accepts while another connects;
 closing a stream or listener concurrently with an operation on that same
 value is the caller's synchronization.
 
-```text
+```freya fragment
 FROM std IMPORT tcp
 ```
 

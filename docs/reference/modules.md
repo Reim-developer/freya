@@ -151,7 +151,7 @@ END FUNCTION main
 A crate import names a crate and the modules under it, with
 no path relative to the importing file:
 
-```text
+```freya fragment
 FROM core IMPORT core
 FROM core::net IMPORT http
 FROM core::net IMPORT http AS web
@@ -162,12 +162,16 @@ FROM std::strings IMPORT capitalize
 The module tree is declared explicitly in `build.frey`, in
 the same `targets` function that declares the targets:
 
-```text
-b.crate("core", root: "lib/core.frey")
-b.export_module("core::net",
-    files: ARRAY "lib/core/net/tcp.frey",
-            "lib/core/net/http.frey" END)
-b.module("core::helper", files: ARRAY "lib/core/helper.frey" END)
+```freya check
+FROM std IMPORT build
+
+PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
+	b.crate("core", root: "lib/core.frey")
+	b.export_module("core::net", files: ARRAY "lib/core/net/tcp.frey", "lib/core/net/http.frey" END)
+	b.module("core::helper", files: ARRAY "lib/core/helper.frey" END)
+
+	RETURN b.graph(ARRAY END)
+END FUNCTION targets
 ```
 
 Every node names its files directly. There is no `lib.frey`
@@ -244,7 +248,7 @@ mean the same thing, and nothing an import binds is
 visible to modules importing this one. A visibility before
 `FROM` re-exports a declaration item at that tier:
 
-```text
+```freya fragment
 FROM math IMPORT add
 PRIVATE FROM math IMPORT add AS plus
 PUBLIC FROM math IMPORT add

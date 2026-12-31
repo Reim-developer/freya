@@ -165,7 +165,7 @@ declaring it and `freya.lock` pinning it are the whole
 declaration; `build.frey` declares no crate over the
 installed package:
 
-```text
+```freya fragment
 FROM greeter IMPORT greeter AS g
 FROM greeter IMPORT util
 ```

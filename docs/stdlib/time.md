@@ -2,7 +2,7 @@
 
 Wall-clock time, sleeping, and duration formatting.
 
-```text
+```freya fragment
 FROM std IMPORT time
 ```
 

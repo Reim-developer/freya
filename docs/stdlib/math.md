@@ -2,7 +2,7 @@
 
 Math utilities, written in Freya.
 
-```text
+```freya fragment
 FROM std IMPORT math
 ```
 

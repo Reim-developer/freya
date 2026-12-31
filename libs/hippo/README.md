@@ -19,7 +19,7 @@ value listing its tests explicitly.
 Depend on it explicitly from `deps.frey`, naming the
 subdirectory and the exact revision:
 
-```text
+```freya fragment
 FROM std IMPORT deps
 
 PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
@@ -41,7 +41,7 @@ and no crate declaration in `build.frey` is needed: the
 declared dependency resolves through the store. Then
 import it by crate name:
 
-```text
+```freya fragment
 FROM hippo IMPORT hippo
 
 PRIVATE FUNCTION adds() RETURNS IMMUTABLE VALUE hippo::Outcome:

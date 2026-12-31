@@ -4,7 +4,7 @@ Event-loop helpers: scheduling and driving tasks, timers, and
 channel waits, all explicit imports. See
 [Asynchronous and await](../guide/asynchronous.md) for the model.
 
-```text
+```freya fragment
 FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task, detach_group, TaskGroup
 FROM std IMPORT asynchronous
 ```

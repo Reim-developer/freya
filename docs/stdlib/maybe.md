@@ -4,7 +4,7 @@
 The core methods (`is_some`, `is_none`, `value_or`, `map`,
 `and_then`) are in [Core methods](core-methods.md#maybe-and-result).
 
-```text
+```freya fragment
 FROM std IMPORT maybe
 ```
 

@@ -19,7 +19,18 @@ COMMENT
 	holding the required diagnostic substring. A test
 	block holds native tests that must pass; its Results
 	block, when present, lists lines that must appear in
-	stdout.
+	stdout. A fragment block is Freya source that cannot
+	check standalone - an import list, or an example against
+	a package the documentation suite does not install - so
+	it is neither run nor type-checked. Every block,
+	fragment included, must stand in the canonical
+	formatter layout exactly as written: tab indentation,
+	END and ELSE aligned with their opener, and blank lines
+	between logic groups. The one exception is explicit
+	and narrow: a compile-error block the formatter must
+	refuse because it does not lex or parse carries the
+	unformatted option, and the suite proves the refusal
+	instead of accepting the layout.
 
 	Multi-file examples use a group: companion blocks are
 	marked "freya file group=<name> file=<path>" and the
@@ -37,6 +48,15 @@ PUBLIC STRUCTURE Example:
 	PUBLIC MUTABLE VALUE FIELD output: ARRAY OF string
 	PUBLIC MUTABLE VALUE FIELD error: string
 	PUBLIC MUTABLE VALUE FIELD contains: ARRAY OF string
+
+	COMMENT
+		DESCRIPTION
+		The unformatted option: this compile-error example
+		does not lex or parse, so the formatter must refuse
+		it and no canonical layout exists for it.
+		END DESCRIPTION
+	END COMMENT
+	PUBLIC MUTABLE VALUE FIELD unformatted: boolean
 
 	COMMENT
 		DESCRIPTION
@@ -75,7 +95,7 @@ PUBLIC STRUCTURE Page:
 END STRUCTURE Page
 
 PRIVATE IMMUTABLE VALUE CONSTANT MODES: string =
-	"check, compile-error, file, run, runtime-error, test"
+	"check, compile-error, file, fragment, run, runtime-error, test"
 
 COMMENT
 	DESCRIPTION
@@ -279,7 +299,7 @@ END FUNCTION stale_issues
 
 PRIVATE FUNCTION is_mode(IMMUTABLE VALUE mode: string) RETURNS IMMUTABLE VALUE boolean:
 	IMMUTABLE VALUE VARIABLE modes: ARRAY OF string =
-		ARRAY "run", "check", "compile-error", "runtime-error", "test", "file" END
+		ARRAY "run", "check", "compile-error", "runtime-error", "test", "file", "fragment" END
 
 	RETURN modes.contains(mode)
 END FUNCTION is_mode
@@ -399,18 +419,23 @@ PRIVATE FUNCTION make_example(IMMUTABLE VALUE where: string, IMMUTABLE VALUE inf
 	IMMUTABLE VALUE VARIABLE mode: string = info AT 1
 	MUTABLE VALUE VARIABLE group: string = EMPTY STRING
 	MUTABLE VALUE VARIABLE file: string = EMPTY STRING
+	MUTABLE VALUE VARIABLE unformatted: boolean = FALSE
 	MUTABLE VALUE VARIABLE issues: ARRAY OF string = ARRAY END
 
 	FOR IMMUTABLE VALUE at_token: integer IN 2..len(info):
 		IMMUTABLE VALUE VARIABLE token: string = info AT at_token
 		IMMUTABLE VALUE VARIABLE at: integer = index_of(token, "=")
 
-		IF at LESS THAN 0:
+		IF token EQUAL "unformatted":
+			BIND TRUE TO unformatted
+		ELSE IF at LESS THAN 0:
 			issues.push("unknown option '{token}'")
 		ELSE IF token AT 0..at EQUAL "group":
 			BIND token AT (at + 1)..TO group
 		ELSE IF token AT 0..at EQUAL "file":
 			BIND token AT (at + 1)..TO file
+		ELSE:
+			issues.push("unknown option '{token}'")
 		END
 	END
 
@@ -439,25 +464,28 @@ PRIVATE FUNCTION make_example(IMMUTABLE VALUE where: string, IMMUTABLE VALUE inf
 	IMMUTABLE VALUE VARIABLE source: string = body.join("\n") + "\n"
 
 	FOR IMMUTABLE VALUE issue: string IN validate(mode, group, file, source, has_output, error,
-		contains):
+		contains, unformatted):
 		issues.push(issue)
 	END
 
 	RETURN NEW Example(where: where, mode: mode, group: group, file: file, source: source,
-		has_output: has_output, output: output, error: error, contains: contains, issues: issues)
+		has_output: has_output, output: output, error: error, contains: contains,
+		unformatted: unformatted, issues: issues)
 END FUNCTION make_example
 
 PRIVATE FUNCTION validate(IMMUTABLE VALUE mode: string, IMMUTABLE VALUE group: string,
 	IMMUTABLE VALUE file: string, IMMUTABLE VALUE source: string,
 	IMMUTABLE VALUE has_output: boolean, IMMUTABLE VALUE error: string,
-	IMMUTABLE VALUE contains: ARRAY OF string) RETURNS IMMUTABLE VALUE ARRAY OF string:
+	IMMUTABLE VALUE contains: ARRAY OF string,
+	IMMUTABLE VALUE unformatted: boolean) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	MUTABLE VALUE VARIABLE issues: ARRAY OF string = ARRAY END
 
 	IF mode EQUAL "run" AND NOT has_output:
 		issues.push("run example needs a Results block below the code")
 	END
 
-	IF (mode EQUAL "check" OR mode EQUAL "compile-error" OR mode EQUAL "file") AND has_output:
+	IF (mode EQUAL "check" OR mode EQUAL "compile-error" OR mode EQUAL "file" OR mode EQUAL
+		"fragment") AND has_output:
 		issues.push("{mode} example must not declare output")
 	END
 
@@ -488,6 +516,14 @@ PRIVATE FUNCTION validate(IMMUTABLE VALUE mode: string, IMMUTABLE VALUE group: s
 
 	IF mode EQUAL "run" AND NOT source.contains("PRIVATE FUNCTION main("):
 		issues.push("run example must declare function main")
+	END
+
+	IF mode EQUAL "fragment" AND (group NOT EQUAL EMPTY STRING OR file NOT EQUAL EMPTY STRING):
+		issues.push("fragment example must not declare group= or file=")
+	END
+
+	IF unformatted AND mode NOT EQUAL "compile-error":
+		issues.push("unformatted only belongs on a compile-error example the formatter must refuse")
 	END
 
 	RETURN issues

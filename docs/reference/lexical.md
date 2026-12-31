@@ -299,9 +299,9 @@ true
 true
 ```
 
-```freya compile-error
+```freya compile-error unformatted
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(1e309)
+	print(1e309)
 END FUNCTION main
 ```
 

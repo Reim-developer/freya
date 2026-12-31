@@ -8,12 +8,21 @@ COMMENT
 	DESCRIPTION
 	Documentation examples and internal Markdown links,
 	verified with the real binary as a Hippo suite. Every
-	fenced Freya block in README.md, CONTRIBUTING.md, and
-	docs/ declares its checking mode in the info string
-	(docs_markdown.frey spells the contract); run, check,
-	compile-error, runtime-error, and test examples execute
-	through the shipped binary, multi-file groups are
-	written out whole, internal links and anchors resolve,
+	fenced Freya block in README.md, CONTRIBUTING.md,
+	libs/hippo/README.md, and docs/ declares its checking
+	mode in the info string (docs_markdown.frey spells the
+	contract); run, check, compile-error, runtime-error,
+	and test examples execute through the shipped binary,
+	fragment examples are held to the formatter alone, and
+	every example stands in the canonical formatter layout
+	exactly as written, proven with freya fmt --check on
+	the extracted source before any main is appended. The
+	one unformatted compile-error example must be refused
+	by the formatter, not merely differ from its output,
+	and mutated space indentation, blank lines, and END
+	alignment must each fail the same check. Multi-file
+	groups are written out whole, internal links and
+	anchors resolve,
 	docs/SUMMARY.md lists every docs page, book pages carry
 	Previous/Next navigation, and repo prose uses ASCII
 	quotes and hyphens.
@@ -29,26 +38,29 @@ COMMENT
 END COMMENT
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_PAGES: integer = 69
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_DOCS_PAGES: integer = 66
-PRIVATE IMMUTABLE VALUE CONSTANT PIN_EXAMPLES: integer = 160
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_EXAMPLES: integer = 191
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_RUN: integer = 117
-PRIVATE IMMUTABLE VALUE CONSTANT PIN_CHECK: integer = 14
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_CHECK: integer = 15
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_COMPILE_ERROR: integer = 12
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_RUNTIME_ERROR: integer = 5
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_TEST: integer = 5
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_FILE: integer = 7
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_FRAGMENT: integer = 30
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_LINKS: integer = 426
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_ANCHORS: integer = 53
 
 COMMENT
 	DESCRIPTION
 	Hippo checks recorded by a clean run: ASCII prose per
-	page, declaration per example, one per internal link,
-	one per anchor, SUMMARY listing and navigation per docs
-	page, one per group, companion file, and executed
-	example, and the eleven count pins above.
+	page, declaration and canonical-format check per
+	example, one per internal link, one per anchor,
+	SUMMARY listing and navigation per docs page, one per
+	group, companion file, and executed example, the
+	formatter mutation and declaration teeth, and the
+	twelve count pins above.
 	END DESCRIPTION
 END COMMENT
-PRIVATE IMMUTABLE VALUE CONSTANT PIN_TOTAL: integer = 1011
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_TOTAL: integer = 1243
 
 PRIVATE CLASS Docs:
 	PRIVATE MUTABLE VALUE FIELD h: harness::Harness
@@ -64,7 +76,8 @@ PRIVATE CLASS Docs:
 	COMMENT
 		DESCRIPTION
 		Extracted and executed example counts by mode:
-		run, check, compile-error, runtime-error, test, file.
+		run, check, compile-error, runtime-error, test, file,
+		fragment.
 		END DESCRIPTION
 	END COMMENT
 	PRIVATE MUTABLE VALUE FIELD extracted: ARRAY OF integer
@@ -80,8 +93,8 @@ PRIVATE CLASS Docs:
 		BIND 0 TO SELF.anchors_checked
 		BIND ARRAY END TO SELF.cache_paths
 		BIND ARRAY END TO SELF.cache_anchors
-		BIND ARRAY 0, 0, 0, 0, 0, 0 END TO SELF.extracted
-		BIND ARRAY 0, 0, 0, 0, 0, 0 END TO SELF.executed
+		BIND ARRAY 0, 0, 0, 0, 0, 0, 0 END TO SELF.extracted
+		BIND ARRAY 0, 0, 0, 0, 0, 0, 0 END TO SELF.executed
 	END CONSTRUCTOR
 
 	PUBLIC FUNCTION run(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
@@ -93,21 +106,23 @@ PRIVATE CLASS Docs:
 
 		SELF.check_summary()
 		SELF.execute(examples)
+		SELF.check_format_teeth()
 		SELF.check_pins()
 
 		IMMUTABLE VALUE VARIABLE done: ARRAY OF integer = SELF.executed
 		IMMUTABLE VALUE VARIABLE total: integer = done AT 0 + done AT 1 + done AT 2 + done AT 3 +
-			done AT 4 + done AT 5
+			done AT 4 + done AT 5 + done AT 6
 		IMMUTABLE VALUE VARIABLE run_count: integer = done AT 0
 		IMMUTABLE VALUE VARIABLE check_count: integer = done AT 1
 		IMMUTABLE VALUE VARIABLE compile_count: integer = done AT 2
 		IMMUTABLE VALUE VARIABLE runtime_count: integer = done AT 3
 		IMMUTABLE VALUE VARIABLE test_count: integer = done AT 4
 		IMMUTABLE VALUE VARIABLE file_count: integer = done AT 5
+		IMMUTABLE VALUE VARIABLE fragment_count: integer = done AT 6
 		IMMUTABLE VALUE VARIABLE links: integer = SELF.links_checked
 		IMMUTABLE VALUE VARIABLE anchors: integer = SELF.anchors_checked
 
-		print("docs examples verified: {total} ({run_count} run, {check_count} check, {compile_count} compile-error, {runtime_count} runtime-error, {test_count} test, {file_count} companion files); {links} internal links checked, {anchors} anchors checked")
+		print("docs examples verified: {total} ({run_count} run, {check_count} check, {compile_count} compile-error, {runtime_count} runtime-error, {test_count} test, {file_count} companion files, {fragment_count} fragments); {links} internal links checked, {anchors} anchors checked")
 
 		IMMUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
 
@@ -390,18 +405,30 @@ PRIVATE CLASS Docs:
 		MUTABLE VALUE VARIABLE number: integer = 0
 
 		FOR IMMUTABLE VALUE example: markdown::Example IN singles:
+			IMMUTABLE VALUE VARIABLE file: string = "{base}/example-{number}.frey"
+
+			BIND number + 1 TO number
+			SELF.write(file, example.source)
+			SELF.check_format(example, file)
+
+			IF example.mode EQUAL "fragment":
+				MUTABLE VALUE VARIABLE counts: ARRAY OF integer = SELF.executed
+
+				BIND counts AT 6 + 1 TO counts AT 6
+				BIND counts TO SELF.executed
+
+				CONTINUE
+			END
+
 			MUTABLE VALUE VARIABLE source: string = example.source
 
 			IF (example.mode EQUAL "check" OR example.mode EQUAL "compile-error") AND
 				NOT source.contains("PRIVATE FUNCTION main("):
 				BIND source + "\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 					"\tDO NOTHING\n" + "END FUNCTION main\n" TO source
+				SELF.write(file, source)
 			END
 
-			IMMUTABLE VALUE VARIABLE file: string = "{base}/example-{number}.frey"
-
-			BIND number + 1 TO number
-			SELF.write(file, source)
 			SELF.check_example(example, file, base)
 		END
 
@@ -440,6 +467,7 @@ PRIVATE CLASS Docs:
 
 		FOR IMMUTABLE VALUE member: markdown::Example IN members:
 			SELF.write("{dir}/{member.file}", member.source)
+			SELF.check_format(member, "{dir}/{member.file}")
 
 			IF member.mode EQUAL "file":
 				MUTABLE VALUE VARIABLE counts: ARRAY OF integer = SELF.executed
@@ -455,6 +483,111 @@ PRIVATE CLASS Docs:
 
 		SELF.check_example(entry, "{dir}/{entry.file}", dir)
 	END FUNCTION execute_group
+
+	COMMENT
+		DESCRIPTION
+		The extracted source exactly as written must already
+		stand in the canonical formatter layout. An
+		unformatted example is the narrow exception: the
+		formatter must refuse it with a diagnostic on stderr,
+		which proves it does not lex or parse; a merely
+		unformatted example is named on stdout instead and
+		fails here, so the option cannot hide space
+		indentation, a missing blank line, or a stray END.
+		END DESCRIPTION
+	END COMMENT
+	PRIVATE FUNCTION check_format(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE example: markdown::Example,
+		IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE void:
+		MUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
+		IMMUTABLE VALUE VARIABLE ran: process::Output =
+			h.run_full(ARRAY "fmt", "--check", file END, ARRAY END, EMPTY STRING, FALSE,
+			EMPTY STRING, 15000)
+
+		BIND h TO SELF.h
+
+		IF example.unformatted:
+			SELF.check("{example.where} format", ran.status EQUAL 1 AND ran.stdout EQUAL
+				EMPTY STRING AND ran.stderr.contains("error"),
+				"unformatted example must be refused by the formatter: rc={ran.status} stdout=\"{ran.stdout}\" stderr=\"{ran.stderr}\"")
+		ELSE:
+			SELF.check("{example.where} format", ran.status EQUAL 0,
+				"example is not in the canonical formatter layout: rc={ran.status} stdout=\"{ran.stdout}\" stderr=\"{ran.stderr}\"")
+		END
+	END FUNCTION check_format
+
+	COMMENT
+		DESCRIPTION
+		Teeth for the canonical-format gate and the narrow
+		declaration options, through the real binary and the
+		real extractor: the canonical sample passes fmt
+		--check, and the same sample mutated to space
+		indentation, a removed logic-group blank line, a
+		blank line inside the declaration group, or an END
+		indented past its opener each fails it. A fragment
+		declaration is well-formed, while unformatted on a
+		run example and an unknown option are declaration
+		problems.
+		END DESCRIPTION
+	END COMMENT
+	PRIVATE FUNCTION check_format_teeth(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
+		MUTABLE VALUE VARIABLE h: harness::Harness = SELF.h
+		IMMUTABLE VALUE VARIABLE base: string = h.temp_dir("docs-format")
+
+		BIND h TO SELF.h
+
+		IMMUTABLE VALUE VARIABLE canonical: string =
+			"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+			"\tIMMUTABLE VALUE VARIABLE total: integer = 40\n" +
+			"\tIMMUTABLE VALUE VARIABLE addend: integer = 2\n" + "\n" +
+			"\tprint(total + addend)\n" + "END FUNCTION main\n"
+		IMMUTABLE VALUE VARIABLE names: ARRAY OF string =
+			ARRAY "canonical", "spaces", "blank-removed", "blank-in-group", "end-indented" END
+		IMMUTABLE VALUE VARIABLE sources: ARRAY OF string = ARRAY canonical, canonical
+			.replace("\t", "    "), canonical.replace("\n\n\tprint", "\n\tprint"), canonical
+			.replace("= 40\n\tIMMUTABLE", "= 40\n\n\tIMMUTABLE"), canonical
+			.replace("\nEND FUNCTION", "\n\tEND FUNCTION") END
+
+		FOR IMMUTABLE VALUE i: integer IN 0..len(names):
+			IMMUTABLE VALUE VARIABLE name: string = names AT i
+			IMMUTABLE VALUE VARIABLE file: string = "{base}/{name}.frey"
+
+			SELF.write(file, sources AT i)
+
+			MUTABLE VALUE VARIABLE runner: harness::Harness = SELF.h
+			IMMUTABLE VALUE VARIABLE ran: process::Output =
+				runner.run_full(ARRAY "fmt", "--check", file END, ARRAY END, EMPTY STRING, FALSE,
+				EMPTY STRING, 15000)
+
+			BIND runner TO SELF.h
+			SELF.check("format teeth {name}", CHOOSE ran.status EQUAL 0 WHEN i EQUAL 0 OTHERWISE ran
+				.status EQUAL 1 AND ran.stdout.contains(name),
+				"rc={ran.status} stdout=\"{ran.stdout}\" stderr=\"{ran.stderr}\"")
+		END
+
+		IMMUTABLE VALUE VARIABLE fragment: markdown::Page =
+			markdown::parse_page("teeth.md", "```freya fragment\nFROM std IMPORT strings\n```\n")
+
+		SELF.check("fragment declaration", len(fragment.examples) EQUAL 1 AND
+			len(fragment.examples AT 0.issues) EQUAL 0 AND fragment.examples AT 0.mode EQUAL
+			"fragment", "fragment page did not extract as one well-formed fragment")
+
+		IMMUTABLE VALUE VARIABLE misused: markdown::Page =
+			markdown::parse_page("teeth.md",
+			"```freya run unformatted\nPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+			"\tDO NOTHING\nEND FUNCTION main\n```\n\n**Results**\n\n```text\n```\n")
+
+		SELF.check("unformatted declaration teeth", len(misused.examples) EQUAL 1 AND
+			len(misused.examples AT 0.issues) GREATER THAN 0,
+			"unformatted on a run example was accepted")
+
+		IMMUTABLE VALUE VARIABLE unknown: markdown::Page =
+			markdown::parse_page("teeth.md",
+			"```freya fragment wide=1\nFROM std IMPORT strings\n```\n")
+
+		SELF.check("unknown option teeth", len(unknown.examples) EQUAL 1 AND
+			len(unknown.examples AT 0.issues) GREATER THAN 0, "an unknown option was accepted")
+	END FUNCTION check_format_teeth
 
 	PRIVATE FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string,
 		IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE void:
@@ -532,13 +665,14 @@ PRIVATE CLASS Docs:
 		SELF.check_eq("pages pinned", len(SELF.page_rels), PIN_PAGES)
 		SELF.check_eq("docs pages pinned", len(SELF.docs_pages), PIN_DOCS_PAGES)
 		SELF.check_eq("examples extracted pinned", found AT 0 + found AT 1 + found AT 2 +
-			found AT 3 + found AT 4 + found AT 5, PIN_EXAMPLES)
+			found AT 3 + found AT 4 + found AT 5 + found AT 6, PIN_EXAMPLES)
 		SELF.check_eq("run examples pinned", found AT 0, PIN_RUN)
 		SELF.check_eq("check examples pinned", found AT 1, PIN_CHECK)
 		SELF.check_eq("compile-error examples pinned", found AT 2, PIN_COMPILE_ERROR)
 		SELF.check_eq("runtime-error examples pinned", found AT 3, PIN_RUNTIME_ERROR)
 		SELF.check_eq("test examples pinned", found AT 4, PIN_TEST)
 		SELF.check_eq("companion files pinned", found AT 5, PIN_FILE)
+		SELF.check_eq("fragments pinned", found AT 6, PIN_FRAGMENT)
 		SELF.check_eq("internal links pinned", SELF.links_checked, PIN_LINKS)
 		SELF.check_eq("anchors pinned", SELF.anchors_checked, PIN_ANCHORS)
 	END FUNCTION check_pins
@@ -555,6 +689,8 @@ PRIVATE FUNCTION mode_index(IMMUTABLE VALUE mode: string) RETURNS IMMUTABLE VALU
 		RETURN 3
 	ELSE IF mode EQUAL "test":
 		RETURN 4
+	ELSE IF mode EQUAL "fragment":
+		RETURN 6
 	END
 
 	RETURN 5

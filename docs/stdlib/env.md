@@ -5,7 +5,7 @@ the `env` builtin; setting one and naming the platform are
 explicit imports, because they observe and change process
 state every later read sees.
 
-```text
+```freya fragment
 FROM std IMPORT env
 ```
 
