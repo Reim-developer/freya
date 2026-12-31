@@ -159,3 +159,72 @@ test("preprocessor protocol: supports and book transform", async () => {
   );
   assert.equal(out.sections[1], "Separator");
 });
+
+test("indented, longer, and CRLF fences highlight; tab indent does not", async () => {
+  await withHighlighter((highlighter) => {
+    const indented = [
+      "  ```freya check",
+      "  IMMUTABLE VALUE VARIABLE count: integer = 1",
+      "  ```",
+    ].join("\n");
+    const out = highlightChapter(highlighter, indented);
+    assert.ok(out.includes("freya-code"), "indented fence highlights");
+    assert.ok(out.includes(">IMMUTABLE VALUE<"), "body is dedented");
+
+    const longer = [
+      "````freya check",
+      "IMMUTABLE VALUE VARIABLE count: integer = 1",
+      "```",
+      "IMMUTABLE VALUE VARIABLE other: integer = 2",
+      "````",
+    ].join("\n");
+    const longerOut = highlightChapter(highlighter, longer);
+    assert.ok(longerOut.includes("freya-code"));
+    assert.ok(longerOut.includes("other"), "shorter run does not close");
+
+    const crlf = "```freya check\r\nIMMUTABLE VALUE VARIABLE count: integer = 1\r\n```\r\n";
+    assert.ok(
+      highlightChapter(highlighter, crlf).includes("freya-code"),
+      "CRLF fence highlights",
+    );
+
+    const deep = [
+      "    ```freya fragment",
+      "    FROM std IMPORT strings",
+      "    ```",
+    ].join("\n");
+    assert.ok(
+      highlightChapter(highlighter, deep).includes("freya-code"),
+      "list-item fence highlights",
+    );
+
+    const tabbed = "\t```freya check\n\tIMMUTABLE VALUE VARIABLE count: integer = 1\n\t```";
+    assert.equal(highlightChapter(highlighter, tabbed), tabbed);
+  });
+});
+
+test("tag case and marker characters in the info string", async () => {
+  await withHighlighter((highlighter) => {
+    // Renderers match language tags case-insensitively;
+    // the docs extractor rejects these spellings in the
+    // repository documentation, where the mode is pinned.
+    for (const chapter of [
+      "```FREYA check\nIMMUTABLE VALUE VARIABLE count: integer = 1\n```",
+      "~~~freya `note`\nIMMUTABLE VALUE VARIABLE count: integer = 1\n~~~",
+      "```freya ~note\nIMMUTABLE VALUE VARIABLE count: integer = 1\n```",
+    ]) {
+      assert.ok(
+        highlightChapter(highlighter, chapter).includes("freya-code"),
+        chapter.split("\n")[0],
+      );
+    }
+    const nested = [
+      "````text",
+      "```freya run",
+      "print(1)",
+      "```",
+      "````",
+    ].join("\n");
+    assert.equal(highlightChapter(highlighter, nested), nested);
+  });
+});
