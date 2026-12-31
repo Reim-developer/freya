@@ -73,11 +73,11 @@ types (`WHERE T: integer OR string`); mixing `AND` and `OR`
 requires explicit parentheses.
 Dispatch on a bounded `T` is static: a method call resolves at
 monomorphization to the concrete implement. Dynamic dispatch is also
-available through an explicit trait object type, `DYNAMIC Show`; a
+available through an explicit trait object type, `SHARED DYNAMIC Show`; a
 trait name alone is not a type. See
 [Trait objects](../reference/traits.md#trait-objects-dynamic-trait).
 Classes are sugar over a structure and its inherent implement, and class
-values coerce to `DYNAMIC Trait` like structure values; see
+values coerce to `SHARED DYNAMIC Trait` like structure values; see
 [Classes](../reference/classes.md).
 
 ```freya run

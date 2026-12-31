@@ -70,6 +70,7 @@ typedef struct {
     int suppress_at; /* AT operand: no nested AT without parens */
     int suppress_dot; /* AT operand: dot belongs to indexed value */
     int allow_otherwise; /* next parse_expr may end in otherwise */
+    int shared_dynamic_ok; /* SHARED immediately before DYNAMIC */
     size_t test_count; /* internal names for test/setup/teardown */
     FreyaVec pending_annotations; /* FreyaAnnotation parsed before
                                      the next declaration, which

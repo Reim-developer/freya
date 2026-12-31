@@ -95,10 +95,10 @@ void test_regression_175_generic_convert_as(void) {
             "\tprint(unbox OF string(named))\n"
             "\tprint(to_integer OF (Box OF integer)(box))\n"
             "\tIMMUTABLE VALUE VARIABLE dynamic_box: "
-            "DYNAMIC typing::Convert OF integer = box\n"
+            "SHARED DYNAMIC typing::Convert OF integer = box\n"
             "\tprint(dynamic_box AS integer)\n"
             "\tprint(to_integer OF "
-            "(DYNAMIC typing::Convert OF integer)(dynamic_box))\n"
+            "(SHARED DYNAMIC typing::Convert OF integer)(dynamic_box))\n"
             "END FUNCTION main\n";
         RunResult vm = run_source_options(source, 0, 0);
         RunResult jit = run_source_options(source, 1, 1);
@@ -155,7 +155,7 @@ void test_regression_175_generic_convert_as(void) {
         "\tIMMUTABLE VALUE VARIABLE box: Box OF integer = "
         "NEW Box OF integer(value: 6)\n"
         "\tprint(box AS integer)\n"
-        "\tIMMUTABLE VALUE VARIABLE dynamic_box: DYNAMIC Convert OF integer = "
+        "\tIMMUTABLE VALUE VARIABLE dynamic_box: SHARED DYNAMIC Convert OF integer = "
         "box\n"
         "\tprint(dynamic_box AS integer)\n"
         "END FUNCTION main\n",

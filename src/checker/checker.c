@@ -991,6 +991,7 @@ FreyaType *freya_checker_substitute_type(FreyaChecker *checker, const FreyaType 
     result->module_alias = type->module_alias;
     result->binding_is_mutable = type->binding_is_mutable;
     result->binding_is_reference = type->binding_is_reference;
+    result->is_shared = type->is_shared;
     if (type->elem != NULL) {
         result->elem = freya_checker_substitute_type(checker, type->elem, params, args);
     }
@@ -1341,7 +1342,7 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
                 freya_checker_diag(
                     checker, type->span, FREYA_DIAG_TYPE_BOUND,
                     "'%s' is a trait, not a type; use it as a bound, "
-                    "as in WHERE T: %s, as a trait object, as in DYNAMIC %s, "
+                    "as in WHERE T: %s, as a trait object, as in SHARED DYNAMIC %s, "
                     "or a concrete implementing type",
                     type->struct_name, type->struct_name,
                     type->struct_name);

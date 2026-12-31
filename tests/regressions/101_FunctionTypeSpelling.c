@@ -99,7 +99,7 @@ void test_regression_101_function_type_spelling(void) {
         "'Function' is reserved for the function type");
     expect_error(
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-        "\tIMMUTABLE VALUE VARIABLE f: DYNAMIC Function = 1\n"
+        "\tIMMUTABLE VALUE VARIABLE f: SHARED DYNAMIC Function = 1\n"
         "\tprint(f)\n"
         "END FUNCTION main\n",
         "'Function' is reserved for the function type");

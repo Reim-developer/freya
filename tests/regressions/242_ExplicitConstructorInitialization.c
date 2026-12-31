@@ -106,7 +106,7 @@ void test_regression_242_explicit_constructor_initialization(void) {
         "RETURNS IMMUTABLE VALUE string\n"
         "END TRAIT Named\n"
         "PRIVATE CLASS A:\n"
-        "\tPUBLIC MUTABLE VALUE FIELD shown: DYNAMIC Named\n"
+        "\tPUBLIC MUTABLE VALUE FIELD shown: SHARED DYNAMIC Named\n"
         "\tPUBLIC CONSTRUCTOR()\n"
         "END CLASS A\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"

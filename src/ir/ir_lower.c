@@ -110,6 +110,14 @@ static FreyaIrType *parse_mangled_type(Lower *lower,
     char name[256];
     size_t length;
     size_t i;
+    if (strncmp(*cursor, "SHARED ", 7) == 0) {
+        FreyaIrType *inner;
+        *cursor += 7;
+        inner = parse_mangled_type(lower, cursor, span);
+        if (inner == NULL) return NULL;
+        inner->is_shared = 1;
+        return inner;
+    }
     if (strncmp(*cursor, "ARRAY OF ", 9) == 0) {
         FreyaIrType *elem;
         *cursor += 9;
@@ -301,6 +309,7 @@ static FreyaIrType *lower_type(Lower *lower, const FreyaType *type) {
     out->module_alias = type->module_alias;
     out->binding_is_mutable = type->binding_is_mutable;
     out->binding_is_reference = type->binding_is_reference;
+    out->is_shared = type->is_shared;
     lower_type_vec(lower, &type->type_args, &out->type_args);
     if (out->type_args.count == 0 && type->struct_name != NULL &&
         strstr(type->struct_name, " OF ") != NULL &&

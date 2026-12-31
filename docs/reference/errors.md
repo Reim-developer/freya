@@ -241,7 +241,7 @@ changing the error. See [std/fs](../stdlib/fs.md) and
 
 ## Dynamic dispatch, classes, and tools
 
-Trait objects (`DYNAMIC Trait`) and supertraits are part of the
+Trait objects (`SHARED DYNAMIC Trait`) and supertraits are part of the
 language; see [Traits](traits.md). Classes are syntax sugar over a
 structure and its inherent implement, with no class inheritance; see
 [Classes](classes.md). The formatter, REPL, and debugger ship as

@@ -154,6 +154,7 @@ static int at_binding_mode_word(const Parser *parser, size_t ahead) {
            next->kind == FREYA_TOK_MUTABLE ||
            next->kind == FREYA_TOK_VARIABLE ||
            next->kind == FREYA_TOK_ARRAY ||
+           next->kind == FREYA_TOK_SHARED ||
            next->kind == FREYA_TOK_LPAREN;
 }
 

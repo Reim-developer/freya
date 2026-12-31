@@ -55,6 +55,7 @@ typedef struct FreyaIrType {
     struct FreyaIrType *return_type; /* function types */
     int binding_is_mutable;
     int binding_is_reference;
+    int is_shared; /* SHARED array, map, set, or dynamic form */
     FreyaSpan span;
 } FreyaIrType;
 

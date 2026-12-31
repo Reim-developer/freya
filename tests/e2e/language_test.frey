@@ -287,17 +287,17 @@ PRIVATE FUNCTION traits(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VAL
 		"END TRAIT Show\n" + "PRIVATE STRUCTURE Tag:\n" +
 		"\tPRIVATE MUTABLE VALUE FIELD text: string\n" + "END STRUCTURE Tag\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tIMMUTABLE VALUE VARIABLE x: DYNAMIC Show = NEW Tag(text: \"a\")\n" +
+		"\tIMMUTABLE VALUE VARIABLE x: SHARED DYNAMIC Show = NEW Tag(text: \"a\")\n" +
 		"\tprint(x.show())\n" + "END FUNCTION main\n", "check")
 	h.check("dynamic missing implement diagnosed", dynamic_missing.status EQUAL 1 AND
 		dynamic_missing.stderr.contains("does not implement trait Show"),
 		"rc={dynamic_missing.status} err={dynamic_missing.stderr}")
 	IMMUTABLE VALUE VARIABLE dynamic_unsafe: process::Output =
 		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tIMMUTABLE VALUE VARIABLE x: DYNAMIC Eq = 3\n" + "\tprint(\"hi\")\n" +
+		"\tIMMUTABLE VALUE VARIABLE x: SHARED DYNAMIC Eq = 3\n" + "\tprint(\"hi\")\n" +
 		"END FUNCTION main\n", "check")
 	h.check("dynamic non-object-safe diagnosed", dynamic_unsafe.status EQUAL 1 AND dynamic_unsafe
-		.stderr.contains("DYNAMIC Eq is not allowed") AND dynamic_unsafe.stderr
+		.stderr.contains("SHARED DYNAMIC Eq is not allowed") AND dynamic_unsafe.stderr
 		.contains("object-safe"), "rc={dynamic_unsafe.status} err={dynamic_unsafe.stderr}")
 	RETURN h
 END FUNCTION traits
@@ -342,7 +342,7 @@ PRIVATE FUNCTION classes(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		"END FUNCTION main\n", "PRIVATE TRAIT Show:\n" +
 		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
 		"END TRAIT Show\n" + "PRIVATE CLASS P:\n" +
-		"\tPRIVATE MUTABLE VALUE FIELD s: DYNAMIC Show\n" + "\tPUBLIC CONSTRUCTOR()\n" +
+		"\tPRIVATE MUTABLE VALUE FIELD s: SHARED DYNAMIC Show\n" + "\tPUBLIC CONSTRUCTOR()\n" +
 		"END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(1)\n" + "END FUNCTION main\n", END
 	IMMUTABLE VALUE VARIABLE needles: ARRAY OF string =
@@ -405,7 +405,7 @@ PRIVATE FUNCTION differentials(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTA
 		"END IMPLEMENT Counter\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" +
 		"\tFOR IMMUTABLE VALUE i: integer IN 0..5000:\n" +
-		"\t\tMUTABLE VALUE VARIABLE c: DYNAMIC Bump = NEW Counter(n: i)\n" +
+		"\t\tMUTABLE VALUE VARIABLE c: SHARED DYNAMIC Bump = NEW Counter(n: i)\n" +
 		"\t\tBIND total + c.bump() TO total\n" + "\tEND\n" + "\tprint(total)\n" +
 		"END FUNCTION main\n")
 	h.differential("overflow",
@@ -503,13 +503,13 @@ PRIVATE IMMUTABLE VALUE CONSTANT DYNAMIC_SOURCE: string = "PRIVATE TRAIT Show:\n
 	"PRIVATE GENERATOR FUNCTION gen() RETURNS IMMUTABLE VALUE Iterator OF integer:\n" +
 	"\tYIELD 10\n" + "\tYIELD 20\n" + "END FUNCTION gen\n" +
 	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-	"\tIMMUTABLE VALUE VARIABLE items: ARRAY OF DYNAMIC Show = ARRAY NEW Tag(text: \"a\") END\n" +
+	"\tIMMUTABLE VALUE VARIABLE items: ARRAY OF (SHARED DYNAMIC Show = ARRAY NEW Tag(text: \"a\") END\n" +
 	"\tprint(items AT 0.show())\n" +
-	"\tIMMUTABLE VALUE VARIABLE named: DYNAMIC Named = NEW Tag(text: \"b\")\n" +
-	"\tIMMUTABLE VALUE VARIABLE up: DYNAMIC Show = named\n" + "\tprint(up.show())\n" +
-	"\tMUTABLE VALUE VARIABLE it: DYNAMIC Iterator OF integer = NEW Countdown(n: 2)\n" +
+	"\tIMMUTABLE VALUE VARIABLE named: SHARED DYNAMIC Named = NEW Tag(text: \"b\")\n" +
+	"\tIMMUTABLE VALUE VARIABLE up: SHARED DYNAMIC Show = named\n" + "\tprint(up.show())\n" +
+	"\tMUTABLE VALUE VARIABLE it: SHARED DYNAMIC Iterator OF integer = NEW Countdown(n: 2)\n" +
 	"\tFOR IMMUTABLE VALUE n: integer IN it:\n" + "\t\tprint(n)\n" + "\tEND\n" +
-	"\tMUTABLE VALUE VARIABLE g: DYNAMIC Iterator OF integer = gen()\n" +
+	"\tMUTABLE VALUE VARIABLE g: SHARED DYNAMIC Iterator OF integer = gen()\n" +
 	"\tprint(len(g.collect()))\n" + "END FUNCTION main\n"
 PRIVATE IMMUTABLE VALUE CONSTANT CLASS_SOURCE: string = "FROM std IMPORT typing\n" +
 	"PRIVATE CLASS Counter:\n" + "\tPRIVATE MUTABLE VALUE FIELD n: integer\n" +
@@ -574,15 +574,15 @@ PRIVATE IMMUTABLE VALUE CONSTANT REFLECT_SOURCE: string = "FROM std IMPORT json\
 	"\tMATCH reflect::to_json OF Counter(counter):\n" + "\t\tCASE Success(IMMUTABLE VALUE v):\n" +
 	"\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" + "\t\tCASE Failure(IMMUTABLE VALUE m):\n" +
 	"\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
-	"\tMUTABLE VALUE VARIABLE dynamic_counter: DYNAMIC Bump = counter\n" +
-	"\tprint(reflect::type_name OF DYNAMIC Bump(dynamic_counter))\n" +
-	"\tMATCH reflect::call_dynamic OF DYNAMIC Bump(dynamic_counter, \"bump\", ARRAY JsonValue::Number(5.0) END):\n" +
+	"\tMUTABLE VALUE VARIABLE dynamic_counter: SHARED DYNAMIC Bump = counter\n" +
+	"\tprint(reflect::type_name OF (SHARED DYNAMIC Bump)(dynamic_counter))\n" +
+	"\tMATCH reflect::call_dynamic OF (SHARED DYNAMIC Bump)(dynamic_counter, \"bump\", ARRAY JsonValue::Number(5.0) END):\n" +
 	"\t\tCASE Success(IMMUTABLE VALUE v):\n" + "\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" +
 	"\t\tCASE Failure(IMMUTABLE VALUE m):\n" + "\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
-	"\tMATCH reflect::call_dynamic OF DYNAMIC Bump(dynamic_counter, \"bump\", ARRAY JsonValue::Number(1.0) END):\n" +
+	"\tMATCH reflect::call_dynamic OF (SHARED DYNAMIC Bump)(dynamic_counter, \"bump\", ARRAY JsonValue::Number(1.0) END):\n" +
 	"\t\tCASE Success(IMMUTABLE VALUE v):\n" + "\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" +
 	"\t\tCASE Failure(IMMUTABLE VALUE m):\n" + "\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
-	"\tMATCH reflect::call_dynamic OF DYNAMIC Bump(dynamic_counter, \"nope\", ARRAY END):\n" +
+	"\tMATCH reflect::call_dynamic OF (SHARED DYNAMIC Bump)(dynamic_counter, \"nope\", ARRAY END):\n" +
 	"\t\tCASE Success(IMMUTABLE VALUE v):\n" + "\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" +
 	"\t\tCASE Failure(IMMUTABLE VALUE m):\n" + "\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
 	"\tMATCH reflect::from_json OF (Box OF integer)(JsonValue::Number(1.0)):\n" +

@@ -84,7 +84,7 @@ naming the type and the bound.
 Dispatch on a bounded `T` is static: a method call resolves at
 monomorphization to the concrete implement. A trait name alone is not a
 type (`IMMUTABLE VALUE VARIABLE x: Show` is a type error); dynamic dispatch uses an
-explicit trait object type, `DYNAMIC Show`, covered in
+explicit trait object type, `SHARED DYNAMIC Show`, covered in
 [Trait objects](#trait-objects-dynamic-trait).
 
 ## Supertraits
@@ -148,21 +148,21 @@ tag=x x
 
 ## Trait objects: dynamic Trait
 
-`DYNAMIC Show` is a trait object type: a concrete value plus a vtable
+`SHARED DYNAMIC Show` is a trait object type: a concrete value plus a vtable
 of the trait's methods (supertrait methods first, in supertrait
 declaration order, then the trait's own). Coercion is implicit
 only where a `DYNAMIC` type is expected -- a declaration, `BIND` statement,
 return, argument, structure field, array or tuple element, conditional
 branch, match arm, or enumeration payload -- and the value must implement
 the trait; a missing implement is an error naming the type and trait.
-A bounded type parameter coerces (`T: Show` to `DYNAMIC Show`), a
-`DYNAMIC Named` coerces to `DYNAMIC Show` when `Show` is a supertrait of
-`Named`, and any iterable value coerces to `DYNAMIC Iterator OF T`,
+A bounded type parameter coerces (`T: Show` to `SHARED DYNAMIC Show`), a
+`SHARED DYNAMIC Named` coerces to `SHARED DYNAMIC Show` when `Show` is a supertrait of
+`Named`, and any iterable value coerces to `SHARED DYNAMIC Iterator OF T`,
 including a generator `Iterator OF T`. Containers are invariant:
-`ARRAY OF Vec` does not coerce to `ARRAY OF DYNAMIC Show`; write the elements where
-`DYNAMIC Show` is expected. A `DYNAMIC Iterator OF T` is itself iterable and
+`ARRAY OF Vec` does not coerce to `ARRAY OF (SHARED DYNAMIC Show)`; write the elements where
+`SHARED DYNAMIC Show` is expected. A `SHARED DYNAMIC Iterator OF T` is itself iterable and
 takes iterator adapters, and a trait object satisfies its own
-trait bound, so `DYNAMIC Iterator OF integer` can instantiate a parameter
+trait bound, so `SHARED DYNAMIC Iterator OF integer` can instantiate a parameter
 bounded `WHERE I: Iterator OF integer`.
 
 Only trait methods are accessible through a `DYNAMIC` value; field access is
@@ -181,7 +181,7 @@ receiver. A method taking `SELF` as another parameter or
 returning `SELF` is diagnosed with the method and the reason,
 because the concrete type behind a trait object is unknown at the
 call site. That excludes `Add`, `Eq`, `Ord`, `Neg`, and the other
-operator traits. `DYNAMIC Hash` is excluded because the `hash` method
+operator traits. `SHARED DYNAMIC Hash` is excluded because the `hash` method
 is not callable. A marker trait with no methods is allowed; its
 vtable is empty.
 
@@ -211,8 +211,8 @@ IMPLEMENT Show FOR Counter:
 END IMPLEMENT Counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE items: ARRAY OF DYNAMIC Show = ARRAY NEW Tag(text: "a"), NEW Counter(n: 2) END
-    FOR IMMUTABLE VALUE item: DYNAMIC Show IN items:
+    IMMUTABLE VALUE VARIABLE items: ARRAY OF (SHARED DYNAMIC Show) = ARRAY NEW Tag(text: "a"), NEW Counter(n: 2) END
+    FOR IMMUTABLE VALUE item: SHARED DYNAMIC Show IN items:
         print(item.show())
       END
 END FUNCTION main

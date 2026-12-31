@@ -9,7 +9,7 @@
 
 int freya_ir_type_equal(const FreyaIrType *a, const FreyaIrType *b) {
     size_t i;
-    if (a->kind != b->kind) {
+    if (a->kind != b->kind || a->is_shared != b->is_shared) {
         return 0;
     }
     if (a->kind == FREYA_TYPE_ARRAY || a->kind == FREYA_TYPE_ITERATOR ||
@@ -146,17 +146,20 @@ char *freya_ir_type_name(const FreyaIrType *type, char *buffer, size_t size) {
         size_t used;
         size_t i;
         if (type->kind == FREYA_TYPE_DYNAMIC) {
-            snprintf(buffer, size, "DYNAMIC %s%s%s",
+            snprintf(buffer, size, "SHARED DYNAMIC %s%s%s",
                      type->module_alias == NULL ? ""
                                                 : type->module_alias,
                      type->module_alias == NULL ? "" : ".",
                      type->struct_name == NULL ? "?"
                                                 : type->struct_name);
         } else if (type->module_alias != NULL) {
-            snprintf(buffer, size, "%s.%s", type->module_alias,
+            snprintf(buffer, size, "%s%s.%s",
+                     type->is_shared ? "SHARED " : "",
+                     type->module_alias,
                      type->struct_name == NULL ? "?" : type->struct_name);
         } else {
-            snprintf(buffer, size, "%s",
+            snprintf(buffer, size, "%s%s",
+                     type->is_shared ? "SHARED " : "",
                      type->struct_name == NULL ? "?" : type->struct_name);
         }
         if (type->type_args.count > 0 &&
@@ -189,9 +192,11 @@ char *freya_ir_type_name(const FreyaIrType *type, char *buffer, size_t size) {
         freya_ir_type_name(type->elem, inner, sizeof inner);
         if (type->elem->kind == FREYA_TYPE_FUNCTION ||
             type->elem->kind == FREYA_TYPE_TUPLE) {
-            snprintf(buffer, size, "ARRAY OF (%s)", inner);
+            snprintf(buffer, size, "%sARRAY OF (%s)",
+                     type->is_shared ? "SHARED " : "", inner);
         } else {
-            snprintf(buffer, size, "ARRAY OF %s", inner);
+            snprintf(buffer, size, "%sARRAY OF %s",
+                     type->is_shared ? "SHARED " : "", inner);
         }
         break;
     }
@@ -221,7 +226,8 @@ char *freya_ir_type_mangled_name(const FreyaIrType *type, char *buffer,
     case FREYA_TYPE_ARRAY: {
         char inner[256];
         freya_ir_type_mangled_name(type->elem, inner, sizeof inner);
-        snprintf(buffer, size, "ARRAY OF %s", inner);
+        snprintf(buffer, size, "%sARRAY OF %s",
+                 type->is_shared ? "SHARED " : "", inner);
         break;
     }
     case FREYA_TYPE_ITERATOR:
@@ -272,7 +278,7 @@ char *freya_ir_type_mangled_name(const FreyaIrType *type, char *buffer,
     case FREYA_TYPE_DYNAMIC: {
         char inner[256];
         size_t j;
-        snprintf(buffer, size, "DYNAMIC %s%s%s",
+        snprintf(buffer, size, "SHARED DYNAMIC %s%s%s",
                  type->module_alias == NULL ? "" : type->module_alias,
                  type->module_alias == NULL ? "" : ".",
                  type->struct_name == NULL ? "?" : type->struct_name);
@@ -307,10 +313,13 @@ char *freya_ir_type_mangled_name(const FreyaIrType *type, char *buffer,
     }
     default:
         if (type->module_alias != NULL) {
-            snprintf(buffer, size, "%s.%s", type->module_alias,
+            snprintf(buffer, size, "%s%s.%s",
+                     type->is_shared ? "SHARED " : "",
+                     type->module_alias,
                      type->struct_name == NULL ? "?" : type->struct_name);
         } else {
-            snprintf(buffer, size, "%s",
+            snprintf(buffer, size, "%s%s",
+                     type->is_shared ? "SHARED " : "",
                      type->struct_name == NULL ? "?" : type->struct_name);
         }
         if (type->type_args.count > 0 &&

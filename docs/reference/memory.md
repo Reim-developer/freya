@@ -170,7 +170,7 @@ The rules are explicit:
   plain value dereferences and copies, as usual.
 - `void`, `pointer`, `Callback`, `Future`, `Task`, and
   `Iterator` cannot be aliased. A concrete value cannot
-  coerce to `DYNAMIC Trait` in reference context; bind the
+  coerce to `SHARED DYNAMIC Trait` in reference context; bind the
   dynamic value first, then alias that binding.
 
 ## Reference counting and cycle collection

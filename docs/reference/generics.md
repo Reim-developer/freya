@@ -149,10 +149,10 @@ structure layout, named for example `identity OF integer` or
 `math::Box OF (Box OF integer)` in `freya disasm` output. Instantiations are
 deduplicated across call sites and across modules. Dispatch on a
 bounded type parameter is static. Dynamic dispatch uses the
-explicit trait object type `DYNAMIC Trait`, specified in
+explicit trait object type `SHARED DYNAMIC Trait`, specified in
 [Traits](traits.md#trait-objects-dynamic-trait); classes, specified in
 [Classes](classes.md), are sugar over a structure and its inherent
-implement and coerce to `DYNAMIC Trait` like structure values.
+implement and coerce to `SHARED DYNAMIC Trait` like structure values.
 
 Instantiation is bounded so that recursive generic expansion cannot
 hang or crash the compiler: at most 512 distinct instantiations per

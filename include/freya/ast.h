@@ -79,6 +79,14 @@ typedef struct FreyaType {
     struct FreyaType *return_type; /* function types */
     int binding_is_mutable; /* function-type parameter/return mode */
     int binding_is_reference; /* function-type parameter/return mode */
+    /* SHARED form of an array, map, set, or dynamic type:
+       assignment aliases one heap object and every mutation
+       is visible through every alias. The bare form is a
+       value container: assignment may share the spine only
+       as copy-on-write, and no mutation through one binding
+       is observable through another. No other kind carries
+       the flag. */
+    int is_shared;
     FreyaSpan span;
 } FreyaType;
 
@@ -431,7 +439,15 @@ typedef enum {
     FREYA_CORE_JOIN_HANDLE_JOIN,
     FREYA_CORE_CALLBACK_RELEASE,
     FREYA_CORE_CALLBACK_IS_RELEASED,
-    FREYA_CORE_CALLBACK_PTR
+    FREYA_CORE_CALLBACK_PTR,
+    /* Container form conversion: clone returns the bare
+       shallow clone, share returns the SHARED form. The AS
+       conversion between the bare and SHARED forms of one
+       container type lowers to the same two methods.
+       Appended so existing core method ids keep their
+       bytecode numbering. */
+    FREYA_CORE_CONTAINER_CLONE,
+    FREYA_CORE_CONTAINER_SHARE
 } FreyaCoreMethod;
 
 typedef struct FreyaExpr FreyaExpr;
