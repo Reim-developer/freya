@@ -140,6 +140,25 @@ in the superseded 0.2.0 section.
   directly, through a type alias or alias chain, as a represented
   structure field, inside a callback, or in a variadic tail is a
   plain checker error naming the expanded exact form.
+- A sort comparator must not mutate the array being sorted.
+  Mutating it from inside the comparator, through a `SHARED`
+  alias, a captured or reference binding, or a field or index
+  place - `push`, `pop`, `insert`, `remove`, `reverse`,
+  `clear`, a nested `sort`, an element `BIND`, or rebinding
+  the sorted binding - is a runtime error naming the sort
+  comparator mutation, where the mutation was previously
+  overwritten silently by the sorted spine swap or the place
+  writeback. The attempted mutation does not happen and the
+  sort installs nothing, so the array keeps its pre-sort
+  contents. Mutating or sorting a different array inside the
+  comparator, including a bare copy of the sorted array reached
+  through another field, index, tuple, or payload place, is
+  unaffected: only the exact sorted place, or a `SHARED` alias
+  of the sorted shell, is protected. Replacing an ancestor
+  place, or moving or removing the sorted element inside an
+  ancestor array, so the sorted place would change is the same
+  mutation; sibling changes and identity-preserving ancestor
+  replacements stand, at any ancestor depth.
 - Trait-object conversion is explicit. A concrete, bounded,
   subtrait, or iterable value no longer converts implicitly
   where a `SHARED DYNAMIC Trait` type is expected: declaration

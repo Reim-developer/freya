@@ -1292,6 +1292,18 @@ static int emit_load_reference_path(Gen *gen,
    in place, exactly as the shared store_path handler does.
    Longer or mixed paths take the helper. Returns 1 when
    emitted. */
+/* Jump to the shared handler while a sort comparator guard
+   is active: an inline store could land in the array being
+   sorted, which the handler rejects as a runtime error.
+   Returns the jump position to patch at the helper. */
+static size_t emit_sort_guard_active_jcc(Gen *gen) {
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x50);
+    /* mov rax, [rbx+80] (sort guard pointer) */
+    EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+    /* cmp qword [rax], 0 */
+    return emit_jcc(gen, 0x85); /* jne helper */
+}
+
 static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
                            size_t offset, FreyaOpcode opcode,
                            size_t locals, long depth) {
@@ -1302,6 +1314,8 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
     }
     if (chunk->code[offset + 5] == 0) {
         uint16_t field = freya_jit_read_u16(chunk, offset + 6);
+        size_t helper = emit_sort_guard_active_jcc(gen);
+        size_t next;
         EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+root*32] */
         freya_emit_u32(&gen->code, (uint32_t)(root * 32));
         emit_deref_rcx(gen);
@@ -1314,12 +1328,20 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
             emit_deref_rcx(gen);
         }
         emit_store_top_rcx(gen);
+        next = emit_jmp(gen);
+        patch_here(gen, helper);
+        emit_helper_call(
+            gen, (uintptr_t)&freya_jit_op_build,
+            pack_op(opcode, root, steps, 0), offset, locals,
+            depth);
+        patch_here(gen, next);
         return 1;
     }
     if (chunk->code[offset + 5] == 1) {
-        size_t helper[5];
+        size_t helper[6];
         size_t next;
         size_t i;
+        helper[5] = emit_sort_guard_active_jcc(gen);
         EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+root*32] */
         freya_emit_u32(&gen->code, (uint32_t)(root * 32));
         emit_deref_rcx(gen);
@@ -1352,7 +1374,7 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         }
         emit_store_value_rcx(gen, -64, 64);
         next = emit_jmp(gen);
-        for (i = 0; i < 5; i++) {
+        for (i = 0; i < 6; i++) {
             patch_here(gen, helper[i]);
         }
         emit_helper_call(
@@ -2005,6 +2027,7 @@ static int emit_core_method_push_inline(Gen *gen,
     EMIT(gen, 0x48, 0x83, 0x38, 0x00);
     /* cmp qword [rax], 0 */
     helper[helper_count++] = emit_jcc(gen, 0x85); /* jne helper */
+    helper[helper_count++] = emit_sort_guard_active_jcc(gen);
     EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xc0, FREYA_TYPE_ARRAY);
     /* cmp dword [r12-64], array (receiver) */
     helper[helper_count++] = emit_jcc(gen, 0x85);
@@ -2584,6 +2607,8 @@ FreyaJitCode *freya_jit_compile_general(
             uint8_t slot_kind = freya_jit_slot_kind(
                 kind_states, kind_width, offset, slot);
             size_t plain;
+            size_t helper = 0;
+            size_t next;
             EMIT(&gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+slot*32] */
             freya_emit_u32(&gen.code, (uint32_t)(slot * 32));
             if (freya_jit_kind_is_proven(slot_kind)) {
@@ -2610,8 +2635,12 @@ FreyaJitCode *freya_jit_compile_general(
                 /* An ordinary store writes through capture and
                    reference cells while the stored value is not
                    a cell of the same kind, mirroring the VM
-                   STORE_LOCAL handler. */
-                size_t loop = gen.code.count;
+                   STORE_LOCAL handler. While a sort comparator
+                   guard is active the shared handler decides,
+                   so a store into the sorted place errors. */
+                size_t loop;
+                helper = emit_sort_guard_active_jcc(&gen);
+                loop = gen.code.count;
                 size_t maybe;
                 size_t plain2;
                 size_t back;
@@ -2632,6 +2661,13 @@ FreyaJitCode *freya_jit_compile_general(
             }
             patch_here(&gen, plain);
             emit_store_top_rcx(&gen);
+            next = emit_jmp(&gen);
+            patch_here(&gen, helper);
+            emit_helper_call(
+                &gen, (uintptr_t)&freya_jit_op_build,
+                pack_op(FREYA_OPCODE_STORE_LOCAL, slot, 0, 0),
+                offset, locals, depth);
+            patch_here(&gen, next);
             break;
         }
         case FREYA_OPCODE_STORE_RAW_LOCAL: {
@@ -2642,6 +2678,8 @@ FreyaJitCode *freya_jit_compile_general(
                releases the old cell. */
             uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
             size_t plain;
+            size_t helper = emit_sort_guard_active_jcc(&gen);
+            size_t next;
             EMIT(&gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+slot*32] */
             freya_emit_u32(&gen.code, (uint32_t)(slot * 32));
             EMIT(&gen, 0x83, 0x39, FREYA_TYPE_CELL);
@@ -2650,6 +2688,13 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0x48, 0x83, 0xc1, 0x28); /* add rcx, 40 */
             patch_here(&gen, plain);
             emit_store_top_rcx(&gen);
+            next = emit_jmp(&gen);
+            patch_here(&gen, helper);
+            emit_helper_call(
+                &gen, (uintptr_t)&freya_jit_op_build,
+                pack_op(FREYA_OPCODE_STORE_RAW_LOCAL, slot, 0, 0),
+                offset, locals, depth);
+            patch_here(&gen, next);
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {

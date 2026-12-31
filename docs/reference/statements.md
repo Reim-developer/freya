@@ -193,7 +193,9 @@ receiver place and write the updated spine back to it, so no other
 binding observes the mutation (copy-on-write: in-place growth only
 when the receiver spine is provably unshared). The same methods on a
 `SHARED` container mutate the shell through any binding, and every
-alias observes the change. See [Memory and sharing](memory.md).
+alias observes the change. A sort comparator must not mutate the
+array being sorted: the attempt is a runtime error and the array
+keeps its pre-sort contents. See [Memory and sharing](memory.md).
 
 ## Conditionals and loops
 

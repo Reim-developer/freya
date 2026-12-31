@@ -1044,6 +1044,15 @@ static int emit_load_reference_path(Gen *gen,
     return 1;
 }
 
+/* Jump to the shared handler while a sort comparator guard
+   is active, mirroring emit_sort_guard_active_jcc in
+   general.c. Returns the jump position to patch. */
+static size_t emit_sort_guard_active_cbnz(Gen *gen) {
+    freya_a64_ldr(gen, 9, CTX, 80); /* sort guard pointer */
+    freya_a64_ldr(gen, 10, 9, 0);
+    return freya_a64_cbnz(gen, 10);
+}
+
 /* One-step store inline, mirroring emit_store_path in
    general.c: a field step stores the operand top, an index
    step checks the root and index kinds and the bounds and
@@ -1059,6 +1068,8 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
     }
     if (chunk->code[offset + 5] == 0) {
         uint16_t field = freya_jit_read_u16(chunk, offset + 6);
+        size_t helper = emit_sort_guard_active_cbnz(gen);
+        size_t next;
         freya_a64_add_imm(gen, 9, SLOTS, (uint64_t)root * 32,
                           17);
         emit_deref_x9(gen);
@@ -1068,12 +1079,20 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
             emit_deref_x9(gen);
         }
         emit_store_top_x9(gen);
+        next = freya_a64_b_local(gen);
+        freya_a64_patch_here(gen, helper);
+        emit_helper_call(
+            gen, (uintptr_t)&freya_jit_op_build,
+            pack_op(opcode, root, steps, 0), offset, locals,
+            depth);
+        freya_a64_patch_here(gen, next);
         return 1;
     }
     if (chunk->code[offset + 5] == 1) {
-        size_t helper[5];
+        size_t helper[6];
         size_t next;
         size_t i;
+        helper[5] = emit_sort_guard_active_cbnz(gen);
         freya_a64_add_imm(gen, 9, SLOTS, (uint64_t)root * 32,
                           17);
         emit_deref_x9(gen);
@@ -1104,7 +1123,7 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         }
         emit_store_value_x9(gen, -64, 64);
         next = freya_a64_b_local(gen);
-        for (i = 0; i < 5; i++) {
+        for (i = 0; i < 6; i++) {
             freya_a64_patch_here(gen, helper[i]);
         }
         emit_helper_call(
@@ -1669,6 +1688,7 @@ static int emit_core_method_push_inline(Gen *gen,
     freya_a64_ldr(gen, 9, CTX, 56); /* finalizers pointer */
     freya_a64_ldr(gen, 10, 9, 0);
     helper[helper_count++] = freya_a64_cbnz(gen, 10);
+    helper[helper_count++] = emit_sort_guard_active_cbnz(gen);
     freya_a64_ldur_w(gen, 10, TOP, -64); /* receiver kind */
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
     helper[helper_count++] =
@@ -2171,8 +2191,10 @@ FreyaJitCode *freya_jit_compile_general(
                 kind_states, kind_width, offset, slot);
             size_t plain;
             size_t plain2;
-            emit_local_addr(&gen, slot);
+            size_t helper;
+            size_t next;
             if (freya_jit_kind_is_proven(slot_kind)) {
+                emit_local_addr(&gen, slot);
                 if (kind_is_scalar(slot_kind)) {
                     freya_a64_ldp(&gen, 10, 11, TOP, -32);
                     freya_a64_stp(&gen, 10, 11, 9, 0);
@@ -2187,10 +2209,15 @@ FreyaJitCode *freya_jit_compile_general(
             {
                 /* Write through capture and reference cells
                    while the stored value is not a cell of the
-                   same kind, mirroring general.c. */
-                size_t loop = gen.code.count;
+                   same kind, mirroring general.c. While a sort
+                   comparator guard is active the shared
+                   handler decides. */
+                size_t loop;
                 size_t maybe;
                 size_t back;
+                helper = emit_sort_guard_active_cbnz(&gen);
+                emit_local_addr(&gen, slot);
+                loop = gen.code.count;
                 freya_a64_ldur_w(&gen, 11, TOP, -32); /* stored kind */
                 freya_a64_ldr_w(&gen, 10, 9, 0);
                 freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_CELL);
@@ -2208,6 +2235,13 @@ FreyaJitCode *freya_jit_compile_general(
             }
             freya_a64_patch_here(&gen, plain);
             emit_store_top_x9(&gen);
+            next = freya_a64_b_local(&gen);
+            freya_a64_patch_here(&gen, helper);
+            emit_helper_call(
+                &gen, (uintptr_t)&freya_jit_op_build,
+                pack_op(FREYA_OPCODE_STORE_LOCAL, slot, 0, 0),
+                offset, locals, depth);
+            freya_a64_patch_here(&gen, next);
             break;
         }
         case FREYA_OPCODE_STORE_RAW_LOCAL: {
@@ -2216,6 +2250,8 @@ FreyaJitCode *freya_jit_compile_general(
                capture cell when captured. */
             uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
             size_t plain;
+            size_t helper = emit_sort_guard_active_cbnz(&gen);
+            size_t next;
             emit_local_addr(&gen, slot);
             freya_a64_ldr_w(&gen, 10, 9, 0);
             freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_CELL);
@@ -2224,6 +2260,13 @@ FreyaJitCode *freya_jit_compile_general(
             freya_a64_add_imm(&gen, 9, 9, 40, 17); /* items */
             freya_a64_patch_here(&gen, plain);
             emit_store_top_x9(&gen);
+            next = freya_a64_b_local(&gen);
+            freya_a64_patch_here(&gen, helper);
+            emit_helper_call(
+                &gen, (uintptr_t)&freya_jit_op_build,
+                pack_op(FREYA_OPCODE_STORE_RAW_LOCAL, slot, 0, 0),
+                offset, locals, depth);
+            freya_a64_patch_here(&gen, next);
             break;
         }
         case FREYA_OPCODE_RELEASE_LOCAL: {

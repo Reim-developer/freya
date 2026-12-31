@@ -98,6 +98,12 @@ typedef struct {
        when the collector decrement hook would do nothing. */
     size_t *gc_roots_ptr;
     size_t *gc_threshold_ptr;
+    /* Head of the active sort-comparator guard list at 80, or
+       NULL when no comparator sort is running: generated code
+       that stores into a place inline falls back to the shared
+       handler while a guard is active, so the handler can
+       reject a comparator mutating the array being sorted. */
+    void **sort_guard_ptr;
 } FreyaJitContext;
 
 typedef int64_t (*FreyaJitEntry)(FreyaJitContext *context,

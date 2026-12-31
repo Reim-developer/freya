@@ -219,6 +219,12 @@ static FreyaValue *collection_entries(const FreyaValue *collection) {
     return collection->array->items[COLLECTION_BACKING].array->items;
 }
 
+FreyaValue *freya_vm_collection_entries(FreyaValue *collection,
+                                        size_t *count_out) {
+    *count_out = collection_count(collection);
+    return collection_entries(collection);
+}
+
 /* Value slots the packed bucket region occupies: four 64-bit
    buckets per 32-byte value slot, at least one slot. */
 static size_t collection_bucket_slots(size_t bucket_count) {

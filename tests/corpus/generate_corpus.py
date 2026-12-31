@@ -1428,6 +1428,64 @@ def runtime_error_case(axes):
          "IMMUTABLE VALUE VARIABLE received: integer = channel.recv() "
          "OTHERWISE ABSENT\nprint(received)", "error["),
         (f"print((ARRAY {a} END) AT (0 - 1))", "error["),
+        ("MUTABLE VALUE VARIABLE items: SHARED ARRAY OF integer = "
+         f"ARRAY {a}, {a} + 1 END AS SHARED ARRAY OF integer\n"
+         "items.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE "
+         "items (IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: "
+         "integer) RETURNS IMMUTABLE VALUE integer:\n"
+         "\titems.push(x)\n"
+         "\tRETURN x - y\n"
+         "END)",
+         "sort comparator mutated"),
+        ("MUTABLE VALUE VARIABLE items: ARRAY OF integer = "
+         f"ARRAY {a}, {a} + 1 END\n"
+         "items.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE "
+         "items (IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: "
+         "integer) RETURNS IMMUTABLE VALUE integer:\n"
+         "\tBIND x TO items AT 0\n"
+         "\tRETURN x - y\n"
+         "END)",
+         "sort comparator mutated"),
+        ("MUTABLE VALUE VARIABLE items: ARRAY OF integer = "
+         f"ARRAY {a} + 2, {a}, {a} + 1 END\n"
+         "MUTABLE VALUE VARIABLE outer: ARRAY OF (ARRAY OF "
+         "integer) = ARRAY items, items END\n"
+         "(outer AT 0).sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+         "VALUE outer (IMMUTABLE VALUE x: integer, IMMUTABLE "
+         "VALUE y: integer) RETURNS IMMUTABLE VALUE integer:\n"
+         "\t(outer AT 0).push(x)\n"
+         "\tRETURN x - y\n"
+         "END)",
+         "sort comparator mutated"),
+        ("MUTABLE VALUE VARIABLE items: ARRAY OF integer = "
+         f"ARRAY {a} + 2, {a}, {a} + 1 END\n"
+         "MUTABLE VALUE VARIABLE outer: ARRAY OF (ARRAY OF "
+         "integer) = ARRAY items, items END\n"
+         "(outer AT 0).sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+         "VALUE outer (IMMUTABLE VALUE x: integer, IMMUTABLE "
+         "VALUE y: integer) RETURNS IMMUTABLE VALUE integer:\n"
+         "\touter.reverse()\n"
+         "\tRETURN x - y\n"
+         "END)",
+         "sort comparator mutated"),
+        ("MUTABLE VALUE VARIABLE items: ARRAY OF integer = "
+         f"ARRAY {a} + 2, {a}, {a} + 1 END\n"
+         "MUTABLE VALUE VARIABLE maybe: Maybe OF (ARRAY OF "
+         "integer) = Some(items)\n"
+         "MATCH maybe:\n"
+         "\tCASE Some(MUTABLE REFERENCE ys):\n"
+         "\t\tys.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+         "VALUE maybe (IMMUTABLE VALUE x: integer, IMMUTABLE "
+         "VALUE y: integer) RETURNS IMMUTABLE VALUE integer:\n"
+         "\t\t\tBIND None TO maybe\n"
+         "\t\t\tRETURN x - y\n"
+         "\t\tEND)\n"
+         "\tEND\n"
+         "\tCASE None:\n"
+         "\t\tprint(0)\n"
+         "\tEND\n"
+         "END",
+         "sort comparator mutated"),
     ]
     body, needle = faults[fault_i % len(faults)]
     contexts = [
@@ -1495,6 +1553,42 @@ def sharing_case(axes):
              f"MUTABLE VALUE VARIABLE value: integer = "
              f"(alias AT 1) + len(alias)",
              (b + 3) if shared else (b + 2)),
+            # A bare copy at another index place mutates
+            # freely inside the comparator and keeps its
+            # mutation; the SHARED form sorts a clone copy
+            # instead, because its index place is an alias.
+            ((f"MUTABLE VALUE VARIABLE copy: ARRAY OF integer "
+              f"= items.clone()\n"
+              f"MUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+              f"items.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+              f"VALUE copy, MUTABLE VALUE done (IMMUTABLE VALUE "
+              f"x: integer, IMMUTABLE VALUE y: integer) RETURNS "
+              f"IMMUTABLE VALUE integer:\n"
+              f"\tIF NOT done:\n"
+              f"\t\tBIND TRUE TO done\n"
+              f"\t\tcopy.push({a})\n"
+              f"\tEND\n"
+              f"\tRETURN x - y\n"
+              f"END)\n"
+              f"MUTABLE VALUE VARIABLE value: integer = "
+              f"len(copy) + (items AT 0)")
+             if shared else
+             (f"MUTABLE VALUE VARIABLE outer: ARRAY OF (ARRAY "
+              f"OF integer) = ARRAY items, items END\n"
+              f"MUTABLE VALUE VARIABLE done: boolean = FALSE\n"
+              f"items.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE "
+              f"VALUE outer, MUTABLE VALUE done (IMMUTABLE VALUE "
+              f"x: integer, IMMUTABLE VALUE y: integer) RETURNS "
+              f"IMMUTABLE VALUE integer:\n"
+              f"\tIF NOT done:\n"
+              f"\t\tBIND TRUE TO done\n"
+              f"\t\t(outer AT 1).push({a})\n"
+              f"\tEND\n"
+              f"\tRETURN x - y\n"
+              f"END)\n"
+              f"MUTABLE VALUE VARIABLE value: integer = "
+              f"len(outer AT 1) + (items AT 0)"),
+             3 + min(a, b)),
         ]
     elif container_i == 1:
         decl = (f"MUTABLE VALUE VARIABLE items: {prefix}Map OF "
@@ -1539,6 +1633,10 @@ def sharing_case(axes):
              f"VARIABLE value: integer = len(alias) + "
              f"alias.get(\"z\").value_or(0)",
              (1 + a) if shared else 2),
+            (f"items.insert(\"c\", {a})\n"
+             f"items.remove(\"c\")\nMUTABLE VALUE VARIABLE "
+             f"value: integer = len(alias)",
+             2),
         ]
     else:
         decl = (f"MUTABLE VALUE VARIABLE items: {prefix}Set OF "
@@ -1577,6 +1675,10 @@ def sharing_case(axes):
              f"integer = len(alias)", 1 if shared else base),
             (f"MUTABLE VALUE VARIABLE value: integer = "
              f"CHOOSE {a} WHEN {b} IN alias OTHERWISE {b}", a),
+            (f"items.add({a} + 300000)\n"
+             f"items.remove({a} + 300000)\nMUTABLE VALUE "
+             f"VARIABLE value: integer = len(alias)",
+             base),
         ]
     body, value = ops[op_i]
     prelude_k, body_k, lines = int_sink(sink_i % 12, b)
@@ -1793,14 +1895,14 @@ FAMILIES = [
     ("float", [10, 10, 8, len(A_POOL) ** 2], float_case),
     ("container", [4, 12, 12, len(A_POOL) ** 2],
      container_case),
-    ("sharing", [12, 12, 3, 2, len(A_POOL) ** 2],
+    ("sharing", [13, 12, 3, 2, len(A_POOL) ** 2],
      sharing_case),
     ("trait-sharing", [9, 12, 3, 2, len(A_POOL) ** 2],
      trait_sharing_case),
     ("declaration", [12, 3, 12, len(A_POOL) ** 2],
      declaration_case),
     ("hostile", [14, 4, len(A_POOL) ** 2], hostile_case),
-    ("runtime-error", [8, 4, len(A_POOL) ** 2],
+    ("runtime-error", [13, 4, len(A_POOL) ** 2],
      runtime_error_case),
 ]
 

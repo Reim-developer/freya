@@ -268,6 +268,8 @@ static int core_method_aux_ok(const FreyaCompiledProgram *program,
                aux == FREYA_TYPE_U32 || aux == FREYA_TYPE_U64;
     case FREYA_CORE_ITER_SUM_FLOAT:
         return aux == FREYA_TYPE_FLOAT || aux == FREYA_TYPE_F32;
+    case FREYA_CORE_ARRAY_SORT:
+        return aux == 0 || aux == FREYA_CORE_AUX_SORT_PLACE;
     default:
         return method <= FREYA_CORE_ARRAY_CLEAR;
     }
@@ -719,6 +721,33 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
              writeback >= function->max_locals) ||
             !core_method_aux_ok(program, method, aux)) {
             return 0;
+        }
+        if (aux & FREYA_CORE_AUX_SORT_PLACE) {
+            /* Trailing receiver place operands: root and
+               index locals inside the frame, bounded steps. */
+            uint16_t root = freya_jit_read_u16(chunk, offset + 9);
+            uint16_t steps =
+                freya_jit_read_u16(chunk, offset + 11);
+            size_t i;
+            size_t index_at = offset + 13 + (size_t)steps * 3;
+            if (method != FREYA_CORE_ARRAY_SORT || argc != 2 ||
+                root >= function->max_locals || steps == 0 ||
+                steps > 80) {
+                return 0;
+            }
+            for (i = 0; i < steps; i++) {
+                uint8_t kind = chunk->code[offset + 13 + i * 3];
+                if (kind > 2) {
+                    return 0;
+                }
+                if (kind == 1) {
+                    if (freya_jit_read_u16(chunk, index_at) >=
+                        function->max_locals) {
+                        return 0;
+                    }
+                    index_at += 2;
+                }
+            }
         }
         need = argc;
         delta = 1 - (long)argc;

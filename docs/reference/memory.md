@@ -63,9 +63,25 @@ Mutation rules follow the form, and the difference is explicit:
 - A `SHARED` container mutating method mutates the shell and rebinds
   no place, so it is allowed through an immutable binding, field, or
   element, and every alias observes the change. Sorting a `SHARED`
-  array sorts a copy of the spine and swaps it into the shell, so a
-  comparator that mutates the same shared array has that mutation
-  overwritten by the swap.
+  array sorts a copy of the spine and swaps it into the shell.
+- A sort comparator must not mutate the array being sorted, through
+  a `SHARED` alias, a captured or reference binding, or a field or
+  index place: `push`, `pop`, `insert`, `remove`, `reverse`,
+  `clear`, a nested `sort`, an element `BIND`, and rebinding the
+  sorted binding are a runtime error naming the sort comparator
+  mutation. The attempted mutation does not happen and the sort
+  installs nothing, so the array keeps its pre-sort contents.
+  Mutating a different array, including a bare copy of the sorted
+  array reached through another field, index, tuple, or payload
+  place, and sorting a different array inside the comparator are
+  unaffected: a bare copy is a different array under value
+  semantics, and only the exact sorted place (or a `SHARED` alias
+  of the sorted shell) is protected. Replacing an ancestor place,
+  or moving or removing the sorted element inside an ancestor
+  array, so the sorted place would change is the same mutation;
+  a sibling change, an append to the ancestor, and an
+  identity-preserving ancestor replacement stand, at any
+  ancestor depth.
 - A `MUTABLE VALUE SELF` method mutates a copy and writes it back
   to the receiver place on return: a mutable variable, or a
   mutable field, tuple element, array element, or map entry of

@@ -82,6 +82,8 @@ _Static_assert(offsetof(FreyaJitContext, gc_threshold_ptr) == 72,
                "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, finalizers_ptr) == 56,
                "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, sort_guard_ptr) == 80,
+               "ctx layout");
 #endif /* FREYA_JIT_SUPPORTED */
 
 /* Slot stores void or store the new value before releasing the old
@@ -404,6 +406,12 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
     case FREYA_OPCODE_BUILD_STRING:
         freya_vm_build_string(vm, chunk, (size_t)offset + 1, span);
         break;
+    case FREYA_OPCODE_STORE_LOCAL:
+    case FREYA_OPCODE_STORE_RAW_LOCAL:
+        freya_vm_op_store_local(
+            vm, 0, first,
+            opcode == FREYA_OPCODE_STORE_RAW_LOCAL, span);
+        break;
     case FREYA_OPCODE_STORE_PATH:
         freya_vm_op_store_path(vm, 0, chunk, (size_t)offset + 5, first,
                                second, span);
@@ -508,7 +516,17 @@ int freya_jit_op_core_method(FreyaJitContext *context,
                              FreyaJitFrame *frame, uint64_t packed,
                              int offset) {
     FreyaVm *vm = helper_vm(context);
-    FreyaSpan span = helper_span(vm, frame, offset);
+    size_t function = helper_function(frame);
+    const FreyaChunk *chunk =
+        &vm->program->functions[function].chunk;
+    FreyaSpan span = chunk->spans[offset];
+    FreyaSortPlaceOperands place;
+    const FreyaSortPlaceOperands *place_ptr = NULL;
+    if (packed_u16(packed, 48) & FREYA_CORE_AUX_SORT_PLACE) {
+        freya_vm_decode_sort_place(chunk, (size_t)offset + 9,
+                                   &place);
+        place_ptr = &place;
+    }
     if (helper_begin(vm, frame) != 0) {
         return -1;
     }
@@ -516,7 +534,8 @@ int freya_jit_op_core_method(FreyaJitContext *context,
                               (FreyaCoreMethod)packed_u16(packed, 0),
                               packed_u16(packed, 16),
                               packed_u16(packed, 32),
-                              packed_u16(packed, 48), span);
+                              packed_u16(packed, 48), place_ptr,
+                              span);
     return helper_finish(vm, frame);
 }
 
@@ -529,8 +548,8 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
     FreyaVm *vm = helper_vm(context);
     FreyaValue value;
     size_t i;
+    FreyaSpan span = helper_span(vm, frame, offset);
     (void)packed;
-    (void)offset;
     if (helper_begin(vm, frame) != 0) {
         return -1;
     }
@@ -540,8 +559,8 @@ int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
            does, through a capture or reference cell in the
            target; a self slot shared through a cell copies
            instead. See freya_vm_writeback_self. */
-        freya_vm_writeback_self(&vm->stack[0],
-                                frame->writeback_value);
+        freya_vm_writeback_self(vm, &vm->stack[0],
+                                frame->writeback_value, span);
     }
     /* Reverse order, mirroring the VM RETURN handler:
        operand temporaries first, then locals newest
