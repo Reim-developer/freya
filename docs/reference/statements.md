@@ -224,10 +224,36 @@ position ends iteration. Rebinding the original variable does not
 affect the loop. Strings are immutable. Map and set iteration runs
 over a snapshot taken at loop start in both forms, so mutating the
 collection during
-iteration does not affect the snapshot. A named user iterator,
-including a named container iterating through its `Iterator`
-implement, advances in place and must be mutable; a temporary
-iterator is owned by the loop.
+iteration does not affect the snapshot.
+
+A user iterator, including a container iterating through its
+`Iterator` implement, advances in place when it is a named
+variable or a place: a mutable field, tuple element, array
+element, or map entry of a mutable or reference root, nested
+through such steps, or a reference field. The place must be
+mutable under the same rule as a mutable-self method receiver;
+an immutable root or field is `E0601`. Its index and key
+operands evaluate once before the loop. Each `next` advance
+writes back into the place before the loop body runs and
+before the loop ends on `None`, so `BREAK`, `CONTINUE`,
+`RETURN`, and an error in the body each observe every advance
+exactly once, and a second loop over the place resumes where
+the first stopped. The place reloads before each advance, so
+mutating or replacing it in the body is what the next
+iteration advances; removing the map entry or shrinking the
+array past the saved index makes the next advance a runtime
+error. The write-back copy-on-writes a bare spine, so a bare
+alias of the root or container does not observe the advance,
+while a `SHARED` container iterator drains through its
+aliases and a reference field advances through its cell. An
+error inside `next` itself stores nothing, exactly as a
+mutable-self method call on the place. A temporary iterator,
+including a place rooted at a temporary, is owned by the
+loop. An `Iterator OF T` adapter or generator and a
+`SHARED DYNAMIC Iterator OF T` value are shared cursors whose
+advance is already visible through their place, so nothing
+stores back; a dynamic place still must be mutable, as a
+named dynamic iterator must.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -247,6 +273,52 @@ END FUNCTION main
 ```text
 1
 20
+3
+```
+
+```freya run
+PRIVATE STRUCTURE Counter:
+    PUBLIC MUTABLE VALUE FIELD current: integer
+    PUBLIC MUTABLE VALUE FIELD limit: integer
+END STRUCTURE Counter
+
+IMPLEMENT Iterator OF integer FOR Counter:
+    PUBLIC FUNCTION next(MUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE Maybe OF integer:
+        IF SELF.current GREATER THAN OR EQUAL SELF.limit:
+            RETURN None
+        END
+
+        IMMUTABLE VALUE VARIABLE value: integer = SELF.current
+        BIND SELF.current + 1 TO SELF.current
+        RETURN Some(value)
+    END FUNCTION next
+END IMPLEMENT Counter
+
+PRIVATE STRUCTURE Holder:
+    PUBLIC MUTABLE VALUE FIELD counter: Counter
+END STRUCTURE Holder
+
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    MUTABLE VALUE VARIABLE holder: Holder = NEW Holder(counter: NEW Counter(current: 0, limit: 3))
+    FOR IMMUTABLE VALUE n: integer IN holder.counter:
+        print(n)
+        BREAK
+    END
+
+    FOR IMMUTABLE VALUE n: integer IN holder.counter:
+        print(n)
+    END
+
+    print(holder.counter.current)
+END FUNCTION main
+```
+
+**Results**
+
+```text
+0
+1
+2
 3
 ```
 

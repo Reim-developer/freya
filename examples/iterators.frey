@@ -1,7 +1,8 @@
 COMMENT
 	DESCRIPTION
 	Enumerations, match, Maybe, and the iterator protocol: for-in over
-	arrays, strings, ranges, and a user-defined iterator. A binding
+	arrays, strings, ranges, a user-defined iterator, and an
+	iterator stored in a place, which advances in place. A binding
 	named after an enumeration variant declares the shadow with
 	SHADOW; the variant stays available qualified.
 	Run with: freya run examples/iterators.frey
@@ -28,6 +29,10 @@ IMPLEMENT Iterator OF integer FOR Counter:
 		RETURN Some(value)
 	END FUNCTION next
 END IMPLEMENT Counter
+
+PRIVATE STRUCTURE Holder:
+	PUBLIC MUTABLE VALUE FIELD counter: Counter
+END STRUCTURE Holder
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE shape: Shape = Shape::Circle(2.0)
@@ -64,4 +69,16 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	END
 
 	print(counter.current)
+
+	MUTABLE VALUE VARIABLE holder: Holder = NEW Holder(counter: NEW Counter(current: 0, limit: 3))
+	FOR IMMUTABLE VALUE n: integer IN holder.counter:
+		print(n)
+		BREAK
+	END
+
+	FOR IMMUTABLE VALUE n: integer IN holder.counter:
+		print(n)
+	END
+
+	print(holder.counter.current)
 END FUNCTION main

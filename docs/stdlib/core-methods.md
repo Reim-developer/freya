@@ -266,8 +266,8 @@ consumption, and `take` on an infinite user iterator terminates. An
 the adapter is built, elements are read live by index, and
 reassigning the source variable does not affect the adapter. A
 user-iterator source is copied into the adapter; advancing the
-adapter does not write back to the original variable, unlike direct
-`FOR` over a named iterator.
+adapter does not write back to the original variable or place,
+unlike direct `FOR` over a named or place iterator.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
