@@ -211,8 +211,8 @@ Manages the package dependencies declared in `deps.frey`.
 it is a registry dependency under the given constraint (`*`
 when none is written), `--path <dir>` names a local package
 directory, and `--git <url>` a git source pinned by
-`--tag <tag>` or `--rev <rev>` (one of the two, not both),
-with `--subdir <dir>` selecting a package inside the
+exactly one of `--tag <tag>`, `--rev <rev>`, or
+`--branch <branch>`, with `--subdir <dir>` selecting a
 repository. `install` resolves and installs every declared
 dependency and writes `freya.lock` with the exact version,
 source, and tree hash of each, so the install is

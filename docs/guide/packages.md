@@ -31,10 +31,12 @@ END
 
 A `path` dependency names the package directory relative
 to this package's root. A `git` dependency names the
-clone URL and, explicitly, the `tag:` or `rev:` to check
-out; naming neither tracks the default branch, and
-naming both is rejected. A package that lives in a
-subdirectory of a larger repository names it with
+clone URL and, explicitly, exactly one revision to check
+out: `tag:`, `rev:`, or `branch:`. Naming none or more
+than one is rejected; a branch is written out, `main`
+included, so the same manifest never resolves to
+whatever a remote default branch holds that day. A
+package that lives in a subdirectory of a larger repository names it with
 `subdir:` -- Hippo, in `libs/hippo` of the Freya
 repository, is the example above. Only the named
 subdirectory is installed, the lockfile records it
@@ -76,10 +78,11 @@ directory as package `app`: the `deps.frey` manifest, a
 `build.frey` declaring one test target named
 `<package>-tests`, `src/main.frey`, and
 `tests/<package>_test.frey`.
-`freya pkg add <name> [--path <dir> | --git <url> [--tag <tag> | --rev <rev>] [--subdir <dir>] | <constraint>]`
+`freya pkg add <name> [--path <dir> | --git <url> (--tag <tag> | --rev <rev> | --branch <branch>) [--subdir <dir>] | <constraint>]`
 records the dependency in `deps.frey` and installs it.
-The add is atomic: when the install fails -- a tag or rev
-that does not exist on the remote, an unreachable remote
+The add is atomic: when the install fails -- a tag, rev,
+or branch that does not exist on the remote, an
+unreachable remote
 -- `deps.frey` is restored exactly as it was and no
 success is reported, so fixing the pin and retrying the
 same add works.
@@ -146,7 +149,7 @@ before. The store entry directory itself must be a
 real directory, not a link out of the store. A git
 dependency is cloned with the system git into a staging
 directory inside the store, the named
-tag or rev is checked out, the package (or its
+tag, rev, or branch is checked out, the package (or its
 `subdir:`) is installed, and the staging clone is
 removed; no clone remains in the project. Package paths
 are literal filesystem paths: spaces, quotes, and other

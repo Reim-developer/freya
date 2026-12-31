@@ -72,6 +72,16 @@ in the superseded 0.2.0 section.
   `freya_embed_config_unrestricted()`, so a full grant is
   visible at the call site by name. Bits outside
   `FREYA_EMBED_CAP_ALL` grant nothing.
+- A git dependency in `deps.frey` names exactly one
+  revision -- `tag:`, `rev:`, or the new `branch:` --
+  and naming none or more than one is an analysis
+  error, so no manifest resolves to whatever a remote
+  default branch holds on the day of the install; a
+  branch is written out, `main` included. `freya pkg
+  add --git` likewise requires exactly one of `--tag`,
+  `--rev`, or `--branch` and records the pin it was
+  given. Pinned dependencies install and lock exactly
+  as before, a branch as `git:<url>@<branch>`.
 - A wider `IMMUTABLE VALUE` variable reload that the
   rest of its block only reads through its fields no
   longer copies the bound value: when the remaining
