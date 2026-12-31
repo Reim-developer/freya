@@ -1922,6 +1922,139 @@ static void container_trait_session() {
     }
 }
 
+/* One alias name in three modules names three declarations:
+   alpha Rows is the bare form, beta Rows is the SHARED form,
+   and the main Rows is a bare string array. Exact-form member
+   resolution expands each alias through its own declaration,
+   qualified or not, never through a same-named alias in
+   another module. */
+static void alias_identity_session(const std::string &root) {
+    using namespace freya::lsp;
+    std::string dir = root + "/alias-identity";
+    make_dir(dir);
+    static const char *ALPHA =
+        "PUBLIC TYPE Rows = ARRAY OF integer\n"
+        "PRIVATE TRAIT Show:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
+        "END TRAIT Show\n"
+        "IMPLEMENT Show FOR ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"alpha bare\"\n"
+        "\tEND FUNCTION show\n"
+        "END IMPLEMENT ARRAY\n";
+    static const char *BETA =
+        "PUBLIC TYPE Rows = SHARED ARRAY OF integer\n"
+        "PRIVATE TRAIT Show:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
+        "END TRAIT Show\n"
+        "IMPLEMENT Show FOR SHARED ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"beta shared\"\n"
+        "\tEND FUNCTION show\n"
+        "END IMPLEMENT ARRAY\n";
+    static const char *ALIAS_MAIN =
+        "FROM alpha IMPORT alpha\n"
+        "FROM beta IMPORT beta\n"
+        "PRIVATE TYPE Rows = ARRAY OF string\n"
+        "PRIVATE TRAIT Show:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
+        "END TRAIT Show\n"
+        "IMPLEMENT Show FOR ARRAY OF string:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: ARRAY OF string) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"main strings\"\n"
+        "\tEND FUNCTION show\n"
+        "END IMPLEMENT ARRAY\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE a: alpha::Rows = ARRAY 1 END\n"
+        "\tIMMUTABLE VALUE VARIABLE b: beta::Rows = ARRAY 1 END AS SHARED ARRAY OF integer\n"
+        "\tIMMUTABLE VALUE VARIABLE ys: Rows = ARRAY \"x\" END\n"
+        "\tprint(a.show())\n"
+        "\tprint(b.show())\n"
+        "\tprint(ys.show())\n"
+        "END FUNCTION main\n";
+    check(write_file(dir + "/alpha.frey", ALPHA),
+          "alias identity write alpha");
+    check(write_file(dir + "/beta.frey", BETA),
+          "alias identity write beta");
+    check(write_file(dir + "/main.frey", ALIAS_MAIN),
+          "alias identity write main");
+    check(write_file(
+              dir + "/build.frey",
+              "FROM std IMPORT build\n"
+              "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+              "\tb.crate(\"alpha\", root: \"alpha.frey\")\n"
+              "\tb.crate(\"beta\", root: \"beta.frey\")\n"
+              "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+              "\tRETURN b.graph(ARRAY app END)\n"
+              "END FUNCTION targets\n"),
+          "alias identity write build");
+    Index index;
+    index.setWorkspaceRoots({dir});
+    Features features(index, PositionEncoding::Utf8,
+                      ServerOptions{});
+    auto add = [&](const char *name, const char *text) {
+        std::string path = dir + "/" + name;
+        auto snapshot = ParsedAst::build(
+            "file://" + path, path, text, 1, false);
+        index.updateDynamic(snapshot);
+        return snapshot;
+    };
+    add("alpha.frey", ALPHA);
+    add("beta.frey", BETA);
+    auto snapshot = add("main.frey", ALIAS_MAIN);
+    auto call = [&](auto method, const char *needle,
+                    int offset) {
+        JsonBuilder json;
+        std::size_t at = std::string(ALIAS_MAIN).find(needle) +
+                         static_cast<std::size_t>(offset);
+        JsonBuilder::Value result =
+            (features.*method)(json, snapshot, at);
+        json.setRoot(result);
+        return json.serialize();
+    };
+    std::string alpha_hover =
+        call(&Features::hover, "a.show()", 3);
+    check(contains(alpha_hover, "ARRAY OF integer::show") &&
+              !contains(alpha_hover,
+                        "SHARED ARRAY OF integer::show"),
+          "alias identity alpha qualified bare hover");
+    std::string beta_hover =
+        call(&Features::hover, "b.show()", 3);
+    check(contains(beta_hover,
+                   "SHARED ARRAY OF integer::show"),
+          "alias identity beta qualified shared hover");
+    std::string main_hover =
+        call(&Features::hover, "ys.show()", 4);
+    check(contains(main_hover, "ARRAY OF string::show"),
+          "alias identity main unqualified hover");
+    std::string alpha_completion =
+        call(&Features::completion, "a.show()", 2);
+    check(contains(alpha_completion,
+                   "ARRAY OF integer::show") &&
+              !contains(alpha_completion,
+                        "SHARED ARRAY OF integer::show") &&
+              !contains(alpha_completion,
+                        "ARRAY OF string::show"),
+          "alias identity alpha completion exact form");
+    std::string beta_completion =
+        call(&Features::completion, "b.show()", 2);
+    check(contains(beta_completion,
+                   "SHARED ARRAY OF integer::show") &&
+              !contains(beta_completion,
+                        "ARRAY OF string::show"),
+          "alias identity beta completion exact form");
+    std::string beta_definition =
+        call(&Features::definition, "b.show()", 3);
+    check(contains(beta_definition, "beta.frey") &&
+              !contains(beta_definition, "alpha.frey"),
+          "alias identity beta definition module");
+    for (const char *name :
+         {"alpha.frey", "beta.frey", "main.frey", "build.frey"}) {
+        std::remove((dir + "/" + name).c_str());
+    }
+    remove_dir(dir);
+}
+
 int main() {
     char directory[512];
 #if defined(_WIN32)
@@ -2139,6 +2272,7 @@ int main() {
     database_session();
     completion_cache_session();
     container_trait_session();
+    alias_identity_session(root);
     std::remove((root + "/lib.frey").c_str());
     std::remove((root + "/main.frey").c_str());
     std::remove((root + "/build.frey").c_str());

@@ -692,7 +692,9 @@ JsonBuilder::Value Features::completion(
         }
         std::string base = baseOf(receiverType);
         std::string expandedReceiver =
-            resolver.expandAliasType(receiverType);
+            resolver.expandAliasType(receiverType, snapshot);
+        FeatureResolver::ReceiverForm receiverForm =
+            resolver.receiverForm(receiverType, snapshot);
         allFiles = index_.allFiles();
         for (const auto &file : allFiles) {
             for (const Symbol &symbol : file->file().symbols) {
@@ -701,7 +703,7 @@ JsonBuilder::Value Features::completion(
                     (receiverType.empty()
                          ? symbol.container == base
                          : resolver.symbolMatchesReceiver(
-                               symbol, receiverType))) {
+                               symbol, receiverForm, snapshot))) {
                     addSymbol(symbol);
                 }
             }
