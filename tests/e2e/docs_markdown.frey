@@ -30,7 +30,9 @@ COMMENT
 	and narrow: a compile-error block the formatter must
 	refuse because it does not lex or parse carries the
 	unformatted option, and the suite proves the refusal
-	instead of accepting the layout.
+	instead of accepting the layout. A fence indented
+	inside a list item is extracted with that indent
+	stripped from its body, so it is audited the same.
 
 	Multi-file examples use a group: companion blocks are
 	marked "freya file group=<name> file=<path>" and the
@@ -130,15 +132,16 @@ PUBLIC FUNCTION parse_page(IMMUTABLE VALUE rel: string,
 	WHILE index LESS THAN len(lines):
 		IMMUTABLE VALUE VARIABLE line: string = lines AT index
 
-		IF line.starts_with("```"):
-			IMMUTABLE VALUE VARIABLE info: ARRAY OF string = strings::words(line AT 3..)
+		IF fence_indent(line) GREATER THAN OR EQUAL 0:
+			IMMUTABLE VALUE VARIABLE indent: integer = fence_indent(line)
+			IMMUTABLE VALUE VARIABLE info: ARRAY OF string = strings::words(line AT (indent + 3)..)
 			IMMUTABLE VALUE VARIABLE start: integer = index + 1
 			MUTABLE VALUE VARIABLE body: ARRAY OF string = ARRAY END
 
 			BIND index + 1 TO index
 
-			WHILE index LESS THAN len(lines) AND NOT lines AT index.starts_with("```"):
-				body.push(lines AT index)
+			WHILE index LESS THAN len(lines) AND fence_indent(lines AT index) LESS THAN 0:
+				body.push(dedent(lines AT index, indent))
 				BIND index + 1 TO index
 			END
 
@@ -211,7 +214,7 @@ PUBLIC FUNCTION anchors(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE AR
 	MUTABLE VALUE VARIABLE in_fence: boolean = FALSE
 
 	FOR IMMUTABLE VALUE line: string IN strings::lines(text):
-		IF line.starts_with("```"):
+		IF fence_indent(line) GREATER THAN OR EQUAL 0:
 			BIND NOT in_fence TO in_fence
 		ELSE IF NOT in_fence:
 			IMMUTABLE VALUE VARIABLE heading: string = heading_text(line)
@@ -296,6 +299,41 @@ PRIVATE FUNCTION stale_issues(IMMUTABLE VALUE rel: string, IMMUTABLE VALUE start
 
 	RETURN issues
 END FUNCTION stale_issues
+
+COMMENT
+	DESCRIPTION
+	Leading spaces before a fence marker, or -1 when the
+	line is not a fence. A fence inside a list item is
+	indented to the item, and its body carries the same
+	indent; both still count, so no Freya block hides
+	from the audit by sitting in a list.
+	END DESCRIPTION
+END COMMENT
+PRIVATE FUNCTION fence_indent(IMMUTABLE VALUE line: string) RETURNS IMMUTABLE VALUE integer:
+	MUTABLE VALUE VARIABLE count: integer = 0
+
+	WHILE count LESS THAN len(line) AND line AT count..(count + 1) EQUAL " ":
+		BIND count + 1 TO count
+	END
+
+	IF (line AT count..).starts_with("```"):
+		RETURN count
+	END
+
+	RETURN 0 - 1
+END FUNCTION fence_indent
+
+PRIVATE FUNCTION dedent(IMMUTABLE VALUE line: string,
+	IMMUTABLE VALUE indent: integer) RETURNS IMMUTABLE VALUE string:
+	MUTABLE VALUE VARIABLE count: integer = 0
+
+	WHILE count LESS THAN indent AND count LESS THAN len(line) AND line AT count..(count + 1) EQUAL
+		" ":
+		BIND count + 1 TO count
+	END
+
+	RETURN line AT count..
+END FUNCTION dedent
 
 PRIVATE FUNCTION is_mode(IMMUTABLE VALUE mode: string) RETURNS IMMUTABLE VALUE boolean:
 	IMMUTABLE VALUE VARIABLE modes: ARRAY OF string =

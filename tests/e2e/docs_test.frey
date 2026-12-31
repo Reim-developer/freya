@@ -38,14 +38,14 @@ COMMENT
 END COMMENT
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_PAGES: integer = 69
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_DOCS_PAGES: integer = 66
-PRIVATE IMMUTABLE VALUE CONSTANT PIN_EXAMPLES: integer = 191
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_EXAMPLES: integer = 192
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_RUN: integer = 117
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_CHECK: integer = 15
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_COMPILE_ERROR: integer = 12
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_RUNTIME_ERROR: integer = 5
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_TEST: integer = 5
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_FILE: integer = 7
-PRIVATE IMMUTABLE VALUE CONSTANT PIN_FRAGMENT: integer = 30
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_FRAGMENT: integer = 31
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_LINKS: integer = 426
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_ANCHORS: integer = 53
 
@@ -60,7 +60,7 @@ COMMENT
 	twelve count pins above.
 	END DESCRIPTION
 END COMMENT
-PRIVATE IMMUTABLE VALUE CONSTANT PIN_TOTAL: integer = 1243
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_TOTAL: integer = 1246
 
 PRIVATE CLASS Docs:
 	PRIVATE MUTABLE VALUE FIELD h: harness::Harness
@@ -571,6 +571,14 @@ PRIVATE CLASS Docs:
 		SELF.check("fragment declaration", len(fragment.examples) EQUAL 1 AND
 			len(fragment.examples AT 0.issues) EQUAL 0 AND fragment.examples AT 0.mode EQUAL
 			"fragment", "fragment page did not extract as one well-formed fragment")
+
+		IMMUTABLE VALUE VARIABLE indented: markdown::Page =
+			markdown::parse_page("teeth.md",
+			"  ```freya fragment\n  FROM std IMPORT strings\n  ```\n")
+
+		SELF.check("indented fence teeth", len(indented.examples) EQUAL 1 AND
+			len(indented.examples AT 0.issues) EQUAL 0 AND indented.examples AT 0.source EQUAL
+			"FROM std IMPORT strings\n", "an indented fragment fence was not extracted dedented")
 
 		IMMUTABLE VALUE VARIABLE misused: markdown::Page =
 			markdown::parse_page("teeth.md",

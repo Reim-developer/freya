@@ -61,7 +61,7 @@ END FUNCTION main
   tree, never a file or a path relative to the importing
   file, and then the names it binds:
 
-  ```text
+  ```freya fragment
   FROM std::build IMPORT Builder
   FROM std::build IMPORT Builder AS BuildBuilder
   FROM std::build IMPORT Builder, Runner AS BuildRunner
