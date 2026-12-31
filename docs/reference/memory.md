@@ -276,7 +276,16 @@ Heap values are reference-counted and released deterministically
 when their last reference goes away: at scope exit, on
 reassignment, and when a containing array or structure is released. A
 long-running program that drops its references runs in bounded
-memory.
+memory. Releasing a deeply nested value does not recurse with its
+depth: a chain built iteratively in a loop, however deep, is torn
+down on an explicit worklist, with children released in reverse
+construction order, so deferred cleanups of suspended generators
+held in a container run newest first, exactly as locals release at
+a scope exit. Cycle collection walks nested contents the same
+way. The worklist is runtime scratch bounded by the nesting depth
+being torn down; it is not charged to an embedding memory cap, so
+a teardown already in progress always completes, and it grows
+only through the ordinary fatal out-of-memory path.
 
 Reference cycles are collected automatically. A cycle is
 constructible, for example a `STRUCTURE Node` with an `items: SHARED ARRAY OF Node`

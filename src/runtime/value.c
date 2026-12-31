@@ -28,6 +28,30 @@ static FREYA_TLS FreyaMemoryCapHandler memory_cap_handler;
 static FREYA_TLS void *memory_cap_userdata;
 static FreyaArrayPoolHook pool_hook;
 
+/* Iterative teardown worklist; see freya_value_release_slow.
+   One frame per container level being torn down: the container
+   value (its storage stays allocated until the frame is
+   exhausted and pooled) and how many children remain to
+   release, counted down so children release in reverse
+   construction order exactly as the recursive walk did.
+   Thread-local and retained across releases like the pools,
+   so a warmed teardown allocates nothing; capacity grows to
+   the deepest teardown this thread has run and is freed by
+   freya_runtime_release_pools on worker exit. The worklist
+   is runtime scratch, not program heap: it is not charged
+   to the embedding memory cap (the collector stacks in gc.c
+   are uncharged the same way), so a teardown already in
+   progress can never be interrupted by a cap breach, and
+   growing it fails only through freya_xrealloc, the fatal
+   E1008 out-of-memory exit, never silently. */
+typedef struct ReleaseFrame {
+    FreyaValue value;
+    size_t remaining;
+} ReleaseFrame;
+static FREYA_TLS ReleaseFrame *release_stack;
+static FREYA_TLS size_t release_stack_count;
+static FREYA_TLS size_t release_stack_capacity;
+
 void freya_value_set_pool_hook(FreyaArrayPoolHook hook) {
     pool_hook = hook;
 }
@@ -396,6 +420,10 @@ void freya_runtime_release_pools(void) {
         }
         pool_string_counts[class_index] = 0;
     }
+    free(release_stack);
+    release_stack = NULL;
+    release_stack_count = 0;
+    release_stack_capacity = 0;
 }
 
 size_t freya_runtime_live_objects(void) {
@@ -796,68 +824,206 @@ FreyaValue freya_value_retain_slow(FreyaValue value) {
     return value;
 }
 
-/* The string/array refcount was already decremented to zero by
-   the inline freya_value_release; struct/tuple/enum storage is
-   released here in full. */
-void freya_value_release_slow(FreyaValue value) {
-    size_t i;
+/* Iterative teardown. Releasing a container used to recurse
+   once per nesting level, so dropping a chain built in a loop
+   (a linked structure 200,000 nodes deep, say) overflowed the
+   C stack and segfaulted even though construction, iteration,
+   and every other walk over the chain were heap-bound. The
+   walk now runs on the explicit release_stack worklist: one
+   frame per container level, children released in reverse
+   construction order, storage pooled only after every child
+   has released, and a suspended generator or future extracted
+   to the finalizer queue at the exact point the recursive
+   walk reached it, so queued finalizers still drain newest
+   first and channel and join-handle disposal still runs from
+   the pool hook after the children, with the items readable.
+
+   Reentrancy: releasing a child whose count stays above zero
+   buffers it as a possible cycle root, and that can run a
+   collection synchronously; the collector releasing a
+   non-garbage child re-enters freya_value_release_slow, and
+   the pool hook disposing a channel or join handle releases
+   native state that can do the same in principle. A nested
+   teardown therefore works above a base offset into the same
+   worklist and pops only its own frames, leaving the outer
+   frames untouched below. Frames are reached by index, never
+   by a pointer held across a push, because growing the
+   worklist may move it. No Freya code runs during teardown
+   (finalizers only enqueue here and drain at VM safe
+   points), so nothing can observe a half-torn-down container
+   or resurrect one: a container whose count reached zero has
+   no live edge back to it, and struct, tuple, and enum
+   storage is owned exclusively by the value being released.
+   Shared identity and cycles keep the reference-count
+   semantics they had: a shared child decrements once per
+   incoming edge and is torn down only at zero, and a cycle
+   member never reaches zero here at all, so the cycle
+   collector reclaims it exactly as before. */
+
+static void release_push_frame(FreyaValue value, size_t remaining) {
+    if (release_stack_count == release_stack_capacity) {
+        size_t capacity = release_stack_capacity == 0
+                              ? 64
+                              : release_stack_capacity * 2;
+        if (capacity < release_stack_capacity ||
+            capacity > SIZE_MAX / sizeof *release_stack) {
+            freya_oom();
+        }
+        release_stack_capacity = capacity;
+        release_stack = (ReleaseFrame *)freya_xrealloc(
+            release_stack, capacity * sizeof *release_stack);
+    }
+    release_stack[release_stack_count].value = value;
+    release_stack[release_stack_count].remaining = remaining;
+    release_stack_count++;
+}
+
+/* Begins tearing down a container whose storage this release
+   owns outright: an array-like object whose count already
+   reached zero, or struct, tuple, or slotted-enum storage.
+   A suspended generator or future with deferred cleanups is
+   extracted to the finalizer queue instead and its children
+   are not released here; the queue owns them. */
+static void release_begin_container(FreyaValue value) {
+    if (freya_value_is_array_like(value.kind)) {
+        freya_gc_on_array_free(value.array);
+        if (freya_gc_extract_generator_drop(value.array,
+                                            value.kind)) {
+            return;
+        }
+        release_push_frame(value, value.array->length);
+        return;
+    }
+    if (value.kind == FREYA_TYPE_STRUCT) {
+        release_push_frame(value, value.struct_decl->fields.count);
+        return;
+    }
+    if (value.kind == FREYA_TYPE_TUPLE) {
+        release_push_frame(value, value.tuple_length);
+        return;
+    }
+    if (value.kind == FREYA_TYPE_ENUM &&
+        !freya_value_enum_is_inline(&value)) {
+        release_push_frame(value, 1);
+    }
+}
+
+/* Releases one owned child reference with the full inline
+   semantics: scalars own nothing, a string or array-like
+   child decrements and only begins teardown at zero, and a
+   child still referenced elsewhere is buffered as a possible
+   cycle root at the same point the recursive walk buffered
+   it. An inline enum payload is a single word, so releasing
+   it is releasing that word's reference and cannot nest. */
+static void release_child(FreyaValue value) {
+    if (value.kind < FREYA_TYPE_STRING) {
+        return;
+    }
     if (value.kind == FREYA_TYPE_STRING) {
-        pool_free_string(value.string);
+        if (value.string->refcount < FREYA_REFCOUNT_IMMORTAL &&
+            --value.string->refcount == 0) {
+            pool_free_string(value.string);
+        }
         return;
     }
     if (freya_value_is_array_like(value.kind)) {
-        freya_gc_on_array_free(value.array);
-        if (freya_gc_extract_generator_drop(value.array, value.kind)) {
+        if (value.array->refcount >= FREYA_REFCOUNT_IMMORTAL) {
             return;
         }
-        /* Reverse construction order, so queued
-           generator-drop finalizers drain newest first
-           as locals do at a scope exit. */
-        i = value.array->length;
-        while (i > 0) {
-            i--;
-            freya_value_release(value.array->items[i]);
+        if (--value.array->refcount != 0) {
+            freya_gc_on_array_decrement(value.array);
+            return;
         }
+        release_begin_container(value);
+        return;
+    }
+    if (value.kind == FREYA_TYPE_ENUM &&
+        freya_value_enum_is_inline(&value)) {
+        release_child(freya_value_enum_payload_borrowed(&value));
+        return;
+    }
+    release_begin_container(value);
+}
+
+/* The child at index of a frame's container. The frame's
+   remaining count is decremented before the call, so index
+   walks the children in reverse construction order. */
+static FreyaValue release_frame_child(const ReleaseFrame *frame,
+                                      size_t index) {
+    FreyaValue value = frame->value;
+    if (freya_value_is_array_like(value.kind)) {
+        return value.array->items[index];
+    }
+    if (value.kind == FREYA_TYPE_STRUCT) {
+        return value.struct_fields[index];
+    }
+    if (value.kind == FREYA_TYPE_TUPLE) {
+        return value.tuple_fields[index];
+    }
+    return *value.enum_payload; /* slotted enum: the one child */
+}
+
+/* Pools a frame's storage after its last child released:
+   the array pool hook (channel and join-handle disposal)
+   runs here, after the children and with the items still
+   readable, and a fused enum payload slot pools with its
+   containing structure allocation, never separately. */
+static void release_pool_frame(FreyaValue value) {
+    if (freya_value_is_array_like(value.kind)) {
         freya_runtime_pool_array(value.array);
         return;
     }
     if (value.kind == FREYA_TYPE_STRUCT) {
-        i = value.struct_decl->fields.count;
-        while (i > 0) {
-            i--;
-            freya_value_release(value.struct_fields[i]);
-        }
-        /* Pool the field array with its fused payload
-           tail: the tail slots were released through the
-           fused enum fields above and pool with the whole
-           allocation, never separately. */
         freya_runtime_pool_slots(
             value.struct_fields,
             value.struct_decl->fields.count + value.value_aux);
         return;
     }
     if (value.kind == FREYA_TYPE_TUPLE) {
-        i = value.tuple_length;
-        while (i > 0) {
-            i--;
-            freya_value_release(value.tuple_fields[i]);
-        }
         freya_runtime_pool_slots(value.tuple_fields,
                                  value.tuple_length);
         return;
     }
-    if (value.kind == FREYA_TYPE_ENUM) {
-        if (freya_value_enum_is_inline(&value)) {
-            /* Release the inline payload; there is no slot
-               to pool. */
-            freya_value_release(
-                freya_value_enum_payload_borrowed(&value));
-            return;
-        }
-        freya_value_release(*value.enum_payload);
-        if (!freya_value_enum_is_fused(&value)) {
-            freya_runtime_pool_slots(value.enum_payload, 1);
-        }
+    if (!freya_value_enum_is_fused(&value)) {
+        freya_runtime_pool_slots(value.enum_payload, 1);
+    }
+}
+
+/* The string/array refcount was already decremented to zero by
+   the inline freya_value_release; struct/tuple/enum storage is
+   released here in full. */
+void freya_value_release_slow(FreyaValue value) {
+    size_t base = release_stack_count;
+    if (value.kind == FREYA_TYPE_STRING) {
+        pool_free_string(value.string);
         return;
+    }
+    if (value.kind == FREYA_TYPE_ENUM &&
+        freya_value_enum_is_inline(&value)) {
+        /* Release the inline payload; there is no slot
+           to pool. */
+        release_child(freya_value_enum_payload_borrowed(&value));
+    } else {
+        release_begin_container(value);
+    }
+    while (release_stack_count > base) {
+        ReleaseFrame *frame =
+            &release_stack[release_stack_count - 1];
+        if (frame->remaining > 0) {
+            FreyaValue child;
+            frame->remaining--;
+            child = release_frame_child(frame, frame->remaining);
+            /* The child copy is taken before releasing it:
+               the release may grow the worklist, run a
+               collection, or pool other storage, and none
+               of that may move the child being released.
+               The frame itself is re-fetched by index on
+               the next iteration. */
+            release_child(child);
+        } else {
+            FreyaValue done = frame->value;
+            release_stack_count--;
+            release_pool_frame(done);
+        }
     }
 }
