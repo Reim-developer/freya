@@ -52,6 +52,37 @@ static FREYA_TLS ReleaseFrame *release_stack;
 static FREYA_TLS size_t release_stack_count;
 static FREYA_TLS size_t release_stack_capacity;
 
+/* Iterative retain worklist; see freya_value_retain_slow.
+   One frame per struct, tuple, or slotted-enum level being
+   copied: the source value, the copy under construction (for
+   an enum, the retained payload until the enum value itself
+   is built from it), how many fields have been retained, and
+   where the finished copy lands. The destination is named by
+   frame index and field slot, never by pointer, because
+   growing the worklist may move it: dest_frame is the index
+   of the parent frame, or SIZE_MAX for the root result, and
+   dest_slot is the field index in the parent copy, or
+   SIZE_MAX for the parent enum frame's retained-payload
+   slot. Thread-local, retained across retains, uncharged to
+   the embedding memory cap, and freed by
+   freya_runtime_release_pools exactly like the release
+   worklist above, for the same reasons: a copy already in
+   progress must complete, and growing the worklist fails
+   only through freya_xrealloc, the fatal E1008
+   out-of-memory exit, never silently. The copies themselves
+   allocate through the ordinary charged heap paths. */
+typedef struct RetainFrame {
+    FreyaValue source;
+    FreyaValue copy;
+    size_t next;
+    size_t dest_frame;
+    size_t dest_slot;
+    int entered;
+} RetainFrame;
+static FREYA_TLS RetainFrame *retain_stack;
+static FREYA_TLS size_t retain_stack_count;
+static FREYA_TLS size_t retain_stack_capacity;
+
 void freya_value_set_pool_hook(FreyaArrayPoolHook hook) {
     pool_hook = hook;
 }
@@ -424,6 +455,10 @@ void freya_runtime_release_pools(void) {
     release_stack = NULL;
     release_stack_count = 0;
     release_stack_capacity = 0;
+    free(retain_stack);
+    retain_stack = NULL;
+    retain_stack_count = 0;
+    retain_stack_capacity = 0;
 }
 
 size_t freya_runtime_live_objects(void) {
@@ -754,74 +789,204 @@ FreyaValue freya_value_heap(FreyaTypeKind kind, size_t length) {
     return value;
 }
 
-FreyaValue freya_value_retain_slow(FreyaValue value) {
-    if (value.kind == FREYA_TYPE_STRING) {
-        if (value.string->refcount < FREYA_REFCOUNT_IMMORTAL) {
-            value.string->refcount++;
-        }
-        return value;
-    }
-    if (freya_value_is_array_like(value.kind)) {
-        if (value.array->refcount < FREYA_REFCOUNT_IMMORTAL) {
-            value.array->refcount++;
-        }
-        return value;
-    }
+/* Iterative retain. Copying a struct, tuple, or slotted enum
+   used to recurse once per nesting level, so retaining a
+   value nested 200,000 enums deep (a chain received over a
+   channel, say) overflowed the C stack and segfaulted even
+   though its teardown was already heap-bound. The copy now
+   runs on the explicit retain_stack worklist, one frame per
+   level, and performs exactly the operations the recursive
+   walk performed, in the same order: a struct or tuple copy
+   allocates its field slots, copies them with one memcpy,
+   and runs the allocation hook before any field is
+   retained, then fields retain left to right, each subtree
+   completing before the next field; a slotted enum retains
+   its payload subtree first and only then builds the enum
+   value, so a plain single-word payload in a materialized
+   slot still inlines into the copy with no slot allocation,
+   and a reference-promotion wrapper in the slot is still
+   shared by the copy exactly as a reference field copy
+   shares its place. Identity and sharing are unchanged:
+   every struct, tuple, and slotted-enum level of the copy
+   owns fresh storage (a fused enum field retains into a
+   private payload slot, never the tail), while a string or
+   array-like child is shared with the source, its count
+   incremented once per incoming edge. Struct, tuple, and
+   enum values are trees by construction - a cycle can only
+   close through a shared array-like object, whose retain
+   is a count increment that never descends - so the walk
+   needs no memo and cannot loop.
+
+   Reentrancy: an allocation hook can run a collection, and
+   the collector or the pool hook can in principle reach a
+   retain of its own. A nested retain therefore works above
+   a base offset into the same worklist and pops only its
+   own frames, leaving the outer copy untouched below.
+   Frames are reached by index, never by a pointer held
+   across a push, because growing the worklist may move it.
+   No Freya code runs during a retain, so nothing can
+   observe the copy half-built: fields not yet retained
+   still hold the memcpy'd source slots, exactly the state
+   the recursive walk exposed to the same hooks. */
+
+/* Whether retaining this value descends: struct, tuple, and
+   slotted-enum copies allocate and walk their children.
+   Everything else - scalars, strings, array-like objects,
+   and inline enums, whose single-word payload retain is a
+   count increment - completes in place. */
+static int retain_descends(FreyaValue value) {
+    return value.kind == FREYA_TYPE_STRUCT ||
+           value.kind == FREYA_TYPE_TUPLE ||
+           (value.kind == FREYA_TYPE_ENUM &&
+            !freya_value_enum_is_inline(&value));
+}
+
+/* Retains a value that does not descend, with the full
+   inline semantics. */
+static FreyaValue retain_leaf(FreyaValue value) {
     if (value.kind == FREYA_TYPE_ENUM) {
-        if (freya_value_enum_is_inline(&value)) {
-            /* The copy shares the inline payload: retaining
-               it is retaining the payload, with no slot
-               allocation. */
-            (void)freya_value_retain(
-                freya_value_enum_payload_borrowed(&value));
-            return value;
-        }
-        /* The slot contents are retained as they stand: a
-           reference-promotion wrapper in the slot is shared
-           by the copy, exactly as a reference field copy
-           shares its place, and a plain single-word payload
-           in a materialized slot inlines into the copy. */
-        return freya_value_enum(value.enum_decl, value.enum_variant,
-                                freya_value_retain(*value.enum_payload));
+        /* Inline enum: the copy shares the inline payload,
+           so retaining it is retaining the payload, with no
+           slot allocation. The payload is a single word, so
+           its retain cannot descend. */
+        (void)freya_value_retain(
+            freya_value_enum_payload_borrowed(&value));
+        return value;
     }
-    if (value.kind == FREYA_TYPE_TUPLE ||
-        value.kind == FREYA_TYPE_STRUCT) {
-        /* Copy the field slots with one memcpy instead of
-           zeroing the fresh slots and retaining field by
-           field: scalars ride along in the copy, and only
-           heap fields need their retain. The slots are
-           filled before the allocation hook runs, so a
-           collection the hook triggers sees the same fully
-           formed value the zero-then-fill order produced,
-           and a reference field shares its place exactly
-           as the per-field retain shared it. */
-        size_t count = value.kind == FREYA_TYPE_TUPLE
-                           ? value.tuple_length
-                           : value.struct_decl->fields.count;
-        const FreyaValue *fields =
-            value.kind == FREYA_TYPE_TUPLE
-                ? value.tuple_fields
-                : value.struct_fields;
-        FreyaValue copy = value;
-        size_t i;
-        /* The copy owns a plain field array with no fused
-           tail: each fused enum field retains into a
-           private payload slot below. */
-        copy.value_aux = 0;
-        copy.struct_fields = pool_alloc_slots(count);
-        memcpy(copy.struct_fields, fields,
-               count * sizeof *fields);
-        freya_gc_on_allocation();
-        for (i = 0; i < count; i++) {
-            if (copy.struct_fields[i].kind >=
-                FREYA_TYPE_STRING) {
-                copy.struct_fields[i] = freya_value_retain(
-                    copy.struct_fields[i]);
+    return freya_value_retain(value);
+}
+
+static void retain_push_frame(FreyaValue source, size_t dest_frame,
+                              size_t dest_slot) {
+    RetainFrame *frame;
+    if (retain_stack_count == retain_stack_capacity) {
+        size_t capacity = retain_stack_capacity == 0
+                              ? 64
+                              : retain_stack_capacity * 2;
+        if (capacity < retain_stack_capacity ||
+            capacity > SIZE_MAX / sizeof *retain_stack) {
+            freya_oom();
+        }
+        retain_stack_capacity = capacity;
+        retain_stack = (RetainFrame *)freya_xrealloc(
+            retain_stack, capacity * sizeof *retain_stack);
+    }
+    frame = &retain_stack[retain_stack_count++];
+    frame->source = source;
+    frame->copy = freya_value_void();
+    frame->next = 0;
+    frame->dest_frame = dest_frame;
+    frame->dest_slot = dest_slot;
+    frame->entered = 0;
+}
+
+FreyaValue freya_value_retain_slow(FreyaValue value) {
+    size_t base;
+    FreyaValue result = freya_value_void();
+    if (!retain_descends(value)) {
+        return retain_leaf(value);
+    }
+    base = retain_stack_count;
+    retain_push_frame(value, SIZE_MAX, SIZE_MAX);
+    while (retain_stack_count > base) {
+        size_t index = retain_stack_count - 1;
+        RetainFrame *frame = &retain_stack[index];
+        FreyaValue source = frame->source;
+        if (!frame->entered) {
+            frame->entered = 1;
+            if (source.kind == FREYA_TYPE_ENUM) {
+                /* Retain the slot contents as they stand,
+                   before the enum value is built from them
+                   at the end of this frame. */
+                FreyaValue payload = *source.enum_payload;
+                if (retain_descends(payload)) {
+                    retain_push_frame(payload, index, SIZE_MAX);
+                } else {
+                    frame->copy = retain_leaf(payload);
+                }
+                continue;
+            }
+            /* Struct or tuple: copy the field slots with one
+               memcpy instead of zeroing the fresh slots and
+               retaining field by field: scalars ride along
+               in the copy, and only heap fields need their
+               retain. The slots are filled before the
+               allocation hook runs, so a collection the hook
+               triggers sees the same fully formed value the
+               zero-then-fill order produced. The copy owns a
+               plain field array with no fused tail: each
+               fused enum field retains into a private
+               payload slot below. */
+            {
+                size_t count = source.kind == FREYA_TYPE_TUPLE
+                                   ? source.tuple_length
+                                   : source.struct_decl->fields.count;
+                const FreyaValue *fields =
+                    source.kind == FREYA_TYPE_TUPLE
+                        ? source.tuple_fields
+                        : source.struct_fields;
+                FreyaValue copy = source;
+                copy.value_aux = 0;
+                copy.struct_fields = pool_alloc_slots(count);
+                memcpy(copy.struct_fields, fields,
+                       count * sizeof *fields);
+                frame->copy = copy;
+                freya_gc_on_allocation();
+            }
+            continue;
+        }
+        if (source.kind != FREYA_TYPE_ENUM) {
+            size_t count = source.kind == FREYA_TYPE_TUPLE
+                               ? source.tuple_length
+                               : source.struct_decl->fields.count;
+            int pushed = 0;
+            while (frame->next < count) {
+                size_t slot = frame->next++;
+                FreyaValue field = frame->copy.struct_fields[slot];
+                if (field.kind < FREYA_TYPE_STRING) {
+                    continue;
+                }
+                if (retain_descends(field)) {
+                    retain_push_frame(field, index, slot);
+                    pushed = 1;
+                    break;
+                }
+                /* Re-fetch the frame: retain_leaf runs no
+                   allocation, but the slot write must land in
+                   the frame as it stands now, not through a
+                   pointer taken before any push. */
+                retain_stack[index].copy.struct_fields[slot] =
+                    retain_leaf(field);
+                frame = &retain_stack[index];
+            }
+            if (pushed) {
+                continue;
             }
         }
-        return copy;
+        /* The frame is complete: build the enum value from
+           its retained payload, then land the copy in its
+           destination. The destination frame is below this
+           one and cannot have moved since the last push. */
+        {
+            FreyaValue copy = frame->copy;
+            size_t dest_frame = frame->dest_frame;
+            size_t dest_slot = frame->dest_slot;
+            if (source.kind == FREYA_TYPE_ENUM) {
+                copy = freya_value_enum(source.enum_decl,
+                                        source.enum_variant, copy);
+            }
+            retain_stack_count--;
+            if (dest_frame == SIZE_MAX) {
+                result = copy;
+            } else if (dest_slot == SIZE_MAX) {
+                retain_stack[dest_frame].copy = copy;
+            } else {
+                retain_stack[dest_frame]
+                    .copy.struct_fields[dest_slot] = copy;
+            }
+        }
     }
-    return value;
+    return result;
 }
 
 /* Iterative teardown. Releasing a container used to recurse
