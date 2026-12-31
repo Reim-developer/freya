@@ -78,16 +78,17 @@ in the superseded 0.2.0 section.
   and a temporary are plain errors (`E0601`/`E0602`), and
   spawning or joining a group through a dynamic index is
   `E1604`, because the exact group cannot be tracked.
-- The canonical layout puts a block `END` half a tab past
-  its opener: the body indents one tab, the `END` line sits
-  two spaces past the opener, and a top-level `END` stays at
-  column zero. `freya fmt` and the language server formatting
-  request emit this layout, with one blank line between
-  sibling declarations, before an attached `COMMENT` or
-  `ANNOTATIONS` prefix, after a completed block, and between
-  the sections of a `COMMENT` block, whose headers and
-  content indent one tab past the `COMMENT` line and whose
-  section closers sit half a tab past their headers. Blank
+- The canonical layout aligns a block `END` and `ELSE` with
+  their opener at every depth: the body indents one tab
+  past the opener, and the closing line returns to the
+  opener's column. `freya fmt` and the language server
+  formatting request emit this layout, with one blank line
+  between sibling declarations, before an attached
+  `COMMENT` or `ANNOTATIONS` prefix, after a completed
+  block, and between the sections of a `COMMENT` block,
+  whose headers and content indent one tab past the
+  `COMMENT` line and whose section closers align with
+  their headers. Blank
   lines between `COMMENT` sections are accepted by the
   parser; blank lines inside a section remain content, so
   `OUTPUT` comparisons are unchanged.

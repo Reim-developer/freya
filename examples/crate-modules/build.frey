@@ -7,7 +7,7 @@ COMMENT
 	explicitly. core::net is split across two files that
 	form one module. There is no lib.frey convention, and a
 	file no declaration names is not part of any crate.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 	b.crate("core", root: "lib/core.frey")

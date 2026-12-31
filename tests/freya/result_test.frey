@@ -5,7 +5,7 @@ COMMENT
 	std/result tests. Run with:
 	  freya test tests/freya/result_test.frey
 	or the whole suite: freya test tests/freya
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 TEST "result map_err":
 	assert_eq(result::value_or_else OF integer AND

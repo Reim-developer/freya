@@ -2,7 +2,7 @@ COMMENT
 	DESCRIPTION
 	Multi-file example: the defining module of the re-export
 	chain. Run examples/reexport/main.frey.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42
 

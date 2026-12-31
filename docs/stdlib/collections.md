@@ -58,7 +58,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
     FOR IMMUTABLE VALUE n: integer IN ARRAY 5, 1, 9, 3 END:
         heap.push OF integer(n)
-      END
+    END
 
     print(heap.peek OF integer().value_or(0))
     print(heap.pop OF integer().value_or(0))

@@ -5,7 +5,7 @@ COMMENT
 	DESCRIPTION
 	Asynchronous TCP: an echo server and client on one event loop.
 	Run with: freya run examples/tcp_asynchronous.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE ASYNCHRONOUS FUNCTION echo_server(IMMUTABLE VALUE listener: tcp::TcpListener) RETURNS IMMUTABLE VALUE Future OF (Result OF void AND
 	string):

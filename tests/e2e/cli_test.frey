@@ -7,7 +7,7 @@ COMMENT
 	DESCRIPTION
 	CLI contract, native-test runner, stdlib argv/env/stdin,
 	and byte-exact IO through the real binary.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -86,8 +86,8 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE 
 			"UV_THREADPOOL_SIZE must be a decimal integer from 1 to 1024\n":
 			BIND FALSE TO pool_ok
 			BIND pool_detail + value + ": rc={invalid.status} out={invalid.stdout} " TO pool_detail
-		  END
-	  END
+		END
+	END
 
 	FOR IMMUTABLE VALUE value: string IN ARRAY "1", "4", "64" END:
 		IMMUTABLE VALUE VARIABLE valid: process::Output =
@@ -96,8 +96,8 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE 
 		IF valid.status NOT EQUAL 0 OR valid.stdout NOT EQUAL "4\n":
 			BIND FALSE TO pool_ok
 			BIND pool_detail + value + ": rc={valid.status} out={valid.stdout} " TO pool_detail
-		  END
-	  END
+		END
+	END
 
 	h.check("UV_THREADPOOL_SIZE validation", pool_ok, pool_detail)
 	IMMUTABLE VALUE VARIABLE https_source: string =
@@ -184,16 +184,16 @@ PRIVATE FUNCTION bytes_equal(IMMUTABLE VALUE left: ARRAY OF integer,
 	IMMUTABLE VALUE right: ARRAY OF integer) RETURNS IMMUTABLE VALUE boolean:
 	IF len(left) NOT EQUAL len(right):
 		RETURN FALSE
-	  END
+	END
 
 	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN len(left):
 		IF left AT i NOT EQUAL right AT i:
 			RETURN FALSE
-		  END
+		END
 
 		BIND i + 1 TO i
-	  END
+	END
 
 	RETURN TRUE
 END FUNCTION bytes_equal
@@ -203,7 +203,7 @@ COMMENT
 	Native testing: discovery, isolation, capture, filter,
 	list, skip, setup/teardown, exit codes, and entry-file-only
 	tests.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION native_testing(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE root: string = h.temp_dir("native-testing")
@@ -358,7 +358,7 @@ COMMENT
 	DESCRIPTION
 	Declared test targets: in a project, freya test with no
 	path runs exactly the build.frey freya_test entries.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION declared_test_targets(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE root: string = h.temp_dir("declared-tests")
@@ -444,7 +444,7 @@ PRIVATE FUNCTION cli_contract(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTAB
 		BIND version.stdout EQUAL "freya {expected}\n" TO version_ok
 	ELSE:
 		BIND version_shape(version.stdout) TO version_ok
-	  END
+	END
 
 	h.check("version", version.status EQUAL 0 AND version_ok, version.stdout)
 	IMMUTABLE VALUE VARIABLE missing: process::Output =
@@ -461,18 +461,18 @@ END FUNCTION cli_contract
 PRIVATE FUNCTION version_shape(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE boolean:
 	IF NOT text.starts_with("freya ") OR NOT text.ends_with("\n"):
 		RETURN FALSE
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE parts: ARRAY OF string = text AT 6..(len(text) - 1).split(".")
 	IF len(parts) NOT EQUAL 3:
 		RETURN FALSE
-	  END
+	END
 
 	FOR IMMUTABLE VALUE part: string IN parts:
 		IF part EQUAL EMPTY STRING OR part.parse_integer().is_failure():
 			RETURN FALSE
-		  END
-	  END
+		END
+	END
 
 	RETURN TRUE
 END FUNCTION version_shape

@@ -7,7 +7,7 @@ COMMENT
 	and stderr, environment control, and a timeout that
 	kills. The expect_* helpers return the empty string on
 	success or the failure message, for Context.check_message.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Ran:
 	EXPORT MUTABLE VALUE FIELD status: integer
@@ -23,7 +23,7 @@ COMMENT
 	the working directory; env pairs are "name=value"
 	strings applied over the inherited environment unless
 	clear_env is set; timeout_ms 0 is no deadline.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Spec:
 	EXPORT MUTABLE VALUE FIELD program: string
@@ -47,34 +47,34 @@ EXPORT FUNCTION run(IMMUTABLE VALUE SHADOW spec: Spec) RETURNS IMMUTABLE VALUE R
 	cmd.args(spec.args)
 	IF spec.cwd NOT EQUAL EMPTY STRING:
 		cmd.current_dir(spec.cwd)
-	  END
+	END
 
 	IF spec.clear_env:
 		cmd.env_clear()
-	  END
+	END
 
 	FOR IMMUTABLE VALUE pair: string IN spec.env:
 		IMMUTABLE VALUE VARIABLE at: integer = pair_index(pair)
 		IF at GREATER THAN 0:
 			cmd.env(pair AT 0..at, pair AT (at + 1)..)
-		  END
-	  END
+		END
+	END
 
 	IF spec.stdin NOT EQUAL EMPTY STRING:
 		cmd.stdin_data(spec.stdin)
-	  END
+	END
 
 	cmd.timeout_ms(spec.timeout_ms)
 	MATCH cmd.output():
 		CASE Success(IMMUTABLE VALUE out):
 			RETURN Success(NEW Ran(status: out.status, signal: out.signal, stdout: out.stdout,
 				stderr: out.stderr, timed_out: out.timed_out))
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE message):
 			RETURN Failure(message)
-		  END
-	  END
+		END
+	END
 END FUNCTION run
 
 PRIVATE FUNCTION pair_index(IMMUTABLE VALUE pair: string) RETURNS IMMUTABLE VALUE integer:
@@ -82,8 +82,8 @@ PRIVATE FUNCTION pair_index(IMMUTABLE VALUE pair: string) RETURNS IMMUTABLE VALU
 	FOR IMMUTABLE VALUE i: integer IN 0..len(characters):
 		IF characters AT i EQUAL '=':
 			RETURN i
-		  END
-	  END
+		END
+	END
 
 	RETURN -1
 END FUNCTION pair_index
@@ -92,11 +92,11 @@ EXPORT FUNCTION expect_status(IMMUTABLE VALUE ran: Ran,
 	IMMUTABLE VALUE expected: integer) RETURNS IMMUTABLE VALUE string:
 	IF ran.timed_out:
 		RETURN "timed out, expected exit {expected}; stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
-	  END
+	END
 
 	IF ran.status NOT EQUAL expected:
 		RETURN "expected exit {expected}, got {ran.status} (signal {ran.signal}); stdout \"{ran.stdout}\" stderr \"{ran.stderr}\""
-	  END
+	END
 
 	RETURN EMPTY STRING
 END FUNCTION expect_status
@@ -105,7 +105,7 @@ EXPORT FUNCTION expect_stdout(IMMUTABLE VALUE ran: Ran,
 	IMMUTABLE VALUE expected: string) RETURNS IMMUTABLE VALUE string:
 	IF ran.stdout NOT EQUAL expected:
 		RETURN "expected stdout \"{expected}\", got \"{ran.stdout}\" (exit {ran.status}, stderr \"{ran.stderr}\")"
-	  END
+	END
 
 	RETURN EMPTY STRING
 END FUNCTION expect_stdout
@@ -114,7 +114,7 @@ EXPORT FUNCTION expect_stdout_contains(IMMUTABLE VALUE ran: Ran,
 	IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE string:
 	IF NOT ran.stdout.contains(needle):
 		RETURN "expected stdout to contain \"{needle}\", got \"{ran.stdout}\""
-	  END
+	END
 
 	RETURN EMPTY STRING
 END FUNCTION expect_stdout_contains
@@ -123,7 +123,7 @@ EXPORT FUNCTION expect_stderr_contains(IMMUTABLE VALUE ran: Ran,
 	IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE string:
 	IF NOT ran.stderr.contains(needle):
 		RETURN "expected stderr to contain \"{needle}\", got \"{ran.stderr}\""
-	  END
+	END
 
 	RETURN EMPTY STRING
 END FUNCTION expect_stderr_contains

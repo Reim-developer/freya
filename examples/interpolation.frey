@@ -3,7 +3,7 @@ COMMENT
 	String interpolation: {expr} inside a string literal, and
 	{{ for a literal brace.
 	Run with: freya run examples/interpolation.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE name: string = "freya"

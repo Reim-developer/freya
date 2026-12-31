@@ -6,7 +6,7 @@ COMMENT
 	Import with: FROM std IMPORT crypto
 
 	SHA-256 digest of the text as lowercase hex.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION sha256(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE string:
 	RETURN builtin::crypto_sha256(text)
@@ -18,7 +18,7 @@ COMMENT
 	streamed so the file is never materialized: hashing through
 	fs::read_bytes would build an integer per byte. An unreadable
 	file is Failure, never a digest of a prefix.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION sha256_file(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF string AND
 	string:
@@ -28,7 +28,7 @@ END FUNCTION sha256_file
 COMMENT
 	DESCRIPTION
 	HMAC-SHA-256 of the text under the key, as lowercase hex.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION hmac_sha256(IMMUTABLE VALUE key: string,
 	IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE string:
@@ -40,7 +40,7 @@ COMMENT
 	Cryptographic random bytes as lowercase hex, from the mbedTLS
 	entropy source. Failure is a runtime error, never a
 	seeded-generator fallback.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION random_bytes(IMMUTABLE VALUE count: integer) RETURNS IMMUTABLE VALUE string:
 	RETURN builtin::random_bytes(count)

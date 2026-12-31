@@ -4,7 +4,7 @@ COMMENT
 	split across this file and net/extra.frey: declarations
 	merge, and the private base below is visible in both
 	files and nowhere else.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC IMMUTABLE VALUE CONSTANT NET: integer = 7
 

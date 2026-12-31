@@ -32,14 +32,12 @@
    decision depends only on the statement's tokens, its forced
    breaks, and its indent, so formatting is idempotent.
 
-   Indentation follows block depth in half-tab units: a
-   statement ending in a block-opening colon indents its body
-   one tab, its END line sits half a tab (two spaces) past the
-   opener -- except at column zero, where a top-level END
-   stays at column zero -- ELSE aligns with its opener, and
-   continuation lines indent one more tab than their
-   statement. Blank lines are canonical around blocks and
-   declarations: one blank line separates sibling
+   Indentation follows block depth: a statement ending in a
+   block-opening colon indents its body one tab, its END line
+   aligns with the opener at every depth, ELSE aligns with
+   its opener, and continuation lines indent one more tab
+   than their statement. Blank lines are canonical around
+   blocks and declarations: one blank line separates sibling
    declarations, a COMMENT or ANNOTATIONS prefix from what
    precedes it, and a completed block from the next sibling;
    no blank line stands after an opener, before END or ELSE,
@@ -295,16 +293,8 @@ char *freya_format_source(FreyaArena *arena, const char *source,
                              first == FREYA_TOK_END;
         is_declaration =
             statement_is_declaration(stmt.tokens, stmt.count);
-        if (first == FREYA_TOK_END) {
-            int opener = stack.count > 0
-                             ? (int)stack.count - 1
-                             : 0;
-            /* Half a tab past the opener, except a top-level
-               END, which stays at column zero. */
-            stmt_indent = opener == 0
-                              ? 0
-                              : opener * FORMAT_INDENT_UNIT + 1;
-        } else if (first == FREYA_TOK_ELSE) {
+        if (first == FREYA_TOK_END || first == FREYA_TOK_ELSE) {
+            /* END and ELSE align with their opener. */
             stmt_indent = (stack.count > 0
                                ? (int)stack.count - 1
                                : 0) *

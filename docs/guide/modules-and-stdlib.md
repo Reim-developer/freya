@@ -113,12 +113,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MATCH env("FREYA_EXAMPLE_UNSET"):
         CASE Some(IMMUTABLE VALUE value):
             print(value)
-          END
+        END
 
         CASE None:
             print("unset")
-          END
-      END
+        END
+    END
 END FUNCTION main
 ```
 
@@ -154,7 +154,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
     FOR IMMUTABLE VALUE n: integer IN ARRAY 5, 1, 9, 3 END:
         heap.push OF integer(n)
-      END
+    END
 
     print(heap.pop OF integer().value_or(0))
     print(strings::pad_left("42", 5, "0"))
@@ -198,12 +198,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
         CASE Success(IMMUTABLE VALUE value):
             print(json::stringify(value))
             print(json::string_field(value, "name").value_or("?"))
-          END
+        END
 
         CASE Failure(IMMUTABLE VALUE message):
             print(message)
-          END
-      END
+        END
+    END
 END FUNCTION main
 ```
 

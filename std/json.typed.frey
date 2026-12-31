@@ -9,7 +9,7 @@ COMMENT
 	module is the user-facing typed declaration of that
 	native surface.
 	Import with: FROM std IMPORT json
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()

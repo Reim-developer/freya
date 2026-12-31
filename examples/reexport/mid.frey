@@ -4,7 +4,7 @@ COMMENT
 	DESCRIPTION
 	Multi-file example: public use re-exports lib declarations
 	through this module. Run examples/reexport/main.frey.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FROM lib IMPORT add
 PUBLIC FROM lib IMPORT ANSWER

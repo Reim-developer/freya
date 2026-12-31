@@ -2,7 +2,7 @@ COMMENT
 	DESCRIPTION
 	Core methods on arrays, strings, Maybe, and Result, plus
 	constants, type aliases, assert, and math builtins.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE IMMUTABLE VALUE CONSTANT LIMIT: integer = 100
 

@@ -6,7 +6,7 @@ COMMENT
 	aborts on the first failure: a test reports all of its
 	broken checks in one run, like the e2e suite this
 	framework replaces.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Outcome:
 	EXPORT MUTABLE VALUE FIELD checks: integer
@@ -24,14 +24,14 @@ IMPLEMENT Outcome:
 		MUTABLE VALUE VARIABLE failures: ARRAY OF string = SELF.failures
 		FOR IMMUTABLE VALUE failure: string IN other.failures:
 			failures.push(failure)
-		  END
+		END
 
 		BIND failures TO SELF.failures
-	  END FUNCTION absorb
+	END FUNCTION absorb
 
 	EXPORT FUNCTION passed(IMMUTABLE VALUE SELF: Outcome) RETURNS IMMUTABLE VALUE boolean:
 		RETURN len(SELF.failures) EQUAL 0
-	  END FUNCTION passed
+	END FUNCTION passed
 END IMPLEMENT Outcome
 
 EXPORT CLASS Context:
@@ -39,14 +39,14 @@ EXPORT CLASS Context:
 
 	EXPORT CONSTRUCTOR():
 		BIND outcome_new() TO SELF.recorded
-	  END CONSTRUCTOR
+	END CONSTRUCTOR
 
 	COMMENT
 		DESCRIPTION
 		Records one named check. detail is shown only on
 		failure, so put the observed values there.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION check(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE condition: boolean,
 		IMMUTABLE VALUE detail: string) RETURNS IMMUTABLE VALUE void:
@@ -57,77 +57,77 @@ EXPORT CLASS Context:
 				failures.push(name)
 			ELSE:
 				failures.push("{name}: {detail}")
-			  END
+			END
 
 			BIND failures TO SELF.recorded.failures
-		  END
-	  END FUNCTION check
+		END
+	END FUNCTION check
 
 	COMMENT
 		DESCRIPTION
 		Records a failure message from a helper: the empty
 		string is a pass, anything else is the failure text.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION check_message(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE message: string) RETURNS IMMUTABLE VALUE void:
 		SELF.check(name, message EQUAL EMPTY STRING, message)
-	  END FUNCTION check_message
+	END FUNCTION check_message
 
 	EXPORT FUNCTION eq_integer(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE actual: integer,
 		IMMUTABLE VALUE expected: integer) RETURNS IMMUTABLE VALUE void:
 		SELF.check(name, actual EQUAL expected, "expected {expected}, got {actual}")
-	  END FUNCTION eq_integer
+	END FUNCTION eq_integer
 
 	EXPORT FUNCTION eq_string(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE actual: string,
 		IMMUTABLE VALUE expected: string) RETURNS IMMUTABLE VALUE void:
 		SELF.check(name, actual EQUAL expected, "expected \"{expected}\", got \"{actual}\"")
-	  END FUNCTION eq_string
+	END FUNCTION eq_string
 
 	EXPORT FUNCTION eq_boolean(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE actual: boolean,
 		IMMUTABLE VALUE expected: boolean) RETURNS IMMUTABLE VALUE void:
 		SELF.check(name, actual EQUAL expected, "expected {expected}, got {actual}")
-	  END FUNCTION eq_boolean
+	END FUNCTION eq_boolean
 
 	EXPORT FUNCTION contains(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE haystack: string,
 		IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE void:
 		SELF.check(name, haystack.contains(needle),
 			"expected to contain \"{needle}\", got \"{haystack}\"")
-	  END FUNCTION contains
+	END FUNCTION contains
 
 	EXPORT FUNCTION not_contains(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE haystack: string,
 		IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE void:
 		SELF.check(name, NOT haystack.contains(needle),
 			"expected not to contain \"{needle}\", got \"{haystack}\"")
-	  END FUNCTION not_contains
+	END FUNCTION not_contains
 
 	EXPORT FUNCTION starts_with(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE text: string, IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE void:
 		SELF.check(name, text.starts_with(prefix),
 			"expected to start with \"{prefix}\", got \"{text}\"")
-	  END FUNCTION starts_with
+	END FUNCTION starts_with
 
 	COMMENT
 		DESCRIPTION
 		Byte-for-byte equality with the first differing
 		offset named, for binary outputs text comparison
 		would mangle.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION eq_bytes(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE actual: ARRAY OF integer,
 		IMMUTABLE VALUE expected: ARRAY OF integer) RETURNS IMMUTABLE VALUE void:
 		SELF.check_message(name, bytes_message(actual, expected))
-	  END FUNCTION eq_bytes
+	END FUNCTION eq_bytes
 
 	EXPORT FUNCTION outcome(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Outcome:
 		RETURN SELF.recorded
-	  END FUNCTION outcome
+	END FUNCTION outcome
 END CLASS Context
 
 EXPORT FUNCTION context() RETURNS IMMUTABLE VALUE Context:
@@ -138,7 +138,7 @@ COMMENT
 	DESCRIPTION
 	The empty string when the byte lists are equal, else a
 	message naming the first difference.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION bytes_message(IMMUTABLE VALUE actual: ARRAY OF integer,
 	IMMUTABLE VALUE expected: ARRAY OF integer) RETURNS IMMUTABLE VALUE string:
@@ -147,12 +147,12 @@ EXPORT FUNCTION bytes_message(IMMUTABLE VALUE actual: ARRAY OF integer,
 	FOR IMMUTABLE VALUE i: integer IN 0..shared:
 		IF actual AT i NOT EQUAL expected AT i:
 			RETURN "bytes differ at offset {i}: expected {expected AT i}, got {actual AT i} (lengths {len(expected)} and {len(actual)})"
-		  END
-	  END
+		END
+	END
 
 	IF len(actual) NOT EQUAL len(expected):
 		RETURN "byte lengths differ: expected {len(expected)}, got {len(actual)}"
-	  END
+	END
 
 	RETURN EMPTY STRING
 END FUNCTION bytes_message

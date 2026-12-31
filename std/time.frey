@@ -3,7 +3,7 @@ COMMENT
 	Wall-clock time, sleeping, and duration formatting.
 	The clock and sleep are native; formatting is Freya.
 	Import with: FROM std IMPORT time
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION two_digits(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string:
 	RETURN CHOOSE "0{value}" WHEN value LESS THAN 10 OTHERWISE "{value}"
@@ -13,7 +13,7 @@ COMMENT
 	DESCRIPTION
 	"1h 02m 03s", "2m 05s", or "7s" for a non-negative duration.
 	A negative duration formats as "0s".
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION format_duration_ms(IMMUTABLE VALUE ms: integer) RETURNS IMMUTABLE VALUE string:
 	IMMUTABLE VALUE VARIABLE total_seconds: integer = max(ms, 0) / 1000
@@ -22,11 +22,11 @@ EXPORT FUNCTION format_duration_ms(IMMUTABLE VALUE ms: integer) RETURNS IMMUTABL
 	IMMUTABLE VALUE VARIABLE seconds: integer = total_seconds % 60
 	IF hours GREATER THAN 0:
 		RETURN "{hours}h {two_digits(minutes)}m {two_digits(seconds)}s"
-	  END
+	END
 
 	IF minutes GREATER THAN 0:
 		RETURN "{minutes}m {two_digits(seconds)}s"
-	  END
+	END
 
 	RETURN "{seconds}s"
 END FUNCTION format_duration_ms
@@ -34,7 +34,7 @@ END FUNCTION format_duration_ms
 COMMENT
 	DESCRIPTION
 	Milliseconds elapsed since a now() reading.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION elapsed_ms(IMMUTABLE VALUE since: float) RETURNS IMMUTABLE VALUE integer:
 	RETURN ((builtin::time_now() - since) * 1000.0 AS integer)
@@ -43,7 +43,7 @@ END FUNCTION elapsed_ms
 COMMENT
 	DESCRIPTION
 	Seconds since the Unix epoch, wall clock.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION now() RETURNS IMMUTABLE VALUE float:
 	RETURN builtin::time_now()
@@ -53,7 +53,7 @@ COMMENT
 	DESCRIPTION
 	Sleeps at least ms milliseconds. A negative duration is a
 	runtime error.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION sleep_ms(IMMUTABLE VALUE ms: integer) RETURNS IMMUTABLE VALUE void:
 	builtin::sleep_ms(ms)

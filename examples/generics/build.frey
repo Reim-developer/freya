@@ -5,7 +5,7 @@ COMMENT
 	The declared module tree: the containers crate is rooted
 	at containers.frey, so main.frey imports it by crate name,
 	never by a path relative to the importing file.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 	b.crate("containers", root: "containers.frey")

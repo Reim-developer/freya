@@ -18,7 +18,7 @@ COMMENT
 	denominator, and the audit threshold fails the run below it
 	and passes at or above it. The subject path is the
 	repository root.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -79,7 +79,7 @@ COMMENT
 	Writes the tracefile text to a fresh file and runs the
 	gate on it, threading the harness so each run gets its
 	own work directory.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION run_gate(MUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE python: string,
 	IMMUTABLE VALUE gate: string,
@@ -108,7 +108,7 @@ COMMENT
 	DESCRIPTION
 	DA records for lines first..last, each with the same hit
 	count.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION lines(IMMUTABLE VALUE first: integer, IMMUTABLE VALUE last: integer,
 	IMMUTABLE VALUE hits: integer) RETURNS IMMUTABLE VALUE string:
@@ -117,7 +117,7 @@ PRIVATE FUNCTION lines(IMMUTABLE VALUE first: integer, IMMUTABLE VALUE last: int
 	WHILE number LESS THAN OR EQUAL last:
 		BIND body + "DA:{number},{hits}\n" TO body
 		BIND number + 1 TO number
-	  END
+	END
 
 	RETURN body
 END FUNCTION lines

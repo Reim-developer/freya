@@ -9,7 +9,7 @@ COMMENT
 	convention, or import side effect. The runner half of
 	this module lives in runner.frey; the two files form
 	the one hippo::suite module.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE TestCase:
 	EXPORT MUTABLE VALUE FIELD name: string
@@ -30,8 +30,8 @@ EXPORT STRUCTURE Suite:
 		failure message; teardown always runs after setup
 		was attempted, so fixtures release what they took
 		even when a test or the setup itself failed.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT MUTABLE VALUE FIELD setup: Function() RETURNS IMMUTABLE VALUE string
 	EXPORT MUTABLE VALUE FIELD teardown: Function() RETURNS IMMUTABLE VALUE void
 	EXPORT MUTABLE VALUE FIELD tests: ARRAY OF TestCase

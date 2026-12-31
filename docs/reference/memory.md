@@ -288,7 +288,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
         MUTABLE VALUE VARIABLE nodes: SHARED ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: i) END AS SHARED ARRAY OF Node
         BIND nodes TO nodes AT 0.items
         BIND total + nodes AT 0.items AT 0.value TO total
-      END
+    END
 
     print(total)
 END FUNCTION main

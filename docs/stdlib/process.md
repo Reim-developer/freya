@@ -148,12 +148,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
         CASE Success(IMMUTABLE VALUE out):
             print(out.status)
             print(out.stdout)
-          END
+        END
 
         CASE Failure(IMMUTABLE VALUE message):
             print(message)
-          END
-      END
+        END
+    END
 END FUNCTION main
 ```
 

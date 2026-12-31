@@ -7,7 +7,7 @@ COMMENT
 	extraction is the e2e::docs_markdown module, and Hippo
 	resolves through deps.frey as a path dependency on
 	libs/hippo.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 	b.crate("e2e", root: "harness.frey")

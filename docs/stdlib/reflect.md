@@ -131,12 +131,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
         CASE Some(IMMUTABLE VALUE info):
             print(info.kind)
             print(len(info.fields))
-          END
+        END
 
         CASE None:
             print("missing")
-          END
-      END
+        END
+    END
 
     print(reflect::type_info("Nope").is_none())
     IMMUTABLE VALUE VARIABLE config: Config = NEW Config(host: "localhost", port: 8080)
@@ -146,18 +146,18 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
             MATCH reflect::from_json OF Config(value):
                 CASE Success(IMMUTABLE VALUE back):
                     print(back.port)
-                  END
+                END
 
                 CASE Failure(IMMUTABLE VALUE message):
                     print(message)
-                  END
-              END
-          END
+                END
+            END
+        END
 
         CASE Failure(IMMUTABLE VALUE message):
             print(message)
-          END
-      END
+        END
+    END
 END FUNCTION main
 ```
 

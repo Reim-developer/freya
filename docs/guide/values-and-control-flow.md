@@ -154,7 +154,7 @@ PRIVATE FUNCTION classify(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE st
         RETURN "zero"
     ELSE:
         RETURN CHOOSE "big" WHEN n GREATER THAN 100 OTHERWISE "positive"
-      END
+    END
 END FUNCTION classify
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -165,7 +165,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     WHILE countdown GREATER THAN 0:
         print(countdown)
         BIND countdown - 1 TO countdown
-      END
+    END
 END FUNCTION main
 ```
 
@@ -189,19 +189,19 @@ variable is immutable and its type is annotated. `BREAK` and
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     FOR IMMUTABLE VALUE word: string IN ARRAY "one", "two" END:
         print(word)
-      END
+    END
 
     FOR IMMUTABLE VALUE c: character IN "ab":
         print(c)
-      END
+    END
 
     FOR IMMUTABLE VALUE i: integer IN 0..3:
         IF i EQUAL 1:
             CONTINUE
-          END
+        END
 
         print(i)
-      END
+    END
 END FUNCTION main
 ```
 

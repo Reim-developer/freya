@@ -2,7 +2,7 @@ COMMENT
 	DESCRIPTION
 	Collections workload: map insert/lookup/update, array push,
 	sort, and set membership. Prints a checksum.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE total: integer = 0
@@ -15,13 +15,13 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 			scores.insert("key{i}", i * 3 % 1009)
 			values.push((i * 7919) % 5000)
 			BIND i + 1 TO i
-		  END
+		END
 
 		BIND 0 TO i
 		WHILE i LESS THAN 5000:
 			BIND total + scores.get("key{i}").value_or(0) TO total
 			BIND i + 7 TO i
-		  END
+		END
 
 		IMMUTABLE VALUE VARIABLE sorted: ARRAY OF integer = values.sort()
 		BIND total + sorted AT 0 + sorted AT 2500 + sorted AT 4999 TO total
@@ -30,11 +30,11 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 		WHILE i LESS THAN 5000:
 			seen.add(i % 997)
 			BIND i + 1 TO i
-		  END
+		END
 
 		BIND total + len(seen) TO total
 		BIND round + 1 TO round
-	  END
+	END
 
 	print(total)
 END FUNCTION main

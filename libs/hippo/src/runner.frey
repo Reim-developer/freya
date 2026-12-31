@@ -12,7 +12,7 @@ COMMENT
 	loop) cover the suite exactly once. Hippo itself runs
 	the selected tests sequentially in declaration order,
 	which keeps output deterministic.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE STRUCTURE Selection:
 	PRIVATE MUTABLE VALUE FIELD list_only: boolean
@@ -51,15 +51,15 @@ PRIVATE FUNCTION parse_args(IMMUTABLE VALUE args: ARRAY OF string) RETURNS IMMUT
 							ELSE:
 								BIND "unknown argument {arg}; expected --list, --filter <text>, or --shard <k>/<n>" TO selection
 									.error
-							  END
-						  END
-					  END
-				  END
-			  END
-		  END
+							END
+						END
+					END
+				END
+			END
+		END
 
 		BIND i + 1 TO i
-	  END
+	END
 
 	RETURN selection
 END FUNCTION parse_args
@@ -71,14 +71,14 @@ PRIVATE FUNCTION parse_shard(IMMUTABLE VALUE selection: Selection,
 	IF len(parts) NOT EQUAL 2:
 		BIND "shard must be <k>/<n>, got {text}" TO result.error
 		RETURN result
-	  END
+	END
 
 	BIND parts AT 0.parse_integer().value_or(0) TO result.shard_index
 	BIND parts AT 1.parse_integer().value_or(0) TO result.shard_count
 	IF result.shard_count LESS THAN 1 OR result.shard_index LESS THAN 1 OR result
 		.shard_index GREATER THAN result.shard_count:
 		BIND "shard must satisfy 1 <= k <= n, got {text}" TO result.error
-	  END
+	END
 
 	RETURN result
 END FUNCTION parse_shard
@@ -89,7 +89,7 @@ PRIVATE FUNCTION selected(IMMUTABLE VALUE selection: Selection, IMMUTABLE VALUE 
 	IF selection.filter NOT EQUAL EMPTY STRING AND NOT "{suite_name}::{test_name}"
 		.contains(selection.filter):
 		RETURN FALSE
-	  END
+	END
 
 	RETURN (position % selection.shard_count) EQUAL (selection.shard_index - 1)
 END FUNCTION selected
@@ -102,7 +102,7 @@ COMMENT
 	failure prints as it is found; the summary line is
 	"<passed>/<checks> checks passed, <failed> failed" over
 	the selected tests, plus the selected test count.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION run_suites(IMMUTABLE VALUE suites: ARRAY OF Suite,
 	IMMUTABLE VALUE args: ARRAY OF string) RETURNS IMMUTABLE VALUE integer:
@@ -110,7 +110,7 @@ EXPORT FUNCTION run_suites(IMMUTABLE VALUE suites: ARRAY OF Suite,
 	IF selection.error NOT EQUAL EMPTY STRING:
 		print("hippo: {selection.error}")
 		RETURN 2
-	  END
+	END
 
 	MUTABLE VALUE VARIABLE position: integer = 0
 	MUTABLE VALUE VARIABLE selected_tests: integer = 0
@@ -120,14 +120,14 @@ EXPORT FUNCTION run_suites(IMMUTABLE VALUE suites: ARRAY OF Suite,
 		FOR IMMUTABLE VALUE SHADOW test_case: TestCase IN current.tests:
 			IF selected(selection, current.name, test_case.name, position):
 				BIND TRUE TO suite_selected
-			  END
+			END
 
 			BIND position + 1 TO position
-		  END
+		END
 
 		IF NOT suite_selected:
 			CONTINUE
-		  END
+		END
 
 		IF selection.list_only:
 			BIND position - len(current.tests) TO position
@@ -135,13 +135,13 @@ EXPORT FUNCTION run_suites(IMMUTABLE VALUE suites: ARRAY OF Suite,
 				IF selected(selection, current.name, test_case.name, position):
 					print("{current.name}::{test_case.name}")
 					BIND selected_tests + 1 TO selected_tests
-				  END
+				END
 
 				BIND position + 1 TO position
-			  END
+			END
 
 			CONTINUE
-		  END
+		END
 
 		IMMUTABLE VALUE VARIABLE setup_error: string = current.setup()
 		IF setup_error NOT EQUAL EMPTY STRING:
@@ -158,22 +158,22 @@ EXPORT FUNCTION run_suites(IMMUTABLE VALUE suites: ARRAY OF Suite,
 					IMMUTABLE VALUE VARIABLE outcome: assert::Outcome = test_case.run()
 					FOR IMMUTABLE VALUE failure: string IN outcome.failures:
 						print("FAIL {current.name}::{test_case.name}: {failure}")
-					  END
+					END
 
 					total.absorb(outcome)
-				  END
+				END
 
 				BIND position + 1 TO position
-			  END
-		  END
+			END
+		END
 
 		current.teardown()
-	  END
+	END
 
 	IF selection.list_only:
 		print("{selected_tests} tests listed")
 		RETURN 0
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE passed: integer = total.checks - len(total.failures)
 	print("hippo: {passed}/{total.checks} checks passed, {len(total.failures)} failed, {selected_tests} tests selected")
@@ -184,7 +184,7 @@ COMMENT
 	DESCRIPTION
 	run with the process arguments: the suite program's
 	main is `return hippo::run_main(suites)`.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION run_main(IMMUTABLE VALUE suites: ARRAY OF Suite) RETURNS IMMUTABLE VALUE integer:
 	RETURN run_suites(suites, args())

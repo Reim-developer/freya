@@ -189,7 +189,7 @@ PRIVATE CLASS Server:
 
     PUBLIC CONSTRUCTOR(IMMUTABLE VALUE port: integer):
         BIND port TO SELF.port
-      END CONSTRUCTOR
+    END CONSTRUCTOR
 END CLASS Server
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -197,12 +197,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
         CASE Some(IMMUTABLE VALUE info):
             print(len(info.annotations))
             print(info.annotations AT 0.name)
-          END
+        END
 
         CASE None:
             print("missing")
-          END
-      END
+        END
+    END
 END FUNCTION main
 ```
 

@@ -12,7 +12,7 @@ COMMENT
 	Fisher-Yates shuffle in place through a reference
 	parameter; the caller observes the new order in its
 	own array place.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION shuffle(IMMUTABLE REFERENCE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE i: integer = len(xs) - 1
@@ -22,13 +22,13 @@ EXPORT GENERIC FUNCTION shuffle(IMMUTABLE REFERENCE xs: ARRAY OF T) WHERE T: typ
 		BIND xs AT j TO xs AT i
 		BIND held TO xs AT j
 		BIND i - 1 TO i
-	  END
+	END
 END FUNCTION shuffle
 
 EXPORT GENERIC FUNCTION choice(IMMUTABLE VALUE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Maybe OF T:
 	IF len(xs) EQUAL 0:
 		RETURN None
-	  END
+	END
 
 	RETURN Some(xs AT builtin::random_integer(0, len(xs) - 1))
 END FUNCTION choice
@@ -38,14 +38,14 @@ COMMENT
 	k distinct elements in random order. k is clamped to the
 	array length; a non-positive k yields an empty array. The
 	input array is not modified.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION sample(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE k: integer) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE ARRAY OF T:
 	MUTABLE VALUE VARIABLE copy: ARRAY OF T = ARRAY END
 	FOR IMMUTABLE VALUE x: T IN xs:
 		copy.push(x)
-	  END
+	END
 
 	shuffle OF T(copy)
 	IMMUTABLE VALUE VARIABLE count: integer = min(max(k, 0), len(copy))
@@ -59,7 +59,7 @@ END FUNCTION boolean
 COMMENT
 	DESCRIPTION
 	Reseeds the generator. Seed 0 selects the default state.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION seed(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE void:
 	builtin::random_seed(value)
@@ -69,7 +69,7 @@ COMMENT
 	DESCRIPTION
 	Uniform in the inclusive range, without modulo bias.
 	min > max is a runtime error.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION integer(IMMUTABLE VALUE min: integer,
 	IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE integer:

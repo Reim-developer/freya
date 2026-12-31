@@ -7,7 +7,7 @@ COMMENT
 	The process test spawns the freya binary named by
 	FREYA_TEST_BINARY when set, and passes without spawning
 	otherwise.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION passing() RETURNS IMMUTABLE VALUE hippo::Outcome:
 	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
@@ -63,19 +63,19 @@ TEST "fixture setup and teardown run":
 			assert_eq(len(ctx.outcome().failures), 1)
 			assert_true(dir.cleanup().is_success())
 			assert_false(dir.exists("a.txt"))
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
-		  END
-	  END
+		END
+	END
 END
 
 TEST "process runs the freya binary":
 	IMMUTABLE VALUE VARIABLE binary: string = env("FREYA_TEST_BINARY").value_or(EMPTY STRING)
 	IF binary EQUAL EMPTY STRING:
 		RETURN
-	  END
+	END
 
 	MUTABLE VALUE VARIABLE spec: hippo::Spec = hippo::spec(binary, ARRAY "--version" END)
 	BIND 30000 TO spec.timeout_ms
@@ -83,10 +83,10 @@ TEST "process runs the freya binary":
 		CASE Success(IMMUTABLE VALUE ran):
 			assert_eq(hippo::expect_status(ran, 0), EMPTY STRING)
 			assert_eq(hippo::expect_stdout_contains(ran, "freya"), EMPTY STRING)
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
-		  END
-	  END
+		END
+	END
 END

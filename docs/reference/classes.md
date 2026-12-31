@@ -17,25 +17,25 @@ PRIVATE CLASS Counter:
 
     PUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):
         BIND name TO SELF.name
-      END CONSTRUCTOR
+    END CONSTRUCTOR
 
     PUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
         RETURN SELF.n
-      END FUNCTION get
+    END FUNCTION get
 
     PUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:
         RETURN SELF.n * 2
-      END PROPERTY doubled
+    END PROPERTY doubled
 
     PUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):
         BIND value / 2 TO SELF.n
-      END PROPERTY doubled
+    END PROPERTY doubled
 
     PUBLIC STATIC FUNCTION starting_at(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE SELF:
         MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("seed")
         BIND n * 2 TO counter.doubled
         RETURN counter
-      END FUNCTION starting_at
+    END FUNCTION starting_at
 END CLASS Counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -124,7 +124,7 @@ PRIVATE CLASS Point:
 
     PUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):
         BIND x TO SELF.x
-      END CONSTRUCTOR
+    END CONSTRUCTOR
 END CLASS Point
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -157,7 +157,7 @@ PRIVATE CLASS Counter:
 
     PUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):
         BIND name TO SELF.name
-      END CONSTRUCTOR
+    END CONSTRUCTOR
 END CLASS Counter
 
 PRIVATE STRUCTURE Point:

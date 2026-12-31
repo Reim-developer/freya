@@ -7,7 +7,7 @@ COMMENT
 	assert_eq/assert_ne/assert_true/assert_false) is the primary
 	mechanism; see docs/advanced/testing.md. This module is kept for
 	programs already using the harness.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION assert_eq_integer(IMMUTABLE VALUE actual: integer,
 	IMMUTABLE VALUE expected: integer, IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE void:
@@ -39,7 +39,7 @@ COMMENT
 	A counting harness: check records a result and prints only
 	failures; summary prints the totals and returns the exit code
 	main should return (0 when everything passed).
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Harness:
 	EXPORT MUTABLE VALUE FIELD passed: integer
@@ -58,8 +58,8 @@ IMPLEMENT Harness:
 		ELSE:
 			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}")
-		  END
-	  END FUNCTION check
+		END
+	END FUNCTION check
 
 	EXPORT FUNCTION check_eq_integer(MUTABLE VALUE SELF: Harness, IMMUTABLE VALUE label: string,
 		IMMUTABLE VALUE actual: integer,
@@ -69,8 +69,8 @@ IMPLEMENT Harness:
 		ELSE:
 			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}: expected {expected}, got {actual}")
-		  END
-	  END FUNCTION check_eq_integer
+		END
+	END FUNCTION check_eq_integer
 
 	EXPORT FUNCTION check_eq_string(MUTABLE VALUE SELF: Harness, IMMUTABLE VALUE label: string,
 		IMMUTABLE VALUE actual: string,
@@ -80,11 +80,11 @@ IMPLEMENT Harness:
 		ELSE:
 			BIND SELF.failed + 1 TO SELF.failed
 			print("FAIL {label}: expected \"{expected}\", got \"{actual}\"")
-		  END
-	  END FUNCTION check_eq_string
+		END
+	END FUNCTION check_eq_string
 
 	EXPORT FUNCTION summary(IMMUTABLE VALUE SELF: Harness) RETURNS IMMUTABLE VALUE integer:
 		print("{SELF.passed} passed, {SELF.failed} failed")
 		RETURN CHOOSE 0 WHEN SELF.failed EQUAL 0 OTHERWISE 1
-	  END FUNCTION summary
+	END FUNCTION summary
 END IMPLEMENT Harness

@@ -5,7 +5,7 @@ COMMENT
 	String workload: build, join, split, search, replace, and
 	reverse over a few thousand words. Prints a checksum so the
 	runner can prove the work happened.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE words: ARRAY OF string = ARRAY END
@@ -13,7 +13,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	WHILE i LESS THAN 4000:
 		words.push("word{i}-freya-benchmark")
 		BIND i + 1 TO i
-	  END
+	END
 
 	MUTABLE VALUE VARIABLE total: integer = 0
 	MUTABLE VALUE VARIABLE round: integer = 0
@@ -26,7 +26,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 		BIND total + len(replaced.upper()) TO total
 		BIND total + len(strings::reverse(parts AT round)) TO total
 		BIND round + 1 TO round
-	  END
+	END
 
 	print(total)
 END FUNCTION main

@@ -24,7 +24,7 @@ COMMENT
 
 	or import one module directly, for example
 	`FROM hippo IMPORT assert`.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FROM hippo::assert IMPORT Outcome, outcome_new, Context, context, bytes_message
 EXPORT FROM hippo::suite IMPORT TestCase, test_case, Suite, suite, suite_with_fixture, run_suites, run_main

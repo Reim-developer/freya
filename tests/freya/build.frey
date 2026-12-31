@@ -9,7 +9,7 @@ COMMENT
 	  freya test                    (from this directory, declared)
 	One module: freya test tests/freya/math_test.frey, or filter
 	the suite: freya test --filter math_test tests/freya.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 	IMMUTABLE VALUE VARIABLE asynchronous_tests: build::Target =

@@ -13,7 +13,7 @@ COMMENT
 	runs the example through the runner in full, list, filter,
 	shard, and unknown-argument modes. No vendor/ directory
 	may appear.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -46,8 +46,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		IF extras AT i NOT EQUAL EMPTY STRING:
 			FOR IMMUTABLE VALUE part: string IN extras AT i.split(" "):
 				argv.push(part)
-			  END
-		  END
+			END
+		END
 
 		IMMUTABLE VALUE VARIABLE ran: process::Output =
 			h.run_full(argv, env_pairs, EMPTY STRING, FALSE, example, 300000)
@@ -58,7 +58,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.check("example {label}", ran.status EQUAL want AND ran.stdout.contains(expected AT i),
 			"rc={ran.status} want={want} out={ran.stdout} err={ran.stderr}")
 		BIND i + 1 TO i
-	  END
+	END
 
 	RETURN h.finish("hippo_native", 8)
 END FUNCTION main

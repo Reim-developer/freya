@@ -11,14 +11,14 @@ COMMENT
 	resolve through the binary (its runfiles under Bazel, or
 	the installed layout), never through the working
 	directory. The summary line pins the native test count.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
 	MUTABLE VALUE VARIABLE argv: ARRAY OF string = ARRAY "test" END
 	FOR IMMUTABLE VALUE program: string IN args():
 		argv.push(h.resolve(program))
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE foreign: string = h.temp_dir("std-native")
 	IMMUTABLE VALUE VARIABLE ran: process::Output =

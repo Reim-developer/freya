@@ -20,12 +20,11 @@
 
 #define FORMAT_WIDTH 100
 #define FORMAT_TAB_WIDTH 4
-/* Indents are counted in half-tab units. A block body is one
-   whole tab (two units) deeper than its opener; its END line
-   is half a tab (one unit, two spaces) deeper than the opener,
-   except at column zero, where a top-level END stays at column
-   zero. Continuation lines are one whole tab deeper. */
-#define FORMAT_INDENT_UNIT 2
+/* Indents are counted in tabs. A block body is one tab
+   deeper than its opener; its END and ELSE lines align
+   with the opener. Continuation lines are one tab deeper
+   than their statement. */
+#define FORMAT_INDENT_UNIT 1
 
 typedef struct {
     char *data;
@@ -122,7 +121,7 @@ void freya_format_buffer_append(FreyaFormatBuffer *buffer, const char *data,
                           size_t length);
 void freya_format_buffer_append_character(FreyaFormatBuffer *buffer, char c);
 void freya_format_buffer_append_indent(FreyaFormatBuffer *buffer,
-                                       int half_units);
+                                       int indent_units);
 int freya_format_is_open_bracket(FreyaTokenKind kind);
 int freya_format_is_close_bracket(FreyaTokenKind kind);
 /* Generic-'<' verdict for every token, in one stack pass:
@@ -166,9 +165,9 @@ void freya_format_emit_statement(FreyaFormatBuffer *out, const char *source,
                            const FreyaFormatStatement *stmt, int stmt_indent,
                            int outer_bracket);
 /* Emits one structured COMMENT token at the declaration indent
-   (half-tab units): section headers one tab in, section content
+   (in tabs): section headers one tab in, section content
    at the section indent so the parser dedent preserves OUTPUT
-   exactly, END lines half a tab past their opener, and one
+   exactly, END lines aligned with their opener, and one
    blank line between sections. */
 void freya_format_emit_comment_block(FreyaFormatBuffer *out,
                                      const FreyaToken *token,

@@ -551,9 +551,9 @@ static int continuation_indent(const FreyaFormatStatement *stmt, size_t start,
         return stmt_indent;
     }
     if (stmt->tokens[start].kind == FREYA_TOK_END) {
-        /* A wrapped ARRAY literal closes half a tab past the
-           statement, like a block END past its opener. */
-        return stmt_indent + 1;
+        /* A wrapped ARRAY literal closes in the statement's
+           column, like a block END under its opener. */
+        return stmt_indent;
     }
     return stmt_indent + FORMAT_INDENT_UNIT;
 }
@@ -683,7 +683,7 @@ void freya_format_emit_statement(FreyaFormatBuffer *out, const char *source,
    section headers one tab in, content at the section indent
    (the parser removes exactly the header indent, so OUTPUT
    text is preserved byte for byte past that indent), END
-   lines half a tab past their opener, and one blank line
+   lines aligned with their opener, and one blank line
    between sections. Content keeps everything past the old
    header indent, so a line that means to start with
    whitespace still does. */
@@ -775,8 +775,8 @@ void freya_format_emit_comment_block(FreyaFormatBuffer *out,
                    the one emitted before a later section. */
             } else if (comment_trimmed_is(line, line_length,
                                           "END COMMENT")) {
-                freya_format_buffer_append_indent(
-                    out, base_indent + (base_indent > 0 ? 1 : 0));
+                freya_format_buffer_append_indent(out,
+                                                  base_indent);
                 freya_format_buffer_append(out, trimmed,
                                            trimmed_length);
                 freya_format_buffer_append_character(out, '\n');
@@ -806,7 +806,7 @@ void freya_format_emit_comment_block(FreyaFormatBuffer *out,
             }
         } else if (comment_trimmed_is(line, line_length, closer)) {
             freya_format_buffer_append_indent(
-                out, base_indent + FORMAT_INDENT_UNIT + 1);
+                out, base_indent + FORMAT_INDENT_UNIT);
             freya_format_buffer_append(out, trimmed,
                                        trimmed_length);
             freya_format_buffer_append_character(out, '\n');

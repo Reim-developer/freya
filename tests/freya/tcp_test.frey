@@ -7,7 +7,7 @@ COMMENT
 	std/tcp tests. Run with:
 	  freya test tests/freya/tcp_test.frey
 	or the whole suite: freya test tests/freya
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION bind_ephemeral() RETURNS IMMUTABLE VALUE(tcp::TcpListener, integer):
 	IMMUTABLE VALUE VARIABLE listener: tcp::TcpListener =
@@ -31,20 +31,20 @@ TEST "tcp loopback":
 				MATCH stream.write(text + "!"):
 					CASE Success(_):
 						DO NOTHING
-					  END
+					END
 
 					CASE Failure(IMMUTABLE VALUE message) THEN panic(message)
-				  END
+				END
 
 				stream.close()
 				RETURN text
-			  END
+			END
 
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN message
-			  END
-		  END
-	  END)
+			END
+		END
+	END)
 
 	IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream =
 		tcp::TcpStream::connect("127.0.0.1", bound.1) OTHERWISE ERROR
@@ -56,12 +56,12 @@ TEST "tcp loopback":
 	MATCH handle.join():
 		CASE Success(IMMUTABLE VALUE text):
 			assert_eq(text, "ping")
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
-		  END
-	  END
+		END
+	END
 END
 
 TEST "tcp byte loopback":
@@ -76,30 +76,30 @@ TEST "tcp byte loopback":
 				MATCH stream.write_bytes(bytes):
 					CASE Success(_):
 						DO NOTHING
-					  END
+					END
 
 					CASE Failure(IMMUTABLE VALUE message) THEN panic(message)
-				  END
+				END
 
 				IMMUTABLE VALUE VARIABLE second: ARRAY OF integer = stream.read_bytes(64)
 					.value_or(ARRAY END)
 				MATCH stream.write_bytes(second):
 					CASE Success(_):
 						DO NOTHING
-					  END
+					END
 
 					CASE Failure(IMMUTABLE VALUE message) THEN panic(message)
-				  END
+				END
 
 				stream.close()
 				RETURN bytes
-			  END
+			END
 
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN ARRAY END
-			  END
-		  END
-	  END)
+			END
+		END
+	END)
 
 	IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream =
 		tcp::TcpStream::connect("127.0.0.1", bound.1) OTHERWISE ERROR
@@ -114,12 +114,12 @@ TEST "tcp byte loopback":
 	MATCH handle.join():
 		CASE Success(IMMUTABLE VALUE bytes):
 			assert_eq(bytes, ARRAY 0, 255, 104, 105 END)
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
-		  END
-	  END
+		END
+	END
 END
 
 PRIVATE ASYNCHRONOUS FUNCTION accept_once(IMMUTABLE VALUE listener: tcp::TcpListener) RETURNS IMMUTABLE VALUE Future OF (Result OF tcp::TcpStream AND

@@ -31,7 +31,7 @@ COMMENT
 	One declared test target. The fields are the graph data
 	the host validates; construct targets through Builder
 	methods, not literals.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Target:
 	EXPORT MUTABLE VALUE FIELD name: string
@@ -42,7 +42,7 @@ COMMENT
 	DESCRIPTION
 	The declarative graph a build file returns: every test
 	target and the declared module tree.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE Graph:
 	EXPORT MUTABLE VALUE FIELD targets: ARRAY OF Target
@@ -57,8 +57,8 @@ EXPORT STRUCTURE Graph:
 		Paths are crate-qualified (core::net::http); files
 		are root-relative. A file no entry names is not
 		part of any crate, however it is laid out on disk.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT MUTABLE VALUE FIELD modules: ARRAY OF string
 END STRUCTURE Graph
 
@@ -69,7 +69,7 @@ COMMENT
 	during analysis. The fields are host-seeded state, not
 	a construction surface: a build file receives a
 	Builder, it does not make one.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT CLASS Builder:
 	PRIVATE MUTABLE VALUE FIELD declared: SHARED Map OF string TO integer
@@ -79,14 +79,14 @@ EXPORT CLASS Builder:
 		Declared tree entries by module path, in declaration
 		order: the SHARED map records declarations through
 		the immutable builder handle a build file receives.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PRIVATE MUTABLE VALUE FIELD module_entries: SHARED Map OF string TO string
 
 	PRIVATE CONSTRUCTOR():
 		BIND Map OF string TO integer {} AS SHARED Map OF string TO integer TO SELF.declared
 		BIND Map OF string TO string {} AS SHARED Map OF string TO string TO SELF.module_entries
-	  END CONSTRUCTOR
+	END CONSTRUCTOR
 
 	COMMENT
 		DESCRIPTION
@@ -97,12 +97,12 @@ EXPORT CLASS Builder:
 		path relative to the importing file. The root file
 		stays thin: declarations and re-exports, with logic
 		in the named module files below it.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION crate(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE root: string) RETURNS IMMUTABLE VALUE void:
 		SELF.declare_module(name, ARRAY root END, 2)
-	  END FUNCTION crate
+	END FUNCTION crate
 
 	COMMENT
 		DESCRIPTION
@@ -113,12 +113,12 @@ EXPORT CLASS Builder:
 		module: several files form one module, their
 		declarations merge, and private declarations are
 		visible across its files and nowhere else.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION export_module(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE path: string,
 		IMMUTABLE VALUE files: ARRAY OF string) RETURNS IMMUTABLE VALUE void:
 		SELF.declare_module(path, files, 2)
-	  END FUNCTION export_module
+	END FUNCTION export_module
 
 	COMMENT
 		DESCRIPTION
@@ -126,24 +126,24 @@ EXPORT CLASS Builder:
 		from other crates in the same project, not from
 		outside the package. Files merge as with
 		export_module.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION public_module(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE path: string,
 		IMMUTABLE VALUE files: ARRAY OF string) RETURNS IMMUTABLE VALUE void:
 		SELF.declare_module(path, files, 1)
-	  END FUNCTION public_module
+	END FUNCTION public_module
 
 	COMMENT
 		DESCRIPTION
 		Declares a private module in the tree: importable
 		only from modules inside the same crate. Its files
 		merge into one module, as with public_module.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION module(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE path: string,
 		IMMUTABLE VALUE files: ARRAY OF string) RETURNS IMMUTABLE VALUE void:
 		SELF.declare_module(path, files, 0)
-	  END FUNCTION module
+	END FUNCTION module
 
 	PRIVATE FUNCTION declare_module(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE path: string,
 		IMMUTABLE VALUE files: ARRAY OF string,
@@ -158,11 +158,11 @@ EXPORT CLASS Builder:
 		FOR IMMUTABLE VALUE file: string IN files:
 			assert(len(file) GREATER THAN 0, "module '" + path + "' declares an empty file name")
 			BIND entry + "\t" + file TO entry
-		  END
+		END
 
 		IMMUTABLE VALUE VARIABLE entries: SHARED Map OF string TO string = SELF.module_entries
 		entries.insert(path, entry)
-	  END FUNCTION declare_module
+	END FUNCTION declare_module
 
 	COMMENT
 		DESCRIPTION
@@ -171,12 +171,12 @@ EXPORT CLASS Builder:
 		needs no main. `freya build` checks the entry with
 		its test blocks and builds no artifact for it;
 		running the tests is `freya test` alone.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION freya_test(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE entry: string) RETURNS IMMUTABLE VALUE Target:
 		RETURN SELF.declare(NEW Target(name: name, entry: entry))
-	  END FUNCTION freya_test
+	END FUNCTION freya_test
 
 	COMMENT
 		DESCRIPTION
@@ -185,8 +185,8 @@ EXPORT CLASS Builder:
 		have been declared through this builder. A project
 		that declares only a module tree returns an empty
 		list.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT FUNCTION graph(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE targets: ARRAY OF Target) RETURNS IMMUTABLE VALUE Graph:
 		MUTABLE VALUE VARIABLE seen: Map OF string TO integer = Map OF string TO integer {}
@@ -196,10 +196,10 @@ EXPORT CLASS Builder:
 			assert(seen.get(target.name).is_none(), "target '" + target.name +
 				"' is listed twice in the graph")
 			seen.insert(target.name, 1)
-		  END
+		END
 
 		RETURN NEW Graph(targets: targets, modules: SELF.module_entries.values())
-	  END FUNCTION graph
+	END FUNCTION graph
 
 	PRIVATE FUNCTION declare(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE target: Target) RETURNS IMMUTABLE VALUE Target:
@@ -209,5 +209,5 @@ EXPORT CLASS Builder:
 		IMMUTABLE VALUE VARIABLE declared: SHARED Map OF string TO integer = SELF.declared
 		declared.insert(target.name, 1)
 		RETURN target
-	  END FUNCTION declare
+	END FUNCTION declare
 END CLASS Builder

@@ -2,7 +2,7 @@ COMMENT
 	DESCRIPTION
 	Hello: a function, a call, and print.
 	Run with: freya run examples/hello.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE void:
 	print("hello, " + name)

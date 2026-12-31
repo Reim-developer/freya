@@ -3,14 +3,14 @@ COMMENT
 	Anonymous functions declare their captures. A captured variable is
 	copied by value; a captured mutable variable shares one cell, so a
 	counter keeps its state between calls.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION make_counter(IMMUTABLE VALUE start: integer) RETURNS IMMUTABLE VALUE Function() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE count: integer = start
 	RETURN ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE count () RETURNS IMMUTABLE VALUE integer:
 		BIND count + 1 TO count
 		RETURN count
-	  END
+	END
 END FUNCTION make_counter
 
 PRIVATE FUNCTION apply(IMMUTABLE VALUE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer,
