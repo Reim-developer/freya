@@ -52,15 +52,15 @@ inline const std::vector<std::string> &keywords() {
         "FOREIGN", "FOR", "FROM", "FUNCTION", "GENERATOR",
         "GENERIC", "GREATER", "IDENTICAL", "IF", "IMPLEMENT",
         "IMMUTABLE", "IMPORT", "IN", "LESS", "LIBRARY", "MATCH",
-        "MUTABLE",
-        "NEW", "NOT",
+        "MAP", "MUTABLE",
+        "NEW", "NEWLINE", "NOT",
         "EMPTY", "EXPORT", "NATIVE", "NOTHING", "OF", "OTHERWISE", "OVERLOAD",
-        "OR", "PRIVATE",
+        "OR", "OUTPUT", "PACKED", "PRIVATE",
         "PROPERTY", "PUBLIC", "REFERENCE", "RETURN",
-        "RETURNS", "SELECT", "SELF", "SETUP", "SHADOW", "SHARED", "STATIC",
+        "REPRESENTATION", "RETURNS", "SELECT", "SELF", "SET", "SETUP", "SHADOW", "SHARED", "STATIC",
         "STRING", "STRUCTURE", "SYMBOL", "TEARDOWN", "TEST",
-        "THAN", "THEN", "TO", "TRAIT", "TRUE", "TYPE", "UNSAFE",
-        "USING", "VALUE", "VARIABLE", "WHEN", "WHERE", "WHILE",
+        "THAN", "THEN", "TO", "TRAILING", "TRAIT", "TRANSPARENT", "TRUE", "TYPE", "UNSAFE",
+        "USING", "VALUE", "VARIABLE", "WHEN", "WHERE", "WHILE", "WITHOUT",
         "YIELD",
     };
     return words;
@@ -73,25 +73,18 @@ struct Builtin {
 
 inline const std::vector<Builtin> &builtins() {
     static const std::vector<Builtin> items = {
-        {"print", "FUNCTION print(value) RETURNS IMMUTABLE VALUE void"},
-        {"len", "FUNCTION len(value) RETURNS IMMUTABLE VALUE integer"},
-        {"integer", "FUNCTION integer(value) RETURNS IMMUTABLE VALUE integer"},
-        {"i32", "FUNCTION i32(value) RETURNS IMMUTABLE VALUE i32"},
-        {"u32", "FUNCTION u32(value) RETURNS IMMUTABLE VALUE u32"},
-        {"u64", "FUNCTION u64(value) RETURNS IMMUTABLE VALUE u64"},
-        {"float", "FUNCTION float(value) RETURNS IMMUTABLE VALUE float"},
-        {"f32", "FUNCTION f32(value) RETURNS IMMUTABLE VALUE f32"},
-        {"character", "FUNCTION character(value) RETURNS IMMUTABLE VALUE character"},
-        {"abs", "FUNCTION abs(value) RETURNS IMMUTABLE VALUE value"},
-        {"min", "FUNCTION min(a, b) RETURNS IMMUTABLE VALUE value"},
-        {"max", "FUNCTION max(a, b) RETURNS IMMUTABLE VALUE value"},
+        {"print", "FUNCTION print(IMMUTABLE VALUE value) RETURNS IMMUTABLE VALUE void"},
+        {"len", "FUNCTION len(IMMUTABLE VALUE value) RETURNS IMMUTABLE VALUE integer"},
+        {"abs", "FUNCTION abs(IMMUTABLE VALUE value) RETURNS IMMUTABLE VALUE value"},
+        {"min", "FUNCTION min(IMMUTABLE VALUE a, IMMUTABLE VALUE b) RETURNS IMMUTABLE VALUE value"},
+        {"max", "FUNCTION max(IMMUTABLE VALUE a, IMMUTABLE VALUE b) RETURNS IMMUTABLE VALUE value"},
         {"sqrt", "FUNCTION sqrt(IMMUTABLE VALUE value: float) RETURNS IMMUTABLE VALUE float"},
         {"floor", "FUNCTION floor(IMMUTABLE VALUE value: float) RETURNS IMMUTABLE VALUE float"},
         {"ceil", "FUNCTION ceil(IMMUTABLE VALUE value: float) RETURNS IMMUTABLE VALUE float"},
         {"pow", "FUNCTION pow(IMMUTABLE VALUE base: float, IMMUTABLE VALUE exponent: float) RETURNS IMMUTABLE VALUE float"},
         {"assert", "FUNCTION assert(IMMUTABLE VALUE condition: boolean) RETURNS IMMUTABLE VALUE void"},
-        {"assert_eq", "FUNCTION assert_eq(actual, expected) RETURNS IMMUTABLE VALUE void"},
-        {"assert_ne", "FUNCTION assert_ne(actual, expected) RETURNS IMMUTABLE VALUE void"},
+        {"assert_eq", "FUNCTION assert_eq(IMMUTABLE VALUE actual, IMMUTABLE VALUE expected) RETURNS IMMUTABLE VALUE void"},
+        {"assert_ne", "FUNCTION assert_ne(IMMUTABLE VALUE actual, IMMUTABLE VALUE expected) RETURNS IMMUTABLE VALUE void"},
         {"assert_true", "FUNCTION assert_true(IMMUTABLE VALUE condition: boolean) RETURNS IMMUTABLE VALUE void"},
         {"assert_false",
          "FUNCTION assert_false(IMMUTABLE VALUE condition: boolean) RETURNS IMMUTABLE VALUE void"},
@@ -123,7 +116,7 @@ inline const std::vector<std::string> &builtinTypes() {
     static const std::vector<std::string> types = {
         "boolean", "character", "f32", "float", "i32", "integer", "pointer",
         "range", "string", "u32", "u64", "void", "Maybe",
-        "Result", "Map", "Set", "Iterator", "Future", "Task",
+        "Result", "Map", "Set", "Iterator", "Future", "Task", "TaskGroup",
         "Channel", "JoinHandle", "Callback", "Pair", "Function",
     };
     return types;
@@ -148,8 +141,10 @@ inline std::string baseOf(const std::string &rendered) {
     if (colon != std::string::npos) {
         name = name.substr(colon + 2);
     }
-    if (name.starts_with("dynamic ")) {
-        name = name.substr(4);
+    if (name.starts_with("SHARED DYNAMIC ")) {
+        name = name.substr(15);
+    } else if (name.starts_with("SHARED ")) {
+        name = name.substr(7);
     }
     return name;
 }
@@ -262,7 +257,7 @@ inline bool isRenderedTypeKeyword(const std::string &name) {
         "AND", "ARRAY", "Callback", "Channel", "DYNAMIC",
         "Function", "Future", "IMMUTABLE", "Iterator",
         "JoinHandle", "Map", "MUTABLE", "OF", "REFERENCE",
-        "RETURNS", "SELF", "SHARED", "Set", "TO", "Task",
+        "RETURNS", "SELF", "SHARED", "Set", "TO", "Task", "TaskGroup",
         "VALUE", "boolean", "character", "f32", "float",
         "i32", "integer", "pointer", "range", "string",
         "u32", "u64", "void",

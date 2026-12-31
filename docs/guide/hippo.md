@@ -17,17 +17,18 @@ effect. A suite is a value listing its tests explicitly.
 Name the subdirectory it lives in and the exact
 revision in `deps.frey`:
 
-```text
+```freya check
 FROM std IMPORT deps
 
 PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
-    d.package("app", version: "0.1.0")
-    IMMUTABLE VALUE VARIABLE hippo: deps::Dependency = d.git("hippo",
-        "https://github.com/Reim-developer/freya.git",
-        rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
-        subdir: "libs/hippo")
-    RETURN d.manifest(ARRAY hippo END)
-END
+	d.package("app", version: "0.1.0")
+	IMMUTABLE VALUE VARIABLE hippo: deps::Dependency = d.git("hippo",
+		"https://github.com/Reim-developer/freya.git",
+		rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
+		subdir: "libs/hippo")
+
+	RETURN d.manifest(ARRAY hippo END)
+END FUNCTION manifest
 ```
 
 `freya pkg install` fetches that revision, installs
@@ -54,25 +55,23 @@ not just the first.
 FROM hippo IMPORT hippo
 
 PRIVATE FUNCTION adds() RETURNS IMMUTABLE VALUE hippo::Outcome:
-    MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
-    ctx.eq_integer("addition", 1 + 2, 3)
-    ctx.eq_string("concatenation", "hip" + "po", "hippo")
-    ctx.contains("substring", "hippopotamus", "popo")
-    ctx.eq_bytes("bytes", ARRAY 104, 105 END, ARRAY 104, 105 END)
-    RETURN ctx.outcome()
-END
+	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
+	ctx.eq_integer("addition", 1 + 2, 3)
+	ctx.eq_string("concatenation", "hip" + "po", "hippo")
+	ctx.contains("substring", "hippopotamus", "popo")
+	ctx.eq_bytes("bytes", ARRAY 104, 105 END, ARRAY 104, 105 END)
+
+	RETURN ctx.outcome()
+END FUNCTION adds
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
-    RETURN hippo::run_main(ARRAY
-        hippo::suite("example", ARRAY
-            hippo::test_case("adds", adds),
-        END),
-    END)
-END
+	RETURN hippo::run_main(ARRAY hippo::suite("example", ARRAY hippo::test_case("adds", adds), END),
+	END)
+END FUNCTION main
 ```
 
 `Context` checks are `check(name, condition, detail)`,
-`check_message(name, message)` (the empty string
+`check_message(name, message)` (`EMPTY STRING`
 passes), `eq_integer`, `eq_string`, `eq_boolean`, `contains`,
 `not_contains`, `starts_with`, and `eq_bytes`, which
 names the first differing offset. A failure prints as
@@ -80,7 +79,7 @@ names the first differing offset. A failure prints as
 observed values in the detail.
 
 Fixtures are explicit setup and teardown functions on
-the suite. Setup returns the empty string on success or
+the suite. Setup returns `EMPTY STRING` on success or
 the failure message; teardown always runs after setup
 was attempted, so a fixture releases what it took even
 when a test failed. `hippo::temp_dir(prefix)` creates a
@@ -100,22 +99,23 @@ working directory, and a timeout that kills.
 FROM hippo IMPORT hippo
 
 PRIVATE FUNCTION version() RETURNS IMMUTABLE VALUE hippo::Outcome:
-    MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
-    MUTABLE VALUE VARIABLE spec: hippo::Spec = hippo::spec("freya", ARRAY "--version" END)
-    BIND 30000 TO spec.timeout_ms
-    MATCH hippo::run(spec):
-        CASE Success(IMMUTABLE VALUE ran):
-            ctx.check_message("exit status",
-                hippo::expect_status(ran, 0))
-            ctx.check_message("version banner",
-                hippo::expect_stdout_contains(ran, "freya"))
-        END
-        CASE Failure(IMMUTABLE VALUE message):
-            ctx.check("spawn", FALSE, message)
-        END
-    END
-    RETURN ctx.outcome()
-END
+	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
+	MUTABLE VALUE VARIABLE spec: hippo::Spec = hippo::spec("freya", ARRAY "--version" END)
+	BIND 30000 TO spec.timeout_ms
+
+	MATCH hippo::run(spec):
+		CASE Success(IMMUTABLE VALUE ran):
+			ctx.check_message("exit status", hippo::expect_status(ran, 0))
+			ctx.check_message("version banner", hippo::expect_stdout_contains(ran, "freya"))
+		END
+
+		CASE Failure(IMMUTABLE VALUE message):
+			ctx.check("spawn", FALSE, message)
+		END
+	END
+
+	RETURN ctx.outcome()
+END FUNCTION version
 ```
 
 A `Spec` is built with `hippo::spec(program, args)` and
@@ -126,7 +126,7 @@ environment), `clear_env`, `stdin`, and `timeout_ms`
 `status`, `signal`, `stdout`, `stderr`, and `timed_out`.
 The `expect_*` helpers - `expect_status`,
 `expect_stdout`, `expect_stdout_contains`,
-`expect_stderr_contains` - return the empty string on
+`expect_stderr_contains` - return `EMPTY STRING` on
 success or the failure message, for `check_message`.
 
 ## Running

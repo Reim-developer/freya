@@ -18,8 +18,9 @@
  *       IMMUTABLE VALUE VARIABLE helper: deps::Dependency = d.git("helper",
  *           "https://example.com/helper.git", tag: "v1")
  *       IMMUTABLE VALUE VARIABLE json: deps::Dependency = d.registry("json", "^1.2.0")
+ *
  *       RETURN d.manifest(ARRAY greeter, helper, json END)
- *   END
+ *   END FUNCTION manifest
  *
  * install resolves dependencies (transitively, highest
  * version satisfying every constraint), copies each package
@@ -124,7 +125,8 @@ static int scaffold_project(FILE *out, FILE *err,
              "FROM std IMPORT build\n"
              "\n"
              "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
-             "\tIMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test(\"%s-tests\", entry: \"tests/%s_test.frey\")\n"
+             "\tIMMUTABLE VALUE VARIABLE tests: build::Target =\n"
+             "\t\tb.freya_test(\"%s-tests\", entry: \"tests/%s_test.frey\")\n"
              "\tRETURN b.graph(ARRAY tests END)\n"
              "END FUNCTION targets\n",
              package, package);

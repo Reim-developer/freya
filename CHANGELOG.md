@@ -40,6 +40,24 @@ in the superseded 0.2.0 section.
   runtime scratch not charged to an embedding memory cap and grow
   only through the fatal out-of-memory path; only the `assert_eq`
   failure display stays capped and truncated.
+- The Hippo guide, the build-system and packages guides,
+  and the Hippo README now show current syntax only:
+  binding modes on every binding, `FROM ... IMPORT`,
+  named `END` aligned with its opener, tab indentation,
+  and blank lines between logic groups. Their
+  `build.frey` and `deps.frey` examples are checked
+  `freya` blocks the documentation suite executes, the
+  documentation suite also scans the Hippo README and
+  rejects stale spellings hiding in text fences, and
+  `freya new` scaffolds a `build.frey` that passes
+  `freya fmt --check`. LSP semantic tokens classify
+  every current keyword, completion and hover tables
+  know `TaskGroup` and the `REPRESENTATION` layout
+  words and no longer offer the removed conversion
+  calls, the TextMate grammars highlight the current
+  builtin and task names, and VS Code indentation,
+  folding, and snippets follow the same forms.
+
 - Dropping a deeply nested value no longer recurses with
   its depth. Releasing a chain built iteratively in a loop
   (200,000 linked nodes, say) overflowed the C stack and

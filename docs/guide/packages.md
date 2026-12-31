@@ -12,21 +12,22 @@ Every dependency names its source kind explicitly --
 `path`, `git`, or `registry` -- and declares only the
 fields that kind needs:
 
-```text
+```freya check
 FROM std IMPORT deps
 
 PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
-    d.package("app", version: "0.1.0")
-    IMMUTABLE VALUE VARIABLE greeter: deps::Dependency = d.path("greeter", "../greeter")
-    IMMUTABLE VALUE VARIABLE helper: deps::Dependency = d.git("helper",
-        "https://example.com/helper.git", tag: "v1.0.0")
-    IMMUTABLE VALUE VARIABLE hippo: deps::Dependency = d.git("hippo",
-        "https://github.com/Reim-developer/freya.git",
-        rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
-        subdir: "libs/hippo")
-    IMMUTABLE VALUE VARIABLE json: deps::Dependency = d.registry("json", "^1.2.0")
-    RETURN d.manifest(ARRAY greeter, helper, hippo, json END)
-END
+	d.package("app", version: "0.1.0")
+	IMMUTABLE VALUE VARIABLE greeter: deps::Dependency = d.path("greeter", "../greeter")
+	IMMUTABLE VALUE VARIABLE helper: deps::Dependency = d.git("helper",
+		"https://example.com/helper.git", tag: "v1.0.0")
+	IMMUTABLE VALUE VARIABLE hippo: deps::Dependency = d.git("hippo",
+		"https://github.com/Reim-developer/freya.git",
+		rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
+		subdir: "libs/hippo")
+	IMMUTABLE VALUE VARIABLE json: deps::Dependency = d.registry("json", "^1.2.0")
+
+	RETURN d.manifest(ARRAY greeter, helper, hippo, json END)
+END FUNCTION manifest
 ```
 
 A `path` dependency names the package directory relative

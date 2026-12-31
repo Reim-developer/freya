@@ -55,6 +55,8 @@
   },
   "Generic function": {
     "body": [
+      "FROM std IMPORT typing",
+      "",
       "PRIVATE GENERIC FUNCTION ${1:name}(IMMUTABLE VALUE value: T) WHERE T: ${2:typing::AnyType} RETURNS IMMUTABLE VALUE T:",
       "\t$0",
       "END FUNCTION $1"
@@ -211,7 +213,7 @@
       "\tPUBLIC FUNCTION ${3:method}(IMMUTABLE VALUE SELF: $2) RETURNS IMMUTABLE VALUE ${4:void}:",
       "\t\t$0",
       "\tEND FUNCTION $3",
-      "END IMPLEMENT ${5:Type}"
+      "END IMPLEMENT $2"
     ],
     "description": "Trait implement block with an exact receiver type",
     "prefix": "trait implement"
@@ -237,5 +239,32 @@
     ],
     "description": "Inherent implement for the bare array form, distinct from the SHARED form",
     "prefix": "inherent container implement"
+  },
+  "Comment block": {
+    "body": [
+      "COMMENT",
+      "\tDESCRIPTION",
+      "\t$1",
+      "\tEND DESCRIPTION",
+      "",
+      "\tEXAMPLE",
+      "\t$2",
+      "\tEND EXAMPLE",
+      "",
+      "\tOUTPUT",
+      "\t$3",
+      "\tEND OUTPUT",
+      "END COMMENT",
+      "$0"
+    ],
+    "description": "Structured COMMENT with checked example and exact output",
+    "prefix": "comment"
+  },
+  "Choose": {
+    "body": [
+      "CHOOSE ${1:value} WHEN ${2:condition} OTHERWISE ${3:other}$0"
+    ],
+    "description": "CHOOSE WHEN OTHERWISE conditional expression",
+    "prefix": "choose"
   }
 }

@@ -23,17 +23,19 @@ Single-file programs need no project:
 declaring one test target, its `src/main.frey` entry
 module, and a `tests/<name>_test.frey` test module.
 
-```text
+```freya check
 FROM std IMPORT build
 
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
-    b.crate("core", root: "lib/core.frey")
-    b.public_module("core::net",
-        files: ARRAY "lib/core/net/tcp.frey",
-                "lib/core/net/http.frey" END)
-    IMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
-    RETURN b.graph(ARRAY tests END)
-END
+	b.crate("core", root: "lib/core.frey")
+	b.public_module("core::net",
+		files: ARRAY "lib/core/net/tcp.frey",
+			"lib/core/net/http.frey" END)
+	IMMUTABLE VALUE VARIABLE tests: build::Target =
+		b.freya_test("core-tests", entry: "tests/core_test.frey")
+
+	RETURN b.graph(ARRAY tests END)
+END FUNCTION targets
 ```
 
 ```sh

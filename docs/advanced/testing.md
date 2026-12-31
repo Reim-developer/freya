@@ -51,13 +51,15 @@ tested whatever its name, so tests colocated with ordinary code in
 In a project, tests are declared like every other target.
 `build.frey` names each test module with `b.freya_test`:
 
-```text
+```freya check
 FROM std IMPORT build
-public function targets(b: build::Builder) returns build::Graph:
-    variable tests: build::Target = b.freya_test("app-tests",
-        entry: "tests/app_test.frey")
-    return b.graph([tests])
-end
+
+PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
+	IMMUTABLE VALUE VARIABLE tests: build::Target =
+		b.freya_test("app-tests", entry: "tests/app_test.frey")
+
+	RETURN b.graph(ARRAY tests END)
+END FUNCTION targets
 ```
 
 `freya test` with no path arguments in a directory holding a
@@ -99,14 +101,14 @@ a test file does not need one.
 
 ## Test blocks
 
-```text
-test "name":
-	...
-end
+```freya test
+TEST "addition":
+	assert_eq(1 + 2, 3)
+END
 
-test "name" skip:
-	...
-end
+TEST "skipped example" skip:
+	assert_eq(1 + 2, 3)
+END
 ```
 
 The name is a string literal: non-empty, without a newline, and

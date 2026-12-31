@@ -31,7 +31,7 @@ struct Arena {
 };
 
 bool isKeyword(FreyaTokenKind kind) {
-    return kind >= FREYA_TOK_FUNCTION && kind <= FREYA_TOK_MUTABLE;
+    return kind >= FREYA_TOK_FUNCTION && kind <= FREYA_TOK_SHARED;
 }
 
 TokenClass tokenClass(FreyaTokenKind kind) {
