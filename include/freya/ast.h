@@ -698,13 +698,16 @@ struct FreyaExpr {
        is_reference_result: a call returning reference; value
        context dereferences it. identity_equality: == or !=
        comparing place identity. receiver_is_reference: a
-       method/property/core receiver through a reference field
-       or reference self, compiled via a hidden cell local.
-       receiver_is_place: a mutable-self receiver naming a
-       mutable place (a mutable field, tuple element, array
-       element, or map entry), compiled by snapshotting the
-       place into a hidden local and storing the mutated
-       receiver back into the place. */
+       method/property/core receiver or a FOR iterable
+       through a reference field, or reference self,
+       compiled via a hidden cell local. receiver_is_place:
+       a mutable-self receiver or a FOR place iterator
+       naming a mutable place (a mutable field, tuple
+       element, array element, or map entry), compiled by
+       snapshotting the place into a hidden local and
+       storing the mutated receiver back into the place;
+       a FOR loop reloads before each next call and stores
+       after it. */
     int is_reference_context;
     int reference_wrap;
     int is_reference_result;
