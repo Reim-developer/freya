@@ -233,6 +233,7 @@ void test_regression_248_sort_comparator_mutation(void);
 void test_regression_249_task_ownership_places(void);
 void test_regression_250_for_place_iterator(void);
 void test_regression_251_iterative_teardown(void);
+void test_regression_252_iterative_deep_walks(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -468,5 +469,6 @@ int main(void) {
     RUN_TEST(test_regression_249_task_ownership_places);
     RUN_TEST(test_regression_250_for_place_iterator);
     RUN_TEST(test_regression_251_iterative_teardown);
+    RUN_TEST(test_regression_252_iterative_deep_walks);
     return UNITY_END();
 }

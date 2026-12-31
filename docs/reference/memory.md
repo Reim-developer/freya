@@ -282,10 +282,21 @@ down on an explicit worklist, with children released in reverse
 construction order, so deferred cleanups of suspended generators
 held in a container run newest first, exactly as locals release at
 a scope exit. Cycle collection walks nested contents the same
-way. The worklist is runtime scratch bounded by the nesting depth
-being torn down; it is not charged to an embedding memory cap, so
-a teardown already in progress always completes, and it grows
-only through the ordinary fatal out-of-memory path.
+way. Copying a deeply nested structure, tuple, or enumeration,
+comparing two deeply nested values for equality (including
+`assert_eq` and `assert_ne`, whose comparison is not
+depth-capped; only their failure display is truncated), and
+deep-copying a value across a thread boundary - channel send and
+receive, thread entry captures, and join results, including
+disposing of a queued message nobody receives - likewise run on
+explicit worklists with no depth limit. Sharing, identity, and
+cycles inside a compared or copied graph are preserved exactly
+as at shallow depth. The worklists are runtime scratch bounded
+by the nesting depth being walked; they are not charged to an
+embedding memory cap, so a walk already in progress always
+completes, and they grow only through the ordinary fatal
+out-of-memory path. The copies themselves allocate through the
+ordinary heap paths and are charged as usual.
 
 Reference cycles are collected automatically. A cycle is
 constructible, for example a `STRUCTURE Node` with an `items: SHARED ARRAY OF Node`

@@ -58,7 +58,9 @@ shared between threads: values cross only as deep copies.
 The closure given to `thread_spawn` is deep-copied into the
 worker (captures included), the join result is deep-copied
 back, and channel messages are deep-copied at send. Sharing and
-cycles inside a copied graph are preserved. Mutating a received
+cycles inside a copied graph are preserved, and there is no depth
+limit: a value nested however deep crosses, bounded only by
+memory. Mutating a received
 array cannot touch the sender's copy. Data races on Freya
 values are therefore impossible by construction; there is no
 shared mutable state to lock.

@@ -24,6 +24,22 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Copying, comparing, and deep-copying a deeply nested value no
+  longer recurse with its depth either. Retaining a structure,
+  tuple, or enumeration nested 200,000 levels deep overflowed the
+  C stack, comparing two such values did the same while
+  `assert_eq` depth-capped at 64 and reported deep values unequal
+  however identical, and sending a deep value over a channel was
+  refused past depth 512. Retain, scalar and contents equality,
+  channel and thread serialization and materialization, and
+  serialized-tree disposal now run on explicit heap worklists
+  with no depth cap, preserving field and entry order, fresh
+  copied levels against shared children, coinductive cycle
+  equality, order-insensitive map and set comparison, and shared
+  identity and cycles across a thread boundary. The worklists are
+  runtime scratch not charged to an embedding memory cap and grow
+  only through the fatal out-of-memory path; only the `assert_eq`
+  failure display stays capped and truncated.
 - Dropping a deeply nested value no longer recurses with
   its depth. Releasing a chain built iteratively in a loop
   (200,000 linked nodes, say) overflowed the C stack and

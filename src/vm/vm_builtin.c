@@ -327,105 +327,18 @@ void freya_vm_build_string(FreyaVm *vm, const FreyaChunk *chunk,
 }
 
 /* Structural equality and display for assert_eq/assert_ne. The
-   checker restricts operands to comparable data types; depth is
-   capped so cyclic values (an array reaching itself through a
-   struct field) terminate instead of recursing forever. Values
-   deeper than the cap compare unequal and display as "...". */
-#define FREYA_ASSERT_MAX_DEPTH 64
-
+   checker restricts operands to comparable data types. The
+   comparison is the contents equality walk itself
+   (freya_vm_value_equal): iterative, coinductive over cycles
+   through shared containers, order-insensitive for maps and
+   sets, and uncapped, so values nested however deep compare
+   by their contents. It used to be a separate recursive walk
+   depth-capped at 64, under which deep values compared
+   unequal however identical; only the failure display below
+   stays depth-capped and truncated. */
 static int assert_values_equal(const FreyaValue *left,
-                               const FreyaValue *right, size_t depth) {
-    size_t i;
-    while (left->kind == FREYA_TYPE_REFERENCE) {
-        left = &left->array->items[0];
-    }
-    while (right->kind == FREYA_TYPE_REFERENCE) {
-        right = &right->array->items[0];
-    }
-    if (depth > FREYA_ASSERT_MAX_DEPTH || left->kind != right->kind) {
-        return 0;
-    }
-    switch (left->kind) {
-    case FREYA_TYPE_ARRAY:
-        if (freya_array_length(left) != freya_array_length(right))
-            return 0;
-        for (i = 0; i < freya_array_length(left); i++) {
-            if (!assert_values_equal(&freya_array_items(left)[i],
-                                     &freya_array_items(right)[i],
-                                     depth + 1)) {
-                return 0;
-            }
-        }
-        return 1;
-    case FREYA_TYPE_STRUCT: {
-        size_t fields = left->struct_decl->fields.count;
-        if (left->struct_decl != right->struct_decl) return 0;
-        for (i = 0; i < fields; i++) {
-            if (!assert_values_equal(&left->struct_fields[i],
-                                     &right->struct_fields[i],
-                                     depth + 1)) {
-                return 0;
-            }
-        }
-        return 1;
-    }
-    case FREYA_TYPE_ENUM: {
-        FreyaValue left_payload =
-            freya_value_enum_payload_borrowed(left);
-        FreyaValue right_payload =
-            freya_value_enum_payload_borrowed(right);
-        return left->enum_decl == right->enum_decl &&
-               left->enum_variant == right->enum_variant &&
-               assert_values_equal(&left_payload, &right_payload,
-                                   depth + 1);
-    }
-    case FREYA_TYPE_TUPLE:
-        if (left->tuple_length != right->tuple_length) return 0;
-        for (i = 0; i < left->tuple_length; i++) {
-            if (!assert_values_equal(&left->tuple_fields[i],
-                                     &right->tuple_fields[i],
-                                     depth + 1)) {
-                return 0;
-            }
-        }
-        return 1;
-    case FREYA_TYPE_MAP:
-    case FREYA_TYPE_SET: {
-        /* Order-insensitive, like collection ==. Entries and
-           count come through the collection accessors, whose
-           layout contract lives in vm_collection.c. */
-        size_t stride = left->kind == FREYA_TYPE_MAP ? 2 : 1;
-        size_t count = freya_vm_map_count(left);
-        const FreyaValue *left_entries =
-            freya_vm_map_entries(left);
-        const FreyaValue *right_entries =
-            freya_vm_map_entries(right);
-        if (count != freya_vm_map_count(right)) {
-            return 0;
-        }
-        for (i = 0; i < count; i++) {
-            size_t j;
-            int found = 0;
-            for (j = 0; j < count; j++) {
-                if (assert_values_equal(
-                        &left_entries[i * stride],
-                        &right_entries[j * stride], depth + 1) &&
-                    (stride == 1 ||
-                     assert_values_equal(
-                         &left_entries[i * stride + 1],
-                         &right_entries[j * stride + 1],
-                         depth + 1))) {
-                    found = 1;
-                    break;
-                }
-            }
-            if (!found) return 0;
-        }
-        return 1;
-    }
-    default:
-        return freya_vm_scalar_equal(left, right);
-    }
+                               const FreyaValue *right) {
+    return freya_vm_value_equal(left, right);
 }
 
 typedef struct {
@@ -807,7 +720,7 @@ void freya_vm_call_builtin(FreyaVm *vm, FreyaBuiltin builtin, size_t argc,
         break;
     case FREYA_BUILTIN_ASSERT_EQ:
     case FREYA_BUILTIN_ASSERT_NE: {
-        int equal = assert_values_equal(&args[0], &args[1], 0);
+        int equal = assert_values_equal(&args[0], &args[1]);
         int failed = builtin == FREYA_BUILTIN_ASSERT_EQ ? !equal
                                                         : equal;
         if (failed) {
