@@ -2275,6 +2275,169 @@ def asynchronous_cases():
     return cases
 
 
+def iterator_place_cases():
+    """FOR over an iterator stored in a place advances the
+    place: field, array element, map entry, tuple element,
+    and nested paths resume after BREAK and write back
+    copy-on-write, a SHARED container iterator drains
+    through its alias, and adapter and dynamic places
+    advance through their shared cursor."""
+    cases = []
+    prelude = (
+        "PRIVATE STRUCTURE Counter:\n"
+        "\tPUBLIC MUTABLE VALUE FIELD current: integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD limit: integer\n"
+        "END STRUCTURE Counter\n\n"
+        "IMPLEMENT Iterator OF integer FOR Counter:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: Counter) "
+        "RETURNS IMMUTABLE VALUE Maybe OF integer:\n"
+        "\t\tIF SELF.current GREATER THAN OR EQUAL SELF.limit:\n"
+        "\t\t\tRETURN None\n\t\t  END\n"
+        "\t\tIMMUTABLE VALUE VARIABLE value: integer = "
+        "SELF.current\n"
+        "\t\tBIND SELF.current + 1 TO SELF.current\n"
+        "\t\tRETURN Some(value)\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT Counter\n\n"
+        "PRIVATE STRUCTURE Inner:\n"
+        "\tPUBLIC MUTABLE VALUE FIELD counter: Counter\n"
+        "END STRUCTURE Inner\n\n"
+        "PRIVATE STRUCTURE Holder:\n"
+        "\tPUBLIC MUTABLE VALUE FIELD counter: Counter\n"
+        "\tPUBLIC MUTABLE VALUE FIELD counters: ARRAY OF "
+        "Counter\n"
+        "\tPUBLIC MUTABLE VALUE FIELD by_name: Map OF string "
+        "TO Counter\n"
+        "\tPUBLIC MUTABLE VALUE FIELD inner: Inner\n"
+        "\tPUBLIC MUTABLE VALUE FIELD cursor: Iterator OF "
+        "integer\n"
+        "\tPUBLIC MUTABLE VALUE FIELD dyn: SHARED DYNAMIC "
+        "Iterator OF integer\n"
+        "END STRUCTURE Holder\n\n")
+    for index, value in enumerate([0, 5, 40]):
+        cases.append((
+            f"iterator-place-{index}",
+            prelude
+            + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+            "void:\n"
+            f"\tMUTABLE VALUE VARIABLE holder: Holder = NEW "
+            f"Holder(counter: NEW Counter(current: {value}, "
+            f"limit: {value + 3}), counters: ARRAY NEW "
+            f"Counter(current: {value + 10}, limit: "
+            f"{value + 12}) END, by_name: Map OF string TO "
+            f"Counter {{ \"a\": NEW Counter(current: "
+            f"{value + 20}, limit: {value + 22}) }}, inner: "
+            f"NEW Inner(counter: NEW Counter(current: "
+            f"{value + 30}, limit: {value + 32})), cursor: "
+            f"ARRAY {value + 1}, {value + 2} END.map(ANONYMOUS "
+            "FUNCTION (IMMUTABLE VALUE x: integer) RETURNS "
+            "IMMUTABLE VALUE integer THEN x), dyn: NEW "
+            f"Counter(current: {value + 40}, limit: "
+            f"{value + 42}) AS SHARED DYNAMIC Iterator OF "
+            "integer)\n"
+            "\tIMMUTABLE VALUE VARIABLE alias: Holder = "
+            "holder\n"
+            "\tFOR IMMUTABLE VALUE n: integer IN "
+            "holder.counter:\n\t\tprint(n)\n\t\tBREAK\n"
+            "\t  END\n"
+            "\tFOR IMMUTABLE VALUE n: integer IN "
+            "holder.counter:\n\t\tprint(n)\n\t  END\n"
+            "\tprint(holder.counter.current)\n"
+            "\tprint(alias.counter.current)\n"
+            "\tFOR IMMUTABLE VALUE n: integer IN "
+            "holder.counters AT 0:\n\t\tprint(n)\n\t  END\n"
+            "\tprint((holder.counters AT 0).current)\n"
+            "\tFOR IMMUTABLE VALUE n: integer IN "
+            "holder.by_name AT \"a\":\n\t\tprint(n)\n"
+            "\t  END\n"
+            "\tprint((holder.by_name AT \"a\").current)\n"
+            "\tFOR IMMUTABLE VALUE n: integer IN "
+            "holder.inner.counter:\n\t\tprint(n)\n\t  END\n"
+            "\tprint(holder.inner.counter.current)\n"
+            "\tMUTABLE VALUE VARIABLE pair: (Counter, "
+            f"integer) = (NEW Counter(current: {value + 50}, "
+            f"limit: {value + 52}), 0)\n"
+            "\tFOR IMMUTABLE VALUE n: integer IN pair.0:\n"
+            "\t\tprint(n)\n\t  END\n"
+            "\tprint(pair.0.current)\n"
+            "\tFOR IMMUTABLE VALUE n: integer IN "
+            "holder.cursor:\n\t\tprint(n)\n\t\tBREAK\n"
+            "\t  END\n"
+            "\tFOR IMMUTABLE VALUE n: integer IN "
+            "holder.cursor:\n\t\tprint(n)\n\t  END\n"
+            "\tFOR IMMUTABLE VALUE n: integer IN holder.dyn:\n"
+            "\t\tprint(n)\n\t\tBREAK\n\t  END\n"
+            "\tFOR IMMUTABLE VALUE n: integer IN holder.dyn:\n"
+            "\t\tprint(n)\n\t  END\n"
+            "END FUNCTION main\n",
+            "".join(f"{n}\n" for n in [
+                value, value + 1, value + 2, value + 3, value,
+                value + 10, value + 11, value + 12,
+                value + 20, value + 21, value + 22,
+                value + 30, value + 31, value + 32,
+                value + 50, value + 51, value + 52,
+                value + 1, value + 2,
+                value + 40, value + 41])))
+        cases.append((
+            f"iterator-place-container-{index}",
+            "IMPLEMENT Iterator OF string FOR ARRAY OF "
+            "integer:\n"
+            "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: ARRAY "
+            "OF integer) RETURNS IMMUTABLE VALUE Maybe OF "
+            "string:\n"
+            "\t\tMATCH SELF.pop():\n"
+            "\t\t\tCASE Some(IMMUTABLE VALUE value):\n"
+            "\t\t\t\tRETURN Some(\"bare\")\n"
+            "\t\t\t  END\n"
+            "\t\t\tCASE None:\n"
+            "\t\t\t\tRETURN None\n"
+            "\t\t\t  END\n"
+            "\t\t  END\n"
+            "\t  END FUNCTION next\n"
+            "END IMPLEMENT ARRAY\n\n"
+            "IMPLEMENT Iterator OF string FOR SHARED ARRAY OF "
+            "integer:\n"
+            "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: SHARED "
+            "ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe "
+            "OF string:\n"
+            "\t\tMATCH SELF.pop():\n"
+            "\t\t\tCASE Some(IMMUTABLE VALUE value):\n"
+            "\t\t\t\tRETURN Some(\"shared\")\n"
+            "\t\t\t  END\n"
+            "\t\t\tCASE None:\n"
+            "\t\t\t\tRETURN None\n"
+            "\t\t\t  END\n"
+            "\t\t  END\n"
+            "\t  END FUNCTION next\n"
+            "END IMPLEMENT ARRAY\n\n"
+            "PRIVATE STRUCTURE Bags:\n"
+            "\tPUBLIC MUTABLE VALUE FIELD bare: ARRAY OF "
+            "integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD shared: SHARED "
+            "ARRAY OF integer\n"
+            "END STRUCTURE Bags\n\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+            "void:\n"
+            f"\tMUTABLE VALUE VARIABLE bags: Bags = NEW "
+            f"Bags(bare: ARRAY {value}, {value + 1} END, "
+            f"shared: ARRAY {value}, {value + 1} END AS "
+            "SHARED ARRAY OF integer)\n"
+            "\tIMMUTABLE VALUE VARIABLE bare_alias: ARRAY OF "
+            "integer = bags.bare\n"
+            "\tIMMUTABLE VALUE VARIABLE shared_alias: SHARED "
+            "ARRAY OF integer = bags.shared\n"
+            "\tFOR IMMUTABLE VALUE s: string IN bags.bare:\n"
+            "\t\tprint(s)\n\t\tBREAK\n\t  END\n"
+            "\tprint(len(bags.bare))\n"
+            "\tprint(len(bare_alias))\n"
+            "\tFOR IMMUTABLE VALUE s: string IN bags.shared:\n"
+            "\t\tprint(s)\n\t\tBREAK\n\t  END\n"
+            "\tprint(len(shared_alias))\n"
+            "END FUNCTION main\n",
+            "bare\n1\n2\nshared\n1\n"))
+    return cases
+
+
 def ffi_cases():
     return [
         ("ffi-labs-strlen",

@@ -336,13 +336,15 @@ def main():
         special = [Case(case_id, "output", expected, source)
                    for case_id, source, expected in
                    gen.asynchronous_cases()
+                   + gen.iterator_place_cases()
                    + gen.ffi_cases()]
         for case in special:
             failure = run_binary_case(freya, case, env)
             if failure:
                 failures.append(failure)
-        print(f"corpus special: {len(special)} asynchronous "
-              f"and foreign cases through the binary")
+        print(f"corpus special: {len(special)} asynchronous, "
+              f"iterator-place, and foreign cases through "
+              f"the binary")
         count, package_failures = run_packages(freya, env)
         failures.extend(package_failures)
         print(f"corpus packages: {count} multi-package cases "
