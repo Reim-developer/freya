@@ -146,6 +146,15 @@ on the right.
   a guard and no pattern binds by REFERENCE, because the tests
   and binding loads run no user code before the chosen arm's
   bindings are stored; bindings from the borrowed place copy.
+  A guard the compiler proves stable - it runs no call, trait
+  dispatch, identity test, or reference-context use, and assigns
+  only plain value locals - borrows the scrutinee place the same
+  way instead of snapshotting it, and a wider `IMMUTABLE VALUE`
+  binding in a stable arm that is only read through field and
+  index paths aliases the borrowed place: its slot stays void,
+  each field read is a LOAD_PATH walk from the scrutinee root,
+  and the arm-exit release is a no-op. Any other guard or arm
+  keeps the hidden local snapshot and the binding copy.
   Exhaustiveness is checked before compilation, so the
   fallthrough path is unreachable.
 - A half-open range literal loop compiles to scalar locals and a

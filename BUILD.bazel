@@ -464,6 +464,7 @@ cc_library(
     name = "freya_compiler",
     srcs = [
         "src/compiler/compiler.c",
+        "src/compiler/compiler_borrow.c",
         "src/compiler/compiler_expr.c",
         "src/compiler/compiler_move.c",
         "src/compiler/compiler_pattern.c",
