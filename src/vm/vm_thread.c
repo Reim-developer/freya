@@ -77,10 +77,21 @@ struct Serial {
 };
 
 typedef struct {
-    const FreyaArray **sources;
-    Serial **nodes;
+    const FreyaArray *source;
+    size_t id;
+} SerializeMemoSlot;
+
+typedef struct {
+    /* Memo of array-like identities already in the tree, an
+       open-addressing hash table keyed by heap address so
+       sharing and cycles survive the crossing and a deep
+       graph stays linear instead of rescanning every
+       registered identity per level. Ids are dense in
+       registration order, which is what the receiving
+       side's registry array is indexed by. */
+    SerializeMemoSlot *memo;
     size_t count;
-    size_t capacity;
+    size_t capacity; /* power of two, zero until first register */
     size_t serial_nodes; /* tree nodes allocated by the walk */
     int failed;
     char message[160];
@@ -93,20 +104,65 @@ static Serial *serial_new(FreyaTypeKind kind) {
     return node;
 }
 
+/* Frees a serialized tree on an explicit worklist, children
+   before their parent in construction order, exactly as the
+   recursive walk freed it. A tree nested 200,000 levels
+   deep - a deep value queued on a channel that closes, or
+   materialized and then released - used to overflow the C
+   stack here even when every other walk over it was
+   heap-bound. The worklist is per-call scratch with a small
+   inline buffer, growing only through freya_xrealloc, the
+   fatal E1008 out-of-memory path: disposal has no failure
+   channel and may run on whichever thread drops the last
+   channel or join reference, so it owns no thread-local
+   state and is not charged to an embedding memory cap. */
 static void serial_free(Serial *node) {
-    size_t i;
+    typedef struct {
+        Serial *node;
+        size_t next;
+    } SerialFreeFrame;
+    SerialFreeFrame inline_frames[16];
+    SerialFreeFrame *frames = inline_frames;
+    size_t count = 0;
+    size_t capacity = 16;
     if (node == NULL) {
         return;
     }
     /* Shared array-like nodes appear once in the tree; the memo
        second occurrence is a back-reference node with no items,
        freed as a plain node. */
-    for (i = 0; i < node->length && node->items != NULL; i++) {
-        serial_free(node->items[i]);
+    frames[count].node = node;
+    frames[count].next = 0;
+    count++;
+    while (count > 0) {
+        SerialFreeFrame *frame = &frames[count - 1];
+        Serial *current = frame->node;
+        if (current->items != NULL && frame->next < current->length) {
+            Serial *child = current->items[frame->next++];
+            if (count == capacity) {
+                SerialFreeFrame *grown =
+                    (SerialFreeFrame *)freya_xrealloc(
+                        NULL, capacity * 2 * sizeof *grown);
+                memcpy(grown, frames, count * sizeof *grown);
+                if (frames != inline_frames) {
+                    free(frames);
+                }
+                frames = grown;
+                capacity *= 2;
+            }
+            frames[count].node = child;
+            frames[count].next = 0;
+            count++;
+            continue;
+        }
+        count--;
+        free(current->items);
+        free(current->bytes);
+        free(current);
     }
-    free(node->items);
-    free(node->bytes);
-    free(node);
+    if (frames != inline_frames) {
+        free(frames);
+    }
 }
 
 /* Native channel queue. Capacity is explicit: -1 is the
@@ -467,209 +523,352 @@ static int flat_array_kind(const FreyaArray *array,
     return 1;
 }
 
-static Serial *serialize_value(SerializeState *state, FreyaValue value,
-                               int depth) {
-    Serial *node;
-    size_t i;
-    /* Every path below allocates exactly one node. */
-    state->serial_nodes++;
-    if (state->failed) {
-        return serial_new(FREYA_TYPE_VOID);
-    }
-    if (depth > 512) {
-        state->failed = 1;
-        snprintf(state->message, sizeof state->message,
-                 "value is nested too deeply to send between threads");
-        return serial_new(FREYA_TYPE_VOID);
-    }
-    switch (value.kind) {
-    case FREYA_TYPE_VOID:
-    case FREYA_TYPE_INTEGER:
-    case FREYA_TYPE_I32:
-    case FREYA_TYPE_U32:
-    case FREYA_TYPE_CHARACTER:
-    case FREYA_TYPE_BOOLEAN:
-        node = serial_new(value.kind);
-        node->integer_value = value.integer_value;
-        return node;
-    case FREYA_TYPE_U64:
-    case FREYA_TYPE_PTR:
-        node = serial_new(value.kind);
-        node->uint_value = value.uint_value;
-        return node;
-    case FREYA_TYPE_FLOAT:
-    case FREYA_TYPE_F32:
-        node = serial_new(value.kind);
-        node->float_value = value.float_value;
-        return node;
-    case FREYA_TYPE_RANGE:
-        node = serial_new(value.kind);
-        node->integer_value = value.range_start;
-        node->uint_value = (uint64_t)value.range_end;
-        node->variant = (size_t)value.range_inclusive;
-        return node;
-    case FREYA_TYPE_STRING:
-        node = serial_new(value.kind);
-        node->length = value.string->length;
-        node->bytes =
-            (char *)freya_xrealloc(NULL, node->length + 1);
-        memcpy(node->bytes, value.string->data, node->length + 1);
-        return node;
-    case FREYA_TYPE_STRUCT:
-        node = serial_new(value.kind);
-        node->decl = value.struct_decl;
-        node->length = value.struct_decl->fields.count;
-        node->items = (Serial **)freya_xrealloc(
-            NULL, (node->length == 0 ? 1 : node->length) *
-                      sizeof *node->items);
-        for (i = 0; i < node->length; i++) {
-            node->items[i] = serialize_value(
-                state, value.struct_fields[i], depth + 1);
-        }
-        return node;
-    case FREYA_TYPE_TUPLE:
-        node = serial_new(value.kind);
-        node->length = value.tuple_length;
-        node->items = (Serial **)freya_xrealloc(
-            NULL, (node->length == 0 ? 1 : node->length) *
-                      sizeof *node->items);
-        for (i = 0; i < node->length; i++) {
-            node->items[i] =
-                serialize_value(state, value.tuple_fields[i], depth + 1);
-        }
-        return node;
-    case FREYA_TYPE_ENUM:
-        node = serial_new(value.kind);
-        node->decl = value.enum_decl;
-        node->variant = value.enum_variant;
-        node->length = 1;
-        node->items =
-            (Serial **)freya_xrealloc(NULL, sizeof *node->items);
-        node->items[0] =
-            serialize_value(state,
-                                freya_value_enum_payload_borrowed(&value),
-                                depth + 1);
-        return node;
-    case FREYA_TYPE_CHANNEL: {
-        ChannelState *channel =
-            (ChannelState *)freya_value_as_ptr(value.array->items[0]);
-        node = serial_new(value.kind);
-        channel_retain(channel);
-        node->native = channel;
-        return node;
-    }
-    case FREYA_TYPE_JOIN_HANDLE: {
-        JoinState *join =
-            (JoinState *)freya_value_as_ptr(value.array->items[0]);
-        node = serial_new(value.kind);
-        join_retain(join);
-        node->native = join;
-        return node;
-    }
-    case FREYA_TYPE_ARRAY:
-    case FREYA_TYPE_FUNCTION:
-    case FREYA_TYPE_CELL:
-    case FREYA_TYPE_REFERENCE:
-    case FREYA_TYPE_MAP:
-    case FREYA_TYPE_SET:
-    case FREYA_TYPE_DYNAMIC: {
-        /* Memoize by heap address so sharing and cycles inside
-           the copied graph survive the crossing. */
-        for (i = 0; i < state->count; i++) {
-            if (state->sources[i] == value.array) {
-                node = serial_new(FREYA_TYPE_ERROR);
-                node->id = i + 1;
-                node->integer_value = (int64_t)value.kind;
-                node->is_shared = freya_value_is_shared(&value);
-                return node;
+/* Iterative deep copy. Serializing a value nested 200,000
+   levels deep for a channel, thread entry, or join result
+   used to recurse once per level - and was in fact refused
+   past depth 512 with a concurrency error, so a deep value
+   simply could not cross a thread. Materializing the tree
+   on the receiving side recursed the same way. Both walks
+   now run on explicit heap worklists with no depth cap:
+   the only bound is memory, and growing a worklist fails
+   through freya_xrealloc, the fatal E1008 out-of-memory
+   path, exactly as allocating the tree nodes themselves
+   always did. The worklists are per-call scratch, not
+   program heap, so they are not charged to an embedding
+   memory cap; the materialized values allocate through the
+   ordinary charged heap paths on the receiving thread.
+
+   Order and identity are the recursive walks': nodes
+   allocate parent before children, children serialize left
+   to right, an array-like identity registers in the memo
+   before its contents walk (so a cycle back to it becomes
+   a back-reference and shared identity survives), channel
+   and join references retain at the point their node is
+   built, and a failed walk - a Future, Task, iterator, or
+   Callback inside the graph - still completes the tree
+   with void nodes in place of everything after the failure,
+   so disposal returns every native reference taken. On the
+   receiving side a container registers before its contents
+   fill, map and set entries insert in serialized order,
+   and the registry releases in id order at the root. No
+   Freya code runs during either walk, so nothing can
+   mutate the graph mid-copy or observe it half-built. */
+
+/* Registers an array-like identity, or reports the id it
+   already has. Returns 1 when the identity was present. */
+static int serialize_memo_enter(SerializeState *state,
+                                const FreyaArray *source,
+                                size_t *id_out) {
+    size_t mask;
+    size_t index;
+    if ((state->count + 1) * 2 > state->capacity) {
+        size_t capacity = state->capacity == 0 ? 16 : state->capacity * 2;
+        SerializeMemoSlot *slots = (SerializeMemoSlot *)freya_xrealloc(
+            NULL, capacity * sizeof *slots);
+        size_t i;
+        memset(slots, 0, capacity * sizeof *slots);
+        for (i = 0; i < state->capacity; i++) {
+            if (state->memo[i].source != NULL) {
+                uintptr_t hash = (uintptr_t)state->memo[i].source;
+                size_t at;
+                hash = (hash ^ (hash >> 30)) *
+                       UINT64_C(0xbf58476d1ce4e5b9);
+                hash = (hash ^ (hash >> 27)) *
+                       UINT64_C(0x94d049bb133111eb);
+                at = (size_t)(hash ^ (hash >> 31)) & (capacity - 1);
+                while (slots[at].source != NULL) {
+                    at = (at + 1) & (capacity - 1);
+                }
+                slots[at] = state->memo[i];
             }
         }
-        if (state->count == state->capacity) {
-            state->capacity =
-                state->capacity == 0 ? 16 : state->capacity * 2;
-            state->sources = (const FreyaArray **)freya_xrealloc(
-                (void *)state->sources,
-                state->capacity * sizeof *state->sources);
-            state->nodes = (Serial **)freya_xrealloc(
-                state->nodes, state->capacity * sizeof *state->nodes);
+        free(state->memo);
+        state->memo = slots;
+        state->capacity = capacity;
+    }
+    {
+        uintptr_t hash = (uintptr_t)source;
+        hash = (hash ^ (hash >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+        hash = (hash ^ (hash >> 27)) * UINT64_C(0x94d049bb133111eb);
+        mask = state->capacity - 1;
+        index = (size_t)(hash ^ (hash >> 31)) & mask;
+    }
+    while (state->memo[index].source != NULL) {
+        if (state->memo[index].source == source) {
+            *id_out = state->memo[index].id;
+            return 1;
         }
-        node = serial_new(value.kind);
-        node->is_shared = freya_value_is_shared(&value);
-        node->id = state->count + 1;
-        state->sources[state->count] = value.array;
-        state->nodes[state->count] = node;
-        state->count++;
-        if (value.kind == FREYA_TYPE_MAP ||
-            value.kind == FREYA_TYPE_SET) {
-            /* A collection crosses as its live entries alone
-               (interleaved pairs for a map, elements for a
-               set); the bucket region is derived state the
-               receiving side rebuilds by inserting, so the
-               backing layout never crosses the thread
-               boundary. */
-            size_t stride = value.kind == FREYA_TYPE_MAP ? 2 : 1;
-            const FreyaValue *entries =
-                freya_vm_map_entries(&value);
-            node->length = freya_vm_map_count(&value) * stride;
+        index = (index + 1) & mask;
+    }
+    state->count++;
+    state->memo[index].source = source;
+    state->memo[index].id = state->count;
+    *id_out = state->count;
+    return 0;
+}
+
+typedef struct {
+    FreyaValue value;
+    Serial *node;
+    Serial **dest; /* where the built node lands */
+    const FreyaValue *children; /* NULL for an enum payload */
+    FreyaValue enum_child;
+    size_t child_count;
+    size_t next;
+    int entered;
+} SerializeFrame;
+
+static void serialize_push(SerializeFrame **frames, size_t *count,
+                           size_t *capacity, FreyaValue value,
+                           Serial **dest) {
+    SerializeFrame *frame;
+    if (*count == *capacity) {
+        *capacity = *capacity == 0 ? 16 : *capacity * 2;
+        *frames = (SerializeFrame *)freya_xrealloc(
+            *frames, *capacity * sizeof **frames);
+    }
+    frame = &(*frames)[(*count)++];
+    frame->value = value;
+    frame->node = NULL;
+    frame->dest = dest;
+    frame->children = NULL;
+    frame->enum_child = freya_value_void();
+    frame->child_count = 0;
+    frame->next = 0;
+    frame->entered = 0;
+}
+
+static Serial *serialize_value(SerializeState *state,
+                               FreyaValue value) {
+    SerializeFrame *frames = NULL;
+    size_t count = 0;
+    size_t capacity = 0;
+    Serial *root = NULL;
+    serialize_push(&frames, &count, &capacity, value, &root);
+    while (count > 0) {
+        SerializeFrame *frame = &frames[count - 1];
+        FreyaValue current;
+        Serial *node;
+        if (frame->entered) {
+            if (frame->next < frame->child_count) {
+                size_t index = frame->next++;
+                FreyaValue child = frame->children != NULL
+                                       ? frame->children[index]
+                                       : frame->enum_child;
+                Serial **dest = &frame->node->items[index];
+                serialize_push(&frames, &count, &capacity, child,
+                               dest);
+                continue;
+            }
+            count--;
+            continue;
+        }
+        frame->entered = 1;
+        current = frame->value;
+        /* Every path below allocates exactly one node. */
+        state->serial_nodes++;
+        if (state->failed) {
+            *frame->dest = serial_new(FREYA_TYPE_VOID);
+            count--;
+            continue;
+        }
+        switch (current.kind) {
+        case FREYA_TYPE_VOID:
+        case FREYA_TYPE_INTEGER:
+        case FREYA_TYPE_I32:
+        case FREYA_TYPE_U32:
+        case FREYA_TYPE_CHARACTER:
+        case FREYA_TYPE_BOOLEAN:
+            node = serial_new(current.kind);
+            node->integer_value = current.integer_value;
+            *frame->dest = node;
+            count--;
+            break;
+        case FREYA_TYPE_U64:
+        case FREYA_TYPE_PTR:
+            node = serial_new(current.kind);
+            node->uint_value = current.uint_value;
+            *frame->dest = node;
+            count--;
+            break;
+        case FREYA_TYPE_FLOAT:
+        case FREYA_TYPE_F32:
+            node = serial_new(current.kind);
+            node->float_value = current.float_value;
+            *frame->dest = node;
+            count--;
+            break;
+        case FREYA_TYPE_RANGE:
+            node = serial_new(current.kind);
+            node->integer_value = current.range_start;
+            node->uint_value = (uint64_t)current.range_end;
+            node->variant = (size_t)current.range_inclusive;
+            *frame->dest = node;
+            count--;
+            break;
+        case FREYA_TYPE_STRING:
+            node = serial_new(current.kind);
+            node->length = current.string->length;
+            node->bytes =
+                (char *)freya_xrealloc(NULL, node->length + 1);
+            memcpy(node->bytes, current.string->data,
+                   node->length + 1);
+            *frame->dest = node;
+            count--;
+            break;
+        case FREYA_TYPE_STRUCT:
+            node = serial_new(current.kind);
+            node->decl = current.struct_decl;
+            node->length = current.struct_decl->fields.count;
             node->items = (Serial **)freya_xrealloc(
                 NULL, (node->length == 0 ? 1 : node->length) *
                           sizeof *node->items);
-            for (i = 0; i < node->length; i++) {
-                node->items[i] =
-                    serialize_value(state, entries[i], depth + 1);
-            }
-            return node;
+            frame->node = node;
+            *frame->dest = node;
+            frame->children = current.struct_fields;
+            frame->child_count = node->length;
+            break;
+        case FREYA_TYPE_TUPLE:
+            node = serial_new(current.kind);
+            node->length = current.tuple_length;
+            node->items = (Serial **)freya_xrealloc(
+                NULL, (node->length == 0 ? 1 : node->length) *
+                          sizeof *node->items);
+            frame->node = node;
+            *frame->dest = node;
+            frame->children = current.tuple_fields;
+            frame->child_count = node->length;
+            break;
+        case FREYA_TYPE_ENUM:
+            node = serial_new(current.kind);
+            node->decl = current.enum_decl;
+            node->variant = current.enum_variant;
+            node->length = 1;
+            node->items =
+                (Serial **)freya_xrealloc(NULL, sizeof *node->items);
+            frame->node = node;
+            *frame->dest = node;
+            frame->enum_child =
+                freya_value_enum_payload_borrowed(&current);
+            frame->child_count = 1;
+            break;
+        case FREYA_TYPE_CHANNEL: {
+            ChannelState *channel = (ChannelState *)freya_value_as_ptr(
+                current.array->items[0]);
+            node = serial_new(current.kind);
+            channel_retain(channel);
+            node->native = channel;
+            *frame->dest = node;
+            count--;
+            break;
         }
-        node->length = value.array->length;
-        if (value.kind == FREYA_TYPE_ARRAY && node->length > 0 &&
-            !node->is_shared) {
-            /* Flat fast path: one scalar kind throughout
-               crosses as a single buffer of 64-bit slots. */
-            FreyaTypeKind flat;
-            if (flat_array_kind(value.array, &flat)) {
-                uint64_t *slots = (uint64_t *)freya_xrealloc(
-                    NULL, node->length * sizeof *slots);
-                size_t k;
-                for (k = 0; k < node->length; k++) {
-                    FreyaValue item = value.array->items[k];
-                    if (flat == FREYA_TYPE_FLOAT ||
-                        flat == FREYA_TYPE_F32) {
-                        memcpy(&slots[k], &item.float_value,
-                               sizeof slots[k]);
-                    } else if (flat == FREYA_TYPE_U64) {
-                        slots[k] = item.uint_value;
-                    } else if (flat == FREYA_TYPE_BOOLEAN) {
-                        slots[k] = (uint64_t)item.boolean_value;
-                    } else {
-                        slots[k] = (uint64_t)item.integer_value;
+        case FREYA_TYPE_JOIN_HANDLE: {
+            JoinState *join = (JoinState *)freya_value_as_ptr(
+                current.array->items[0]);
+            node = serial_new(current.kind);
+            join_retain(join);
+            node->native = join;
+            *frame->dest = node;
+            count--;
+            break;
+        }
+        case FREYA_TYPE_ARRAY:
+        case FREYA_TYPE_FUNCTION:
+        case FREYA_TYPE_CELL:
+        case FREYA_TYPE_REFERENCE:
+        case FREYA_TYPE_MAP:
+        case FREYA_TYPE_SET:
+        case FREYA_TYPE_DYNAMIC: {
+            /* Memoize by heap address so sharing and cycles
+               inside the copied graph survive the crossing. */
+            size_t id;
+            if (serialize_memo_enter(state, current.array, &id)) {
+                node = serial_new(FREYA_TYPE_ERROR);
+                node->id = id;
+                node->integer_value = (int64_t)current.kind;
+                node->is_shared = freya_value_is_shared(&current);
+                *frame->dest = node;
+                count--;
+                break;
+            }
+            node = serial_new(current.kind);
+            node->is_shared = freya_value_is_shared(&current);
+            node->id = id;
+            frame->node = node;
+            *frame->dest = node;
+            if (current.kind == FREYA_TYPE_MAP ||
+                current.kind == FREYA_TYPE_SET) {
+                /* A collection crosses as its live entries alone
+                   (interleaved pairs for a map, elements for a
+                   set); the bucket region is derived state the
+                   receiving side rebuilds by inserting, so the
+                   backing layout never crosses the thread
+                   boundary. */
+                size_t stride =
+                    current.kind == FREYA_TYPE_MAP ? 2 : 1;
+                node->length =
+                    freya_vm_map_count(&current) * stride;
+                node->items = (Serial **)freya_xrealloc(
+                    NULL, (node->length == 0 ? 1 : node->length) *
+                              sizeof *node->items);
+                frame->children = freya_vm_map_entries(&current);
+                frame->child_count = node->length;
+                break;
+            }
+            node->length = current.array->length;
+            if (current.kind == FREYA_TYPE_ARRAY &&
+                node->length > 0 && !node->is_shared) {
+                /* Flat fast path: one scalar kind throughout
+                   crosses as a single buffer of 64-bit slots. */
+                FreyaTypeKind flat;
+                if (flat_array_kind(current.array, &flat)) {
+                    uint64_t *slots = (uint64_t *)freya_xrealloc(
+                        NULL, node->length * sizeof *slots);
+                    size_t k;
+                    for (k = 0; k < node->length; k++) {
+                        FreyaValue item = current.array->items[k];
+                        if (flat == FREYA_TYPE_FLOAT ||
+                            flat == FREYA_TYPE_F32) {
+                            memcpy(&slots[k], &item.float_value,
+                                   sizeof slots[k]);
+                        } else if (flat == FREYA_TYPE_U64) {
+                            slots[k] = item.uint_value;
+                        } else if (flat == FREYA_TYPE_BOOLEAN) {
+                            slots[k] = (uint64_t)item.boolean_value;
+                        } else {
+                            slots[k] = (uint64_t)item.integer_value;
+                        }
                     }
+                    node->flat_kind = (int)flat;
+                    node->bytes = (char *)slots;
+                    count--;
+                    break;
                 }
-                node->flat_kind = (int)flat;
-                node->bytes = (char *)slots;
-                return node;
             }
+            node->items = (Serial **)freya_xrealloc(
+                NULL, (node->length == 0 ? 1 : node->length) *
+                          sizeof *node->items);
+            frame->children = current.array->items;
+            frame->child_count = node->length;
+            break;
         }
-        node->items = (Serial **)freya_xrealloc(
-            NULL, (node->length == 0 ? 1 : node->length) *
-                      sizeof *node->items);
-        for (i = 0; i < node->length; i++) {
-            node->items[i] = serialize_value(
-                state, value.array->items[i], depth + 1);
+        default:
+            state->failed = 1;
+            snprintf(state->message, sizeof state->message,
+                     "a %s value cannot be sent between threads; send "
+                     "data, strings, closures, or channels instead",
+                     current.kind == FREYA_TYPE_FUTURE ? "Future"
+                     : current.kind == FREYA_TYPE_TASK ? "Task"
+                     : current.kind == FREYA_TYPE_CALLBACK
+                         ? "Callback"
+                         : "iterator");
+            *frame->dest = serial_new(FREYA_TYPE_VOID);
+            count--;
+            break;
         }
-        return node;
     }
-    default:
-        state->failed = 1;
-        snprintf(state->message, sizeof state->message,
-                 "a %s value cannot be sent between threads; send "
-                 "data, strings, closures, or channels instead",
-                 value.kind == FREYA_TYPE_FUTURE ? "Future"
-                 : value.kind == FREYA_TYPE_TASK ? "Task"
-                 : value.kind == FREYA_TYPE_CALLBACK
-                     ? "Callback"
-                     : "iterator");
-        return serial_new(FREYA_TYPE_VOID);
-    }
+    free(frames);
+    return root;
 }
 
 typedef struct {
@@ -705,135 +904,287 @@ static void materialize_register(MaterializeState *state,
     state->values[node->id - 1] = freya_value_retain(value);
 }
 
+/* One materialization frame. value is the container under
+   construction (for an enum, the retained payload until the
+   enum builds from it; for a map, the map itself), key and
+   entry hold a map entry's halves between their walks, and
+   the destination is named by parent frame index and kind,
+   never by pointer, because growing the worklist may move
+   it: MATERIALIZE_SLOT is a field or item slot in the
+   parent container, MATERIALIZE_KEY the parent map key (or
+   enum payload) slot, MATERIALIZE_ENTRY the parent map
+   entry slot, and MATERIALIZE_ROOT the root result. */
+typedef struct {
+    const Serial *node;
+    FreyaValue value;
+    FreyaValue key;
+    FreyaValue entry;
+    size_t next;
+    size_t dest_frame;
+    size_t dest_slot;
+    int dest_kind;
+    int stage; /* map/set entry half being walked */
+    int entered;
+} MaterializeFrame;
+
+enum {
+    MATERIALIZE_ROOT = 0,
+    MATERIALIZE_SLOT,
+    MATERIALIZE_KEY,
+    MATERIALIZE_ENTRY
+};
+
+typedef struct {
+    MaterializeFrame *frames;
+    size_t count;
+    size_t capacity;
+} MaterializeWalk;
+
+static void materialize_push(MaterializeWalk *walk,
+                             const Serial *node, size_t dest_frame,
+                             size_t dest_slot, int dest_kind) {
+    MaterializeFrame *frame;
+    if (walk->count == walk->capacity) {
+        walk->capacity = walk->capacity == 0 ? 16 : walk->capacity * 2;
+        walk->frames = (MaterializeFrame *)freya_xrealloc(
+            walk->frames, walk->capacity * sizeof *walk->frames);
+    }
+    frame = &walk->frames[walk->count++];
+    frame->node = node;
+    frame->value = freya_value_void();
+    frame->key = freya_value_void();
+    frame->entry = freya_value_void();
+    frame->next = 0;
+    frame->dest_frame = dest_frame;
+    frame->dest_slot = dest_slot;
+    frame->dest_kind = dest_kind;
+    frame->stage = 0;
+    frame->entered = 0;
+}
+
 static FreyaValue materialize_value(MaterializeState *state,
                                     const Serial *node) {
-    FreyaValue value;
-    size_t i;
-    switch (node->kind) {
-    case FREYA_TYPE_ERROR: {
-        /* Back-reference to an array-like node already built. */
-        FreyaValue shared = state->values[node->id - 1];
-        shared.kind = (FreyaTypeKind)node->integer_value;
-        shared.value_aux =
-            node->is_shared ? FREYA_VALUE_SHARED : 0;
-        return freya_value_retain(shared);
-    }
-    case FREYA_TYPE_STRING:
-        return freya_value_string(node->bytes, node->length);
-    case FREYA_TYPE_STRUCT:
-        value = freya_value_struct((const FreyaIrStructDecl *)node->decl);
-        for (i = 0; i < node->length; i++) {
-            value.struct_fields[i] =
-                materialize_value(state, node->items[i]);
-        }
-        return value;
-    case FREYA_TYPE_TUPLE:
-        value = freya_value_tuple(node->length);
-        for (i = 0; i < node->length; i++) {
-            value.tuple_fields[i] =
-                materialize_value(state, node->items[i]);
-        }
-        return value;
-    case FREYA_TYPE_ENUM:
-        return freya_value_enum(
-            (const FreyaIrEnumDecl *)node->decl, node->variant,
-            materialize_value(state, node->items[0]));
-    case FREYA_TYPE_CHANNEL:
-        /* The serialized node held one native reference; the
-           materialized heap value takes it over. */
-        return native_handle_value(FREYA_TYPE_CHANNEL, node->native,
-                                   FREYA_NATIVE_CHANNEL_TAG);
-    case FREYA_TYPE_JOIN_HANDLE:
-        return native_handle_value(FREYA_TYPE_JOIN_HANDLE,
-                                   node->native,
-                                   FREYA_NATIVE_JOIN_TAG);
-    case FREYA_TYPE_MAP:
-    case FREYA_TYPE_SET: {
-        /* Entries crossed alone; insert rebuilds the buckets
-           on this side. Registering first keeps a collection
-           containing itself one object after the crossing. */
-        size_t stride = node->kind == FREYA_TYPE_MAP ? 2 : 1;
-        value = node->kind == FREYA_TYPE_MAP
-                    ? freya_vm_map_new_sized(node->length / 2)
-                    : freya_vm_set_new_sized(node->length);
-        if (node->is_shared) {
-            value.value_aux = FREYA_VALUE_SHARED;
-        }
-        materialize_register(state, node, value);
-        for (i = 0; i + stride <= node->length; i += stride) {
-            if (node->kind == FREYA_TYPE_MAP) {
-                FreyaValue key =
-                    materialize_value(state, node->items[i]);
-                FreyaValue entry_value =
-                    materialize_value(state, node->items[i + 1]);
-                freya_vm_map_insert_owned(&value, key,
-                                          entry_value);
-            } else {
-                freya_vm_set_insert_owned(
-                    &value,
-                    materialize_value(state, node->items[i]));
+    MaterializeWalk walk;
+    FreyaValue result = freya_value_void();
+    memset(&walk, 0, sizeof walk);
+    materialize_push(&walk, node, SIZE_MAX, 0, MATERIALIZE_ROOT);
+    while (walk.count > 0) {
+        size_t index = walk.count - 1;
+        MaterializeFrame *frame = &walk.frames[index];
+        const Serial *current = frame->node;
+        FreyaValue value;
+        if (!frame->entered) {
+            frame->entered = 1;
+            switch (current->kind) {
+            case FREYA_TYPE_ERROR: {
+                /* Back-reference to an array-like node already
+                   built. */
+                FreyaValue shared = state->values[current->id - 1];
+                shared.kind = (FreyaTypeKind)current->integer_value;
+                shared.value_aux =
+                    current->is_shared ? FREYA_VALUE_SHARED : 0;
+                frame->value = freya_value_retain(shared);
+                break;
             }
-        }
-        return value;
-    }
-    case FREYA_TYPE_ARRAY:
-    case FREYA_TYPE_FUNCTION:
-    case FREYA_TYPE_CELL:
-    case FREYA_TYPE_REFERENCE:
-    case FREYA_TYPE_DYNAMIC:
-        value = freya_value_heap(node->kind, node->length);
-        if (node->is_shared) {
-            value.value_aux = FREYA_VALUE_SHARED;
-        }
-        materialize_register(state, node, value);
-        if (node->flat_kind != 0) {
-            const uint64_t *slots = (const uint64_t *)node->bytes;
-            for (i = 0; i < node->length; i++) {
-                FreyaValue item = freya_value_void();
-                item.kind = (FreyaTypeKind)node->flat_kind;
-                if (item.kind == FREYA_TYPE_FLOAT ||
-                    item.kind == FREYA_TYPE_F32) {
-                    memcpy(&item.float_value, &slots[i],
-                           sizeof item.float_value);
-                } else if (item.kind == FREYA_TYPE_U64) {
-                    item.uint_value = slots[i];
-                } else if (item.kind == FREYA_TYPE_BOOLEAN) {
-                    item.boolean_value = (int)slots[i];
-                } else {
-                    item.integer_value = (int64_t)slots[i];
+            case FREYA_TYPE_STRING:
+                frame->value =
+                    freya_value_string(current->bytes, current->length);
+                break;
+            case FREYA_TYPE_STRUCT:
+                frame->value = freya_value_struct(
+                    (const FreyaIrStructDecl *)current->decl);
+                break;
+            case FREYA_TYPE_TUPLE:
+                frame->value = freya_value_tuple(current->length);
+                break;
+            case FREYA_TYPE_ENUM:
+                /* The payload walks first; the enum builds
+                   from it when the frame completes. */
+                materialize_push(&walk, current->items[0], index, 0,
+                                 MATERIALIZE_KEY);
+                continue;
+            case FREYA_TYPE_CHANNEL:
+                /* The serialized node held one native reference;
+                   the materialized heap value takes it over. */
+                frame->value = native_handle_value(
+                    FREYA_TYPE_CHANNEL, current->native,
+                    FREYA_NATIVE_CHANNEL_TAG);
+                break;
+            case FREYA_TYPE_JOIN_HANDLE:
+                frame->value = native_handle_value(
+                    FREYA_TYPE_JOIN_HANDLE, current->native,
+                    FREYA_NATIVE_JOIN_TAG);
+                break;
+            case FREYA_TYPE_MAP:
+            case FREYA_TYPE_SET:
+                /* Entries crossed alone; insert rebuilds the
+                   buckets on this side. Registering first keeps
+                   a collection containing itself one object
+                   after the crossing. */
+                value = current->kind == FREYA_TYPE_MAP
+                            ? freya_vm_map_new_sized(current->length / 2)
+                            : freya_vm_set_new_sized(current->length);
+                if (current->is_shared) {
+                    value.value_aux = FREYA_VALUE_SHARED;
                 }
-                value.array->items[i] = item;
+                frame->value = value;
+                materialize_register(state, current, value);
+                break;
+            case FREYA_TYPE_ARRAY:
+            case FREYA_TYPE_FUNCTION:
+            case FREYA_TYPE_CELL:
+            case FREYA_TYPE_REFERENCE:
+            case FREYA_TYPE_DYNAMIC:
+                value = freya_value_heap(current->kind,
+                                         current->length);
+                if (current->is_shared) {
+                    value.value_aux = FREYA_VALUE_SHARED;
+                }
+                frame->value = value;
+                materialize_register(state, current, value);
+                if (current->flat_kind != 0) {
+                    const uint64_t *slots =
+                        (const uint64_t *)current->bytes;
+                    size_t i;
+                    for (i = 0; i < current->length; i++) {
+                        FreyaValue item = freya_value_void();
+                        item.kind =
+                            (FreyaTypeKind)current->flat_kind;
+                        if (item.kind == FREYA_TYPE_FLOAT ||
+                            item.kind == FREYA_TYPE_F32) {
+                            memcpy(&item.float_value, &slots[i],
+                                   sizeof item.float_value);
+                        } else if (item.kind == FREYA_TYPE_U64) {
+                            item.uint_value = slots[i];
+                        } else if (item.kind == FREYA_TYPE_BOOLEAN) {
+                            item.boolean_value = (int)slots[i];
+                        } else {
+                            item.integer_value = (int64_t)slots[i];
+                        }
+                        value.array->items[i] = item;
+                    }
+                    frame->next = current->length;
+                }
+                break;
+            case FREYA_TYPE_RANGE:
+                frame->value = freya_value_range(
+                    current->integer_value,
+                    (int64_t)current->uint_value,
+                    (int)current->variant);
+                break;
+            case FREYA_TYPE_FLOAT:
+                frame->value = freya_value_float(current->float_value);
+                break;
+            case FREYA_TYPE_F32:
+                frame->value =
+                    freya_value_f32((float)current->float_value);
+                break;
+            case FREYA_TYPE_U64:
+                frame->value = freya_value_u64(current->uint_value);
+                break;
+            case FREYA_TYPE_PTR:
+                frame->value = freya_value_ptr(
+                    (void *)(uintptr_t)current->uint_value);
+                break;
+            case FREYA_TYPE_BOOLEAN:
+                frame->value =
+                    freya_value_boolean((int)current->integer_value);
+                break;
+            case FREYA_TYPE_VOID:
+                frame->value = freya_value_void();
+                break;
+            default: {
+                FreyaValue scalar = freya_value_void();
+                scalar.kind = current->kind;
+                scalar.integer_value = current->integer_value;
+                frame->value = scalar;
+                break;
             }
-            return value;
+            }
+            continue;
         }
-        for (i = 0; i < node->length; i++) {
-            value.array->items[i] =
-                materialize_value(state, node->items[i]);
+        if (current->kind == FREYA_TYPE_STRUCT ||
+            current->kind == FREYA_TYPE_TUPLE ||
+            current->kind == FREYA_TYPE_ARRAY ||
+            current->kind == FREYA_TYPE_FUNCTION ||
+            current->kind == FREYA_TYPE_CELL ||
+            current->kind == FREYA_TYPE_REFERENCE ||
+            current->kind == FREYA_TYPE_DYNAMIC) {
+            if (frame->next < current->length) {
+                size_t slot = frame->next++;
+                materialize_push(&walk, current->items[slot], index,
+                                 slot, MATERIALIZE_SLOT);
+                continue;
+            }
+        } else if (current->kind == FREYA_TYPE_MAP ||
+                   current->kind == FREYA_TYPE_SET) {
+            size_t stride = current->kind == FREYA_TYPE_MAP ? 2 : 1;
+            if (frame->stage == 2) {
+                /* Both halves walked; insert in serialized
+                   order, then start the next entry. */
+                if (current->kind == FREYA_TYPE_MAP) {
+                    freya_vm_map_insert_owned(&frame->value,
+                                              frame->key,
+                                              frame->entry);
+                } else {
+                    freya_vm_set_insert_owned(&frame->value,
+                                              frame->key);
+                }
+                frame->key = freya_value_void();
+                frame->entry = freya_value_void();
+                frame->next++;
+                frame->stage = 0;
+                continue;
+            }
+            if (frame->next * stride < current->length) {
+                if (frame->stage == 0) {
+                    frame->stage = stride == 2 ? 1 : 2;
+                    materialize_push(
+                        &walk, current->items[frame->next * stride],
+                        index, 0, MATERIALIZE_KEY);
+                } else {
+                    frame->stage = 2;
+                    materialize_push(
+                        &walk,
+                        current->items[frame->next * stride + 1],
+                        index, 0, MATERIALIZE_ENTRY);
+                }
+                continue;
+            }
         }
-        return value;
-    case FREYA_TYPE_RANGE:
-        return freya_value_range(node->integer_value,
-                                 (int64_t)node->uint_value,
-                                 (int)node->variant);
-    case FREYA_TYPE_FLOAT:
-        return freya_value_float(node->float_value);
-    case FREYA_TYPE_F32:
-        return freya_value_f32((float)node->float_value);
-    case FREYA_TYPE_U64:
-        return freya_value_u64(node->uint_value);
-    case FREYA_TYPE_PTR:
-        return freya_value_ptr((void *)(uintptr_t)node->uint_value);
-    case FREYA_TYPE_BOOLEAN:
-        return freya_value_boolean((int)node->integer_value);
-    case FREYA_TYPE_VOID:
-        return freya_value_void();
-    default: {
-        FreyaValue scalar = freya_value_void();
-        scalar.kind = node->kind;
-        scalar.integer_value = node->integer_value;
-        return scalar;
+        /* The frame is complete: build the enum from its
+           payload, then land the value in its destination. */
+        value = frame->value;
+        if (current->kind == FREYA_TYPE_ENUM) {
+            value = freya_value_enum(
+                (const FreyaIrEnumDecl *)current->decl,
+                current->variant, frame->key);
+        }
+        {
+            size_t dest_frame = frame->dest_frame;
+            size_t dest_slot = frame->dest_slot;
+            int dest_kind = frame->dest_kind;
+            walk.count--;
+            if (dest_kind == MATERIALIZE_ROOT) {
+                result = value;
+            } else if (dest_kind == MATERIALIZE_KEY) {
+                walk.frames[dest_frame].key = value;
+            } else if (dest_kind == MATERIALIZE_ENTRY) {
+                walk.frames[dest_frame].entry = value;
+            } else if (walk.frames[dest_frame].node->kind ==
+                           FREYA_TYPE_STRUCT ||
+                       walk.frames[dest_frame].node->kind ==
+                           FREYA_TYPE_TUPLE) {
+                walk.frames[dest_frame]
+                    .value.struct_fields[dest_slot] = value;
+            } else {
+                walk.frames[dest_frame]
+                    .value.array->items[dest_slot] = value;
+            }
+        }
     }
-    }
+    free(walk.frames);
+    return result;
 }
 
 static FreyaValue materialize_root(const Serial *node) {
@@ -842,8 +1193,23 @@ static FreyaValue materialize_root(const Serial *node) {
     size_t i;
     memset(&state, 0, sizeof state);
     value = materialize_value(&state, node);
-    for (i = 0; i < state.count; i++) {
-        freya_value_release(state.values[i]);
+    /* Releasing the registry decrements every array-like
+       object in the graph once, and each decrement buffers a
+       possible cycle root. Left automatic, collection would
+       fire every root-threshold releases and walk the live
+       graph reachable from the buffered suffix each time,
+       making a deep materialization quadratic. The graph
+       is live by construction - the result owns it - so no
+       collection here can reclaim any of it; suppress
+       automatic collection for the release loop and let the
+       buffered roots collect once, at the next ordinary
+       trigger. Explicit collection is unaffected. */
+    {
+        size_t threshold = freya_gc_set_root_threshold(0);
+        for (i = 0; i < state.count; i++) {
+            freya_value_release(state.values[i]);
+        }
+        freya_gc_set_root_threshold(threshold);
     }
     free(state.values);
     return value;
@@ -860,9 +1226,8 @@ static Serial *serialize_or_error(FreyaVm *vm, FreyaValue value,
     SerializeState state;
     Serial *node;
     memset(&state, 0, sizeof state);
-    node = serialize_value(&state, value, 0);
-    free((void *)state.sources);
-    free(state.nodes);
+    node = serialize_value(&state, value);
+    free(state.memo);
     if (nodes_out != NULL) {
         *nodes_out = state.serial_nodes;
     }
@@ -2060,9 +2425,8 @@ static void *thread_main(void *argument) {
     if (status == 0) {
         SerializeState state;
         memset(&state, 0, sizeof state);
-        job->join->result = serialize_value(&state, result, 0);
-        free((void *)state.sources);
-        free(state.nodes);
+        job->join->result = serialize_value(&state, result);
+        free(state.memo);
         if (state.failed) {
             serial_dispose(job->join->result);
             job->join->result = NULL;
