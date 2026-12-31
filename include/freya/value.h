@@ -49,6 +49,21 @@
  *   one-slot payload array, exactly as a struct owns its
  *   field array. A reference payload also keeps the slot:
  *   it names a place, and readers follow it to its pointee.
+ * - A wider-payload enum built directly into a structure
+ *   field fuses its payload slot into the tail of the
+ *   structure field array allocation instead: the field
+ *   array carries one extra slot per fused field, the
+ *   enum field points into that tail, and the structure
+ *   value records the tail count in its padding word.
+ *   Releasing the structure releases the payload contents
+ *   and pools the whole allocation once; the fused enum
+ *   release never pools the tail slot. A fused enum lives
+ *   only in that field slot: a retained copy of the
+ *   structure or the enum allocates a private payload
+ *   slot, and a take that moves the enum out of its field
+ *   materializes a private slot before the enum escapes,
+ *   so no fused enum ever reaches the operand stack, an
+ *   array element, or another owner.
  * - Reference cycles are collected automatically by the cycle
  *   collector in freya/gc.h (Bacon-Rajan trial deletion) on top of
  *   the counts: acyclic objects still free deterministically at
@@ -82,21 +97,33 @@ typedef struct FreyaArray FreyaArray;
    can never reach the threshold by incrementing. */
 #define FREYA_REFCOUNT_IMMORTAL (SIZE_MAX / 2 + 1)
 
+/* The value_aux marker of an enum whose payload slot is
+   fused into the tail of the containing structure field
+   array. The marker is the all-ones word so native marker
+   checks that decode an inline payload kind from it fall
+   back to the shared handlers instead of decoding a kind
+   no payload can have. */
+#define FREYA_ENUM_FUSED_PAYLOAD UINT32_MAX
+
 /* Tagged value: scalars are stored inline, strings and arrays are
    heap objects, and a struct value owns its field array. The union
    keeps stack copies small; kind says which member is active. */
 typedef struct FreyaValue {
     FreyaTypeKind kind;
-    /* Enum only: the inline single-word payload kind plus
-       one, or zero when the payload lives in the owned slot. The
-       field occupies the padding after kind, so the value
-       stays 32 bytes and every other offset is unchanged.
-       It is meaningful only when kind is FREYA_TYPE_ENUM;
-       native code that synthesizes a scalar writes kind and
-       the payload word and may leave this field stale, which
-       is why every reader checks kind first. Constructors
-       zero it through freya_value_void. */
-    uint32_t enum_inline_payload;
+    /* Padding after kind, so the value stays 32 bytes and
+       every other offset is unchanged. For an enum it is
+       the inline single-word payload kind plus one, zero
+       when the payload lives in the owned slot, or
+       FREYA_ENUM_FUSED_PAYLOAD when the payload slot is
+       fused into the tail of the containing structure
+       field array. For a structure it is the count of
+       fused payload slots in that tail, zero for an
+       ordinary field array. Native code that synthesizes
+       a scalar writes kind and the payload word and may
+       leave this field stale, which is why every reader
+       checks kind first. Constructors zero it through
+       freya_value_void. */
+    uint32_t value_aux;
     union {
         int64_t integer_value;
         uint64_t uint_value; /* u64 */
@@ -275,6 +302,27 @@ void freya_value_array_reserve(FreyaValue *value, size_t min_capacity);
    neither operand is modified. */
 FreyaValue freya_value_string_append(FreyaValue left, FreyaValue right);
 FreyaValue freya_value_struct(const FreyaIrStructDecl *decl);
+/* Builds a structure from count stack values in source
+   order, fusing wider-payload enum fields into the tail
+   of the field array allocation. Operands is the
+   BUILD_STRUCT_FUSED operand list after the structure
+   index and count: count u16 destination field indexes,
+   a u16 fused count (at most 16), then per fused field a
+   u16 stack position, a u16 enum index into enums, and
+   a u16 variant. The value at a fused position is the
+   enum payload itself; it moves into the tail slot and
+   the destination field receives the fused enum. Every
+   other value moves into its field exactly as
+   BUILD_STRUCT moves it. A descriptor naming a position,
+   enum, or variant out of range, or a repeated position,
+   is ignored and its value moves as an ordinary field,
+   so hostile bytecode cannot build a fused enum that
+   points outside the allocation. */
+FreyaValue freya_value_struct_fused(
+    const FreyaIrStructDecl *decl,
+    const FreyaIrEnumDecl *const *enums, size_t enum_count,
+    const FreyaValue *values, const uint8_t *operands,
+    uint16_t count);
 FreyaValue freya_value_tuple(size_t length); /* elements are void */
 FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
@@ -286,7 +334,19 @@ FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
 static inline int freya_value_enum_is_inline(
     const FreyaValue *value) {
     return value->kind == FREYA_TYPE_ENUM &&
-           value->enum_inline_payload != 0;
+           value->value_aux != 0 &&
+           value->value_aux != FREYA_ENUM_FUSED_PAYLOAD;
+}
+/* Whether this enum carries its payload slot fused into
+   the tail of the containing structure field array (see
+   the ownership note above). The slot pointer is real,
+   but the tail storage belongs to the structure
+   allocation: releasing the enum releases the payload
+   contents and never pools the slot. */
+static inline int freya_value_enum_is_fused(
+    const FreyaValue *value) {
+    return value->kind == FREYA_TYPE_ENUM &&
+           value->value_aux == FREYA_ENUM_FUSED_PAYLOAD;
 }
 /* The payload value, borrowed: for an inline payload the
    reconstructed single-word value, for a slotted payload a
@@ -301,7 +361,7 @@ static inline FreyaValue freya_value_enum_payload_borrowed(
     const FreyaValue *value) {
     if (freya_value_enum_is_inline(value)) {
         FreyaValue payload = freya_value_void();
-        payload.kind = (FreyaTypeKind)(value->enum_inline_payload - 1);
+        payload.kind = (FreyaTypeKind)(value->value_aux - 1);
         payload.uint_value = value->enum_inline_bits;
         return payload;
     }
@@ -314,11 +374,14 @@ static inline FreyaValue freya_value_enum_payload_borrowed(
     }
 }
 /* Gives an enum value a private payload slot if it carries
-   its payload inline, copying the payload; a no-op
-   otherwise. The caller owns the enum slot being updated
-   in place. After materializing, enum_payload is a real
-   slot a reference promotion may wrap and a store may
-   write through. */
+   its payload inline or fused into a structure field
+   array tail, copying the payload and voiding the tail
+   slot a fused payload leaves behind; a no-op otherwise.
+   The caller owns the enum slot being updated in place.
+   After materializing, enum_payload is a real owned slot
+   a reference promotion may wrap and a store may write
+   through, and the enum may escape its containing
+   structure. */
 void freya_value_enum_materialize_payload(FreyaValue *value);
 static inline FreyaValue freya_value_range(int64_t start, int64_t end,
                                            int inclusive) {

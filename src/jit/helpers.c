@@ -45,7 +45,7 @@ _Static_assert(offsetof(FreyaJitFrame, yield_value) == 112,
 _Static_assert(offsetof(FreyaJitFrame, helper_function) == 144,
                "frame layout");
 _Static_assert(offsetof(FreyaValue, kind) == 0, "value layout");
-_Static_assert(offsetof(FreyaValue, enum_inline_payload) == 4,
+_Static_assert(offsetof(FreyaValue, value_aux) == 4,
                "value layout");
 _Static_assert(offsetof(FreyaValue, enum_decl) == 8,
                "value layout");
@@ -393,6 +393,11 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
         freya_vm_op_build_struct(vm, chunk, (size_t)offset + 5, first,
                                  second);
         break;
+    case FREYA_OPCODE_BUILD_STRUCT_FUSED:
+        freya_vm_op_build_struct_fused(vm, chunk,
+                                       (size_t)offset + 5, first,
+                                       second);
+        break;
     case FREYA_OPCODE_BUILD_COLLECTION:
         freya_vm_build_collection(vm, (uint8_t)first, second);
         break;
@@ -685,7 +690,15 @@ void freya_jit_enum_value_or_slotted(FreyaValue *sp) {
             slot.kind == FREYA_TYPE_REFERENCE
                 ? freya_value_enum_payload_retained(&receiver)
                 : slot;
-        freya_runtime_pool_slots(receiver.enum_payload, 1);
+        if (freya_value_enum_is_fused(&receiver)) {
+            /* A fused receiver never reaches the operand
+               stack by construction; void the tail slot
+               instead of pooling storage the containing
+               structure allocation owns. */
+            *receiver.enum_payload = freya_value_void();
+        } else {
+            freya_runtime_pool_slots(receiver.enum_payload, 1);
+        }
         sp[-2] = payload;
         sp[-1] = freya_value_void();
         if (slot.kind == FREYA_TYPE_REFERENCE) {
@@ -741,6 +754,18 @@ void freya_jit_build_struct(FreyaValue *sp,
         value.struct_fields[field] = sp[i - (int)count];
     }
     sp[-(int)count] = value;
+}
+
+void freya_jit_build_struct_fused(FreyaValue *sp,
+                                  const FreyaCompiledProgram *program,
+                                  const uint8_t *operands,
+                                  uint16_t count) {
+    uint16_t index = (uint16_t)(operands[0] |
+                                ((uint16_t)operands[1] << 8));
+    sp[-(int)count] = freya_value_struct_fused(
+        program->structs[index],
+        (const FreyaIrEnumDecl *const *)program->enums,
+        program->enum_count, sp - count, operands + 4, count);
 }
 
 void freya_jit_make_cell(FreyaValue *sp) {

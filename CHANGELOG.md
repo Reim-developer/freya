@@ -24,6 +24,28 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A structure construction whose field initializer builds
+  a wider-payload enumeration variant, such as
+  `NEW Holder(inner: Some(NEW Wide(...)), tag: 2)`, no
+  longer allocates a separate payload slot for the
+  variant on top of the structure field array: the
+  payload slot fuses into the tail of the field array
+  allocation, the enumeration field points into that
+  tail, and releasing the structure releases the payload
+  contents and pools the whole allocation once, in the
+  VM and natively in the JIT on x86-64 and ARM64. A
+  retained copy of the structure or the enumeration
+  allocates its own payload slot exactly as before, a
+  take that moves the enumeration out of its field
+  materializes a private slot before the enumeration
+  escapes, and replacing the field releases the fused
+  payload without pooling the tail, so identity,
+  mutation through a reference binding, and cycle
+  collection are unchanged. A field initializer that is
+  not a direct wider-payload variant construction, a
+  `REFERENCE` field, and more than sixteen fused fields
+  in one construction keep the ordinary build exactly
+  as before.
 - An explicit path that does not resolve now fails fast
   instead of silently falling back. A non-empty
   `FREYA_STD` is the only standard library location

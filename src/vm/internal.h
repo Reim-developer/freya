@@ -558,6 +558,10 @@ void freya_vm_op_build_tuple(FreyaVm *vm, uint16_t count);
 void freya_vm_op_build_struct(FreyaVm *vm, const FreyaChunk *chunk,
                               size_t fields_offset, uint16_t index,
                               uint16_t count);
+void freya_vm_op_build_struct_fused(FreyaVm *vm,
+                                    const FreyaChunk *chunk,
+                                    size_t fields_offset,
+                                    uint16_t index, uint16_t count);
 void freya_vm_op_build_enum(FreyaVm *vm, uint16_t index,
                             uint16_t variant);
 void freya_vm_op_enum_tag(FreyaVm *vm);

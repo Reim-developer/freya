@@ -223,7 +223,8 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                         program->functions[index].name, argc, slot);
                 break;
             }
-            case FREYA_OPCODE_BUILD_STRUCT: {
+            case FREYA_OPCODE_BUILD_STRUCT:
+            case FREYA_OPCODE_BUILD_STRUCT_FUSED: {
                 uint16_t index = peek_u16(chunk, offset);
                 uint16_t count = peek_u16(chunk, offset + 2);
                 size_t i;
@@ -233,6 +234,21 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                             peek_u16(chunk, offset + 4 + i * 2));
                 }
                 fputc(']', out);
+                if (opcode == FREYA_OPCODE_BUILD_STRUCT_FUSED) {
+                    uint16_t fused =
+                        peek_u16(chunk, offset + 4 + count * 2);
+                    fprintf(out, " fused=[");
+                    for (i = 0; i < fused; i++) {
+                        size_t at = offset + 6 + count * 2 + i * 6;
+                        fprintf(out, "%s%u:%s/%u",
+                                i == 0 ? "" : " ",
+                                peek_u16(chunk, at),
+                                program->enums[peek_u16(chunk, at + 2)]
+                                    ->name,
+                                peek_u16(chunk, at + 4));
+                    }
+                    fputc(']', out);
+                }
                 break;
             }
             case FREYA_OPCODE_STORE_PATH:

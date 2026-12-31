@@ -320,6 +320,13 @@ static void load_path(FreyaVm *vm, size_t base,
            neither slot. */
         FreyaValue value = *slot;
         *slot = freya_value_void();
+        /* A fused enum escapes its containing structure
+           here: materialize a private payload slot before
+           the value reaches the operand stack, so the
+           structure allocation tail is never pooled under
+           a live enum. The tail slot still holds the
+           payload while the slot allocation runs. */
+        freya_value_enum_materialize_payload(&value);
         while (vm->stack_count > index_pos) {
             freya_value_release(freya_vm_pop(vm));
         }
@@ -975,6 +982,20 @@ void freya_vm_op_build_struct(FreyaVm *vm, const FreyaChunk *chunk,
             }
             vm->stack_count -= count;
             freya_vm_push(vm, value);
+}
+
+void freya_vm_op_build_struct_fused(FreyaVm *vm,
+                                    const FreyaChunk *chunk,
+                                    size_t fields_offset,
+                                    uint16_t index, uint16_t count) {
+    FreyaValue value = freya_value_struct_fused(
+        vm->program->structs[index],
+        (const FreyaIrEnumDecl *const *)vm->program->enums,
+        vm->program->enum_count,
+        vm->stack + vm->stack_count - count,
+        chunk->code + fields_offset, count);
+    vm->stack_count -= count;
+    freya_vm_push(vm, value);
 }
 
 void freya_vm_op_build_tuple(FreyaVm *vm, uint16_t count) {

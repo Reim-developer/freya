@@ -574,8 +574,11 @@ static void collect_value_contents(FreyaValue value) {
             collect_value_contents(value.struct_fields[i]);
         }
         cycle_objects_collected++;
-        freya_runtime_pool_slots(value.struct_fields,
-                                     value.struct_decl->fields.count);
+        /* Pool the field array with its fused payload
+           tail, exactly as the release path does. */
+        freya_runtime_pool_slots(
+            value.struct_fields,
+            value.struct_decl->fields.count + value.value_aux);
     }
     if (value.kind == FREYA_TYPE_TUPLE) {
         for (i = 0; i < value.tuple_length; i++) {
@@ -595,8 +598,10 @@ static void collect_value_contents(FreyaValue value) {
             return;
         }
         collect_value_contents(*value.enum_payload);
-        cycle_objects_collected++;
-        freya_runtime_pool_slots(value.enum_payload, 1);
+        if (!freya_value_enum_is_fused(&value)) {
+            cycle_objects_collected++;
+            freya_runtime_pool_slots(value.enum_payload, 1);
+        }
     }
 }
 

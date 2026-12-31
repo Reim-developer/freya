@@ -50,6 +50,15 @@ static void emit_call(Gen *gen, uintptr_t target) {
     freya_a64_blr(gen, 9);
 }
 
+/* Branch when the marker in reg is the fused payload
+   marker, mirroring the cmp -1 checks in general.c.
+   Clobbers x17. */
+static size_t emit_fused_marker_branch(Gen *gen, int reg) {
+    freya_a64_mov_imm32(gen, 17, FREYA_ENUM_FUSED_PAYLOAD);
+    freya_a64_cmp_reg(gen, reg, 17);
+    return freya_a64_b_cond(gen, FREYA_A64_EQ);
+}
+
 /* Error exit: record the diagnostic fields, restore x20 to the
    owned operand top at this instruction, return -1. */
 static void emit_error_stub(Gen *gen, FreyaJitError error,
@@ -256,7 +265,7 @@ static void emit_release_easy(Gen *gen, int kind_disp, int bits_disp,
    payload in place; strings and array-like values retain by
    incrementing the refcount inline. */
 static void emit_load_retain(Gen *gen, int deref_cell) {
-    size_t slow[3];
+    size_t slow[4];
     size_t done;
     size_t enum_done;
     size_t range_done;
@@ -281,6 +290,7 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
         size_t not_enum = freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldr_w(gen, 11, TOP, 4); /* inline marker */
         slow[1] = freya_a64_cbz_w(gen, 11); /* slotted */
+        slow[3] = emit_fused_marker_branch(gen, 11); /* fused */
         emit_retain_inline_payload(gen, 4, 24);
         enum_done = freya_a64_b_local(gen);
         freya_a64_patch_here(gen, not_enum);
@@ -313,7 +323,7 @@ static void emit_load_retain(Gen *gen, int deref_cell) {
     freya_a64_patch_here(gen, enum_done);
     freya_a64_add_imm(gen, TOP, TOP, 32, 17);
     next = freya_a64_b_local(gen);
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 4; i++) {
         freya_a64_patch_here(gen, slow[i]);
     }
     freya_a64_mov_reg(gen, 0, TOP);
@@ -342,12 +352,15 @@ static void emit_load_retain_kind(Gen *gen, uint8_t kind) {
         kind == FREYA_TYPE_ENUM) {
         size_t inline_done = 0;
         size_t call_path = 0;
+        size_t fused_path = 0;
         if (kind == FREYA_TYPE_ENUM) {
             freya_a64_ldr_w(gen, 10, TOP, 4); /* inline marker */
             call_path = freya_a64_cbz_w(gen, 10); /* slotted */
+            fused_path = emit_fused_marker_branch(gen, 10);
             emit_retain_inline_payload(gen, 4, 24);
             inline_done = freya_a64_b_local(gen);
             freya_a64_patch_here(gen, call_path);
+            freya_a64_patch_here(gen, fused_path);
         }
         freya_a64_mov_reg(gen, 0, TOP);
         freya_a64_mov_reg(gen, 1, 9);
@@ -715,10 +728,20 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
                 freya_a64_b_cond(gen, FREYA_A64_NE);
             freya_a64_ldr_w(gen, 10, 9, 4); /* inline marker */
             if (!final_payload) {
-                helper[helper_count++] = freya_a64_cbnz_w(gen, 10);
+                /* A slotted or fused payload is a real slot
+                   the walk steps into; only an inline
+                   intermediate payload takes the helper. */
+                size_t slot_step = freya_a64_cbz_w(gen, 10);
+                size_t fused_step =
+                    emit_fused_marker_branch(gen, 10);
+                helper[helper_count++] = freya_a64_b_local(gen);
+                freya_a64_patch_here(gen, slot_step);
+                freya_a64_patch_here(gen, fused_step);
                 freya_a64_ldr(gen, 9, 9, 24); /* payload slot */
             } else {
                 size_t slot_path = freya_a64_cbz_w(gen, 10);
+                size_t fused_path =
+                    emit_fused_marker_branch(gen, 10);
                 /* Decode the inline payload into the result
                    slot over the consumed index operands.
                    The root local keeps its enumeration, so a
@@ -761,6 +784,7 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
                     inline_done = freya_a64_b_local(gen);
                 }
                 freya_a64_patch_here(gen, slot_path);
+                freya_a64_patch_here(gen, fused_path);
                 freya_a64_ldr(gen, 9, 9, 24); /* payload slot */
             }
         } else {
@@ -899,7 +923,18 @@ static int emit_field_payload_walk(Gen *gen,
             helper[(*helper_count)++] =
                 freya_a64_b_cond(gen, FREYA_A64_NE);
             freya_a64_ldr_w(gen, 10, 9, 4); /* inline marker */
-            helper[(*helper_count)++] = freya_a64_cbnz_w(gen, 10);
+            {
+                /* A slotted or fused payload is a real slot
+                   the walk steps into; only an inline
+                   payload takes the helper. */
+                size_t slot_step = freya_a64_cbz_w(gen, 10);
+                size_t fused_step =
+                    emit_fused_marker_branch(gen, 10);
+                helper[(*helper_count)++] =
+                    freya_a64_b_local(gen);
+                freya_a64_patch_here(gen, slot_step);
+                freya_a64_patch_here(gen, fused_step);
+            }
             freya_a64_ldr(gen, 9, 9, 24); /* payload slot */
         }
     }
@@ -921,6 +956,18 @@ static int emit_take_path(Gen *gen, const FreyaChunk *chunk,
     if (!emit_field_payload_walk(gen, chunk, offset, 0, helper,
                                  &helper_count)) {
         return 0;
+    }
+    /* A fused enum destination escapes its containing
+       structure: the shared handler materializes a private
+       payload slot before the move. */
+    freya_a64_ldr_w(gen, 10, 9, 0);
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
+    {
+        size_t move_path = freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_ldr_w(gen, 10, 9, 4); /* inline marker */
+        helper[helper_count++] =
+            emit_fused_marker_branch(gen, 10);
+        freya_a64_patch_here(gen, move_path);
     }
     freya_a64_ldp(gen, 10, 11, 9, 0);
     freya_a64_stp(gen, 10, 11, TOP, 0);
@@ -1359,13 +1406,14 @@ static void emit_sp_call_ptr_imm(Gen *gen, uintptr_t helper,
     emit_call(gen, helper);
 }
 
-static void emit_sp_call_struct(Gen *gen, uintptr_t decl,
-                                uintptr_t fields, uint32_t count) {
+static void emit_sp_call_struct(Gen *gen, uintptr_t helper,
+                                uintptr_t decl, uintptr_t fields,
+                                uint32_t count) {
     freya_a64_mov_reg(gen, 0, TOP);
     freya_a64_mov_imm64(gen, 1, (uint64_t)decl);
     freya_a64_mov_imm64(gen, 2, (uint64_t)fields);
     freya_a64_mov_imm32(gen, 3, count);
-    emit_call(gen, (uintptr_t)&freya_jit_build_struct);
+    emit_call(gen, helper);
 }
 
 /* Inline ENUM_TAG, ENUM_PAYLOAD, and FIELD_LOAD on the owned
@@ -1448,11 +1496,13 @@ static void emit_enum_payload_inline(Gen *gen) {
     size_t helper;
     size_t next;
     size_t slot_path;
+    size_t fused_path;
     freya_a64_ldur_w(gen, 10, TOP, -32);
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
     helper = freya_a64_b_cond(gen, FREYA_A64_NE);
     freya_a64_ldur_w(gen, 10, TOP, -28); /* inline marker */
     slot_path = freya_a64_cbz_w(gen, 10);
+    fused_path = emit_fused_marker_branch(gen, 10);
     /* Decode the inline payload in place. */
     freya_a64_ldur_w(gen, 10, TOP, -28);
     freya_a64_sub_imm(gen, 10, 10, 1, 17);
@@ -1463,6 +1513,7 @@ static void emit_enum_payload_inline(Gen *gen) {
     freya_a64_stp(gen, 31, 31, TOP, -16);
     next = freya_a64_b_local(gen);
     freya_a64_patch_here(gen, slot_path);
+    freya_a64_patch_here(gen, fused_path);
     freya_a64_ldur(gen, 9, TOP, -8); /* payload slot */
     emit_extract_top_inline(gen);
     {
@@ -1672,6 +1723,7 @@ static int emit_core_method_enum_inline(Gen *gen,
     size_t helper[24];
     size_t helper_count = 0;
     size_t slotted;
+    size_t fused_slotted = 0;
     size_t next;
     size_t i;
     if (writeback != 0xFFFFu || (value_or && argc != 2) ||
@@ -1693,6 +1745,7 @@ static int emit_core_method_enum_inline(Gen *gen,
             freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldur_w(gen, 10, TOP, -60); /* inline marker */
         slotted = freya_a64_cbz_w(gen, 10);
+        fused_slotted = emit_fused_marker_branch(gen, 10);
         freya_a64_ldur(gen, 10, TOP, -48); /* variant */
         use_default = freya_a64_cbnz(gen, 10);
         /* The payload wins and transfers; the default is
@@ -1725,6 +1778,7 @@ static int emit_core_method_enum_inline(Gen *gen,
             freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldur_w(gen, 10, TOP, -28); /* inline marker */
         slotted = freya_a64_cbz_w(gen, 10);
+        fused_slotted = emit_fused_marker_branch(gen, 10);
         /* The payload is the loser and releases in place
            before the boolean replaces the receiver. */
         emit_release_easy(gen, -28, -8, 1, helper,
@@ -1741,6 +1795,7 @@ static int emit_core_method_enum_inline(Gen *gen,
     }
     next = freya_a64_b_local(gen);
     freya_a64_patch_here(gen, slotted);
+    freya_a64_patch_here(gen, fused_slotted);
     if (value_or) {
         emit_sp_call_none(
             gen, (uintptr_t)&freya_jit_enum_value_or_slotted);
@@ -2666,7 +2721,8 @@ FreyaJitCode *freya_jit_compile_general(
             emit_top_adjust(&gen, (long)count - 1);
             break;
         }
-        case FREYA_OPCODE_BUILD_STRUCT: {
+        case FREYA_OPCODE_BUILD_STRUCT:
+        case FREYA_OPCODE_BUILD_STRUCT_FUSED: {
             uint16_t index = freya_jit_read_u16(chunk, offset + 1);
             uint16_t count = freya_jit_read_u16(chunk, offset + 3);
             if (inlined != NULL) {
@@ -2678,9 +2734,18 @@ FreyaJitCode *freya_jit_compile_general(
                     &gen, (uintptr_t)&freya_jit_op_build,
                     pack_op(opcode, index, count, 0), offset,
                     locals, depth);
+            } else if (opcode ==
+                       FREYA_OPCODE_BUILD_STRUCT_FUSED) {
+                emit_sp_call_struct(
+                    &gen,
+                    (uintptr_t)&freya_jit_build_struct_fused,
+                    (uintptr_t)program,
+                    (uintptr_t)(chunk->code + offset + 1), count);
+                emit_top_adjust(&gen, (long)count - 1);
             } else {
                 emit_sp_call_struct(
-                    &gen, (uintptr_t)program->structs[index],
+                    &gen, (uintptr_t)&freya_jit_build_struct,
+                    (uintptr_t)program->structs[index],
                     (uintptr_t)(chunk->code + offset + 5), count);
                 emit_top_adjust(&gen, (long)count - 1);
             }
@@ -2896,7 +2961,7 @@ FreyaJitCode *freya_jit_compile_general(
                the array already a buffered purple GC root so the
                skipped decrement hook only delays a collection
                trigger. Everything else takes the helper. */
-            size_t helper[10];
+            size_t helper[11];
             size_t done;
             size_t range_done;
             size_t next;
@@ -2934,6 +2999,7 @@ FreyaJitCode *freya_jit_compile_general(
                 freya_a64_ldr_w(&gen, 11, 9, 4);
                 /* inline marker */
                 helper[7] = freya_a64_cbz_w(&gen, 11);
+                helper[10] = emit_fused_marker_branch(&gen, 11);
                 inline_element = freya_a64_b_local(&gen);
                 freya_a64_patch_here(&gen, not_enum);
                 freya_a64_ldr_w(&gen, 11, 9, 0);
@@ -2989,7 +3055,7 @@ FreyaJitCode *freya_jit_compile_general(
                 freya_a64_sub_imm(&gen, TOP, TOP, 32, 17);
                 next = freya_a64_b_local(&gen);
             }
-            for (i = 0; i < 10; i++) {
+            for (i = 0; i < 11; i++) {
                 freya_a64_patch_here(&gen, helper[i]);
             }
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,

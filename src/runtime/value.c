@@ -558,6 +558,84 @@ FreyaValue freya_value_struct(const FreyaIrStructDecl *decl) {
     return value;
 }
 
+static uint16_t fused_read_u16(const uint8_t *operands,
+                               size_t offset) {
+    return (uint16_t)(operands[offset] |
+                      ((uint16_t)operands[offset + 1] << 8));
+}
+
+FreyaValue freya_value_struct_fused(
+    const FreyaIrStructDecl *decl,
+    const FreyaIrEnumDecl *const *enums, size_t enum_count,
+    const FreyaValue *values, const uint8_t *operands,
+    uint16_t count) {
+    /* The compiler fuses at most 16 fields; a larger fused
+       count in hostile bytecode is clamped so the tail
+       allocation stays bounded, and descriptors past the
+       clamp move as ordinary fields. */
+    uint16_t fused = fused_read_u16(operands, (size_t)count * 2);
+    FreyaValue value = freya_value_void();
+    size_t fields = decl->fields.count;
+    size_t i;
+    size_t j;
+    if (fused > 16) {
+        fused = 16;
+    }
+    value.kind = FREYA_TYPE_STRUCT;
+    value.value_aux = fused;
+    value.struct_decl = decl;
+    value.struct_fields = pool_alloc_slots(fields + fused);
+    memset(value.struct_fields, 0,
+           (fields + fused) * sizeof *value.struct_fields);
+    /* Fill every field and tail slot before the allocation
+       hook runs, so a collection the hook triggers sees the
+       same fully formed value the unfused construction
+       produced. */
+    for (i = 0; i < count; i++) {
+        uint16_t field = fused_read_u16(operands, i * 2);
+        if (field < fields) {
+            value.struct_fields[field] = values[i];
+        }
+    }
+    for (i = 0; i < fused; i++) {
+        const uint8_t *descriptor =
+            operands + (size_t)count * 2 + 2 + i * 6;
+        uint16_t position = fused_read_u16(descriptor, 0);
+        uint16_t index = fused_read_u16(descriptor, 2);
+        uint16_t variant = fused_read_u16(descriptor, 4);
+        uint16_t field;
+        FreyaValue fused_enum;
+        if (position >= count || index >= enum_count ||
+            variant >= enums[index]->variants.count) {
+            continue;
+        }
+        for (j = 0; j < i; j++) {
+            if (fused_read_u16(operands + (size_t)count * 2 +
+                                   2 + j * 6,
+                               0) == position) {
+                break;
+            }
+        }
+        if (j < i) {
+            continue; /* repeated position: first wins */
+        }
+        field = fused_read_u16(operands, (size_t)position * 2);
+        if (field >= fields) {
+            continue;
+        }
+        value.struct_fields[fields + i] = values[position];
+        fused_enum = freya_value_void();
+        fused_enum.kind = FREYA_TYPE_ENUM;
+        fused_enum.value_aux = FREYA_ENUM_FUSED_PAYLOAD;
+        fused_enum.enum_decl = enums[index];
+        fused_enum.enum_variant = variant;
+        fused_enum.enum_payload = &value.struct_fields[fields + i];
+        value.struct_fields[field] = fused_enum;
+    }
+    freya_gc_on_allocation();
+    return value;
+}
+
 FreyaValue freya_value_tuple(size_t length) {
     FreyaValue value = freya_value_void();
     value.kind = FREYA_TYPE_TUPLE;
@@ -602,7 +680,7 @@ FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
            release adjust only its refcount. JSON conversion
            builds every variant this way, so a document
            allocates no payload slots at all. */
-        value.enum_inline_payload =
+        value.value_aux =
             (uint32_t)payload.kind + 1;
         value.enum_inline_bits = enum_inline_bits(payload);
         return value;
@@ -616,13 +694,27 @@ FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
 void freya_value_enum_materialize_payload(FreyaValue *value) {
     FreyaValue payload;
     FreyaValue *slot;
+    if (freya_value_enum_is_fused(value)) {
+        /* Allocate before voiding the tail slot, so a
+           collection the allocation hook triggers still
+           sees the payload owned by the tail slot. The
+           tail storage itself stays with the containing
+           structure allocation and pools with it. */
+        slot = pool_alloc_slots(1);
+        *slot = *value->enum_payload;
+        *value->enum_payload = freya_value_void();
+        value->value_aux = 0;
+        value->enum_payload = slot;
+        freya_gc_on_allocation();
+        return;
+    }
     if (!freya_value_enum_is_inline(value)) {
         return;
     }
     payload = freya_value_enum_payload_borrowed(value);
     slot = pool_alloc_slots(1);
     *slot = payload;
-    value->enum_inline_payload = 0;
+    value->value_aux = 0;
     value->enum_payload = slot;
     freya_gc_on_allocation();
 }
@@ -683,6 +775,10 @@ FreyaValue freya_value_retain_slow(FreyaValue value) {
                 : value.struct_fields;
         FreyaValue copy = value;
         size_t i;
+        /* The copy owns a plain field array with no fused
+           tail: each fused enum field retains into a
+           private payload slot below. */
+        copy.value_aux = 0;
         copy.struct_fields = pool_alloc_slots(count);
         memcpy(copy.struct_fields, fields,
                count * sizeof *fields);
@@ -730,8 +826,13 @@ void freya_value_release_slow(FreyaValue value) {
             i--;
             freya_value_release(value.struct_fields[i]);
         }
-        freya_runtime_pool_slots(value.struct_fields,
-                                 value.struct_decl->fields.count);
+        /* Pool the field array with its fused payload
+           tail: the tail slots were released through the
+           fused enum fields above and pool with the whole
+           allocation, never separately. */
+        freya_runtime_pool_slots(
+            value.struct_fields,
+            value.struct_decl->fields.count + value.value_aux);
         return;
     }
     if (value.kind == FREYA_TYPE_TUPLE) {
@@ -753,7 +854,9 @@ void freya_value_release_slow(FreyaValue value) {
             return;
         }
         freya_value_release(*value.enum_payload);
-        freya_runtime_pool_slots(value.enum_payload, 1);
+        if (!freya_value_enum_is_fused(&value)) {
+            freya_runtime_pool_slots(value.enum_payload, 1);
+        }
         return;
     }
 }
