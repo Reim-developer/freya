@@ -606,7 +606,8 @@ static void test_doctor_command(void) {
                         (char *)"extra", NULL};
         expect_cli(argv, 2, NULL, "usage: freya doctor");
     }
-    /* Doctor probes the standard library only: no
+    /* Doctor prints the resolved paths (standard library,
+       package store, registry, language server), no
        toolchain roles, and the final line agrees with the
        exit status. */
     {
@@ -617,6 +618,12 @@ static void test_doctor_command(void) {
                          result.status == 1);
         TEST_ASSERT_NOT_NULL(
             strstr(result.out, "standard library:"));
+        TEST_ASSERT_NOT_NULL(
+            strstr(result.out, "package store:"));
+        TEST_ASSERT_NOT_NULL(
+            strstr(result.out, "registry:"));
+        TEST_ASSERT_NOT_NULL(
+            strstr(result.out, "language server:"));
         TEST_ASSERT_NULL(strstr(result.out, "compiler"));
         TEST_ASSERT_NULL(strstr(result.out, "archiver"));
         if (result.status == 0) {

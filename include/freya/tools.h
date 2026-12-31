@@ -46,9 +46,12 @@ int freya_pkg_command(int argc, char **argv, FILE *out, FILE *err);
    directory as package "app", or in ./<name>. */
 int freya_new_command(int argc, char **argv, FILE *out, FILE *err);
 
-/* freya doctor: probe this install's standard library
-   resolution and report ready, or name the fix when the
-   standard library cannot be found. */
+/* freya doctor: print this install's resolved paths
+   (standard library root, package store, registry, and
+   the freya-lsp binary beside this executable) and
+   report ready, or name the fix when the standard
+   library cannot be found, including an invalid
+   explicit FREYA_STD. */
 int freya_doctor_command(int argc, char **argv, FILE *out,
                          FILE *err);
 

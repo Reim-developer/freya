@@ -126,6 +126,23 @@ function reportResolutionFailure(
     const searched = resolution.searched.length > 0
         ? resolution.searched.join(", ")
         : "(no locations to search)";
+    if (resolution.invalidSetting !== undefined) {
+        const { setting, value } = resolution.invalidSetting;
+        output?.appendLine(
+            `FreyaLSP (${resolution.channel}): ${setting} ` +
+            `is set to "${value}", but no executable ` +
+            `server binary exists there. Searched: ` +
+            `${searched}. No other binary was used.`);
+        void vscode.window.showErrorMessage(
+            `FreyaLSP (${resolution.channel}) did not ` +
+            `start: ${setting} is set to "${value}", but ` +
+            "no executable server binary exists there " +
+            `(searched: ${searched}), and no other binary ` +
+            `was used instead. Fix ${setting}, or clear ` +
+            "it to use server discovery, then run " +
+            "\"Freya: Restart Language Server\".");
+        return;
+    }
     output?.appendLine(
         `FreyaLSP (${resolution.channel}): no language ` +
         `server binary found. Searched: ${searched}`);
@@ -253,9 +270,9 @@ async function selectChannel(): Promise<void> {
     if (explicit !== "") {
         void vscode.window.showWarningMessage(
             `freya.server.path is set to "${explicit}" and ` +
-            `is checked before the ${picked.channel} ` +
-            "channel. Clear it to use channel discovery " +
-            "first.");
+            `takes precedence over the ${picked.channel} ` +
+            "channel; if it does not exist, no server " +
+            "starts. Clear it to use channel discovery.");
     }
     await restartClient();
 }
