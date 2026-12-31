@@ -328,8 +328,12 @@ UTF-8 there is a runtime error naming the source.
   `spawn_task` from `std::asynchronous`. A task is an owned
   value consumed exactly once, by `AWAIT`, `detach_task`,
   transfer, or a `TaskGroup` join; `is_done` and `cancel`
-  borrow it. A `TaskGroup` is owned the same way and is
-  consumed by `AWAIT group.join()` or `detach_group`.
+  borrow it. Storing a task in a container or field transfers
+  the obligation to that place, which must be consumed from
+  there. A `TaskGroup` is owned the same way and is
+  consumed by `AWAIT group.join()` or `detach_group`, and
+  spawning into a joined, detached, or transferred group is
+  a compile error.
   See [Asynchronous and await](../guide/asynchronous.md).
 - `Channel OF T` is a handle to a synchronized message queue,
   shared by every copy of the handle, including across threads.

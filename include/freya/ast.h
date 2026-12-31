@@ -699,13 +699,19 @@ struct FreyaExpr {
        context dereferences it. identity_equality: == or !=
        comparing place identity. receiver_is_reference: a
        method/property/core receiver through a reference field
-       or reference self, compiled via a hidden cell local. */
+       or reference self, compiled via a hidden cell local.
+       receiver_is_place: a mutable-self receiver naming a
+       mutable place (a mutable field, tuple element, array
+       element, or map entry), compiled by snapshotting the
+       place into a hidden local and storing the mutated
+       receiver back into the place. */
     int is_reference_context;
     int reference_wrap;
     int is_reference_result;
     int identity_equality;
     int receiver_is_reference;
     int receiver_is_reference_self;
+    int receiver_is_place;
 };
 
 typedef enum {

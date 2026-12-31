@@ -459,6 +459,13 @@ int freya_vm_value_equal(const FreyaValue *left,
                          const FreyaValue *right);
 FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
                                      FreyaValue index, FreyaSpan span);
+/* The value slot of a map entry, for a place walk stepping
+   into the entry: borrowed from the map, which the caller
+   keeps alive. A missing key records the same diagnostic
+   an index read records and returns NULL. */
+FreyaValue *freya_vm_map_value_slot(FreyaVm *vm, FreyaValue *map,
+                                    const FreyaValue *key,
+                                    FreyaSpan span);
 /* Map get_or probe: stored value retained, or void when absent.
    Consumes the map and the key. */
 FreyaValue freya_vm_map_get_or_probe(FreyaValue base,

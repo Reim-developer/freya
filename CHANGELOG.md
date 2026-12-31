@@ -50,6 +50,34 @@ in the superseded 0.2.0 section.
   settle, propagates the first failure by completion order
   after cancelling the remaining children, and propagates
   cleanup failures. Cancelling a join cancels its children.
+  Storing a task or group in a local container, struct field,
+  tuple, or enum payload transfers the obligation to that
+  place: scope exit, overwrite, clear, and removal without
+  consuming each stored task are `E1604` naming the place,
+  reading an element or field out transfers it exactly once,
+  and a reference alias shares its owner's state, so spawning
+  into a joined, detached, or transferred group is a compile
+  error through every name. Untrackable stores and reads
+  (`SHARED` containers, dynamic map keys and indexes,
+  reference parameters and captures, map `get`, `clone()` and
+  `share()`) are plain compile errors. Inside an asynchronous
+  function `DEFER` may await: `DEFER AWAIT task`, `DEFER
+  detach_task(task)`, and `DEFER AWAIT group.join()` count as
+  the one consumption at scope exit, borrowing before exit is
+  fine, and a borrow-only cleanup consumes nothing.
+- A mutating method receiver is a mutable place, not only a
+  mutable variable. A `MUTABLE VALUE SELF` method, a property
+  setter, a trait or dynamic method, and a mutating core
+  container method write back through a mutable field, tuple
+  element, array element, or map entry of a mutable or
+  reference root, so a stored `TaskGroup` spawns and joins
+  directly through its place (`holder.group.spawn(future)`,
+  `AWAIT (groups AT 0).join()`, `AWAIT (by_name AT "g").join()`)
+  with no reference alias workaround. An immutable root, an
+  immutable value field on the path, a set or string element,
+  and a temporary are plain errors (`E0601`/`E0602`), and
+  spawning or joining a group through a dynamic index is
+  `E1604`, because the exact group cannot be tracked.
 - The canonical layout puts a block `END` half a tab past
   its opener: the body indents one tab, the `END` line sits
   two spaces past the opener, and a top-level `END` stays at

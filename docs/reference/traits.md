@@ -263,7 +263,7 @@ bounded `WHERE I: Iterator OF integer`.
 
 Only trait methods are accessible through a `SHARED DYNAMIC` value; field access is
 an error. A `MUTABLE VALUE SELF` method still requires a mutable
-variable receiver.
+place receiver, under the same rules as a concrete receiver.
 
 A `SHARED DYNAMIC` value is a shared heap object: copying it aliases
 the same concrete value, so a `MUTABLE VALUE SELF` call through one

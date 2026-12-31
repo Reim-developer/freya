@@ -575,13 +575,11 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tpending.push(spawn_task(accept_once(listener)))\n"
         "\tdetach_task(pending AT 0)\n"
         "\tprint(block_on_task(quick()))\n"
-        "\tprint((pending AT 0).is_done())\n"
         "\tlistener.close()\n"
         "\tprint(\"main done\")\n"
         "END FUNCTION main\n",
         "defer accept\n"
         "7\n"
-        "true\n"
         "main done\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 10000);
 
@@ -654,13 +652,11 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tpending.push(spawn_task(connect_once(port)))\n"
         "\tdetach_task(pending AT 0)\n"
         "\tprint(block_on_task(quick()))\n"
-        "\tprint((pending AT 0).is_done())\n"
         "\tlistener.close()\n"
         "\tprint(\"main done\")\n"
         "END FUNCTION main\n",
         "defer connect\n"
         "7\n"
-        "true\n"
         "main done\n");
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 10000);
 

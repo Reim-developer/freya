@@ -272,12 +272,19 @@ static void unwind_failed_call(FreyaVm *vm, size_t stop_frames,
 }
 
 /* Runs one cleanup closure. The result is released; a failure
-   is left in the VM for the outcome state machine. */
+   is left in the VM for the outcome state machine. An
+   asynchronous cleanup (DEFER AWAIT inside an asynchronous
+   function) returns a future: drive it to completion here, as
+   a nested block_on_task, so the awaited task is observed at
+   scope exit and the outermost boundary settle does not run
+   reentrantly under a cleanup. */
 static void run_cleanup_closure(FreyaVm *vm, FreyaValue closure,
                                 FreyaSpan span) {
     size_t stop = vm->frame_count;
     size_t defer_floor = vm->defer_count;
     size_t stack_floor = vm->stack_count;
+    FreyaValue result = freya_value_void();
+    int have_result = 0;
     freya_vm_push(vm, closure);
     freya_vm_call_value(vm, 0, span);
     if (vm->frame_count > stop) {
@@ -286,14 +293,26 @@ static void run_cleanup_closure(FreyaVm *vm, FreyaValue closure,
     if (vm->failed || vm->exited) {
         unwind_failed_call(vm, stop, defer_floor, stack_floor,
                            span);
-    } else if (vm->frame_count == stop && stop == 0 &&
-               vm->stack_count == stack_floor) {
+        return;
+    }
+    if (vm->frame_count == stop && stop == 0 &&
+        vm->stack_count == stack_floor) {
         /* Outermost frame: the result is in vm->result. */
-        freya_value_release(vm->result);
+        result = vm->result;
         vm->result = freya_value_void();
-        freya_vm_drain_finalizers(vm);
+        have_result = 1;
     } else if (vm->frame_count == stop && vm->stack_count > 0) {
-        freya_value_release(freya_vm_pop(vm));
+        result = freya_vm_pop(vm);
+        have_result = 1;
+    }
+    if (have_result) {
+        if (result.kind == FREYA_TYPE_FUTURE ||
+            result.kind == FREYA_TYPE_TASK) {
+            vm->block_on_depth++;
+            result = freya_vm_block_on(vm, result, span);
+            vm->block_on_depth--;
+        }
+        freya_value_release(result);
         freya_vm_drain_finalizers(vm);
     }
 }

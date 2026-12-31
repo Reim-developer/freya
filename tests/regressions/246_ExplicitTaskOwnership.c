@@ -21,7 +21,9 @@
    join cancels the children. The teeth are behavioral in
    the VM and the JIT: disabling the ownership pass makes
    the rejection cases compile, and dropping the detach
-   marking makes the detached boundary case fail. */
+   marking makes the detached boundary case fail. Place
+   tracking, reference aliases, and DEFER consumption are
+   covered by regression 249. */
 
 static void expect_both_modes(const char *source,
                               const char *expected) {
@@ -349,9 +351,10 @@ void test_regression_246_explicit_task_ownership(void) {
             "END FUNCTION main\n"),
         "task cancelled");
 
-    /* detach_group detaches every current child; spawning
-       into a joined group through a copy is a runtime
-       error. */
+    /* detach_group detaches every current child; joining
+       through a reference parameter is a static error,
+       because a reference borrows and the owner still
+       consumes the group exactly once. */
     expect_both_modes(
         with_head(
             "PRIVATE ASYNCHRONOUS FUNCTION quick() RETURNS "
@@ -390,12 +393,13 @@ void test_regression_246_explicit_task_ownership(void) {
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tblock_on_task(run())\n"
             "END FUNCTION main\n"),
-        "cannot spawn into a task group that is already joined");
+        "borrowed through a reference and cannot be consumed here");
 
-    /* Runtime boundary: a pending owned task transferred
-       into a container errors at block_on_task return and
-       its cleanup failure chains, never suppressed. */
-    expect_error_after_output(
+    /* A pending owned task stored in a container and left
+       there is a static error naming the place; the
+       block_on_task runtime boundary remains the backstop
+       for a task that reaches it any other way. */
+    expect_plain_error(
         with_head(
             "PRIVATE ASYNCHRONOUS FUNCTION bad_cleanup() RETURNS "
             "IMMUTABLE VALUE Future OF void:\n"
@@ -412,11 +416,20 @@ void test_regression_246_explicit_task_ownership(void) {
             "\ttasks.push(spawn_task(bad_cleanup()))\n"
             "\tprint(block_on_task(quick()))\n"
             "END FUNCTION main\n"),
-        "", "pending owned task at block_on_task return");
+        "stored in 'tasks AT 0' is not consumed at scope exit");
 
     /* Deadlock detection is unchanged. */
     expect_plain_error(
         with_head(
+            "PRIVATE ASYNCHRONOUS FUNCTION drain(IMMUTABLE VALUE "
+            "tasks: ARRAY OF (Task OF integer)) RETURNS IMMUTABLE "
+            "VALUE Future OF integer:\n"
+            "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+            "\tFOR IMMUTABLE VALUE task: Task OF integer IN tasks:\n"
+            "\t\tBIND total + AWAIT task TO total\n"
+            "\t  END\n"
+            "\tRETURN total\n"
+            "END FUNCTION drain\n"
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tMUTABLE VALUE VARIABLE tasks: ARRAY OF "
             "(Task OF integer) = ARRAY END\n"
@@ -425,7 +438,7 @@ void test_regression_246_explicit_task_ownership(void) {
             "ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE tasks () "
             "RETURNS IMMUTABLE VALUE Future OF integer:\n"
             "\t\tAWAIT asynchronous::yield_now()\n"
-            "\t\tRETURN AWAIT tasks AT 0\n"
+            "\t\tRETURN AWAIT drain(tasks)\n"
             "\tEND\n"
             "\tIMMUTABLE VALUE VARIABLE task: Task OF integer = "
             "spawn_task(stuck())\n"

@@ -246,8 +246,9 @@ diagnosed with the correct form.
 A property getter is read as `value.doubled`, without parentheses.
 A setter is written `BIND 50 TO value.doubled` and desugars to a
 `MUTABLE VALUE SELF` method call, so the receiver must be a mutable
-variable, exactly as for a `MUTABLE VALUE SELF` method; a nested field
-receiver is rejected for the same reason. A getter without a
+place, exactly as for a `MUTABLE VALUE SELF` method; a nested
+mutable field receiver such as `BIND 50 TO holder.value.doubled`
+writes back through the field. A getter without a
 setter is read-only, a setter without a getter is write-only, and
 a getter/setter pair must agree on the property type. A property
 name collides with a field of the same name. Compound assignment

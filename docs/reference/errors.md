@@ -114,7 +114,7 @@ same code, label, expected, found, and help for each diagnostic.
 | `E1601` | value cannot cross a thread boundary |
 | `E1602` | invalid asynchronous use |
 | `E1603` | invalid select statement |
-| `E1604` | unconsumed task or task group |
+| `E1604` | task or task group ownership: unconsumed, consumed twice, stored in a place left unconsumed, spawned into a joined group, or consumed through a borrow |
 | `E1701` | non-exhaustive match |
 | `E1702` | invalid pattern |
 | `E1703` | unreachable pattern |

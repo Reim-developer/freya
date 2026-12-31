@@ -816,6 +816,32 @@ FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
     return result;
 }
 
+FreyaValue *freya_vm_map_value_slot(FreyaVm *vm, FreyaValue *map,
+                                    const FreyaValue *key,
+                                    FreyaSpan span) {
+    size_t position = collection_find(map, key);
+    if (position == (size_t)-1) {
+        char key_text[192];
+        char message[256];
+        map_key_text(key, key_text, sizeof key_text);
+        if (key_text[0] != '\0') {
+            snprintf(message, sizeof message,
+                     "map key %s is not present", key_text);
+        } else {
+            snprintf(message, sizeof message,
+                     "map key is not present");
+        }
+        freya_vm_runtime_error_ex(
+            vm, span, FREYA_DIAG_RUNTIME_BOUNDS,
+            "key not in map",
+            "check for the key with contains or get, or "
+            "insert it before indexing",
+            message);
+        return NULL;
+    }
+    return &collection_entries(map)[position * 2 + 1];
+}
+
 FreyaValue freya_vm_map_new(void) {
     return collection_new(FREYA_TYPE_MAP);
 }

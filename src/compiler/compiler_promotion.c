@@ -135,7 +135,8 @@ static int promo_scan_expr(PromoScan *scan,
     if (expr->is_reference_context || expr->reference_wrap ||
         expr->identity_equality || expr->trait_name != NULL ||
         expr->receiver_is_reference ||
-        expr->receiver_is_reference_self) {
+        expr->receiver_is_reference_self ||
+        expr->receiver_is_place) {
         return 0;
     }
     switch (expr->kind) {

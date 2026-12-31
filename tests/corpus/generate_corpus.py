@@ -2127,6 +2127,49 @@ def asynchronous_cases():
         "\tprint(block_on_task(run()).value_or(\"failed\"))\n"
         "END FUNCTION main\n",
         "4\n5\ntrue\nping!\n"))
+    for index, value in enumerate([5, 17]):
+        cases.append((
+            f"asynchronous-task-ownership-places-{index}",
+            "FROM std IMPORT asynchronous\n"
+            "FROM std::asynchronous IMPORT spawn_task, "
+            "block_on_task, detach_task, TaskGroup\n\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION work(IMMUTABLE VALUE x: integer) "
+            "RETURNS IMMUTABLE VALUE Future OF integer:\n"
+            "\tAWAIT asynchronous::sleep(1)\n"
+            "\tRETURN x + 1\nEND FUNCTION work\n\n"
+            "PRIVATE STRUCTURE Holder:\n"
+            "\tPUBLIC MUTABLE VALUE FIELD task: Task OF integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD group: TaskGroup\n"
+            "END STRUCTURE Holder\n\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE "
+            "Future OF integer:\n"
+            "\tMUTABLE VALUE VARIABLE tasks: ARRAY OF (Task OF integer) = "
+            "ARRAY END\n"
+            f"\ttasks.push(spawn_task(work({value})))\n"
+            "\ttasks.push(spawn_task(work(20)))\n"
+            "\tMUTABLE VALUE VARIABLE holder: Holder = NEW Holder(task: "
+            "spawn_task(work(30)), group: NEW TaskGroup())\n"
+            "\tIMMUTABLE REFERENCE VARIABLE alias: Task OF integer = "
+            "holder.task\n"
+            "\tMUTABLE VALUE VARIABLE total: integer = AWAIT alias\n"
+            "\tFOR IMMUTABLE VALUE task: Task OF integer IN tasks:\n"
+            "\t\tBIND total + AWAIT task TO total\n\t  END\n"
+            "\tIMMUTABLE VALUE VARIABLE grouped: Task OF integer = "
+            "holder.group.spawn(work(40))\n"
+            "\tDEFER AWAIT holder.group.join()\n"
+            "\tMUTABLE VALUE VARIABLE groups: ARRAY OF TaskGroup = "
+            "ARRAY NEW TaskGroup() END\n"
+            "\tIMMUTABLE VALUE VARIABLE element: Task OF integer = "
+            "(groups AT 0).spawn(work(60))\n"
+            "\tAWAIT (groups AT 0).join()\n"
+            "\tBIND total + AWAIT element TO total\n"
+            "\tIMMUTABLE VALUE VARIABLE deferred: Task OF integer = "
+            "spawn_task(work(50))\n"
+            "\tDEFER print(AWAIT deferred)\n"
+            "\tRETURN total + AWAIT grouped\nEND FUNCTION run\n\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tprint(block_on_task(run()))\nEND FUNCTION main\n",
+            f"51\n{value + 155}\n"))
     return cases
 
 

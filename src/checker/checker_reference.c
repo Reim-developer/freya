@@ -399,6 +399,159 @@ int freya_checker_pattern_has_reference(const FreyaPattern *pattern) {
     return 0;
 }
 
+/* A mutating receiver: a MUTABLE VALUE SELF method, a
+   property setter, or a mutating core container method.
+   The receiver expression is already checked. The mutated
+   receiver writes back into its place, so the receiver
+   must name a mutable place, exactly as explicit as an
+   assignment target:
+
+     - a mutable variable or a reference binding;
+     - a reference field, whose cell already exists, so
+       mutation through it needs no container capability;
+     - a place through mutable value fields, tuple
+       elements, array elements, and map entries rooted at
+       a mutable variable or a reference binding. Traversing
+       a non-final reference field grants capability for
+       deeper steps, because traversal enters the shared
+       cell.
+
+   An immutable value field on the path, an immutable root,
+   a set or string element, and a temporary are plain
+   errors: there is no place the write-back could land.
+   A bare place receiver is marked receiver_is_place and
+   compiles by snapshotting the place into a hidden local
+   and storing the mutated receiver back; a reference
+   field receiver is marked receiver_is_reference and
+   writes through its cell. Returns 1 when the receiver
+   may mutate. requirement is the clause naming why the
+   method mutates, as in "takes mutable variable self". */
+int freya_checker_check_mutable_receiver(
+    FreyaChecker *checker, FreyaExpr *expr,
+    const char *method_name, const char *requirement) {
+    FreyaExpr *receiver = expr->left;
+    FreyaExpr *root = receiver;
+    FreyaExpr *steps[128];
+    size_t step_count = 0;
+    size_t i;
+    const FreyaCheckerSymbol *symbol;
+    int capability;
+    int blocked_by_immutable_field = 0;
+    int final_is_reference_field = 0;
+    if (receiver == NULL) {
+        return 0;
+    }
+    if (receiver->kind == FREYA_EXPR_FIELD &&
+        freya_checker_expr_is_reference_place(checker,
+                                              receiver)) {
+        expr->receiver_is_reference = 1;
+        receiver->is_reference_context = 1;
+        receiver->reference_wrap = 0;
+        return 1;
+    }
+    while (root->kind == FREYA_EXPR_FIELD ||
+           root->kind == FREYA_EXPR_INDEX) {
+        if (step_count < sizeof steps / sizeof steps[0]) {
+            steps[step_count++] = root;
+        }
+        root = root->left;
+        if (root == NULL) {
+            break;
+        }
+    }
+    if (root == NULL || root->kind != FREYA_EXPR_NAME ||
+        root->text == NULL) {
+        freya_checker_diag(
+            checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
+            "method '%s' %s and must be called on a mutable "
+            "place: a mutable variable, a reference binding, "
+            "a reference field, or a mutable field, tuple "
+            "element, array element, or map entry of a "
+            "mutable or reference root; a temporary value "
+            "has no place to write back to",
+            method_name, requirement);
+        return 0;
+    }
+    symbol = freya_checker_lookup_symbol(checker, root->text,
+                                         root->span);
+    if (symbol == NULL) {
+        return 1;
+    }
+    capability = symbol->mutable || symbol->is_reference;
+    /* Steps were collected outermost first; walk root
+       outward. */
+    for (i = step_count; i-- > 0;) {
+        FreyaExpr *step = steps[i];
+        int is_final = i == 0;
+        const FreyaStructField *field;
+        if (step->kind == FREYA_EXPR_INDEX) {
+            const FreyaType *base =
+                step->left != NULL ? step->left->type : NULL;
+            if (base == NULL ||
+                (base->kind != FREYA_TYPE_ARRAY &&
+                 base->kind != FREYA_TYPE_MAP)) {
+                freya_checker_diag(
+                    checker, expr->span,
+                    FREYA_DIAG_MUTABILITY_RECEIVER,
+                    "method '%s' %s and cannot be called on "
+                    "this element: only an array element or "
+                    "a map entry is a mutable place; set and "
+                    "string elements are not",
+                    method_name, requirement);
+                return 0;
+            }
+            continue;
+        }
+        if (step->text == NULL) {
+            continue; /* tuple element */
+        }
+        field = field_of(checker, step);
+        if (field == NULL) {
+            freya_checker_diag(
+                checker, expr->span,
+                FREYA_DIAG_MUTABILITY_RECEIVER,
+                "method '%s' %s and must be called on a "
+                "mutable place: a mutable variable, a "
+                "reference binding, a reference field, or "
+                "a mutable field, tuple element, array "
+                "element, or map entry of a mutable or "
+                "reference root",
+                method_name, requirement);
+            return 0;
+        }
+        if (field->is_reference) {
+            if (is_final) {
+                final_is_reference_field = 1;
+            } else {
+                capability = 1;
+                blocked_by_immutable_field = 0;
+            }
+        } else if (!field->is_mutable) {
+            blocked_by_immutable_field = 1;
+        }
+    }
+    if (blocked_by_immutable_field &&
+        !final_is_reference_field) {
+        freya_checker_diag(
+            checker, expr->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
+            "method '%s' cannot mutate through an immutable "
+            "value field",
+            method_name);
+        return 0;
+    }
+    if (!capability && !final_is_reference_field) {
+        freya_checker_diag_immutable(
+            checker, expr->span, root->text,
+            "method '%s' %s but '%s' is immutable",
+            method_name, requirement, root->text);
+        return 0;
+    }
+    if (step_count > 0 && !final_is_reference_field) {
+        expr->receiver_is_place = 1;
+    }
+    return 1;
+}
+
 /* Receiver mode for a method, property, trait, or dynamic call.
    The receiver expression is already checked. */
 void freya_checker_check_receiver_mode(FreyaChecker *checker,
@@ -431,33 +584,9 @@ void freya_checker_check_receiver_mode(FreyaChecker *checker,
     if (!self_param->is_mutable) {
         return;
     }
-    if (receiver->kind == FREYA_EXPR_NAME) {
-        const FreyaCheckerSymbol *symbol =
-            freya_checker_lookup_symbol(checker, receiver->text,
-                                        receiver->span);
-        if (symbol != NULL && !symbol->mutable &&
-            !symbol->is_reference) {
-            freya_checker_diag_immutable(
-                checker, expr->span, receiver->text,
-                "method '%s' takes mutable variable self but '%s' "
-                "is immutable",
-                method_name, receiver->text);
-        }
-        return;
-    }
-    if (freya_checker_expr_is_reference_place(checker, receiver) &&
-        receiver->kind == FREYA_EXPR_FIELD) {
-        expr->receiver_is_reference = 1;
-        receiver->is_reference_context = 1;
-        receiver->reference_wrap = 0;
-        return;
-    }
-    freya_checker_diag(
-        checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
-        "method '%s' takes mutable variable self and must be "
-        "called on a mutable variable, a reference binding, or "
-        "a reference field",
-        method_name);
+    freya_checker_check_mutable_receiver(
+        checker, expr, method_name,
+        "takes mutable variable self");
 }
 
 /* Assignment target analysis: checks the target, validates

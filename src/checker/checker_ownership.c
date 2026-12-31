@@ -1,69 +1,59 @@
-#include "checker/internal.h"
-#include "core/util.h"
+#include "checker/ownership_internal.h"
 
-#include <stdlib.h>
+/* Explicit async task ownership: a Task or TaskGroup is
+   consumed exactly once on every path, wherever it is
+   stored. This pass runs after a function or lambda body is
+   type-checked, over the typed AST: callee_function carries
+   parameter modes, so a value argument transfers and a
+   reference argument borrows. is_done and cancel borrow;
+   AWAIT, detach_task, detach_group, and group join consume.
 
-/* Explicit async task ownership: a Task or TaskGroup binding
-   is consumed exactly once on every path. This pass runs
-   after a function or lambda body is type-checked, over the
-   typed AST: callee_function carries parameter modes, so a
-   value argument transfers and a reference argument borrows.
-   is_done and cancel borrow; AWAIT, detach_task,
-   detach_group, group join, return, field or container
-   store, and construction transfer. Anything the pass cannot
-   prove (a task inside a struct or container binding, a
-   reference alias) is left to the block_on_task runtime
-   boundary, which errors on a pending owned task. */
+   Places: storing a task or group into a local array, map,
+   set, tuple, enum payload, or struct field transfers the
+   obligation to that place. The root binding carries the
+   count of live obligations stored under it, each named
+   place (holder.task, tasks AT 0, by_name AT "a") carries
+   its own state, and scope exit, overwrite, clear, and
+   removal without consuming every stored task are E1604
+   naming the place. Reading an element or field into a
+   binding, awaiting it, or detaching it transfers the
+   obligation out of the place exactly once; transferring
+   the whole container or struct (return, value parameter,
+   field or element store, binding) transfers every
+   obligation under it. A reference alias names the same
+   place as its owner: consuming through either name marks
+   the place consumed, borrowing through either is fine,
+   and spawning into a group after it was joined, detached,
+   or transferred is a static error through any name.
 
-enum {
-    OWN_TASK = 1,
-    OWN_GROUP = 2
-};
+   DEFER: a cleanup that awaits, detaches, or joins counts
+   as the one consumption, deferred to scope exit. Borrowing
+   in the body before exit is fine; a second consumption
+   anywhere, and a cleanup capturing an already consumed
+   task, are errors. A borrow-only cleanup consumes nothing.
 
-enum {
-    ST_LIVE = 0,
-    ST_CONSUMED = 1,
-    ST_MAYBE = 2,
-    /* Consumed inside a loop body on a path that may exit
-       the loop (return or break) before another iteration:
-       definite for that exit, indefinite if the iteration
-       falls through to a next one. */
-    ST_LOOP_CONSUMED = 3
-};
+   What cannot be tracked is rejected plainly, never left
+   silent: storing into a SHARED container, through a
+   reference parameter or capture, into SELF outside a
+   constructor, or under a dynamic map key; consuming
+   through a reference parameter or capture, a dynamic
+   index, a map get, a clone or share, or a reference
+   result; and mutating a holder inside DEFER. The
+   block_on_task runtime boundary remains the backstop for
+   a pending owned task that reaches it any other way. */
 
-enum {
-    CTX_CONSUME = 0,
-    CTX_BORROW = 1,
-    CTX_DISCARD = 2
-};
+void own_diag(Own *own, FreyaSpan span, const char *format, ...) {
+    char message[384];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(message, sizeof message, format, args);
+    va_end(args);
+    freya_checker_diag(own->checker, span,
+                       FREYA_DIAG_CONCURRENCY_OWNERSHIP, "%s",
+                       message);
+}
 
-enum {
-    EXIT_FALL = 1,
-    EXIT_RETURN = 2,
-    EXIT_BREAK = 4,
-    EXIT_CONTINUE = 8
-};
-
-typedef struct {
-    const char *name;
-    FreyaSpan span;
-    int kind;
-    int state;
-    int depth;
-    int reported;
-} OwnBinding;
-
-typedef struct {
-    FreyaChecker *checker;
-    OwnBinding *items;
-    size_t count;
-    size_t capacity;
-    int depth;
-    int loop_depth;
-    int loop_base_depth;
-} Own;
-
-static int own_kind_of(Own *own, const FreyaType *type) {
+int own_kind_of(Own *own, const FreyaType *type) {
     if (type == NULL) {
         return 0;
     }
@@ -76,28 +66,247 @@ static int own_kind_of(Own *own, const FreyaType *type) {
     return 0;
 }
 
-static const char *own_kind_name(int kind) {
+const char *own_kind_name(int kind) {
     return kind == OWN_GROUP ? "task group" : "task";
 }
 
-static OwnBinding *own_lookup(Own *own, const char *name) {
-    size_t i = own->count;
-    if (name == NULL) {
-        return NULL;
+/* Whether a type holds a task or group somewhere inside it,
+   through containers, tuples, enum payloads, and struct
+   fields, with generic arguments substituted. Recursive
+   types stop at the repeated declaration. */
+int own_type_contains(Own *own, const FreyaType *type,
+                      const FreyaType *subst_decl,
+                      const FreyaType *subst_args, const char **seen,
+                      size_t seen_count) {
+    size_t i;
+    if (type == NULL) {
+        return 0;
     }
-    while (i > 0) {
-        i--;
-        if (strcmp(own->items[i].name, name) == 0) {
-            return &own->items[i];
+    if (own_kind_of(own, type) != 0) {
+        return 1;
+    }
+    switch (type->kind) {
+    case FREYA_TYPE_ARRAY:
+    case FREYA_TYPE_ITERATOR:
+        return type->kind == FREYA_TYPE_ARRAY &&
+               own_type_contains(own, type->elem, subst_decl,
+                                 subst_args, seen, seen_count);
+    case FREYA_TYPE_MAP:
+        return type->type_args.count > 1 &&
+               own_type_contains(
+                   own,
+                   *(FreyaType **)freya_vec_get(&type->type_args, 1),
+                   subst_decl, subst_args, seen, seen_count);
+    case FREYA_TYPE_SET:
+        return type->type_args.count > 0 &&
+               own_type_contains(
+                   own,
+                   *(FreyaType **)freya_vec_get(&type->type_args, 0),
+                   subst_decl, subst_args, seen, seen_count);
+    case FREYA_TYPE_TUPLE:
+        for (i = 0; i < type->params.count; i++) {
+            if (own_type_contains(
+                    own,
+                    *(FreyaType **)freya_vec_get(&type->params, i),
+                    subst_decl, subst_args, seen, seen_count)) {
+                return 1;
+            }
         }
+        return 0;
+    case FREYA_TYPE_PARAM:
+        if (subst_decl != NULL && subst_args != NULL &&
+            type->struct_name != NULL) {
+            const FreyaStructDecl *decl =
+                freya_checker_find_struct(own->checker,
+                                          subst_decl->struct_name);
+            const FreyaEnumDecl *edecl =
+                decl == NULL
+                    ? freya_checker_find_enum(
+                          own->checker, subst_decl->struct_name)
+                    : NULL;
+            const FreyaVec *params = decl != NULL
+                                         ? &decl->type_params
+                                         : edecl != NULL
+                                               ? &edecl->type_params
+                                               : NULL;
+            if (params != NULL) {
+                for (i = 0; i < params->count &&
+                            i < subst_args->type_args.count;
+                     i++) {
+                    FreyaTypeParam *param = (FreyaTypeParam *)
+                        freya_vec_get(params, i);
+                    if (param->name != NULL &&
+                        strcmp(param->name, type->struct_name) ==
+                            0) {
+                        return own_type_contains(
+                            own,
+                            *(FreyaType **)freya_vec_get(
+                                &subst_args->type_args, i),
+                            NULL, NULL, seen, seen_count);
+                    }
+                }
+            }
+        }
+        return 0;
+    case FREYA_TYPE_STRUCT: {
+        const FreyaStructDecl *decl;
+        const char *next_seen[16];
+        if (type->struct_name == NULL || seen_count >= 16) {
+            return 0;
+        }
+        for (i = 0; i < seen_count; i++) {
+            if (strcmp(seen[i], type->struct_name) == 0) {
+                return 0;
+            }
+        }
+        decl = freya_checker_find_struct(own->checker,
+                                         type->struct_name);
+        if (decl == NULL) {
+            return 0;
+        }
+        for (i = 0; i < seen_count; i++) {
+            next_seen[i] = seen[i];
+        }
+        next_seen[seen_count] = type->struct_name;
+        for (i = 0; i < decl->fields.count; i++) {
+            FreyaStructField *field = (FreyaStructField *)
+                freya_vec_get(&decl->fields, i);
+            if (own_type_contains(own, field->type, type, type,
+                                  next_seen, seen_count + 1)) {
+                return 1;
+            }
+        }
+        return 0;
     }
-    return NULL;
+    case FREYA_TYPE_ENUM: {
+        const FreyaEnumDecl *decl;
+        const char *next_seen[16];
+        if (type->struct_name == NULL || seen_count >= 16) {
+            return 0;
+        }
+        for (i = 0; i < seen_count; i++) {
+            if (strcmp(seen[i], type->struct_name) == 0) {
+                return 0;
+            }
+        }
+        decl = freya_checker_find_enum(own->checker,
+                                       type->struct_name);
+        if (decl == NULL) {
+            return 0;
+        }
+        for (i = 0; i < seen_count; i++) {
+            next_seen[i] = seen[i];
+        }
+        next_seen[seen_count] = type->struct_name;
+        for (i = 0; i < decl->variants.count; i++) {
+            FreyaEnumVariant *variant = (FreyaEnumVariant *)
+                freya_vec_get(&decl->variants, i);
+            if (own_type_contains(own, variant->payload, type,
+                                  type, next_seen,
+                                  seen_count + 1)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    default:
+        return 0;
+    }
 }
 
-static void own_push(Own *own, const char *name, FreyaSpan span,
-                     int kind) {
+int own_contains(Own *own, const FreyaType *type) {
+    return own_type_contains(own, type, NULL, NULL, NULL, 0);
+}
+
+int own_entry_kind(Own *own, const FreyaType *type) {
+    int kind = own_kind_of(own, type);
+    if (kind != 0) {
+        return kind;
+    }
+    return own_contains(own, type) ? OWN_HOLDER : 0;
+}
+
+/* The obligations a fresh value of this type carries when
+   its count is not known from its construction: a direct
+   task or group is one, a struct or tuple is the sum of its
+   direct fields, anything else is unknown (-1). */
+int own_fresh_held(Own *own, const FreyaType *type) {
+    size_t i;
+    int total = 0;
+    if (type == NULL || !own_contains(own, type)) {
+        return 0;
+    }
+    if (own_kind_of(own, type) != 0) {
+        return 1;
+    }
+    if (type->kind == FREYA_TYPE_TUPLE) {
+        for (i = 0; i < type->params.count; i++) {
+            int held = own_fresh_held(
+                own, *(FreyaType **)freya_vec_get(&type->params, i));
+            if (held < 0) {
+                return -1;
+            }
+            total += held;
+        }
+        return total;
+    }
+    if (type->kind == FREYA_TYPE_STRUCT) {
+        const FreyaStructDecl *decl =
+            type->struct_name == NULL
+                ? NULL
+                : freya_checker_find_struct(own->checker,
+                                            type->struct_name);
+        if (decl != NULL) {
+            for (i = 0; i < decl->fields.count; i++) {
+                FreyaStructField *field = (FreyaStructField *)
+                    freya_vec_get(&decl->fields, i);
+                int held;
+                if (!own_type_contains(own, field->type, type,
+                                       type, NULL, 0)) {
+                    continue;
+                }
+                if (field->type != NULL &&
+                    field->type->kind == FREYA_TYPE_PARAM &&
+                    field->type->struct_name != NULL) {
+                    size_t p;
+                    held = -1;
+                    for (p = 0; p < decl->type_params.count &&
+                                p < type->type_args.count;
+                         p++) {
+                        FreyaTypeParam *param =
+                            (FreyaTypeParam *)freya_vec_get(
+                                &decl->type_params, p);
+                        if (param->name != NULL &&
+                            strcmp(param->name,
+                                   field->type->struct_name) ==
+                                0) {
+                            held = own_fresh_held(
+                                own,
+                                *(FreyaType **)freya_vec_get(
+                                    &type->type_args, p));
+                        }
+                    }
+                } else {
+                    held = own_kind_of(own, field->type) != 0
+                               ? 1
+                               : own_fresh_held(own, field->type);
+                }
+                if (held < 0) {
+                    return -1;
+                }
+                total += held;
+            }
+            return total;
+        }
+    }
+    return -1;
+}
+
+int own_push(Own *own, const char *name, FreyaSpan span, int kind,
+             const FreyaType *type) {
+    OwnBinding *entry;
     if (name == NULL || kind == 0) {
-        return;
+        return -1;
     }
     if (own->count == own->capacity) {
         size_t next = own->capacity == 0 ? 16 : own->capacity * 2;
@@ -105,950 +314,494 @@ static void own_push(Own *own, const char *name, FreyaSpan span,
             own->items, next * sizeof(OwnBinding));
         own->capacity = next;
     }
-    own->items[own->count].name = name;
-    own->items[own->count].span = span;
-    own->items[own->count].kind = kind;
-    own->items[own->count].state = ST_LIVE;
-    own->items[own->count].depth = own->depth;
-    own->items[own->count].reported = 0;
-    own->count++;
+    entry = &own->items[own->count];
+    memset(entry, 0, sizeof *entry);
+    entry->name = name;
+    entry->span = span;
+    entry->kind = kind;
+    entry->state = ST_LIVE;
+    entry->depth = own->depth;
+    entry->length = -1;
+    entry->owner = -1;
+    entry->root = (int)own->count;
+    entry->parent = -1;
+    entry->report_exit = 1;
+    entry->defer_depth = -1;
+    entry->type = type;
+    if (kind == OWN_TASK || kind == OWN_GROUP) {
+        entry->held = 1;
+    }
+    return (int)own->count++;
 }
 
-static void own_report_unconsumed(Own *own, OwnBinding *binding,
-                                  const char *where) {
-    char message[256];
-    if (binding->state == ST_CONSUMED ||
-        binding->state == ST_LOOP_CONSUMED || binding->reported) {
+/* Newest entry with this exact name, alias or not. */
+int own_lookup_raw(Own *own, const char *name) {
+    size_t i = own->count;
+    if (name == NULL) {
+        return -1;
+    }
+    while (i > 0) {
+        i--;
+        if (own->items[i].kind != 0 &&
+            strcmp(own->items[i].name, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+int own_resolve(Own *own, int index) {
+    int guard = 0;
+    while (index >= 0 && index < (int)own->count &&
+           own->items[index].kind == OWN_ALIAS &&
+           own->items[index].owner >= 0 && guard++ < 64) {
+        index = own->items[index].owner;
+    }
+    return index;
+}
+
+int own_lookup(Own *own, const char *name) {
+    return own_resolve(own, own_lookup_raw(own, name));
+}
+
+char *own_place_key(Own *own, const char *base,
+                           const char *suffix) {
+    size_t size = strlen(base) + strlen(suffix) + 1;
+    char *key = (char *)freya_arena_alloc(own->checker->arena,
+                                          size);
+    snprintf(key, size, "%s%s", base, suffix);
+    return key;
+}
+
+/* The place entry for key under root, creating it with the
+   given initial held count (-1 for unknown) when absent. */
+int own_place(Own *own, int root, int parent, const char *key,
+              FreyaSpan span, const FreyaType *type,
+              int initial_held) {
+    size_t i;
+    int index;
+    for (i = own->count; i > 0; i--) {
+        OwnBinding *entry = &own->items[i - 1];
+        if (entry->kind != 0 && entry->is_place &&
+            entry->root == root &&
+            strcmp(entry->name, key) == 0) {
+            return (int)(i - 1);
+        }
+    }
+    index = own_push(own, key, span,
+                     own_entry_kind(own, type), type);
+    if (index < 0) {
+        return -1;
+    }
+    own->items[index].is_place = 1;
+    own->items[index].report_exit = 0;
+    own->items[index].root = root;
+    own->items[index].parent = parent;
+    own->items[index].depth =
+        root >= 0 ? own->items[root].depth : own->depth;
+    if (initial_held < 0) {
+        own->items[index].held = 0;
+        own->items[index].held_unknown = 1;
+    } else {
+        own->items[index].held = initial_held;
+        own->items[index].held_unknown = 0;
+        if (initial_held == 0) {
+            own->items[index].state = ST_CONSUMED;
+        }
+    }
+    return index;
+}
+
+int own_place_existing(Own *own, int root, const char *key) {
+    size_t i;
+    for (i = own->count; i > 0; i--) {
+        OwnBinding *entry = &own->items[i - 1];
+        if (entry->kind != 0 && entry->is_place &&
+            entry->root == root &&
+            strcmp(entry->name, key) == 0) {
+            return (int)(i - 1);
+        }
+    }
+    return -1;
+}
+
+/* Adjust the live count of an entry and, for a place, of its
+   root and parent container. A negative delta on an unknown
+   count keeps it unknown: some obligation may remain. */
+void own_adjust_held(Own *own, int index, int delta, int unknown) {
+    OwnBinding *entry;
+    if (index < 0 || index >= (int)own->count) {
         return;
     }
-    binding->reported = 1;
-    snprintf(message, sizeof message,
+    entry = &own->items[index];
+    if (unknown) {
+        entry->held_unknown = 1;
+    }
+    if (delta > 0) {
+        entry->held += delta;
+        if (entry->state == ST_CONSUMED) {
+            entry->state = ST_LIVE;
+        }
+    } else if (delta < 0) {
+        entry->held += delta;
+        if (entry->held < 0) {
+            entry->held = 0;
+        }
+    }
+}
+
+static void own_place_delta(Own *own, int index, int delta,
+                            int unknown) {
+    int root;
+    int parent;
+    if (index < 0) {
+        return;
+    }
+    root = own->items[index].root;
+    parent = own->items[index].parent;
+    own_adjust_held(own, index, delta, unknown);
+    if (parent >= 0 && parent != index) {
+        own_adjust_held(own, parent, delta, unknown);
+    }
+    if (root >= 0 && root != index && root != parent) {
+        own_adjust_held(own, root, delta, unknown);
+    }
+}
+
+/* When every owned field place of a struct root is known
+   empty, the root itself is empty. */
+void own_root_recheck(Own *own, int root) {
+    OwnBinding *entry;
+    const FreyaStructDecl *decl;
+    size_t i;
+    if (root < 0 || root >= (int)own->count) {
+        return;
+    }
+    entry = &own->items[root];
+    if (entry->kind != OWN_HOLDER || entry->type == NULL ||
+        entry->type->kind != FREYA_TYPE_STRUCT ||
+        entry->type->struct_name == NULL) {
+        return;
+    }
+    decl = freya_checker_find_struct(own->checker,
+                                    entry->type->struct_name);
+    if (decl == NULL) {
+        return;
+    }
+    for (i = 0; i < decl->fields.count; i++) {
+        FreyaStructField *field =
+            (FreyaStructField *)freya_vec_get(&decl->fields, i);
+        char suffix[128];
+        int place;
+        if (!own_type_contains(own, field->type, entry->type,
+                               entry->type, NULL, 0)) {
+            continue;
+        }
+        snprintf(suffix, sizeof suffix, ".%s", field->name);
+        place = own_place_existing(
+            own, root, own_place_key(own, entry->name, suffix));
+        if (place < 0 || own->items[place].held > 0 ||
+            own->items[place].held_unknown) {
+            return;
+        }
+    }
+    entry->held = 0;
+    entry->held_unknown = 0;
+}
+
+int own_entry_live(Own *own, int index) {
+    OwnBinding *entry = &own->items[index];
+    if (entry->kind == OWN_HOLDER) {
+        return entry->held > 0 || entry->held_unknown;
+    }
+    return entry->state == ST_LIVE || entry->state == ST_MAYBE ||
+           entry->state == ST_DEFERRED;
+}
+
+void own_report_unconsumed(Own *own, int index, const char *where) {
+    OwnBinding *entry = &own->items[index];
+    size_t i;
+    if (entry->reported || !entry->report_exit ||
+        entry->borrowed) {
+        return;
+    }
+    if (entry->kind == OWN_HOLDER) {
+        const char *place = NULL;
+        if (entry->held == 0 && !entry->held_unknown) {
+            return;
+        }
+        if (entry->state == ST_DEFERRED) {
+            return;
+        }
+        for (i = 0; i < own->count; i++) {
+            OwnBinding *candidate = &own->items[i];
+            if (candidate->is_place &&
+                candidate->root == index &&
+                candidate->kind != 0 &&
+                own_entry_live(own, (int)i) &&
+                candidate->state != ST_DEFERRED) {
+                place = candidate->name;
+                break;
+            }
+        }
+        if (place == NULL) {
+            int deferred = 0;
+            for (i = 0; i < own->count; i++) {
+                OwnBinding *candidate = &own->items[i];
+                if (candidate->is_place &&
+                    candidate->root == index &&
+                    candidate->kind != 0 &&
+                    candidate->state == ST_DEFERRED) {
+                    deferred++;
+                }
+            }
+            if (deferred && !entry->held_unknown &&
+                entry->held <= deferred) {
+                return;
+            }
+        }
+        entry->reported = 1;
+        if (place != NULL) {
+            own_diag(own, entry->span,
+                     "a task or task group stored in '%s' is "
+                     "not consumed %s: await it, detach it, "
+                     "transfer it, or join its task group",
+                     place, where);
+        } else if (entry->held > 1) {
+            own_diag(own, entry->span,
+                     "%d tasks or task groups stored in '%s' "
+                     "are not consumed %s: await, detach, or "
+                     "transfer each stored task",
+                     entry->held, entry->name, where);
+        } else {
+            own_diag(own, entry->span,
+                     "a task or task group stored in '%s' is "
+                     "not consumed %s: await it, detach it, "
+                     "transfer it, or join its task group",
+                     entry->name, where);
+        }
+        return;
+    }
+    if (entry->state == ST_CONSUMED ||
+        entry->state == ST_LOOP_CONSUMED ||
+        entry->state == ST_DEFERRED) {
+        return;
+    }
+    entry->reported = 1;
+    own_diag(own, entry->span,
              "%s '%s' is not consumed %s: await it, detach it, "
              "transfer it, or join its task group",
-             own_kind_name(binding->kind), binding->name, where);
-    freya_checker_diag(own->checker, binding->span,
-                       FREYA_DIAG_CONCURRENCY_OWNERSHIP, "%s",
-                       message);
+             own_kind_name(entry->kind), entry->name, where);
 }
 
-static void own_consume(Own *own, OwnBinding *binding,
-                        FreyaSpan span) {
-    char message[256];
-    if (binding->state == ST_CONSUMED ||
-        binding->state == ST_LOOP_CONSUMED) {
-        snprintf(message, sizeof message,
-                 "%s '%s' is already consumed; a task is "
-                 "consumed exactly once",
-                 own_kind_name(binding->kind), binding->name);
-        freya_checker_diag(own->checker, span,
-                           FREYA_DIAG_CONCURRENCY_OWNERSHIP, "%s",
-                           message);
+void own_consume_entry(Own *own, int index, FreyaSpan span) {
+    OwnBinding *entry;
+    if (index < 0) {
         return;
     }
-    if (binding->state == ST_MAYBE) {
-        snprintf(message, sizeof message,
+    entry = &own->items[index];
+    if (entry->borrowed) {
+        own_diag(own, span,
+                 "%s '%s' is borrowed through a reference and "
+                 "cannot be consumed here; the owner still "
+                 "consumes it exactly once",
+                 entry->kind == OWN_HOLDER ? "a task stored in"
+                                           : own_kind_name(
+                                                 entry->kind),
+                 entry->name);
+        return;
+    }
+    if (entry->kind == OWN_HOLDER) {
+        size_t i;
+        if (own->in_defer) {
+            own_diag(own, span,
+                     "a task or task group stored in '%s' "
+                     "cannot be transferred inside DEFER; "
+                     "await, detach, or join it there",
+                     entry->name);
+            return;
+        }
+        if (entry->state == ST_DEFERRED) {
+            own_diag(own, span,
+                     "a task or task group stored in '%s' is "
+                     "already consumed by a DEFER cleanup",
+                     entry->name);
+            return;
+        }
+        entry->held = 0;
+        entry->held_unknown = 0;
+        entry->state = ST_CONSUMED;
+        entry->length = -1;
+        for (i = 0; i < own->count && !own->transferring; i++) {
+            OwnBinding *place = &own->items[i];
+            if (place->is_place && place->root == entry->root &&
+                place->kind != 0 &&
+                (entry->is_place
+                     ? strncmp(place->name, entry->name,
+                               strlen(entry->name)) == 0
+                     : 1)) {
+                place->held = 0;
+                place->held_unknown = 0;
+                place->state = ST_CONSUMED;
+            }
+        }
+        if (entry->is_place) {
+            /* The obligations moved out of the root too. */
+            int root = entry->root;
+            int parent = entry->parent;
+            if (parent >= 0 && parent != index) {
+                own->items[parent].held = 0;
+                own->items[parent].held_unknown = 0;
+            }
+            if (root >= 0 && root != index && root != parent) {
+                own_root_recheck(own, root);
+            }
+        }
+        return;
+    }
+    if (entry->state == ST_CONSUMED ||
+        entry->state == ST_LOOP_CONSUMED) {
+        own_diag(own, span,
+                 "%s '%s' is already consumed; a task is "
+                 "consumed exactly once",
+                 own_kind_name(entry->kind), entry->name);
+        return;
+    }
+    if (entry->state == ST_DEFERRED) {
+        own_diag(own, span,
+                 "%s '%s' is already consumed by a DEFER "
+                 "cleanup; a task is consumed exactly once",
+                 own_kind_name(entry->kind), entry->name);
+        return;
+    }
+    if (entry->state == ST_MAYBE) {
+        own_diag(own, span,
                  "%s '%s' may already be consumed on another "
                  "path; consumption must be definite",
-                 own_kind_name(binding->kind), binding->name);
-        freya_checker_diag(own->checker, span,
-                           FREYA_DIAG_CONCURRENCY_OWNERSHIP, "%s",
-                           message);
-        binding->state = ST_CONSUMED;
+                 own_kind_name(entry->kind), entry->name);
+        entry->state = ST_CONSUMED;
+        entry->held = 0;
+        entry->held_unknown = 0;
+        if (entry->is_place || entry->parent >= 0) {
+            own_place_delta(own, index, 0, 0);
+            if (entry->parent >= 0) {
+                own_adjust_held(own, entry->parent, -1, 0);
+            }
+            if (entry->root >= 0 && entry->root != index &&
+                entry->root != entry->parent) {
+                own_adjust_held(own, entry->root, -1, 0);
+                own_root_recheck(own, entry->root);
+            }
+        }
+        return;
+    }
+    if (own->in_defer) {
+        entry->state = ST_DEFERRED;
+        entry->defer_depth = own->depth;
         return;
     }
     if (own->loop_depth > 0 &&
-        binding->depth <= own->loop_base_depth) {
+        entry->depth <= own->loop_base_depth &&
+        !entry->is_place) {
         /* Legal on a path that leaves the loop before the
            next iteration; own_loop_body and the for case
            diagnose it when an iteration can fall through. */
-        binding->state = ST_LOOP_CONSUMED;
+        entry->state = ST_LOOP_CONSUMED;
+        entry->held = 0;
         return;
     }
-    binding->state = ST_CONSUMED;
+    entry->state = ST_CONSUMED;
+    entry->held = 0;
+    entry->held_unknown = 0;
+    if (entry->parent >= 0) {
+        own_adjust_held(own, entry->parent, -1, 0);
+    }
+    if (entry->root >= 0 && entry->root != index &&
+        entry->root != entry->parent) {
+        own_adjust_held(own, entry->root, -1, 0);
+        own_root_recheck(own, entry->root);
+    }
 }
 
-static void own_borrow_check(Own *own, OwnBinding *binding,
-                             FreyaSpan span) {
-    char message[256];
-    if (binding->state == ST_LIVE) {
+void own_borrow_check(Own *own, int index, FreyaSpan span) {
+    OwnBinding *entry;
+    if (index < 0) {
         return;
     }
-    snprintf(message, sizeof message,
-             "%s '%s' is used after it was consumed",
-             own_kind_name(binding->kind), binding->name);
-    freya_checker_diag(own->checker, span,
-                       FREYA_DIAG_CONCURRENCY_OWNERSHIP, "%s",
-                       message);
+    entry = &own->items[index];
+    if (entry->kind == OWN_HOLDER) {
+        return;
+    }
+    if (entry->state == ST_LIVE || entry->state == ST_DEFERRED) {
+        return;
+    }
+    own_diag(own, span, "%s '%s' is used after it was consumed",
+             own_kind_name(entry->kind), entry->name);
 }
 
-/* Snapshot of the states of the first count bindings. */
-typedef struct {
-    int *states;
-    int *reported;
-    size_t count;
-} OwnSnapshot;
-
-static OwnSnapshot own_snapshot(Own *own) {
+OwnSnapshot own_snapshot(Own *own) {
     OwnSnapshot snap;
-    size_t i;
     snap.count = own->count;
-    snap.states = (int *)freya_arena_alloc(
+    snap.entries = (OwnBinding *)freya_arena_alloc(
         own->checker->arena,
-        (snap.count == 0 ? 1 : snap.count) * sizeof(int));
-    snap.reported = (int *)freya_arena_alloc(
-        own->checker->arena,
-        (snap.count == 0 ? 1 : snap.count) * sizeof(int));
-    for (i = 0; i < snap.count; i++) {
-        snap.states[i] = own->items[i].state;
-        snap.reported[i] = own->items[i].reported;
+        (snap.count == 0 ? 1 : snap.count) * sizeof(OwnBinding));
+    if (snap.count > 0) {
+        memcpy(snap.entries, own->items,
+               snap.count * sizeof(OwnBinding));
     }
     return snap;
 }
 
-static void own_restore(Own *own, const OwnSnapshot *snap) {
-    size_t i;
+void own_restore(Own *own, const OwnSnapshot *snap) {
     own->count = snap->count;
-    for (i = 0; i < snap->count; i++) {
-        own->items[i].state = snap->states[i];
-        own->items[i].reported = snap->reported[i];
+    if (snap->count > 0) {
+        memcpy(own->items, snap->entries,
+               snap->count * sizeof(OwnBinding));
     }
 }
 
 /* Merge fallthrough snapshots into the current bindings:
    consumed only when every path consumed, live only when
-   every path left it live, maybe otherwise. */
-static void own_merge(Own *own, const OwnSnapshot *snaps,
-                      size_t snap_count, size_t binding_count) {
+   every path left it live, maybe otherwise. Held counts
+   merge to the largest, unknown when paths disagree. */
+void own_merge(Own *own, const OwnSnapshot *snaps, size_t snap_count,
+               size_t binding_count) {
     size_t i;
     size_t j;
     own->count = binding_count;
     for (i = 0; i < binding_count; i++) {
-        int state = snaps[0].states[i];
-        int reported = snaps[0].reported[i];
+        OwnBinding merged = snaps[0].entries[i];
         for (j = 1; j < snap_count; j++) {
-            if (snaps[j].states[i] != state) {
-                state = ST_MAYBE;
-            }
-            reported = reported || snaps[j].reported[i];
-        }
-        own->items[i].state = state;
-        own->items[i].reported = reported;
-    }
-}
-
-static int own_block(Own *own, const FreyaVec *body);
-static int own_stmt(Own *own, FreyaStmt *stmt);
-static void own_expr(Own *own, FreyaExpr *expr, int ctx);
-
-static void own_pattern(Own *own, FreyaPattern *pattern) {
-    size_t i;
-    if (pattern == NULL) {
-        return;
-    }
-    switch (pattern->kind) {
-    case FREYA_PATTERN_WILDCARD: {
-        int kind = own_kind_of(own, pattern->type);
-        if (kind != 0) {
-            char message[192];
-            snprintf(message, sizeof message,
-                     "a %s value is discarded by a wildcard "
-                     "pattern; bind it and consume it",
-                     own_kind_name(kind));
-            freya_checker_diag(own->checker, pattern->span,
-                               FREYA_DIAG_CONCURRENCY_OWNERSHIP,
-                               "%s", message);
-        }
-        return;
-    }
-    case FREYA_PATTERN_BINDING:
-    case FREYA_PATTERN_NAME:
-        if (!pattern->is_reference) {
-            own_push(own, pattern->name, pattern->span,
-                     own_kind_of(own, pattern->type));
-        }
-        return;
-    case FREYA_PATTERN_AT: {
-        int kind = own_kind_of(own, pattern->type);
-        if (kind != 0 && !pattern->is_reference) {
-            own_push(own, pattern->name, pattern->span, kind);
-            /* The at binding owns the value; a wildcard
-               subpattern under it discards nothing. */
-            if (pattern->sub != NULL &&
-                pattern->sub->kind != FREYA_PATTERN_WILDCARD) {
-                own_pattern(own, pattern->sub);
-            }
-        } else {
-            own_pattern(own, pattern->sub);
-        }
-        return;
-    }
-    case FREYA_PATTERN_VARIANT:
-        own_pattern(own, pattern->sub);
-        return;
-    case FREYA_PATTERN_STRUCT:
-        for (i = 0; i < pattern->fields.count; i++) {
-            FreyaPatternField *field = (FreyaPatternField *)
-                freya_vec_get(&pattern->fields, i);
-            own_pattern(own, field->pattern);
-        }
-        return;
-    case FREYA_PATTERN_TUPLE:
-        for (i = 0; i < pattern->elems.count; i++) {
-            own_pattern(own, *(FreyaPattern **)freya_vec_get(
-                                 &pattern->elems, i));
-        }
-        return;
-    default:
-        return;
-    }
-}
-
-/* One match arm set, shared by the statement and expression
-   forms. value_ctx applies to arm values; a NULL value is a
-   statement arm body. */
-static int own_match_arms(Own *own, FreyaExpr *scrutinee,
-                          const FreyaVec *arms, int value_ctx,
-                          int is_expr) {
-    OwnSnapshot entry;
-    OwnSnapshot *falls;
-    size_t fall_count = 0;
-    size_t i;
-    int exits = 0;
-    if (scrutinee != NULL) {
-        own_expr(own, scrutinee,
-                 own_kind_of(own, scrutinee->type) != 0
-                     ? CTX_CONSUME
-                     : CTX_BORROW);
-    }
-    entry = own_snapshot(own);
-    falls = (OwnSnapshot *)freya_arena_alloc(
-        own->checker->arena,
-        (arms->count == 0 ? 1 : arms->count) *
-            sizeof(OwnSnapshot));
-    for (i = 0; i < arms->count; i++) {
-        FreyaMatchArm *arm =
-            (FreyaMatchArm *)freya_vec_get(arms, i);
-        size_t mark;
-        int arm_exits;
-        own_restore(own, &entry);
-        own->depth++;
-        mark = own->count;
-        own_pattern(own, arm->pattern);
-        if (arm->guard != NULL) {
-            own_expr(own, arm->guard, CTX_DISCARD);
-        }
-        if (is_expr) {
-            own_expr(own, arm->value, value_ctx);
-            arm_exits = EXIT_FALL;
-        } else {
-            arm_exits = own_block(own, &arm->body);
-        }
-        if (arm_exits & EXIT_FALL) {
-            size_t j;
-            for (j = mark; j < own->count; j++) {
-                own_report_unconsumed(own, &own->items[j],
-                                      "in this match arm");
-            }
-            own->count = entry.count;
-            falls[fall_count++] = own_snapshot(own);
-        }
-        exits |= arm_exits;
-        own->depth--;
-    }
-    if (fall_count > 0) {
-        own_merge(own, falls, fall_count, entry.count);
-    } else {
-        own_restore(own, &entry);
-    }
-    return exits;
-}
-
-static void own_args(Own *own, FreyaExpr *expr,
-                     const FreyaFunction *callee, size_t offset) {
-    size_t i;
-    for (i = 0; i < expr->args.count; i++) {
-        FreyaExpr *arg =
-            *(FreyaExpr **)freya_vec_get(&expr->args, i);
-        int ctx = CTX_CONSUME;
-        if (callee != NULL && offset + i < callee->params.count) {
-            FreyaParam *param = (FreyaParam *)freya_vec_get(
-                &callee->params, offset + i);
-            if (param->is_reference) {
-                ctx = CTX_BORROW;
-            }
-        } else if (callee == NULL && expr->left != NULL &&
-                   expr->left->type != NULL &&
-                   expr->left->type->kind == FREYA_TYPE_FUNCTION &&
-                   i < expr->left->type->params.count) {
-            FreyaType *param = *(FreyaType **)freya_vec_get(
-                &expr->left->type->params, i);
-            if (param->binding_is_reference) {
-                ctx = CTX_BORROW;
-            }
-        }
-        own_expr(own, arg, ctx);
-    }
-}
-
-static int own_expr_contains_owned(Own *own, FreyaExpr *expr) {
-    size_t i;
-    for (i = 0; i < expr->args.count; i++) {
-        FreyaExpr *arg =
-            *(FreyaExpr **)freya_vec_get(&expr->args, i);
-        if (own_kind_of(own, arg->type) != 0) {
-            return 1;
-        }
-    }
-    for (i = 0; i < expr->fields.count; i++) {
-        FreyaFieldInit *field =
-            (FreyaFieldInit *)freya_vec_get(&expr->fields, i);
-        if (field->value != NULL &&
-            own_kind_of(own, field->value->type) != 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static void own_expr(Own *own, FreyaExpr *expr, int ctx) {
-    size_t i;
-    int kind;
-    if (expr == NULL) {
-        return;
-    }
-    kind = own_kind_of(own, expr->type);
-    switch (expr->kind) {
-    case FREYA_EXPR_NAME: {
-        OwnBinding *binding = own_lookup(own, expr->text);
-        if (binding != NULL) {
-            if (ctx == CTX_BORROW) {
-                own_borrow_check(own, binding, expr->span);
-            } else if (ctx == CTX_DISCARD) {
-                char message[256];
-                snprintf(message, sizeof message,
-                         "%s '%s' is discarded; consume it "
-                         "exactly once",
-                         own_kind_name(binding->kind),
-                         binding->name);
-                freya_checker_diag(
-                    own->checker, expr->span,
-                    FREYA_DIAG_CONCURRENCY_OWNERSHIP, "%s",
-                    message);
-                binding->state = ST_CONSUMED;
-                binding->reported = 1;
-            } else {
-                own_consume(own, binding, expr->span);
-            }
-        } else if (kind != 0 && ctx == CTX_DISCARD) {
-            char message[192];
-            snprintf(message, sizeof message,
-                     "a %s value is discarded; consume it "
-                     "exactly once",
-                     own_kind_name(kind));
-            freya_checker_diag(own->checker, expr->span,
-                               FREYA_DIAG_CONCURRENCY_OWNERSHIP,
-                               "%s", message);
-        }
-        return;
-    }
-    case FREYA_EXPR_AWAIT:
-        own_expr(own, expr->left, CTX_CONSUME);
-        break;
-    case FREYA_EXPR_CALL:
-        if (expr->left != NULL &&
-            expr->left->kind != FREYA_EXPR_NAME) {
-            own_expr(own, expr->left, CTX_BORROW);
-        }
-        own_args(own, expr, expr->callee_function, 0);
-        break;
-    case FREYA_EXPR_METHOD_CALL: {
-        FreyaExpr *receiver = expr->left;
-        int receiver_kind =
-            receiver == NULL ? 0
-                             : own_kind_of(own, receiver->type);
-        if (expr->core_method == FREYA_CORE_TASK_CANCEL ||
-            expr->core_method == FREYA_CORE_TASK_IS_DONE ||
-            expr->core_method == FREYA_CORE_FUTURE_IS_DONE) {
-            /* Borrowing queries: cancel requests cancellation
-               but does not consume; the task still needs an
-               AWAIT or a detach. */
-            own_expr(own, receiver, CTX_BORROW);
-        } else if (receiver_kind == OWN_GROUP &&
-                   expr->text != NULL &&
-                   strcmp(expr->text, "spawn") == 0) {
-            own_expr(own, receiver, CTX_BORROW);
-        } else if (receiver_kind == OWN_GROUP &&
-                   expr->text != NULL &&
-                   strcmp(expr->text, "join") == 0) {
-            own_expr(own, receiver, CTX_CONSUME);
-        } else if (expr->callee_function != NULL &&
-                   expr->callee_function->params.count > 0 &&
-                   ((FreyaParam *)freya_vec_get(
-                        &expr->callee_function->params, 0))
-                       ->is_reference) {
-            own_expr(own, receiver, CTX_BORROW);
-        } else {
-            own_expr(own, receiver, CTX_CONSUME);
-        }
-        own_args(own, expr, expr->callee_function, 1);
-        break;
-    }
-    case FREYA_EXPR_FIELD:
-        own_expr(own, expr->left, CTX_BORROW);
-        break;
-    case FREYA_EXPR_INDEX:
-        own_expr(own, expr->left, CTX_BORROW);
-        own_expr(own, expr->right, CTX_CONSUME);
-        break;
-    case FREYA_EXPR_SLICE:
-        own_expr(own, expr->left, CTX_BORROW);
-        own_expr(own, expr->right, CTX_CONSUME);
-        for (i = 0; i < expr->args.count; i++) {
-            own_expr(own,
-                     *(FreyaExpr **)freya_vec_get(&expr->args, i),
-                     CTX_CONSUME);
-        }
-        break;
-    case FREYA_EXPR_RANGE:
-        own_expr(own, expr->left, CTX_CONSUME);
-        own_expr(own, expr->right, CTX_CONSUME);
-        break;
-    case FREYA_EXPR_UNARY:
-        own_expr(own, expr->left, CTX_BORROW);
-        break;
-    case FREYA_EXPR_BINARY:
-        if (expr->op == FREYA_OP_AND || expr->op == FREYA_OP_OR) {
-            OwnSnapshot entry;
-            OwnSnapshot falls[2];
-            own_expr(own, expr->left, CTX_DISCARD);
-            entry = own_snapshot(own);
-            falls[0] = entry;
-            own_expr(own, expr->right, CTX_DISCARD);
-            falls[1] = own_snapshot(own);
-            own_merge(own, falls, 2, entry.count);
-        } else if (expr->op == FREYA_OP_EQ ||
-                   expr->op == FREYA_OP_NE ||
-                   expr->op == FREYA_OP_IDENTICAL ||
-                   expr->op == FREYA_OP_NOT_IDENTICAL ||
-                   expr->op == FREYA_OP_IN ||
-                   expr->op == FREYA_OP_NOT_IN) {
-            own_expr(own, expr->left, CTX_BORROW);
-            own_expr(own, expr->right, CTX_BORROW);
-        } else {
-            own_expr(own, expr->left, CTX_CONSUME);
-            own_expr(own, expr->right, CTX_CONSUME);
-        }
-        break;
-    case FREYA_EXPR_CONDITIONAL: {
-        OwnSnapshot entry;
-        OwnSnapshot falls[2];
-        own_expr(own, expr->left, CTX_DISCARD);
-        entry = own_snapshot(own);
-        /* Conditional branches ride in args: then, else. */
-        if (expr->args.count > 0) {
-            own_expr(own,
-                     *(FreyaExpr **)freya_vec_get(&expr->args, 0),
-                     ctx);
-        }
-        falls[0] = own_snapshot(own);
-        own_restore(own, &entry);
-        if (expr->args.count > 1) {
-            own_expr(own,
-                     *(FreyaExpr **)freya_vec_get(&expr->args, 1),
-                     ctx);
-        }
-        falls[1] = own_snapshot(own);
-        own_merge(own, falls, 2, entry.count);
-        return;
-    }
-    case FREYA_EXPR_MATCH:
-        own_match_arms(own, expr->left, &expr->arms, ctx, 1);
-        return;
-    case FREYA_EXPR_LAMBDA:
-        for (i = 0; i < expr->captures.count; i++) {
-            FreyaCapture *capture =
-                (FreyaCapture *)freya_vec_get(&expr->captures, i);
-            OwnBinding *binding = own_lookup(own, capture->name);
-            if (binding != NULL) {
-                if (capture->is_reference) {
-                    own_borrow_check(own, binding, expr->span);
+            const OwnBinding *other = &snaps[j].entries[i];
+            if (other->state != merged.state) {
+                if (!((merged.state == ST_DEFERRED &&
+                       other->state == ST_CONSUMED) ||
+                      (merged.state == ST_CONSUMED &&
+                       other->state == ST_DEFERRED))) {
+                    merged.state = ST_MAYBE;
                 } else {
-                    own_consume(own, binding, expr->span);
+                    merged.state = ST_CONSUMED;
                 }
             }
-        }
-        return;
-    case FREYA_EXPR_CONSTRUCTION:
-    case FREYA_EXPR_ARRAY_LITERAL:
-    case FREYA_EXPR_TUPLE:
-    case FREYA_EXPR_COLLECTION_LITERAL:
-    case FREYA_EXPR_ENUM_VARIANT:
-        for (i = 0; i < expr->args.count; i++) {
-            own_expr(own,
-                     *(FreyaExpr **)freya_vec_get(&expr->args, i),
-                     CTX_CONSUME);
-        }
-        for (i = 0; i < expr->fields.count; i++) {
-            FreyaFieldInit *field =
-                (FreyaFieldInit *)freya_vec_get(&expr->fields, i);
-            own_expr(own, field->value, CTX_CONSUME);
-        }
-        if (ctx == CTX_DISCARD &&
-            own_expr_contains_owned(own, expr)) {
-            freya_checker_diag(
-                own->checker, expr->span,
-                FREYA_DIAG_CONCURRENCY_OWNERSHIP,
-                "a value holding a task or task group is "
-                "discarded; store it or consume the task");
-        }
-        break;
-    case FREYA_EXPR_OTHERWISE:
-        own_expr(own, expr->left, CTX_CONSUME);
-        own_expr(own, expr->right, ctx);
-        break;
-    case FREYA_EXPR_INTERPOLATE:
-        for (i = 0; i < expr->args.count; i++) {
-            own_expr(own,
-                     *(FreyaExpr **)freya_vec_get(&expr->args, i),
-                     CTX_BORROW);
-        }
-        break;
-    case FREYA_EXPR_DYNAMIC_COERCE:
-    case FREYA_EXPR_UNSAFE:
-    case FREYA_EXPR_CONVERT:
-        own_expr(own, expr->left, ctx);
-        return;
-    default:
-        break;
-    }
-    if (kind != 0 && ctx == CTX_DISCARD) {
-        char message[192];
-        snprintf(message, sizeof message,
-                 "a %s value is discarded; consume it exactly "
-                 "once",
-                 own_kind_name(kind));
-        freya_checker_diag(own->checker, expr->span,
-                           FREYA_DIAG_CONCURRENCY_OWNERSHIP, "%s",
-                           message);
-    } else if (kind != 0 && ctx == CTX_BORROW &&
-               expr->kind != FREYA_EXPR_FIELD &&
-               expr->kind != FREYA_EXPR_INDEX) {
-        char message[224];
-        snprintf(message, sizeof message,
-                 "a temporary %s value is borrowed and then "
-                 "dropped; bind it and consume it",
-                 own_kind_name(kind));
-        freya_checker_diag(own->checker, expr->span,
-                           FREYA_DIAG_CONCURRENCY_OWNERSHIP, "%s",
-                           message);
-    }
-}
-
-static int own_block(Own *own, const FreyaVec *body) {
-    size_t mark = own->count;
-    size_t i;
-    int exits = EXIT_FALL;
-    own->depth++;
-    for (i = 0; i < body->count; i++) {
-        exits = own_stmt(
-            own, *(FreyaStmt **)freya_vec_get(body, i));
-        if (!(exits & EXIT_FALL)) {
-            break;
-        }
-    }
-    if (exits & EXIT_FALL) {
-        for (i = mark; i < own->count; i++) {
-            own_report_unconsumed(own, &own->items[i],
-                                  "at scope exit");
-        }
-    }
-    own->count = mark;
-    own->depth--;
-    return exits;
-}
-
-
-/* An iteration that can fall through after consuming an
-   outer binding would consume it again on the next
-   iteration, and zero iterations would leave it live. */
-static void own_loop_fallthrough_check(Own *own,
-                                       const OwnSnapshot *entry,
-                                       FreyaSpan span) {
-    size_t i;
-    for (i = 0; i < entry->count; i++) {
-        if (entry->states[i] == ST_LIVE &&
-            (own->items[i].state == ST_LOOP_CONSUMED ||
-             own->items[i].state == ST_MAYBE) &&
-            !own->items[i].reported) {
-            char message[256];
-            own->items[i].reported = 1;
-            snprintf(message, sizeof message,
-                     "%s '%s' is consumed inside a loop, "
-                     "which may run zero or many times; "
-                     "consume it outside the loop",
-                     own_kind_name(own->items[i].kind),
-                     own->items[i].name);
-            freya_checker_diag(own->checker, span,
-                               FREYA_DIAG_CONCURRENCY_OWNERSHIP,
-                               "%s", message);
-        }
-    }
-}
-
-static int own_loop_body(Own *own, FreyaStmt *stmt,
-                         FreyaExpr *condition) {
-    OwnSnapshot entry = own_snapshot(own);
-    int saved_base = own->loop_base_depth;
-    int exits;
-    own->loop_depth++;
-    own->loop_base_depth = own->depth;
-    if (condition != NULL) {
-        own_expr(own, condition, CTX_DISCARD);
-    }
-    exits = own_block(own, &stmt->body);
-    if (exits & EXIT_FALL) {
-        own_loop_fallthrough_check(own, &entry, stmt->span);
-    }
-    own->loop_depth--;
-    own->loop_base_depth = saved_base;
-    /* Zero iterations keep the entry state; an iteration
-       that consumed an outer binding was already diagnosed,
-       and the merge keeps the result indefinite. */
-    {
-        OwnSnapshot falls[2];
-        falls[0] = entry;
-        falls[1] = own_snapshot(own);
-        own_merge(own, falls, 2, entry.count);
-    }
-    return EXIT_FALL | (exits & EXIT_RETURN);
-}
-
-static int own_stmt(Own *own, FreyaStmt *stmt) {
-    size_t i;
-    switch (stmt->kind) {
-    case FREYA_STMT_VARIABLE: {
-        if (stmt->bindings.count > 0) {
-            own_expr(own, stmt->expr, CTX_CONSUME);
-            for (i = 0; i < stmt->bindings.count; i++) {
-                FreyaBinding *binding = (FreyaBinding *)
-                    freya_vec_get(&stmt->bindings, i);
-                int kind = own_kind_of(own, binding->type);
-                if (binding->name == NULL) {
-                    if (kind != 0) {
-                        char message[192];
-                        snprintf(
-                            message, sizeof message,
-                            "a %s value is discarded by a "
-                            "destructuring binding; bind it "
-                            "and consume it",
-                            own_kind_name(kind));
-                        freya_checker_diag(
-                            own->checker, binding->span,
-                            FREYA_DIAG_CONCURRENCY_OWNERSHIP,
-                            "%s", message);
-                    }
-                } else if (!binding->is_reference) {
-                    own_push(own, binding->name, binding->span,
-                             kind);
+            if (other->held != merged.held) {
+                merged.held_unknown = 1;
+                if (other->held > merged.held) {
+                    merged.held = other->held;
                 }
             }
-            return EXIT_FALL;
-        }
-        if (stmt->is_reference) {
-            int place = stmt->expr != NULL &&
-                        (stmt->expr->kind == FREYA_EXPR_NAME ||
-                         stmt->expr->kind == FREYA_EXPR_FIELD ||
-                         stmt->expr->kind == FREYA_EXPR_INDEX);
-            own_expr(own, stmt->expr,
-                     place ? CTX_BORROW : CTX_CONSUME);
-            if (!place) {
-                /* A reference to a temporary owns it: nobody
-                   else can consume the value. */
-                own_push(own, stmt->name, stmt->name_span,
-                         own_kind_of(own, stmt->declared));
+            merged.held_unknown =
+                merged.held_unknown || other->held_unknown;
+            merged.reported = merged.reported || other->reported;
+            if (other->length != merged.length) {
+                merged.length = -1;
             }
-            return EXIT_FALL;
-        }
-        own_expr(own, stmt->expr, CTX_CONSUME);
-        own_push(own, stmt->name, stmt->name_span,
-                 own_kind_of(own, stmt->declared));
-        return EXIT_FALL;
-    }
-    case FREYA_STMT_ASSIGN: {
-        OwnBinding *binding = NULL;
-        if (stmt->target != NULL &&
-            stmt->target->kind == FREYA_EXPR_NAME) {
-            binding = own_lookup(own, stmt->target->text);
-        }
-        if (stmt->is_compound) {
-            own_expr(own, stmt->target, CTX_BORROW);
-            own_expr(own, stmt->expr, CTX_CONSUME);
-            return EXIT_FALL;
-        }
-        if (binding != NULL) {
-            int kind;
-            own_expr(own, stmt->expr, CTX_CONSUME);
-            if (binding->state != ST_CONSUMED &&
-                binding->state != ST_LOOP_CONSUMED &&
-                !binding->reported) {
-                char message[256];
-                snprintf(message, sizeof message,
-                         "%s '%s' is overwritten before it is "
-                         "consumed",
-                         own_kind_name(binding->kind),
-                         binding->name);
-                freya_checker_diag(
-                    own->checker, stmt->span,
-                    FREYA_DIAG_CONCURRENCY_OWNERSHIP, "%s",
-                    message);
-            }
-            kind = stmt->expr == NULL
-                       ? 0
-                       : own_kind_of(own, stmt->expr->type);
-            if (kind != 0) {
-                binding->kind = kind;
-                binding->state = ST_LIVE;
-                binding->reported = 0;
-                binding->span = stmt->name_span.line != 0
-                                    ? stmt->name_span
-                                    : stmt->span;
-            } else {
-                binding->state = ST_CONSUMED;
-            }
-            return EXIT_FALL;
-        }
-        if (stmt->target != NULL &&
-            (stmt->target->kind == FREYA_EXPR_FIELD ||
-             stmt->target->kind == FREYA_EXPR_INDEX)) {
-            /* Storing into a field or container transfers. */
-            own_expr(own, stmt->target->left, CTX_BORROW);
-            if (stmt->target->kind == FREYA_EXPR_INDEX) {
-                own_expr(own, stmt->target->right, CTX_CONSUME);
-            }
-        } else {
-            own_expr(own, stmt->target, CTX_BORROW);
-        }
-        own_expr(own, stmt->expr, CTX_CONSUME);
-        return EXIT_FALL;
-    }
-    case FREYA_STMT_EXPR:
-        own_expr(own, stmt->expr, CTX_DISCARD);
-        if (stmt->expr != NULL &&
-            stmt->expr->kind == FREYA_EXPR_CALL &&
-            (stmt->expr->std_id == FREYA_STD_EXIT ||
-             (stmt->expr->left != NULL &&
-              stmt->expr->left->kind == FREYA_EXPR_NAME &&
-              stmt->expr->left->text != NULL &&
-              strcmp(stmt->expr->left->text, "panic") == 0 &&
-              stmt->expr->module_alias == NULL))) {
-            for (i = 0; i < own->count; i++) {
-                own_report_unconsumed(own, &own->items[i],
-                                      "before this exit");
-            }
-            return EXIT_RETURN;
-        }
-        return EXIT_FALL;
-    case FREYA_STMT_IF: {
-        OwnSnapshot entry = own_snapshot(own);
-        OwnSnapshot *falls = (OwnSnapshot *)freya_arena_alloc(
-            own->checker->arena,
-            (stmt->branches.count + 1) * sizeof(OwnSnapshot));
-        size_t fall_count = 0;
-        int has_else = 0;
-        int exits = 0;
-        {
-            /* Conditions thread: the first condition always
-               runs, each later condition runs only when every
-               earlier one was false, and the no-else path has
-               run them all. Consumption in a condition is
-               definite on exactly the paths that reach it. */
-            OwnSnapshot state = entry;
-            for (i = 0; i < stmt->branches.count; i++) {
-                FreyaBranch *branch = (FreyaBranch *)freya_vec_get(
-                    &stmt->branches, i);
-                int branch_exits;
-                own_restore(own, &state);
-                if (branch->condition != NULL) {
-                    own_expr(own, branch->condition, CTX_DISCARD);
-                    state = own_snapshot(own);
-                } else {
-                    has_else = 1;
-                }
-                branch_exits = own_block(own, &branch->body);
-                if (branch_exits & EXIT_FALL) {
-                    own->count = entry.count;
-                    falls[fall_count++] = own_snapshot(own);
-                }
-                exits |= branch_exits;
-            }
-            if (!has_else) {
-                falls[fall_count++] = state;
-                exits |= EXIT_FALL;
+            merged.keys_known =
+                merged.keys_known && other->keys_known;
+            if (other->owner != merged.owner) {
+                merged.owner = -2;
             }
         }
-        if (fall_count > 0) {
-            own_merge(own, falls, fall_count, entry.count);
-        } else {
-            own_restore(own, &entry);
-        }
-        return exits;
-    }
-    case FREYA_STMT_WHILE:
-        return own_loop_body(own, stmt, stmt->expr);
-    case FREYA_STMT_FOR: {
-        OwnSnapshot entry;
-        int saved_base;
-        int exits;
-        own_expr(own, stmt->expr, CTX_BORROW);
-        own_expr(own, stmt->range_end, CTX_CONSUME);
-        entry = own_snapshot(own);
-        saved_base = own->loop_base_depth;
-        own->loop_depth++;
-        own->loop_base_depth = own->depth;
-        own->depth++;
-        if (!stmt->is_reference) {
-            own_push(own, stmt->name, stmt->name_span,
-                     own_kind_of(own, stmt->declared));
-        }
-        exits = own_block(own, &stmt->body);
-        if (exits & EXIT_FALL) {
-            for (i = entry.count; i < own->count; i++) {
-                own_report_unconsumed(
-                    own, &own->items[i],
-                    "at the end of this loop iteration");
-            }
-        }
-        own->count = entry.count;
-        if (exits & EXIT_FALL) {
-            own_loop_fallthrough_check(own, &entry, stmt->span);
-        }
-        own->depth--;
-        own->loop_depth--;
-        own->loop_base_depth = saved_base;
-        {
-            OwnSnapshot falls[2];
-            falls[0] = entry;
-            falls[1] = own_snapshot(own);
-            own_merge(own, falls, 2, entry.count);
-        }
-        return EXIT_FALL | (exits & EXIT_RETURN);
-    }
-    case FREYA_STMT_BREAK:
-    case FREYA_STMT_CONTINUE:
-        for (i = 0; i < own->count; i++) {
-            if (stmt->kind == FREYA_STMT_CONTINUE &&
-                own->items[i].depth <= own->loop_base_depth &&
-                own->items[i].state == ST_LOOP_CONSUMED &&
-                !own->items[i].reported) {
-                char message[256];
-                own->items[i].reported = 1;
-                snprintf(message, sizeof message,
-                         "%s '%s' is consumed inside a loop "
-                         "before this continue, so the next "
-                         "iteration would consume it again",
-                         own_kind_name(own->items[i].kind),
-                         own->items[i].name);
-                freya_checker_diag(
-                    own->checker, stmt->span,
-                    FREYA_DIAG_CONCURRENCY_OWNERSHIP, "%s",
-                    message);
-            }
-            if (own->items[i].depth > own->loop_base_depth) {
-                own_report_unconsumed(
-                    own, &own->items[i],
-                    stmt->kind == FREYA_STMT_BREAK
-                        ? "before this break"
-                        : "before this continue");
-            }
-        }
-        return stmt->kind == FREYA_STMT_BREAK ? EXIT_BREAK
-                                              : EXIT_CONTINUE;
-    case FREYA_STMT_RETURN:
-        own_expr(own, stmt->expr, CTX_CONSUME);
-        for (i = 0; i < own->count; i++) {
-            own_report_unconsumed(own, &own->items[i],
-                                  "before this return");
-        }
-        return EXIT_RETURN;
-    case FREYA_STMT_YIELD:
-        own_expr(own, stmt->expr, CTX_CONSUME);
-        return EXIT_FALL;
-    case FREYA_STMT_MATCH:
-        return own_match_arms(own, stmt->expr, &stmt->arms,
-                              CTX_DISCARD, 0);
-    case FREYA_STMT_DEFER:
-        own_expr(own, stmt->expr, CTX_DISCARD);
-        return EXIT_FALL;
-    case FREYA_STMT_USING: {
-        size_t mark;
-        int exits;
-        own_expr(own, stmt->expr, CTX_CONSUME);
-        mark = own->count;
-        if (!stmt->is_reference) {
-            own_push(own, stmt->name, stmt->name_span,
-                     own_kind_of(own, stmt->declared));
-        }
-        exits = own_block(own, &stmt->body);
-        if (exits & EXIT_FALL) {
-            for (i = mark; i < own->count; i++) {
-                own_report_unconsumed(own, &own->items[i],
-                                      "at the end of this "
-                                      "using block");
-            }
-        }
-        own->count = mark;
-        return exits;
-    }
-    case FREYA_STMT_SELECT: {
-        OwnSnapshot entry;
-        OwnSnapshot *falls;
-        size_t fall_count = 0;
-        int exits = 0;
-        entry = own_snapshot(own);
-        falls = (OwnSnapshot *)freya_arena_alloc(
-            own->checker->arena,
-            (stmt->select_arms.count == 0
-                 ? 1
-                 : stmt->select_arms.count) *
-                sizeof(OwnSnapshot));
-        for (i = 0; i < stmt->select_arms.count; i++) {
-            FreyaSelectArm *arm = (FreyaSelectArm *)freya_vec_get(
-                &stmt->select_arms, i);
-            size_t mark;
-            int arm_exits;
-            own_restore(own, &entry);
-            own_expr(own, arm->channel, CTX_BORROW);
-            own_expr(own, arm->value, CTX_CONSUME);
-            own->depth++;
-            mark = own->count;
-            if (!arm->binding_is_reference) {
-                own_push(own, arm->binding, arm->binding_span,
-                         own_kind_of(own, arm->binding_type));
-            }
-            arm_exits = own_block(own, &arm->body);
-            if (arm_exits & EXIT_FALL) {
-                size_t j;
-                for (j = mark; j < own->count; j++) {
-                    own_report_unconsumed(
-                        own, &own->items[j],
-                        "in this select arm");
-                }
-                own->count = entry.count;
-                falls[fall_count++] = own_snapshot(own);
-            }
-            exits |= arm_exits;
-            own->depth--;
-        }
-        if (fall_count > 0) {
-            own_merge(own, falls, fall_count, entry.count);
-        } else {
-            own_restore(own, &entry);
-        }
-        return exits;
-    }
-    case FREYA_STMT_DO_NOTHING:
-    default:
-        return EXIT_FALL;
+        own->items[i] = merged;
     }
 }
 
@@ -1057,12 +810,46 @@ static void own_params(Own *own, const FreyaFunction *function) {
     for (i = 0; i < function->params.count; i++) {
         FreyaParam *param =
             (FreyaParam *)freya_vec_get(&function->params, i);
-        if (param->is_reference || param->is_variadic ||
-            strcmp(param->name, "SELF") == 0) {
+        int kind = own_entry_kind(own, param->type);
+        int index;
+        if (param->is_variadic && kind != 0) {
+            kind = OWN_HOLDER;
+        }
+        if (kind == 0) {
             continue;
         }
-        own_push(own, param->name, param->span,
-                 own_kind_of(own, param->type));
+        index = own_push(own, param->name, param->span, kind,
+                         param->type);
+        if (index < 0) {
+            continue;
+        }
+        if (strcmp(param->name, "SELF") == 0) {
+            own->items[index].report_exit = 0;
+            if (own->is_constructor) {
+                own->items[index].held = 0;
+                own->items[index].held_unknown = 0;
+            } else {
+                own->items[index].borrowed = 1;
+                if (kind == OWN_HOLDER) {
+                    own->items[index].held_unknown = 1;
+                }
+            }
+            continue;
+        }
+        if (param->is_reference) {
+            own->items[index].borrowed = 1;
+            own->items[index].report_exit = 0;
+        }
+        if (kind == OWN_HOLDER) {
+            int held = param->is_variadic
+                           ? -1
+                           : own_fresh_held(own, param->type);
+            if (held < 0) {
+                own->items[index].held_unknown = 1;
+            } else {
+                own->items[index].held = held;
+            }
+        }
     }
 }
 
@@ -1073,12 +860,12 @@ void freya_checker_check_ownership(FreyaChecker *checker,
     size_t i;
     memset(&own, 0, sizeof own);
     own.checker = checker;
+    own.is_constructor = function->is_constructor;
     own_params(&own, function);
     exits = own_block(&own, &function->body);
     if (exits & EXIT_FALL) {
         for (i = 0; i < own.count; i++) {
-            own_report_unconsumed(&own, &own.items[i],
-                                  "at scope exit");
+            own_report_unconsumed(&own, (int)i, "at scope exit");
         }
     }
     free(own.items);
@@ -1090,24 +877,53 @@ void freya_checker_check_ownership_lambda(
     const FreyaFunction *function = expr->lambda;
     int exits;
     size_t i;
+    int is_defer = function->name != NULL &&
+                   strcmp(function->name, "<defer>") == 0;
+    if (is_defer) {
+        /* The DEFER statement analyzes the cleanup body
+           against the enclosing entries, where consumption
+           is deferred to scope exit. Analyzing the
+           synthesized lambda again here, with its captures
+           absent, would invent drops of the other tasks
+           stored beside the consumed place. */
+        return;
+    }
     memset(&own, 0, sizeof own);
     own.checker = checker;
-    for (i = 0; i < expr->captures.count; i++) {
-        FreyaCapture *capture =
-            (FreyaCapture *)freya_vec_get(&expr->captures, i);
-        if (capture->is_reference ||
-            strcmp(capture->name, "SELF") == 0) {
-            continue;
+    {
+        for (i = 0; i < expr->captures.count; i++) {
+            FreyaCapture *capture =
+                (FreyaCapture *)freya_vec_get(&expr->captures, i);
+            int kind = own_entry_kind(&own, capture->type);
+            int index;
+            if (kind == 0 ||
+                strcmp(capture->name, "SELF") == 0) {
+                continue;
+            }
+            index = own_push(&own, capture->name, expr->span,
+                             kind, capture->type);
+            if (index < 0) {
+                continue;
+            }
+            if (capture->is_reference) {
+                own.items[index].borrowed = 1;
+                own.items[index].report_exit = 0;
+            }
+            if (kind == OWN_HOLDER) {
+                int held = own_fresh_held(&own, capture->type);
+                if (held < 0) {
+                    own.items[index].held_unknown = 1;
+                } else {
+                    own.items[index].held = held;
+                }
+            }
         }
-        own_push(&own, capture->name, expr->span,
-                 own_kind_of(&own, capture->type));
     }
     own_params(&own, function);
     exits = own_block(&own, &function->body);
     if (exits & EXIT_FALL) {
         for (i = 0; i < own.count; i++) {
-            own_report_unconsumed(&own, &own.items[i],
-                                  "at scope exit");
+            own_report_unconsumed(&own, (int)i, "at scope exit");
         }
     }
     free(own.items);

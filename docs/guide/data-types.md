@@ -37,7 +37,7 @@ END FUNCTION main
 ```
 
 Methods live in `IMPLEMENT` blocks. The first parameter is `SELF`; a `MUTABLE VALUE SELF` method writes its mutated copy back to the receiver
-variable when it returns, so it must be called on a mutable variable.
+place when it returns, so it must be called on a mutable place: a mutable variable, or a mutable field, array element, or map entry of one, as in `holder.counter.advance()`.
 
 ```freya run
 PRIVATE STRUCTURE Counter:
