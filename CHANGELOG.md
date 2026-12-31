@@ -24,6 +24,19 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Dropping a deeply nested value no longer recurses with
+  its depth. Releasing a chain built iteratively in a loop
+  (200,000 linked nodes, say) overflowed the C stack and
+  segfaulted, and cycle collection descended recursively
+  through nested contents the same way. Teardown, collector
+  edge marking, and garbage contents release now run on
+  explicit heap worklists, preserving reverse construction
+  order for children, newest-first generator finalizer
+  order, pooling after children, shared identity, and cycle
+  reclamation. The worklist is runtime scratch not charged
+  to an embedding memory cap, so a teardown in progress
+  completes; growing it can fail only through the fatal
+  out-of-memory path.
 - `FOR` over an iterator stored in a place advances the
   place. A user iterator or a container `Iterator` implement
   in a mutable field, tuple element, array element, or map
