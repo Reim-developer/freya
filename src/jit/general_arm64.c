@@ -728,7 +728,15 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
                 freya_a64_b_cond(gen, FREYA_A64_NE);
             freya_a64_ldr_w(gen, 10, 9, 4); /* inline marker */
             if (!final_payload) {
-                helper[helper_count++] = freya_a64_cbnz_w(gen, 10);
+                /* A slotted or fused payload is a real slot
+                   the walk steps into; only an inline
+                   intermediate payload takes the helper. */
+                size_t slot_step = freya_a64_cbz_w(gen, 10);
+                size_t fused_step =
+                    emit_fused_marker_branch(gen, 10);
+                helper[helper_count++] = freya_a64_b_local(gen);
+                freya_a64_patch_here(gen, slot_step);
+                freya_a64_patch_here(gen, fused_step);
                 freya_a64_ldr(gen, 9, 9, 24); /* payload slot */
             } else {
                 size_t slot_path = freya_a64_cbz_w(gen, 10);
@@ -915,7 +923,18 @@ static int emit_field_payload_walk(Gen *gen,
             helper[(*helper_count)++] =
                 freya_a64_b_cond(gen, FREYA_A64_NE);
             freya_a64_ldr_w(gen, 10, 9, 4); /* inline marker */
-            helper[(*helper_count)++] = freya_a64_cbnz_w(gen, 10);
+            {
+                /* A slotted or fused payload is a real slot
+                   the walk steps into; only an inline
+                   payload takes the helper. */
+                size_t slot_step = freya_a64_cbz_w(gen, 10);
+                size_t fused_step =
+                    emit_fused_marker_branch(gen, 10);
+                helper[(*helper_count)++] =
+                    freya_a64_b_local(gen);
+                freya_a64_patch_here(gen, slot_step);
+                freya_a64_patch_here(gen, fused_step);
+            }
             freya_a64_ldr(gen, 9, 9, 24); /* payload slot */
         }
     }

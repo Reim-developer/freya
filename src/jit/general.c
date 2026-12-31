@@ -896,8 +896,16 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
             EMIT(gen, 0x83, 0x7e, 0x04, 0x00);
             /* cmp dword [rsi+4], 0 (inline payload marker) */
             if (!final_payload) {
+                /* A slotted or fused payload is a real slot
+                   the walk steps into; only an inline
+                   intermediate payload takes the helper. */
+                size_t slot_step = emit_jcc(gen, 0x84);
+                /* je slot_step (slotted payload) */
+                EMIT(gen, 0x83, 0x7e, 0x04, 0xff);
+                /* cmp dword [rsi+4], -1 (fused payload) */
                 helper[helper_count++] = emit_jcc(gen, 0x85);
                 /* jne helper (inline intermediate payload) */
+                patch_here(gen, slot_step);
                 EMIT(gen, 0x48, 0x8b, 0x76, 0x18);
                 /* mov rsi, [rsi+24] (payload slot) */
             } else {
@@ -1128,8 +1136,18 @@ static int emit_field_payload_walk(Gen *gen,
             /* jne helper */
             EMIT(gen, 0x83, 0x7e, 0x04, 0x00);
             /* cmp dword [rsi+4], 0 (inline payload marker) */
-            helper[(*helper_count)++] = emit_jcc(gen, 0x85);
-            /* jne helper (inline payload) */
+            {
+                /* A slotted or fused payload is a real slot
+                   the walk steps into; only an inline
+                   payload takes the helper. */
+                size_t slot_step = emit_jcc(gen, 0x84);
+                /* je slot_step (slotted payload) */
+                EMIT(gen, 0x83, 0x7e, 0x04, 0xff);
+                /* cmp dword [rsi+4], -1 (fused payload) */
+                helper[(*helper_count)++] = emit_jcc(gen, 0x85);
+                /* jne helper (inline payload) */
+                patch_here(gen, slot_step);
+            }
             EMIT(gen, 0x48, 0x8b, 0x76, 0x18);
             /* mov rsi, [rsi+24] (payload slot) */
         }
