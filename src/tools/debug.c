@@ -19,7 +19,9 @@
    Compiled functions retain a named-local range table, so locals
    lists the names in scope at the paused instruction, innermost
    binding winning under shadowing; hidden compiler slots have no
-   name and are reachable only by slot number. */
+   name and are reachable only by slot number. A borrowed
+   alias binding shows the place it aliases, walked from
+   its root slot, never the void slot it leaves. */
 
 typedef struct {
     FILE *in;
@@ -254,6 +256,61 @@ find_named_local(const FreyaDebugEvent *event, const char *name) {
     return best;
 }
 
+/* The value a named local shows: its slot, or for a
+   borrowed alias binding the place its debug entry
+   names, walked field by field from the root slot. The
+   aliased slot itself stays void, so reading it would
+   report void for a binding the program reads through
+   its fields. A step that does not fit the value it
+   walks - a place mutated out from under the binding
+   after its last read - shows void rather than reading
+   past the value. The result borrows the frame's
+   values; an enumeration payload step materializes the
+   payload into the caller's copy. */
+static FreyaValue debug_local_value(
+    const FreyaDebugEvent *event,
+    const FreyaDebugLocal *local) {
+    FreyaValue value;
+    size_t i;
+    if (local->alias_slot == (size_t)-1) {
+        return event->locals[local->slot];
+    }
+    if (local->alias_slot >= event->local_count) {
+        return freya_value_void();
+    }
+    value = event->locals[local->alias_slot];
+    for (i = 0; i < local->alias_step_count; i++) {
+        size_t field = local->alias_step_fields[i];
+        while ((value.kind == FREYA_TYPE_CELL ||
+                value.kind == FREYA_TYPE_REFERENCE) &&
+               value.array != NULL && value.array->length > 0) {
+            value = value.array->items[0];
+        }
+        if (local->alias_step_kinds[i] == 2) {
+            if (value.kind != FREYA_TYPE_ENUM) {
+                return freya_value_void();
+            }
+            value = freya_value_enum_payload_borrowed(&value);
+        } else if (value.kind == FREYA_TYPE_STRUCT) {
+            if (value.struct_decl == NULL ||
+                field >= value.struct_decl->fields.count ||
+                value.struct_fields == NULL) {
+                return freya_value_void();
+            }
+            value = value.struct_fields[field];
+        } else if (value.kind == FREYA_TYPE_TUPLE) {
+            if (field >= value.tuple_length ||
+                value.tuple_fields == NULL) {
+                return freya_value_void();
+            }
+            value = value.tuple_fields[field];
+        } else {
+            return freya_value_void();
+        }
+    }
+    return value;
+}
+
 static void print_named_locals(FILE *out,
                                const FreyaDebugEvent *event) {
     size_t i;
@@ -264,8 +321,9 @@ static void print_named_locals(FILE *out,
             local->slot >= event->local_count) {
             continue;
         }
+        FreyaValue value = debug_local_value(event, local);
         fprintf(out, "  %s = ", local->name);
-        describe_value(out, &event->locals[local->slot], 0);
+        describe_value(out, &value, 0);
         fputc('\n', out);
     }
 }
@@ -397,9 +455,10 @@ static int debug_hook(void *userdata, const FreyaDebugEvent *event) {
                     fprintf(debugger->out, "no local named '%s'\n",
                             arg);
                 } else {
+                    FreyaValue value =
+                        debug_local_value(event, local);
                     fprintf(debugger->out, "%s = ", local->name);
-                    describe_value(debugger->out,
-                                   &event->locals[local->slot], 0);
+                    describe_value(debugger->out, &value, 0);
                     fputc('\n', debugger->out);
                 }
             }

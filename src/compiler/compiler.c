@@ -166,6 +166,8 @@ size_t freya_compiler_declare_local(Compiler *compiler, const char *name) {
         debug_local->slot = local->slot;
         debug_local->start_ip = compiler->chunk->count;
         debug_local->end_ip = (size_t)-1;
+        debug_local->alias_slot = (size_t)-1;
+        debug_local->alias_step_count = 0;
     }
     if (compiler->next_slot > compiler->max_locals) {
         compiler->max_locals = compiler->next_slot;
@@ -238,6 +240,20 @@ size_t freya_compiler_declare_alias_local(
     for (i = 0; i < step_count; i++) {
         local->alias_steps[i] = steps[i];
         local->alias_steps[i].index = NULL;
+    }
+    if (local->debug_index != (size_t)-1 &&
+        step_count <= FREYA_DEBUG_ALIAS_MAX_STEPS) {
+        /* The debugger walks the aliased place instead of
+           reading the void slot this binding leaves. */
+        FreyaDebugLocal *debug_local =
+            &compiler->debug_locals[local->debug_index];
+        debug_local->alias_slot = root_slot;
+        debug_local->alias_step_count = step_count;
+        for (i = 0; i < step_count; i++) {
+            debug_local->alias_step_kinds[i] =
+                (uint8_t)steps[i].kind;
+            debug_local->alias_step_fields[i] = steps[i].field;
+        }
     }
     return slot;
 }

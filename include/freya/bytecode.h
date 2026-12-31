@@ -225,11 +225,26 @@ typedef struct {
    declaration it shadows, so the innermost binding covering an
    offset is the one with the greatest start_ip. The name is
    borrowed from the AST and outlives the compiled program. */
+/* The longest borrowed place a debug local may name
+   through alias_slot and the alias steps below. */
+#define FREYA_DEBUG_ALIAS_MAX_STEPS 16
+
 typedef struct {
     const char *name;
     size_t slot;
     size_t start_ip;
     size_t end_ip;
+    /* Borrowed alias binding: the slot itself stays void
+       and the binding's value is the place at alias_slot
+       plus alias_step_count steps (kind 0 field or tuple
+       element, kind 2 enumeration payload, the LOAD_PATH
+       step encoding), which the debugger walks instead of
+       reading the void slot. alias_slot is (size_t)-1 for
+       an ordinary binding whose value is its slot. */
+    size_t alias_slot;
+    size_t alias_step_count;
+    uint8_t alias_step_kinds[FREYA_DEBUG_ALIAS_MAX_STEPS];
+    size_t alias_step_fields[FREYA_DEBUG_ALIAS_MAX_STEPS];
 } FreyaDebugLocal;
 
 typedef struct {

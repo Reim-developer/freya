@@ -819,8 +819,7 @@ size_t freya_repl_merge_attempt(FreyaReplSession *session, FreyaReplAttempt *att
                 FreyaDebugLocal *entry =
                     &chunk_fn->debug_locals
                          [chunk_fn->debug_local_count++];
-                entry->name = local->name;
-                entry->slot = local->slot;
+                *entry = *local;
                 entry->start_ip = 0;
                 entry->end_ip = chunk_fn->chunk.count;
             }
