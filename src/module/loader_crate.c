@@ -1522,34 +1522,73 @@ int freya_loader_load_crate_import(Loader *loader,
             found = freya_loader_resolve_std_path(
                 loader, rest_path, &files, &search);
             if (found == 0) {
-                /* Two different failures share this code and
-                   must not share a message. A std tree that
-                   exists with no such module is a typo: name
+                /* Three different failures share this code
+                   and must not share a message. An explicit
+                   FREYA_STD that does not name a directory
+                   is a misconfiguration: name the value and
+                   state that nothing else was searched,
+                   because the installed library behind it
+                   must not mask the mistake. A std tree that
+                   exists with no such module is a typo (or,
+                   under FREYA_STD, the wrong tree): name
                    the module, suggest the closest one, and
                    keep the searched roots out of it. No std
-                   tree anywhere searched is a broken install:
-                   short headline, the actionable fix in the
-                   help, and the redacted roots in a note
-                   block, never a kilobyte one-liner naming a
-                   build cache, and never advice to check
-                   build.frey for an install problem. */
+                   tree anywhere searched is a broken
+                   install: short headline, the actionable
+                   fix in the help, and the redacted roots
+                   in a note block, never a kilobyte
+                   one-liner naming a build cache, and never
+                   advice to check build.frey for an install
+                   problem. */
                 loader->diags->current_file = importer_path;
-                if (search.existing_root != NULL) {
+                if (search.explicit_env &&
+                    !search.explicit_root_is_directory) {
+                    freya_diag_add_note(
+                        loader->arena, loader->diags,
+                        import->span,
+                        FREYA_DIAG_MODULE_NOT_FOUND,
+                        "invalid FREYA_STD",
+                        "set FREYA_STD to the directory "
+                        "containing the standard library "
+                        "modules, or unset it to use the "
+                        "installed library",
+                        "no other standard library location "
+                        "was searched because FREYA_STD is set",
+                        "FREYA_STD '%s' is not a standard "
+                        "library directory while importing "
+                        "'%s'",
+                        search.explicit_root_display,
+                        import->path);
+                } else if (search.existing_root != NULL) {
                     char help[256];
                     char note[1024];
                     if (search.suggestion != NULL) {
                         snprintf(help, sizeof help,
                                  "did you mean 'std::%s'?",
                                  search.suggestion);
+                    } else if (search.explicit_env) {
+                        snprintf(help, sizeof help,
+                                 "check FREYA_STD points at "
+                                 "the standard library "
+                                 "directory, or unset it to "
+                                 "use the installed library");
                     } else {
                         snprintf(help, sizeof help,
                                  "check the spelling against "
                                  "the modules in the standard "
                                  "library");
                     }
-                    snprintf(note, sizeof note,
-                             "standard library root: %s",
-                             search.existing_root_display);
+                    if (search.explicit_env) {
+                        snprintf(note, sizeof note,
+                                 "standard library root: %s "
+                                 "(from FREYA_STD; no other "
+                                 "location was searched)",
+                                 search.existing_root_display);
+                    } else {
+                        snprintf(note, sizeof note,
+                                 "standard library root: %s",
+                                 search.existing_root_display);
+                    }
                     freya_diag_add_note(
                         loader->arena, loader->diags,
                         import->span,
