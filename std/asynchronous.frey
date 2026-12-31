@@ -18,9 +18,16 @@ COMMENT
 	to a return, a field, a container, or a value parameter,
 	or by spawning it into a TaskGroup whose join observes it.
 	Discarding, overwriting, or leaving a task unconsumed at
-	scope exit is a compile error. task.is_done() and
+	scope exit is a compile error. Storing a task in a local
+	container or field transfers the obligation to that place:
+	it must be consumed from there, by reading the element or
+	field out, iterating the container, or transferring the
+	whole container or struct. task.is_done() and
 	task.cancel() borrow the task and do not consume it; a
-	reference parameter borrows it the same way.
+	reference parameter borrows it the same way, and consuming
+	through a reference parameter is a compile error. DEFER
+	AWAIT, DEFER detach_task, and DEFER AWAIT group.join()
+	consume at scope exit.
 	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION spawn_task(IMMUTABLE VALUE future: Future OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Task OF T:
@@ -78,8 +85,9 @@ COMMENT
 	failure, chaining a sibling cleanup failure. Cancelling
 	the join cancels every child the same way. The group is
 	owned like a task: leaving it unjoined and undetached is
-	a compile error, and spawning into a joined or detached
-	group through a copy is a runtime error.
+	a compile error, and spawning into a group after it was
+	joined, detached, or transferred is a compile error
+	through every name for the group.
 	Import with: FROM std::asynchronous IMPORT TaskGroup
 	  END DESCRIPTION
 END COMMENT

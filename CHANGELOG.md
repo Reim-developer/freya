@@ -50,6 +50,21 @@ in the superseded 0.2.0 section.
   settle, propagates the first failure by completion order
   after cancelling the remaining children, and propagates
   cleanup failures. Cancelling a join cancels its children.
+  Storing a task or group in a local container, struct field,
+  tuple, or enum payload transfers the obligation to that
+  place: scope exit, overwrite, clear, and removal without
+  consuming each stored task are `E1604` naming the place,
+  reading an element or field out transfers it exactly once,
+  and a reference alias shares its owner's state, so spawning
+  into a joined, detached, or transferred group is a compile
+  error through every name. Untrackable stores and reads
+  (`SHARED` containers, dynamic map keys and indexes,
+  reference parameters and captures, map `get`, `clone()` and
+  `share()`) are plain compile errors. Inside an asynchronous
+  function `DEFER` may await: `DEFER AWAIT task`, `DEFER
+  detach_task(task)`, and `DEFER AWAIT group.join()` count as
+  the one consumption at scope exit, borrowing before exit is
+  fine, and a borrow-only cleanup consumes nothing.
 - The canonical layout puts a block `END` half a tab past
   its opener: the body indents one tab, the `END` line sits
   two spaces past the opener, and a top-level `END` stays at

@@ -62,9 +62,36 @@ and do not consume it: cancellation requests delivery, and
 the task still needs an `AWAIT` to observe the outcome or a
 `detach_task` to discard it explicitly. A reference parameter
 borrows the same way, and the caller still owns the task; a
-value parameter transfers ownership to the callee. A task
-cannot cross a channel or a thread boundary, because it names
-suspended execution in one heap.
+value parameter transfers ownership to the callee. Consuming
+or storing through a reference parameter or capture is a
+compile error, because the owner still consumes the task
+exactly once. A task cannot cross a channel or a thread
+boundary, because it names suspended execution in one heap.
+
+Storing a task or group in a local array, map, set, tuple,
+enum payload, or struct field transfers the obligation to
+that place. Scope exit, overwriting the place or its
+container, clearing the container, and removing an element
+without consuming each stored task are compile errors
+(`E1604`) naming the place, as in `holder.task` or
+`tasks AT 0`. Reading an element or field into a binding,
+awaiting it, or detaching it transfers the obligation out of
+the place exactly once; iterating a container with `FOR` and
+consuming the loop binding consumes every stored task, and
+transferring the whole container or struct (a return, a value
+parameter, a field or element store, or a new binding)
+transfers every obligation under it. A reference alias names
+the same place as its owner: consuming through either name
+marks the place consumed, borrowing through either is fine,
+and use after consumption through either name is a compile
+error. Stores and reads that cannot be tracked are plain
+compile errors instead of silent drops: storing into a
+`SHARED` container, under a dynamic map key, or through a
+reference; consuming through a dynamic index, a map `get`,
+a `clone()` or `share()`, an iterator adapter snapshot, or a
+reference result. A container or struct received by value
+must likewise be drained, consumed from its places, or
+transferred onward before scope exit.
 
 `detach_task(task)`, imported explicitly from
 `std::asynchronous`, consumes the task and lets it run
@@ -75,10 +102,22 @@ deferred cleanups run, and its cleanup failure or `exit` is
 suppressed under the `block_on_task` result, because detach
 was written. A detached failure nobody observes is suppressed
 the same way. A pending task that was neither awaited,
-joined, nor detached - reachable at the boundary only through
-a field, container, or other transfer - is a runtime error
-naming the pending task: it is cancelled, its cleanups run,
-and a cleanup failure chains into the error, never suppressed.
+joined, nor detached and still reaches the boundary is a
+runtime error naming the pending task: it is cancelled, its
+cleanups run, and a cleanup failure chains into the error,
+never suppressed. Checked source cannot leave a stored task
+behind, so the boundary is the backstop, not the checker.
+
+Inside an asynchronous function, `DEFER` may await: `DEFER
+AWAIT task`, `DEFER detach_task(task)`, `DEFER
+detach_group(group)`, and `DEFER AWAIT group.join()` count as
+the one consumption, deferred to scope exit, and the cleanup
+future is driven to completion there. Borrowing the task in
+the body before exit, with `is_done` or `cancel`, is fine; a
+second consumption anywhere, and a cleanup capturing an
+already consumed task, are compile errors. A borrow-only
+cleanup such as `DEFER print(task.is_done())` consumes
+nothing, so the body still consumes the task itself.
 
 ## Task groups
 
@@ -95,9 +134,11 @@ chains into the join error. Cancelling the join cancels every
 child the same way. The group is owned like a task: leaving
 it unjoined and undetached is a compile error.
 `detach_group(group)` consumes the group and detaches every
-task spawned into it. Spawning into a joined or detached
-group through a copy or a reference alias is a runtime error.
-Groups nest, and a group may spawn inside a task.
+task spawned into it. Spawning into a group after it was
+joined, detached, or transferred is a compile error through
+every name for the group: the binding, a reference alias, a
+struct field, or a container element. Groups nest, and a
+group may spawn inside a task.
 
 ```freya run
 FROM std IMPORT asynchronous

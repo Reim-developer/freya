@@ -405,7 +405,14 @@ dropped, not when it yields; a suspended future's cleanups run
 when it is dropped or cancelled. The cleanup expression captures
 variables implicitly, so it observes the value at exit
 time; `DEFER` and `USING` cleanups take no
-capture list.
+capture list. Inside an asynchronous function a cleanup may
+`AWAIT`: the cleanup is an asynchronous cleanup driven to
+completion at scope exit, so `DEFER AWAIT task` and `DEFER
+AWAIT group.join()` consume the task or group at exit.
+`DEFER detach_task(task)` and `DEFER detach_group(group)`
+consume the same way. Borrowing before exit is fine, a second
+consumption is a compile error (`E1604`), and a borrow-only
+cleanup consumes nothing.
 If a cleanup itself fails or calls `exit`, the remaining
 cleanups still run; the first failure or exit propagates, and a
 cleanup failure or exit during unwinding never replaces the

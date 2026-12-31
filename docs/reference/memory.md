@@ -242,8 +242,13 @@ The rules are explicit:
   (one declaring `REPRESENTATION`) cannot contain a
   reference field. Passing a reference binding as a
   plain value dereferences and copies, as usual.
-- `void`, `pointer`, `Callback`, `Future`, `Task`, and
-  `Iterator` cannot be aliased. A concrete value cannot convert
+- `void`, `pointer`, `Callback`, `Future`, and `Iterator`
+  cannot be aliased. A `Task` or `TaskGroup` reference
+  binding or parameter borrows the owned value: `is_done`,
+  `cancel`, and `group.spawn` borrow through it, consuming
+  through a reference parameter or capture is a compile
+  error, and a local reference alias names the same place
+  as its owner for task ownership. A concrete value cannot convert
   to `SHARED DYNAMIC Trait` with `AS` in reference context; bind
   the dynamic value first, then alias that binding.
 
