@@ -427,9 +427,10 @@ CI. The sandbox is explicit in `FreyaEmbedConfig`:
 - `instruction_budget` counts bytecode instructions and
   disables the JIT for the run, so native loops cannot bypass
   the count. Exceeding it is an ordinary runtime error.
-- `memory_cap` bounds accounted live heap bytes. Exceeding it
-  unwinds the call and releases its heap; the VM stays usable
-  for the next call.
+- `memory_cap` bounds accounted live heap bytes and disables
+  the JIT for the run, so cap recovery unwinds on the
+  bytecode VM. Exceeding it unwinds the call and releases
+  its heap; the VM stays usable for the next call.
 
 Values crossing the boundary are trees: void, integer, float,
 boolean, string, array, map, structure, tuple, enumeration (including

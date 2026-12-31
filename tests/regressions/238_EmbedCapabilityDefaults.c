@@ -80,7 +80,7 @@ static void assert_denied(FreyaEmbedVm *vm) {
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
         freya_embed_call(vm, "pure", NULL, 0, &result, NULL));
-    TEST_ASSERT_EQUAL_INT64(7, result.integer_value);
+    TEST_ASSERT_EQUAL_INT(7, (int)result.integer_value);
     freya_embed_value_free(&result);
 }
 

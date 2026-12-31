@@ -126,6 +126,13 @@ static void vm_init(FreyaVm *vm, FreyaArena *arena,
            run stays on the bytecode VM so the cap is exact. */
         vm->options.jit_enabled = 0;
     }
+    if (options.memory_cap != 0) {
+        /* Cap recovery longjmps to the call boundary; it
+           cannot unwind native frames, whose saved stack
+           buffers would leak. A capped run stays on the
+           bytecode VM, like a budgeted run. */
+        vm->options.jit_enabled = 0;
+    }
     freya_runtime_set_memory_cap(options.memory_cap);
     if (options.memory_cap_jump != NULL) {
         freya_runtime_set_memory_cap_handler(memory_cap_handler,

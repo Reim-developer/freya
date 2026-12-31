@@ -22,8 +22,10 @@
  * at its call site. The instruction budget counts bytecode
  * instructions and disables the JIT for the run, so native
  * loops cannot bypass it. The memory cap bounds accounted live
- * heap bytes; exceeding it unwinds the call, releases its
- * heap, and leaves the VM usable for the next call. Budget
+ * heap bytes and likewise disables the JIT for the run, so
+ * cap recovery unwinds on the bytecode VM; exceeding it
+ * unwinds the call, releases its heap, and leaves the VM
+ * usable for the next call. Budget
  * and capability failures are ordinary runtime errors.
  *
  * Threading: a VM is used from one thread at a time. Freya
