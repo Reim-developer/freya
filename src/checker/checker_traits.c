@@ -414,9 +414,123 @@ void freya_checker_check_implement_supertraits(FreyaChecker *checker,
    all hashable. Floats are excluded (NaN), as are arrays, maps,
    sets, structs, functions, and iterators, whose identity or
    mutation would make a stored hash unstable. An abstract type
-   parameter is hashable only with an explicit Hash bound. */
-int freya_checker_type_is_hashable(FreyaChecker *checker,
-                                   const FreyaType *type) {
+   parameter is hashable only with an explicit Hash bound.
+
+   A recursive enumeration is hashable coinductively, as it is
+   comparable in scalar_equality_type_seen: re-entering a
+   declaration already being checked is not new evidence
+   against hashability, because every value of the type is
+   finite and hashing descends its payloads to a leaf. The
+   re-entry still checks the type arguments the declaration
+   actually hashes through, so an instantiation that reaches
+   a float payload through a different instantiation of the
+   same declaration (Bad OF integer wrapping Bad OF float,
+   say) stays non-hashable, and an instantiation that
+   expands its arguments on every unfolding terminates
+   instead of unfolding forever. A parameter the payloads never hash
+   through does not constrain the instantiation: an
+   enumeration that ignores its parameter is hashable at
+   every instantiation, float included, because no value of
+   it contains one. */
+
+typedef struct {
+    const FreyaEnumDecl *decl;
+    size_t param;
+} HashableParamSeen;
+
+/* Whether the named parameter occurs in a position hashing
+   descends: a tuple field, an enum payload, or a type
+   argument of an enumeration whose corresponding parameter
+   is itself hashed through. Occurrences inside containers
+   do not count: a container payload is non-hashable on its
+   own, whatever it holds. */
+static int hashable_param_relevant(FreyaChecker *checker,
+                                   const FreyaEnumDecl *decl,
+                                   size_t param, FreyaVec *seen);
+
+static int hashable_type_mentions(FreyaChecker *checker,
+                                  const FreyaType *type,
+                                  const char *param_name,
+                                  FreyaVec *seen) {
+    size_t i;
+    if (type == NULL) return 0;
+    if (type->kind == FREYA_TYPE_PARAM) {
+        return type->struct_name != NULL &&
+               strcmp(type->struct_name, param_name) == 0;
+    }
+    if (type->kind == FREYA_TYPE_TUPLE) {
+        for (i = 0; i < type->params.count; i++) {
+            if (hashable_type_mentions(
+                    checker,
+                    *(FreyaType *const *)freya_vec_get(&type->params,
+                                                       i),
+                    param_name, seen)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if (type->kind == FREYA_TYPE_ENUM) {
+        const FreyaEnumDecl *decl =
+            freya_checker_find_enum(checker, type->struct_name);
+        if (decl == NULL) return 0;
+        for (i = 0; i < type->type_args.count &&
+                    i < decl->type_params.count;
+             i++) {
+            if (hashable_param_relevant(checker, decl, i, seen) &&
+                hashable_type_mentions(
+                    checker,
+                    *(FreyaType *const *)freya_vec_get(
+                        &type->type_args, i),
+                    param_name, seen)) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/* Least fixed point: a parameter reached only through its own
+   declaration's recursion, with no payload hashing through it
+   directly, is not relevant. The seen set is the path being
+   explored, so a cycle answers irrelevant and a direct
+   occurrence elsewhere in the declaration still counts. */
+static int hashable_param_relevant(FreyaChecker *checker,
+                                   const FreyaEnumDecl *decl,
+                                   size_t param, FreyaVec *seen) {
+    const FreyaTypeParam *type_param;
+    size_t i;
+    size_t mark = seen->count;
+    int relevant = 0;
+    for (i = 0; i < seen->count; i++) {
+        const HashableParamSeen *entry =
+            (const HashableParamSeen *)freya_vec_get(seen, i);
+        if (entry->decl == decl && entry->param == param) {
+            return 0;
+        }
+    }
+    {
+        HashableParamSeen entry;
+        entry.decl = decl;
+        entry.param = param;
+        FREYA_VEC_PUSH(checker->arena, seen, HashableParamSeen,
+                       entry);
+    }
+    type_param = (const FreyaTypeParam *)freya_vec_get(
+        &decl->type_params, param);
+    for (i = 0; i < decl->variants.count && !relevant; i++) {
+        const FreyaEnumVariant *variant =
+            (const FreyaEnumVariant *)freya_vec_get(&decl->variants,
+                                                    i);
+        relevant = hashable_type_mentions(checker, variant->payload,
+                                          type_param->name, seen);
+    }
+    seen->count = mark;
+    return relevant;
+}
+
+static int hashable_seen(FreyaChecker *checker,
+                         const FreyaType *type, FreyaVec *seen) {
     size_t i;
     switch (type->kind) {
     case FREYA_TYPE_INTEGER:
@@ -430,10 +544,11 @@ int freya_checker_type_is_hashable(FreyaChecker *checker,
         return 1;
     case FREYA_TYPE_TUPLE:
         for (i = 0; i < type->params.count; i++) {
-            if (!freya_checker_type_is_hashable(
+            if (!hashable_seen(
                     checker,
                     *(FreyaType *const *)freya_vec_get(&type->params,
-                                                       i))) {
+                                                       i),
+                    seen)) {
                 return 0;
             }
         }
@@ -443,6 +558,38 @@ int freya_checker_type_is_hashable(FreyaChecker *checker,
         if (checker == NULL) return 0;
         decl = freya_checker_find_enum(checker, type->struct_name);
         if (decl == NULL) return 0;
+        for (i = 0; i < seen->count; i++) {
+            if (*(const FreyaEnumDecl *const *)freya_vec_get(
+                    seen, i) == decl) {
+                /* Coinductive re-entry: the payload templates
+                   are already being checked; only the
+                   arguments this instantiation hashes through
+                   are new evidence. */
+                size_t j;
+                for (j = 0; j < type->type_args.count; j++) {
+                    FreyaVec relevance_seen;
+                    if (j < decl->type_params.count) {
+                        freya_vec_init(&relevance_seen,
+                                       sizeof(HashableParamSeen));
+                        if (!hashable_param_relevant(
+                                checker, decl, j,
+                                &relevance_seen)) {
+                            continue;
+                        }
+                    }
+                    if (!hashable_seen(
+                            checker,
+                            *(FreyaType *const *)freya_vec_get(
+                                &type->type_args, j),
+                            seen)) {
+                        return 0;
+                    }
+                }
+                return 1;
+            }
+        }
+        FREYA_VEC_PUSH(checker->arena, seen, const FreyaEnumDecl *,
+                       decl);
         for (i = 0; i < decl->variants.count; i++) {
             const FreyaEnumVariant *variant =
                 (const FreyaEnumVariant *)freya_vec_get(&decl->variants,
@@ -455,7 +602,7 @@ int freya_checker_type_is_hashable(FreyaChecker *checker,
                     checker, payload, &decl->type_params,
                     &type->type_args);
             }
-            if (!freya_checker_type_is_hashable(checker, payload)) {
+            if (!hashable_seen(checker, payload, seen)) {
                 return 0;
             }
         }
@@ -480,6 +627,13 @@ int freya_checker_type_is_hashable(FreyaChecker *checker,
     default:
         return 0;
     }
+}
+
+int freya_checker_type_is_hashable(FreyaChecker *checker,
+                                   const FreyaType *type) {
+    FreyaVec seen;
+    freya_vec_init(&seen, sizeof(const FreyaEnumDecl *));
+    return hashable_seen(checker, type, &seen);
 }
 
 static int primitive_satisfies(const FreyaType *type,
