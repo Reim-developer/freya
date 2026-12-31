@@ -20,10 +20,17 @@ Depend on it explicitly from `deps.frey`, naming the
 subdirectory and the exact revision:
 
 ```text
-variable hippo: deps::Dependency = d.git("hippo",
-    "https://github.com/Reim-developer/freya.git",
-    rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
-    subdir: "libs/hippo")
+FROM std IMPORT deps
+
+PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
+	d.package("app", version: "0.1.0")
+	IMMUTABLE VALUE VARIABLE hippo: deps::Dependency = d.git("hippo",
+		"https://github.com/Reim-developer/freya.git",
+		rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
+		subdir: "libs/hippo")
+
+	RETURN d.manifest(ARRAY hippo END)
+END FUNCTION manifest
 ```
 
 `freya pkg install` installs only this directory,
@@ -37,20 +44,18 @@ import it by crate name:
 ```text
 FROM hippo IMPORT hippo
 
-private function adds() returns hippo::Outcome:
-    mutable variable ctx: hippo::Context = hippo::context()
-    ctx.eq_integer("addition", 1 + 2, 3)
-    ctx.contains("substring", "hippopotamus", "popo")
-    return ctx.outcome()
-end
+PRIVATE FUNCTION adds() RETURNS IMMUTABLE VALUE hippo::Outcome:
+	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
+	ctx.eq_integer("addition", 1 + 2, 3)
+	ctx.contains("substring", "hippopotamus", "popo")
 
-private function main() returns integer:
-    return hippo::run_main([
-        hippo::suite("example", [
-            hippo::test_case("adds", adds),
-        ]),
-    ])
-end
+	RETURN ctx.outcome()
+END FUNCTION adds
+
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
+	RETURN hippo::run_main(ARRAY hippo::suite("example", ARRAY hippo::test_case("adds", adds), END),
+	END)
+END FUNCTION main
 ```
 
 The runner takes `--list`, `--filter <text>`, and

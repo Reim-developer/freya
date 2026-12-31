@@ -289,7 +289,8 @@ const std::vector<std::string> &coreMethodsFor(
     if (typeName == "string") {
         return stringMethods;
     }
-    if (typeName.ends_with("[]")) {
+    if (typeName.starts_with("ARRAY OF ") ||
+        typeName.starts_with("SHARED ARRAY OF ")) {
         return arrayMethods;
     }
     if (typeName == "Map") {

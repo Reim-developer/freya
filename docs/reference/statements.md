@@ -26,23 +26,22 @@ statement  = variable | bind | expr-stmt
            | "BREAK" | "CONTINUE" | return | yield
            | defer | using | "DO" "NOTHING" ;
 defer      = "DEFER" expr ;
-using      = "USING" [ "SHADOW" ] ident ":" type "=" expr ":" block
-             "END" ;
+using      = "USING" mode [ "SHADOW" ] ident ":" type "=" expr ":"
+             block "END" ;
 yield      = "YIELD" expr ;
-variable   = [ "MUTABLE" ] [ "SHADOW" ] [ "REFERENCE" ]
-             "VARIABLE" ident ":" type "=" expr
-           | [ "MUTABLE" ] "VARIABLE" "(" bindings ")" "=" expr ;
+mode       = ( "MUTABLE" | "IMMUTABLE" )
+             ( "VALUE" | "REFERENCE" ) ;
+variable   = mode [ "SHADOW" ] "VARIABLE" ident ":" type "=" expr
+           | "VARIABLE" "(" bindings ")" "=" expr ;
 bindings   = binding { "," binding } [ "," ] ;
-binding    = [ "MUTABLE" ] [ "SHADOW" ] [ "REFERENCE" ] ident
-             ":" type | "_" ;
+binding    = mode [ "SHADOW" ] ident ":" type | "_" ;
 bind       = "BIND" expr "TO" target ;
 target     = ident { "." ident | "AT" expr } ;
 if         = "IF" expr ":" block
              { "ELSE IF" expr ":" block }
              [ "ELSE" ":" block ] "END" ;
 while      = "WHILE" expr ":" block "END" ;
-for        = "FOR" [ "MUTABLE" ] [ "SHADOW" ]
-             [ "REFERENCE" | "VARIABLE" ] ident ":" type "IN" expr
+for        = "FOR" mode [ "SHADOW" ] ident ":" type "IN" expr
              ":" block "END" ;
 match-stmt = "MATCH" expr ":"
              { "CASE" pattern [ "IF" expr ]
@@ -54,7 +53,7 @@ select-case = "CASE" [ select-binding "=" ] expr "." "recv" "(" ")" ":"
                 ":" block "END"
             | "CASE" "AFTER" "(" expr ")" ":" block "END"
             | "DEFAULT" ":" block "END" ;
-select-binding = [ "SHADOW" ] ident | "_" ;
+select-binding = mode [ "SHADOW" ] ident | "_" ;
 return     = "RETURN" [ expr ] ;
 ```
 
@@ -64,14 +63,15 @@ declarations, plus test blocks.
 
 ## Bindings
 
-`VARIABLE` declares an immutable variable; `MUTABLE VALUE VARIABLE` declares a
-mutable one. Loop variables
-are immutable unless declared `FOR MUTABLE VALUE name: TYPE IN ...:`,
-match bindings are immutable, and parameters are immutable unless
-declared `MUTABLE VALUE VARIABLE`. A `MUTABLE VALUE VARIABLE` parameter is a mutable
-local copy. A `BIND` target must start from a mutable
-variable; binding to an immutable variable is diagnosed with a
-suggestion to declare it `MUTABLE VALUE VARIABLE`. Type annotations are
+Every binding writes both mode axes: `IMMUTABLE VALUE VARIABLE`
+declares an immutable value variable, `MUTABLE VALUE VARIABLE` a
+mutable one, and `REFERENCE` in place of `VALUE` aliases a place
+instead of copying it. Loop variables, match bindings, and
+parameters carry the same mode prefix without `VARIABLE`, as in
+`FOR MUTABLE VALUE name: TYPE IN ...:`. A `MUTABLE VALUE`
+parameter is a mutable local copy. A `BIND` target must start
+from a mutable variable; binding to an immutable variable is
+diagnosed with a suggestion to declare it `MUTABLE VALUE VARIABLE`. Type annotations are
 required: omitting one is diagnosed at the binding name with the
 expected annotation and, when the initializer type is known, a concrete
 suggested type. Strings are immutable: there is no `BIND` through a
@@ -80,18 +80,18 @@ string index.
 Destructuring binds every tuple element at once: `VARIABLE (IMMUTABLE VALUE q: integer,
 IMMUTABLE VALUE r: integer) = divmod(17, 5)`. Binding types are required and must match
 the element types; the binding count must equal the tuple arity. `_`
-discards an element and needs no type. Plain `VARIABLE` destructuring
-makes every named binding immutable; `MUTABLE VALUE VARIABLE` destructuring
-makes every named binding mutable. Destructuring is not nested: a
+discards an element and needs no type. The outer `VARIABLE`
+carries no mode; every named element carries its own, so one
+destructuring may mix immutable, mutable, value, and reference
+bindings. Destructuring is not nested: a
 binding is a name, not a pattern. The initializer evaluates once, before
 any binding is declared, so bindings cannot refer to each other.
 
 A binding that shadows a visible outer name must say so with
-`SHADOW`, in modifier order `MUTABLE`, `SHADOW`, `REFERENCE`,
-`VARIABLE`: `IMMUTABLE VALUE SHADOW VARIABLE count: integer = count + 1` reads the
+`SHADOW`, after the complete mode and before `VARIABLE`: `IMMUTABLE VALUE SHADOW VARIABLE count: integer = count + 1` reads the
 outer `count` in its initializer, binds the new one for the rest
 of the scope, and restores the outer binding at scope exit. The
-same marker applies to parameters (`SHADOW width: integer`), loop
+same marker applies to parameters (`IMMUTABLE VALUE SHADOW width: integer`), loop
 variables (`FOR IMMUTABLE VALUE SHADOW item: string IN items:`), pattern bindings
 (`CASE Success(IMMUTABLE VALUE SHADOW value):`), destructuring bindings, select
 bindings, and `USING` resources. The visible outer names include
@@ -123,7 +123,7 @@ VARIABLE` when the binding may rebind to another place.
 Destructuring marks each reference binding individually,
 `VARIABLE (IMMUTABLE REFERENCE a: Counter, IMMUTABLE VALUE b: integer) = pair`, and
 `FOR IMMUTABLE REFERENCE item: T IN xs:` aliases each array element.
-Pattern bindings take the same prefix: `CASE Some(REFERENCE
+Pattern bindings take the same prefix: `CASE Some(IMMUTABLE REFERENCE
 n):`. See [Memory and sharing](memory.md#reference-binding).
 
 ```freya run
@@ -485,8 +485,8 @@ a local declared after a cleanup registration is released
 before that cleanup runs, and a suspended generator or
 future held by a local runs its own cleanups at that point
 in the order, in the VM and the JIT alike:
-falling off the block, `RETURN`, `BREAK`, `CONTINUE`, the `?`
-early return, a runtime error unwinding through the frame, and
+falling off the block, `RETURN`, `BREAK`, `CONTINUE`, the
+`OTHERWISE ERROR` early return, a runtime error unwinding through the frame, and
 asynchronous task cancellation. A generator's cleanups run when the
 generator finishes or fails, or when a suspended generator is
 dropped, not when it yields; a suspended future's cleanups run

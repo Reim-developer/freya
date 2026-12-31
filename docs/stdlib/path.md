@@ -12,7 +12,7 @@ FROM std IMPORT path
 | --- | --- |
 | `basename(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string` | Final component: `basename("a/b/c.txt")` is `"c.txt"`. A trailing separator is ignored; the root has an empty basename. |
 | `dirname(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string` | Everything before the final component: `dirname("a/b")` is `"a"`, `dirname("b")` is `"."`, `dirname("/b")` is `"/"`. |
-| `extension(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string` | Extension without the dot, or `""` when there is none. A leading dot in the basename does not start an extension. |
+| `extension(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string` | Extension without the dot, or `EMPTY STRING` when there is none. A leading dot in the basename does not start an extension. |
 | `stem(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string` | Basename without its extension. |
 | `is_absolute(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE boolean` | Whether the path starts with a separator or a Windows drive form such as `C:/...`. |
 | `join(IMMUTABLE VALUE left: string, IMMUTABLE VALUE right: string) RETURNS IMMUTABLE VALUE string` | Joins with `/`. An absolute right side replaces the left; an empty side yields the other. |

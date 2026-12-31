@@ -304,11 +304,12 @@ the same binding twice is a compile error (E1402) whose help
 names the exact list to write.
 
 What a capture means depends on the binding, not on the list.
-A `VARIABLE` binding is captured by value at creation. The
-binding itself cannot be reassigned, and the closure holds
-its own copy of the value, although a captured array or map
-is the same heap value, so mutating its elements is visible
-through both. A `MUTABLE VALUE VARIABLE` binding
+An `IMMUTABLE VALUE VARIABLE` binding is captured by value at
+creation. The binding itself cannot be reassigned, and the
+closure holds its own copy of the value; a captured bare
+array or map copies on write, so mutating one side is not
+visible through the other, and only a `SHARED` container
+aliases. A `MUTABLE VALUE VARIABLE` binding
 is captured through a shared cell: assignment inside the
 closure is visible outside and in every other closure
 capturing the same `MUTABLE VALUE VARIABLE`, and assignment outside is

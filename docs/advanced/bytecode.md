@@ -59,7 +59,7 @@ on the right.
 | JUMP_IF_TRUE_KEEP | i32 offset | `boolean -> boolean` | Jump when true, keeping the value (short-circuit `OR`). |
 | CALL | u16 function, u16 argc | `arg... -> value` | Call a function; arguments become its first locals. |
 | CALL_BUILTIN | u8 builtin, u8 argc | `arg... -> value` | Call a builtin: `print`, `len`, `integer`, `float`, `assert`, or a math builtin. |
-| RETURN | | `value ->` | Release frame locals and operand temporaries below the value, then return value to the caller. The `?` early return relies on this to fire mid-expression. |
+| RETURN | | `value ->` | Release frame locals and operand temporaries below the value, then return value to the caller. The `OTHERWISE ERROR` early return relies on this to fire mid-expression. |
 | BUILD_ARRAY | u16 count | `value... -> array` | Build an array from count values, in order. |
 | BUILD_STRUCT | u16 structure, u16 count, count u16 field indexes | `value... -> structure` | Build a structure; values are in source order and each field index says where it lands. |
 | BUILD_STRUCT_FUSED | u16 structure, u16 count, count u16 field indexes, u16 fused count, fused count triples of u16 source position, u16 enumeration, u16 variant | `value... -> structure` | Build a structure like BUILD_STRUCT, except the value at each fused source position is the payload of the named enumeration variant: the payload slot is the tail of the structure field array allocation and the field holds the enumeration value pointing into that tail. A retained copy allocates its own payload slot, and a take that moves the enumeration out of its field materializes a private slot before it escapes. |

@@ -141,14 +141,11 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
                 return fn->name;
             }
             std::string callee = textOf(expr->left->text);
-            if (callee == "len" || callee == "integer") {
+            if (callee == "len") {
                 return "integer";
             }
-            if (callee == "float") {
-                return "float";
-            }
             if (callee == "args") {
-                return "string[]";
+                return "ARRAY OF string";
             }
         }
         return "";
@@ -159,7 +156,12 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
         }
         std::string elem = inferType(
             builder, vecPtrAt<FreyaExpr>(expr->args, 0), scope);
-        return elem.empty() ? "" : elem + "[]";
+        return elem.empty() ? ""
+                            : "ARRAY OF " +
+                                  (elem.starts_with("ARRAY OF ") ||
+                                           elem.starts_with("SHARED ")
+                                       ? "(" + elem + ")"
+                                       : elem);
     }
     case FREYA_EXPR_RANGE:
         return "range";
@@ -751,9 +753,15 @@ void walkStmt(Builder &builder, const FreyaStmt *stmt,
             if (iterable == "range") {
                 typeName = "integer";
                 inferred = true;
-            } else if (iterable.size() > 2 &&
-                       iterable.ends_with("[]")) {
-                typeName = iterable.substr(0, iterable.size() - 2);
+            } else if (iterable.starts_with("ARRAY OF ") ||
+                       iterable.starts_with("SHARED ARRAY OF ")) {
+                typeName = iterable.substr(
+                    iterable.starts_with("SHARED ") ? 16 : 9);
+                if (typeName.starts_with("(") &&
+                    typeName.ends_with(")")) {
+                    typeName =
+                        typeName.substr(1, typeName.size() - 2);
+                }
                 inferred = true;
             } else if (iterable == "string") {
                 typeName = "character";

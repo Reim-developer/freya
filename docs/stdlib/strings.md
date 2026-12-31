@@ -20,7 +20,7 @@ FROM std IMPORT strings
 | `strip_prefix(IMMUTABLE VALUE text: string, IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE Maybe OF string` | The remainder when `text` starts with `prefix`, else `None`. |
 | `strip_suffix(IMMUTABLE VALUE text: string, IMMUTABLE VALUE suffix: string) RETURNS IMMUTABLE VALUE Maybe OF string` | The remainder when `text` ends with `suffix`, else `None`. |
 | `is_blank(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE boolean` | Whether the trimmed string is empty. |
-| `truncate(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer) RETURNS IMMUTABLE VALUE string` | Truncates to at most `width` codepoints, ending with `"..."` when truncation happened and width leaves room for it. A non-positive width yields `""`. |
+| `truncate(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer) RETURNS IMMUTABLE VALUE string` | Truncates to at most `width` codepoints, ending with `"..."` when truncation happened and width leaves room for it. A non-positive width yields `EMPTY STRING`. |
 | `from_bytes(IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF string AND string` | Validates byte values 0..255 as UTF-8. Invalid input is `Failure("invalid UTF-8")`. |
 
 Core string methods (`split`, `trim`, `upper`, `replace`, parsing,

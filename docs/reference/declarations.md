@@ -106,7 +106,7 @@ order within their module.
 
 Visibility is explicit everywhere a declaration can be reached
 from outside its smallest enclosing scope: every top-level
-declaration, `USE` binding, structure and class field, class
+declaration, import binding, structure and class field, class
 method, property, static method and constructor, and implement
 method is declared with exactly one visibility tier:
 `PRIVATE`, `PUBLIC`, or `EXPORT`. There is no default;

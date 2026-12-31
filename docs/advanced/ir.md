@@ -15,7 +15,7 @@ resolved callee, and every enumeration variant and pattern carries
 its variant index. Module qualifiers are gone: names are the
 internal qualified names the loader produced, and the only
 qualifier that remains is the `builtin::` marker on a native
-primitive call. Imports and `USE` bindings do not exist in
+primitive call. Imports and import bindings do not exist in
 the IR; they were resolved before lowering.
 
 ## Invariants

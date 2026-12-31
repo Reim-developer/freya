@@ -38,7 +38,7 @@ everywhere in Freya: `heap.push OF integer(3)`, not `heap.push(3)`.
 
 ## Resolution
 
-`IMPORT std::<name> FROM std` names a standard library
+`FROM std IMPORT <name>` names a standard library
 module; no file extension is written. The loader searches,
 in order:
 

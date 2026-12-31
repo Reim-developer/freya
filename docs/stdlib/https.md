@@ -30,7 +30,7 @@ FROM std IMPORT https
 | `https::get_ca(url, ca_pem)` | `Result OF string AND string` | GET an `https://` URL verified against an explicit CA bundle in PEM form. |
 | `https::get_asynchronous(url)` | `Future OF (Result OF string AND string)` | Asynchronous form of `https::get`; the fetch runs off the event loop. |
 | `https::get_ca_asynchronous(url, ca_pem)` | `Future OF (Result OF string AND string)` | Asynchronous form of `https::get_ca`. |
-| `https::request(method, url, headers, body = "", max_redirects = 10, ...)` | `Result OF string AND string` | One request with explicit redirect and proxy policy; every policy argument has a name and a default, listed below. |
+| `https::request(method, url, headers, body = EMPTY STRING, max_redirects = 10, ...)` | `Result OF string AND string` | One request with explicit redirect and proxy policy; every policy argument has a name and a default, listed below. |
 | `https::request_asynchronous(method, url, headers, ...)` | `Future OF (Result OF string AND string)` | Asynchronous form of `https::request` with the same arguments; the whole redirect chain runs off the event loop. |
 | `https::request_full(method, url, headers, ...)` | `Result OF https::HttpResponse AND string` | The same arguments as `https::request`; `Success` carries `status`, `headers`, `body`, `cookies`, and `version` as typed fields. |
 | `https::request_full_asynchronous(method, url, headers, ...)` | `Future OF (Result OF https::HttpResponse AND string)` | Asynchronous form of `https::request_full`. |
@@ -183,12 +183,20 @@ with the same defaults as `request`. Verb methods return
 the full `HttpResponse` and update the session cookie jar
 from every response, so a login flow is:
 
-```text
-mutable variable session: https::Session = https::session()
-variable login: https::HttpResponse =
-    session.post_json(url, credentials) OTHERWISE ERROR
-variable page: https::HttpResponse =
-    session.get(account_url) OTHERWISE ERROR
+```freya check
+FROM std IMPORT https
+
+PRIVATE FUNCTION login(IMMUTABLE VALUE url: string,
+	IMMUTABLE VALUE account_url: string,
+	IMMUTABLE VALUE credentials: JsonValue) RETURNS IMMUTABLE VALUE Result OF https::HttpResponse AND string:
+	MUTABLE VALUE VARIABLE session: https::Session = https::session()
+	IMMUTABLE VALUE VARIABLE logged_in: https::HttpResponse =
+		session.post_json(url, credentials) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE page: https::HttpResponse =
+		session.get(account_url) OTHERWISE ERROR
+
+	RETURN Success(page)
+END FUNCTION login
 ```
 
 Methods are `get`, `head`, `delete`, `post`, `put`,

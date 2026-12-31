@@ -508,8 +508,8 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VALUE h: harness::Harness) RETURN
 	h.write(path::join(root, "build.frey"), "FROM std IMPORT build\n" +
 		"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 		"\tIMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n" +
-		"\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n" +
-		"\treturn b.graph([app, tests])\n" + "END FUNCTION targets\n")
+		"\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\")\n" +
+		"\tRETURN b.graph(ARRAY app, tests END)\n" + "END FUNCTION targets\n")
 
 	IMMUTABLE VALUE VARIABLE dependent: process::Output =
 		h.run_full(ARRAY "test" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)

@@ -446,7 +446,7 @@
           "name": "variable.language.self.freya"
         },
         {
-          "match": "\\b(print|println|len|push|pop|assert|panic|exit|range|map|filter|fold|sum|str|type_of|input)\\b(?=\\s*\\()",
+          "match": "\\b(print|len|assert|assert_eq|assert_ne|assert_true|assert_false|panic|exit|args|env|thread_spawn|spawn_task|block_on_task|detach_task|detach_group)\\b(?=\\s*\\()",
           "name": "support.function.builtin.freya"
         }
       ]

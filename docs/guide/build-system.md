@@ -23,17 +23,19 @@ Single-file programs need no project:
 declaring one test target, its `src/main.frey` entry
 module, and a `tests/<name>_test.frey` test module.
 
-```text
+```freya check
 FROM std IMPORT build
 
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
-    b.crate("core", root: "lib/core.frey")
-    b.public_module("core::net",
-        files: ARRAY "lib/core/net/tcp.frey",
-                "lib/core/net/http.frey" END)
-    IMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test("core-tests", entry: "tests/core_test.frey")
-    RETURN b.graph(ARRAY tests END)
-END
+	b.crate("core", root: "lib/core.frey")
+	b.public_module("core::net",
+		files: ARRAY "lib/core/net/tcp.frey",
+			"lib/core/net/http.frey" END)
+	IMMUTABLE VALUE VARIABLE tests: build::Target =
+		b.freya_test("core-tests", entry: "tests/core_test.frey")
+
+	RETURN b.graph(ARRAY tests END)
+END FUNCTION targets
 ```
 
 ```sh
@@ -56,7 +58,8 @@ root is the directory holding it.
 
 The module tree is declared in the same graph: `b.crate`
 names a crate root file, `b.public_module` a module
-importable from outside its crate, and `b.module` a
+importable from outside its crate, `b.export_module` a
+module other packages may import, and `b.module` a
 private module. A module declaration names its files as a
 list, and several files form one module with merged
 declarations and module-private names across its files.

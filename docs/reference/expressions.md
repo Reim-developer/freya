@@ -54,11 +54,11 @@ match-arm   = "CASE" pattern [ "IF" expr ] "THEN" expr ;
 anonymous-function
             = [ "ASYNCHRONOUS" | "GENERATOR" ] "ANONYMOUS"
               "FUNCTION" [ capture-list ]
-              "(" [ params ] ")" "RETURNS" type
+              "(" [ params ] ")" "RETURNS" mode type
               ( "THEN" expr | ":" block "END" ) ;
 capture-list
-            = "CAPTURE" ident { "," ident }
-            | "AUTO" "CAPTURE" ;
+            = "CAPTURE" capture { "," capture } ;
+capture     = mode ident ;
 type-args   = "OF" type { ( "AND" | "TO" ) type } ;
 args        = arg { "," arg } ;
 arg         = [ ident ":" ] expr ;
@@ -332,7 +332,7 @@ See [Asynchronous and await](../guide/asynchronous.md) and
   `EQUAL` and `NOT EQUAL` compare place identity when at least one
   operand is a reference place; see
   [Memory and sharing](memory.md#reference-binding).
-- Chained comparisons (`1 < x < 10`): write `1 < x and x < 10`.
+- Chained comparisons: write `1 LESS THAN x AND x LESS THAN 10`.
 - Elvis and null-coalescing (`?:`, `??`): there is no null;
   `Maybe` with `MATCH` is the explicit form.
 - Spaceship comparison (`LESS THAN OR EQUAL GREATER THAN`): no ordering type exists to return.

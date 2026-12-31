@@ -155,16 +155,26 @@ JsonBuilder::Value Features::semanticTokens(
                                    token.range.length, type, 16});
                 continue;
             }
-            if (token.text == "STATIC" || token.text == "OVERLOAD" ||
-                token.text == "RETURNS" || token.text == "CONSTANT" ||
-                token.text == "GENERIC" || token.text == "WHERE" ||
-                token.text == "PROPERTY" ||
-                token.text == "CONSTRUCTOR" || token.text == "SELF" ||
-                token.text == "SET" || token.text == "TEST" ||
-                token.text == "IMMUTABLE" ||
-                token.text == "VALUE" ||
-                token.text == "REFERENCE" ||
-                token.text == "SETUP" || token.text == "TEARDOWN") {
+            static const char *const contextual[] = {
+                "STATIC", "OVERLOAD", "RETURNS", "CONSTANT",
+                "GENERIC", "WHERE", "PROPERTY", "CONSTRUCTOR",
+                "SELF", "SET", "TEST", "IMMUTABLE", "VALUE",
+                "REFERENCE", "SETUP", "TEARDOWN", "FROM",
+                "DYNAMIC", "REPRESENTATION", "OTHERWISE",
+                "CLASS", "ANONYMOUS", "CAPTURE", "FOREIGN",
+                "NATIVE", "LIBRARY", "SYMBOL", "SHADOW",
+                "SELECT", "DEFAULT", "AFTER", "DIV", "MAP",
+                "FIELD", "ABSENT", "ERROR", "PACKED",
+                "TRANSPARENT",
+            };
+            bool contextualKeyword = false;
+            for (const char *word : contextual) {
+                if (token.text == word) {
+                    contextualKeyword = true;
+                    break;
+                }
+            }
+            if (contextualKeyword) {
                 type = 13;
             } else {
                 type = 8;

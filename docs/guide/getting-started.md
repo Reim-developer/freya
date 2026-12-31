@@ -78,8 +78,8 @@ so declaration order does not matter.
 ## A first tour
 
 The next program uses variables, a loop, and string interpolation.
-`VARIABLE` declares an immutable binding and `MUTABLE VALUE VARIABLE` a
-mutable one:
+`IMMUTABLE VALUE VARIABLE` declares an immutable binding and
+`MUTABLE VALUE VARIABLE` a mutable one:
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:

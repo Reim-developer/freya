@@ -51,13 +51,15 @@ tested whatever its name, so tests colocated with ordinary code in
 In a project, tests are declared like every other target.
 `build.frey` names each test module with `b.freya_test`:
 
-```text
+```freya check
 FROM std IMPORT build
-public function targets(b: build::Builder) returns build::Graph:
-    variable tests: build::Target = b.freya_test("app-tests",
-        entry: "tests/app_test.frey")
-    return b.graph([tests])
-end
+
+PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
+	IMMUTABLE VALUE VARIABLE tests: build::Target =
+		b.freya_test("app-tests", entry: "tests/app_test.frey")
+
+	RETURN b.graph(ARRAY tests END)
+END FUNCTION targets
 ```
 
 `freya test` with no path arguments in a directory holding a
@@ -68,7 +70,8 @@ suite: a `*_test.frey` file in the project that no test target
 declares is a diagnostic naming the file and the declaration to
 add, and nothing runs, so the suite is never a silent subset.
 The project scan skips hidden directories and the root `build/`
-output and `vendor/` dependencies, which are not project source.
+output, which is not project source; packages resolve through
+the FreyaPackages store, never a `vendor/` directory.
 A declared entry that does not exist is a diagnostic naming the
 target and counts as a file error while the rest of the suite
 still runs. A project whose `build.frey` declares no test target
@@ -99,14 +102,14 @@ a test file does not need one.
 
 ## Test blocks
 
-```text
-test "name":
-	...
-end
+```freya test
+TEST "addition":
+	assert_eq(1 + 2, 3)
+END
 
-test "name" skip:
-	...
-end
+TEST "skipped example" skip:
+	assert_eq(1 + 2, 3)
+END
 ```
 
 The name is a string literal: non-empty, without a newline, and
@@ -178,7 +181,7 @@ math_test.frey:9:2: error: assert_eq failed: expected 43, got 42
 ```
 
 Values display as Freya literals: strings quoted and escaped,
-arrays as `[1, 2]`, structures as `NEW Point(x: 1, y: 2)`, enumerations as
+arrays as `ARRAY 1, 2 END`, structures as `NEW Point(x: 1, y: 2)`, enumerations as
 `Some(1)`, maps as `{"a": 1}`. Long values are truncated.
 
 ## Example tests
