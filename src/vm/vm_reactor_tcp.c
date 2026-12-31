@@ -31,17 +31,23 @@
  * detection until it finishes. Finishing (completion,
  * cancellation, or VM destroy detach) unlinks the wait,
  * settles the accounting, releases the future exactly once
- * on the loop thread, and stops the poll handle when its
+ * on the loop thread, and closes the poll handle when its
  * last wait leaves, before the caller releases its socket
  * borrow: the descriptor is therefore never closed while
  * an active poll handle watches it, which libuv forbids.
- * The stopped entry stays cached in the reactor for the
- * next wait on that socket instead of closing: libuv keeps
- * one io watcher per descriptor, so a closing entry and a
- * fresh entry for the same socket would clobber each
- * other's watcher, and a cancelled accept followed by a
- * new accept on one listener would hang. Entries close
- * only at reactor destroy.
+ * The entry never outlives its waits: a later socket may
+ * reuse the same value, but on Windows uv_poll_init
+ * captures that socket's base handle and a stopped entry
+ * may still hold submitted poll requests whose event mask
+ * suppresses a fresh submission, so a cached entry would
+ * watch the dead socket and the new wait would hang until
+ * its deadline (the same lifetime rule as the curl
+ * reactor, vm_reactor_curl.c). Closing is safe for a
+ * fresh entry on the same value or the same live socket:
+ * uv_close stops the old watcher synchronously, clearing
+ * the one-watcher-per-descriptor slot on POSIX, and the
+ * fresh entry resolves the socket's base handle on
+ * Windows.
  *
  * Closing a stream or listener from any thread wakes the
  * reactors waiting on its handle through a process-wide
@@ -181,12 +187,36 @@ void freya_vm_reactor_tcp_poll_close(uv_handle_t *handle) {
     free(entry);
 }
 
-/* Recomputes the armed interest from the waits and stops
-   and closes the poll handle when none remain. Loop thread
-   only. The entry unlinks from the reactor and the
-   registry before the close, so no new wait joins a
-   closing entry and no close notification touches it; the
-   close callback frees it. */
+/* Unlinks one poll entry and closes its handle: the entry
+   ends with its last wait, so no later socket that reuses
+   the value can inherit its watcher. The entry unlinks
+   from the reactor and the registry before the close, so
+   no new wait joins a closing entry and no close
+   notification touches it; the close callback frees it
+   and releases its reactor reference. */
+static void tcp_poll_entry_close(FreyaTcpPoll *entry) {
+    FreyaTcpPoll **link;
+    if (entry->closing) {
+        return;
+    }
+    entry->closing = 1;
+    for (link = &entry->reactor->tcp_polls; *link != NULL;
+         link = &(*link)->next_in_reactor) {
+        if (*link == entry) {
+            *link = entry->next_in_reactor;
+            break;
+        }
+    }
+    entry->next_in_reactor = NULL;
+    registry_remove(entry);
+    entry->events = 0;
+    uv_poll_stop(&entry->poll);
+    uv_close((uv_handle_t *)&entry->poll,
+             freya_vm_reactor_tcp_poll_close);
+}
+
+/* Recomputes the armed interest from the waits and closes
+   the poll handle when none remain. Loop thread only. */
 static void tcp_poll_rearm(FreyaTcpPoll *entry) {
     FreyaTcpWait *wait;
     int events = 0;
@@ -198,10 +228,7 @@ static void tcp_poll_rearm(FreyaTcpPoll *entry) {
         events |= wait->events;
     }
     if (events == 0) {
-        if (entry->events != 0) {
-            entry->events = 0;
-            uv_poll_stop(&entry->poll);
-        }
+        tcp_poll_entry_close(entry);
         return;
     }
     if (events != entry->events) {
@@ -411,20 +438,12 @@ void freya_vm_reactor_tcp_destroy(FreyaReactor *reactor) {
         free(track);
         detach(argument);
     }
-    /* Cached poll entries close here, the only place they
-       close: unlink from the registry first so no close
-       notification touches a closing entry, then stop and
-       close; the close callback frees the entry and
-       releases its reactor reference, on the loop thread or
-       the destroy reaper. */
+    /* Any poll entry still listed closes here; entries
+       whose last wait left already closed in rearm. The
+       close callback frees each entry and releases its
+       reactor reference, on the loop thread or the destroy
+       reaper. */
     while (reactor->tcp_polls != NULL) {
-        FreyaTcpPoll *entry = reactor->tcp_polls;
-        reactor->tcp_polls = entry->next_in_reactor;
-        entry->next_in_reactor = NULL;
-        entry->closing = 1;
-        registry_remove(entry);
-        uv_poll_stop(&entry->poll);
-        uv_close((uv_handle_t *)&entry->poll,
-                 freya_vm_reactor_tcp_poll_close);
+        tcp_poll_entry_close(reactor->tcp_polls);
     }
 }

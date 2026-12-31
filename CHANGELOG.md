@@ -24,6 +24,14 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Asynchronous HTTP and TCP readiness no longer reuses a
+  poll watcher across socket lifetimes. On Windows a new
+  socket reusing a closed socket's value could inherit
+  the dead socket's watcher and wait out the connect
+  timeout, so a slow response inside its read deadline
+  failed as `connect timeout exceeded`; each socket
+  lifetime now gets a fresh watcher, and the timeout
+  failure names the deadline that actually fired.
 - Async task ownership is explicit. A `Task OF T` and a
   `TaskGroup` are owned values consumed exactly once, by
   `AWAIT`, `detach_task`, transfer to a return, field,
