@@ -17,30 +17,30 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
             MATCH ch.recv():
                 CASE Some(IMMUTABLE VALUE v):
                     BIND total + v TO total
-                  END
+                END
 
                 CASE None:
                     BIND total + 0 TO total
-                  END
-              END
-          END
+                END
+            END
+        END
 
         RETURN total
       END)
 
     FOR IMMUTABLE VALUE i: integer IN 1..6:
         ch.send(i * 10)
-      END
+    END
 
     MATCH handle.join():
         CASE Success(IMMUTABLE VALUE v):
             print(v)
-          END
+        END
 
         CASE Failure(IMMUTABLE VALUE e):
             print(e)
-          END
-      END
+        END
+    END
 END FUNCTION main
 ```
 
@@ -173,26 +173,26 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     SELECT:
         CASE IMMUTABLE VALUE value = jobs.recv():
             print(value.value_or(-1))
-          END
+        END
 
         CASE IMMUTABLE VALUE ok = results.send(1):
             print(ok)
-          END
+        END
 
         DEFAULT:
             print("idle")
-          END
-      END
+        END
+    END
 
     SELECT:
         CASE IMMUTABLE VALUE value = jobs.recv():
             print(value.value_or(-1))
-          END
+        END
 
         CASE AFTER(10):
             print("timeout")
-          END
-      END
+        END
+    END
 END FUNCTION main
 ```
 

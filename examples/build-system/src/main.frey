@@ -5,7 +5,7 @@ COMMENT
 	The binary target's entry module. The core crate is
 	imported by its module-tree name, declared in
 	../build.frey, not by a path relative to this file.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(core::answer())

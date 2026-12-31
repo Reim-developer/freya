@@ -5,7 +5,7 @@ FROM std IMPORT process
 COMMENT
 	DESCRIPTION
 	Examples run with exact output, and check cleanly.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -23,7 +23,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.check("check {names AT i}", checked.status EQUAL 0 AND checked.stdout EQUAL EMPTY STRING,
 			"rc={checked.status} err={checked.stderr}")
 		BIND i + 1 TO i
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE generics: string = path::join(h.subject, "generics/main.frey")
 	IMMUTABLE VALUE VARIABLE generics_run: process::Output = h.run(ARRAY "run", generics END)
@@ -89,7 +89,7 @@ PRIVATE FUNCTION count_occurrences(IMMUTABLE VALUE text: string,
 		BIND count + 1 TO count
 		IMMUTABLE VALUE VARIABLE at: integer = index_of(rest, needle)
 		BIND rest AT (at + len(needle))..len(rest) TO rest
-	  END
+	END
 
 	RETURN count
 END FUNCTION count_occurrences
@@ -100,10 +100,10 @@ PRIVATE FUNCTION index_of(IMMUTABLE VALUE text: string,
 	WHILE i + len(needle) LESS THAN OR EQUAL len(text):
 		IF text AT i..(i + len(needle)) EQUAL needle:
 			RETURN i
-		  END
+		END
 
 		BIND i + 1 TO i
-	  END
+	END
 
 	RETURN len(text)
 END FUNCTION index_of

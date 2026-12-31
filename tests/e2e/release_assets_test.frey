@@ -40,7 +40,7 @@ COMMENT
 	they run everywhere except Windows; the workflow pins
 	run everywhere.
 	The subject path is the repository root.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -67,7 +67,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.check(release_messages AT i, release_exists AND release.contains(release_needles AT i),
 			"missing: {release_needles AT i}")
 		BIND i + 1 TO i
-	  END
+	END
 
 	h.check("release workflow does not assume a per-machine Program Files install",
 		release_exists AND NOT release.contains("ProgramFiles"),
@@ -81,7 +81,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.check(nightly_messages AT i, nightly_exists AND nightly.contains(nightly_needles AT i),
 			"missing: {nightly_needles AT i}")
 		BIND i + 1 TO i
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE linux_packages: string =
 		fs::read(path::join(h.subject, "packaging/linux/build-packages.sh")).value_or(EMPTY STRING)
@@ -100,7 +100,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.check(packaging_messages AT i, packaging_texts AT i.contains(packaging_needles AT i),
 			"missing: {packaging_needles AT i}")
 		BIND i + 1 TO i
-	  END
+	END
 
 	BIND checksum_checks(h, release, nightly) TO h
 	RETURN h.finish("release_assets", CHOOSE 20 WHEN h.is_windows() OTHERWISE 27)
@@ -116,7 +116,7 @@ PRIVATE FUNCTION checksum_checks(MUTABLE VALUE h: harness::Harness, IMMUTABLE VA
 		"nightly.yml does not publish a single CHECKSUMS.txt")
 	IF h.is_windows():
 		RETURN h
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE script: string = path::join(h.subject, "packaging/checksums.sh")
 	IMMUTABLE VALUE VARIABLE dir: string = h.temp_dir("checksums")
@@ -151,8 +151,8 @@ PRIVATE FUNCTION checksum_checks(MUTABLE VALUE h: harness::Harness, IMMUTABLE VA
 	FOR IMMUTABLE VALUE name: string IN h.list_dir(dir):
 		IF name.ends_with(".sha256"):
 			BIND TRUE TO scattered
-		  END
-	  END
+		END
+	END
 
 	h.check("checksums.sh produces no per-file .sha256 files", NOT scattered,
 		"a .sha256 file appeared beside CHECKSUMS.txt")

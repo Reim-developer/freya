@@ -10,7 +10,7 @@ COMMENT
 	      "https://github.com/Reim-developer/freya.git",
 	      rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
 	      subdir: "libs/hippo")
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
 	d.package("hippo", version: "0.1.0")

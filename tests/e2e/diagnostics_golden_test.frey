@@ -15,14 +15,14 @@ COMMENT
 	help line, or span fails here and must be reviewed case by
 	case, never regenerated blindly. The check total pins the
 	corpus size, so adding a case updates the pin on purpose.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
 	FOR IMMUTABLE VALUE name: string IN h.list_dir(h.subject):
 		IF NOT name.ends_with(".frey"):
 			CONTINUE
-		  END
+		END
 
 		IMMUTABLE VALUE VARIABLE case_file: string = path::join(h.subject, name)
 		IMMUTABLE VALUE VARIABLE snapshot_name: string = "{path::stem(name)}.txt"
@@ -43,7 +43,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 			"--- expected ---\n{expected}--- actual ---\n{actual}" WHEN
 			snapshot_exists OTHERWISE "missing snapshot {snapshot_name}"
 		h.check(name, snapshot_exists AND actual EQUAL expected, detail)
-	  END
+	END
 
 	RETURN h.finish("diagnostics_golden", 28)
 END FUNCTION main

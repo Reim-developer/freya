@@ -24,7 +24,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE total: integer = 0
     FOR IMMUTABLE VALUE p: Point IN points:
         BIND total + manhattan(p) TO total
-      END
+    END
 
     print(total)
 END FUNCTION main
@@ -50,11 +50,11 @@ IMPLEMENT Counter:
         IMMUTABLE VALUE VARIABLE value: integer = SELF.current
         BIND SELF.current + 1 TO SELF.current
         RETURN value
-      END FUNCTION advance
+    END FUNCTION advance
 
     PUBLIC FUNCTION remaining(IMMUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE integer:
         RETURN SELF.limit - SELF.current
-      END FUNCTION remaining
+    END FUNCTION remaining
 END IMPLEMENT Counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -91,11 +91,11 @@ PRIVATE CLASS Account:
     PUBLIC CONSTRUCTOR(IMMUTABLE VALUE owner: string, IMMUTABLE VALUE opening: integer):
         BIND owner TO SELF.owner
         BIND opening TO SELF.balance
-      END CONSTRUCTOR
+    END CONSTRUCTOR
 
     PUBLIC FUNCTION describe(IMMUTABLE VALUE SELF: Account) RETURNS IMMUTABLE VALUE string:
         RETURN "{SELF.owner}: {SELF.balance}"
-      END FUNCTION describe
+    END FUNCTION describe
 END CLASS Account
 
 PRIVATE CLASS Duo:
@@ -259,7 +259,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(len(scores))
     FOR IMMUTABLE VALUE entry: (string, integer) IN scores:
         print(entry.0)
-      END
+    END
 
     IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 1, 2, 3 }
     print(2 IN seen)

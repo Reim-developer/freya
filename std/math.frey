@@ -2,7 +2,7 @@ COMMENT
 	DESCRIPTION
 	Math utilities, written in Freya.
 	Import with: FROM std IMPORT math
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	inline()
@@ -11,11 +11,11 @@ EXPORT GENERIC FUNCTION clamp(IMMUTABLE VALUE value: T, IMMUTABLE VALUE low: T,
 	IMMUTABLE VALUE high: T) WHERE T: Ord RETURNS IMMUTABLE VALUE T:
 	IF value LESS THAN low:
 		RETURN low
-	  END
+	END
 
 	IF value GREATER THAN high:
 		RETURN high
-	  END
+	END
 
 	RETURN value
 END FUNCTION clamp
@@ -26,11 +26,11 @@ END
 EXPORT FUNCTION sign(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
 	IF value GREATER THAN 0:
 		RETURN 1
-	  END
+	END
 
 	IF value LESS THAN 0:
 		RETURN -1
-	  END
+	END
 
 	RETURN 0
 END FUNCTION sign
@@ -38,19 +38,19 @@ END FUNCTION sign
 COMMENT
 	DESCRIPTION
 	Greatest common divisor of the absolute values. gcd(0, 0) is 0.
-	  END DESCRIPTION
+	END DESCRIPTION
 
 	EXAMPLE
 	print(gcd(12, 18))
-	  END EXAMPLE
+	END EXAMPLE
 
 	OUTPUT
 	6
-	  END OUTPUT
+	END OUTPUT
 
 	RETURNS
 	The greatest common divisor, never negative.
-	  END RETURNS
+	END RETURNS
 END COMMENT
 EXPORT FUNCTION gcd(IMMUTABLE VALUE a: integer,
 	IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
@@ -60,7 +60,7 @@ EXPORT FUNCTION gcd(IMMUTABLE VALUE a: integer,
 		IMMUTABLE VALUE VARIABLE rest: integer = x % y
 		BIND y TO x
 		BIND rest TO y
-	  END
+	END
 
 	RETURN x
 END FUNCTION gcd
@@ -69,13 +69,13 @@ COMMENT
 	DESCRIPTION
 	Least common multiple; 0 when either input is 0. Overflow of
 	the result is a runtime error, like all integer arithmetic.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION lcm(IMMUTABLE VALUE a: integer,
 	IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
 	IF a EQUAL 0 OR b EQUAL 0:
 		RETURN 0
-	  END
+	END
 
 	RETURN abs(a / gcd(a, b) * b)
 END FUNCTION lcm
@@ -84,7 +84,7 @@ COMMENT
 	DESCRIPTION
 	Integer power by squaring. A negative exponent is a runtime
 	error through the checked arithmetic of the loop guard below.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION pow_integer(IMMUTABLE VALUE base: integer,
 	IMMUTABLE VALUE exponent: integer) RETURNS IMMUTABLE VALUE integer:
@@ -95,13 +95,13 @@ EXPORT FUNCTION pow_integer(IMMUTABLE VALUE base: integer,
 	WHILE left GREATER THAN 0:
 		IF left % 2 EQUAL 1:
 			BIND result * factor TO result
-		  END
+		END
 
 		BIND left / 2 TO left
 		IF left GREATER THAN 0:
 			BIND factor * factor TO factor
-		  END
-	  END
+		END
+	END
 
 	RETURN result
 END FUNCTION pow_integer
@@ -111,7 +111,7 @@ EXPORT FUNCTION factorial(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE in
 	MUTABLE VALUE VARIABLE result: integer = 1
 	FOR IMMUTABLE VALUE i: integer IN 2..=n:
 		BIND result * i TO result
-	  END
+	END
 
 	RETURN result
 END FUNCTION factorial
@@ -119,20 +119,20 @@ END FUNCTION factorial
 EXPORT FUNCTION is_prime(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE boolean:
 	IF n LESS THAN 2:
 		RETURN FALSE
-	  END
+	END
 
 	IF n % 2 EQUAL 0:
 		RETURN n EQUAL 2
-	  END
+	END
 
 	MUTABLE VALUE VARIABLE divisor: integer = 3
 	WHILE divisor LESS THAN OR EQUAL n / divisor:
 		IF n % divisor EQUAL 0:
 			RETURN FALSE
-		  END
+		END
 
 		BIND divisor + 2 TO divisor
-	  END
+	END
 
 	RETURN TRUE
 END FUNCTION is_prime
@@ -140,7 +140,7 @@ END FUNCTION is_prime
 COMMENT
 	DESCRIPTION
 	1 + 2 + ... + n for n >= 0, computed in O(1).
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	inline()
@@ -153,7 +153,7 @@ END FUNCTION sum_to
 COMMENT
 	DESCRIPTION
 	Linear interpolation; t is not clamped.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	inline()
@@ -166,7 +166,7 @@ END FUNCTION lerp
 EXPORT FUNCTION average(IMMUTABLE VALUE xs: ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe OF float:
 	IF len(xs) EQUAL 0:
 		RETURN None
-	  END
+	END
 
 	RETURN Some((xs.sum() AS float) / (len(xs) AS float))
 END FUNCTION average
@@ -175,19 +175,19 @@ COMMENT
 	DESCRIPTION
 	Median of a copy; the input order is preserved. For an even
 	count the mean of the two middle values is returned.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION median(IMMUTABLE VALUE xs: ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe OF float:
 	IF len(xs) EQUAL 0:
 		RETURN None
-	  END
+	END
 
 	MUTABLE VALUE VARIABLE sorted: ARRAY OF integer = xs
 	IMMUTABLE VALUE VARIABLE ordered: ARRAY OF integer = sorted.sort()
 	IMMUTABLE VALUE VARIABLE middle: integer = len(ordered) / 2
 	IF len(ordered) % 2 EQUAL 1:
 		RETURN Some((ordered AT middle AS float))
-	  END
+	END
 
 	RETURN Some(((ordered AT (middle - 1) AS float) + (ordered AT middle AS float)) / 2.0)
 END FUNCTION median

@@ -4,7 +4,7 @@ COMMENT
 	each named declaration under its own name. Private
 	declarations of lib are never bound.
 	Run with: freya run examples/explicit_import/main.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 FROM mid IMPORT add, ANSWER
 

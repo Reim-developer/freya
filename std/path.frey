@@ -4,7 +4,7 @@ COMMENT
 	are treated as separators on input; join and normalize emit
 	"/". These functions never touch the filesystem.
 	Import with: FROM std IMPORT path
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION last_separator(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE found: integer = -1
@@ -12,8 +12,8 @@ PRIVATE FUNCTION last_separator(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE 
 	FOR IMMUTABLE VALUE i: integer IN 0..len(characters):
 		IF characters AT i EQUAL '/' OR characters AT i EQUAL '\\':
 			BIND i TO found
-		  END
-	  END
+		END
+	END
 
 	RETURN found
 END FUNCTION last_separator
@@ -22,18 +22,18 @@ COMMENT
 	DESCRIPTION
 	Final component: basename("a/b/c.txt") is "c.txt". A trailing
 	separator is ignored; the root has an empty basename.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION basename(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE text: string = path
 	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
 		BIND text AT 0..(len(text) - 1) TO text
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE at: integer = last_separator(text)
 	IF at LESS THAN 0:
 		RETURN text
-	  END
+	END
 
 	RETURN text AT (at + 1)..
 END FUNCTION basename
@@ -42,22 +42,22 @@ COMMENT
 	DESCRIPTION
 	Everything before the final component: dirname("a/b") is "a",
 	dirname("b") is ".", dirname("/b") is "/".
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION dirname(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE text: string = path
 	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
 		BIND text AT 0..(len(text) - 1) TO text
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE at: integer = last_separator(text)
 	IF at LESS THAN 0:
 		RETURN "."
-	  END
+	END
 
 	IF at EQUAL 0:
 		RETURN "/"
-	  END
+	END
 
 	RETURN text AT 0..at
 END FUNCTION dirname
@@ -66,7 +66,7 @@ COMMENT
 	DESCRIPTION
 	Extension without the dot, or EMPTY STRING when there is none. A leading
 	dot in the basename does not start an extension.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION extension(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
 	IMMUTABLE VALUE VARIABLE base: string = basename(path)
@@ -75,12 +75,12 @@ EXPORT FUNCTION extension(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE 
 	FOR IMMUTABLE VALUE i: integer IN 1..len(characters):
 		IF characters AT i EQUAL '.':
 			BIND i TO found
-		  END
-	  END
+		END
+	END
 
 	IF found LESS THAN 0:
 		RETURN EMPTY STRING
-	  END
+	END
 
 	RETURN base AT (found + 1)..
 END FUNCTION extension
@@ -88,14 +88,14 @@ END FUNCTION extension
 COMMENT
 	DESCRIPTION
 	Basename without its extension.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION stem(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
 	IMMUTABLE VALUE VARIABLE base: string = basename(path)
 	IMMUTABLE VALUE VARIABLE ext: string = extension(path)
 	IF len(ext) EQUAL 0:
 		RETURN base
-	  END
+	END
 
 	RETURN base AT 0..(len(base) - len(ext) - 1)
 END FUNCTION stem
@@ -103,7 +103,7 @@ END FUNCTION stem
 EXPORT FUNCTION is_absolute(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE boolean:
 	IF path.starts_with("/") OR path.starts_with("\\"):
 		RETURN TRUE
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE characters: ARRAY OF character = path.characters()
 	IF len(characters) GREATER THAN OR EQUAL 3 AND characters AT 1 EQUAL ':' AND
@@ -111,7 +111,7 @@ EXPORT FUNCTION is_absolute(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALU
 		IMMUTABLE VALUE VARIABLE letter: character = characters AT 0
 		RETURN (letter GREATER THAN OR EQUAL 'a' AND letter LESS THAN OR EQUAL 'z') OR
 			(letter GREATER THAN OR EQUAL 'A' AND letter LESS THAN OR EQUAL 'Z')
-	  END
+	END
 
 	RETURN FALSE
 END FUNCTION is_absolute
@@ -119,21 +119,21 @@ END FUNCTION is_absolute
 COMMENT
 	DESCRIPTION
 	Joins with "/". An absolute right side replaces the left.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION join(IMMUTABLE VALUE left: string,
 	IMMUTABLE VALUE right: string) RETURNS IMMUTABLE VALUE string:
 	IF len(right) EQUAL 0:
 		RETURN left
-	  END
+	END
 
 	IF is_absolute(right) OR len(left) EQUAL 0:
 		RETURN right
-	  END
+	END
 
 	IF left.ends_with("/") OR left.ends_with("\\"):
 		RETURN left + right
-	  END
+	END
 
 	RETURN left + "/" + right
 END FUNCTION join
@@ -143,7 +143,7 @@ COMMENT
 	Lexical normalization: "." components drop, ".." cancels a
 	preceding normal component and is kept only when it would
 	escape a relative path::The result uses "/".
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION normalize(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
 	IMMUTABLE VALUE VARIABLE absolute: boolean = is_absolute(path)
@@ -151,7 +151,7 @@ EXPORT FUNCTION normalize(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE 
 	FOR IMMUTABLE VALUE part: string IN path.replace("\\", "/").split("/"):
 		IF len(part) EQUAL 0 OR part EQUAL ".":
 			CONTINUE
-		  END
+		END
 
 		IF part EQUAL "..":
 			IF len(parts) GREATER THAN 0 AND parts AT (len(parts) - 1) NOT EQUAL "..":
@@ -159,16 +159,16 @@ EXPORT FUNCTION normalize(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE 
 				assert(dropped.is_some())
 			ELSE IF NOT absolute:
 				parts.push(part)
-			  END
+			END
 		ELSE:
 			parts.push(part)
-		  END
-	  END
+		END
+	END
 
 	IMMUTABLE VALUE VARIABLE joined: string = parts.join("/")
 	IF absolute:
 		RETURN "/" + joined
-	  END
+	END
 
 	RETURN CHOOSE "." WHEN len(joined) EQUAL 0 OTHERWISE joined
 END FUNCTION normalize

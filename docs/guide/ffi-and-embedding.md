@@ -188,25 +188,25 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 5, 2, 9, 1, 7 END
     FOR IMMUTABLE VALUE i: integer IN 0..5:
         UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
-      END
+    END
 
     UNSAFE c_qsort(p, 5 AS u64, 8 AS u64, ANONYMOUS FUNCTION (IMMUTABLE VALUE a: pointer, IMMUTABLE VALUE b: pointer) RETURNS IMMUTABLE VALUE integer:
         IMMUTABLE VALUE VARIABLE x: integer = UNSAFE ffi::read_integer(a)
         IMMUTABLE VALUE VARIABLE y: integer = UNSAFE ffi::read_integer(b)
         IF x LESS THAN y:
             RETURN -1
-          END
+        END
 
         IF x GREATER THAN y:
             RETURN 1
-          END
+        END
 
         RETURN 0
       END)
 
     FOR IMMUTABLE VALUE i: integer IN 0..5:
         print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
-      END
+    END
 
     UNSAFE ffi::free(p)
 END FUNCTION main
@@ -244,11 +244,11 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
         IMMUTABLE VALUE VARIABLE y: integer = UNSAFE ffi::read_integer(b)
         IF x LESS THAN y:
             RETURN -1
-          END
+        END
 
         IF x GREATER THAN y:
             RETURN 1
-          END
+        END
 
         RETURN 0
       END)
@@ -257,12 +257,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 3, 1, 2 END
     FOR IMMUTABLE VALUE i: integer IN 0..3:
         UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
-      END
+    END
 
     UNSAFE c_qsort(p, 3 AS u64, 8 AS u64, cmp)
     FOR IMMUTABLE VALUE i: integer IN 0..3:
         print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
-      END
+    END
 
     print(cmp.release())
     print(cmp.is_released())

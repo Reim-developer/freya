@@ -19,12 +19,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MATCH io::read_line():
         CASE Some(IMMUTABLE VALUE line):
             print(line)
-          END
+        END
 
         CASE None:
             print("end of input")
-          END
-      END
+        END
+    END
 END FUNCTION main
 ```
 

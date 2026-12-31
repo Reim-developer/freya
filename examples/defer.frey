@@ -3,7 +3,7 @@ COMMENT
 	Scope cleanup with defer and using: cleanups run
 	last-registered first on every exit path.
 	Run with: freya run examples/defer.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE STRUCTURE Connection:
 	PUBLIC MUTABLE VALUE FIELD name: string
@@ -12,7 +12,7 @@ END STRUCTURE Connection
 IMPLEMENT Connection:
 	PUBLIC FUNCTION close(MUTABLE VALUE SELF: Connection) RETURNS IMMUTABLE VALUE void:
 		print("closed " + SELF.name)
-	  END FUNCTION close
+	END FUNCTION close
 END IMPLEMENT Connection
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -20,7 +20,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	USING MUTABLE VALUE conn: Connection = NEW Connection(name: "db"):
 		DEFER print("block cleanup")
 		print("using " + conn.name)
-	  END
+	END
 
 	print("after block")
 END FUNCTION main

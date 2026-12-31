@@ -3,7 +3,7 @@ FROM std IMPORT typing
 COMMENT
 	DESCRIPTION
 	Generic containers shared by the example program.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:
 	PUBLIC MUTABLE VALUE FIELD value: T

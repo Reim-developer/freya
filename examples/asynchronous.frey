@@ -5,7 +5,7 @@ COMMENT
 	DESCRIPTION
 	Asynchronous/await: futures, spawn_task, timers, and cancellation.
 	Run with: freya run examples/asynchronous.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer:
 	AWAIT asynchronous::sleep(1)
@@ -14,7 +14,8 @@ END FUNCTION fetch
 
 PRIVATE ASYNCHRONOUS FUNCTION both() RETURNS IMMUTABLE VALUE Future OF integer:
 	IMMUTABLE VALUE VARIABLE a: integer = AWAIT fetch(21)
-	MUTABLE VALUE VARIABLE tasks: ARRAY OF (Task OF integer) = ARRAY spawn_task(fetch(100)), spawn_task(fetch(1)) END
+	MUTABLE VALUE VARIABLE tasks: ARRAY OF (Task OF integer) =
+		ARRAY spawn_task(fetch(100)), spawn_task(fetch(1)) END
 	DEFER print(AWAIT tasks AT 1)
 	IMMUTABLE VALUE VARIABLE b: integer = AWAIT tasks AT 0
 	RETURN a + b

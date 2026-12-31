@@ -5,7 +5,7 @@ COMMENT
 	Language builtins in std (args, env) beside the seeded
 	random module: host surface is visible in the imports.
 	Run with: freya run examples/stdlib.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	random::seed(42)
@@ -14,10 +14,10 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MATCH env("FREYA_EXAMPLE_UNSET"):
 		CASE Some(IMMUTABLE VALUE value):
 			print(value)
-		  END
+		END
 
 		CASE None:
 			print("unset")
-		  END
-	  END
+		END
+	END
 END FUNCTION main

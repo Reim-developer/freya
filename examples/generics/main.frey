@@ -5,7 +5,7 @@ COMMENT
 	Multi-file example: generic containers imported from the
 	containers crate declared in build.frey.
 	Run with: freya run examples/generics/main.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE boxed: containers::Box OF (containers::Box OF integer) =

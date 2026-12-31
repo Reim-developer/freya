@@ -28,7 +28,7 @@ COMMENT
 	through a reference parameter is a compile error. DEFER
 	AWAIT, DEFER detach_task, and DEFER AWAIT group.join()
 	consume at scope exit.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION spawn_task(IMMUTABLE VALUE future: Future OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Task OF T:
 	RETURN builtin::asynchronous_spawn_task(future)
@@ -49,7 +49,7 @@ COMMENT
 	cleanup failure chains into the error. A detached task is
 	cancelled there with its cleanup failure or exit
 	suppressed, because detach_task was written.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION block_on_task(IMMUTABLE VALUE future: Future OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
 	RETURN builtin::asynchronous_block_on_task(future)
@@ -66,7 +66,7 @@ COMMENT
 	suppressed the same way. Detaching a settled task is a
 	no-op. The element type comes from the task, so a call
 	writes no type argument: detach_task(task).
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION detach_task(IMMUTABLE VALUE task: Task OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE void:
 	builtin::asynchronous_detach_task(task)
@@ -91,7 +91,7 @@ COMMENT
 	and joins directly through its mutable place, as in
 	holder.group.spawn(fetch()) or AWAIT (groups AT 0).join().
 	Import with: FROM std::asynchronous IMPORT TaskGroup
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT CLASS TaskGroup:
 	PRIVATE MUTABLE VALUE FIELD handle: integer
@@ -99,23 +99,23 @@ EXPORT CLASS TaskGroup:
 	COMMENT
 		DESCRIPTION
 		Creates an empty task group.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT CONSTRUCTOR():
 		BIND builtin::asynchronous_task_group_new() TO SELF.handle
-	  END CONSTRUCTOR
+	END CONSTRUCTOR
 
 	COMMENT
 		DESCRIPTION
 		Spawns a future into the group and returns its task.
 		The element type comes from the future, so a call
 		writes no type argument: group.spawn(fetch()).
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT GENERIC FUNCTION spawn(MUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE future: Future OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Task OF T:
 		RETURN builtin::asynchronous_task_group_spawn(SELF.handle, future)
-	  END FUNCTION spawn
+	END FUNCTION spawn
 
 	COMMENT
 		DESCRIPTION
@@ -123,11 +123,11 @@ EXPORT CLASS TaskGroup:
 		and consumes the group. The first failure by
 		completion order cancels the remaining tasks and is
 		re-raised after their cleanups run.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION join(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Future OF void:
 		AWAIT builtin::asynchronous_task_group_join(SELF.handle)
-	  END FUNCTION join
+	END FUNCTION join
 END CLASS TaskGroup
 
 COMMENT
@@ -135,7 +135,7 @@ COMMENT
 	Detaches a task group: consumes it and detaches every
 	task spawned into it, as detach_task does for one task.
 	No task spawns into the group afterwards.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION detach_group(IMMUTABLE VALUE group: TaskGroup) RETURNS IMMUTABLE VALUE void:
 	builtin::asynchronous_detach_group(group)
@@ -145,7 +145,7 @@ COMMENT
 	DESCRIPTION
 	Timer future; completes after at least ms milliseconds on the
 	event loop. A negative duration is a runtime error.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT ASYNCHRONOUS FUNCTION sleep(IMMUTABLE VALUE ms: integer) RETURNS IMMUTABLE VALUE Future OF void:
 	AWAIT builtin::asynchronous_sleep(ms)
@@ -155,7 +155,7 @@ COMMENT
 	DESCRIPTION
 	Completes on the next poll, requeueing the caller behind other
 	runnable tasks.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT ASYNCHRONOUS FUNCTION yield_now() RETURNS IMMUTABLE VALUE Future OF void:
 	AWAIT builtin::asynchronous_yield()
@@ -165,7 +165,7 @@ COMMENT
 	DESCRIPTION
 	Completes with the next message on the channel, or None when
 	the channel is closed and drained, without blocking the loop.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC ASYNCHRONOUS FUNCTION recv(IMMUTABLE VALUE channel: Channel OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Future OF (Maybe OF T):
 	RETURN AWAIT builtin::asynchronous_recv(channel)
@@ -176,7 +176,7 @@ COMMENT
 	Completes with true once the value is queued or taken,
 	parking while a bounded channel is full or a rendezvous
 	channel has no receiver; false when the channel is closed.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC ASYNCHRONOUS FUNCTION send(IMMUTABLE VALUE channel: Channel OF T,
 	IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Future OF boolean:

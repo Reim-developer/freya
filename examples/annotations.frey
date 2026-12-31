@@ -9,7 +9,7 @@ COMMENT
 	noinline() hint the JIT inliner, and a
 	runtime-retention custom annotation is visible through
 	std/reflect. Run with: freya run examples/annotations.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC ANNOTATION Route(target = ARRAY TYPE, METHOD END, retention = runtime, repeatable = TRUE):
 	IMMUTABLE VALUE path: string
@@ -43,15 +43,15 @@ PRIVATE CLASS Server:
 
 	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE port: integer):
 		BIND port TO SELF.port
-	  END CONSTRUCTOR
+	END CONSTRUCTOR
 
 	ANNOTATIONS
 		Route(path = "/health", priority = 1)
 		AND Route(path = "/ready")
-	  END
+	END
 	PUBLIC FUNCTION status(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
 		RETURN health()
-	  END FUNCTION status
+	END FUNCTION status
 END CLASS Server
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -69,12 +69,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 			FOR IMMUTABLE VALUE m: reflect::MethodInfo IN info.methods:
 				IF m.name EQUAL "status":
 					print(len(m.annotations))
-				  END
-			  END
-		  END
+				END
+			END
+		END
 
 		CASE None:
 			print("missing")
-		  END
-	  END
+		END
+	END
 END FUNCTION main

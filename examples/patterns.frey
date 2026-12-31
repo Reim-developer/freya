@@ -4,7 +4,7 @@ COMMENT
 	structure destructuring, literal and range patterns, binding and
 	at-patterns. Exhaustiveness and unreachable arms are checked.
 	Run with: freya run examples/patterns.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE STRUCTURE Point:
 	PUBLIC MUTABLE VALUE FIELD x: integer
@@ -41,10 +41,10 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MATCH point:
 		CASE Point { x: 0, y: IMMUTABLE VALUE y } IF y GREATER THAN 5:
 			print("guarded")
-		  END
+		END
 
 		CASE _:
 			print("fallback")
-		  END
-	  END
+		END
+	END
 END FUNCTION main

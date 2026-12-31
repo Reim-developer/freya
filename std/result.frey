@@ -4,7 +4,7 @@ COMMENT
 	DESCRIPTION
 	Result combinators beyond the core methods, written in Freya.
 	Import with: FROM std IMPORT result
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION map_err(IMMUTABLE VALUE value: Result OF T AND E,
 	IMMUTABLE VALUE f: Function(IMMUTABLE VALUE E) RETURNS IMMUTABLE VALUE F) WHERE T: typing::AnyType, E: typing::AnyType, F: typing::AnyType RETURNS IMMUTABLE VALUE Result OF T AND
@@ -12,12 +12,12 @@ EXPORT GENERIC FUNCTION map_err(IMMUTABLE VALUE value: Result OF T AND E,
 	MATCH value:
 		CASE Success(IMMUTABLE VALUE inner):
 			RETURN Success(inner)
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE error):
 			RETURN Failure(f(error))
-		  END
-	  END
+		END
+	END
 END FUNCTION map_err
 
 EXPORT GENERIC FUNCTION or_else(IMMUTABLE VALUE value: Result OF T AND E,
@@ -26,12 +26,12 @@ EXPORT GENERIC FUNCTION or_else(IMMUTABLE VALUE value: Result OF T AND E,
 	MATCH value:
 		CASE Success(IMMUTABLE VALUE inner):
 			RETURN Success(inner)
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE error):
 			RETURN fallback(error)
-		  END
-	  END
+		END
+	END
 END FUNCTION or_else
 
 EXPORT GENERIC FUNCTION value_or_else(IMMUTABLE VALUE value: Result OF T AND E,
@@ -39,12 +39,12 @@ EXPORT GENERIC FUNCTION value_or_else(IMMUTABLE VALUE value: Result OF T AND E,
 	MATCH value:
 		CASE Success(IMMUTABLE VALUE inner):
 			RETURN inner
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE error):
 			RETURN fallback(error)
-		  END
-	  END
+		END
+	END
 END FUNCTION value_or_else
 
 EXPORT GENERIC FUNCTION is_success_and(IMMUTABLE VALUE value: Result OF T AND E,
@@ -52,18 +52,18 @@ EXPORT GENERIC FUNCTION is_success_and(IMMUTABLE VALUE value: Result OF T AND E,
 	MATCH value:
 		CASE Success(IMMUTABLE VALUE inner):
 			RETURN check(inner)
-		  END
+		END
 
 		CASE Failure(_):
 			RETURN FALSE
-		  END
-	  END
+		END
+	END
 END FUNCTION is_success_and
 
 COMMENT
 	DESCRIPTION
 	Result<Maybe<T>, E> becomes Maybe<Result<T, E>>.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION transpose(IMMUTABLE VALUE value: Result OF (Maybe OF T) AND
 	E) WHERE T: typing::AnyType, E: typing::AnyType RETURNS IMMUTABLE VALUE Maybe OF (Result OF T AND
@@ -71,23 +71,23 @@ EXPORT GENERIC FUNCTION transpose(IMMUTABLE VALUE value: Result OF (Maybe OF T) 
 	MATCH value:
 		CASE Success(Some(IMMUTABLE VALUE inner)):
 			RETURN Some(Success(inner))
-		  END
+		END
 
 		CASE Success(None):
 			RETURN None
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE error):
 			RETURN Some(Failure(error))
-		  END
-	  END
+		END
+	END
 END FUNCTION transpose
 
 COMMENT
 	DESCRIPTION
 	Collects results into one Result of an array, stopping at the
 	first Failure.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION collect(IMMUTABLE VALUE values: ARRAY OF (Result OF T AND
 	E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS IMMUTABLE VALUE Result OF (ARRAY OF T) AND
@@ -97,13 +97,13 @@ EXPORT GENERIC FUNCTION collect(IMMUTABLE VALUE values: ARRAY OF (Result OF T AN
 		MATCH value:
 			CASE Success(IMMUTABLE VALUE inner):
 				collected.push(inner)
-			  END
+			END
 
 			CASE Failure(IMMUTABLE VALUE error):
 				RETURN Failure(error)
-			  END
-		  END
-	  END
+			END
+		END
+	END
 
 	RETURN Success(collected)
 END FUNCTION collect

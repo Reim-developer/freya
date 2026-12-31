@@ -81,12 +81,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
             print(json::stringify(json::from_strings(ARRAY "x", "y" END)))
             print(json::stringify(json::from_pairs(
                 ARRAY "a" END, ARRAY JsonValue::Number(1.0) END)))
-          END
+        END
 
         CASE Failure(IMMUTABLE VALUE message):
             print(message)
-          END
-      END
+        END
+    END
 END FUNCTION main
 ```
 

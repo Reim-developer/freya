@@ -5,17 +5,17 @@ COMMENT
 	Native tests live next to the code they test.
 	Run the program:  freya run examples/testing.frey
 	Run the tests:    freya test examples/testing.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION clamp(IMMUTABLE VALUE value: integer, IMMUTABLE VALUE low: integer,
 	IMMUTABLE VALUE high: integer) RETURNS IMMUTABLE VALUE integer:
 	IF value LESS THAN low:
 		RETURN low
-	  END
+	END
 
 	IF value GREATER THAN high:
 		RETURN high
-	  END
+	END
 
 	RETURN value
 END FUNCTION clamp

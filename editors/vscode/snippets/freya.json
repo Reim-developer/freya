@@ -20,7 +20,7 @@
       "",
       "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE $2: $3):",
       "\t\tBIND $2 TO SELF.$2",
-      "\t  END CONSTRUCTOR",
+      "\tEND CONSTRUCTOR",
       "END CLASS $1"
     ],
     "description": "Class with explicit visibility and constructor",
@@ -83,7 +83,7 @@
       "IMPLEMENT ${1:Type}:",
       "\tPUBLIC FUNCTION ${2:method}(IMMUTABLE VALUE SELF: $1) RETURNS IMMUTABLE VALUE ${3:void}:",
       "\t\t$0",
-      "\t  END FUNCTION $2",
+      "\tEND FUNCTION $2",
       "END IMPLEMENT $1"
     ],
     "description": "Inherent implement block",
@@ -133,11 +133,11 @@
       "SELECT:",
       "\tCASE IMMUTABLE VALUE ${1:value} = ${2:channel}.recv():",
       "\t\t$0",
-      "\t  END",
+      "\tEND",
       "",
       "\tDEFAULT:",
       "\t\tDO NOTHING",
-      "\t  END",
+      "\tEND",
       "END"
     ],
     "description": "Select over channel cases",
@@ -208,7 +208,7 @@
       "IMPLEMENT ${1:Trait} FOR ${2:Type}:",
       "\tPUBLIC FUNCTION ${3:method}(IMMUTABLE VALUE SELF: $2) RETURNS IMMUTABLE VALUE ${4:void}:",
       "\t\t$0",
-      "\t  END FUNCTION $3",
+      "\tEND FUNCTION $3",
       "END IMPLEMENT ${5:Type}"
     ],
     "description": "Trait implement block with an exact receiver type",
@@ -219,7 +219,7 @@
       "IMPLEMENT ${1:Trait} FOR SHARED ARRAY OF ${2:integer}:",
       "\tPUBLIC FUNCTION ${3:method}(IMMUTABLE VALUE SELF: SHARED ARRAY OF $2) RETURNS IMMUTABLE VALUE ${4:void}:",
       "\t\t$0",
-      "\t  END FUNCTION $3",
+      "\tEND FUNCTION $3",
       "END IMPLEMENT ARRAY"
     ],
     "description": "Trait implement for the SHARED array form, distinct from the bare form",
@@ -230,7 +230,7 @@
       "IMPLEMENT ARRAY OF ${1:integer}:",
       "\tPUBLIC FUNCTION ${2:method}(IMMUTABLE VALUE SELF: ARRAY OF $1) RETURNS IMMUTABLE VALUE ${3:void}:",
       "\t\t$0",
-      "\t  END FUNCTION $2",
+      "\tEND FUNCTION $2",
       "END IMPLEMENT ARRAY"
     ],
     "description": "Inherent implement for the bare array form, distinct from the SHARED form",

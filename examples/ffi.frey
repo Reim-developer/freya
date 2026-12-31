@@ -5,7 +5,7 @@ COMMENT
 	FFI: typed extern declarations into the C library, called
 	only inside an unsafe expression.
 	Run with: freya run examples/ffi.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	REPRESENTATION(C)

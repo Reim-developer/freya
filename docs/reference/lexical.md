@@ -35,8 +35,8 @@ enumeration variant). The word
 a line closes it; a member block is indented with its member.
 In the canonical layout the section headers and their content
 indent one tab past the `COMMENT` line, each section closes
-half a tab past its header, and one blank line separates the
-sections. Section content loses the section header's indent,
+aligned with its header, `END COMMENT` aligns with
+`COMMENT`, and one blank line separates the sections. Section content loses the section header's indent,
 so whitespace past that indent is data. Inside, the sections
 `DESCRIPTION`, `EXAMPLE`, `OUTPUT`, and `RETURNS` are each
 optional, at most once, and closed by `END DESCRIPTION`,
@@ -74,19 +74,19 @@ block comment.
 COMMENT
     DESCRIPTION
     Adds two integers.
-      END DESCRIPTION
+    END DESCRIPTION
 
     EXAMPLE
     print(add(2, 3))
-      END EXAMPLE
+    END EXAMPLE
 
     OUTPUT
     5
-      END OUTPUT
+    END OUTPUT
 
     RETURNS
     The sum.
-      END RETURNS
+    END RETURNS
 END COMMENT
 PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
     RETURN a + b
@@ -113,16 +113,16 @@ PUBLIC STRUCTURE Point:
     COMMENT
         DESCRIPTION
         The horizontal coordinate.
-          END DESCRIPTION
+        END DESCRIPTION
 
         EXAMPLE
         print(NEW Point(x: 1, y: 2).x)
-          END EXAMPLE
+        END EXAMPLE
 
         OUTPUT
         1
-          END OUTPUT
-      END COMMENT
+        END OUTPUT
+    END COMMENT
     PUBLIC MUTABLE VALUE FIELD x: integer
     PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Point
@@ -130,11 +130,11 @@ END STRUCTURE Point
 COMMENT
     EXAMPLE
     UNSAFE putchar(53)
-      END EXAMPLE
+    END EXAMPLE
 
     OUTPUT WITHOUT TRAILING NEWLINE
     5
-      END OUTPUT WITHOUT TRAILING NEWLINE
+    END OUTPUT WITHOUT TRAILING NEWLINE
 END COMMENT
 PRIVATE UNSAFE FOREIGN FUNCTION putchar(IMMUTABLE VALUE c: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY "c" SYMBOL "putchar"
 ```

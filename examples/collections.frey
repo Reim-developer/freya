@@ -7,7 +7,7 @@ COMMENT
 	a
 	true
 	3
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE scores: Map OF string TO integer =
@@ -15,7 +15,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(len(scores))
 	FOR IMMUTABLE VALUE entry: (string, integer) IN scores:
 		print(entry.0)
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 1, 2, 3 }
 	print(2 IN seen)

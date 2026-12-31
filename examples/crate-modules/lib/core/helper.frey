@@ -2,7 +2,7 @@ COMMENT
 	DESCRIPTION
 	A private module of the core crate: only core modules
 	may import core::helper.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION bonus() RETURNS IMMUTABLE VALUE integer:
 	RETURN 1

@@ -8,7 +8,7 @@ COMMENT
 	DESCRIPTION
 	Language semantics through the real binary: diagnostics,
 	modules, traits, classes, reflection, and JIT differentials.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -58,7 +58,7 @@ COMMENT
 	A declared native function type-checks from source alone.
 	Running it with no host registration is a runtime error at
 	the call site, with and without the JIT.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION host_declaration(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE dir: string = h.temp_dir("host")
@@ -121,7 +121,7 @@ COMMENT
 	identically, and print terminates lines with a single LF
 	byte on every platform. Captured output is compared as
 	exact text: a stray CR would show in the comparison.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION line_endings(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE labels: ARRAY OF string = ARRAY "LF", "CRLF", "CR" END
@@ -145,7 +145,7 @@ PRIVATE FUNCTION line_endings(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTAB
 		h.check("{labels AT i} source diagnostic position", diagnosed.status EQUAL 1 AND diagnosed
 			.stderr.contains(":2:11: error["), "rc={diagnosed.status} err={diagnosed.stderr}")
 		BIND i + 1 TO i
-	  END
+	END
 
 	RETURN h
 END FUNCTION line_endings
@@ -353,7 +353,7 @@ PRIVATE FUNCTION classes(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		h.check(labels AT i, diagnosed.status EQUAL 1 AND diagnosed.stderr.contains(needles AT i),
 			"rc={diagnosed.status} err={diagnosed.stderr}")
 		BIND i + 1 TO i
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE property_update: process::Output =
 		h.program("PRIVATE CLASS P:\n" + "\tPRIVATE MUTABLE VALUE FIELD x: integer\n" +
@@ -379,7 +379,7 @@ COMMENT
 	mutable variable self write-back), private field denial and
 	serialization exclusion, and hostile unknown names and
 	shape mismatches as Failure/None values.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION reflection(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE reflected: process::Output = h.program(REFLECT_SOURCE, "run")
@@ -506,7 +506,8 @@ PRIVATE IMMUTABLE VALUE CONSTANT DYNAMIC_SOURCE: string = "PRIVATE TRAIT Show:\n
 	"\tIMMUTABLE VALUE VARIABLE items: ARRAY OF (SHARED DYNAMIC Show) = ARRAY NEW Tag(text: \"a\") AS SHARED DYNAMIC Show END\n" +
 	"\tprint(items AT 0.show())\n" +
 	"\tIMMUTABLE VALUE VARIABLE named: SHARED DYNAMIC Named = NEW Tag(text: \"b\") AS SHARED DYNAMIC Named\n" +
-	"\tIMMUTABLE VALUE VARIABLE up: SHARED DYNAMIC Show = named AS SHARED DYNAMIC Show\n" + "\tprint(up.show())\n" +
+	"\tIMMUTABLE VALUE VARIABLE up: SHARED DYNAMIC Show = named AS SHARED DYNAMIC Show\n" +
+	"\tprint(up.show())\n" +
 	"\tMUTABLE VALUE VARIABLE it: SHARED DYNAMIC Iterator OF integer = NEW Countdown(n: 2) AS SHARED DYNAMIC Iterator OF integer\n" +
 	"\tFOR IMMUTABLE VALUE n: integer IN it:\n" + "\t\tprint(n)\n" + "\tEND\n" +
 	"\tMUTABLE VALUE VARIABLE g: SHARED DYNAMIC Iterator OF integer = gen() AS SHARED DYNAMIC Iterator OF integer\n" +

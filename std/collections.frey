@@ -7,7 +7,7 @@ COMMENT
 
 	First index whose element is not less than target, in a sorted
 	array. Returns len(xs) when every element is less.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION lower_bound(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE target: T) WHERE T: Ord RETURNS IMMUTABLE VALUE integer:
@@ -19,8 +19,8 @@ EXPORT GENERIC FUNCTION lower_bound(IMMUTABLE VALUE xs: ARRAY OF T,
 			BIND mid + 1 TO low
 		ELSE:
 			BIND mid TO high
-		  END
-	  END
+		END
+	END
 
 	RETURN low
 END FUNCTION lower_bound
@@ -29,7 +29,7 @@ COMMENT
 	DESCRIPTION
 	First index whose element is greater than target, in a sorted
 	array. Returns len(xs) when no element is greater.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION upper_bound(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE target: T) WHERE T: Ord RETURNS IMMUTABLE VALUE integer:
@@ -41,8 +41,8 @@ EXPORT GENERIC FUNCTION upper_bound(IMMUTABLE VALUE xs: ARRAY OF T,
 			BIND mid + 1 TO low
 		ELSE:
 			BIND mid TO high
-		  END
-	  END
+		END
+	END
 
 	RETURN low
 END FUNCTION upper_bound
@@ -51,14 +51,14 @@ COMMENT
 	DESCRIPTION
 	Index of target in a sorted array, or None. With duplicates the
 	first matching index is returned.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION binary_search(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE target: T) WHERE T: Ord RETURNS IMMUTABLE VALUE Maybe OF integer:
 	IMMUTABLE VALUE VARIABLE at: integer = lower_bound OF T(xs, target)
 	IF at LESS THAN len(xs) AND xs AT at.cmp(target) EQUAL 0:
 		RETURN Some(at)
-	  END
+	END
 
 	RETURN None
 END FUNCTION binary_search
@@ -66,7 +66,7 @@ END FUNCTION binary_search
 COMMENT
 	DESCRIPTION
 	A binary max-heap. push and pop are O(log n); peek is O(1).
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC STRUCTURE Heap WHERE T: Ord:
 	EXPORT MUTABLE VALUE FIELD items: ARRAY OF T
@@ -79,19 +79,19 @@ END FUNCTION heap_new
 GENERIC IMPLEMENT Heap OF T WHERE T: Ord:
 	EXPORT FUNCTION size(IMMUTABLE VALUE SELF: Heap OF T) RETURNS IMMUTABLE VALUE integer:
 		RETURN len(SELF.items)
-	  END FUNCTION size
+	END FUNCTION size
 
 	EXPORT FUNCTION is_empty(IMMUTABLE VALUE SELF: Heap OF T) RETURNS IMMUTABLE VALUE boolean:
 		RETURN len(SELF.items) EQUAL 0
-	  END FUNCTION is_empty
+	END FUNCTION is_empty
 
 	EXPORT FUNCTION peek(IMMUTABLE VALUE SELF: Heap OF T) RETURNS IMMUTABLE VALUE Maybe OF T:
 		IF len(SELF.items) EQUAL 0:
 			RETURN None
-		  END
+		END
 
 		RETURN Some(SELF.items AT 0)
-	  END FUNCTION peek
+	END FUNCTION peek
 
 	EXPORT FUNCTION push(MUTABLE VALUE SELF: Heap OF T,
 		IMMUTABLE VALUE value: T) RETURNS IMMUTABLE VALUE void:
@@ -102,21 +102,21 @@ GENERIC IMPLEMENT Heap OF T WHERE T: Ord:
 			IMMUTABLE VALUE VARIABLE parent: integer = (at - 1) / 2
 			IF items AT parent GREATER THAN OR EQUAL items AT at:
 				BREAK
-			  END
+			END
 
 			IMMUTABLE VALUE VARIABLE held: T = items AT parent
 			BIND items AT at TO items AT parent
 			BIND held TO items AT at
 			BIND parent TO at
-		  END
+		END
 
 		BIND items TO SELF.items
-	  END FUNCTION push
+	END FUNCTION push
 
 	EXPORT FUNCTION pop(MUTABLE VALUE SELF: Heap OF T) RETURNS IMMUTABLE VALUE Maybe OF T:
 		IF len(SELF.items) EQUAL 0:
 			RETURN None
-		  END
+		END
 
 		MUTABLE VALUE VARIABLE items: ARRAY OF T = SELF.items
 		IMMUTABLE VALUE VARIABLE top: T = items AT 0
@@ -132,26 +132,26 @@ GENERIC IMPLEMENT Heap OF T WHERE T: Ord:
 				MUTABLE VALUE VARIABLE largest: integer = at
 				IF left LESS THAN len(items) AND items AT left GREATER THAN items AT largest:
 					BIND left TO largest
-				  END
+				END
 
 				IF right LESS THAN len(items) AND items AT right GREATER THAN items AT largest:
 					BIND right TO largest
-				  END
+				END
 
 				IF largest EQUAL at:
 					BREAK
-				  END
+				END
 
 				IMMUTABLE VALUE VARIABLE held: T = items AT at
 				BIND items AT largest TO items AT at
 				BIND held TO items AT largest
 				BIND largest TO at
-			  END
-		  END
+			END
+		END
 
 		BIND items TO SELF.items
 		RETURN Some(top)
-	  END FUNCTION pop
+	END FUNCTION pop
 END IMPLEMENT Heap
 
 COMMENT
@@ -160,7 +160,7 @@ COMMENT
 	push_back, pop_front, and pop_back are amortized O(1);
 	push_front is O(n). The backing array compacts when the dead
 	prefix grows past half of it.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC STRUCTURE Deque WHERE T: typing::AnyType:
 	EXPORT MUTABLE VALUE FIELD items: ARRAY OF T
@@ -174,18 +174,18 @@ END FUNCTION deque_new
 GENERIC IMPLEMENT Deque OF T WHERE T: typing::AnyType:
 	EXPORT FUNCTION size(IMMUTABLE VALUE SELF: Deque OF T) RETURNS IMMUTABLE VALUE integer:
 		RETURN len(SELF.items) - SELF.head
-	  END FUNCTION size
+	END FUNCTION size
 
 	EXPORT FUNCTION is_empty(IMMUTABLE VALUE SELF: Deque OF T) RETURNS IMMUTABLE VALUE boolean:
 		RETURN len(SELF.items) EQUAL SELF.head
-	  END FUNCTION is_empty
+	END FUNCTION is_empty
 
 	EXPORT FUNCTION push_back(MUTABLE VALUE SELF: Deque OF T,
 		IMMUTABLE VALUE value: T) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE items: ARRAY OF T = SELF.items
 		items.push(value)
 		BIND items TO SELF.items
-	  END FUNCTION push_back
+	END FUNCTION push_back
 
 	EXPORT FUNCTION push_front(MUTABLE VALUE SELF: Deque OF T,
 		IMMUTABLE VALUE value: T) RETURNS IMMUTABLE VALUE void:
@@ -193,75 +193,75 @@ GENERIC IMPLEMENT Deque OF T WHERE T: typing::AnyType:
 			BIND SELF.head - 1 TO SELF.head
 			BIND value TO SELF.items AT (SELF.head)
 			RETURN
-		  END
+		END
 
 		MUTABLE VALUE VARIABLE items: ARRAY OF T = SELF.items
 		items.insert(0, value)
 		BIND items TO SELF.items
-	  END FUNCTION push_front
+	END FUNCTION push_front
 
 	EXPORT FUNCTION pop_front(MUTABLE VALUE SELF: Deque OF T) RETURNS IMMUTABLE VALUE Maybe OF T:
 		IF SELF.is_empty OF T():
 			RETURN None
-		  END
+		END
 
 		IMMUTABLE VALUE VARIABLE value: T = SELF.items AT (SELF.head)
 		BIND SELF.head + 1 TO SELF.head
 		IF SELF.head * 2 GREATER THAN OR EQUAL len(SELF.items) AND SELF.head GREATER THAN 0:
 			BIND SELF.items AT (SELF.head)..TO SELF.items
 			BIND 0 TO SELF.head
-		  END
+		END
 
 		RETURN Some(value)
-	  END FUNCTION pop_front
+	END FUNCTION pop_front
 
 	EXPORT FUNCTION pop_back(MUTABLE VALUE SELF: Deque OF T) RETURNS IMMUTABLE VALUE Maybe OF T:
 		IF SELF.is_empty OF T():
 			RETURN None
-		  END
+		END
 
 		MUTABLE VALUE VARIABLE items: ARRAY OF T = SELF.items
 		IMMUTABLE VALUE VARIABLE value: Maybe OF T = items.pop()
 		BIND items TO SELF.items
 		RETURN value
-	  END FUNCTION pop_back
+	END FUNCTION pop_back
 
 	EXPORT FUNCTION peek_front(IMMUTABLE VALUE SELF: Deque OF T) RETURNS IMMUTABLE VALUE Maybe OF T:
 		IF SELF.is_empty OF T():
 			RETURN None
-		  END
+		END
 
 		RETURN Some(SELF.items AT (SELF.head))
-	  END FUNCTION peek_front
+	END FUNCTION peek_front
 
 	EXPORT FUNCTION peek_back(IMMUTABLE VALUE SELF: Deque OF T) RETURNS IMMUTABLE VALUE Maybe OF T:
 		IF SELF.is_empty OF T():
 			RETURN None
-		  END
+		END
 
 		RETURN Some(SELF.items AT (len(SELF.items) - 1))
-	  END FUNCTION peek_back
+	END FUNCTION peek_back
 
 	EXPORT FUNCTION to_array(IMMUTABLE VALUE SELF: Deque OF T) RETURNS IMMUTABLE VALUE ARRAY OF T:
 		RETURN SELF.items AT (SELF.head)..
-	  END FUNCTION to_array
+	END FUNCTION to_array
 
 	EXPORT FUNCTION clear(MUTABLE VALUE SELF: Deque OF T) RETURNS IMMUTABLE VALUE void:
 		BIND ARRAY END TO SELF.items
 		BIND 0 TO SELF.head
-	  END FUNCTION clear
+	END FUNCTION clear
 END IMPLEMENT Deque
 
 COMMENT
 	DESCRIPTION
 	Counts occurrences of each element, in first-seen order.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION frequencies(IMMUTABLE VALUE xs: ARRAY OF T) WHERE T: Hash RETURNS IMMUTABLE VALUE Map OF T TO integer:
 	MUTABLE VALUE VARIABLE counts: Map OF T TO integer = Map OF T TO integer {}
 	FOR IMMUTABLE VALUE x: T IN xs:
 		counts.insert(x, counts.get(x).value_or(0) + 1)
-	  END
+	END
 
 	RETURN counts
 END FUNCTION frequencies
@@ -270,7 +270,7 @@ COMMENT
 	DESCRIPTION
 	Groups elements by a key function, preserving first-seen key
 	order and element order within each group.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION group_by(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE key: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE K) WHERE T: typing::AnyType, K: Hash RETURNS IMMUTABLE VALUE Map OF K TO (ARRAY OF T):
@@ -282,13 +282,13 @@ EXPORT GENERIC FUNCTION group_by(IMMUTABLE VALUE xs: ARRAY OF T,
 				MUTABLE VALUE VARIABLE bucket: ARRAY OF T = existing
 				bucket.push(x)
 				groups.insert(k, bucket)
-			  END
+			END
 
 			CASE None:
 				groups.insert(k, ARRAY x END)
-			  END
-		  END
-	  END
+			END
+		END
+	END
 
 	RETURN groups
 END FUNCTION group_by

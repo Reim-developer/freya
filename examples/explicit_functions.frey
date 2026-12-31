@@ -4,7 +4,7 @@ COMMENT
 	function, and a plain getter. Every call names the
 	function it runs and evaluates its arguments once.
 	Run with: freya run examples/explicit_functions.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION sum(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE integer:
 	RETURN values.sum()

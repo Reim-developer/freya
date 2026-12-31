@@ -13,7 +13,7 @@ COMMENT
 	43
 	2
 	99
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE STRUCTURE Counter:
 	PUBLIC MUTABLE VALUE FIELD value: integer
@@ -46,20 +46,20 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 		CASE Some(IMMUTABLE REFERENCE tail):
 			print(tail.value)
 			BIND 99 TO tail.value
-		  END
+		END
 
 		CASE None:
 			print("none")
-		  END
-	  END
+		END
+	END
 
 	MATCH head.next:
 		CASE Some(IMMUTABLE VALUE tail):
 			print(tail.value)
-		  END
+		END
 
 		CASE None:
 			print("none")
-		  END
-	  END
+		END
+	END
 END FUNCTION main

@@ -278,17 +278,16 @@ Formats each file into the canonical layout, in the shape of
 `rustfmt`: tab indentation by block depth, canonical spacing
 between tokens, comments preserved in place, and a final
 newline. A block body indents one tab past its opener; its
-`END` line sits half a tab (two spaces) past the opener,
-except at column zero, where a top-level `END` stays at
-column zero. One blank line separates sibling declarations,
+`END` and `ELSE` lines align with the opener at every
+depth. One blank line separates sibling declarations,
 a `COMMENT` or `ANNOTATIONS` prefix from what precedes it, a
 completed block from the next sibling, and the sections of a
 `COMMENT` block; no blank line stands after an opener,
 before `END` or `ELSE`, or between an attached prefix and
 its declaration. Other blank lines collapse to one and stay.
 A `COMMENT` block indents its section headers and content one
-tab past the `COMMENT` line and closes each section half a
-tab past its header.
+tab past the `COMMENT` line and closes each section aligned
+with its header; `END COMMENT` aligns with `COMMENT`.
 
 The formatter reflows each logical statement. A statement split
 across physical lines -- inside brackets it opened, after a

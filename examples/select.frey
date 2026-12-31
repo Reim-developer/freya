@@ -2,7 +2,7 @@ COMMENT
 	DESCRIPTION
 	Select: wait on several channel operations at once.
 	Run with: freya run examples/select.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE jobs: Channel OF integer = NEW Channel OF integer(capacity: 0)
@@ -17,29 +17,29 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 			SELECT:
 				CASE IMMUTABLE VALUE value = jobs.recv():
 					BIND total + value.value_or(0) TO total
-				  END
+				END
 
 				CASE AFTER(50):
 					BIND TRUE TO done
-				  END
-			  END
-		  END
+				END
+			END
+		END
 
 		results.send(total)
 		RETURN total
-	  END)
+	END)
 
 	jobs.send(10)
 	jobs.send(32)
 	SELECT:
 		CASE IMMUTABLE VALUE value = results.recv():
 			print(value.value_or(-1))
-		  END
+		END
 
 		CASE AFTER(2000):
 			print("timeout")
-		  END
-	  END
+		END
+	END
 
 	print(worker.join().value_or(-1))
 END FUNCTION main

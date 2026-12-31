@@ -3,7 +3,7 @@ COMMENT
 	The second file of core::net. It calls the private
 	base declared in ../net.frey directly: private is
 	module-private across the files of one module.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION net_status() RETURNS IMMUTABLE VALUE integer:
 	RETURN base() + NET

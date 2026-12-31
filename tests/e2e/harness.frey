@@ -25,7 +25,7 @@ COMMENT
 	resolve against, through the environment; every path is
 	absolute, because several checks run the binary from a
 	foreign working directory.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC CLASS Harness:
 	PUBLIC MUTABLE VALUE FIELD binary: string
@@ -43,28 +43,28 @@ PUBLIC CLASS Harness:
 		BIND root TO SELF.root
 		BIND hippo::context() TO SELF.context
 		BIND 0 TO SELF.counter
-	  END CONSTRUCTOR
+	END CONSTRUCTOR
 
 	COMMENT
 		DESCRIPTION
 		Records one named check. The shard total is pinned in
 		finish, so a moved or dropped check cannot pass
 		silently.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION check(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE condition: boolean,
 		IMMUTABLE VALUE detail: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE context: hippo::Context = SELF.context
 		context.check(name, condition, detail)
 		BIND context TO SELF.context
-	  END FUNCTION check
+	END FUNCTION check
 
 	COMMENT
 		DESCRIPTION
 		A fresh empty directory under the work root.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION temp_dir(MUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE string:
 		BIND SELF.counter + 1 TO SELF.counter
@@ -73,17 +73,17 @@ PUBLIC CLASS Harness:
 		IF made.is_failure():
 			print("harness: cannot create {dir}")
 			exit(2)
-		  END
+		END
 
 		RETURN dir
-	  END FUNCTION temp_dir
+	END FUNCTION temp_dir
 
 	COMMENT
 		DESCRIPTION
 		Writes a file, creating parents; a failure is a harness
 		error, not a check failure.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE file: string,
 		IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE parent: string = path::dirname(file)
@@ -92,13 +92,13 @@ PUBLIC CLASS Harness:
 		IF made.is_failure() OR written.is_failure():
 			print("harness: cannot write {file}")
 			exit(2)
-		  END
-	  END FUNCTION write
+		END
+	END FUNCTION write
 
 	PUBLIC FUNCTION read(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE string:
 		RETURN fs::read(file).value_or(EMPTY STRING)
-	  END FUNCTION read
+	END FUNCTION read
 
 	COMMENT
 		DESCRIPTION
@@ -106,16 +106,16 @@ PUBLIC CLASS Harness:
 		relative arguments resolve against the launcher's
 		root (the Bazel runfiles directory), never against
 		the suite's foreign working directory.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION resolve(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE string:
 		IF path::is_absolute(file):
 			RETURN file
-		  END
+		END
 
 		RETURN path::join(SELF.root, file)
-	  END FUNCTION resolve
+	END FUNCTION resolve
 
 	COMMENT
 		DESCRIPTION
@@ -126,23 +126,23 @@ PUBLIC CLASS Harness:
 		timeout kills the child and the Output reports it, so
 		no hang is masked. A spawn failure becomes a status
 		-999 Output carrying the message on stderr.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION run(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE arguments: ARRAY OF string) RETURNS IMMUTABLE VALUE process::Output:
 		RETURN SELF.run_full(arguments, ARRAY END, EMPTY STRING, FALSE, EMPTY STRING, 30000)
-	  END FUNCTION run
+	END FUNCTION run
 
 	COMMENT
 		DESCRIPTION
 		The long bound for package installs and other
 		subprocess-heavy checks.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION run_long(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE arguments: ARRAY OF string,
 		IMMUTABLE VALUE cwd: string) RETURNS IMMUTABLE VALUE process::Output:
 		RETURN SELF.run_full(arguments, ARRAY END, EMPTY STRING, FALSE, cwd, 600000)
-	  END FUNCTION run_long
+	END FUNCTION run_long
 
 	PUBLIC FUNCTION run_full(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE arguments: ARRAY OF string,
 		IMMUTABLE VALUE env_pairs: ARRAY OF string, IMMUTABLE VALUE stdin_text: string,
@@ -150,15 +150,15 @@ PUBLIC CLASS Harness:
 		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE process::Output:
 		RETURN SELF.run_env(arguments, env_pairs, ARRAY END, stdin_text, stdin_piped, cwd,
 			timeout_ms)
-	  END FUNCTION run_full
+	END FUNCTION run_full
 
 	COMMENT
 		DESCRIPTION
 		run_full with explicit environment removals, for checks
 		that a missing variable fails open rather than leaking
 		in from the launcher environment.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION run_env(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE arguments: ARRAY OF string,
 		IMMUTABLE VALUE env_pairs: ARRAY OF string, IMMUTABLE VALUE env_removals: ARRAY OF string,
 		IMMUTABLE VALUE stdin_text: string, IMMUTABLE VALUE stdin_piped: boolean,
@@ -169,19 +169,19 @@ PUBLIC CLASS Harness:
 		FOR IMMUTABLE VALUE pair: string IN env_pairs:
 			IMMUTABLE VALUE VARIABLE at: integer = pair_index(pair)
 			cmd.env(pair AT 0..at, pair AT (at + 1)..len(pair))
-		  END
+		END
 
 		FOR IMMUTABLE VALUE name: string IN env_removals:
 			cmd.env_remove(name)
-		  END
+		END
 
 		IF stdin_piped:
 			cmd.stdin_data(stdin_text)
-		  END
+		END
 
 		IF cwd NOT EQUAL EMPTY STRING:
 			cmd.current_dir(cwd)
-		  END
+		END
 
 		cmd.timeout_ms(timeout_ms)
 		MATCH cmd.output():
@@ -189,39 +189,39 @@ PUBLIC CLASS Harness:
 				IF out.timed_out:
 					RETURN NEW process::Output(status: 124, signal: out.signal, stdout: out.stdout,
 						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: TRUE)
-				  END
+				END
 
 				RETURN out
-			  END
+			END
 
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN NEW process::Output(status: -999, signal: 0, stdout: EMPTY STRING,
 					stderr: message, timed_out: FALSE)
-			  END
-		  END
-	  END FUNCTION run_env
+			END
+		END
+	END FUNCTION run_env
 
 	COMMENT
 		DESCRIPTION
 		Runs an arbitrary program with the short bound.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION run_program(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE program: string,
 		IMMUTABLE VALUE arguments: ARRAY OF string) RETURNS IMMUTABLE VALUE process::Output:
 		RETURN SELF.run_program_full(program, arguments, ARRAY END, ARRAY END, EMPTY STRING, 30000)
-	  END FUNCTION run_program
+	END FUNCTION run_program
 
 	COMMENT
 		DESCRIPTION
 		Runs an arbitrary program in a working directory
 		(git fixture setup) with the short bound.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION run_program_in(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE program: string,
 		IMMUTABLE VALUE arguments: ARRAY OF string,
 		IMMUTABLE VALUE cwd: string) RETURNS IMMUTABLE VALUE process::Output:
 		RETURN SELF.run_program_full(program, arguments, ARRAY END, ARRAY END, cwd, 30000)
-	  END FUNCTION run_program_in
+	END FUNCTION run_program_in
 
 	COMMENT
 		DESCRIPTION
@@ -232,8 +232,8 @@ PUBLIC CLASS Harness:
 		part of the check. A timeout reports status 124 and
 		a spawn failure status -999, as run_env does for the
 		shipped binary.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION run_program_full(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE program: string,
 		IMMUTABLE VALUE arguments: ARRAY OF string, IMMUTABLE VALUE env_pairs: ARRAY OF string,
 		IMMUTABLE VALUE env_removals: ARRAY OF string, IMMUTABLE VALUE cwd: string,
@@ -243,15 +243,15 @@ PUBLIC CLASS Harness:
 		FOR IMMUTABLE VALUE pair: string IN env_pairs:
 			IMMUTABLE VALUE VARIABLE at: integer = pair_index(pair)
 			cmd.env(pair AT 0..at, pair AT (at + 1)..len(pair))
-		  END
+		END
 
 		FOR IMMUTABLE VALUE name: string IN env_removals:
 			cmd.env_remove(name)
-		  END
+		END
 
 		IF cwd NOT EQUAL EMPTY STRING:
 			cmd.current_dir(cwd)
-		  END
+		END
 
 		cmd.timeout_ms(timeout_ms)
 		MATCH cmd.output():
@@ -259,38 +259,38 @@ PUBLIC CLASS Harness:
 				IF out.timed_out:
 					RETURN NEW process::Output(status: 124, signal: out.signal, stdout: out.stdout,
 						stderr: out.stderr + "timed out after {timeout_ms} ms\n", timed_out: TRUE)
-				  END
+				END
 
 				RETURN out
-			  END
+			END
 
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN NEW process::Output(status: -999, signal: 0, stdout: EMPTY STRING,
 					stderr: message, timed_out: FALSE)
-			  END
-		  END
-	  END FUNCTION run_program_full
+			END
+		END
+	END FUNCTION run_program_full
 
 	COMMENT
 		DESCRIPTION
 		Writes source to a fresh file and runs the binary on it
 		with the given command ("run" or "check").
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION program(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE source: string,
 		IMMUTABLE VALUE command: string) RETURNS IMMUTABLE VALUE process::Output:
 		IMMUTABLE VALUE VARIABLE dir: string = SELF.temp_dir("program")
 		IMMUTABLE VALUE VARIABLE file: string = path::join(dir, "main.frey")
 		SELF.write(file, source)
 		RETURN SELF.run(ARRAY command, file END)
-	  END FUNCTION program
+	END FUNCTION program
 
 	COMMENT
 		DESCRIPTION
 		Writes a multi-file program (parallel name/source
 		arrays) and runs the binary on its entry file.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION module_program(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE names: ARRAY OF string,
 		IMMUTABLE VALUE sources: ARRAY OF string, IMMUTABLE VALUE entry: string,
 		IMMUTABLE VALUE command: string) RETURNS IMMUTABLE VALUE process::Output:
@@ -302,20 +302,20 @@ PUBLIC CLASS Harness:
 			IMMUTABLE VALUE VARIABLE stem: string = names AT i AT 0..(len(names AT i) - 5)
 			BIND declarations + "\tb.crate(\"{stem}\", root: \"{names AT i}\")\n" TO declarations
 			BIND i + 1 TO i
-		  END
+		END
 
 		SELF.write(path::join(dir, "build.frey"), "FROM std IMPORT build\n" + "\n" +
 			"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 			"{declarations}\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
 		RETURN SELF.run(ARRAY command, path::join(dir, entry) END)
-	  END FUNCTION module_program
+	END FUNCTION module_program
 
 	COMMENT
 		DESCRIPTION
 		JIT (default, hot functions compile) and --no-jit must
 		agree on stdout, stderr, and exit code.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION differential(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE source: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE dir: string = SELF.temp_dir("differential")
@@ -326,64 +326,64 @@ PUBLIC CLASS Harness:
 		SELF.check("differential {name}", jit.status EQUAL vm.status AND jit.stdout EQUAL vm
 			.stdout AND jit.stderr EQUAL vm.stderr,
 			"jit=({jit.status},{jit.stdout},{jit.stderr}) vm=({vm.status},{vm.stdout},{vm.stderr})")
-	  END FUNCTION differential
+	END FUNCTION differential
 
 	COMMENT
 		DESCRIPTION
 		Whether a path exists / is a directory.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION exists(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE boolean:
 		RETURN fs::exists(file)
-	  END FUNCTION exists
+	END FUNCTION exists
 
 	PUBLIC FUNCTION is_dir(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE boolean:
 		RETURN fs::is_dir(file)
-	  END FUNCTION is_dir
+	END FUNCTION is_dir
 
 	COMMENT
 		DESCRIPTION
 		Removes a file or tree; a missing path is fine. A real
 		failure is a harness error, because later checks would
 		silently test stale state.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION remove_all(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE removed: Result OF integer AND string = fs::remove_all(file)
 		IF removed.is_failure():
 			print("harness: cannot remove {file}")
 			exit(2)
-		  END
-	  END FUNCTION remove_all
+		END
+	END FUNCTION remove_all
 
 	COMMENT
 		DESCRIPTION
 		Sorted entry names of a directory; empty when missing.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION list_dir(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE dir: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 		MUTABLE VALUE VARIABLE names: ARRAY OF string = fs::read_dir(dir).value_or(ARRAY END)
 		names.sort()
 		RETURN names
-	  END FUNCTION list_dir
+	END FUNCTION list_dir
 
 	COMMENT
 		DESCRIPTION
 		Copies a directory tree of text files (the shipped
 		example project), creating parents.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION copy_tree(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE from_dir: string,
 		IMMUTABLE VALUE to_dir: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(to_dir)
 		IF made.is_failure():
 			print("harness: cannot create {to_dir}")
 			exit(2)
-		  END
+		END
 
 		FOR IMMUTABLE VALUE name: string IN SELF.list_dir(from_dir):
 			IMMUTABLE VALUE VARIABLE source: string = path::join(from_dir, name)
@@ -398,20 +398,20 @@ PUBLIC CLASS Harness:
 				IF written.is_failure():
 					print("harness: cannot copy {source}")
 					exit(2)
-				  END
-			  END
-		  END
-	  END FUNCTION copy_tree
+				END
+			END
+		END
+	END FUNCTION copy_tree
 
 	COMMENT
 		DESCRIPTION
 		The shipped binary name decides the platform artifact
 		spelling: freya.exe on Windows, freya elsewhere.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION is_windows(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE boolean:
 		RETURN SELF.binary.ends_with(".exe") OR env("OS").value_or(EMPTY STRING) EQUAL "Windows_NT"
-	  END FUNCTION is_windows
+	END FUNCTION is_windows
 
 	COMMENT
 		DESCRIPTION
@@ -419,25 +419,25 @@ PUBLIC CLASS Harness:
 		returns its exit code. The expected total is pinned:
 		a check that moves between shards changes both pins
 		on purpose, never silently.
-		  END DESCRIPTION
-	  END COMMENT
+		END DESCRIPTION
+	END COMMENT
 	PUBLIC FUNCTION finish(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE shard: string,
 		IMMUTABLE VALUE expected: integer) RETURNS IMMUTABLE VALUE integer:
 		IMMUTABLE VALUE VARIABLE outcome: hippo::Outcome = SELF.context.outcome()
 		IF outcome.checks NOT EQUAL expected:
 			FOR IMMUTABLE VALUE failure: string IN outcome.failures:
 				print("FAIL e2e::{shard}: {failure}")
-			  END
+			END
 
 			print("e2e {shard}: check count {outcome.checks} does not match the pinned total {expected}")
 			RETURN 1
-		  END
+		END
 
 		RETURN hippo::run_suites(ARRAY hippo::suite("e2e",
 			ARRAY hippo::test_case(shard,
 			ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE outcome () RETURNS IMMUTABLE VALUE hippo::Outcome THEN outcome),
-		  END) END, ARRAY END)
-	  END FUNCTION finish
+		END) END, ARRAY END)
+	END FUNCTION finish
 END CLASS Harness
 
 PRIVATE FUNCTION pair_index(IMMUTABLE VALUE pair: string) RETURNS IMMUTABLE VALUE integer:
@@ -445,10 +445,10 @@ PRIVATE FUNCTION pair_index(IMMUTABLE VALUE pair: string) RETURNS IMMUTABLE VALU
 	WHILE i LESS THAN len(pair):
 		IF pair.byte_at(i) EQUAL 61:
 			RETURN i
-		  END
+		END
 
 		BIND i + 1 TO i
-	  END
+	END
 
 	RETURN len(pair)
 END FUNCTION pair_index
@@ -456,7 +456,7 @@ END FUNCTION pair_index
 COMMENT
 	DESCRIPTION
 	Builds the harness from the launcher environment.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION harness_new() RETURNS IMMUTABLE VALUE Harness:
 	IMMUTABLE VALUE VARIABLE binary: string = env("FREYA_E2E_BINARY").value_or(EMPTY STRING)
@@ -467,7 +467,7 @@ PUBLIC FUNCTION harness_new() RETURNS IMMUTABLE VALUE Harness:
 		root EQUAL EMPTY STRING:
 		print("IMMUTABLE VALUE harness: FREYA_E2E_BINARY, FREYA_E2E_SUBJECT, FREYA_E2E_WORK, and FREYA_E2E_ROOT must be set by the launcher")
 		exit(2)
-	  END
+	END
 
 	RETURN NEW Harness(binary, subject, work, root)
 END FUNCTION harness_new
@@ -475,7 +475,7 @@ END FUNCTION harness_new
 COMMENT
 	DESCRIPTION
 	Wall-clock seconds.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION now_seconds() RETURNS IMMUTABLE VALUE float:
 	RETURN time::now()
@@ -490,7 +490,7 @@ COMMENT
 	Quotes a string as a Freya string literal, for paths
 	interpolated into generated source: backslashes on Windows
 	would otherwise read as escape sequences.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION string_literal(IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE out: string = "\""
@@ -513,14 +513,14 @@ PUBLIC FUNCTION string_literal(IMMUTABLE VALUE value: string) RETURNS IMMUTABLE 
 							BIND out + "\\r" TO out
 						ELSE:
 							BIND out + value AT i..(i + 1) TO out
-						  END
-					  END
-				  END
-			  END
-		  END
+						END
+					END
+				END
+			END
+		END
 
 		BIND i + 1 TO i
-	  END
+	END
 
 	RETURN out + "\""
 END FUNCTION string_literal

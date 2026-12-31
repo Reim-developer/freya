@@ -6,7 +6,7 @@ COMMENT
 	std/fs tests. Run with:
 	  freya test tests/freya/fs_test.frey
 	or the whole suite: freya test tests/freya
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 TEST "fs round trip":
 	IMMUTABLE VALUE VARIABLE path: string = "freya-std-test.txt"
@@ -27,7 +27,7 @@ TEST "fs asynchronous round trip":
 		IMMUTABLE VALUE VARIABLE read: Result OF string AND string =
 			AWAIT fs::read_asynchronous(path)
 		RETURN written.is_success() AND read.value_or("?") EQUAL "asynchronous hello"
-	  END
+	END
 
 	assert_true(block_on_task(run()))
 	assert_true(fs::remove(path).is_success())
@@ -65,32 +65,32 @@ TEST "fs temp dir and glob":
 			MATCH fs::glob(dir, "*.txt"):
 				CASE Success(IMMUTABLE VALUE names):
 					assert_eq(len(names), 2)
-				  END
+				END
 
 				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
-				  END
-			  END
+				END
+			END
 
 			MATCH fs::glob(dir, "?.log"):
 				CASE Success(IMMUTABLE VALUE names):
 					assert_eq(len(names), 1)
 					assert_eq(names AT 0, "b.log")
-				  END
+				END
 
 				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
-				  END
-			  END
+				END
+			END
 
 			assert_true(fs::remove_all(dir).is_success())
 			assert_false(fs::exists(dir))
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
-		  END
-	  END
+		END
+	END
 
 	assert_true(fs::temp_dir("a/b").is_failure())
 END
@@ -109,12 +109,12 @@ TEST "fs walk_files":
 					assert_eq(len(files), 2)
 					assert_eq(files AT 0, "{dir}/a.txt")
 					assert_eq(files AT 1, "{dir}/b.md")
-				  END
+				END
 
 				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
-				  END
-			  END
+				END
+			END
 
 			MATCH fs::walk_files("{dir}/", 1):
 				CASE Success(IMMUTABLE VALUE files):
@@ -122,32 +122,32 @@ TEST "fs walk_files":
 					assert_eq(files AT 0, "{dir}/a.txt")
 					assert_eq(files AT 2, "{dir}/sub/a.log")
 					assert_eq(files AT 3, "{dir}/sub/c.md")
-				  END
+				END
 
 				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
-				  END
-			  END
+				END
+			END
 
 			MATCH fs::walk_files(dir, 16):
 				CASE Success(IMMUTABLE VALUE files):
 					assert_eq(len(files), 5)
 					assert_eq(files AT 4, "{dir}/sub/deep/d.md")
-				  END
+				END
 
 				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
-				  END
-			  END
+				END
+			END
 
 			assert_true(fs::walk_files(dir, -1).is_failure())
 			assert_true(fs::walk_files("{dir}/missing", 1).is_failure())
 			assert_true(fs::walk_files("{dir}/a.txt", 1).is_failure())
 			assert_true(fs::remove_all(dir).is_success())
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
-		  END
-	  END
+		END
+	END
 END

@@ -21,7 +21,7 @@ COMMENT
 	and back) are defined by the language and range-checked;
 	every other AS conversion needs a Convert implement, and
 	no conversion happens implicitly.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 EXPORT TRAIT AnyType:
 END TRAIT AnyType

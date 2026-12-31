@@ -27,7 +27,7 @@ COMMENT
 	build.frey imports std/build. This is the class of
 	failure unit tests cannot see: the loader was correct for
 	every layout except the one the installer produces.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -46,7 +46,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		.is_dir(path::join(root, "share/freya/std"))
 	IF h.exists(archive_exe):
 		BIND shape AND make_executable(h, archive_exe) TO shape
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE shape_detail: string = "tar rc={first.1} err={first.3} root={root}"
 	h.check("archive layout shape", shape, shape_detail)
@@ -54,7 +54,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		BIND smoke_layout(h, "archive", archive_exe) TO h
 	ELSE:
 		BIND skipped_layout(h, "archive", shape_detail) TO h
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE second: (harness::Harness, integer, string, string) =
 		extract_archive(h, "msi-extract")
@@ -69,17 +69,17 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		EMPTY STRING OTHERWISE path::join(staging, "bin/libfreya.dll")
 	IF assembled AND h.exists(dll):
 		BIND rename_ok(dll, path::join(msi_root, "libfreya.dll")) TO assembled
-	  END
+	END
 
 	IF assembled:
 		BIND make_executable(h, msi_exe) TO assembled
-	  END
+	END
 
 	IF assembled:
 		BIND smoke_layout(h, "msi", msi_exe) TO h
 	ELSE:
 		BIND skipped_layout(h, "msi", "tar rc={second.1} err={second.3} staging={staging}") TO h
-	  END
+	END
 
 	RETURN h.finish("archive_smoke", 13)
 END FUNCTION main
@@ -90,7 +90,7 @@ COMMENT
 	returns the tar status, the single extracted root (""
 	when the archive does not hold exactly one), and tar's
 	stderr for the failure detail.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION extract_archive(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE(harness::Harness, integer, string,
@@ -103,8 +103,8 @@ PRIVATE FUNCTION extract_archive(MUTABLE VALUE h: harness::Harness,
 	FOR IMMUTABLE VALUE name: string IN h.list_dir(extract):
 		IF h.is_dir(path::join(extract, name)):
 			roots.push(name)
-		  END
-	  END
+		END
+	END
 
 	IMMUTABLE VALUE VARIABLE root: string = CHOOSE path::join(extract, roots AT 0) WHEN
 		len(roots) EQUAL 1 OTHERWISE EMPTY STRING
@@ -123,7 +123,7 @@ COMMENT
 	six checks in all. A failed `freya new` records the build
 	check as failed instead of skipping it, so the pinned
 	total holds on every path.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION smoke_layout(MUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE label: string,
 	IMMUTABLE VALUE exe: string) RETURNS IMMUTABLE VALUE harness::Harness:
@@ -158,8 +158,8 @@ PRIVATE FUNCTION smoke_layout(MUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE
 		ELSE:
 			h.check("{label} freya build (FREYA_STD {env_label})", FALSE,
 				"freya new failed, build not run")
-		  END
-	  END
+		END
+	END
 
 	RETURN h
 END FUNCTION smoke_layout
@@ -169,7 +169,7 @@ COMMENT
 	The six checks of a layout whose executable never
 	materialized, recorded as failures so the pinned total
 	holds and the shape check above carries the cause.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION skipped_layout(MUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE label: string,
 	IMMUTABLE VALUE cause: string) RETURNS IMMUTABLE VALUE harness::Harness:
@@ -177,8 +177,8 @@ PRIVATE FUNCTION skipped_layout(MUTABLE VALUE h: harness::Harness, IMMUTABLE VAL
 		FOR IMMUTABLE VALUE step: string IN ARRAY "std import", "freya new", "freya build" END:
 			h.check("{label} {step} (FREYA_STD {env_label})", FALSE,
 				"installed executable missing: {cause}")
-		  END
-	  END
+		END
+	END
 
 	RETURN h
 END FUNCTION skipped_layout
@@ -189,13 +189,13 @@ COMMENT
 	bit on POSIX (tar preserves it, a byte copy does not);
 	Windows has no such bit. std/fs has no chmod, so the host
 	chmod is the explicit tool, as tar is for extraction.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION make_executable(IMMUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE boolean:
 	IF h.is_windows():
 		RETURN TRUE
-	  END
+	END
 
 	RETURN h.run_program("chmod", ARRAY "+x", file END).status EQUAL 0
 END FUNCTION make_executable
@@ -208,7 +208,7 @@ COMMENT
 	path's drive letter as a remote host name and refuses
 	the file, while the system bsdtar takes the drive path
 	as given. Elsewhere the PATH tar is the platform tar.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION tar_program(IMMUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE string:
 	IF h.is_windows():
@@ -217,9 +217,9 @@ PRIVATE FUNCTION tar_program(IMMUTABLE VALUE h: harness::Harness) RETURNS IMMUTA
 			IMMUTABLE VALUE VARIABLE candidate: string = path::join(system_root, "System32/tar.exe")
 			IF h.exists(candidate):
 				RETURN candidate
-			  END
-		  END
-	  END
+			END
+		END
+	END
 
 	RETURN "tar"
 END FUNCTION tar_program

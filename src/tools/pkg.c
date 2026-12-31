@@ -146,7 +146,7 @@ static int scaffold_project(FILE *out, FILE *err,
                     "\tDESCRIPTION\n"
                     "\tNative tests for this project, declared in build.frey\n"
                     "\tas a freya_test target. Run them with: freya test\n"
-                    "\t  END DESCRIPTION\n"
+                    "\tEND DESCRIPTION\n"
                     "END COMMENT\n"
                     "TEST \"arithmetic\":\n"
                     "\tassert_eq(1 + 1, 2)\n"

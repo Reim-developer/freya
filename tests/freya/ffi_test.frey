@@ -5,7 +5,7 @@ COMMENT
 	std/ffi tests. Run with:
 	  freya test tests/freya/ffi_test.frey
 	or the whole suite: freya test tests/freya
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 TEST "ffi pointer round trip":
 	assert_true(ffi::is_null(ffi::null()))

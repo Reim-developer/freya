@@ -12,7 +12,7 @@ COMMENT
 	use_env_proxy opts into the environment. This example only
 	checks validation so it runs without a network; replace the
 	URL in fetch with a real https:// endpoint to fetch it.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE url: string) RETURNS IMMUTABLE VALUE Future OF string:
 	IMMUTABLE VALUE VARIABLE result: Result OF string AND string =

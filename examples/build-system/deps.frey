@@ -6,7 +6,7 @@ COMMENT
 	dependencies, declared in the deps.frey sandbox.
 	Build it from this directory:
 	  freya build
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
 	d.package("build-system", version: "0.1.0")

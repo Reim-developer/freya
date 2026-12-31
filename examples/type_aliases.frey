@@ -3,7 +3,7 @@ COMMENT
 	Type aliases name another type without creating a new one:
 	an alias and its target are interchangeable, aliases may
 	chain, and an alias may name a Function type or a structure.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE TYPE Scores = ARRAY OF integer
 

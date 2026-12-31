@@ -8,7 +8,7 @@ COMMENT
 	build.frey end to end: sandboxed analysis, the declared
 	graph check, scaffolding, and deps.frey (including git
 	subdirectory dependencies).
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -24,7 +24,7 @@ COMMENT
 	Sandboxed analysis and the declared graph check: the
 	project checks, runs on the VM, and hostile build files
 	are analysis errors through the real binary.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION declared_project(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE work: string) RETURNS IMMUTABLE VALUE harness::Harness:
@@ -88,7 +88,7 @@ PRIVATE FUNCTION declared_project(MUTABLE VALUE h: harness::Harness,
 		h.check("build.frey hostile {hostile_names AT i}", hostile.status EQUAL 1 AND hostile.stderr
 			.contains(hostile_needles AT i), "rc={hostile.status} err={hostile.stderr}")
 		BIND i + 1 TO i
-	  END
+	END
 
 	RETURN h
 END FUNCTION declared_project
@@ -107,7 +107,7 @@ COMMENT
 	crate name with no crate declaration in build.frey.
 	A stale lock and a
 	hostile deps file are refused.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION scaffold_and_deps(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE work: string) RETURNS IMMUTABLE VALUE harness::Harness:
@@ -260,7 +260,7 @@ COMMENT
 	though the store holds the package. The symlinked case
 	needs a POSIX symlink, so Windows runs one check fewer
 	and the pin says so.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION git_subdir_checks(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE work: string) RETURNS IMMUTABLE VALUE harness::Harness:
@@ -276,8 +276,8 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VALUE h: harness::Harness,
 		IF linked.status NOT EQUAL 0:
 			print("harness: cannot create symlink fixture: {linked.stderr}")
 			exit(2)
-		  END
-	  END
+		END
+	END
 
 	IMMUTABLE VALUE VARIABLE git_steps: ARRAY OF (ARRAY OF string) =
 		ARRAY ARRAY "init", "-b", "main" END, ARRAY "config", "user.email", "e2e@example.com" END, ARRAY "config", "user.name", "Freya E2E" END, ARRAY "add", "-A" END, ARRAY "commit", "-m", "greeter 0.1.0" END, ARRAY "tag", "greeter/v0.1.0" END END
@@ -286,7 +286,7 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VALUE h: harness::Harness,
 			h.run_program_in("git", step, upstream)
 		h.check("git subdir fixture {step AT 0} {step AT 1}", git_result.status EQUAL 0,
 			"rc={git_result.status} err={git_result.stderr}")
-	  END
+	END
 
 	write_greeter(h, upstream, "0.2.0")
 	IMMUTABLE VALUE VARIABLE git_steps_v2: ARRAY OF (ARRAY OF string) =
@@ -296,7 +296,7 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VALUE h: harness::Harness,
 			h.run_program_in("git", step, upstream)
 		h.check("git subdir fixture v2 {step AT 0} {step AT 1}", git_result.status EQUAL 0,
 			"rc={git_result.status} err={git_result.stderr}")
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE consumer: string = path::join(work, "greeter-consumer")
 	IMMUTABLE VALUE VARIABLE added: process::Output =
@@ -382,10 +382,10 @@ PRIVATE FUNCTION git_subdir_checks(MUTABLE VALUE h: harness::Harness,
 				refused_run.stderr.contains(needles AT i) AND NOT h
 				.exists(path::join(refused, "vendor")),
 				"rc={refused_run.status} err={refused_run.stderr}")
-		  END
+		END
 
 		BIND i + 1 TO i
-	  END
+	END
 
 	RETURN h
 END FUNCTION git_subdir_checks
@@ -431,7 +431,7 @@ COMMENT
 	Store entries are read-only; the tamper check makes the
 	file writable, edits it, then restores both content and
 	the read-only state.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION set_writable(IMMUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE file: string,
 	IMMUTABLE VALUE writable: boolean) RETURNS IMMUTABLE VALUE void:
@@ -440,10 +440,10 @@ PRIVATE FUNCTION set_writable(IMMUTABLE VALUE h: harness::Harness, IMMUTABLE VAL
 	IF h.is_windows():
 		BIND h.run_program("attrib", ARRAY CHOOSE "-R" WHEN writable OTHERWISE "+R",
 			file END) TO ran
-	  END
+	END
 
 	IF ran.status NOT EQUAL 0:
 		print("harness: cannot change permissions on {file}: {ran.stderr}")
 		exit(2)
-	  END
+	END
 END FUNCTION set_writable

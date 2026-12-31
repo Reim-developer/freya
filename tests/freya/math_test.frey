@@ -5,7 +5,7 @@ COMMENT
 	std/math tests. Run with:
 	  freya test tests/freya/math_test.frey
 	or the whole suite: freya test tests/freya
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 TEST "clamp":
 	assert_eq(math::clamp OF integer(10, 0, 5), 5)

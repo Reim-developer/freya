@@ -9,7 +9,7 @@ COMMENT
 	locks, and checks the declared test targets; it
 	produces no artifact. Programs run with freya run.
 	Removed build forms are plain errors.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()

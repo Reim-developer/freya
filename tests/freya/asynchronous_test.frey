@@ -6,7 +6,7 @@ COMMENT
 	std/asynchronous tests. Run with:
 	  freya test tests/freya/asynchronous_test.frey
 	or the whole suite: freya test tests/freya
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 TEST "asynchronous sleep yield recv send":
 	IMMUTABLE VALUE VARIABLE run: Function() RETURNS IMMUTABLE VALUE Future OF integer =
@@ -18,7 +18,7 @@ TEST "asynchronous sleep yield recv send":
 		IMMUTABLE VALUE VARIABLE value: Maybe OF integer =
 			AWAIT asynchronous::recv OF integer(channel)
 		RETURN CHOOSE value.value_or(0) + 1 WHEN sent OTHERWISE 0
-	  END
+	END
 
 	assert_eq(block_on_task(run()), 42)
 END
@@ -43,7 +43,7 @@ TEST "asynchronous task group join and detach":
 		IMMUTABLE VALUE VARIABLE total: integer = AWAIT a
 		AWAIT group.join()
 		RETURN total + AWAIT b
-	  END
+	END
 
 	assert_eq(block_on_task(run()), 42)
 END

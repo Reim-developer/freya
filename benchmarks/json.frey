@@ -5,7 +5,7 @@ COMMENT
 	JSON workload: parse and stringify a generated array of
 	objects, the shape of a typical API response. Prints a
 	checksum of the round-tripped lengths.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE parts: ARRAY OF string = ARRAY END
@@ -14,7 +14,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 		parts
 			.push("{{\"id\": {i}, \"name\": \"item-{i}\", \"price\": {i}.5, \"tags\": [\"a\", \"b\"], \"active\": true}")
 		BIND i + 1 TO i
-	  END
+	END
 
 	IMMUTABLE VALUE VARIABLE payload: string = "[" + parts.join(",") + "]"
 	MUTABLE VALUE VARIABLE total: integer = 0
@@ -23,16 +23,16 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 		MATCH json::parse(payload):
 			CASE Success(IMMUTABLE VALUE value):
 				BIND total + len(json::stringify(value)) TO total
-			  END
+			END
 
 			CASE Failure(IMMUTABLE VALUE message):
 				print(message)
 				RETURN
-			  END
-		  END
+			END
+		END
 
 		BIND round + 1 TO round
-	  END
+	END
 
 	print(total)
 END FUNCTION main

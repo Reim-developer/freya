@@ -19,7 +19,7 @@ COMMENT
 	the launcher root. The seed count per corpus is pinned in
 	argument order, so a dropped seed cannot pass silently;
 	adding a seed updates the pin on purpose.
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -36,8 +36,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 			IMMUTABLE VALUE VARIABLE file: string = path::join(corpus, name)
 			IF NOT h.is_dir(file):
 				files.push(file)
-			  END
-		  END
+			END
+		END
 
 		IMMUTABLE VALUE VARIABLE ran: process::Output =
 			h.run_program_full(binary, files, ARRAY END, ARRAY END, work, 300000)
@@ -47,7 +47,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 			ran.status EQUAL 0,
 			"seeds={len(files)} expected={expected} rc={ran.status} out={ran.stdout} err={ran.stderr}")
 		BIND index + 1 TO index
-	  END
+	END
 
 	RETURN h.finish("fuzz_replay", 5)
 END FUNCTION main
@@ -58,10 +58,10 @@ PRIVATE FUNCTION colon_index(IMMUTABLE VALUE pair: string) RETURNS IMMUTABLE VAL
 	WHILE i LESS THAN len(characters):
 		IF characters AT i EQUAL ':':
 			RETURN i
-		  END
+		END
 
 		BIND i + 1 TO i
-	  END
+	END
 
 	RETURN len(characters)
 END FUNCTION colon_index

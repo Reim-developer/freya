@@ -6,7 +6,7 @@ COMMENT
 	std/reflect tests. Run with:
 	  freya test tests/freya/reflect_test.frey
 	or the whole suite: freya test tests/freya
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE STRUCTURE ReflectPoint:
 	PUBLIC MUTABLE VALUE FIELD x: integer
@@ -20,12 +20,12 @@ TEST "reflect type_info":
 			assert_eq(len(info.fields), 2)
 			assert_true(reflect::field(info, "x").is_some())
 			assert_true(reflect::field(info, "nope").is_none())
-		  END
+		END
 
 		CASE None:
 			assert_true(FALSE)
-		  END
-	  END
+		END
+	END
 
 	assert_true(reflect::type_info("Nope").is_none())
 	assert_true(reflect::type_names().contains("ReflectPoint"))
@@ -39,18 +39,18 @@ TEST "reflect json round trip":
 			MATCH reflect::from_json OF ReflectPoint(value):
 				CASE Success(IMMUTABLE VALUE back):
 					assert_eq(back.y, 2)
-				  END
+				END
 
 				CASE Failure(IMMUTABLE VALUE message):
 					assert_eq(message, EMPTY STRING)
-				  END
-			  END
-		  END
+				END
+			END
+		END
 
 		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
-		  END
-	  END
+		END
+	END
 END
 
 TEST "reflect type_name and get_field":
@@ -59,12 +59,12 @@ TEST "reflect type_name and get_field":
 	MATCH reflect::get_field OF ReflectPoint(point, "x"):
 		CASE Success(IMMUTABLE VALUE value):
 			assert_eq(json::stringify(value), "3")
-		  END
+		END
 
 		CASE Failure(IMMUTABLE VALUE message):
 			assert_eq(message, EMPTY STRING)
-		  END
-	  END
+		END
+	END
 
 	assert_true(reflect::get_field OF ReflectPoint(point, "nope").is_failure())
 END
@@ -85,7 +85,7 @@ END
 PRIVATE STRUCTURE AnnotatedPoint:
 	ANNOTATIONS
 		StdRoute(path = "/x", priority = 1)
-	  END
+	END
 	PUBLIC MUTABLE VALUE FIELD x: integer
 	PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE AnnotatedPoint
@@ -102,10 +102,10 @@ TEST "reflect runtime annotations":
 			assert_eq(len(reflect::annotations(info, "StdRoute")), 1)
 			assert_eq(len(info.fields AT 0.annotations), 1)
 			assert_eq(len(info.fields AT 1.annotations), 0)
-		  END
+		END
 
 		CASE None:
 			assert_true(FALSE)
-		  END
-	  END
+		END
+	END
 END

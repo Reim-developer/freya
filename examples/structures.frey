@@ -4,22 +4,22 @@ COMMENT
 	field access, and an array
 	of structure values.
 	Run with: freya run examples/structures.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE STRUCTURE Point:
 	COMMENT
 		DESCRIPTION
 		The horizontal coordinate.
-		  END DESCRIPTION
+		END DESCRIPTION
 
 		EXAMPLE
 		print(NEW Point(x: 1, y: 2).x)
-		  END EXAMPLE
+		END EXAMPLE
 
 		OUTPUT
 		1
-		  END OUTPUT
-	  END COMMENT
+		END OUTPUT
+	END COMMENT
 	PUBLIC MUTABLE VALUE FIELD x: integer
 	PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Point
@@ -34,7 +34,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE total: integer = 0
 	FOR IMMUTABLE VALUE i: integer IN 0..len(points):
 		BIND total + manhattan(points AT i) TO total
-	  END
+	END
 
 	print(total)
 END FUNCTION main

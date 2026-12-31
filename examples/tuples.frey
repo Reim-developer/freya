@@ -3,7 +3,7 @@ COMMENT
 	Tuples: a pair return value, numeric field access, and
 	destructuring into named bindings.
 	Run with: freya run examples/tuples.frey
-	  END DESCRIPTION
+	END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION divmod(IMMUTABLE VALUE a: integer,
 	IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE(integer, integer):

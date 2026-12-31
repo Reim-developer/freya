@@ -35,15 +35,11 @@ void freya_format_buffer_append_character(FreyaFormatBuffer *buffer, char c) {
 }
 
 void freya_format_buffer_append_indent(FreyaFormatBuffer *buffer,
-                                       int half_units) {
+                                       int indent_units) {
     int i;
-    for (i = 0; i + FORMAT_INDENT_UNIT <= half_units;
+    for (i = 0; i + FORMAT_INDENT_UNIT <= indent_units;
          i += FORMAT_INDENT_UNIT) {
         freya_format_buffer_append_character(buffer, '\t');
-    }
-    if (i < half_units) {
-        /* The half-tab END offset: two spaces. */
-        freya_format_buffer_append(buffer, "  ", 2);
     }
 }
 
@@ -509,12 +505,11 @@ int freya_format_layout_build(const char *source, const FreyaToken *tokens,
 }
 
 /* Width in columns of tokens[start..end) emitted at an indent
-   in half-tab units, where one tab counts as
-   FORMAT_TAB_WIDTH columns and the half-tab END offset as
-   two. */
+   in tabs, where one tab counts as FORMAT_TAB_WIDTH
+   columns. */
 size_t freya_format_segment_width(const FreyaFormatLayout *layout, size_t start,
                             size_t end, int indent) {
-    size_t width = (size_t)indent * (FORMAT_TAB_WIDTH / 2) +
+    size_t width = (size_t)indent * FORMAT_TAB_WIDTH +
                    (layout->prefix[end] - layout->prefix[start]);
     if (start > 0 && layout->space_before[start]) {
         width -= 1; /* no leading space at a line start */
