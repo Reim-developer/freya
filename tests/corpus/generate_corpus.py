@@ -1291,6 +1291,15 @@ def hostile_case(axes):
         (3, lambda t: t.replace(
             "\tprint", "\tIMMUTABLE VALUE VARIABLE value: integer = "
             "\"text\"\n\tprint"), "error["),
+        (0, lambda t: "PRIVATE FUNCTION main() RETURNS "
+         "IMMUTABLE VALUE void:\n"
+         "\tIMMUTABLE VALUE VARIABLE x: float = 1e309\n"
+         "\tprint(x)\nEND FUNCTION main\n",
+         "float literal is out of range"),
+        (1, lambda t: "PRIVATE FUNCTION main() RETURNS "
+         "IMMUTABLE VALUE void:\n"
+         "\tprint(1e309f32)\nEND FUNCTION main\n",
+         "f32 literal is out of range"),
     ]
     base_index, mutate, needle = mutations[
         (mutation_i + base_i) % len(mutations)]
@@ -1352,7 +1361,7 @@ FAMILIES = [
      container_case),
     ("declaration", [8, 3, 12, len(A_POOL) ** 2],
      declaration_case),
-    ("hostile", [12, 4, len(A_POOL) ** 2], hostile_case),
+    ("hostile", [14, 4, len(A_POOL) ** 2], hostile_case),
     ("runtime-error", [8, 4, len(A_POOL) ** 2],
      runtime_error_case),
 ]
