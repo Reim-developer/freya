@@ -22,6 +22,7 @@ END FUNCTION manhattan
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE points: ARRAY OF Point = ARRAY NEW Point(1, 2), NEW Point(3, 4) END
     MUTABLE VALUE VARIABLE total: integer = 0
+
     FOR IMMUTABLE VALUE p: Point IN points:
         BIND total + manhattan(p) TO total
     END
@@ -48,7 +49,9 @@ END STRUCTURE Counter
 IMPLEMENT Counter:
     PUBLIC FUNCTION advance(MUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE integer:
         IMMUTABLE VALUE VARIABLE value: integer = SELF.current
+
         BIND SELF.current + 1 TO SELF.current
+
         RETURN value
     END FUNCTION advance
 
@@ -59,6 +62,7 @@ END IMPLEMENT Counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(current: 0, limit: 3)
+
     print(counter.advance())
     print(counter.advance())
     print(counter.remaining())
@@ -94,6 +98,7 @@ PRIVATE CLASS Account:
     END CONSTRUCTOR
 
     PUBLIC FUNCTION describe(IMMUTABLE VALUE SELF: Account) RETURNS IMMUTABLE VALUE string:
+
         RETURN "{SELF.owner}: {SELF.balance}"
     END FUNCTION describe
 END CLASS Account
@@ -106,6 +111,7 @@ END CLASS Duo
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE account: Account = NEW Account(opening: 7, owner: "ada")
     IMMUTABLE VALUE VARIABLE duo: Duo = NEW Duo(second: 2, first: 1)
+
     print(account.describe())
     print(duo.first + duo.second)
 END FUNCTION main
@@ -132,9 +138,12 @@ END FUNCTION divmod
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE pair: (integer, string) = (42, "freya")
+
     print(pair.0)
     print(pair.1)
+
     VARIABLE (IMMUTABLE VALUE q: integer, IMMUTABLE VALUE r: integer) = divmod(17, 5)
+
     print(q)
     print(r)
 END FUNCTION main
@@ -168,7 +177,9 @@ END FUNCTION area
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(area(Shape::Circle(2.0)))
     print(area(Shape::Point))
+
     IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
+
     print(maybe.value_or(0) + 1)
 END FUNCTION main
 ```
@@ -210,7 +221,9 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(classify(Some(Some(0))))
     print(classify(Some(Some(20))))
     print(classify(None))
+
     IMMUTABLE VALUE VARIABLE point: Point = NEW Point(x: 0, y: 7)
+
     print(MATCH point { CASE Point { x: 0, y: IMMUTABLE VALUE y } THEN y, CASE Point { x: IMMUTABLE VALUE x, .. } THEN x })
     print(MATCH 5 { CASE 0 THEN "zero", CASE 1..5 THEN "low", CASE 5..=10 THEN "mid", CASE _ THEN "high" })
 END FUNCTION main
@@ -256,12 +269,15 @@ each mutation.
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "b": 2, "a": 1 }
+
     print(len(scores))
+
     FOR IMMUTABLE VALUE entry: (string, integer) IN scores:
         print(entry.0)
     END
 
     IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 1, 2, 3 }
+
     print(2 IN seen)
     print(scores.get("b").value_or(0) + 1)
     print(scores.get("missing").is_none())

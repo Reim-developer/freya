@@ -12,9 +12,12 @@ END FUNCTION divmod
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE pair: (integer, string) = (42, "freya")
+
 	print(pair.0)
 	print(pair.1)
+
 	VARIABLE (IMMUTABLE VALUE q: integer, IMMUTABLE VALUE r: integer) = divmod(17, 5)
+
 	print(q)
 	print(r)
 END FUNCTION main

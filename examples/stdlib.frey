@@ -11,6 +11,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	random::seed(42)
 	print(random::integer(1, 100))
 	print(len(args()))
+
 	MATCH env("FREYA_EXAMPLE_UNSET"):
 		CASE Some(IMMUTABLE VALUE value):
 			print(value)

@@ -39,6 +39,7 @@ END
 
 TEST "json typed stub parse":
 	IMMUTABLE VALUE VARIABLE parsed: JsonValue = json::parse("[1, 2]") OTHERWISE ERROR
+
 	assert_eq(json::stringify(parsed), "[1,2]")
 END
 

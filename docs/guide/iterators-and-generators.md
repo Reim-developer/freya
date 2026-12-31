@@ -19,13 +19,16 @@ IMPLEMENT Iterator OF integer FOR Countdown:
         END
 
         IMMUTABLE VALUE VARIABLE value: integer = SELF.current
+
         BIND SELF.current - 1 TO SELF.current
+
         RETURN Some(value)
     END FUNCTION next
 END IMPLEMENT Countdown
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE countdown: Countdown = NEW Countdown(current: 3)
+
     FOR IMMUTABLE VALUE n: integer IN countdown:
         print(n)
     END
@@ -73,11 +76,13 @@ terminal operation (`collect`, `count`, `sum`, `any`, `all`,
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5, 6 END
+
     print(values
         .map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x * x)
         .filter(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x % 2 EQUAL 0)
         .sum())
     print((0..100).take(4).fold(0, ANONYMOUS FUNCTION (IMMUTABLE VALUE acc: integer, IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN acc + x))
+
     FOR IMMUTABLE VALUE pair: Pair OF integer AND string IN ARRAY "a", "b" END.enumerate():
         print(pair.first)
         print(pair.second)
@@ -118,9 +123,12 @@ composes with `FOR` and every adapter.
 PRIVATE GENERATOR FUNCTION fibonacci() RETURNS IMMUTABLE VALUE Iterator OF integer:
     MUTABLE VALUE VARIABLE a: integer = 0
     MUTABLE VALUE VARIABLE b: integer = 1
+
     WHILE TRUE:
         YIELD a
+
         IMMUTABLE VALUE VARIABLE next: integer = a + b
+
         BIND b TO a
         BIND next TO b
     END
@@ -134,6 +142,7 @@ END FUNCTION squares
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(fibonacci().take(7).sum())
+
     FOR IMMUTABLE VALUE x: integer IN squares(4):
         print(x)
     END

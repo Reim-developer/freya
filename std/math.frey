@@ -56,8 +56,10 @@ EXPORT FUNCTION gcd(IMMUTABLE VALUE a: integer,
 	IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE x: integer = abs(a)
 	MUTABLE VALUE VARIABLE y: integer = abs(b)
+
 	WHILE y NOT EQUAL 0:
 		IMMUTABLE VALUE VARIABLE rest: integer = x % y
+
 		BIND y TO x
 		BIND rest TO y
 	END
@@ -89,15 +91,18 @@ END COMMENT
 EXPORT FUNCTION pow_integer(IMMUTABLE VALUE base: integer,
 	IMMUTABLE VALUE exponent: integer) RETURNS IMMUTABLE VALUE integer:
 	assert(exponent GREATER THAN OR EQUAL 0, "pow_integer exponent is negative")
+
 	MUTABLE VALUE VARIABLE result: integer = 1
 	MUTABLE VALUE VARIABLE factor: integer = base
 	MUTABLE VALUE VARIABLE left: integer = exponent
+
 	WHILE left GREATER THAN 0:
 		IF left % 2 EQUAL 1:
 			BIND result * factor TO result
 		END
 
 		BIND left / 2 TO left
+
 		IF left GREATER THAN 0:
 			BIND factor * factor TO factor
 		END
@@ -108,7 +113,9 @@ END FUNCTION pow_integer
 
 EXPORT FUNCTION factorial(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
 	assert(n GREATER THAN OR EQUAL 0, "factorial of a negative number")
+
 	MUTABLE VALUE VARIABLE result: integer = 1
+
 	FOR IMMUTABLE VALUE i: integer IN 2..=n:
 		BIND result * i TO result
 	END
@@ -126,6 +133,7 @@ EXPORT FUNCTION is_prime(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE boo
 	END
 
 	MUTABLE VALUE VARIABLE divisor: integer = 3
+
 	WHILE divisor LESS THAN OR EQUAL n / divisor:
 		IF n % divisor EQUAL 0:
 			RETURN FALSE
@@ -147,6 +155,7 @@ ANNOTATIONS
 END
 EXPORT FUNCTION sum_to(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
 	assert(n GREATER THAN OR EQUAL 0, "sum_to of a negative number")
+
 	RETURN n * (n + 1) / 2
 END FUNCTION sum_to
 
@@ -185,6 +194,7 @@ EXPORT FUNCTION median(IMMUTABLE VALUE xs: ARRAY OF integer) RETURNS IMMUTABLE V
 	MUTABLE VALUE VARIABLE sorted: ARRAY OF integer = xs
 	IMMUTABLE VALUE VARIABLE ordered: ARRAY OF integer = sorted.sort()
 	IMMUTABLE VALUE VARIABLE middle: integer = len(ordered) / 2
+
 	IF len(ordered) % 2 EQUAL 1:
 		RETURN Some((ordered AT middle AS float))
 	END

@@ -8,6 +8,7 @@ END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE name: string = "freya"
 	IMMUTABLE VALUE VARIABLE n: integer = 42
+
 	print("hello, {name}! n={n + 1}")
 	print("{{literal}} brace")
 END FUNCTION main

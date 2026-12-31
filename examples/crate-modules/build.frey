@@ -14,5 +14,6 @@ PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VAL
 	b.public_module("core::net", files: ARRAY "lib/core/net.frey", "lib/core/net/extra.frey" END)
 	b.public_module("core::net::http", files: ARRAY "lib/core/net/http.frey" END)
 	b.module("core::helper", files: ARRAY "lib/core/helper.frey" END)
+
 	RETURN b.graph(ARRAY END)
 END FUNCTION targets

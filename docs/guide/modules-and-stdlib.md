@@ -42,6 +42,7 @@ FROM std IMPORT build
 
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
     b.crate("math", root: "math.frey")
+
     RETURN b.graph(ARRAY END)
 END FUNCTION targets
 ```
@@ -110,6 +111,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     random::seed(42)
     print(random::integer(1, 100))
     print(len(args()))
+
     MATCH env("FREYA_EXAMPLE_UNSET"):
         CASE Some(IMMUTABLE VALUE value):
             print(value)
@@ -152,6 +154,7 @@ FROM std IMPORT path
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+
     FOR IMMUTABLE VALUE n: integer IN ARRAY 5, 1, 9, 3 END:
         heap.push OF integer(n)
     END
@@ -194,6 +197,7 @@ FROM std IMPORT json
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+
     MATCH json::parse(text):
         CASE Success(IMMUTABLE VALUE value):
             print(json::stringify(value))

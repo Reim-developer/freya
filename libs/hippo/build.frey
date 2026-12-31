@@ -17,5 +17,6 @@ PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VAL
 	b.public_module("hippo::suite", files: ARRAY "src/suite.frey", "src/runner.frey" END)
 	b.public_module("hippo::process", files: ARRAY "src/process.frey" END)
 	b.public_module("hippo::fixture", files: ARRAY "src/fixture.frey" END)
+
 	RETURN b.graph(ARRAY END)
 END FUNCTION targets

@@ -12,6 +12,7 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE greeting: string = "héllo😀"
+
 	print(len(greeting))
 	print(greeting.byte_len())
 	print(greeting AT 1)

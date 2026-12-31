@@ -293,13 +293,16 @@ void test_regression_243_formatter_end_indent(void) {
         "\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
+        "\n"
         "\tprint(xs.show())\n"
         "END FUNCTION main\n");
     free(formatted);
 
     /* Nested blocks: every END and ELSE aligns with its own
-       opener, however deep, and a blank line separates the
-       completed WHILE block from the next statement. */
+       opener, however deep, a blank line separates the
+       declaration group from the WHILE header, and a blank
+       line separates the completed WHILE block from the
+       next statement. */
     formatted = format_exact(
         "PRIVATE FUNCTION lower_bound(IMMUTABLE VALUE xs: ARRAY OF integer, IMMUTABLE VALUE target: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tMUTABLE VALUE VARIABLE low: integer = 0\n"
@@ -318,8 +321,10 @@ void test_regression_243_formatter_end_indent(void) {
         "\tIMMUTABLE VALUE target: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tMUTABLE VALUE VARIABLE low: integer = 0\n"
         "\tMUTABLE VALUE VARIABLE high: integer = len(xs)\n"
+        "\n"
         "\tWHILE low LESS THAN high:\n"
         "\t\tIMMUTABLE VALUE VARIABLE mid: integer = low + (high - low) / 2\n"
+        "\n"
         "\t\tIF xs AT mid LESS THAN target:\n"
         "\t\t\tBIND mid + 1 TO low\n"
         "\t\tELSE:\n"

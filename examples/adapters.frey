@@ -6,6 +6,7 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5, 6 END
+
 	print(values
 		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x *
 		x)
@@ -15,6 +16,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 		.fold(0,
 		ANONYMOUS FUNCTION (IMMUTABLE VALUE acc: integer,
 		IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN acc + x))
+
 	FOR IMMUTABLE VALUE pair: Pair OF integer AND string IN ARRAY "a", "b" END.enumerate():
 		print(pair.first)
 		print(pair.second)

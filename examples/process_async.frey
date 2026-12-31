@@ -10,11 +10,15 @@ COMMENT
 END COMMENT
 PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
 	MUTABLE VALUE VARIABLE cmd: process::Command = process::command("git")
+
 	cmd.args(ARRAY "--version" END)
 	cmd.timeout_ms(10000)
+
 	IMMUTABLE VALUE VARIABLE out: process::Output = AWAIT cmd.output_asynchronous() OTHERWISE ERROR
+
 	print(out.status)
 	print(out.stdout.contains("git"))
+
 	RETURN Success("done")
 END FUNCTION run
 

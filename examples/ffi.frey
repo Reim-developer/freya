@@ -24,11 +24,15 @@ PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(IMMUTABLE VALUE s: string) RETURNS IMMU
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(UNSAFE labs(-42))
+
 	IMMUTABLE VALUE VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)
+
 	print(d.quot)
 	print(d.rem)
 	print(UNSAFE c_strlen("hello"))
+
 	IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(8)
+
 	UNSAFE ffi::write_integer(p, 1234)
 	print(UNSAFE ffi::read_integer(p))
 	UNSAFE ffi::free(p)

@@ -28,12 +28,14 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 
 	IMMUTABLE VALUE VARIABLE zero: (harness::Harness, process::Output) =
 		run_gate(h, python, gate, EMPTY STRING)
+
 	BIND zero.0 TO h
 	h.check("zero-byte tracefile fails by name", zero.1.status NOT EQUAL 0 AND combined(zero.1)
 		.contains("zero bytes"), detail(zero.1))
 
 	IMMUTABLE VALUE VARIABLE test_only: (harness::Harness, process::Output) =
 		run_gate(h, python, gate, record("tests/test_vm.c", lines(1, 2, 5)))
+
 	BIND test_only.0 TO h
 	h.check("TEST-only tracefile fails, tests are NOT the denominator", test_only.1.status NOT EQUAL
 		0 AND combined(test_only.1).contains("no implementation records"), detail(test_only.1))
@@ -41,12 +43,14 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	IMMUTABLE VALUE VARIABLE ninety: (harness::Harness, process::Output) =
 		run_gate(h, python, gate, record("src/vm/vm_core.c", lines(1, 9, 3) + "DA:10,0\n") +
 		record("tests/test_vm.c", lines(1, 100, 0)))
+
 	BIND ninety.0 TO h
 	h.check("90% of src/ passes and tests/ stays excluded", ninety.1.status EQUAL 0 AND
 		combined(ninety.1).contains("90.00%"), detail(ninety.1))
 
 	IMMUTABLE VALUE VARIABLE seventy: (harness::Harness, process::Output) =
 		run_gate(h, python, gate, record("src/vm/vm_core.c", lines(1, 7, 3) + lines(8, 10, 0)))
+
 	BIND seventy.0 TO h
 	h.check("70% of src/ fails below the audit threshold", seventy.1.status NOT EQUAL 0 AND
 		combined(seventy.1).contains("below the") AND combined(seventy.1).contains("70.00%"),
@@ -55,6 +59,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	IMMUTABLE VALUE VARIABLE negative: (harness::Harness, process::Output) =
 		run_gate(h, python, gate,
 		record("src/vm/vm_core.c", lines(1, 8, 3) + "DA:9,-19\nDA:10,0\n"))
+
 	BIND negative.0 TO h
 	h.check("negative count clamps to uncovered, not covered", negative.1.status EQUAL 0 AND
 		combined(negative.1).contains("80.00%"), detail(negative.1))
@@ -67,6 +72,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		record("./src/a.c", "DA:2,4\nDA:3,0\n") +
 		record("/home/runner/work/freya/freya/src/a.c", "DA:3,2\nDA:4,0\n") +
 		record("include/freya.h", "DA:1,1\n"))
+
 	BIND merged.0 TO h
 	h.check("path spellings merge into one file entry", combined(merged.1).contains("4/5") AND
 		combined(merged.1).contains("80.00%"), detail(merged.1))
@@ -86,8 +92,11 @@ PRIVATE FUNCTION run_gate(MUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE pyt
 	IMMUTABLE VALUE tracefile: string) RETURNS IMMUTABLE VALUE(harness::Harness, process::Output):
 	IMMUTABLE VALUE VARIABLE dir: string = h.temp_dir("coverage-gate")
 	IMMUTABLE VALUE VARIABLE file: string = path::join(dir, "trace.dat")
+
 	h.write(file, tracefile)
+
 	IMMUTABLE VALUE VARIABLE out: process::Output = h.run_program(python, ARRAY gate, file END)
+
 	RETURN (h, out)
 END FUNCTION run_gate
 
@@ -114,6 +123,7 @@ PRIVATE FUNCTION lines(IMMUTABLE VALUE first: integer, IMMUTABLE VALUE last: int
 	IMMUTABLE VALUE hits: integer) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE body: string = EMPTY STRING
 	MUTABLE VALUE VARIABLE number: integer = first
+
 	WHILE number LESS THAN OR EQUAL last:
 		BIND body + "DA:{number},{hits}\n" TO body
 		BIND number + 1 TO number

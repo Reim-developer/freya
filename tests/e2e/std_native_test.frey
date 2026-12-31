@@ -16,6 +16,7 @@ END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
 	MUTABLE VALUE VARIABLE argv: ARRAY OF string = ARRAY "test" END
+
 	FOR IMMUTABLE VALUE program: string IN args():
 		argv.push(h.resolve(program))
 	END
@@ -24,9 +25,11 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	IMMUTABLE VALUE VARIABLE ran: process::Output =
 		h.run_full(argv, ARRAY "FREYA_TEST_BINARY={h.binary}" END, EMPTY STRING, FALSE, foreign,
 		120000)
+
 	h.check("std native tests exit cleanly", len(argv) GREATER THAN 1 AND ran.status EQUAL 0,
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
 	h.check("std native summary is 120 passed, 0 failed, 0 skipped", ran.stdout
 		.ends_with("120 passed, 0 failed, 0 skipped\n"), "out={ran.stdout} err={ran.stderr}")
+
 	RETURN h.finish("std_native", 2)
 END FUNCTION main

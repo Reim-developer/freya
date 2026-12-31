@@ -44,7 +44,9 @@ END FUNCTION spec
 EXPORT FUNCTION run(IMMUTABLE VALUE SHADOW spec: Spec) RETURNS IMMUTABLE VALUE Result OF Ran AND
 	string:
 	MUTABLE VALUE VARIABLE cmd: process::Command = process::command(spec.program)
+
 	cmd.args(spec.args)
+
 	IF spec.cwd NOT EQUAL EMPTY STRING:
 		cmd.current_dir(spec.cwd)
 	END
@@ -55,6 +57,7 @@ EXPORT FUNCTION run(IMMUTABLE VALUE SHADOW spec: Spec) RETURNS IMMUTABLE VALUE R
 
 	FOR IMMUTABLE VALUE pair: string IN spec.env:
 		IMMUTABLE VALUE VARIABLE at: integer = pair_index(pair)
+
 		IF at GREATER THAN 0:
 			cmd.env(pair AT 0..at, pair AT (at + 1)..)
 		END
@@ -65,6 +68,7 @@ EXPORT FUNCTION run(IMMUTABLE VALUE SHADOW spec: Spec) RETURNS IMMUTABLE VALUE R
 	END
 
 	cmd.timeout_ms(spec.timeout_ms)
+
 	MATCH cmd.output():
 		CASE Success(IMMUTABLE VALUE out):
 			RETURN Success(NEW Ran(status: out.status, signal: out.signal, stdout: out.stdout,
@@ -79,6 +83,7 @@ END FUNCTION run
 
 PRIVATE FUNCTION pair_index(IMMUTABLE VALUE pair: string) RETURNS IMMUTABLE VALUE integer:
 	IMMUTABLE VALUE VARIABLE characters: ARRAY OF character = pair.characters()
+
 	FOR IMMUTABLE VALUE i: integer IN 0..len(characters):
 		IF characters AT i EQUAL '=':
 			RETURN i

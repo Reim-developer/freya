@@ -137,6 +137,7 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
     TEST_ASSERT_EQUAL_STRING(
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE x: integer = \"three\"\n"
+        "\n"
         "\tprint(x)\n"
         "END FUNCTION main\n",
         content);
@@ -148,6 +149,7 @@ void test_regression_120_fmt_doc_parse_refusal(void) {
     TEST_ASSERT_EQUAL_STRING(
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE x: integer = \"three\"\n"
+        "\n"
         "\tprint(x)\n"
         "END FUNCTION main\n",
         content);

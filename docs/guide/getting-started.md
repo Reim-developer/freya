@@ -85,6 +85,7 @@ mutable one:
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE limit: integer = 5
     MUTABLE VALUE VARIABLE total: integer = 0
+
     FOR IMMUTABLE VALUE i: integer IN 1..=limit:
         BIND total + i TO total
     END
@@ -111,7 +112,9 @@ The diagnostic names the file, line, and column:
 ```freya compile-error
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print("before")
+
     IMMUTABLE VALUE VARIABLE count: integer = "three"
+
     print(count)
 END FUNCTION main
 ```

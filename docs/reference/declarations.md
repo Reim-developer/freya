@@ -571,6 +571,7 @@ it is an unreachable-arm type error, whether or not it has a guard.
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE whole: Maybe OF integer = Some(9)
+
     print(MATCH whole { CASE IMMUTABLE VALUE value @ Some(IMMUTABLE VALUE n) THEN n + value.value_or(0), CASE None THEN 0 })
     print(MATCH -3 { CASE ..0 THEN "negative", CASE 0 THEN "zero", CASE _ THEN "positive" })
     print(MATCH "freya" { CASE "freya" THEN 1, CASE IMMUTABLE VALUE other THEN 2 })

@@ -85,6 +85,7 @@ IMPLEMENT Harness:
 
 	EXPORT FUNCTION summary(IMMUTABLE VALUE SELF: Harness) RETURNS IMMUTABLE VALUE integer:
 		print("{SELF.passed} passed, {SELF.failed} failed")
+
 		RETURN CHOOSE 0 WHEN SELF.failed EQUAL 0 OTHERWISE 1
 	END FUNCTION summary
 END IMPLEMENT Harness

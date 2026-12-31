@@ -63,7 +63,9 @@ IMPLEMENT Iterator OF integer FOR Countdown:
 		END
 
 		IMMUTABLE VALUE VARIABLE value: integer = SELF.current
+
 		BIND SELF.current - 1 TO SELF.current
+
 		RETURN Some(value)
 	END FUNCTION next
 END IMPLEMENT Countdown
@@ -89,6 +91,7 @@ END IMPLEMENT Vec
 
 PRIVATE GENERIC FUNCTION drain(MUTABLE VALUE it: I) WHERE I: Iterator OF integer RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE sum: integer = 0
+
 	FOR IMMUTABLE VALUE n: integer IN it:
 		BIND sum + n TO sum
 	END
@@ -99,6 +102,7 @@ END FUNCTION drain
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
 	IMMUTABLE VALUE VARIABLE b: Vec = NEW Vec(x: 3, y: 4)
+
 	print(describe OF Vec(a))
 	print(total OF Vec(a, b).x)
 	print(total OF integer(2, 3))
@@ -106,17 +110,27 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(a LESS THAN b)
 	BIND a + b TO a
 	print(a.x)
+
 	MUTABLE VALUE VARIABLE countdown: Countdown = NEW Countdown(current: 3)
+
 	print(drain OF Countdown(countdown))
+
 	IMMUTABLE VALUE VARIABLE shapes: ARRAY OF (SHARED DYNAMIC Show) =
 		ARRAY NEW Vec(x: 0, y: 0) AS SHARED DYNAMIC Show END
+
 	print(shapes AT 0.label())
+
 	IMMUTABLE VALUE VARIABLE named: SHARED DYNAMIC Named =
 		NEW Vec(x: 1, y: 1) AS SHARED DYNAMIC Named
+
 	print(named.name())
+
 	IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = named AS SHARED DYNAMIC Show
+
 	print(shown.show())
+
 	MUTABLE VALUE VARIABLE dynamic_it: SHARED DYNAMIC Iterator OF integer =
 		NEW Countdown(current: 2) AS SHARED DYNAMIC Iterator OF integer
+
 	print(drain OF (SHARED DYNAMIC Iterator OF integer)(dynamic_it))
 END FUNCTION main

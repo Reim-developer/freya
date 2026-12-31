@@ -7,9 +7,11 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+
 	MATCH json::parse(text):
 		CASE Success(IMMUTABLE VALUE value):
 			print(json::stringify(value))
+
 			MATCH value:
 				CASE JsonValue::Object(IMMUTABLE VALUE fields):
 					print(json::stringify(fields AT "name"))

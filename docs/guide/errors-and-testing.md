@@ -9,11 +9,16 @@ failure is `Result OF T AND E`, and both are handled explicitly with
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE parsed: Result OF integer AND string = "42".parse_integer()
+
     print(parsed.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n + 1).value_or(0))
     print("nope".parse_integer().is_failure())
+
     IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
+
     print(maybe.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n + 1).value_or(0))
+
     IMMUTABLE VALUE VARIABLE missing: Maybe OF integer = None
+
     print(missing.is_none())
 END FUNCTION main
 ```
@@ -51,6 +56,7 @@ function.
 PRIVATE FUNCTION parse_positive(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
     IMMUTABLE VALUE VARIABLE value: integer = text.parse_integer() OTHERWISE ERROR
     IF value LESS THAN OR EQUAL 0:
+
         RETURN Failure("not positive")
     END
 
@@ -174,6 +180,7 @@ runtime errors explicit and located instead of crashes:
 ```freya runtime-error
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3 END
+
     print(values AT 10)
 END FUNCTION main
 ```

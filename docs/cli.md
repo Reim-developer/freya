@@ -281,10 +281,15 @@ newline. A block body indents one tab past its opener; its
 `END` and `ELSE` lines align with the opener at every
 depth. One blank line separates sibling declarations,
 a `COMMENT` or `ANNOTATIONS` prefix from what precedes it, a
-completed block from the next sibling, and the sections of a
-`COMMENT` block; no blank line stands after an opener,
-before `END` or `ELSE`, or between an attached prefix and
-its declaration. Other blank lines collapse to one and stay.
+completed block from the next sibling, the sections of a
+`COMMENT` block, a variable-declaration group from the
+statement before or after it, a control header or match arm
+from a preceding simple statement, and a `RETURN` from what
+precedes it; no blank line stands after an opener, before
+`END` or `ELSE`, between consecutive variable declarations,
+or between an attached prefix or standalone comment and the
+statement it introduces. Other blank lines collapse to one
+and stay.
 A `COMMENT` block indents its section headers and content one
 tab past the `COMMENT` line and closes each section aligned
 with its header; `END COMMENT` aligns with `COMMENT`.

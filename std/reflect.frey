@@ -132,6 +132,7 @@ END FUNCTION member
 
 PRIVATE FUNCTION string_list(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	MUTABLE VALUE VARIABLE result: ARRAY OF string = ARRAY END
+
 	FOR IMMUTABLE VALUE item: JsonValue IN as_array(value):
 		result.push(as_string(item))
 	END
@@ -141,8 +142,10 @@ END FUNCTION string_list
 
 PRIVATE FUNCTION annotation_list(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE ARRAY OF AnnotationInfo:
 	MUTABLE VALUE VARIABLE result: ARRAY OF AnnotationInfo = ARRAY END
+
 	FOR IMMUTABLE VALUE item: JsonValue IN as_array(value):
 		IMMUTABLE VALUE VARIABLE entry: Map OF string TO JsonValue = as_object(item)
+
 		result.push(NEW AnnotationInfo(name: as_string(member(entry, "name")),
 			arguments: as_object(member(entry, "arguments"))))
 	END
@@ -160,6 +163,7 @@ END COMMENT
 EXPORT FUNCTION annotations(IMMUTABLE VALUE info: TypeInfo,
 	IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE ARRAY OF AnnotationInfo:
 	MUTABLE VALUE VARIABLE result: ARRAY OF AnnotationInfo = ARRAY END
+
 	FOR IMMUTABLE VALUE entry: AnnotationInfo IN info.annotations:
 		IF entry.name EQUAL name OR entry.name.ends_with("." + name):
 			result.push(entry)
@@ -190,6 +194,7 @@ ANNOTATIONS
 END
 EXPORT FUNCTION type_info(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF TypeInfo:
 	IMMUTABLE VALUE VARIABLE raw: JsonValue = builtin::reflect_type_info(name)
+
 	MATCH raw:
 		CASE JsonValue::Null:
 			RETURN None
@@ -198,8 +203,10 @@ EXPORT FUNCTION type_info(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE 
 		CASE _:
 			IMMUTABLE VALUE VARIABLE fields: Map OF string TO JsonValue = as_object(raw)
 			MUTABLE VALUE VARIABLE field_infos: ARRAY OF FieldInfo = ARRAY END
+
 			FOR IMMUTABLE VALUE item: JsonValue IN as_array(member(fields, "fields")):
 				IMMUTABLE VALUE VARIABLE entry: Map OF string TO JsonValue = as_object(item)
+
 				field_infos.push(NEW FieldInfo(name: as_string(member(entry, "name")),
 					type_name: as_string(member(entry, "type_name")),
 					is_public: as_boolean(member(entry, "is_public")),
@@ -207,8 +214,10 @@ EXPORT FUNCTION type_info(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE 
 			END
 
 			MUTABLE VALUE VARIABLE method_infos: ARRAY OF MethodInfo = ARRAY END
+
 			FOR IMMUTABLE VALUE item: JsonValue IN as_array(member(fields, "methods")):
 				IMMUTABLE VALUE VARIABLE entry: Map OF string TO JsonValue = as_object(item)
+
 				method_infos.push(NEW MethodInfo(name: as_string(member(entry, "name")),
 					signature: as_string(member(entry, "signature")),
 					declaring_trait: as_option_string(member(entry, "declaring_trait")),
@@ -225,8 +234,10 @@ EXPORT FUNCTION type_info(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE 
 			END
 
 			MUTABLE VALUE VARIABLE variant_infos: ARRAY OF VariantInfo = ARRAY END
+
 			FOR IMMUTABLE VALUE item: JsonValue IN as_array(member(fields, "variants")):
 				IMMUTABLE VALUE VARIABLE entry: Map OF string TO JsonValue = as_object(item)
+
 				variant_infos.push(NEW VariantInfo(name: as_string(member(entry, "name")),
 					payload_type_name: as_option_string(member(entry, "payload_type_name")),
 					annotations: annotation_list(member(entry, "annotations"))))

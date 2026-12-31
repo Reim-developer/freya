@@ -111,16 +111,20 @@ PRIVATE CLASS Suite:
 		IMMUTABLE VALUE condition: boolean,
 		IMMUTABLE VALUE detail: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE shown: string = detail
+
 		IF NOT condition:
 			MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 			IMMUTABLE VALUE VARIABLE why: string = conn.failure()
+
 			BIND conn TO SELF.conn
+
 			IF why NOT EQUAL EMPTY STRING:
 				BIND shown + " [" + why + "]" TO shown
 			END
 		END
 
 		MUTABLE VALUE VARIABLE context: hippo::Context = SELF.context
+
 		context.check(name, condition, CHOOSE shown AT 0..2000 WHEN
 			len(shown) GREATER THAN 2000 OTHERWISE shown)
 		BIND context TO SELF.context
@@ -139,7 +143,9 @@ PRIVATE CLASS Suite:
 		IMMUTABLE VALUE params: JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE response: JsonValue = conn.request(method, params)
+
 		BIND conn TO SELF.conn
+
 		RETURN response
 	END FUNCTION request_full
 
@@ -148,7 +154,9 @@ PRIVATE CLASS Suite:
 		IMMUTABLE VALUE id: JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE response: JsonValue = conn.request_id(method, params, id)
+
 		BIND conn TO SELF.conn
+
 		RETURN response
 	END FUNCTION request_id
 
@@ -166,6 +174,7 @@ PRIVATE CLASS Suite:
 	PUBLIC FUNCTION notify(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
 		IMMUTABLE VALUE params: JsonValue) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
+
 		conn.notify(method, params)
 		BIND conn TO SELF.conn
 	END FUNCTION notify
@@ -173,6 +182,7 @@ PRIVATE CLASS Suite:
 	PUBLIC FUNCTION send_raw(MUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE body: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
+
 		conn.send_raw(body)
 		BIND conn TO SELF.conn
 	END FUNCTION send_raw
@@ -180,6 +190,7 @@ PRIVATE CLASS Suite:
 	PUBLIC FUNCTION send_bytes(MUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE SHADOW frame: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
+
 		conn.send_bytes(frame)
 		BIND conn TO SELF.conn
 	END FUNCTION send_bytes
@@ -187,7 +198,9 @@ PRIVATE CLASS Suite:
 	PUBLIC FUNCTION recv(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE message: JsonValue = conn.recv()
+
 		BIND conn TO SELF.conn
+
 		RETURN message
 	END FUNCTION recv
 
@@ -195,7 +208,9 @@ PRIVATE CLASS Suite:
 		IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE found: JsonValue = conn.diagnostics(uri)
+
 		BIND conn TO SELF.conn
+
 		RETURN found
 	END FUNCTION diagnostics
 
@@ -203,7 +218,9 @@ PRIVATE CLASS Suite:
 		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE found: JsonValue = conn.open(uri, text)
+
 		BIND conn TO SELF.conn
+
 		RETURN found
 	END FUNCTION open
 
@@ -211,14 +228,18 @@ PRIVATE CLASS Suite:
 		IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		MUTABLE VALUE VARIABLE note: JsonValue = conn.wait_notification(method, uri)
+
 		BIND conn TO SELF.conn
+
 		RETURN note
 	END FUNCTION wait_notification
 
 	PUBLIC FUNCTION queued(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE ARRAY OF JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE notes: ARRAY OF JsonValue = conn.queued()
+
 		BIND conn TO SELF.conn
+
 		RETURN notes
 	END FUNCTION queued
 
@@ -226,7 +247,9 @@ PRIVATE CLASS Suite:
 		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE integer:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE status: integer = conn.wait_status(timeout_ms)
+
 		BIND conn TO SELF.conn
+
 		RETURN status
 	END FUNCTION wait_status
 
@@ -244,6 +267,7 @@ PRIVATE CLASS Suite:
 	PUBLIC FUNCTION check_no_diagnostics(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE diagnostics: JsonValue = SELF.diagnostics(uri)
+
 		SELF.check(name, client::jis_array(diagnostics) AND client::jlen(diagnostics) EQUAL 0,
 			json::stringify(diagnostics))
 	END FUNCTION check_no_diagnostics
@@ -264,6 +288,7 @@ PRIVATE CLASS Suite:
 		IMMUTABLE VALUE name: string, IMMUTABLE VALUE uri: string,
 		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE diagnostics: JsonValue = SELF.open(uri, text)
+
 		SELF.check(name, client::jis_array(diagnostics) AND client::jlen(diagnostics) EQUAL 0,
 			json::stringify(diagnostics))
 	END FUNCTION check_open_no_diagnostics
@@ -290,8 +315,10 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	IMMUTABLE VALUE VARIABLE freya: string = env("FREYA_LSP_FREYA").value_or(EMPTY STRING)
 	IMMUTABLE VALUE VARIABLE freya_lsp: string = env("FREYA_LSP_BINARY").value_or(EMPTY STRING)
 	IMMUTABLE VALUE VARIABLE work: string = env("FREYA_LSP_WORK").value_or(EMPTY STRING)
+
 	IF freya EQUAL EMPTY STRING OR freya_lsp EQUAL EMPTY STRING OR work EQUAL EMPTY STRING:
 		print("lsp harness: FREYA_LSP_FREYA, FREYA_LSP_BINARY, and FREYA_LSP_WORK must be set by the launcher")
+
 		RETURN 2
 	END
 
@@ -302,8 +329,10 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	IMMUTABLE VALUE VARIABLE hostile: hippo::Outcome =
 		run_hostile(freya_lsp, path::join(work, "hostile"))
 	IMMUTABLE VALUE VARIABLE total: integer = via_cli.checks + via_binary.checks + hostile.checks
+
 	IF total NOT EQUAL 260:
 		print("lsp harness: check count {total} does not match the pinned total 260")
+
 		RETURN 1
 	END
 
@@ -321,9 +350,12 @@ PRIVATE FUNCTION run_suite(IMMUTABLE VALUE program: string,
 	IMMUTABLE VALUE arguments: ARRAY OF string,
 	IMMUTABLE VALUE root: string) RETURNS IMMUTABLE VALUE hippo::Outcome:
 	IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(root)
+
 	IF made.is_failure():
 		MUTABLE VALUE VARIABLE failed: hippo::Context = hippo::context()
+
 		failed.check("fixture root", FALSE, root)
+
 		RETURN failed.outcome()
 	END
 
@@ -341,9 +373,11 @@ PRIVATE FUNCTION run_suite(IMMUTABLE VALUE program: string,
 		"\tIMMUTABLE VALUE VARIABLE captures: build::Target = b.freya_test(\"captures\", entry: \"captures.frey\")\n" +
 		"\tIMMUTABLE VALUE VARIABLE ugly: build::Target = b.freya_test(\"ugly\", entry: \"ugly.frey\")\n" +
 		"\tRETURN b.graph(ARRAY app, other, broken, annot, captures, ugly END)\nEND FUNCTION targets\n")
+
 	MATCH client::spawn_client(program, arguments, root):
 		CASE Some(IMMUTABLE VALUE conn):
 			MUTABLE VALUE VARIABLE s: Suite = NEW Suite(conn, root)
+
 			BIND phase_protocol(s) TO s
 			BIND phase_semantic(s) TO s
 			BIND phase_rename(s) TO s
@@ -354,12 +388,15 @@ PRIVATE FUNCTION run_suite(IMMUTABLE VALUE program: string,
 			BIND phase_orphan(s) TO s
 			BIND phase_project(s) TO s
 			BIND phase_multifile(s) TO s
+
 			RETURN s.outcome()
 		END
 
 		CASE None:
 			MUTABLE VALUE VARIABLE failed: hippo::Context = hippo::context()
+
 			failed.check("spawn server", FALSE, program)
+
 			RETURN failed.outcome()
 		END
 	END
@@ -374,17 +411,23 @@ END COMMENT
 PRIVATE FUNCTION phase_protocol(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE early: JsonValue =
 		s.request_id("textDocument/hover", empty_params(), JsonValue::Number(900.0))
+
 	s.check("request before initialize is -32002", error_code(early) EQUAL -32002.0,
 		json::stringify(early))
 	s.send_raw("this is not json")
+
 	IMMUTABLE VALUE VARIABLE parse_error: JsonValue = s.recv()
+
 	s.check("non-JSON body is -32700", error_code(parse_error) EQUAL -32700.0,
 		json::stringify(parse_error))
 	s.check("parse error id is null", client::jhas(parse_error, "id") AND
 		client::jnull(client::jget(parse_error, "id")), json::stringify(parse_error))
 	s.send_raw("[{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"x\"}]")
+
 	IMMUTABLE VALUE VARIABLE batch: JsonValue = s.recv()
+
 	s.check("batch body is -32600", error_code(batch) EQUAL -32600.0, json::stringify(batch))
+
 	IMMUTABLE VALUE VARIABLE init_params: JsonValue =
 		client::obj(ARRAY "rootUri", "capabilities" END,
 		ARRAY JsonValue::String(client::uri_of(s.root)),
@@ -396,6 +439,7 @@ PRIVATE FUNCTION phase_protocol(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 		ARRAY JsonValue::Boolean(TRUE) END) END) END) END)
 	IMMUTABLE VALUE VARIABLE initialized: JsonValue =
 		client::jget(s.request_id("initialize", init_params, JsonValue::String("init-1")), "result")
+
 	s.check("serverInfo names freya-lsp",
 		client::jstr(client::jget(client::jget(initialized, "serverInfo"), "name")) EQUAL
 		"freya-lsp", json::stringify(initialized))
@@ -412,24 +456,31 @@ PRIVATE FUNCTION phase_protocol(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	s.check("inlay hints advertised", client::jboolean(client::jget(s.caps, "inlayHintProvider")),
 		json::stringify(s.caps))
 	s.notify("initialized", empty_params())
+
 	IMMUTABLE VALUE VARIABLE unknown: JsonValue =
 		s.request_full("textDocument/frobnicate", empty_params())
+
 	s.check("unknown method is -32601", error_code(unknown) EQUAL -32601.0,
 		json::stringify(unknown))
+
 	IMMUTABLE VALUE VARIABLE bad_params: JsonValue =
 		s.request_full("textDocument/hover",
 		client::obj(ARRAY "nope" END, ARRAY JsonValue::Number(1.0) END))
+
 	s.check("bad params is -32602", error_code(bad_params) EQUAL -32602.0,
 		json::stringify(bad_params))
 	s.notify("$/cancelRequest", client::obj(ARRAY "id" END, ARRAY JsonValue::Number(4242.0) END))
+
 	IMMUTABLE VALUE VARIABLE cancelled: JsonValue =
 		s.request_id("workspace/symbol",
 		client::obj(ARRAY "query" END, ARRAY JsonValue::String("add") END),
 		JsonValue::Number(4242.0))
+
 	s.check("cancelled request is -32800", error_code(cancelled) EQUAL -32800.0,
 		json::stringify(cancelled))
 	s.check_open_no_diagnostics("open main diagnostics", s.main_uri, main_text())
 	s.check_open_no_diagnostics("open lib diagnostics", s.lib_uri, lib_text())
+
 	RETURN s
 END FUNCTION phase_protocol
 
@@ -440,6 +491,7 @@ PRIVATE FUNCTION hover_value(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string
 	IMMUTABLE VALUE VARIABLE result: JsonValue =
 		s.request("textDocument/hover",
 		td_pos(uri, client::at_json(text, needle, occurrence, offset)))
+
 	RETURN (s, client::jstr(client::jget(client::jget(result, "contents"), "value")))
 END FUNCTION hover_value
 
@@ -448,6 +500,7 @@ PRIVATE FUNCTION definition_uri(MUTABLE VALUE s: Suite, IMMUTABLE VALUE needle: 
 	IMMUTABLE VALUE VARIABLE result: JsonValue =
 		s.request("textDocument/definition",
 		td_pos(s.main_uri, client::at_json(main_text(), needle, 0, offset)))
+
 	RETURN (s, result)
 END FUNCTION definition_uri
 
@@ -461,6 +514,7 @@ END COMMENT
 PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	MUTABLE VALUE VARIABLE hovered: (Suite, string) =
 		hover_value(s, s.main_uri, main_text(), "greet(", 0, 1)
+
 	BIND hovered.0 TO s
 	s.check("hover greet signature", hovered.1
 		.contains("PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string"),
@@ -499,13 +553,17 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 		hovered.1
 		.contains("PUBLIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE string"),
 		hovered.1)
+
 	MUTABLE VALUE VARIABLE defined: (Suite, JsonValue) = definition_uri(s, "lib::add", 6)
+
 	BIND defined.0 TO s
 	s.check("definition add uri", client::jstr(client::jget(client::jat(defined.1, 0), "uri")) EQUAL
 		s.lib_uri, json::stringify(defined.1))
+
 	IMMUTABLE VALUE VARIABLE start: JsonValue =
 		client::jget(client::jget(client::jat(defined.1, 0), "range"), "start")
 	IMMUTABLE VALUE VARIABLE wanted: (integer, integer) = client::pos_of(lib_text(), "add(", 1, 0)
+
 	s.check("definition add range start", client::jnum(client::jget(start, "line")) EQUAL
 		(wanted.0 AS float) AND client::jnum(client::jget(start, "character")) EQUAL
 		(wanted.1 AS float), json::stringify(defined.1))
@@ -523,14 +581,17 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	s.check("definition Circle uri",
 		client::jstr(client::jget(client::jat(defined.1, 0), "uri")) EQUAL s.lib_uri,
 		json::stringify(defined.1))
+
 	MUTABLE VALUE VARIABLE references: JsonValue = JsonValue::Null
 	IMMUTABLE VALUE VARIABLE deadline: float = time::now() + 15.0
+
 	WHILE time::now() LESS THAN deadline:
 		BIND s.request("textDocument/references",
 			client::obj(ARRAY "textDocument", "position", "context" END, ARRAY td(s.lib_uri),
 			client::at_json(lib_text(), "add(", 1, 1),
 			client::obj(ARRAY "includeDeclaration" END,
 			ARRAY JsonValue::Boolean(TRUE) END) END)) TO references
+
 		IF client::jlen(references) GREATER THAN OR EQUAL 3:
 			BREAK
 		END
@@ -543,6 +604,7 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 		client::obj(ARRAY "textDocument", "position", "context" END, ARRAY td(s.lib_uri),
 		client::at_json(lib_text(), "render(", 0, 1),
 		client::obj(ARRAY "includeDeclaration" END, ARRAY JsonValue::Boolean(TRUE) END) END))
+
 	s.check("references overload set spans declarations and call",
 		client::sorted_join(client::fields_of(render_references, "uri")) EQUAL
 		client::sorted_join(ARRAY s.lib_uri, s.lib_uri, s.main_uri END),
@@ -551,37 +613,49 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 		client::sorted_join(client::fields_of(references, "uri")) EQUAL
 		client::sorted_join(ARRAY s.lib_uri, s.main_uri, s.other_uri END),
 		json::stringify(references))
+
 	MUTABLE VALUE VARIABLE symbols: JsonValue =
 		s.request("workspace/symbol",
 		client::obj(ARRAY "query" END, ARRAY JsonValue::String("helper") END))
+
 	s.check("workspace symbol sees unopened helper",
 		client::contains_str(client::fields_of(symbols, "name"), "helper"),
 		json::stringify(symbols))
+
 	IMMUTABLE VALUE VARIABLE doc_symbols: JsonValue =
 		s.request("textDocument/documentSymbol",
 		client::obj(ARRAY "textDocument" END, ARRAY td(s.lib_uri) END))
+
 	s.check("document symbols hierarchical names", client::fields_of(doc_symbols, "name")
 		.join(",") EQUAL "add,Point,Shape,ANSWER,render,render", json::stringify(doc_symbols))
+
 	IMMUTABLE VALUE VARIABLE point: JsonValue = client::jat(doc_symbols, 1)
+
 	s.check("Point children names", client::fields_of(client::jget(point, "children"), "name")
 		.join(",") EQUAL "x,y,norm2", json::stringify(doc_symbols))
 	BIND completion_checks(s) TO s
+
 	IMMUTABLE VALUE VARIABLE signature: JsonValue =
 		s.request("textDocument/signatureHelp",
 		td_pos(s.main_uri, client::at_json(main_text(), "lib::add(20, ", 0, 13)))
+
 	s.check("signature help label",
 		client::jstr(client::jget(client::jat(client::jget(signature, "signatures"), 0), "label"))
 		.contains("add"), json::stringify(signature))
+
 	IMMUTABLE VALUE VARIABLE render_signature: JsonValue =
 		s.request("textDocument/signatureHelp",
 		td_pos(s.main_uri, client::at_json(main_text(), "lib::render(", 0, 12)))
+
 	s.check("signature help overload set lists every member",
 		client::jlen(client::jget(render_signature, "signatures")) EQUAL 2,
 		json::stringify(render_signature))
 	s.check("signature help active parameter",
 		client::jnum(client::jget(signature, "activeParameter")) EQUAL 1.0,
 		json::stringify(signature))
+
 	MUTABLE VALUE VARIABLE legend: ARRAY OF string = ARRAY END
+
 	FOR IMMUTABLE VALUE kind: JsonValue IN client::jarr(client::jget(client::jget(client::jget(s
 		.caps, "semanticTokensProvider"), "legend"), "tokenTypes")):
 		legend.push(client::jstr(kind))
@@ -591,13 +665,17 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 		s.request("textDocument/semanticTokens/full",
 		client::obj(ARRAY "textDocument" END, ARRAY td(s.main_uri) END))
 	IMMUTABLE VALUE VARIABLE data: JsonValue = client::jget(tokens, "data")
+
 	s.check("semantic tokens quintuples", client::jis_array(data) AND client::jlen(data) % 5 EQUAL
 		0 AND client::jlen(data) GREATER THAN 0, json::stringify(tokens))
+
 	MUTABLE VALUE VARIABLE kinds: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i + 3 LESS THAN client::jlen(data):
 		IMMUTABLE VALUE VARIABLE kind_index: integer =
 			(client::jnum(client::jat(data, i + 3)) AS integer)
+
 		IF kind_index GREATER THAN OR EQUAL 0 AND kind_index LESS THAN len(legend):
 			IF NOT client::contains_str(kinds, legend AT kind_index):
 				kinds.push(legend AT kind_index)
@@ -610,14 +688,17 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	s.check("semantic token classes", client::contains_str(kinds, "keyword") AND
 		client::contains_str(kinds, "function") AND client::contains_str(kinds, "comment") AND
 		client::contains_str(kinds, "string"), kinds.join(","))
+
 	IMMUTABLE VALUE VARIABLE hints: JsonValue =
 		s.request("textDocument/inlayHint",
 		client::obj(ARRAY "textDocument", "range" END, ARRAY td(s.main_uri),
 		client::obj(ARRAY "start", "end" END, ARRAY client::position_json(0, 0),
 		client::position_json(30, 0) END) END))
 	IMMUTABLE VALUE VARIABLE hint_labels: ARRAY OF string = client::fields_of(hints, "label")
+
 	s.check("inlay parameter names", client::contains_str(hint_labels, "left:") AND
 		client::contains_str(hint_labels, "right:"), hint_labels.join(","))
+
 	RETURN s
 END FUNCTION phase_semantic
 
@@ -626,16 +707,20 @@ PRIVATE FUNCTION completion_labels(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: 
 	IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE(Suite, ARRAY OF string):
 	IMMUTABLE VALUE VARIABLE result: JsonValue =
 		s.request("textDocument/completion", td_pos(uri, client::at_json(text, needle, 0, offset)))
+
 	RETURN (s, client::fields_of(client::jget(result, "items"), "label"))
 END FUNCTION completion_labels
 
 PRIVATE FUNCTION completion_checks(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	MUTABLE VALUE VARIABLE done: (Suite, ARRAY OF string) =
 		completion_labels(s, s.main_uri, main_text(), "lib::", 5)
+
 	BIND done.0 TO s
 	s.check("completion qualified", client::contains_str(done.1, "add") AND
 		client::contains_str(done.1, "Point"), done.1.join(","))
+
 	MUTABLE VALUE VARIABLE render_items: integer = 0
+
 	FOR IMMUTABLE VALUE label: string IN done.1:
 		IF label EQUAL "render":
 			BIND render_items + 1 TO render_items
@@ -662,6 +747,7 @@ PRIVATE FUNCTION completion_checks(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 	s.check("completion binding mode keywords", client::contains_str(done.1, "IMMUTABLE") AND
 		client::contains_str(done.1, "MUTABLE") AND client::contains_str(done.1, "VALUE") AND
 		client::contains_str(done.1, "REFERENCE"), done.1.join(","))
+
 	RETURN s
 END FUNCTION completion_checks
 
@@ -678,6 +764,7 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION rename_edits(IMMUTABLE VALUE result: JsonValue) RETURNS IMMUTABLE VALUE ARRAY OF JsonValue:
 	MUTABLE VALUE VARIABLE edits: ARRAY OF JsonValue = ARRAY END
+
 	FOR IMMUTABLE VALUE change: JsonValue IN client::jarr(client::jget(result, "documentChanges")):
 		FOR IMMUTABLE VALUE edit: JsonValue IN client::jarr(client::jget(change, "edits")):
 			edits.push(edit)
@@ -698,10 +785,13 @@ PRIVATE FUNCTION phase_rename(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 	IMMUTABLE VALUE VARIABLE greet_pos: JsonValue = client::at_json(main_text(), "greet(", 0, 1)
 	IMMUTABLE VALUE VARIABLE prepared: JsonValue =
 		s.request("textDocument/prepareRename", td_pos(s.main_uri, greet_pos))
+
 	s.check("prepareRename placeholder", client::jstr(client::jget(prepared, "placeholder")) EQUAL
 		"greet", json::stringify(prepared))
+
 	MUTABLE VALUE VARIABLE renamed: JsonValue =
 		s.request("textDocument/rename", rename_params(s.main_uri, greet_pos, "salut"))
+
 	FOR IMMUTABLE VALUE change: JsonValue IN client::jarr(client::jget(renamed, "documentChanges")):
 		s.check("rename greet edits only main",
 			client::jstr(client::jget(client::jget(change, "textDocument"), "uri")) EQUAL
@@ -709,9 +799,12 @@ PRIVATE FUNCTION phase_rename(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 	END
 
 	IMMUTABLE VALUE VARIABLE edits: ARRAY OF JsonValue = rename_edits(renamed)
+
 	s.check("rename greet edits declaration, call, and END FUNCTION greet", len(edits) EQUAL 3,
 		json::stringify(renamed))
+
 	IMMUTABLE VALUE VARIABLE lines: ARRAY OF string = main_text().split("\n")
+
 	FOR IMMUTABLE VALUE edit: JsonValue IN edits:
 		IMMUTABLE VALUE VARIABLE start: JsonValue =
 			client::jget(client::jget(edit, "range"), "start")
@@ -721,9 +814,12 @@ PRIVATE FUNCTION phase_rename(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 			(client::jnum(client::jget(start, "character")) AS integer)
 		IMMUTABLE VALUE VARIABLE line: string = CHOOSE lines AT line_no WHEN
 			line_no GREATER THAN OR EQUAL 0 AND line_no LESS THAN len(lines) OTHERWISE EMPTY STRING
+
 		s.check("rename greet spares comment", NOT line.contains("comment"), line)
+
 		MUTABLE VALUE VARIABLE quote_at: integer = -1
 		MUTABLE VALUE VARIABLE i: integer = 0
+
 		WHILE i LESS THAN len(line):
 			IF line.byte_at(i) EQUAL 34 AND quote_at LESS THAN 0:
 				BIND i TO quote_at
@@ -743,19 +839,24 @@ PRIVATE FUNCTION phase_rename(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 		json::stringify(renamed))
 	BIND s.request("textDocument/rename",
 		rename_params(s.main_uri, client::at_json(main_text(), "lib::add", 0, 6), "sum")) TO renamed
+
 	MUTABLE VALUE VARIABLE changed: ARRAY OF string = ARRAY END
+
 	FOR IMMUTABLE VALUE change: JsonValue IN client::jarr(client::jget(renamed, "documentChanges")):
 		changed.push(client::jstr(client::jget(client::jget(change, "textDocument"), "uri")))
 	END
 
 	s.check("rename add edits every file", client::sorted_join(changed) EQUAL
 		client::sorted_join(ARRAY s.lib_uri, s.main_uri, s.other_uri END), json::stringify(renamed))
+
 	MUTABLE VALUE VARIABLE bad: JsonValue =
 		s.request_full("textDocument/rename", rename_params(s.main_uri, greet_pos, "not valid"))
+
 	s.check("rename invalid name is -32602", error_code(bad) EQUAL -32602.0, json::stringify(bad))
 	BIND s.request_full("textDocument/prepareRename",
 		td_pos(s.main_uri, client::at_json(main_text(), "PRIVATE FUNCTION greet", 0, 1))) TO bad
 	s.check("prepareRename on keyword errors", client::jhas(bad, "error"), json::stringify(bad))
+
 	RETURN s
 END FUNCTION phase_rename
 
@@ -766,6 +867,7 @@ PRIVATE FUNCTION did_change(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string,
 		client::obj(ARRAY "textDocument", "contentChanges" END,
 		ARRAY client::obj(ARRAY "uri", "version" END, ARRAY JsonValue::String(uri),
 		JsonValue::Number((version AS float)) END), changes END))
+
 	RETURN s
 END FUNCTION did_change
 
@@ -790,17 +892,20 @@ PRIVATE FUNCTION phase_diagnostics(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 		"\tIMMUTABLE VALUE VARIABLE total: integer = 1\n" + "\tprint(totla)\n" +
 		"END FUNCTION main\n"
 	MUTABLE VALUE VARIABLE diagnostics: JsonValue = s.open(broken_uri, broken)
+
 	s.check("broken diagnostic names totla", client::jlen(diagnostics) GREATER THAN 0 AND
 		client::jstr(client::jget(client::jat(diagnostics, 0), "message")).contains("totla"),
 		json::stringify(diagnostics))
 	s.check("broken diagnostic source",
 		client::jstr(client::jget(client::jat(diagnostics, 0), "source")) EQUAL "freya",
 		json::stringify(diagnostics))
+
 	IMMUTABLE VALUE VARIABLE actions: JsonValue =
 		s.request("textDocument/codeAction",
 		client::obj(ARRAY "textDocument", "range", "context" END, ARRAY td(broken_uri),
 		client::jget(client::jat(diagnostics, 0), "range"),
 		client::obj(ARRAY "diagnostics" END, ARRAY diagnostics END) END))
+
 	s.check("code action suggests total", any_title_contains(actions, "total"),
 		json::stringify(actions))
 	BIND did_change(s, broken_uri, 2,
@@ -810,11 +915,14 @@ PRIVATE FUNCTION phase_diagnostics(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 	BIND did_change(s, broken_uri, 3,
 		JsonValue::Array(ARRAY client::obj(ARRAY "range", "text" END,
 		ARRAY range_json(99, 0, 99, 1), JsonValue::String("x") END) END)) TO s
+
 	IMMUTABLE VALUE VARIABLE hover: JsonValue =
 		s.request("textDocument/hover", td_pos(broken_uri, client::position_json(2, 8)))
+
 	s.check("rejected change keeps last good text",
 		client::jstr(client::jget(client::jget(hover, "contents"), "value")).contains("total"),
 		json::stringify(hover))
+
 	RETURN s
 END FUNCTION phase_diagnostics
 
@@ -858,6 +966,7 @@ PRIVATE FUNCTION phase_annotations(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 	MUTABLE VALUE VARIABLE diagnostics: JsonValue = s.open(annot_uri, annot)
 	MUTABLE VALUE VARIABLE severities: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE codes: ARRAY OF string = ARRAY END
+
 	FOR IMMUTABLE VALUE diagnostic: JsonValue IN client::jarr(diagnostics):
 		severities.push("{(client::jnum(client::jget(diagnostic, "severity")) AS integer)}")
 		codes.push(client::jstr(client::jget(diagnostic, "code")))
@@ -867,8 +976,10 @@ PRIVATE FUNCTION phase_annotations(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 		json::stringify(diagnostics))
 	s.check("annotation codes", client::sorted_join(codes) EQUAL "W2002\nW2003",
 		json::stringify(diagnostics))
+
 	MUTABLE VALUE VARIABLE hovered: (Suite, string) =
 		hover_value(s, annot_uri, annot, "PRIVATE FUNCTION stale", 0, 18)
+
 	BIND hovered.0 TO s
 	s.check("hover stale shows deprecation", hovered.1
 		.contains("deprecated::warning(since = \"0.2.0\""), hovered.1)
@@ -880,8 +991,10 @@ PRIVATE FUNCTION phase_annotations(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 	BIND hovered.0 TO s
 	s.check("hover Route shows declaration", hovered.1.contains("PUBLIC ANNOTATION Route"), hovered
 		.1)
+
 	MUTABLE VALUE VARIABLE done: (Suite, ARRAY OF string) =
 		completion_labels(s, annot_uri, annot, "must_use()", 0)
+
 	BIND done.0 TO s
 	s.check("completion in block offers must_use and Route",
 		client::contains_str(done.1, "must_use") AND client::contains_str(done.1, "Route"), done.1
@@ -900,6 +1013,7 @@ PRIVATE FUNCTION phase_annotations(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 	s.check("completion in annotations offers Route and noinline",
 		client::contains_str(done.1, "Route") AND client::contains_str(done.1, "noinline"), done.1
 		.join(","))
+
 	RETURN s
 END FUNCTION phase_annotations
 
@@ -924,32 +1038,42 @@ PRIVATE FUNCTION phase_captures(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	IMMUTABLE VALUE VARIABLE captures_uri: string =
 		client::uri_of(path::join(s.root, "captures.frey"))
 	IMMUTABLE VALUE VARIABLE captures: string = captures_text()
+
 	s.check_open_no_diagnostics("open captures diagnostics", captures_uri, captures)
+
 	IMMUTABLE VALUE VARIABLE hints: JsonValue =
 		s.request("textDocument/inlayHint",
 		client::obj(ARRAY "textDocument", "range" END, ARRAY td(captures_uri),
 		client::obj(ARRAY "start", "end" END, ARRAY client::position_json(0, 0),
 		client::position_json(10, 0) END) END))
+
 	s.check("explicit captures need no inlay hint",
 		NOT client::contains_str(client::fields_of(hints, "label"),
 		" captures total, count (shared cell)"), json::stringify(hints))
+
 	MUTABLE VALUE VARIABLE renamed: JsonValue =
 		s.request("textDocument/rename",
 		rename_params(captures_uri,
 		client::at_json(captures, "CAPTURE IMMUTABLE VALUE total", 0, 24), "sum"))
+
 	s.check("rename captured total edit count", len(rename_edits(renamed)) EQUAL 5,
 		json::stringify(renamed))
+
 	IMMUTABLE VALUE VARIABLE ugly_uri: string = client::uri_of(path::join(s.root, "ugly.frey"))
+
 	s.open(ugly_uri, "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "print(1)\n" +
 		"END FUNCTION main\n")
+
 	IMMUTABLE VALUE VARIABLE edits: JsonValue =
 		s.request("textDocument/formatting",
 		client::obj(ARRAY "textDocument", "options" END, ARRAY td(ugly_uri),
 		client::obj(ARRAY "tabSize", "insertSpaces" END, ARRAY JsonValue::Number(4.0),
 		JsonValue::Boolean(FALSE) END) END))
+
 	s.check("formatting indents body", client::jlen(edits) GREATER THAN 0 AND
 		client::jstr(client::jget(client::jat(edits, 0), "newText")).contains("\tprint(1)"),
 		json::stringify(edits))
+
 	RETURN s
 END FUNCTION phase_captures
 
@@ -962,11 +1086,13 @@ PRIVATE FUNCTION change_lib(MUTABLE VALUE s: Suite, IMMUTABLE VALUE version: int
 	IMMUTABLE VALUE needle: string,
 	IMMUTABLE VALUE replacement: string) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE found: (integer, integer) = client::pos_of(s.lib_now, needle, 0, 0)
+
 	BIND did_change(s, s.lib_uri, version,
 		JsonValue::Array(ARRAY client::obj(ARRAY "range", "text" END,
 		ARRAY range_json(found.0, found.1, found.0, found.1 + len(needle)),
 		JsonValue::String(replacement) END) END)) TO s
 	BIND s.lib_now.replace(needle, replacement) TO s.lib_now
+
 	RETURN s
 END FUNCTION change_lib
 
@@ -986,12 +1112,14 @@ PRIVATE FUNCTION rename_lib(MUTABLE VALUE s: Suite, IMMUTABLE VALUE version: int
 	BIND did_change(s, s.lib_uri, version,
 		JsonValue::Array(ARRAY client::obj(ARRAY "text" END,
 		ARRAY JsonValue::String(s.lib_now) END) END)) TO s
+
 	RETURN s
 END FUNCTION rename_lib
 
 PRIVATE FUNCTION queued_diagnostics(MUTABLE VALUE s: Suite,
 	IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE(Suite, integer):
 	MUTABLE VALUE VARIABLE count: integer = 0
+
 	FOR IMMUTABLE VALUE note: JsonValue IN s.queued():
 		IF client::jstr(client::jget(note, "method")) EQUAL "textDocument/publishDiagnostics" AND
 			client::jstr(client::jget(client::jget(note, "params"), "uri")) EQUAL uri:
@@ -1004,6 +1132,7 @@ END FUNCTION queued_diagnostics
 
 PRIVATE FUNCTION frame(IMMUTABLE VALUE message: JsonValue) RETURNS IMMUTABLE VALUE string:
 	IMMUTABLE VALUE VARIABLE body: string = json::stringify(message)
+
 	RETURN "Content-Length: {len(body)}\r\n\r\n" + body
 END FUNCTION frame
 
@@ -1032,23 +1161,31 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	s.check_no_diagnostics("body edit lib diagnostics", s.lib_uri)
 	s.request("workspace/symbol",
 		client::obj(ARRAY "query" END, ARRAY JsonValue::String("greet") END))
+
 	IMMUTABLE VALUE VARIABLE leaked: (Suite, integer) = queued_diagnostics(s, s.main_uri)
+
 	BIND leaked.0 TO s
 	s.check("body edit republishes nothing for importer", leaked.1 EQUAL 0, "{leaked.1} queued")
 	BIND rename_lib(s, 3, "add", "add2") TO s
+
 	IMMUTABLE VALUE VARIABLE example_diags: JsonValue = s.diagnostics(s.lib_uri)
+
 	s.check("signature edit example diagnostics", client::jlen(example_diags) EQUAL 1 AND
 		json::stringify(example_diags).contains("unknown function 'add'"),
 		json::stringify(example_diags))
+
 	IMMUTABLE VALUE VARIABLE renamed: JsonValue =
 		s.request("workspace/symbol",
 		client::obj(ARRAY "query" END, ARRAY JsonValue::String("add") END))
+
 	s.check("workspace symbol sees renamed declaration",
 		client::contains_str(client::fields_of(renamed, "name"), "add2"), json::stringify(renamed))
 	s.check("workspace symbol drops old name",
 		client::contains_str(client::fields_of(renamed, "name"), "add") EQUAL FALSE,
 		json::stringify(renamed))
+
 	IMMUTABLE VALUE VARIABLE importer: JsonValue = s.diagnostics(s.main_uri)
+
 	s.check("signature edit rechecks importer", client::jlen(importer) GREATER THAN 0 AND
 		client::jnum(client::jget(client::jat(importer, 0), "severity")) EQUAL 1.0,
 		json::stringify(importer))
@@ -1058,19 +1195,23 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	BIND did_change(s, s.lib_uri, 5,
 		JsonValue::Array(ARRAY client::obj(ARRAY "text" END,
 		ARRAY JsonValue::String(s.lib_now) END) END)) TO s
+
 	MUTABLE VALUE VARIABLE note: JsonValue =
 		s.wait_notification("textDocument/publishDiagnostics", s.lib_uri)
+
 	s.check("identical text republishes new version",
 		client::jnum(client::jget(client::jget(note, "params"), "version")) EQUAL 5.0,
 		json::stringify(note))
 	s.check_empty_diagnostics("identical text diagnostics",
 		client::jget(client::jget(note, "params"), "diagnostics"))
+
 	IMMUTABLE VALUE VARIABLE broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
 	IMMUTABLE VALUE VARIABLE broken: string =
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tIMMUTABLE VALUE VARIABLE total: integer = 1\n" + "\tprint(totla)\n" +
 		"END FUNCTION main\n"
 	IMMUTABLE VALUE VARIABLE fixed: string = broken.replace("totla", "total")
+
 	s.send_bytes(frame(did_change_message(broken_uri, 4, broken)) +
 		frame(did_change_message(broken_uri, 5, fixed)))
 	BIND s.wait_notification("textDocument/publishDiagnostics", broken_uri) TO note
@@ -1081,14 +1222,18 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 		client::jget(client::jget(note, "params"), "diagnostics"))
 	s.request("workspace/symbol",
 		client::obj(ARRAY "query" END, ARRAY JsonValue::String("greet") END))
+
 	IMMUTABLE VALUE VARIABLE extra: (Suite, integer) = queued_diagnostics(s, broken_uri)
+
 	BIND extra.0 TO s
 	s.check("pipelined changes publish once", extra.1 EQUAL 0, "{extra.1} queued")
 	client::write_file(s.other_path, other_text().replace("helper", "assistant"))
 	BIND watched_other(s) TO s
+
 	MUTABLE VALUE VARIABLE symbols: JsonValue =
 		s.request("workspace/symbol",
 		client::obj(ARRAY "query" END, ARRAY JsonValue::String("assistant") END))
+
 	s.check("watched file re-indexed",
 		client::contains_str(client::fields_of(symbols, "name"), "assistant"),
 		json::stringify(symbols))
@@ -1098,6 +1243,7 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	s.check("watched unchanged file still indexed",
 		client::contains_str(client::fields_of(symbols, "name"), "assistant"),
 		json::stringify(symbols))
+
 	RETURN s
 END FUNCTION phase_firewall
 
@@ -1106,12 +1252,14 @@ PRIVATE FUNCTION watched_other(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE S
 		client::obj(ARRAY "changes" END,
 		ARRAY JsonValue::Array(ARRAY client::obj(ARRAY "uri", "type" END,
 		ARRAY JsonValue::String(s.other_uri), JsonValue::Number(2.0) END) END) END))
+
 	RETURN s
 END FUNCTION watched_other
 
 PRIVATE FUNCTION did_close(MUTABLE VALUE s: Suite,
 	IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE Suite:
 	s.notify("textDocument/didClose", client::obj(ARRAY "textDocument" END, ARRAY td(uri) END))
+
 	RETURN s
 END FUNCTION did_close
 
@@ -1126,8 +1274,11 @@ PRIVATE FUNCTION phase_orphan(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 	IMMUTABLE VALUE VARIABLE orphan_path: string = path::join(s.root, "orphan.frey")
 	IMMUTABLE VALUE VARIABLE orphan_uri: string = client::uri_of(orphan_path)
 	IMMUTABLE VALUE VARIABLE orphan: string = orphan_text()
+
 	client::write_file(orphan_path, orphan)
+
 	MUTABLE VALUE VARIABLE diagnostics: JsonValue = s.open(orphan_uri, orphan)
+
 	s.check("orphan one diagnostic", client::jlen(diagnostics) EQUAL 1,
 		json::stringify(diagnostics))
 	s.check("orphan diagnostic code",
@@ -1136,28 +1287,38 @@ PRIVATE FUNCTION phase_orphan(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 	s.check("orphan diagnostic names module tree",
 		client::jstr(client::jget(client::jat(diagnostics, 0), "message")).contains("module tree"),
 		json::stringify(diagnostics))
+
 	IMMUTABLE VALUE VARIABLE hover: JsonValue =
 		s.request_full("textDocument/hover",
 		td_pos(orphan_uri, client::at_json(orphan, "stranded", 0, 1)))
+
 	s.check("orphan hover is null", client::jhas(hover, "result") AND
 		client::jnull(client::jget(hover, "result")), json::stringify(hover))
+
 	MUTABLE VALUE VARIABLE symbols: JsonValue =
 		s.request("textDocument/documentSymbol",
 		client::obj(ARRAY "textDocument" END, ARRAY td(orphan_uri) END))
+
 	s.check("orphan document symbols empty", client::jis_array(symbols) AND
 		client::jlen(symbols) EQUAL 0, json::stringify(symbols))
+
 	IMMUTABLE VALUE VARIABLE tokens: JsonValue =
 		s.request("textDocument/semanticTokens/full",
 		client::obj(ARRAY "textDocument" END, ARRAY td(orphan_uri) END))
+
 	s.check("orphan semantic tokens empty", client::jis_array(client::jget(tokens, "data")) AND
 		client::jlen(client::jget(tokens, "data")) EQUAL 0, json::stringify(tokens))
+
 	MUTABLE VALUE VARIABLE renamed: JsonValue =
 		s.request_full("textDocument/rename",
 		rename_params(orphan_uri, client::at_json(orphan, "stranded", 0, 1), "rescued"))
+
 	s.check("orphan rename errors", client::jhas(renamed, "error"), json::stringify(renamed))
+
 	IMMUTABLE VALUE VARIABLE found: JsonValue =
 		s.request("workspace/symbol",
 		client::obj(ARRAY "query" END, ARRAY JsonValue::String("stranded") END))
+
 	s.check("orphan workspace symbol empty", client::jis_array(found) AND client::jlen(found) EQUAL
 		0, json::stringify(found))
 	BIND did_change(s, s.main_uri, 2,
@@ -1165,8 +1326,10 @@ PRIVATE FUNCTION phase_orphan(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 		ARRAY JsonValue::String("FROM orphan IMPORT orphan\n" + main_text()) END) END)) TO s
 	s.check_no_diagnostics("IMPORT orphan main diagnostics", s.main_uri)
 	s.check_no_diagnostics("IMPORT orphan clears orphan diagnostics", orphan_uri)
+
 	MUTABLE VALUE VARIABLE hovered: (Suite, string) =
 		hover_value(s, orphan_uri, orphan, "stranded", 0, 1)
+
 	BIND hovered.0 TO s
 	s.check("linked orphan hover answers", hovered.1.contains("stranded"), hovered.1)
 	BIND did_change(s, s.main_uri, 3,
@@ -1181,6 +1344,7 @@ PRIVATE FUNCTION phase_orphan(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 		json::stringify(diagnostics))
 	BIND did_close(s, orphan_uri) TO s
 	s.check_no_diagnostics("didClose orphan clears diagnostics", orphan_uri)
+
 	RETURN s
 END FUNCTION phase_orphan
 
@@ -1193,38 +1357,48 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION phase_project(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE project: string = path::join(s.root, "project")
+
 	client::write_file(path::join(project, "build.frey"), "FROM std IMPORT build\n" + "\n" +
 		"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
 		"\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n" +
 		"\tRETURN b.graph(ARRAY app END)\n" + "END FUNCTION targets\n")
+
 	IMMUTABLE VALUE VARIABLE entry: string = "FROM lib IMPORT lib\n" + "\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(lib::answer())\n" +
 		"END FUNCTION main\n"
 	IMMUTABLE VALUE VARIABLE project_lib: string =
 		"PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 42\n" +
 		"END FUNCTION answer\n"
+
 	client::write_file(path::join(project, "src/main.frey"), entry)
 	client::write_file(path::join(project, "src/lib.frey"), project_lib)
 	client::write_file(path::join(project, "src/orphan.frey"), orphan_text())
+
 	IMMUTABLE VALUE VARIABLE orphan_uri: string =
 		client::uri_of(path::join(project, "src/orphan.frey"))
 	MUTABLE VALUE VARIABLE diagnostics: JsonValue = s.open(orphan_uri, orphan_text())
+
 	s.check("project orphan one diagnostic", client::jlen(diagnostics) EQUAL 1,
 		json::stringify(diagnostics))
 	s.check("project orphan diagnostic code",
 		client::jstr(client::jget(client::jat(diagnostics, 0), "code")) EQUAL "E1901",
 		json::stringify(diagnostics))
+
 	IMMUTABLE VALUE VARIABLE lib_uri: string = client::uri_of(path::join(project, "src/lib.frey"))
+
 	s.check_open_no_diagnostics("project lib diagnostics", lib_uri, project_lib)
+
 	MUTABLE VALUE VARIABLE hovered: (Suite, string) =
 		hover_value(s, lib_uri, project_lib, "answer", 0, 1)
+
 	BIND hovered.0 TO s
 	s.check("project lib hover answers", hovered.1.contains("answer"), hovered.1)
 	BIND did_close(s, orphan_uri) TO s
 	s.check_no_diagnostics("didClose project orphan diagnostics", orphan_uri)
 	BIND did_close(s, lib_uri) TO s
 	s.check_no_diagnostics("didClose project lib diagnostics", lib_uri)
+
 	RETURN s
 END FUNCTION phase_project
 
@@ -1237,18 +1411,21 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION phase_multifile(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE multifile: string = path::join(s.root, "multifile")
+
 	client::write_file(path::join(multifile, "build.frey"), "FROM std IMPORT build\n" + "\n" +
 		"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
 		"\tb.public_module(\"lib::net\", files: ARRAY \"src/net_a.frey\", \"src/net_b.frey\" END)\n" +
 		"\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n" +
 		"\tRETURN b.graph(ARRAY app END)\n" + "END FUNCTION targets\n")
+
 	IMMUTABLE VALUE VARIABLE net_a: string =
 		"PRIVATE FUNCTION base() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 200\n" +
 		"END FUNCTION base\n"
 	IMMUTABLE VALUE VARIABLE net_b: string =
 		"PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN base() + 1\n" +
 		"END FUNCTION status\n"
+
 	client::write_file(path::join(multifile, "src/lib.frey"),
 		"PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42\n")
 	client::write_file(path::join(multifile, "src/net_a.frey"), net_a)
@@ -1256,26 +1433,35 @@ PRIVATE FUNCTION phase_multifile(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE
 	client::write_file(path::join(multifile, "src/main.frey"), "FROM lib IMPORT net\n" + "\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(net::status())\n" +
 		"END FUNCTION main\n")
+
 	IMMUTABLE VALUE VARIABLE net_b_uri: string =
 		client::uri_of(path::join(multifile, "src/net_b.frey"))
+
 	s.check_open_no_diagnostics("multifile net_b diagnostics", net_b_uri, net_b)
+
 	MUTABLE VALUE VARIABLE hovered: (Suite, string) =
 		hover_value(s, net_b_uri, net_b, "status", 0, 1)
+
 	BIND hovered.0 TO s
 	s.check("multifile hover answers", hovered.1.contains("status"), hovered.1)
 	BIND did_close(s, net_b_uri) TO s
 	s.check_no_diagnostics("didClose net_b diagnostics", net_b_uri)
+
 	IMMUTABLE VALUE VARIABLE broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
+
 	BIND did_close(s, broken_uri) TO s
 	s.check_no_diagnostics("didClose broken diagnostics", broken_uri)
 	s.request_full("shutdown", empty_params())
+
 	IMMUTABLE VALUE VARIABLE late: JsonValue =
 		s.request_full("workspace/symbol",
 		client::obj(ARRAY "query" END, ARRAY JsonValue::String("add") END))
+
 	s.check("request after shutdown is -32600", error_code(late) EQUAL -32600.0,
 		json::stringify(late))
 	s.notify("exit", empty_params())
 	s.check("exit after shutdown is status 0", s.wait_status(10000) EQUAL 0, "wait_status")
+
 	RETURN s
 END FUNCTION phase_multifile
 
@@ -1283,6 +1469,7 @@ PRIVATE FUNCTION repeat(IMMUTABLE VALUE text: string,
 	IMMUTABLE VALUE count: integer) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE out: string = EMPTY STRING
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i LESS THAN count:
 		BIND out + text TO out
 		BIND i + 1 TO i
@@ -1301,8 +1488,10 @@ PRIVATE FUNCTION run_hostile(IMMUTABLE VALUE program: string,
 	IMMUTABLE VALUE root: string) RETURNS IMMUTABLE VALUE hippo::Outcome:
 	MUTABLE VALUE VARIABLE context: hippo::Context = hippo::context()
 	IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(root)
+
 	IF made.is_failure():
 		context.check("hostile root", FALSE, root)
+
 		RETURN context.outcome()
 	END
 
@@ -1310,8 +1499,10 @@ PRIVATE FUNCTION run_hostile(IMMUTABLE VALUE program: string,
 		hostile_status(program, root,
 		frame(client::obj(ARRAY "jsonrpc", "method" END, ARRAY JsonValue::String("2.0"),
 		JsonValue::String("exit") END)), FALSE) EQUAL 1, program)
+
 	MUTABLE VALUE VARIABLE many_headers: string = EMPTY STRING
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i LESS THAN 40:
 		BIND many_headers + "X-H{i}: v\r\n" TO many_headers
 		BIND i + 1 TO i
@@ -1322,6 +1513,7 @@ PRIVATE FUNCTION run_hostile(IMMUTABLE VALUE program: string,
 		repeat("a", 9000) + "\r\n\r\n{{}", many_headers +
 		"\r\n{{}", "Content-Length: 100\r\n\r\n{{}", "Content-Length: 2\r\n", END
 	MUTABLE VALUE VARIABLE index: integer = 0
+
 	FOR IMMUTABLE VALUE payload: string IN payloads:
 		BIND index + 1 TO index
 		context.check("malformed framing {index} is status 1",
@@ -1338,7 +1530,9 @@ PRIVATE FUNCTION hostile_status(IMMUTABLE VALUE program: string, IMMUTABLE VALUE
 	MATCH client::spawn_client(program, ARRAY "--stdio" END, root):
 		CASE Some(IMMUTABLE VALUE conn):
 			MUTABLE VALUE VARIABLE live: client::Client = conn
+
 			live.send_bytes(payload)
+
 			IF close_stdin:
 				live.close_stdin()
 			END

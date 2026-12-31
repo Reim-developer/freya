@@ -13,6 +13,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE answer: integer = 6 * 7
     IMMUTABLE VALUE VARIABLE ratio: float = 1.0 / 4.0
     IMMUTABLE VALUE VARIABLE ready: boolean = answer GREATER THAN 40 AND NOT FALSE
+
     print(answer)
     print(ratio)
     print(ready)
@@ -74,6 +75,7 @@ copies a substring. Byte access is explicit through `byte_len()`,
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE greeting: string = "hello"
+
     print(len(greeting))
     print(greeting AT 1)
     print(greeting AT 1..4)
@@ -116,6 +118,7 @@ assignment. Conversion between the forms is explicit, through `AS`,
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE words: ARRAY OF string = ARRAY "pear", "apple", "fig" END
+
     print(words.sort().join(", "))
     words.push("kiwi")
     print(len(words))
@@ -161,7 +164,9 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(classify(-1))
     print(classify(0))
     print(classify(7))
+
     MUTABLE VALUE VARIABLE countdown: integer = 3
+
     WHILE countdown GREATER THAN 0:
         print(countdown)
         BIND countdown - 1 TO countdown
@@ -232,6 +237,7 @@ PRIVATE TYPE Scores = ARRAY OF integer
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE scores: Scores = ARRAY 10, 20, 30 END
+
     print(min(LIMIT, scores.sum()))
 END FUNCTION main
 ```
@@ -276,13 +282,18 @@ END FUNCTION apply
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE raw: ARRAY OF integer = ARRAY 10, 20, 30 END
     IMMUTABLE VALUE VARIABLE scores: Scores = raw
+
     print(scores.sum())
+
     IMMUTABLE VALUE VARIABLE total: integer = 40
     IMMUTABLE VALUE VARIABLE add_total: IntegerFunction =
         ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
+
     print(apply(add_total, 2))
+
     IMMUTABLE VALUE VARIABLE here: Location = NEW Location(3, 4)
     IMMUTABLE VALUE VARIABLE point: Point = here
+
     print(point.x + point.y)
 END FUNCTION main
 ```
@@ -307,6 +318,7 @@ PRIVATE TYPE B = A
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE x: A = 1
+
     print(x)
 END FUNCTION main
 ```

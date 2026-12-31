@@ -2,6 +2,8 @@ FROM std IMPORT deps
 
 PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
 	d.package("alpha", version: "0.1.0")
+
 	IMMUTABLE VALUE VARIABLE beta: deps::Dependency = d.path("beta", "../beta")
+
 	RETURN d.manifest(ARRAY beta END)
 END FUNCTION manifest

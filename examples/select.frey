@@ -13,6 +13,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE results () RETURNS IMMUTABLE VALUE integer:
 		MUTABLE VALUE VARIABLE total: integer = 0
 		MUTABLE VALUE VARIABLE done: boolean = FALSE
+
 		WHILE done EQUAL FALSE:
 			SELECT:
 				CASE IMMUTABLE VALUE value = jobs.recv():
@@ -26,11 +27,13 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 		END
 
 		results.send(total)
+
 		RETURN total
 	END)
 
 	jobs.send(10)
 	jobs.send(32)
+
 	SELECT:
 		CASE IMMUTABLE VALUE value = results.recv():
 			print(value.value_or(-1))

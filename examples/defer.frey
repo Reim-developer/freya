@@ -17,6 +17,7 @@ END IMPLEMENT Connection
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	DEFER print("main cleanup")
+
 	USING MUTABLE VALUE conn: Connection = NEW Connection(name: "db"):
 		DEFER print("block cleanup")
 		print("using " + conn.name)

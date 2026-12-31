@@ -24,10 +24,14 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(classify(Some(Some(3))))
 	print(classify(Some(None)))
 	print(classify(None))
+
 	IMMUTABLE VALUE VARIABLE pair: (integer, string) = (42, "freya")
+
 	print(MATCH pair { CASE (0, _) THEN "zero", CASE (IMMUTABLE VALUE n, "freya") THEN "named",
 		CASE _ THEN "other" })
+
 	IMMUTABLE VALUE VARIABLE point: Point = NEW Point(x: 0, y: 7)
+
 	print(MATCH point { CASE Point { x: 0, y: IMMUTABLE VALUE y } THEN y,
 		CASE Point { x: IMMUTABLE VALUE x, .. } THEN x })
 	print(MATCH 5 { CASE 0 THEN "zero", CASE 1..5 THEN "low", CASE 5..=10 THEN "mid",
@@ -35,9 +39,12 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(MATCH -3 { CASE ..0 THEN "negative", CASE 0 THEN "zero", CASE _ THEN "positive" })
 	print(MATCH "freya" { CASE "freya" THEN 1, CASE IMMUTABLE VALUE other THEN 2 })
 	print(MATCH TRUE { CASE TRUE THEN "yes", CASE FALSE THEN "no" })
+
 	IMMUTABLE VALUE VARIABLE whole: Maybe OF integer = Some(9)
+
 	print(MATCH whole { CASE IMMUTABLE VALUE value @ Some(IMMUTABLE VALUE n) THEN n +
 		value.value_or(0), CASE None THEN 0 })
+
 	MATCH point:
 		CASE Point { x: 0, y: IMMUTABLE VALUE y } IF y GREATER THAN 5:
 			print("guarded")

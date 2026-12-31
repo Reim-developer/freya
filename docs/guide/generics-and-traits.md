@@ -26,6 +26,7 @@ END FUNCTION wrap
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE boxed: Box OF (Box OF integer) = wrap OF (Box OF integer)(NEW Box OF integer(value: 42))
+
     print(identity OF integer(boxed.value.value))
     print(identity OF string("freya"))
 END FUNCTION main
@@ -164,6 +165,7 @@ END FUNCTION total
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
     IMMUTABLE VALUE VARIABLE b: Vec = NEW Vec(x: 3, y: 4)
+
     print(total OF Vec(a, b).x)
     print(total OF integer(2, 3))
     print(a EQUAL NEW Vec(x: 1, y: 2))
@@ -204,6 +206,7 @@ END IMPLEMENT Repeat
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE repeat: Repeat = NEW Repeat(value: 1)
+
     print(repeat.peek OF string("fallback"))
     print(repeat.value)
 END FUNCTION main

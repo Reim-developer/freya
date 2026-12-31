@@ -187,7 +187,9 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(1 << 10)
     print(-16 >> 2)
     print("ab" * 3)
+
     IMMUTABLE VALUE VARIABLE span: range = 2..=5
+
     print(len(span))
     print(5 IN span)
     print(span EQUAL 2..=5)
@@ -222,6 +224,7 @@ or the slice is a runtime error. String slice bounds count codepoints.
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
+
     print(xs AT 1..3 AT 0)
     print((xs AT 2..).sum())
     print("hello" AT 1..4)

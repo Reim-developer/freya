@@ -10,5 +10,6 @@ COMMENT
 END COMMENT
 PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
 	d.package("build-system", version: "0.1.0")
+
 	RETURN d.manifest(ARRAY END)
 END FUNCTION manifest

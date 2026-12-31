@@ -24,7 +24,9 @@ FROM std IMPORT random
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     random::seed(42)
+
     MUTABLE VALUE VARIABLE deck: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
+
     random::shuffle OF integer(deck)
     print(deck.sum())
     print(len(deck))
@@ -33,7 +35,9 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(len(random::sample OF integer(ARRAY 1, 2, 3 END, 10)))
     print(len(random::sample OF integer(ARRAY 1, 2, 3 END, 0)))
     random::seed(42)
+
     IMMUTABLE VALUE VARIABLE first: boolean = random::boolean()
+
     random::seed(42)
     print(first EQUAL random::boolean())
 END FUNCTION main

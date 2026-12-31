@@ -118,29 +118,43 @@ END CLASS Counter
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(render(42))
 	print(render(value: "freya"))
+
 	IMMUTABLE VALUE VARIABLE v: Vec = NEW Vec(x: 1)
+
 	print(describe(v))
+
 	IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = v AS SHARED DYNAMIC Show
+
 	print(describe(shown))
+
 	IMMUTABLE VALUE VARIABLE counter: Counter = NEW Counter(10)
+
 	print(counter.add(5))
 	print(counter.add("abc"))
 	print(Counter::make(7))
 	print(Counter::make("abcd"))
+
 	IMMUTABLE VALUE VARIABLE render_integer: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE string =
 		render
+
 	print(render_integer(1))
 	print(render OF integer(1))
 	print(render OF integer(ARRAY 1, 2 END))
+
 	IMMUTABLE VALUE VARIABLE render_string: Function(IMMUTABLE VALUE string) RETURNS IMMUTABLE VALUE string =
 		render OF string
+
 	print(render_string("x"))
+
 	IMMUTABLE VALUE VARIABLE box: Box OF integer = Box::make OF integer(9)
+
 	print(box.get(1))
 	print(box.get("abc"))
 	print(box.show OF integer AND string("x"))
 	print(box.show OF integer AND integer(ARRAY 1 END))
+
 	IMMUTABLE VALUE VARIABLE made_array: Box OF (ARRAY OF integer) =
 		Box::make OF integer(ARRAY 1, 2 END)
+
 	print(made_array.get("abcd"))
 END FUNCTION main

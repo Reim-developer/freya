@@ -102,7 +102,9 @@ EXPORT CLASS Deps:
 		assert(len(name) GREATER THAN 0, "package declares no name")
 		assert(len(version) GREATER THAN 0, "package '" + name + "' declares no version")
 		assert(len(SELF.identity AT 0) EQUAL 0, "package identity is declared twice")
+
 		MUTABLE VALUE VARIABLE identity: SHARED ARRAY OF string = SELF.identity
+
 		BIND name TO identity AT 0
 		BIND version TO identity AT 1
 	END FUNCTION package
@@ -118,6 +120,7 @@ EXPORT CLASS Deps:
 	EXPORT FUNCTION path(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Dependency:
 		assert(len(path) GREATER THAN 0, "dependency '" + name + "' declares no path")
+
 		RETURN SELF.declare(NEW Dependency(name: name, kind: "path", constraint: EMPTY STRING,
 			path: path, git: EMPTY STRING, rev: EMPTY STRING, subdir: EMPTY STRING))
 	END FUNCTION path
@@ -150,6 +153,7 @@ EXPORT CLASS Deps:
 			(len(tag) GREATER THAN 0 AND len(branch) GREATER THAN 0) OR
 			(len(rev) GREATER THAN 0 AND len(branch) GREATER THAN 0)), "dependency '" + name +
 			"' declares more than one of tag:, rev:, and branch:; name exactly one")
+
 		RETURN SELF.declare(NEW Dependency(name: name, kind: "git", constraint: EMPTY STRING,
 			path: EMPTY STRING, git: url, rev: CHOOSE tag WHEN
 			len(tag) GREATER THAN 0 OTHERWISE(CHOOSE rev WHEN
@@ -169,6 +173,7 @@ EXPORT CLASS Deps:
 		IMMUTABLE VALUE constraint: string) RETURNS IMMUTABLE VALUE Dependency:
 		assert(len(constraint) GREATER THAN 0, "dependency '" + name +
 			"' declares no version constraint; write \"*\" for any version")
+
 		RETURN SELF.declare(NEW Dependency(name: name, kind: "registry", constraint: constraint,
 			path: EMPTY STRING, git: EMPTY STRING, rev: EMPTY STRING, subdir: EMPTY STRING))
 	END FUNCTION registry
@@ -185,7 +190,9 @@ EXPORT CLASS Deps:
 		IMMUTABLE VALUE dependencies: ARRAY OF Dependency) RETURNS IMMUTABLE VALUE Manifest:
 		assert(len(SELF.identity AT 0) GREATER THAN 0,
 			"deps file declares no package; call d.package(name, version: ...) first")
+
 		MUTABLE VALUE VARIABLE seen: Map OF string TO integer = Map OF string TO integer {}
+
 		FOR IMMUTABLE VALUE dependency: Dependency IN dependencies:
 			assert(SELF.declared.get(dependency.name).is_some(), "dependency '" + dependency.name +
 				"' was not declared through the declarator")
@@ -203,8 +210,11 @@ EXPORT CLASS Deps:
 		assert(len(dependency.name) GREATER THAN 0, "dependency declares no name")
 		assert(SELF.declared.get(dependency.name).is_none(), "duplicate dependency '" + dependency
 			.name + "'")
+
 		IMMUTABLE VALUE VARIABLE declared: SHARED Map OF string TO integer = SELF.declared
+
 		declared.insert(dependency.name, 1)
+
 		RETURN dependency
 	END FUNCTION declare
 END CLASS Deps

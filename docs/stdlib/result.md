@@ -22,6 +22,7 @@ FROM std IMPORT result
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE bad: Result OF integer AND string = Failure("bad")
+
     print(result::map_err OF integer AND string AND string(bad,
         ANONYMOUS FUNCTION (IMMUTABLE VALUE e: string) RETURNS IMMUTABLE VALUE string THEN e + "!").is_failure())
     print(result::or_else OF integer AND string(bad,

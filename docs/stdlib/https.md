@@ -353,6 +353,7 @@ FROM std IMPORT https
 PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE url: string) RETURNS IMMUTABLE VALUE Future OF string:
     IMMUTABLE VALUE VARIABLE result: Result OF string AND string =
         AWAIT https::get_follow_asynchronous(url)
+
     RETURN result.value_or("fetch failed")
 END FUNCTION fetch
 

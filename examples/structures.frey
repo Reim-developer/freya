@@ -32,6 +32,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE points: ARRAY OF Point =
 		ARRAY NEW Point(1, 2), NEW Point(y: 4, x: 3) END
 	MUTABLE VALUE VARIABLE total: integer = 0
+
 	FOR IMMUTABLE VALUE i: integer IN 0..len(points):
 		BIND total + manhattan(points AT i) TO total
 	END

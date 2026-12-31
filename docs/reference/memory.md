@@ -130,12 +130,15 @@ return are supported.
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END
     IMMUTABLE VALUE VARIABLE copy: ARRAY OF integer = xs
+
     BIND 10 TO xs AT 0
     xs.push(3)
     print(copy AT 0)
     print(len(copy))
+
     MUTABLE VALUE VARIABLE shared: SHARED ARRAY OF integer = xs AS SHARED ARRAY OF integer
     IMMUTABLE VALUE VARIABLE alias: SHARED ARRAY OF integer = shared
+
     BIND 99 TO shared AT 0
     shared.push(4)
     print(alias AT 0)
@@ -176,6 +179,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(value: 41)
     MUTABLE VALUE VARIABLE copy: Counter = counter
     IMMUTABLE REFERENCE VARIABLE alias: Counter = counter
+
     bump(counter)
     print(alias.value)
     print(copy.value)
@@ -320,8 +324,10 @@ END STRUCTURE Node
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE total: integer = 0
+
     FOR IMMUTABLE VALUE i: integer IN 0..1000:
         MUTABLE VALUE VARIABLE nodes: SHARED ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: i) END AS SHARED ARRAY OF Node
+
         BIND nodes TO nodes AT 0.items
         BIND total + nodes AT 0.items AT 0.value TO total
     END

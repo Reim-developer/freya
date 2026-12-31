@@ -244,6 +244,7 @@ minima written with a leading `-`: `-2147483648i32` and
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE answer: i32 = 40i32 + 2i32
     IMMUTABLE VALUE VARIABLE biggest: u64 = 18446744073709551615u64
+
     print(answer)
     print(biggest)
     print(biggest.wrapping_add(1u64))
@@ -336,6 +337,7 @@ Width and precision are at most 1000.
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE name: string = "freya"
     IMMUTABLE VALUE VARIABLE n: integer = 42
+
     print("hello, {name}! n={n + 1}")
     print("{{literal} brace")
     print("{42:5}|{3.14159:.2}")

@@ -247,6 +247,7 @@ EXPORT FUNCTION temp_dir(IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE
 	END
 
 	MUTABLE VALUE VARIABLE base: string = env("TMPDIR").value_or(EMPTY STRING)
+
 	IF base EQUAL EMPTY STRING:
 		BIND env("TEMP").value_or(EMPTY STRING) TO base
 	END
@@ -261,6 +262,7 @@ EXPORT FUNCTION temp_dir(IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE
 
 	FOR IMMUTABLE VALUE attempt: integer IN 0..16:
 		IMMUTABLE VALUE VARIABLE path: string = "{base}/{prefix}-{builtin::random_bytes(6)}"
+
 		MATCH mkdir(path):
 			CASE Success(_):
 				RETURN Success(path)
@@ -287,6 +289,7 @@ END COMMENT
 PRIVATE FUNCTION glob_normalize(IMMUTABLE VALUE pattern: string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE out: string = EMPTY STRING
 	MUTABLE VALUE VARIABLE previous_star: boolean = FALSE
+
 	FOR IMMUTABLE VALUE ch: character IN pattern.characters():
 		IF ch EQUAL '*':
 			IF NOT previous_star:
@@ -320,6 +323,7 @@ EXPORT FUNCTION glob(IMMUTABLE VALUE dir: string,
 		CASE Success(IMMUTABLE VALUE names):
 			MUTABLE VALUE VARIABLE matched: ARRAY OF string = ARRAY END
 			IMMUTABLE VALUE VARIABLE wanted: string = glob_normalize(pattern)
+
 			FOR IMMUTABLE VALUE name: string IN names:
 				IF builtin::fs_glob_match(wanted, name):
 					matched.push(name)
@@ -366,15 +370,20 @@ END FUNCTION walk_files
 PRIVATE FUNCTION walk_files_depth(IMMUTABLE VALUE dir: string,
 	IMMUTABLE VALUE depth: integer) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF string) AND string:
 	MUTABLE VALUE VARIABLE names: ARRAY OF string = read_dir(dir) OTHERWISE ERROR
+
 	names.sort()
+
 	MUTABLE VALUE VARIABLE files: ARRAY OF string = ARRAY END
+
 	FOR IMMUTABLE VALUE name: string IN names:
 		IMMUTABLE VALUE VARIABLE path: string = CHOOSE "{dir}{name}" WHEN dir.ends_with("/") OR dir
 			.ends_with("\\") OTHERWISE "{dir}/{name}"
+
 		IF is_dir(path):
 			IF depth GREATER THAN 0:
 				IMMUTABLE VALUE VARIABLE nested: ARRAY OF string =
 					walk_files_depth(path, depth - 1) OTHERWISE ERROR
+
 				FOR IMMUTABLE VALUE file: string IN nested:
 					files.push(file)
 				END

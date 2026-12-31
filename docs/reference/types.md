@@ -134,6 +134,7 @@ END STRUCTURE Counter
 
 PRIVATE FUNCTION bump(IMMUTABLE REFERENCE counter: Counter) RETURNS IMMUTABLE REFERENCE Counter:
     BIND counter.value + 1 TO counter.value
+
     RETURN counter
 END FUNCTION bump
 
@@ -141,6 +142,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(value: 41)
     IMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE REFERENCE Counter) RETURNS IMMUTABLE REFERENCE Counter = bump
     IMMUTABLE REFERENCE VARIABLE alias: Counter = f(counter)
+
     print(counter.value)
     print(alias IDENTICAL TO counter)
 END FUNCTION main
@@ -211,6 +213,7 @@ END IMPLEMENT Box
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE box: Box OF integer = NEW Box OF integer(value: 41)
+
     print(box AS integer)
 END FUNCTION main
 ```
@@ -270,6 +273,7 @@ FROM std IMPORT strings
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE greeting: string = "hello"
+
     print(len(greeting))
     print(greeting.byte_len())
     print(greeting.characters() AT 0)

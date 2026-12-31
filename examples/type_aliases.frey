@@ -27,15 +27,20 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE scores: Scores = ARRAY 10, 20, 30 END
 	IMMUTABLE VALUE VARIABLE raw: ARRAY OF integer = scores
 	IMMUTABLE VALUE VARIABLE again: Scores = raw
+
 	print(again.sum())
+
 	IMMUTABLE VALUE VARIABLE total: integer = 40
 	IMMUTABLE VALUE VARIABLE add_total: IntegerFunction =
 		ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x +
 		total
 	IMMUTABLE VALUE VARIABLE plain: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
 		add_total
+
 	print(apply(plain, 2))
+
 	IMMUTABLE VALUE VARIABLE here: Location = NEW Location(3, 4)
 	IMMUTABLE VALUE VARIABLE point: Point = here
+
 	print(point.x + point.y)
 END FUNCTION main

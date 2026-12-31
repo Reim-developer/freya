@@ -6,9 +6,12 @@ END COMMENT
 PRIVATE GENERATOR FUNCTION fibonacci() RETURNS IMMUTABLE VALUE Iterator OF integer:
 	MUTABLE VALUE VARIABLE a: integer = 0
 	MUTABLE VALUE VARIABLE b: integer = 1
+
 	WHILE TRUE:
 		YIELD a
+
 		IMMUTABLE VALUE VARIABLE next: integer = a + b
+
 		BIND b TO a
 		BIND next TO b
 	END
@@ -22,6 +25,7 @@ END FUNCTION squares
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(fibonacci().take(7).sum())
+
 	FOR IMMUTABLE VALUE x: integer IN squares(4):
 		print(x)
 	END

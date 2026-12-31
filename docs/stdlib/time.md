@@ -22,7 +22,9 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(time::format_duration_ms(7000))
     print(time::format_duration_ms(999))
     print(time::format_duration_ms(-5))
+
     IMMUTABLE VALUE VARIABLE start: float = time::now()
+
     time::sleep_ms(1)
     print(time::elapsed_ms(start) GREATER THAN OR EQUAL 0)
 END FUNCTION main

@@ -56,6 +56,7 @@ PUBLIC CLASS Harness:
 		IMMUTABLE VALUE condition: boolean,
 		IMMUTABLE VALUE detail: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE context: hippo::Context = SELF.context
+
 		context.check(name, condition, detail)
 		BIND context TO SELF.context
 	END FUNCTION check
@@ -68,8 +69,10 @@ PUBLIC CLASS Harness:
 	PUBLIC FUNCTION temp_dir(MUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE string:
 		BIND SELF.counter + 1 TO SELF.counter
+
 		IMMUTABLE VALUE VARIABLE dir: string = path::join(SELF.work, "{label}-{SELF.counter}")
 		IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(dir)
+
 		IF made.is_failure():
 			print("harness: cannot create {dir}")
 			exit(2)
@@ -89,6 +92,7 @@ PUBLIC CLASS Harness:
 		IMMUTABLE VALUE VARIABLE parent: string = path::dirname(file)
 		IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(parent)
 		IMMUTABLE VALUE VARIABLE written: Result OF integer AND string = fs::write(file, content)
+
 		IF made.is_failure() OR written.is_failure():
 			print("harness: cannot write {file}")
 			exit(2)
@@ -165,9 +169,12 @@ PUBLIC CLASS Harness:
 		IMMUTABLE VALUE cwd: string,
 		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE process::Output:
 		MUTABLE VALUE VARIABLE cmd: process::Command = process::command(SELF.binary)
+
 		cmd.args(arguments)
+
 		FOR IMMUTABLE VALUE pair: string IN env_pairs:
 			IMMUTABLE VALUE VARIABLE at: integer = pair_index(pair)
+
 			cmd.env(pair AT 0..at, pair AT (at + 1)..len(pair))
 		END
 
@@ -184,6 +191,7 @@ PUBLIC CLASS Harness:
 		END
 
 		cmd.timeout_ms(timeout_ms)
+
 		MATCH cmd.output():
 			CASE Success(IMMUTABLE VALUE out):
 				IF out.timed_out:
@@ -239,9 +247,12 @@ PUBLIC CLASS Harness:
 		IMMUTABLE VALUE env_removals: ARRAY OF string, IMMUTABLE VALUE cwd: string,
 		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE process::Output:
 		MUTABLE VALUE VARIABLE cmd: process::Command = process::command(program)
+
 		cmd.args(arguments)
+
 		FOR IMMUTABLE VALUE pair: string IN env_pairs:
 			IMMUTABLE VALUE VARIABLE at: integer = pair_index(pair)
+
 			cmd.env(pair AT 0..at, pair AT (at + 1)..len(pair))
 		END
 
@@ -254,6 +265,7 @@ PUBLIC CLASS Harness:
 		END
 
 		cmd.timeout_ms(timeout_ms)
+
 		MATCH cmd.output():
 			CASE Success(IMMUTABLE VALUE out):
 				IF out.timed_out:
@@ -281,7 +293,9 @@ PUBLIC CLASS Harness:
 		IMMUTABLE VALUE command: string) RETURNS IMMUTABLE VALUE process::Output:
 		IMMUTABLE VALUE VARIABLE dir: string = SELF.temp_dir("program")
 		IMMUTABLE VALUE VARIABLE file: string = path::join(dir, "main.frey")
+
 		SELF.write(file, source)
+
 		RETURN SELF.run(ARRAY command, file END)
 	END FUNCTION program
 
@@ -297,9 +311,12 @@ PUBLIC CLASS Harness:
 		IMMUTABLE VALUE VARIABLE dir: string = SELF.temp_dir("modules")
 		MUTABLE VALUE VARIABLE declarations: string = EMPTY STRING
 		MUTABLE VALUE VARIABLE i: integer = 0
+
 		WHILE i LESS THAN len(names):
 			SELF.write(path::join(dir, names AT i), sources AT i)
+
 			IMMUTABLE VALUE VARIABLE stem: string = names AT i AT 0..(len(names AT i) - 5)
+
 			BIND declarations + "\tb.crate(\"{stem}\", root: \"{names AT i}\")\n" TO declarations
 			BIND i + 1 TO i
 		END
@@ -307,6 +324,7 @@ PUBLIC CLASS Harness:
 		SELF.write(path::join(dir, "build.frey"), "FROM std IMPORT build\n" + "\n" +
 			"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 			"{declarations}\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
+
 		RETURN SELF.run(ARRAY command, path::join(dir, entry) END)
 	END FUNCTION module_program
 
@@ -320,9 +338,12 @@ PUBLIC CLASS Harness:
 		IMMUTABLE VALUE source: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE dir: string = SELF.temp_dir("differential")
 		IMMUTABLE VALUE VARIABLE file: string = path::join(dir, "main.frey")
+
 		SELF.write(file, source)
+
 		IMMUTABLE VALUE VARIABLE jit: process::Output = SELF.run(ARRAY "run", file END)
 		IMMUTABLE VALUE VARIABLE vm: process::Output = SELF.run(ARRAY "run", "--no-jit", file END)
+
 		SELF.check("differential {name}", jit.status EQUAL vm.status AND jit.stdout EQUAL vm
 			.stdout AND jit.stderr EQUAL vm.stderr,
 			"jit=({jit.status},{jit.stdout},{jit.stderr}) vm=({vm.status},{vm.stdout},{vm.stderr})")
@@ -353,6 +374,7 @@ PUBLIC CLASS Harness:
 	PUBLIC FUNCTION remove_all(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE removed: Result OF integer AND string = fs::remove_all(file)
+
 		IF removed.is_failure():
 			print("harness: cannot remove {file}")
 			exit(2)
@@ -367,7 +389,9 @@ PUBLIC CLASS Harness:
 	PUBLIC FUNCTION list_dir(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE dir: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 		MUTABLE VALUE VARIABLE names: ARRAY OF string = fs::read_dir(dir).value_or(ARRAY END)
+
 		names.sort()
+
 		RETURN names
 	END FUNCTION list_dir
 
@@ -380,6 +404,7 @@ PUBLIC CLASS Harness:
 	PUBLIC FUNCTION copy_tree(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE from_dir: string,
 		IMMUTABLE VALUE to_dir: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(to_dir)
+
 		IF made.is_failure():
 			print("harness: cannot create {to_dir}")
 			exit(2)
@@ -388,6 +413,7 @@ PUBLIC CLASS Harness:
 		FOR IMMUTABLE VALUE name: string IN SELF.list_dir(from_dir):
 			IMMUTABLE VALUE VARIABLE source: string = path::join(from_dir, name)
 			IMMUTABLE VALUE VARIABLE target: string = path::join(to_dir, name)
+
 			IF fs::is_dir(source):
 				SELF.copy_tree(source, target)
 			ELSE:
@@ -395,6 +421,7 @@ PUBLIC CLASS Harness:
 					.value_or(ARRAY END)
 				IMMUTABLE VALUE VARIABLE written: Result OF integer AND string =
 					fs::write_bytes(target, bytes)
+
 				IF written.is_failure():
 					print("harness: cannot copy {source}")
 					exit(2)
@@ -424,12 +451,14 @@ PUBLIC CLASS Harness:
 	PUBLIC FUNCTION finish(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE shard: string,
 		IMMUTABLE VALUE expected: integer) RETURNS IMMUTABLE VALUE integer:
 		IMMUTABLE VALUE VARIABLE outcome: hippo::Outcome = SELF.context.outcome()
+
 		IF outcome.checks NOT EQUAL expected:
 			FOR IMMUTABLE VALUE failure: string IN outcome.failures:
 				print("FAIL e2e::{shard}: {failure}")
 			END
 
 			print("e2e {shard}: check count {outcome.checks} does not match the pinned total {expected}")
+
 			RETURN 1
 		END
 
@@ -442,6 +471,7 @@ END CLASS Harness
 
 PRIVATE FUNCTION pair_index(IMMUTABLE VALUE pair: string) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i LESS THAN len(pair):
 		IF pair.byte_at(i) EQUAL 61:
 			RETURN i
@@ -463,6 +493,7 @@ PUBLIC FUNCTION harness_new() RETURNS IMMUTABLE VALUE Harness:
 	IMMUTABLE VALUE VARIABLE subject: string = env("FREYA_E2E_SUBJECT").value_or(EMPTY STRING)
 	IMMUTABLE VALUE VARIABLE work: string = env("FREYA_E2E_WORK").value_or(EMPTY STRING)
 	IMMUTABLE VALUE VARIABLE root: string = env("FREYA_E2E_ROOT").value_or(EMPTY STRING)
+
 	IF binary EQUAL EMPTY STRING OR subject EQUAL EMPTY STRING OR work EQUAL EMPTY STRING OR
 		root EQUAL EMPTY STRING:
 		print("IMMUTABLE VALUE harness: FREYA_E2E_BINARY, FREYA_E2E_SUBJECT, FREYA_E2E_WORK, and FREYA_E2E_ROOT must be set by the launcher")
@@ -495,8 +526,10 @@ END COMMENT
 PUBLIC FUNCTION string_literal(IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE out: string = "\""
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i LESS THAN len(value):
 		IMMUTABLE VALUE VARIABLE byte: integer = value.byte_at(i)
+
 		IF byte EQUAL 34:
 			BIND out + "\\\"" TO out
 		ELSE:
