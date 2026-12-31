@@ -65,6 +65,19 @@ in the superseded 0.2.0 section.
   detach_task(task)`, and `DEFER AWAIT group.join()` count as
   the one consumption at scope exit, borrowing before exit is
   fine, and a borrow-only cleanup consumes nothing.
+- A mutating method receiver is a mutable place, not only a
+  mutable variable. A `MUTABLE VALUE SELF` method, a property
+  setter, a trait or dynamic method, and a mutating core
+  container method write back through a mutable field, tuple
+  element, array element, or map entry of a mutable or
+  reference root, so a stored `TaskGroup` spawns and joins
+  directly through its place (`holder.group.spawn(future)`,
+  `AWAIT (groups AT 0).join()`, `AWAIT (by_name AT "g").join()`)
+  with no reference alias workaround. An immutable root, an
+  immutable value field on the path, a set or string element,
+  and a temporary are plain errors (`E0601`/`E0602`), and
+  spawning or joining a group through a dynamic index is
+  `E1604`, because the exact group cannot be tracked.
 - The canonical layout puts a block `END` half a tab past
   its opener: the body indents one tab, the `END` line sits
   two spaces past the opener, and a top-level `END` stays at

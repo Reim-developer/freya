@@ -65,8 +65,13 @@ borrows the same way, and the caller still owns the task; a
 value parameter transfers ownership to the callee. Consuming
 or storing through a reference parameter or capture is a
 compile error, because the owner still consumes the task
-exactly once. A task cannot cross a channel or a thread
-boundary, because it names suspended execution in one heap.
+exactly once. A method receiver borrows the same way:
+spawning into `SELF.group` inside a method is fine, but
+joining, detaching, or awaiting a task stored in `SELF`
+inside the method is a compile error, and the owner of the
+receiver consumes it. A task cannot cross a channel or a
+thread boundary, because it names suspended execution in
+one heap.
 
 Storing a task or group in a local array, map, set, tuple,
 enum payload, or struct field transfers the obligation to
@@ -137,8 +142,16 @@ it unjoined and undetached is a compile error.
 task spawned into it. Spawning into a group after it was
 joined, detached, or transferred is a compile error through
 every name for the group: the binding, a reference alias, a
-struct field, or a container element. Groups nest, and a
-group may spawn inside a task.
+struct field, or a container element. A stored group spawns
+and joins directly through its place, as in
+`holder.group.spawn(work())`, `(groups AT 0).spawn(work())`,
+or `AWAIT (by_name AT "g").join()`, with no reference alias
+workaround: `spawn` and `join` take mutable variable self,
+so the place must be a mutable place (a mutable or reference
+root through mutable fields, tuple elements, array elements,
+and map entries). Spawning or joining through a dynamic
+index is a compile error, because the exact group cannot be
+tracked. Groups nest, and a group may spawn inside a task.
 
 ```freya run
 FROM std IMPORT asynchronous

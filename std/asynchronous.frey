@@ -87,7 +87,9 @@ COMMENT
 	owned like a task: leaving it unjoined and undetached is
 	a compile error, and spawning into a group after it was
 	joined, detached, or transferred is a compile error
-	through every name for the group.
+	through every name for the group. A stored group spawns
+	and joins directly through its mutable place, as in
+	holder.group.spawn(fetch()) or AWAIT (groups AT 0).join().
 	Import with: FROM std::asynchronous IMPORT TaskGroup
 	  END DESCRIPTION
 END COMMENT

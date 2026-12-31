@@ -459,9 +459,21 @@ syntax, not implement syntax, for a container receiver as for a
 structure receiver. A method's first
 parameter is named `SELF` and has the receiver type.
 `IMMUTABLE VALUE SELF` is an immutable copy; `MUTABLE VALUE SELF` is a mutable copy
-that is written back to the receiver variable when the method returns,
+that is written back to the receiver place when the method returns,
 so a `MUTABLE VALUE SELF` method must be called on a mutable
-variable, not a temporary or an immutable binding. Method
+place: a mutable variable, a reference binding, a reference
+field, or a mutable field, tuple element, array element, or
+map entry of a mutable or reference root, as in
+`holder.counter.advance()` or `(counters AT 0).advance()`.
+Traversing a non-final reference field grants capability for
+deeper steps, because traversal enters the shared cell. An
+immutable root, an immutable value field on the path, a set
+or string element, and a temporary are plain errors: there
+is no place the write-back could land. The same mutable
+place rules govern a property setter, a trait or dynamic
+method, and a mutating core container method. An
+asynchronous or generator method captures `SELF` by value,
+so its mutations do not write back to the place. Method
 calls are `counter.next()`; generic methods take explicit type
 arguments, implement parameters first: `repeat.peek OF string AND integer(7)`.
 
