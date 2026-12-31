@@ -59,6 +59,12 @@ struct Symbol {
     /* Declared type name for locals, parameters, and fields;
        receiver type for methods. Drives member completion. */
     std::string typeName;
+    /* Implement method receiver pattern in rendered form,
+       such as "SHARED ARRAY OF T", with the implement type
+       parameter names that may bind during member lookup.
+       Empty for declarations that are not implement methods. */
+    std::string receiverPattern;
+    std::vector<std::string> receiverTypeParams;
     bool isPublic = false;
     bool isStatic = false;
     bool isAsync = false;

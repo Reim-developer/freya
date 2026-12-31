@@ -203,4 +203,71 @@ void test_regression_243_formatter_end_indent(void) {
         "\tprint(1)\n"
         "END FUNCTION main\n");
     free(formatted);
+
+    /* END IMPLEMENT ARRAY names a container receiver form;
+       it does not open an array literal and swallow the
+       following declarations. Bare and SHARED ARRAY, Map,
+       and Set implements format idempotently beside an
+       ordinary array literal. */
+    formatted = format_exact(
+        "PRIVATE TRAIT Show:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
+        "END TRAIT Show\n"
+        "IMPLEMENT Show FOR ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"bare\"\n"
+        "\t  END FUNCTION show\n"
+        "END IMPLEMENT ARRAY\n"
+        "IMPLEMENT Show FOR SHARED ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"shared\"\n"
+        "\t  END FUNCTION show\n"
+        "END IMPLEMENT ARRAY\n"
+        "IMPLEMENT Show FOR Map OF string TO integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Map OF string TO integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"map\"\n"
+        "\t  END FUNCTION show\n"
+        "END IMPLEMENT Map\n"
+        "IMPLEMENT Show FOR SHARED Set OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED Set OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"set\"\n"
+        "\t  END FUNCTION show\n"
+        "END IMPLEMENT Set\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
+        "\tprint(xs.show())\n"
+        "END FUNCTION main\n",
+        "PRIVATE TRAIT Show:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
+        "END TRAIT Show\n"
+        "\n"
+        "IMPLEMENT Show FOR ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"bare\"\n"
+        "\t  END FUNCTION show\n"
+        "END IMPLEMENT ARRAY\n"
+        "\n"
+        "IMPLEMENT Show FOR SHARED ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"shared\"\n"
+        "\t  END FUNCTION show\n"
+        "END IMPLEMENT ARRAY\n"
+        "\n"
+        "IMPLEMENT Show FOR Map OF string TO integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Map OF string TO integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"map\"\n"
+        "\t  END FUNCTION show\n"
+        "END IMPLEMENT Map\n"
+        "\n"
+        "IMPLEMENT Show FOR SHARED Set OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED Set OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"set\"\n"
+        "\t  END FUNCTION show\n"
+        "END IMPLEMENT Set\n"
+        "\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END\n"
+        "\tprint(xs.show())\n"
+        "END FUNCTION main\n");
+    free(formatted);
 }

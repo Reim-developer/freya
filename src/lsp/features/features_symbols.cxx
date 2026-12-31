@@ -264,6 +264,28 @@ const std::vector<std::string> &coreMethodsFor(
         "for_each", "fold",
     };
     static const std::vector<std::string> empty;
+    if (typeName.starts_with("ARRAY OF ") ||
+        typeName.starts_with("SHARED ARRAY OF ")) {
+        return arrayMethods;
+    }
+    if (typeName.starts_with("Map OF ") ||
+        typeName.starts_with("SHARED Map OF ")) {
+        return mapMethods;
+    }
+    if (typeName.starts_with("Set OF ") ||
+        typeName.starts_with("SHARED Set OF ")) {
+        return setMethods;
+    }
+    if (typeName.starts_with("Maybe OF ")) {
+        return optionMethods;
+    }
+    if (typeName.starts_with("Result OF ")) {
+        return resultMethods;
+    }
+    if (typeName.starts_with("Iterator OF ") ||
+        typeName.starts_with("SHARED DYNAMIC Iterator OF ")) {
+        return iteratorMethods;
+    }
     if (typeName == "string") {
         return stringMethods;
     }
@@ -655,7 +677,12 @@ JsonBuilder::Value Features::completion(
         for (const Symbol &symbol : snapshot->file().symbols) {
             if ((symbol.kind == SymbolKind::Function ||
                  symbol.kind == SymbolKind::Method) &&
-                symbol.fullRange.contains(offset)) {
+                symbol.fullRange.contains(offset) &&
+                symbol.fullRange.offset >= scope) {
+                /* Member full ranges run to the next member of
+                   the same container, which can reach past a
+                   later function; the latest containing start
+                   is the enclosing scope. */
                 scope = symbol.fullRange.offset;
             }
         }
@@ -664,21 +691,26 @@ JsonBuilder::Value Features::completion(
             receiverType = local->typeName;
         }
         std::string base = baseOf(receiverType);
+        std::string expandedReceiver =
+            resolver.expandAliasType(receiverType);
         allFiles = index_.allFiles();
         for (const auto &file : allFiles) {
             for (const Symbol &symbol : file->file().symbols) {
-                if (symbol.container == base &&
-                    symbol.scopeOffset == 0) {
+                if (symbol.scopeOffset == 0 &&
+                    !symbol.container.empty() &&
+                    (receiverType.empty()
+                         ? symbol.container == base
+                         : resolver.symbolMatchesReceiver(
+                               symbol, receiverType))) {
                     addSymbol(symbol);
                 }
             }
         }
-        for (const std::string &method :
-             coreMethodsFor(receiverType.empty() ? base
-                                                 : receiverType)) {
+        for (const std::string &method : coreMethodsFor(
+                 receiverType.empty() ? base : expandedReceiver)) {
             addCandidate(method, 2, "core method", "", false);
         }
-        if (candidates.empty()) {
+        if (candidates.empty() && receiverType.empty()) {
             /* Unknown receiver: offer member names declared in
                this file rather than nothing. */
             for (const Symbol &symbol : snapshot->file().symbols) {

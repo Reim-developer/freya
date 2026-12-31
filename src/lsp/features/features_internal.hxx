@@ -154,6 +154,169 @@ inline std::string baseOf(const std::string &rendered) {
 }
 
 
+
+inline std::vector<std::string> typeTokens(
+    const std::string &rendered) {
+    std::vector<std::string> tokens;
+    std::size_t i = 0;
+    while (i < rendered.size()) {
+        if (identChar(rendered[i])) {
+            std::size_t start = i;
+            while (i < rendered.size() && identChar(rendered[i])) {
+                i++;
+            }
+            tokens.push_back(rendered.substr(start, i - start));
+        } else if (rendered.compare(i, 2, "::") == 0) {
+            tokens.push_back("::");
+            i += 2;
+        } else if (rendered[i] == '(' || rendered[i] == ')' ||
+                   rendered[i] == ',') {
+            tokens.push_back(rendered.substr(i, 1));
+            i++;
+        } else {
+            i++;
+        }
+    }
+    return tokens;
+}
+
+inline bool matchTypeTokens(
+    const std::vector<std::string> &pattern, std::size_t at,
+    const std::vector<std::string> &receiver, std::size_t pos,
+    const std::vector<std::string> &params,
+    std::unordered_map<std::string, std::vector<std::string>>
+        &bindings) {
+    if (at == pattern.size()) {
+        return pos == receiver.size();
+    }
+    bool isParam = false;
+    for (const std::string &param : params) {
+        if (param == pattern[at]) {
+            isParam = true;
+            break;
+        }
+    }
+    if (!isParam) {
+        return pos < receiver.size() &&
+               pattern[at] == receiver[pos] &&
+               matchTypeTokens(pattern, at + 1, receiver, pos + 1,
+                               params, bindings);
+    }
+    auto bound = bindings.find(pattern[at]);
+    if (bound != bindings.end()) {
+        const std::vector<std::string> &want = bound->second;
+        if (pos + want.size() > receiver.size()) {
+            return false;
+        }
+        for (std::size_t i = 0; i < want.size(); i++) {
+            if (receiver[pos + i] != want[i]) {
+                return false;
+            }
+        }
+        return matchTypeTokens(pattern, at + 1, receiver,
+                               pos + want.size(), params, bindings);
+    }
+    /* A parameter binds a balanced type token sequence. Try
+       every extent and let the rest of the pattern decide;
+       repeated parameters then require the same sequence. */
+    for (std::size_t end = pos + 1; end <= receiver.size();
+         end++) {
+        int depth = 0;
+        bool balanced = true;
+        for (std::size_t i = pos; i < end; i++) {
+            if (receiver[i] == "(") {
+                depth++;
+            } else if (receiver[i] == ")") {
+                depth--;
+                if (depth < 0) {
+                    balanced = false;
+                    break;
+                }
+            }
+        }
+        if (!balanced || depth != 0) {
+            continue;
+        }
+        bindings[pattern[at]] = std::vector<std::string>(
+            receiver.begin() + static_cast<long>(pos),
+            receiver.begin() + static_cast<long>(end));
+        if (matchTypeTokens(pattern, at + 1, receiver, end, params,
+                            bindings)) {
+            return true;
+        }
+        bindings.erase(pattern[at]);
+    }
+    return false;
+}
+
+inline std::vector<std::string> unqualifiedTypeTokens(
+    const std::string &rendered,
+    const std::vector<std::string> &params) {
+    std::vector<std::string> tokens = typeTokens(rendered);
+    std::vector<std::string> result;
+    for (std::size_t i = 0; i < tokens.size(); i++) {
+        bool isParam = false;
+        for (const std::string &param : params) {
+            if (param == tokens[i]) {
+                isParam = true;
+                break;
+            }
+        }
+        if (!isParam && i + 1 < tokens.size() &&
+            tokens[i + 1] == "::") {
+            i++;
+            continue;
+        }
+        if (tokens[i] == "::") {
+            continue;
+        }
+        result.push_back(tokens[i]);
+    }
+    return result;
+}
+
+inline bool receiverPatternMatches(
+    const std::string &pattern,
+    const std::vector<std::string> &params,
+    const std::string &receiver) {
+    if (pattern.empty() || receiver.empty()) {
+        return false;
+    }
+    std::unordered_map<std::string, std::vector<std::string>>
+        bindings;
+    return matchTypeTokens(unqualifiedTypeTokens(pattern, params),
+                           0,
+                           unqualifiedTypeTokens(receiver, params),
+                           0, params, bindings);
+}
+
+inline std::string baseContainerOf(const std::string &rendered) {
+    std::string name = rendered;
+    if (name.starts_with("SHARED DYNAMIC ")) {
+        name = name.substr(15);
+    } else if (name.starts_with("SHARED ")) {
+        name = name.substr(7);
+    }
+    std::size_t cut = name.find_first_of(" ([<");
+    if (cut != std::string::npos) {
+        name = name.substr(0, cut);
+    }
+    std::size_t colon = name.rfind("::");
+    if (colon != std::string::npos) {
+        name = name.substr(colon + 2);
+    }
+    return name;
+}
+
+inline bool isContainerRendered(const std::string &rendered) {
+    return rendered.starts_with("ARRAY OF ") ||
+           rendered.starts_with("SHARED ARRAY OF ") ||
+           rendered.starts_with("Map OF ") ||
+           rendered.starts_with("SHARED Map OF ") ||
+           rendered.starts_with("Set OF ") ||
+           rendered.starts_with("SHARED Set OF ");
+}
+
 struct FeatureResolver {
     Features &features;
     Index &index;
@@ -340,6 +503,53 @@ struct FeatureResolver {
         return result;
     }
 
+    std::string expandAliasType(const std::string &rendered,
+                                int depth = 0) {
+        if (depth > 16) {
+            return rendered;
+        }
+        for (const auto &file : index.allFiles()) {
+            for (const Symbol &symbol : file->file().symbols) {
+                if (symbol.kind == SymbolKind::Alias &&
+                    symbol.name == rendered &&
+                    !symbol.typeName.empty()) {
+                    return expandAliasType(symbol.typeName,
+                                           depth + 1);
+                }
+            }
+        }
+        return rendered;
+    }
+
+    bool symbolMatchesReceiver(const Symbol &symbol,
+                               const std::string &receiver) {
+        std::string expandedReceiver = expandAliasType(receiver);
+        if (!symbol.receiverPattern.empty()) {
+            return receiverPatternMatches(
+                expandAliasType(symbol.receiverPattern),
+                symbol.receiverTypeParams, expandedReceiver);
+        }
+        return symbol.container ==
+                   baseContainerOf(expandedReceiver) ||
+               symbol.container == expandedReceiver;
+    }
+
+    std::vector<Symbol> membersForReceiver(
+        const std::string &receiver, const std::string &name) {
+        std::vector<Symbol> result;
+        for (const auto &file : index.allFiles()) {
+            for (const Symbol &symbol : file->file().symbols) {
+                if (symbol.scopeOffset == 0 &&
+                    !symbol.container.empty() &&
+                    symbol.name == name &&
+                    symbolMatchesReceiver(symbol, receiver)) {
+                    result.push_back(symbol);
+                }
+            }
+        }
+        return result;
+    }
+
     const Symbol *localNamed(
         const std::shared_ptr<const ParsedAst> &snapshot,
         const std::string &name, std::size_t scope,
@@ -376,7 +586,7 @@ struct FeatureResolver {
                                          ref.scopeOffset,
                                          ref.range.offset);
         if (local != nullptr && !local->typeName.empty()) {
-            return baseOf(local->typeName);
+            return local->typeName;
         }
         /* A type name used as receiver: Type::member and
            Type.member both land here. */
@@ -405,8 +615,14 @@ struct FeatureResolver {
             ref.role == ReferenceRole::Method) {
             std::string receiver = receiverType(snapshot, ref);
             if (!receiver.empty()) {
-                result = membersNamed(receiver, ref.name, false);
+                result = membersForReceiver(receiver, ref.name);
                 if (!result.empty()) {
+                    return result;
+                }
+                /* A known receiver form resolves only against
+                   that form: a SHARED container method is not
+                   the bare container method, and the reverse. */
+                if (isContainerRendered(expandAliasType(receiver))) {
                     return result;
                 }
             }

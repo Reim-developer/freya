@@ -1801,6 +1801,127 @@ static void completion_cache_session() {
           "completion cache rename label updated");
 }
 
+
+/* Bare and SHARED container trait implements are distinct
+   in hover, completion, document symbols, and semantic
+   token resolution: each receiver form resolves only to
+   its exact implement, including a generic Map pattern. */
+static void container_trait_session() {
+    using namespace freya::lsp;
+    static const char *TEXT =
+        "FROM std IMPORT typing\n"
+        "PRIVATE TRAIT Show:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n"
+        "END TRAIT Show\n"
+        "IMPLEMENT Show FOR ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"bare\"\n"
+        "\tEND FUNCTION show\n"
+        "END IMPLEMENT ARRAY\n"
+        "IMPLEMENT Show FOR SHARED ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"shared\"\n"
+        "\tEND FUNCTION show\n"
+        "END IMPLEMENT ARRAY\n"
+        "GENERIC IMPLEMENT Show FOR Map OF K TO V WHERE K: Hash, V: typing::AnyType:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Map OF K TO V) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"bare map\"\n"
+        "\tEND FUNCTION show\n"
+        "END IMPLEMENT Map\n"
+        "GENERIC IMPLEMENT Show FOR SHARED Map OF K TO V WHERE K: Hash, V: typing::AnyType:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED Map OF K TO V) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"shared map\"\n"
+        "\tEND FUNCTION show\n"
+        "END IMPLEMENT Map\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1 END\n"
+        "\tIMMUTABLE VALUE VARIABLE ys: SHARED ARRAY OF integer = xs AS SHARED ARRAY OF integer\n"
+        "\tIMMUTABLE VALUE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
+        "\tIMMUTABLE VALUE VARIABLE sm: SHARED Map OF string TO integer = m AS SHARED Map OF string TO integer\n"
+        "\tprint(xs.show())\n"
+        "\tprint(ys.show())\n"
+        "\tprint(m.show())\n"
+        "\tprint(sm.show())\n"
+        "END FUNCTION main\n";
+    Index index;
+    Features features(index, PositionEncoding::Utf8,
+                      ServerOptions{});
+    auto snapshot = ParsedAst::build(
+        "file:///containers/main.frey",
+        "/containers/main.frey", TEXT, 1, false);
+    index.updateDynamic(snapshot);
+    auto call = [&](auto method, const char *needle,
+                    int offset) {
+        JsonBuilder json;
+        std::size_t at = std::string(TEXT).find(needle) +
+                         static_cast<std::size_t>(offset);
+        JsonBuilder::Value result =
+            (features.*method)(json, snapshot, at);
+        json.setRoot(result);
+        return json.serialize();
+    };
+    std::string bare_hover =
+        call(&Features::hover, "xs.show()", 4);
+    check(contains(bare_hover, "ARRAY OF integer::show") &&
+              !contains(bare_hover,
+                        "SHARED ARRAY OF integer::show"),
+          "container hover bare exact form");
+    std::string shared_hover =
+        call(&Features::hover, "ys.show()", 4);
+    check(contains(shared_hover,
+                   "SHARED ARRAY OF integer::show"),
+          "container hover shared exact form");
+    std::string map_hover = call(&Features::hover, "m.show()", 3);
+    check(contains(map_hover, "Map OF K TO V::show") &&
+              !contains(map_hover, "SHARED Map OF K TO V::show"),
+          "container hover generic bare map");
+    std::string shared_map_hover =
+        call(&Features::hover, "sm.show()", 4);
+    check(contains(shared_map_hover,
+                   "SHARED Map OF K TO V::show"),
+          "container hover generic shared map");
+    std::string bare_completion =
+        call(&Features::completion, "xs.show()", 3);
+    check(contains(bare_completion, "ARRAY OF integer::show") &&
+              !contains(bare_completion,
+                        "SHARED ARRAY OF integer::show") &&
+              contains(bare_completion, "\"label\":\"push\""),
+          "container completion bare exact form");
+    std::string shared_completion =
+        call(&Features::completion, "ys.show()", 3);
+    check(contains(shared_completion,
+                   "SHARED ARRAY OF integer::show") &&
+              contains(shared_completion, "\"label\":\"push\""),
+          "container completion shared exact form");
+    {
+        JsonBuilder json;
+        JsonBuilder::Value result =
+            features.documentSymbols(json, snapshot, false);
+        json.setRoot(result);
+        std::string symbols = json.serialize();
+        check(contains(symbols,
+                       "\"containerName\":\"ARRAY OF integer\"") &&
+                  contains(
+                      symbols,
+                      "\"containerName\":\"SHARED ARRAY OF "
+                      "integer\"") &&
+                  contains(symbols,
+                           "\"containerName\":\"Map OF K TO V\"") &&
+                  contains(symbols,
+                           "\"containerName\":\"SHARED Map OF K "
+                           "TO V\""),
+              "container document symbols exact forms");
+    }
+    {
+        JsonBuilder json;
+        JsonBuilder::Value result = features.semanticTokens(
+            json, snapshot, std::nullopt);
+        json.setRoot(result);
+        check(contains(json.serialize(), "\"data\":["),
+              "container semantic tokens answered");
+    }
+}
+
 int main() {
     char directory[512];
 #if defined(_WIN32)
@@ -2017,6 +2138,7 @@ int main() {
     linkage_session(root);
     database_session();
     completion_cache_session();
+    container_trait_session();
     std::remove((root + "/lib.frey").c_str());
     std::remove((root + "/main.frey").c_str());
     std::remove((root + "/build.frey").c_str());
