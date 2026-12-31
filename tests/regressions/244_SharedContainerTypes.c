@@ -38,8 +38,9 @@ static void expect_plain_error(const char *source, const char *needle) {
     TEST_ASSERT_NULL(strstr(result.diagnostics, "write 'SHARED"));
 }
 
-void test_regression_244_shared_container_types(void) {
-    expect_both_modes(
+/* Split so no string literal exceeds the ISO C99
+   minimum length compilers are required to support. */
+static const char *sharing_program_first =
         "FROM std IMPORT typing\n"
         "PRIVATE STRUCTURE Holder:\n"
         "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF integer\n"
@@ -105,6 +106,8 @@ void test_regression_244_shared_container_types(void) {
         "\tshared_map.insert(\"b\", 2)\n"
         "\tprint(len(shared_map_alias))\n"
         "\tshared_map.remove(\"a\")\n"
+;
+static const char *sharing_program_second =
         "\tprint(len(shared_map_alias))\n"
         "\tshared_map.clear()\n"
         "\tprint(len(shared_map_alias))\n"
@@ -169,7 +172,15 @@ void test_regression_244_shared_container_types(void) {
         "\tprint(bare NOT EQUAL shared)\n"
         "\tIMMUTABLE VALUE VARIABLE callback: Function(IMMUTABLE VALUE SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE SHARED ARRAY OF integer = bump_shared\n"
         "\tprint(len(callback(shared)))\n"
-        "END FUNCTION main\n",
+        "END FUNCTION main\n"
+;
+
+void test_regression_244_shared_container_types(void) {
+    char sharing_program[8192];
+    snprintf(sharing_program, sizeof sharing_program, "%s%s",
+             sharing_program_first, sharing_program_second);
+    expect_both_modes(
+        sharing_program,
         "3\n"
         "3\n"
         "4\n"
