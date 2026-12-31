@@ -1315,29 +1315,6 @@ static void validate_impls(FreyaChecker *checker) {
                                   "a self parameter",
                             method->name);
                     }
-                    if (method->is_constructor && param->is_variadic) {
-                        const FreyaStructDecl *decl =
-                            freya_checker_find_struct(
-                                checker, implement->receiver->struct_name);
-                        size_t f;
-                        if (decl != NULL) {
-                            for (f = 0; f < decl->fields.count; f++) {
-                                const FreyaStructField *field =
-                                    (const FreyaStructField *)
-                                        freya_vec_get(&decl->fields, f);
-                                if (strcmp(field->name, param->name) ==
-                                    0) {
-                                    freya_checker_diag(
-                                        checker, param->span,
-                                            FREYA_DIAG_CONSTRUCTOR_INVALID,
-                                        "constructor parameter '%s' "
-                                        "matches a field and cannot "
-                                        "be variadic",
-                                        param->name);
-                                }
-                            }
-                        }
-                    }
                 }
             } else if (method->params.count == 0) {
                 freya_checker_diag(checker, method->span,
@@ -1782,6 +1759,7 @@ static void validate_main(FreyaChecker *checker) {
 static void check_bodies(FreyaChecker *checker) {
     size_t i;
     size_t j;
+    freya_checker_check_field_initializers(checker);
     for (i = 0; i < checker->program->functions.count; i++) {
         FreyaFunction *function =
             (FreyaFunction *)freya_vec_get(

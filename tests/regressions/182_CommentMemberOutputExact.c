@@ -249,6 +249,7 @@ void test_regression_182_comment_member_output_exact(void) {
         "\tEND OUTPUT\n"
         "\tEND COMMENT\n"
         "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):\n"
+        "\t\tBIND name TO SELF.name\n"
         "\t\tBIND 10 TO SELF.n\n"
         "\tEND CONSTRUCTOR\n"
         "\tCOMMENT\n"

@@ -78,6 +78,25 @@ typedef struct {
     int is_builtin;
 } FreyaCheckerVariantShadow;
 
+/* Definite assignment state for the class constructor body
+   being checked. definite[i] means field i is initialized on
+   every path to the current point (by its field initializer
+   or a direct BIND to SELF.field); maybe[i] means some path
+   to the current point initialized it, which is what makes a
+   second assignment to an immutable field an error even when
+   the first assignment was conditional. */
+typedef struct {
+    const FreyaStructDecl *decl;
+    FreyaSpan self_span; /* prologue SELF binding identity */
+    unsigned char *definite;
+    unsigned char *maybe;
+    int suppress_self_whole; /* checking SELF.field base or a
+                                direct assignment target */
+    long exempt_field; /* direct assignment target field index
+                          exempt from the definite read check,
+                          or -1 */
+} FreyaCheckerConstructor;
+
 typedef struct {
     FreyaArena *arena;
     FreyaProgram *program;
@@ -121,6 +140,9 @@ typedef struct {
        separate inherent implement_blocks do not gain private access. */
     const char *current_class_name;
     int current_is_constructor;
+    FreyaCheckerConstructor *constructor; /* non-NULL only while
+                                             checking a
+                                             constructor body */
     /* Defining module path of the function being checked, or
        NULL in a single-module program: private struct fields
        and private inherent methods are accessible only from
@@ -472,15 +494,42 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
 FreyaType *freya_checker_check_binary(FreyaChecker *checker,
                                       FreyaExpr *expr);
 /* Construction (checker_construct.c): enum variant and
-   new Type(args) construction, and whether an omitted
-   constructor field of this type takes a defined zero. */
+   new Type(args) construction. */
 FreyaType *freya_checker_check_enum_variant(FreyaChecker *checker,
                                             FreyaExpr *expr,
                                             FreyaType *expected);
-int freya_checker_type_has_zero(FreyaChecker *checker,
-                                const FreyaType *type,
-                                const char *const *seen,
-                                size_t seen_count);
+/* Explicit constructor initialization
+   (checker_constructor.c): field initializer checking and
+   definite assignment analysis for constructor bodies. */
+void freya_checker_check_field_initializers(FreyaChecker *checker);
+void freya_checker_constructor_begin(FreyaChecker *checker,
+                                     const FreyaFunction *function);
+void freya_checker_constructor_end(FreyaChecker *checker,
+                                   const FreyaFunction *function,
+                                   int definitely_returns);
+int freya_checker_is_constructor_self(
+    const FreyaChecker *checker, const FreyaCheckerSymbol *symbol);
+long freya_checker_constructor_field_index(
+    const FreyaChecker *checker, const char *name);
+void freya_checker_constructor_read_self(FreyaChecker *checker,
+                                         FreyaSpan span,
+                                         const FreyaCheckerSymbol *symbol);
+void freya_checker_constructor_read_field(FreyaChecker *checker,
+                                          FreyaSpan span,
+                                          const char *name);
+void freya_checker_constructor_assign(FreyaChecker *checker,
+                                      const FreyaStmt *stmt,
+                                      const char *field_name);
+unsigned char *freya_checker_constructor_snapshot(
+    FreyaChecker *checker);
+void freya_checker_constructor_restore(FreyaChecker *checker,
+                                       const unsigned char *snapshot);
+void freya_checker_constructor_merge(
+    FreyaChecker *checker, const unsigned char *entry,
+    unsigned char **exits, const int *returns, size_t count,
+    int entry_fallthrough);
+void freya_checker_constructor_loop_exit(
+    FreyaChecker *checker, const unsigned char *entry);
 FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
                                           FreyaExpr *scrutinee_expr,
                                           FreyaType *scrutinee,

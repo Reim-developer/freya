@@ -1013,9 +1013,9 @@ void freya_mono_rewrite_enum(Mono *mono, FreyaEnumDecl *decl) {
 void freya_mono_rewrite_struct(Mono *mono, FreyaStructDecl *decl) {
     size_t i;
     for (i = 0; i < decl->fields.count; i++) {
-        rewrite_type(mono,
-                     ((FreyaStructField *)freya_vec_get(&decl->fields, i))
-                         ->type,
-                     decl->file);
+        FreyaStructField *field =
+            (FreyaStructField *)freya_vec_get(&decl->fields, i);
+        rewrite_type(mono, field->type, decl->file);
+        rewrite_expr(mono, field->initializer, decl->file);
     }
 }

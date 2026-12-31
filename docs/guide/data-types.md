@@ -73,15 +73,19 @@ END FUNCTION main
 ## Classes
 
 A `CLASS` is constructed with `NEW` as well. Named arguments to
-an explicit constructor bind its parameters in any order; a
-class with no constructor is constructed from its fields by
-name, exactly like a structure.
+an explicit constructor bind its parameters in any order. A
+parameter whose name matches a field assigns nothing by itself:
+the constructor body initializes every field with an explicit
+`BIND ... TO SELF.field`, unless the field declares an
+initializer after its type. A class with no constructor is
+constructed from its fields by name, exactly like a structure.
 
 ```freya run
 PRIVATE CLASS Account:
     PRIVATE MUTABLE VALUE FIELD owner: string
     PRIVATE MUTABLE VALUE FIELD balance: integer
     PUBLIC CONSTRUCTOR(IMMUTABLE VALUE owner: string, IMMUTABLE VALUE opening: integer):
+        BIND owner TO SELF.owner
         BIND opening TO SELF.balance
     END CONSTRUCTOR
     PUBLIC FUNCTION describe(IMMUTABLE VALUE SELF: Account) RETURNS IMMUTABLE VALUE string:

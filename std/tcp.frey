@@ -21,7 +21,9 @@ EXPORT CLASS TcpStream:
 	accept, listeners from bind.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer)
+	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer):
+		BIND handle TO SELF.handle
+	END CONSTRUCTOR
 	COMMENT
 	DESCRIPTION
 	Connects to host:port. Failure is Failure, never a runtime
@@ -157,7 +159,9 @@ EXPORT CLASS TcpListener:
 	accept, listeners from bind.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer)
+	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer):
+		BIND handle TO SELF.handle
+	END CONSTRUCTOR
 	COMMENT
 	DESCRIPTION
 	Listens on port on all interfaces. Port 0 asks the

@@ -199,8 +199,13 @@ struct FreyaIrExpr {
     FreyaVec interp_parts; /* FreyaIrInterpPart, args.count + 1 entries */
     FreyaVec dynamic_vtable; /* FreyaIrDynamicVtableEntry, DYNAMIC_COERCE only */
     int dynamic_mode;        /* FREYA_DYNAMIC_* for DYNAMIC_COERCE */
-    int is_constructor_construction; /* class init desugaring: omitted
-                                   fields take their zero value */
+    int is_constructor_construction; /* class constructor prologue:
+                                   omitted fields take their field
+                                   initializer or an internal
+                                   placeholder */
+    int construction_omits_fields; /* omitted field initializers
+                                      are evaluated by the
+                                      compiler */
     FreyaIrType *reflect_type; /* reflect.from_json<T>: the T */
     FreyaIrType *convert_type; /* CONVERT: the AS target type; an abstract convert
                            method call records its target here too */
@@ -363,6 +368,7 @@ typedef struct {
                    private unless declared public */
     int is_reference;
     int is_mutable;
+    FreyaIrExpr *initializer; /* field initializer, or NULL */
 } FreyaIrStructField;
 
 typedef struct FreyaIrStructDecl {

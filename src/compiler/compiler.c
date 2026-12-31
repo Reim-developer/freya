@@ -548,9 +548,14 @@ static void free_compiler_indexes(Compiler *compiler) {
 }
 
 
-/* Emits the zero value of a type for a constructor-omitted field.
-   The checker has already proven the type has a zero (see
-   type_has_zero in checker_expr.c); the two must agree. Post-
+/* Emits an internal placeholder for a constructor field with
+   no initializer, before the constructor body assigns it. The
+   checker definite assignment analysis proves the placeholder
+   is never read and never escapes: every constructor exit path
+   assigns the field, and every read of SELF or SELF.field
+   before that assignment is rejected. A type with no zero
+   value (dynamic, function, iterator, result, type parameter)
+   takes the void placeholder in the default arm. Post-
    monomorphization field types are concrete, and generic
    instantiations carry mangled declaration names, so struct and
    enum lookup is by the type's struct_name. */

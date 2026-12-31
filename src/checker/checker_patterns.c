@@ -1099,6 +1099,16 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
                                           int *all_return_out) {
     FreyaType *result = expected;
     int all_return = arms->count > 0;
+    unsigned char *match_entry =
+        freya_checker_constructor_snapshot(checker);
+    unsigned char **match_exits = (unsigned char **)
+        freya_arena_alloc(
+            checker->arena,
+            (arms->count == 0 ? 1 : arms->count) *
+                sizeof(unsigned char *));
+    int *match_returns = (int *)freya_arena_alloc(
+        checker->arena,
+        (arms->count == 0 ? 1 : arms->count) * sizeof(int));
     if (scrutinee_expr != NULL) {
         size_t arm_index;
         for (arm_index = 0; arm_index < arms->count; arm_index++) {
@@ -1124,7 +1134,9 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
     }
     for (i = 0; i < arms->count; i++) {
         FreyaMatchArm *arm = (FreyaMatchArm *)freya_vec_get(arms, i);
-        size_t mark = freya_checker_scope_enter(checker);
+        size_t mark;
+        freya_checker_constructor_restore(checker, match_entry);
+        mark = freya_checker_scope_enter(checker);
         size_t diags_before = checker->diags->items.count;
         validate_pattern(checker, arm->pattern, scrutinee);
         pattern_valid[i] =
@@ -1154,12 +1166,22 @@ FreyaType *freya_checker_check_match_arms(FreyaChecker *checker,
                                           "match arm type mismatch");
             }
         } else {
-            if (!freya_checker_check_block(checker, &arm->body)) {
+            int arm_returns =
+                freya_checker_check_block(checker, &arm->body);
+            match_returns[i] = arm_returns;
+            if (!arm_returns) {
                 all_return = 0;
             }
         }
+        match_exits[i] =
+            freya_checker_constructor_snapshot(checker);
         freya_checker_scope_leave(checker, mark);
     }
+    /* A non-exhaustive match is diagnosed below, so the
+       fallthrough paths are exactly the arm exits. */
+    freya_checker_constructor_merge(checker, match_entry,
+                                    match_exits, match_returns,
+                                    arms->count, 0);
     /* Unreachable arms and exhaustiveness, when every pattern
        validated. */
     {

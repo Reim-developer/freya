@@ -67,6 +67,8 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
     case FREYA_EXPR_NAME: {
         const FreyaCheckerSymbol *symbol =
             freya_checker_lookup_symbol(checker, expr->text, expr->span);
+        freya_checker_constructor_read_self(checker, expr->span,
+                                            symbol);
         if (symbol != NULL) {
             if (symbol->result_used_flag != NULL) {
                 *symbol->result_used_flag = 1;
@@ -452,7 +454,31 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         break;
     }
     case FREYA_EXPR_FIELD: {
-        FreyaType *base = freya_checker_check_expr(checker, expr->left, NULL);
+        /* SELF.field in a constructor reads one field, not the
+           whole value: suppress the whole-SELF definite check
+           for the base and check this field instead. A property
+           or unknown member keeps the whole check, because a
+           getter may read any field. */
+        int self_field = checker->constructor != NULL &&
+            expr->left != NULL &&
+            expr->left->kind == FREYA_EXPR_NAME &&
+            expr->left->text != NULL &&
+            strcmp(expr->left->text, "SELF") == 0 &&
+            freya_checker_is_constructor_self(
+                checker,
+                freya_checker_find_symbol(checker, "SELF")) &&
+            freya_checker_constructor_field_index(checker,
+                                                  expr->text) >= 0;
+        FreyaType *base;
+        if (self_field) {
+            checker->constructor->suppress_self_whole++;
+        }
+        base = freya_checker_check_expr(checker, expr->left, NULL);
+        if (self_field) {
+            checker->constructor->suppress_self_whole--;
+            freya_checker_constructor_read_field(checker, expr->span,
+                                                 expr->text);
+        }
         result = freya_checker_error_type(checker, expr->span);
         if (base->kind == FREYA_TYPE_TUPLE) {
             if (expr->text != NULL) {
@@ -809,38 +835,31 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 }
             }
             if (!found && expr->is_constructor_construction) {
-                if (!freya_checker_type_has_zero(checker, field_type, NULL, 0)) {
-                    char name_buffer[160];
-                    freya_checker_diag(
-                        checker, expr->span, FREYA_DIAG_CONSTRUCTOR_INVALID,
-                        "field '%s' of type %s has no zero value; "
-                        "the constructor must take a parameter "
-                        "named '%s' or assign self.%s in its body "
-                        "after taking one",
-                        field->name,
-                        freya_type_name(field_type, name_buffer,
-                                        sizeof name_buffer),
-                        field->name, field->name);
+                /* The constructor prologue supplies no fields:
+                   an omitted field takes its initializer, or a
+                   placeholder definite assignment proves is
+                   assigned in the body before any read or
+                   exit. */
+                if (field->initializer != NULL) {
+                    expr->construction_omits_fields = 1;
                 }
-            } else if (!found && field->is_reference &&
-                       freya_checker_type_has_zero(checker, field_type,
-                                                   NULL, 0)) {
-                /* An omitted reference field gets a fresh
-                   wrapped zero cell per instance. */
+            } else if (!found && field->initializer != NULL &&
+                       !expr->construction_has_positional) {
+                /* Named construction may omit a field with an
+                   initializer; the compiler evaluates it fresh
+                   for this construction. */
+                expr->construction_omits_fields = 1;
             } else if (!found) {
-                {
-                    char help[256];
-                    snprintf(help, sizeof help,
-                             "add '%s: value' to the constructor "
-                             "call",
-                             field->name);
-                    freya_checker_diag_ex(
-                        checker, expr->span,
-                            FREYA_DIAG_TYPE_MISMATCH, "missing field", help,
-                        "constructor is missing field '%s': "
-                        "expected every field of '%s' to be set",
-                        field->name, decl->name);
-                }
+                char help[256];
+                snprintf(help, sizeof help,
+                         "add '%s: value' to the construction",
+                         field->name);
+                freya_checker_diag_ex(
+                    checker, expr->span,
+                        FREYA_DIAG_TYPE_MISMATCH, "missing field", help,
+                    "construction is missing field '%s': "
+                    "expected every field of '%s' to be set",
+                    field->name, decl->name);
             }
         }
         for (i = 0; i < expr->fields.count; i++) {

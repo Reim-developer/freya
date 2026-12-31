@@ -171,6 +171,33 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         FreyaType *target_type = NULL;
         FreyaType *actual;
         int target_checked = 0;
+        /* A direct BIND to SELF.field in a constructor is
+           field initialization. The target base is not a read
+           of the whole SELF value, and the target field is
+           exempt from the definite read check unless the
+           assignment is compound, which reads it first. */
+        long direct_field =
+            checker->constructor != NULL &&
+                    stmt->target->kind == FREYA_EXPR_FIELD &&
+                    stmt->target->left != NULL &&
+                    stmt->target->left->kind == FREYA_EXPR_NAME &&
+                    stmt->target->left->text != NULL &&
+                    strcmp(stmt->target->left->text, "SELF") == 0 &&
+                    freya_checker_is_constructor_self(
+                        checker,
+                        freya_checker_find_symbol(checker, "SELF"))
+                ? freya_checker_constructor_field_index(
+                      checker, stmt->target->text)
+                : -1;
+        int self_target =
+            checker->constructor != NULL &&
+            stmt->target->kind == FREYA_EXPR_FIELD &&
+            stmt->target->left != NULL &&
+            stmt->target->left->kind == FREYA_EXPR_NAME &&
+            stmt->target->left->text != NULL &&
+            strcmp(stmt->target->left->text, "SELF") == 0 &&
+            freya_checker_is_constructor_self(
+                checker, freya_checker_find_symbol(checker, "SELF"));
         if (stmt->target->kind == FREYA_EXPR_FIELD &&
             stmt->target->text != NULL) {
             /* Field and property assignment share one receiver
@@ -178,8 +205,15 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                method call; compound assignment to a property is
                rejected explicitly rather than read-modify-write
                through getter and setter. */
-            FreyaType *base = freya_checker_check_expr(
+            FreyaType *base;
+            if (self_target) {
+                checker->constructor->suppress_self_whole++;
+            }
+            base = freya_checker_check_expr(
                 checker, stmt->target->left, NULL);
+            if (self_target) {
+                checker->constructor->suppress_self_whole--;
+            }
             if (base->kind == FREYA_TYPE_STRUCT) {
                 const FreyaStructDecl *decl =
                     freya_checker_find_struct(checker,
@@ -204,8 +238,15 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                             checker, stmt->target->span, "field",
                             decl->name, field->name, decl->is_class);
                     }
+                    if (direct_field >= 0 && !stmt->is_compound) {
+                        checker->constructor->exempt_field =
+                            direct_field;
+                    }
                     target_type =
                         freya_checker_analyze_assignment(checker, stmt);
+                    if (checker->constructor != NULL) {
+                        checker->constructor->exempt_field = -1;
+                    }
                     target_checked = 1;
                 } else if (decl != NULL && decl->is_class) {
                     FreyaMethodMatch getter;
@@ -226,6 +267,16 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                                          setter.method
                                              ->is_property_setter;
                         if (has_getter || has_setter) {
+                            if (self_target) {
+                                /* A property setter may read
+                                   any field, and assigning
+                                   through it initializes no
+                                   field directly. */
+                                freya_checker_constructor_read_self(
+                                    checker, stmt->target->span,
+                                    freya_checker_find_symbol(
+                                        checker, "SELF"));
+                            }
                             if (stmt->is_compound) {
                                 freya_checker_diag(
                                     checker, stmt->span,
@@ -313,8 +364,14 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             }
         }
         if (!target_checked) {
+            if (direct_field >= 0 && !stmt->is_compound) {
+                checker->constructor->exempt_field = direct_field;
+            }
             target_type =
                 freya_checker_analyze_assignment(checker, stmt);
+            if (checker->constructor != NULL) {
+                checker->constructor->exempt_field = -1;
+            }
         }
         if (stmt->is_compound) {
             /* ++/-- on a float target steps by 1.0. */
@@ -393,11 +450,30 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             freya_checker_expect_type(checker, stmt->expr->span, target_type, actual,
                         "assignment type mismatch");
         }
+        if (direct_field >= 0) {
+            freya_checker_constructor_assign(checker, stmt,
+                                             stmt->target->text);
+        }
         return 0;
     }
     case FREYA_STMT_SELECT: {
         size_t defaults = 0;
         int all_return = stmt->select_arms.count > 0;
+        unsigned char *select_entry =
+            freya_checker_constructor_snapshot(checker);
+        unsigned char **select_exits = (unsigned char **)
+            freya_arena_alloc(
+                checker->arena,
+                (stmt->select_arms.count == 0
+                     ? 1
+                     : stmt->select_arms.count) *
+                    sizeof(unsigned char *));
+        int *select_returns = (int *)freya_arena_alloc(
+            checker->arena,
+            (stmt->select_arms.count == 0
+                 ? 1
+                 : stmt->select_arms.count) *
+                sizeof(int));
         if (stmt->select_arms.count == 0) {
             freya_checker_diag_ex(
                 checker, stmt->span,
@@ -506,13 +582,21 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     arm->binding_is_shadow, arm->binding_span,
                     &arm->binding_is_captured, NULL);
             }
+            freya_checker_constructor_restore(checker,
+                                              select_entry);
             body_returns =
                 freya_checker_check_block(checker, &arm->body);
+            select_exits[i] =
+                freya_checker_constructor_snapshot(checker);
+            select_returns[i] = body_returns;
             freya_checker_scope_leave(checker, mark);
             if (!body_returns) {
                 all_return = 0;
             }
         }
+        freya_checker_constructor_merge(
+            checker, select_entry, select_exits, select_returns,
+            stmt->select_arms.count, defaults == 0);
         return all_return;
     }
     case FREYA_STMT_MATCH: {
@@ -615,11 +699,26 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
     case FREYA_STMT_IF: {
         int all_return = 1;
         int has_else = 0;
+        unsigned char *if_entry =
+            freya_checker_constructor_snapshot(checker);
+        unsigned char **if_exits = (unsigned char **)
+            freya_arena_alloc(
+                checker->arena,
+                (stmt->branches.count == 0
+                     ? 1
+                     : stmt->branches.count) *
+                    sizeof(unsigned char *));
+        int *if_returns = (int *)freya_arena_alloc(
+            checker->arena,
+            (stmt->branches.count == 0 ? 1
+                                       : stmt->branches.count) *
+                sizeof(int));
         for (i = 0; i < stmt->branches.count; i++) {
             FreyaBranch *branch =
                 (FreyaBranch *)freya_vec_get(&stmt->branches, i);
             size_t mark;
             int branch_returns;
+            freya_checker_constructor_restore(checker, if_entry);
             if (branch->condition != NULL) {
                 FreyaType *condition =
                     freya_checker_check_expr(checker, branch->condition, NULL);
@@ -634,14 +733,22 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             }
             mark = freya_checker_scope_enter(checker);
             branch_returns = freya_checker_check_block(checker, &branch->body);
+            if_exits[i] =
+                freya_checker_constructor_snapshot(checker);
+            if_returns[i] = branch_returns;
             freya_checker_scope_leave(checker, mark);
             if (!branch_returns) {
                 all_return = 0;
             }
         }
+        freya_checker_constructor_merge(
+            checker, if_entry, if_exits, if_returns,
+            stmt->branches.count, !has_else);
         return has_else && all_return;
     }
     case FREYA_STMT_WHILE: {
+        unsigned char *while_entry =
+            freya_checker_constructor_snapshot(checker);
         FreyaType *condition = freya_checker_check_expr(checker, stmt->expr, NULL);
         size_t mark;
         if (condition->kind != FREYA_TYPE_BOOLEAN &&
@@ -650,14 +757,18 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 FREYA_DIAG_TYPE_MISMATCH,
                  "while condition must be boolean");
         }
+        freya_checker_constructor_restore(checker, while_entry);
         mark = freya_checker_scope_enter(checker);
         checker->loop_depth++;
         freya_checker_check_block(checker, &stmt->body);
         checker->loop_depth--;
+        freya_checker_constructor_loop_exit(checker, while_entry);
         freya_checker_scope_leave(checker, mark);
         return 0;
     }
     case FREYA_STMT_FOR: {
+        unsigned char *for_entry =
+            freya_checker_constructor_snapshot(checker);
         FreyaType *iterable;
         FreyaType *elem = NULL;
         size_t mark;
@@ -828,6 +939,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 checker, stmt->declared, stmt->span,
                 "a reference loop variable");
         }
+        freya_checker_constructor_restore(checker, for_entry);
         mark = freya_checker_scope_enter(checker);
         freya_checker_declare_symbol_shadow(
             checker, stmt->name, stmt->declared, stmt->is_mutable,
@@ -836,6 +948,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         checker->loop_depth++;
         freya_checker_check_block(checker, &stmt->body);
         checker->loop_depth--;
+        freya_checker_constructor_loop_exit(checker, for_entry);
         freya_checker_scope_leave(checker, mark);
         return 0;
     }

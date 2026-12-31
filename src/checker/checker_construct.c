@@ -1,130 +1,11 @@
 #include "checker/internal.h"
 
-/* Construction checking: new Type(args) field and channel
-   constructors, enum variant construction, and the zero value
-   an omitted constructor field takes. The expression dispatch
-   in checker_expr.c enters through
+/* Construction checking: NEW Type(args) field and channel
+   constructors and enum variant construction. A field with an
+   initializer may be omitted from named field construction;
+   every other field must be supplied explicitly. The
+   expression dispatch in checker_expr.c enters through
    freya_checker_check_enum_variant. */
-
-/* Whether a field omitted from a constructor takes a defined
-   zero value: numeric/boolean/character zero, empty string/array/map/set,
-   0..0 range, tuple of zeros, struct of zeros, Maybe None, and
-   an enum whose first variant is unit or carries a zero payload.
-   dynamic, function, Iterator, Result, and bare type parameter fields
-   have no zero; the constructor must take a matching parameter.
-   Recursive declarations terminate through the seen list: a type
-   already being expanded is not zeroable by recursion alone,
-   except through Maybe, which is None without expanding. */
-int freya_checker_type_has_zero(FreyaChecker *checker, const FreyaType *type,
-                         const char *const *seen, size_t seen_count) {
-    size_t i;
-    if (type == NULL) {
-        return 0;
-    }
-    switch (type->kind) {
-    case FREYA_TYPE_INTEGER:
-    case FREYA_TYPE_FLOAT:
-    case FREYA_TYPE_I32:
-    case FREYA_TYPE_U32:
-    case FREYA_TYPE_U64:
-    case FREYA_TYPE_F32:
-    case FREYA_TYPE_CHARACTER:
-    case FREYA_TYPE_BOOLEAN:
-    case FREYA_TYPE_STRING:
-    case FREYA_TYPE_ARRAY:
-    case FREYA_TYPE_MAP:
-    case FREYA_TYPE_SET:
-    case FREYA_TYPE_RANGE:
-        return 1;
-    case FREYA_TYPE_TUPLE:
-        for (i = 0; i < type->params.count; i++) {
-            if (!freya_checker_type_has_zero(
-                    checker,
-                    *(FreyaType *const *)freya_vec_get(&type->params, i),
-                    seen, seen_count)) {
-                return 0;
-            }
-        }
-        return 1;
-    case FREYA_TYPE_STRUCT: {
-        const FreyaStructDecl *decl =
-            freya_checker_find_struct(checker, type->struct_name);
-        const char *seen_next[32];
-        if (decl == NULL || seen_count >= 32) {
-            return 0;
-        }
-        for (i = 0; i < seen_count; i++) {
-            if (strcmp(seen[i], decl->name) == 0) {
-                return 0;
-            }
-        }
-        for (i = 0; i < seen_count; i++) {
-            seen_next[i] = seen[i];
-        }
-        seen_next[seen_count] = decl->name;
-        for (i = 0; i < decl->fields.count; i++) {
-            const FreyaStructField *field =
-                (const FreyaStructField *)freya_vec_get(&decl->fields, i);
-            FreyaType *field_type = field->type;
-            if (decl->type_params.count > 0 &&
-                type->type_args.count == decl->type_params.count) {
-                field_type = freya_checker_substitute_type(
-                    checker, field_type, &decl->type_params,
-                    &type->type_args);
-            }
-            if (!freya_checker_type_has_zero(checker, field_type, seen_next,
-                               seen_count + 1)) {
-                return 0;
-            }
-        }
-        return 1;
-    }
-    case FREYA_TYPE_ENUM: {
-        const FreyaEnumDecl *decl =
-            freya_checker_find_enum(checker, type->struct_name);
-        const FreyaEnumVariant *variant;
-        const char *seen_next[32];
-        if (decl == NULL || decl->variants.count == 0 ||
-            seen_count >= 32) {
-            return 0;
-        }
-        if (strcmp(decl->name, "Maybe") == 0) {
-            return 1;
-        }
-        if (strcmp(decl->name, "Result") == 0) {
-            return 0;
-        }
-        for (i = 0; i < seen_count; i++) {
-            if (strcmp(seen[i], decl->name) == 0) {
-                return 0;
-            }
-        }
-        for (i = 0; i < seen_count; i++) {
-            seen_next[i] = seen[i];
-        }
-        seen_next[seen_count] = decl->name;
-        variant = (const FreyaEnumVariant *)freya_vec_get(
-            &decl->variants, 0);
-        if (variant->payload == NULL) {
-            return 1;
-        }
-        {
-            FreyaType *payload = variant->payload;
-            if (decl->type_params.count > 0 &&
-                type->type_args.count == decl->type_params.count) {
-                payload = freya_checker_substitute_type(
-                    checker, payload, &decl->type_params,
-                    &type->type_args);
-            }
-            return freya_checker_type_has_zero(checker, payload, seen_next,
-                                 seen_count + 1);
-        }
-    }
-    default:
-        return 0;
-    }
-}
-
 
 /* Whether the class declares a constructor at all. A
    constructor lookup can fail on a wrong type-argument
@@ -166,9 +47,12 @@ static void check_constructor_args(FreyaChecker *checker,
     }
 }
 
-/* new Type(args) on a struct, or on a class with no public
-   constructor(): positional arguments fill fields in
+/* NEW Type(args) on a structure, or on a class with no
+   constructor: positional arguments fill fields in
    declaration order and named arguments fill fields by name.
+   A field with an initializer may be omitted only when every
+   supplied argument is named, so a positional argument never
+   shifts into a later field.
    The node becomes the construction the rest of the
    pipeline already checks, keeping is_new_expr so the
    construction path can phrase the private-field diagnostic
@@ -178,6 +62,7 @@ static FreyaType *check_field_constructor(
     const FreyaStructDecl *decl) {
     size_t i;
     size_t positional = 0;
+    int has_positional = 0;
     FreyaVec fields;
     freya_checker_annotation_use_site(
         checker, expr->span, &decl->annotations, "TYPE",
@@ -198,6 +83,7 @@ static FreyaType *check_field_constructor(
         if (arg_name != NULL) {
             init.name = arg_name;
         } else if (positional < decl->fields.count) {
+            has_positional = 1;
             const FreyaStructField *field =
                 (const FreyaStructField *)freya_vec_get(
                     &decl->fields, positional);
@@ -205,6 +91,7 @@ static FreyaType *check_field_constructor(
             positional++;
         } else {
             char help[256];
+            has_positional = 1;
             snprintf(help, sizeof help,
                      "'%s' has %zu field(s); remove the extra "
                      "argument or name the field it sets",
@@ -222,6 +109,7 @@ static FreyaType *check_field_constructor(
                        init);
     }
     expr->kind = FREYA_EXPR_CONSTRUCTION;
+    expr->construction_has_positional = has_positional;
     expr->text = decl->name;
     expr->fields = fields;
     expr->args.count = 0;

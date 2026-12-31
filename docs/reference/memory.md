@@ -139,8 +139,10 @@ The rules are explicit:
 - A field may be declared `PUBLIC IMMUTABLE REFERENCE FIELD next: Maybe OF Node`
   or `PUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node`. A place
   initializer aliases that place; a temporary initializer
-  wraps a fresh cell; an omitted reference field takes a
-  fresh wrapped zero cell per instance. Copying a structure
+  wraps a fresh cell for every construction. A reference
+  field with no initializer is supplied at construction or
+  assigned by a direct `BIND` in the constructor; there is
+  no wrapped zero cell for an omitted reference field. Copying a structure
   shares its reference fields: this is the one explicit
   exception to copy semantics, and it is what makes linked
   structures and graphs expressible. Rebinding a `MUTABLE

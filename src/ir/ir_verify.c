@@ -536,6 +536,7 @@ int freya_ir_verify(FreyaArena *arena, const FreyaIrProgram *program,
                             "structure field has no name or type");
             }
             verify_type(&verify, field->type);
+            verify_expr(&verify, field->initializer);
         }
     }
     for (i = 0; i < program->enums.count; i++) {

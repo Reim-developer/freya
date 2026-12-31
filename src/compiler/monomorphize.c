@@ -575,6 +575,9 @@ int freya_monomorphize(FreyaArena *arena, FreyaProgram *program,
                 FreyaStructField copy = *field;
                 copy.type = freya_mono_clone_type(&mono, field->type,
                                        &decl->type_params, &request.args);
+                copy.initializer = freya_mono_clone_expr(
+                    &mono, field->initializer, &decl->type_params,
+                    &request.args);
                 FREYA_VEC_PUSH(arena, &clone.fields, FreyaStructField,
                                copy);
             }

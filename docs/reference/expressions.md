@@ -73,7 +73,9 @@ Box OF integer(7)`) and a module qualifier for an imported type (`NEW
 math::Counter("main")`). For a class with a constructor it calls the
 constructor; for a structure, or a class without one, positional arguments
 fill fields in declaration order and named arguments fill fields by
-name. The `::` form is a static call or an enumeration variant:
+name. A field that declares an initializer may be omitted only when
+every supplied argument is named; positional construction supplies
+every field. See [Classes](classes.md#constructor). The `::` form is a static call or an enumeration variant:
 `Counter::starting_at(3)`, `shapes::Shape::Circle(1.5)`. Map and set literals carry their type arguments
 before the brace: `Map OF string TO integer { "a": 1 }`, `Set OF integer { 1,
 2 }`, and the empty forms `Map OF string TO integer {}` and `Set OF integer

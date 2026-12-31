@@ -405,7 +405,9 @@ EXPORT CLASS Child:
 	The handle is opaque: obtain children from spawn.
 	END DESCRIPTION
 	END COMMENT
-	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer)
+	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer):
+		BIND handle TO SELF.handle
+	END CONSTRUCTOR
 	COMMENT
 	DESCRIPTION
 	The operating-system process id, or 0 once waited on.

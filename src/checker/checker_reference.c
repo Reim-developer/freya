@@ -519,6 +519,15 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
         return type;
     }
     if (step_count == 0) {
+        if (checker->current_is_constructor &&
+            freya_checker_is_constructor_self(checker, symbol)) {
+            freya_checker_diag(
+                checker, target->span,
+                FREYA_DIAG_CONSTRUCTOR_FIELDS,
+                "SELF cannot be assigned in a constructor; "
+                "initialize its fields instead");
+            return type;
+        }
         int value_is_place = stmt->expr != NULL &&
             (stmt->expr->kind == FREYA_EXPR_NAME ||
              stmt->expr->kind == FREYA_EXPR_FIELD ||
@@ -562,9 +571,18 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
     capability = symbol->mutable || symbol->is_reference;
     {
         int blocked_by_immutable_field = 0;
-        int constructor_self =
-            checker->current_is_constructor &&
-            strcmp(root->text, "SELF") == 0;
+        /* A direct BIND to SELF.field is field initialization:
+           it is allowed on an immutable field once (definite
+           assignment diagnoses a repeat) and rebinds a
+           reference field to the supplied place. Assignment
+           through a nested field keeps the ordinary immutable
+           rules. */
+        int constructor_direct =
+            checker->current_is_constructor && step_count == 1 &&
+            target->kind == FREYA_EXPR_FIELD &&
+            freya_checker_is_constructor_self(checker, symbol) &&
+            freya_checker_constructor_field_index(
+                checker, target->text) >= 0;
     for (i = step_count; i-- > 0;) {
         FreyaExpr *step = steps[i];
         int is_final = i == 0;
@@ -576,8 +594,14 @@ FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
         if (field == NULL) {
             continue;
         }
+        if (constructor_direct && is_final) {
+            if (field->is_reference && !stmt->is_compound) {
+                stmt->is_rebind = 1;
+            }
+            return type;
+        }
         if (!field->is_reference) {
-            if (!field->is_mutable && !constructor_self) {
+            if (!field->is_mutable) {
                 blocked_by_immutable_field = 1;
             }
             continue;

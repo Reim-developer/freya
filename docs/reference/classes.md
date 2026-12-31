@@ -12,10 +12,10 @@ whose values alias like arrays.
 
 ```freya run
 PRIVATE CLASS Counter:
-    PRIVATE MUTABLE VALUE FIELD n: integer
+    PRIVATE MUTABLE VALUE FIELD n: integer = 10
     PUBLIC MUTABLE VALUE FIELD name: string
     PUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):
-        BIND 10 TO SELF.n
+        BIND name TO SELF.name
     END CONSTRUCTOR
     PUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
         RETURN SELF.n
@@ -115,7 +115,9 @@ them outside the class body.
 ```freya compile-error
 PRIVATE CLASS Point:
     PRIVATE MUTABLE VALUE FIELD x: integer
-    PUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer)
+    PUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):
+        BIND x TO SELF.x
+    END CONSTRUCTOR
 END CLASS Point
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -133,34 +135,98 @@ field 'x' of class 'Point' is private
 ## Constructor
 
 `PUBLIC CONSTRUCTOR(...)` or `PRIVATE CONSTRUCTOR(...)`
-declares the one constructor. Its body is optional; with a
-body, the body initializes `SELF` and must not return, because
-`SELF` is returned implicitly. A parameter whose name matches a
-field auto-assigns that field before the body runs, and its type
-must match the field type. Parameters may have literal defaults
-and may be named at the call site, like any function; a variadic
-parameter cannot match a field.
+declares the one constructor. Its body is optional only when
+every field declares an initializer; with a body, the body
+initializes `SELF` and must not return, because `SELF` is
+returned implicitly. Parameters may have literal defaults and
+may be named at the call site, like any function.
 
-A field with no matching parameter takes its zero value: numeric,
-boolean, and character zero, the empty string, an empty array, map, or set,
-the range `0..0`, a tuple or structure of zero values, `None` for an
-`Maybe`, and the first variant of an enumeration when it is a unit
-variant or carries a zero payload. A `DYNAMIC`, function, `Iterator`,
-`Result`, or bare type-parameter field has no zero value; the
-constructor must take a matching parameter for it. That is
-diagnosed at the constructor, naming the field.
+A field may declare an initializer after its type:
+
+```freya run
+PRIVATE CLASS Counter:
+    PUBLIC MUTABLE VALUE FIELD count: integer = 0
+    PUBLIC IMMUTABLE VALUE FIELD name: string
+    PUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):
+        BIND name TO SELF.name
+    END CONSTRUCTOR
+END CLASS Counter
+
+PRIVATE STRUCTURE Point:
+    PUBLIC MUTABLE VALUE FIELD x: integer = 0
+    PUBLIC MUTABLE VALUE FIELD y: integer = 0
+END STRUCTURE Point
+
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE counter: Counter = NEW Counter("main")
+    print(counter.count)
+    IMMUTABLE VALUE VARIABLE point: Point = NEW Point(y: 20)
+    print(point.x)
+    print(point.y)
+END FUNCTION main
+```
+
+**Results**
+
+```text
+0
+0
+20
+```
+
+The initializer is an ordinary expression of the field type,
+checked in the declaring module and type-parameter scope. It
+may reference constants, functions, and imports of that module.
+`SELF`, constructor parameters, and other fields are not in
+scope in an initializer. The initializer is evaluated fresh
+for every construction, in field declaration order, before the
+constructor body runs, so a collection initializer builds a new
+collection for every value. A reference field initializer
+follows the reference field construction rules: a place is
+aliased, and any other value is wrapped in a fresh cell for
+every construction.
+
+A constructor parameter whose name matches a field assigns
+nothing by itself. Every field without an initializer must be
+assigned by a direct `BIND ... TO SELF.field` on every path
+that falls through to the end of the constructor body; a field
+assigned only inside a conditional or loop that may not run is
+not initialized, and assignment through a property, an alias, a
+nested field, or a method call does not initialize a field.
+Reading `SELF` before every field is initialized, or reading
+`SELF.field` before that field is initialized on every path to
+the read, is a compile error naming the class and the fields
+that are not yet initialized. A missing initialization is a
+compile error naming the class and the fields; there is no
+zero value for an omitted field.
+
+An immutable field is initialized once. A field initializer is
+that initialization, so the constructor body cannot assign an
+immutable field that declares one. An immutable field without
+an initializer is assigned by one direct `BIND` in the
+constructor; a second assignment, including one on a path where
+the field may already be initialized, and an assignment inside
+a loop, are compile errors. A mutable field with an
+initializer may be reassigned in the constructor body as an
+ordinary assignment.
 
 A class with no constructor is constructed from its fields with
 `NEW Point(...)`, positional arguments in field declaration order
-or named arguments by field name, exactly like a structure. When a
-field is private, that construction is rejected outside the class
-body and a constructor or a static factory method is the
-explicit form. Structures use the same constructor syntax:
-`NEW Point(10, 20)` and `NEW Point(y: 20, x: 10)` build the same
-value. Generic construction supplies the
-class arguments, as in `NEW Box OF integer(7)`. Declaring the
-constructor twice, or a static method
-named `NEW` beside it, is a duplicate-method error.
+or named arguments by field name, exactly like a structure. A
+field with an initializer may be omitted only when every
+supplied argument is named; positional construction supplies
+every field, so a positional argument never shifts into a later
+field. When a field is private, that construction is rejected
+outside the class body and a constructor or a static factory
+method is the explicit form. Structures use the same
+construction syntax: `NEW Point(10, 20)` and
+`NEW Point(y: 20, x: 10)` build the same value, and supplied
+arguments evaluate in the order written, followed by the
+initializers of omitted fields in declaration order. Generic
+construction supplies the class arguments, as in
+`NEW Box OF integer(7)`. Declaring the constructor twice, or a
+static method named `NEW` beside it, is a duplicate-method
+error.
 
 ## Static methods and properties
 
