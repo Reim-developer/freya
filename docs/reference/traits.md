@@ -406,16 +406,24 @@ implement never captures a `SHARED` loop, and the reverse. A
 `REFERENCE` loop variable aliases array element places and is
 therefore available only under builtin array iteration, never
 through an implement. Iterator adapters on a container
-(`map`, `filter`, and the rest) still iterate the builtin
-element snapshot; they do not call the container `Iterator`
-implement. A generic iterator takes its type arguments
+(`map`, `filter`, and the rest) dispatch the same exact-form
+implement: the adapter element type is the implement `Item`,
+`next` runs on the value the adapter owns, so a bare source
+binding does not advance, while a `SHARED` source drains
+through its shell and every alias observes it. The `zip`
+argument dispatches its own exact-form implement the same
+way. A form with no `Iterator` implement keeps builtin
+snapshot iteration under adapters as under `FOR`. A generic
+iterator takes its type arguments
 from the receiver pattern; `next` must not declare its own type
 parameters.
 
 Adapters are methods on arrays, strings, ranges, maps, sets,
-`Iterator OF T`, and user iterators. Map adapters iterate `(K, V)`
-entry tuples and set adapters iterate elements, both over a
-snapshot taken when the adapter is created. The transforming
+`Iterator OF T`, and user iterators. A container form with an
+exact-form `Iterator` implement adapts through that implement;
+without one, map adapters iterate `(K, V)` entry tuples and set
+adapters iterate elements, both over a snapshot taken when the
+adapter is created. The transforming
 adapters are lazy. Their signatures are in
 [Core methods](../stdlib/core-methods.md#iterator-adapters).
 

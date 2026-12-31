@@ -6,8 +6,8 @@ COMMENT
 	Conversion between the forms is explicit, through AS,
 	clone(), and share(). Trait implements are distinct by
 	form as well: the bare and SHARED arrays dispatch to
-	different Show implements, and FOR over each form calls
-	that form's Iterator implement.
+	different Show implements, and FOR and iterator adapters
+	over each form call that form's Iterator implement.
 	Expected output:
 	99
 	1
@@ -20,6 +20,10 @@ COMMENT
 	shared array
 	bare next
 	shared next
+	bare next
+	3
+	shared next
+	0
 	  END DESCRIPTION
 END COMMENT
 PRIVATE TRAIT Show:
@@ -88,4 +92,17 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	FOR IMMUTABLE VALUE label: string IN shared:
 		print(label)
 	  END
+
+	MUTABLE VALUE VARIABLE adapted: ARRAY OF integer = ARRAY 1, 2, 3 END
+	print(adapted
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE string THEN label)
+		.collect() AT 0)
+	print(len(adapted))
+	MUTABLE VALUE VARIABLE adapted_shared: SHARED ARRAY OF integer =
+		ARRAY 1, 2, 3 END AS SHARED ARRAY OF integer
+	IMMUTABLE VALUE VARIABLE adapted_alias: SHARED ARRAY OF integer = adapted_shared
+	print(adapted_shared
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE string THEN label)
+		.collect() AT 0)
+	print(len(adapted_alias))
 END FUNCTION main

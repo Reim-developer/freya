@@ -44,6 +44,23 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
                                 FreyaType *receiver, FreyaType **elem_out) {
     FreyaTraitMethodMatch tmatch;
     size_t i;
+    int container = receiver->kind == FREYA_TYPE_ARRAY ||
+                    receiver->kind == FREYA_TYPE_MAP ||
+                    receiver->kind == FREYA_TYPE_SET;
+    if (container &&
+        freya_checker_find_trait_method_in(checker, receiver,
+                                           "Iterator", "next",
+                                           &tmatch) &&
+        tmatch.trait_args.count == 1) {
+        /* An exact-form Iterator implement supplies the
+           adapter elements: the element type is the
+           implement Item, and next runs on the value the
+           adapter owns. Builtin container iteration below
+           is only the fallback for a form with no
+           implement, so a bare implement never captures a
+           SHARED adapter and the reverse. */
+        goto trait_iterator;
+    }
     if (receiver->kind == FREYA_TYPE_ARRAY ||
         receiver->kind == FREYA_TYPE_ITERATOR) {
         *elem_out = receiver->elem;
@@ -86,6 +103,7 @@ int freya_checker_iterable_elem(FreyaChecker *checker, FreyaExpr *expr,
         tmatch.trait_args.count != 1) {
         return 0;
     }
+trait_iterator:
     expr->trait_name = "Iterator";
     if (tmatch.implement != NULL) {
         char receiver_name[512];
@@ -502,6 +520,25 @@ static int is_enum_named(FreyaType *type, const char *name) {
            strcmp(type->struct_name, name) == 0;
 }
 
+/* The iterator adapter and terminal names. Only these
+   probe the receiver for an Iterator implement: probing
+   for every core name would record trait dispatch on a
+   plain container method call such as push. */
+static int is_iterator_method_name(const char *name) {
+    static const char *const names[] = {
+        "map", "filter", "take", "skip", "enumerate", "zip",
+        "collect", "count", "sum", "any", "all", "find",
+        "for_each", "fold", "reduce",
+    };
+    size_t i;
+    for (i = 0; i < sizeof names / sizeof names[0]; i++) {
+        if (strcmp(name, names[i]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                                     FreyaType *receiver,
                                     FreyaType **result_out) {
@@ -521,7 +558,8 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
                 "a type argument");
         }
     }
-    if (freya_checker_iterable_elem(checker, expr, receiver, &elem)) {
+    if (is_iterator_method_name(name) &&
+        freya_checker_iterable_elem(checker, expr, receiver, &elem)) {
         if (check_iterator_method(checker, expr, receiver, elem, result_out)) {
             if (user_type_args > 0) {
                 freya_checker_diag(checker, expr->span,

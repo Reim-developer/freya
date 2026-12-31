@@ -96,8 +96,10 @@ in the superseded 0.2.0 section.
   `AS SHARED DYNAMIC Trait` conversion use the exact form with no
   fallback to the other form. `FOR` over a container form with
   an `Iterator` implement calls that implement and binds its
-  `Item` type; a form with no implement keeps builtin element
-  iteration. Overlapping patterns in one form are
+  `Item` type, and iterator adapters (`map`, `filter`, and the
+  rest, including a `zip` argument) dispatch the same
+  exact-form implement; a form with no implement keeps builtin
+  element iteration. Overlapping patterns in one form are
   duplicate implements. A container or `SHARED DYNAMIC` value has
   no C ABI mapping in either form: crossing a `FOREIGN` boundary
   directly, through a type alias or alias chain, as a represented

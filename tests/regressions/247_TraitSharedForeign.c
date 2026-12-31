@@ -20,8 +20,8 @@
    trait implement for the SHARED form of the same container
    are distinct implements. They may coexist, and direct
    dispatch, generic bounds, supertraits, Convert, operators,
-   Iterator, FOR iteration, AS SHARED DYNAMIC conversion, and
-   reflection over a dynamic value all select the
+   Iterator, FOR iteration, iterator adapters, AS SHARED
+   DYNAMIC conversion, and reflection over a dynamic value all select the
    exact form with no bare/SHARED fallback. A duplicate in
    the same form, including a generic pattern that overlaps a
    concrete receiver, is a plain error naming that form.
@@ -709,6 +709,119 @@ void test_regression_247_trait_shared_foreign(void) {
         "\t  END\n"
         "END FUNCTION main\n",
         "loop variable type mismatch: expected string");
+
+    /* Iterator adapters on a container dispatch the
+       exact-form Iterator implement: the adapter element
+       type is the implement Item, a bare adapter owns its
+       copy so the source binding does not advance, a
+       SHARED adapter drains through the alias, a generic
+       Map and a Set implement dispatch, zip dispatches
+       its argument implement, an abstract Iterator bound
+       instantiated with a container dispatches, and a
+       form with no implement keeps builtin snapshot
+       iteration. A plain core method such as push is not
+       captured by the implement. */
+    expect_both_modes(
+        "FROM std IMPORT typing\n"
+        "IMPLEMENT Iterator OF string FOR ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: ARRAY OF "
+        "integer) RETURNS IMMUTABLE VALUE Maybe OF string:\n"
+        "\t\tMATCH SELF.pop():\n"
+        "\t\t\tCASE Some(IMMUTABLE VALUE value):\n"
+        "\t\t\t\tRETURN Some(\"bare\")\n"
+        "\t\t\t  END\n"
+        "\t\t\tCASE None:\n"
+        "\t\t\t\tRETURN None\n"
+        "\t\t\t  END\n"
+        "\t\t  END\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT ARRAY\n"
+        "IMPLEMENT Iterator OF string FOR SHARED ARRAY OF "
+        "integer:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: SHARED "
+        "ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe OF "
+        "string:\n"
+        "\t\tMATCH SELF.pop():\n"
+        "\t\t\tCASE Some(IMMUTABLE VALUE value):\n"
+        "\t\t\t\tRETURN Some(\"shared\")\n"
+        "\t\t\t  END\n"
+        "\t\t\tCASE None:\n"
+        "\t\t\t\tRETURN None\n"
+        "\t\t\t  END\n"
+        "\t\t  END\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT ARRAY\n"
+        "GENERIC IMPLEMENT Iterator OF string FOR Map OF K "
+        "TO V WHERE K: Hash, V: typing::AnyType:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: Map OF K "
+        "TO V) RETURNS IMMUTABLE VALUE Maybe OF string:\n"
+        "\t\tIF len(SELF) EQUAL 0:\n"
+        "\t\t\tRETURN None\n"
+        "\t\t  END\n"
+        "\t\tSELF.clear()\n"
+        "\t\tRETURN Some(\"map once\")\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT Map\n"
+        "IMPLEMENT Iterator OF integer FOR Set OF integer:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: Set OF "
+        "integer) RETURNS IMMUTABLE VALUE Maybe OF integer:\n"
+        "\t\tIF len(SELF) EQUAL 0:\n"
+        "\t\t\tRETURN None\n"
+        "\t\t  END\n"
+        "\t\tIMMUTABLE VALUE VARIABLE first: integer = "
+        "SELF.elements() AT 0\n"
+        "\t\tSELF.remove(first)\n"
+        "\t\tRETURN Some(first + 100)\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT Set\n"
+        "PRIVATE GENERIC FUNCTION total(IMMUTABLE VALUE "
+        "value: T) WHERE T: Iterator OF string RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\tMUTABLE VALUE VARIABLE it: T = value\n"
+        "\tRETURN it.count()\n"
+        "END FUNCTION total\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+        "void:\n"
+        "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 1, 2 END\n"
+        "\tprint(xs.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE "
+        "s: string) RETURNS IMMUTABLE VALUE string THEN "
+        "s).collect() AT 0)\n"
+        "\tprint(len(xs))\n"
+        "\tprint(xs.take(1).count())\n"
+        "\tMUTABLE VALUE VARIABLE ys: SHARED ARRAY OF "
+        "integer = ARRAY 1, 2 END AS SHARED ARRAY OF "
+        "integer\n"
+        "\tIMMUTABLE VALUE VARIABLE alias: SHARED ARRAY OF "
+        "integer = ys\n"
+        "\tprint(ys.filter(ANONYMOUS FUNCTION (IMMUTABLE "
+        "VALUE s: string) RETURNS IMMUTABLE VALUE boolean "
+        "THEN TRUE).count())\n"
+        "\tprint(len(alias))\n"
+        "\tMUTABLE VALUE VARIABLE m: Map OF string TO "
+        "integer = Map OF string TO integer { \"a\": 1, "
+        "\"b\": 2 }\n"
+        "\tprint(m.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE "
+        "s: string) RETURNS IMMUTABLE VALUE string THEN "
+        "s).collect() AT 0)\n"
+        "\tprint(len(m))\n"
+        "\tMUTABLE VALUE VARIABLE st: Set OF integer = Set "
+        "OF integer { 3, 1 }\n"
+        "\tprint(st.sum())\n"
+        "\tprint(len(st))\n"
+        "\tIMMUTABLE VALUE VARIABLE words: ARRAY OF string "
+        "= ARRAY \"x\", \"y\" END\n"
+        "\tprint(words.zip(xs).collect() AT 0.second)\n"
+        "\tprint(total OF (ARRAY OF integer)(xs))\n"
+        "\tIMMUTABLE VALUE VARIABLE flags: ARRAY OF boolean "
+        "= ARRAY TRUE, FALSE END\n"
+        "\tprint(flags.count())\n"
+        "\tMUTABLE VALUE VARIABLE zs: ARRAY OF integer = "
+        "ARRAY 1 END\n"
+        "\tzs.push(2)\n"
+        "\tprint(len(zs))\n"
+        "END FUNCTION main\n",
+        "bare\n2\n1\n2\n0\nmap once\n2\n204\n2\nbare\n2\n2\n2\n");
 
     /* Reflection over a dynamic container dispatches the
        exact form the value was converted from: type_name

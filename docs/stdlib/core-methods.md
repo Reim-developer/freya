@@ -167,7 +167,10 @@ entries were first inserted. Inserting an existing key replaces its
 value without moving it; removing and re-inserting a key appends it
 at the end. Duplicate keys or elements in a literal follow the same
 rule: the last value wins at the first position. Iteration and
-adapters run over a snapshot taken at loop or adapter start.
+adapters run over a snapshot taken at loop or adapter start,
+unless the exact bare or `SHARED` form implements
+`Iterator OF Item`: then `FOR` and adapters call that
+implement and iterate `Item` values instead.
 
 Bare collections are values: `insert`, `remove`, `add`, and `clear`
 write the updated spine back to the receiver place, and no other
@@ -216,9 +219,14 @@ true
 ## Iterator adapters
 
 Adapters are methods on arrays, strings, ranges, maps, sets,
-`Iterator OF T`, and user iterators. Map adapters iterate `(K, V)`
-entry tuples and set adapters iterate elements, both over a
-snapshot taken when the adapter is created. The transforming
+`Iterator OF T`, and user iterators. A container whose exact
+bare or `SHARED` form implements `Iterator OF Item` adapts
+through that implement, with `Item` as the element type; the
+adapter owns the receiver value, so a bare source binding does
+not advance and a `SHARED` source drains through its shell.
+Without an implement, map adapters iterate `(K, V)` entry
+tuples and set adapters iterate elements, both over a snapshot
+taken when the adapter is created. The transforming
 adapters are lazy: they build an `Iterator OF T` value and run no
 user code until a terminal operation or `FOR` pulls elements.
 Adapter element types are inferred from the receiver and the closure

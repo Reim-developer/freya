@@ -215,7 +215,22 @@ void freya_compiler_compile_iterable(Compiler *compiler, FreyaIrExpr *expr,
         return;
     }
     freya_compiler_compile_expr(compiler, expr);
-    if (type->kind == FREYA_TYPE_MAP ||
+    if (owner->trait_name != NULL &&
+        owner->resolved_name != NULL) {
+        /* The checker selected an exact-form Iterator
+           implement for this receiver, including a bare or
+           SHARED container: next supplies the elements, not
+           the builtin container snapshot. The adapter owns
+           the receiver value, so mutable SELF writes back
+           into the iterator state; a SHARED shell is still
+           observed through its aliases. */
+        int index = freya_compiler_find_function_index(
+            compiler, owner->resolved_name);
+        kind = FREYA_ITER_SOURCE_USER;
+        aux = index >= 0 ? (size_t)index : 0;
+        if (index < 0) freya_compiler_error(compiler, expr->span,
+            FREYA_DIAG_COMPILER_INTERNAL, "unknown iterator next method");
+    } else if (type->kind == FREYA_TYPE_MAP ||
         type->kind == FREYA_TYPE_SET) {
         /* Snapshot entries or elements at adapter creation;
            mutation during iteration does not affect it. */
