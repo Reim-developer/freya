@@ -11,6 +11,8 @@ notes.
 
 ## Unreleased
 
+## 0.3.4 (nightly)
+
 - Auto-indent follows the canonical layout while typing:
   `END`, `ELSE`, `ELSE IF`, `CASE`, and `DEFAULT` dedent
   to their opener, the line after an opener, `ELSE`, or
