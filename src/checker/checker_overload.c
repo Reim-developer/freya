@@ -18,12 +18,11 @@
  * need no overload logic of their own and resolve identically
  * by construction.
  *
- * Resolution is exact: an argument applies to a parameter of
- * the same type, or by the one implicit coercion the language
- * has, to a dynamic Trait parameter. A candidate whose arguments
- * are all exact beats one that needs a coercion; candidates
- * that neither dominate nor are dominated (two dynamic coercions,
- * or exact-plus-coercion in opposite positions) are an
+ * Resolution is exact: an argument applies only to a parameter
+ * of the same type. A concrete value does not make a SHARED
+ * DYNAMIC Trait member viable; the caller writes the explicit
+ * AS conversion and the resulting trait object matches exactly.
+ * Candidates that neither dominate nor are dominated are an
  * ambiguous call listing the candidates. There is no numeric
  * conversion and the return type never selects a member. */
 
@@ -1135,79 +1134,6 @@ size_t freya_checker_method_overload_candidates(
     return out->count;
 }
 
-/* Whether a value of actual type coerces to the dynamic type
-   expected, without diagnosing: the applicability half of
-   freya_checker_maybe_coerce_dynamic. */
-static int dynamic_coercible(FreyaChecker *checker,
-                         const FreyaType *actual,
-                         const FreyaType *expected) {
-    FreyaBound bound;
-    const FreyaTraitDecl *trait;
-    if (expected->kind != FREYA_TYPE_DYNAMIC ||
-        expected->struct_name == NULL) {
-        return 0;
-    }
-    trait = freya_checker_find_trait(checker,
-                                     expected->struct_name);
-    if (trait == NULL) {
-        return 0;
-    }
-    memset(&bound, 0, sizeof bound);
-    bound.trait_name = expected->struct_name;
-    bound.type_args = expected->type_args;
-    if (actual->kind == FREYA_TYPE_DYNAMIC) {
-        const FreyaTraitDecl *source =
-            freya_checker_find_trait(checker,
-                                     actual->struct_name);
-        FreyaVec closure;
-        size_t i;
-        if (source == NULL) {
-            return 0;
-        }
-        freya_vec_init(&closure, sizeof(FreyaBound));
-        freya_checker_trait_supertrait_bounds(
-            checker, source, &actual->type_args, &closure);
-        for (i = 0; i < closure.count; i++) {
-            if (freya_checker_bound_equal(
-                    (const FreyaBound *)freya_vec_get(&closure, i),
-                    &bound)) {
-                return 1;
-            }
-        }
-        return 0;
-    }
-    if (actual->kind == FREYA_TYPE_STRUCT ||
-        actual->kind == FREYA_TYPE_ENUM ||
-        actual->kind == FREYA_TYPE_PARAM) {
-        if (freya_checker_type_satisfies(checker, actual,
-                                         &bound)) {
-            return 1;
-        }
-    }
-    if (strcmp(expected->struct_name, "Iterator") == 0 &&
-        expected->type_args.count == 1) {
-        const FreyaType *want = *(FreyaType *const *)freya_vec_get(
-            &expected->type_args, 0);
-        const FreyaType *elem = NULL;
-        if (actual->kind == FREYA_TYPE_ITERATOR ||
-            actual->kind == FREYA_TYPE_ARRAY) {
-            elem = actual->elem;
-        } else if (actual->kind == FREYA_TYPE_STRING) {
-            return want->kind == FREYA_TYPE_CHARACTER;
-        } else if (actual->kind == FREYA_TYPE_RANGE) {
-            return want->kind == FREYA_TYPE_INTEGER;
-        } else if (actual->kind == FREYA_TYPE_SET &&
-                   actual->type_args.count == 1) {
-            elem = *(FreyaType *const *)freya_vec_get(
-                &actual->type_args, 0);
-        }
-        if (elem != NULL && freya_type_equal(elem, want)) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 /* An argument whose type is fixed only by the expected type:
    an overload set used as a value, an empty array or
    collection literal, or None. It is checked after the
@@ -1250,8 +1176,8 @@ static int arg_is_deferred(FreyaChecker *checker,
 }
 
 /* Applicability score of one argument for one parameter:
-   0 exact, 1 dynamic coercion, -1 inapplicable. Deferred
-   arguments score from their shape. */
+   0 exact, -1 inapplicable. Deferred arguments score from
+   their shape. */
 static int arg_score(FreyaChecker *checker, const FreyaExpr *arg,
                      const FreyaType *actual, int deferred,
                      const FreyaType *param_type) {
@@ -1263,14 +1189,7 @@ static int arg_score(FreyaChecker *checker, const FreyaExpr *arg,
             if (param_type->kind == FREYA_TYPE_ARRAY) {
                 return 0;
             }
-            /* An empty array also coerces to dynamic
-               Iterator OF T for any T. */
-            return param_type->kind == FREYA_TYPE_DYNAMIC &&
-                           param_type->struct_name != NULL &&
-                           strcmp(param_type->struct_name,
-                                  "Iterator") == 0
-                       ? 1
-                       : -1;
+            return -1;
         }
         if (arg->kind == FREYA_EXPR_COLLECTION_LITERAL) {
             return param_type->kind == FREYA_TYPE_MAP ||
@@ -1331,9 +1250,6 @@ static int arg_score(FreyaChecker *checker, const FreyaExpr *arg,
     }
     if (freya_type_equal(actual, param_type)) {
         return 0;
-    }
-    if (dynamic_coercible(checker, actual, param_type)) {
-        return 1;
     }
     return -1;
 }
@@ -1536,8 +1452,8 @@ static const char *candidate_list(FreyaChecker *checker,
 
 /* Resolves one overload call. Arguments are checked once;
    the chosen candidate's parameters then supply the expected
-   types for deferred arguments and dynamic coercions, and the
-   argument list is rewritten into parameter order. Returns
+   types for deferred arguments, and the argument list is
+   rewritten into parameter order. Returns
    the chosen candidate, or NULL after an ambiguous or
    no-match diagnostic listing the candidates. */
 const FreyaOverloadCandidate *freya_checker_resolve_overload(
@@ -1822,11 +1738,6 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
                     checker, arg->span,
                     scored[chosen_at].param_types[j], actual,
                     "argument type mismatch");
-            } else if (scored[chosen_at].scores[j] == 1 &&
-                       !param->is_reference) {
-                freya_checker_maybe_coerce_dynamic(
-                    checker, arg,
-                    scored[chosen_at].param_types[j], actuals[at]);
             }
             if (param->is_reference) {
                 freya_checker_reference_kind_allowed(
@@ -1859,14 +1770,14 @@ const FreyaOverloadCandidate *freya_checker_resolve_overload(
                 }
                 arg = *(FreyaExpr **)freya_vec_get(&expr->args, i);
                 if (deferred[i]) {
-                    freya_checker_check_expr(
-                        checker, arg,
-                        scored[chosen_at].variadic_type);
-                } else {
-                    freya_checker_maybe_coerce_dynamic(
-                        checker, arg,
-                        scored[chosen_at].variadic_type,
-                        actuals[i]);
+                    FreyaType *actual =
+                        freya_checker_check_expr(
+                            checker, arg,
+                            scored[chosen_at].variadic_type);
+                    freya_checker_expect_type(
+                        checker, arg->span,
+                        scored[chosen_at].variadic_type, actual,
+                        "argument type mismatch");
                 }
                 FREYA_VEC_PUSH(checker->arena, &trailing,
                                FreyaExpr *, arg);

@@ -298,8 +298,9 @@ selects only non-generic members, and a call with type
 arguments selects only generic members of that arity, so
 `render(1)` and `render OF integer(1)` can select different
 members. Parameter matching uses the substituted parameter
-types, including coercion to a substituted `SHARED DYNAMIC Trait`
-parameter and deferred arguments such as `None` and an empty
+types, including exact matching of a substituted
+`SHARED DYNAMIC Trait` parameter and deferred arguments such as
+`None` and an empty
 array. When the only applicable member fails its bounds, the
 error names the bound. A method set on a generic receiver
 pattern such as `Box OF T` matches a concrete receiver such
@@ -311,12 +312,11 @@ arguments, as in `Box::make OF integer(7)`.
 
 A call selects the member whose parameter types match the
 argument types exactly. Resolution performs no implicit
-numeric conversion. The one implicit conversion is coercion
-of an argument to a `SHARED DYNAMIC Trait` parameter; a member matching
-exactly beats a member needing a coercion, and a call where
-two members apply only through different coercions, or where
-no member is strictly more specific than another applicable
-member, is ambiguous (E2102) and lists the candidates. A
+conversion: a concrete argument does not make a
+`SHARED DYNAMIC Trait` parameter viable, and the trait object is
+written explicitly with `AS` at the call site. A call where no
+member is strictly more specific than another applicable member
+is ambiguous (E2102) and lists the candidates. A
 call matching no member is E2103 and lists the set. Named
 arguments select by the member's parameter names. As a
 value, type arguments select the generic members of that

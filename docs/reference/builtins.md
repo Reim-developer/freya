@@ -49,7 +49,10 @@ to `integer`), a parameter bounded by
 `SHARED DYNAMIC typing::Convert OF Target` value converts through
 its vtable. One source type may implement Convert for several
 targets; the written target selects the implement. A
-same-type `AS` is an error: bind the value directly. See
+same-type `AS` is an error: bind the value directly. The
+trait-object conversion is also the `AS` form,
+`value AS SHARED DYNAMIC Trait`; no context converts to a
+trait object implicitly. See
 [Types](types.md#numeric-types).
 
 ## Math

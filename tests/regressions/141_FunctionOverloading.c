@@ -4,9 +4,9 @@
 /* Regression: explicit function overloading. A set declares
    at least two marked members in one module with one
    visibility and distinct parameter types; resolution is by
-   exact argument types with dynamic coercion as the only
-   implicit conversion, an exact member beating a coercion
-   and two coercions ambiguous. Named arguments, method and
+   exact argument types only: a concrete value does not
+   make a SHARED DYNAMIC member viable, and two dynamic
+   members with a concrete argument match neither. Named arguments, method and
    static sets, async and generator members, deferred
    arguments (None, an empty array), and function values
    selected by an expected Function type all resolve to the
@@ -83,7 +83,7 @@ void test_regression_141_function_overloading(void) {
         "\tprint(render(value: \"x\"))\n"
         "\tIMMUTABLE VALUE VARIABLE v: Vec = NEW Vec(x: 1)\n"
         "\tprint(describe(v))\n"
-        "\tIMMUTABLE VALUE VARIABLE d: SHARED DYNAMIC Show = v\n"
+        "\tIMMUTABLE VALUE VARIABLE d: SHARED DYNAMIC Show = v AS SHARED DYNAMIC Show\n"
         "\tprint(describe(d))\n"
         "\tprint(pick(None))\n"
         "\tprint(pick(ARRAY END))\n"
@@ -296,7 +296,7 @@ void test_regression_141_function_overloading(void) {
         "\tIMMUTABLE VALUE VARIABLE s: S = NEW S(x: 1)\n"
         "\tprint(f(s))\n"
         "END FUNCTION main\n",
-        "more than one overload applies: f(x: SHARED DYNAMIC A)");
+        "no overload of 'f' matches the argument types; candidates are f(x: SHARED DYNAMIC A)");
     expect_error(
         "PRIVATE OVERLOAD FUNCTION f(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN x\n"

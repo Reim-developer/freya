@@ -150,17 +150,31 @@ tag=x x
 
 `SHARED DYNAMIC Show` is a trait object type: a concrete value plus a vtable
 of the trait's methods (supertrait methods first, in supertrait
-declaration order, then the trait's own). Coercion is implicit
-only where a `SHARED DYNAMIC` type is expected -- a declaration, `BIND` statement,
-return, argument, structure field, array or tuple element, conditional
-branch, match arm, or enumeration payload -- and the value must implement
-the trait; a missing implement is an error naming the type and trait.
-A bounded type parameter coerces (`T: Show` to `SHARED DYNAMIC Show`), a
-`SHARED DYNAMIC Named` coerces to `SHARED DYNAMIC Show` when `Show` is a supertrait of
-`Named`, and any iterable value coerces to `SHARED DYNAMIC Iterator OF T`,
-including a generator `Iterator OF T`. Containers are invariant:
-`ARRAY OF Vec` does not coerce to `ARRAY OF (SHARED DYNAMIC Show)`; write the elements where
-`SHARED DYNAMIC Show` is expected. A `SHARED DYNAMIC Iterator OF T` is itself iterable and
+declaration order, then the trait's own). Conversion to a trait
+object is explicit only, written with `AS`:
+`value AS SHARED DYNAMIC Show` boxes the value once, and copying
+the result aliases the same shared object. An expected
+`SHARED DYNAMIC` type never converts a value: a declaration,
+`BIND` statement, return, argument, structure field, array, map,
+set, or tuple element, conditional branch, match arm, enumeration
+payload, property assignment, or channel send holding a concrete,
+bounded, subtrait, or iterable value where `SHARED DYNAMIC Trait`
+is expected is a plain type mismatch naming the expected and
+actual types. The value must implement the trait; a missing
+implement is an error naming the type and trait. A bounded type
+parameter converts when its bound proves the trait
+(`value AS SHARED DYNAMIC Show` for `T: Show`), a
+`SHARED DYNAMIC Named` value converts to `SHARED DYNAMIC Show`
+when `Show` is a supertrait of `Named`, aliasing the same object,
+and any iterable value converts to
+`value AS SHARED DYNAMIC Iterator OF T`, including a generator
+`Iterator OF T`. Converting a trait object to itself is a
+redundant-conversion error, as is converting to an unrelated
+trait. The conversion is recognized by the checker: a user
+`Convert` implement cannot replace it. Containers are invariant:
+`ARRAY OF Vec` does not convert to
+`ARRAY OF (SHARED DYNAMIC Show)`; convert each element with `AS`
+in the literal. A `SHARED DYNAMIC Iterator OF T` is itself iterable and
 takes iterator adapters, and a trait object satisfies its own
 trait bound, so `SHARED DYNAMIC Iterator OF integer` can instantiate a parameter
 bounded `WHERE I: Iterator OF integer`.
@@ -212,7 +226,7 @@ IMPLEMENT Show FOR Counter:
 END IMPLEMENT Counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE items: ARRAY OF (SHARED DYNAMIC Show) = ARRAY NEW Tag(text: "a"), NEW Counter(n: 2) END
+    IMMUTABLE VALUE VARIABLE items: ARRAY OF (SHARED DYNAMIC Show) = ARRAY NEW Tag(text: "a") AS SHARED DYNAMIC Show, NEW Counter(n: 2) AS SHARED DYNAMIC Show END
     FOR IMMUTABLE VALUE item: SHARED DYNAMIC Show IN items:
         print(item.show())
       END

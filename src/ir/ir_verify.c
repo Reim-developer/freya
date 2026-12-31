@@ -264,11 +264,11 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
         if (expr->dynamic_mode < FREYA_DYNAMIC_CONCRETE ||
             expr->dynamic_mode > FREYA_DYNAMIC_ITERATOR) {
             verify_fail(verify, expr->span,
-                        "dynamic coercion mode is out of range");
+                        "dynamic conversion mode is out of range");
         }
         if (expr->dynamic_vtable.count == 0) {
             verify_fail(verify, expr->span,
-                        "dynamic coercion has an empty vtable");
+                        "dynamic conversion has an empty vtable");
         }
         for (i = 0; i < expr->dynamic_vtable.count; i++) {
             const FreyaIrDynamicVtableEntry *entry =
@@ -278,7 +278,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
         }
     } else if (expr->dynamic_vtable.count != 0) {
         verify_fail(verify, expr->span,
-                    "dynamic vtable on a non-coercion expression");
+                    "dynamic vtable on a non-conversion expression");
     }
     if (expr->kind == FREYA_EXPR_LAMBDA && expr->lambda == NULL) {
         verify_fail(verify, expr->span,

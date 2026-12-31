@@ -6,7 +6,7 @@
    end. A free call without type arguments selects only
    non-generic members and a call with type arguments only
    generic members of that arity; parameter scoring uses the
-   substituted types, including dynamic coercion and
+   substituted types, including exact dynamic arguments and
    deferred arguments. Method sets match a generic receiver
    pattern against a concrete receiver and take combined
    implement-first type arguments; a static set on a generic
@@ -166,7 +166,7 @@ void test_regression_176_generic_overloads(void) {
         "\tprint(render OF integer(ARRAY 1, 2 END))\n"
         "\tIMMUTABLE VALUE VARIABLE v: Vec = NEW Vec(x: 1)\n"
         "\tprint(pick OF integer(1, v))\n"
-        "\tIMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = v\n"
+        "\tIMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = v AS SHARED DYNAMIC Show\n"
         "\tprint(pick OF integer(1, shown))\n"
         "\tprint(choose OF integer(1, None))\n"
         "\tprint(choose OF integer(1, ARRAY END))\n"
@@ -315,7 +315,7 @@ void test_regression_176_generic_overloads(void) {
         "\tIMMUTABLE VALUE VARIABLE s: S = NEW S(x: 1)\n"
         "\tprint(f OF integer(1, s))\n"
         "END FUNCTION main\n",
-        "more than one overload applies: "
+        "no overload of 'f' matches the argument types; candidates are "
         "f OF T WHERE T: typing.AnyType");
     /* No match lists the generic candidates. */
     expect_error(

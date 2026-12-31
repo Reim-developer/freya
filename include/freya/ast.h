@@ -131,7 +131,7 @@ typedef enum {
     FREYA_EXPR_INTERPOLATE, /* parts in interp_parts, exprs in args */
     FREYA_EXPR_COLLECTION_LITERAL, /* Map<K, V> { k: v } or Set<T> { x };
                                      entries flattened in args */
-    FREYA_EXPR_DYNAMIC_COERCE, /* checker-inserted coercion to dynamic Trait;
+    FREYA_EXPR_DYNAMIC_COERCE, /* explicit AS conversion to dynamic Trait;
                              operand in left, vtable in dynamic_vtable */
     FREYA_EXPR_AWAIT,     /* operand Future<T>/Task<T> in left */
     FREYA_EXPR_UNSAFE,    /* unsafe boundary marker, operand in left */
@@ -551,9 +551,9 @@ typedef struct {
     FreyaVec body; /* FreyaStmt* for match statement arm */
 } FreyaMatchArm;
 
-/* One vtable entry of a dynamic coercion. In concrete mode name is
+/* One vtable entry of a dynamic conversion. In concrete mode name is
    the lowered implement function (Receiver.Trait.method) and type_args
-   its instantiation arguments. In abstract mode (coercing a
+   its instantiation arguments. In abstract mode (converting a
    bounded type parameter) name is the method name, trait_name
    the declaring trait, and type_args the declaring trait
    arguments; the monomorphizer resolves the implement for
@@ -567,12 +567,12 @@ typedef struct {
     int slot;
 } FreyaDynamicVtableEntry;
 
-/* How a dynamic coercion builds its vtable. */
+/* How a dynamic conversion builds its vtable. */
 enum {
     FREYA_DYNAMIC_CONCRETE = 0, /* struct/enum value, function entries */
     FREYA_DYNAMIC_ABSTRACT = 1, /* bounded parameter, resolved by mono */
     FREYA_DYNAMIC_UPCAST = 2,   /* dynamic Sub to dynamic Super, slot entries */
-    FREYA_DYNAMIC_ITERATOR = 3  /* Iterator<T> or iterable value coerced
+    FREYA_DYNAMIC_ITERATOR = 3  /* Iterator<T> or iterable value converted
                                to dynamic Iterator<T>; the single entry
                                is the Maybe<T> enum index */
 };

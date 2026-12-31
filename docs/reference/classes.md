@@ -90,8 +90,9 @@ the receiver type unless the method declares its own.
 
 There are no generator methods, constants, or nested declarations
 in a class body. A class implements traits with ordinary
-`IMPLEMENT Trait FOR Counter:` blocks, and a class value coerces to
-`SHARED DYNAMIC Trait` exactly like a structure value.
+`IMPLEMENT Trait FOR Counter:` blocks, and a class value converts
+to `SHARED DYNAMIC Trait` with `AS` exactly like a structure
+value.
 
 ## Visibility
 

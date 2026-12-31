@@ -60,7 +60,7 @@ void test_regression_180_convert_two_targets(void) {
         "PRIVATE GENERIC FUNCTION via_dynamic(IMMUTABLE VALUE value: T) WHERE "
         "T: typing::Convert OF string RETURNS IMMUTABLE VALUE string:\n"
         "\tIMMUTABLE VALUE VARIABLE dynamic_value: "
-        "SHARED DYNAMIC typing::Convert OF string = value\n"
+        "SHARED DYNAMIC typing::Convert OF string = value AS SHARED DYNAMIC typing::Convert OF string\n"
         "\tRETURN dynamic_value AS string\n"
         "END FUNCTION via_dynamic\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
@@ -71,10 +71,10 @@ void test_regression_180_convert_two_targets(void) {
         "\tprint(both OF Celsius(boiling))\n"
         "\tprint(via_dynamic OF Celsius(boiling))\n"
         "\tIMMUTABLE VALUE VARIABLE dynamic_f: "
-        "SHARED DYNAMIC typing::Convert OF Fahrenheit = boiling\n"
+        "SHARED DYNAMIC typing::Convert OF Fahrenheit = boiling AS SHARED DYNAMIC typing::Convert OF Fahrenheit\n"
         "\tprint((dynamic_f AS Fahrenheit).degrees)\n"
         "\tIMMUTABLE VALUE VARIABLE dynamic_s: "
-        "SHARED DYNAMIC typing::Convert OF string = boiling\n"
+        "SHARED DYNAMIC typing::Convert OF string = boiling AS SHARED DYNAMIC typing::Convert OF string\n"
         "\tprint(dynamic_s AS string)\n"
         "END FUNCTION main\n",
         "212\ncelsius\ncelsius\ncelsius\n212\ncelsius\n");
@@ -106,7 +106,7 @@ void test_regression_180_convert_two_targets(void) {
         "\tprint(box AS integer)\n"
         "\tprint(box AS string)\n"
         "\tIMMUTABLE VALUE VARIABLE dynamic_box: "
-        "SHARED DYNAMIC typing::Convert OF string = box\n"
+        "SHARED DYNAMIC typing::Convert OF string = box AS SHARED DYNAMIC typing::Convert OF string\n"
         "\tprint(dynamic_box AS string)\n"
         "END FUNCTION main\n",
         "1\nboxed\nboxed\n");
@@ -143,7 +143,7 @@ void test_regression_180_convert_two_targets(void) {
         "\tIMMUTABLE VALUE VARIABLE boiling: Celsius = "
         "NEW Celsius(degrees: 100.0)\n"
         "\tprint(via_both OF Celsius(boiling))\n"
-        "\tIMMUTABLE VALUE VARIABLE dynamic_both: SHARED DYNAMIC Both = boiling\n"
+        "\tIMMUTABLE VALUE VARIABLE dynamic_both: SHARED DYNAMIC Both = boiling AS SHARED DYNAMIC Both\n"
         "\tprint(dynamic_both AS integer)\n"
         "\tprint(dynamic_both AS string)\n"
         "END FUNCTION main\n",

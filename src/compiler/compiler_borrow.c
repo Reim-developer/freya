@@ -301,7 +301,7 @@ static int borrow_scan_expr(BorrowScan *scan,
         /* A call runs user code that could mutate the
            scrutinee place through an alias the scan cannot
            see; interpolation, collection construction, and
-           dynamic coercion can dispatch the same way. */
+           dynamic conversion can dispatch the same way. */
         return 0;
     case FREYA_EXPR_NAME:
         /* A whole read of the root could move it, and a

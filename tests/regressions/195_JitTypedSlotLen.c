@@ -365,7 +365,7 @@ void test_regression_195_jit_typed_slot_len(void) {
         "\tprint(read_len())\n"
         "\tprint(size_of OF integer(xs))\n"
         "\tprint(size_of OF string(ARRAY \"a\", \"b\" END))\n"
-        "\tIMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = NEW Vec(x: 7)\n"
+        "\tIMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = NEW Vec(x: 7) AS SHARED DYNAMIC Show\n"
         "\tprint(shown.show())\n"
         "\tprint(len(shown.show()))\n"
         "END FUNCTION main\n",

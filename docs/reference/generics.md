@@ -150,9 +150,13 @@ structure layout, named for example `identity OF integer` or
 deduplicated across call sites and across modules. Dispatch on a
 bounded type parameter is static. Dynamic dispatch uses the
 explicit trait object type `SHARED DYNAMIC Trait`, specified in
-[Traits](traits.md#trait-objects-dynamic-trait); classes, specified in
+[Traits](traits.md#trait-objects-dynamic-trait), reached only by
+the explicit `AS` conversion; classes, specified in
 [Classes](classes.md), are sugar over a structure and its inherent
-implement and coerce to `SHARED DYNAMIC Trait` like structure values.
+implement and convert to `SHARED DYNAMIC Trait` with `AS` like
+structure values. A generic instantiation is never inferred as a
+`SHARED DYNAMIC` type from a concrete argument; the type argument
+and the `AS` conversion are both written.
 
 Instantiation is bounded so that recursive generic expansion cannot
 hang or crash the compiler: at most 512 distinct instantiations per
