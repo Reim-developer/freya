@@ -58,37 +58,109 @@ static inline void stack_push(ArrayStack *stack, FreyaArray *array) {
 
 /* Calls visit(child) once per edge from value to an array, descending
    through struct fields. Duplicate edges are reported per occurrence:
-   trial deletion decrements once per internal edge. */
+   trial deletion decrements once per internal edge.
+
+   The descent is iterative on an explicit frame stack, not
+   recursive: a value nested 200,000 containers deep inside a
+   cycle (a tuple chain stored in a white array, say) used to
+   overflow the C stack during marking, before collection
+   even reached the contents walk. Frames walk children in
+   forward order and expand a container before its next
+   sibling, so edges are reported in exactly the recursive
+   walk's depth-first pre-order and gray order, trial counts,
+   and finalizer candidate order are unchanged. The stack is
+   thread-local scratch retained across collections, like
+   the gray and work stacks; a nested walk (none of the edge
+   callbacks re-enter today) would work above a base offset
+   and pop only its own frames. Growing it fails only
+   through freya_xrealloc, the fatal E1008 out-of-memory
+   exit, and it is not charged to the embedding memory cap,
+   so a collection in progress is never interrupted by a
+   cap breach. */
 typedef void (*EdgeVisit)(FreyaArray *child, void *context);
+typedef struct EdgeFrame {
+    const FreyaValue *items;
+    size_t count;
+    size_t next;
+} EdgeFrame;
+static FREYA_TLS EdgeFrame *edge_stack;
+static FREYA_TLS size_t edge_stack_count;
+static FREYA_TLS size_t edge_stack_capacity;
+
+static void edge_push_frame(const FreyaValue *items, size_t count) {
+    if (edge_stack_count == edge_stack_capacity) {
+        size_t capacity =
+            edge_stack_capacity == 0 ? 64 : edge_stack_capacity * 2;
+        if (capacity < edge_stack_capacity ||
+            capacity > SIZE_MAX / sizeof *edge_stack) {
+            freya_oom();
+        }
+        edge_stack_capacity = capacity;
+        edge_stack = (EdgeFrame *)freya_xrealloc(
+            edge_stack, capacity * sizeof *edge_stack);
+    }
+    edge_stack[edge_stack_count].items = items;
+    edge_stack[edge_stack_count].count = count;
+    edge_stack[edge_stack_count].next = 0;
+    edge_stack_count++;
+}
 
 static void visit_value_edges(const FreyaValue *value, EdgeVisit visit,
                               void *context) {
-    size_t i;
+    size_t base;
     if (freya_value_is_array_like(value->kind)) {
         visit(value->array, context);
         return;
     }
-    if (value->kind == FREYA_TYPE_STRUCT) {
-        for (i = 0; i < value->struct_decl->fields.count; i++) {
-            visit_value_edges(&value->struct_fields[i], visit, context);
-        }
+    if (value->kind != FREYA_TYPE_STRUCT &&
+        value->kind != FREYA_TYPE_TUPLE &&
+        value->kind != FREYA_TYPE_ENUM) {
+        return; /* scalars and strings hold no array edge */
     }
-    if (value->kind == FREYA_TYPE_TUPLE) {
-        for (i = 0; i < value->tuple_length; i++) {
-            visit_value_edges(&value->tuple_fields[i], visit, context);
+    if (value->kind == FREYA_TYPE_ENUM &&
+        freya_value_enum_is_inline(value)) {
+        /* The slot word holds the payload itself: an
+           array-like payload is an edge from the enum,
+           and a scalar or string payload holds none. */
+        FreyaValue payload =
+            freya_value_enum_payload_borrowed(value);
+        if (freya_value_is_array_like(payload.kind)) {
+            visit(payload.array, context);
         }
+        return;
     }
-    if (value->kind == FREYA_TYPE_ENUM) {
-        if (freya_value_enum_is_inline(value)) {
-            /* The slot word holds the payload itself: an
-               array-like payload is an edge from the enum,
-               and a scalar or string payload holds none. */
-            FreyaValue payload =
-                freya_value_enum_payload_borrowed(value);
-            visit_value_edges(&payload, visit, context);
-        } else {
-            visit_value_edges(value->enum_payload, visit, context);
+    base = edge_stack_count;
+    edge_push_frame(value, 1);
+    while (edge_stack_count > base) {
+        EdgeFrame *frame = &edge_stack[edge_stack_count - 1];
+        const FreyaValue *child;
+        if (frame->next >= frame->count) {
+            edge_stack_count--;
+            continue;
         }
+        child = &frame->items[frame->next++];
+        if (freya_value_is_array_like(child->kind)) {
+            visit(child->array, context);
+        } else if (child->kind == FREYA_TYPE_STRUCT) {
+            edge_push_frame(child->struct_fields,
+                            child->struct_decl->fields.count);
+        } else if (child->kind == FREYA_TYPE_TUPLE) {
+            edge_push_frame(child->tuple_fields,
+                            child->tuple_length);
+        } else if (child->kind == FREYA_TYPE_ENUM) {
+            if (freya_value_enum_is_inline(child)) {
+                FreyaValue payload =
+                    freya_value_enum_payload_borrowed(child);
+                if (freya_value_is_array_like(payload.kind)) {
+                    visit(payload.array, context);
+                }
+            } else {
+                edge_push_frame(child->enum_payload, 1);
+            }
+        }
+        /* Scalars and strings hold no array edge. The frame
+           pointer is re-fetched by index each iteration:
+           pushing a child frame may move the stack. */
     }
 }
 
@@ -550,9 +622,53 @@ static void live_edge(FreyaArray *child, void *context) {
 /* Releases the contents of a white (garbage) array element: strings
    and black arrays lose the reference the garbage held, white arrays
    are freed by the collector itself, struct field storage is freed
-   after releasing its fields. */
-static void collect_value_contents(FreyaValue value) {
-    size_t i;
+   after releasing its fields.
+
+   The contents walk is iterative on an explicit frame stack,
+   for the same reason as visit_value_edges above: garbage
+   nested 200,000 containers deep segfaulted the recursive
+   walk. Children are processed in forward order and storage
+   is pooled only after every child, with the collected-object
+   count incremented at the same point, so the observable
+   order is the recursive walk's exactly. Releasing a
+   non-white child can re-enter the release worklist in
+   value.c but never this walk: collecting excludes a nested
+   collection, so no second contents walk starts while one
+   is running; the base offset keeps that true by
+   construction if a future callback ever re-enters. The
+   stack is uncharged thread-local scratch like the other
+   collector stacks, and growing it fails only through
+   freya_xrealloc, the fatal E1008 out-of-memory exit. */
+typedef struct CollectFrame {
+    FreyaValue value;
+    size_t next;
+} CollectFrame;
+static FREYA_TLS CollectFrame *collect_stack;
+static FREYA_TLS size_t collect_stack_count;
+static FREYA_TLS size_t collect_stack_capacity;
+
+static void collect_push_frame(FreyaValue value) {
+    if (collect_stack_count == collect_stack_capacity) {
+        size_t capacity = collect_stack_capacity == 0
+                              ? 64
+                              : collect_stack_capacity * 2;
+        if (capacity < collect_stack_capacity ||
+            capacity > SIZE_MAX / sizeof *collect_stack) {
+            freya_oom();
+        }
+        collect_stack_capacity = capacity;
+        collect_stack = (CollectFrame *)freya_xrealloc(
+            collect_stack, capacity * sizeof *collect_stack);
+    }
+    collect_stack[collect_stack_count].value = value;
+    collect_stack[collect_stack_count].next = 0;
+    collect_stack_count++;
+}
+
+/* Processes one garbage element: leaf contents release
+   immediately, a struct, tuple, or slotted enum pushes a
+   frame so its children process before its storage pools. */
+static void collect_begin(FreyaValue value) {
     if (value.kind < FREYA_TYPE_STRING) {
         return; /* void and scalars own nothing */
     }
@@ -569,38 +685,88 @@ static void collect_value_contents(FreyaValue value) {
         }
         return;
     }
+    if (value.kind == FREYA_TYPE_ENUM &&
+        freya_value_enum_is_inline(&value)) {
+        /* Release the inline payload contents; there is
+           no slot to pool, even when the enum sits
+           inside a collected cycle. The payload is a
+           single word, so this cannot nest. */
+        collect_begin(freya_value_enum_payload_borrowed(&value));
+        return;
+    }
+    if (value.kind == FREYA_TYPE_STRUCT ||
+        value.kind == FREYA_TYPE_TUPLE ||
+        value.kind == FREYA_TYPE_ENUM) {
+        collect_push_frame(value);
+    }
+}
+
+static size_t collect_frame_children(FreyaValue value) {
     if (value.kind == FREYA_TYPE_STRUCT) {
-        for (i = 0; i < value.struct_decl->fields.count; i++) {
-            collect_value_contents(value.struct_fields[i]);
-        }
+        return value.struct_decl->fields.count;
+    }
+    if (value.kind == FREYA_TYPE_TUPLE) {
+        return value.tuple_length;
+    }
+    return 1; /* slotted enum: the payload */
+}
+
+static FreyaValue collect_frame_child(FreyaValue value,
+                                      size_t index) {
+    if (value.kind == FREYA_TYPE_STRUCT) {
+        return value.struct_fields[index];
+    }
+    if (value.kind == FREYA_TYPE_TUPLE) {
+        return value.tuple_fields[index];
+    }
+    return *value.enum_payload;
+}
+
+/* Pools a frame's storage after its last child processed,
+   counting the collected object exactly where the recursive
+   walk counted it. A fused enum payload slot pools with its
+   containing structure allocation, never separately, and is
+   not counted separately either. */
+static void collect_pool_frame(FreyaValue value) {
+    if (value.kind == FREYA_TYPE_STRUCT) {
         cycle_objects_collected++;
-        /* Pool the field array with its fused payload
-           tail, exactly as the release path does. */
         freya_runtime_pool_slots(
             value.struct_fields,
             value.struct_decl->fields.count + value.value_aux);
+        return;
     }
     if (value.kind == FREYA_TYPE_TUPLE) {
-        for (i = 0; i < value.tuple_length; i++) {
-            collect_value_contents(value.tuple_fields[i]);
-        }
         cycle_objects_collected++;
         freya_runtime_pool_slots(value.tuple_fields,
-                                     value.tuple_length);
+                                 value.tuple_length);
+        return;
     }
-    if (value.kind == FREYA_TYPE_ENUM) {
-        if (freya_value_enum_is_inline(&value)) {
-            /* Release the inline payload contents; there is
-               no slot to pool, even when the enum sits
-               inside a collected cycle. */
-            collect_value_contents(
-                freya_value_enum_payload_borrowed(&value));
-            return;
-        }
-        collect_value_contents(*value.enum_payload);
-        if (!freya_value_enum_is_fused(&value)) {
-            cycle_objects_collected++;
-            freya_runtime_pool_slots(value.enum_payload, 1);
+    if (!freya_value_enum_is_fused(&value)) {
+        cycle_objects_collected++;
+        freya_runtime_pool_slots(value.enum_payload, 1);
+    }
+}
+
+static void collect_value_contents(FreyaValue value) {
+    size_t base = collect_stack_count;
+    collect_begin(value);
+    while (collect_stack_count > base) {
+        CollectFrame *frame =
+            &collect_stack[collect_stack_count - 1];
+        if (frame->next < collect_frame_children(frame->value)) {
+            FreyaValue child = collect_frame_child(
+                frame->value, frame->next);
+            frame->next++;
+            /* The child copy is taken before processing it:
+               processing may grow the stack, release other
+               storage, or enqueue a finalizer, and none of
+               that may move the child. The frame is
+               re-fetched by index on the next iteration. */
+            collect_begin(child);
+        } else {
+            FreyaValue done = frame->value;
+            collect_stack_count--;
+            collect_pool_frame(done);
         }
     }
 }
@@ -785,6 +951,8 @@ void freya_gc_thread_cleanup(void) {
     free(snapshot_roots);
     free(gray_stack.items);
     free(work_stack.items);
+    free(edge_stack);
+    free(collect_stack);
     roots = NULL;
     snapshot_roots = NULL;
     gray_stack.items = NULL;
@@ -793,6 +961,12 @@ void freya_gc_thread_cleanup(void) {
     gray_stack.capacity = 0;
     work_stack.count = 0;
     work_stack.capacity = 0;
+    edge_stack = NULL;
+    edge_stack_count = 0;
+    edge_stack_capacity = 0;
+    collect_stack = NULL;
+    collect_stack_count = 0;
+    collect_stack_capacity = 0;
     roots_count = 0;
     roots_capacity = 0;
     snapshot_capacity = 0;
