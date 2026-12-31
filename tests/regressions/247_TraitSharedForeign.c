@@ -20,8 +20,8 @@
    trait implement for the SHARED form of the same container
    are distinct implements. They may coexist, and direct
    dispatch, generic bounds, supertraits, Convert, operators,
-   Iterator, FOR iteration, and AS SHARED DYNAMIC conversion
-   all select the
+   Iterator, FOR iteration, AS SHARED DYNAMIC conversion, and
+   reflection over a dynamic value all select the
    exact form with no bare/SHARED fallback. A duplicate in
    the same form, including a generic pattern that overlaps a
    concrete receiver, is a plain error naming that form.
@@ -709,6 +709,110 @@ void test_regression_247_trait_shared_foreign(void) {
         "\t  END\n"
         "END FUNCTION main\n",
         "loop variable type mismatch: expected string");
+
+    /* Reflection over a dynamic container dispatches the
+       exact form the value was converted from: type_name
+       reports the bare or SHARED concrete type, call_dynamic
+       runs that form's implement, and a mutable SELF method
+       writes back into the dynamic value without touching
+       the bare source binding, while the SHARED source
+       alias observes the growth. */
+    expect_both_modes(
+        "FROM std IMPORT json\n"
+        "FROM std IMPORT reflect\n"
+        "PRIVATE TRAIT Show:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) "
+        "RETURNS IMMUTABLE VALUE string\n"
+        "END TRAIT Show\n"
+        "IMPLEMENT Show FOR ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: ARRAY "
+        "OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"bare\"\n"
+        "\t  END FUNCTION show\n"
+        "END IMPLEMENT ARRAY\n"
+        "IMPLEMENT Show FOR SHARED ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED "
+        "ARRAY OF integer) RETURNS IMMUTABLE VALUE string:\n"
+        "\t\tRETURN \"shared\"\n"
+        "\t  END FUNCTION show\n"
+        "END IMPLEMENT ARRAY\n"
+        "PRIVATE TRAIT Grow:\n"
+        "\tPUBLIC FUNCTION grow(MUTABLE VALUE SELF: SELF) "
+        "RETURNS IMMUTABLE VALUE integer\n"
+        "END TRAIT Grow\n"
+        "IMPLEMENT Grow FOR ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION grow(MUTABLE VALUE SELF: ARRAY OF "
+        "integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tSELF.push(1)\n"
+        "\t\tRETURN len(SELF)\n"
+        "\t  END FUNCTION grow\n"
+        "END IMPLEMENT ARRAY\n"
+        "IMPLEMENT Grow FOR SHARED ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION grow(MUTABLE VALUE SELF: SHARED "
+        "ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tSELF.push(100)\n"
+        "\t\tRETURN len(SELF) + 100\n"
+        "\t  END FUNCTION grow\n"
+        "END IMPLEMENT ARRAY\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+        "void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 1, 2 END\n"
+        "\tMUTABLE VALUE VARIABLE ys: SHARED ARRAY OF "
+        "integer = xs AS SHARED ARRAY OF integer\n"
+        "\tIMMUTABLE VALUE VARIABLE dyn_bare: SHARED DYNAMIC "
+        "Show = xs AS SHARED DYNAMIC Show\n"
+        "\tIMMUTABLE VALUE VARIABLE dyn_shared: SHARED "
+        "DYNAMIC Show = ys AS SHARED DYNAMIC Show\n"
+        "\tprint(reflect::type_name OF (SHARED DYNAMIC "
+        "Show)(dyn_bare))\n"
+        "\tprint(reflect::type_name OF (SHARED DYNAMIC "
+        "Show)(dyn_shared))\n"
+        "\tMATCH reflect::call_dynamic OF (SHARED DYNAMIC "
+        "Show)(dyn_bare, \"show\", ARRAY END):\n"
+        "\t\tCASE Success(IMMUTABLE VALUE value):\n"
+        "\t\t\tprint(json::stringify(value))\n"
+        "\t\t  END\n"
+        "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\t  END\n"
+        "\t  END\n"
+        "\tMATCH reflect::call_dynamic OF (SHARED DYNAMIC "
+        "Show)(dyn_shared, \"show\", ARRAY END):\n"
+        "\t\tCASE Success(IMMUTABLE VALUE value):\n"
+        "\t\t\tprint(json::stringify(value))\n"
+        "\t\t  END\n"
+        "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\t  END\n"
+        "\t  END\n"
+        "\tMUTABLE VALUE VARIABLE grow_bare: SHARED DYNAMIC "
+        "Grow = xs AS SHARED DYNAMIC Grow\n"
+        "\tMUTABLE VALUE VARIABLE grow_shared: SHARED "
+        "DYNAMIC Grow = ys AS SHARED DYNAMIC Grow\n"
+        "\tMATCH reflect::call_dynamic OF (SHARED DYNAMIC "
+        "Grow)(grow_bare, \"grow\", ARRAY END):\n"
+        "\t\tCASE Success(IMMUTABLE VALUE value):\n"
+        "\t\t\tprint(json::stringify(value))\n"
+        "\t\t  END\n"
+        "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\t  END\n"
+        "\t  END\n"
+        "\tprint(len(xs))\n"
+        "\tMATCH reflect::call_dynamic OF (SHARED DYNAMIC "
+        "Grow)(grow_shared, \"grow\", ARRAY END):\n"
+        "\t\tCASE Success(IMMUTABLE VALUE value):\n"
+        "\t\t\tprint(json::stringify(value))\n"
+        "\t\t  END\n"
+        "\t\tCASE Failure(IMMUTABLE VALUE message):\n"
+        "\t\t\tprint(message)\n"
+        "\t\t  END\n"
+        "\t  END\n"
+        "\tprint(len(ys))\n"
+        "END FUNCTION main\n",
+        "ARRAY OF integer\nSHARED ARRAY OF integer\n"
+        "\"bare\"\n\"shared\"\n3\n2\n103\n3\n");
 
     /* Concrete receivers with different element types
        coexist; only overlapping patterns duplicate. */
