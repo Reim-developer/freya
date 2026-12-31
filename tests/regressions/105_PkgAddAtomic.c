@@ -32,9 +32,9 @@
    against, after being told the add succeeded. The add is
    atomic now: a failed install restores deps.frey byte for
    byte, prints no success line, and the checkout failure
-   names the ref and says to check that the tag or rev
-   exists on the remote. The same add with the real tag
-   then succeeds, which the partial state used to prevent
+   names the ref and says to check that the tag, rev,
+   or branch exists on the remote. The same add with
+   the real tag then succeeds, which the partial state used to prevent
    ("already declared"). */
 
 static int change_dir(const char *path) {
@@ -237,7 +237,8 @@ void test_regression_105_pkg_add_atomic(void) {
     TEST_ASSERT_TRUE(
         stream_contains(err, "git checkout hippo/v9.9.9"));
     TEST_ASSERT_TRUE(stream_contains(
-        err, "check that the tag or rev 'hippo/v9.9.9' "
+        err, "check that the tag, rev, or branch "
+             "'hippo/v9.9.9' "
              "exists on the remote"));
 
     /* Retrying with the tag that exists succeeds: the

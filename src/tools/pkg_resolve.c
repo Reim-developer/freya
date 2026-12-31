@@ -473,8 +473,9 @@ static int resolve_into(FILE *err, const char *root,
                 if (!freya_pkg_run_quiet_argv(checkout_argv)) {
                     fprintf(err,
                             "freya pkg: error[E1105]: git checkout %s "
-                            "failed for %s; check that the tag or "
-                            "rev '%s' exists on the remote %s\n",
+                            "failed for %s; check that the tag, "
+                            "rev, or branch '%s' exists on the "
+                            "remote %s\n",
                             dep->rev, dep->name, dep->rev,
                             dep->git);
                     freya_pkg_remove_tree(clone_dir);
@@ -544,29 +545,23 @@ static int resolve_into(FILE *err, const char *root,
                             "dependency '%s' subdir '%s' "
                             "does not exist in %s at %s\n",
                             dep->name, dep->subdir,
-                            dep->git,
-                            dep->rev != NULL ? dep->rev
-                                              : "HEAD");
+                            dep->git, dep->rev);
                     freya_pkg_remove_tree(clone_dir);
                     return 0;
                 }
                 memcpy(source_dir, package_dir,
                        clone_length + 2 + subdir_length);
             }
-            if (dep->rev != NULL && dep->subdir != NULL) {
+            /* Analysis requires the one named tag, rev,
+               or branch, so the locked source always
+               records the revision checked out. */
+            if (dep->subdir != NULL) {
                 snprintf(entry.source, sizeof entry.source,
                          "git:%s@%s#subdir=%s", dep->git,
                          dep->rev, dep->subdir);
-            } else if (dep->rev != NULL) {
-                snprintf(entry.source, sizeof entry.source,
-                         "git:%s@%s", dep->git, dep->rev);
-            } else if (dep->subdir != NULL) {
-                snprintf(entry.source, sizeof entry.source,
-                         "git:%s#subdir=%s", dep->git,
-                         dep->subdir);
             } else {
                 snprintf(entry.source, sizeof entry.source,
-                         "git:%s", dep->git);
+                         "git:%s@%s", dep->git, dep->rev);
             }
         } else {
             if (!registry_resolve(dep->name, dep->constraint,

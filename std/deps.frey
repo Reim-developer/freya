@@ -34,9 +34,10 @@ data the host validates; declare dependencies through
 Deps methods, not literals, so kind and fields stay
 consistent. Exactly the fields of the declared kind are
 set: path for "path", git plus rev and subdir for
-"git" (rev is the tag or revision to check out, EMPTY STRING
-for the default branch; subdir is the package
-directory inside the repository, EMPTY STRING for its root),
+"git" (rev is the one tag, revision, or branch the
+dependency names, never EMPTY STRING; subdir is the
+package directory inside the repository, EMPTY STRING
+for its root),
 constraint for "registry".
 END DESCRIPTION
 END COMMENT
@@ -118,9 +119,10 @@ EXPORT CLASS Deps:
 	COMMENT
 	DESCRIPTION
 	Declares a dependency cloned from a git URL,
-	checked out at tag or rev when one is named. Naming
-	both is ambiguous and rejected; naming neither
-	tracks the default branch explicitly. subdir names
+	checked out at exactly one named revision: tag:,
+	rev:, or branch:. Naming none or more than one is
+	rejected; a branch is written out, main included.
+	subdir names
 	the package directory inside the repository, for a
 	package that lives in a subdirectory of a larger
 	repository (Hippo is libs/hippo in the Freya
@@ -131,13 +133,19 @@ EXPORT CLASS Deps:
 	END DESCRIPTION
 	END COMMENT
 	EXPORT FUNCTION git(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE url: string, IMMUTABLE VALUE tag: string = EMPTY STRING,
-		IMMUTABLE VALUE rev: string = EMPTY STRING, IMMUTABLE VALUE subdir: string = EMPTY STRING) RETURNS IMMUTABLE VALUE Dependency:
+		IMMUTABLE VALUE rev: string = EMPTY STRING, IMMUTABLE VALUE branch: string = EMPTY STRING,
+		IMMUTABLE VALUE subdir: string = EMPTY STRING) RETURNS IMMUTABLE VALUE Dependency:
 		assert(len(url) GREATER THAN 0, "dependency '" + name + "' declares no git url")
-		assert(len(tag) EQUAL 0 OR len(rev) EQUAL 0, "dependency '" + name +
-			"' declares both a tag and a rev; name one")
+		assert(len(tag) GREATER THAN 0 OR len(rev) GREATER THAN 0 OR len(branch) GREATER THAN 0,
+			"dependency '" + name + "' declares no tag, rev, or branch; name exactly one of tag:, rev:, or branch:")
+		assert(NOT ((len(tag) GREATER THAN 0 AND len(rev) GREATER THAN 0) OR
+			(len(tag) GREATER THAN 0 AND len(branch) GREATER THAN 0) OR
+			(len(rev) GREATER THAN 0 AND len(branch) GREATER THAN 0)),
+			"dependency '" + name + "' declares more than one of tag:, rev:, and branch:; name exactly one")
 		RETURN SELF.declare(NEW Dependency(name: name, kind: "git", constraint: EMPTY STRING,
 			path: EMPTY STRING, git: url, rev: CHOOSE tag WHEN
-			len(tag) GREATER THAN 0 OTHERWISE rev, subdir: subdir))
+			len(tag) GREATER THAN 0 OTHERWISE (CHOOSE rev WHEN
+			len(rev) GREATER THAN 0 OTHERWISE branch), subdir: subdir))
 	END FUNCTION git
 	COMMENT
 	DESCRIPTION

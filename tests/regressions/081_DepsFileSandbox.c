@@ -177,8 +177,9 @@ void test_regression_081_deps_file_sandbox(void) {
 
     /* Manifest validation: duplicate and self
        dependencies, a missing package identity, a
-       malformed version and constraint, both a tag and
-       a rev, and a literal carrying a second source. */
+       malformed version and constraint, more than one
+       git revision, and a literal carrying a second
+       source. */
     expect_analysis_error(DEPS_HEAD
                  "\tIMMUTABLE VALUE VARIABLE a: deps::Dependency = d.path(\"greeter\", \"../greeter\")\n"
                  "\tIMMUTABLE VALUE VARIABLE b: deps::Dependency = d.registry(\"greeter\", \"*\")\n"
@@ -212,7 +213,7 @@ void test_regression_081_deps_file_sandbox(void) {
                  "\tIMMUTABLE VALUE VARIABLE a: deps::Dependency = d.git(\"helper\", \"https://example.com/h.git\", tag: \"v1\", rev: \"abc\")\n"
                  "\tRETURN d.manifest(ARRAY a END)\n"
                  "END FUNCTION manifest\n",
-                 "both a tag and a rev");
+                 "more than one of tag:, rev:, and branch:");
     expect_analysis_error(
         DEPS_HEAD
         "\tRETURN NEW deps::Manifest( name: \"app\", version: \"0.1.0\", dependencies: ARRAY NEW deps::Dependency( name: \"json\", kind: \"registry\", constraint: \"*\", path: \"../json\", git: EMPTY STRING, rev: EMPTY STRING, subdir: EMPTY STRING ) END )\n"
@@ -251,7 +252,7 @@ void test_regression_081_deps_file_sandbox(void) {
                     : hostile_subdirs[at];
             snprintf(source, sizeof source,
                      DEPS_HEAD
-                     "\tIMMUTABLE VALUE VARIABLE a: deps::Dependency = d.git(\"hippo\", \"https://example.com/freya.git\", subdir: \"%s\")\n"
+                     "\tIMMUTABLE VALUE VARIABLE a: deps::Dependency = d.git(\"hippo\", \"https://example.com/freya.git\", branch: \"main\", subdir: \"%s\")\n"
                      "\tRETURN d.manifest(ARRAY a END)\n"
                      "END FUNCTION manifest\n",
                      spelling);
