@@ -149,9 +149,20 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
            convert method runs. Anything else is an error
            naming both types; there is no implicit conversion
            anywhere else in the language. */
-        FreyaType *source =
-            freya_checker_check_expr(checker, expr->left, NULL);
         FreyaType *target = expr->convert_type;
+        FreyaType *source_expected = NULL;
+        if (expr->left->kind == FREYA_EXPR_ARRAY_LITERAL &&
+            target->kind == FREYA_TYPE_ARRAY) {
+            /* An array literal converted with AS takes its
+               element type from the target, so an empty literal
+               needs no separate annotation:
+               ARRAY END AS SHARED ARRAY OF Node. */
+            source_expected =
+                freya_checker_clone_type(checker, target);
+            source_expected->is_shared = 0;
+        }
+        FreyaType *source = freya_checker_check_expr(
+            checker, expr->left, source_expected);
         freya_checker_validate_type(checker, target, 0, "conversion target");
         if (source->kind == FREYA_TYPE_ERROR ||
             target->kind == FREYA_TYPE_ERROR) {

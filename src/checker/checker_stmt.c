@@ -938,6 +938,16 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
             freya_checker_reference_kind_allowed(
                 checker, stmt->declared, stmt->span,
                 "a reference loop variable");
+            if (iterable->kind == FREYA_TYPE_ARRAY &&
+                (stmt->expr->kind == FREYA_EXPR_NAME ||
+                 stmt->expr->kind == FREYA_EXPR_FIELD ||
+                 stmt->expr->kind == FREYA_EXPR_INDEX)) {
+                /* The loop variable aliases element places of the
+                   iterable place itself, so the iterable compiles
+                   as a reference to that place: copy-on-write then
+                   clones into the place, not into a hidden copy. */
+                stmt->expr->is_reference_context = 1;
+            }
         }
         freya_checker_constructor_restore(checker, for_entry);
         mark = freya_checker_scope_enter(checker);
