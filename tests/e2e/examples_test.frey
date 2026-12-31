@@ -3,9 +3,9 @@ FROM std IMPORT path
 FROM std IMPORT process
 
 COMMENT
-DESCRIPTION
-Examples run with exact output, and check cleanly.
-END DESCRIPTION
+	DESCRIPTION
+	Examples run with exact output, and check cleanly.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -23,7 +23,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.check("check {names AT i}", checked.status EQUAL 0 AND checked.stdout EQUAL EMPTY STRING,
 			"rc={checked.status} err={checked.stderr}")
 		BIND i + 1 TO i
-	END
+	  END
+
 	IMMUTABLE VALUE VARIABLE generics: string = path::join(h.subject, "generics/main.frey")
 	IMMUTABLE VALUE VARIABLE generics_run: process::Output = h.run(ARRAY "run", generics END)
 	h.check("example generics/main.frey", generics_run.status EQUAL 0 AND generics_run.stdout EQUAL
@@ -45,8 +46,9 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		"rc={reexport.status} out={reexport.stdout} err={reexport.stderr}")
 	IMMUTABLE VALUE VARIABLE explicit_import: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "explicit_import/main.frey") END)
-	h.check("example explicit_import", explicit_import.status EQUAL 0 AND explicit_import.stdout EQUAL
-		"3\n42\n", "rc={explicit_import.status} out={explicit_import.stdout} err={explicit_import.stderr}")
+	h.check("example explicit_import", explicit_import.status EQUAL 0 AND explicit_import
+		.stdout EQUAL "3\n42\n",
+		"rc={explicit_import.status} out={explicit_import.stdout} err={explicit_import.stderr}")
 	IMMUTABLE VALUE VARIABLE crate_modules: process::Output =
 		h.run(ARRAY "run", path::join(h.subject, "crate-modules/src/main.frey") END)
 	h.check("example crate-modules", crate_modules.status EQUAL 0 AND crate_modules.stdout EQUAL
@@ -79,24 +81,29 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	RETURN h.finish("examples", 67)
 END FUNCTION main
 
-PRIVATE FUNCTION count_occurrences(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
+PRIVATE FUNCTION count_occurrences(IMMUTABLE VALUE text: string,
+	IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE count: integer = 0
 	MUTABLE VALUE VARIABLE rest: string = text
 	WHILE rest.contains(needle):
 		BIND count + 1 TO count
 		IMMUTABLE VALUE VARIABLE at: integer = index_of(rest, needle)
 		BIND rest AT (at + len(needle))..len(rest) TO rest
-	END
+	  END
+
 	RETURN count
 END FUNCTION count_occurrences
 
-PRIVATE FUNCTION index_of(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
+PRIVATE FUNCTION index_of(IMMUTABLE VALUE text: string,
+	IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i + len(needle) LESS THAN OR EQUAL len(text):
 		IF text AT i..(i + len(needle)) EQUAL needle:
 			RETURN i
-		END
+		  END
+
 		BIND i + 1 TO i
-	END
+	  END
+
 	RETURN len(text)
 END FUNCTION index_of

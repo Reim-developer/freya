@@ -1,11 +1,11 @@
 COMMENT
-DESCRIPTION
-Enumerations, match, Maybe, and the iterator protocol: for-in over
-arrays, strings, ranges, and a user-defined iterator. A binding
-named after an enumeration variant declares the shadow with
-SHADOW; the variant stays available qualified.
-Run with: freya run examples/iterators.frey
-END DESCRIPTION
+	DESCRIPTION
+	Enumerations, match, Maybe, and the iterator protocol: for-in over
+	arrays, strings, ranges, and a user-defined iterator. A binding
+	named after an enumeration variant declares the shadow with
+	SHADOW; the variant stays available qualified.
+	Run with: freya run examples/iterators.frey
+	  END DESCRIPTION
 END COMMENT
 PRIVATE ENUMERATION Shape:
 	Circle(float)
@@ -21,39 +21,47 @@ IMPLEMENT Iterator OF integer FOR Counter:
 	PUBLIC FUNCTION next(MUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE Maybe OF integer:
 		IF SELF.current GREATER THAN OR EQUAL SELF.limit:
 			RETURN None
-		END
+		  END
+
 		IMMUTABLE VALUE VARIABLE value: integer = SELF.current
 		BIND SELF.current + 1 TO SELF.current
 		RETURN Some(value)
-	END FUNCTION next
+	  END FUNCTION next
 END IMPLEMENT Counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE shape: Shape = Shape::Circle(2.0)
-	print(MATCH shape { CASE Circle(IMMUTABLE VALUE radius) THEN radius * radius, CASE Point THEN 0.0 })
+	print(MATCH shape { CASE Circle(IMMUTABLE VALUE radius) THEN radius * radius,
+		CASE Point THEN 0.0 })
 	IMMUTABLE VALUE SHADOW VARIABLE Circle: integer = 9
 	print(Circle)
 	IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
 	MATCH maybe:
 		CASE Some(IMMUTABLE VALUE value):
 			print(value + 1)
-		END
+		  END
+
 		CASE None:
 			print(0)
-		END
-	END
+		  END
+	  END
+
 	FOR IMMUTABLE VALUE x: integer IN ARRAY 10, 20, 30 END:
 		print(x)
-	END
+	  END
+
 	FOR IMMUTABLE VALUE c: character IN "ab":
 		print(c)
-	END
+	  END
+
 	FOR IMMUTABLE VALUE i: integer IN 0..3:
 		print(i)
-	END
+	  END
+
 	MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(current: 0, limit: 3)
 	FOR IMMUTABLE VALUE n: integer IN counter:
 		print(n)
-	END
+	  END
+
 	print(counter.current)
 END FUNCTION main

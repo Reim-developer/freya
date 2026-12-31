@@ -2,78 +2,95 @@ FROM std IMPORT fs
 FROM hippo IMPORT assert
 
 COMMENT
-DESCRIPTION
-Fixture helpers: temporary directories a test owns and
-removes, and file comparisons that name the first
-differing byte. Setup and teardown stay explicit
-functions on the suite; these are the pieces they are
-built from.
-END DESCRIPTION
+	DESCRIPTION
+	Fixture helpers: temporary directories a test owns and
+	removes, and file comparisons that name the first
+	differing byte. Setup and teardown stay explicit
+	functions on the suite; these are the pieces they are
+	built from.
+	  END DESCRIPTION
 END COMMENT
 EXPORT CLASS TempDir:
 	EXPORT MUTABLE VALUE FIELD path: string
+
 	EXPORT CONSTRUCTOR(IMMUTABLE VALUE path: string):
 		BIND path TO SELF.path
-	END CONSTRUCTOR
-	EXPORT FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE Result OF integer AND
-		string:
+	  END CONSTRUCTOR
+
+	EXPORT FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
+		IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 		RETURN fs::write("{SELF.path}/{name}", content)
-	END FUNCTION write
+	  END FUNCTION write
+
 	EXPORT FUNCTION write_bytes(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
-		IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+		IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF integer AND
+		string:
 		RETURN fs::write_bytes("{SELF.path}/{name}", bytes)
-	END FUNCTION write_bytes
-	EXPORT FUNCTION read(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
+	  END FUNCTION write_bytes
+
+	EXPORT FUNCTION read(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
 		RETURN fs::read("{SELF.path}/{name}")
-	END FUNCTION read
-	EXPORT FUNCTION exists(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE boolean:
+	  END FUNCTION read
+
+	EXPORT FUNCTION exists(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE boolean:
 		RETURN fs::exists("{SELF.path}/{name}")
-	END FUNCTION exists
-	EXPORT FUNCTION join(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:
+	  END FUNCTION exists
+
+	EXPORT FUNCTION join(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:
 		RETURN "{SELF.path}/{name}"
-	END FUNCTION join
+	  END FUNCTION join
+
 	COMMENT
-	DESCRIPTION
-	Removes the tree. A missing tree is Success, so teardown
-	may call it unconditionally.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION cleanup(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+		DESCRIPTION
+		Removes the tree. A missing tree is Success, so teardown
+		may call it unconditionally.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION cleanup(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND
+		string:
 		RETURN fs::remove_all(SELF.path)
-	END FUNCTION cleanup
+	  END FUNCTION cleanup
 END CLASS TempDir
 
-EXPORT FUNCTION temp_dir(IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE Result OF TempDir AND string:
+EXPORT FUNCTION temp_dir(IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE Result OF TempDir AND
+	string:
 	MATCH fs::temp_dir(prefix):
 		CASE Success(IMMUTABLE VALUE path):
 			RETURN Success(NEW TempDir(path))
-		END
+		  END
+
 		CASE Failure(IMMUTABLE VALUE message):
 			RETURN Failure(message)
-		END
-	END
+		  END
+	  END
 END FUNCTION temp_dir
 
 COMMENT
-DESCRIPTION
-The empty string when both files hold identical bytes,
-else the first difference or the read failure.
-END DESCRIPTION
+	DESCRIPTION
+	The empty string when both files hold identical bytes,
+	else the first difference or the read failure.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION files_message(IMMUTABLE VALUE actual_path: string, IMMUTABLE VALUE expected_path: string) RETURNS IMMUTABLE VALUE string:
+EXPORT FUNCTION files_message(IMMUTABLE VALUE actual_path: string,
+	IMMUTABLE VALUE expected_path: string) RETURNS IMMUTABLE VALUE string:
 	MATCH fs::read_bytes(actual_path):
 		CASE Success(IMMUTABLE VALUE actual):
 			MATCH fs::read_bytes(expected_path):
 				CASE Success(IMMUTABLE VALUE expected):
 					RETURN assert::bytes_message(actual, expected)
-				END
+				  END
+
 				CASE Failure(IMMUTABLE VALUE message):
 					RETURN message
-				END
-			END
-		END
+				  END
+			  END
+		  END
+
 		CASE Failure(IMMUTABLE VALUE message):
 			RETURN message
-		END
-	END
+		  END
+	  END
 END FUNCTION files_message

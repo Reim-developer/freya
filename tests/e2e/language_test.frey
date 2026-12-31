@@ -5,16 +5,17 @@ FROM std IMPORT process
 FROM std IMPORT strings
 
 COMMENT
-DESCRIPTION
-Language semantics through the real binary: diagnostics,
-modules, traits, classes, reflection, and JIT differentials.
-END DESCRIPTION
+	DESCRIPTION
+	Language semantics through the real binary: diagnostics,
+	modules, traits, classes, reflection, and JIT differentials.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
 	IMMUTABLE VALUE VARIABLE type_error: process::Output =
-		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(\"before\")\n" +
-		"\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\n" + "END FUNCTION main\n", "run")
+		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tprint(\"before\")\n" + "\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\n" +
+		"END FUNCTION main\n", "run")
 	h.check("private type error blocks execution", type_error.status EQUAL 1 AND type_error
 		.stdout EQUAL EMPTY STRING AND type_error.stderr.contains("expected integer, found string"),
 		"rc={type_error.status} out={type_error.stdout} err={type_error.stderr}")
@@ -26,8 +27,10 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	h.check("division by zero", div_zero.status EQUAL 1 AND div_zero.stderr.contains(":2:") AND
 		div_zero.stderr.contains("division by zero"), "rc={div_zero.status} err={div_zero.stderr}")
 	IMMUTABLE VALUE VARIABLE recursion: process::Output =
-		h.program("PRIVATE FUNCTION f(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN f(n + 1)\n" +
-		"END FUNCTION f\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(f(0))\n" +
+		h
+		.program("PRIVATE FUNCTION f(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tRETURN f(n + 1)\n" + "END FUNCTION f\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(f(0))\n" +
 		"END FUNCTION main\n", "run")
 	h.check("recursion limit", recursion.status EQUAL 1 AND recursion.stderr
 		.contains("recursion limit"), "rc={recursion.status} err={recursion.stderr}")
@@ -36,7 +39,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		"\tPRIVATE MUTABLE VALUE FIELD items: ARRAY OF string\n" + "END STRUCTURE Bag\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tMUTABLE VALUE VARIABLE bag: Bag = NEW Bag(name: EMPTY STRING, items: ARRAY END)\n" +
-		"\tFOR IMMUTABLE VALUE i: integer IN 0..1000000:\n" + "\t\tIMMUTABLE VALUE VARIABLE s: string = \"fre\" + \"ya\"\n" +
+		"\tFOR IMMUTABLE VALUE i: integer IN 0..1000000:\n" +
+		"\t\tIMMUTABLE VALUE VARIABLE s: string = \"fre\" + \"ya\"\n" +
 		"\t\tBIND NEW Bag(name: s, items: ARRAY s, s END) TO bag\n" + "\tEND\n" +
 		"\tprint(bag.name)\n" + "\tprint(len(bag.items))\n" + "END FUNCTION main\n", "run")
 	h.check("allocation churn", churn.status EQUAL 0 AND churn.stdout EQUAL "freya\n2\n",
@@ -50,11 +54,11 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 END FUNCTION main
 
 COMMENT
-DESCRIPTION
-A declared native function type-checks from source alone.
-Running it with no host registration is a runtime error at
-the call site, with and without the JIT.
-END DESCRIPTION
+	DESCRIPTION
+	A declared native function type-checks from source alone.
+	Running it with no host registration is a runtime error at
+	the call site, with and without the JIT.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION host_declaration(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE dir: string = h.temp_dir("host")
@@ -65,12 +69,14 @@ PRIVATE FUNCTION host_declaration(MUTABLE VALUE h: harness::Harness) RETURNS IMM
 		"\tb.crate(\"lib\", root: \"lib.frey\")\n" + "\tRETURN b.graph(ARRAY END)\n" +
 		"END FUNCTION targets\n")
 	h.write(path::join(dir, "main.frey"), "FROM lib IMPORT lib\n" + "\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(lib::host_add(20, 22))\n" +
-		"END FUNCTION main\n")
-	IMMUTABLE VALUE VARIABLE checked: process::Output = h.run(ARRAY "check", path::join(dir, "main.frey") END)
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tprint(lib::host_add(20, 22))\n" + "END FUNCTION main\n")
+	IMMUTABLE VALUE VARIABLE checked: process::Output =
+		h.run(ARRAY "check", path::join(dir, "main.frey") END)
 	h.check("host declaration checks", checked.status EQUAL 0 AND checked.stdout EQUAL EMPTY STRING,
 		"rc={checked.status} err={checked.stderr}")
-	IMMUTABLE VALUE VARIABLE jit: process::Output = h.run(ARRAY "run", path::join(dir, "main.frey") END)
+	IMMUTABLE VALUE VARIABLE jit: process::Output =
+		h.run(ARRAY "run", path::join(dir, "main.frey") END)
 	h.check("host declaration unregistered jit", jit.status EQUAL 1 AND jit.stdout EQUAL
 		EMPTY STRING AND NOT jit.stderr.contains("lib.frey") AND jit.stderr
 		.contains(":4:8: error[E1006]: native function 'lib.host_add' is not registered"),
@@ -91,30 +97,31 @@ PRIVATE FUNCTION host_declaration(MUTABLE VALUE h: harness::Harness) RETURNS IMM
 	h.write(path::join(dir, "dup.frey"), "FROM lib IMPORT lib\n" + "FROM other IMPORT other\n" +
 		"\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(lib::host_add(1, 2) + other::host_add(3, 4))\n" + "END FUNCTION main\n")
-	IMMUTABLE VALUE VARIABLE dup: process::Output = h.run(ARRAY "check", path::join(dir, "dup.frey") END)
+	IMMUTABLE VALUE VARIABLE dup: process::Output =
+		h.run(ARRAY "check", path::join(dir, "dup.frey") END)
 	h.check("duplicate host registration name", dup.status EQUAL 1 AND dup.stderr
 		.contains("native function 'host_add' is already declared"),
 		"rc={dup.status} err={dup.stderr}")
 	h.write(path::join(dir, "fmt.frey"),
-		"PUBLIC NATIVE FUNCTION host_add( IMMUTABLE VALUE x:integer,IMMUTABLE VALUE y:integer ) RETURNS IMMUTABLE VALUE integer\n" + "\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(host_add(20,22))\n" +
-		"END FUNCTION main\n")
-	IMMUTABLE VALUE VARIABLE formatted_run: process::Output = h.run(ARRAY "fmt", path::join(dir, "fmt.frey") END)
+		"PUBLIC NATIVE FUNCTION host_add( IMMUTABLE VALUE x:integer,IMMUTABLE VALUE y:integer ) RETURNS IMMUTABLE VALUE integer\n" +
+		"\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tprint(host_add(20,22))\n" + "END FUNCTION main\n")
+	IMMUTABLE VALUE VARIABLE formatted_run: process::Output =
+		h.run(ARRAY "fmt", path::join(dir, "fmt.frey") END)
 	IMMUTABLE VALUE VARIABLE formatted: string = h.read(path::join(dir, "fmt.frey"))
 	h.check("host declaration formats", formatted_run.status EQUAL 0 AND formatted
 		.starts_with("PUBLIC NATIVE FUNCTION host_add(IMMUTABLE VALUE x: integer,\n\tIMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer\n"),
 		"rc={formatted_run.status} formatted={formatted}")
 	RETURN h
-
 END FUNCTION host_declaration
 
 COMMENT
-DESCRIPTION
-Source files with LF, CRLF, CR, or mixed line endings lex
-identically, and print terminates lines with a single LF
-byte on every platform. Captured output is compared as
-exact text: a stray CR would show in the comparison.
-END DESCRIPTION
+	DESCRIPTION
+	Source files with LF, CRLF, CR, or mixed line endings lex
+	identically, and print terminates lines with a single LF
+	byte on every platform. Captured output is compared as
+	exact text: a stray CR would show in the comparison.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION line_endings(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE labels: ARRAY OF string = ARRAY "LF", "CRLF", "CR" END
@@ -138,9 +145,9 @@ PRIVATE FUNCTION line_endings(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTAB
 		h.check("{labels AT i} source diagnostic position", diagnosed.status EQUAL 1 AND diagnosed
 			.stderr.contains(":2:11: error["), "rc={diagnosed.status} err={diagnosed.stderr}")
 		BIND i + 1 TO i
-	END
-	RETURN h
+	  END
 
+	RETURN h
 END FUNCTION line_endings
 
 PRIVATE FUNCTION modules(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
@@ -168,8 +175,8 @@ PRIVATE FUNCTION modules(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		"\tIMMUTABLE VALUE VARIABLE shape: shapes::Shape = shapes::Shape::Circle(3.0)\n" +
 		"\tprint(MATCH shape {{ CASE shapes::Shape::Circle(IMMUTABLE VALUE r) THEN r, CASE shapes::Shape::Point THEN 0.0 })\n" +
 		"\tMUTABLE VALUE VARIABLE counter: shapes::Counter = NEW shapes::Counter(current: 0, limit: 2)\n" +
-		"\tFOR IMMUTABLE VALUE n: integer IN counter:\n" + "\t\tprint(n)\n" + "\tEND\n" + "END FUNCTION main\n" END,
-		"main.frey", "run")
+		"\tFOR IMMUTABLE VALUE n: integer IN counter:\n" + "\t\tprint(n)\n" + "\tEND\n" +
+		"END FUNCTION main\n" END, "main.frey", "run")
 	h.check("module enumeration and iterator", enum_iterator.status EQUAL 0 AND enum_iterator
 		.stdout EQUAL "3\n0\n1\n",
 		"rc={enum_iterator.status} out={enum_iterator.stdout} err={enum_iterator.stderr}")
@@ -178,31 +185,34 @@ PRIVATE FUNCTION modules(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
 		"\tPUBLIC FUNCTION label(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:\n" +
 		"\t\tRETURN \"[\" + SELF.show() + \"]\"\n" + "\tEND FUNCTION label\n" + "END TRAIT Show\n",
-		"FROM show IMPORT show\n" + "PRIVATE STRUCTURE Vec:\n" + "\tPUBLIC MUTABLE VALUE FIELD x: integer\n" +
-		"END STRUCTURE Vec\n" + "IMPLEMENT show::Show FOR Vec:\n" +
-		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Vec) RETURNS IMMUTABLE VALUE string:\n" + "\t\tRETURN \"vec\"\n" +
-		"\tEND FUNCTION show\n" + "END IMPLEMENT Vec\n" +
+		"FROM show IMPORT show\n" + "PRIVATE STRUCTURE Vec:\n" +
+		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "END STRUCTURE Vec\n" +
+		"IMPLEMENT show::Show FOR Vec:\n" +
+		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Vec) RETURNS IMMUTABLE VALUE string:\n" +
+		"\t\tRETURN \"vec\"\n" + "\tEND FUNCTION show\n" + "END IMPLEMENT Vec\n" +
 		"PRIVATE GENERIC FUNCTION describe(IMMUTABLE VALUE value: T) WHERE T: show::Show RETURNS IMMUTABLE VALUE string:\n" +
 		"\tRETURN value.label()\n" + "END FUNCTION describe\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(describe OF Vec(NEW Vec(x: 1)))\n" +
-		"END FUNCTION main\n" END, "main.frey", "run")
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tprint(describe OF Vec(NEW Vec(x: 1)))\n" + "END FUNCTION main\n" END, "main.frey", "run")
 	h.check("module trait", module_trait.status EQUAL 0 AND module_trait.stdout EQUAL "[vec]\n",
 		"rc={module_trait.status} out={module_trait.stdout} err={module_trait.stderr}")
 	IMMUTABLE VALUE VARIABLE cycle: process::Output =
 		h.module_program(ARRAY "a.frey", "b.frey" END, ARRAY "FROM b IMPORT b\n" +
-		"PUBLIC FUNCTION a() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN b::b()\n" + "END FUNCTION a\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(a())\n" + "END FUNCTION main\n",
-		"FROM a IMPORT a\n" + "PUBLIC FUNCTION b() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN a::a()\n" +
+		"PUBLIC FUNCTION a() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN b::b()\n" +
+		"END FUNCTION a\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tprint(a())\n" + "END FUNCTION main\n", "FROM a IMPORT a\n" +
+		"PUBLIC FUNCTION b() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN a::a()\n" +
 		"END FUNCTION b\n" END, "a.frey", "run")
 	h.check("import cycle diagnosed", cycle.status EQUAL 1 AND cycle.stderr
 		.contains("import cycle:") AND cycle.stderr.contains("a.frey") AND cycle.stderr
 		.contains("b.frey"), "rc={cycle.status} err={cycle.stderr}")
 	IMMUTABLE VALUE VARIABLE imported: process::Output =
 		h.module_program(ARRAY "bad.frey", "main.frey" END,
-		ARRAY "PUBLIC FUNCTION f() RETURNS IMMUTABLE VALUE integer:\n" + "\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\n" +
-		"\tRETURN x\n" + "END FUNCTION f\n", "FROM bad IMPORT bad\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(\"before\")\n" +
-		"\tprint(bad::f())\n" + "END FUNCTION main\n" END, "main.frey", "run")
+		ARRAY "PUBLIC FUNCTION f() RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\n" + "\tRETURN x\n" + "END FUNCTION f\n",
+		"FROM bad IMPORT bad\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tprint(\"before\")\n" + "\tprint(bad::f())\n" + "END FUNCTION main\n" END, "main.frey",
+		"run")
 	h.check("imported type error blocks execution", imported.status EQUAL 1 AND imported
 		.stdout EQUAL EMPTY STRING AND imported.stderr.contains("bad.frey:2:"),
 		"rc={imported.status} out={imported.stdout} err={imported.stderr}")
@@ -210,31 +220,33 @@ PRIVATE FUNCTION modules(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		h.module_program(ARRAY "lib.frey", "main.frey" END,
 		ARRAY "PUBLIC IMMUTABLE VALUE CONSTANT LIMIT: integer = 40\n" +
 		"PUBLIC TYPE IntegerFunction = Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer\n" +
-		"PUBLIC FUNCTION double(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN n * 2\n" +
-		"END FUNCTION double\n", "FROM lib IMPORT lib\n" +
+		"PUBLIC FUNCTION double(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tRETURN n * 2\n" + "END FUNCTION double\n", "FROM lib IMPORT lib\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tIMMUTABLE VALUE VARIABLE f: lib::IntegerFunction = lib::double\n" + "\tprint(f(1) + lib::LIMIT)\n" +
-		"END FUNCTION main\n" END, "main.frey", "run")
+		"\tIMMUTABLE VALUE VARIABLE f: lib::IntegerFunction = lib::double\n" +
+		"\tprint(f(1) + lib::LIMIT)\n" + "END FUNCTION main\n" END, "main.frey", "run")
 	h.check("module const alias function value", const_alias.status EQUAL 0 AND const_alias
 		.stdout EQUAL "42\n",
 		"rc={const_alias.status} out={const_alias.stdout} err={const_alias.stderr}")
 	RETURN h
-
 END FUNCTION modules
 
 PRIVATE FUNCTION traits(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE supertrait: process::Output =
-		h.program("PRIVATE TRAIT Show:\n" + "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
+		h.program("PRIVATE TRAIT Show:\n" +
+		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
 		"END TRAIT Show\n" + "PRIVATE TRAIT Named: Show:\n" +
 		"\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
 		"\tPUBLIC FUNCTION describe(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:\n" +
 		"\t\tRETURN SELF.name() + \"=\" + SELF.show()\n" + "\tEND FUNCTION describe\n" +
-		"END TRAIT Named\n" + "PRIVATE STRUCTURE Tag:\n" + "\tPRIVATE MUTABLE VALUE FIELD text: string\n" +
-		"END STRUCTURE Tag\n" + "IMPLEMENT Show FOR Tag:\n" +
-		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:\n" + "\t\tRETURN SELF.text\n" +
-		"\tEND FUNCTION show\n" + "END IMPLEMENT Tag\n" + "IMPLEMENT Named FOR Tag:\n" +
-		"\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:\n" + "\t\tRETURN \"tag\"\n" +
-		"\tEND FUNCTION name\n" + "END IMPLEMENT Tag\n" +
+		"END TRAIT Named\n" + "PRIVATE STRUCTURE Tag:\n" +
+		"\tPRIVATE MUTABLE VALUE FIELD text: string\n" + "END STRUCTURE Tag\n" +
+		"IMPLEMENT Show FOR Tag:\n" +
+		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:\n" +
+		"\t\tRETURN SELF.text\n" + "\tEND FUNCTION show\n" + "END IMPLEMENT Tag\n" +
+		"IMPLEMENT Named FOR Tag:\n" +
+		"\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:\n" +
+		"\t\tRETURN \"tag\"\n" + "\tEND FUNCTION name\n" + "END IMPLEMENT Tag\n" +
 		"PRIVATE GENERIC FUNCTION render(IMMUTABLE VALUE value: T) WHERE T: Named RETURNS IMMUTABLE VALUE string:\n" +
 		"\tRETURN value.describe() + \" \" + value.show()\n" + "END FUNCTION render\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
@@ -242,23 +254,27 @@ PRIVATE FUNCTION traits(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VAL
 	h.check("supertrait bound and default", supertrait.status EQUAL 0 AND supertrait.stdout EQUAL
 		"tag=x x\n", "rc={supertrait.status} out={supertrait.stdout} err={supertrait.stderr}")
 	IMMUTABLE VALUE VARIABLE missing: process::Output =
-		h.program("PRIVATE TRAIT Show:\n" + "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
+		h.program("PRIVATE TRAIT Show:\n" +
+		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
 		"END TRAIT Show\n" + "PRIVATE TRAIT Named: Show:\n" +
-		"\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" + "END TRAIT Named\n" +
-		"PRIVATE STRUCTURE Tag:\n" + "\tPRIVATE MUTABLE VALUE FIELD text: string\n" + "END STRUCTURE Tag\n" +
-		"IMPLEMENT Named FOR Tag:\n" + "\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:\n" +
+		"\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
+		"END TRAIT Named\n" + "PRIVATE STRUCTURE Tag:\n" +
+		"\tPRIVATE MUTABLE VALUE FIELD text: string\n" + "END STRUCTURE Tag\n" +
+		"IMPLEMENT Named FOR Tag:\n" +
+		"\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:\n" +
 		"\t\tRETURN \"tag\"\n" + "\tEND FUNCTION name\n" + "END IMPLEMENT Tag\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(\"hi\")\n" + "END FUNCTION main\n",
-		"check")
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(\"hi\")\n" +
+		"END FUNCTION main\n", "check")
 	h.check("missing supertrait implement diagnosed", missing.status EQUAL 1 AND missing.stderr
 		.contains("requires Tag to implement supertrait Show"),
 		"rc={missing.status} err={missing.stderr}")
 	IMMUTABLE VALUE VARIABLE cycle: process::Output =
-		h.program("PRIVATE TRAIT A: B:\n" + "\tPUBLIC FUNCTION a(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer\n" +
+		h.program("PRIVATE TRAIT A: B:\n" +
+		"\tPUBLIC FUNCTION a(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer\n" +
 		"END TRAIT A\n" + "PRIVATE TRAIT B: A:\n" +
-		"\tPUBLIC FUNCTION b(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer\n" + "END TRAIT B\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(\"hi\")\n" + "END FUNCTION main\n",
-		"check")
+		"\tPUBLIC FUNCTION b(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer\n" +
+		"END TRAIT B\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tprint(\"hi\")\n" + "END FUNCTION main\n", "check")
 	h.check("supertrait cycle diagnosed", cycle.status EQUAL 1 AND cycle.stderr
 		.contains("is its own supertrait"), "rc={cycle.status} err={cycle.stderr}")
 	IMMUTABLE VALUE VARIABLE dynamic_run: process::Output = h.program(DYNAMIC_SOURCE, "run")
@@ -266,22 +282,24 @@ PRIVATE FUNCTION traits(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VAL
 		.stdout EQUAL "a\nb\n2\n1\n2\n",
 		"rc={dynamic_run.status} out={dynamic_run.stdout} err={dynamic_run.stderr}")
 	IMMUTABLE VALUE VARIABLE dynamic_missing: process::Output =
-		h.program("PRIVATE TRAIT Show:\n" + "\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
-		"END TRAIT Show\n" + "PRIVATE STRUCTURE Tag:\n" + "\tPRIVATE MUTABLE VALUE FIELD text: string\n" +
-		"END STRUCTURE Tag\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tIMMUTABLE VALUE VARIABLE x: DYNAMIC Show = NEW Tag(text: \"a\")\n" + "\tprint(x.show())\n" +
-		"END FUNCTION main\n", "check")
+		h.program("PRIVATE TRAIT Show:\n" +
+		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
+		"END TRAIT Show\n" + "PRIVATE STRUCTURE Tag:\n" +
+		"\tPRIVATE MUTABLE VALUE FIELD text: string\n" + "END STRUCTURE Tag\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tIMMUTABLE VALUE VARIABLE x: DYNAMIC Show = NEW Tag(text: \"a\")\n" +
+		"\tprint(x.show())\n" + "END FUNCTION main\n", "check")
 	h.check("dynamic missing implement diagnosed", dynamic_missing.status EQUAL 1 AND
 		dynamic_missing.stderr.contains("does not implement trait Show"),
 		"rc={dynamic_missing.status} err={dynamic_missing.stderr}")
 	IMMUTABLE VALUE VARIABLE dynamic_unsafe: process::Output =
-		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tIMMUTABLE VALUE VARIABLE x: DYNAMIC Eq = 3\n" +
-		"\tprint(\"hi\")\n" + "END FUNCTION main\n", "check")
+		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tIMMUTABLE VALUE VARIABLE x: DYNAMIC Eq = 3\n" + "\tprint(\"hi\")\n" +
+		"END FUNCTION main\n", "check")
 	h.check("dynamic non-object-safe diagnosed", dynamic_unsafe.status EQUAL 1 AND dynamic_unsafe
 		.stderr.contains("DYNAMIC Eq is not allowed") AND dynamic_unsafe.stderr
 		.contains("object-safe"), "rc={dynamic_unsafe.status} err={dynamic_unsafe.stderr}")
 	RETURN h
-
 END FUNCTION traits
 
 PRIVATE FUNCTION classes(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
@@ -292,30 +310,41 @@ PRIVATE FUNCTION classes(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 	IMMUTABLE VALUE VARIABLE labels: ARRAY OF string =
 		ARRAY "PRIVATE CLASS PRIVATE MUTABLE VALUE FIELD diagnosed", "PRIVATE CLASS PRIVATE method diagnosed", "PRIVATE CLASS brace construction diagnosed", "PRIVATE CLASS STATIC on instance diagnosed", "PRIVATE CLASS read-only PROPERTY diagnosed", "PRIVATE CLASS CONSTRUCTOR uninitialized field diagnosed" END
 	IMMUTABLE VALUE VARIABLE sources: ARRAY OF string = ARRAY "PRIVATE CLASS P:\n" +
-		"\tPRIVATE MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" + "END CLASS P\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tIMMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" +
-		"\tprint(p.x)\n" + "END FUNCTION main\n", "PRIVATE CLASS P:\n" +
-		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" +
-		"\tPRIVATE FUNCTION hidden(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:\n" + "\t\tRETURN 1\n" +
-		"\tEND FUNCTION hidden\n" + "END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tPRIVATE MUTABLE VALUE FIELD x: integer\n" +
+		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" +
+		"\tEND CONSTRUCTOR\n" + "END CLASS P\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tIMMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" + "\tprint(p.x)\n" +
+		"END FUNCTION main\n", "PRIVATE CLASS P:\n" + "\tPUBLIC MUTABLE VALUE FIELD x: integer\n" +
+		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" +
+		"\tEND CONSTRUCTOR\n" +
+		"\tPRIVATE FUNCTION hidden(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:\n" +
+		"\t\tRETURN 1\n" + "\tEND FUNCTION hidden\n" + "END CLASS P\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tIMMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" + "\tprint(p.hidden())\n" +
 		"END FUNCTION main\n", "PRIVATE CLASS P:\n" + "\tPRIVATE MUTABLE VALUE FIELD x: integer\n" +
-		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" + "END CLASS P\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tIMMUTABLE VALUE VARIABLE p: P = P {{ x: 1 }\n" +
-		"\tprint(1)\n" + "END FUNCTION main\n", "PRIVATE CLASS P:\n" +
-		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" +
-		"\tPUBLIC STATIC FUNCTION zero() RETURNS IMMUTABLE VALUE SELF:\n" + "\t\tRETURN NEW P(0)\n" +
-		"\tEND FUNCTION zero\n" + "END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" +
+		"\tEND CONSTRUCTOR\n" + "END CLASS P\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tIMMUTABLE VALUE VARIABLE p: P = P {{ x: 1 }\n" + "\tprint(1)\n" +
+		"END FUNCTION main\n", "PRIVATE CLASS P:\n" + "\tPUBLIC MUTABLE VALUE FIELD x: integer\n" +
+		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" +
+		"\tEND CONSTRUCTOR\n" + "\tPUBLIC STATIC FUNCTION zero() RETURNS IMMUTABLE VALUE SELF:\n" +
+		"\t\tRETURN NEW P(0)\n" + "\tEND FUNCTION zero\n" + "END CLASS P\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tIMMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" + "\tprint(p.zero())\n" +
 		"END FUNCTION main\n", "PRIVATE CLASS P:\n" + "\tPRIVATE MUTABLE VALUE FIELD x: integer\n" +
-		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" + "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n" +
+		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" +
+		"\tEND CONSTRUCTOR\n" + "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n" +
 		"\t\tRETURN SELF.x * 2\n" + "\tEND PROPERTY doubled\n" + "END CLASS P\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" +
-		"\tBIND 4 TO p.doubled\n" + "END FUNCTION main\n", "PRIVATE TRAIT Show:\n" +
-		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" + "END TRAIT Show\n" +
-		"PRIVATE CLASS P:\n" + "\tPRIVATE MUTABLE VALUE FIELD s: DYNAMIC Show\n" + "\tPUBLIC CONSTRUCTOR()\n" +
-		"END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(1)\n" +
-		"END FUNCTION main\n", END
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" + "\tBIND 4 TO p.doubled\n" +
+		"END FUNCTION main\n", "PRIVATE TRAIT Show:\n" +
+		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
+		"END TRAIT Show\n" + "PRIVATE CLASS P:\n" +
+		"\tPRIVATE MUTABLE VALUE FIELD s: DYNAMIC Show\n" + "\tPUBLIC CONSTRUCTOR()\n" +
+		"END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tprint(1)\n" + "END FUNCTION main\n", END
 	IMMUTABLE VALUE VARIABLE needles: ARRAY OF string =
 		ARRAY "field 'x' of class 'P' is private", "method 'hidden' of class 'P' is private", "expected a newline after the statement", "is static; call it as", "is read-only", "does not initialize field(s) 's'" END
 	MUTABLE VALUE VARIABLE i: integer = 0
@@ -324,31 +353,33 @@ PRIVATE FUNCTION classes(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		h.check(labels AT i, diagnosed.status EQUAL 1 AND diagnosed.stderr.contains(needles AT i),
 			"rc={diagnosed.status} err={diagnosed.stderr}")
 		BIND i + 1 TO i
-	END
+	  END
+
 	IMMUTABLE VALUE VARIABLE property_update: process::Output =
 		h.program("PRIVATE CLASS P:\n" + "\tPRIVATE MUTABLE VALUE FIELD x: integer\n" +
-		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" + "\tEND CONSTRUCTOR\n" + "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n" +
+		"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):\n" + "\t\tBIND x TO SELF.x\n" +
+		"\tEND CONSTRUCTOR\n" + "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n" +
 		"\t\tRETURN SELF.x * 2\n" + "\tEND PROPERTY doubled\n" +
-		"\tPUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):\n" + "\t\tBIND value TO SELF.x\n" +
-		"\tEND PROPERTY doubled\n" + "END CLASS P\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tPUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):\n" +
+		"\t\tBIND value TO SELF.x\n" + "\tEND PROPERTY doubled\n" + "END CLASS P\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" + "\tBIND p.doubled + 4 TO p.doubled\n" +
 		"\tprint(p.doubled)\n" + "END FUNCTION main\n", "run")
 	h.check("property read then BIND through setter", property_update.status EQUAL 0 AND
 		property_update.stdout EQUAL "12\n",
 		"rc={property_update.status} out={property_update.stdout} err={property_update.stderr}")
 	RETURN h
-
 END FUNCTION classes
 
 COMMENT
-DESCRIPTION
-Controlled reflection: registry lookup, generic
-declaration and instantiation, cyclic types, dynamic concrete
-name and call by name (with argument conversion and
-mutable variable self write-back), private field denial and
-serialization exclusion, and hostile unknown names and
-shape mismatches as Failure/None values.
-END DESCRIPTION
+	DESCRIPTION
+	Controlled reflection: registry lookup, generic
+	declaration and instantiation, cyclic types, dynamic concrete
+	name and call by name (with argument conversion and
+	mutable variable self write-back), private field denial and
+	serialization exclusion, and hostile unknown names and
+	shape mismatches as Failure/None values.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION reflection(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE reflected: process::Output = h.program(REFLECT_SOURCE, "run")
@@ -357,7 +388,6 @@ PRIVATE FUNCTION reflection(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE
 		"true\nT\nBox OF integer\ninteger\n2\nfield 'secret' of class Counter is private; reflection does not bypass visibility\ntype Counter has no field 'nope'\n{{\"n\":1}\nCounter\n6\n7\ntrait Bump has no method 'nope' to call by name\nJSON value does not match the reflected type: expected object\nJSON value does not match the reflected type: expected object\n",
 		"rc={reflected.status} out={reflected.stdout} err={reflected.stderr}")
 	RETURN h
-
 END FUNCTION reflection
 
 PRIVATE FUNCTION differentials(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
@@ -367,108 +397,139 @@ PRIVATE FUNCTION differentials(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTA
 	h.differential("reflection", REFLECT_SOURCE)
 	h.differential("dynamic hot loop", "PRIVATE TRAIT Bump:\n" +
 		"\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer\n" +
-		"END TRAIT Bump\n" + "PRIVATE STRUCTURE Counter:\n" + "\tPRIVATE MUTABLE VALUE FIELD n: integer\n" +
-		"END STRUCTURE Counter\n" + "IMPLEMENT Bump FOR Counter:\n" +
+		"END TRAIT Bump\n" + "PRIVATE STRUCTURE Counter:\n" +
+		"\tPRIVATE MUTABLE VALUE FIELD n: integer\n" + "END STRUCTURE Counter\n" +
+		"IMPLEMENT Bump FOR Counter:\n" +
 		"\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE integer:\n" +
 		"\t\tBIND SELF.n + 1 TO SELF.n\n" + "\t\tRETURN SELF.n\n" + "\tEND FUNCTION bump\n" +
 		"END IMPLEMENT Counter\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" + "\tFOR IMMUTABLE VALUE i: integer IN 0..5000:\n" +
+		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" +
+		"\tFOR IMMUTABLE VALUE i: integer IN 0..5000:\n" +
 		"\t\tMUTABLE VALUE VARIABLE c: DYNAMIC Bump = NEW Counter(n: i)\n" +
 		"\t\tBIND total + c.bump() TO total\n" + "\tEND\n" + "\tprint(total)\n" +
 		"END FUNCTION main\n")
-	h.differential("overflow", "PRIVATE FUNCTION boom(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
-		"\tRETURN n + 1\n" + "END FUNCTION boom\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" + "\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n" +
-		"\t\tBIND total + boom(i) TO total\n" + "\tEND\n" + "\tprint(boom(9223372036854775807))\n" +
+	h.differential("overflow",
+		"PRIVATE FUNCTION boom(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tRETURN n + 1\n" + "END FUNCTION boom\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" +
+		"\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n" + "\t\tBIND total + boom(i) TO total\n" +
+		"\tEND\n" + "\tprint(boom(9223372036854775807))\n" + "END FUNCTION main\n")
+	h.differential("div zero",
+		"PRIVATE FUNCTION DIV(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tRETURN a / b\n" + "END FUNCTION DIV\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" +
+		"\tFOR IMMUTABLE VALUE i: integer IN 1..200:\n" + "\t\tBIND total + DIV(i, 2) TO total\n" +
+		"\tEND\n" + "\tprint(DIV(1, 0))\n" + "END FUNCTION main\n")
+	h.differential("recursion limit",
+		"PRIVATE FUNCTION f(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tRETURN f(n + 1)\n" + "END FUNCTION f\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(f(0))\n" +
 		"END FUNCTION main\n")
-	h.differential("div zero", "PRIVATE FUNCTION DIV(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n" +
-		"\tRETURN a / b\n" + "END FUNCTION DIV\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" + "\tFOR IMMUTABLE VALUE i: integer IN 1..200:\n" +
-		"\t\tBIND total + DIV(i, 2) TO total\n" + "\tEND\n" + "\tprint(DIV(1, 0))\n" +
-		"END FUNCTION main\n")
-	h.differential("recursion limit", "PRIVATE FUNCTION f(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
-		"\tRETURN f(n + 1)\n" + "END FUNCTION f\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tprint(f(0))\n" + "END FUNCTION main\n")
-	h.differential("closures and adapters", "PRIVATE FUNCTION hot(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
-		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" + "\tFOR IMMUTABLE VALUE i: integer IN 0..n:\n" +
-		"\t\tBIND total + i TO total\n" + "\tEND\n" + "\tRETURN total\n" + "END FUNCTION hot\n" +
+	h.differential("closures and adapters",
+		"PRIVATE FUNCTION hot(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" +
+		"\tFOR IMMUTABLE VALUE i: integer IN 0..n:\n" + "\t\tBIND total + i TO total\n" +
+		"\tEND\n" + "\tRETURN total\n" + "END FUNCTION hot\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tIMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + hot(10)\n" +
 		"\tprint((0..200).map(add).sum())\n" + "END FUNCTION main\n")
 	h.differential("explicit captures", "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tMUTABLE VALUE VARIABLE count: integer = 0\n" + "\tIMMUTABLE VALUE VARIABLE total: integer = 40\n" +
+		"\tMUTABLE VALUE VARIABLE count: integer = 0\n" +
+		"\tIMMUTABLE VALUE VARIABLE total: integer = 40\n" +
 		"\tIMMUTABLE VALUE VARIABLE bump: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE count, IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n" +
 		"\t\tBIND count + x TO count\n" + "\t\tRETURN count + total\n" + "\tEND\n" +
 		"\tprint((0..200).map(bump).sum())\n" + "\tprint(count)\n" + "END FUNCTION main\n")
 	h.differential("default and named hot",
 		"PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer = 10) RETURNS IMMUTABLE VALUE integer:\n" +
-		"\tRETURN a + b\n" + "END FUNCTION add\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" + "\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n" +
+		"\tRETURN a + b\n" + "END FUNCTION add\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" +
+		"\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n" +
 		"\t\tBIND total + (add(i) + add(b: 1, a: i)) TO total\n" + "\tEND\n" + "\tprint(total)\n" +
 		"END FUNCTION main\n")
 	h.differential("try propagation",
 		"PRIVATE FUNCTION half(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE Maybe OF integer:\n" +
 		"\tRETURN CHOOSE Some(n / 2) WHEN n % 2 EQUAL 0 OTHERWISE None\n" + "END FUNCTION half\n" +
 		"PRIVATE FUNCTION quarter(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE Maybe OF integer:\n" +
-		"\tIMMUTABLE VALUE VARIABLE h: integer = half(n) OTHERWISE ABSENT\n" + "\tRETURN half(h)\n" +
-		"END FUNCTION quarter\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n" + "\t\tMATCH quarter(i * 4):\n" + "\t\t\tCASE Some(IMMUTABLE VALUE v):\n" +
-		"\t\t\t\tprint(v)\n" + "\t\t\tEND\n" + "\t\t\tCASE None:\n" + "\t\t\t\tprint(-1)\n" +
-		"\t\t\tEND\n" + "\t\tEND\n" + "\tEND\n" + "END FUNCTION main\n")
+		"\tIMMUTABLE VALUE VARIABLE h: integer = half(n) OTHERWISE ABSENT\n" +
+		"\tRETURN half(h)\n" + "END FUNCTION quarter\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n" + "\t\tMATCH quarter(i * 4):\n" +
+		"\t\t\tCASE Some(IMMUTABLE VALUE v):\n" + "\t\t\t\tprint(v)\n" + "\t\t\tEND\n" +
+		"\t\t\tCASE None:\n" + "\t\t\t\tprint(-1)\n" + "\t\t\tEND\n" + "\t\tEND\n" + "\tEND\n" +
+		"END FUNCTION main\n")
 	h.differential("tuples interpolation variadic",
 		"PRIVATE FUNCTION sum(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE integer:\n" +
-		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" + "\tFOR IMMUTABLE VALUE v: integer IN values:\n" +
-		"\t\tBIND total + v TO total\n" + "\tEND\n" + "\tRETURN total\n" + "END FUNCTION sum\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n" +
+		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" +
+		"\tFOR IMMUTABLE VALUE v: integer IN values:\n" + "\t\tBIND total + v TO total\n" +
+		"\tEND\n" + "\tRETURN total\n" + "END FUNCTION sum\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n" +
 		"\t\tIMMUTABLE VALUE VARIABLE pair: (integer, integer) = (i, sum(i, 1, 2))\n" +
 		"\t\tprint(\"{{pair.0}:{{pair.1}\")\n" + "\tEND\n" + "END FUNCTION main\n")
 	h.differential("std exit through hot caller",
-		"PRIVATE FUNCTION boom(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" + "\tIF n GREATER THAN 150:\n" +
-		"\t\texit(7)\n" + "\tEND\n" + "\tRETURN n\n" + "END FUNCTION boom\n" +
-		"PRIVATE FUNCTION hot(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN boom(n) + 1\n" +
-		"END FUNCTION hot\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" + "\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n" +
-		"\t\tBIND total + hot(i) TO total\n" + "\tEND\n" + "\tprint(total)\n" +
-		"END FUNCTION main\n")
+		"PRIVATE FUNCTION boom(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tIF n GREATER THAN 150:\n" + "\t\texit(7)\n" + "\tEND\n" + "\tRETURN n\n" +
+		"END FUNCTION boom\n" +
+		"PRIVATE FUNCTION hot(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tRETURN boom(n) + 1\n" + "END FUNCTION hot\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" +
+		"\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n" + "\t\tBIND total + hot(i) TO total\n" +
+		"\tEND\n" + "\tprint(total)\n" + "END FUNCTION main\n")
 	RETURN h
 END FUNCTION differentials
 
 PRIVATE IMMUTABLE VALUE CONSTANT DYNAMIC_SOURCE: string = "PRIVATE TRAIT Show:\n" +
-	"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" + "END TRAIT Show\n" +
-	"PRIVATE TRAIT Named: Show:\n" + "\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
-	"END TRAIT Named\n" + "PRIVATE STRUCTURE Tag:\n" + "\tPRIVATE MUTABLE VALUE FIELD text: string\n" +
-	"END STRUCTURE Tag\n" + "IMPLEMENT Show FOR Tag:\n" +
-	"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:\n" + "\t\tRETURN SELF.text\n" +
-	"\tEND FUNCTION show\n" + "END IMPLEMENT Tag\n" + "IMPLEMENT Named FOR Tag:\n" +
-	"\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:\n" + "\t\tRETURN \"tag\"\n" +
-	"\tEND FUNCTION name\n" + "END IMPLEMENT Tag\n" + "PRIVATE STRUCTURE Countdown:\n" +
-	"\tPRIVATE MUTABLE VALUE FIELD n: integer\n" + "END STRUCTURE Countdown\n" +
-	"IMPLEMENT Iterator OF integer FOR Countdown:\n" +
+	"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
+	"END TRAIT Show\n" + "PRIVATE TRAIT Named: Show:\n" +
+	"\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
+	"END TRAIT Named\n" + "PRIVATE STRUCTURE Tag:\n" +
+	"\tPRIVATE MUTABLE VALUE FIELD text: string\n" + "END STRUCTURE Tag\n" +
+	"IMPLEMENT Show FOR Tag:\n" +
+	"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:\n" +
+	"\t\tRETURN SELF.text\n" + "\tEND FUNCTION show\n" + "END IMPLEMENT Tag\n" +
+	"IMPLEMENT Named FOR Tag:\n" +
+	"\tPUBLIC FUNCTION name(IMMUTABLE VALUE SELF: Tag) RETURNS IMMUTABLE VALUE string:\n" +
+	"\t\tRETURN \"tag\"\n" + "\tEND FUNCTION name\n" + "END IMPLEMENT Tag\n" +
+	"PRIVATE STRUCTURE Countdown:\n" + "\tPRIVATE MUTABLE VALUE FIELD n: integer\n" +
+	"END STRUCTURE Countdown\n" + "IMPLEMENT Iterator OF integer FOR Countdown:\n" +
 	"\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: Countdown) RETURNS IMMUTABLE VALUE Maybe OF integer:\n" +
 	"\t\tIF SELF.n LESS THAN OR EQUAL 0:\n" + "\t\t\tRETURN None\n" + "\t\tEND\n" +
 	"\t\tIMMUTABLE VALUE VARIABLE v: integer = SELF.n\n" + "\t\tBIND SELF.n - 1 TO SELF.n\n" +
 	"\t\tRETURN Some(v)\n" + "\tEND FUNCTION next\n" + "END IMPLEMENT Countdown\n" +
-	"PRIVATE GENERATOR FUNCTION gen() RETURNS IMMUTABLE VALUE Iterator OF integer:\n" + "\tYIELD 10\n" +
-	"\tYIELD 20\n" + "END FUNCTION gen\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+	"PRIVATE GENERATOR FUNCTION gen() RETURNS IMMUTABLE VALUE Iterator OF integer:\n" +
+	"\tYIELD 10\n" + "\tYIELD 20\n" + "END FUNCTION gen\n" +
+	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 	"\tIMMUTABLE VALUE VARIABLE items: ARRAY OF DYNAMIC Show = ARRAY NEW Tag(text: \"a\") END\n" +
-	"\tprint(items AT 0.show())\n" + "\tIMMUTABLE VALUE VARIABLE named: DYNAMIC Named = NEW Tag(text: \"b\")\n" +
+	"\tprint(items AT 0.show())\n" +
+	"\tIMMUTABLE VALUE VARIABLE named: DYNAMIC Named = NEW Tag(text: \"b\")\n" +
 	"\tIMMUTABLE VALUE VARIABLE up: DYNAMIC Show = named\n" + "\tprint(up.show())\n" +
 	"\tMUTABLE VALUE VARIABLE it: DYNAMIC Iterator OF integer = NEW Countdown(n: 2)\n" +
 	"\tFOR IMMUTABLE VALUE n: integer IN it:\n" + "\t\tprint(n)\n" + "\tEND\n" +
-	"\tMUTABLE VALUE VARIABLE g: DYNAMIC Iterator OF integer = gen()\n" + "\tprint(len(g.collect()))\n" +
-	"END FUNCTION main\n"
+	"\tMUTABLE VALUE VARIABLE g: DYNAMIC Iterator OF integer = gen()\n" +
+	"\tprint(len(g.collect()))\n" + "END FUNCTION main\n"
 PRIVATE IMMUTABLE VALUE CONSTANT CLASS_SOURCE: string = "FROM std IMPORT typing\n" +
-	"PRIVATE CLASS Counter:\n" + "\tPRIVATE MUTABLE VALUE FIELD n: integer\n" + "\tPUBLIC MUTABLE VALUE FIELD name: string\n" +
-	"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):\n" + "\t\tBIND name TO SELF.name\n" + "\t\tBIND 10 TO SELF.n\n" + "\tEND CONSTRUCTOR\n" +
-	"\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:\n" + "\t\tRETURN SELF.n\n" +
-	"\tEND FUNCTION get\n" + "\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n" + "\t\tRETURN SELF.n * 2\n" +
-	"\tEND PROPERTY doubled\n" + "\tPUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):\n" +
+	"PRIVATE CLASS Counter:\n" + "\tPRIVATE MUTABLE VALUE FIELD n: integer\n" +
+	"\tPUBLIC MUTABLE VALUE FIELD name: string\n" +
+	"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):\n" + "\t\tBIND name TO SELF.name\n" +
+	"\t\tBIND 10 TO SELF.n\n" + "\tEND CONSTRUCTOR\n" +
+	"\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:\n" +
+	"\t\tRETURN SELF.n\n" + "\tEND FUNCTION get\n" +
+	"\tPUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:\n" + "\t\tRETURN SELF.n * 2\n" +
+	"\tEND PROPERTY doubled\n" +
+	"\tPUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):\n" +
 	"\t\tBIND value / 2 TO SELF.n\n" + "\tEND PROPERTY doubled\n" +
 	"\tPUBLIC STATIC FUNCTION starting_at(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE SELF:\n" +
-	"\t\tMUTABLE VALUE VARIABLE c: Counter = NEW Counter(\"seed\")\n" + "\t\tBIND n * 2 TO c.doubled\n" +
-	"\t\tRETURN c\n" + "\tEND FUNCTION starting_at\n" + "END CLASS Counter\n" +
-	"PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:\n" + "\tPRIVATE MUTABLE VALUE FIELD value: T\n" +
-	"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE value: T):\n" + "\t\tBIND value TO SELF.value\n" + "\tEND CONSTRUCTOR\n" + "\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE T:\n" +
+	"\t\tMUTABLE VALUE VARIABLE c: Counter = NEW Counter(\"seed\")\n" +
+	"\t\tBIND n * 2 TO c.doubled\n" + "\t\tRETURN c\n" + "\tEND FUNCTION starting_at\n" +
+	"END CLASS Counter\n" + "PRIVATE GENERIC CLASS Box WHERE T: typing::AnyType:\n" +
+	"\tPRIVATE MUTABLE VALUE FIELD value: T\n" +
+	"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE value: T):\n" + "\t\tBIND value TO SELF.value\n" +
+	"\tEND CONSTRUCTOR\n" +
+	"\tPUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE T:\n" +
 	"\t\tRETURN SELF.value\n" + "\tEND FUNCTION get\n" + "END CLASS Box\n" +
 	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 	"\tMUTABLE VALUE VARIABLE c: Counter = NEW Counter(\"main\")\n" + "\tprint(c.get())\n" +
@@ -477,18 +538,20 @@ PRIVATE IMMUTABLE VALUE CONSTANT CLASS_SOURCE: string = "FROM std IMPORT typing\
 	"\tBIND 2 TO copy.doubled\n" + "\tprint(c.get())\n" + "\tprint(copy.get())\n" +
 	"END FUNCTION main\n"
 PRIVATE IMMUTABLE VALUE CONSTANT REFLECT_SOURCE: string = "FROM std IMPORT json\n" +
-	"FROM std IMPORT reflect\n" + "FROM std IMPORT typing\n" +
-	"PRIVATE TRAIT Bump:\n" +
+	"FROM std IMPORT reflect\n" + "FROM std IMPORT typing\n" + "PRIVATE TRAIT Bump:\n" +
 	"\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE by: integer) RETURNS IMMUTABLE VALUE integer\n" +
 	"END TRAIT Bump\n" + "PRIVATE CLASS Counter:\n" + "\tPUBLIC MUTABLE VALUE FIELD n: integer\n" +
-	"\tPRIVATE MUTABLE VALUE FIELD secret: integer\n" + "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE n: integer, IMMUTABLE VALUE secret: integer):\n" + "\t\tBIND n TO SELF.n\n" + "\t\tBIND secret TO SELF.secret\n" + "\tEND CONSTRUCTOR\n" +
+	"\tPRIVATE MUTABLE VALUE FIELD secret: integer\n" +
+	"\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE n: integer, IMMUTABLE VALUE secret: integer):\n" +
+	"\t\tBIND n TO SELF.n\n" + "\t\tBIND secret TO SELF.secret\n" + "\tEND CONSTRUCTOR\n" +
 	"END CLASS Counter\n" + "IMPLEMENT Bump FOR Counter:\n" +
 	"\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Counter, IMMUTABLE VALUE by: integer) RETURNS IMMUTABLE VALUE integer:\n" +
 	"\t\tBIND SELF.n + by TO SELF.n\n" + "\t\tRETURN SELF.n\n" + "\tEND FUNCTION bump\n" +
 	"END IMPLEMENT Counter\n" + "PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n" +
-	"\tPRIVATE MUTABLE VALUE FIELD value: T\n" + "END STRUCTURE Box\n" + "PRIVATE STRUCTURE Node:\n" +
-	"\tPRIVATE MUTABLE VALUE FIELD value: integer\n" + "\tPRIVATE MUTABLE VALUE FIELD next: Maybe OF (ARRAY OF Node)\n" +
-	"END STRUCTURE Node\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+	"\tPRIVATE MUTABLE VALUE FIELD value: T\n" + "END STRUCTURE Box\n" +
+	"PRIVATE STRUCTURE Node:\n" + "\tPRIVATE MUTABLE VALUE FIELD value: integer\n" +
+	"\tPRIVATE MUTABLE VALUE FIELD next: Maybe OF (ARRAY OF Node)\n" + "END STRUCTURE Node\n" +
+	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 	"\tprint(reflect::type_info(\"Nope\").is_none())\n" + "\tMATCH reflect::type_info(\"Box\"):\n" +
 	"\t\tCASE Some(IMMUTABLE VALUE info):\n" +
 	"\t\t\tprint(reflect::field(info, \"value\").map(ANONYMOUS FUNCTION (IMMUTABLE VALUE f: reflect::FieldInfo) RETURNS IMMUTABLE VALUE string THEN f.type_name).value_or(\"?\"))\n" +
@@ -502,12 +565,12 @@ PRIVATE IMMUTABLE VALUE CONSTANT REFLECT_SOURCE: string = "FROM std IMPORT json\
 	"\t\t\tprint(len(info.fields))\n" + "\t\tEND\n" + "\t\tCASE None:\n" +
 	"\t\t\tprint(\"missing\")\n" + "\t\tEND\n" + "\tEND\n" +
 	"\tMUTABLE VALUE VARIABLE counter: Counter = NEW Counter(1, 9)\n" +
-	"\tMATCH reflect::get_field OF Counter(counter, \"secret\"):\n" + "\t\tCASE Success(IMMUTABLE VALUE v):\n" +
-	"\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" + "\t\tCASE Failure(IMMUTABLE VALUE m):\n" +
-	"\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
-	"\tMATCH reflect::get_field OF Counter(counter, \"nope\"):\n" + "\t\tCASE Success(IMMUTABLE VALUE v):\n" +
-	"\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" + "\t\tCASE Failure(IMMUTABLE VALUE m):\n" +
-	"\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMATCH reflect::get_field OF Counter(counter, \"secret\"):\n" +
+	"\t\tCASE Success(IMMUTABLE VALUE v):\n" + "\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" +
+	"\t\tCASE Failure(IMMUTABLE VALUE m):\n" + "\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMATCH reflect::get_field OF Counter(counter, \"nope\"):\n" +
+	"\t\tCASE Success(IMMUTABLE VALUE v):\n" + "\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" +
+	"\t\tCASE Failure(IMMUTABLE VALUE m):\n" + "\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
 	"\tMATCH reflect::to_json OF Counter(counter):\n" + "\t\tCASE Success(IMMUTABLE VALUE v):\n" +
 	"\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" + "\t\tCASE Failure(IMMUTABLE VALUE m):\n" +
 	"\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
@@ -523,8 +586,9 @@ PRIVATE IMMUTABLE VALUE CONSTANT REFLECT_SOURCE: string = "FROM std IMPORT json\
 	"\t\tCASE Success(IMMUTABLE VALUE v):\n" + "\t\t\tprint(json::stringify(v))\n" + "\t\tEND\n" +
 	"\t\tCASE Failure(IMMUTABLE VALUE m):\n" + "\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
 	"\tMATCH reflect::from_json OF (Box OF integer)(JsonValue::Number(1.0)):\n" +
-	"\t\tCASE Success(IMMUTABLE VALUE v):\n" + "\t\t\tprint(v.value)\n" + "\t\tEND\n" + "\t\tCASE Failure(IMMUTABLE VALUE m):\n" +
-	"\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
-	"\tMATCH reflect::from_json OF Counter(JsonValue::Null):\n" + "\t\tCASE Success(IMMUTABLE VALUE v):\n" +
-	"\t\t\tprint(v.n)\n" + "\t\tEND\n" + "\t\tCASE Failure(IMMUTABLE VALUE m):\n" + "\t\t\tprint(m)\n" +
-	"\t\tEND\n" + "\tEND\n" + "END FUNCTION main\n"
+	"\t\tCASE Success(IMMUTABLE VALUE v):\n" + "\t\t\tprint(v.value)\n" + "\t\tEND\n" +
+	"\t\tCASE Failure(IMMUTABLE VALUE m):\n" + "\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
+	"\tMATCH reflect::from_json OF Counter(JsonValue::Null):\n" +
+	"\t\tCASE Success(IMMUTABLE VALUE v):\n" + "\t\t\tprint(v.n)\n" + "\t\tEND\n" +
+	"\t\tCASE Failure(IMMUTABLE VALUE m):\n" + "\t\t\tprint(m)\n" + "\t\tEND\n" + "\tEND\n" +
+	"END FUNCTION main\n"

@@ -152,7 +152,7 @@ PRIVATE FUNCTION classify(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE st
         RETURN "zero"
     ELSE:
         RETURN CHOOSE "big" WHEN n GREATER THAN 100 OTHERWISE "positive"
-    END
+      END
 END FUNCTION classify
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -163,7 +163,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     WHILE countdown GREATER THAN 0:
         print(countdown)
         BIND countdown - 1 TO countdown
-    END
+      END
 END FUNCTION main
 ```
 
@@ -187,16 +187,19 @@ variable is immutable and its type is annotated. `BREAK` and
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     FOR IMMUTABLE VALUE word: string IN ARRAY "one", "two" END:
         print(word)
-    END
+      END
+
     FOR IMMUTABLE VALUE c: character IN "ab":
         print(c)
-    END
+      END
+
     FOR IMMUTABLE VALUE i: integer IN 0..3:
         IF i EQUAL 1:
             CONTINUE
-        END
+          END
+
         print(i)
-    END
+      END
 END FUNCTION main
 ```
 
@@ -222,6 +225,7 @@ another type. Both are declarations, usable anywhere in the module:
 
 ```freya run
 PRIVATE IMMUTABLE VALUE CONSTANT LIMIT: integer = 100
+
 PRIVATE TYPE Scores = ARRAY OF integer
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -251,7 +255,9 @@ scope with `FROM lib IMPORT Meters`.
 
 ```freya run
 PRIVATE TYPE Scores = ARRAY OF integer
+
 PRIVATE TYPE IntegerFunction = Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer
+
 PRIVATE TYPE Transform = IntegerFunction
 
 PRIVATE STRUCTURE Point:
@@ -294,6 +300,7 @@ directly or through other aliases or a container:
 
 ```freya compile-error
 PRIVATE TYPE A = B
+
 PRIVATE TYPE B = A
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:

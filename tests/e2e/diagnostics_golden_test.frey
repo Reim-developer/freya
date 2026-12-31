@@ -4,25 +4,26 @@ FROM std IMPORT path
 FROM std IMPORT process
 
 COMMENT
-DESCRIPTION
-Golden snapshot corpus for structured diagnostics.
+	DESCRIPTION
+	Golden snapshot corpus for structured diagnostics.
 
-Each case in the subject directory (tests/diagnostics/) is
-a .frey program that fails with one diagnostic class, plus
-a .txt snapshot of the exact exit status and stderr
-rendering (code, span, caret label, expected/found, help).
-The snapshot is the contract: a change to a code, label,
-help line, or span fails here and must be reviewed case by
-case, never regenerated blindly. The check total pins the
-corpus size, so adding a case updates the pin on purpose.
-END DESCRIPTION
+	Each case in the subject directory (tests/diagnostics/) is
+	a .frey program that fails with one diagnostic class, plus
+	a .txt snapshot of the exact exit status and stderr
+	rendering (code, span, caret label, expected/found, help).
+	The snapshot is the contract: a change to a code, label,
+	help line, or span fails here and must be reviewed case by
+	case, never regenerated blindly. The check total pins the
+	corpus size, so adding a case updates the pin on purpose.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
 	FOR IMMUTABLE VALUE name: string IN h.list_dir(h.subject):
 		IF NOT name.ends_with(".frey"):
 			CONTINUE
-		END
+		  END
+
 		IMMUTABLE VALUE VARIABLE case_file: string = path::join(h.subject, name)
 		IMMUTABLE VALUE VARIABLE snapshot_name: string = "{path::stem(name)}.txt"
 		IMMUTABLE VALUE VARIABLE snapshot_file: string = path::join(h.subject, snapshot_name)
@@ -30,16 +31,19 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		IMMUTABLE VALUE VARIABLE ran: process::Output =
 			h.run_full(ARRAY "run", case_file END, ARRAY END, EMPTY STRING, FALSE, EMPTY STRING,
 			60000)
-		MUTABLE VALUE VARIABLE rendered: string = ran.stderr.replace("\r\n", "\n").replace("\r", "\n")
+		MUTABLE VALUE VARIABLE rendered: string = ran.stderr.replace("\r\n", "\n")
+			.replace("\r", "\n")
 		BIND rendered.replace(case_file, name) TO rendered
 		BIND rendered.replace(case_file.replace("\\", "/"), name) TO rendered
 		BIND rendered.replace(case_file.replace("/", "\\"), name) TO rendered
 		IMMUTABLE VALUE VARIABLE actual: string = "exit: {ran.status}\n{rendered}"
-		IMMUTABLE VALUE VARIABLE expected: string = CHOOSE fs::read_text(snapshot_file).value_or(EMPTY STRING) WHEN
-			snapshot_exists OTHERWISE EMPTY STRING
-		IMMUTABLE VALUE VARIABLE detail: string = CHOOSE "--- expected ---\n{expected}--- actual ---\n{actual}" WHEN
+		IMMUTABLE VALUE VARIABLE expected: string = CHOOSE fs::read_text(snapshot_file)
+			.value_or(EMPTY STRING) WHEN snapshot_exists OTHERWISE EMPTY STRING
+		IMMUTABLE VALUE VARIABLE detail: string = CHOOSE
+			"--- expected ---\n{expected}--- actual ---\n{actual}" WHEN
 			snapshot_exists OTHERWISE "missing snapshot {snapshot_name}"
 		h.check(name, snapshot_exists AND actual EQUAL expected, detail)
-	END
+	  END
+
 	RETURN h.finish("diagnostics_golden", 28)
 END FUNCTION main

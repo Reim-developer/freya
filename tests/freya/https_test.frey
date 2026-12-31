@@ -2,11 +2,11 @@ FROM std IMPORT https
 FROM std IMPORT json
 
 COMMENT
-DESCRIPTION
-std/https tests. Run with:
-  freya test tests/freya/https_test.frey
-or the whole suite: freya test tests/freya
-END DESCRIPTION
+	DESCRIPTION
+	std/https tests. Run with:
+	  freya test tests/freya/https_test.frey
+	or the whole suite: freya test tests/freya
+	  END DESCRIPTION
 END COMMENT
 TEST "https session defaults and json helpers":
 	MUTABLE VALUE VARIABLE session: https::Session =

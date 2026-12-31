@@ -3,30 +3,31 @@ FROM std IMPORT path
 FROM std IMPORT process
 
 COMMENT
-DESCRIPTION
-Behavior checks for tools/coverage_gate.py.
+	DESCRIPTION
+	Behavior checks for tools/coverage_gate.py.
 
-The gate is the summarizer of record for the coverage
-tracefile: lcov 2.x rejects the negative hit counts gcov
-can derive, and an empty report once shipped green. These
-checks pin the truth-telling behavior on synthetic
-tracefiles: a zero-byte or record-free tracefile fails, a
-negative count is clamped to uncovered and reported (never
-counted as covered, never silently absorbed), the same
-file under different path spellings merges into one
-denominator entry, test sources stay out of the
-denominator, and the audit threshold fails the run below it
-and passes at or above it. The subject path is the
-repository root.
-END DESCRIPTION
+	The gate is the summarizer of record for the coverage
+	tracefile: lcov 2.x rejects the negative hit counts gcov
+	can derive, and an empty report once shipped green. These
+	checks pin the truth-telling behavior on synthetic
+	tracefiles: a zero-byte or record-free tracefile fails, a
+	negative count is clamped to uncovered and reported (never
+	counted as covered, never silently absorbed), the same
+	file under different path spellings merges into one
+	denominator entry, test sources stay out of the
+	denominator, and the audit threshold fails the run below it
+	and passes at or above it. The subject path is the
+	repository root.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
 	IMMUTABLE VALUE VARIABLE gate: string = path::join(h.subject, "tools/coverage_gate.py")
-	IMMUTABLE VALUE VARIABLE python: string = CHOOSE env("FREYA_E2E_PYTHON").value_or("python3") WHEN h
-		.is_windows() OTHERWISE "python3"
+	IMMUTABLE VALUE VARIABLE python: string = CHOOSE env("FREYA_E2E_PYTHON")
+		.value_or("python3") WHEN h.is_windows() OTHERWISE "python3"
 
-	IMMUTABLE VALUE VARIABLE zero: (harness::Harness, process::Output) = run_gate(h, python, gate, EMPTY STRING)
+	IMMUTABLE VALUE VARIABLE zero: (harness::Harness, process::Output) =
+		run_gate(h, python, gate, EMPTY STRING)
 	BIND zero.0 TO h
 	h.check("zero-byte tracefile fails by name", zero.1.status NOT EQUAL 0 AND combined(zero.1)
 		.contains("zero bytes"), detail(zero.1))
@@ -74,14 +75,15 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 END FUNCTION main
 
 COMMENT
-DESCRIPTION
-Writes the tracefile text to a fresh file and runs the
-gate on it, threading the harness so each run gets its
-own work directory.
-END DESCRIPTION
+	DESCRIPTION
+	Writes the tracefile text to a fresh file and runs the
+	gate on it, threading the harness so each run gets its
+	own work directory.
+	  END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION run_gate(MUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE python: string, IMMUTABLE VALUE gate: string,
-	IMMUTABLE VALUE tracefile: string) RETURNS IMMUTABLE VALUE (harness::Harness, process::Output):
+PRIVATE FUNCTION run_gate(MUTABLE VALUE h: harness::Harness, IMMUTABLE VALUE python: string,
+	IMMUTABLE VALUE gate: string,
+	IMMUTABLE VALUE tracefile: string) RETURNS IMMUTABLE VALUE(harness::Harness, process::Output):
 	IMMUTABLE VALUE VARIABLE dir: string = h.temp_dir("coverage-gate")
 	IMMUTABLE VALUE VARIABLE file: string = path::join(dir, "trace.dat")
 	h.write(file, tracefile)
@@ -97,22 +99,25 @@ PRIVATE FUNCTION detail(IMMUTABLE VALUE out: process::Output) RETURNS IMMUTABLE 
 	RETURN "rc={out.status} out={out.stdout} err={out.stderr}"
 END FUNCTION detail
 
-PRIVATE FUNCTION record(IMMUTABLE VALUE file: string, IMMUTABLE VALUE body: string) RETURNS IMMUTABLE VALUE string:
+PRIVATE FUNCTION record(IMMUTABLE VALUE file: string,
+	IMMUTABLE VALUE body: string) RETURNS IMMUTABLE VALUE string:
 	RETURN "TN:\nSF:{file}\n{body}end_of_record\n"
 END FUNCTION record
 
 COMMENT
-DESCRIPTION
-DA records for lines first..last, each with the same hit
-count.
-END DESCRIPTION
+	DESCRIPTION
+	DA records for lines first..last, each with the same hit
+	count.
+	  END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION lines(IMMUTABLE VALUE first: integer, IMMUTABLE VALUE last: integer, IMMUTABLE VALUE hits: integer) RETURNS IMMUTABLE VALUE string:
+PRIVATE FUNCTION lines(IMMUTABLE VALUE first: integer, IMMUTABLE VALUE last: integer,
+	IMMUTABLE VALUE hits: integer) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE body: string = EMPTY STRING
 	MUTABLE VALUE VARIABLE number: integer = first
 	WHILE number LESS THAN OR EQUAL last:
 		BIND body + "DA:{number},{hits}\n" TO body
 		BIND number + 1 TO number
-	END
+	  END
+
 	RETURN body
 END FUNCTION lines

@@ -1,169 +1,188 @@
 COMMENT
-DESCRIPTION
-TLS server sockets over mbedTLS, the server mirror of
-std/tcp and of the std/https client. A listener is
-configured with an explicit certificate chain and
-private key in PEM form: there is no implicit
-certificate discovery, no self-signed fallback, and no
-plaintext mode. The certificate and key are validated
-before the socket binds - parse, the validity window of
-every certificate in the chain, and key pairing - so an
-expired certificate or a mismatched key is a Failure at
-bind, with the reason, not a failure at the first
-client. The floor is TLS 1.2, ALPN offers only
-"http/1.1", no client certificate is requested, and
-session resumption is off: every connection handshakes
-in full.
+	DESCRIPTION
+	TLS server sockets over mbedTLS, the server mirror of
+	std/tcp and of the std/https client. A listener is
+	configured with an explicit certificate chain and
+	private key in PEM form: there is no implicit
+	certificate discovery, no self-signed fallback, and no
+	plaintext mode. The certificate and key are validated
+	before the socket binds - parse, the validity window of
+	every certificate in the chain, and key pairing - so an
+	expired certificate or a mismatched key is a Failure at
+	bind, with the reason, not a failure at the first
+	client. The floor is TLS 1.2, ALPN offers only
+	"http/1.1", no client certificate is requested, and
+	session resumption is off: every connection handshakes
+	in full.
 
-A stream and a listener are distinct types with private
-handles: an arbitrary integer is never a socket, and a
-listener cannot be read from. Values copy like other
-class values, so a copy names the same socket; closing
-twice is a no-op, and closing a listener never
-invalidates a stream it accepted. Failure is Failure, never
-a runtime error.
-Import with: FROM std IMPORT tls
-END DESCRIPTION
+	A stream and a listener are distinct types with private
+	handles: an arbitrary integer is never a socket, and a
+	listener cannot be read from. Values copy like other
+	class values, so a copy names the same socket; closing
+	twice is a no-op, and closing a listener never
+	invalidates a stream it accepted. Failure is Failure, never
+	a runtime error.
+	Import with: FROM std IMPORT tls
+	  END DESCRIPTION
 END COMMENT
 EXPORT CLASS TlsStream:
 	PRIVATE MUTABLE VALUE FIELD handle: integer
+
 	COMMENT
-	DESCRIPTION
-	The handle is opaque: obtain streams from accept,
-	listeners from bind.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The handle is opaque: obtain streams from accept,
+		listeners from bind.
+		  END DESCRIPTION
+	  END COMMENT
 	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer):
 		BIND handle TO SELF.handle
-	END CONSTRUCTOR
+	  END CONSTRUCTOR
+
 	COMMENT
-	DESCRIPTION
-	Up to max bytes; empty at end of stream. The first
-	read (or write) completes the TLS handshake, so a
-	peer that speaks plain HTTP to a TLS port, or does
-	not finish the handshake within 10 seconds, is a Failure
-	naming the handshake failure here, and later reads
-	and writes return the same diagnostic.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION read(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Result OF string AND string:
+		DESCRIPTION
+		Up to max bytes; empty at end of stream. The first
+		read (or write) completes the TLS handshake, so a
+		peer that speaks plain HTTP to a TLS port, or does
+		not finish the handshake within 10 seconds, is a Failure
+		naming the handshake failure here, and later reads
+		and writes return the same diagnostic.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION read(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Result OF string AND string:
 		RETURN builtin::tls_read(SELF.handle, max)
-	END FUNCTION read
+	  END FUNCTION read
+
 	COMMENT
-	DESCRIPTION
-	Writes all of text or fails; Success is the byte count.
-	Like read, the first write completes the handshake.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+		DESCRIPTION
+		Writes all of text or fails; Success is the byte count.
+		Like read, the first write completes the handshake.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION write(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 		RETURN builtin::tls_write(SELF.handle, text)
-	END FUNCTION write
+	  END FUNCTION write
+
 	COMMENT
-	DESCRIPTION
-	Up to max bytes as values 0..255; empty at end of
-	stream. The byte form of read, for binary protocols
-	whose payload is not UTF-8 text. Like read, the first
-	call completes the handshake.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION read_bytes(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF integer) AND
+		DESCRIPTION
+		Up to max bytes as values 0..255; empty at end of
+		stream. The byte form of read, for binary protocols
+		whose payload is not UTF-8 text. Like read, the first
+		call completes the handshake.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION read_bytes(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF integer) AND
 		string:
 		RETURN builtin::tls_read_bytes(SELF.handle, max)
-	END FUNCTION read_bytes
+	  END FUNCTION read_bytes
+
 	COMMENT
-	DESCRIPTION
-	Sends byte values 0..255; Success is the count sent. Every
-	value is validated before sending, so an out-of-range
-	value is Failure and sends nothing, never a partial
-	prefix. Like write, the first call completes the
-	handshake.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION write_bytes(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF integer AND
+		DESCRIPTION
+		Sends byte values 0..255; Success is the count sent. Every
+		value is validated before sending, so an out-of-range
+		value is Failure and sends nothing, never a partial
+		prefix. Like write, the first call completes the
+		handshake.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION write_bytes(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF integer AND
 		string:
 		RETURN builtin::tls_write_bytes(SELF.handle, bytes)
-	END FUNCTION write_bytes
+	  END FUNCTION write_bytes
+
 	COMMENT
-	DESCRIPTION
-	Closes the stream, sending close_notify when the
-	handshake completed; closing twice is a no-op.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Closes the stream, sending close_notify when the
+		handshake completed; closing twice is a no-op.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT FUNCTION close(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		builtin::tls_close(SELF.handle)
-	END FUNCTION close
+	  END FUNCTION close
 END CLASS TlsStream
 
 EXPORT CLASS TlsListener:
 	PRIVATE MUTABLE VALUE FIELD handle: integer
+
 	COMMENT
-	DESCRIPTION
-	The handle is opaque: obtain streams from accept,
-	listeners from bind.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The handle is opaque: obtain streams from accept,
+		listeners from bind.
+		  END DESCRIPTION
+	  END COMMENT
 	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer):
 		BIND handle TO SELF.handle
-	END CONSTRUCTOR
+	  END CONSTRUCTOR
+
 	COMMENT
-	DESCRIPTION
-	Listens on port on all interfaces, presenting
-	cert_pem (a PEM chain, leaf first, then any
-	intermediates) with key_pem (the matching
-	unencrypted PEM private key). Both are explicit:
-	empty text is Failure, never a search for a certificate
-	on disk. Port 0 asks the system for a free port;
-	local_port reports the assigned port, so a server
-	never has to guess a fixed port another process may
-	already hold.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Listens on port on all interfaces, presenting
+		cert_pem (a PEM chain, leaf first, then any
+		intermediates) with key_pem (the matching
+		unencrypted PEM private key). Both are explicit:
+		empty text is Failure, never a search for a certificate
+		on disk. Port 0 asks the system for a free port;
+		local_port reports the assigned port, so a server
+		never has to guess a fixed port another process may
+		already hold.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT STATIC FUNCTION bind(IMMUTABLE VALUE port: integer, IMMUTABLE VALUE cert_pem: string,
 		IMMUTABLE VALUE key_pem: string) RETURNS IMMUTABLE VALUE Result OF TlsListener AND string:
 		MATCH builtin::tls_listen(port, cert_pem, key_pem):
 			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TlsListener(handle))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION bind
+			  END
+		  END
+	  END FUNCTION bind
+
 	COMMENT
-	DESCRIPTION
-	The next connection; blocks until one arrives. The
-	handshake is not done here: it completes on the
-	stream's first read or write, in that caller's
-	thread, so a hostile peer cannot stall the accept
-	loop.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION accept(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF TlsStream AND string:
+		DESCRIPTION
+		The next connection; blocks until one arrives. The
+		handshake is not done here: it completes on the
+		stream's first read or write, in that caller's
+		thread, so a hostile peer cannot stall the accept
+		loop.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION accept(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF TlsStream AND
+		string:
 		MATCH builtin::tls_accept(SELF.handle):
 			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TlsStream(handle))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION accept
+			  END
+		  END
+	  END FUNCTION accept
+
 	COMMENT
-	DESCRIPTION
-	The port this listener is bound to: the assigned
-	port when bind asked for port 0.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION local_port(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+		DESCRIPTION
+		The port this listener is bound to: the assigned
+		port when bind asked for port 0.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION local_port(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND
+		string:
 		RETURN builtin::tls_local_port(SELF.handle)
-	END FUNCTION local_port
+	  END FUNCTION local_port
+
 	COMMENT
-	DESCRIPTION
-	Closes the listener; closing twice is a no-op.
-	Streams already accepted keep serving.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Closes the listener; closing twice is a no-op.
+		Streams already accepted keep serving.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT FUNCTION close(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		builtin::tls_close(SELF.handle)
-	END FUNCTION close
+	  END FUNCTION close
 END CLASS TlsListener

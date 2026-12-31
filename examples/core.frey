@@ -1,10 +1,11 @@
 COMMENT
-DESCRIPTION
-Core methods on arrays, strings, Maybe, and Result, plus
-constants, type aliases, assert, and math builtins.
-END DESCRIPTION
+	DESCRIPTION
+	Core methods on arrays, strings, Maybe, and Result, plus
+	constants, type aliases, assert, and math builtins.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE IMMUTABLE VALUE CONSTANT LIMIT: integer = 100
+
 PRIVATE TYPE Scores = ARRAY OF integer
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -13,8 +14,9 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE scores: Scores = ARRAY 10, 20, 30 END
 	print(scores.sum())
 	print("  freya  ".trim().upper())
-	print("42".parse_integer().map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n + 1)
-		.value_or(0))
+	print("42".parse_integer()
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n +
+		1).value_or(0))
 	print("nope".parse_integer().is_failure())
 	print(min(LIMIT, max(7, 42)))
 	assert(scores.count() EQUAL 3, "three scores")

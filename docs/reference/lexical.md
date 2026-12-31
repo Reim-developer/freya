@@ -32,9 +32,12 @@ member declaration (a structure or class field, a class, trait,
 or implement method, a property, a constructor, or an
 enumeration variant). The word
 `COMMENT` alone on a line opens it and `END COMMENT` alone on
-a line closes it; a member block is indented with its member,
-and section content loses the section header's indent, so
-whitespace past the block indent is data. Inside, the sections
+a line closes it; a member block is indented with its member.
+In the canonical layout the section headers and their content
+indent one tab past the `COMMENT` line, each section closes
+half a tab past its header, and one blank line separates the
+sections. Section content loses the section header's indent,
+so whitespace past that indent is data. Inside, the sections
 `DESCRIPTION`, `EXAMPLE`, `OUTPUT`, and `RETURNS` are each
 optional, at most once, and closed by `END DESCRIPTION`,
 `END EXAMPLE`, `END OUTPUT`, and `END RETURNS`. `COMMENT` in
@@ -69,22 +72,26 @@ block comment.
 
 ```freya run
 COMMENT
-DESCRIPTION
-Adds two integers.
-END DESCRIPTION
-EXAMPLE
-print(add(2, 3))
-END EXAMPLE
-OUTPUT
-5
-END OUTPUT
-RETURNS
-The sum.
-END RETURNS
+    DESCRIPTION
+    Adds two integers.
+      END DESCRIPTION
+
+    EXAMPLE
+    print(add(2, 3))
+      END EXAMPLE
+
+    OUTPUT
+    5
+      END OUTPUT
+
+    RETURNS
+    The sum.
+      END RETURNS
 END COMMENT
 PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
     RETURN a + b
 END FUNCTION add
+
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(add(1, 2))
 END FUNCTION main
@@ -104,27 +111,30 @@ no trailing newline through the C library, and the long
 ```freya test
 PUBLIC STRUCTURE Point:
     COMMENT
-    DESCRIPTION
-    The horizontal coordinate.
-    END DESCRIPTION
-    EXAMPLE
-    print(NEW Point(x: 1, y: 2).x)
-    END EXAMPLE
-    OUTPUT
-    1
-    END OUTPUT
-    END COMMENT
+        DESCRIPTION
+        The horizontal coordinate.
+          END DESCRIPTION
+
+        EXAMPLE
+        print(NEW Point(x: 1, y: 2).x)
+          END EXAMPLE
+
+        OUTPUT
+        1
+          END OUTPUT
+      END COMMENT
     PUBLIC MUTABLE VALUE FIELD x: integer
     PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Point
 
 COMMENT
-EXAMPLE
-UNSAFE putchar(53)
-END EXAMPLE
-OUTPUT WITHOUT TRAILING NEWLINE
-5
-END OUTPUT WITHOUT TRAILING NEWLINE
+    EXAMPLE
+    UNSAFE putchar(53)
+      END EXAMPLE
+
+    OUTPUT WITHOUT TRAILING NEWLINE
+    5
+      END OUTPUT WITHOUT TRAILING NEWLINE
 END COMMENT
 PRIVATE UNSAFE FOREIGN FUNCTION putchar(IMMUTABLE VALUE c: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY "c" SYMBOL "putchar"
 ```

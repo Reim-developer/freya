@@ -1,22 +1,22 @@
 FROM std IMPORT typing
 
 COMMENT
-DESCRIPTION
-Controlled reflection over the declared types of the program,
-written in Freya over the native registry.
-Import with: FROM std IMPORT reflect
+	DESCRIPTION
+	Controlled reflection over the declared types of the program,
+	written in Freya over the native registry.
+	Import with: FROM std IMPORT reflect
 
-Reflection is controlled: only structure, class, enumeration, and trait
-declarations of the compiled program are in the registry, in
-declaration order (generic instantiations follow in
-monomorphization order). There is no arbitrary memory access,
-and private class fields are never read or serialized: their
-metadata is visible, their values are not.
+	Reflection is controlled: only structure, class, enumeration, and trait
+	declarations of the compiled program are in the registry, in
+	declaration order (generic instantiations follow in
+	monomorphization order). There is no arbitrary memory access,
+	and private class fields are never read or serialized: their
+	metadata is visible, their values are not.
 
-One runtime-retention custom annotation. Arguments are
-materialized: declared defaults fill omitted arguments.
-Source-retention and builtin annotations never appear.
-END DESCRIPTION
+	One runtime-retention custom annotation. Arguments are
+	materialized: declared defaults fill omitted arguments.
+	Source-retention and builtin annotations never appear.
+	  END DESCRIPTION
 END COMMENT
 EXPORT STRUCTURE AnnotationInfo:
 	EXPORT MUTABLE VALUE FIELD name: string
@@ -69,58 +69,64 @@ PRIVATE FUNCTION as_object(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE V
 	MATCH value:
 		CASE JsonValue::Object(IMMUTABLE VALUE fields):
 			RETURN fields
-		END
+		  END
+
 		CASE _:
 			RETURN Map OF string TO JsonValue {}
-		END
-	END
+		  END
+	  END
 END FUNCTION as_object
 
 PRIVATE FUNCTION as_array(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE ARRAY OF JsonValue:
 	MATCH value:
 		CASE JsonValue::Array(IMMUTABLE VALUE items):
 			RETURN items
-		END
+		  END
+
 		CASE _:
 			RETURN ARRAY END
-		END
-	END
+		  END
+	  END
 END FUNCTION as_array
 
 PRIVATE FUNCTION as_string(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE string:
 	MATCH value:
 		CASE JsonValue::String(IMMUTABLE VALUE text):
 			RETURN text
-		END
+		  END
+
 		CASE _:
 			RETURN EMPTY STRING
-		END
-	END
+		  END
+	  END
 END FUNCTION as_string
 
 PRIVATE FUNCTION as_boolean(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE boolean:
 	MATCH value:
 		CASE JsonValue::Boolean(IMMUTABLE VALUE flag):
 			RETURN flag
-		END
+		  END
+
 		CASE _:
 			RETURN FALSE
-		END
-	END
+		  END
+	  END
 END FUNCTION as_boolean
 
 PRIVATE FUNCTION as_option_string(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE VALUE Maybe OF string:
 	MATCH value:
 		CASE JsonValue::String(IMMUTABLE VALUE text):
 			RETURN Some(text)
-		END
+		  END
+
 		CASE _:
 			RETURN None
-		END
-	END
+		  END
+	  END
 END FUNCTION as_option_string
 
-PRIVATE FUNCTION member(IMMUTABLE VALUE fields: Map OF string TO JsonValue, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE JsonValue:
+PRIVATE FUNCTION member(IMMUTABLE VALUE fields: Map OF string TO JsonValue,
+	IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE JsonValue:
 	RETURN fields.get(name).value_or(JsonValue::Null)
 END FUNCTION member
 
@@ -128,7 +134,8 @@ PRIVATE FUNCTION string_list(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUTABLE
 	MUTABLE VALUE VARIABLE result: ARRAY OF string = ARRAY END
 	FOR IMMUTABLE VALUE item: JsonValue IN as_array(value):
 		result.push(as_string(item))
-	END
+	  END
+
 	RETURN result
 END FUNCTION string_list
 
@@ -138,42 +145,45 @@ PRIVATE FUNCTION annotation_list(IMMUTABLE VALUE value: JsonValue) RETURNS IMMUT
 		IMMUTABLE VALUE VARIABLE entry: Map OF string TO JsonValue = as_object(item)
 		result.push(NEW AnnotationInfo(name: as_string(member(entry, "name")),
 			arguments: as_object(member(entry, "arguments"))))
-	END
+	  END
+
 	RETURN result
 END FUNCTION annotation_list
 
 COMMENT
-DESCRIPTION
-Runtime-retention annotations named `name` on a type, in
-declaration order. The name is the registry name ("Route"
-or "mod.Route"); a unique unqualified suffix also matches.
-END DESCRIPTION
+	DESCRIPTION
+	Runtime-retention annotations named `name` on a type, in
+	declaration order. The name is the registry name ("Route"
+	or "mod.Route"); a unique unqualified suffix also matches.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION annotations(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE ARRAY OF AnnotationInfo:
+EXPORT FUNCTION annotations(IMMUTABLE VALUE info: TypeInfo,
+	IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE ARRAY OF AnnotationInfo:
 	MUTABLE VALUE VARIABLE result: ARRAY OF AnnotationInfo = ARRAY END
 	FOR IMMUTABLE VALUE entry: AnnotationInfo IN info.annotations:
 		IF entry.name EQUAL name OR entry.name.ends_with("." + name):
 			result.push(entry)
-		END
-	END
+		  END
+	  END
+
 	RETURN result
 END FUNCTION annotations
 
 COMMENT
-DESCRIPTION
-Every registry name, in deterministic declaration order.
-END DESCRIPTION
+	DESCRIPTION
+	Every registry name, in deterministic declaration order.
+	  END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION type_names() RETURNS IMMUTABLE VALUE ARRAY OF string:
 	RETURN builtin::reflect_type_names()
 END FUNCTION type_names
 
 COMMENT
-DESCRIPTION
-Registry entry for a declared type, by exact registry name
-("Point", "mod.Box", "Box OF integer") or by a unique unqualified
-name. Unknown or ambiguous names return None.
-END DESCRIPTION
+	DESCRIPTION
+	Registry entry for a declared type, by exact registry name
+	("Point", "mod.Box", "Box OF integer") or by a unique unqualified
+	name. Unknown or ambiguous names return None.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
@@ -183,7 +193,8 @@ EXPORT FUNCTION type_info(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE 
 	MATCH raw:
 		CASE JsonValue::Null:
 			RETURN None
-		END
+		  END
+
 		CASE _:
 			IMMUTABLE VALUE VARIABLE fields: Map OF string TO JsonValue = as_object(raw)
 			MUTABLE VALUE VARIABLE field_infos: ARRAY OF FieldInfo = ARRAY END
@@ -193,7 +204,8 @@ EXPORT FUNCTION type_info(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE 
 					type_name: as_string(member(entry, "type_name")),
 					is_public: as_boolean(member(entry, "is_public")),
 					annotations: annotation_list(member(entry, "annotations"))))
-			END
+			  END
+
 			MUTABLE VALUE VARIABLE method_infos: ARRAY OF MethodInfo = ARRAY END
 			FOR IMMUTABLE VALUE item: JsonValue IN as_array(member(fields, "methods")):
 				IMMUTABLE VALUE VARIABLE entry: Map OF string TO JsonValue = as_object(item)
@@ -210,14 +222,16 @@ EXPORT FUNCTION type_info(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE 
 					mutable_self: as_boolean(member(entry, "mutable_self")),
 					has_default: as_boolean(member(entry, "has_default")),
 					annotations: annotation_list(member(entry, "annotations"))))
-			END
+			  END
+
 			MUTABLE VALUE VARIABLE variant_infos: ARRAY OF VariantInfo = ARRAY END
 			FOR IMMUTABLE VALUE item: JsonValue IN as_array(member(fields, "variants")):
 				IMMUTABLE VALUE VARIABLE entry: Map OF string TO JsonValue = as_object(item)
 				variant_infos.push(NEW VariantInfo(name: as_string(member(entry, "name")),
 					payload_type_name: as_option_string(member(entry, "payload_type_name")),
 					annotations: annotation_list(member(entry, "annotations"))))
-			END
+			  END
+
 			RETURN Some(NEW TypeInfo(name: as_string(member(fields, "name")),
 				kind: as_string(member(fields, "kind")),
 				is_public: as_boolean(member(fields, "is_public")),
@@ -226,122 +240,133 @@ EXPORT FUNCTION type_info(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE 
 				supertraits: string_list(member(fields, "supertraits")),
 				implemented_traits: string_list(member(fields, "implemented_traits")),
 				annotations: annotation_list(member(fields, "annotations"))))
-		END
-	END
+		  END
+	  END
 END FUNCTION type_info
 
 COMMENT
-DESCRIPTION
-Field of a type by name, or None. Private class fields are
-listed; reading their values is denied by get_field.
-END DESCRIPTION
+	DESCRIPTION
+	Field of a type by name, or None. Private class fields are
+	listed; reading their values is denied by get_field.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION field(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF FieldInfo:
+EXPORT FUNCTION field(IMMUTABLE VALUE info: TypeInfo,
+	IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF FieldInfo:
 	FOR IMMUTABLE VALUE entry: FieldInfo IN info.fields:
 		IF entry.name EQUAL name:
 			RETURN Some(entry)
-		END
-	END
+		  END
+	  END
+
 	RETURN None
 END FUNCTION field
 
 COMMENT
-DESCRIPTION
-Variant of an enumeration type by name, or None.
-END DESCRIPTION
+	DESCRIPTION
+	Variant of an enumeration type by name, or None.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION variant(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF VariantInfo:
+EXPORT FUNCTION variant(IMMUTABLE VALUE info: TypeInfo,
+	IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF VariantInfo:
 	FOR IMMUTABLE VALUE entry: VariantInfo IN info.variants:
 		IF entry.name EQUAL name:
 			RETURN Some(entry)
-		END
-	END
+		  END
+	  END
+
 	RETURN None
 END FUNCTION variant
 
 COMMENT
-DESCRIPTION
-Method of a type by name, walking supertraits for trait types.
-For a structure or class, trait implementation methods are part of
-its own method list, with declaring_trait set.
-END DESCRIPTION
+	DESCRIPTION
+	Method of a type by name, walking supertraits for trait types.
+	For a structure or class, trait implementation methods are part of
+	its own method list, with declaring_trait set.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION method(IMMUTABLE VALUE info: TypeInfo, IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF MethodInfo:
+EXPORT FUNCTION method(IMMUTABLE VALUE info: TypeInfo,
+	IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF MethodInfo:
 	FOR IMMUTABLE VALUE entry: MethodInfo IN info.methods:
 		IF entry.name EQUAL name:
 			RETURN Some(entry)
-		END
-	END
+		  END
+	  END
+
 	FOR IMMUTABLE VALUE super_name: string IN info.supertraits:
 		MATCH type_info(super_name):
 			CASE Some(IMMUTABLE VALUE super_info):
 				MATCH method(super_info, name):
 					CASE Some(IMMUTABLE VALUE found):
 						RETURN Some(found)
-					END
+					  END
+
 					CASE None:
 						DO NOTHING
-					END
-				END
-			END
+					  END
+				  END
+			  END
+
 			CASE None:
 				DO NOTHING
-			END
-		END
-	END
+			  END
+		  END
+	  END
+
 	RETURN None
 END FUNCTION method
 
 COMMENT
-DESCRIPTION
-Declared type name of a value. A dynamic value reports its concrete
-type; a generic instantiation reports "Box OF integer".
-END DESCRIPTION
+	DESCRIPTION
+	Declared type name of a value. A dynamic value reports its concrete
+	type; a generic instantiation reports "Box OF integer".
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION type_name(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE string:
 	RETURN builtin::reflect_type_name(value)
 END FUNCTION type_name
 
 COMMENT
-DESCRIPTION
-Public field of a structure or class value by name, as JsonValue.
-Private class fields, unknown fields, dynamic values, and
-non-structure values are Failure values, never crashes.
-END DESCRIPTION
+	DESCRIPTION
+	Public field of a structure or class value by name, as JsonValue.
+	Private class fields, unknown fields, dynamic values, and
+	non-structure values are Failure values, never crashes.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
 EXPORT GENERIC FUNCTION get_field(IMMUTABLE VALUE value: T,
-	IMMUTABLE VALUE name: string) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string:
+	IMMUTABLE VALUE name: string) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND
+	string:
 	RETURN builtin::reflect_get_field(value, name)
 END FUNCTION get_field
 
 COMMENT
-DESCRIPTION
-Trait method of a dynamic value by name, with JsonValue arguments
-converted by the registry signature. A mutable variable self method writes
-back into the dynamic value. Unknown methods and argument shape
-mismatches are Failure values.
-END DESCRIPTION
+	DESCRIPTION
+	Trait method of a dynamic value by name, with JsonValue arguments
+	converted by the registry signature. A mutable variable self method writes
+	back into the dynamic value. Unknown methods and argument shape
+	mismatches are Failure values.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
 EXPORT GENERIC FUNCTION call_dynamic(IMMUTABLE VALUE value: T, IMMUTABLE VALUE name: string,
-	IMMUTABLE VALUE args: ARRAY OF JsonValue) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND string:
+	IMMUTABLE VALUE args: ARRAY OF JsonValue) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Result OF JsonValue AND
+	string:
 	RETURN builtin::reflect_call_dynamic(value, name, args)
 END FUNCTION call_dynamic
 
 COMMENT
-DESCRIPTION
-Serialize a value to JsonValue by reflection. Struct and class
-values become objects of their public fields; enumerations become
-{"variant": name, "payload": value} (Maybe is null or its
-payload); arrays, tuples, and sets become arrays; a
-Map<string, V> becomes an object. Function, iterator, and
-cyclic values are Failure values.
-END DESCRIPTION
+	DESCRIPTION
+	Serialize a value to JsonValue by reflection. Struct and class
+	values become objects of their public fields; enumerations become
+	{"variant": name, "payload": value} (Maybe is null or its
+	payload); arrays, tuples, and sets become arrays; a
+	Map<string, V> becomes an object. Function, iterator, and
+	cyclic values are Failure values.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
@@ -352,12 +377,12 @@ EXPORT GENERIC FUNCTION to_json(IMMUTABLE VALUE value: T) WHERE T: typing::AnyTy
 END FUNCTION to_json
 
 COMMENT
-DESCRIPTION
-Deserialize a JsonValue into T by reflection, the inverse of
-to_json. A class with private fields cannot be deserialized,
-and neither can dynamic, function, or iterator types; shape
-mismatches are Failure values naming the expected form.
-END DESCRIPTION
+	DESCRIPTION
+	Deserialize a JsonValue into T by reflection, the inverse of
+	to_json. A class with private fields cannot be deserialized,
+	and neither can dynamic, function, or iterator types; shape
+	mismatches are Failure values naming the expected form.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()

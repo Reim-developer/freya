@@ -17,9 +17,10 @@
     "body": [
       "PRIVATE CLASS ${1:Name}:",
       "\tPRIVATE MUTABLE VALUE FIELD ${2:field}: ${3:integer}",
+      "",
       "\tPUBLIC CONSTRUCTOR(IMMUTABLE VALUE $2: $3):",
       "\t\tBIND $2 TO SELF.$2",
-      "\tEND CONSTRUCTOR",
+      "\t  END CONSTRUCTOR",
       "END CLASS $1"
     ],
     "description": "Class with explicit visibility and constructor",
@@ -82,7 +83,7 @@
       "IMPLEMENT ${1:Type}:",
       "\tPUBLIC FUNCTION ${2:method}(IMMUTABLE VALUE SELF: $1) RETURNS IMMUTABLE VALUE ${3:void}:",
       "\t\t$0",
-      "\tEND FUNCTION $2",
+      "\t  END FUNCTION $2",
       "END IMPLEMENT $1"
     ],
     "description": "Inherent implement block",
@@ -132,10 +133,11 @@
       "SELECT:",
       "\tCASE IMMUTABLE VALUE ${1:value} = ${2:channel}.recv():",
       "\t\t$0",
-      "\tEND",
+      "\t  END",
+      "",
       "\tDEFAULT:",
       "\t\tDO NOTHING",
-      "\tEND",
+      "\t  END",
       "END"
     ],
     "description": "Select over channel cases",

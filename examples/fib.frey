@@ -1,13 +1,14 @@
 COMMENT
-DESCRIPTION
-Recursion: the Fibonacci numbers by naive recursion.
-Run with: freya run examples/fib.frey
-END DESCRIPTION
+	DESCRIPTION
+	Recursion: the Fibonacci numbers by naive recursion.
+	Run with: freya run examples/fib.frey
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION fib(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
 	IF n LESS THAN 2:
 		RETURN n
-	END
+	  END
+
 	RETURN fib(n - 1) + fib(n - 2)
 END FUNCTION fib
 

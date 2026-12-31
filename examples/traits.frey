@@ -1,17 +1,18 @@
 COMMENT
-DESCRIPTION
-Traits, supertraits, generic bounds, trait objects (dynamic), and
-operator overloading through the builtin Add, Eq, and Ord
-traits. Bounded dispatch is static; dynamic dispatch goes through a
-vtable at runtime.
-Run with: freya run examples/traits.frey
-END DESCRIPTION
+	DESCRIPTION
+	Traits, supertraits, generic bounds, trait objects (dynamic), and
+	operator overloading through the builtin Add, Eq, and Ord
+	traits. Bounded dispatch is static; dynamic dispatch goes through a
+	vtable at runtime.
+	Run with: freya run examples/traits.frey
+	  END DESCRIPTION
 END COMMENT
 PRIVATE TRAIT Show:
 	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
+
 	PUBLIC FUNCTION label(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string:
 		RETURN "[" + SELF.show() + "]"
-	END FUNCTION label
+	  END FUNCTION label
 END TRAIT Show
 
 PRIVATE STRUCTURE Vec:
@@ -22,29 +23,33 @@ END STRUCTURE Vec
 IMPLEMENT Show FOR Vec:
 	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Vec) RETURNS IMMUTABLE VALUE string:
 		RETURN "vec"
-	END FUNCTION show
+	  END FUNCTION show
 END IMPLEMENT Vec
 
 IMPLEMENT Add FOR Vec:
-	PUBLIC FUNCTION add(IMMUTABLE VALUE SELF: Vec, IMMUTABLE VALUE other: Vec) RETURNS IMMUTABLE VALUE Vec:
+	PUBLIC FUNCTION add(IMMUTABLE VALUE SELF: Vec,
+		IMMUTABLE VALUE other: Vec) RETURNS IMMUTABLE VALUE Vec:
 		RETURN NEW Vec(x: SELF.x + other.x, y: SELF.y + other.y)
-	END FUNCTION add
+	  END FUNCTION add
 END IMPLEMENT Vec
 
 IMPLEMENT Eq FOR Vec:
-	PUBLIC FUNCTION eq(IMMUTABLE VALUE SELF: Vec, IMMUTABLE VALUE other: Vec) RETURNS IMMUTABLE VALUE boolean:
+	PUBLIC FUNCTION eq(IMMUTABLE VALUE SELF: Vec,
+		IMMUTABLE VALUE other: Vec) RETURNS IMMUTABLE VALUE boolean:
 		RETURN SELF.x EQUAL other.x AND SELF.y EQUAL other.y
-	END FUNCTION eq
+	  END FUNCTION eq
 END IMPLEMENT Vec
 
 IMPLEMENT Ord FOR Vec:
-	PUBLIC FUNCTION cmp(IMMUTABLE VALUE SELF: Vec, IMMUTABLE VALUE other: Vec) RETURNS IMMUTABLE VALUE integer:
+	PUBLIC FUNCTION cmp(IMMUTABLE VALUE SELF: Vec,
+		IMMUTABLE VALUE other: Vec) RETURNS IMMUTABLE VALUE integer:
 		IF SELF.x NOT EQUAL other.x:
 			RETURN CHOOSE -1 WHEN SELF.x LESS THAN other.x OTHERWISE 1
-		END
+		  END
+
 		RETURN CHOOSE -1 WHEN SELF.y LESS THAN other
 			.y OTHERWISE(CHOOSE 1 WHEN SELF.y GREATER THAN other.y OTHERWISE 0)
-	END FUNCTION cmp
+	  END FUNCTION cmp
 END IMPLEMENT Vec
 
 PRIVATE STRUCTURE Countdown:
@@ -55,18 +60,20 @@ IMPLEMENT Iterator OF integer FOR Countdown:
 	PUBLIC FUNCTION next(MUTABLE VALUE SELF: Countdown) RETURNS IMMUTABLE VALUE Maybe OF integer:
 		IF SELF.current LESS THAN OR EQUAL 0:
 			RETURN None
-		END
+		  END
+
 		IMMUTABLE VALUE VARIABLE value: integer = SELF.current
 		BIND SELF.current - 1 TO SELF.current
 		RETURN Some(value)
-	END FUNCTION next
+	  END FUNCTION next
 END IMPLEMENT Countdown
 
 PRIVATE GENERIC FUNCTION describe(IMMUTABLE VALUE value: T) WHERE T: Show RETURNS IMMUTABLE VALUE string:
 	RETURN value.label()
 END FUNCTION describe
 
-PRIVATE GENERIC FUNCTION total(IMMUTABLE VALUE a: T, IMMUTABLE VALUE b: T) WHERE T: Add RETURNS IMMUTABLE VALUE T:
+PRIVATE GENERIC FUNCTION total(IMMUTABLE VALUE a: T,
+	IMMUTABLE VALUE b: T) WHERE T: Add RETURNS IMMUTABLE VALUE T:
 	RETURN a + b
 END FUNCTION total
 
@@ -77,14 +84,15 @@ END TRAIT Named
 IMPLEMENT Named FOR Vec:
 	PUBLIC FUNCTION name(IMMUTABLE VALUE SELF: Vec) RETURNS IMMUTABLE VALUE string:
 		RETURN "vec"
-	END FUNCTION name
+	  END FUNCTION name
 END IMPLEMENT Vec
 
 PRIVATE GENERIC FUNCTION drain(MUTABLE VALUE it: I) WHERE I: Iterator OF integer RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE sum: integer = 0
 	FOR IMMUTABLE VALUE n: integer IN it:
 		BIND sum + n TO sum
-	END
+	  END
+
 	RETURN sum
 END FUNCTION drain
 

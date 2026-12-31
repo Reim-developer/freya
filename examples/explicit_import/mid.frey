@@ -1,8 +1,8 @@
 COMMENT
-DESCRIPTION
-Multi-file example: a PUBLIC FROM ... IMPORT statement
-re-exports each named declaration of lib through this
-module. Run examples/explicit_import/main.frey.
-END DESCRIPTION
+	DESCRIPTION
+	Multi-file example: a PUBLIC FROM ... IMPORT statement
+	re-exports each named declaration of lib through this
+	module. Run examples/explicit_import/main.frey.
+	  END DESCRIPTION
 END COMMENT
 PUBLIC FROM lib IMPORT add, ANSWER

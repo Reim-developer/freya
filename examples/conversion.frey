@@ -1,21 +1,21 @@
 FROM std IMPORT typing
 
 COMMENT
-DESCRIPTION
-Conversion with AS: a generic Convert implement converts
-Box OF T to T, a parameter bounded by Convert converts to
-the bound target, a dynamic Convert value converts through
-its vtable, and one source type implements Convert for two
-targets, selected by the written AS target. No conversion
-is implicit.
-Expected output:
-41
-boxed
-41
-41
-212
-celsius
-END DESCRIPTION
+	DESCRIPTION
+	Conversion with AS: a generic Convert implement converts
+	Box OF T to T, a parameter bounded by Convert converts to
+	the bound target, a dynamic Convert value converts through
+	its vtable, and one source type implements Convert for two
+	targets, selected by the written AS target. No conversion
+	is implicit.
+	Expected output:
+	41
+	boxed
+	41
+	41
+	212
+	celsius
+	  END DESCRIPTION
 END COMMENT
 PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
 	PUBLIC MUTABLE VALUE FIELD value: T
@@ -24,7 +24,7 @@ END STRUCTURE Box
 GENERIC IMPLEMENT typing::Convert OF T FOR Box OF T WHERE T: typing::AnyType:
 	PUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) RETURNS IMMUTABLE VALUE T:
 		RETURN SELF.value
-	END FUNCTION convert
+	  END FUNCTION convert
 END IMPLEMENT Box
 
 PRIVATE STRUCTURE Celsius:
@@ -38,13 +38,13 @@ END STRUCTURE Fahrenheit
 IMPLEMENT typing::Convert OF Fahrenheit FOR Celsius:
 	PUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) RETURNS IMMUTABLE VALUE Fahrenheit:
 		RETURN NEW Fahrenheit(degrees: SELF.degrees * 1.8 + 32.0)
-	END FUNCTION convert
+	  END FUNCTION convert
 END IMPLEMENT Celsius
 
 IMPLEMENT typing::Convert OF string FOR Celsius:
 	PUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Celsius) RETURNS IMMUTABLE VALUE string:
 		RETURN "celsius"
-	END FUNCTION convert
+	  END FUNCTION convert
 END IMPLEMENT Celsius
 
 PRIVATE GENERIC FUNCTION to_integer(IMMUTABLE VALUE value: T) WHERE T: typing::Convert OF integer RETURNS IMMUTABLE VALUE integer:

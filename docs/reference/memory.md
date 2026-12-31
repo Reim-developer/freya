@@ -207,7 +207,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
         MUTABLE VALUE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END
         BIND nodes TO nodes AT 0.items
         BIND total + nodes AT 0.items AT 0.value TO total
-    END
+      END
+
     print(total)
 END FUNCTION main
 ```

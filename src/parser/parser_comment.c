@@ -10,18 +10,21 @@
  * variant).
  *
  *   COMMENT
- *   DESCRIPTION
- *   Adds two integers.
- *   END DESCRIPTION
- *   EXAMPLE
- *   print(add(2, 3))
- *   END EXAMPLE
- *   OUTPUT
- *   5
- *   END OUTPUT
- *   RETURNS
- *   The sum.
- *   END RETURNS
+ *       DESCRIPTION
+ *       Adds two integers.
+ *         END DESCRIPTION
+ *
+ *       EXAMPLE
+ *       print(add(2, 3))
+ *         END EXAMPLE
+ *
+ *       OUTPUT
+ *       5
+ *         END OUTPUT
+ *
+ *       RETURNS
+ *       The sum.
+ *         END RETURNS
  *   END COMMENT
  *   PRIVATE FUNCTION add(...) ...
  *
@@ -38,9 +41,9 @@
  * blank lines included. The long section form states the
  * other exact ending in full:
  *
- *   OUTPUT WITHOUT TRAILING NEWLINE
- *   5
- *   END OUTPUT WITHOUT TRAILING NEWLINE
+ *       OUTPUT WITHOUT TRAILING NEWLINE
+ *       5
+ *         END OUTPUT WITHOUT TRAILING NEWLINE
  *
  * compares stdout exactly with the section lines joined
  * by newlines and no final newline, so output that does
@@ -281,6 +284,13 @@ void freya_parser_parse_comment_block(Parser *parser,
         size_t first;
         char closer[48];
         const char *other_output_closer = NULL;
+        if (lines[i].length == 0) {
+            /* Blank lines between sections are layout, not
+               content; the formatter emits one. Blank lines
+               inside a section never reach this loop. */
+            i++;
+            continue;
+        }
         if (line_is(&lines[i], "END COMMENT")) {
             i++;
             break;

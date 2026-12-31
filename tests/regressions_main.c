@@ -224,6 +224,7 @@ void test_regression_239_git_dependency_revision(void);
 void test_regression_240_std_path_fail_fast(void);
 void test_regression_241_float_literal_overflow(void);
 void test_regression_242_explicit_constructor_initialization(void);
+void test_regression_243_formatter_end_indent(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -450,5 +451,6 @@ int main(void) {
     RUN_TEST(test_regression_240_std_path_fail_fast);
     RUN_TEST(test_regression_241_float_literal_overflow);
     RUN_TEST(test_regression_242_explicit_constructor_initialization);
+    RUN_TEST(test_regression_243_formatter_end_indent);
     return UNITY_END();
 }

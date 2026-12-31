@@ -1,79 +1,90 @@
 COMMENT
-DESCRIPTION
-String utilities, written in Freya. All operations are
-codepoint-based, matching the core string semantics.
-Import with: FROM std IMPORT strings
+	DESCRIPTION
+	String utilities, written in Freya. All operations are
+	codepoint-based, matching the core string semantics.
+	Import with: FROM std IMPORT strings
 
-Pads on the left with the pad string (repeated, then truncated)
-until the result has at least width codepoints. An empty pad
-returns the original string.
-END DESCRIPTION
+	Pads on the left with the pad string (repeated, then truncated)
+	until the result has at least width codepoints. An empty pad
+	returns the original string.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION pad_left(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer, IMMUTABLE VALUE pad: string) RETURNS IMMUTABLE VALUE string:
+EXPORT FUNCTION pad_left(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer,
+	IMMUTABLE VALUE pad: string) RETURNS IMMUTABLE VALUE string:
 	IF len(text) GREATER THAN OR EQUAL width OR len(pad) EQUAL 0:
 		RETURN text
-	END
+	  END
+
 	MUTABLE VALUE VARIABLE filler: string = EMPTY STRING
 	WHILE len(filler) LESS THAN width - len(text):
 		BIND filler + pad TO filler
-	END
+	  END
+
 	RETURN filler AT 0..(width - len(text)) + text
 END FUNCTION pad_left
 
-EXPORT FUNCTION pad_right(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer, IMMUTABLE VALUE pad: string) RETURNS IMMUTABLE VALUE string:
+EXPORT FUNCTION pad_right(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer,
+	IMMUTABLE VALUE pad: string) RETURNS IMMUTABLE VALUE string:
 	IF len(text) GREATER THAN OR EQUAL width OR len(pad) EQUAL 0:
 		RETURN text
-	END
+	  END
+
 	MUTABLE VALUE VARIABLE filler: string = EMPTY STRING
 	WHILE len(filler) LESS THAN width - len(text):
 		BIND filler + pad TO filler
-	END
+	  END
+
 	RETURN text + filler AT 0..(width - len(text))
 END FUNCTION pad_right
 
 COMMENT
-DESCRIPTION
-Centers text in width codepoints; the extra codepoint of an odd
-margin goes on the right.
-END DESCRIPTION
+	DESCRIPTION
+	Centers text in width codepoints; the extra codepoint of an odd
+	margin goes on the right.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION center(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer, IMMUTABLE VALUE pad: string) RETURNS IMMUTABLE VALUE string:
+EXPORT FUNCTION center(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer,
+	IMMUTABLE VALUE pad: string) RETURNS IMMUTABLE VALUE string:
 	IF len(text) GREATER THAN OR EQUAL width:
 		RETURN text
-	END
+	  END
+
 	IMMUTABLE VALUE VARIABLE left: integer = (width - len(text)) / 2
 	RETURN pad_right(pad_left(text, len(text) + left, pad), width, pad)
 END FUNCTION center
 
 COMMENT
-DESCRIPTION
-Splits into lines on "\n", stripping a trailing "\r" from each.
-A trailing newline does not produce a final empty line.
-END DESCRIPTION
+	DESCRIPTION
+	Splits into lines on "\n", stripping a trailing "\r" from each.
+	A trailing newline does not produce a final empty line.
+	  END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION lines(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	IF len(text) EQUAL 0:
 		RETURN ARRAY END
-	END
+	  END
+
 	MUTABLE VALUE VARIABLE result: ARRAY OF string = ARRAY END
 	FOR IMMUTABLE VALUE line: string IN text.split("\n"):
 		IF line.ends_with("\r"):
 			result.push(line AT 0..(len(line) - 1))
 		ELSE:
 			result.push(line)
-		END
-	END
+		  END
+	  END
+
 	IF text.ends_with("\n") AND len(result) GREATER THAN 0:
 		IMMUTABLE VALUE VARIABLE dropped: Maybe OF string = result.pop()
 		assert(dropped.is_some())
-	END
+	  END
+
 	RETURN result
 END FUNCTION lines
 
 COMMENT
-DESCRIPTION
-Splits on runs of whitespace, dropping empty parts.
-END DESCRIPTION
+	DESCRIPTION
+	Splits on runs of whitespace, dropping empty parts.
+	  END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION words(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	MUTABLE VALUE VARIABLE result: ARRAY OF string = ARRAY END
@@ -83,60 +94,68 @@ EXPORT FUNCTION words(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE ARRA
 			IF len(current) GREATER THAN 0:
 				result.push(current)
 				BIND EMPTY STRING TO current
-			END
+			  END
 		ELSE:
 			BIND current + "{c}" TO current
-		END
-	END
+		  END
+	  END
+
 	IF len(current) GREATER THAN 0:
 		result.push(current)
-	END
+	  END
+
 	RETURN result
 END FUNCTION words
 
 COMMENT
-DESCRIPTION
-Uppercases the first codepoint (full mapping, so it may
-expand, as sharp s to SS), leaving the rest unchanged.
-END DESCRIPTION
+	DESCRIPTION
+	Uppercases the first codepoint (full mapping, so it may
+	expand, as sharp s to SS), leaving the rest unchanged.
+	  END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION capitalize(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE string:
 	IF len(text) EQUAL 0:
 		RETURN text
-	END
+	  END
+
 	RETURN text AT 0..1.upper() + text AT 1..
 END FUNCTION capitalize
 
 COMMENT
-DESCRIPTION
-Reverses by codepoint, not by byte. Native hot path.
-END DESCRIPTION
+	DESCRIPTION
+	Reverses by codepoint, not by byte. Native hot path.
+	  END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION reverse(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE string:
 	RETURN builtin::string_reverse(text)
 END FUNCTION reverse
 
 COMMENT
-DESCRIPTION
-Non-overlapping occurrences of needle. An empty needle counts 0.
-Native hot path.
-END DESCRIPTION
+	DESCRIPTION
+	Non-overlapping occurrences of needle. An empty needle counts 0.
+	Native hot path.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION count_occurrences(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
+EXPORT FUNCTION count_occurrences(IMMUTABLE VALUE text: string,
+	IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
 	RETURN builtin::string_count(text, needle)
 END FUNCTION count_occurrences
 
-EXPORT FUNCTION strip_prefix(IMMUTABLE VALUE text: string, IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE Maybe OF string:
+EXPORT FUNCTION strip_prefix(IMMUTABLE VALUE text: string,
+	IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE Maybe OF string:
 	IF text.starts_with(prefix):
 		RETURN Some(text AT len(prefix)..)
-	END
+	  END
+
 	RETURN None
 END FUNCTION strip_prefix
 
-EXPORT FUNCTION strip_suffix(IMMUTABLE VALUE text: string, IMMUTABLE VALUE suffix: string) RETURNS IMMUTABLE VALUE Maybe OF string:
+EXPORT FUNCTION strip_suffix(IMMUTABLE VALUE text: string,
+	IMMUTABLE VALUE suffix: string) RETURNS IMMUTABLE VALUE Maybe OF string:
 	IF text.ends_with(suffix):
 		RETURN Some(text AT 0..(len(text) - len(suffix)))
-	END
+	  END
+
 	RETURN None
 END FUNCTION strip_suffix
 
@@ -145,33 +164,38 @@ EXPORT FUNCTION is_blank(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE b
 END FUNCTION is_blank
 
 COMMENT
-DESCRIPTION
-Truncates to at most width codepoints, ending with an ellipsis
-when truncation happened and width leaves room for it.
-END DESCRIPTION
+	DESCRIPTION
+	Truncates to at most width codepoints, ending with an ellipsis
+	when truncation happened and width leaves room for it.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION truncate(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: integer) RETURNS IMMUTABLE VALUE string:
+EXPORT FUNCTION truncate(IMMUTABLE VALUE text: string,
+	IMMUTABLE VALUE width: integer) RETURNS IMMUTABLE VALUE string:
 	IF width LESS THAN OR EQUAL 0:
 		RETURN EMPTY STRING
-	END
+	  END
+
 	IF len(text) LESS THAN OR EQUAL width:
 		RETURN text
-	END
+	  END
+
 	IF width LESS THAN 4:
 		RETURN text AT 0..width
-	END
+	  END
+
 	RETURN text AT 0..(width - 3) + "..."
 END FUNCTION truncate
 
 COMMENT
-DESCRIPTION
-Validates byte values 0..255 as UTF-8 and builds the string.
-Invalid input is Failure("invalid UTF-8").
-END DESCRIPTION
+	DESCRIPTION
+	Validates byte values 0..255 as UTF-8 and builds the string.
+	Invalid input is Failure("invalid UTF-8").
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION from_bytes(IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF string AND string:
+EXPORT FUNCTION from_bytes(IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF string AND
+	string:
 	RETURN builtin::string_from_bytes(bytes)
 END FUNCTION from_bytes

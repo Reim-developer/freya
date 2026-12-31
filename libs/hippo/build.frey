@@ -1,15 +1,15 @@
 FROM std IMPORT build
 
 COMMENT
-DESCRIPTION
-Hippo's declared build graph: the hippo crate rooted
-at the thin mod.frey re-export file, with the logic in
-named module files. hippo::suite is split across
-suite.frey and runner.frey, which form the one module.
-A consumer imports it as `FROM hippo IMPORT hippo`
-once deps.frey declares the dependency and
-freya pkg install locks it.
-END DESCRIPTION
+	DESCRIPTION
+	Hippo's declared build graph: the hippo crate rooted
+	at the thin mod.frey re-export file, with the logic in
+	named module files. hippo::suite is split across
+	suite.frey and runner.frey, which form the one module.
+	A consumer imports it as `FROM hippo IMPORT hippo`
+	once deps.frey declares the dependency and
+	freya pkg install locks it.
+	  END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 	b.crate("hippo", root: "mod.frey")

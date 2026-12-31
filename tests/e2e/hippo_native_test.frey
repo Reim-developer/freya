@@ -3,17 +3,17 @@ FROM std IMPORT path
 FROM std IMPORT process
 
 COMMENT
-DESCRIPTION
-Verify the shipped Hippo testing framework package.
+	DESCRIPTION
+	Verify the shipped Hippo testing framework package.
 
-The subject path is libs/hippo. The suite runs Hippo's
-own Freya tests with `freya test`, then copies the package
-to a fresh temporary tree, installs the example suite's
-path dependency into an isolated FreyaPackages store, and
-runs the example through the runner in full, list, filter,
-shard, and unknown-argument modes. No vendor/ directory
-may appear.
-END DESCRIPTION
+	The subject path is libs/hippo. The suite runs Hippo's
+	own Freya tests with `freya test`, then copies the package
+	to a fresh temporary tree, installs the example suite's
+	path dependency into an isolated FreyaPackages store, and
+	runs the example through the runner in full, list, filter,
+	shard, and unknown-argument modes. No vendor/ directory
+	may appear.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
@@ -46,16 +46,19 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		IF extras AT i NOT EQUAL EMPTY STRING:
 			FOR IMMUTABLE VALUE part: string IN extras AT i.split(" "):
 				argv.push(part)
-			END
-		END
+			  END
+		  END
+
 		IMMUTABLE VALUE VARIABLE ran: process::Output =
 			h.run_full(argv, env_pairs, EMPTY STRING, FALSE, example, 300000)
-		IMMUTABLE VALUE VARIABLE want: integer = CHOOSE 2 WHEN extras AT i.contains("--bogus") OTHERWISE 0
+		IMMUTABLE VALUE VARIABLE want: integer = CHOOSE 2 WHEN
+			extras AT i.contains("--bogus") OTHERWISE 0
 		IMMUTABLE VALUE VARIABLE label: string = CHOOSE "full" WHEN extras AT i EQUAL
 			EMPTY STRING OTHERWISE extras AT i
 		h.check("example {label}", ran.status EQUAL want AND ran.stdout.contains(expected AT i),
 			"rc={ran.status} want={want} out={ran.stdout} err={ran.stderr}")
 		BIND i + 1 TO i
-	END
+	  END
+
 	RETURN h.finish("hippo_native", 8)
 END FUNCTION main

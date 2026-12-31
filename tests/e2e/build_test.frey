@@ -3,19 +3,20 @@ FROM std IMPORT path
 FROM std IMPORT process
 
 COMMENT
-DESCRIPTION
-freya build: the declared graph check. Build analyzes
-build.frey, validates the module tree and package
-locks, and checks the declared test targets; it
-produces no artifact. Programs run with freya run.
-Removed build forms are plain errors.
-END DESCRIPTION
+	DESCRIPTION
+	freya build: the declared graph check. Build analyzes
+	build.frey, validates the module tree and package
+	locks, and checks the declared test targets; it
+	produces no artifact. Programs run with freya run.
+	Removed build forms are plain errors.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
 	IMMUTABLE VALUE VARIABLE work: string = h.temp_dir("build-forms")
-	h.write(path::join(work, "hello.frey"), "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tprint(1)\n" + "END FUNCTION main\n")
+	h.write(path::join(work, "hello.frey"),
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(1)\n" +
+		"END FUNCTION main\n")
 	IMMUTABLE VALUE VARIABLE cpp_target: process::Output =
 		h.run_full(ARRAY "build", "--target", "cpp", "hello.frey" END, ARRAY END, EMPTY STRING,
 		FALSE, work, 30000)
@@ -54,8 +55,9 @@ END FUNCTION main
 PRIVATE FUNCTION declared_project(MUTABLE VALUE h: harness::Harness,
 	IMMUTABLE VALUE work: string) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE project: string = path::join(work, "project")
-	h.write(path::join(project, "lib/core.frey"), "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n" +
-		"\tRETURN 42\n" + "END FUNCTION answer\n")
+	h.write(path::join(project, "lib/core.frey"),
+		"PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 42\n" +
+		"END FUNCTION answer\n")
 	h.write(path::join(project, "src/main.frey"), "FROM core IMPORT core\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(core::answer())\n" +
 		"END FUNCTION main\n")
@@ -71,14 +73,17 @@ PRIVATE FUNCTION declared_project(MUTABLE VALUE h: harness::Harness,
 		.contains("checked core-tests (tests/core_test.frey)") AND NOT h
 		.exists(path::join(project, "build")),
 		"rc={built.status} out={built.stdout} err={built.stderr}")
-	IMMUTABLE VALUE VARIABLE selected: process::Output = h.run_long(ARRAY "build", "core-tests" END, project)
+	IMMUTABLE VALUE VARIABLE selected: process::Output =
+		h.run_long(ARRAY "build", "core-tests" END, project)
 	h.check("build checks the selected target", selected.status EQUAL 0 AND selected.stdout
 		.contains("checked core-tests"),
 		"rc={selected.status} out={selected.stdout} err={selected.stderr}")
-	IMMUTABLE VALUE VARIABLE unknown: process::Output = h.run_long(ARRAY "build", "missing" END, project)
+	IMMUTABLE VALUE VARIABLE unknown: process::Output =
+		h.run_long(ARRAY "build", "missing" END, project)
 	h.check("build unknown declared target", unknown.status EQUAL 1 AND unknown.stderr
 		.contains("not declared"), "rc={unknown.status} err={unknown.stderr}")
-	IMMUTABLE VALUE VARIABLE ran: process::Output = h.run_long(ARRAY "run", "src/main.frey" END, project)
+	IMMUTABLE VALUE VARIABLE ran: process::Output =
+		h.run_long(ARRAY "run", "src/main.frey" END, project)
 	h.check("declared project runs on the VM", ran.status EQUAL 0 AND ran.stdout EQUAL "42\n",
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
 	IMMUTABLE VALUE VARIABLE by_file: process::Output =
@@ -93,8 +98,9 @@ PRIVATE FUNCTION declared_project(MUTABLE VALUE h: harness::Harness,
 	h.check("build checks test blocks", broken.status EQUAL 1,
 		"rc={broken.status} err={broken.stderr}")
 	IMMUTABLE VALUE VARIABLE tree_only: string = path::join(work, "tree-only")
-	h.write(path::join(tree_only, "lib/core.frey"), "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n" +
-		"\tRETURN 42\n" + "END FUNCTION answer\n")
+	h.write(path::join(tree_only, "lib/core.frey"),
+		"PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 42\n" +
+		"END FUNCTION answer\n")
 	h.write(path::join(tree_only, "build.frey"), "FROM std IMPORT build\n" +
 		"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 		"\tb.crate(\"core\", root: \"lib/core.frey\")\n" + "\tRETURN b.graph(ARRAY END)\n" +

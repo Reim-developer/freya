@@ -1,20 +1,21 @@
 COMMENT
-DESCRIPTION
-Typed surface for the native JSON hot path.
+	DESCRIPTION
+	Typed surface for the native JSON hot path.
 
-The standard library follows the Python hybrid model:
-algorithms and high-level API live in Freya (std/json.frey),
-while hot paths are native C exposed through a typed stub like
-this one. Parsing and stringifying run in yyjson; this
-module is the user-facing typed declaration of that
-native surface.
-Import with: FROM std IMPORT json
-END DESCRIPTION
+	The standard library follows the Python hybrid model:
+	algorithms and high-level API live in Freya (std/json.frey),
+	while hot paths are native C exposed through a typed stub like
+	this one. Parsing and stringifying run in yyjson; this
+	module is the user-facing typed declaration of that
+	native surface.
+	Import with: FROM std IMPORT json
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION parse(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF JsonValue AND string:
+EXPORT FUNCTION parse(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF JsonValue AND
+	string:
 	RETURN builtin::json_parse(text)
 END FUNCTION parse
 

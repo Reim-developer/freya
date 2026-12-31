@@ -1,30 +1,30 @@
 COMMENT
-DESCRIPTION
-Hippo, the Freya testing framework. This root file is
-declarations and re-exports only; the implementation
-lives in the named module files under src/, declared
-in build.frey:
+	DESCRIPTION
+	Hippo, the Freya testing framework. This root file is
+	declarations and re-exports only; the implementation
+	lives in the named module files under src/, declared
+	in build.frey:
 
-  hippo::assert   Context, Outcome, byte comparison
-  hippo::suite    TestCase, Suite, the runner
-                    (suite.frey and runner.frey form
-                    the one module)
-  hippo::process  spawning the program under test
-  hippo::fixture  temporary directories, file compare
+	  hippo::assert   Context, Outcome, byte comparison
+	  hippo::suite    TestCase, Suite, the runner
+	                    (suite.frey and runner.frey form
+	                    the one module)
+	  hippo::process  spawning the program under test
+	  hippo::fixture  temporary directories, file compare
 
-Import the crate and use the re-exported surface:
+	Import the crate and use the re-exported surface:
 
-  FROM hippo IMPORT hippo
+	  FROM hippo IMPORT hippo
 
-  private function main() returns integer:
-      return hippo::run_main([hippo::suite("example", [
-          hippo::test_case("adds", adds),
-      ])])
-  end
+	  private function main() returns integer:
+	      return hippo::run_main([hippo::suite("example", [
+	          hippo::test_case("adds", adds),
+	      ])])
+	  end
 
-or import one module directly, for example
-`FROM hippo IMPORT assert`.
-END DESCRIPTION
+	or import one module directly, for example
+	`FROM hippo IMPORT assert`.
+	  END DESCRIPTION
 END COMMENT
 EXPORT FROM hippo::assert IMPORT Outcome, outcome_new, Context, context, bytes_message
 EXPORT FROM hippo::suite IMPORT TestCase, test_case, Suite, suite, suite_with_fixture, run_suites, run_main

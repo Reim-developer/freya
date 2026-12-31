@@ -1,9 +1,9 @@
 COMMENT
-DESCRIPTION
-The core crate root, declared in ../build.frey and
-imported as `FROM core IMPORT core`. Its public functions are
-the library roots; no main is required.
-END DESCRIPTION
+	DESCRIPTION
+	The core crate root, declared in ../build.frey and
+	imported as `FROM core IMPORT core`. Its public functions are
+	the library roots; no main is required.
+	  END DESCRIPTION
 END COMMENT
 PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:
 	RETURN 42

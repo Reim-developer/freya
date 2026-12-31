@@ -1,16 +1,16 @@
 FROM std IMPORT maybe
 
 COMMENT
-DESCRIPTION
-std/maybe tests. Run with:
-  freya test tests/freya/maybe_test.frey
-or the whole suite: freya test tests/freya
-END DESCRIPTION
+	DESCRIPTION
+	std/maybe tests. Run with:
+	  freya test tests/freya/maybe_test.frey
+	or the whole suite: freya test tests/freya
+	  END DESCRIPTION
 END COMMENT
 TEST "maybe zip":
 	assert_eq(maybe::zip OF integer AND integer(Some(2), Some(3))
-		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE pair: (integer, integer)) RETURNS IMMUTABLE VALUE integer THEN pair.0 * pair.1)
-		.value_or(0), 6)
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE pair: (integer,
+		integer)) RETURNS IMMUTABLE VALUE integer THEN pair.0 * pair.1).value_or(0), 6)
 END
 
 TEST "maybe flatten":
@@ -19,7 +19,8 @@ END
 
 TEST "maybe filter":
 	assert_true(maybe::filter OF integer(Some(3),
-		ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE boolean THEN n GREATER THAN 5).is_none())
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE boolean THEN n GREATER THAN 5)
+		.is_none())
 END
 
 TEST "maybe or_else":

@@ -8,17 +8,18 @@ FROM std IMPORT env
 FROM std IMPORT time
 
 COMMENT
-DESCRIPTION
-Standard library modules, imported from the std crate. Algorithms
-are Freya; native hot paths sit behind typed module surfaces.
-Run with: freya run examples/stdlib_modules.frey
-END DESCRIPTION
+	DESCRIPTION
+	Standard library modules, imported from the std crate. Algorithms
+	are Freya; native hot paths sit behind typed module surfaces.
+	Run with: freya run examples/stdlib_modules.frey
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
 	FOR IMMUTABLE VALUE n: integer IN ARRAY 5, 1, 9, 3 END:
 		heap.push OF integer(n)
-	END
+	  END
+
 	print(heap.pop OF integer().value_or(0))
 	print(strings::pad_left("42", 5, "0"))
 	print(math::gcd(48, 36))

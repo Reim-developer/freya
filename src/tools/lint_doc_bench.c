@@ -138,7 +138,7 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
     /* 1 description, 2 example, 3 returns, 4 output */
     int section = 0;
     int output_without_trailing_newline = 0;
-    size_t comment_indent = 0;
+    size_t section_indent = 0;
     int in_annotations = 0;
     /* The container a member line belongs to: whether it
        is public (an implement block's methods are its
@@ -233,25 +233,31 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
                 section = 0;
             } else if (strcmp(trimmed, "DESCRIPTION") == 0) {
                 section = 1;
+                section_indent = (size_t)(trimmed - line);
             } else if (strcmp(trimmed, "EXAMPLE") == 0) {
                 section = 2;
+                section_indent = (size_t)(trimmed - line);
             } else if (strcmp(trimmed, "RETURNS") == 0) {
                 section = 3;
+                section_indent = (size_t)(trimmed - line);
             } else if (strcmp(trimmed, "OUTPUT") == 0) {
                 section = 4;
+                section_indent = (size_t)(trimmed - line);
                 output_without_trailing_newline = 0;
             } else if (strcmp(trimmed,
                               "OUTPUT WITHOUT TRAILING "
                               "NEWLINE") == 0) {
                 section = 4;
+                section_indent = (size_t)(trimmed - line);
                 output_without_trailing_newline = 1;
             } else if (strncmp(trimmed, "END ", 4) == 0) {
                 section = 0;
             } else if (target != NULL) {
-                /* Strip the block indent a member COMMENT
-                   carries; deeper indent is content. */
+                /* Strip the section header indent, one tab
+                   past the COMMENT line in canonical layout;
+                   deeper indent is content. */
                 const char *body = line;
-                size_t strip = comment_indent;
+                size_t strip = section_indent;
                 while (strip > 0 &&
                        (*body == ' ' || *body == '\t')) {
                     body++;
@@ -265,7 +271,7 @@ int freya_doc_command(int argc, char **argv, FILE *out, FILE *err) {
         } else if (strcmp(trimmed, "COMMENT") == 0) {
             in_comment = 1;
             section = 0;
-            comment_indent = (size_t)(trimmed - line);
+            section_indent = (size_t)(trimmed - line);
             output_without_trailing_newline = 0;
             description[0] = '\0';
             example[0] = '\0';

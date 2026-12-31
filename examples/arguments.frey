@@ -1,10 +1,11 @@
 COMMENT
-DESCRIPTION
-Default, named, and variadic arguments.
-Run with: freya run examples/arguments.frey
-END DESCRIPTION
+	DESCRIPTION
+	Default, named, and variadic arguments.
+	Run with: freya run examples/arguments.frey
+	  END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string = "world", IMMUTABLE VALUE punct: string = "!") RETURNS IMMUTABLE VALUE string:
+PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string = "world", IMMUTABLE VALUE punct: string =
+	"!") RETURNS IMMUTABLE VALUE string:
 	RETURN "hello, " + name + punct
 END FUNCTION greet
 
@@ -12,7 +13,8 @@ PRIVATE FUNCTION sum(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE
 	MUTABLE VALUE VARIABLE total: integer = 0
 	FOR IMMUTABLE VALUE v: integer IN values:
 		BIND total + v TO total
-	END
+	  END
+
 	RETURN total
 END FUNCTION sum
 

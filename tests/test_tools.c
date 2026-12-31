@@ -51,8 +51,9 @@ static void test_format_indentation_and_spacing(void) {
         "\t\t\tBIND total + i TO total\n"
         "\t\tELSE:\n"
         "\t\t\tBIND total - 1 TO total\n"
-        "\t\tEND\n"
-        "\tEND\n"
+        "\t\t  END\n"
+        "\t  END\n"
+        "\n"
         "\tprint(total)\n"
         "END FUNCTION main\n");
 }
@@ -88,6 +89,7 @@ static void test_format_comments_and_blank_lines(void) {
         "\t/* body comment */\n"
         "\tprint(1)  /* trailing */\n"
         "END FUNCTION main\n"
+        "\n"
         "/* footer */\n");
     expect_format(
         "/* header /* nested */ still */\n"
@@ -121,7 +123,7 @@ static void test_format_generics_and_comparisons(void) {
         "\t\t.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x)\n"
         "\tIF len(values) GREATER THAN 0 AND 1 LESS THAN 2:\n"
         "\t\tprint(values)\n"
-        "\tEND\n"
+        "\t  END\n"
         "END FUNCTION main\n");
 }
 
@@ -287,11 +289,12 @@ static void test_format_reflow_match_colon(void) {
         "\t\tCASE Some(IMMUTABLE VALUE value) IF value GREATER THAN 1 AND value LESS THAN 10 AND\n"
         "\t\t\tvalue NOT EQUAL 5 AND value NOT EQUAL 6 AND value NOT EQUAL 7 AND value NOT EQUAL 8:\n"
         "\t\t\tprint(value)\n"
-        "\t\tEND\n"
+        "\t\t  END\n"
+        "\n"
         "\t\tCASE _:\n"
         "\t\t\tprint(0)\n"
-        "\t\tEND\n"
-        "\tEND\n"
+        "\t\t  END\n"
+        "\t  END\n"
         "END FUNCTION main\n");
 }
 
@@ -795,12 +798,14 @@ static void test_format_select_arms(void) {
 		"\t\tSELECT:\n"
 		"\t\t\tCASE IMMUTABLE VALUE value = ch.recv():\n"
 		"\t\t\t\tRETURN value.value_or(-1)\n"
-		"\t\t\tEND\n"
+		"\t\t\t  END\n"
+		"\n"
 		"\t\t\tDEFAULT:\n"
 		"\t\t\t\tRETURN 0\n"
-		"\t\t\tEND\n"
-		"\t\tEND\n"
-		"\tEND)\n"
+		"\t\t\t  END\n"
+		"\t\t  END\n"
+		"\t  END)\n"
+		"\n"
 		"\tprint(handle.join().value_or(-1))\n"
 		"END FUNCTION main\n");
 }
@@ -981,16 +986,18 @@ static void test_format_edges(void) {
         "\tCircle(float)\n"
         "\tPoint\n"
         "END ENUMERATION Shape\n"
+        "\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE s: Shape = Circle(2.0)\n"
         "\tMATCH s:\n"
         "\t\tCASE Circle(IMMUTABLE VALUE r):\n"
         "\t\t\tprint(r)\n"
-        "\t\tEND\n"
+        "\t\t  END\n"
+        "\n"
         "\t\tCASE Point:\n"
         "\t\t\tprint(0)\n"
-        "\t\tEND\n"
-        "\tEND\n"
+        "\t\t  END\n"
+        "\t  END\n"
         "END FUNCTION main\n");
     /* Unlexable source returns NULL with diagnostics. */
     {

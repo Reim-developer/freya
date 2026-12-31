@@ -1,11 +1,11 @@
 FROM mid IMPORT mid
 
 COMMENT
-DESCRIPTION
-Multi-file example: reaching re-exported declarations
-through the mid module, and binding one with use.
-Run with: freya run examples/reexport/main.frey
-END DESCRIPTION
+	DESCRIPTION
+	Multi-file example: reaching re-exported declarations
+	through the mid module, and binding one with use.
+	Run with: freya run examples/reexport/main.frey
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FROM mid IMPORT add AS sum
 

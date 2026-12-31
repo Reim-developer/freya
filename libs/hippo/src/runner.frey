@@ -1,18 +1,18 @@
 FROM hippo IMPORT assert
 
 COMMENT
-DESCRIPTION
-The suite runner: filter, list, shard, report, exit
-code. This file and suite.frey form the one
-hippo::suite module; declarations merge across them.
+	DESCRIPTION
+	The suite runner: filter, list, shard, report, exit
+	code. This file and suite.frey form the one
+	hippo::suite module; declarations merge across them.
 
-Sharding is selection, not scheduling: --shard k/n runs
-every n-th test starting at k (1-based), so n processes
-launched in parallel by the caller (CI targets, a shell
-loop) cover the suite exactly once. Hippo itself runs
-the selected tests sequentially in declaration order,
-which keeps output deterministic.
-END DESCRIPTION
+	Sharding is selection, not scheduling: --shard k/n runs
+	every n-th test starting at k (1-based), so n processes
+	launched in parallel by the caller (CI targets, a shell
+	loop) cover the suite exactly once. Hippo itself runs
+	the selected tests sequentially in declaration order,
+	which keeps output deterministic.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE STRUCTURE Selection:
 	PRIVATE MUTABLE VALUE FIELD list_only: boolean
@@ -51,58 +51,67 @@ PRIVATE FUNCTION parse_args(IMMUTABLE VALUE args: ARRAY OF string) RETURNS IMMUT
 							ELSE:
 								BIND "unknown argument {arg}; expected --list, --filter <text>, or --shard <k>/<n>" TO selection
 									.error
-							END
-						END
-					END
-				END
-			END
-		END
+							  END
+						  END
+					  END
+				  END
+			  END
+		  END
+
 		BIND i + 1 TO i
-	END
+	  END
+
 	RETURN selection
 END FUNCTION parse_args
 
-PRIVATE FUNCTION parse_shard(IMMUTABLE VALUE selection: Selection, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Selection:
+PRIVATE FUNCTION parse_shard(IMMUTABLE VALUE selection: Selection,
+	IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Selection:
 	MUTABLE VALUE VARIABLE result: Selection = selection
 	IMMUTABLE VALUE VARIABLE parts: ARRAY OF string = text.split("/")
 	IF len(parts) NOT EQUAL 2:
 		BIND "shard must be <k>/<n>, got {text}" TO result.error
 		RETURN result
-	END
+	  END
+
 	BIND parts AT 0.parse_integer().value_or(0) TO result.shard_index
 	BIND parts AT 1.parse_integer().value_or(0) TO result.shard_count
 	IF result.shard_count LESS THAN 1 OR result.shard_index LESS THAN 1 OR result
 		.shard_index GREATER THAN result.shard_count:
 		BIND "shard must satisfy 1 <= k <= n, got {text}" TO result.error
-	END
+	  END
+
 	RETURN result
 END FUNCTION parse_shard
 
-PRIVATE FUNCTION selected(IMMUTABLE VALUE selection: Selection, IMMUTABLE VALUE suite_name: string, IMMUTABLE VALUE test_name: string,
+PRIVATE FUNCTION selected(IMMUTABLE VALUE selection: Selection, IMMUTABLE VALUE suite_name: string,
+	IMMUTABLE VALUE test_name: string,
 	IMMUTABLE VALUE position: integer) RETURNS IMMUTABLE VALUE boolean:
 	IF selection.filter NOT EQUAL EMPTY STRING AND NOT "{suite_name}::{test_name}"
 		.contains(selection.filter):
 		RETURN FALSE
-	END
+	  END
+
 	RETURN (position % selection.shard_count) EQUAL (selection.shard_index - 1)
 END FUNCTION selected
 
 COMMENT
-DESCRIPTION
-Runs the suites under the given arguments and returns
-the process exit code: 0 when every selected check
-passed, 1 on any failure, 2 on a bad argument. Each
-failure prints as it is found; the summary line is
-"<passed>/<checks> checks passed, <failed> failed" over
-the selected tests, plus the selected test count.
-END DESCRIPTION
+	DESCRIPTION
+	Runs the suites under the given arguments and returns
+	the process exit code: 0 when every selected check
+	passed, 1 on any failure, 2 on a bad argument. Each
+	failure prints as it is found; the summary line is
+	"<passed>/<checks> checks passed, <failed> failed" over
+	the selected tests, plus the selected test count.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION run_suites(IMMUTABLE VALUE suites: ARRAY OF Suite, IMMUTABLE VALUE args: ARRAY OF string) RETURNS IMMUTABLE VALUE integer:
+EXPORT FUNCTION run_suites(IMMUTABLE VALUE suites: ARRAY OF Suite,
+	IMMUTABLE VALUE args: ARRAY OF string) RETURNS IMMUTABLE VALUE integer:
 	IMMUTABLE VALUE VARIABLE selection: Selection = parse_args(args)
 	IF selection.error NOT EQUAL EMPTY STRING:
 		print("hippo: {selection.error}")
 		RETURN 2
-	END
+	  END
+
 	MUTABLE VALUE VARIABLE position: integer = 0
 	MUTABLE VALUE VARIABLE selected_tests: integer = 0
 	MUTABLE VALUE VARIABLE total: assert::Outcome = assert::outcome_new()
@@ -111,23 +120,29 @@ EXPORT FUNCTION run_suites(IMMUTABLE VALUE suites: ARRAY OF Suite, IMMUTABLE VAL
 		FOR IMMUTABLE VALUE SHADOW test_case: TestCase IN current.tests:
 			IF selected(selection, current.name, test_case.name, position):
 				BIND TRUE TO suite_selected
-			END
+			  END
+
 			BIND position + 1 TO position
-		END
+		  END
+
 		IF NOT suite_selected:
 			CONTINUE
-		END
+		  END
+
 		IF selection.list_only:
 			BIND position - len(current.tests) TO position
 			FOR IMMUTABLE VALUE SHADOW test_case: TestCase IN current.tests:
 				IF selected(selection, current.name, test_case.name, position):
 					print("{current.name}::{test_case.name}")
 					BIND selected_tests + 1 TO selected_tests
-				END
+				  END
+
 				BIND position + 1 TO position
-			END
+			  END
+
 			CONTINUE
-		END
+		  END
+
 		IMMUTABLE VALUE VARIABLE setup_error: string = current.setup()
 		IF setup_error NOT EQUAL EMPTY STRING:
 			BIND total.checks + 1 TO total.checks
@@ -143,28 +158,33 @@ EXPORT FUNCTION run_suites(IMMUTABLE VALUE suites: ARRAY OF Suite, IMMUTABLE VAL
 					IMMUTABLE VALUE VARIABLE outcome: assert::Outcome = test_case.run()
 					FOR IMMUTABLE VALUE failure: string IN outcome.failures:
 						print("FAIL {current.name}::{test_case.name}: {failure}")
-					END
+					  END
+
 					total.absorb(outcome)
-				END
+				  END
+
 				BIND position + 1 TO position
-			END
-		END
+			  END
+		  END
+
 		current.teardown()
-	END
+	  END
+
 	IF selection.list_only:
 		print("{selected_tests} tests listed")
 		RETURN 0
-	END
+	  END
+
 	IMMUTABLE VALUE VARIABLE passed: integer = total.checks - len(total.failures)
 	print("hippo: {passed}/{total.checks} checks passed, {len(total.failures)} failed, {selected_tests} tests selected")
 	RETURN CHOOSE 0 WHEN len(total.failures) EQUAL 0 OTHERWISE 1
 END FUNCTION run_suites
 
 COMMENT
-DESCRIPTION
-run with the process arguments: the suite program's
-main is `return hippo::run_main(suites)`.
-END DESCRIPTION
+	DESCRIPTION
+	run with the process arguments: the suite program's
+	main is `return hippo::run_main(suites)`.
+	  END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION run_main(IMMUTABLE VALUE suites: ARRAY OF Suite) RETURNS IMMUTABLE VALUE integer:
 	RETURN run_suites(suites, args())

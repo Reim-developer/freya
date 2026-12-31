@@ -1,67 +1,71 @@
 COMMENT
-DESCRIPTION
-Filesystem access. File contents are text: read and write move
-the exact string bytes with no newline translation on any
-platform, and the text pair is the explicit translation.
-Import with: FROM std IMPORT fs
+	DESCRIPTION
+	Filesystem access. File contents are text: read and write move
+	the exact string bytes with no newline translation on any
+	platform, and the text pair is the explicit translation.
+	Import with: FROM std IMPORT fs
 
-Whole file, exact bytes. Failure is Failure("path: os error"),
-never a runtime error; invalid UTF-8 content is
-Failure("path: invalid UTF-8"). Files over 64 MiB are Failure.
-END DESCRIPTION
+	Whole file, exact bytes. Failure is Failure("path: os error"),
+	never a runtime error; invalid UTF-8 content is
+	Failure("path: invalid UTF-8"). Files over 64 MiB are Failure.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION read(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
+EXPORT FUNCTION read(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF string AND
+	string:
 	RETURN builtin::read_file(path)
 END FUNCTION read
 
 COMMENT
-DESCRIPTION
-Like read, then CRLF and CR line endings are normalized to LF.
-The only newline translation on read, explicit in the name.
-END DESCRIPTION
+	DESCRIPTION
+	Like read, then CRLF and CR line endings are normalized to LF.
+	The only newline translation on read, explicit in the name.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION read_text(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
+EXPORT FUNCTION read_text(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF string AND
+	string:
 	RETURN builtin::read_text_file(path)
 END FUNCTION read_text
 
 COMMENT
-DESCRIPTION
-Creates or truncates and writes the exact string bytes; Success is
-bytes written. Failure is Failure as in read.
-END DESCRIPTION
+	DESCRIPTION
+	Creates or truncates and writes the exact string bytes; Success is
+	bytes written. Failure is Failure as in read.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION write(IMMUTABLE VALUE path: string, IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+EXPORT FUNCTION write(IMMUTABLE VALUE path: string,
+	IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 	RETURN builtin::write_file(path, content)
 END FUNCTION write
 
 COMMENT
-DESCRIPTION
-Like write, but LF line endings are written as CRLF, the
-Windows text convention, on every platform. An existing CRLF
-stays one CRLF and a lone CR is written as data. Success is the
-byte count on disk, after translation.
-END DESCRIPTION
+	DESCRIPTION
+	Like write, but LF line endings are written as CRLF, the
+	Windows text convention, on every platform. An existing CRLF
+	stays one CRLF and a lone CR is written as data. Success is the
+	byte count on disk, after translation.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION write_text(IMMUTABLE VALUE path: string, IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+EXPORT FUNCTION write_text(IMMUTABLE VALUE path: string,
+	IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 	RETURN builtin::write_text_file(path, content)
 END FUNCTION write_text
 
 COMMENT
-DESCRIPTION
-Whether the path exists.
-END DESCRIPTION
+	DESCRIPTION
+	Whether the path exists.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	inline()
@@ -71,46 +75,49 @@ EXPORT FUNCTION exists(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE boo
 END FUNCTION exists
 
 COMMENT
-DESCRIPTION
-Removes a file or empty directory.
-END DESCRIPTION
+	DESCRIPTION
+	Removes a file or empty directory.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION remove(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+EXPORT FUNCTION remove(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF integer AND
+	string:
 	RETURN builtin::fs_remove(path)
 END FUNCTION remove
 
 COMMENT
-DESCRIPTION
-Creates one directory. The parent must already exist.
-END DESCRIPTION
+	DESCRIPTION
+	Creates one directory. The parent must already exist.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION mkdir(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+EXPORT FUNCTION mkdir(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF integer AND
+	string:
 	RETURN builtin::fs_mkdir(path)
 END FUNCTION mkdir
 
 COMMENT
-DESCRIPTION
-Entry names in a directory, excluding dot entries.
-END DESCRIPTION
+	DESCRIPTION
+	Entry names in a directory, excluding dot entries.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION read_dir(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF string) AND string:
+EXPORT FUNCTION read_dir(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF string) AND
+	string:
 	RETURN builtin::fs_read_dir(path)
 END FUNCTION read_dir
 
 COMMENT
-DESCRIPTION
-Asynchronous read: the read runs off the event loop and the future
-completes with the same Result as read.
-END DESCRIPTION
+	DESCRIPTION
+	Asynchronous read: the read runs off the event loop and the future
+	completes with the same Result as read.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
@@ -121,148 +128,161 @@ EXPORT ASYNCHRONOUS FUNCTION read_asynchronous(IMMUTABLE VALUE path: string) RET
 END FUNCTION read_asynchronous
 
 COMMENT
-DESCRIPTION
-Asynchronous write: the write runs off the event loop and the future
-completes with the same Result as write.
-END DESCRIPTION
+	DESCRIPTION
+	Asynchronous write: the write runs off the event loop and the future
+	completes with the same Result as write.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
 EXPORT ASYNCHRONOUS FUNCTION write_asynchronous(IMMUTABLE VALUE path: string,
-	IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE Future OF (Result OF integer AND string):
+	IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE Future OF (Result OF integer AND
+	string):
 	RETURN AWAIT builtin::asynchronous_write_file(path, content)
 END FUNCTION write_asynchronous
 
 COMMENT
-DESCRIPTION
-Whole file as byte values 0..255, exact bytes with no UTF-8
-validation. Files over 64 MiB are Failure.
-END DESCRIPTION
+	DESCRIPTION
+	Whole file as byte values 0..255, exact bytes with no UTF-8
+	validation. Files over 64 MiB are Failure.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION read_bytes(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF integer) AND string:
+EXPORT FUNCTION read_bytes(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF integer) AND
+	string:
 	RETURN builtin::fs_read_bytes(path)
 END FUNCTION read_bytes
 
 COMMENT
-DESCRIPTION
-Creates or truncates and writes byte values 0..255; a value
-outside that range is Failure. Success is bytes written.
-END DESCRIPTION
+	DESCRIPTION
+	Creates or truncates and writes byte values 0..255; a value
+	outside that range is Failure. Success is bytes written.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION write_bytes(IMMUTABLE VALUE path: string, IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF integer AND
-	string:
+EXPORT FUNCTION write_bytes(IMMUTABLE VALUE path: string,
+	IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 	RETURN builtin::fs_write_bytes(path, bytes)
 END FUNCTION write_bytes
 
 COMMENT
-DESCRIPTION
-Removes a file or a directory tree. A missing path is Success.
-END DESCRIPTION
+	DESCRIPTION
+	Removes a file or a directory tree. A missing path is Success.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION remove_all(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+EXPORT FUNCTION remove_all(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF integer AND
+	string:
 	RETURN builtin::fs_remove_all(path)
 END FUNCTION remove_all
 
 COMMENT
-DESCRIPTION
-Renames a file or directory. Replacing an existing file is
-platform rename semantics.
-END DESCRIPTION
+	DESCRIPTION
+	Renames a file or directory. Replacing an existing file is
+	platform rename semantics.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION rename(IMMUTABLE VALUE source: string, IMMUTABLE VALUE destination: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+EXPORT FUNCTION rename(IMMUTABLE VALUE source: string,
+	IMMUTABLE VALUE destination: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 	RETURN builtin::fs_rename(source, destination)
 END FUNCTION rename
 
 COMMENT
-DESCRIPTION
-Whether the path exists and is a directory.
-END DESCRIPTION
+	DESCRIPTION
+	Whether the path exists and is a directory.
+	  END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION is_dir(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE boolean:
 	RETURN builtin::fs_is_dir(path)
 END FUNCTION is_dir
 
 COMMENT
-DESCRIPTION
-Creates a directory and every missing parent. An existing
-directory is Success.
-END DESCRIPTION
+	DESCRIPTION
+	Creates a directory and every missing parent. An existing
+	directory is Success.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION mkdir_all(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+EXPORT FUNCTION mkdir_all(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF integer AND
+	string:
 	RETURN builtin::fs_mkdir_all(path)
 END FUNCTION mkdir_all
 
 COMMENT
-DESCRIPTION
-Modification time in milliseconds since the Unix epoch.
-END DESCRIPTION
+	DESCRIPTION
+	Modification time in milliseconds since the Unix epoch.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION modified_ms(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+EXPORT FUNCTION modified_ms(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF integer AND
+	string:
 	RETURN builtin::fs_modified_ms(path)
 END FUNCTION modified_ms
 
 COMMENT
-DESCRIPTION
-Sets the modification time, in milliseconds since the Unix
-epoch.
-END DESCRIPTION
+	DESCRIPTION
+	Sets the modification time, in milliseconds since the Unix
+	epoch.
+	  END DESCRIPTION
 END COMMENT
-EXPORT FUNCTION set_modified_ms(IMMUTABLE VALUE path: string, IMMUTABLE VALUE milliseconds: integer) RETURNS IMMUTABLE VALUE Result OF integer AND
-	string:
+EXPORT FUNCTION set_modified_ms(IMMUTABLE VALUE path: string,
+	IMMUTABLE VALUE milliseconds: integer) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 	RETURN builtin::fs_set_modified_ms(path, milliseconds)
 END FUNCTION set_modified_ms
 
 COMMENT
-DESCRIPTION
-Creates a fresh directory under the system temporary
-directory (TMPDIR, else TEMP, else TMP, else /tmp) named
-"<prefix>-<random hex>" and returns its path. The prefix
-is one path component: a separator in it is Failure. The
-caller owns the directory and removes it, typically with
-remove_all. Creation retries on a name collision and
-fails after sixteen attempts.
-END DESCRIPTION
+	DESCRIPTION
+	Creates a fresh directory under the system temporary
+	directory (TMPDIR, else TEMP, else TMP, else /tmp) named
+	"<prefix>-<random hex>" and returns its path. The prefix
+	is one path component: a separator in it is Failure. The
+	caller owns the directory and removes it, typically with
+	remove_all. Creation retries on a name collision and
+	fails after sixteen attempts.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION temp_dir(IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
+EXPORT FUNCTION temp_dir(IMMUTABLE VALUE prefix: string) RETURNS IMMUTABLE VALUE Result OF string AND
+	string:
 	IF prefix.contains("/") OR prefix.contains("\\"):
 		RETURN Failure("temp_dir prefix must be one path component")
-	END
+	  END
+
 	MUTABLE VALUE VARIABLE base: string = env("TMPDIR").value_or(EMPTY STRING)
 	IF base EQUAL EMPTY STRING:
 		BIND env("TEMP").value_or(EMPTY STRING) TO base
-	END
+	  END
+
 	IF base EQUAL EMPTY STRING:
 		BIND env("TMP").value_or(EMPTY STRING) TO base
-	END
+	  END
+
 	IF base EQUAL EMPTY STRING:
 		BIND "/tmp" TO base
-	END
+	  END
+
 	FOR IMMUTABLE VALUE attempt: integer IN 0..16:
 		IMMUTABLE VALUE VARIABLE path: string = "{base}/{prefix}-{builtin::random_bytes(6)}"
 		MATCH mkdir(path):
 			CASE Success(_):
 				RETURN Success(path)
-			END
+			  END
+
 			CASE Failure(_):
 				IF NOT exists(path):
 					RETURN Failure("{path}: cannot create temporary directory")
-				END
-			END
-		END
-	END
+				  END
+			  END
+		  END
+	  END
+
 	RETURN Failure("temp_dir: could not create a unique directory under {base}")
 END FUNCTION temp_dir
 
 COMMENT
-DESCRIPTION
-Collapses runs of "*" to one star. The native matcher
-also collapses, but doing it once here keeps a pattern
-of nothing but stars from being rescanned per name.
-END DESCRIPTION
+	DESCRIPTION
+	Collapses runs of "*" to one star. The native matcher
+	also collapses, but doing it once here keeps a pattern
+	of nothing but stars from being rescanned per name.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION glob_normalize(IMMUTABLE VALUE pattern: string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE out: string = EMPTY STRING
@@ -271,28 +291,31 @@ PRIVATE FUNCTION glob_normalize(IMMUTABLE VALUE pattern: string) RETURNS IMMUTAB
 		IF ch EQUAL '*':
 			IF NOT previous_star:
 				BIND "{out}*" TO out
-			END
+			  END
+
 			BIND TRUE TO previous_star
 		ELSE:
 			BIND "{out}{ch}" TO out
 			BIND FALSE TO previous_star
-		END
-	END
+		  END
+	  END
+
 	RETURN out
 END FUNCTION glob_normalize
 
 COMMENT
-DESCRIPTION
-Entry names in dir matching pattern, where "*" matches
-any run of characters and "?" exactly one. Names only:
-the pattern never crosses a directory boundary, and the
-result order is the directory order read_dir returns.
-END DESCRIPTION
+	DESCRIPTION
+	Entry names in dir matching pattern, where "*" matches
+	any run of characters and "?" exactly one. Names only:
+	the pattern never crosses a directory boundary, and the
+	result order is the directory order read_dir returns.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION glob(IMMUTABLE VALUE dir: string, IMMUTABLE VALUE pattern: string) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF string) AND string:
+EXPORT FUNCTION glob(IMMUTABLE VALUE dir: string,
+	IMMUTABLE VALUE pattern: string) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF string) AND string:
 	MATCH read_dir(dir):
 		CASE Success(IMMUTABLE VALUE names):
 			MUTABLE VALUE VARIABLE matched: ARRAY OF string = ARRAY END
@@ -300,39 +323,43 @@ EXPORT FUNCTION glob(IMMUTABLE VALUE dir: string, IMMUTABLE VALUE pattern: strin
 			FOR IMMUTABLE VALUE name: string IN names:
 				IF builtin::fs_glob_match(wanted, name):
 					matched.push(name)
-				END
-			END
+				  END
+			  END
+
 			RETURN Success(matched)
-		END
+		  END
+
 		CASE Failure(IMMUTABLE VALUE message):
 			RETURN Failure(message)
-		END
-	END
+		  END
+	  END
 END FUNCTION glob
 
 COMMENT
-DESCRIPTION
-Every non-directory entry under dir, recursively, as
-paths joined onto dir with "/". Entries are visited in
-sorted name order, depth-first, so the result order is
-deterministic; directories themselves are not listed.
-max_depth is the explicit bound on descent: 0 lists
-only entries directly in dir, 1 also lists entries one
-directory below, and so on; a negative bound is Failure.
-Symlinked directories are followed, so max_depth is
-also what bounds a symlink cycle. An unreadable
-directory at any visited level is Failure, never silently
-skipped; dir itself must be a directory.
-END DESCRIPTION
+	DESCRIPTION
+	Every non-directory entry under dir, recursively, as
+	paths joined onto dir with "/". Entries are visited in
+	sorted name order, depth-first, so the result order is
+	deterministic; directories themselves are not listed.
+	max_depth is the explicit bound on descent: 0 lists
+	only entries directly in dir, 1 also lists entries one
+	directory below, and so on; a negative bound is Failure.
+	Symlinked directories are followed, so max_depth is
+	also what bounds a symlink cycle. An unreadable
+	directory at any visited level is Failure, never silently
+	skipped; dir itself must be a directory.
+	  END DESCRIPTION
 END COMMENT
 ANNOTATIONS
 	must_use()
 END
-EXPORT FUNCTION walk_files(IMMUTABLE VALUE dir: string, IMMUTABLE VALUE max_depth: integer) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF string) AND
+EXPORT FUNCTION walk_files(IMMUTABLE VALUE dir: string,
+	IMMUTABLE VALUE max_depth: integer) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF string) AND
 	string:
 	IF max_depth LESS THAN 0:
 		RETURN Failure("walk_files max_depth must not be negative")
-	END
+	  END
+
 	RETURN walk_files_depth(dir, max_depth)
 END FUNCTION walk_files
 
@@ -346,14 +373,16 @@ PRIVATE FUNCTION walk_files_depth(IMMUTABLE VALUE dir: string,
 			.ends_with("\\") OTHERWISE "{dir}/{name}"
 		IF is_dir(path):
 			IF depth GREATER THAN 0:
-				IMMUTABLE VALUE VARIABLE nested: ARRAY OF string = walk_files_depth(path, depth - 1) OTHERWISE ERROR
+				IMMUTABLE VALUE VARIABLE nested: ARRAY OF string =
+					walk_files_depth(path, depth - 1) OTHERWISE ERROR
 				FOR IMMUTABLE VALUE file: string IN nested:
 					files.push(file)
-				END
-			END
+				  END
+			  END
 		ELSE:
 			files.push(path)
-		END
-	END
+		  END
+	  END
+
 	RETURN Success(files)
 END FUNCTION walk_files_depth

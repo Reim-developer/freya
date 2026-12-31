@@ -10,7 +10,8 @@ bare `RETURN` or falls off the end. Recursion is ordinary:
 PRIVATE FUNCTION fib(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
     IF n LESS THAN 2:
         RETURN n
-    END
+      END
+
     RETURN fib(n - 1) + fib(n - 2)
 END FUNCTION fib
 
@@ -43,7 +44,8 @@ PRIVATE FUNCTION sum(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE
     MUTABLE VALUE VARIABLE total: integer = 0
     FOR IMMUTABLE VALUE v: integer IN values:
         BIND total + v TO total
-    END
+      END
+
     RETURN total
 END FUNCTION sum
 
@@ -111,7 +113,7 @@ END STRUCTURE Vec
 IMPLEMENT Show FOR Vec:
     PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Vec) RETURNS IMMUTABLE VALUE string:
         RETURN "vec"
-    END FUNCTION show
+      END FUNCTION show
 END IMPLEMENT Vec
 
 PRIVATE OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string:
@@ -305,7 +307,7 @@ PRIVATE FUNCTION make_counter(IMMUTABLE VALUE start: integer) RETURNS IMMUTABLE 
     RETURN ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE count () RETURNS IMMUTABLE VALUE integer:
         BIND count + 1 TO count
         RETURN count
-    END
+      END
 END FUNCTION make_counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:

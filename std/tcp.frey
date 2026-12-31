@@ -1,235 +1,270 @@
 COMMENT
-DESCRIPTION
-TCP sockets. A stream and a listener are distinct types with
-private field handles: an arbitrary integer is never a socket, and a
-listener cannot be read from. Values copy like other class
-values, so a copy names the same socket; closing twice is a
-no-op. The asynchronous forms (connect_asynchronous, read_asynchronous,
-write_asynchronous, read_bytes_asynchronous, write_bytes_asynchronous,
-accept_asynchronous) carry the same Result contract and deadlines
-as the synchronous forms and wait on the event loop instead
-of blocking it; a stream moves between the two forms
-freely.
-Import with: FROM std IMPORT tcp
-END DESCRIPTION
+	DESCRIPTION
+	TCP sockets. A stream and a listener are distinct types with
+	private field handles: an arbitrary integer is never a socket, and a
+	listener cannot be read from. Values copy like other class
+	values, so a copy names the same socket; closing twice is a
+	no-op. The asynchronous forms (connect_asynchronous, read_asynchronous,
+	write_asynchronous, read_bytes_asynchronous, write_bytes_asynchronous,
+	accept_asynchronous) carry the same Result contract and deadlines
+	as the synchronous forms and wait on the event loop instead
+	of blocking it; a stream moves between the two forms
+	freely.
+	Import with: FROM std IMPORT tcp
+	  END DESCRIPTION
 END COMMENT
 EXPORT CLASS TcpStream:
 	PRIVATE MUTABLE VALUE FIELD handle: integer
+
 	COMMENT
-	DESCRIPTION
-	The handle is opaque: obtain streams from connect and
-	accept, listeners from bind.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The handle is opaque: obtain streams from connect and
+		accept, listeners from bind.
+		  END DESCRIPTION
+	  END COMMENT
 	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer):
 		BIND handle TO SELF.handle
-	END CONSTRUCTOR
+	  END CONSTRUCTOR
+
 	COMMENT
-	DESCRIPTION
-	Connects to host:port. Failure is Failure, never a runtime
-	error.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT STATIC FUNCTION connect(IMMUTABLE VALUE host: string, IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Result OF TcpStream AND
-		string:
+		DESCRIPTION
+		Connects to host:port. Failure is Failure, never a runtime
+		error.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT STATIC FUNCTION connect(IMMUTABLE VALUE host: string,
+		IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Result OF TcpStream AND string:
 		MATCH builtin::tcp_connect(host, port):
 			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TcpStream(handle))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION connect
+			  END
+		  END
+	  END FUNCTION connect
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of connect: name resolution and
-	connection establishment together are bounded by the
-	same 30 seconds, and the event loop never blocks on
-	either. Cancelling the awaiting task cancels the
-	connect; no stream is created for it.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of connect: name resolution and
+		connection establishment together are bounded by the
+		same 30 seconds, and the event loop never blocks on
+		either. Cancelling the awaiting task cancels the
+		connect; no stream is created for it.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT STATIC ASYNCHRONOUS FUNCTION connect_asynchronous(IMMUTABLE VALUE host: string,
-		IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF TcpStream AND string):
+		IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF TcpStream AND
+		string):
 		MATCH AWAIT builtin::asynchronous_tcp_connect(host, port):
 			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TcpStream(handle))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION connect_asynchronous
+			  END
+		  END
+	  END FUNCTION connect_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	Up to max bytes; empty at end of stream.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION read(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Result OF string AND string:
+		DESCRIPTION
+		Up to max bytes; empty at end of stream.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION read(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Result OF string AND string:
 		RETURN builtin::tcp_read(SELF.handle, max)
-	END FUNCTION read
+	  END FUNCTION read
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of read: up to max bytes, empty at end
-	of stream, the same 30 second inactivity bound.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of read: up to max bytes, empty at end
+		of stream, the same 30 second inactivity bound.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION read_asynchronous(IMMUTABLE VALUE SELF: SELF,
-		IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):
+		IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND
+		string):
 		RETURN AWAIT builtin::asynchronous_tcp_read(SELF.handle, max)
-	END FUNCTION read_asynchronous
+	  END FUNCTION read_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	Bytes sent.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION write(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+		DESCRIPTION
+		Bytes sent.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION write(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
 		RETURN builtin::tcp_write(SELF.handle, text)
-	END FUNCTION write
+	  END FUNCTION write
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of write: bytes sent, possibly fewer
-	than the text length, as the synchronous form returns.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of write: bytes sent, possibly fewer
+		than the text length, as the synchronous form returns.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION write_asynchronous(IMMUTABLE VALUE SELF: SELF,
-		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Future OF (Result OF integer AND string):
+		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Future OF (Result OF integer AND
+		string):
 		RETURN AWAIT builtin::asynchronous_tcp_write(SELF.handle, text)
-	END FUNCTION write_asynchronous
+	  END FUNCTION write_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	Up to max bytes as values 0..255; empty at end of
-	stream. The byte form of read, for binary protocols
-	whose payload is not UTF-8 text.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION read_bytes(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF integer) AND
+		DESCRIPTION
+		Up to max bytes as values 0..255; empty at end of
+		stream. The byte form of read, for binary protocols
+		whose payload is not UTF-8 text.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION read_bytes(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Result OF (ARRAY OF integer) AND
 		string:
 		RETURN builtin::tcp_read_bytes(SELF.handle, max)
-	END FUNCTION read_bytes
+	  END FUNCTION read_bytes
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of read_bytes.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of read_bytes.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION read_bytes_asynchronous(IMMUTABLE VALUE SELF: SELF,
-		IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF (ARRAY OF integer) AND string):
+		IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF (ARRAY OF integer) AND
+		string):
 		RETURN AWAIT builtin::asynchronous_tcp_read_bytes(SELF.handle, max)
-	END FUNCTION read_bytes_asynchronous
+	  END FUNCTION read_bytes_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	Sends byte values 0..255; Success is the count sent. Every
-	value is validated before sending, so an out-of-range
-	value is Failure and sends nothing, never a partial prefix.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION write_bytes(IMMUTABLE VALUE SELF: SELF, IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF integer AND
+		DESCRIPTION
+		Sends byte values 0..255; Success is the count sent. Every
+		value is validated before sending, so an out-of-range
+		value is Failure and sends nothing, never a partial prefix.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION write_bytes(IMMUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Result OF integer AND
 		string:
 		RETURN builtin::tcp_write_bytes(SELF.handle, bytes)
-	END FUNCTION write_bytes
+	  END FUNCTION write_bytes
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of write_bytes: every value is
-	validated before sending, as the synchronous form.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of write_bytes: every value is
+		validated before sending, as the synchronous form.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION write_bytes_asynchronous(IMMUTABLE VALUE SELF: SELF,
-		IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Future OF (Result OF integer AND string):
+		IMMUTABLE VALUE bytes: ARRAY OF integer) RETURNS IMMUTABLE VALUE Future OF (Result OF integer AND
+		string):
 		RETURN AWAIT builtin::asynchronous_tcp_write_bytes(SELF.handle, bytes)
-	END FUNCTION write_bytes_asynchronous
+	  END FUNCTION write_bytes_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	Closes the socket gracefully: FIN follows queued
-	output and pending input is drained briefly, so a
-	response already written is not discarded by a
-	reset. Closing twice is a no-op.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Closes the socket gracefully: FIN follows queued
+		output and pending input is drained briefly, so a
+		response already written is not discarded by a
+		reset. Closing twice is a no-op.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT FUNCTION close(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		builtin::tcp_close(SELF.handle)
-	END FUNCTION close
+	  END FUNCTION close
 END CLASS TcpStream
 
 EXPORT CLASS TcpListener:
 	PRIVATE MUTABLE VALUE FIELD handle: integer
+
 	COMMENT
-	DESCRIPTION
-	The handle is opaque: obtain streams from connect and
-	accept, listeners from bind.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The handle is opaque: obtain streams from connect and
+		accept, listeners from bind.
+		  END DESCRIPTION
+	  END COMMENT
 	PRIVATE CONSTRUCTOR(IMMUTABLE VALUE handle: integer):
 		BIND handle TO SELF.handle
-	END CONSTRUCTOR
+	  END CONSTRUCTOR
+
 	COMMENT
-	DESCRIPTION
-	Listens on port on all interfaces. Port 0 asks the
-	system for a free port; local_port reports the
-	assigned port, so a server never has to guess a
-	fixed port another process may already hold.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT STATIC FUNCTION bind(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Result OF TcpListener AND string:
+		DESCRIPTION
+		Listens on port on all interfaces. Port 0 asks the
+		system for a free port; local_port reports the
+		assigned port, so a server never has to guess a
+		fixed port another process may already hold.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT STATIC FUNCTION bind(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Result OF TcpListener AND
+		string:
 		MATCH builtin::tcp_listen(port):
 			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TcpListener(handle))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION bind
+			  END
+		  END
+	  END FUNCTION bind
+
 	COMMENT
-	DESCRIPTION
-	The next connection; blocks until one arrives.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION accept(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF TcpStream AND string:
+		DESCRIPTION
+		The next connection; blocks until one arrives.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION accept(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF TcpStream AND
+		string:
 		MATCH builtin::tcp_accept(SELF.handle):
 			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TcpStream(handle))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION accept
+			  END
+		  END
+	  END FUNCTION accept
+
 	COMMENT
-	DESCRIPTION
-	The asynchronous form of accept: the next connection, waited
-	for on the event loop with no deadline, as the
-	synchronous form blocks with none. Cancelling the
-	awaiting task cancels the wait; closing the listener
-	fails it.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The asynchronous form of accept: the next connection, waited
+		for on the event loop with no deadline, as the
+		synchronous form blocks with none. Cancelling the
+		awaiting task cancels the wait; closing the listener
+		fails it.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT ASYNCHRONOUS FUNCTION accept_asynchronous(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Future OF (Result OF TcpStream AND
 		string):
 		MATCH AWAIT builtin::asynchronous_tcp_accept(SELF.handle):
 			CASE Success(IMMUTABLE VALUE handle):
 				RETURN Success(NEW TcpStream(handle))
-			END
+			  END
+
 			CASE Failure(IMMUTABLE VALUE message):
 				RETURN Failure(message)
-			END
-		END
-	END FUNCTION accept_asynchronous
+			  END
+		  END
+	  END FUNCTION accept_asynchronous
+
 	COMMENT
-	DESCRIPTION
-	The port this listener is bound to: the assigned
-	port when bind asked for port 0.
-	END DESCRIPTION
-	END COMMENT
-	EXPORT FUNCTION local_port(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND string:
+		DESCRIPTION
+		The port this listener is bound to: the assigned
+		port when bind asked for port 0.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT FUNCTION local_port(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Result OF integer AND
+		string:
 		RETURN builtin::tcp_local_port(SELF.handle)
-	END FUNCTION local_port
+	  END FUNCTION local_port
+
 	COMMENT
-	DESCRIPTION
-	Closes the listener; closing twice is a no-op.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Closes the listener; closing twice is a no-op.
+		  END DESCRIPTION
+	  END COMMENT
 	EXPORT FUNCTION close(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		builtin::tcp_close(SELF.handle)
-	END FUNCTION close
+	  END FUNCTION close
 END CLASS TcpListener

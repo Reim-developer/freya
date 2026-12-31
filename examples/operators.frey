@@ -1,9 +1,9 @@
 COMMENT
-DESCRIPTION
-Operators: bitwise, exponent, compound assignment, ternary,
-membership, slicing, and range values.
-Run with: freya run examples/operators.frey
-END DESCRIPTION
+	DESCRIPTION
+	Operators: bitwise, exponent, compound assignment, ternary,
+	membership, slicing, and range values.
+	Run with: freya run examples/operators.frey
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(6 & 3)

@@ -6,23 +6,23 @@ FROM std IMPORT path
 FROM std IMPORT time
 
 COMMENT
-DESCRIPTION
-Real LSP client harness: drives FreyaLSP over stdio,
-the same suite against `freya lsp` and the standalone
-`freya-lsp` binary, plus hostile framing against the
-standalone. Covers the semantic core (hover, definition,
-references, rename that must not touch comments, strings,
-or shadowed bindings), the background index, semantic
-tokens, inlay hints, code actions, incremental sync with
-UTF-16 positions, and hostile protocol input.
+	DESCRIPTION
+	Real LSP client harness: drives FreyaLSP over stdio,
+	the same suite against `freya lsp` and the standalone
+	`freya-lsp` binary, plus hostile framing against the
+	standalone. Covers the semantic core (hover, definition,
+	references, rename that must not touch comments, strings,
+	or shadowed bindings), the background index, semantic
+	tokens, inlay hints, code actions, incremental sync with
+	UTF-16 positions, and hostile protocol input.
 
-The launcher names both binaries and a fresh work
-directory through the environment. The check total is
-pinned in main: a moved or dropped check cannot pass
-silently. Each check mirrors one assertion of the Python
-harness this suite replaces (108 per server run, 14
-hostile), so the pin is the migration's receipt.
-END DESCRIPTION
+	The launcher names both binaries and a fresh work
+	directory through the environment. The check total is
+	pinned in main: a moved or dropped check cannot pass
+	silently. Each check mirrors one assertion of the Python
+	harness this suite replaces (108 per server run, 14
+	hostile), so the pin is the migration's receipt.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION lib_text() RETURNS IMMUTABLE VALUE string:
 	RETURN "COMMENT\n" + "DESCRIPTION\n" + "Adds two numbers.\n" + "END DESCRIPTION\n" +
@@ -31,28 +31,28 @@ PRIVATE FUNCTION lib_text() RETURNS IMMUTABLE VALUE string:
 		"PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer:\n" +
 		"\tRETURN left + right\n" + "END FUNCTION add\n" + "\n" + "PUBLIC STRUCTURE Point:\n" +
 		"\tCOMMENT\n" + "\tDESCRIPTION\n" + "\tThe horizontal coordinate.\n" +
+		"\tEND DESCRIPTION\n" + "\tEND COMMENT\n" + "\tPUBLIC MUTABLE VALUE FIELD x: integer\n" +
+		"\tPUBLIC MUTABLE VALUE FIELD y: integer = 0\n" + "END STRUCTURE Point\n" + "\n" +
+		"IMPLEMENT Point:\n" + "\tCOMMENT\n" + "\tDESCRIPTION\n" + "\tThe squared length.\n" +
 		"\tEND DESCRIPTION\n" + "\tEND COMMENT\n" +
-		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC MUTABLE VALUE FIELD y: integer = 0\n" + "END STRUCTURE Point\n" +
-		"\n" + "IMPLEMENT Point:\n" + "\tCOMMENT\n" + "\tDESCRIPTION\n" +
-		"\tThe squared length.\n" + "\tEND DESCRIPTION\n" + "\tEND COMMENT\n" +
 		"\tPUBLIC FUNCTION norm2(IMMUTABLE VALUE SELF: Point) RETURNS IMMUTABLE VALUE integer:\n" +
 		"\t\tRETURN SELF.x * SELF.x + SELF.y * SELF.y\n" + "\tEND FUNCTION norm2\n" +
-		"END IMPLEMENT Point\n" + "\n" + "PUBLIC ENUMERATION Shape:\n" +
-		"\tCOMMENT\n" + "\tDESCRIPTION\n" + "\tA round shape.\n" + "\tEND DESCRIPTION\n" +
-		"\tEND COMMENT\n" + "\tCircle(float)\n" +
-		"\tSquare(float)\n" + "END ENUMERATION Shape\n" + "\n" +
+		"END IMPLEMENT Point\n" + "\n" + "PUBLIC ENUMERATION Shape:\n" + "\tCOMMENT\n" +
+		"\tDESCRIPTION\n" + "\tA round shape.\n" + "\tEND DESCRIPTION\n" + "\tEND COMMENT\n" +
+		"\tCircle(float)\n" + "\tSquare(float)\n" + "END ENUMERATION Shape\n" + "\n" +
 		"PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42\n" + "\n" +
 		"PUBLIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string:\n" +
 		"\tRETURN \"integer\"\n" + "END FUNCTION render\n" + "\n" +
-		"PUBLIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE string:\n" + "\tRETURN value\n" +
-		"END FUNCTION render\n"
+		"PUBLIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE string:\n" +
+		"\tRETURN value\n" + "END FUNCTION render\n"
 END FUNCTION lib_text
 
 PRIVATE FUNCTION main_text() RETURNS IMMUTABLE VALUE string:
 	RETURN "FROM lib IMPORT lib\n" + "FROM std IMPORT strings\n" + "\n" +
 		"/* greet is mentioned in a comment and a string below. */\n" +
-		"PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:\n" + "\tRETURN \"hi \" + name\n" +
-		"END FUNCTION greet\n" + "\n" + "PRIVATE FUNCTION bump(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:\n" +
+		"PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string:\n" +
+		"\tRETURN \"hi \" + name\n" + "END FUNCTION greet\n" + "\n" +
+		"PRIVATE FUNCTION bump(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:\n" +
 		"\tIMMUTABLE VALUE SHADOW VARIABLE value: integer = value + 1\n" + "\tRETURN value\n" +
 		"END FUNCTION bump\n" + "\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tIMMUTABLE VALUE VARIABLE total: integer = lib::add(20, 22)\n" +
@@ -64,9 +64,11 @@ PRIVATE FUNCTION main_text() RETURNS IMMUTABLE VALUE string:
 END FUNCTION main_text
 
 PRIVATE FUNCTION other_text() RETURNS IMMUTABLE VALUE string:
-	RETURN "FROM lib IMPORT lib\n" + "\n" + "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n" +
+	RETURN "FROM lib IMPORT lib\n" + "\n" +
+		"PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n" +
 		"\tRETURN lib::add(1, 2)\n" + "END FUNCTION helper\n" + "\n" +
-		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(helper())\n" + "END FUNCTION main\n"
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(helper())\n" +
+		"END FUNCTION main\n"
 END FUNCTION other_text
 
 PRIVATE FUNCTION orphan_text() RETURNS IMMUTABLE VALUE string:
@@ -75,12 +77,12 @@ PRIVATE FUNCTION orphan_text() RETURNS IMMUTABLE VALUE string:
 END FUNCTION orphan_text
 
 COMMENT
-DESCRIPTION
-One suite run: the Hippo context checks land on, the
-client, and the fixture paths phases share. Class values
-copy, so every wrapper copies the client or context out,
-mutates it, and assigns it back.
-END DESCRIPTION
+	DESCRIPTION
+	One suite run: the Hippo context checks land on, the
+	client, and the fixture paths phases share. Class values
+	copy, so every wrapper copies the client or context out,
+	mutates it, and assigns it back.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE CLASS Suite:
 	PRIVATE MUTABLE VALUE FIELD context: hippo::Context
@@ -92,6 +94,7 @@ PRIVATE CLASS Suite:
 	PUBLIC MUTABLE VALUE FIELD other_path: string
 	PUBLIC MUTABLE VALUE FIELD caps: JsonValue
 	PUBLIC MUTABLE VALUE FIELD lib_now: string
+
 	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE conn: client::Client, IMMUTABLE VALUE root: string):
 		BIND hippo::context() TO SELF.context
 		BIND conn TO SELF.conn
@@ -102,8 +105,10 @@ PRIVATE CLASS Suite:
 		BIND client::uri_of(SELF.other_path) TO SELF.other_uri
 		BIND JsonValue::Null TO SELF.caps
 		BIND lib_text() TO SELF.lib_now
-	END CONSTRUCTOR
-	PUBLIC FUNCTION check(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string, IMMUTABLE VALUE condition: boolean,
+	  END CONSTRUCTOR
+
+	PUBLIC FUNCTION check(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
+		IMMUTABLE VALUE condition: boolean,
 		IMMUTABLE VALUE detail: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE shown: string = detail
 		IF NOT condition:
@@ -112,139 +117,164 @@ PRIVATE CLASS Suite:
 			BIND conn TO SELF.conn
 			IF why NOT EQUAL EMPTY STRING:
 				BIND shown + " [" + why + "]" TO shown
-			END
-		END
+			  END
+		  END
+
 		MUTABLE VALUE VARIABLE context: hippo::Context = SELF.context
 		context.check(name, condition, CHOOSE shown AT 0..2000 WHEN
 			len(shown) GREATER THAN 2000 OTHERWISE shown)
 		BIND context TO SELF.context
-	END FUNCTION check
+	  END FUNCTION check
+
 	PUBLIC FUNCTION outcome(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE hippo::Outcome:
 		RETURN SELF.context.outcome()
-	END FUNCTION outcome
+	  END FUNCTION outcome
+
 	COMMENT
-	DESCRIPTION
-	The whole response, for error-code checks.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The whole response, for error-code checks.
+		  END DESCRIPTION
+	  END COMMENT
 	PUBLIC FUNCTION request_full(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
 		IMMUTABLE VALUE params: JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE response: JsonValue = conn.request(method, params)
 		BIND conn TO SELF.conn
 		RETURN response
-	END FUNCTION request_full
-	PUBLIC FUNCTION request_id(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string, IMMUTABLE VALUE params: JsonValue,
+	  END FUNCTION request_full
+
+	PUBLIC FUNCTION request_id(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
+		IMMUTABLE VALUE params: JsonValue,
 		IMMUTABLE VALUE id: JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE response: JsonValue = conn.request_id(method, params, id)
 		BIND conn TO SELF.conn
 		RETURN response
-	END FUNCTION request_id
+	  END FUNCTION request_id
+
 	COMMENT
-	DESCRIPTION
-	The result field; Null when the request failed, which
-	the caller's check then reports.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The result field; Null when the request failed, which
+		the caller's check then reports.
+		  END DESCRIPTION
+	  END COMMENT
 	PUBLIC FUNCTION request(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
 		IMMUTABLE VALUE params: JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
 		RETURN client::jget(SELF.request_full(method, params), "result")
-	END FUNCTION request
+	  END FUNCTION request
+
 	PUBLIC FUNCTION notify(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
 		IMMUTABLE VALUE params: JsonValue) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		conn.notify(method, params)
 		BIND conn TO SELF.conn
-	END FUNCTION notify
-	PUBLIC FUNCTION send_raw(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE body: string) RETURNS IMMUTABLE VALUE void:
+	  END FUNCTION notify
+
+	PUBLIC FUNCTION send_raw(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE body: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		conn.send_raw(body)
 		BIND conn TO SELF.conn
-	END FUNCTION send_raw
-	PUBLIC FUNCTION send_bytes(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE SHADOW frame: string) RETURNS IMMUTABLE VALUE void:
+	  END FUNCTION send_raw
+
+	PUBLIC FUNCTION send_bytes(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE SHADOW frame: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		conn.send_bytes(frame)
 		BIND conn TO SELF.conn
-	END FUNCTION send_bytes
+	  END FUNCTION send_bytes
+
 	PUBLIC FUNCTION recv(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE message: JsonValue = conn.recv()
 		BIND conn TO SELF.conn
 		RETURN message
-	END FUNCTION recv
-	PUBLIC FUNCTION diagnostics(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE JsonValue:
+	  END FUNCTION recv
+
+	PUBLIC FUNCTION diagnostics(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE found: JsonValue = conn.diagnostics(uri)
 		BIND conn TO SELF.conn
 		RETURN found
-	END FUNCTION diagnostics
-	PUBLIC FUNCTION open(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE uri: string, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE JsonValue:
+	  END FUNCTION diagnostics
+
+	PUBLIC FUNCTION open(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE uri: string,
+		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE found: JsonValue = conn.open(uri, text)
 		BIND conn TO SELF.conn
 		RETURN found
-	END FUNCTION open
+	  END FUNCTION open
+
 	PUBLIC FUNCTION wait_notification(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
 		IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		MUTABLE VALUE VARIABLE note: JsonValue = conn.wait_notification(method, uri)
 		BIND conn TO SELF.conn
 		RETURN note
-	END FUNCTION wait_notification
+	  END FUNCTION wait_notification
+
 	PUBLIC FUNCTION queued(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE ARRAY OF JsonValue:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE notes: ARRAY OF JsonValue = conn.queued()
 		BIND conn TO SELF.conn
 		RETURN notes
-	END FUNCTION queued
-	PUBLIC FUNCTION wait_status(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE integer:
+	  END FUNCTION queued
+
+	PUBLIC FUNCTION wait_status(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE timeout_ms: integer) RETURNS IMMUTABLE VALUE integer:
 		MUTABLE VALUE VARIABLE conn: client::Client = SELF.conn
 		IMMUTABLE VALUE VARIABLE status: integer = conn.wait_status(timeout_ms)
 		BIND conn TO SELF.conn
 		RETURN status
-	END FUNCTION wait_status
+	  END FUNCTION wait_status
+
 	COMMENT
-	DESCRIPTION
-	The common check: diagnostics for a document are an
-	empty array, not a dead server's Null. The wait runs
-	inside the method, never in a check argument: class
-	values copy, so a diagnostics call in argument position
-	mutates a copy the receiver copy then overwrites,
-	discarding any second publish already buffered from
-	the same read chunk.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		The common check: diagnostics for a document are an
+		empty array, not a dead server's Null. The wait runs
+		inside the method, never in a check argument: class
+		values copy, so a diagnostics call in argument position
+		mutates a copy the receiver copy then overwrites,
+		discarding any second publish already buffered from
+		the same read chunk.
+		  END DESCRIPTION
+	  END COMMENT
 	PUBLIC FUNCTION check_no_diagnostics(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE diagnostics: JsonValue = SELF.diagnostics(uri)
 		SELF.check(name, client::jis_array(diagnostics) AND client::jlen(diagnostics) EQUAL 0,
 			json::stringify(diagnostics))
-	END FUNCTION check_no_diagnostics
+	  END FUNCTION check_no_diagnostics
+
 	COMMENT
-	DESCRIPTION
-	Same check for diagnostics already in hand from a
-	notification the caller waited for itself.
-	END DESCRIPTION
-	END COMMENT
+		DESCRIPTION
+		Same check for diagnostics already in hand from a
+		notification the caller waited for itself.
+		  END DESCRIPTION
+	  END COMMENT
 	PUBLIC FUNCTION check_empty_diagnostics(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE diagnostics: JsonValue) RETURNS IMMUTABLE VALUE void:
 		SELF.check(name, client::jis_array(diagnostics) AND client::jlen(diagnostics) EQUAL 0,
 			json::stringify(diagnostics))
-	END FUNCTION check_empty_diagnostics
-	PUBLIC FUNCTION check_open_no_diagnostics(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
-		IMMUTABLE VALUE uri: string, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE void:
+	  END FUNCTION check_empty_diagnostics
+
+	PUBLIC FUNCTION check_open_no_diagnostics(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE name: string, IMMUTABLE VALUE uri: string,
+		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE diagnostics: JsonValue = SELF.open(uri, text)
 		SELF.check(name, client::jis_array(diagnostics) AND client::jlen(diagnostics) EQUAL 0,
 			json::stringify(diagnostics))
-	END FUNCTION check_open_no_diagnostics
+	  END FUNCTION check_open_no_diagnostics
 END CLASS Suite
 
 PRIVATE FUNCTION td(IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE JsonValue:
 	RETURN client::obj(ARRAY "uri" END, ARRAY JsonValue::String(uri) END)
 END FUNCTION td
 
-PRIVATE FUNCTION td_pos(IMMUTABLE VALUE uri: string, IMMUTABLE VALUE position: JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
+PRIVATE FUNCTION td_pos(IMMUTABLE VALUE uri: string,
+	IMMUTABLE VALUE position: JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
 	RETURN client::obj(ARRAY "textDocument", "position" END, ARRAY td(uri), position END)
 END FUNCTION td_pos
 
@@ -263,34 +293,40 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	IF freya EQUAL EMPTY STRING OR freya_lsp EQUAL EMPTY STRING OR work EQUAL EMPTY STRING:
 		print("lsp harness: FREYA_LSP_FREYA, FREYA_LSP_BINARY, and FREYA_LSP_WORK must be set by the launcher")
 		RETURN 2
-	END
-	IMMUTABLE VALUE VARIABLE via_cli: hippo::Outcome = run_suite(freya, ARRAY "lsp" END, path::join(work, "cli"))
+	  END
+
+	IMMUTABLE VALUE VARIABLE via_cli: hippo::Outcome =
+		run_suite(freya, ARRAY "lsp" END, path::join(work, "cli"))
 	IMMUTABLE VALUE VARIABLE via_binary: hippo::Outcome =
 		run_suite(freya_lsp, ARRAY "--stdio" END, path::join(work, "binary"))
-	IMMUTABLE VALUE VARIABLE hostile: hippo::Outcome = run_hostile(freya_lsp, path::join(work, "hostile"))
+	IMMUTABLE VALUE VARIABLE hostile: hippo::Outcome =
+		run_hostile(freya_lsp, path::join(work, "hostile"))
 	IMMUTABLE VALUE VARIABLE total: integer = via_cli.checks + via_binary.checks + hostile.checks
 	IF total NOT EQUAL 260:
 		print("lsp harness: check count {total} does not match the pinned total 260")
 		RETURN 1
-	END
+	  END
+
 	RETURN hippo::run_suites(ARRAY hippo::suite("lsp",
 		ARRAY hippo::test_case("freya lsp",
 		ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE via_cli () RETURNS IMMUTABLE VALUE hippo::Outcome THEN via_cli),
 		hippo::test_case ("freya-lsp --stdio",
 		ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE via_binary () RETURNS IMMUTABLE VALUE hippo::Outcome THEN via_binary),
 		hippo::test_case ("hostile framing",
-		ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE hostile () RETURNS IMMUTABLE VALUE hippo::Outcome THEN hostile), END) END,
-		ARRAY END)
+		ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE hostile () RETURNS IMMUTABLE VALUE hippo::Outcome THEN hostile),
+	  END) END, ARRAY END)
 END FUNCTION main
 
-PRIVATE FUNCTION run_suite(IMMUTABLE VALUE program: string, IMMUTABLE VALUE arguments: ARRAY OF string,
+PRIVATE FUNCTION run_suite(IMMUTABLE VALUE program: string,
+	IMMUTABLE VALUE arguments: ARRAY OF string,
 	IMMUTABLE VALUE root: string) RETURNS IMMUTABLE VALUE hippo::Outcome:
 	IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(root)
 	IF made.is_failure():
 		MUTABLE VALUE VARIABLE failed: hippo::Context = hippo::context()
 		failed.check("fixture root", FALSE, root)
 		RETURN failed.outcome()
-	END
+	  END
+
 	client::write_file(path::join(root, "lib.frey"), lib_text())
 	client::write_file(path::join(root, "main.frey"), main_text())
 	client::write_file(path::join(root, "other.frey"), other_text())
@@ -319,20 +355,21 @@ PRIVATE FUNCTION run_suite(IMMUTABLE VALUE program: string, IMMUTABLE VALUE argu
 			BIND phase_project(s) TO s
 			BIND phase_multifile(s) TO s
 			RETURN s.outcome()
-		END
+		  END
+
 		CASE None:
 			MUTABLE VALUE VARIABLE failed: hippo::Context = hippo::context()
 			failed.check("spawn server", FALSE, program)
 			RETURN failed.outcome()
-		END
-	END
+		  END
+	  END
 END FUNCTION run_suite
 
 COMMENT
-DESCRIPTION
-Hostile and out-of-order protocol first, then initialize
-and the error surface around it.
-END DESCRIPTION
+	DESCRIPTION
+	Hostile and out-of-order protocol first, then initialize
+	and the error surface around it.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION phase_protocol(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE early: JsonValue =
@@ -375,7 +412,8 @@ PRIVATE FUNCTION phase_protocol(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	s.check("inlay hints advertised", client::jboolean(client::jget(s.caps, "inlayHintProvider")),
 		json::stringify(s.caps))
 	s.notify("initialized", empty_params())
-	IMMUTABLE VALUE VARIABLE unknown: JsonValue = s.request_full("textDocument/frobnicate", empty_params())
+	IMMUTABLE VALUE VARIABLE unknown: JsonValue =
+		s.request_full("textDocument/frobnicate", empty_params())
 	s.check("unknown method is -32601", error_code(unknown) EQUAL -32601.0,
 		json::stringify(unknown))
 	IMMUTABLE VALUE VARIABLE bad_params: JsonValue =
@@ -395,8 +433,10 @@ PRIVATE FUNCTION phase_protocol(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	RETURN s
 END FUNCTION phase_protocol
 
-PRIVATE FUNCTION hover_value(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string, IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string,
-	IMMUTABLE VALUE occurrence: integer, IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE (Suite, string):
+PRIVATE FUNCTION hover_value(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string,
+	IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string,
+	IMMUTABLE VALUE occurrence: integer,
+	IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE(Suite, string):
 	IMMUTABLE VALUE VARIABLE result: JsonValue =
 		s.request("textDocument/hover",
 		td_pos(uri, client::at_json(text, needle, occurrence, offset)))
@@ -404,7 +444,7 @@ PRIVATE FUNCTION hover_value(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string
 END FUNCTION hover_value
 
 PRIVATE FUNCTION definition_uri(MUTABLE VALUE s: Suite, IMMUTABLE VALUE needle: string,
-	IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE (Suite, JsonValue):
+	IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE(Suite, JsonValue):
 	IMMUTABLE VALUE VARIABLE result: JsonValue =
 		s.request("textDocument/definition",
 		td_pos(s.main_uri, client::at_json(main_text(), needle, 0, offset)))
@@ -412,36 +452,36 @@ PRIVATE FUNCTION definition_uri(MUTABLE VALUE s: Suite, IMMUTABLE VALUE needle: 
 END FUNCTION definition_uri
 
 COMMENT
-DESCRIPTION
-Hover and definition inside one file and across imports,
-references through the background index, symbols,
-completion, signature help, semantic tokens, inlay hints.
-END DESCRIPTION
+	DESCRIPTION
+	Hover and definition inside one file and across imports,
+	references through the background index, symbols,
+	completion, signature help, semantic tokens, inlay hints.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	MUTABLE VALUE VARIABLE hovered: (Suite, string) =
 		hover_value(s, s.main_uri, main_text(), "greet(", 0, 1)
 	BIND hovered.0 TO s
 	s.check("hover greet signature", hovered.1
-		.contains("PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string"), hovered.1)
+		.contains("PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE string"),
+		hovered.1)
 	BIND hover_value(s, s.main_uri, main_text(), "lib::add", 0, 6) TO hovered
 	BIND hovered.0 TO s
 	s.check("hover add signature", hovered.1
-		.contains("PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer"), hovered.1)
+		.contains("PUBLIC FUNCTION add(IMMUTABLE VALUE left: integer, IMMUTABLE VALUE right: integer) RETURNS IMMUTABLE VALUE integer"),
+		hovered.1)
 	s.check("hover add doc comment", hovered.1.contains("Adds two numbers."), hovered.1)
 	s.check("hover add example", hovered.1.contains("print(add(2, 3))"), hovered.1)
 	s.check("hover add returns", hovered.1.contains("Returns:") AND hovered.1.contains("The sum."),
 		hovered.1)
 	BIND hover_value(s, s.lib_uri, lib_text(), "FIELD x", 0, 6) TO hovered
 	BIND hovered.0 TO s
-	s.check("hover field doc comment", hovered.1.contains("The horizontal coordinate."),
-		hovered.1)
+	s.check("hover field doc comment", hovered.1.contains("The horizontal coordinate."), hovered.1)
 	BIND hover_value(s, s.lib_uri, lib_text(), "FIELD y", 0, 6) TO hovered
 	BIND hovered.0 TO s
-	s.check("hover next field has no doc comment",
-		NOT hovered.1.contains("The horizontal coordinate."), hovered.1)
-	s.check("hover field shows initializer",
-		hovered.1.contains("FIELD y: integer = 0"), hovered.1)
+	s.check("hover next field has no doc comment", NOT hovered.1
+		.contains("The horizontal coordinate."), hovered.1)
+	s.check("hover field shows initializer", hovered.1.contains("FIELD y: integer = 0"), hovered.1)
 	BIND hover_value(s, s.main_uri, main_text(), "point.norm2", 0, 8) TO hovered
 	BIND hovered.0 TO s
 	s.check("hover method doc comment", hovered.1.contains("The squared length."), hovered.1)
@@ -455,8 +495,10 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	BIND hover_value(s, s.main_uri, main_text(), "lib::render", 0, 6) TO hovered
 	BIND hovered.0 TO s
 	s.check("hover overload set lists every member", hovered.1
-		.contains("PUBLIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string") AND hovered.1
-		.contains("PUBLIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE string"), hovered.1)
+		.contains("PUBLIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string") AND
+		hovered.1
+		.contains("PUBLIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE string"),
+		hovered.1)
 	MUTABLE VALUE VARIABLE defined: (Suite, JsonValue) = definition_uri(s, "lib::add", 6)
 	BIND defined.0 TO s
 	s.check("definition add uri", client::jstr(client::jget(client::jat(defined.1, 0), "uri")) EQUAL
@@ -491,9 +533,11 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 			ARRAY JsonValue::Boolean(TRUE) END) END)) TO references
 		IF client::jlen(references) GREATER THAN OR EQUAL 3:
 			BREAK
-		END
+		  END
+
 		time::sleep_ms(100)
-	END
+	  END
+
 	MUTABLE VALUE VARIABLE render_references: JsonValue =
 		s.request("textDocument/references",
 		client::obj(ARRAY "textDocument", "position", "context" END, ARRAY td(s.lib_uri),
@@ -538,10 +582,11 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 		client::jnum(client::jget(signature, "activeParameter")) EQUAL 1.0,
 		json::stringify(signature))
 	MUTABLE VALUE VARIABLE legend: ARRAY OF string = ARRAY END
-	FOR IMMUTABLE VALUE kind: JsonValue IN client::jarr(client::jget(client::jget(client::jget(s.caps,
-		"semanticTokensProvider"), "legend"), "tokenTypes")):
+	FOR IMMUTABLE VALUE kind: JsonValue IN client::jarr(client::jget(client::jget(client::jget(s
+		.caps, "semanticTokensProvider"), "legend"), "tokenTypes")):
 		legend.push(client::jstr(kind))
-	END
+	  END
+
 	IMMUTABLE VALUE VARIABLE tokens: JsonValue =
 		s.request("textDocument/semanticTokens/full",
 		client::obj(ARRAY "textDocument" END, ARRAY td(s.main_uri) END))
@@ -551,14 +596,17 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	MUTABLE VALUE VARIABLE kinds: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i + 3 LESS THAN client::jlen(data):
-		IMMUTABLE VALUE VARIABLE kind_index: integer = (client::jnum(client::jat(data, i + 3)) AS integer)
+		IMMUTABLE VALUE VARIABLE kind_index: integer =
+			(client::jnum(client::jat(data, i + 3)) AS integer)
 		IF kind_index GREATER THAN OR EQUAL 0 AND kind_index LESS THAN len(legend):
 			IF NOT client::contains_str(kinds, legend AT kind_index):
 				kinds.push(legend AT kind_index)
-			END
-		END
+			  END
+		  END
+
 		BIND i + 5 TO i
-	END
+	  END
+
 	s.check("semantic token classes", client::contains_str(kinds, "keyword") AND
 		client::contains_str(kinds, "function") AND client::contains_str(kinds, "comment") AND
 		client::contains_str(kinds, "string"), kinds.join(","))
@@ -573,8 +621,9 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	RETURN s
 END FUNCTION phase_semantic
 
-PRIVATE FUNCTION completion_labels(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string, IMMUTABLE VALUE text: string,
-	IMMUTABLE VALUE needle: string, IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE (Suite, ARRAY OF string):
+PRIVATE FUNCTION completion_labels(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string,
+	IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string,
+	IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE(Suite, ARRAY OF string):
 	IMMUTABLE VALUE VARIABLE result: JsonValue =
 		s.request("textDocument/completion", td_pos(uri, client::at_json(text, needle, 0, offset)))
 	RETURN (s, client::fields_of(client::jget(result, "items"), "label"))
@@ -590,8 +639,9 @@ PRIVATE FUNCTION completion_checks(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 	FOR IMMUTABLE VALUE label: string IN done.1:
 		IF label EQUAL "render":
 			BIND render_items + 1 TO render_items
-		END
-	END
+		  END
+	  END
+
 	s.check("completion overload set offers every member", render_items EQUAL 2, done.1.join(","))
 	BIND completion_labels(s, s.main_uri, main_text(), "strings::", 14) TO done
 	BIND done.0 TO s
@@ -609,10 +659,8 @@ PRIVATE FUNCTION completion_checks(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 	BIND done.0 TO s
 	s.check("completion general", client::contains_str(done.1, "greet") AND
 		client::contains_str(done.1, "FUNCTION"), done.1.join(","))
-	s.check("completion binding mode keywords",
-		client::contains_str(done.1, "IMMUTABLE") AND
-		client::contains_str(done.1, "MUTABLE") AND
-		client::contains_str(done.1, "VALUE") AND
+	s.check("completion binding mode keywords", client::contains_str(done.1, "IMMUTABLE") AND
+		client::contains_str(done.1, "MUTABLE") AND client::contains_str(done.1, "VALUE") AND
 		client::contains_str(done.1, "REFERENCE"), done.1.join(","))
 	RETURN s
 END FUNCTION completion_checks
@@ -624,26 +672,27 @@ PRIVATE FUNCTION rename_params(IMMUTABLE VALUE uri: string, IMMUTABLE VALUE posi
 END FUNCTION rename_params
 
 COMMENT
-DESCRIPTION
-Every edit in a rename result, across documentChanges.
-END DESCRIPTION
+	DESCRIPTION
+	Every edit in a rename result, across documentChanges.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION rename_edits(IMMUTABLE VALUE result: JsonValue) RETURNS IMMUTABLE VALUE ARRAY OF JsonValue:
 	MUTABLE VALUE VARIABLE edits: ARRAY OF JsonValue = ARRAY END
 	FOR IMMUTABLE VALUE change: JsonValue IN client::jarr(client::jget(result, "documentChanges")):
 		FOR IMMUTABLE VALUE edit: JsonValue IN client::jarr(client::jget(change, "edits")):
 			edits.push(edit)
-		END
-	END
+		  END
+	  END
+
 	RETURN edits
 END FUNCTION rename_edits
 
 COMMENT
-DESCRIPTION
-Rename is semantic: comments, strings, and shadowed
-bindings are not edited; cross-file rename edits every
-file.
-END DESCRIPTION
+	DESCRIPTION
+	Rename is semantic: comments, strings, and shadowed
+	bindings are not edited; cross-file rename edits every
+	file.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION phase_rename(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE greet_pos: JsonValue = client::at_json(main_text(), "greet(", 0, 1)
@@ -657,29 +706,36 @@ PRIVATE FUNCTION phase_rename(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 		s.check("rename greet edits only main",
 			client::jstr(client::jget(client::jget(change, "textDocument"), "uri")) EQUAL
 			s.main_uri, json::stringify(renamed))
-	END
+	  END
+
 	IMMUTABLE VALUE VARIABLE edits: ARRAY OF JsonValue = rename_edits(renamed)
 	s.check("rename greet edits declaration, call, and END FUNCTION greet", len(edits) EQUAL 3,
 		json::stringify(renamed))
 	IMMUTABLE VALUE VARIABLE lines: ARRAY OF string = main_text().split("\n")
 	FOR IMMUTABLE VALUE edit: JsonValue IN edits:
-		IMMUTABLE VALUE VARIABLE start: JsonValue = client::jget(client::jget(edit, "range"), "start")
-		IMMUTABLE VALUE VARIABLE line_no: integer = (client::jnum(client::jget(start, "line")) AS integer)
-		IMMUTABLE VALUE VARIABLE character: integer = (client::jnum(client::jget(start, "character")) AS integer)
-		IMMUTABLE VALUE VARIABLE line: string = CHOOSE lines AT line_no WHEN line_no GREATER THAN OR EQUAL 0 AND
-			line_no LESS THAN len(lines) OTHERWISE EMPTY STRING
+		IMMUTABLE VALUE VARIABLE start: JsonValue =
+			client::jget(client::jget(edit, "range"), "start")
+		IMMUTABLE VALUE VARIABLE line_no: integer =
+			(client::jnum(client::jget(start, "line")) AS integer)
+		IMMUTABLE VALUE VARIABLE character: integer =
+			(client::jnum(client::jget(start, "character")) AS integer)
+		IMMUTABLE VALUE VARIABLE line: string = CHOOSE lines AT line_no WHEN
+			line_no GREATER THAN OR EQUAL 0 AND line_no LESS THAN len(lines) OTHERWISE EMPTY STRING
 		s.check("rename greet spares comment", NOT line.contains("comment"), line)
 		MUTABLE VALUE VARIABLE quote_at: integer = -1
 		MUTABLE VALUE VARIABLE i: integer = 0
 		WHILE i LESS THAN len(line):
 			IF line.byte_at(i) EQUAL 34 AND quote_at LESS THAN 0:
 				BIND i TO quote_at
-			END
+			  END
+
 			BIND i + 1 TO i
-		END
+		  END
+
 		s.check("rename greet spares string", NOT line.contains("\"greet\"") OR
 			(quote_at GREATER THAN OR EQUAL 0 AND character LESS THAN quote_at), line)
-	END
+	  END
+
 	BIND s.request("textDocument/rename",
 		rename_params(s.main_uri, client::at_json(main_text(), "RETURN value", 0, 8),
 		"result")) TO renamed
@@ -690,7 +746,8 @@ PRIVATE FUNCTION phase_rename(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 	MUTABLE VALUE VARIABLE changed: ARRAY OF string = ARRAY END
 	FOR IMMUTABLE VALUE change: JsonValue IN client::jarr(client::jget(renamed, "documentChanges")):
 		changed.push(client::jstr(client::jget(client::jget(change, "textDocument"), "uri")))
-	END
+	  END
+
 	s.check("rename add edits every file", client::sorted_join(changed) EQUAL
 		client::sorted_join(ARRAY s.lib_uri, s.main_uri, s.other_uri END), json::stringify(renamed))
 	MUTABLE VALUE VARIABLE bad: JsonValue =
@@ -702,7 +759,8 @@ PRIVATE FUNCTION phase_rename(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 	RETURN s
 END FUNCTION phase_rename
 
-PRIVATE FUNCTION did_change(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string, IMMUTABLE VALUE version: integer,
+PRIVATE FUNCTION did_change(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string,
+	IMMUTABLE VALUE version: integer,
 	IMMUTABLE VALUE changes: JsonValue) RETURNS IMMUTABLE VALUE Suite:
 	s.notify("textDocument/didChange",
 		client::obj(ARRAY "textDocument", "contentChanges" END,
@@ -711,7 +769,8 @@ PRIVATE FUNCTION did_change(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string,
 	RETURN s
 END FUNCTION did_change
 
-PRIVATE FUNCTION range_json(IMMUTABLE VALUE start_line: integer, IMMUTABLE VALUE start_character: integer, IMMUTABLE VALUE end_line: integer,
+PRIVATE FUNCTION range_json(IMMUTABLE VALUE start_line: integer,
+	IMMUTABLE VALUE start_character: integer, IMMUTABLE VALUE end_line: integer,
 	IMMUTABLE VALUE end_character: integer) RETURNS IMMUTABLE VALUE JsonValue:
 	RETURN client::obj(ARRAY "start", "end" END,
 		ARRAY client::position_json(start_line, start_character),
@@ -719,15 +778,17 @@ PRIVATE FUNCTION range_json(IMMUTABLE VALUE start_line: integer, IMMUTABLE VALUE
 END FUNCTION range_json
 
 COMMENT
-DESCRIPTION
-Diagnostics, did-you-mean code action, incremental fix,
-and a change outside the document rejected whole.
-END DESCRIPTION
+	DESCRIPTION
+	Diagnostics, did-you-mean code action, incremental fix,
+	and a change outside the document rejected whole.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION phase_diagnostics(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
-	IMMUTABLE VALUE VARIABLE broken: string = "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tIMMUTABLE VALUE VARIABLE total: integer = 1\n" + "\tprint(totla)\n" + "END FUNCTION main\n"
+	IMMUTABLE VALUE VARIABLE broken: string =
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tIMMUTABLE VALUE VARIABLE total: integer = 1\n" + "\tprint(totla)\n" +
+		"END FUNCTION main\n"
 	MUTABLE VALUE VARIABLE diagnostics: JsonValue = s.open(broken_uri, broken)
 	s.check("broken diagnostic names totla", client::jlen(diagnostics) GREATER THAN 0 AND
 		client::jstr(client::jget(client::jat(diagnostics, 0), "message")).contains("totla"),
@@ -757,12 +818,14 @@ PRIVATE FUNCTION phase_diagnostics(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 	RETURN s
 END FUNCTION phase_diagnostics
 
-PRIVATE FUNCTION any_title_contains(IMMUTABLE VALUE actions: JsonValue, IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE boolean:
+PRIVATE FUNCTION any_title_contains(IMMUTABLE VALUE actions: JsonValue,
+	IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE boolean:
 	FOR IMMUTABLE VALUE title: string IN client::fields_of(actions, "title"):
 		IF title.contains(needle):
 			RETURN TRUE
-		END
-	END
+		  END
+	  END
+
 	RETURN FALSE
 END FUNCTION any_title_contains
 
@@ -770,24 +833,24 @@ PRIVATE FUNCTION annot_text() RETURNS IMMUTABLE VALUE string:
 	RETURN "PUBLIC ANNOTATION Route(target = FUNCTION, retention = runtime, repeatable = FALSE):\n" +
 		"\tIMMUTABLE VALUE path: string\n" + "END ANNOTATION Route\n" + "\n" + "ANNOTATIONS\n" +
 		"\tdeprecated::warning(since = \"0.2.0\", reason = \"use fresh\")\n" + "END\n" +
-		"PRIVATE FUNCTION stale() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 1\n" + "END FUNCTION stale\n" +
-		"\n" + "ANNOTATIONS\n" + "\tmust_use()\n" + "END\n" +
-		"PRIVATE FUNCTION fresh() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 2\n" + "END FUNCTION fresh\n" +
-		"\n" + "ANNOTATIONS\n" + "\tRoute(path = \"/health\")\n" + "END\n" +
-		"PRIVATE FUNCTION health() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 200\n" +
-		"END FUNCTION health\n" + "\n" + "ANNOTATIONS\n" +
-		"\tREPRESENTATION(PACKED)\n" + "END\n" +
-		"PRIVATE STRUCTURE Point:\n" + "\tPUBLIC MUTABLE VALUE FIELD x: integer\n" +
-		"END STRUCTURE Point\n" + "\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tprint(stale())\n" + "\tfresh()\n" + "\tprint(health())\n" + "END FUNCTION main\n"
+		"PRIVATE FUNCTION stale() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 1\n" +
+		"END FUNCTION stale\n" + "\n" + "ANNOTATIONS\n" + "\tmust_use()\n" + "END\n" +
+		"PRIVATE FUNCTION fresh() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 2\n" +
+		"END FUNCTION fresh\n" + "\n" + "ANNOTATIONS\n" + "\tRoute(path = \"/health\")\n" +
+		"END\n" + "PRIVATE FUNCTION health() RETURNS IMMUTABLE VALUE integer:\n" +
+		"\tRETURN 200\n" + "END FUNCTION health\n" + "\n" + "ANNOTATIONS\n" +
+		"\tREPRESENTATION(PACKED)\n" + "END\n" + "PRIVATE STRUCTURE Point:\n" +
+		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "END STRUCTURE Point\n" + "\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(stale())\n" +
+		"\tfresh()\n" + "\tprint(health())\n" + "END FUNCTION main\n"
 END FUNCTION annot_text
 
 COMMENT
-DESCRIPTION
-Annotations: warning severity, hover on the annotated
-declaration and on builtin/custom names, completion
-inside the ANNOTATIONS block.
-END DESCRIPTION
+	DESCRIPTION
+	Annotations: warning severity, hover on the annotated
+	declaration and on builtin/custom names, completion
+	inside the ANNOTATIONS block.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION phase_annotations(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE annot_uri: string = client::uri_of(path::join(s.root, "annot.frey"))
@@ -798,7 +861,8 @@ PRIVATE FUNCTION phase_annotations(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 	FOR IMMUTABLE VALUE diagnostic: JsonValue IN client::jarr(diagnostics):
 		severities.push("{(client::jnum(client::jget(diagnostic, "severity")) AS integer)}")
 		codes.push(client::jstr(client::jget(diagnostic, "code")))
-	END
+	  END
+
 	s.check("annotation severities are warnings", client::sorted_join(severities) EQUAL "2\n2",
 		json::stringify(diagnostics))
 	s.check("annotation codes", client::sorted_join(codes) EQUAL "W2002\nW2003",
@@ -829,9 +893,8 @@ PRIVATE FUNCTION phase_annotations(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 	BIND done.0 TO s
 	BIND hover_value(s, annot_uri, annot, "REPRESENTATION(PACKED)", 0, 2) TO hovered
 	BIND hovered.0 TO s
-	s.check("hover REPRESENTATION is builtin annotation",
-		hovered.1.contains("Builtin annotation") AND hovered.1.contains("REPRESENTATION(C"),
-		hovered.1)
+	s.check("hover REPRESENTATION is builtin annotation", hovered.1
+		.contains("Builtin annotation") AND hovered.1.contains("REPRESENTATION(C"), hovered.1)
 	s.check("completion in block offers REPRESENTATION",
 		client::contains_str(done.1, "REPRESENTATION"), done.1.join(","))
 	s.check("completion in annotations offers Route and noinline",
@@ -841,7 +904,8 @@ PRIVATE FUNCTION phase_annotations(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VAL
 END FUNCTION phase_annotations
 
 PRIVATE FUNCTION captures_text() RETURNS IMMUTABLE VALUE string:
-	RETURN "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tIMMUTABLE VALUE VARIABLE total: integer = 40\n" +
+	RETURN "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tIMMUTABLE VALUE VARIABLE total: integer = 40\n" +
 		"\tMUTABLE VALUE VARIABLE count: integer = 1\n" +
 		"\tIMMUTABLE VALUE VARIABLE auto: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total, MUTABLE VALUE count (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total + count\n" +
 		"\tIMMUTABLE VALUE VARIABLE declared: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total\n" +
@@ -849,15 +913,16 @@ PRIVATE FUNCTION captures_text() RETURNS IMMUTABLE VALUE string:
 END FUNCTION captures_text
 
 COMMENT
-DESCRIPTION
-Capture lists: every capture names its binding mode,
-and a declared capture name is a
-reference rename must rewrite with its binding. Then
-formatting.
-END DESCRIPTION
+	DESCRIPTION
+	Capture lists: every capture names its binding mode,
+	and a declared capture name is a
+	reference rename must rewrite with its binding. Then
+	formatting.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION phase_captures(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
-	IMMUTABLE VALUE VARIABLE captures_uri: string = client::uri_of(path::join(s.root, "captures.frey"))
+	IMMUTABLE VALUE VARIABLE captures_uri: string =
+		client::uri_of(path::join(s.root, "captures.frey"))
 	IMMUTABLE VALUE VARIABLE captures: string = captures_text()
 	s.check_open_no_diagnostics("open captures diagnostics", captures_uri, captures)
 	IMMUTABLE VALUE VARIABLE hints: JsonValue =
@@ -870,7 +935,8 @@ PRIVATE FUNCTION phase_captures(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 		" captures total, count (shared cell)"), json::stringify(hints))
 	MUTABLE VALUE VARIABLE renamed: JsonValue =
 		s.request("textDocument/rename",
-		rename_params(captures_uri, client::at_json(captures, "CAPTURE IMMUTABLE VALUE total", 0, 24), "sum"))
+		rename_params(captures_uri,
+		client::at_json(captures, "CAPTURE IMMUTABLE VALUE total", 0, 24), "sum"))
 	s.check("rename captured total edit count", len(rename_edits(renamed)) EQUAL 5,
 		json::stringify(renamed))
 	IMMUTABLE VALUE VARIABLE ugly_uri: string = client::uri_of(path::join(s.root, "ugly.frey"))
@@ -888,11 +954,12 @@ PRIVATE FUNCTION phase_captures(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 END FUNCTION phase_captures
 
 COMMENT
-DESCRIPTION
-One ranged edit to lib.frey, tracked in s.lib_now.
-END DESCRIPTION
+	DESCRIPTION
+	One ranged edit to lib.frey, tracked in s.lib_now.
+	  END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION change_lib(MUTABLE VALUE s: Suite, IMMUTABLE VALUE version: integer, IMMUTABLE VALUE needle: string,
+PRIVATE FUNCTION change_lib(MUTABLE VALUE s: Suite, IMMUTABLE VALUE version: integer,
+	IMMUTABLE VALUE needle: string,
 	IMMUTABLE VALUE replacement: string) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE found: (integer, integer) = client::pos_of(s.lib_now, needle, 0, 0)
 	BIND did_change(s, s.lib_uri, version,
@@ -904,13 +971,14 @@ PRIVATE FUNCTION change_lib(MUTABLE VALUE s: Suite, IMMUTABLE VALUE version: int
 END FUNCTION change_lib
 
 COMMENT
-DESCRIPTION
-Rename a lib function in one full-text change, so the
-declaration and its END FUNCTION name move together and
-no intermediate mismatched state is ever published.
-END DESCRIPTION
+	DESCRIPTION
+	Rename a lib function in one full-text change, so the
+	declaration and its END FUNCTION name move together and
+	no intermediate mismatched state is ever published.
+	  END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION rename_lib(MUTABLE VALUE s: Suite, IMMUTABLE VALUE version: integer, IMMUTABLE VALUE from_name: string,
+PRIVATE FUNCTION rename_lib(MUTABLE VALUE s: Suite, IMMUTABLE VALUE version: integer,
+	IMMUTABLE VALUE from_name: string,
 	IMMUTABLE VALUE to_name: string) RETURNS IMMUTABLE VALUE Suite:
 	BIND s.lib_now.replace("PUBLIC FUNCTION {from_name}(", "PUBLIC FUNCTION {to_name}(") TO s
 		.lib_now
@@ -921,14 +989,16 @@ PRIVATE FUNCTION rename_lib(MUTABLE VALUE s: Suite, IMMUTABLE VALUE version: int
 	RETURN s
 END FUNCTION rename_lib
 
-PRIVATE FUNCTION queued_diagnostics(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE (Suite, integer):
+PRIVATE FUNCTION queued_diagnostics(MUTABLE VALUE s: Suite,
+	IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE(Suite, integer):
 	MUTABLE VALUE VARIABLE count: integer = 0
 	FOR IMMUTABLE VALUE note: JsonValue IN s.queued():
 		IF client::jstr(client::jget(note, "method")) EQUAL "textDocument/publishDiagnostics" AND
 			client::jstr(client::jget(client::jget(note, "params"), "uri")) EQUAL uri:
 			BIND count + 1 TO count
-		END
-	END
+		  END
+	  END
+
 	RETURN (s, count)
 END FUNCTION queued_diagnostics
 
@@ -937,7 +1007,8 @@ PRIVATE FUNCTION frame(IMMUTABLE VALUE message: JsonValue) RETURNS IMMUTABLE VAL
 	RETURN "Content-Length: {len(body)}\r\n\r\n" + body
 END FUNCTION frame
 
-PRIVATE FUNCTION did_change_message(IMMUTABLE VALUE uri: string, IMMUTABLE VALUE version: integer, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE JsonValue:
+PRIVATE FUNCTION did_change_message(IMMUTABLE VALUE uri: string, IMMUTABLE VALUE version: integer,
+	IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE JsonValue:
 	RETURN client::obj(ARRAY "jsonrpc", "method", "params" END, ARRAY JsonValue::String("2.0"),
 		JsonValue::String("textDocument/didChange"),
 		client::obj(ARRAY "textDocument", "contentChanges" END,
@@ -948,13 +1019,13 @@ PRIVATE FUNCTION did_change_message(IMMUTABLE VALUE uri: string, IMMUTABLE VALUE
 END FUNCTION did_change_message
 
 COMMENT
-DESCRIPTION
-Signature firewall: a body edit in lib.frey republishes
-nothing for its importer, a signature edit rechecks it.
-Identical text republishes from the memoized snapshot,
-pipelined writes coalesce to the latest version, and a
-watched file changed on disk is re-indexed.
-END DESCRIPTION
+	DESCRIPTION
+	Signature firewall: a body edit in lib.frey republishes
+	nothing for its importer, a signature edit rechecks it.
+	Identical text republishes from the memoized snapshot,
+	pipelined writes coalesce to the latest version, and a
+	watched file changed on disk is re-indexed.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION phase_firewall(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	BIND change_lib(s, 2, "RETURN left + right", "RETURN right + left") TO s
@@ -995,8 +1066,10 @@ PRIVATE FUNCTION phase_firewall(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 	s.check_empty_diagnostics("identical text diagnostics",
 		client::jget(client::jget(note, "params"), "diagnostics"))
 	IMMUTABLE VALUE VARIABLE broken_uri: string = client::uri_of(path::join(s.root, "broken.frey"))
-	IMMUTABLE VALUE VARIABLE broken: string = "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tIMMUTABLE VALUE VARIABLE total: integer = 1\n" + "\tprint(totla)\n" + "END FUNCTION main\n"
+	IMMUTABLE VALUE VARIABLE broken: string =
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
+		"\tIMMUTABLE VALUE VARIABLE total: integer = 1\n" + "\tprint(totla)\n" +
+		"END FUNCTION main\n"
 	IMMUTABLE VALUE VARIABLE fixed: string = broken.replace("totla", "total")
 	s.send_bytes(frame(did_change_message(broken_uri, 4, broken)) +
 		frame(did_change_message(broken_uri, 5, fixed)))
@@ -1036,17 +1109,18 @@ PRIVATE FUNCTION watched_other(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE S
 	RETURN s
 END FUNCTION watched_other
 
-PRIVATE FUNCTION did_close(MUTABLE VALUE s: Suite, IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE Suite:
+PRIVATE FUNCTION did_close(MUTABLE VALUE s: Suite,
+	IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE Suite:
 	s.notify("textDocument/didClose", client::obj(ARRAY "textDocument" END, ARRAY td(uri) END))
 	RETURN s
 END FUNCTION did_close
 
 COMMENT
-DESCRIPTION
-A file outside every module tree is refused services
-with one diagnostic, until an import links it in;
-removing the import detaches it again.
-END DESCRIPTION
+	DESCRIPTION
+	A file outside every module tree is refused services
+	with one diagnostic, until an import links it in;
+	removing the import detaches it again.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION phase_orphan(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE orphan_path: string = path::join(s.root, "orphan.frey")
@@ -1091,7 +1165,8 @@ PRIVATE FUNCTION phase_orphan(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 		ARRAY JsonValue::String("FROM orphan IMPORT orphan\n" + main_text()) END) END)) TO s
 	s.check_no_diagnostics("IMPORT orphan main diagnostics", s.main_uri)
 	s.check_no_diagnostics("IMPORT orphan clears orphan diagnostics", orphan_uri)
-	MUTABLE VALUE VARIABLE hovered: (Suite, string) = hover_value(s, orphan_uri, orphan, "stranded", 0, 1)
+	MUTABLE VALUE VARIABLE hovered: (Suite, string) =
+		hover_value(s, orphan_uri, orphan, "stranded", 0, 1)
 	BIND hovered.0 TO s
 	s.check("linked orphan hover answers", hovered.1.contains("stranded"), hovered.1)
 	BIND did_change(s, s.main_uri, 3,
@@ -1110,28 +1185,30 @@ PRIVATE FUNCTION phase_orphan(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Su
 END FUNCTION phase_orphan
 
 COMMENT
-DESCRIPTION
-With a build.frey, the declared target entries define
-the tree: a project file no entry imports is detached
-even though it sits beside linked files.
-END DESCRIPTION
+	DESCRIPTION
+	With a build.frey, the declared target entries define
+	the tree: a project file no entry imports is detached
+	even though it sits beside linked files.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION phase_project(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE project: string = path::join(s.root, "project")
-	client::write_file(path::join(project, "build.frey"), "FROM std IMPORT build\n" +
-		"\n" + "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
+	client::write_file(path::join(project, "build.frey"), "FROM std IMPORT build\n" + "\n" +
+		"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
 		"\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n" +
 		"\tRETURN b.graph(ARRAY app END)\n" + "END FUNCTION targets\n")
 	IMMUTABLE VALUE VARIABLE entry: string = "FROM lib IMPORT lib\n" + "\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(lib::answer())\n" +
 		"END FUNCTION main\n"
-	IMMUTABLE VALUE VARIABLE project_lib: string = "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 42\n" +
+	IMMUTABLE VALUE VARIABLE project_lib: string =
+		"PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 42\n" +
 		"END FUNCTION answer\n"
 	client::write_file(path::join(project, "src/main.frey"), entry)
 	client::write_file(path::join(project, "src/lib.frey"), project_lib)
 	client::write_file(path::join(project, "src/orphan.frey"), orphan_text())
-	IMMUTABLE VALUE VARIABLE orphan_uri: string = client::uri_of(path::join(project, "src/orphan.frey"))
+	IMMUTABLE VALUE VARIABLE orphan_uri: string =
+		client::uri_of(path::join(project, "src/orphan.frey"))
 	MUTABLE VALUE VARIABLE diagnostics: JsonValue = s.open(orphan_uri, orphan_text())
 	s.check("project orphan one diagnostic", client::jlen(diagnostics) EQUAL 1,
 		json::stringify(diagnostics))
@@ -1140,7 +1217,8 @@ PRIVATE FUNCTION phase_project(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE S
 		json::stringify(diagnostics))
 	IMMUTABLE VALUE VARIABLE lib_uri: string = client::uri_of(path::join(project, "src/lib.frey"))
 	s.check_open_no_diagnostics("project lib diagnostics", lib_uri, project_lib)
-	MUTABLE VALUE VARIABLE hovered: (Suite, string) = hover_value(s, lib_uri, project_lib, "answer", 0, 1)
+	MUTABLE VALUE VARIABLE hovered: (Suite, string) =
+		hover_value(s, lib_uri, project_lib, "answer", 0, 1)
 	BIND hovered.0 TO s
 	s.check("project lib hover answers", hovered.1.contains("answer"), hovered.1)
 	BIND did_close(s, orphan_uri) TO s
@@ -1151,35 +1229,38 @@ PRIVATE FUNCTION phase_project(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE S
 END FUNCTION phase_project
 
 COMMENT
-DESCRIPTION
-A multi-file module: every file in the files list is
-linked, and the second file checks against the private
-declaration in the first. Then didClose and shutdown.
-END DESCRIPTION
+	DESCRIPTION
+	A multi-file module: every file in the files list is
+	linked, and the second file checks against the private
+	declaration in the first. Then didClose and shutdown.
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION phase_multifile(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE Suite:
 	IMMUTABLE VALUE VARIABLE multifile: string = path::join(s.root, "multifile")
-	client::write_file(path::join(multifile, "build.frey"),
-		"FROM std IMPORT build\n" + "\n" +
+	client::write_file(path::join(multifile, "build.frey"), "FROM std IMPORT build\n" + "\n" +
 		"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 		"\tb.crate(\"lib\", root: \"src/lib.frey\")\n" +
 		"\tb.public_module(\"lib::net\", files: ARRAY \"src/net_a.frey\", \"src/net_b.frey\" END)\n" +
 		"\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"src/main.frey\")\n" +
 		"\tRETURN b.graph(ARRAY app END)\n" + "END FUNCTION targets\n")
-	IMMUTABLE VALUE VARIABLE net_a: string = "PRIVATE FUNCTION base() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 200\n" +
+	IMMUTABLE VALUE VARIABLE net_a: string =
+		"PRIVATE FUNCTION base() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 200\n" +
 		"END FUNCTION base\n"
-	IMMUTABLE VALUE VARIABLE net_b: string = "PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:\n" +
-		"\tRETURN base() + 1\n" + "END FUNCTION status\n"
+	IMMUTABLE VALUE VARIABLE net_b: string =
+		"PUBLIC FUNCTION status() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN base() + 1\n" +
+		"END FUNCTION status\n"
 	client::write_file(path::join(multifile, "src/lib.frey"),
 		"PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42\n")
 	client::write_file(path::join(multifile, "src/net_a.frey"), net_a)
 	client::write_file(path::join(multifile, "src/net_b.frey"), net_b)
-	client::write_file(path::join(multifile, "src/main.frey"), "FROM lib IMPORT net\n" +
-		"\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(net::status())\n" +
+	client::write_file(path::join(multifile, "src/main.frey"), "FROM lib IMPORT net\n" + "\n" +
+		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(net::status())\n" +
 		"END FUNCTION main\n")
-	IMMUTABLE VALUE VARIABLE net_b_uri: string = client::uri_of(path::join(multifile, "src/net_b.frey"))
+	IMMUTABLE VALUE VARIABLE net_b_uri: string =
+		client::uri_of(path::join(multifile, "src/net_b.frey"))
 	s.check_open_no_diagnostics("multifile net_b diagnostics", net_b_uri, net_b)
-	MUTABLE VALUE VARIABLE hovered: (Suite, string) = hover_value(s, net_b_uri, net_b, "status", 0, 1)
+	MUTABLE VALUE VARIABLE hovered: (Suite, string) =
+		hover_value(s, net_b_uri, net_b, "status", 0, 1)
 	BIND hovered.0 TO s
 	s.check("multifile hover answers", hovered.1.contains("status"), hovered.1)
 	BIND did_close(s, net_b_uri) TO s
@@ -1198,29 +1279,33 @@ PRIVATE FUNCTION phase_multifile(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE
 	RETURN s
 END FUNCTION phase_multifile
 
-PRIVATE FUNCTION repeat(IMMUTABLE VALUE text: string, IMMUTABLE VALUE count: integer) RETURNS IMMUTABLE VALUE string:
+PRIVATE FUNCTION repeat(IMMUTABLE VALUE text: string,
+	IMMUTABLE VALUE count: integer) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE out: string = EMPTY STRING
 	MUTABLE VALUE VARIABLE i: integer = 0
 	WHILE i LESS THAN count:
 		BIND out + text TO out
 		BIND i + 1 TO i
-	END
+	  END
+
 	RETURN out
 END FUNCTION repeat
 
 COMMENT
-DESCRIPTION
-Exit without shutdown and malformed framing end the
-session with status 1.
-END DESCRIPTION
+	DESCRIPTION
+	Exit without shutdown and malformed framing end the
+	session with status 1.
+	  END DESCRIPTION
 END COMMENT
-PRIVATE FUNCTION run_hostile(IMMUTABLE VALUE program: string, IMMUTABLE VALUE root: string) RETURNS IMMUTABLE VALUE hippo::Outcome:
+PRIVATE FUNCTION run_hostile(IMMUTABLE VALUE program: string,
+	IMMUTABLE VALUE root: string) RETURNS IMMUTABLE VALUE hippo::Outcome:
 	MUTABLE VALUE VARIABLE context: hippo::Context = hippo::context()
 	IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(root)
 	IF made.is_failure():
 		context.check("hostile root", FALSE, root)
 		RETURN context.outcome()
-	END
+	  END
+
 	context.check("exit without shutdown is status 1",
 		hostile_status(program, root,
 		frame(client::obj(ARRAY "jsonrpc", "method" END, ARRAY JsonValue::String("2.0"),
@@ -1230,24 +1315,25 @@ PRIVATE FUNCTION run_hostile(IMMUTABLE VALUE program: string, IMMUTABLE VALUE ro
 	WHILE i LESS THAN 40:
 		BIND many_headers + "X-H{i}: v\r\n" TO many_headers
 		BIND i + 1 TO i
-	END
+	  END
+
 	IMMUTABLE VALUE VARIABLE payloads: ARRAY OF string =
-		ARRAY "Content-Length: nope\r\n\r\n{{}", "Content-Length: 999999999\r\n\r\n", "Content-Length: 2\r\nContent-Length: 2\r\n\r\n{{}", "garbage\r\n\r\n",
-		"Content-Length: -1\r\n\r\n{{}", "Content-Length: +2\r\n\r\n{{}", "Content-Length: 99999999999999999999999\r\n\r\n",
-		"Content-Type: application/vscode-jsonrpc\r\n\r\n{{}", "Content-Length 2\r\n\r\n{{}", "X-Pad: " +
-		repeat("a", 9000) + "\r\n\r\n{{}", many_headers + "\r\n{{}",
-		"Content-Length: 100\r\n\r\n{{}", "Content-Length: 2\r\n", END
+		ARRAY "Content-Length: nope\r\n\r\n{{}", "Content-Length: 999999999\r\n\r\n", "Content-Length: 2\r\nContent-Length: 2\r\n\r\n{{}", "garbage\r\n\r\n", "Content-Length: -1\r\n\r\n{{}", "Content-Length: +2\r\n\r\n{{}", "Content-Length: 99999999999999999999999\r\n\r\n", "Content-Type: application/vscode-jsonrpc\r\n\r\n{{}", "Content-Length 2\r\n\r\n{{}", "X-Pad: " +
+		repeat("a", 9000) + "\r\n\r\n{{}", many_headers +
+		"\r\n{{}", "Content-Length: 100\r\n\r\n{{}", "Content-Length: 2\r\n", END
 	MUTABLE VALUE VARIABLE index: integer = 0
 	FOR IMMUTABLE VALUE payload: string IN payloads:
 		BIND index + 1 TO index
 		context.check("malformed framing {index} is status 1",
 			hostile_status(program, root, payload, TRUE) EQUAL 1,
 			payload AT 0..min(len(payload), 60))
-	END
+	  END
+
 	RETURN context.outcome()
 END FUNCTION run_hostile
 
-PRIVATE FUNCTION hostile_status(IMMUTABLE VALUE program: string, IMMUTABLE VALUE root: string, IMMUTABLE VALUE payload: string,
+PRIVATE FUNCTION hostile_status(IMMUTABLE VALUE program: string, IMMUTABLE VALUE root: string,
+	IMMUTABLE VALUE payload: string,
 	IMMUTABLE VALUE close_stdin: boolean) RETURNS IMMUTABLE VALUE integer:
 	MATCH client::spawn_client(program, ARRAY "--stdio" END, root):
 		CASE Some(IMMUTABLE VALUE conn):
@@ -1255,11 +1341,13 @@ PRIVATE FUNCTION hostile_status(IMMUTABLE VALUE program: string, IMMUTABLE VALUE
 			live.send_bytes(payload)
 			IF close_stdin:
 				live.close_stdin()
-			END
+			  END
+
 			RETURN live.wait_status(10000)
-		END
+		  END
+
 		CASE None:
 			RETURN -999
-		END
-	END
+		  END
+	  END
 END FUNCTION hostile_status

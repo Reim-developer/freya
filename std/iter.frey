@@ -1,27 +1,28 @@
 FROM std IMPORT typing
 
 COMMENT
-DESCRIPTION
-Iterator helpers beyond the core adapters, written in Freya.
-Import with: FROM std IMPORT iter
+	DESCRIPTION
+	Iterator helpers beyond the core adapters, written in Freya.
+	Import with: FROM std IMPORT iter
 
-Yields elements while the predicate holds, then stops.
-END DESCRIPTION
+	Yields elements while the predicate holds, then stops.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC GENERATOR FUNCTION take_while(MUTABLE VALUE source: Iterator OF T,
 	IMMUTABLE VALUE keep: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE boolean) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF T:
 	FOR IMMUTABLE VALUE value: T IN source:
 		IF NOT keep(value):
 			RETURN
-		END
+		  END
+
 		YIELD value
-	END
+	  END
 END FUNCTION take_while
 
 COMMENT
-DESCRIPTION
-Skips elements while the predicate holds, then yields the rest.
-END DESCRIPTION
+	DESCRIPTION
+	Skips elements while the predicate holds, then yields the rest.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC GENERATOR FUNCTION drop_while(MUTABLE VALUE source: Iterator OF T,
 	IMMUTABLE VALUE skip: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE boolean) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF T:
@@ -29,16 +30,17 @@ EXPORT GENERIC GENERATOR FUNCTION drop_while(MUTABLE VALUE source: Iterator OF T
 	FOR IMMUTABLE VALUE value: T IN source:
 		IF dropping AND skip(value):
 			CONTINUE
-		END
+		  END
+
 		BIND FALSE TO dropping
 		YIELD value
-	END
+	  END
 END FUNCTION drop_while
 
 COMMENT
-DESCRIPTION
-Running fold: yields the accumulator after each element.
-END DESCRIPTION
+	DESCRIPTION
+	Running fold: yields the accumulator after each element.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC GENERATOR FUNCTION scan(MUTABLE VALUE source: Iterator OF T, IMMUTABLE VALUE init: A,
 	IMMUTABLE VALUE step: Function(IMMUTABLE VALUE A,
@@ -47,98 +49,104 @@ EXPORT GENERIC GENERATOR FUNCTION scan(MUTABLE VALUE source: Iterator OF T, IMMU
 	FOR IMMUTABLE VALUE value: T IN source:
 		BIND step(acc, value) TO acc
 		YIELD acc
-	END
+	  END
 END FUNCTION scan
 
 COMMENT
-DESCRIPTION
-Integers from start toward end (exclusive) by step, which may
-be negative. A zero step yields nothing.
-END DESCRIPTION
+	DESCRIPTION
+	Integers from start toward end (exclusive) by step, which may
+	be negative. A zero step yields nothing.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERATOR FUNCTION range_step(IMMUTABLE VALUE start: integer, IMMUTABLE VALUE stop: integer,
 	IMMUTABLE VALUE step: integer) RETURNS IMMUTABLE VALUE Iterator OF integer:
 	IF step EQUAL 0:
 		RETURN
-	END
+	  END
+
 	MUTABLE VALUE VARIABLE current: integer = start
 	WHILE (step GREATER THAN 0 AND current LESS THAN stop) OR
 		(step LESS THAN 0 AND current GREATER THAN stop):
 		YIELD current
 		BIND current + step TO current
-	END
+	  END
 END FUNCTION range_step
 
 COMMENT
-DESCRIPTION
-The same value forever; consume through take.
-END DESCRIPTION
+	DESCRIPTION
+	The same value forever; consume through take.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC GENERATOR FUNCTION repeat(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF T:
 	WHILE TRUE:
 		YIELD value
-	END
+	  END
 END FUNCTION repeat
 
 COMMENT
-DESCRIPTION
-Cycles through a non-empty array forever; an empty array
-yields nothing.
-END DESCRIPTION
+	DESCRIPTION
+	Cycles through a non-empty array forever; an empty array
+	yields nothing.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC GENERATOR FUNCTION cycle(IMMUTABLE VALUE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF T:
 	IF len(xs) EQUAL 0:
 		RETURN
-	END
+	  END
+
 	WHILE TRUE:
 		FOR IMMUTABLE VALUE x: T IN xs:
 			YIELD x
-		END
-	END
+		  END
+	  END
 END FUNCTION cycle
 
 COMMENT
-DESCRIPTION
-Consecutive non-overlapping chunks; the last may be short.
-A non-positive size yields an empty array of chunks.
-END DESCRIPTION
+	DESCRIPTION
+	Consecutive non-overlapping chunks; the last may be short.
+	A non-positive size yields an empty array of chunks.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION chunks(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE size: integer) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE ARRAY OF (ARRAY OF T):
 	MUTABLE VALUE VARIABLE result: ARRAY OF (ARRAY OF T) = ARRAY END
 	IF size LESS THAN OR EQUAL 0:
 		RETURN result
-	END
+	  END
+
 	MUTABLE VALUE VARIABLE at: integer = 0
 	WHILE at LESS THAN len(xs):
 		IMMUTABLE VALUE VARIABLE stop: integer = min(at + size, len(xs))
 		result.push(xs AT at..stop)
 		BIND stop TO at
-	END
+	  END
+
 	RETURN result
 END FUNCTION chunks
 
 COMMENT
-DESCRIPTION
-Overlapping windows of the given size, in order.
-END DESCRIPTION
+	DESCRIPTION
+	Overlapping windows of the given size, in order.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION windows(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE size: integer) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE ARRAY OF (ARRAY OF T):
 	MUTABLE VALUE VARIABLE result: ARRAY OF (ARRAY OF T) = ARRAY END
 	IF size LESS THAN OR EQUAL 0 OR size GREATER THAN len(xs):
 		RETURN result
-	END
+	  END
+
 	FOR IMMUTABLE VALUE at: integer IN 0..=len(xs) - size:
 		result.push(xs AT at..(at + size))
-	END
+	  END
+
 	RETURN result
 END FUNCTION windows
 
 COMMENT
-DESCRIPTION
-First occurrence of each element, order preserved.
-END DESCRIPTION
+	DESCRIPTION
+	First occurrence of each element, order preserved.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION unique(IMMUTABLE VALUE xs: ARRAY OF T) WHERE T: Hash RETURNS IMMUTABLE VALUE ARRAY OF T:
 	IMMUTABLE VALUE VARIABLE seen: Set OF T = Set OF T {}
@@ -146,18 +154,20 @@ EXPORT GENERIC FUNCTION unique(IMMUTABLE VALUE xs: ARRAY OF T) WHERE T: Hash RET
 	FOR IMMUTABLE VALUE x: T IN xs:
 		IF seen.add(x):
 			result.push(x)
-		END
-	END
+		  END
+	  END
+
 	RETURN result
 END FUNCTION unique
 
 COMMENT
-DESCRIPTION
-Splits into (matching, not matching), order preserved in both.
-END DESCRIPTION
+	DESCRIPTION
+	Splits into (matching, not matching), order preserved in both.
+	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION partition(IMMUTABLE VALUE xs: ARRAY OF T,
-	IMMUTABLE VALUE keep: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE boolean) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE (ARRAY OF T, ARRAY OF T):
+	IMMUTABLE VALUE keep: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE boolean) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE(ARRAY OF T,
+	ARRAY OF T):
 	MUTABLE VALUE VARIABLE yes: ARRAY OF T = ARRAY END
 	MUTABLE VALUE VARIABLE no: ARRAY OF T = ARRAY END
 	FOR IMMUTABLE VALUE x: T IN xs:
@@ -165,7 +175,8 @@ EXPORT GENERIC FUNCTION partition(IMMUTABLE VALUE xs: ARRAY OF T,
 			yes.push(x)
 		ELSE:
 			no.push(x)
-		END
-	END
+		  END
+	  END
+
 	RETURN (yes, no)
 END FUNCTION partition

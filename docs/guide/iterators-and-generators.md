@@ -16,18 +16,20 @@ IMPLEMENT Iterator OF integer FOR Countdown:
     PUBLIC FUNCTION next(MUTABLE VALUE SELF: Countdown) RETURNS IMMUTABLE VALUE Maybe OF integer:
         IF SELF.current LESS THAN OR EQUAL 0:
             RETURN None
-        END
+          END
+
         IMMUTABLE VALUE VARIABLE value: integer = SELF.current
         BIND SELF.current - 1 TO SELF.current
         RETURN Some(value)
-    END FUNCTION next
+      END FUNCTION next
 END IMPLEMENT Countdown
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE countdown: Countdown = NEW Countdown(current: 3)
     FOR IMMUTABLE VALUE n: integer IN countdown:
         print(n)
-    END
+      END
+
     print(countdown.current)
 END FUNCTION main
 ```
@@ -67,7 +69,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     FOR IMMUTABLE VALUE pair: Pair OF integer AND string IN ARRAY "a", "b" END.enumerate():
         print(pair.first)
         print(pair.second)
-    END
+      END
+
     print(ARRAY "x", "y" END.zip(ARRAY 10, 20 END).collect() AT 1.second)
 END FUNCTION main
 ```
@@ -108,20 +111,20 @@ PRIVATE GENERATOR FUNCTION fibonacci() RETURNS IMMUTABLE VALUE Iterator OF integ
         IMMUTABLE VALUE VARIABLE next: integer = a + b
         BIND b TO a
         BIND next TO b
-    END
+      END
 END FUNCTION fibonacci
 
 PRIVATE GENERATOR FUNCTION squares(IMMUTABLE VALUE limit: integer) RETURNS IMMUTABLE VALUE Iterator OF integer:
     FOR IMMUTABLE VALUE i: integer IN 0..limit:
         YIELD i * i
-    END
+      END
 END FUNCTION squares
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(fibonacci().take(7).sum())
     FOR IMMUTABLE VALUE x: integer IN squares(4):
         print(x)
-    END
+      END
 END FUNCTION main
 ```
 

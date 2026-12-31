@@ -1,11 +1,12 @@
 COMMENT
-DESCRIPTION
-Multi-file example: the defining module of the re-export
-chain. Run examples/reexport/main.frey.
-END DESCRIPTION
+	DESCRIPTION
+	Multi-file example: the defining module of the re-export
+	chain. Run examples/reexport/main.frey.
+	  END DESCRIPTION
 END COMMENT
 PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42
 
-PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
+PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer,
+	IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
 	RETURN a + b
 END FUNCTION add
