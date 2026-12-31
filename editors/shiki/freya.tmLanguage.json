@@ -451,15 +451,15 @@
     "numbers": {
       "patterns": [
         {
-          "match": "\\b[0-9][0-9_]*\\.[0-9][0-9_]*([eE][+-]?[0-9]+)?(f32|f64)?\\b",
+          "match": "\\b[0-9]+(\\.[0-9]+([eE][+-]?[0-9]+)?|[eE][+-]?[0-9]+)(f32)?\\b",
           "name": "constant.numeric.float.freya"
         },
         {
-          "match": "\\b0[xX][0-9A-Fa-f_]+\\b",
-          "name": "constant.numeric.hex.freya"
+          "match": "\\b[0-9]+f32\\b",
+          "name": "constant.numeric.float.freya"
         },
         {
-          "match": "\\b[0-9][0-9_]*(i8|i16|i32|i64|u8|u16|u32|u64)?\\b",
+          "match": "\\b[0-9]+(i32|u32|u64)?\\b",
           "name": "constant.numeric.integer.freya"
         }
       ]
