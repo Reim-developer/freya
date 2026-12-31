@@ -41,5 +41,5 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 			snapshot_exists OTHERWISE "missing snapshot {snapshot_name}"
 		h.check(name, snapshot_exists AND actual EQUAL expected, detail)
 	END
-	RETURN h.finish("diagnostics_golden", 27)
+	RETURN h.finish("diagnostics_golden", 28)
 END FUNCTION main

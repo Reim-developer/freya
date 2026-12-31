@@ -104,6 +104,50 @@ static const FreyaDiag *diag_at(const FreyaDiagList *diags,
     return (const FreyaDiag *)freya_vec_get(&diags->items, index);
 }
 
+/* Float literal range: overflow to infinity is one E0106
+   over the whole literal with the token value poisoned to
+   zero, for the plain and f32 forms alike; the largest
+   finite values, subnormals, and underflow to zero lex
+   clean. The f32 edge below the overflow threshold is
+   finite: converting through binary64 would double-round
+   it to infinity. */
+static void test_float_literal_range(void) {
+    static const char *const overflow[] = {
+        "1e309", "1.7976931348623159e308", "1e309f32",
+        "3.4028236e38f32",
+    };
+    static const char *const finite[] = {
+        "1.7976931348623157e308", "1.7976931348623158e308",
+        "5e-324", "1e-400", "0e999999",
+        "3.4028235677973366e38f32", "1.4e-45f32",
+        "7.006492321624086e-46f32", "1e-50f32",
+    };
+    size_t i;
+    for (i = 0; i < sizeof overflow / sizeof overflow[0]; i++) {
+        FreyaArena *arena = freya_arena_new();
+        FreyaDiagList diags;
+        FreyaLexResult result = lex(overflow[i], arena, &diags);
+        const FreyaToken *token = token_at(&result, 0);
+        TEST_ASSERT_TRUE(freya_diag_has_errors(&diags));
+        TEST_ASSERT_EQUAL_UINT(1, diags.items.count);
+        TEST_ASSERT_EQUAL_STRING("E0106",
+                                 diag_at(&diags, 0)->code_name);
+        TEST_ASSERT_EQUAL_UINT(strlen(overflow[i]),
+                               diag_at(&diags, 0)->span.length);
+        TEST_ASSERT_EQUAL_INT(FREYA_TOK_FLOAT, token->kind);
+        TEST_ASSERT_TRUE(token->float_value == 0.0);
+        freya_arena_free(arena);
+    }
+    for (i = 0; i < sizeof finite / sizeof finite[0]; i++) {
+        FreyaArena *arena = freya_arena_new();
+        FreyaDiagList diags;
+        lex(finite[i], arena, &diags);
+        TEST_ASSERT_FALSE_MESSAGE(freya_diag_has_errors(&diags),
+                                  finite[i]);
+        freya_arena_free(arena);
+    }
+}
+
 static const char *const NEWLINE_FORMS[] = {"\n", "\r\n", "\r"};
 
 static void test_newline_forms_lex_identically(void) {
@@ -370,6 +414,7 @@ int main(void) {
     RUN_TEST(test_keywords_and_symbols);
     RUN_TEST(test_range_lexes_as_dotdot);
     RUN_TEST(test_float_literal);
+    RUN_TEST(test_float_literal_range);
     RUN_TEST(test_string_escapes);
     RUN_TEST(test_comment_and_newline);
     RUN_TEST(test_unterminated_string);

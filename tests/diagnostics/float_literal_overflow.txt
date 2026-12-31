@@ -1,0 +1,6 @@
+exit: 1
+float_literal_overflow.frey:2:11: error[E0106]: float literal is out of range
+  |
+2 |     print(1e309)
+  |           ^^^^^ literal out of range
+  = help: write a finite float literal; the largest finite float is 1.7976931348623157e308
