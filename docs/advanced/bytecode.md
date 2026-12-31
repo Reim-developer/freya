@@ -124,6 +124,9 @@ on the right.
   offset 0) records its slot and the half-open instruction range
   in which the name is in scope, closing at scope exit, match-arm
   exit, or the end of the function. Hidden slots have no entry.
+  A borrowed alias binding records the root slot and field or
+  payload steps of the place it aliases, and the debugger walks
+  that place instead of reading the void slot the alias leaves.
 - Assignment evaluates target index expressions first, left to
   right, into hidden locals, then the value, then stores through
   the saved path, matching the language evaluation order.
@@ -156,7 +159,16 @@ on the right.
   and the arm-exit release is a no-op. Any other guard or arm
   keeps the hidden local snapshot and the binding copy.
   Exhaustiveness is checked before compilation, so the
-  fallthrough path is unreachable.
+  fallthrough path is unreachable. The same stability proof
+  over the rest of a block aliases a wider `IMMUTABLE VALUE`
+  variable declaration whose initializer names a plain local
+  or a field path from one: no load or store is emitted, the
+  slot stays void, and each field read is a LOAD_PATH walk
+  from the root. A remaining block that calls user code,
+  rebinds the root, stores through a reference alias, or
+  captures or whole-reads the binding keeps the copying load,
+  as does a declaration in the outermost block of `main`,
+  whose slot the REPL holds between chunks.
 - A half-open range literal loop compiles to scalar locals and a
   plain comparison, keeping it on the scalar JIT path. Other iterables hold
   the iterable and length in hidden locals; a user iterator calls

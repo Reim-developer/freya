@@ -420,6 +420,26 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
             }
             break;
         }
+        if (freya_compiler_decl_aliases(compiler, stmt)) {
+            /* The borrow scan proved the rest of the block
+               stable, so the binding aliases the place its
+               initializer names: no load or store is
+               emitted, the slot stays void, and each field
+               read walks the place. A composed place longer
+               than the alias cap - the root is itself an
+               aliased binding deep inside a scrutinee -
+               keeps the copying load below. */
+            PathStep steps[FREYA_MAX_PATH_STEPS];
+            size_t root_slot;
+            size_t step_count = freya_compiler_collect_path_expr(
+                compiler, stmt->expr, steps, &root_slot);
+            if (step_count <= FREYA_MAX_ALIAS_STEPS) {
+                freya_compiler_declare_alias_local(
+                    compiler, stmt->name, root_slot, steps,
+                    step_count);
+                break;
+            }
+        }
         if (stmt->is_mutable && !stmt->is_reference &&
             stmt->expr->kind == FREYA_EXPR_LAMBDA) {
             slot = freya_compiler_declare_local(compiler, stmt->name);

@@ -24,6 +24,24 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A wider `IMMUTABLE VALUE` variable reload that the
+  rest of its block only reads through its fields no
+  longer copies the bound value: when the remaining
+  block runs no user code that could mutate the root
+  place - no call, trait dispatch, identity test, or
+  reference-context use, and assignments only rebind
+  plain value locals - the declaration aliases the
+  place its initializer names, a plain local or a field
+  path from one, and each field read walks it in place,
+  in the VM and natively in the JIT. A remaining block
+  that calls user code, rebinds the root, stores
+  through a reference alias, or captures or whole-reads
+  the binding keeps the copy exactly as before, and a
+  declaration in the outermost block of `main` keeps
+  its slot materialized for the REPL session bindings.
+  The debugger now shows an aliased binding - pattern
+  or declaration - as the place it aliases instead of
+  the void slot the alias leaves behind.
 - A wider `IMMUTABLE VALUE` pattern binding that an arm
   only reads through its fields no longer copies the
   bound value: when the guard and the arm run no user

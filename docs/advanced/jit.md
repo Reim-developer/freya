@@ -297,7 +297,12 @@ General path:
   wider `IMMUTABLE VALUE` binding in such a stable arm
   that is only read through its fields aliases the
   place, so the guard and field reads are native
-  `LOAD_PATH` walks with no binding copy at all.
+  `LOAD_PATH` walks with no binding copy at all. A
+  wider `IMMUTABLE VALUE` variable reload whose
+  remaining block passes the same stability proof
+  aliases the place its initializer names the same
+  way, so its field reads are native `LOAD_PATH` walks
+  with no reload copy at all.
 - Array indexing has a native fast path for an in-bounds `integer`
   index whose element is not a structure or tuple, when
   releasing the base array cannot free it and the array is

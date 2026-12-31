@@ -2,7 +2,8 @@
 
 #include <string.h>
 
-/* Borrowed pattern binding scan, registered from the move
+/* Borrowed pattern binding and immutable value alias
+   local scan, registered from the move
    analysis walk in compiler_move.c, which owns the binding
    state at the match.
  *
@@ -402,6 +403,23 @@ static int borrow_scan_stmt(BorrowScan *scan,
                 return 0;
             }
         }
+        /* A whole read of an aliased binding as the
+           initializer of another immutable value
+           declaration is the alias chain: the new
+           binding either aliases the same place under
+           its own scan or copies it at the declaration,
+           and this scan still proves the whole remaining
+           scope stable either way. Every other whole
+           read keeps the copy. */
+        if (stmt->bindings.count == 0 && !stmt->is_mutable &&
+            !stmt->is_captured && stmt->expr != NULL &&
+            stmt->expr->kind == FREYA_EXPR_NAME &&
+            borrow_name_is_alias(scan, stmt->expr->text) &&
+            !stmt->expr->is_reference_context &&
+            !stmt->expr->reference_wrap &&
+            !stmt->expr->is_reference_result) {
+            return 1;
+        }
         return borrow_scan_expr(scan, stmt->expr);
     case FREYA_STMT_ASSIGN: {
         /* Only rebinding a plain value local: a field or
@@ -570,4 +588,96 @@ void freya_compiler_maybe_register_borrow(
         freya_compiler_register_borrow_guard(analyzer->compiler,
                                              scrutinee);
     }
+}
+
+/* Registers one wider IMMUTABLE VALUE variable
+   declaration as an alias local when its initializer
+   names a plain value place - a local, or a field path
+   from one - and the borrow scan proves the rest of its
+   block stable: the binding then aliases that place
+   instead of copying it, so a reload such as
+   IMMUTABLE VALUE p = p0 read only through p.a pays no
+   structure field array or array retain per trip, the
+   same walk a borrowed pattern binding takes. The scan
+   is the pattern scan with the declared name as the
+   aliased binding and the initializer root as the
+   scrutinee root, over the statements after the
+   declaration in its block, which are the binding's
+   whole remaining scope: a call, a trait dispatch, an
+   identity test, a reference-context use, a capture, a
+   whole read of the binding or the root, a store into a
+   place, a rebinding of the root, or a declaration
+   shadowing either name keeps the copy exactly. The
+   root must be a plain value binding: a reference or
+   captured root names a cell another alias can write,
+   and method self writes back at return. A declaration
+   in the outermost block of main keeps its slot
+   materialized, because the REPL holds main's outermost
+   bindings in their slots between chunks; a nested
+   declaration closes with its block and never reaches a
+   session slot. */
+void freya_compiler_maybe_register_alias_decl(
+    MoveAnalyzer *analyzer, const FreyaVec *body,
+    size_t index) {
+    const FreyaIrStmt *stmt =
+        *(FreyaIrStmt *const *)freya_vec_get(body, index);
+    const FreyaIrExpr *root;
+    MoveBinding *root_binding;
+    BorrowScan scan;
+    size_t steps = 0;
+    size_t i;
+    if (analyzer->in_defer ||
+        (analyzer->is_main && analyzer->block_depth == 0) ||
+        stmt->kind != FREYA_STMT_VARIABLE ||
+        stmt->bindings.count > 0 || stmt->is_mutable ||
+        stmt->is_reference || stmt->is_captured ||
+        stmt->name == NULL || stmt->expr == NULL ||
+        !freya_compiler_wider_binding_type(
+            stmt->declared != NULL ? stmt->declared
+                                   : stmt->expr->type)) {
+        return;
+    }
+    root = stmt->expr;
+    while (root->kind == FREYA_EXPR_FIELD) {
+        if (root->is_reference_context || root->reference_wrap ||
+            root->is_reference_result || root->left == NULL ||
+            root->left->type == NULL ||
+            (root->left->type->kind != FREYA_TYPE_STRUCT &&
+             root->left->type->kind != FREYA_TYPE_TUPLE) ||
+            ++steps > FREYA_MAX_ALIAS_STEPS) {
+            return;
+        }
+        root = root->left;
+    }
+    if (root->kind != FREYA_EXPR_NAME || root->text == NULL ||
+        strcmp(root->text, stmt->name) == 0 ||
+        root->is_reference_context || root->reference_wrap ||
+        root->is_reference_result) {
+        return;
+    }
+    root_binding =
+        freya_compiler_move_lookup(analyzer, root->text);
+    if (root_binding == NULL || !root_binding->eligible_mode ||
+        root_binding->is_reference ||
+        root_binding->is_captured) {
+        return;
+    }
+    memset(&scan, 0, sizeof scan);
+    scan.analyzer = analyzer;
+    scan.root_name = root->text;
+    scan.bindings[0].name = stmt->name;
+    scan.bindings[0].pattern = NULL;
+    scan.bindings[0].is_mutable = 0;
+    scan.bindings[0].is_reference = 0;
+    scan.bindings[0].alias_candidate = 1;
+    scan.binding_count = 1;
+    for (i = index + 1; i < body->count; i++) {
+        if (!borrow_scan_stmt(
+                &scan,
+                *(FreyaIrStmt *const *)freya_vec_get(body, i))) {
+            return;
+        }
+    }
+    freya_compiler_register_alias_decl(analyzer->compiler,
+                                       stmt);
 }

@@ -155,6 +155,20 @@ void freya_compiler_register_borrow_guard(
                  &compiler->borrow_guard_capacity, scrutinee);
 }
 
+int freya_compiler_decl_aliases(Compiler *compiler,
+                                const FreyaIrStmt *stmt) {
+    return set_contains_pointer(
+        (const void **)compiler->alias_decls,
+        compiler->alias_decl_count, stmt);
+}
+
+void freya_compiler_register_alias_decl(
+    Compiler *compiler, const FreyaIrStmt *stmt) {
+    add_set_pointer((const void ***)&compiler->alias_decls,
+                    &compiler->alias_decl_count,
+                    &compiler->alias_decl_capacity, stmt);
+}
+
 void freya_compiler_clear_moves(Compiler *compiler) {
     clear_set((const void ***)&compiler->move_exprs,
               &compiler->move_count, &compiler->move_capacity);
@@ -166,6 +180,9 @@ void freya_compiler_clear_moves(Compiler *compiler) {
     clear_set((const void ***)&compiler->borrow_guard_exprs,
               &compiler->borrow_guard_count,
               &compiler->borrow_guard_capacity);
+    clear_set((const void ***)&compiler->alias_decls,
+              &compiler->alias_decl_count,
+              &compiler->alias_decl_capacity);
 }
 
 static void declare_binding(MoveAnalyzer *analyzer,
@@ -311,9 +328,25 @@ static void analyze_block(MoveAnalyzer *analyzer,
                           const FreyaVec *body) {
     size_t i;
     for (i = 0; i < body->count; i++) {
+        /* An immutable value alias declaration is proved
+           against the statements after it in this block,
+           before the walk declares the binding itself. */
+        freya_compiler_maybe_register_alias_decl(analyzer,
+                                                 body, i);
         analyze_stmt(analyzer,
                      *(FreyaIrStmt *const *)freya_vec_get(body, i));
     }
+}
+
+/* A nested block: its declarations close before the
+   enclosing block resumes, which is also what keeps an
+   alias declaration inside it out of the REPL session
+   slots main's outermost block leaves behind. */
+static void analyze_nested_block(MoveAnalyzer *analyzer,
+                                 const FreyaVec *body) {
+    analyzer->block_depth++;
+    analyze_block(analyzer, body);
+    analyzer->block_depth--;
 }
 
 static void declare_pattern(MoveAnalyzer *analyzer,
@@ -368,7 +401,7 @@ static void analyze_arm(MoveAnalyzer *analyzer,
     declare_pattern(analyzer, arm->pattern);
     analyze_expr(analyzer, arm->guard);
     analyze_expr(analyzer, arm->value);
-    analyze_block(analyzer, &arm->body);
+    analyze_nested_block(analyzer, &arm->body);
     pop_bindings(analyzer, mark);
 }
 
@@ -545,7 +578,7 @@ static void analyze_stmt(MoveAnalyzer *analyzer,
                     &stmt->branches, i);
             analyze_expr(analyzer, branch->condition);
             mark = analyzer->count;
-            analyze_block(analyzer, &branch->body);
+            analyze_nested_block(analyzer, &branch->body);
             pop_bindings(analyzer, mark);
         }
         break;
@@ -555,7 +588,7 @@ static void analyze_stmt(MoveAnalyzer *analyzer,
         analyzer->loop_depth++;
         analyze_expr(analyzer, stmt->expr);
         mark = analyzer->count;
-        analyze_block(analyzer, &stmt->body);
+        analyze_nested_block(analyzer, &stmt->body);
         pop_bindings(analyzer, mark);
         analyzer->loop_depth--;
         break;
@@ -567,7 +600,7 @@ static void analyze_stmt(MoveAnalyzer *analyzer,
         declare_binding(analyzer, stmt->name, stmt->is_mutable,
                         stmt->is_reference, stmt->is_captured, 0,
                         0);
-        analyze_block(analyzer, &stmt->body);
+        analyze_nested_block(analyzer, &stmt->body);
         pop_bindings(analyzer, mark);
         analyzer->loop_depth--;
         break;
@@ -590,7 +623,7 @@ static void analyze_stmt(MoveAnalyzer *analyzer,
                         stmt->is_reference, stmt->is_captured, 0,
                         0);
         analyze_expr(analyzer, stmt->target);
-        analyze_block(analyzer, &stmt->body);
+        analyze_nested_block(analyzer, &stmt->body);
         pop_bindings(analyzer, mark);
         break;
     case FREYA_STMT_MATCH:
@@ -624,7 +657,7 @@ static void analyze_stmt(MoveAnalyzer *analyzer,
                             arm->binding_is_mutable,
                             arm->binding_is_reference,
                             arm->binding_is_captured, 0, 0);
-            analyze_block(analyzer, &arm->body);
+            analyze_nested_block(analyzer, &arm->body);
             pop_bindings(analyzer, mark);
         }
         break;
@@ -645,6 +678,10 @@ void freya_compiler_analyze_moves(Compiler *compiler,
     size_t i;
     memset(&analyzer, 0, sizeof analyzer);
     analyzer.compiler = compiler;
+    analyzer.is_main = function->name != NULL &&
+                       strcmp(function->name, "main") == 0 &&
+                       !function->is_method &&
+                       !function->is_lambda;
     freya_compiler_clear_moves(compiler);
     if (!function->has_body) {
         return;
@@ -693,5 +730,10 @@ void freya_compiler_analyze_moves(Compiler *compiler,
               compiler->borrow_guard_count,
               sizeof *compiler->borrow_guard_exprs,
               compare_pointers);
+    }
+    if (compiler->alias_decl_count > 1) {
+        qsort(compiler->alias_decls,
+              compiler->alias_decl_count,
+              sizeof *compiler->alias_decls, compare_pointers);
     }
 }
