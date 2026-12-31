@@ -1,5 +1,6 @@
 #include "vm/internal.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 /* Map OF K AND V and Set OF T: open-addressing hash tables with
@@ -146,48 +147,140 @@ static uint64_t hash_bytes(uint64_t hash, const char *data,
     return hash;
 }
 
-static uint64_t hash_value(const FreyaValue *value) {
-    uint64_t hash = UINT64_C(0xCBF29CE484222325);
-    size_t i;
-    while (value->kind == FREYA_TYPE_REFERENCE) {
-        value = &value->array->items[0];
-    }
-    hash = hash_mix(hash ^ (uint64_t)value->kind);
-    switch (value->kind) {
-    case FREYA_TYPE_STRING:
-        string_key_hashes++;
-        hash = hash_bytes(hash, value->string->data,
-                          value->string->length);
-        break;
-    case FREYA_TYPE_U64:
-        hash ^= value->uint_value;
-        break;
-    case FREYA_TYPE_RANGE:
-        hash ^= (uint64_t)value->range_start;
-        hash = hash_mix(hash ^ (uint64_t)value->range_end ^
-                        (value->range_inclusive ? 1 : 0));
-        break;
-    case FREYA_TYPE_TUPLE:
-        for (i = 0; i < value->tuple_length; i++) {
-            hash = hash_mix(hash ^ hash_value(&value->tuple_fields[i]));
+/* Iterative hashing. Hashing a key nested 200,000 levels
+   deep (a recursive enumeration wrapped in a loop, say)
+   used to recurse once per level through tuple fields and
+   enum payloads, overflowing the C stack and segfaulting
+   on insert and on lookup. The walk now runs on an explicit
+   worklist - a small inline buffer per hash, growing to the
+   heap only past it and freed before returning - growing
+   only through freya_vm_xrealloc, the fatal E1008
+   out-of-memory path: hashing has no failure channel, so it
+   either answers or the process exits out of memory, never
+   a wrong bucket. The worklist is plain malloc scratch, not
+   program heap, so it is not charged to an embedding memory
+   cap, matching the equality and teardown worklists.
+
+   The frame machine mirrors the recursive definition step
+   for step, because the hash value is observable in bucket
+   placement and cached hash bits: the same seed, kind and
+   variant mixing, tuple fields hashed left to right and
+   folded in that order, string bytes counted once per
+   occurrence, and the same finalizer, so every existing
+   key hashes exactly as it did. Frames borrow their value:
+   the caller holds the key for the whole hash, no Freya
+   code runs during it, and the only allocation is the
+   worklist itself, so nothing can move, mutate, or collect
+   a borrowed field or payload mid-walk. A reference wrapper
+   hashes as the place it names, following the chain as a
+   loop at each frame. Hashable values contain no container,
+   so no cycle or shared identity reaches the walk: a shared
+   string hashes by contents at each occurrence, exactly as
+   two equal strings do. */
+
+typedef struct {
+    FreyaValue value; /* borrowed */
+    uint64_t hash;
+    size_t next; /* tuple: next field; enum: payload pending */
+    int started;
+} HashFrame;
+
+uint64_t freya_vm_hash_value(const FreyaValue *value) {
+    HashFrame inline_work[16];
+    HashFrame *work = inline_work;
+    size_t count = 0;
+    size_t capacity = 16;
+    uint64_t result = 0;
+    work[count].value = *value;
+    work[count].hash = 0;
+    work[count].next = 0;
+    work[count].started = 0;
+    count++;
+    while (count > 0) {
+        HashFrame *frame = &work[count - 1];
+        FreyaValue child = freya_value_void();
+        int descend = 0;
+        if (!frame->started) {
+            FreyaValue current = frame->value;
+            while (current.kind == FREYA_TYPE_REFERENCE) {
+                current = current.array->items[0];
+            }
+            frame->value = current;
+            frame->hash = hash_mix(
+                UINT64_C(0xCBF29CE484222325) ^
+                (uint64_t)current.kind);
+            frame->started = 1;
+            switch (current.kind) {
+            case FREYA_TYPE_STRING:
+                string_key_hashes++;
+                frame->hash = hash_bytes(frame->hash,
+                                         current.string->data,
+                                         current.string->length);
+                break;
+            case FREYA_TYPE_U64:
+                frame->hash ^= current.uint_value;
+                break;
+            case FREYA_TYPE_RANGE:
+                frame->hash ^= (uint64_t)current.range_start;
+                frame->hash = hash_mix(
+                    frame->hash ^ (uint64_t)current.range_end ^
+                    (current.range_inclusive ? 1 : 0));
+                break;
+            case FREYA_TYPE_TUPLE:
+                break;
+            case FREYA_TYPE_ENUM:
+                frame->hash = hash_mix(
+                    frame->hash ^ (uint64_t)current.enum_variant);
+                break;
+            default:
+                frame->hash ^= (uint64_t)current.integer_value;
+                break;
+            }
         }
-        break;
-    case FREYA_TYPE_ENUM: {
-        FreyaValue payload =
-            freya_value_enum_payload_borrowed(value);
-        hash = hash_mix(hash ^ (uint64_t)value->enum_variant);
-        hash = hash_mix(hash ^ hash_value(&payload));
-        break;
+        if (frame->value.kind == FREYA_TYPE_TUPLE &&
+            frame->next < frame->value.tuple_length) {
+            child = frame->value.tuple_fields[frame->next];
+            frame->next++;
+            descend = 1;
+        } else if (frame->value.kind == FREYA_TYPE_ENUM &&
+                   frame->next == 0) {
+            child = freya_value_enum_payload_borrowed(&frame->value);
+            frame->next = 1;
+            descend = 1;
+        }
+        if (descend) {
+            if (count == capacity) {
+                HashFrame *grown = (HashFrame *)freya_vm_xrealloc(
+                    NULL, capacity * 2 * sizeof *grown);
+                memcpy(grown, work, count * sizeof *grown);
+                if (work != inline_work) {
+                    free(work);
+                }
+                work = grown;
+                capacity *= 2;
+            }
+            work[count].value = child;
+            work[count].hash = 0;
+            work[count].next = 0;
+            work[count].started = 0;
+            count++;
+            continue;
+        }
+        result = hash_mix(frame->hash);
+        count--;
+        if (count > 0) {
+            work[count - 1].hash =
+                hash_mix(work[count - 1].hash ^ result);
+        }
     }
-    default:
-        hash ^= (uint64_t)value->integer_value;
-        break;
+    if (work != inline_work) {
+        free(work);
     }
-    return hash_mix(hash);
+    return result;
 }
 
 /* The map hash of a string key from its raw bytes, exactly as
-   hash_value computes it for a string value. JSON conversion
+   freya_vm_hash_value computes it for a string value. JSON conversion
    hashes each object key once for its intern cache and hands
    the same hash to the map insert, so a key is never hashed
    twice under two seeds. */
@@ -307,7 +400,7 @@ static size_t collection_find_hash(const FreyaValue *collection,
 
 static size_t collection_find(const FreyaValue *collection,
                               const FreyaValue *key) {
-    return collection_find_hash(collection, key, hash_value(key));
+    return collection_find_hash(collection, key, freya_vm_hash_value(key));
 }
 
 static void buckets_insert_hash(uint64_t *buckets,
@@ -360,7 +453,7 @@ static void collection_grow(FreyaValue *collection,
         for (i = 0; i < count; i++) {
             buckets_insert_hash(
                 collection_buckets(collection), bucket_count, i,
-                hash_value(
+                freya_vm_hash_value(
                     &collection_entries(collection)[i * stride]));
         }
         return;
@@ -407,7 +500,7 @@ static void collection_rebuild_buckets(FreyaValue *collection) {
     for (i = 0; i < count; i++) {
         buckets_insert_hash(
             buckets, bucket_count, i,
-            hash_value(&collection_entries(collection)[i * stride]));
+            freya_vm_hash_value(&collection_entries(collection)[i * stride]));
     }
 }
 
@@ -620,7 +713,7 @@ static FreyaValue collection_insert(FreyaValue *collection,
                                     FreyaValue key, FreyaValue value,
                                     int *existed) {
     return collection_insert_hashed(collection, key, value, existed,
-                                    hash_value(&key));
+                                    freya_vm_hash_value(&key));
 }
 
 /* Removes key; returns the previous value (owned) or void with
