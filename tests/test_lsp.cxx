@@ -2079,6 +2079,330 @@ static void alias_identity_session(const std::string &root) {
     remove_dir(dir);
 }
 
+
+/* Symbol surfaces: EXPORT GENERIC WHERE, CONSTANT,
+   IMPLEMENT, lambda CAPTURE, SELECT bindings, core
+   methods, Task, Channel, builtins, JsonValue, AnyType,
+   and quickfixes must preserve the written form and never
+   silently choose a wrong candidate. */
+static void symbol_surfaces_session(const std::string &root) {
+    using namespace freya::lsp;
+    static const char *TEXT =
+        "FROM std IMPORT typing\n"
+        "FROM std IMPORT asynchronous\n"
+        "EXPORT IMMUTABLE VALUE CONSTANT LIMIT: integer = 42\n"
+        "EXPORT GENERIC STRUCTURE Box WHERE T: typing::AnyType:\n"
+        "\tPUBLIC IMMUTABLE VALUE FIELD value: T\n"
+        "END STRUCTURE Box\n"
+        "EXPORT GENERIC TRAIT ConvertBox WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE T\n"
+        "END TRAIT ConvertBox\n"
+        "GENERIC IMPLEMENT ConvertBox FOR Box OF T WHERE T: typing::AnyType:\n"
+        "\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) RETURNS IMMUTABLE VALUE T:\n"
+        "\t\tRETURN SELF.value\n"
+        "\tEND FUNCTION convert\n"
+        "END IMPLEMENT Box\n"
+        "EXPORT GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:\n"
+        "\tRETURN value\n"
+        "END FUNCTION identity\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+        "\tIMMUTABLE VALUE VARIABLE total: integer = LIMIT\n"
+        "\tIMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE step: integer) RETURNS IMMUTABLE VALUE integer THEN step + total\n"
+        "\tIMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(total)\n"
+        "\tIMMUTABLE VALUE VARIABLE jobs: Channel OF integer = NEW Channel OF integer(capacity: 0)\n"
+        "\tIMMUTABLE VALUE VARIABLE task: Task OF integer = asynchronous::spawn_task(ASYNCHRONOUS ANONYMOUS FUNCTION () RETURNS IMMUTABLE VALUE integer THEN total)\n"
+        "\tIMMUTABLE VALUE VARIABLE doc: JsonValue = JsonValue::String(\"x\")\n"
+        "\tprint(identity(total))\n"
+        "\tprint(add(total))\n"
+        "\tprint(maybe.value_or(0))\n"
+        "\tprint(jobs.send(total))\n"
+        "\tprint(task.is_done())\n"
+        "\tSELECT:\n"
+        "\t\tCASE MUTABLE VALUE received = jobs.recv():\n"
+        "\t\t\tprint(received.value_or(0))\n"
+        "\t\tEND\n"
+        "\t\tCASE MUTABLE VALUE sent = jobs.send(total):\n"
+        "\t\t\tprint(sent)\n"
+        "\t\tEND\n"
+        "\t\tCASE AFTER(50):\n"
+        "\t\t\tprint(0)\n"
+        "\t\tEND\n"
+        "\tEND\n"
+        "\tprint(total)\n"
+        "\tpanic(\"boom\")\n"
+        "END FUNCTION main\n";
+    Index index;
+    Features features(index, PositionEncoding::Utf8,
+                      ServerOptions{});
+    auto snapshot = ParsedAst::build(
+        "file:///surfaces/main.frey", "/surfaces/main.frey",
+        TEXT, 1, false);
+    index.updateDynamic(snapshot);
+    auto at = [&](const char *needle, int offset) {
+        return std::string(TEXT).find(needle) +
+               static_cast<std::size_t>(offset);
+    };
+    auto call = [&](auto method, const char *needle, int offset) {
+        JsonBuilder json;
+        JsonBuilder::Value result =
+            (features.*method)(json, snapshot, at(needle, offset));
+        json.setRoot(result);
+        return json.serialize();
+    };
+    auto hover = [&](const char *needle, int offset) {
+        return call(&Features::hover, needle, offset);
+    };
+    check(contains(hover("LIMIT: integer", 1),
+                   "EXPORT IMMUTABLE VALUE CONSTANT LIMIT: integer = 42"),
+          "surfaces constant hover exact");
+    check(contains(hover("total: integer = LIMIT", 17),
+                   "EXPORT IMMUTABLE VALUE CONSTANT LIMIT"),
+          "surfaces constant use hover");
+    check(contains(hover("Box WHERE", 1),
+                   "EXPORT GENERIC STRUCTURE Box WHERE T: typing::AnyType"),
+          "surfaces generic struct hover");
+    check(contains(hover("identity(IMMUTABLE", 2),
+                   "EXPORT GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T"),
+          "surfaces generic function hover");
+    check(!contains(hover("identity(IMMUTABLE", 2), "identity OF T"),
+          "surfaces generic function no invented OF");
+    check(contains(hover("identity(total)", 2),
+                   "WHERE T: typing::AnyType"),
+          "surfaces generic function use hover");
+    check(contains(hover("convert(IMMUTABLE VALUE SELF: Box", 2),
+                   "GENERIC IMPLEMENT ConvertBox FOR Box OF T WHERE T: typing::AnyType"),
+          "surfaces implement hover context");
+    check(contains(hover("END FUNCTION identity", 14),
+                   "EXPORT GENERIC FUNCTION identity"),
+          "surfaces named END hover");
+    check(contains(call(&Features::definition,
+                        "END FUNCTION identity", 14),
+                   "main.frey"),
+          "surfaces named END definition");
+    {
+        JsonBuilder json;
+        JsonBuilder::Value result = features.references(
+            json, snapshot, at("identity(IMMUTABLE", 2), true);
+        json.setRoot(result);
+        std::string refs = json.serialize();
+        check(contains(refs, "\"line\":16") &&
+                  contains(refs, "\"line\":24"),
+              "surfaces generic references include END and use");
+    }
+    check(contains(hover("CAPTURE IMMUTABLE VALUE total", 25),
+                   "IMMUTABLE VALUE VARIABLE total: integer"),
+          "surfaces capture name hover");
+    check(contains(hover("step: integer", 1),
+                   "IMMUTABLE VALUE step: integer"),
+          "surfaces lambda parameter mode hover");
+    check(contains(hover("add: Function", 1), "CAPTURE IMMUTABLE VALUE total") &&
+              contains(hover("add: Function", 1), "ANONYMOUS FUNCTION"),
+          "surfaces lambda variable captures hover");
+    check(contains(call(&Features::signatureHelp, "add(total)", 5),
+                   "IMMUTABLE VALUE step: integer"),
+          "surfaces lambda signature help");
+    check(contains(hover("Some(total)", 1), "Maybe::Some") &&
+              !contains(hover("Some(total)", 1), "ENUMERATION Maybe"),
+          "surfaces bare Some hover not type");
+    check(contains(hover("maybe.value_or", 7),
+                   "Maybe OF integer::value_or") &&
+              contains(hover("maybe.value_or", 7),
+                       "IMMUTABLE VALUE fallback: integer"),
+          "surfaces core Maybe hover substituted");
+    check(contains(call(&Features::signatureHelp,
+                        "maybe.value_or(0)", 16),
+                   "fallback: integer"),
+          "surfaces core signature help");
+    check(contains(hover("jobs.send", 6),
+                   "Channel OF integer::send") &&
+              contains(hover("jobs.send", 6),
+                       "IMMUTABLE VALUE value: integer"),
+          "surfaces channel core hover");
+    check(contains(hover("task.is_done", 6),
+                   "Task OF integer::is_done"),
+          "surfaces task core hover");
+    check(contains(hover("Channel OF integer = NEW", 1),
+                   "Channel OF T"),
+          "surfaces channel type hover generic form");
+    check(contains(hover("Task OF integer", 1), "Task OF T"),
+          "surfaces task type hover generic form");
+    check(contains(hover("JsonValue = JsonValue::String", 1),
+                   "Object(IMMUTABLE VALUE value: Map OF string TO JsonValue)"),
+          "surfaces JsonValue definition hover");
+    check(contains(hover("JsonValue::String", 12),
+                   "JsonValue::String(IMMUTABLE VALUE value: string)"),
+          "surfaces JsonValue variant hover");
+    check(contains(call(&Features::definition,
+                        "JsonValue::String", 12),
+                   "null"),
+          "surfaces JsonValue definition no source");
+    check(contains(hover("panic(", 1), "FUNCTION panic") &&
+              contains(hover("panic(", 1), "never"),
+          "surfaces panic hover");
+    check(contains(call(&Features::signatureHelp, "print(total)", 7),
+                   "FUNCTION print"),
+          "surfaces builtin signature help");
+    check(contains(hover("received = jobs.recv", 1),
+                   "MUTABLE VALUE received: Maybe OF integer"),
+          "surfaces select recv binding");
+    check(contains(hover("sent = jobs.send", 1),
+                   "MUTABLE VALUE sent: boolean"),
+          "surfaces select send binding");
+    check(contains(hover("received.value_or", 10),
+                   "Maybe OF integer::value_or"),
+          "surfaces select recv core method");
+    /* Completion: member, general, qualified JsonValue. */
+    std::string member =
+        call(&Features::completion, "jobs.send", 5);
+    check(contains(member, "\"label\":\"send\"") &&
+              contains(member, "Channel OF integer::send") &&
+              contains(member, "\"label\":\"try_recv\""),
+          "surfaces channel completion");
+    std::string taskMember =
+        call(&Features::completion, "task.is_done", 5);
+    check(contains(taskMember, "\"label\":\"cancel\"") &&
+              contains(taskMember, "Task OF integer::cancel"),
+          "surfaces task completion");
+    std::string general =
+        call(&Features::completion, "print(total)", 2);
+    check(contains(general, "\"label\":\"panic\"") &&
+              contains(general, "\"label\":\"JsonValue\"") &&
+              contains(general, "EXPORT IMMUTABLE VALUE CONSTANT LIMIT") &&
+              !contains(general, "\"label\":\"step\"") &&
+              !contains(general, "\"label\":\"received\"") &&
+              !contains(general, "\"label\":\"convert\""),
+          "surfaces general completion scope and builtins");
+    std::string qualified =
+        call(&Features::completion, "JsonValue::String", 11);
+    check(contains(qualified, "\"label\":\"String\"") &&
+              contains(qualified, "JsonValue::String(IMMUTABLE"),
+          "surfaces JsonValue qualified completion");
+    /* Document symbols hierarchy and detail. */
+    {
+        JsonBuilder json;
+        JsonBuilder::Value result =
+            features.documentSymbols(json, snapshot, true);
+        json.setRoot(result);
+        std::string symbols = json.serialize();
+        check(contains(symbols, "GENERIC IMPLEMENT ConvertBox FOR Box OF T") &&
+                  contains(symbols, "\"name\":\"T\"") &&
+                  contains(symbols, "EXPORT IMMUTABLE VALUE CONSTANT LIMIT"),
+              "surfaces document symbols implement typeparam constant");
+    }
+    {
+        JsonBuilder json;
+        JsonBuilder::Value result =
+            features.workspaceSymbols(json, "identity");
+        json.setRoot(result);
+        check(contains(json.serialize(), "\"name\":\"identity\""),
+              "surfaces workspace symbol generic function");
+    }
+    /* Quickfixes: mutability, type annotation, import
+       candidates. */
+    {
+        static const char *FIX =
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tIMMUTABLE VALUE VARIABLE count: integer = 1\n"
+            "\tcount = 2\n"
+            "END FUNCTION main\n";
+        auto fixSnap = ParsedAst::build(
+            "file:///surfaces/fix.frey", "/surfaces/fix.frey",
+            FIX, 1, false);
+        index.updateDynamic(fixSnap);
+        Diagnostic diagnostic;
+        diagnostic.range = {std::string(FIX).find("count = 2"), 5};
+        diagnostic.message =
+            "cannot assign to 'count' because it is immutable";
+        JsonBuilder json;
+        JsonBuilder::Value result = features.codeActions(
+            json, fixSnap, Range{{0, 0}, {10, 0}}, {diagnostic});
+        json.setRoot(result);
+        std::string actions = json.serialize();
+        check(contains(actions, "\"newText\":\"MUTABLE\"") &&
+                  !contains(actions, "IMMUTABLE VALUE MUTABLE"),
+              "surfaces mutability quickfix replaces token");
+    }
+    {
+        Diagnostic diagnostic;
+        diagnostic.range = {at("total: integer", 0), 5};
+        diagnostic.message = "missing type annotation for 'total'";
+        diagnostic.help =
+            "write 'IMMUTABLE VALUE VARIABLE total: ARRAY OF integer'";
+        JsonBuilder json;
+        JsonBuilder::Value result = features.codeActions(
+            json, snapshot, Range{{0, 0}, {40, 0}}, {diagnostic});
+        json.setRoot(result);
+        check(contains(json.serialize(),
+                       ": ARRAY OF integer"),
+              "surfaces type annotation quickfix full type");
+    }
+    {
+        std::string dir = root + "/surfaces-import";
+        make_dir(dir);
+        static const char *ALPHA =
+            "EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE integer:\n"
+            "\tRETURN 1\n"
+            "END FUNCTION greet\n";
+        static const char *BETA =
+            "EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n"
+            "\tRETURN \"x\"\n"
+            "END FUNCTION greet\n";
+        static const char *MAIN2 =
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tprint(greet())\n"
+            "END FUNCTION main\n";
+        check(write_file(dir + "/alpha.frey", ALPHA),
+              "surfaces import write alpha");
+        check(write_file(dir + "/beta.frey", BETA),
+              "surfaces import write beta");
+        check(write_file(dir + "/main.frey", MAIN2),
+              "surfaces import write main");
+        check(write_file(
+                  dir + "/build.frey",
+                  "FROM std IMPORT build\n"
+                  "PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n"
+                  "\tb.crate(\"alpha\", root: \"alpha.frey\")\n"
+                  "\tb.crate(\"beta\", root: \"beta.frey\")\n"
+                  "\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_test(\"app\", entry: \"main.frey\")\n"
+                  "\tRETURN b.graph(ARRAY app END)\n"
+                  "END FUNCTION targets\n"),
+              "surfaces import write build");
+        Index importIndex;
+        importIndex.setWorkspaceRoots({dir});
+        Features importFeatures(importIndex,
+                                PositionEncoding::Utf8,
+                                ServerOptions{});
+        auto addFile = [&](const char *name, const char *text) {
+            std::string path = dir + "/" + name;
+            auto snap = ParsedAst::build("file://" + path, path,
+                                         text, 1, false);
+            importIndex.updateDynamic(snap);
+            return snap;
+        };
+        addFile("alpha.frey", ALPHA);
+        addFile("beta.frey", BETA);
+        auto mainSnap = addFile("main.frey", MAIN2);
+        Diagnostic diagnostic;
+        diagnostic.range = {std::string(MAIN2).find("greet()"), 5};
+        diagnostic.message = "unknown name 'greet'";
+        JsonBuilder json;
+        JsonBuilder::Value result = importFeatures.codeActions(
+            json, mainSnap, Range{{0, 0}, {10, 0}}, {diagnostic});
+        json.setRoot(result);
+        std::string actions = json.serialize();
+        check(contains(actions, "from alpha") &&
+                  contains(actions, "from beta") &&
+                  contains(actions, "alpha::greet") &&
+                  contains(actions, "beta::greet"),
+              "surfaces import quickfix offers every candidate");
+        for (const char *name :
+             {"alpha.frey", "beta.frey", "main.frey", "build.frey"}) {
+            std::remove((dir + "/" + name).c_str());
+        }
+        remove_dir(dir);
+    }
+}
+
 int main() {
     char directory[512];
 #if defined(_WIN32)
@@ -2343,6 +2667,7 @@ int main() {
     completion_cache_session();
     container_trait_session();
     alias_identity_session(root);
+    symbol_surfaces_session(root);
     std::remove((root + "/lib.frey").c_str());
     std::remove((root + "/main.frey").c_str());
     std::remove((root + "/build.frey").c_str());
