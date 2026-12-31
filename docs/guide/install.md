@@ -39,8 +39,11 @@ The archive layout is `bin/freya`, `bin/freya-lsp`, `share/freya/std/`,
 `include/Freya.h`, and `lib/`. The binary finds its standard library
 beside itself, so the archive works unpacked anywhere. No environment
 variable is needed: `FREYA_STD` exists only to override the search with
-a different standard library tree, and an empty `FREYA_STD` is treated
-as unset. See [Standard library
+a different standard library tree. A non-empty `FREYA_STD` is the only
+location searched, so an invalid value fails naming `FREYA_STD`
+instead of falling back to the installed library; an empty `FREYA_STD`
+is treated as unset. `freya doctor` prints the resolved standard
+library root, package store, registry, and `freya-lsp` binary. See [Standard library
 resolution](../stdlib/index.md#resolution) for the exact search order.
 
 ## Windows installer

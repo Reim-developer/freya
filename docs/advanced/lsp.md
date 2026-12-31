@@ -92,16 +92,23 @@ Build from source with `npm ci && npm run package:stable`
 or `npm run package:nightly` in that directory.
 
 The server binary follows the same channels through the
-`freya.channel` setting (`stable` by default, or
-`nightly`), also available as the **Freya: Select Language
-Server Channel** command. Stable launches
-`freya.server.stablePath` (default `freya-lsp`). Nightly
-launches `freya.server.nightlyPath` when set, otherwise
-the nightly install under `$FREYA_HOME/nightly/bin/` or
-`~/.freya/nightly/bin/`, otherwise `freya-lsp-nightly` on
-the `PATH`. An explicit `freya.server.path` overrides the
-channel; set it to `freya` with `freya.server.args` set to
-`["lsp"]` when only the `freya` binary is installed.
+`freya.channel` setting, also available as the **Freya:
+Select Language Server Channel** command; unset, it
+defaults from the extension build (odd minor nightly,
+even minor stable). An explicit `freya.server.path`
+overrides the channel. Otherwise the active channel path
+(`freya.server.stablePath` or `freya.server.nightlyPath`)
+is used when set, and an empty channel path discovers:
+`freya-lsp` on the `PATH` for stable, the nightly install
+under `$FREYA_HOME/nightly/bin/` or `~/.freya/nightly/bin/`
+and `freya-lsp-nightly` on the `PATH` for nightly, then
+common install locations and a `freya` binary launched as
+`freya lsp`. A configured path that does not exist fails
+the launch naming the setting, and no other binary is
+used instead; clear the setting to return to discovery.
+Point `freya.server.path` at a `freya` binary when only
+that binary is installed, and it is launched as
+`freya lsp`.
 The same command works in Zed through a custom language
 server entry in `settings.json`:
 

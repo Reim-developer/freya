@@ -42,10 +42,13 @@ module; no file extension is written. The loader searches,
 in order:
 
 1. `$FREYA_STD`, when `FREYA_STD` is set to a non-empty
-   value. An empty `FREYA_STD` is treated as unset, so
-   exporting `FREYA_STD=` never shadows the installed
-   library.
-2. The executable directory and its ancestors (three
+   value, is the only location searched: a value that
+   does not hold the module is an error naming
+   `FREYA_STD`, with no fallback to the installed
+   library behind it. An empty `FREYA_STD` is treated as
+   unset, so exporting `FREYA_STD=` never shadows the
+   installed library.
+2. Otherwise, the executable directory and its ancestors (three
    levels up), each probed for `std/` and then
    `share/freya/std/`. This covers every shipped layout
    with no configuration: the Windows MSI (executable in
@@ -55,7 +58,8 @@ in order:
    root), and a source checkout (`std/` above the binary).
 3. `./std` relative to the working directory
 
-The first location holding the module wins whole. A module is
+Without an explicit `FREYA_STD`, the first location
+holding the module wins whole. A module is
 `<name>.frey` merged with its typed companion
 `<name>.typed.frey` when both exist: the Freya implementation
 and the typed declaration of its native hot paths are one
