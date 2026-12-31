@@ -59,8 +59,8 @@ void test_regression_242_explicit_constructor_initialization(void) {
         "Map OF string TO integer",
         "Set OF integer",
         "Maybe OF integer",
-        "Function(IMMUTABLE VALUE integer) RETURNS "
-        "IMMUTABLE VALUE integer",
+        ("Function(IMMUTABLE VALUE integer) RETURNS "
+         "IMMUTABLE VALUE integer"),
     };
     for (size_t i = 0;
          i < sizeof field_types / sizeof field_types[0]; i++) {
