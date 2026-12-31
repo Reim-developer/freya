@@ -60,7 +60,7 @@ COMMENT
 	twelve count pins above.
 	END DESCRIPTION
 END COMMENT
-PRIVATE IMMUTABLE VALUE CONSTANT PIN_TOTAL: integer = 1246
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_TOTAL: integer = 1256
 
 PRIVATE CLASS Docs:
 	PRIVATE MUTABLE VALUE FIELD h: harness::Harness
@@ -107,6 +107,7 @@ PRIVATE CLASS Docs:
 		SELF.check_summary()
 		SELF.execute(examples)
 		SELF.check_format_teeth()
+		SELF.check_fences()
 		SELF.check_pins()
 
 		IMMUTABLE VALUE VARIABLE done: ARRAY OF integer = SELF.executed
@@ -143,6 +144,94 @@ PRIVATE CLASS Docs:
 		IMMUTABLE VALUE expected: integer) RETURNS IMMUTABLE VALUE void:
 		SELF.check(name, actual EQUAL expected, "expected {expected}, got {actual}")
 	END FUNCTION check_eq
+
+	COMMENT
+		DESCRIPTION
+		Fence handling on synthetic pages: indented and
+		tilde fences are examples, a longer fence hides
+		an inner fence whole, near-miss tags and unknown
+		options are issues, a closing fence carries no
+		info, and headings and links inside fences do
+		not count.
+		END DESCRIPTION
+	END COMMENT
+	PRIVATE FUNCTION check_fences(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
+		IMMUTABLE VALUE VARIABLE indented: markdown::Page =
+			markdown::parse_page("fence.md",
+			"  ```freya run\n  PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n  \tprint(\"hi\")\n  END FUNCTION main\n  ```\n\n  **Results**\n\n  ```text\n  hi\n  ```\n")
+
+		SELF.check("indented fence is an example", len(indented.examples) EQUAL 1 AND
+			len(indented.parse_issues) EQUAL 0 AND (indented.examples AT 0).has_output AND
+			(indented.examples AT 0).output AT 0 EQUAL "hi" AND
+			len((indented.examples AT 0).issues) EQUAL 0, indented.parse_issues.join("; "))
+
+		IMMUTABLE VALUE VARIABLE tilde: markdown::Page =
+			markdown::parse_page("fence.md",
+			"~~~freya run\nPRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n\tprint(\"hi\")\nEND FUNCTION main\n~~~\n\n**Results**\n\n~~~text\nhi\n~~~\n")
+
+		SELF.check("tilde fence is an example", len(tilde.examples) EQUAL 1 AND
+			len(tilde.parse_issues) EQUAL 0 AND (tilde.examples AT 0).has_output, tilde.parse_issues
+			.join("; "))
+
+		IMMUTABLE VALUE VARIABLE nested: markdown::Page =
+			markdown::parse_page("fence.md",
+			"````text\n```freya run\nprint(1)\n```\n````\n\n```sh\nfreya run hello.frey\n```\n")
+
+		SELF.check("inner fence inside a longer fence is not an example", len(nested.examples) EQUAL
+			0 AND len(nested.parse_issues) EQUAL 0, nested.parse_issues.join("; "))
+
+		IMMUTABLE VALUE VARIABLE near_miss: markdown::Page =
+			markdown::parse_page("fence.md",
+			"```frey run\nprint(1)\n```\n\n```FREYA run\nprint(2)\n```\n")
+
+		SELF.check("near-miss freya tags are issues", len(near_miss.examples) EQUAL 0 AND
+			len(near_miss.parse_issues) EQUAL 2 AND (near_miss.parse_issues AT 0)
+			.contains("freya tag"), near_miss.parse_issues.join("; "))
+
+		IMMUTABLE VALUE VARIABLE options: markdown::Page =
+			markdown::parse_page("fence.md",
+			"```freya check bogus=1 group=a group=b\nIMMUTABLE VALUE VARIABLE count: integer = 1\n```\n")
+
+		SELF.check("unknown and duplicate options are issues", len(options.examples) EQUAL 1 AND
+			(options.examples AT 0).issues.join("; ").contains("unknown option") AND
+			(options.examples AT 0).issues.join("; ").contains("duplicate group"),
+			(options.examples AT 0).issues.join("; "))
+
+		IMMUTABLE VALUE VARIABLE closing: markdown::Page =
+			markdown::parse_page("fence.md",
+			"```freya check\nIMMUTABLE VALUE VARIABLE count: integer = 1\n```freya\nIMMUTABLE VALUE VARIABLE other: integer = 2\n```\n")
+
+		SELF.check("closing fence carries no info", len(closing.examples) EQUAL 1 AND
+			(closing.examples AT 0).source.contains("other"), (closing.examples AT 0).source)
+
+		IMMUTABLE VALUE VARIABLE unclosed: markdown::Page =
+			markdown::parse_page("fence.md",
+			"~~~freya check\nIMMUTABLE VALUE VARIABLE count: integer = 1\n")
+
+		SELF.check("unclosed tilde fence is an issue", len(unclosed.parse_issues) EQUAL 1 AND
+			(unclosed.parse_issues AT 0).contains("unclosed fence"), unclosed.parse_issues
+			.join("; "))
+
+		IMMUTABLE VALUE VARIABLE anchors: ARRAY OF string =
+			markdown::anchors("# Title\n~~~text\n# Hidden\n~~~\n  ```text\n# Also hidden\n  ```\n## Title\n")
+
+		SELF.check("headings inside fences are not anchors", len(anchors) EQUAL 2 AND
+			anchors AT 0 EQUAL "title" AND anchors AT 1 EQUAL "title-1", anchors.join(", "))
+
+		IMMUTABLE VALUE VARIABLE links: markdown::Page =
+			markdown::parse_page("fence.md",
+			"  ```text\n  [hidden](missing.md)\n  ```\n\n[shown](other.md)\n")
+
+		SELF.check("links inside fences do not count", len(links.links) EQUAL 1 AND
+			(links.links AT 0).target EQUAL "other.md", "{len(links.links)} links")
+
+		IMMUTABLE VALUE VARIABLE modeless: markdown::Page =
+			markdown::parse_page("fence.md", "```freya\nprint(1)\n```\n")
+
+		SELF.check("freya fence without a mode is an issue", len(modeless.examples) EQUAL 0 AND
+			len(modeless.parse_issues) EQUAL 1 AND (modeless.parse_issues AT 0)
+			.contains("declare a mode"), modeless.parse_issues.join("; "))
+	END FUNCTION check_fences
 
 	COMMENT
 		DESCRIPTION

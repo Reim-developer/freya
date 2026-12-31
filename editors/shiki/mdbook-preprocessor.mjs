@@ -19,8 +19,35 @@
 
 import { freyaLanguage } from "./index.mjs";
 
-const FENCE = /^(\s{0,3})(`{3,}|~{3,})[ \t]*(\S[^`~]*)?$/;
 const FREYA_TAGS = new Set(["freya", "frey"]);
+
+// A fence is leading spaces (a list item indents its
+// fence to the item; a tab indent is an indented code
+// block, not a fence), a run of at
+// least three backticks or tildes, and an info string
+// that does not contain the fence marker. The tag match
+// is case-insensitive and accepts the frey alias, as
+// Markdown renderers do; the repository documentation
+// extractor is stricter and requires the canonical
+// `freya` tag with a checking mode.
+function fenceOpen(line) {
+  const match = /^( *)(`{3,}|~{3,})(.*)$/.exec(
+    line.replace(/\r$/, ""),
+  );
+  if (!match) {
+    return null;
+  }
+  const [, indent, fence, rest] = match;
+  if (rest.includes(fence[0])) {
+    return null;
+  }
+  const info = rest.trim();
+  return {
+    indent,
+    fence,
+    tag: info.split(/\s+/, 1)[0].toLowerCase(),
+  };
+}
 
 async function createFreyaHighlighter() {
   let shiki;
@@ -71,15 +98,15 @@ export function highlightChapter(highlighter, content) {
   const out = [];
   let i = 0;
   while (i < lines.length) {
-    const open = FENCE.exec(lines[i]);
+    const open = fenceOpen(lines[i]);
     if (!open) {
       out.push(lines[i]);
       i += 1;
       continue;
     }
-    const [, indent, fence, info = ""] = open;
+    const { indent, fence, tag } = open;
     const close = new RegExp(
-      `^\\s{0,3}${fence[0]}{${fence.length},}[ \\t]*$`,
+      `^ *${fence[0]}{${fence.length},}[ \\t]*\\r?$`,
     );
     let end = i + 1;
     while (end < lines.length && !close.test(lines[end])) {
@@ -89,11 +116,17 @@ export function highlightChapter(highlighter, content) {
       out.push(...lines.slice(i));
       break;
     }
-    const tag = info.trim().split(/\s+/, 1)[0];
     if (!FREYA_TAGS.has(tag)) {
       out.push(...lines.slice(i, end + 1));
     } else {
-      const code = lines.slice(i + 1, end).join("\n");
+      const code = lines
+        .slice(i + 1, end)
+        .map((line) =>
+          line
+            .replace(/\r$/, "")
+            .replace(new RegExp(`^ {0,${indent.length}}`), ""),
+        )
+        .join("\n");
       const html = highlightBlock(highlighter, code);
       out.push("");
       for (const htmlLine of html.split("\n")) {

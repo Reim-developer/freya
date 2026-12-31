@@ -1,7 +1,7 @@
 {
   "Anonymous function": {
     "body": [
-      "ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE ${1:name} (IMMUTABLE VALUE ${2:x}: ${3:integer}) RETURNS IMMUTABLE VALUE ${4:integer} THEN $0"
+      "ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE ${1:value} (IMMUTABLE VALUE ${2:x}: ${3:integer}) RETURNS IMMUTABLE VALUE ${4:integer} THEN $0"
     ],
     "description": "Anonymous function with explicit captures",
     "prefix": "anonymous"
@@ -124,10 +124,16 @@
   "Match": {
     "body": [
       "MATCH ${1:value}:",
-      "\tCASE ${2:Pattern} THEN $0",
+      "\tCASE Some(IMMUTABLE VALUE ${2:inner}):",
+      "\t\t$0",
+      "\tEND",
+      "",
+      "\tCASE None:",
+      "\t\tDO NOTHING",
+      "\tEND",
       "END"
     ],
-    "description": "Match statement",
+    "description": "Match statement with block arms",
     "prefix": "match"
   },
   "Select": {
@@ -164,14 +170,14 @@
     "prefix": "test"
   },
   "Annotations": {
-    "prefix": "annotations",
     "body": [
       "ANNOTATIONS",
-      "\t$1()",
+      "\t${1:must_use}()",
       "END",
       "$0"
     ],
-    "description": "Annotations block"
+    "description": "Annotations block before a declaration",
+    "prefix": "annotations"
   },
   "Dynamic trait object": {
     "body": [
@@ -202,6 +208,7 @@
       "IMMUTABLE VALUE VARIABLE ${2:task}: Task OF ${3:integer} = $1.spawn(${4:work()})",
       "",
       "$0",
+      "",
       "AWAIT $1.join()"
     ],
     "description": "Task group with spawn and join; the group and the task handle are each consumed once",
@@ -266,5 +273,105 @@
     ],
     "description": "CHOOSE WHEN OTHERWISE conditional expression",
     "prefix": "choose"
+  },
+  "Property": {
+    "body": [
+      "PUBLIC PROPERTY ${1:name}: IMMUTABLE VALUE ${2:integer}:",
+      "\tRETURN SELF.${3:field}",
+      "END PROPERTY $1"
+    ],
+    "description": "Property getter",
+    "prefix": "property"
+  },
+  "Property setter": {
+    "body": [
+      "PUBLIC PROPERTY ${1:name} SET(IMMUTABLE VALUE value: ${2:integer}):",
+      "\tBIND value TO SELF.${3:field}",
+      "END PROPERTY $1"
+    ],
+    "description": "Property setter",
+    "prefix": "property setter"
+  },
+  "Annotation declaration": {
+    "body": [
+      "PUBLIC ANNOTATION ${1:Name}(target = ${2:TYPE}, retention = ${3:runtime}, repeatable = ${4:FALSE}):",
+      "\tIMMUTABLE VALUE ${5:path}: string",
+      "END ANNOTATION $1"
+    ],
+    "description": "Custom annotation declaration with explicit options",
+    "prefix": "annotation"
+  },
+  "Trait": {
+    "body": [
+      "PUBLIC TRAIT ${1:Name}:",
+      "\tPUBLIC FUNCTION ${2:method}(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE ${3:void}",
+      "END TRAIT $1"
+    ],
+    "description": "Trait declaration",
+    "prefix": "trait"
+  },
+  "While": {
+    "body": [
+      "WHILE ${1:condition}:",
+      "\t$0",
+      "END"
+    ],
+    "description": "While loop",
+    "prefix": "while"
+  },
+  "Using": {
+    "body": [
+      "USING MUTABLE VALUE ${1:resource}: ${2:Connection} = ${3:open()}:",
+      "\t$0",
+      "END"
+    ],
+    "description": "Using block with an explicit resource binding",
+    "prefix": "using"
+  },
+  "Type alias": {
+    "body": [
+      "PRIVATE TYPE ${1:Name} = ${2:ARRAY OF integer}"
+    ],
+    "description": "Type alias",
+    "prefix": "type alias"
+  },
+  "Constant": {
+    "body": [
+      "PRIVATE IMMUTABLE VALUE CONSTANT ${1:LIMIT}: ${2:integer} = ${3:40}"
+    ],
+    "description": "Constant declaration",
+    "prefix": "constant"
+  },
+  "Asynchronous function": {
+    "body": [
+      "PRIVATE ASYNCHRONOUS FUNCTION ${1:name}(${2}) RETURNS IMMUTABLE VALUE Future OF ${3:integer}:",
+      "\tRETURN $0",
+      "END FUNCTION $1"
+    ],
+    "description": "Asynchronous function returning a future",
+    "prefix": "asynchronous function"
+  },
+  "Generator function": {
+    "body": [
+      "PRIVATE GENERATOR FUNCTION ${1:name}(${2}) RETURNS IMMUTABLE VALUE Iterator OF ${3:integer}:",
+      "\tYIELD $0",
+      "END FUNCTION $1"
+    ],
+    "description": "Generator function returning an iterator",
+    "prefix": "generator function"
+  },
+  "Foreign function": {
+    "body": [
+      "PRIVATE UNSAFE FOREIGN FUNCTION ${1:name}(IMMUTABLE VALUE ${2:value}: i32) RETURNS IMMUTABLE VALUE i32 FROM LIBRARY \"${3:c}\" SYMBOL \"$1\""
+    ],
+    "description": "Foreign function declaration with explicit library and symbol",
+    "prefix": "foreign function"
+  },
+  "Otherwise error": {
+    "body": [
+      "${1:value} OTHERWISE ERROR$0"
+    ],
+    "description": "Propagate a Result failure with OTHERWISE ERROR",
+    "prefix": "otherwise"
   }
 }

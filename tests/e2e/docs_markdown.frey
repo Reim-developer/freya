@@ -96,8 +96,109 @@ PUBLIC STRUCTURE Page:
 	PUBLIC MUTABLE VALUE FIELD parse_issues: ARRAY OF string
 END STRUCTURE Page
 
+PRIVATE STRUCTURE Fence:
+	PUBLIC MUTABLE VALUE FIELD is_fence: boolean
+	PUBLIC MUTABLE VALUE FIELD indent: integer
+	PUBLIC MUTABLE VALUE FIELD marker: string
+	PUBLIC MUTABLE VALUE FIELD marker_run: integer
+	PUBLIC MUTABLE VALUE FIELD info: ARRAY OF string
+END STRUCTURE Fence
+
 PRIVATE IMMUTABLE VALUE CONSTANT MODES: string =
 	"check, compile-error, file, fragment, run, runtime-error, test"
+
+COMMENT
+	DESCRIPTION
+	A fence is leading spaces (a list item indents its
+	fence to the item), a run of at least three
+	backticks or tildes, and an info string that does
+	not contain the fence marker. A closing fence uses
+	the same marker, a run at least as long, and
+	nothing after it but whitespace. Body lines lose up
+	to the opening fence's indent. Anything else is
+	prose or another language's block, never a Freya
+	example the suite silently skips: a near-miss tag
+	(frey, Freya, FREYA) is an issue, not an example.
+	END DESCRIPTION
+END COMMENT
+PRIVATE FUNCTION no_fence() RETURNS IMMUTABLE VALUE Fence:
+	RETURN NEW Fence(is_fence: FALSE, indent: 0, marker: EMPTY STRING, marker_run: 0,
+		info: ARRAY END)
+END FUNCTION no_fence
+
+PRIVATE FUNCTION fence_open(IMMUTABLE VALUE line: string) RETURNS IMMUTABLE VALUE Fence:
+	MUTABLE VALUE VARIABLE indent: integer = 0
+
+	WHILE indent LESS THAN len(line) AND line AT indent EQUAL ' ':
+		BIND indent + 1 TO indent
+	END
+
+	IF indent GREATER THAN OR EQUAL len(line):
+		RETURN no_fence()
+	END
+
+	IMMUTABLE VALUE VARIABLE marker: character = line AT indent
+
+	IF marker NOT EQUAL '`' AND marker NOT EQUAL '~':
+		RETURN no_fence()
+	END
+
+	MUTABLE VALUE VARIABLE run: integer = 0
+
+	WHILE indent + run LESS THAN len(line) AND line AT (indent + run) EQUAL marker:
+		BIND run + 1 TO run
+	END
+
+	IF run LESS THAN 3:
+		RETURN no_fence()
+	END
+
+	IMMUTABLE VALUE VARIABLE rest: string = line AT (indent + run)..
+
+	IF rest.contains("{marker}"):
+		RETURN no_fence()
+	END
+
+	RETURN NEW Fence(is_fence: TRUE, indent: indent, marker: "{marker}", marker_run: run,
+		info: strings::words(rest))
+END FUNCTION fence_open
+
+PRIVATE FUNCTION fence_close(IMMUTABLE VALUE line: string,
+	IMMUTABLE VALUE fence: Fence) RETURNS IMMUTABLE VALUE boolean:
+	MUTABLE VALUE VARIABLE indent: integer = 0
+
+	WHILE indent LESS THAN len(line) AND line AT indent EQUAL ' ':
+		BIND indent + 1 TO indent
+	END
+
+	IF indent GREATER THAN OR EQUAL len(line):
+		RETURN FALSE
+	END
+
+	IMMUTABLE VALUE VARIABLE marker: character = fence.marker AT 0
+	MUTABLE VALUE VARIABLE run: integer = 0
+
+	WHILE indent + run LESS THAN len(line) AND line AT (indent + run) EQUAL marker:
+		BIND run + 1 TO run
+	END
+
+	IF run LESS THAN fence.marker_run:
+		RETURN FALSE
+	END
+
+	RETURN (line AT (indent + run)..).trim() EQUAL EMPTY STRING
+END FUNCTION fence_close
+
+PRIVATE FUNCTION dedent(IMMUTABLE VALUE line: string,
+	IMMUTABLE VALUE indent: integer) RETURNS IMMUTABLE VALUE string:
+	MUTABLE VALUE VARIABLE spaces: integer = 0
+
+	WHILE spaces LESS THAN indent AND spaces LESS THAN len(line) AND line AT spaces EQUAL ' ':
+		BIND spaces + 1 TO spaces
+	END
+
+	RETURN line AT spaces..
+END FUNCTION dedent
 
 COMMENT
 	DESCRIPTION
@@ -131,17 +232,18 @@ PUBLIC FUNCTION parse_page(IMMUTABLE VALUE rel: string,
 
 	WHILE index LESS THAN len(lines):
 		IMMUTABLE VALUE VARIABLE line: string = lines AT index
+		IMMUTABLE VALUE VARIABLE fence: Fence = fence_open(line)
 
-		IF fence_indent(line) GREATER THAN OR EQUAL 0:
-			IMMUTABLE VALUE VARIABLE indent: integer = fence_indent(line)
-			IMMUTABLE VALUE VARIABLE info: ARRAY OF string = strings::words(line AT (indent + 3)..)
+		IF fence.is_fence:
+			IMMUTABLE VALUE VARIABLE info: ARRAY OF string = fence.info
 			IMMUTABLE VALUE VARIABLE start: integer = index + 1
+			IMMUTABLE VALUE VARIABLE where: string = "{rel}:{start}"
 			MUTABLE VALUE VARIABLE body: ARRAY OF string = ARRAY END
 
 			BIND index + 1 TO index
 
-			WHILE index LESS THAN len(lines) AND fence_indent(lines AT index) LESS THAN 0:
-				body.push(dedent(lines AT index, indent))
+			WHILE index LESS THAN len(lines) AND NOT fence_close(lines AT index, fence):
+				body.push(dedent(lines AT index, fence.indent))
 				BIND index + 1 TO index
 			END
 
@@ -150,24 +252,29 @@ PUBLIC FUNCTION parse_page(IMMUTABLE VALUE rel: string,
 			END
 
 			IF len(info) GREATER THAN 0 AND info AT 0 EQUAL "freya":
-				IMMUTABLE VALUE VARIABLE where: string = "{rel}:{start}"
-
 				IF len(info) LESS THAN 2 OR NOT is_mode(info AT 1):
 					parse_issues.push("{where}: freya block must declare a mode: {MODES}")
 				ELSE:
 					MUTABLE VALUE VARIABLE block_kind: string = EMPTY STRING
 					MUTABLE VALUE VARIABLE block_lines: ARRAY OF string = ARRAY END
+					MUTABLE VALUE VARIABLE block_fence: Fence = no_fence()
 
-					IF index + 4 LESS THAN len(lines) AND lines AT (index + 1) EQUAL
+					IF index + 4 LESS THAN len(lines) AND (lines AT (index + 1)).trim() EQUAL
 						EMPTY STRING AND
-						(lines AT (index + 2) EQUAL "**Results**" OR lines AT (index + 2) EQUAL
-						"**Error**") AND lines AT (index + 3) EQUAL EMPTY STRING AND
-						lines AT (index + 4) EQUAL "```text":
-						BIND lines AT (index + 2) TO block_kind
+						((lines AT (index + 2)).trim() EQUAL "**Results**" OR (lines AT (index + 2))
+						.trim() EQUAL "**Error**") AND (lines AT (index + 3)).trim() EQUAL
+						EMPTY STRING:
+						BIND fence_open(lines AT (index + 4)) TO block_fence
+					END
+
+					IF block_fence.is_fence AND len(block_fence.info) EQUAL 1 AND block_fence
+						.info AT 0 EQUAL "text":
+						BIND (lines AT (index + 2)).trim() TO block_kind
 						BIND index + 5 TO index
 
-						WHILE index LESS THAN len(lines) AND NOT lines AT index.starts_with("```"):
-							block_lines.push(lines AT index)
+						WHILE index LESS THAN len(lines) AND
+							NOT fence_close(lines AT index, block_fence):
+							block_lines.push(dedent(lines AT index, block_fence.indent))
 							BIND index + 1 TO index
 						END
 
@@ -178,6 +285,10 @@ PUBLIC FUNCTION parse_page(IMMUTABLE VALUE rel: string,
 
 					examples.push(make_example(where, info, body, block_kind, block_lines))
 				END
+			ELSE IF len(info) GREATER THAN 0 AND
+				((info AT 0).lower() EQUAL "freya" OR (info AT 0).lower() EQUAL "frey"):
+				parse_issues
+					.push("{where}: freya block must use the freya tag and declare a mode: {MODES}")
 			ELSE IF len(info) GREATER THAN 0 AND info AT 0 EQUAL "text":
 				FOR IMMUTABLE VALUE issue: string IN stale_issues(rel, start, body):
 					parse_issues.push(issue)
@@ -211,12 +322,16 @@ PUBLIC FUNCTION anchors(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE AR
 	MUTABLE VALUE VARIABLE result: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE bases: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE counts: ARRAY OF integer = ARRAY END
-	MUTABLE VALUE VARIABLE in_fence: boolean = FALSE
+	MUTABLE VALUE VARIABLE fence: Fence = no_fence()
 
 	FOR IMMUTABLE VALUE line: string IN strings::lines(text):
-		IF fence_indent(line) GREATER THAN OR EQUAL 0:
-			BIND NOT in_fence TO in_fence
-		ELSE IF NOT in_fence:
+		IF fence.is_fence:
+			IF fence_close(line, fence):
+				BIND no_fence() TO fence
+			END
+		ELSE IF fence_open(line).is_fence:
+			BIND fence_open(line) TO fence
+		ELSE:
 			IMMUTABLE VALUE VARIABLE heading: string = heading_text(line)
 
 			IF heading NOT EQUAL EMPTY STRING:
@@ -299,41 +414,6 @@ PRIVATE FUNCTION stale_issues(IMMUTABLE VALUE rel: string, IMMUTABLE VALUE start
 
 	RETURN issues
 END FUNCTION stale_issues
-
-COMMENT
-	DESCRIPTION
-	Leading spaces before a fence marker, or -1 when the
-	line is not a fence. A fence inside a list item is
-	indented to the item, and its body carries the same
-	indent; both still count, so no Freya block hides
-	from the audit by sitting in a list.
-	END DESCRIPTION
-END COMMENT
-PRIVATE FUNCTION fence_indent(IMMUTABLE VALUE line: string) RETURNS IMMUTABLE VALUE integer:
-	MUTABLE VALUE VARIABLE count: integer = 0
-
-	WHILE count LESS THAN len(line) AND line AT count..(count + 1) EQUAL " ":
-		BIND count + 1 TO count
-	END
-
-	IF (line AT count..).starts_with("```"):
-		RETURN count
-	END
-
-	RETURN 0 - 1
-END FUNCTION fence_indent
-
-PRIVATE FUNCTION dedent(IMMUTABLE VALUE line: string,
-	IMMUTABLE VALUE indent: integer) RETURNS IMMUTABLE VALUE string:
-	MUTABLE VALUE VARIABLE count: integer = 0
-
-	WHILE count LESS THAN indent AND count LESS THAN len(line) AND line AT count..(count + 1) EQUAL
-		" ":
-		BIND count + 1 TO count
-	END
-
-	RETURN line AT count..
-END FUNCTION dedent
 
 PRIVATE FUNCTION is_mode(IMMUTABLE VALUE mode: string) RETURNS IMMUTABLE VALUE boolean:
 	IMMUTABLE VALUE VARIABLE modes: ARRAY OF string =
@@ -465,15 +545,40 @@ PRIVATE FUNCTION make_example(IMMUTABLE VALUE where: string, IMMUTABLE VALUE inf
 		IMMUTABLE VALUE VARIABLE at: integer = index_of(token, "=")
 
 		IF token EQUAL "unformatted":
+			IF unformatted:
+				issues.push("duplicate unformatted option")
+			END
+
 			BIND TRUE TO unformatted
 		ELSE IF at LESS THAN 0:
 			issues.push("unknown option '{token}'")
-		ELSE IF token AT 0..at EQUAL "group":
-			BIND token AT (at + 1)..TO group
-		ELSE IF token AT 0..at EQUAL "file":
-			BIND token AT (at + 1)..TO file
 		ELSE:
-			issues.push("unknown option '{token}'")
+			IMMUTABLE VALUE VARIABLE key: string = token AT 0..at
+			IMMUTABLE VALUE VARIABLE value: string = token AT (at + 1)..
+
+			IF key EQUAL "group":
+				IF group NOT EQUAL EMPTY STRING:
+					issues.push("duplicate group option")
+				END
+
+				IF value EQUAL EMPTY STRING:
+					issues.push("group option needs a value")
+				END
+
+				BIND value TO group
+			ELSE IF key EQUAL "file":
+				IF file NOT EQUAL EMPTY STRING:
+					issues.push("duplicate file option")
+				END
+
+				IF value EQUAL EMPTY STRING:
+					issues.push("file option needs a value")
+				END
+
+				BIND value TO file
+			ELSE:
+				issues.push("unknown option '{token}'")
+			END
 		END
 	END
 
