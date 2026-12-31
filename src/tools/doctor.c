@@ -139,6 +139,11 @@ static void print_language_server(FILE *out) {
     char dir[4096];
     char candidate[4096];
     int wrote;
+#if defined(_WIN32)
+    const char *server_name = "freya-lsp.exe";
+#else
+    const char *server_name = "freya-lsp";
+#endif
     if (!freya_executable_directory(dir, sizeof dir)) {
         fprintf(out,
                 "language server: not resolved (the "
@@ -148,13 +153,7 @@ static void print_language_server(FILE *out) {
         return;
     }
     wrote = snprintf(candidate, sizeof candidate, "%s/%s",
-                     dir,
-#if defined(_WIN32)
-                     "freya-lsp.exe"
-#else
-                     "freya-lsp"
-#endif
-    );
+                     dir, server_name);
     if (wrote >= 0 && (size_t)wrote < sizeof candidate &&
         is_executable_file(candidate)) {
         fprintf(out, "language server: ");
