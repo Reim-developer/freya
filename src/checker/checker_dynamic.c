@@ -366,76 +366,95 @@ FreyaType *freya_checker_convert_dynamic_as(FreyaChecker *checker,
         return expected;
     }
 
-    if (actual->kind == FREYA_TYPE_STRUCT ||
-        actual->kind == FREYA_TYPE_ENUM) {
-        if (!freya_checker_type_satisfies(checker, actual, &bound)) {
-            freya_checker_diag(
-                checker, expr->span, FREYA_DIAG_TYPE_BOUND,
-                "type %s does not implement trait %s, so it cannot "
-                "convert to %s; add an implement of %s for %s",
-                actual_name, expected->struct_name, expected_name,
-                expected->struct_name, actual_name);
-            return expected;
+    {
+        int is_container = actual->kind == FREYA_TYPE_ARRAY ||
+                           actual->kind == FREYA_TYPE_MAP ||
+                           actual->kind == FREYA_TYPE_SET;
+        int concrete = actual->kind == FREYA_TYPE_STRUCT ||
+                       actual->kind == FREYA_TYPE_ENUM ||
+                       is_container;
+        if (is_container &&
+            strcmp(expected->struct_name, "Iterator") == 0 &&
+            freya_checker_find_trait_implement_for(
+                checker, actual, expected->struct_name,
+                &expected->type_args, NULL, NULL, NULL) == NULL) {
+            /* No exact-form Iterator implement: the iterable
+               conversion below supplies the builtin iterator. */
+            concrete = 0;
         }
-        wrap_coercion(checker, expr, expected, FREYA_DYNAMIC_CONCRETE);
-        for (i = 0; i < methods.count; i++) {
-            const FreyaDynamicMethod *entry =
-                (const FreyaDynamicMethod *)freya_vec_get(&methods, i);
-            FreyaTraitMethodMatch match;
-            char receiver_name[512];
-            char buffer[1536];
-            FreyaDynamicVtableEntry *pushed;
-            size_t j;
-            if (!freya_checker_find_trait_method_in_for(
-                    checker, actual, entry->trait->name,
-                    entry->method->name, &entry->trait_args,
-                    &match, NULL) ||
-                match.implement == NULL) {
+        if (concrete) {
+            if ((is_container &&
+                 freya_checker_find_trait_implement_for(
+                     checker, actual, expected->struct_name,
+                     &expected->type_args, NULL, NULL,
+                     NULL) == NULL) ||
+                !freya_checker_type_satisfies(checker, actual,
+                                             &bound)) {
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_TYPE_BOUND,
-                    "type %s does not implement trait %s, so it "
-                    "cannot convert to %s",
-                    actual_name, entry->trait->name, expected_name);
-                push_entry(checker, expr, NULL, entry->trait->name,
-                           -1);
-                continue;
+                    "type %s does not implement trait %s, so it cannot "
+                    "convert to %s",
+                    actual_name, expected->struct_name, expected_name);
+                return expected;
             }
-            freya_type_mangled_name(match.implement->receiver,
-                                    receiver_name,
-                                    sizeof receiver_name);
-            if (strcmp(entry->method->name, "convert") == 0 &&
-                match.implement->trait_args.count == 1) {
-                /* Convert OF Target: the target is part of
-                   the lowered name, matching monomorphize
-                   lowering. */
-                char target_name[512];
-                freya_type_mangled_name(
-                    *(FreyaType **)freya_vec_get(
-                        &match.implement->trait_args, 0),
-                    target_name, sizeof target_name);
-                snprintf(buffer, sizeof buffer,
-                         "%s.%s.convert OF %s", receiver_name,
-                         entry->trait->name, target_name);
-            } else {
-                snprintf(buffer, sizeof buffer, "%s.%s.%s",
-                         receiver_name, entry->trait->name,
-                         entry->method->name);
-            }
-            push_entry(checker, expr,
-                       freya_arena_strdup(checker->arena, buffer),
-                       entry->trait->name, -1);
-            pushed = (FreyaDynamicVtableEntry *)freya_vec_get(
-                &expr->dynamic_vtable, expr->dynamic_vtable.count - 1);
-            if (match.implement->type_params.count > 0) {
-                for (j = 0; j < actual->type_args.count; j++) {
+            wrap_coercion(checker, expr, expected, FREYA_DYNAMIC_CONCRETE);
+            for (i = 0; i < methods.count; i++) {
+                const FreyaDynamicMethod *entry =
+                    (const FreyaDynamicMethod *)freya_vec_get(&methods, i);
+                FreyaTraitMethodMatch match;
+                char receiver_name[512];
+                char buffer[1536];
+                FreyaDynamicVtableEntry *pushed;
+                size_t j;
+                if (!freya_checker_find_trait_method_in_for(
+                        checker, actual, entry->trait->name,
+                        entry->method->name, &entry->trait_args,
+                        &match, NULL) ||
+                    match.implement == NULL) {
+                    freya_checker_diag(
+                        checker, expr->span, FREYA_DIAG_TYPE_BOUND,
+                        "type %s does not implement trait %s, so it "
+                        "cannot convert to %s",
+                        actual_name, entry->trait->name, expected_name);
+                    push_entry(checker, expr, NULL, entry->trait->name,
+                               -1);
+                    continue;
+                }
+                freya_type_mangled_name(match.implement->receiver,
+                                        receiver_name,
+                                        sizeof receiver_name);
+                if (strcmp(entry->method->name, "convert") == 0 &&
+                    match.implement->trait_args.count == 1) {
+                    /* Convert OF Target: the target is part of
+                       the lowered name, matching monomorphize
+                       lowering. */
+                    char target_name[512];
+                    freya_type_mangled_name(
+                        *(FreyaType **)freya_vec_get(
+                            &match.implement->trait_args, 0),
+                        target_name, sizeof target_name);
+                    snprintf(buffer, sizeof buffer,
+                             "%s.%s.convert OF %s", receiver_name,
+                             entry->trait->name, target_name);
+                } else {
+                    snprintf(buffer, sizeof buffer, "%s.%s.%s",
+                             receiver_name, entry->trait->name,
+                             entry->method->name);
+                }
+                push_entry(checker, expr,
+                           freya_arena_strdup(checker->arena, buffer),
+                           entry->trait->name, -1);
+                pushed = (FreyaDynamicVtableEntry *)freya_vec_get(
+                    &expr->dynamic_vtable, expr->dynamic_vtable.count - 1);
+                for (j = 0; j < match.implement_args.count; j++) {
                     FREYA_VEC_PUSH(
                         checker->arena, &pushed->type_args, FreyaType *,
                         *(FreyaType **)freya_vec_get(
-                            &actual->type_args, j));
+                            &match.implement_args, j));
                 }
             }
+            return expected;
         }
-        return expected;
     }
 
     if (actual->kind == FREYA_TYPE_PARAM) {
@@ -514,8 +533,9 @@ FreyaType *freya_checker_convert_dynamic_as(FreyaChecker *checker,
 
     freya_checker_diag(
         checker, expr->span, FREYA_DIAG_TYPE_BOUND,
-        "cannot convert %s to %s: only a structure or enumeration "
-        "value implementing %s, a type parameter bounded by %s, a "
+        "cannot convert %s to %s: only a structure, enumeration, "
+        "ARRAY, Map, or Set value implementing %s in its exact "
+        "form, a type parameter bounded by %s, a "
         "dynamic value of a subtrait, or an iterable value "
         "converting to a dynamic Iterator converts to a trait "
         "object",

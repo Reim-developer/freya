@@ -202,5 +202,38 @@
     ],
     "description": "Task group with spawn and join; the group and the task handle are each consumed once",
     "prefix": "taskgroup"
+  },
+  "Trait implement": {
+    "body": [
+      "IMPLEMENT ${1:Trait} FOR ${2:Type}:",
+      "\tPUBLIC FUNCTION ${3:method}(IMMUTABLE VALUE SELF: $2) RETURNS IMMUTABLE VALUE ${4:void}:",
+      "\t\t$0",
+      "\t  END FUNCTION $3",
+      "END IMPLEMENT ${5:Type}"
+    ],
+    "description": "Trait implement block with an exact receiver type",
+    "prefix": "trait implement"
+  },
+  "Shared container trait implement": {
+    "body": [
+      "IMPLEMENT ${1:Trait} FOR SHARED ARRAY OF ${2:integer}:",
+      "\tPUBLIC FUNCTION ${3:method}(IMMUTABLE VALUE SELF: SHARED ARRAY OF $2) RETURNS IMMUTABLE VALUE ${4:void}:",
+      "\t\t$0",
+      "\t  END FUNCTION $3",
+      "END IMPLEMENT ARRAY"
+    ],
+    "description": "Trait implement for the SHARED array form, distinct from the bare form",
+    "prefix": "shared trait implement"
+  },
+  "Inherent container implement": {
+    "body": [
+      "IMPLEMENT ARRAY OF ${1:integer}:",
+      "\tPUBLIC FUNCTION ${2:method}(IMMUTABLE VALUE SELF: ARRAY OF $1) RETURNS IMMUTABLE VALUE ${3:void}:",
+      "\t\t$0",
+      "\t  END FUNCTION $2",
+      "END IMPLEMENT ARRAY"
+    ],
+    "description": "Inherent implement for the bare array form, distinct from the SHARED form",
+    "prefix": "inherent container implement"
   }
 }

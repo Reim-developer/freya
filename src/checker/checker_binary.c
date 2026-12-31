@@ -354,17 +354,20 @@ FreyaType *freya_checker_check_binary(FreyaChecker *checker, FreyaExpr *expr) {
     FreyaTraitMethodMatch tmatch;
     /* Operator overloading through the builtin traits. Builtin
        scalar/string/range semantics keep precedence because trait
-       dispatch only applies to struct, enum, and abstract
-       receivers; an Eq implement on a scalar-payload enum therefore
-       wins over builtin enum equality. */
-    if ((left->kind == FREYA_TYPE_STRUCT ||
-         left->kind == FREYA_TYPE_ENUM ||
+       dispatch only applies to structure, enumeration, exact-form
+       container, and abstract receivers with an implement; an Eq
+       implement on a scalar-payload enum therefore wins over
+       builtin enum equality. Cross-form container equality has
+       different operand types and remains contents equality. */
+    if ((freya_checker_is_trait_receiver_type(left) ||
          left->kind == FREYA_TYPE_PARAM) &&
         freya_type_equal(left, right) &&
         freya_checker_operator_trait(expr->op, &trait_name,
                                      &method_name) &&
         freya_checker_find_trait_method_in(checker, left, trait_name,
-                                           method_name, &tmatch)) {
+                                           method_name, &tmatch) &&
+        (tmatch.implement != NULL ||
+         left->kind == FREYA_TYPE_PARAM)) {
         freya_checker_annotate_trait_dispatch(checker, expr, &tmatch,
                                               left, method_name);
         if (expr->op == FREYA_OP_EQ || expr->op == FREYA_OP_NE ||

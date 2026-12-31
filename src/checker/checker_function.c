@@ -71,6 +71,15 @@ static int foreign_struct_info(FreyaChecker *checker,
     }
     decl = freya_checker_find_struct(checker, type->struct_name);
     if (decl == NULL) {
+        if (emit) {
+            char name_buffer[160];
+            freya_checker_diag(
+                checker, span, FREYA_DIAG_FFI_SIGNATURE,
+                "%s has type %s, which has no C ABI mapping",
+                path,
+                freya_type_name(type, name_buffer,
+                                sizeof name_buffer));
+        }
         return 0;
     }
     if (decl->is_class) {
@@ -453,6 +462,129 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                 function->name);
         }
     }
+    /* Parameter types are validated, and type aliases
+       expanded, before the reference and FOREIGN checks
+       below: an alias for a SHARED container, a callback
+       containing one, or any other type without a C ABI
+       mapping is rejected at the declaration in its expanded
+       exact form. */
+    {
+        int seen_default = 0;
+        for (j = 0; j < function->params.count; j++) {
+            FreyaParam *param =
+                (FreyaParam *)freya_vec_get(&function->params, j);
+            if (param->is_variadic &&
+                j + 1 != function->params.count) {
+                freya_checker_diag(
+                    checker, param->span, FREYA_DIAG_TYPE_MISMATCH,
+                    "variadic parameter '%s' must be the last "
+                    "parameter of '%s'",
+                    param->name, function->name);
+            }
+            if (param->is_variadic && param->default_value != NULL) {
+                freya_checker_diag(
+                    checker, param->span, FREYA_DIAG_TYPE_INVALID,
+                    "variadic parameter '%s' cannot have a default "
+                    "value",
+                    param->name);
+            }
+            if (param->default_value != NULL) {
+                seen_default = 1;
+            } else if (!param->is_variadic && seen_default) {
+                freya_checker_diag(
+                    checker, param->span, FREYA_DIAG_TYPE_INVALID,
+                    "parameter '%s' without a default follows a "
+                    "parameter with a default in '%s'; parameters "
+                    "with defaults must come last",
+                    param->name, function->name);
+            }
+        }
+    }
+    for (j = 0; j < function->params.count; j++) {
+        FreyaParam *param =
+            (FreyaParam *)freya_vec_get(&function->params, j);
+        size_t k;
+        if (param->type == NULL) {
+            if (param->annotation_missing) {
+                char what[192];
+                char prefix[224];
+                snprintf(what, sizeof what, "parameter '%s'",
+                         param->name);
+                snprintf(prefix, sizeof prefix, "%s %s %s%s",
+                         param->is_mutable ? "MUTABLE" : "IMMUTABLE",
+                         param->is_reference ? "REFERENCE" : "VALUE",
+                         param->is_shadow ? "SHADOW " : "",
+                         param->name);
+                freya_checker_diag_missing_annotation(
+                    checker, param->span, what, NULL, prefix, "");
+            } else {
+                freya_checker_diag_ex(
+                    checker, param->span,
+                        FREYA_DIAG_TYPE_MISSING_ANNOTATION,
+                        "missing type annotation",
+                    "annotate it, as in 'name: integer'",
+                    "cannot infer the type of parameter '%s'; "
+                    "annotate it, as in '%s: integer'",
+                    param->name, param->name);
+            }
+            param->type = freya_checker_make_type(
+                checker, FREYA_TYPE_INTEGER, param->span);
+        }
+        freya_checker_validate_type(checker, param->type, 0, "a parameter");
+        if (param->default_value != NULL) {
+            FreyaExpr *value = param->default_value;
+            FreyaTypeKind literal_kind = FREYA_TYPE_ERROR;
+            if (value->kind == FREYA_EXPR_INTEGER) {
+                literal_kind = value->literal_kind;
+            } else if (value->kind == FREYA_EXPR_FLOAT) {
+                literal_kind = value->literal_kind;
+            } else if (value->kind == FREYA_EXPR_BOOLEAN) {
+                literal_kind = FREYA_TYPE_BOOLEAN;
+            } else if (value->kind == FREYA_EXPR_STRING) {
+                literal_kind = FREYA_TYPE_STRING;
+            } else if (value->kind == FREYA_EXPR_ARRAY_LITERAL &&
+                       value->args.count == 0) {
+                /* The empty array is the one collection
+                   literal allowed as a default: it is
+                   immutable by construction, unlike a
+                   shared non-empty default. */
+                literal_kind = FREYA_TYPE_ARRAY;
+            } else if (value->kind == FREYA_EXPR_UNARY &&
+                       value->op == FREYA_OP_NEG &&
+                       value->left->kind == FREYA_EXPR_INTEGER) {
+                literal_kind = FREYA_TYPE_INTEGER;
+            } else if (value->kind == FREYA_EXPR_UNARY &&
+                       value->op == FREYA_OP_NEG &&
+                       value->left->kind == FREYA_EXPR_FLOAT) {
+                literal_kind = FREYA_TYPE_FLOAT;
+            }
+            if (literal_kind == FREYA_TYPE_ERROR) {
+                freya_checker_diag(
+                    checker, value->span, FREYA_DIAG_TYPE_MISMATCH,
+                    "default value for parameter '%s' must be a "
+                    "literal (numeric, boolean, string, or [])",
+                    param->name);
+            } else if (param->type->kind != literal_kind) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, value->span, FREYA_DIAG_TYPE_INVALID,
+                    "default value for parameter '%s' has the wrong "
+                    "type: parameter is %s",
+                    param->name,
+                    freya_type_name(param->type, name_buffer,
+                                    sizeof name_buffer));
+            }
+        }
+        for (k = 0; k < j; k++) {
+            FreyaParam *other =
+                (FreyaParam *)freya_vec_get(&function->params, k);
+            if (strcmp(param->name, other->name) == 0) {
+                freya_checker_diag(checker, param->span,
+                    FREYA_DIAG_NAME_DUPLICATE,
+                     "parameter '%s' is declared twice", param->name);
+            }
+        }
+    }
     {
         size_t r;
         for (r = 0; r < function->params.count; r++) {
@@ -666,123 +798,6 @@ void freya_checker_validate_function_signature(FreyaChecker *checker,
                     "defaulted, or mutable variable; the native callback "
                     "receives exactly the declared parameters",
                     param->name);
-            }
-        }
-    }
-    {
-        int seen_default = 0;
-        for (j = 0; j < function->params.count; j++) {
-            FreyaParam *param =
-                (FreyaParam *)freya_vec_get(&function->params, j);
-            if (param->is_variadic &&
-                j + 1 != function->params.count) {
-                freya_checker_diag(
-                    checker, param->span, FREYA_DIAG_TYPE_MISMATCH,
-                    "variadic parameter '%s' must be the last "
-                    "parameter of '%s'",
-                    param->name, function->name);
-            }
-            if (param->is_variadic && param->default_value != NULL) {
-                freya_checker_diag(
-                    checker, param->span, FREYA_DIAG_TYPE_INVALID,
-                    "variadic parameter '%s' cannot have a default "
-                    "value",
-                    param->name);
-            }
-            if (param->default_value != NULL) {
-                seen_default = 1;
-            } else if (!param->is_variadic && seen_default) {
-                freya_checker_diag(
-                    checker, param->span, FREYA_DIAG_TYPE_INVALID,
-                    "parameter '%s' without a default follows a "
-                    "parameter with a default in '%s'; parameters "
-                    "with defaults must come last",
-                    param->name, function->name);
-            }
-        }
-    }
-    for (j = 0; j < function->params.count; j++) {
-        FreyaParam *param =
-            (FreyaParam *)freya_vec_get(&function->params, j);
-        size_t k;
-        if (param->type == NULL) {
-            if (param->annotation_missing) {
-                char what[192];
-                char prefix[224];
-                snprintf(what, sizeof what, "parameter '%s'",
-                         param->name);
-                snprintf(prefix, sizeof prefix, "%s %s %s%s",
-                         param->is_mutable ? "MUTABLE" : "IMMUTABLE",
-                         param->is_reference ? "REFERENCE" : "VALUE",
-                         param->is_shadow ? "SHADOW " : "",
-                         param->name);
-                freya_checker_diag_missing_annotation(
-                    checker, param->span, what, NULL, prefix, "");
-            } else {
-                freya_checker_diag_ex(
-                    checker, param->span,
-                        FREYA_DIAG_TYPE_MISSING_ANNOTATION,
-                        "missing type annotation",
-                    "annotate it, as in 'name: integer'",
-                    "cannot infer the type of parameter '%s'; "
-                    "annotate it, as in '%s: integer'",
-                    param->name, param->name);
-            }
-            param->type = freya_checker_make_type(
-                checker, FREYA_TYPE_INTEGER, param->span);
-        }
-        freya_checker_validate_type(checker, param->type, 0, "a parameter");
-        if (param->default_value != NULL) {
-            FreyaExpr *value = param->default_value;
-            FreyaTypeKind literal_kind = FREYA_TYPE_ERROR;
-            if (value->kind == FREYA_EXPR_INTEGER) {
-                literal_kind = value->literal_kind;
-            } else if (value->kind == FREYA_EXPR_FLOAT) {
-                literal_kind = value->literal_kind;
-            } else if (value->kind == FREYA_EXPR_BOOLEAN) {
-                literal_kind = FREYA_TYPE_BOOLEAN;
-            } else if (value->kind == FREYA_EXPR_STRING) {
-                literal_kind = FREYA_TYPE_STRING;
-            } else if (value->kind == FREYA_EXPR_ARRAY_LITERAL &&
-                       value->args.count == 0) {
-                /* The empty array is the one collection
-                   literal allowed as a default: it is
-                   immutable by construction, unlike a
-                   shared non-empty default. */
-                literal_kind = FREYA_TYPE_ARRAY;
-            } else if (value->kind == FREYA_EXPR_UNARY &&
-                       value->op == FREYA_OP_NEG &&
-                       value->left->kind == FREYA_EXPR_INTEGER) {
-                literal_kind = FREYA_TYPE_INTEGER;
-            } else if (value->kind == FREYA_EXPR_UNARY &&
-                       value->op == FREYA_OP_NEG &&
-                       value->left->kind == FREYA_EXPR_FLOAT) {
-                literal_kind = FREYA_TYPE_FLOAT;
-            }
-            if (literal_kind == FREYA_TYPE_ERROR) {
-                freya_checker_diag(
-                    checker, value->span, FREYA_DIAG_TYPE_MISMATCH,
-                    "default value for parameter '%s' must be a "
-                    "literal (numeric, boolean, string, or [])",
-                    param->name);
-            } else if (param->type->kind != literal_kind) {
-                char name_buffer[160];
-                freya_checker_diag(
-                    checker, value->span, FREYA_DIAG_TYPE_INVALID,
-                    "default value for parameter '%s' has the wrong "
-                    "type: parameter is %s",
-                    param->name,
-                    freya_type_name(param->type, name_buffer,
-                                    sizeof name_buffer));
-            }
-        }
-        for (k = 0; k < j; k++) {
-            FreyaParam *other =
-                (FreyaParam *)freya_vec_get(&function->params, k);
-            if (strcmp(param->name, other->name) == 0) {
-                freya_checker_diag(checker, param->span,
-                    FREYA_DIAG_NAME_DUPLICATE,
-                     "parameter '%s' is declared twice", param->name);
             }
         }
     }

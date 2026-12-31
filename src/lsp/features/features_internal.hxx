@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -153,6 +154,153 @@ inline std::string baseOf(const std::string &rendered) {
     return name;
 }
 
+
+
+inline std::vector<std::string> typeTokens(
+    const std::string &rendered) {
+    std::vector<std::string> tokens;
+    std::size_t i = 0;
+    while (i < rendered.size()) {
+        if (identChar(rendered[i])) {
+            std::size_t start = i;
+            while (i < rendered.size() && identChar(rendered[i])) {
+                i++;
+            }
+            tokens.push_back(rendered.substr(start, i - start));
+        } else if (rendered.compare(i, 2, "::") == 0) {
+            tokens.push_back("::");
+            i += 2;
+        } else if (rendered[i] == '(' || rendered[i] == ')' ||
+                   rendered[i] == ',') {
+            tokens.push_back(rendered.substr(i, 1));
+            i++;
+        } else {
+            i++;
+        }
+    }
+    return tokens;
+}
+
+inline bool matchTypeTokens(
+    const std::vector<std::string> &pattern, std::size_t at,
+    const std::vector<std::string> &receiver, std::size_t pos,
+    const std::vector<std::string> &params,
+    std::unordered_map<std::string, std::vector<std::string>>
+        &bindings) {
+    if (at == pattern.size()) {
+        return pos == receiver.size();
+    }
+    bool isParam = false;
+    for (const std::string &param : params) {
+        if (param == pattern[at]) {
+            isParam = true;
+            break;
+        }
+    }
+    if (!isParam) {
+        return pos < receiver.size() &&
+               pattern[at] == receiver[pos] &&
+               matchTypeTokens(pattern, at + 1, receiver, pos + 1,
+                               params, bindings);
+    }
+    auto bound = bindings.find(pattern[at]);
+    if (bound != bindings.end()) {
+        const std::vector<std::string> &want = bound->second;
+        if (pos + want.size() > receiver.size()) {
+            return false;
+        }
+        for (std::size_t i = 0; i < want.size(); i++) {
+            if (receiver[pos + i] != want[i]) {
+                return false;
+            }
+        }
+        return matchTypeTokens(pattern, at + 1, receiver,
+                               pos + want.size(), params, bindings);
+    }
+    /* A parameter binds a balanced type token sequence. Try
+       every extent and let the rest of the pattern decide;
+       repeated parameters then require the same sequence. */
+    for (std::size_t end = pos + 1; end <= receiver.size();
+         end++) {
+        int depth = 0;
+        bool balanced = true;
+        for (std::size_t i = pos; i < end; i++) {
+            if (receiver[i] == "(") {
+                depth++;
+            } else if (receiver[i] == ")") {
+                depth--;
+                if (depth < 0) {
+                    balanced = false;
+                    break;
+                }
+            }
+        }
+        if (!balanced || depth != 0) {
+            continue;
+        }
+        bindings[pattern[at]] = std::vector<std::string>(
+            receiver.begin() + static_cast<long>(pos),
+            receiver.begin() + static_cast<long>(end));
+        if (matchTypeTokens(pattern, at + 1, receiver, end, params,
+                            bindings)) {
+            return true;
+        }
+        bindings.erase(pattern[at]);
+    }
+    return false;
+}
+
+/* Rendered type words that never name a declaration: the
+   container and sharing forms, the OF/TO/AND connectives,
+   function binding modes, primitives, and SELF. Every other
+   name in a rendered type resolves to a declaration in the
+   file that wrote it, so two modules may each declare one
+   alias name for different forms without either expansion
+   leaking into the other. */
+inline bool isRenderedTypeKeyword(const std::string &name) {
+    static const std::vector<std::string> words = {
+        "AND", "ARRAY", "Callback", "Channel", "DYNAMIC",
+        "Function", "Future", "IMMUTABLE", "Iterator",
+        "JoinHandle", "Map", "MUTABLE", "OF", "REFERENCE",
+        "RETURNS", "SELF", "SHARED", "Set", "TO", "Task",
+        "VALUE", "boolean", "character", "f32", "float",
+        "i32", "integer", "pointer", "range", "string",
+        "u32", "u64", "void",
+    };
+    for (const std::string &word : words) {
+        if (name == word) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline std::string baseContainerOf(const std::string &rendered) {
+    std::string name = rendered;
+    if (name.starts_with("SHARED DYNAMIC ")) {
+        name = name.substr(15);
+    } else if (name.starts_with("SHARED ")) {
+        name = name.substr(7);
+    }
+    std::size_t cut = name.find_first_of(" ([<");
+    if (cut != std::string::npos) {
+        name = name.substr(0, cut);
+    }
+    std::size_t colon = name.rfind("::");
+    if (colon != std::string::npos) {
+        name = name.substr(colon + 2);
+    }
+    return name;
+}
+
+inline bool isContainerRendered(const std::string &rendered) {
+    return rendered.starts_with("ARRAY OF ") ||
+           rendered.starts_with("SHARED ARRAY OF ") ||
+           rendered.starts_with("Map OF ") ||
+           rendered.starts_with("SHARED Map OF ") ||
+           rendered.starts_with("Set OF ") ||
+           rendered.starts_with("SHARED Set OF ");
+}
 
 struct FeatureResolver {
     Features &features;
@@ -340,6 +488,355 @@ struct FeatureResolver {
         return result;
     }
 
+    /* One type declaration and the snapshot that declares
+       it: the identity a rendered name resolves to. The
+       snapshot matters because an alias target is written
+       in the declaring file, so nested names resolve
+       against that file's imports, not the use site's. */
+    struct TypeDecl {
+        Symbol symbol;
+        std::shared_ptr<const ParsedAst> owner;
+    };
+
+    static bool isTypeDeclKind(SymbolKind kind) {
+        return kind == SymbolKind::Alias ||
+               kind == SymbolKind::Struct ||
+               kind == SymbolKind::Class ||
+               kind == SymbolKind::Enum ||
+               kind == SymbolKind::Trait;
+    }
+
+    /* The type declaration `name` names in one file: a
+       top-level declaration of that file first, then an
+       import binding, following re-exports. Depth-bounded
+       against import cycles. */
+    std::optional<TypeDecl> typeDeclIn(
+        const std::shared_ptr<const ParsedAst> &snapshot,
+        const std::string &name, int depth = 0) {
+        if (snapshot == nullptr || depth > 8) {
+            return std::nullopt;
+        }
+        SnapshotIndex &built = indexFor(snapshot);
+        auto found = built.topLevel.find(name);
+        if (found != built.topLevel.end()) {
+            for (std::size_t at : found->second) {
+                const Symbol &symbol =
+                    snapshot->file().symbols[at];
+                if (isTypeDeclKind(symbol.kind)) {
+                    return TypeDecl{symbol, snapshot};
+                }
+            }
+        }
+        for (const auto &use : snapshot->file().uses) {
+            if (use.asName == name) {
+                auto target =
+                    importTarget(*snapshot, use.moduleAlias);
+                auto decl =
+                    typeDeclIn(target, use.name, depth + 1);
+                if (decl.has_value()) {
+                    return decl;
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
+    /* The declaration a qualified chain names in one file:
+       the longest leading segment sequence that is an
+       import binding of that file is the module, and the
+       one remaining segment is the declaration in it. */
+    std::optional<TypeDecl> qualifiedTypeDeclIn(
+        const std::shared_ptr<const ParsedAst> &snapshot,
+        const std::vector<std::string> &segments) {
+        if (snapshot == nullptr || segments.size() < 2) {
+            return std::nullopt;
+        }
+        for (std::size_t split = segments.size() - 1;
+             split >= 1; split--) {
+            std::string qualifier;
+            for (std::size_t i = 0; i < split; i++) {
+                if (i > 0) {
+                    qualifier += "::";
+                }
+                qualifier += segments[i];
+            }
+            if (importNamed(*snapshot, qualifier) == nullptr) {
+                continue;
+            }
+            if (split + 1 != segments.size()) {
+                return std::nullopt;
+            }
+            auto target = importTarget(*snapshot, qualifier);
+            return typeDeclIn(target, segments.back());
+        }
+        return std::nullopt;
+    }
+
+    static std::string declIdentity(const Symbol &symbol) {
+        return "\x1f" "decl:" + symbol.uri + "#" +
+               std::to_string(symbol.nameRange.offset);
+    }
+
+    void appendDeclTokens(
+        const TypeDecl &decl, int depth,
+        std::vector<std::string> &visiting,
+        std::vector<std::string> &out) {
+        std::string identity = declIdentity(decl.symbol);
+        if (decl.symbol.kind == SymbolKind::Alias &&
+            !decl.symbol.typeName.empty() && depth <= 16) {
+            for (const std::string &seen : visiting) {
+                if (seen == identity) {
+                    out.push_back(identity);
+                    return;
+                }
+            }
+            visiting.push_back(identity);
+            appendCanonicalTokens(decl.symbol.typeName,
+                                  decl.owner, {}, depth + 1,
+                                  visiting, out);
+            visiting.pop_back();
+            return;
+        }
+        out.push_back(identity);
+    }
+
+    /* Canonical token form of one rendered type as written
+       in `owner`: keywords and implement parameters stay
+       words, every declaration name becomes its identity,
+       and an alias expands to its target form in the
+       declaring file's context. An unresolvable name stays
+       a name token, so identical unknown spellings still
+       match and different ones do not. */
+    void appendCanonicalTokens(
+        const std::string &rendered,
+        const std::shared_ptr<const ParsedAst> &owner,
+        const std::vector<std::string> &params, int depth,
+        std::vector<std::string> &visiting,
+        std::vector<std::string> &out) {
+        std::vector<std::string> tokens = typeTokens(rendered);
+        for (std::size_t i = 0; i < tokens.size(); i++) {
+            const std::string &token = tokens[i];
+            if (token == "(" || token == ")" || token == ",") {
+                out.push_back(token);
+                continue;
+            }
+            if (token == "::") {
+                continue;
+            }
+            /* One qualified chain: ident (:: ident)+ */
+            if (i + 2 < tokens.size() &&
+                tokens[i + 1] == "::") {
+                std::vector<std::string> segments = {token};
+                std::size_t at = i;
+                while (at + 2 < tokens.size() &&
+                       tokens[at + 1] == "::") {
+                    segments.push_back(tokens[at + 2]);
+                    at += 2;
+                }
+                auto decl =
+                    qualifiedTypeDeclIn(owner, segments);
+                if (decl.has_value()) {
+                    appendDeclTokens(*decl, depth, visiting,
+                                     out);
+                } else {
+                    std::string written;
+                    for (std::size_t k = 0;
+                         k < segments.size(); k++) {
+                        if (k > 0) {
+                            written += "::";
+                        }
+                        written += segments[k];
+                    }
+                    out.push_back("\x1f" "name:" + written);
+                }
+                i = at;
+                continue;
+            }
+            bool isParam = false;
+            for (const std::string &param : params) {
+                if (param == token) {
+                    isParam = true;
+                    break;
+                }
+            }
+            if (isParam || isRenderedTypeKeyword(token)) {
+                out.push_back(token);
+                continue;
+            }
+            auto decl = typeDeclIn(owner, token);
+            if (decl.has_value()) {
+                appendDeclTokens(*decl, depth, visiting,
+                                 out);
+            } else {
+                out.push_back("\x1f" "name:" + token);
+            }
+        }
+    }
+
+    std::vector<std::string> canonicalTypeTokens(
+        const std::string &rendered,
+        const std::shared_ptr<const ParsedAst> &owner,
+        const std::vector<std::string> &params) {
+        std::vector<std::string> out;
+        std::vector<std::string> visiting;
+        appendCanonicalTokens(rendered, owner, params, 0,
+                              visiting, out);
+        return out;
+    }
+
+    /* Whole-type alias expansion in rendered form, for the
+       container-form and core-method checks that read the
+       spelling. The alias resolves in `owner`, the file
+       that wrote the type, and its target in the declaring
+       file. A SHARED prefix over an alias to a bare
+       container expands to the SHARED form of the target. */
+    std::string expandAliasType(
+        const std::string &rendered,
+        const std::shared_ptr<const ParsedAst> &owner,
+        int depth = 0) {
+        if (depth > 16) {
+            return rendered;
+        }
+        std::string prefix;
+        std::string rest = rendered;
+        if (rest.starts_with("SHARED ") &&
+            !rest.starts_with("SHARED DYNAMIC ")) {
+            prefix = "SHARED ";
+            rest = rest.substr(7);
+        }
+        std::vector<std::string> tokens = typeTokens(rest);
+        std::vector<std::string> segments;
+        bool wholeName = !tokens.empty();
+        for (std::size_t i = 0; i < tokens.size() && wholeName;
+             i++) {
+            if (i % 2 == 0) {
+                if (tokens[i] == "(" || tokens[i] == ")" ||
+                    tokens[i] == "," || tokens[i] == "::") {
+                    wholeName = false;
+                } else {
+                    segments.push_back(tokens[i]);
+                }
+            } else if (tokens[i] != "::") {
+                wholeName = false;
+            }
+        }
+        if (!wholeName || segments.empty() ||
+            (segments.size() == 1 &&
+             isRenderedTypeKeyword(segments[0]))) {
+            return rendered;
+        }
+        auto decl = segments.size() == 1
+                        ? typeDeclIn(owner, segments[0])
+                        : qualifiedTypeDeclIn(owner, segments);
+        if (!decl.has_value() ||
+            decl->symbol.kind != SymbolKind::Alias ||
+            decl->symbol.typeName.empty()) {
+            return rendered;
+        }
+        std::string expanded = expandAliasType(
+            decl->symbol.typeName, decl->owner, depth + 1);
+        if (prefix.empty() ||
+            expanded.starts_with("SHARED ")) {
+            return expanded;
+        }
+        return prefix + expanded;
+    }
+
+    /* The receiver form member lookup matches against:
+       canonical tokens plus the rendered expansion. Built
+       once per lookup, not once per candidate symbol. */
+    struct ReceiverForm {
+        std::vector<std::string> tokens;
+        std::string expanded;
+    };
+
+    ReceiverForm receiverForm(
+        const std::string &receiver,
+        const std::shared_ptr<const ParsedAst> &owner) {
+        ReceiverForm form;
+        form.tokens = canonicalTypeTokens(receiver, owner, {});
+        form.expanded = expandAliasType(receiver, owner);
+        return form;
+    }
+
+    bool symbolMatchesReceiver(
+        const Symbol &symbol, const ReceiverForm &receiver,
+        const std::shared_ptr<const ParsedAst> &receiverOwner) {
+        std::shared_ptr<const ParsedAst> patternOwner =
+            index.findByUri(symbol.uri);
+        if (!symbol.receiverPattern.empty()) {
+            std::vector<std::string> pattern =
+                canonicalTypeTokens(
+                    symbol.receiverPattern, patternOwner,
+                    symbol.receiverTypeParams);
+            std::unordered_map<
+                std::string, std::vector<std::string>>
+                bindings;
+            return matchTypeTokens(
+                pattern, 0, receiver.tokens, 0,
+                symbol.receiverTypeParams, bindings);
+        }
+        std::string base = baseContainerOf(receiver.expanded);
+        if (symbol.container != base &&
+            symbol.container != receiver.expanded) {
+            return false;
+        }
+        /* A named container matches by declaration identity
+           when both sides resolve: one module's Point is not
+           another module's Point. Builtin containers and
+           unresolvable names match by spelling. */
+        std::string written = receiver.expanded;
+        if (written.starts_with("SHARED DYNAMIC ")) {
+            written = written.substr(15);
+        } else if (written.starts_with("SHARED ")) {
+            written = written.substr(7);
+        }
+        std::size_t cut = written.find_first_of(" ([<");
+        if (cut != std::string::npos) {
+            written = written.substr(0, cut);
+        }
+        std::vector<std::string> segments;
+        for (const std::string &token : typeTokens(written)) {
+            if (token != "::") {
+                segments.push_back(token);
+            }
+        }
+        if (segments.empty() ||
+            isRenderedTypeKeyword(segments.back())) {
+            return true;
+        }
+        auto receiverDecl =
+            segments.size() == 1
+                ? typeDeclIn(receiverOwner, segments[0])
+                : qualifiedTypeDeclIn(receiverOwner, segments);
+        auto containerDecl =
+            typeDeclIn(patternOwner, symbol.container);
+        if (!receiverDecl.has_value() ||
+            !containerDecl.has_value()) {
+            return true;
+        }
+        return declIdentity(receiverDecl->symbol) ==
+               declIdentity(containerDecl->symbol);
+    }
+
+    std::vector<Symbol> membersForReceiver(
+        const std::string &receiver, const std::string &name,
+        const std::shared_ptr<const ParsedAst> &owner) {
+        std::vector<Symbol> result;
+        ReceiverForm form = receiverForm(receiver, owner);
+        for (const auto &file : index.allFiles()) {
+            for (const Symbol &symbol : file->file().symbols) {
+                if (symbol.scopeOffset == 0 &&
+                    !symbol.container.empty() &&
+                    symbol.name == name &&
+                    symbolMatchesReceiver(symbol, form, owner)) {
+                    result.push_back(symbol);
+                }
+            }
+        }
+        return result;
+    }
+
     const Symbol *localNamed(
         const std::shared_ptr<const ParsedAst> &snapshot,
         const std::string &name, std::size_t scope,
@@ -376,7 +873,7 @@ struct FeatureResolver {
                                          ref.scopeOffset,
                                          ref.range.offset);
         if (local != nullptr && !local->typeName.empty()) {
-            return baseOf(local->typeName);
+            return local->typeName;
         }
         /* A type name used as receiver: Type::member and
            Type.member both land here. */
@@ -405,8 +902,16 @@ struct FeatureResolver {
             ref.role == ReferenceRole::Method) {
             std::string receiver = receiverType(snapshot, ref);
             if (!receiver.empty()) {
-                result = membersNamed(receiver, ref.name, false);
+                result = membersForReceiver(receiver, ref.name,
+                                            snapshot);
                 if (!result.empty()) {
+                    return result;
+                }
+                /* A known receiver form resolves only against
+                   that form: a SHARED container method is not
+                   the bare container method, and the reverse. */
+                if (isContainerRendered(
+                        expandAliasType(receiver, snapshot))) {
                     return result;
                 }
             }

@@ -329,10 +329,13 @@
               "name": "keyword.control.freya"
             },
             "5": {
+              "name": "keyword.declaration.freya"
+            },
+            "6": {
               "name": "entity.name.type.freya"
             }
           },
-          "match": "\\b(IMPLEMENT)\\s+(?:([A-Z][A-Za-z0-9_]*)(?:\\s+(OF)\\s+[^:\\n]*?)?\\s+(FOR)\\s+)?([A-Z][A-Za-z0-9_]*)"
+          "match": "\\b(IMPLEMENT)\\s+(?:((?:[A-Za-z_][A-Za-z0-9_]*::)*[A-Z][A-Za-z0-9_]*)(?:\\s+(OF)\\s+[^\\:\\n]*?)?\\s+(FOR)\\s+)?(SHARED\\s+)?(ARRAY|Map|Set|[A-Z][A-Za-z0-9_]*)"
         },
         {
           "captures": {

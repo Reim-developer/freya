@@ -4,7 +4,10 @@ COMMENT
 	observable through another. SHARED containers alias one
 	shell: every mutation is visible through every alias.
 	Conversion between the forms is explicit, through AS,
-	clone(), and share().
+	clone(), and share(). Trait implements are distinct by
+	form as well: the bare and SHARED arrays dispatch to
+	different Show implements, and FOR and iterator adapters
+	over each form call that form's Iterator implement.
 	Expected output:
 	99
 	1
@@ -13,8 +16,54 @@ COMMENT
 	3
 	4
 	3
+	bare array
+	shared array
+	bare next
+	shared next
+	bare next
+	3
+	shared next
+	0
 	  END DESCRIPTION
 END COMMENT
+PRIVATE TRAIT Show:
+	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
+END TRAIT Show
+
+IMPLEMENT Show FOR ARRAY OF integer:
+	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE string:
+		RETURN "bare array"
+	  END FUNCTION show
+END IMPLEMENT ARRAY
+
+IMPLEMENT Show FOR SHARED ARRAY OF integer:
+	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE string:
+		RETURN "shared array"
+	  END FUNCTION show
+END IMPLEMENT ARRAY
+
+IMPLEMENT Iterator OF string FOR ARRAY OF integer:
+	PUBLIC FUNCTION next(MUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe OF string:
+		IF len(SELF) EQUAL 0:
+			RETURN None
+		  END
+
+		SELF.clear()
+		RETURN Some("bare next")
+	  END FUNCTION next
+END IMPLEMENT ARRAY
+
+IMPLEMENT Iterator OF string FOR SHARED ARRAY OF integer:
+	PUBLIC FUNCTION next(MUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe OF string:
+		IF len(SELF) EQUAL 0:
+			RETURN None
+		  END
+
+		SELF.clear()
+		RETURN Some("shared next")
+	  END FUNCTION next
+END IMPLEMENT ARRAY
+
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE bare: ARRAY OF integer = ARRAY 1, 2 END
 	IMMUTABLE VALUE VARIABLE bare_copy: ARRAY OF integer = bare
@@ -34,4 +83,26 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	snapshot.push(4)
 	print(len(snapshot))
 	print(len(shared))
+	print(bare.show())
+	print(shared.show())
+	FOR IMMUTABLE VALUE label: string IN bare:
+		print(label)
+	  END
+
+	FOR IMMUTABLE VALUE label: string IN shared:
+		print(label)
+	  END
+
+	MUTABLE VALUE VARIABLE adapted: ARRAY OF integer = ARRAY 1, 2, 3 END
+	print(adapted
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE string THEN label)
+		.collect() AT 0)
+	print(len(adapted))
+	MUTABLE VALUE VARIABLE adapted_shared: SHARED ARRAY OF integer =
+		ARRAY 1, 2, 3 END AS SHARED ARRAY OF integer
+	IMMUTABLE VALUE VARIABLE adapted_alias: SHARED ARRAY OF integer = adapted_shared
+	print(adapted_shared
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE label: string) RETURNS IMMUTABLE VALUE string THEN label)
+		.collect() AT 0)
+	print(len(adapted_alias))
 END FUNCTION main

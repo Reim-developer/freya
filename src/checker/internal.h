@@ -398,6 +398,10 @@ typedef struct {
     /* Combined implement-first type arguments, filled by
        resolution on the chosen candidate. */
     FreyaVec type_args;
+    /* Implement arguments unified from the call receiver
+       pattern, filled by candidate collection for a method
+       set; empty for a free function or a static set. */
+    FreyaVec implement_args;
 } FreyaOverloadCandidate;
 
 const char *freya_checker_function_display_name(
@@ -566,6 +570,10 @@ void freya_checker_normalize_args(FreyaChecker *checker, FreyaExpr *expr,
 typedef struct {
     const FreyaImplementDecl *implement;
     const FreyaFunction *method;
+    /* Implement arguments unified from the receiver: the
+       receiver type arguments for a structure or
+       enumeration, the pattern bindings for a container. */
+    FreyaVec implement_args;
 } FreyaMethodMatch;
 
 typedef struct {
@@ -574,6 +582,7 @@ typedef struct {
     const FreyaFunction *method;      /* trait signature */
     const FreyaFunction *implement_method; /* NULL default or abstract */
     FreyaVec trait_args; /* FreyaType*, substituted for the receiver */
+    FreyaVec implement_args; /* FreyaType*, unified from the receiver */
 } FreyaTraitMethodMatch;
 
 const FreyaTraitDecl *freya_checker_find_trait(
@@ -623,6 +632,19 @@ const FreyaImplementDecl *freya_checker_find_trait_implement_for(
     const char *trait_name, const FreyaVec *wanted_args,
     FreyaVec *trait_args_out, FreyaVec *implement_args_out,
     int *ambiguous_out);
+int freya_checker_is_trait_receiver_type(const FreyaType *type);
+/* Unifies an implement receiver pattern with a receiver
+   type, exact in the bare or SHARED form at every nesting
+   level. On success args_out receives the implement
+   parameter bindings in declaration order. */
+int freya_checker_unify_receiver_pattern(
+    FreyaChecker *checker, const FreyaImplementDecl *implement,
+    const FreyaType *receiver, FreyaVec *args_out);
+/* Whether two implement receiver patterns can match one
+   receiver type in the same bare or SHARED form. */
+int freya_checker_receiver_patterns_overlap(
+    FreyaChecker *checker, const FreyaImplementDecl *left,
+    const FreyaImplementDecl *right);
 int freya_checker_find_trait_method_in(FreyaChecker *checker,
                                        const FreyaType *receiver,
                                        const char *trait_name,

@@ -356,7 +356,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                     match.implement->type_params.count > 0 &&
                     !freya_checker_bounds_satisfied(
                         checker, &match.implement->type_params,
-                        &source->type_args)) {
+                        &match.implement_args)) {
                     if (!bound_failed) {
                         failed_match = match;
                         bound_failed = 1;
@@ -377,7 +377,8 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             if (!found && bound_failed) {
                 freya_checker_check_bounds(
                     checker, &failed_match.implement->type_params,
-                    &source->type_args, expr->span, "convert");
+                    &failed_match.implement_args, expr->span,
+                    "convert");
                 annotate_convert_match(checker, expr,
                                        &failed_match, source);
                 found = 1;
@@ -447,11 +448,12 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         } else {
             FreyaTraitMethodMatch tmatch;
             if (expr->op == FREYA_OP_NEG &&
-                (operand->kind == FREYA_TYPE_STRUCT ||
-                 operand->kind == FREYA_TYPE_ENUM ||
+                (freya_checker_is_trait_receiver_type(operand) ||
                  operand->kind == FREYA_TYPE_PARAM) &&
                 freya_checker_find_trait_method_in(
-                    checker, operand, "Neg", "neg", &tmatch)) {
+                    checker, operand, "Neg", "neg", &tmatch) &&
+                (tmatch.implement != NULL ||
+                 operand->kind == FREYA_TYPE_PARAM)) {
                 freya_checker_annotate_trait_dispatch(
                     checker, expr, &tmatch, operand, "neg");
                 result = operand;
@@ -466,7 +468,7 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                         expr->op == FREYA_OP_NEG
                             ? "unary - requires a signed numeric operand "
                               "(integer, i32, float, or f32), or a Neg implement "
-                              "for a user type; unsigned values have "
+                              "for its exact type; unsigned values have "
                               "no negation"
                             : "unary + requires a numeric operand");
                 }

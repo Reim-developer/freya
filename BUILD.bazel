@@ -1782,7 +1782,7 @@ cc_binary(
 # deterministic case space of tens of millions of programs
 # as full cross products of feature axes, addressed by id
 # and generated on demand, never committed as files. This
-# test runs a stratified shard of 60000 generated cases,
+# test runs a stratified shard of 61440 generated cases,
 # each family starting with a covering core so every pair
 # and triple of structural axis values interacts,
 # differentially (VM and JIT) through the in-process
@@ -1800,7 +1800,7 @@ py_test(
         "$(rootpath :freya)",
         "$(rootpath :corpus_runner)",
         "--count",
-        "60000",
+        "61440",
     ],
     data = [
         ":corpus_runner",

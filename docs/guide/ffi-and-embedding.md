@@ -85,8 +85,12 @@ The type mapping is exact, with no implicit conversions:
 | `void` return | `void` |
 
 At most 12 parameters, at most 8 float-class slots, and no
-array or enumeration parameters; the checker rejects those
-declarations. A structure passes by value only when it
+array, map, set, dynamic, or enumeration parameters or returns, in
+either bare or `SHARED` form; the checker rejects those declarations
+at the declaration. A type alias is expanded before this check, so
+an alias or alias chain naming a container or `SHARED DYNAMIC`
+value is rejected in its expanded exact form, as is such a type
+inside a callback `Function` type or a variadic tail. A structure passes by value only when it
 declares its layout with the `REPRESENTATION` annotation,
 and every nested structure field reachable from the
 boundary declares its own layout. A missing layout, on the

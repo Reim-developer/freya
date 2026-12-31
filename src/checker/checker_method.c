@@ -5,12 +5,29 @@ int freya_checker_find_method(FreyaChecker *checker, const FreyaType *receiver,
                        const char *name, FreyaMethodMatch *out) {
     size_t i;
     size_t j;
+    freya_vec_init(&out->implement_args, sizeof(FreyaType *));
     for (i = 0; i < checker->program->implement_blocks.count; i++) {
         const FreyaImplementDecl *implement = (const FreyaImplementDecl *)freya_vec_get(
             &checker->program->implement_blocks, i);
         const FreyaType *implement_receiver = implement->receiver;
+        FreyaVec implement_args;
         int matches = 0;
-        if (implement_receiver->kind == receiver->kind &&
+        freya_vec_init(&implement_args, sizeof(FreyaType *));
+        if (implement->trait_name != NULL) {
+            continue;
+        }
+        if (implement_receiver->kind == FREYA_TYPE_ARRAY ||
+            implement_receiver->kind == FREYA_TYPE_MAP ||
+            implement_receiver->kind == FREYA_TYPE_SET) {
+            /* A container receiver is an exact type pattern:
+               the bare and SHARED forms are distinct, every
+               implement parameter is bound by the pattern,
+               and nested forms match exactly. */
+            matches = receiver->kind == implement_receiver->kind &&
+                      freya_checker_unify_receiver_pattern(
+                          checker, implement, receiver,
+                          &implement_args);
+        } else if (implement_receiver->kind == receiver->kind &&
             implement_receiver->struct_name != NULL &&
             receiver->struct_name != NULL &&
             strcmp(implement_receiver->struct_name, receiver->struct_name) ==
@@ -20,9 +37,19 @@ int freya_checker_find_method(FreyaChecker *checker, const FreyaType *receiver,
             } else {
                 matches = implement_receiver->type_args.count ==
                           receiver->type_args.count;
+                if (matches) {
+                    size_t k;
+                    for (k = 0; k < receiver->type_args.count; k++) {
+                        FREYA_VEC_PUSH(
+                            checker->arena, &implement_args,
+                            FreyaType *,
+                            *(FreyaType **)freya_vec_get(
+                                &receiver->type_args, k));
+                    }
+                }
             }
         }
-        if (!matches || implement->trait_name != NULL) {
+        if (!matches) {
             continue;
         }
         for (j = 0; j < implement->methods.count; j++) {
@@ -33,6 +60,7 @@ int freya_checker_find_method(FreyaChecker *checker, const FreyaType *receiver,
                  strcmp(method->overload_name, name) == 0)) {
                 out->implement = implement;
                 out->method = method;
+                out->implement_args = implement_args;
                 return 1;
             }
         }
@@ -147,9 +175,14 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
             if (!freya_checker_method_accessible(
                     checker, chosen->implement, chosen->function,
                     receiver->struct_name)) {
+                char name_buffer[160];
                 freya_checker_diag_private_member(
                     checker, expr->span, "method",
-                    receiver->struct_name, expr->text,
+                    receiver->struct_name != NULL
+                        ? receiver->struct_name
+                        : freya_type_name(receiver, name_buffer,
+                                          sizeof name_buffer),
+                    expr->text,
                     chosen->function->is_class_member);
             }
             if (chosen->function->params.count > 0) {
@@ -310,10 +343,14 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
     if (!freya_checker_method_accessible(checker, match.implement,
                                          match.method,
                                          receiver->struct_name)) {
+        char name_buffer[160];
         freya_checker_diag_private_member(
             checker, expr->span,
             match.method->is_property ? "property" : "method",
-            receiver->struct_name,
+            receiver->struct_name != NULL
+                ? receiver->struct_name
+                : freya_type_name(receiver, name_buffer,
+                                  sizeof name_buffer),
             match.method->is_property_setter
                 ? match.method->name + 5
                 : match.method->name,
@@ -384,15 +421,17 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
     }
     if (expr->type_args.count == 0 && match.implement->type_params.count > 0 &&
         match.method->type_params.count == 0 &&
-        receiver->type_args.count == match.implement->type_params.count) {
-        /* The receiver type already fixes the implement parameters, as
-           in Box OF integer.get(); explicit arguments remain available
-           and are required when the method adds its own. */
+        match.implement_args.count ==
+            match.implement->type_params.count) {
+        /* The receiver already fixes the implement parameters, as
+           in Box OF integer.get() or a container pattern binding;
+           explicit arguments remain available and are required
+           when the method adds its own. */
         size_t k;
-        for (k = 0; k < receiver->type_args.count; k++) {
+        for (k = 0; k < match.implement_args.count; k++) {
             FREYA_VEC_PUSH(checker->arena, &expr->type_args, FreyaType *,
                            *(FreyaType **)freya_vec_get(
-                               &receiver->type_args, k));
+                               &match.implement_args, k));
         }
     }
     if (params.count == 0 && expr->type_args.count > 0) {

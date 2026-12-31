@@ -196,13 +196,34 @@ char *freya_format_source(FreyaArena *arena, const char *source,
             freya_format_statement_push_token(&stmt, token_element->token);
             if (token_element->token->kind == FREYA_TOK_ARRAY) {
                 size_t look = at + 1;
+                size_t back = at;
+                int named_end = 0;
                 while (look < elements.count &&
                        elements.items[look].is_comment) {
                     look++;
                 }
-                if (look >= elements.count ||
-                    elements.items[look].token->kind !=
-                        FREYA_TOK_OF) {
+                /* END IMPLEMENT ARRAY names the receiver form;
+                   it does not open an array literal. */
+                while (back > 0 &&
+                       elements.items[back - 1].is_comment) {
+                    back--;
+                }
+                if (back > 0 &&
+                    elements.items[back - 1].token->kind ==
+                        FREYA_TOK_IMPLEMENT) {
+                    size_t before = back - 1;
+                    while (before > 0 &&
+                           elements.items[before - 1].is_comment) {
+                        before--;
+                    }
+                    named_end = before > 0 &&
+                        elements.items[before - 1].token->kind ==
+                            FREYA_TOK_END;
+                }
+                if (!named_end &&
+                    (look >= elements.count ||
+                     elements.items[look].token->kind !=
+                         FREYA_TOK_OF)) {
                     array_depth++;
                 }
             } else if (token_element->token->kind ==

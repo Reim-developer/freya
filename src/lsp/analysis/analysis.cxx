@@ -600,8 +600,10 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         const FreyaImplementDecl *implement =
             vecAt<FreyaImplementDecl>(program.implement_blocks, i);
         std::string receiver = baseTypeName(implement->receiver);
+        std::string receiverPattern =
+            renderType(implement->receiver);
         if (receiver.empty()) {
-            receiver = renderType(implement->receiver);
+            receiver = receiverPattern;
         }
         walkType(builder, implement->receiver, 0);
         if (implement->trait_name != nullptr) {
@@ -615,8 +617,17 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         for (std::size_t j = 0; j < implement->methods.count; j++) {
             const FreyaFunction *fn =
                 vecAt<FreyaFunction>(implement->methods, j);
-            file.symbols.push_back(functionSymbol(
-                builder, fn, SymbolKind::Method, receiver, receiver));
+            Symbol symbol = functionSymbol(
+                builder, fn, SymbolKind::Method, receiver,
+                receiverPattern);
+            symbol.receiverPattern = receiverPattern;
+            for (std::size_t k = 0;
+                 k < implement->type_params.count; k++) {
+                symbol.receiverTypeParams.push_back(textOf(
+                    vecAt<FreyaTypeParam>(implement->type_params, k)
+                        ->name));
+            }
+            file.symbols.push_back(symbol);
             bodies.push_back({fn, receiver});
         }
     }

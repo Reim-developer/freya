@@ -36,6 +36,42 @@ GENERIC IMPLEMENT Convert OF T FOR Box OF T WHERE T: Ord:
 \t  END FUNCTION convert
 END IMPLEMENT Box
 
+IMPLEMENT Show FOR ARRAY OF integer:
+\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE string:
+\t\tRETURN "bare"
+\t  END FUNCTION show
+END IMPLEMENT ARRAY
+
+IMPLEMENT Show FOR SHARED ARRAY OF integer:
+\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE string:
+\t\tRETURN "shared"
+\t  END FUNCTION show
+END IMPLEMENT ARRAY
+
+GENERIC IMPLEMENT Show FOR Map OF K TO V WHERE K: Hash, V: typing::AnyType:
+\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Map OF K TO V) RETURNS IMMUTABLE VALUE string:
+\t\tRETURN "map"
+\t  END FUNCTION show
+END IMPLEMENT Map
+
+GENERIC IMPLEMENT Show FOR SHARED Set OF T WHERE T: Hash:
+\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED Set OF T) RETURNS IMMUTABLE VALUE string:
+\t\tRETURN "set"
+\t  END FUNCTION show
+END IMPLEMENT Set
+
+IMPLEMENT ARRAY OF integer:
+\tPUBLIC FUNCTION tag(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:
+\t\tRETURN 1
+\t  END FUNCTION tag
+END IMPLEMENT ARRAY
+
+GENERIC IMPLEMENT SHARED Map OF K TO V WHERE K: Hash, V: typing::AnyType:
+\tPUBLIC FUNCTION tag(IMMUTABLE VALUE SELF: SHARED Map OF K TO V) RETURNS IMMUTABLE VALUE integer:
+\t\tRETURN 2
+\t  END FUNCTION tag
+END IMPLEMENT Map
+
 PRIVATE FUNCTION limits() RETURNS IMMUTABLE VALUE void:
 \tIMMUTABLE VALUE VARIABLE biggest: float = 1.7976931348623157e308
 \tIMMUTABLE VALUE VARIABLE smallest: float = 5e-324
@@ -144,6 +180,10 @@ test("token scopes cover the current syntax", async () => {
   assertScope(scopes, "Convert", "entity.name.type.trait.freya");
   assertScope(scopes, "FOR", "keyword.control.freya");
   assertScope(scopes, "Box", "entity.name.type.freya");
+  assertScope(scopes, "ARRAY", "entity.name.type.freya");
+  assertScope(scopes, "SHARED ", "keyword.declaration.freya");
+  assertScope(scopes, "Map", "entity.name.type.freya");
+  assertScope(scopes, "Set", "entity.name.type.freya");
   assertScope(
     scopes,
     "1.7976931348623157e308",

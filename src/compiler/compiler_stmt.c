@@ -98,7 +98,7 @@ static void compile_assign(Compiler *compiler, FreyaIrStmt *stmt) {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_TO_STRING_CHARACTER, stmt->span);
         }
         if (stmt->trait_name != NULL &&
-            freya_compiler_is_user_type(stmt->target->type)) {
+            stmt->resolved_name != NULL) {
             freya_compiler_emit_trait_call(compiler, stmt->resolved_name, 2,
                             stmt->span);
         } else {
