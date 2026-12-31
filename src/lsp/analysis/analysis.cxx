@@ -57,8 +57,9 @@ TokenClass tokenClass(FreyaTokenKind kind) {
     }
 }
 
-using namespace detail;
+} // namespace
 
+namespace detail {
 
 std::string annotationArgText(const FreyaAnnotationArg *arg) {
     std::string result;
@@ -76,9 +77,12 @@ std::string annotationArgText(const FreyaAnnotationArg *arg) {
     case FREYA_ANNOTATION_CONST_INTEGER:
         result += std::to_string(arg->integer_value);
         break;
-    case FREYA_ANNOTATION_CONST_FLOAT:
-        result += std::to_string(arg->float_value);
+    case FREYA_ANNOTATION_CONST_FLOAT: {
+        char buffer[64];
+        std::snprintf(buffer, sizeof buffer, "%g", arg->float_value);
+        result += buffer;
         break;
+    }
     case FREYA_ANNOTATION_CONST_BOOLEAN:
         result += arg->boolean_value ? "TRUE" : "FALSE";
         break;
@@ -143,41 +147,232 @@ void annotationReferences(Builder &builder,
            name the reference points at the leaf. */
         std::size_t offset = annotation->span.offset +
                              (cut == std::string::npos ? 0 : cut + 2);
+        if (!qualifier.empty()) {
+            builder.addReference(
+                qualifier,
+                {annotation->span.offset, qualifier.size()},
+                ReferenceRole::Qualified, "", 0);
+        }
         builder.addReference(leaf, {offset, leaf.size()},
                              ReferenceRole::Type, qualifier, 0);
     }
 }
 
-std::string functionDetail(const FreyaFunction *fn,
-                           const std::string &container) {
-    std::string result = annotationPrefix(fn->annotations);
-    result += fn->is_pub ? "PUBLIC " : "PRIVATE ";
-    if (fn->is_constructor) {
-        result += "CONSTRUCTOR(";
-        bool first = true;
-        for (std::size_t i = 0; i < fn->params.count; i++) {
-            const FreyaParam *param =
-                vecAt<FreyaParam>(fn->params, i);
-            if (!first) {
-                result += ", ";
+void walkBound(Builder &builder, const FreyaBound &bound,
+               std::size_t scope) {
+    std::string alias = textOf(bound.module_alias);
+    std::string trait = textOf(bound.trait_name);
+    if (!alias.empty()) {
+        builder.addReference(
+            alias, builder.findName(bound.span.offset, alias),
+            ReferenceRole::Qualified, "", scope);
+    }
+    if (!trait.empty()) {
+        std::size_t from = bound.span.offset +
+                           (alias.empty() ? 0 : alias.size());
+        builder.addReference(trait, builder.findName(from, trait),
+                             ReferenceRole::Type, alias, scope);
+    }
+    for (std::size_t i = 0; i < bound.type_args.count; i++) {
+        walkType(builder, vecPtrAt<FreyaType>(bound.type_args, i),
+                 scope);
+    }
+}
+
+void walkBoundExpr(Builder &builder, const FreyaBoundExpr *expr,
+                   std::size_t scope) {
+    if (expr == nullptr) {
+        return;
+    }
+    switch (expr->kind) {
+    case FREYA_BOUND_EXPR_TRAIT:
+        walkBound(builder, expr->bound, scope);
+        break;
+    case FREYA_BOUND_EXPR_TYPE:
+        walkType(builder, expr->type, scope);
+        break;
+    case FREYA_BOUND_EXPR_AND:
+    case FREYA_BOUND_EXPR_OR:
+        walkBoundExpr(builder, expr->left, scope);
+        walkBoundExpr(builder, expr->right, scope);
+        break;
+    }
+}
+
+void extractTypeParams(Builder &builder, const FreyaVec &typeParams,
+                       const std::string &container,
+                       std::size_t parentOffset, std::size_t scope) {
+    for (std::size_t i = 0; i < typeParams.count; i++) {
+        const FreyaTypeParam *param =
+            vecAt<FreyaTypeParam>(typeParams, i);
+        Symbol symbol;
+        symbol.name = textOf(param->name);
+        symbol.kind = SymbolKind::TypeParameter;
+        symbol.uri = builder.out.uri_;
+        symbol.nameRange = rangeOf(param->span, symbol.name.size());
+        symbol.fullRange = symbol.nameRange;
+        symbol.detail = "WHERE " + symbol.name + ": ";
+        if (param->bound_expr != nullptr) {
+            symbol.detail += renderBoundExpr(param->bound_expr);
+        } else if (param->bounds.count > 0) {
+            for (std::size_t j = 0; j < param->bounds.count; j++) {
+                if (j > 0) {
+                    symbol.detail += " AND ";
+                }
+                symbol.detail +=
+                    renderBound(*vecAt<FreyaBound>(param->bounds, j));
             }
-            first = false;
-            result += param->is_mutable ? "MUTABLE " : "IMMUTABLE ";
-            result += param->is_reference ? "REFERENCE " : "VALUE ";
-            if (param->is_shadow) {
-                result += "SHADOW ";
-            }
-            result += textOf(param->name);
-            result += ": ";
-            result += renderType(param->type);
-            if (param->is_variadic) {
-                result += "...";
+        } else {
+            symbol.detail += "typing::AnyType";
+        }
+        symbol.container = container;
+        symbol.parentOffset = parentOffset;
+        symbol.scopeOffset = scope;
+        builder.out.file_.symbols.push_back(symbol);
+        if (param->bound_expr != nullptr) {
+            walkBoundExpr(builder, param->bound_expr, scope);
+        } else {
+            for (std::size_t j = 0; j < param->bounds.count; j++) {
+                walkBound(builder,
+                          *vecAt<FreyaBound>(param->bounds, j), scope);
             }
         }
-        result += ")";
+    }
+}
+
+} // namespace detail
+
+namespace {
+
+using namespace detail;
+
+/* End of one logical declaration line: parentheses may
+   wrap, a trailing comma continues, and a WHERE, RETURNS,
+   FROM LIBRARY, or SYMBOL clause may start the next line. */
+std::size_t logicalEnd(Builder &builder, std::size_t start) {
+    const std::string &source = builder.text();
+    int depth = 0;
+    bool inString = false;
+    bool escaped = false;
+    for (std::size_t i = start; i < source.size(); i++) {
+        char ch = source[i];
+        if (inString) {
+            if (escaped) {
+                escaped = false;
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                inString = false;
+            }
+            continue;
+        }
+        if (ch == '"') {
+            inString = true;
+        } else if (ch == '(' || ch == '[') {
+            depth++;
+        } else if (ch == ')' || ch == ']') {
+            if (depth > 0) {
+                depth--;
+            }
+        } else if (ch == '\n' && depth == 0) {
+            std::size_t prev = i;
+            while (prev > start &&
+                   (source[prev - 1] == ' ' ||
+                    source[prev - 1] == '\t' ||
+                    source[prev - 1] == '\r')) {
+                prev--;
+            }
+            if (prev > start && source[prev - 1] == ',') {
+                continue;
+            }
+            std::size_t next = i + 1;
+            while (next < source.size() &&
+                   (source[next] == ' ' || source[next] == '\t' ||
+                    source[next] == '\r' || source[next] == '\n')) {
+                next++;
+            }
+            std::string rest = source.substr(next, 16);
+            if (rest.starts_with("WHERE ") ||
+                rest.starts_with("RETURNS ") ||
+                rest.starts_with("FROM LIBRARY") ||
+                rest.starts_with("SYMBOL ")) {
+                continue;
+            }
+            return i;
+        }
+    }
+    return source.size();
+}
+
+std::string paramsText(const FreyaFunction *fn,
+                       bool includeAnnotations, bool skipSelf) {
+    std::string result;
+    bool first = true;
+    for (std::size_t i = 0; i < fn->params.count; i++) {
+        const FreyaParam *param = vecAt<FreyaParam>(fn->params, i);
+        if (skipSelf && textOf(param->name) == "SELF") {
+            continue;
+        }
+        if (!first) {
+            result += ", ";
+        }
+        first = false;
+        if (includeAnnotations) {
+            result += annotationPrefix(param->annotations);
+        }
+        result += paramDetail(param);
+        if (fn->is_foreign_variadic &&
+            i + 1 == fn->params.count) {
+            result += ", ...";
+        }
+    }
+    if (fn->is_foreign_variadic && fn->params.count == 0) {
+        result += "...";
+    }
+    return result;
+}
+
+std::string displayName(const FreyaFunction *fn) {
+    if (fn->is_constructor) {
+        return "CONSTRUCTOR";
+    }
+    std::string name = textOf(fn->name);
+    if (fn->is_property_setter && name.starts_with("$set$")) {
+        return name.substr(5);
+    }
+    return name;
+}
+
+/* The declaration line as written, without the enclosing
+   header: visibility tier, GENERIC marker, modifiers in
+   source order, every parameter with its binding mode
+   (SELF included), the full WHERE bounds, and the RETURNS
+   mode. */
+std::string functionLine(const FreyaFunction *fn,
+                         bool includeAnnotations) {
+    std::string result = visibilityName(fn->is_pub);
+    result += " ";
+    if (fn->is_constructor) {
+        result += "CONSTRUCTOR(" +
+                  paramsText(fn, includeAnnotations, false) + ")";
         return result;
     }
-    if (fn->is_static && fn->is_class_member) {
+    if (fn->is_property) {
+        result += "PROPERTY " + displayName(fn);
+        if (fn->is_property_setter) {
+            result += " SET(" +
+                      paramsText(fn, includeAnnotations, true) + ")";
+        } else {
+            result += ": IMMUTABLE " +
+                      std::string(fn->return_is_reference
+                                      ? "REFERENCE "
+                                      : "VALUE ") +
+                      renderType(fn->return_type);
+        }
+        return result;
+    }
+    result += genericPrefix(fn->type_params);
+    if (fn->is_static) {
         result += "STATIC ";
     }
     if (fn->is_overload) {
@@ -189,9 +384,6 @@ std::string functionDetail(const FreyaFunction *fn,
     if (fn->is_generator) {
         result += "GENERATOR ";
     }
-    /* A foreign declaration is written UNSAFE FOREIGN; the
-       parser records the boundary in is_foreign, so render
-       the marker from either flag. */
     if (fn->is_unsafe || fn->is_foreign) {
         result += "UNSAFE ";
     }
@@ -201,74 +393,175 @@ std::string functionDetail(const FreyaFunction *fn,
     if (fn->is_native) {
         result += "NATIVE ";
     }
-    result += "FUNCTION ";
-    if (!container.empty()) {
-        result += container + "::";
+    result += "FUNCTION " + displayName(fn) + "(" +
+              paramsText(fn, includeAnnotations, false) + ")" +
+              whereClause(fn->type_params) +
+              " RETURNS IMMUTABLE " +
+              (fn->return_is_reference ? "REFERENCE " : "VALUE ") +
+              renderType(fn->return_type);
+    if (fn->is_foreign) {
+        result += " FROM LIBRARY \"" +
+                  textOf(fn->foreign_library) + "\"";
+        if (fn->foreign_symbol != nullptr &&
+            textOf(fn->foreign_symbol) != displayName(fn)) {
+            result += " SYMBOL \"" + textOf(fn->foreign_symbol) +
+                      "\"";
+        }
     }
-    result += textOf(fn->name);
-    if (fn->type_params.count > 0) {
+    return result;
+}
+
+std::string structHeader(const FreyaStructDecl *decl) {
+    return std::string(visibilityName(decl->is_pub)) + " " +
+           genericPrefix(decl->type_params) +
+           (decl->is_class ? "CLASS " : "STRUCTURE ") +
+           textOf(decl->name) + whereClause(decl->type_params);
+}
+
+std::string enumHeader(const FreyaEnumDecl *decl) {
+    return std::string(visibilityName(decl->is_pub)) + " " +
+           genericPrefix(decl->type_params) + "ENUMERATION " +
+           textOf(decl->name) + whereClause(decl->type_params);
+}
+
+std::string traitHeader(const FreyaTraitDecl *decl) {
+    std::string result = std::string(visibilityName(decl->is_pub)) +
+                         " " + genericPrefix(decl->type_params) +
+                         "TRAIT " + textOf(decl->name) +
+                         whereClause(decl->type_params);
+    if (decl->supertraits.count > 0) {
+        result += ": ";
+        for (std::size_t i = 0; i < decl->supertraits.count; i++) {
+            if (i > 0) {
+                result += " + ";
+            }
+            result += renderBound(
+                *vecAt<FreyaBound>(decl->supertraits, i));
+        }
+    }
+    return result;
+}
+
+std::string implementHeader(const FreyaImplementDecl *implement) {
+    std::string result = genericPrefix(implement->type_params) +
+                         "IMPLEMENT ";
+    if (implement->trait_name != nullptr) {
+        FreyaBound bound;
+        bound.trait_name = implement->trait_name;
+        bound.module_alias = implement->trait_module_alias;
+        bound.type_args = implement->trait_args;
+        bound.span = implement->span;
+        result += renderBound(bound) + " FOR ";
+    }
+    result += renderType(implement->receiver) +
+              whereClause(implement->type_params);
+    return result;
+}
+
+std::string genericForm(const std::string &name,
+                        const FreyaVec &typeParams) {
+    std::string result = name;
+    if (typeParams.count > 0) {
         result += " OF ";
-        for (std::size_t i = 0; i < fn->type_params.count; i++) {
+        for (std::size_t i = 0; i < typeParams.count; i++) {
             if (i > 0) {
                 result += " AND ";
             }
             result += textOf(
-                vecAt<FreyaTypeParam>(fn->type_params, i)->name);
+                vecAt<FreyaTypeParam>(typeParams, i)->name);
         }
     }
-    result += "(";
-    bool first = true;
-    for (std::size_t i = 0; i < fn->params.count; i++) {
-        const FreyaParam *param = vecAt<FreyaParam>(fn->params, i);
-        if (std::string(textOf(param->name)) == "SELF" &&
-            fn->is_class_member) {
-            continue;
-        }
-        if (!first) {
-            result += ", ";
-        }
-        first = false;
-        result += param->is_mutable ? "MUTABLE " : "IMMUTABLE ";
-        result += param->is_reference ? "REFERENCE " : "VALUE ";
-        if (param->is_shadow) {
-            result += "SHADOW ";
-        }
-        result += textOf(param->name);
-        result += ": ";
-        result += renderType(param->type);
-        if (param->is_variadic) {
-            result += "...";
-        }
-    }
-    result += ") RETURNS IMMUTABLE ";
-    result += fn->return_is_reference ? "REFERENCE " : "VALUE ";
-    result += renderType(fn->return_type);
     return result;
+}
+
+void addNamedEndReference(Builder &builder, const std::string &name,
+                          ByteRange range, ReferenceRole role,
+                          std::size_t scope,
+                          std::size_t targetOffset) {
+    builder.addReference(name, range, role, "", scope);
+    if (!builder.out.file_.references.empty() &&
+        builder.lastReference().range.offset == range.offset) {
+        builder.lastReference().targetOffset = targetOffset;
+    }
 }
 
 Symbol functionSymbol(Builder &builder, const FreyaFunction *fn,
                       SymbolKind kind, const std::string &container,
-                      const std::string &receiverType) {
+                      const std::string &receiverType,
+                      const std::string &contextHeader = "",
+                      std::size_t parentOffset = 0) {
     Symbol symbol;
-    symbol.name =
-        fn->is_constructor ? "CONSTRUCTOR" : textOf(fn->name);
-    if (fn->is_property_setter &&
-        symbol.name.starts_with("$set$")) {
-        symbol.name = symbol.name.substr(5);
-    }
+    symbol.name = displayName(fn);
     symbol.kind = fn->is_property ? SymbolKind::Property : kind;
     symbol.uri = builder.out.uri_;
-    symbol.nameRange = builder.findName(fn->span.offset, symbol.name);
-    if (fn->is_constructor) {
-        symbol.nameRange = {fn->span.offset, 11}; /* constructor */
+    symbol.nameRange = fn->is_constructor
+                           ? ByteRange{fn->span.offset, 11}
+                           : builder.findName(fn->span.offset,
+                                              symbol.name);
+    std::size_t start = builder.declarationStart(fn->span.offset);
+    std::size_t end = logicalEnd(builder, fn->span.offset);
+    ByteRange endName;
+    if (fn->has_body) {
+        std::string endKind = fn->is_constructor
+                                  ? "CONSTRUCTOR"
+                                  : fn->is_property ? "PROPERTY"
+                                                    : "FUNCTION";
+        std::string endNameText =
+            fn->is_constructor ? "" : symbol.name;
+        std::size_t named = builder.namedEnd(
+            fn->span.offset, endKind, endNameText, endName);
+        if (named != 0) {
+            end = named;
+            if (!endNameText.empty()) {
+                addNamedEndReference(
+                    builder, endNameText, endName,
+                    fn->is_property ? ReferenceRole::Method
+                                    : ReferenceRole::Call,
+                    fn->span.offset, symbol.nameRange.offset);
+            }
+        }
     }
-    symbol.fullRange = {fn->span.offset, symbol.nameRange.length};
-    symbol.detail = functionDetail(fn, container);
+    symbol.fullRange = {start, end > start ? end - start : 1};
+    auto qualifyLine = [&](std::string line) {
+        if (!container.empty() && !fn->is_constructor &&
+            !fn->is_property) {
+            std::string needle = "FUNCTION " + symbol.name + "(";
+            std::size_t at = line.find(needle);
+            if (at != std::string::npos) {
+                std::string receiver =
+                    receiverType.empty() ? container : receiverType;
+                line.replace(at, needle.size(),
+                             "FUNCTION " + receiver + "::" +
+                                 symbol.name + "(");
+            }
+        }
+        return line;
+    };
+    symbol.detail = annotationPrefix(fn->annotations);
+    if (!contextHeader.empty()) {
+        symbol.detail += contextHeader + "\n";
+    }
+    symbol.detail += qualifyLine(functionLine(fn, true));
+    if (fn->is_property && !fn->is_property_setter) {
+        symbol.signature = "";
+    } else if (fn->is_constructor) {
+        symbol.signature = functionLine(fn, false) +
+                           " RETURNS IMMUTABLE VALUE " +
+                           receiverType;
+    } else {
+        symbol.signature = qualifyLine(functionLine(fn, false));
+    }
+    if (!contextHeader.empty() && !symbol.signature.empty()) {
+        symbol.signature = contextHeader + "\n" + symbol.signature;
+    }
     annotationReferences(builder, fn->annotations);
     symbol.documentation = builder.docComment(fn->span.offset);
     symbol.container = container;
+    symbol.parentOffset = parentOffset;
     symbol.typeName = receiverType;
+    symbol.visibility = fn->is_pub;
     symbol.isPublic = fn->is_pub != 0;
+    symbol.hasBody = fn->has_body != 0;
     symbol.isStatic = fn->is_static != 0;
     symbol.isAsync = fn->is_async != 0;
     symbol.isOverload = fn->is_overload != 0;
@@ -279,42 +572,28 @@ Symbol functionSymbol(Builder &builder, const FreyaFunction *fn,
     for (std::size_t i = 0; i < fn->params.count; i++) {
         const FreyaParam *param = vecAt<FreyaParam>(fn->params, i);
         symbol.parameterNames.push_back(textOf(param->name));
-        symbol.parameterTypes.push_back(
-            std::string(param->is_mutable ? "MUTABLE " : "IMMUTABLE ") +
-            (param->is_reference ? "REFERENCE " : "VALUE ") +
-            (param->is_shadow ? "SHADOW " : "") +
-            renderType(param->type));
+        symbol.parameterTypes.push_back(paramDetail(param));
+        if (textOf(param->name) == "SELF") {
+            symbol.isMutable = param->is_mutable != 0;
+            symbol.isReference = param->is_reference != 0;
+        }
     }
     return symbol;
 }
 
 void extractFunctionBody(Builder &builder, const FreyaFunction *fn,
-                         const std::string &container) {
-    std::size_t scope = fn->span.offset == 0 ? 1 : fn->span.offset;
-    for (std::size_t i = 0; i < fn->type_params.count; i++) {
-        const FreyaTypeParam *param =
-            vecAt<FreyaTypeParam>(fn->type_params, i);
-        Symbol symbol;
-        symbol.name = textOf(param->name);
-        symbol.kind = SymbolKind::TypeParameter;
-        symbol.uri = builder.out.uri_;
-        symbol.nameRange = rangeOf(param->span, symbol.name.size());
-        symbol.fullRange = symbol.nameRange;
-        symbol.detail = "type parameter " + symbol.name;
-        symbol.container = container;
-        symbol.scopeOffset = scope;
-        builder.out.file_.symbols.push_back(symbol);
-        for (std::size_t j = 0; j < param->bounds.count; j++) {
-            const FreyaBound *bound =
-                vecAt<FreyaBound>(param->bounds, j);
-            builder.addReference(
-                textOf(bound->trait_name),
-                rangeOf(bound->span,
-                        std::strlen(textOf(bound->trait_name).c_str())),
-                ReferenceRole::Type, textOf(bound->module_alias),
-                scope);
-        }
-    }
+                         const std::string &container,
+                         std::size_t parentScope = 0) {
+    std::size_t scope = builder.addScope(
+        fn->span.offset, parentScope,
+        builder.declarationStart(fn->span.offset));
+    std::size_t ownerOffset =
+        fn->is_constructor
+            ? fn->span.offset
+            : builder.findName(fn->span.offset, displayName(fn))
+                  .offset;
+    extractTypeParams(builder, fn->type_params, displayName(fn),
+                      ownerOffset, scope);
     for (std::size_t i = 0; i < fn->params.count; i++) {
         const FreyaParam *param = vecAt<FreyaParam>(fn->params, i);
         Symbol symbol;
@@ -325,12 +604,10 @@ void extractFunctionBody(Builder &builder, const FreyaFunction *fn,
         symbol.fullRange = symbol.nameRange;
         symbol.typeName = renderType(param->type);
         symbol.detail = annotationPrefix(param->annotations) +
-                        (param->is_mutable ? "MUTABLE " : "IMMUTABLE ") +
-                        (param->is_reference ? "REFERENCE " : "VALUE ") +
-                        (param->is_shadow ? "SHADOW " : "") +
-                        symbol.name + ": " + symbol.typeName;
+                        paramDetail(param);
         annotationReferences(builder, param->annotations);
         symbol.container = container;
+        symbol.parentOffset = ownerOffset;
         symbol.isMutable = param->is_mutable != 0;
         symbol.isReference = param->is_reference != 0;
         symbol.scopeOffset = scope;
@@ -340,6 +617,18 @@ void extractFunctionBody(Builder &builder, const FreyaFunction *fn,
     }
     walkType(builder, fn->return_type, scope);
     walkBlock(builder, fn->body, scope, container);
+    ByteRange endName;
+    std::size_t end = 0;
+    if (fn->has_body) {
+        end = builder.namedEnd(
+            fn->span.offset,
+            fn->is_constructor
+                ? "CONSTRUCTOR"
+                : (fn->is_property ? "PROPERTY" : "FUNCTION"),
+            fn->is_constructor ? "" : displayName(fn), endName);
+    }
+    if (end == 0) end = logicalEnd(builder, fn->span.offset);
+    builder.setScopeEnd(scope, end);
 }
 
 } // namespace
@@ -357,6 +646,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         entry.itemName = textOf(import->item_name);
         entry.alias = textOf(import->alias);
         entry.isPublic = import->is_pub != 0;
+        entry.visibility = import->is_pub;
         entry.synthetic = import->is_synthetic != 0;
         entry.range = {import->alias_span.offset,
                        import->alias_span.length};
@@ -365,16 +655,16 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             entry.itemName.empty()) {
             continue;
         }
+        std::size_t start =
+            builder.declarationStart(import->statement_span.offset);
         std::size_t lineEnd =
-            builder.statementEnd(import->statement_span.offset);
+            logicalEnd(builder, import->statement_span.offset);
         Symbol symbol;
         symbol.name = entry.alias;
         symbol.kind = SymbolKind::Module;
         symbol.uri = builder.out.uri_;
         symbol.nameRange = entry.range;
-        symbol.fullRange = {import->statement_span.offset,
-                            lineEnd -
-                                import->statement_span.offset};
+        symbol.fullRange = {start, lineEnd - start};
         symbol.detail = std::string(import->is_pub == 2
                                         ? "EXPORT "
                                         : import->is_pub == 1
@@ -385,6 +675,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         if (entry.alias != entry.itemName) {
             symbol.detail += " AS " + entry.alias;
         }
+        symbol.visibility = import->is_pub;
         symbol.isPublic = entry.isPublic;
         file.symbols.push_back(symbol);
     }
@@ -396,39 +687,45 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         entry.asName = textOf(use->as_name);
         entry.moduleAlias = entry.asName;
         entry.isPublic = use->is_pub != 0;
+        entry.visibility = use->is_pub;
         entry.range = {use->alias_span.offset,
                        use->alias_span.length};
         file.uses.push_back(entry);
-        /* The item name references the declaration or module
-           it binds, reached through the bound name. */
-        builder.addReference(
-            entry.name,
-            ByteRange{use->span.offset, use->span.length},
-            ReferenceRole::Qualified, entry.asName, 0);
+        if (!entry.name.empty()) {
+            builder.addReference(
+                entry.name,
+                ByteRange{use->span.offset, use->span.length},
+                ReferenceRole::Qualified, entry.asName, 0);
+        }
     }
 
-    /* Pass one: declaration signatures, so bodies resolve
-       against the whole file regardless of order. */
     struct Body {
         const FreyaFunction *fn;
         std::string container;
+        std::size_t parentScope;
     };
     std::vector<Body> bodies;
+    struct ClassInfo {
+        std::size_t offset;
+        std::size_t scope;
+        std::string header;
+        std::string form;
+    };
+    std::unordered_map<std::size_t, ClassInfo> classesBySpan;
+
     for (std::size_t i = 0; i < program.functions.count; i++) {
         const FreyaFunction *fn =
             vecAt<FreyaFunction>(program.functions, i);
         if (fn->is_comment_example) {
-            /* Documentation text, not navigable code: no
-               symbol and no references from the example. */
             continue;
         }
         if (fn->is_test || fn->is_setup || fn->is_teardown) {
-            bodies.push_back({fn, ""});
+            bodies.push_back({fn, "", 0});
             continue;
         }
         file.symbols.push_back(functionSymbol(
             builder, fn, SymbolKind::Function, "", ""));
-        bodies.push_back({fn, textOf(fn->name)});
+        bodies.push_back({fn, displayName(fn), 0});
     }
     for (std::size_t i = 0; i < program.structs.count; i++) {
         const FreyaStructDecl *decl =
@@ -436,6 +733,10 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         if (decl->is_builtin) {
             continue;
         }
+        std::string header = structHeader(decl);
+        std::size_t scope = builder.addScope(
+            decl->span.offset, 0,
+            builder.declarationStart(decl->span.offset));
         Symbol symbol;
         symbol.name = textOf(decl->name);
         symbol.kind = decl->is_class ? SymbolKind::Class
@@ -443,32 +744,36 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         symbol.uri = builder.out.uri_;
         symbol.nameRange =
             builder.findName(decl->span.offset, symbol.name);
-        symbol.fullRange = {decl->span.offset, symbol.name.size()};
-        symbol.detail = annotationPrefix(decl->annotations) +
-                        std::string(decl->is_pub ? "PUBLIC " : "PRIVATE ") +
-                        (decl->is_class ? "CLASS " : "STRUCTURE ") +
-                        symbol.name;
+        std::size_t start =
+            builder.declarationStart(decl->span.offset);
+        ByteRange endName;
+        std::size_t end = builder.namedEnd(
+            decl->span.offset,
+            decl->is_class ? "CLASS" : "STRUCTURE", symbol.name,
+            endName);
+        if (end == 0) {
+            end = logicalEnd(builder, decl->span.offset);
+        } else {
+            addNamedEndReference(builder, symbol.name, endName,
+                                 ReferenceRole::Type, scope,
+                                 symbol.nameRange.offset);
+        }
+        symbol.fullRange = {start, end - start};
+        builder.setScopeEnd(scope, end);
+        symbol.detail = annotationPrefix(decl->annotations) + header;
+        symbol.typeName = genericForm(symbol.name, decl->type_params);
         annotationReferences(builder, decl->annotations);
         symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.visibility = decl->is_pub;
         symbol.isPublic = decl->is_pub != 0;
         file.symbols.push_back(symbol);
-        for (std::size_t j = 0; j < decl->type_params.count; j++) {
-            const FreyaTypeParam *param =
-                vecAt<FreyaTypeParam>(decl->type_params, j);
-            Symbol typeParam;
-            typeParam.name = textOf(param->name);
-            typeParam.kind = SymbolKind::TypeParameter;
-            typeParam.uri = builder.out.uri_;
-            typeParam.nameRange =
-                rangeOf(param->span, typeParam.name.size());
-            typeParam.fullRange = typeParam.nameRange;
-            typeParam.detail = "type parameter " + typeParam.name;
-            typeParam.container = symbol.name;
-            typeParam.scopeOffset = decl->span.offset == 0
-                                        ? 1
-                                        : decl->span.offset;
-            file.symbols.push_back(typeParam);
+        if (decl->is_class) {
+            classesBySpan[decl->span.offset] = {
+                symbol.nameRange.offset, scope, header,
+                symbol.typeName};
         }
+        extractTypeParams(builder, decl->type_params, symbol.name,
+                          symbol.nameRange.offset, scope);
         for (std::size_t j = 0; j < decl->fields.count; j++) {
             const FreyaStructField *field =
                 vecAt<FreyaStructField>(decl->fields, j);
@@ -478,46 +783,51 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             member.uri = builder.out.uri_;
             member.nameRange =
                 rangeOf(field->span, member.name.size());
-            member.fullRange = member.nameRange;
+            std::size_t memberStart =
+                builder.declarationStart(field->span.offset);
+            std::size_t memberEnd =
+                logicalEnd(builder, field->span.offset);
+            member.fullRange = {memberStart,
+                                memberEnd - memberStart};
             member.typeName = renderType(field->type);
             member.detail = annotationPrefix(field->annotations) +
-                            (field->is_pub ? "PUBLIC " : "PRIVATE ") +
-                            (field->is_mutable ? "MUTABLE " : "IMMUTABLE ") +
-                            (field->is_reference ? "REFERENCE " : "VALUE ") +
-                            "FIELD " + member.name +
-                            ": " + member.typeName;
+                            header + "\n" +
+                            visibilityName(field->is_pub) + " " +
+                            bindingModeName(field->is_mutable != 0,
+                                            field->is_reference != 0) +
+                            " FIELD " + member.name + ": " +
+                            member.typeName;
             if (field->initializer != nullptr) {
-                /* The initializer as written, to the end of
-                   its first line: hover states the explicit
-                   default every construction evaluates. */
                 const std::string &source = builder.text();
                 std::size_t begin = field->initializer->span.offset;
                 if (begin < source.size()) {
-                    std::size_t end = source.find('\n', begin);
-                    if (end == std::string::npos) {
-                        end = source.size();
+                    std::size_t finish = source.find('\n', begin);
+                    if (finish == std::string::npos) {
+                        finish = source.size();
                     }
-                    while (end > begin &&
-                           (source[end - 1] == ' ' ||
-                            source[end - 1] == '\t' ||
-                            source[end - 1] == '\r')) {
-                        end--;
+                    while (finish > begin &&
+                           (source[finish - 1] == ' ' ||
+                            source[finish - 1] == '\t' ||
+                            source[finish - 1] == '\r')) {
+                        finish--;
                     }
-                    member.detail += " = " +
-                                     source.substr(begin, end - begin);
+                    member.detail +=
+                        " = " + source.substr(begin, finish - begin);
                 }
             }
             annotationReferences(builder, field->annotations);
             member.documentation =
                 builder.docComment(field->span.offset);
             member.container = symbol.name;
+            member.parentOffset = symbol.nameRange.offset;
+            member.visibility = field->is_pub;
             member.isPublic = field->is_pub != 0;
             member.isReference = field->is_reference != 0;
             member.isMutable = field->is_mutable != 0;
             file.symbols.push_back(member);
-            walkType(builder, field->type, 0);
+            walkType(builder, field->type, scope);
             if (field->initializer != nullptr) {
-                walkExpr(builder, field->initializer, 0);
+                walkExpr(builder, field->initializer, scope);
             }
         }
     }
@@ -527,20 +837,39 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         if (decl->is_builtin) {
             continue;
         }
+        std::string header = enumHeader(decl);
+        std::size_t scope = builder.addScope(
+            decl->span.offset, 0,
+            builder.declarationStart(decl->span.offset));
         Symbol symbol;
         symbol.name = textOf(decl->name);
         symbol.kind = SymbolKind::Enum;
         symbol.uri = builder.out.uri_;
         symbol.nameRange =
             builder.findName(decl->span.offset, symbol.name);
-        symbol.fullRange = {decl->span.offset, symbol.name.size()};
-        symbol.detail = annotationPrefix(decl->annotations) +
-                        std::string(decl->is_pub ? "PUBLIC " : "PRIVATE ") +
-                        "ENUMERATION " + symbol.name;
+        std::size_t start =
+            builder.declarationStart(decl->span.offset);
+        ByteRange endName;
+        std::size_t end = builder.namedEnd(
+            decl->span.offset, "ENUMERATION", symbol.name, endName);
+        if (end == 0) {
+            end = logicalEnd(builder, decl->span.offset);
+        } else {
+            addNamedEndReference(builder, symbol.name, endName,
+                                 ReferenceRole::Type, scope,
+                                 symbol.nameRange.offset);
+        }
+        symbol.fullRange = {start, end - start};
+        builder.setScopeEnd(scope, end);
+        symbol.detail = annotationPrefix(decl->annotations) + header;
+        symbol.typeName = genericForm(symbol.name, decl->type_params);
         annotationReferences(builder, decl->annotations);
         symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.visibility = decl->is_pub;
         symbol.isPublic = decl->is_pub != 0;
         file.symbols.push_back(symbol);
+        extractTypeParams(builder, decl->type_params, symbol.name,
+                          symbol.nameRange.offset, scope);
         for (std::size_t j = 0; j < decl->variants.count; j++) {
             const FreyaEnumVariant *variant =
                 vecAt<FreyaEnumVariant>(decl->variants, j);
@@ -550,19 +879,41 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
             member.uri = builder.out.uri_;
             member.nameRange =
                 rangeOf(variant->span, member.name.size());
-            member.fullRange = member.nameRange;
-            member.typeName = symbol.name;
+            std::size_t memberStart =
+                builder.declarationStart(variant->span.offset);
+            std::size_t memberEnd =
+                logicalEnd(builder, variant->span.offset);
+            member.fullRange = {memberStart,
+                                memberEnd - memberStart};
+            member.typeName = symbol.typeName;
             member.detail = annotationPrefix(variant->annotations) +
-                            symbol.name + "::" + member.name;
+                            header + "\n" + symbol.name + "::" +
+                            member.name;
             annotationReferences(builder, variant->annotations);
+            member.returnType =
+                "IMMUTABLE VALUE " + symbol.typeName;
             if (variant->payload != nullptr) {
-                member.detail +=
-                    "(" + renderType(variant->payload) + ")";
-                walkType(builder, variant->payload, 0);
+                std::string payload = renderType(variant->payload);
+                member.detail += "(" + payload + ")";
+                member.signature = symbol.name + "::" + member.name +
+                                   "(IMMUTABLE VALUE value: " +
+                                   payload +
+                                   ") RETURNS IMMUTABLE VALUE " +
+                                   symbol.typeName;
+                member.parameterNames.push_back("value");
+                member.parameterTypes.push_back(
+                    "IMMUTABLE VALUE value: " + payload);
+                walkType(builder, variant->payload, scope);
+            } else {
+                member.signature = symbol.name + "::" + member.name +
+                                   " RETURNS IMMUTABLE VALUE " +
+                                   symbol.typeName;
             }
             member.documentation =
                 builder.docComment(variant->span.offset);
             member.container = symbol.name;
+            member.parentOffset = symbol.nameRange.offset;
+            member.visibility = decl->is_pub;
             member.isPublic = symbol.isPublic;
             file.symbols.push_back(member);
         }
@@ -573,27 +924,50 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         if (decl->is_builtin) {
             continue;
         }
+        std::string header = traitHeader(decl);
+        std::size_t scope = builder.addScope(
+            decl->span.offset, 0,
+            builder.declarationStart(decl->span.offset));
         Symbol symbol;
         symbol.name = textOf(decl->name);
         symbol.kind = SymbolKind::Trait;
         symbol.uri = builder.out.uri_;
         symbol.nameRange =
             builder.findName(decl->span.offset, symbol.name);
-        symbol.fullRange = {decl->span.offset, symbol.name.size()};
-        symbol.detail = annotationPrefix(decl->annotations) +
-                        std::string(decl->is_pub ? "PUBLIC " : "PRIVATE ") +
-                        "TRAIT " + symbol.name;
+        std::size_t start =
+            builder.declarationStart(decl->span.offset);
+        ByteRange endName;
+        std::size_t end = builder.namedEnd(
+            decl->span.offset, "TRAIT", symbol.name, endName);
+        if (end == 0) {
+            end = logicalEnd(builder, decl->span.offset);
+        } else {
+            addNamedEndReference(builder, symbol.name, endName,
+                                 ReferenceRole::Type, scope,
+                                 symbol.nameRange.offset);
+        }
+        symbol.fullRange = {start, end - start};
+        builder.setScopeEnd(scope, end);
+        symbol.detail = annotationPrefix(decl->annotations) + header;
+        symbol.typeName = genericForm(symbol.name, decl->type_params);
         annotationReferences(builder, decl->annotations);
         symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.visibility = decl->is_pub;
         symbol.isPublic = decl->is_pub != 0;
         file.symbols.push_back(symbol);
+        extractTypeParams(builder, decl->type_params, symbol.name,
+                          symbol.nameRange.offset, scope);
+        for (std::size_t j = 0; j < decl->supertraits.count; j++) {
+            walkBound(builder,
+                      *vecAt<FreyaBound>(decl->supertraits, j), scope);
+        }
         for (std::size_t j = 0; j < decl->methods.count; j++) {
             const FreyaFunction *fn =
                 vecAt<FreyaFunction>(decl->methods, j);
             file.symbols.push_back(functionSymbol(
                 builder, fn, SymbolKind::Method, symbol.name,
-                symbol.name));
-            bodies.push_back({fn, symbol.name});
+                symbol.typeName, header, symbol.nameRange.offset));
+            bodies.push_back({fn, symbol.name, scope});
         }
     }
     for (std::size_t i = 0; i < program.implement_blocks.count; i++) {
@@ -603,23 +977,79 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         std::string receiverPattern =
             renderType(implement->receiver);
         if (receiver.empty()) {
+            receiver = baseTypeNameOfRendered(receiverPattern);
+        }
+        if (receiver.empty()) {
             receiver = receiverPattern;
         }
-        walkType(builder, implement->receiver, 0);
-        if (implement->trait_name != nullptr) {
-            builder.addReference(
-                textOf(implement->trait_name),
-                builder.findName(implement->span.offset,
-                                 textOf(implement->trait_name)),
-                ReferenceRole::Type,
-                textOf(implement->trait_module_alias), 0);
+        std::string header = implementHeader(implement);
+        std::size_t parentOffset = 0;
+        std::size_t parentScope = 0;
+        std::string context = header;
+        auto classInfo = classesBySpan.find(implement->span.offset);
+        bool classBody = implement->is_class_body != 0 &&
+                         classInfo != classesBySpan.end();
+        if (classBody) {
+            parentOffset = classInfo->second.offset;
+            parentScope = classInfo->second.scope;
+            context = classInfo->second.header;
+            receiverPattern = classInfo->second.form;
+        } else {
+            std::size_t scope = builder.addScope(
+                implement->span.offset, 0,
+                builder.declarationStart(implement->span.offset));
+            parentScope = scope;
+            Symbol symbol;
+            symbol.name = header;
+            symbol.kind = SymbolKind::Implement;
+            symbol.uri = builder.out.uri_;
+            symbol.nameRange = {implement->span.offset, 9};
+            std::size_t start =
+                builder.declarationStart(implement->span.offset);
+            ByteRange endName;
+            std::size_t end = builder.namedEnd(
+                implement->span.offset, "IMPLEMENT", receiver,
+                endName);
+            if (end == 0) {
+                end = logicalEnd(builder, implement->span.offset);
+            } else {
+                addNamedEndReference(builder, receiver, endName,
+                                     ReferenceRole::Type, scope,
+                                     symbol.nameRange.offset);
+            }
+            symbol.fullRange = {start, end - start};
+            builder.setScopeEnd(scope, end);
+            symbol.detail = header;
+            symbol.container = textOf(implement->trait_name);
+            symbol.typeName = receiverPattern;
+            symbol.receiverPattern = receiverPattern;
+            for (std::size_t k = 0;
+                 k < implement->type_params.count; k++) {
+                symbol.receiverTypeParams.push_back(textOf(
+                    vecAt<FreyaTypeParam>(implement->type_params, k)
+                        ->name));
+            }
+            symbol.isPublic = true;
+            file.symbols.push_back(symbol);
+            parentOffset = symbol.nameRange.offset;
+            extractTypeParams(builder, implement->type_params,
+                              receiver, parentOffset, scope);
+            walkType(builder, implement->receiver, scope);
+            if (implement->trait_name != nullptr) {
+                FreyaBound bound;
+                bound.trait_name = implement->trait_name;
+                bound.module_alias = implement->trait_module_alias;
+                bound.type_args = implement->trait_args;
+                bound.span = implement->span;
+                walkBound(builder, bound, scope);
+            }
         }
         for (std::size_t j = 0; j < implement->methods.count; j++) {
             const FreyaFunction *fn =
                 vecAt<FreyaFunction>(implement->methods, j);
             Symbol symbol = functionSymbol(
-                builder, fn, SymbolKind::Method, receiver,
-                receiverPattern);
+                builder, fn, SymbolKind::Method, receiverPattern,
+                receiverPattern, context, parentOffset);
             symbol.receiverPattern = receiverPattern;
             for (std::size_t k = 0;
                  k < implement->type_params.count; k++) {
@@ -628,7 +1058,7 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
                         ->name));
             }
             file.symbols.push_back(symbol);
-            bodies.push_back({fn, receiver});
+            bodies.push_back({fn, receiverPattern, parentScope});
         }
     }
     for (std::size_t i = 0; i < program.aliases.count; i++) {
@@ -640,14 +1070,17 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         symbol.uri = builder.out.uri_;
         symbol.nameRange =
             builder.findName(decl->span.offset, symbol.name);
-        symbol.fullRange = {decl->span.offset, symbol.name.size()};
+        std::size_t start =
+            builder.declarationStart(decl->span.offset);
+        std::size_t end = logicalEnd(builder, decl->span.offset);
+        symbol.fullRange = {start, end - start};
         symbol.typeName = renderType(decl->type);
         symbol.detail = annotationPrefix(decl->annotations) +
-                        std::string(decl->is_pub ? "PUBLIC " : "PRIVATE ") +
-                        "TYPE " + symbol.name + " = " +
-                        symbol.typeName;
+                        visibilityName(decl->is_pub) + " TYPE " +
+                        symbol.name + " = " + symbol.typeName;
         annotationReferences(builder, decl->annotations);
         symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.visibility = decl->is_pub;
         symbol.isPublic = decl->is_pub != 0;
         file.symbols.push_back(symbol);
         walkType(builder, decl->type, 0);
@@ -660,16 +1093,43 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
         symbol.kind = SymbolKind::Constant;
         symbol.uri = builder.out.uri_;
         symbol.nameRange =
-            builder.findName(decl->span.offset, symbol.name);
-        symbol.fullRange = {decl->span.offset, symbol.name.size()};
-        symbol.typeName = renderType(decl->type);
+            decl->name_span.length > 0
+                ? rangeOf(decl->name_span, symbol.name.size())
+                : builder.findName(decl->span.offset, symbol.name);
+        std::size_t start =
+            builder.declarationStart(decl->span.offset);
+        std::size_t end = logicalEnd(builder, decl->span.offset);
+        symbol.fullRange = {start, end - start};
+        symbol.typeName =
+            decl->type == nullptr ? "" : renderType(decl->type);
         symbol.detail = annotationPrefix(decl->annotations) +
-                        std::string(decl->is_pub ? "PUBLIC " : "PRIVATE ") +
-                        "CONSTANT " + symbol.name + ": " +
-                        symbol.typeName;
+                        visibilityName(decl->is_pub) + " " +
+                        bindingModeName(decl->is_mutable != 0,
+                                        decl->is_reference != 0) +
+                        " CONSTANT " + symbol.name;
+        if (!symbol.typeName.empty()) {
+            symbol.detail += ": " + symbol.typeName;
+        }
+        if (decl->value != nullptr) {
+            std::string value = literalText(decl->value);
+            if (value.empty()) {
+                const std::string &source = builder.text();
+                std::size_t begin = decl->value->span.offset;
+                std::size_t finish = logicalEnd(builder, begin);
+                if (begin < source.size() && finish > begin) {
+                    value = source.substr(begin, finish - begin);
+                }
+            }
+            if (!value.empty()) {
+                symbol.detail += " = " + value;
+            }
+        }
         annotationReferences(builder, decl->annotations);
         symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.visibility = decl->is_pub;
         symbol.isPublic = decl->is_pub != 0;
+        symbol.isMutable = decl->is_mutable != 0;
+        symbol.isReference = decl->is_reference != 0;
         file.symbols.push_back(symbol);
         walkType(builder, decl->type, 0);
         walkExpr(builder, decl->value, 0);
@@ -678,78 +1138,128 @@ void extractProgram(Builder &builder, const FreyaProgram &program) {
          i++) {
         const FreyaAnnotationDecl *decl =
             vecAt<FreyaAnnotationDecl>(program.annotation_decls, i);
+        std::size_t scope = builder.addScope(
+            decl->span.offset, 0,
+            builder.declarationStart(decl->span.offset));
         Symbol symbol;
         symbol.name = textOf(decl->name);
         symbol.kind = SymbolKind::Annotation;
         symbol.uri = builder.out.uri_;
         symbol.nameRange =
             builder.findName(decl->span.offset, symbol.name);
-        symbol.fullRange = {decl->span.offset, symbol.name.size()};
-        symbol.detail = std::string(decl->is_pub ? "PUBLIC " : "PRIVATE ") +
-                        "ANNOTATION " + symbol.name;
-        if (decl->params.count > 0) {
+        std::size_t start =
+            builder.declarationStart(decl->span.offset);
+        ByteRange endName;
+        std::size_t end = builder.namedEnd(
+            decl->span.offset, "ANNOTATION", symbol.name, endName);
+        if (end == 0) {
+            end = logicalEnd(builder, decl->span.offset);
+        } else {
+            addNamedEndReference(builder, symbol.name, endName,
+                                 ReferenceRole::Type, scope,
+                                 symbol.nameRange.offset);
+        }
+        symbol.fullRange = {start, end - start};
+        builder.setScopeEnd(scope, end);
+        std::vector<std::string> targets;
+        const struct {
+            int bit;
+            const char *name;
+        } targetNames[] = {
+            {FREYA_ANNOTATION_TARGET_FUNCTION, "FUNCTION"},
+            {FREYA_ANNOTATION_TARGET_METHOD, "METHOD"},
+            {FREYA_ANNOTATION_TARGET_TYPE, "TYPE"},
+            {FREYA_ANNOTATION_TARGET_FIELD, "FIELD"},
+            {FREYA_ANNOTATION_TARGET_PARAMETER, "PARAMETER"},
+            {FREYA_ANNOTATION_TARGET_VARIANT, "VARIANT"},
+            {FREYA_ANNOTATION_TARGET_CONSTANT, "CONSTANT"},
+        };
+        for (const auto &target : targetNames) {
+            if ((decl->targets & target.bit) != 0) {
+                targets.push_back(target.name);
+            }
+        }
+        std::vector<std::string> options;
+        if (!targets.empty()) {
+            std::string option = "target = ";
+            if (targets.size() > 1) {
+                option += "ARRAY ";
+                for (std::size_t j = 0; j < targets.size(); j++) {
+                    if (j > 0) {
+                        option += ", ";
+                    }
+                    option += targets[j];
+                }
+                option += " END";
+            } else {
+                option += targets.front();
+            }
+            options.push_back(option);
+        }
+        if (decl->retention_runtime >= 0) {
+            options.push_back(std::string("retention = ") +
+                              (decl->retention_runtime
+                                   ? "runtime"
+                                   : "source"));
+        }
+        if (decl->repeatable >= 0) {
+            options.push_back(std::string("repeatable = ") +
+                              (decl->repeatable ? "TRUE" : "FALSE"));
+        }
+        symbol.detail = std::string(visibilityName(decl->is_pub)) +
+                        " ANNOTATION " + symbol.name;
+        if (!options.empty()) {
             symbol.detail += "(";
-            for (std::size_t j = 0; j < decl->params.count; j++) {
-                const FreyaAnnotationParam *param =
-                    vecAt<FreyaAnnotationParam>(decl->params, j);
+            for (std::size_t j = 0; j < options.size(); j++) {
                 if (j > 0) {
                     symbol.detail += ", ";
                 }
-                symbol.detail += textOf(param->name);
-                symbol.detail += ": ";
-                symbol.detail += textOf(param->type_name);
-                if (param->has_default) {
-                    symbol.detail += " = ";
-                    FreyaAnnotationArg value = param->default_value;
-                    value.name = nullptr;
-                    symbol.detail += annotationArgText(&value);
-                }
+                symbol.detail += options[j];
             }
             symbol.detail += ")";
         }
-        symbol.detail += decl->retention_runtime
-                             ? " retention=runtime"
-                             : " retention=source";
+        symbol.detail += ":";
+        for (std::size_t j = 0; j < decl->params.count; j++) {
+            const FreyaAnnotationParam *param =
+                vecAt<FreyaAnnotationParam>(decl->params, j);
+            std::string line =
+                bindingModeName(param->is_mutable != 0,
+                                param->is_reference != 0) +
+                " " + textOf(param->name) + ": " +
+                textOf(param->type_name);
+            if (param->has_default) {
+                FreyaAnnotationArg value = param->default_value;
+                value.name = nullptr;
+                line += " = " + annotationArgText(&value);
+            }
+            symbol.detail += "\n\t" + line;
+            Symbol member;
+            member.name = textOf(param->name);
+            member.kind = SymbolKind::Parameter;
+            member.uri = builder.out.uri_;
+            member.nameRange =
+                rangeOf(param->span, member.name.size());
+            member.fullRange = member.nameRange;
+            member.detail = line;
+            member.typeName = textOf(param->type_name);
+            member.container = symbol.name;
+            member.parentOffset = symbol.nameRange.offset;
+            member.isMutable = param->is_mutable != 0;
+            member.isReference = param->is_reference != 0;
+            member.scopeOffset = scope;
+            file.symbols.push_back(member);
+        }
         symbol.documentation = builder.docComment(decl->span.offset);
+        symbol.visibility = decl->is_pub;
         symbol.isPublic = decl->is_pub != 0;
         file.symbols.push_back(symbol);
     }
 
-    /* Pass two: bodies, with every signature known. */
     for (const Body &body : bodies) {
-        extractFunctionBody(builder, body.fn, body.container);
+        extractFunctionBody(builder, body.fn, body.container,
+                            body.parentScope);
     }
-
-    /* Full ranges: a top-level declaration runs until the
-       next top-level declaration. Members run until the next
-       member of the same container. This bounds document
-       symbols and scope queries without inventing spans the
-       AST does not carry. */
-    std::vector<Symbol *> ordered;
-    for (Symbol &symbol : file.symbols) {
-        if (symbol.scopeOffset == 0) {
-            ordered.push_back(&symbol);
-        }
-    }
-    std::sort(ordered.begin(), ordered.end(),
-              [](const Symbol *left, const Symbol *right) {
-                  return left->fullRange.offset <
-                         right->fullRange.offset;
-              });
-    for (std::size_t i = 0; i < ordered.size(); i++) {
-        std::size_t end = builder.text().size();
-        for (std::size_t j = i + 1; j < ordered.size(); j++) {
-            if (ordered[j]->container == ordered[i]->container ||
-                ordered[i]->container.empty()) {
-                end = ordered[j]->fullRange.offset;
-                break;
-            }
-        }
-        if (end > ordered[i]->fullRange.offset) {
-            ordered[i]->fullRange.length =
-                end - ordered[i]->fullRange.offset;
-        }
-    }
+    builder.closeAllScopes();
 }
 
 } // namespace detail

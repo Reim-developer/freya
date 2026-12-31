@@ -56,6 +56,7 @@ int semanticTypeFor(SymbolKind kind) {
     case SymbolKind::Method: return 12;
     case SymbolKind::Constant: return 8;
     case SymbolKind::Annotation: return 19; /* decorator */
+    case SymbolKind::Implement: return 0;
     }
     return 8;
 }
@@ -76,6 +77,9 @@ JsonBuilder::Value Features::semanticTokens(
     FeatureResolver resolver(*this);
     std::set<std::size_t> classified;
     for (const Symbol &symbol : snapshot->file().symbols) {
+        if (symbol.kind == SymbolKind::Implement) {
+            continue; /* selection range is the keyword */
+        }
         int modifiers = 1; /* declaration */
         if (symbol.kind == SymbolKind::Constant ||
             (symbol.kind == SymbolKind::Variable &&
@@ -111,7 +115,10 @@ JsonBuilder::Value Features::semanticTokens(
             if (declarations.front().kind == SymbolKind::Constant) {
                 modifiers |= 2;
             }
-        } else if (isBuiltinName(ref.name)) {
+            if (isSynthetic(declarations.front())) {
+                modifiers |= 16; /* defaultLibrary */
+            }
+        } else if (builtinNamed(ref.name) != nullptr) {
             type = 11;
             modifiers |= 16;
         } else if (std::find(builtinTypes().begin(),
@@ -399,26 +406,37 @@ JsonBuilder::Value Features::codeActions(
         document.offsetAt(range.start, encoding_).value_or(0);
     std::size_t end = document.offsetAt(range.end, encoding_)
                           .value_or(snapshot->text().size());
+    auto addActionMulti =
+        [&](const std::string &title, const std::string &kind,
+            const std::vector<std::pair<ByteRange, std::string>>
+                &actionEdits) {
+            JsonBuilder::Value action = json.object();
+            json.add(action, "title", json.string(title));
+            json.add(action, "kind", json.string(kind));
+            JsonBuilder::Value edit = json.object();
+            JsonBuilder::Value changes = json.object();
+            JsonBuilder::Value edits = json.array();
+            for (const auto &[editRange, newText] : actionEdits) {
+                JsonBuilder::Value textEdit = json.object();
+                json.add(textEdit, "range",
+                         rangeJson(json,
+                                   document.rangeOf(
+                                       editRange.offset,
+                                       editRange.length,
+                                       encoding_)));
+                json.add(textEdit, "newText",
+                         json.string(newText));
+                json.push(edits, textEdit);
+            }
+            json.add(changes, snapshot->uri(), edits);
+            json.add(edit, "changes", changes);
+            json.add(action, "edit", edit);
+            json.push(result, action);
+        };
     auto addAction = [&](const std::string &title,
                          const std::string &kind, ByteRange editRange,
                          const std::string &newText) {
-        JsonBuilder::Value action = json.object();
-        json.add(action, "title", json.string(title));
-        json.add(action, "kind", json.string(kind));
-        JsonBuilder::Value edit = json.object();
-        JsonBuilder::Value changes = json.object();
-        JsonBuilder::Value edits = json.array();
-        JsonBuilder::Value textEdit = json.object();
-        json.add(textEdit, "range",
-                 rangeJson(json, document.rangeOf(editRange.offset,
-                                                  editRange.length,
-                                                  encoding_)));
-        json.add(textEdit, "newText", json.string(newText));
-        json.push(edits, textEdit);
-        json.add(changes, snapshot->uri(), edits);
-        json.add(edit, "changes", changes);
-        json.add(action, "edit", edit);
-        json.push(result, action);
+        addActionMulti(title, kind, {{editRange, newText}});
     };
     for (const Diagnostic &diagnostic : diagnostics) {
         if (diagnostic.range.offset < start ||
@@ -430,12 +448,30 @@ JsonBuilder::Value Features::codeActions(
                 "must declare 'PRIVATE', 'PUBLIC', or "
                 "'EXPORT'") !=
             std::string::npos) {
+            std::size_t insert = diagnostic.range.offset;
+            {
+                const std::string &text = snapshot->text();
+                std::size_t lineStart =
+                    text.rfind('\n', insert == 0 ? 0 : insert - 1);
+                lineStart = lineStart == std::string::npos
+                                ? 0
+                                : lineStart + 1;
+                std::string prefix =
+                    text.substr(lineStart, insert - lineStart);
+                /* Only prefix words may precede the keyword;
+                   visibility goes before GENERIC and friends,
+                   after indentation. */
+                std::size_t first =
+                    prefix.find_first_not_of(" \t");
+                if (first != std::string::npos)
+                    insert = lineStart + first;
+            }
             addAction("Declare 'PUBLIC'", "quickfix",
-                      {diagnostic.range.offset, 0}, "PUBLIC ");
+                      {insert, 0}, "PUBLIC ");
             addAction("Declare 'PRIVATE'", "quickfix",
-                      {diagnostic.range.offset, 0}, "PRIVATE ");
+                      {insert, 0}, "PRIVATE ");
             addAction("Declare 'EXPORT'", "quickfix",
-                      {diagnostic.range.offset, 0}, "EXPORT ");
+                      {insert, 0}, "EXPORT ");
             continue;
         }
         if (diagnostic.message.find("because it is immutable") !=
@@ -444,38 +480,41 @@ JsonBuilder::Value Features::codeActions(
                 std::string::npos ||
             diagnostic.message.find("cannot rebind reference") !=
                 std::string::npos) {
-            /* Insert 'mutable ' before the declaration when the
-               binding declaration is in this file. */
             ByteRange word;
             std::string name = wordAt(
                 snapshot->text(), diagnostic.range.offset, word);
-            if (!name.empty()) {
-                std::string needle = "VARIABLE " + name;
-                std::size_t at = snapshot->text().find(needle);
-                if (at != std::string::npos &&
-                    (at == 0 ||
-                     snapshot->text().compare(
-                         at >= 8 ? at - 8 : 0, 8, "MUTABLE ") != 0)) {
-                    /* A reference variable takes 'mutable'
-                       before 'reference', never between
-                       'reference' and 'variable'. */
-                    bool reference =
-                        at >= 10 &&
-                        snapshot->text().compare(at - 10, 10,
-                                                "REFERENCE ") == 0;
-                    std::size_t insert = reference ? at - 10 : at;
-                    if (!reference ||
-                        insert == 0 ||
-                        snapshot->text().compare(
-                            insert >= 8 ? insert - 8 : 0, 8,
-                            "MUTABLE ") != 0) {
+            FeatureResolver resolver(*this);
+            auto occurrence =
+                resolver.occurrenceAt(snapshot, word.offset);
+            if (!name.empty() &&
+                occurrence.declarations.size() == 1) {
+                const Symbol &decl = occurrence.declarations.front();
+                if (decl.uri == snapshot->uri() &&
+                    (decl.kind == SymbolKind::Variable ||
+                     decl.kind == SymbolKind::Parameter) &&
+                    !decl.isMutable) {
+                    /* Replace the IMMUTABLE token of this
+                       declaration, preserving VALUE/REFERENCE
+                       and SHADOW. Search backwards on the
+                       declaration line only. */
+                    const std::string &text = snapshot->text();
+                    std::size_t lineStart = text.rfind(
+                        '\n', decl.nameRange.offset == 0
+                                  ? 0
+                                  : decl.nameRange.offset - 1);
+                    lineStart = lineStart == std::string::npos
+                                    ? 0
+                                    : lineStart + 1;
+                    std::string line = text.substr(
+                        lineStart,
+                        decl.nameRange.offset - lineStart);
+                    std::size_t at = line.rfind("IMMUTABLE");
+                    if (at != std::string::npos) {
                         addAction(
-                            "Declare '" + name + "' as '" +
-                                (reference
-                                     ? "MUTABLE REFERENCE VARIABLE"
-                                     : "MUTABLE VALUE VARIABLE") +
-                                "'",
-                            "quickfix", {insert, 0}, "MUTABLE ");
+                            "Declare '" + name +
+                                "' as MUTABLE (replace IMMUTABLE)",
+                            "quickfix",
+                            {lineStart + at, 9}, "MUTABLE");
                     }
                 }
             }
@@ -490,11 +529,12 @@ JsonBuilder::Value Features::codeActions(
                 quote != std::string::npos) {
                 std::string type = diagnostic.help.substr(
                     colon + 2, quote - colon - 2);
-                /* Strip any example suffix after the type. */
-                std::size_t space = type.find(' ');
-                if (space != std::string::npos) {
-                    type = type.substr(0, space);
-                }
+                /* Preserve the full written type: ARRAY OF
+                   integer, Maybe OF integer, Map OF string
+                   TO integer, Function(...) RETURNS .... */
+                while (!type.empty() &&
+                       (type.back() == ' ' || type.back() == '\t'))
+                    type.pop_back();
                 if (!type.empty() && type != "type") {
                     addAction("Add type annotation ': " + type + "'",
                               "quickfix",
@@ -539,8 +579,9 @@ JsonBuilder::Value Features::codeActions(
         addAction("Change to '" + suggestion + "'", "quickfix", word,
                   suggestion);
     }
-    /* Missing import: an unknown name that a workspace file
-       exports can be imported explicitly. */
+    /* Missing import: offer every viable candidate as its
+       own explicitly titled action; never silently choose
+       the first module exporting the name. */
     for (const Diagnostic &diagnostic : diagnostics) {
         if (diagnostic.range.offset < start ||
             diagnostic.range.offset > end) {
@@ -553,7 +594,14 @@ JsonBuilder::Value Features::codeActions(
                                 std::string::npos) {
             continue;
         }
-        for (const auto &file : index_.allFiles()) {
+        struct Candidate {
+            std::string importPath;
+            std::string detail;
+        };
+        std::vector<Candidate> candidates;
+        std::set<std::string> seenPaths;
+        for (const auto &file :
+             index_.allFilesIncludingDetached()) {
             if (file->uri() == snapshot->uri() ||
                 file->path().empty()) {
                 continue;
@@ -561,59 +609,83 @@ JsonBuilder::Value Features::codeActions(
             for (const Symbol &symbol : file->file().symbols) {
                 if (symbol.name == name && symbol.isPublic &&
                     symbol.scopeOffset == 0 &&
-                    symbol.container.empty()) {
-                    /* Only a module the declared tree names
-                       can be imported; an undeclared file
-                       beside the importer is not guessed. */
+                    symbol.container.empty() &&
+                    symbol.kind != SymbolKind::Implement &&
+                    symbol.kind != SymbolKind::Module) {
                     std::string importPath =
                         index_.importPathForFile(snapshot->path(),
                                                  file->path());
-                    if (importPath.empty()) {
+                    if (importPath.empty() ||
+                        !seenPaths.insert(importPath).second) {
                         continue;
                     }
-                    std::size_t cut = importPath.rfind("::");
-                    std::string stem =
-                        cut == std::string::npos
-                            ? importPath
-                            : importPath.substr(cut + 2);
-                    std::string parent =
-                        cut == std::string::npos
-                            ? importPath
-                            : importPath.substr(0, cut);
-                    if (!isValidIdentifier(stem)) {
-                        continue;
-                    }
-                    bool alreadyImported = false;
-                    for (const Import &import :
-                         snapshot->file().imports) {
-                        if (import.alias == stem ||
-                            (import.path == importPath &&
-                             import.itemName == name)) {
-                            alreadyImported = true;
-                        }
-                    }
-                    if (alreadyImported) {
-                        continue;
-                    }
-                    addAction("Import '" + name + "' from " +
-                                  importPath,
-                              "quickfix", {0, 0},
-                              "FROM " + importPath + " IMPORT " +
-                                  name + "\n");
-                    addAction("Import '" + name + "' from library " +
-                                  importPath + " as " + stem +
-                                  " and qualify the use",
-                              "quickfix", {0, 0},
-                              "FROM " + parent + " IMPORT " +
-                                  stem + "\n");
-                    addAction("Qualify as " + stem + "::" + name,
-                              "quickfix", word, stem + "::" + name);
-                    goto nextDiagnostic;
+                    candidates.push_back(
+                        {importPath, symbol.detail});
                 }
             }
         }
-    nextDiagnostic:
-        continue;
+        std::sort(candidates.begin(), candidates.end(),
+                  [](const Candidate &a, const Candidate &b) {
+                      return a.importPath < b.importPath;
+                  });
+        for (const Candidate &candidate : candidates) {
+            const std::string &importPath = candidate.importPath;
+            std::size_t cut = importPath.rfind("::");
+            std::string stem = cut == std::string::npos
+                                   ? importPath
+                                   : importPath.substr(cut + 2);
+            std::string parent = cut == std::string::npos
+                                     ? importPath
+                                     : importPath.substr(0, cut);
+            if (!isValidIdentifier(stem)) {
+                continue;
+            }
+            bool directBound = false;
+            bool stemBoundElsewhere = false;
+            bool stemBoundSame = false;
+            for (const Import &import : snapshot->file().imports) {
+                if (import.path == importPath &&
+                    import.itemName == name) {
+                    directBound = true;
+                }
+                if (import.alias == name &&
+                    !(import.path == importPath &&
+                      import.itemName == name)) {
+                    directBound = true;
+                }
+                if (import.alias == stem) {
+                    if (import.path == parent &&
+                        import.itemName == stem) {
+                        stemBoundSame = true;
+                    } else {
+                        stemBoundElsewhere = true;
+                    }
+                }
+            }
+            if (!directBound) {
+                addAction("Import '" + name + "' from " +
+                              importPath + " (" +
+                              candidate.detail + ")",
+                          "quickfix", {0, 0},
+                          "FROM " + importPath + " IMPORT " +
+                              name + "\n");
+            }
+            if (!stemBoundElsewhere) {
+                std::vector<std::pair<ByteRange, std::string>>
+                    edits;
+                if (!stemBoundSame) {
+                    edits.push_back(
+                        {{0, 0}, "FROM " + parent + " IMPORT " +
+                                     stem + "\n"});
+                }
+                edits.push_back({word, stem + "::" + name});
+                addActionMulti(
+                    "Import " + importPath + " as " + stem +
+                        " and qualify as " + stem + "::" + name +
+                        " (" + candidate.detail + ")",
+                    "quickfix", edits);
+            }
+        }
     }
     return result;
 }

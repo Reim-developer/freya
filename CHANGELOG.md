@@ -24,6 +24,30 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- FreyaLSP symbol surfaces preserve the written declaration.
+  Hover, completion, signature help, definition, references,
+  highlight, rename, and document symbols now keep exact
+  visibility, `GENERIC` and `WHERE` bounds, binding modes,
+  `RETURNS` mode, `IMPLEMENT` receiver and trait context,
+  lambda captures, `SELECT` binding mode and inferred type,
+  and generic `OF` forms for `Task`, `Channel`, and the
+  other builtin types. Core methods complete, hover, and
+  give signature help with receiver type parameters
+  substituted, including `Task`, `Channel`, `Future`,
+  `JoinHandle`, and `Callback` receivers; builtin functions
+  including `panic` and the numeric conversions, builtin
+  traits, and `JsonValue` with its variants are known, while
+  `typing::AnyType` navigates to its standard library
+  declaration. Member lookup no longer falls back to a
+  same-named member of another type, locals no longer leak
+  out of lambda, match, select, loop, and block scopes, and
+  named `END` names resolve to their declaration. Import
+  quickfixes offer every declared candidate explicitly,
+  direct or qualified, instead of silently choosing the
+  first module; mutability and type-annotation quickfixes
+  edit the resolved declaration and preserve the full
+  written type.
+
 - Hashing a deeply nested map key or set element no longer
   recurses with its depth, and a recursive enumeration is a
   hashable key type. Hashing a key nested 200,000 levels deep

@@ -16,16 +16,16 @@ freya lsp
 | Feature | Behavior |
 | --- | --- |
 | Diagnostics | The real loader and checker run on every open and change, including test blocks. Warnings (`W2001`, `W2002`) publish at severity 2. A module file needs no `main`. Diagnostics in imported files are reported against those files, not the importer. A file outside every module tree gets one `E1901` diagnostic and no services (see Module trees). |
-| Hover | Signature, doc comment, and inferred-type notes for declarations, locals, builtins, and imported symbols. An annotated declaration shows its annotations; builtin and custom annotation names hover with their declaration. |
-| Definition | Across imports (whole-module, declaration, and `AS` alias bindings), `PUBLIC` and `EXPORT` re-exports, methods, fields, enumeration variants, and into standard library modules. |
+| Hover | Written signature, doc comment, and inferred-type notes for declarations, locals, builtins, core methods, and imported symbols. Visibility (`PRIVATE`, `PUBLIC`, `EXPORT`), `GENERIC` and `WHERE` bounds, binding modes, `RETURNS` mode, `IMPLEMENT` receiver and trait, lambda `CAPTURE` lists, `SELECT` binding mode and type, and generic `OF` forms such as `Task OF T`, `Channel OF T`, and `JsonValue` variants are preserved. `typing::AnyType` resolves to its standard library declaration. An annotated declaration shows its annotations; builtin and custom annotation names hover with their declaration. |
+| Definition | Across imports (whole-module, declaration, and `AS` alias bindings), `PUBLIC` and `EXPORT` re-exports, methods, fields, enumeration variants, named `END` names, and into standard library modules. Builtin functions, builtin types including `JsonValue`, and core methods have no source declaration, so definition returns null for them instead of inventing a location. |
 | References and highlight | Semantic: occurrences resolve through scope, imports, and containers. Comments, strings, and shadowed bindings are never matches. |
 | Rename | Workspace-wide `WorkspaceEdit` with per-document versions, with `prepareRename`. Invalid names and language-fixed names are rejected with an error. |
-| Completion | Keywords, builtins, locals in scope, declarations, module members after a bound module name (`alias::`), fields, methods, and core methods after `.`, and builtin and custom annotations inside an `ANNOTATIONS` block. |
-| Signature help | Active parameter tracking inside a call. |
-| Document and workspace symbols | Hierarchical outline per file; workspace search over the background index. |
+| Completion | Keywords, builtin functions and types with their generic forms, locals, parameters, and type parameters in the cursor scope only, top-level and imported declarations with their written signatures, module members after a bound module name (`alias::`), enumeration variants after a resolved type name, and fields, methods, and core methods for the receiver type after `.`. An unknown receiver completes nothing rather than every member in the file. Builtin and custom annotations complete inside an `ANNOTATIONS` block. |
+| Signature help | Active parameter tracking inside a call, including generic functions, implement and trait methods without the `SELF` parameter, constructors, enumeration variant payloads, anonymous-function values with their captures, builtin functions, and core methods with receiver type parameters substituted. |
+| Document and workspace symbols | Hierarchical outline per file with `IMPLEMENT` blocks and type parameters as children of their declaration; workspace search over the background index. |
 | Semantic tokens | Full and range requests, classified from the token stream and symbol resolution. |
 | Inlay hints | Parameter names at call sites and inferred types for bindings without an annotation. |
-| Code actions | The checker's did-you-mean suggestion as a quickfix, and importing an exported workspace symbol. |
+| Code actions | The checker's did-you-mean suggestion, visibility, mutability, and full type-annotation quickfixes, and importing an exported workspace symbol. When several declared modules export the unknown name, every candidate is offered as its own titled action, direct or qualified; no candidate is silently chosen. |
 | Formatting | The canonical `freya fmt` layout as one whole-document edit. |
 
 Synchronization is incremental with document versions.
@@ -278,18 +278,27 @@ FreeBSD tier-2 builds, runs the full server.
 ## Limits
 
 - A receiver whose type cannot be determined from a declared
-  or inferred local type completes from member names in the
-  file, and definition may offer every declaration with that
-  member name.
-- An `[auto capture]` anonymous function shows an inlay
-  hint naming the bindings it captures, with `(shared cell)`
-  after each `MUTABLE VALUE VARIABLE` capture, under the `typeHints`
-  option. Capture-list names are references: hover,
-  definition, references, and rename treat them as uses of
-  the captured binding.
-- Type inference for inlay hints is deliberately shallow:
-  literals, known calls, constructions, and simple operators.
-  When it is unsure, it shows nothing.
+  or inferred type offers no member completion and no member
+  definition, rather than guessing a same-named member of
+  another type.
+- Builtin functions, builtin types including `JsonValue`,
+  builtin traits, and core methods hover, complete, take
+  part in references and highlight, and give signature help,
+  but they have no source declaration: definition returns
+  null and rename is rejected as language-fixed.
+  `typing::AnyType` and `typing::Convert` are ordinary
+  standard library declarations and navigate normally.
+- An `AUTO CAPTURE` anonymous function shows an inlay hint
+  naming the bindings it captures, with `(shared cell)`
+  after each `MUTABLE VALUE VARIABLE` capture, under the
+  `typeHints` option. Capture-list names are references:
+  hover, definition, references, and rename treat them as
+  uses of the captured binding, and a variable holding an
+  anonymous function hovers with its capture list.
+- Type inference is deliberately shallow: literals, known
+  calls, constructions, core-method results, channel and
+  `SELECT` results, and simple operators. When it is
+  unsure, it shows nothing instead of an invented type.
 
 ---
 

@@ -101,6 +101,15 @@ public:
        file is not offered to references, rename, or
        workspace search either. */
     std::vector<std::shared_ptr<const ParsedAst>> allFiles();
+    /* Every indexed file, detached included: an import
+       quickfix offers declared crates nobody imports yet,
+       which linkage correctly calls detached until the
+       import lands. Callers must still prove a declared
+       import path before offering a file. */
+    std::vector<std::shared_ptr<const ParsedAst>>
+    allFilesIncludingDetached() const {
+        return allFilesRaw();
+    }
 
     void setWorkspaceRoots(std::vector<std::string> roots);
     Linkage linkage(const std::string &path);

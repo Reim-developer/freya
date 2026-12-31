@@ -21,7 +21,8 @@ namespace {
 
 bool isTopLevelKind(SymbolKind kind) {
     return kind != SymbolKind::Parameter &&
-           kind != SymbolKind::Variable;
+           kind != SymbolKind::Variable &&
+           kind != SymbolKind::TypeParameter;
 }
 
 } // namespace
@@ -39,24 +40,42 @@ JsonBuilder::Value Features::documentSymbols(
     };
     std::vector<const Symbol *> symbols;
     for (const Symbol &symbol : snapshot->file().symbols) {
-        if (symbol.scopeOffset == 0 && isTopLevelKind(symbol.kind)) {
+        if (symbol.kind == SymbolKind::Parameter ||
+            symbol.kind == SymbolKind::Variable ||
+            symbol.kind == SymbolKind::Module) {
+            continue;
+        }
+        /* Top-level and members have scope 0; type
+           parameters carry their declaring scope and belong
+           as children of that declaration. */
+        if (symbol.scopeOffset == 0 ||
+            symbol.kind == SymbolKind::TypeParameter) {
             symbols.push_back(&symbol);
         }
     }
     std::sort(symbols.begin(), symbols.end(),
               [](const Symbol *left, const Symbol *right) {
+                  if (left->fullRange.offset !=
+                      right->fullRange.offset)
+                      return left->fullRange.offset <
+                             right->fullRange.offset;
                   return left->nameRange.offset <
                          right->nameRange.offset;
               });
+    auto containerName = [&](const Symbol *symbol) {
+        if (!symbol->container.empty()) return symbol->container;
+        return std::string();
+    };
     if (!hierarchical) {
         for (const Symbol *symbol : symbols) {
             JsonBuilder::Value item = json.object();
             json.add(item, "name", json.string(symbol->name));
             json.add(item, "kind",
                      json.integer(lspSymbolKind(symbol->kind)));
-            if (!symbol->container.empty()) {
+            std::string container = containerName(symbol);
+            if (!container.empty()) {
                 json.add(item, "containerName",
-                         json.string(symbol->container));
+                         json.string(container));
             }
             json.add(item, "location",
                      locationJson(json, snapshot->uri(),
@@ -66,15 +85,17 @@ JsonBuilder::Value Features::documentSymbols(
         }
         return result;
     }
-    std::map<std::string, JsonBuilder::Value> parents;
-    std::vector<const Symbol *> roots;
+    std::map<std::size_t, const Symbol *> byOffset;
     for (const Symbol *symbol : symbols) {
-        if (symbol->container.empty()) {
-            roots.push_back(symbol);
-        }
+        byOffset.emplace(symbol->nameRange.offset, symbol);
+        /* Implement parent identity is its keyword offset,
+           which is also its selection range. */
+        byOffset.emplace(symbol->fullRange.offset, symbol);
     }
-    std::function<JsonBuilder::Value(const Symbol *)> build =
-        [&](const Symbol *symbol) {
+    std::function<JsonBuilder::Value(const Symbol *,
+                                     std::set<std::size_t> &)>
+        build = [&](const Symbol *symbol,
+                    std::set<std::size_t> &visiting) {
             JsonBuilder::Value item = json.object();
             json.add(item, "name", json.string(symbol->name));
             json.add(item, "detail", json.string(symbol->detail));
@@ -84,32 +105,63 @@ JsonBuilder::Value Features::documentSymbols(
             json.add(item, "selectionRange",
                      rangeOf(symbol->nameRange));
             JsonBuilder::Value children = json.array();
+            visiting.insert(symbol->nameRange.offset);
             for (const Symbol *child : symbols) {
-                if (child->container == symbol->name &&
-                    child != symbol) {
-                    json.push(children, build(child));
+                if (child == symbol ||
+                    visiting.count(child->nameRange.offset)) {
+                    continue;
+                }
+                bool isChild = false;
+                if (child->parentOffset != 0 &&
+                    (child->parentOffset ==
+                         symbol->nameRange.offset ||
+                     (symbol->kind == SymbolKind::Implement &&
+                      child->parentOffset ==
+                          symbol->fullRange.offset))) {
+                    isChild = true;
+                } else if (child->parentOffset == 0 &&
+                           !child->container.empty() &&
+                           child->container == symbol->name &&
+                           symbol->kind != SymbolKind::Implement) {
+                    /* Legacy members without parent identity:
+                       only attach when this is the sole
+                       declaration of that container name. */
+                    int sameName = 0;
+                    for (const Symbol *other : symbols)
+                        if (other->name == symbol->name &&
+                            other->container.empty())
+                            sameName++;
+                    isChild = sameName == 1;
+                }
+                if (isChild) {
+                    json.push(children, build(child, visiting));
                 }
             }
+            visiting.erase(symbol->nameRange.offset);
             json.add(item, "children", children);
             return item;
         };
-    for (const Symbol *root : roots) {
-        json.push(result, build(root));
-    }
-    /* Members whose container is an implement receiver declared
-       elsewhere still belong in the outline. */
+    std::set<std::size_t> emitted;
     for (const Symbol *symbol : symbols) {
-        if (symbol->container.empty()) {
-            continue;
-        }
         bool hasParent = false;
-        for (const Symbol *root : roots) {
-            if (root->name == symbol->container) {
-                hasParent = true;
-            }
+        if (symbol->parentOffset != 0 &&
+            byOffset.count(symbol->parentOffset) &&
+            byOffset[symbol->parentOffset] != symbol) {
+            hasParent = true;
         }
-        if (!hasParent) {
-            json.push(result, build(symbol));
+        if (!hasParent && symbol->parentOffset == 0 &&
+            !symbol->container.empty()) {
+            int sameName = 0;
+            for (const Symbol *other : symbols)
+                if (other->name == symbol->container &&
+                    other->container.empty())
+                    sameName++;
+            hasParent = sameName == 1;
+        }
+        if (!hasParent &&
+            emitted.insert(symbol->nameRange.offset).second) {
+            std::set<std::size_t> visiting;
+            json.push(result, build(symbol, visiting));
         }
     }
     return result;
@@ -157,11 +209,14 @@ JsonBuilder::Value Features::workspaceSymbols(
         for (const Symbol &symbol : file->file().symbols) {
             if (symbol.scopeOffset != 0 ||
                 !isTopLevelKind(symbol.kind) ||
-                symbol.kind == SymbolKind::Module) {
+                symbol.kind == SymbolKind::Module ||
+                symbol.kind == SymbolKind::Implement) {
                 continue;
             }
             if (!needle.empty() &&
-                !containsLowered(symbol.name, needle)) {
+                !containsLowered(symbol.name, needle) &&
+                !containsLowered(symbol.container, needle) &&
+                !containsLowered(symbol.detail, needle)) {
                 continue;
             }
             if (!document.has_value()) {
@@ -221,94 +276,13 @@ int completionKind(SymbolKind kind) {
     case SymbolKind::TypeParameter:
         return 25;
     case SymbolKind::Module:
+    case SymbolKind::Implement:
         return 9;
     case SymbolKind::Parameter:
     case SymbolKind::Variable:
         return 6;
     }
     return 6;
-}
-
-const std::vector<std::string> &coreMethodsFor(
-    const std::string &typeName) {
-    static const std::vector<std::string> stringMethods = {
-        "split", "trim", "starts_with", "ends_with", "contains",
-        "replace", "upper", "lower", "parse_integer", "parse_float",
-        "parse_i32", "parse_u32", "parse_u64", "parse_f32",
-        "byte_len", "bytes", "byte_at", "characters",
-    };
-    static const std::vector<std::string> arrayMethods = {
-        "push", "pop", "insert", "remove", "contains", "sort",
-        "reverse", "join", "is_empty", "clear",
-    };
-    static const std::vector<std::string> mapMethods = {
-        "get", "get_or", "insert", "remove", "contains", "keys",
-        "values",
-        "entries", "is_empty", "clear",
-    };
-    static const std::vector<std::string> setMethods = {
-        "add", "remove", "contains", "elements", "is_empty",
-        "clear",
-    };
-    static const std::vector<std::string> optionMethods = {
-        "is_some", "is_none", "value_or", "map",
-        "and_then",
-    };
-    static const std::vector<std::string> resultMethods = {
-        "is_success", "is_failure", "value_or", "map",
-        "and_then",
-    };
-    static const std::vector<std::string> iteratorMethods = {
-        "map", "filter", "take", "skip", "enumerate", "zip",
-        "collect", "count", "sum", "any", "all", "find",
-        "for_each", "fold",
-    };
-    static const std::vector<std::string> empty;
-    if (typeName.starts_with("ARRAY OF ") ||
-        typeName.starts_with("SHARED ARRAY OF ")) {
-        return arrayMethods;
-    }
-    if (typeName.starts_with("Map OF ") ||
-        typeName.starts_with("SHARED Map OF ")) {
-        return mapMethods;
-    }
-    if (typeName.starts_with("Set OF ") ||
-        typeName.starts_with("SHARED Set OF ")) {
-        return setMethods;
-    }
-    if (typeName.starts_with("Maybe OF ")) {
-        return optionMethods;
-    }
-    if (typeName.starts_with("Result OF ")) {
-        return resultMethods;
-    }
-    if (typeName.starts_with("Iterator OF ") ||
-        typeName.starts_with("SHARED DYNAMIC Iterator OF ")) {
-        return iteratorMethods;
-    }
-    if (typeName == "string") {
-        return stringMethods;
-    }
-    if (typeName.starts_with("ARRAY OF ") ||
-        typeName.starts_with("SHARED ARRAY OF ")) {
-        return arrayMethods;
-    }
-    if (typeName == "Map") {
-        return mapMethods;
-    }
-    if (typeName == "Set") {
-        return setMethods;
-    }
-    if (typeName == "Maybe") {
-        return optionMethods;
-    }
-    if (typeName == "Result") {
-        return resultMethods;
-    }
-    if (typeName == "Iterator") {
-        return iteratorMethods;
-    }
-    return empty;
 }
 
 } // namespace
@@ -336,9 +310,11 @@ struct CompletionCandidate {
 struct CompletionDedupKey {
     std::string_view label;
     std::string_view detail;
+    int kind = 0;
     bool byDetail = false;
     bool operator==(const CompletionDedupKey &other) const {
-        return label == other.label && byDetail == other.byDetail &&
+        return label == other.label && kind == other.kind &&
+               byDetail == other.byDetail &&
                (!byDetail || detail == other.detail);
     }
 };
@@ -374,6 +350,8 @@ struct CompletionDedupSet {
             hash *= 1099511628211ull;
         };
         mix(key.label);
+        hash ^= static_cast<std::uint64_t>(key.kind + 1);
+        hash *= 1099511628211ull;
         if (key.byDetail) {
             mix(key.detail);
         }
@@ -500,7 +478,7 @@ JsonBuilder::Value Features::completion(
                             std::string_view detail,
                             std::string_view documentation,
                             bool byDetail) {
-        CompletionDedupKey key{label, detail, byDetail};
+        CompletionDedupKey key{label, detail, kind, byDetail};
         if (seen.insert(key)) {
             candidates.push_back(
                 {label, kind, detail, documentation});
@@ -508,8 +486,18 @@ JsonBuilder::Value Features::completion(
     };
     auto addSymbol = [&](const Symbol &symbol) {
         addCandidate(symbol.name, completionKind(symbol.kind),
-                     symbol.detail, symbol.documentation,
-                     symbol.isOverload);
+                     symbol.detail, symbol.documentation, true);
+    };
+    auto addSynthesized = [&](const std::string &label, int kind,
+                              const std::string &detail,
+                              const std::string &documentation) {
+        keepAlive.push_back(label);
+        std::string_view labelView = keepAlive.back();
+        keepAlive.push_back(detail);
+        std::string_view detailView = keepAlive.back();
+        keepAlive.push_back(documentation);
+        std::string_view docView = keepAlive.back();
+        addCandidate(labelView, kind, detailView, docView, true);
     };
 
     /* Context: qualifier:: or receiver. before the word. */
@@ -591,34 +579,28 @@ JsonBuilder::Value Features::completion(
     if (annotationContext) {
         for (const Builtin &item : builtinAnnotations()) {
             addCandidate(item.name, 7, item.detail,
-                         "Builtin annotation.", false);
+                         item.documentation, true);
         }
         for (const Symbol &symbol : snapshot->file().symbols) {
-            if (symbol.kind == SymbolKind::Annotation) {
-                addCandidate(symbol.name, 7, symbol.detail,
-                             symbol.documentation,
-                             symbol.isOverload);
+            if (symbol.kind == SymbolKind::Annotation &&
+                symbol.scopeOffset == 0) {
+                addSymbol(symbol);
             }
         }
-        allFiles = index_.allFiles();
-        for (const auto &file : allFiles) {
-            for (const Symbol &symbol : file->file().symbols) {
+        /* Imported annotations only: every public annotation
+           in the workspace is not in scope here. */
+        for (const Import &import : snapshot->file().imports) {
+            auto target = resolver.importTarget(*snapshot, import.alias);
+            if (target == nullptr) continue;
+            for (const Symbol &symbol : target->file().symbols) {
                 if (symbol.kind == SymbolKind::Annotation &&
-                    symbol.isPublic) {
-                    addCandidate(symbol.name, 7, symbol.detail,
-                                 symbol.documentation,
-                                 symbol.isOverload);
+                    symbol.isPublic && symbol.scopeOffset == 0 &&
+                    symbol.container.empty()) {
+                    addSymbol(symbol);
                 }
             }
         }
     } else if (context == Context::Qualified) {
-        /* The bound module name is the full qualifier: an
-           `as` alias ("strings") or a full path
-           ("std::strings"). A qualifier that is only a proper
-           prefix of a bound full path ("std" for
-           "std::strings") completes to the next path segment.
-           Both can apply at once (a crate root bound beside a
-           submodule path), so offer both, deduplicated. */
         bool offered = false;
         importTarget = resolver.importTarget(*snapshot, qualifier);
         if (importTarget != nullptr) {
@@ -626,8 +608,24 @@ JsonBuilder::Value Features::completion(
             for (const Symbol &symbol :
                  importTarget->file().symbols) {
                 if (symbol.scopeOffset == 0 &&
-                    symbol.container.empty() && symbol.isPublic) {
+                    symbol.container.empty() && symbol.isPublic &&
+                    symbol.kind != SymbolKind::Implement &&
+                    symbol.kind != SymbolKind::Module) {
                     addSymbol(symbol);
+                }
+            }
+            /* Re-exports of the target module. */
+            for (const auto &use : importTarget->file().uses) {
+                if (!use.isPublic) continue;
+                auto reTarget = resolver.importTarget(
+                    *importTarget, use.moduleAlias);
+                for (const Symbol &symbol :
+                     resolver.topLevelIn(reTarget, use.name)) {
+                    keepAlive.push_back(use.asName);
+                    addCandidate(keepAlive.back(),
+                                 completionKind(symbol.kind),
+                                 symbol.detail,
+                                 symbol.documentation, true);
                 }
             }
         }
@@ -647,82 +645,251 @@ JsonBuilder::Value Features::completion(
                     keepAlive.push_back(std::move(segment));
                     addCandidate(keepAlive.back(),
                                  completionKind(SymbolKind::Module),
-                                 import.alias, "", false);
+                                 import.alias, "", true);
                 }
             }
         }
         if (!offered) {
-            /* Container fallback: Type::Variant, where the
-               type may itself be qualified (lib::Shape::), so
-               only the last segment names the container. */
-            std::size_t split = qualifier.rfind("::");
-            std::string container = split == std::string::npos
-                                        ? qualifier
-                                        : qualifier.substr(split + 2);
-            if (!container.empty()) {
-                allFiles = index_.allFiles();
-                for (const auto &file : allFiles) {
-                    for (const Symbol &symbol :
-                         file->file().symbols) {
-                        if (symbol.container == container &&
-                            symbol.scopeOffset == 0) {
-                            addSymbol(symbol);
+            std::vector<std::string> segments;
+            std::size_t at = 0;
+            while (at < qualifier.size()) {
+                std::size_t split = qualifier.find("::", at);
+                segments.push_back(qualifier.substr(
+                    at, split == std::string::npos
+                            ? std::string::npos
+                            : split - at));
+                if (split == std::string::npos) break;
+                at = split + 2;
+            }
+            std::string container =
+                segments.empty() ? "" : segments.back();
+            if (const BuiltinType *type =
+                    builtinTypeNamed(container)) {
+                offered = true;
+                for (const char *variant :
+                     {"Some", "None", "Success", "Failure", "Null",
+                      "Boolean", "Number", "String", "Array",
+                      "Object"}) {
+                    if (auto symbol =
+                            builtinVariantSymbol(container, variant)) {
+                        addSynthesized(symbol->name, 20,
+                                       symbol->detail,
+                                       symbol->documentation);
+                    }
+                }
+                if (container == "Pair") {
+                    for (const char *field : {"first", "second"}) {
+                        if (auto symbol = builtinFieldSymbol(
+                                "Pair OF A AND B", field)) {
+                            addSynthesized(symbol->name, 10,
+                                           symbol->detail,
+                                           symbol->documentation);
                         }
+                    }
+                }
+                if (isBuiltinTraitName(container)) {
+                    addSynthesized(container, 8, type->detail,
+                                   type->documentation);
+                }
+            }
+            if (!offered && !container.empty()) {
+                auto decl = segments.size() == 1
+                                ? resolver.typeDeclIn(snapshot,
+                                                      container)
+                                : resolver.qualifiedTypeDeclIn(
+                                      snapshot, segments);
+                if (decl.has_value()) {
+                    allFiles = index_.allFiles();
+                    for (const auto &file : allFiles) {
+                        for (const Symbol &symbol :
+                             file->file().symbols) {
+                            if (symbol.scopeOffset != 0 ||
+                                symbol.kind ==
+                                    SymbolKind::Implement) {
+                                continue;
+                            }
+                            bool member =
+                                symbol.parentOffset ==
+                                    decl->symbol.nameRange.offset &&
+                                symbol.uri == decl->symbol.uri;
+                            if (!member &&
+                                symbol.container == container &&
+                                symbol.uri == decl->symbol.uri &&
+                                symbol.parentOffset == 0) {
+                                member = true;
+                            }
+                            if (member) addSymbol(symbol);
+                        }
+                    }
+                }
+                /* No resolved container identity: offer
+                   nothing rather than every same-named
+                   container in the workspace. */
+            }
+        }
+    } else if (context == Context::Member) {
+        std::size_t scope = resolver.scopeAt(snapshot, offset);
+        std::string receiverType;
+        std::size_t dot = before - 1;
+        /* Receiver expression text before the dot, balancing
+           calls and indexes: xs, box.value, jobs.recv(),
+           squares(4), "text", [1, 2]. */
+        std::size_t receiverEnd = dot;
+        while (receiverEnd > 0 &&
+               (text[receiverEnd - 1] == ' ' ||
+                text[receiverEnd - 1] == '\t')) {
+            receiverEnd--;
+        }
+        std::size_t receiverStart = receiverEnd;
+        {
+            int depth = 0;
+            while (receiverStart > 0) {
+                char ch = text[receiverStart - 1];
+                if (ch == ')' || ch == ']') {
+                    depth++;
+                } else if (ch == '(' || ch == '[') {
+                    depth--;
+                    if (depth < 0) break;
+                } else if (depth == 0 &&
+                           !(identChar(ch) || ch == '.' ||
+                             ch == ':' || ch == '"' ||
+                             ch == '\'')) {
+                    break;
+                }
+                receiverStart--;
+            }
+        }
+        std::string receiverText = text.substr(
+            receiverStart, receiverEnd - receiverStart);
+        auto stripMode = [](std::string type) {
+            for (const char *prefix :
+                 {"IMMUTABLE VALUE ", "IMMUTABLE REFERENCE "}) {
+                std::string p = prefix;
+                if (type.starts_with(p)) return type.substr(p.size());
+            }
+            return type;
+        };
+        std::function<std::string(const std::string &)> typeOfExpr =
+            [&](const std::string &expr) -> std::string {
+            if (expr.empty()) return "";
+            if (expr.front() == '"') return "string";
+            if (expr.front() == '[') return "";
+            if (expr.back() == ')') {
+                int depth = 0;
+                std::size_t open = std::string::npos;
+                for (std::size_t i = expr.size(); i-- > 0;) {
+                    if (expr[i] == ')') depth++;
+                    if (expr[i] == '(') {
+                        depth--;
+                        if (depth == 0) { open = i; break; }
+                    }
+                }
+                if (open == std::string::npos) return "";
+                std::string callee = expr.substr(0, open);
+                std::size_t nameStart = callee.size();
+                while (nameStart > 0 &&
+                       identChar(callee[nameStart - 1]))
+                    nameStart--;
+                std::string name = callee.substr(nameStart);
+                std::size_t nameOffset =
+                    receiverStart + (expr.data() - receiverText.data()) +
+                    nameStart;
+                for (const Reference &ref :
+                     snapshot->file().references) {
+                    if (ref.range.offset == nameOffset &&
+                        ref.name == name) {
+                        for (const Symbol &decl :
+                             resolver.resolve(snapshot, ref)) {
+                            if (!decl.returnType.empty())
+                                return stripMode(decl.returnType);
+                        }
+                    }
+                }
+                if (nameStart > 0 && callee[nameStart - 1] == '.') {
+                    std::string recv =
+                        typeOfExpr(callee.substr(0, nameStart - 1));
+                    if (auto core = coreMethodNamed(
+                            resolver.expandAliasType(recv, snapshot),
+                            name)) {
+                        return core->returnType;
+                    }
+                }
+                return "";
+            }
+            std::size_t split = expr.rfind('.');
+            if (split != std::string::npos) {
+                std::string recv = typeOfExpr(expr.substr(0, split));
+                std::string field = expr.substr(split + 1);
+                if (recv.empty()) return "";
+                std::string expanded =
+                    resolver.expandAliasType(recv, snapshot);
+                for (const Symbol &decl :
+                     resolver.membersForReceiver(expanded, field,
+                                                 snapshot)) {
+                    if (!decl.typeName.empty())
+                        return decl.typeName;
+                    if (!decl.returnType.empty())
+                        return stripMode(decl.returnType);
+                }
+                if (auto fieldSymbol =
+                        builtinFieldSymbol(expanded, field)) {
+                    return fieldSymbol->typeName;
+                }
+                return "";
+            }
+            if (const Symbol *local = resolver.localNamed(
+                    snapshot, expr, scope, offset)) {
+                return local->typeName;
+            }
+            for (const Symbol &decl :
+                 resolver.topLevelIn(snapshot, expr)) {
+                if (decl.kind == SymbolKind::Constant)
+                    return decl.typeName;
+            }
+            return "";
+        };
+        receiverType = typeOfExpr(receiverText);
+        if (receiverType.empty() && !qualifier.empty()) {
+            if (const Symbol *local = resolver.localNamed(
+                    snapshot, qualifier, scope, offset)) {
+                receiverType = local->typeName;
+            }
+        }
+        std::string expandedReceiver =
+            resolver.expandAliasType(receiverType, snapshot);
+        if (!expandedReceiver.empty()) {
+            FeatureResolver::ReceiverForm receiverForm =
+                resolver.receiverForm(receiverType, snapshot);
+            allFiles = index_.allFiles();
+            for (const auto &file : allFiles) {
+                for (const Symbol &symbol : file->file().symbols) {
+                    if (symbol.scopeOffset == 0 &&
+                        !symbol.container.empty() &&
+                        symbol.kind != SymbolKind::Implement &&
+                        resolver.symbolMatchesReceiver(
+                            symbol, receiverForm, snapshot)) {
+                        addSymbol(symbol);
+                    }
+                }
+            }
+            for (const CoreMethod &method :
+                 coreMethods(expandedReceiver)) {
+                addSynthesized(method.name, 2, method.detail,
+                               "Core method.");
+            }
+            if (baseContainerOf(expandedReceiver) == "Pair") {
+                for (const char *field : {"first", "second"}) {
+                    if (auto symbol = builtinFieldSymbol(
+                            expandedReceiver, field)) {
+                        addSynthesized(symbol->name, 10,
+                                       symbol->detail,
+                                       symbol->documentation);
                     }
                 }
             }
         }
-    } else if (context == Context::Member) {
-        std::string receiverType;
-        std::size_t scope = 0;
-        for (const Symbol &symbol : snapshot->file().symbols) {
-            if ((symbol.kind == SymbolKind::Function ||
-                 symbol.kind == SymbolKind::Method) &&
-                symbol.fullRange.contains(offset) &&
-                symbol.fullRange.offset >= scope) {
-                /* Member full ranges run to the next member of
-                   the same container, which can reach past a
-                   later function; the latest containing start
-                   is the enclosing scope. */
-                scope = symbol.fullRange.offset;
-            }
-        }
-        if (const Symbol *local = resolver.localNamed(
-                snapshot, qualifier, scope, offset)) {
-            receiverType = local->typeName;
-        }
-        std::string base = baseOf(receiverType);
-        std::string expandedReceiver =
-            resolver.expandAliasType(receiverType, snapshot);
-        FeatureResolver::ReceiverForm receiverForm =
-            resolver.receiverForm(receiverType, snapshot);
-        allFiles = index_.allFiles();
-        for (const auto &file : allFiles) {
-            for (const Symbol &symbol : file->file().symbols) {
-                if (symbol.scopeOffset == 0 &&
-                    !symbol.container.empty() &&
-                    (receiverType.empty()
-                         ? symbol.container == base
-                         : resolver.symbolMatchesReceiver(
-                               symbol, receiverForm, snapshot))) {
-                    addSymbol(symbol);
-                }
-            }
-        }
-        for (const std::string &method : coreMethodsFor(
-                 receiverType.empty() ? base : expandedReceiver)) {
-            addCandidate(method, 2, "core method", "", false);
-        }
-        if (candidates.empty() && receiverType.empty()) {
-            /* Unknown receiver: offer member names declared in
-               this file rather than nothing. */
-            for (const Symbol &symbol : snapshot->file().symbols) {
-                if (!symbol.container.empty() &&
-                    symbol.scopeOffset == 0) {
-                    addSymbol(symbol);
-                }
-            }
-        }
+        /* Unknown receiver: offer nothing rather than every
+           member declared in the file. */
     } else {
         candidates.reserve(snapshot->file().symbols.size() + 128);
         seen.reserve(snapshot->file().symbols.size() + 128);
@@ -730,18 +897,97 @@ JsonBuilder::Value Features::completion(
             addCandidate(keyword, 14, "keyword", "", false);
         }
         for (const Builtin &builtin : builtins()) {
-            addCandidate(builtin.name, 3, builtin.detail, "",
-                         false);
+            addCandidate(builtin.name, 3, builtin.detail,
+                         builtin.documentation, true);
         }
-        for (const std::string &type : builtinTypes()) {
-            addCandidate(type, 25, "builtin type", "", false);
+        for (const BuiltinType &type : builtinTypeDefs()) {
+            addCandidate(type.name,
+                         isBuiltinTraitName(type.name) ? 8 : 25,
+                         type.detail, type.documentation, true);
         }
+        for (const char *variant :
+             {"Some", "None", "Success", "Failure"}) {
+            for (const char *variantQualifier :
+                 {"Maybe", "Result"}) {
+                if (auto symbol = builtinVariantSymbol(
+                        variantQualifier, variant)) {
+                    addSynthesized(symbol->name, 20, symbol->detail,
+                                   symbol->documentation);
+                }
+            }
+        }
+        /* Top-level declarations of this file only; members
+           are not bare candidates. */
         for (const Symbol &symbol : snapshot->file().symbols) {
-            bool visible =
-                symbol.scopeOffset == 0 ||
-                symbol.nameRange.offset < offset;
-            if (visible) {
+            if (symbol.scopeOffset == 0 &&
+                symbol.container.empty() &&
+                symbol.kind != SymbolKind::Implement &&
+                symbol.kind != SymbolKind::Module) {
                 addSymbol(symbol);
+            }
+        }
+        /* Import bindings resolved to the declaration they
+           name, with its kind and signature. */
+        for (const auto &use : snapshot->file().uses) {
+            auto target =
+                resolver.importTarget(*snapshot, use.moduleAlias);
+            bool offered = false;
+            for (const Symbol &symbol :
+                 resolver.topLevelIn(target, use.name)) {
+                offered = true;
+                keepAlive.push_back(use.asName);
+                addCandidate(keepAlive.back(),
+                             completionKind(symbol.kind),
+                             symbol.detail, symbol.documentation,
+                             true);
+            }
+            if (!offered) {
+                keepAlive.push_back(use.asName);
+                addCandidate(keepAlive.back(),
+                             completionKind(SymbolKind::Module),
+                             use.fromPath, "", true);
+            }
+        }
+        for (const Import &import : snapshot->file().imports) {
+            if (import.synthetic) continue;
+            bool isUse = false;
+            for (const auto &use : snapshot->file().uses)
+                if (use.asName == import.alias) isUse = true;
+            if (!isUse) {
+                addCandidate(import.alias,
+                             completionKind(SymbolKind::Module),
+                             import.path + "::" + import.itemName,
+                             "", true);
+            }
+        }
+        /* Locals, parameters, and type parameters in the
+           cursor scope chain only, nearest binding winning
+           a shadowed name. */
+        std::size_t scope = resolver.scopeAt(snapshot, offset);
+        std::set<std::string> shadowed;
+        for (std::size_t current :
+             resolver.scopeChain(snapshot, scope)) {
+            std::vector<const Symbol *> locals;
+            for (const Symbol &symbol : snapshot->file().symbols) {
+                if (symbol.scopeOffset == current &&
+                    (symbol.kind == SymbolKind::Variable ||
+                     symbol.kind == SymbolKind::Parameter ||
+                     symbol.kind == SymbolKind::TypeParameter) &&
+                    (symbol.visibleFrom == 0
+                         ? symbol.nameRange.offset
+                         : symbol.visibleFrom) <= offset) {
+                    locals.push_back(&symbol);
+                }
+            }
+            std::sort(locals.begin(), locals.end(),
+                      [](const Symbol *a, const Symbol *b) {
+                          return a->nameRange.offset >
+                                 b->nameRange.offset;
+                      });
+            for (const Symbol *symbol : locals) {
+                if (shadowed.insert(symbol->name).second) {
+                    addSymbol(*symbol);
+                }
             }
         }
     }
@@ -946,6 +1192,88 @@ JsonBuilder::Value Features::signatureHelp(
     }
     FeatureResolver resolver(*this);
     auto declarations = resolver.resolve(snapshot, *best);
+    /* Constructor call: the reference names the type; the
+       callable is its CONSTRUCTOR member, or the field
+       construction form when no constructor is declared. */
+    std::vector<Symbol> expanded;
+    for (const Symbol &decl : declarations) {
+        if (decl.kind == SymbolKind::Struct ||
+            decl.kind == SymbolKind::Class) {
+            bool foundConstructor = false;
+            for (const Symbol &member : resolver.membersNamed(
+                     decl.name, "CONSTRUCTOR", false)) {
+                if (member.uri == decl.uri &&
+                    (member.parentOffset ==
+                         decl.nameRange.offset ||
+                     member.parentOffset == 0)) {
+                    expanded.push_back(member);
+                    foundConstructor = true;
+                }
+            }
+            if (!foundConstructor) {
+                Symbol ctor = decl;
+                ctor.kind = SymbolKind::Method;
+                ctor.name = "CONSTRUCTOR";
+                ctor.container = decl.name;
+                if (isSynthetic(decl) && decl.name == "Channel") {
+                    ctor.signature =
+                        "NEW Channel OF T(capacity: integer) "
+                        "RETURNS IMMUTABLE VALUE Channel OF T";
+                    ctor.detail = decl.detail;
+                    ctor.parameterNames = {"capacity"};
+                    ctor.parameterTypes = {
+                        "IMMUTABLE VALUE capacity: integer OR unbounded"};
+                } else {
+                    ctor.signature = "NEW " + decl.name + "(";
+                    bool first = true;
+                    for (const Symbol &field :
+                         resolver.membersNamed(decl.name, "", true)) {
+                        (void)field;
+                    }
+                    /* Fields of this declaration, in order. */
+                    auto owner = index_.findByUri(decl.uri);
+                    if (owner != nullptr) {
+                        for (const Symbol &field :
+                             owner->file().symbols) {
+                            if (field.kind == SymbolKind::Field &&
+                                field.parentOffset ==
+                                    decl.nameRange.offset) {
+                                if (!first) ctor.signature += ", ";
+                                first = false;
+                                std::string param =
+                                    "IMMUTABLE VALUE " + field.name +
+                                    ": " + field.typeName;
+                                ctor.signature += param;
+                                ctor.parameterNames.push_back(
+                                    field.name);
+                                ctor.parameterTypes.push_back(param);
+                            }
+                        }
+                    }
+                    ctor.signature +=
+                        ") RETURNS IMMUTABLE VALUE " + decl.name;
+                    ctor.detail = ctor.signature;
+                }
+                expanded.push_back(ctor);
+            }
+        } else {
+            for (const Symbol &member :
+                 resolver.overloadSet(decl)) {
+                expanded.push_back(member);
+            }
+        }
+    }
+    {
+        std::vector<Symbol> unique;
+        std::set<std::string> seen;
+        for (const Symbol &decl : expanded) {
+            std::string key = decl.uri + "#" +
+                              std::to_string(decl.nameRange.offset) +
+                              "#" + decl.detail;
+            if (seen.insert(key).second) unique.push_back(decl);
+        }
+        declarations = unique;
+    }
     if (declarations.empty()) {
         return json.null();
     }
@@ -955,13 +1283,36 @@ JsonBuilder::Value Features::signatureHelp(
             active = i;
         }
     }
+    /* A trailing comma starts the next parameter before
+       its argument is written. */
+    {
+        const std::string &text = snapshot->text();
+        int depth = 0;
+        std::size_t commas = 0;
+        bool inString = false;
+        for (std::size_t i = best->range.offset + best->range.length;
+             i < offset && i < text.size(); i++) {
+            char ch = text[i];
+            if (inString) {
+                if (ch == '"') inString = false;
+                continue;
+            }
+            if (ch == '"') inString = true;
+            else if (ch == '(' || ch == '[') depth++;
+            else if (ch == ')' || ch == ']') depth--;
+            else if (ch == ',' && depth == 1) commas++;
+        }
+        if (commas > active) active = commas;
+    }
     JsonBuilder::Value result = json.object();
     JsonBuilder::Value signatures = json.array();
     /* An overload set offers every member signature; the
        checker selects by argument types. */
     for (const Symbol &decl : declarations) {
         JsonBuilder::Value signature = json.object();
-        json.add(signature, "label", json.string(decl.detail));
+        json.add(signature, "label",
+                 json.string(decl.signature.empty() ? decl.detail
+                                                    : decl.signature));
         if (!decl.documentation.empty()) {
             JsonBuilder::Value docs = json.object();
             json.add(docs, "kind", json.string("markdown"));
@@ -970,14 +1321,19 @@ JsonBuilder::Value Features::signatureHelp(
             json.add(signature, "documentation", docs);
         }
         JsonBuilder::Value parameters = json.array();
-        for (std::size_t i = 0; i < decl.parameterNames.size();
+        std::size_t skip = 0;
+        if (!decl.parameterNames.empty() &&
+            decl.parameterNames.front() == "SELF") {
+            skip = 1;
+        }
+        for (std::size_t i = skip; i < decl.parameterNames.size();
              i++) {
             JsonBuilder::Value parameter = json.object();
-            std::string label = decl.parameterNames[i];
-            if (i < decl.parameterTypes.size() &&
-                !decl.parameterTypes[i].empty()) {
-                label += ": " + decl.parameterTypes[i];
-            }
+            std::string label =
+                i < decl.parameterTypes.size() &&
+                        !decl.parameterTypes[i].empty()
+                    ? decl.parameterTypes[i]
+                    : decl.parameterNames[i];
             json.add(parameter, "label", json.string(label));
             json.push(parameters, parameter);
         }

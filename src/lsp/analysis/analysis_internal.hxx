@@ -2,7 +2,9 @@
 #define FREYA_LSP_ANALYSIS_INTERNAL_HXX
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <unordered_map>
@@ -34,8 +36,195 @@ T *vecPtrAt(const FreyaVec &vec, std::size_t index) {
 }
 
 std::string renderType(const FreyaType *type);
+std::string renderArgType(const FreyaType *type);
 std::string baseTypeName(const FreyaType *type);
 std::string baseTypeNameOfRendered(const std::string &rendered);
+
+/* Canonical declaration rendering shared by every symbol
+   surface: hover, completion detail, signature help, and
+   document symbols all read the same detail string, so a
+   bound or mode dropped here is dropped everywhere. The
+   rendering mirrors the written header: visibility tier,
+   GENERIC marker, binding modes, WHERE bounds in full
+   (including typing::AnyType and closed-set members the
+   checker guaranteed-bounds list omits), and the RETURNS
+   mode. */
+inline const char *visibilityName(int tier) {
+    return tier >= 2 ? "EXPORT" : tier == 1 ? "PUBLIC" : "PRIVATE";
+}
+
+inline std::string bindingModeName(bool isMutable, bool isReference,
+                                   bool isShadow = false) {
+    std::string result = isMutable ? "MUTABLE " : "IMMUTABLE ";
+    result += isReference ? "REFERENCE" : "VALUE";
+    if (isShadow) {
+        result += " SHADOW";
+    }
+    return result;
+}
+
+inline std::string renderBound(const FreyaBound &bound) {
+    std::string result;
+    if (bound.module_alias != nullptr) {
+        result += bound.module_alias;
+        result += "::";
+    }
+    result += textOf(bound.trait_name);
+    if (bound.type_args.count > 0) {
+        result += " OF ";
+        for (std::size_t i = 0; i < bound.type_args.count; i++) {
+            if (i > 0) {
+                result += " AND ";
+            }
+            result += renderArgType(
+                vecPtrAt<FreyaType>(bound.type_args, i));
+        }
+    }
+    return result;
+}
+
+inline std::string renderBoundExpr(const FreyaBoundExpr *expr,
+                                   int parentKind = -1) {
+    if (expr == nullptr) {
+        return "";
+    }
+    switch (expr->kind) {
+    case FREYA_BOUND_EXPR_TRAIT:
+        return renderBound(expr->bound);
+    case FREYA_BOUND_EXPR_TYPE:
+        return renderType(expr->type);
+    case FREYA_BOUND_EXPR_AND:
+    case FREYA_BOUND_EXPR_OR: {
+        std::string result =
+            renderBoundExpr(expr->left, expr->kind) +
+            (expr->kind == FREYA_BOUND_EXPR_AND ? " AND " : " OR ") +
+            renderBoundExpr(expr->right, expr->kind);
+        /* Mixing AND and OR requires parentheses in the
+           source; keep them so the rendered bound groups
+           the way it was written. */
+        if (parentKind >= 0 && parentKind != expr->kind) {
+            return "(" + result + ")";
+        }
+        return result;
+    }
+    }
+    return "";
+}
+
+inline std::string whereClause(const FreyaVec &typeParams) {
+    if (typeParams.count == 0) {
+        return "";
+    }
+    std::string result = " WHERE ";
+    for (std::size_t i = 0; i < typeParams.count; i++) {
+        const FreyaTypeParam *param =
+            vecAt<FreyaTypeParam>(typeParams, i);
+        if (i > 0) {
+            result += ", ";
+        }
+        result += textOf(param->name);
+        result += ": ";
+        if (param->bound_expr != nullptr) {
+            result += renderBoundExpr(param->bound_expr);
+        } else if (param->bounds.count > 0) {
+            for (std::size_t j = 0; j < param->bounds.count; j++) {
+                if (j > 0) {
+                    result += " AND ";
+                }
+                result += renderBound(
+                    *vecAt<FreyaBound>(param->bounds, j));
+            }
+        } else {
+            result += "?";
+        }
+    }
+    return result;
+}
+
+inline std::string genericPrefix(const FreyaVec &typeParams) {
+    return typeParams.count > 0 ? "GENERIC " : "";
+}
+
+/* A literal default or constant value as written. */
+inline std::string literalText(const FreyaExpr *expr) {
+    if (expr == nullptr) {
+        return "";
+    }
+    switch (expr->kind) {
+    case FREYA_EXPR_INTEGER: {
+        if (expr->literal_kind == FREYA_TYPE_CHARACTER) {
+            return "'" +
+                   std::string(1, static_cast<char>(
+                                      expr->integer_value)) +
+                   "'";
+        }
+        std::string result = std::to_string(expr->integer_value);
+        if (expr->literal_kind == FREYA_TYPE_I32) {
+            result += "i32";
+        } else if (expr->literal_kind == FREYA_TYPE_U32) {
+            result += "u32";
+        } else if (expr->literal_kind == FREYA_TYPE_U64) {
+            result = std::to_string(expr->uint_value) + "u64";
+        }
+        return result;
+    }
+    case FREYA_EXPR_FLOAT: {
+        char buffer[64];
+        std::snprintf(buffer, sizeof buffer, "%g",
+                      expr->float_value);
+        std::string result = buffer;
+        if (result.find_first_of(".eE") == std::string::npos) {
+            result += ".0";
+        }
+        if (expr->literal_kind == FREYA_TYPE_F32) {
+            result += "f32";
+        }
+        return result;
+    }
+    case FREYA_EXPR_BOOLEAN:
+        return expr->boolean_value ? "TRUE" : "FALSE";
+    case FREYA_EXPR_STRING: {
+        std::string result = "\"";
+        std::string body = expr->text == nullptr
+                               ? ""
+                               : std::string(expr->text,
+                                             expr->text_length);
+        for (char ch : body) {
+            if (ch == '"' || ch == '\\') {
+                result += '\\';
+            }
+            result += ch;
+        }
+        return result + "\"";
+    }
+    case FREYA_EXPR_UNARY:
+        return "-" + literalText(expr->left);
+    default:
+        return "";
+    }
+}
+
+/* One parameter as written: mode, name, type, variadic
+   marker, literal default. */
+inline std::string paramDetail(const FreyaParam *param) {
+    std::string result =
+        bindingModeName(param->is_mutable != 0,
+                        param->is_reference != 0,
+                        param->is_shadow != 0) +
+        " " + textOf(param->name) + ": " + renderType(param->type);
+    if (param->is_variadic) {
+        result += "...";
+    }
+    if (param->default_value != nullptr) {
+        std::string value = literalText(param->default_value);
+        if (!value.empty()) {
+            result += " = " + value;
+        }
+    }
+    return result;
+}
+
+struct Builder;
 
 struct Builder {
     ParsedAst &out;
@@ -54,7 +243,12 @@ struct Builder {
     std::unordered_map<std::string, std::size_t>
         fieldByContainerName;
     std::unordered_map<std::string, std::size_t> variantByName;
+    std::unordered_map<std::string, std::size_t>
+        variantByContainerName;
+    std::unordered_map<std::string, std::size_t>
+        methodByContainerName;
     std::size_t indexedSymbols = 0;
+    std::size_t nextSyntheticScope = 0;
     std::vector<std::size_t> newlineOffsets;
     bool newlineOffsetsBuilt = false;
     /* Indices of COMMENT block tokens in source order,
@@ -75,7 +269,8 @@ struct Builder {
                                        indexedSymbols);
             }
             if (symbol.kind == SymbolKind::Variable ||
-                symbol.kind == SymbolKind::Parameter) {
+                symbol.kind == SymbolKind::Parameter ||
+                symbol.kind == SymbolKind::TypeParameter) {
                 localsByScopeName[std::to_string(
                                       symbol.scopeOffset) +
                                   '\x1f' + symbol.name]
@@ -89,6 +284,22 @@ struct Builder {
             if (symbol.kind == SymbolKind::EnumVariant) {
                 variantByName.emplace(symbol.name,
                                       indexedSymbols);
+                variantByContainerName.emplace(
+                    symbol.container + '\x1f' + symbol.name,
+                    indexedSymbols);
+            }
+            if (symbol.kind == SymbolKind::Method ||
+                symbol.kind == SymbolKind::Function) {
+                std::string base = symbol.container;
+                std::size_t of = base.find(" OF ");
+                if (of != std::string::npos)
+                    base = base.substr(0, of);
+                if (base.starts_with("SHARED "))
+                    base = base.substr(7);
+                if (!base.empty())
+                    methodByContainerName.emplace(
+                        base + '\x1f' + symbol.name,
+                        indexedSymbols);
             }
             indexedSymbols++;
         }
@@ -470,6 +681,305 @@ struct Builder {
         return at == newlineOffsets.end() ? text().size() : *at;
     }
 
+    /* Lexical scopes. A function scope id is the function
+       declaration offset; a child scope id is its construct
+       offset when that is unique, else a synthetic id past
+       the end of the text. Ends are filled when the next
+       sibling statement at a shallower depth begins, and
+       for anything still open at the end of extraction. */
+    FileSymbols::Scope *scopeById(std::size_t id) {
+        for (FileSymbols::Scope &scope : out.file_.scopes) {
+            if (scope.id == id) {
+                return &scope;
+            }
+        }
+        return nullptr;
+    }
+    int scopeDepth(std::size_t id) {
+        FileSymbols::Scope *scope = scopeById(id);
+        return scope == nullptr ? 0 : scope->depth;
+    }
+    std::size_t addScope(std::size_t id, std::size_t parent,
+                         std::size_t start) {
+        if (id == 0) {
+            id = text().size() + 1 + nextSyntheticScope++;
+        }
+        if (FileSymbols::Scope *existing = scopeById(id)) {
+            if (existing->parent == parent &&
+                existing->start == start) {
+                return id;
+            }
+            id = text().size() + 1 + nextSyntheticScope++;
+            while (scopeById(id) != nullptr) {
+                id = text().size() + 1 + nextSyntheticScope++;
+            }
+        }
+        FileSymbols::Scope scope;
+        scope.id = id;
+        scope.parent = parent;
+        scope.start = start;
+        scope.end = 0;
+        scope.depth = parent == 0 ? 0 : scopeDepth(parent) + 1;
+        out.file_.scopes.push_back(scope);
+        return id;
+    }
+    std::size_t childScope(std::size_t start, std::size_t parent) {
+        return addScope(start, parent, start);
+    }
+    void closeScopesDeeperThan(int depth, std::size_t at) {
+        for (FileSymbols::Scope &scope : out.file_.scopes) {
+            if (scope.depth > depth && scope.end == 0 &&
+                scope.start < at) {
+                scope.end = at;
+            }
+        }
+    }
+    void setScopeEnd(std::size_t id, std::size_t end) {
+        if (FileSymbols::Scope *scope = scopeById(id)) {
+            if (end > scope->start) scope->end = end;
+        }
+    }
+    std::size_t blockEnd(std::size_t start) const {
+        const std::string &source = text();
+        if (start >= source.size()) return source.size();
+        std::size_t lineStart = source.rfind(
+            '\n', start == 0 ? 0 : start - 1);
+        lineStart = lineStart == std::string::npos ? 0 : lineStart + 1;
+        std::size_t indent = 0;
+        while (lineStart + indent < source.size() &&
+               (source[lineStart + indent] == ' ' ||
+                source[lineStart + indent] == '\t')) {
+            indent++;
+        }
+        std::size_t at = source.find('\n', start);
+        while (at != std::string::npos) {
+            std::size_t next = at + 1;
+            std::size_t end = source.find('\n', next);
+            if (end == std::string::npos) end = source.size();
+            std::size_t first = next;
+            while (first < end &&
+                   (source[first] == ' ' || source[first] == '\t'))
+                first++;
+            if (first - next <= indent &&
+                source.compare(first, 3, "END") == 0 &&
+                (first + 3 >= end ||
+                 !(std::isalnum((unsigned char)source[first + 3]) ||
+                   source[first + 3] == '_'))) {
+                return end;
+            }
+            at = end == source.size() ? std::string::npos : end;
+        }
+        return source.size();
+    }
+    void closeAllScopes() {
+        for (FileSymbols::Scope &scope : out.file_.scopes) {
+            if (scope.end == 0) {
+                std::size_t end = scope.start;
+                for (const Symbol &symbol : out.file_.symbols) {
+                    if (symbol.scopeOffset == scope.id) {
+                        end = std::max(
+                            end, symbol.nameRange.offset +
+                                     symbol.nameRange.length);
+                    }
+                }
+                for (const Reference &ref :
+                     out.file_.references) {
+                    if (ref.scopeOffset == scope.id) {
+                        end = std::max(end, ref.range.offset +
+                                                ref.range.length);
+                    }
+                }
+                scope.end = end;
+            }
+        }
+    }
+    /* Scope chain from innermost to outermost, for local
+       lookup in analysis (inference, captures). */
+    std::vector<std::size_t> scopeChain(std::size_t scope) {
+        std::vector<std::size_t> chain;
+        std::size_t at = scope;
+        while (at != 0 && chain.size() < 256) {
+            chain.push_back(at);
+            FileSymbols::Scope *found = scopeById(at);
+            if (found == nullptr) {
+                break;
+            }
+            at = found->parent;
+        }
+        if (chain.empty()) {
+            chain.push_back(0);
+        }
+        return chain;
+    }
+
+    /* Start of the declaration whose keyword or name sits
+       at offset: same-line prefix words (visibility,
+       GENERIC, OVERLOAD, STATIC, ASYNCHRONOUS, GENERATOR,
+       UNSAFE, FOREIGN, NATIVE, binding modes, FIELD) and
+       an ANNOTATIONS block directly above, in either
+       order. The AST span points at the declaration
+       keyword, so without this a document symbol range
+       starts after EXPORT GENERIC. */
+    std::size_t declarationStart(std::size_t offset) const {
+        static const char *const prefixWords[] = {
+            "PRIVATE", "PUBLIC", "EXPORT", "GENERIC",
+            "OVERLOAD", "STATIC", "ASYNCHRONOUS", "GENERATOR",
+            "UNSAFE", "FOREIGN", "NATIVE", "MUTABLE",
+            "IMMUTABLE", "VALUE", "REFERENCE", "SHADOW",
+            "FIELD",
+        };
+        const std::string &source = text();
+        std::size_t start = offset;
+        for (int round = 0; round < 4; round++) {
+            bool moved = false;
+            for (;;) {
+                std::size_t lineStart = source.rfind(
+                    '\n', start == 0 ? 0 : start - 1);
+                lineStart =
+                    lineStart == std::string::npos ? 0 : lineStart + 1;
+                if (start <= lineStart) {
+                    break;
+                }
+                std::size_t end = start;
+                while (end > lineStart &&
+                       (source[end - 1] == ' ' ||
+                        source[end - 1] == '\t')) {
+                    end--;
+                }
+                std::size_t wordStart = end;
+                while (wordStart > lineStart &&
+                       ((source[wordStart - 1] >= 'A' &&
+                         source[wordStart - 1] <= 'Z') ||
+                        source[wordStart - 1] == '_')) {
+                    wordStart--;
+                }
+                if (wordStart == end) {
+                    break;
+                }
+                std::string word =
+                    source.substr(wordStart, end - wordStart);
+                bool prefix = false;
+                for (const char *candidate : prefixWords) {
+                    if (word == candidate) {
+                        prefix = true;
+                        break;
+                    }
+                }
+                if (!prefix) {
+                    break;
+                }
+                start = wordStart;
+                moved = true;
+            }
+            /* An ANNOTATIONS block directly above: a line
+               holding only END, entry lines, and a line
+               holding only ANNOTATIONS. */
+            std::size_t lineStart = source.rfind(
+                '\n', start == 0 ? 0 : start - 1);
+            lineStart =
+                lineStart == std::string::npos ? 0 : lineStart + 1;
+            std::size_t cursor = lineStart;
+            auto previousLine = [&](std::size_t &lineBegin,
+                                    std::string &trimmed) {
+                if (cursor == 0) {
+                    return false;
+                }
+                std::size_t prevEnd = cursor - 1;
+                std::size_t prevStart = source.rfind(
+                    '\n', prevEnd == 0 ? 0 : prevEnd - 1);
+                prevStart = prevStart == std::string::npos
+                                ? 0
+                                : prevStart + 1;
+                std::string line =
+                    source.substr(prevStart, prevEnd - prevStart);
+                std::size_t first =
+                    line.find_first_not_of(" \t\r");
+                std::size_t last =
+                    line.find_last_not_of(" \t\r");
+                trimmed = first == std::string::npos
+                              ? ""
+                              : line.substr(first,
+                                            last - first + 1);
+                lineBegin = prevStart;
+                cursor = prevStart;
+                return true;
+            };
+            std::size_t lineBegin = 0;
+            std::string trimmed;
+            bool sawEnd = false;
+            for (int scanned = 0; scanned < 66; scanned++) {
+                if (!previousLine(lineBegin, trimmed)) {
+                    break;
+                }
+                if (trimmed.empty()) {
+                    if (sawEnd) {
+                        break;
+                    }
+                    continue;
+                }
+                if (!sawEnd) {
+                    if (trimmed != "END") {
+                        break;
+                    }
+                    sawEnd = true;
+                    continue;
+                }
+                if (trimmed == "ANNOTATIONS") {
+                    std::size_t first = source.find_first_not_of(
+                        " \t", lineBegin);
+                    if (first < start) {
+                        start = first;
+                        moved = true;
+                    }
+                    break;
+                }
+            }
+            if (!moved) {
+                break;
+            }
+        }
+        return start;
+    }
+
+    /* The named END closing a declaration: searches from
+       `from` for END KIND name (or END KIND alone when
+       name is empty, the constructor form) at a word
+       boundary. Returns the offset just past the name and
+       fills nameRange; 0 when there is none. */
+    std::size_t namedEnd(std::size_t from, const std::string &kind,
+                         const std::string &name,
+                         ByteRange &nameRange) const {
+        const std::string &source = text();
+        std::string needle = "END " + kind;
+        if (!name.empty()) {
+            needle += " " + name;
+        }
+        std::size_t at = from;
+        while ((at = source.find(needle, at)) !=
+               std::string::npos) {
+            std::size_t after = at + needle.size();
+            bool beforeOk =
+                at == 0 ||
+                !(std::isalnum(static_cast<unsigned char>(
+                      source[at - 1])) ||
+                  source[at - 1] == '_');
+            bool afterOk =
+                after >= source.size() ||
+                !(std::isalnum(static_cast<unsigned char>(
+                      source[after])) ||
+                  source[after] == '_');
+            if (beforeOk && afterOk) {
+                nameRange = name.empty()
+                                ? ByteRange{at + 4, kind.size()}
+                                : ByteRange{after - name.size(),
+                                            name.size()};
+                return after;
+            }
+            at = after;
+        }
+        return 0;
+    }
+
     void addReference(std::string name, ByteRange range,
                       ReferenceRole role, std::string qualifier,
                       std::size_t scope) {
@@ -491,6 +1001,21 @@ struct Builder {
     }
 };
 
+std::string annotationPrefix(const FreyaVec &annotations);
+void annotationReferences(Builder &builder,
+                          const FreyaVec &annotations);
+void walkBound(Builder &builder, const FreyaBound &bound,
+               std::size_t scope);
+void walkBoundExpr(Builder &builder, const FreyaBoundExpr *expr,
+                   std::size_t scope);
+/* Type parameter symbols for one declaration, with bound
+   references. parentOffset is the enclosing declaration;
+   scope is the scope body references use (the function
+   scope, or the declaration offset for type declarations,
+   whose members resolve through containment). */
+void extractTypeParams(Builder &builder, const FreyaVec &typeParams,
+                       const std::string &container,
+                       std::size_t parentOffset, std::size_t scope);
 void walkType(Builder &builder, const FreyaType *type, std::size_t scope);
 void walkExpr(Builder &builder, const FreyaExpr *expr, std::size_t scope);
 void walkStmt(Builder &builder, const FreyaStmt *stmt, std::size_t scope,

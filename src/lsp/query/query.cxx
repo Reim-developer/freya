@@ -56,6 +56,7 @@ std::uint64_t Database::signatureOf(const ParsedAst &snapshot) {
         print.add(import.crateName);
         print.add(import.itemName);
         print.add(import.alias);
+        print.add(std::to_string(import.visibility));
     }
     for (const FileSymbols::Use &use : file.uses) {
         if (!use.isPublic) {
@@ -66,6 +67,7 @@ std::uint64_t Database::signatureOf(const ParsedAst &snapshot) {
         print.add(use.fromPath);
         print.add(use.name);
         print.add(use.asName);
+        print.add(std::to_string(use.visibility));
     }
     for (const Symbol &symbol : file.symbols) {
         /* Locals and parameters never cross a module
@@ -96,6 +98,14 @@ std::uint64_t Database::signatureOf(const ParsedAst &snapshot) {
         print.addFlag(symbol.isMutable);
         print.addFlag(symbol.isReference);
         print.add(symbol.detail);
+        print.add(symbol.signature);
+        print.add(symbol.receiverPattern);
+        for (const std::string &param :
+             symbol.receiverTypeParams) {
+            print.add(param);
+        }
+        print.add(std::to_string(symbol.visibility));
+        print.add(symbol.container);
     }
     return print.value;
 }

@@ -330,8 +330,8 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		run_hostile(freya_lsp, path::join(work, "hostile"))
 	IMMUTABLE VALUE VARIABLE total: integer = via_cli.checks + via_binary.checks + hostile.checks
 
-	IF total NOT EQUAL 260:
-		print("lsp harness: check count {total} does not match the pinned total 260")
+	IF total NOT EQUAL 262:
+		print("lsp harness: check count {total} does not match the pinned total 262")
 
 		RETURN 1
 	END
@@ -607,11 +607,11 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 
 	s.check("references overload set spans declarations and call",
 		client::sorted_join(client::fields_of(render_references, "uri")) EQUAL
-		client::sorted_join(ARRAY s.lib_uri, s.lib_uri, s.main_uri END),
+		client::sorted_join(ARRAY s.lib_uri, s.lib_uri, s.lib_uri, s.main_uri END),
 		json::stringify(render_references))
 	s.check("references span lib main other",
 		client::sorted_join(client::fields_of(references, "uri")) EQUAL
-		client::sorted_join(ARRAY s.lib_uri, s.main_uri, s.other_uri END),
+		client::sorted_join(ARRAY s.lib_uri, s.lib_uri, s.main_uri, s.other_uri END),
 		json::stringify(references))
 
 	MUTABLE VALUE VARIABLE symbols: JsonValue =
@@ -627,12 +627,15 @@ PRIVATE FUNCTION phase_semantic(MUTABLE VALUE s: Suite) RETURNS IMMUTABLE VALUE 
 		client::obj(ARRAY "textDocument" END, ARRAY td(s.lib_uri) END))
 
 	s.check("document symbols hierarchical names", client::fields_of(doc_symbols, "name")
-		.join(",") EQUAL "add,Point,Shape,ANSWER,render,render", json::stringify(doc_symbols))
+		.join(",") EQUAL "add,Point,IMPLEMENT Point,Shape,ANSWER,render,render", json::stringify(doc_symbols))
 
 	IMMUTABLE VALUE VARIABLE point: JsonValue = client::jat(doc_symbols, 1)
 
 	s.check("Point children names", client::fields_of(client::jget(point, "children"), "name")
-		.join(",") EQUAL "x,y,norm2", json::stringify(doc_symbols))
+		.join(",") EQUAL "x,y", json::stringify(doc_symbols))
+	IMMUTABLE VALUE VARIABLE implement_point: JsonValue = client::jat(doc_symbols, 2)
+	s.check("IMPLEMENT Point children names", client::fields_of(client::jget(implement_point, "children"), "name")
+		.join(",") EQUAL "norm2", json::stringify(doc_symbols))
 	BIND completion_checks(s) TO s
 
 	IMMUTABLE VALUE VARIABLE signature: JsonValue =
