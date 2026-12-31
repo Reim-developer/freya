@@ -20,7 +20,8 @@
    trait implement for the SHARED form of the same container
    are distinct implements. They may coexist, and direct
    dispatch, generic bounds, supertraits, Convert, operators,
-   Iterator, and AS SHARED DYNAMIC conversion all select the
+   Iterator, FOR iteration, and AS SHARED DYNAMIC conversion
+   all select the
    exact form with no bare/SHARED fallback. A duplicate in
    the same form, including a generic pattern that overlaps a
    concrete receiver, is a plain error naming that form.
@@ -423,8 +424,8 @@ void test_regression_247_trait_shared_foreign(void) {
     /* Alias receivers, nested exact forms, a generic
        structure element, and Iterator implements: next, a
        bound, and dynamic Iterator conversion use the exact
-       implement, while FOR keeps builtin container
-       iteration. */
+       implement. FOR over a form with no Iterator
+       implement keeps builtin container iteration. */
     expect_both_modes2(
         "FROM std IMPORT typing\n"
         "PRIVATE TYPE Ints = SHARED ARRAY OF integer\n"
@@ -520,17 +521,194 @@ void test_regression_247_trait_shared_foreign(void) {
         "OF string\n"
         "\tprint(dyn_bare.next().value_or(\"none\"))\n"
         "\tprint(dyn_shared.next().value_or(\"none\"))\n"
-        "\tFOR IMMUTABLE VALUE n: integer IN xs:\n"
-        "\t\tprint(n)\n"
+        "\tIMMUTABLE VALUE VARIABLE flags: ARRAY OF boolean "
+        "= ARRAY TRUE, FALSE END\n"
+        "\tIMMUTABLE VALUE VARIABLE shared_flags: SHARED "
+        "ARRAY OF boolean = flags AS SHARED ARRAY OF "
+        "boolean\n"
+        "\tFOR IMMUTABLE VALUE flag: boolean IN flags:\n"
+        "\t\tprint(flag)\n"
         "\t  END\n"
-        "\tFOR IMMUTABLE VALUE n: integer IN ys:\n"
-        "\t\tprint(n)\n"
+        "\tFOR IMMUTABLE VALUE flag: boolean IN "
+        "shared_flags:\n"
+        "\t\tprint(flag)\n"
         "\t  END\n"
         "END FUNCTION main\n",
         "bare\nalias shared\nnested bare shared\n"
         "nested shared bare\nbox array\nbare next\n"
         "shared next\nbare next\nshared next\nbare next\n"
-        "shared next\n1\n2\n1\n2\n");
+        "shared next\ntrue\nfalse\ntrue\nfalse\n");
+
+    /* FOR over a container with an exact-form Iterator
+       implement dispatches that implement in the VM and
+       the JIT: the loop variable takes the implement Item
+       type, a named bare container advances in place, a
+       SHARED container drains through its alias, and a
+       form with no implement keeps builtin iteration. */
+    expect_both_modes(
+        "FROM std IMPORT typing\n"
+        "IMPLEMENT Iterator OF string FOR ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: ARRAY OF "
+        "integer) RETURNS IMMUTABLE VALUE Maybe OF string:\n"
+        "\t\tMATCH SELF.pop():\n"
+        "\t\t\tCASE Some(IMMUTABLE VALUE value):\n"
+        "\t\t\t\tRETURN Some(\"bare\")\n"
+        "\t\t\t  END\n"
+        "\t\t\tCASE None:\n"
+        "\t\t\t\tRETURN None\n"
+        "\t\t\t  END\n"
+        "\t\t  END\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT ARRAY\n"
+        "IMPLEMENT Iterator OF string FOR SHARED ARRAY OF "
+        "integer:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: SHARED "
+        "ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe OF "
+        "string:\n"
+        "\t\tMATCH SELF.pop():\n"
+        "\t\t\tCASE Some(IMMUTABLE VALUE value):\n"
+        "\t\t\t\tRETURN Some(\"shared\")\n"
+        "\t\t\t  END\n"
+        "\t\t\tCASE None:\n"
+        "\t\t\t\tRETURN None\n"
+        "\t\t\t  END\n"
+        "\t\t  END\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT ARRAY\n"
+        "GENERIC IMPLEMENT Iterator OF string FOR Map OF K "
+        "TO V WHERE K: Hash, V: typing::AnyType:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: Map OF K "
+        "TO V) RETURNS IMMUTABLE VALUE Maybe OF string:\n"
+        "\t\tIF len(SELF) EQUAL 0:\n"
+        "\t\t\tRETURN None\n"
+        "\t\t  END\n"
+        "\t\tSELF.clear()\n"
+        "\t\tRETURN Some(\"map once\")\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT Map\n"
+        "IMPLEMENT Iterator OF integer FOR Set OF integer:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: Set OF "
+        "integer) RETURNS IMMUTABLE VALUE Maybe OF integer:\n"
+        "\t\tIF len(SELF) EQUAL 0:\n"
+        "\t\t\tRETURN None\n"
+        "\t\t  END\n"
+        "\t\tIMMUTABLE VALUE VARIABLE first: integer = "
+        "SELF.elements() AT 0\n"
+        "\t\tSELF.remove(first)\n"
+        "\t\tRETURN Some(first + 100)\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT Set\n"
+        "PRIVATE GENERIC FUNCTION drain(IMMUTABLE VALUE "
+        "value: T) WHERE T: Iterator OF string RETURNS "
+        "IMMUTABLE VALUE integer:\n"
+        "\tMUTABLE VALUE VARIABLE it: T = value\n"
+        "\tMUTABLE VALUE VARIABLE count: integer = 0\n"
+        "\tFOR IMMUTABLE VALUE s: string IN it:\n"
+        "\t\tBIND count + 1 TO count\n"
+        "\t  END\n"
+        "\tRETURN count\n"
+        "END FUNCTION drain\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+        "void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 1, 2 END\n"
+        "\tFOR IMMUTABLE VALUE s: string IN xs:\n"
+        "\t\tprint(s)\n"
+        "\t\tBREAK\n"
+        "\t  END\n"
+        "\tprint(len(xs))\n"
+        "\tFOR IMMUTABLE VALUE s: string IN xs:\n"
+        "\t\tprint(s)\n"
+        "\t  END\n"
+        "\tprint(len(xs))\n"
+        "\tMUTABLE VALUE VARIABLE ys: SHARED ARRAY OF "
+        "integer = ARRAY 1, 2 END AS SHARED ARRAY OF "
+        "integer\n"
+        "\tIMMUTABLE VALUE VARIABLE alias: SHARED ARRAY OF "
+        "integer = ys\n"
+        "\tFOR IMMUTABLE VALUE s: string IN ys:\n"
+        "\t\tprint(s)\n"
+        "\t  END\n"
+        "\tprint(len(alias))\n"
+        "\tMUTABLE VALUE VARIABLE m: Map OF string TO "
+        "integer = Map OF string TO integer { \"a\": 1, "
+        "\"b\": 2 }\n"
+        "\tFOR IMMUTABLE VALUE s: string IN m:\n"
+        "\t\tprint(s)\n"
+        "\t  END\n"
+        "\tprint(len(m))\n"
+        "\tMUTABLE VALUE VARIABLE st: Set OF integer = Set "
+        "OF integer { 3, 1 }\n"
+        "\tFOR IMMUTABLE VALUE n: integer IN st:\n"
+        "\t\tprint(n)\n"
+        "\t  END\n"
+        "\tprint(len(st))\n"
+        "\tMUTABLE VALUE VARIABLE m2: Map OF string TO "
+        "integer = Map OF string TO integer { \"a\": 1 }\n"
+        "\tprint(drain OF (Map OF string TO integer)(m2))\n"
+        "\tIMMUTABLE VALUE VARIABLE shared_set: SHARED Set "
+        "OF integer = Set OF integer { 7, 8 } AS SHARED Set "
+        "OF integer\n"
+        "\tFOR IMMUTABLE VALUE n: integer IN shared_set:\n"
+        "\t\tprint(n)\n"
+        "\t  END\n"
+        "END FUNCTION main\n",
+        "bare\n1\nbare\n0\nshared\nshared\n0\nmap once\n0\n"
+        "103\n101\n0\n1\n7\n8\n");
+
+    /* FOR dispatch errors are plain: an immutable named
+       container cannot advance through mutable SELF, a
+       REFERENCE loop variable has no element place to
+       alias, and the loop variable type is the implement
+       Item, not the container element. */
+    expect_plain_error(
+        "IMPLEMENT Iterator OF string FOR ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: ARRAY OF "
+        "integer) RETURNS IMMUTABLE VALUE Maybe OF string:\n"
+        "\t\tRETURN None\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT ARRAY\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+        "void:\n"
+        "\tIMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 1 END\n"
+        "\tFOR IMMUTABLE VALUE s: string IN xs:\n"
+        "\t\tprint(s)\n"
+        "\t  END\n"
+        "END FUNCTION main\n",
+        "iterator 'xs' is immutable");
+    expect_plain_error(
+        "IMPLEMENT Iterator OF string FOR ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: ARRAY OF "
+        "integer) RETURNS IMMUTABLE VALUE Maybe OF string:\n"
+        "\t\tRETURN None\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT ARRAY\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+        "void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 1 END\n"
+        "\tFOR IMMUTABLE REFERENCE s: string IN xs:\n"
+        "\t\tprint(s)\n"
+        "\t  END\n"
+        "END FUNCTION main\n",
+        "for reference requires an array of element places");
+    expect_plain_error(
+        "IMPLEMENT Iterator OF string FOR ARRAY OF integer:\n"
+        "\tPUBLIC FUNCTION next(MUTABLE VALUE SELF: ARRAY OF "
+        "integer) RETURNS IMMUTABLE VALUE Maybe OF string:\n"
+        "\t\tRETURN None\n"
+        "\t  END FUNCTION next\n"
+        "END IMPLEMENT ARRAY\n"
+        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+        "void:\n"
+        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
+        "ARRAY 1 END\n"
+        "\tFOR IMMUTABLE VALUE n: integer IN xs:\n"
+        "\t\tprint(n)\n"
+        "\t  END\n"
+        "END FUNCTION main\n",
+        "loop variable type mismatch: expected string");
 
     /* Concrete receivers with different element types
        coexist; only overlapping patterns duplicate. */

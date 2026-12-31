@@ -6,7 +6,8 @@ COMMENT
 	Conversion between the forms is explicit, through AS,
 	clone(), and share(). Trait implements are distinct by
 	form as well: the bare and SHARED arrays dispatch to
-	different Show implements.
+	different Show implements, and FOR over each form calls
+	that form's Iterator implement.
 	Expected output:
 	99
 	1
@@ -17,6 +18,8 @@ COMMENT
 	3
 	bare array
 	shared array
+	bare next
+	shared next
 	  END DESCRIPTION
 END COMMENT
 PRIVATE TRAIT Show:
@@ -33,6 +36,28 @@ IMPLEMENT Show FOR SHARED ARRAY OF integer:
 	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE string:
 		RETURN "shared array"
 	  END FUNCTION show
+END IMPLEMENT ARRAY
+
+IMPLEMENT Iterator OF string FOR ARRAY OF integer:
+	PUBLIC FUNCTION next(MUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe OF string:
+		IF len(SELF) EQUAL 0:
+			RETURN None
+		  END
+
+		SELF.clear()
+		RETURN Some("bare next")
+	  END FUNCTION next
+END IMPLEMENT ARRAY
+
+IMPLEMENT Iterator OF string FOR SHARED ARRAY OF integer:
+	PUBLIC FUNCTION next(MUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE Maybe OF string:
+		IF len(SELF) EQUAL 0:
+			RETURN None
+		  END
+
+		SELF.clear()
+		RETURN Some("shared next")
+	  END FUNCTION next
 END IMPLEMENT ARRAY
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -56,4 +81,11 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(len(shared))
 	print(bare.show())
 	print(shared.show())
+	FOR IMMUTABLE VALUE label: string IN bare:
+		print(label)
+	  END
+
+	FOR IMMUTABLE VALUE label: string IN shared:
+		print(label)
+	  END
 END FUNCTION main

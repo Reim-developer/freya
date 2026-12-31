@@ -203,8 +203,11 @@ loop.
 
 The `FOR` loop iterates arrays, strings, ranges, maps, sets,
 `Iterator OF T` values (including generators), and user iterators
-implementing `Iterator OF T`. The declared loop variable type must
-equal the element type. `FOR IMMUTABLE VALUE i: integer IN 0..10:` binds `i` to 0
+implementing `Iterator OF T`. A container with an exact-form
+`Iterator OF Item` implement iterates through that implement, and
+the declared loop variable type must equal `Item`; a container
+form with no such implement iterates its builtin elements, and
+the declared type must equal the element type. `FOR IMMUTABLE VALUE i: integer IN 0..10:` binds `i` to 0
 through 9, and `0..=10` includes 10. Range bounds are evaluated
 once, before the first iteration.
 
@@ -219,8 +222,10 @@ position ends iteration. Rebinding the original variable does not
 affect the loop. Strings are immutable. Map and set iteration runs
 over a snapshot taken at loop start in both forms, so mutating the
 collection during
-iteration does not affect the snapshot. A named user iterator
-advances in place; a temporary iterator is owned by the loop.
+iteration does not affect the snapshot. A named user iterator,
+including a named container iterating through its `Iterator`
+implement, advances in place and must be mutable; a temporary
+iterator is owned by the loop.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:

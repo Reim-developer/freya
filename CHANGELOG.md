@@ -92,9 +92,12 @@ in the superseded 0.2.0 section.
   implemented for a bare `ARRAY`, `Map`, or `Set` receiver pattern
   and for the corresponding `SHARED` pattern at once, including
   generic and nested patterns; dispatch, bounds, supertraits,
-  `Convert`, operator traits, `Iterator`, and
+  `Convert`, operator traits, `Iterator`, `FOR` iteration, and
   `AS SHARED DYNAMIC Trait` conversion use the exact form with no
-  fallback to the other form. Overlapping patterns in one form are
+  fallback to the other form. `FOR` over a container form with
+  an `Iterator` implement calls that implement and binds its
+  `Item` type; a form with no implement keeps builtin element
+  iteration. Overlapping patterns in one form are
   duplicate implements. A container or `SHARED DYNAMIC` value has
   no C ABI mapping in either form: crossing a `FOREIGN` boundary
   directly, through a type alias or alias chain, as a represented

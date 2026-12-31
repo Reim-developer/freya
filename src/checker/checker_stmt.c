@@ -780,14 +780,36 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
         }
         iterable = freya_checker_check_expr(checker, stmt->expr, NULL);
         stmt->iterable_kind = FREYA_ITERABLE_NONE;
-        if (iterable->kind == FREYA_TYPE_ARRAY) {
+        /* A container with an exact-form Iterator implement
+           iterates through that implement: next() supplies
+           the loop values, and the loop variable type is the
+           implement Item. Builtin container iteration is
+           the fallback when no exact-form implement exists,
+           so a bare implement never captures a SHARED loop
+           and the reverse. */
+        {
+            FreyaTraitMethodMatch probe;
+            int has_container_iterator =
+                (iterable->kind == FREYA_TYPE_ARRAY ||
+                 iterable->kind == FREYA_TYPE_MAP ||
+                 iterable->kind == FREYA_TYPE_SET) &&
+                freya_checker_find_trait_method_in(
+                    checker, iterable, "Iterator", "next",
+                    &probe);
+            if (has_container_iterator) {
+                stmt->iterable_kind = FREYA_ITERABLE_USER;
+            }
+        }
+        if (iterable->kind == FREYA_TYPE_ARRAY &&
+            stmt->iterable_kind != FREYA_ITERABLE_USER) {
             stmt->iterable_kind = FREYA_ITERABLE_ARRAY;
             elem = iterable->elem;
         } else if (iterable->kind == FREYA_TYPE_STRING) {
             stmt->iterable_kind = FREYA_ITERABLE_STRING;
             elem = freya_checker_make_type(checker, FREYA_TYPE_CHARACTER, stmt->span);
         } else if (iterable->kind == FREYA_TYPE_MAP &&
-                   iterable->type_args.count == 2) {
+                   iterable->type_args.count == 2 &&
+                   stmt->iterable_kind != FREYA_ITERABLE_USER) {
             FreyaType *tuple = freya_checker_make_type(
                 checker, FREYA_TYPE_TUPLE, stmt->span);
             stmt->iterable_kind = FREYA_ITERABLE_ARRAY;
@@ -799,7 +821,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                                &iterable->type_args, 1));
             elem = tuple;
         } else if (iterable->kind == FREYA_TYPE_SET &&
-                   iterable->type_args.count == 1) {
+                   iterable->type_args.count == 1 &&
+                   stmt->iterable_kind != FREYA_ITERABLE_USER) {
             stmt->iterable_kind = FREYA_ITERABLE_ARRAY;
             elem = *(FreyaType **)freya_vec_get(&iterable->type_args,
                                                 0);
@@ -827,7 +850,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         stmt->expr->text);
                 }
             }
-        } else if (iterable->kind == FREYA_TYPE_STRUCT ||
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_USER ||
+                   iterable->kind == FREYA_TYPE_STRUCT ||
                    iterable->kind == FREYA_TYPE_ENUM ||
                    iterable->kind == FREYA_TYPE_PARAM) {
             FreyaTraitMethodMatch tmatch;
@@ -931,7 +955,8 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         stmt->declared, "loop variable type mismatch");
         }
         if (stmt->is_reference) {
-            if (iterable->kind != FREYA_TYPE_ARRAY &&
+            if ((iterable->kind != FREYA_TYPE_ARRAY ||
+                 stmt->iterable_kind == FREYA_ITERABLE_USER) &&
                 iterable->kind != FREYA_TYPE_ERROR) {
                 char name_buffer[160];
                 freya_checker_diag(
@@ -946,6 +971,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                 checker, stmt->declared, stmt->span,
                 "a reference loop variable");
             if (iterable->kind == FREYA_TYPE_ARRAY &&
+                stmt->iterable_kind == FREYA_ITERABLE_ARRAY &&
                 (stmt->expr->kind == FREYA_EXPR_NAME ||
                  stmt->expr->kind == FREYA_EXPR_FIELD ||
                  stmt->expr->kind == FREYA_EXPR_INDEX)) {

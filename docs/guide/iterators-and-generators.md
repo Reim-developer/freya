@@ -44,7 +44,11 @@ END FUNCTION main
 ```
 
 A named iterator variable advances in place through `MUTABLE VALUE VARIABLE
-SELF` write-back, so after the loop it holds its final state. Generic
+SELF` write-back, so after the loop it holds its final state. A
+container may implement `Iterator OF Item` for its bare form, its
+`SHARED` form, or both; `FOR` over that form then calls the
+implement `next` and binds `Item` values, while a form with no
+implement keeps builtin element iteration. Generic
 code can bound a parameter by the protocol: `PRIVATE GENERIC
 FUNCTION drain(MUTABLE VALUE it: I) WHERE I: Iterator OF integer
 RETURNS IMMUTABLE VALUE integer:`.

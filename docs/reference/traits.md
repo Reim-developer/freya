@@ -71,8 +71,9 @@ close with `END IMPLEMENT ARRAY`, `END IMPLEMENT Map`, or
 
 The bare and `SHARED` forms of one container may implement the same
 trait at once. Direct dispatch, a generic bound, a supertrait
-requirement, `Convert`, an operator trait, `Iterator`, and conversion
-with `AS SHARED DYNAMIC Trait` all select the exact receiver form.
+requirement, `Convert`, an operator trait, `Iterator`, `FOR`
+iteration, and conversion with `AS SHARED DYNAMIC Trait` all
+select the exact receiver form.
 There is no fallback from one form to the other: when only the bare
 form implements a trait, using the `SHARED` form is a plain error
 naming the `SHARED` type, and the reverse is a plain error naming the
@@ -394,10 +395,20 @@ a set, an `Iterator OF T` value, or a user iterator: a structure or enumeration
 implementing `Iterator OF T`, or a value of abstract type bounded by
 `Iterator OF T`. An inherent `next` method alone does not make a type
 iterable. A container may implement `Iterator OF Item` in either
-form; `next()`, an `Iterator` bound, and dynamic Iterator conversion
-use that exact-form implement. `FOR` over a container itself keeps
-builtin container iteration and does not call the container
-`Iterator` implement. A generic iterator takes its type arguments
+form; `next()`, an `Iterator` bound, dynamic Iterator conversion,
+and `FOR` over the container use that exact-form implement. The
+loop variable type is the implement `Item`, which need not be the
+container element type. A named container advances in place
+through `MUTABLE VALUE SELF` write-back, so the binding must be
+mutable; a temporary container is owned by the loop. A form with
+no `Iterator` implement keeps builtin container iteration: a bare
+implement never captures a `SHARED` loop, and the reverse. A
+`REFERENCE` loop variable aliases array element places and is
+therefore available only under builtin array iteration, never
+through an implement. Iterator adapters on a container
+(`map`, `filter`, and the rest) still iterate the builtin
+element snapshot; they do not call the container `Iterator`
+implement. A generic iterator takes its type arguments
 from the receiver pattern; `next` must not declare its own type
 parameters.
 
