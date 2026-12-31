@@ -57,10 +57,32 @@
    Installed
    packages live in the FreyaPackages store outside the
    project, so no package directory is generated here. */
+/* Generated Freya is written through the formatter, so a
+   scaffold or a pkg add declaration is canonical at any
+   package or dependency name length instead of wrapping
+   by a template guess. Text the formatter rejects is
+   written as generated: the install or build that follows
+   reports the parse error in place. */
+static int write_formatted(const char *path, const char *text) {
+    FreyaArena *arena = freya_arena_new();
+    FreyaDiagList diags;
+    char *formatted;
+    int ok;
+    freya_diag_init(&diags);
+    formatted = freya_format_source(arena, text, strlen(text),
+                                    &diags);
+    ok = freya_pkg_write_file(path,
+                              formatted == NULL ? text
+                                                : formatted);
+    free(formatted);
+    freya_arena_free(arena);
+    return ok;
+}
+
 static int scaffold_project(FILE *out, FILE *err,
                             const char *root,
                             const char *package) {
-    char text[1024];
+    char text[4096];
     char deps_file[1200];
     char build_file[1200];
     char src_dir[1200];
@@ -117,7 +139,7 @@ static int scaffold_project(FILE *out, FILE *err,
              "\tRETURN d.manifest(ARRAY END)\n"
              "END FUNCTION manifest\n",
              package);
-    if (!freya_pkg_write_file(deps_file, text)) {
+    if (!write_formatted(deps_file, text)) {
         fprintf(err, "freya: error[E1105]: cannot write %s\n", deps_file);
         return 1;
     }
@@ -130,12 +152,12 @@ static int scaffold_project(FILE *out, FILE *err,
              "\tRETURN b.graph(ARRAY tests END)\n"
              "END FUNCTION targets\n",
              package, package);
-    if (!freya_pkg_write_file(build_file, text)) {
+    if (!write_formatted(build_file, text)) {
         fprintf(err, "freya: error[E1105]: cannot write %s\n", build_file);
         return 1;
     }
     if (!freya_pkg_make_dir(src_dir) ||
-        !freya_pkg_write_file(main_file,
+        !write_formatted(main_file,
                     "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
                     "\tprint(\"hello, freya\")\n"
                     "END FUNCTION main\n")) {
@@ -143,7 +165,7 @@ static int scaffold_project(FILE *out, FILE *err,
         return 1;
     }
     if (!freya_pkg_make_dir(tests_dir) ||
-        !freya_pkg_write_file(test_file,
+        !write_formatted(test_file,
                     "COMMENT\n"
                     "\tDESCRIPTION\n"
                     "\tNative tests for this project, declared in build.frey\n"
@@ -476,7 +498,7 @@ static int pkg_add(FILE *out, FILE *err, int argc,
                  ident);
         strcat(updated, list_close);
     }
-    if (!freya_pkg_write_file("deps.frey", updated)) {
+    if (!write_formatted("deps.frey", updated)) {
         fprintf(err, "freya pkg: error[E1104]: cannot write deps.frey\n");
         free(updated);
         free(text);

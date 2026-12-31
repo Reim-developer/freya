@@ -122,7 +122,7 @@ scalar slots and no heap references.
 
 The general path compiles every other function, including generator
 bodies, whatever its signature and body: strings and interpolation,
-arrays, structures, tuples, enumerations including `Maybe`, `Result`, and `?`
+arrays, structures, tuples, enumerations including `Maybe`, `Result`, and `OTHERWISE ERROR`
 propagation, maps and sets, closures and captured `MUTABLE VALUE VARIABLE`
 cells, `REFERENCE` parameters, returns, locals, fields, and
 pattern bindings, and `IDENTICAL TO` place identity, method

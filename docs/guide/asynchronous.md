@@ -45,8 +45,9 @@ imports from `std::asynchronous`, as the example shows; neither is
 a plain builtin. Tasks run only while a
 `block_on_task` call is driving the loop; there is no background
 thread quietly finishing work after `main` returns. A spawned
-task nobody awaits still runs while the loop is driven for other
-work. Awaiting a future that
+task is owned and must be consumed, as the next section
+states; only an explicit `detach_task` discards one.
+Awaiting a future that
 was never spawned schedules it the same way.
 
 ## Task ownership

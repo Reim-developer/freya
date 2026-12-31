@@ -255,8 +255,9 @@ the `freya fmt`, `freya repl`, and `freya debug` commands; see the
 ## Deliberately absent
 
 - There is no class inheritance,
-  exceptions, or null: `Maybe` and `Result` with `MATCH` and
-  `?` are the explicit forms.
+  exceptions, or null: `Maybe` and `Result` with `MATCH`,
+  `OTHERWISE ERROR`, and `OTHERWISE ABSENT` are the explicit
+  forms.
 - Generators take no sent-back value and have no `YIELD`
   delegation syntax or generator methods; asynchronous functions are
   the readiness-driven suspension mechanism.

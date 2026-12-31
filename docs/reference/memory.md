@@ -244,7 +244,7 @@ The rules are explicit:
   structures and graphs expressible. Rebinding a `MUTABLE
   REFERENCE` field replaces its cell, so aliases of the old
   cell keep naming the old place.
-- Pattern bindings (`CASE Some(REFERENCE n):`), destructuring
+- Pattern bindings (`CASE Some(IMMUTABLE REFERENCE n):`), destructuring
   bindings (`VARIABLE (IMMUTABLE REFERENCE a: Counter, IMMUTABLE VALUE b: integer) =
   pair`), and `FOR IMMUTABLE REFERENCE item: T IN xs:` alias the
   matched place, the tuple element place, and each array

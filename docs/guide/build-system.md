@@ -58,7 +58,8 @@ root is the directory holding it.
 
 The module tree is declared in the same graph: `b.crate`
 names a crate root file, `b.public_module` a module
-importable from outside its crate, and `b.module` a
+importable from outside its crate, `b.export_module` a
+module other packages may import, and `b.module` a
 private module. A module declaration names its files as a
 list, and several files form one module with merged
 declarations and module-private names across its files.

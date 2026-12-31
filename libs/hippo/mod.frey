@@ -16,11 +16,10 @@ COMMENT
 
 	  FROM hippo IMPORT hippo
 
-	  private function main() returns integer:
-	      return hippo::run_main([hippo::suite("example", [
-	          hippo::test_case("adds", adds),
-	      ])])
-	  end
+	  PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
+	  	RETURN hippo::run_main(ARRAY hippo::suite("example", ARRAY hippo::test_case("adds", adds), END),
+	  	END)
+	  END FUNCTION main
 
 	or import one module directly, for example
 	`FROM hippo IMPORT assert`.

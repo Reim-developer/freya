@@ -38,14 +38,14 @@ in `IMMUTABLE REFERENCE VARIABLE alias: Counter = counter` or
 [Memory and sharing](memory.md#reference-binding).
 
 ```text
-type       = "ARRAY" "OF" type | base-type ;
+type       = [ "SHARED" ] "ARRAY" "OF" type | base-type ;
 tuple-type = "(" type "," [ type { "," type } [ "," ] ] ")" ;
 base-type  = "void" | "integer" | "float" | "i32" | "u32" | "u64"
            | "f32" | "character" | "boolean" | "string" | "range"
            | ident [ type-args ]
            | ident "::" ident [ type-args ]
-           | "Function" "(" [ type { "," type } ] ")"
-             "RETURNS" type
+           | "Function" "(" [ mode type { "," mode type } ] ")"
+             "RETURNS" mode type
            | "Callback" "OF" type
            | "Iterator" "OF" type
            | "Future" "OF" type
@@ -53,16 +53,16 @@ base-type  = "void" | "integer" | "float" | "i32" | "u32" | "u64"
            | "Channel" "OF" type
            | "JoinHandle" "OF" type
            | "pointer"
-           | "Map" "OF" type "TO" type
-           | "Set" "OF" type
-           | "DYNAMIC" ident [ "::" ident ] [ type-args ]
+           | [ "SHARED" ] "Map" "OF" type "TO" type
+           | [ "SHARED" ] "Set" "OF" type
+           | "SHARED" "DYNAMIC" ident [ "::" ident ] [ type-args ]
            | "(" type ")"
            | tuple-type ;
 type-args  = "OF" type { ( "AND" | "TO" ) type } ;
 ```
 
 `SHARED DYNAMIC Trait` is a trait object type, optionally module-qualified and with
-trait type arguments, as in `SHARED DYNAMIC Show`, `SHARED DYNAMIC show::Show`, and `DYNAMIC
+trait type arguments, as in `SHARED DYNAMIC Show`, `SHARED DYNAMIC show::Show`, and `SHARED DYNAMIC
 Iterator OF integer`; see [Traits](traits.md#trait-objects-dynamic-trait).
 `Function(IMMUTABLE VALUE A) RETURNS IMMUTABLE VALUE B` is a type only, and `Function` is reserved in type
 position: a bare `Function`, a generic `Function OF T`, and a user type

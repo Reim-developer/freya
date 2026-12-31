@@ -16,9 +16,9 @@ terminate through `take`.
 
 | Function | Semantics |
 | --- | --- |
-| `take_while(MUTABLE VALUE VARIABLE source: Iterator OF T, IMMUTABLE VALUE keep: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE boolean) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF T` | Yields elements while the predicate holds, then stops. |
-| `drop_while(MUTABLE VALUE VARIABLE source: Iterator OF T, IMMUTABLE VALUE skip: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE boolean) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF T` | Skips elements while the predicate holds, then yields the rest. |
-| `scan(MUTABLE VALUE VARIABLE source: Iterator OF T, IMMUTABLE VALUE init: A, IMMUTABLE VALUE step: Function(IMMUTABLE VALUE A, IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE A) WHERE T: typing::AnyType, A: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF A` | Running fold: yields the accumulator after each element. |
+| `take_while(MUTABLE VALUE source: Iterator OF T, IMMUTABLE VALUE keep: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE boolean) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF T` | Yields elements while the predicate holds, then stops. |
+| `drop_while(MUTABLE VALUE source: Iterator OF T, IMMUTABLE VALUE skip: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE boolean) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF T` | Skips elements while the predicate holds, then yields the rest. |
+| `scan(MUTABLE VALUE source: Iterator OF T, IMMUTABLE VALUE init: A, IMMUTABLE VALUE step: Function(IMMUTABLE VALUE A, IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE A) WHERE T: typing::AnyType, A: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF A` | Running fold: yields the accumulator after each element. |
 | `range_step(IMMUTABLE VALUE start: integer, IMMUTABLE VALUE stop: integer, IMMUTABLE VALUE step: integer) RETURNS IMMUTABLE VALUE Iterator OF integer` | Integers from `start` toward `stop` (exclusive) by `step`, which may be negative. A zero step yields nothing. |
 | `repeat(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF T` | The same value forever; consume through `take`. |
 | `cycle(IMMUTABLE VALUE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Iterator OF T` | Cycles through a non-empty array forever; an empty array yields nothing. |

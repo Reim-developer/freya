@@ -352,8 +352,8 @@ freya doc lib.frey > lib.md
 
 Prints a Markdown API reference for one file to stdout: a
 heading naming the file, then each public declaration with
-its signature and the structured `COMMENT` block or `//`
-comments immediately preceding it, and each documented
+its signature and the structured `COMMENT` block
+immediately preceding it, and each documented
 public member (a field, method, property, constructor, or
 enumeration variant) under its container. Private
 declarations and private members are omitted. Exactly one
@@ -392,12 +392,12 @@ file is an `E1902` usage error with exit status 2.
 
 ```text
 $ freya repl
->>> variable x: integer = 40
+>>> IMMUTABLE VALUE VARIABLE x: integer = 40
 >>> x + 2
 42
->>> function double(n: integer) returns integer:
-...     return n * 2
-... end
+>>> PRIVATE FUNCTION double(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
+...     RETURN n * 2
+... END FUNCTION double
 >>> double(x)
 80
 ```
@@ -503,7 +503,7 @@ An install contains `bin/freya` and `bin/freya-lsp`, the
 static libraries under `lib/`, the public headers under
 `include/freya/`, and the Freya standard library under
 `share/freya/std/`. No configuration is needed for the
-standard library: `IMPORT std::<name> FROM std` searches
+standard library: `FROM std IMPORT <name>` searches
 a non-empty `$FREYA_STD` alone when set (an invalid value
 fails naming `FREYA_STD`, with no fallback), otherwise
 the executable directory and its ancestors for `std/` and

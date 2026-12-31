@@ -202,7 +202,7 @@ END FUNCTION run_suites
 COMMENT
 	DESCRIPTION
 	run with the process arguments: the suite program's
-	main is `return hippo::run_main(suites)`.
+	main returns `hippo::run_main(suites)`.
 	END DESCRIPTION
 END COMMENT
 EXPORT FUNCTION run_main(IMMUTABLE VALUE suites: ARRAY OF Suite) RETURNS IMMUTABLE VALUE integer:

@@ -116,7 +116,7 @@ Codepoint semantics throughout.
 
 | Method | Meaning |
 | --- | --- |
-| `split(separator) RETURNS IMMUTABLE VALUE ARRAY OF string` | Split on a separator. Splitting on an empty separator yields one-codepoint strings, and the empty string split on an empty separator yields an empty array; otherwise empty parts are kept, so `"".split(",")` is one empty string. |
+| `split(separator) RETURNS IMMUTABLE VALUE ARRAY OF string` | Split on a separator. Splitting on an empty separator yields one-codepoint strings, and the empty string split on an empty separator yields an empty array; otherwise empty parts are kept, so `EMPTY STRING.split(",")` is one empty string. |
 | `trim() RETURNS IMMUTABLE VALUE string` | Remove Unicode whitespace (the White_Space property): U+0009..U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000..U+200A, U+2028, U+2029, U+202F, U+205F, and U+3000. |
 | `starts_with(prefix)`, `ends_with(suffix)`, `contains(needle)` | `boolean` tests. |
 | `replace(old, NEW) RETURNS IMMUTABLE VALUE string` | Replace occurrences. Replacing an empty needle returns the original string. |

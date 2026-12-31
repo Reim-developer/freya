@@ -10,7 +10,7 @@ FROM std IMPORT io
 
 | Function | Type | Semantics |
 | --- | --- | --- |
-| `read_line()` | `Maybe OF string` | One stdin line without its terminator. LF, CRLF, and CR each terminate a line. `None` at end of input; a final line without a terminator is `Some`, and an empty line is `Some("")`. Invalid UTF-8 input is a runtime error. |
+| `read_line()` | `Maybe OF string` | One stdin line without its terminator. LF, CRLF, and CR each terminate a line. `None` at end of input; a final line without a terminator is `Some`, and an empty line is `Some(EMPTY STRING)`. Invalid UTF-8 input is a runtime error. |
 
 ```freya check
 FROM std IMPORT io
