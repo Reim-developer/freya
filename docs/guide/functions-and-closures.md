@@ -137,7 +137,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(render(value: "freya"))
     IMMUTABLE VALUE VARIABLE v: Vec = NEW Vec(x: 1)
     print(describe(v))
-    IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = v
+    IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = v AS SHARED DYNAMIC Show
     print(describe(shown))
     IMMUTABLE VALUE VARIABLE render_integer: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE string = render
     print(render_integer(1))
@@ -155,11 +155,13 @@ integer 1
 ```
 
 A call resolves by the exact argument types; resolution never
-converts between numeric types. The one implicit conversion is
-coercion to `SHARED DYNAMIC Trait`, and an exact concrete member beats a
-member that needs that coercion, as `describe(v)` shows. When
-two members apply only through different coercions, the call
-is ambiguous and the error lists the candidates. Named
+converts between numeric types and never boxes a value into a
+trait object. A concrete argument selects the concrete member, as
+`describe(v)` shows; the `SHARED DYNAMIC Show` member is reached
+only with a trait object, written explicitly as
+`v AS SHARED DYNAMIC Show`. A concrete argument matching only
+dynamic members matches no member, and the error lists the
+candidates. Named
 arguments work and select by the member's parameter names.
 Used as a value, the set name needs an expected `Function`
 type to select one member; without one it is ambiguous.

@@ -98,7 +98,7 @@ Loosest to tightest:
 | 3 | `AND` | left |
 | 4 | `EQUAL` `NOT EQUAL` | left |
 | 5 | `LESS THAN` `LESS THAN OR EQUAL` `GREATER THAN` `GREATER THAN OR EQUAL` `IN` `NOT IN` | left |
-| 6 | `..` `..=` (range) | non-associative |
+| 6 | `..` `..=` (range), `AS` conversion | range non-associative, `AS` left |
 | 7 | `\|` | left |
 | 8 | `^` | left |
 | 9 | `&` | left |
@@ -110,7 +110,12 @@ Loosest to tightest:
 | 15 | call, `AT` index and slice, field, tuple index, method call | left |
 
 Range binds tighter than membership and equality, so `3 in 1..4`
-and `r EQUAL 2..5` group the range first. Exponent binds tighter than
+and `r EQUAL 2..5` group the range first. `AS` binds looser than
+addition and tighter than comparison, so `a + b AS float`
+converts the sum and `x AS float EQUAL y` compares the converted
+value; conversions chain left to right, and a method call on a
+converted value groups the conversion in parentheses, as in
+`(value AS SHARED DYNAMIC Show).show()`. Exponent binds tighter than
 a leading unary sign: `-2 ** 2` is `-(2 ** 2)` = -4, `(-2) ** 2`
 is 4, `2 ** -2` is allowed for float, and `2 ** 3 ** 2` is
 `2 ** (3 ** 2)`. `AND`, `OR`, and the conditional short-circuit:

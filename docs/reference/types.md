@@ -221,9 +221,21 @@ END FUNCTION main
 41
 ```
 
-The dynamic coercion to `SHARED DYNAMIC Trait` is not a conversion:
-it states the trait view explicitly in the annotation and
-boxes the value.
+The trait-object conversion is the `AS` form with a
+`SHARED DYNAMIC Trait` target: `value AS SHARED DYNAMIC Trait`
+boxes a concrete or bounded value once, upcasts a subtrait
+object to a supertrait view of the same shared object, and
+`iterable AS SHARED DYNAMIC Iterator OF T` wraps an iterable as
+a dynamic iterator. No expected-type context performs this
+conversion implicitly, and a user `Convert` implement cannot
+replace it. `AS` binds looser than addition and tighter than
+comparison, so `a + b AS float` converts the sum and
+`x AS float EQUAL y` compares the converted value; conversions
+chain, as in
+`value AS SHARED DYNAMIC Named AS SHARED DYNAMIC Show`, and a
+nested generic target takes parentheses where the grammar needs
+them, as in `value AS SHARED DYNAMIC Iterator OF (ARRAY OF integer)`
+and `ARRAY OF (SHARED DYNAMIC Show)`.
 
 Integer arithmetic is checked for every integer type, including
 `integer`: overflow in `+`, `-`, `*`, `**`, negation, `abs`, and the

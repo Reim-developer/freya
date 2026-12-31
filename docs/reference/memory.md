@@ -231,9 +231,9 @@ The rules are explicit:
   reference field. Passing a reference binding as a
   plain value dereferences and copies, as usual.
 - `void`, `pointer`, `Callback`, `Future`, `Task`, and
-  `Iterator` cannot be aliased. A concrete value cannot
-  coerce to `SHARED DYNAMIC Trait` in reference context; bind the
-  dynamic value first, then alias that binding.
+  `Iterator` cannot be aliased. A concrete value cannot convert
+  to `SHARED DYNAMIC Trait` with `AS` in reference context; bind
+  the dynamic value first, then alias that binding.
 
 ## Reference counting and cycle collection
 

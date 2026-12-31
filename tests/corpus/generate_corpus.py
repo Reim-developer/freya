@@ -1277,6 +1277,40 @@ def declaration_case(axes):
          f"IMMUTABLE VALUE VARIABLE holder: Holder = NEW "
          f"Holder(held)\nBIND held + {b} TO held\nMUTABLE "
          f"VALUE VARIABLE value: integer = holder.held"]))
+    kinds.append((
+        "PRIVATE TRAIT Measure:\n\tPUBLIC FUNCTION measure"
+        "(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer\n"
+        "END TRAIT Measure\n\n"
+        "PRIVATE TRAIT NamedMeasure: Measure:\n\tPUBLIC FUNCTION "
+        "bonus(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer\n"
+        "END TRAIT NamedMeasure\n\n"
+        "PRIVATE STRUCTURE Span:\n\tPUBLIC MUTABLE VALUE FIELD length: "
+        "integer\nEND STRUCTURE Span\n\n"
+        "IMPLEMENT Measure FOR Span:\n\tPUBLIC FUNCTION "
+        "measure(IMMUTABLE VALUE SELF: Span) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tRETURN SELF.length * 2\n\tEND FUNCTION measure\n"
+        "END IMPLEMENT Span\n\n"
+        "IMPLEMENT NamedMeasure FOR Span:\n\tPUBLIC FUNCTION "
+        "bonus(IMMUTABLE VALUE SELF: Span) RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tRETURN SELF.length\n\tEND FUNCTION bonus\n"
+        "END IMPLEMENT Span\n\n",
+        [f"IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Measure = "
+         f"NEW Span(length: {a}) AS SHARED DYNAMIC Measure\n"
+         f"MUTABLE VALUE VARIABLE value: integer = shown.measure() "
+         f"+ {b}",
+         f"IMMUTABLE VALUE VARIABLE items: ARRAY OF "
+         f"(SHARED DYNAMIC Measure) = ARRAY NEW Span(length: {a}) "
+         f"AS SHARED DYNAMIC Measure, NEW Span(length: {b}) "
+         f"AS SHARED DYNAMIC Measure END\n"
+         f"MUTABLE VALUE VARIABLE value: integer = "
+         f"(items AT 0).measure() + (items AT 1).measure()",
+         f"IMMUTABLE VALUE VARIABLE named: SHARED DYNAMIC "
+         f"NamedMeasure = NEW Span(length: {a}) AS SHARED DYNAMIC "
+         f"NamedMeasure\n"
+         f"IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Measure = "
+         f"named AS SHARED DYNAMIC Measure\n"
+         f"MUTABLE VALUE VARIABLE value: integer = shown.measure() "
+         f"+ named.bonus() + {b}"]))
     prelude, uses = kinds[kind_i]
     body = uses[shape_i % len(uses)]
     # Oracle: recompute from the shape table below.
@@ -1292,6 +1326,7 @@ def declaration_case(axes):
         [a + b + 1, a + b + 2, 2 * (a + b)],
         [a + b, a + b, 5 + b],
         [a, a + b, a + b],
+        [a * 2 + b, a * 2 + b * 2, a * 3 + b],
     ]
     value = oracles[kind_i][shape_i % len(uses)]
     prelude_k, body_k, lines = int_sink(use_i % 12, b)
@@ -1566,7 +1601,7 @@ FAMILIES = [
      container_case),
     ("sharing", [12, 12, 3, 2, len(A_POOL) ** 2],
      sharing_case),
-    ("declaration", [11, 3, 12, len(A_POOL) ** 2],
+    ("declaration", [12, 3, 12, len(A_POOL) ** 2],
      declaration_case),
     ("hostile", [14, 4, len(A_POOL) ** 2], hostile_case),
     ("runtime-error", [8, 4, len(A_POOL) ** 2],

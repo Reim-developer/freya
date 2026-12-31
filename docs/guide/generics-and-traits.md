@@ -77,7 +77,8 @@ available through an explicit trait object type, `SHARED DYNAMIC Show`; a
 trait name alone is not a type. See
 [Trait objects](../reference/traits.md#trait-objects-dynamic-trait).
 Classes are sugar over a structure and its inherent implement, and class
-values coerce to `SHARED DYNAMIC Trait` like structure values; see
+values convert to `SHARED DYNAMIC Trait` with `AS` like structure
+values; see
 [Classes](../reference/classes.md).
 
 ```freya run

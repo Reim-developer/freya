@@ -170,5 +170,12 @@
       "$0"
     ],
     "description": "Annotations block"
+  },
+  "Dynamic trait object": {
+    "body": [
+      "${1:value} AS SHARED DYNAMIC ${2:Trait}"
+    ],
+    "description": "Explicit trait-object conversion with AS",
+    "prefix": "dynamic"
   }
 }

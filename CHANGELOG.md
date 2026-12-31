@@ -62,6 +62,25 @@ in the superseded 0.2.0 section.
   JSON and standard library APIs return bare containers;
   the std builder and deps state declares `SHARED` fields,
   and `random::shuffle` takes a reference parameter.
+- Trait-object conversion is explicit. A concrete, bounded,
+  subtrait, or iterable value no longer converts implicitly
+  where a `SHARED DYNAMIC Trait` type is expected: declaration
+  and `BIND` assignment, function, method, static, and
+  constructor arguments, return, conditional branches, match
+  arms, enumeration payloads, array, map, and set literal
+  elements, field initializers, default arguments, property
+  assignment, channel send, and select send are plain type
+  mismatches, and overload resolution matches exact types
+  only, so a concrete argument no longer makes a dynamic
+  member viable. The written form is
+  `value AS SHARED DYNAMIC Trait`, which boxes a concrete or
+  bounded value once, upcasts a subtrait object to a
+  supertrait view of the same shared object, and wraps an
+  iterable as `value AS SHARED DYNAMIC Iterator OF T`.
+  Converting a trait object to itself, to an unrelated
+  trait, or from a type that does not implement the trait is
+  a plain error, and a user `Convert` implement cannot
+  replace the checker-recognized conversion.
 - Constructor initialization is explicit. A constructor
   parameter whose name matches a field no longer assigns
   that field, and a field without a matching parameter no
