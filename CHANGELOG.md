@@ -131,7 +131,10 @@ in the superseded 0.2.0 section.
   formatting request emit this layout, with one blank line
   between sibling declarations, before an attached
   `COMMENT` or `ANNOTATIONS` prefix, after a completed
-  block, and between the sections of a `COMMENT` block,
+  block, between the sections of a `COMMENT` block, around
+  a variable-declaration group, before a control header or
+  match arm that follows a simple statement, and before a
+  `RETURN`,
   whose headers and content indent one tab past the
   `COMMENT` line and whose section closers align with
   their headers. Blank

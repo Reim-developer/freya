@@ -46,6 +46,7 @@ static void test_format_indentation_and_spacing(void) {
         "END FUNCTION main\n",
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
+        "\n"
         "\tFOR IMMUTABLE VALUE i: integer IN 0..10:\n"
         "\t\tIF i % 2 EQUAL 0:\n"
         "\t\t\tBIND total + i TO total\n"
@@ -121,6 +122,7 @@ static void test_format_generics_and_comparisons(void) {
         "\tMUTABLE VALUE VARIABLE values: Map OF string TO integer = NEW Map OF string TO integer()\n"
         "\tMUTABLE VALUE VARIABLE nested: Iterator OF (Iterator OF integer) = repeat OF integer(1)\n"
         "\t\t.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x)\n"
+        "\n"
         "\tIF len(values) GREATER THAN 0 AND 1 LESS THAN 2:\n"
         "\t\tprint(values)\n"
         "\tEND\n"
@@ -181,12 +183,15 @@ static void test_format_reflow_joins_split_lines(void) {
         "END FUNCTION main\n",
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tMUTABLE VALUE VARIABLE total: integer = first_value + second_value + third_value\n"
+        "\n"
         "\tprint(values\n"
         "\t\t.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x *\n"
         "\t\tx)\n"
         "\t\t.filter(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x %\n"
         "\t\t2 EQUAL 0).sum())\n"
+        "\n"
         "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3 END\n"
+        "\n"
         "\tprint(total + xs AT 0)\n"
         "END FUNCTION main\n");
 }
@@ -202,6 +207,7 @@ static void test_format_reflow_wraps_long_binary(void) {
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE combined: integer = alpha_value + beta_value + gamma_value +\n"
         "\t\tdelta_value + epsilon_value + zeta_value + eta_value\n"
+        "\n"
         "\tprint(combined)\n"
         "END FUNCTION main\n");
 }
@@ -246,6 +252,7 @@ static void test_format_reflow_comments_force_breaks(void) {
         "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY\n"
         "\t\t/* items */\n"
         "\t\t1, 2 END\n"
+        "\n"
         "\tprint(total + xs AT 0)\n"
         "END FUNCTION main\n");
 }
@@ -264,8 +271,10 @@ static void test_format_reflow_never_splits_string_or_generic(void) {
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tprint(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\")\n"
         "\tprint(\"value {first_value + second_value + third_value + fourth_value + fifth_value + sixth_value} end\")\n"
+        "\n"
         "\tMUTABLE VALUE VARIABLE table: Map OF string TO (Map OF string TO (Map OF string TO (Map OF string TO (Map OF string TO (Map OF string TO integer))))) =\n"
         "\t\tNEW Map OF string TO integer()\n"
+        "\n"
         "\tprint(len(table))\n"
         "END FUNCTION main\n");
 }
@@ -989,6 +998,7 @@ static void test_format_edges(void) {
         "\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE s: Shape = Circle(2.0)\n"
+        "\n"
         "\tMATCH s:\n"
         "\t\tCASE Circle(IMMUTABLE VALUE r):\n"
         "\t\t\tprint(r)\n"
