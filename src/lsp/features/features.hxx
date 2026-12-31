@@ -103,6 +103,14 @@ public:
     JsonBuilder::Value formatting(
         JsonBuilder &json,
         const std::shared_ptr<const ParsedAst> &snapshot);
+    /* On-type indent: typing the colon of ELSE, CASE, or
+       DEFAULT, or the D completing END, dedents the line
+       to its opener, which declarative editor rules cannot
+       do while typing. */
+    JsonBuilder::Value onTypeFormatting(
+        JsonBuilder &json,
+        const std::shared_ptr<const ParsedAst> &snapshot,
+        std::size_t offset, const std::string &character);
 
     /* Shared JSON shapes. */
     JsonBuilder::Value positionJson(JsonBuilder &json,

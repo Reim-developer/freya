@@ -644,4 +644,128 @@ JsonBuilder::Value Features::formatting(
     return result;
 }
 
+namespace {
+
+std::string trimmedLine(const std::string &line) {
+    std::size_t first = line.find_first_not_of(" \t\r");
+    if (first == std::string::npos) {
+        return "";
+    }
+    std::size_t last = line.find_last_not_of(" \t\r");
+    return line.substr(first, last - first + 1);
+}
+
+bool startsWord(const std::string &line, const char *word) {
+    std::size_t length = std::string(word).size();
+    return line.compare(0, length, word) == 0 &&
+           (line.size() == length ||
+            !(std::isalnum(
+                  static_cast<unsigned char>(line[length])) ||
+              line[length] == '_'));
+}
+
+bool endsColon(const std::string &line) {
+    return !line.empty() && line.back() == ':';
+}
+
+/* A line that opens a block body one tab deeper: a header
+   ending in a colon, or a COMMENT, ANNOTATIONS, or section
+   header. ELSE, CASE, and DEFAULT headers are handled by
+   the caller: their body sits at the depth the enclosing
+   block already established. */
+bool opensBlock(const std::string &line) {
+    static const char *const headers[] = {
+        "COMMENT", "ANNOTATIONS", "DESCRIPTION", "EXAMPLE",
+        "OUTPUT", "OUTPUT WITHOUT TRAILING NEWLINE", "RETURNS",
+    };
+    for (const char *header : headers) {
+        if (line == header) {
+            return true;
+        }
+    }
+    return endsColon(line);
+}
+
+} // namespace
+
+JsonBuilder::Value Features::onTypeFormatting(
+    JsonBuilder &json,
+    const std::shared_ptr<const ParsedAst> &snapshot,
+    std::size_t offset, const std::string &character) {
+    JsonBuilder::Value result = json.array();
+    const std::string &text = snapshot->text();
+    if (offset > text.size()) {
+        return result;
+    }
+    std::size_t lineStart =
+        offset == 0 ? 0 : text.rfind('\n', offset - 1);
+    lineStart = lineStart == std::string::npos ? 0 : lineStart + 1;
+    std::size_t lineEnd = text.find('\n', lineStart);
+    if (lineEnd == std::string::npos) {
+        lineEnd = text.size();
+    }
+    std::string line =
+        trimmedLine(text.substr(lineStart, lineEnd - lineStart));
+    bool isEnd = character == "D" && line == "END" &&
+                 offset == lineStart +
+                               (text.find_first_not_of(
+                                    " \t", lineStart) -
+                                lineStart) +
+                               3;
+    bool isElse = character == ":" && endsColon(line) &&
+                  startsWord(line, "ELSE");
+    bool isArm = character == ":" && endsColon(line) &&
+                 (startsWord(line, "CASE") ||
+                  startsWord(line, "DEFAULT"));
+    if (!isEnd && !isElse && !isArm) {
+        return result;
+    }
+    /* Body depth established by the lines before this one:
+       an opener deepens it, END shallows it, and an ELSE or
+       arm header leaves it where the enclosing block put
+       it. END and ELSE align one tab shallower than the
+       body; an arm aligns with the body depth itself,
+       because MATCH already deepened past its own line. */
+    int depth = 0;
+    std::size_t at = 0;
+    while (at < lineStart) {
+        std::size_t end = text.find('\n', at);
+        if (end == std::string::npos || end >= lineStart) {
+            break;
+        }
+        std::string prior =
+            trimmedLine(text.substr(at, end - at));
+        if (startsWord(prior, "END")) {
+            depth = depth > 0 ? depth - 1 : 0;
+        } else if ((startsWord(prior, "ELSE") ||
+                    startsWord(prior, "CASE") ||
+                    startsWord(prior, "DEFAULT")) &&
+                   endsColon(prior)) {
+            /* arm or else body: depth already established */
+        } else if (opensBlock(prior)) {
+            depth++;
+        }
+        at = end + 1;
+    }
+    int desired = isArm ? depth : (depth > 0 ? depth - 1 : 0);
+    std::size_t firstText =
+        text.find_first_not_of(" \t", lineStart);
+    if (firstText == std::string::npos || firstText > lineEnd) {
+        firstText = lineEnd;
+    }
+    std::string indent(static_cast<std::size_t>(desired), '\t');
+    if (text.compare(lineStart, firstText - lineStart, indent) ==
+        0) {
+        return result;
+    }
+    Document document(snapshot->uri(), text, 0);
+    JsonBuilder::Value edit = json.object();
+    Range range{document.positionAt(lineStart, encoding_),
+                document.positionAt(firstText, encoding_)};
+    json.add(edit, "range", rangeJson(json, range));
+    json.add(edit, "newText", json.string(indent));
+    json.push(result, edit);
+    return result;
+}
+
 } // namespace freya::lsp
