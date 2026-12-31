@@ -6,7 +6,8 @@ A `STRUCTURE` groups named fields. Construction is written with
 `NEW`, positional arguments in field declaration order or named
 arguments by field name, and sets every field exactly once.
 Structures copy by value on assignment, argument passing, and
-return; arrays, strings, maps, and sets are shared references.
+return; bare arrays, maps, and sets are value containers, and
+their `SHARED` forms alias. Strings are immutable values.
 
 ```freya run
 PRIVATE STRUCTURE Point:
@@ -246,9 +247,11 @@ not exhaustive
 ## Maps and sets
 
 `Map OF K TO V` and `Set OF T` are builtin hash collections with literal
-syntax and insertion-order iteration. They are shared mutable
-references: `insert` and `add` mutate in place and aliases observe
-the change, unlike array write-back.
+syntax and insertion-order iteration. Bare maps and sets are values:
+`insert` and `add` write the updated spine back to the receiver
+place, and no other binding observes the change. The `SHARED Map`
+and `SHARED Set` forms alias one shell, and every alias observes
+each mutation.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:

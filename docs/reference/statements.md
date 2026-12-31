@@ -187,11 +187,13 @@ END FUNCTION main
 42
 ```
 
-Mutating array methods (`push`, `pop`, `insert`, `remove`, `sort`,
-`reverse`) require a mutable variable receiver and write the result back
-to it, so other aliases of the old array do not observe the mutation
-(copy-on-write: in-place growth only when the receiver is provably
-unaliased). Map and set mutation is in place and needs no `MUTABLE VALUE VARIABLE` receiver. See [Memory and sharing](memory.md).
+Mutating methods on a bare container (`push`, `pop`, `insert`,
+`remove`, `sort`, `reverse`, `add`, `clear`) require an assignable
+receiver place and write the updated spine back to it, so no other
+binding observes the mutation (copy-on-write: in-place growth only
+when the receiver spine is provably unshared). The same methods on a
+`SHARED` container mutate the shell through any binding, and every
+alias observes the change. See [Memory and sharing](memory.md).
 
 ## Conditionals and loops
 
@@ -207,12 +209,16 @@ through 9, and `0..=10` includes 10. Range bounds are evaluated
 once, before the first iteration.
 
 Mutation during iteration: the iterable value and its length are
-captured once before the first iteration. Array elements are read
-live, so `BIND value TO xs AT 1` during iteration is visible when that
-index is reached; rebinding the original variable does not affect
-the loop, and arrays cannot grow, so the length never changes under
-the loop. Strings are immutable. Map and set iteration runs over a
-snapshot taken at loop start, so mutating the collection during
+captured once before the first iteration. A bare array iterator sees
+a spine snapshot, so mutating the bare array during iteration does
+not change what the loop yields. A `SHARED` array iterator reads
+elements live within the captured length, so `BIND value TO xs AT 1`
+during iteration is visible when that index is reached; growth past
+the captured length is not yielded, and shrinking below the current
+position ends iteration. Rebinding the original variable does not
+affect the loop. Strings are immutable. Map and set iteration runs
+over a snapshot taken at loop start in both forms, so mutating the
+collection during
 iteration does not affect the snapshot. A named user iterator
 advances in place; a temporary iterator is owned by the loop.
 

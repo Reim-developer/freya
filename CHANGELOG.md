@@ -37,6 +37,31 @@ in the superseded 0.2.0 section.
   lines between `COMMENT` sections are accepted by the
   parser; blank lines inside a section remain content, so
   `OUTPUT` comparisons are unchanged.
+- Container sharing is explicit in the type. A bare
+  `ARRAY OF T`, `Map OF K TO V`, or `Set OF T` is a value
+  container: assignment, argument passing, return, and field
+  storage copy it shallowly, and no mutation through one
+  binding, including element `BIND` and mutating methods on
+  field and index places, is observable through another;
+  the spine is shared internally only as copy-on-write.
+  `SHARED ARRAY OF T`, `SHARED Map OF K TO V`, and
+  `SHARED Set OF T` alias one shell, and every mutation,
+  including array growth, is visible through every alias.
+  A trait object is written `SHARED DYNAMIC Trait`; a bare
+  `DYNAMIC Trait` is a plain error, as is `SHARED` on any
+  other type, including `string`. Conversion between forms
+  is explicit only, through `AS`, `clone()` (the bare form),
+  and `share()` (the `SHARED` form); container literals are
+  bare, and no implicit form mixing exists. Equality is by
+  contents and compares across forms; containers remain
+  non-hashable. A bare array iterator sees a spine snapshot,
+  a `SHARED` array iterator observes element writes within
+  its snapshot length, and map and set iterators snapshot in
+  both forms. Channel transfer preserves the sharing graph
+  inside the transferred value and cuts sender identity.
+  JSON and standard library APIs return bare containers;
+  the std builder and deps state declares `SHARED` fields,
+  and `random::shuffle` takes a reference parameter.
 - Constructor initialization is explicit. A constructor
   parameter whose name matches a field no longer assigns
   that field, and a field without a matching parameter no

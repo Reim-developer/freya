@@ -106,10 +106,12 @@ out-of-range slice is a runtime error.
 
 An array type is written `ARRAY OF T`. Array literals take their element
 type from the annotation or from the first element; an empty array
-needs the annotation. Arrays are shared references, but the
-mutating methods require a `VARIABLE` receiver and write the result
-back to it, so aliases do not observe the mutation. That rule keeps
-mutation visible at the assignment site.
+needs the annotation. A bare array is a value: the mutating methods
+write the result back to the receiver place, so no other binding
+observes the mutation. A `SHARED ARRAY` aliases one shell, and every
+alias observes each mutation, including growth and element
+assignment. Conversion between the forms is explicit, through `AS`,
+`clone()`, and `share()`.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:

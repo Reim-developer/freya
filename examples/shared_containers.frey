@@ -1,19 +1,19 @@
 COMMENT
-DESCRIPTION
-Bare containers are values: mutating one binding is never
-observable through another. SHARED containers alias one
-shell: every mutation is visible through every alias.
-Conversion between the forms is explicit, through AS,
-clone(), and share().
-Expected output:
-99
-1
-2
-99
-3
-4
-3
-END DESCRIPTION
+	DESCRIPTION
+	Bare containers are values: mutating one binding is never
+	observable through another. SHARED containers alias one
+	shell: every mutation is visible through every alias.
+	Conversion between the forms is explicit, through AS,
+	clone(), and share().
+	Expected output:
+	99
+	1
+	2
+	99
+	3
+	4
+	3
+	  END DESCRIPTION
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE bare: ARRAY OF integer = ARRAY 1, 2 END

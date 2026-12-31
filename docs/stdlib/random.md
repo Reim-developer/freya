@@ -14,7 +14,7 @@ FROM std IMPORT random
 | --- | --- |
 | `seed(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE void` | Reseeds the generator. Seed 0 selects the default state. |
 | `integer(IMMUTABLE VALUE min: integer, IMMUTABLE VALUE max: integer) RETURNS IMMUTABLE VALUE integer` | Uniform in the inclusive range, without modulo bias. `min > max` is a runtime error. |
-| `shuffle(MUTABLE VALUE VARIABLE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE void` | Fisher-Yates shuffle in place; the caller observes the new order through the shared array. |
+| `shuffle(IMMUTABLE REFERENCE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE void` | Fisher-Yates shuffle in place through a reference parameter; the caller observes the new order in its own array place. |
 | `choice(IMMUTABLE VALUE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Maybe OF T` | A uniformly chosen element, or `None` for an empty array. |
 | `sample(IMMUTABLE VALUE xs: ARRAY OF T, IMMUTABLE VALUE k: integer) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE ARRAY OF T` | `k` distinct elements in random order. `k` is clamped to the array length; a non-positive `k` yields an empty array. The input array is not modified. |
 | `boolean() RETURNS IMMUTABLE VALUE boolean` | A uniformly chosen boolean. |

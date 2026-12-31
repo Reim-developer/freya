@@ -283,7 +283,8 @@ UTF-8 there is a runtime error naming the source.
 
 ## Composite types
 
-- Arrays `ARRAY OF T` are shared references.
+- Arrays `ARRAY OF T` are value containers. `SHARED ARRAY OF T`
+  aliases one shell; see [Memory and sharing](memory.md).
 - Structures, classes, and enumerations copy by value. A `SHARED DYNAMIC Trait` value
   is a shared heap object: copying it aliases the same concrete
   value; see [Memory and sharing](memory.md). A structure must declare
@@ -294,8 +295,9 @@ UTF-8 there is a runtime error naming the source.
 - Tuples copy by value. Elements are read by compile-time numeric
   index (`pair.0`); there are no named tuple fields and no dynamic
   tuple indexing.
-- `Map OF K TO V` and `Set OF T` are shared mutable references with
-  insertion-order iteration. Hashable key and element types are
+- `Map OF K TO V` and `Set OF T` are value containers with
+  insertion-order iteration. `SHARED Map OF K TO V` and
+  `SHARED Set OF T` alias one shell. Hashable key and element types are
   `integer`, `i32`, `u32`, `u64`, `boolean`, `character`, `string`, `range`,
   tuples of hashable types, enumerations whose payloads are all hashable,
   and type parameters bounded by `Hash`. Any other key type,
