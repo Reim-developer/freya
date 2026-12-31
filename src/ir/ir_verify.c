@@ -219,7 +219,7 @@ static void verify_expr(Verify *verify, const FreyaIrExpr *expr) {
                     "operator is out of range");
     }
     if (expr->core_method < -1 ||
-        expr->core_method > FREYA_CORE_CONTAINER_SHARE) {
+        expr->core_method > FREYA_CORE_ARRAY_CLEAR) {
         verify_fail(verify, expr->span,
                     "core method id is out of range");
     }

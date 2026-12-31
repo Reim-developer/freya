@@ -309,7 +309,8 @@ static int is_mutating_core_method(int method) {
            method == FREYA_CORE_MAP_REMOVE ||
            method == FREYA_CORE_SET_ADD ||
            method == FREYA_CORE_SET_REMOVE ||
-           method == FREYA_CORE_COLLECTION_CLEAR;
+           method == FREYA_CORE_COLLECTION_CLEAR ||
+           method == FREYA_CORE_ARRAY_CLEAR;
 }
 
 /* A mutating core method on a bare container place (a field

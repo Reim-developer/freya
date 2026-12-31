@@ -1068,7 +1068,7 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         return 1;
     }
     if (chunk->code[offset + 5] == 1) {
-        size_t helper[4];
+        size_t helper[5];
         size_t next;
         size_t i;
         freya_a64_add_imm(gen, 9, SLOTS, (uint64_t)root * 32,
@@ -1084,6 +1084,11 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         freya_a64_cmp_imm(gen, 10, FREYA_TYPE_INTEGER);
         helper[1] = freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldr(gen, 10, 9, 8);       /* array object */
+        freya_a64_ldr(gen, 12, 10, 0);      /* refcount */
+        freya_a64_cmp_imm(gen, 12, 1);
+        helper[4] = freya_a64_b_cond(gen, FREYA_A64_NE);
+        /* An aliased bare spine copy-on-writes in the
+           helper, never here. */
         freya_a64_ldur(gen, 11, TOP, -24);  /* index payload */
         freya_a64_ldr(gen, 12, 10, 8);      /* length */
         freya_a64_cmp_reg(gen, 11, 12);
@@ -1096,7 +1101,7 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         }
         emit_store_value_x9(gen, -64, 64);
         next = freya_a64_b_local(gen);
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < 5; i++) {
             freya_a64_patch_here(gen, helper[i]);
         }
         emit_helper_call(

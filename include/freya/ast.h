@@ -447,7 +447,8 @@ typedef enum {
        Appended so existing core method ids keep their
        bytecode numbering. */
     FREYA_CORE_CONTAINER_CLONE,
-    FREYA_CORE_CONTAINER_SHARE
+    FREYA_CORE_CONTAINER_SHARE,
+    FREYA_CORE_ARRAY_CLEAR
 } FreyaCoreMethod;
 
 typedef struct FreyaExpr FreyaExpr;

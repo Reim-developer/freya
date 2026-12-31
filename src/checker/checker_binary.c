@@ -7,7 +7,9 @@
    rules alone are freya_checker_binary_result_type, shared with
    compile-time evaluation. */
 
-static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
+static int scalar_equality_type_seen(FreyaChecker *checker,
+                                     const FreyaType *type,
+                                     FreyaVec *seen_enums) {
     size_t i;
     if (freya_kind_is_numeric(type->kind) ||
         type->kind == FREYA_TYPE_BOOLEAN || type->kind == FREYA_TYPE_STRING ||
@@ -17,27 +19,30 @@ static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
     }
     if (type->kind == FREYA_TYPE_ARRAY) {
         return type->elem != NULL &&
-               scalar_equality_type(checker, type->elem);
+               scalar_equality_type_seen(checker, type->elem, seen_enums);
     }
     if (type->kind == FREYA_TYPE_MAP) {
         return type->type_args.count == 2 &&
-               scalar_equality_type(
+               scalar_equality_type_seen(
                    checker,
                    *(FreyaType *const *)freya_vec_get(
-                       &type->type_args, 1));
+                       &type->type_args, 1),
+                   seen_enums);
     }
     if (type->kind == FREYA_TYPE_SET) {
         return type->type_args.count == 1 &&
-               scalar_equality_type(
+               scalar_equality_type_seen(
                    checker,
                    *(FreyaType *const *)freya_vec_get(
-                       &type->type_args, 0));
+                       &type->type_args, 0),
+                   seen_enums);
     }
     if (type->kind == FREYA_TYPE_TUPLE) {
         for (i = 0; i < type->params.count; i++) {
-            if (!scalar_equality_type(
+            if (!scalar_equality_type_seen(
                     checker,
-                    *(FreyaType *const *)freya_vec_get(&type->params, i))) {
+                    *(FreyaType *const *)freya_vec_get(&type->params, i),
+                    seen_enums)) {
                 return 0;
             }
         }
@@ -48,6 +53,19 @@ static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
         if (decl == NULL) {
             return 0;
         }
+        /* A recursive enumeration payload (a SHARED Map of
+           Node inside Node) is coinductively comparable:
+           re-entering the same declaration on this path is
+           not new evidence against equality. */
+        for (i = 0; i < seen_enums->count; i++) {
+            if (strcmp(*(const char *const *)freya_vec_get(
+                           seen_enums, i),
+                       decl->name) == 0) {
+                return 1;
+            }
+        }
+        FREYA_VEC_PUSH(checker->arena, seen_enums, const char *,
+                       decl->name);
         for (i = 0; i < decl->variants.count; i++) {
             const FreyaEnumVariant *variant =
                 (const FreyaEnumVariant *)freya_vec_get(&decl->variants, i);
@@ -59,7 +77,8 @@ static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
                                               &decl->type_params,
                                               &type->type_args);
                 }
-                if (!scalar_equality_type(checker, payload)) {
+                if (!scalar_equality_type_seen(checker, payload,
+                                               seen_enums)) {
                     return 0;
                 }
             }
@@ -67,6 +86,13 @@ static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
         return 1;
     }
     return 0;
+}
+
+static int scalar_equality_type(FreyaChecker *checker,
+                                const FreyaType *type) {
+    FreyaVec seen_enums;
+    freya_vec_init(&seen_enums, sizeof(const char *));
+    return scalar_equality_type_seen(checker, type, &seen_enums);
 }
 
 static void clear_shared_form(FreyaType *type) {

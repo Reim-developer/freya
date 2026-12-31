@@ -110,7 +110,7 @@ static int type_alpha_equal(const FreyaType *a, const FreyaVec *a_params,
     if (a_index >= 0 || b_index >= 0) {
         return a_index >= 0 && a_index == b_index;
     }
-    if (a->kind != b->kind) {
+    if (a->kind != b->kind || a->is_shared != b->is_shared) {
         return 0;
     }
     if ((a->struct_name == NULL) != (b->struct_name == NULL) ||

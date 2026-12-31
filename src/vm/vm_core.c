@@ -810,6 +810,27 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         }
         break;
     }
+    case FREYA_CORE_ARRAY_CLEAR: {
+        if (freya_value_is_shared(&receiver) ||
+            array_receiver_unique(vm, frame, writeback, receiver)) {
+            FreyaValue *backing =
+                freya_value_is_shared(&receiver)
+                    ? &receiver.array->items[0]
+                    : &receiver;
+            size_t length = backing->array->length;
+            backing->array->length = 0;
+            for (i = 0; i < length; i++) {
+                FreyaValue old = backing->array->items[i];
+                backing->array->items[i] = freya_value_void();
+                freya_value_release(old);
+            }
+            result = receiver;
+            args[0] = freya_value_void();
+        } else {
+            result = freya_value_array(0);
+        }
+        break;
+    }
     case FREYA_CORE_ARRAY_JOIN: {
         size_t total = 0;
         size_t at = 0;

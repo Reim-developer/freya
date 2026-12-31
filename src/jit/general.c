@@ -1314,7 +1314,7 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         return 1;
     }
     if (chunk->code[offset + 5] == 1) {
-        size_t helper[4];
+        size_t helper[5];
         size_t next;
         size_t i;
         EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+root*32] */
@@ -1331,6 +1331,10 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         helper[1] = emit_jcc(gen, 0x85); /* jne helper */
         EMIT(gen, 0x48, 0x8b, 0x41, 0x08);
         /* mov rax, [rcx+8] (array object) */
+        EMIT(gen, 0x48, 0x83, 0x38, 0x01);
+        /* cmp qword [rax], 1 (refcount): an aliased bare
+           spine copy-on-writes in the helper, never here. */
+        helper[4] = emit_jcc(gen, 0x85); /* jne helper */
         EMIT(gen, 0x49, 0x8b, 0x54, 0x24, 0xe8);
         /* mov rdx, [r12-24] (index payload) */
         EMIT(gen, 0x48, 0x3b, 0x50, 0x08);
@@ -1345,7 +1349,7 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         }
         emit_store_value_rcx(gen, -64, 64);
         next = emit_jmp(gen);
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < 5; i++) {
             patch_here(gen, helper[i]);
         }
         emit_helper_call(

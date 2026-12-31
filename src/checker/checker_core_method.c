@@ -699,7 +699,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             if (!scalar_equality(inner)) {
                 freya_checker_diag(checker, expr->span,
                     FREYA_DIAG_TYPE_REQUIREMENT,
-                                   "contains requires scalar elements");
+                                   "contains requires contents-comparable elements");
             }
             arg_type(checker, expr, 0, inner);
             expr->core_method = FREYA_CORE_ARRAY_CONTAINS;
@@ -751,6 +751,13 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_ARRAY_REVERSE;
             *result_out = receiver;
+            return 1;
+        }
+        if (strcmp(name, "clear") == 0) {
+            mutable_receiver(checker, expr, receiver);
+            if (!arity(checker, expr, 0)) return 1;
+            expr->core_method = FREYA_CORE_ARRAY_CLEAR;
+            *result_out = void_type;
             return 1;
         }
         if (strcmp(name, "join") == 0) {
