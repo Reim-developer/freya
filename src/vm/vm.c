@@ -283,7 +283,7 @@ static void run_cleanup_closure(FreyaVm *vm, FreyaValue closure,
     size_t stop = vm->frame_count;
     size_t defer_floor = vm->defer_count;
     size_t stack_floor = vm->stack_count;
-    FreyaValue result;
+    FreyaValue result = freya_value_void();
     int have_result = 0;
     freya_vm_push(vm, closure);
     freya_vm_call_value(vm, 0, span);
