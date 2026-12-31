@@ -45,6 +45,7 @@ FROM std IMPORT fs
 PRIVATE FUNCTION load(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
     IMMUTABLE VALUE VARIABLE text: string = fs::read(path) OTHERWISE ERROR
     IMMUTABLE VALUE VARIABLE written: integer = fs::write(path + ".copy", text) OTHERWISE ERROR
+
     print(written)
 
     RETURN Success(text)

@@ -55,6 +55,7 @@ function.
 ```freya run
 PRIVATE FUNCTION parse_positive(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
     IMMUTABLE VALUE VARIABLE value: integer = text.parse_integer() OTHERWISE ERROR
+
     IF value LESS THAN OR EQUAL 0:
 
         RETURN Failure("not positive")

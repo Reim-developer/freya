@@ -312,6 +312,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 
     FOR IMMUTABLE VALUE n: integer IN holder.counter:
         print(n)
+
         BREAK
     END
 

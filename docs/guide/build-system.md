@@ -31,6 +31,7 @@ PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VAL
 	b.public_module("core::net",
 		files: ARRAY "lib/core/net/tcp.frey",
 			"lib/core/net/http.frey" END)
+
 	IMMUTABLE VALUE VARIABLE tests: build::Target =
 		b.freya_test("core-tests", entry: "tests/core_test.frey")
 

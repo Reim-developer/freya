@@ -62,6 +62,7 @@ PRIVATE FUNCTION serve_once(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VAL
     IMMUTABLE VALUE VARIABLE stream: tls::TlsStream = listener.accept() OTHERWISE ERROR
     IMMUTABLE VALUE VARIABLE request: string = stream.read(8192) OTHERWISE ERROR
     IMMUTABLE VALUE VARIABLE sent: integer = stream.write("hello over tls") OTHERWISE ERROR
+
     print(sent)
 
     stream.close()

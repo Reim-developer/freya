@@ -110,8 +110,11 @@ FROM std IMPORT tcp
 PRIVATE FUNCTION fetch() RETURNS IMMUTABLE VALUE Result OF string AND string:
     IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080) OTHERWISE ERROR
     IMMUTABLE VALUE VARIABLE sent: integer = stream.write("ping") OTHERWISE ERROR
+
     print(sent)
+
     IMMUTABLE VALUE VARIABLE reply: string = stream.read(4096) OTHERWISE ERROR
+
     stream.close()
 
     RETURN Success(reply)
