@@ -807,8 +807,10 @@ static void emit_store_top_rcx(Gen *gen) {
    handler, which records the exact diagnostic at the exact
    span. Longer walks take the helper.
    A following ENUM_TAG, ENUM_PAYLOAD, or FIELD_LOAD that is
-   not a jump target fuses into the walk: the tag reads the
-   variant from the borrowed slot with no enum copy at all,
+   not a jump target fuses into the walk, and ENUM_TAG_PATH
+   is that tag fusion as its own instruction (tag_path):
+   the tag reads the variant from the borrowed slot with
+   no enum copy at all,
    and the payload and field forms append their step to the
    walk. A final inline payload decodes into the result
    slot and retains a heap payload there, because the root
@@ -816,11 +818,14 @@ static void emit_store_top_rcx(Gen *gen) {
    jumps over the consumed
    instruction; the helper fallback falls through to it with
    the loaded value on the stack, exactly as the unfused
-   sequence would. Returns 1 when emitted. */
+   sequence would. The tag_path form instead calls the
+   shared tag handler on a failed check and falls through
+   to the next instruction with the tag on the stack.
+   Returns 1 when emitted. */
 static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
                           size_t offset, size_t locals, long depth,
                           int fusion, uint16_t fusion_field,
-                          size_t after_fusion) {
+                          size_t after_fusion, int tag_path) {
     uint16_t root = freya_jit_read_u16(chunk, offset + 1);
     uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
     uint16_t i;
@@ -1021,8 +1026,10 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
     }
     emit_helper_call(
         gen, (uintptr_t)&freya_jit_op_build,
-        pack_op(FREYA_OPCODE_LOAD_PATH, root, steps, 0), offset,
-        locals, depth);
+        pack_op(tag_path ? FREYA_OPCODE_ENUM_TAG_PATH
+                         : FREYA_OPCODE_LOAD_PATH,
+                root, steps, 0),
+        offset, locals, depth);
     if (fusion < 0) {
         patch_here(gen, next);
         if (inline_done != 0) {
@@ -3173,11 +3180,19 @@ FreyaJitCode *freya_jit_compile_general(
                     offset, locals, depth);
             }
             break;
-        case FREYA_OPCODE_LOAD_PATH: {
-            int fusion = -1;
+        case FREYA_OPCODE_LOAD_PATH:
+        case FREYA_OPCODE_ENUM_TAG_PATH: {
+            /* ENUM_TAG_PATH is the tag fusion as its own
+               instruction: success jumps to the next
+               instruction and the helper fallback calls the
+               shared tag handler, then falls through there. */
+            int tag_path =
+                opcode == FREYA_OPCODE_ENUM_TAG_PATH;
+            int fusion = tag_path ? FREYA_OPCODE_ENUM_TAG : -1;
             uint16_t fusion_field = 0;
             size_t after_fusion = ip;
-            if (ip < chunk->count && !is_target[ip] &&
+            if (!tag_path && ip < chunk->count &&
+                !is_target[ip] &&
                 ((FreyaOpcode)chunk->code[ip] ==
                      FREYA_OPCODE_ENUM_TAG ||
                  (FreyaOpcode)chunk->code[ip] ==
@@ -3195,7 +3210,7 @@ FreyaJitCode *freya_jit_compile_general(
             }
             if (!emit_load_path(&gen, chunk, offset, locals,
                                 depth, fusion, fusion_field,
-                                after_fusion)) {
+                                after_fusion, tag_path)) {
                 emit_helper_call(
                     &gen, (uintptr_t)&freya_jit_op_build,
                     pack_op(opcode,

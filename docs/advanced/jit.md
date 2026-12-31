@@ -282,6 +282,16 @@ General path:
   A destination not yet promoted, an inline payload, an
   index step, and a longer walk take the shared handler,
   so promotion itself keeps the one shared implementation.
+  A pattern tag test is an `ENUM_TAG_PATH` walk of the same
+  shape: the variant index is read from the borrowed
+  destination slot in native code on both architectures,
+  with no enumeration copy in the VM or the JIT, and a
+  failed check or a longer walk takes the shared tag
+  handler. A wider match scrutinee that is a plain local
+  or a field path from one is borrowed in place when no
+  arm has a guard and no pattern binds by `REFERENCE`, so
+  a retained scrutinee is not copied into a hidden local
+  per match; its bindings copy from the borrowed place.
 - Array indexing has a native fast path for an in-bounds `integer`
   index whose element is not a structure or tuple, when
   releasing the base array cannot free it and the array is

@@ -30,11 +30,13 @@
    field, and a scrutinee still live after the match
    observe no difference. The allocation bounds are the
    teeth: each hot loop allocated three times per trip
-   on the JIT before (field array, payload slot, binding
-   copy) and allocates twice per trip now. The VM has no
-   borrowed tag test, so its pattern test retains a
-   scrutinee copy (slot and field array) beside the same
-   two: five per trip before, four now. The same move
+   before (field array, payload slot, binding copy) and
+   allocates at most twice per trip now, in the VM as in
+   the JIT: the borrowed tag test (regression 234) reads
+   the tag from the scrutinee place, and a prebuilt
+   scrutinee still live after the match is borrowed in
+   place, so its binding copy is the only allocation.
+   The same move
    covers the other wider value bindings out of a private
    hidden local: a destructuring element, a select result,
    and an iterator option payload. Platforms without a JIT
@@ -87,16 +89,12 @@ static void expect_two_allocations_per_trip(const char *source,
              "times over 20000 trips (jit=%d): the "
              "binding copy is back",
              delta, jit_enabled);
-    /* Two per trip remain on the JIT: the structure
-       field array and the enumeration payload slot (or,
-       for the prebuilt scrutinee, the hidden copy's slot
-       and field array). The VM pattern test adds its
-       retained scrutinee copy, two more. The copying
-       binding made one more than either bound. */
-    TEST_ASSERT_TRUE_MESSAGE(
-        delta < (jit_enabled && FREYA_JIT_SUPPORTED ? 50000
-                                                    : 90000),
-        message);
+    /* At most two per trip remain: the structure field
+       array and the enumeration payload slot of a rebuilt
+       scrutinee, or the one binding copy of a borrowed
+       prebuilt scrutinee. The copying binding made one
+       more than the bound. */
+    TEST_ASSERT_TRUE_MESSAGE(delta < 50000, message);
 }
 
 void test_regression_232_pattern_binding_move(void) {

@@ -573,15 +573,17 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
     case FREYA_OPCODE_STORE_PATH_RAW:
     case FREYA_OPCODE_LOAD_REFERENCE_PATH:
     case FREYA_OPCODE_LOAD_PATH:
-    case FREYA_OPCODE_TAKE_PATH: {
+    case FREYA_OPCODE_TAKE_PATH:
+    case FREYA_OPCODE_ENUM_TAG_PATH: {
         uint16_t root = freya_jit_read_u16(chunk, offset + 1);
         uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
         size_t i;
         long indexes = 0;
         /* A load may name the root local itself (zero steps);
            a path store always steps into the root. Enum
-           payload steps (kind 2) are admitted for the loads
-           and the take: a value pattern load and a reference
+           payload steps (kind 2) are admitted for the loads,
+           the take, and the tag read: a value pattern load
+           and a reference
            pattern load walk the payload through the shared
            handler, which materializes a private payload slot
            before the reference promotion writes into it, and
@@ -592,7 +594,8 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         if (root >= function->max_locals ||
             (opcode != FREYA_OPCODE_LOAD_REFERENCE_PATH &&
              opcode != FREYA_OPCODE_LOAD_PATH &&
-             opcode != FREYA_OPCODE_TAKE_PATH && steps == 0)) {
+             opcode != FREYA_OPCODE_TAKE_PATH &&
+             opcode != FREYA_OPCODE_ENUM_TAG_PATH && steps == 0)) {
             return 0;
         }
         for (i = 0; i < steps; i++) {
@@ -607,7 +610,8 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         }
         if (opcode == FREYA_OPCODE_LOAD_REFERENCE_PATH ||
             opcode == FREYA_OPCODE_LOAD_PATH ||
-            opcode == FREYA_OPCODE_TAKE_PATH) {
+            opcode == FREYA_OPCODE_TAKE_PATH ||
+            opcode == FREYA_OPCODE_ENUM_TAG_PATH) {
             need = indexes;
             delta = 1 - indexes;
         } else {

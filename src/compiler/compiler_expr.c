@@ -21,6 +21,18 @@ void freya_compiler_emit_store_local(Compiler *compiler, size_t slot,
     freya_compiler_emit_u16(compiler, slot, span);
 }
 
+/* Borrowed tag test on a local place: ENUM_TAG_PATH with
+   no steps reads the variant from the slot itself, where
+   LOAD_LOCAL plus ENUM_TAG copied a wider payload only
+   to read and release it. */
+void freya_compiler_emit_enum_tag_local(Compiler *compiler,
+                                        size_t slot,
+                                        FreyaSpan span) {
+    freya_compiler_emit_path_op(compiler,
+                                FREYA_OPCODE_ENUM_TAG_PATH, span,
+                                NULL, 0, slot);
+}
+
 /* Whether an argument expression mentions a name. A method
    receiver in a plain local slot moves into the call instead
    of copying (see the method call below), which leaves the
@@ -1251,8 +1263,8 @@ static void compile_expr_inner(Compiler *compiler,
         freya_compiler_compile_expr(compiler, expr->left);
         slot = freya_compiler_declare_local(compiler, NULL);
         freya_compiler_emit_store_local(compiler, slot, expr->span);
-        freya_compiler_emit_load_local(compiler, slot, expr->span);
-        freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_TAG, expr->span);
+        freya_compiler_emit_enum_tag_local(compiler, slot,
+                                           expr->span);
         freya_compiler_emit_constant(compiler, freya_value_integer(0), expr->span);
         freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INTEGER, expr->span);
         fail_jump = freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_FALSE,

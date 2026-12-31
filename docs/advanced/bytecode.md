@@ -69,6 +69,7 @@ on the right.
 | STORE_PATH | u16 root slot, u16 step count, steps | `value index... ->` | Store value through a field/index path from a root local. Each step is a kind byte (0 field, 1 index) plus a u16 field index; index values are consumed from the stack in path order. Bounds are checked during traversal. |
 | LOAD_PATH | u16 root slot, u16 step count, steps | `index... -> value` | Borrowed place load through a field/index/payload path from a root local: intermediate structures, tuples, and payloads are walked by slot pointer and never copied, and only the final value is retained, dereferencing a reference field. Step kinds are 0 field, 1 index, 2 enum payload; index values are consumed from the stack in path order and bounds are checked during traversal. Zero steps loads the root local itself. The compiler emits it only where the load-then-step sequence could not observe a difference: field and payload steps evaluate nothing, and an index step carries a literal or plain local index. |
 | TAKE_PATH | u16 root slot, u16 step count, steps | `index... -> value` | Like LOAD_PATH, but an unshared destination place moves its value out and is left void instead of retaining a copy. The compiler emits it only for a wider value binding inside a private hidden local it owns outright: a pattern binding in an arm with no guard and with pairwise disjoint binding places, a destructuring element, a select result, or an iterator option payload. A destination reached through a capture or reference cell, an index step, or an inline payload is shared and keeps the retained copy LOAD_PATH makes. |
+| ENUM_TAG_PATH | u16 root slot, u16 step count, steps | `index... -> integer` | Borrowed variant tag read through a field/index/payload path from a root local: the walk follows slot pointers exactly as LOAD_PATH does and pushes only the variant index, retaining and releasing nothing, so a pattern tag test never copies the destination value. A destination that is not an enumeration pushes zero. |
 | LOAD_REFERENCE_PATH | u16 root slot, u16 step count, steps | `index... -> reference` | Promote the place named by the path to a reference cell in place and push a retained copy of the cell. |
 | STORE_PATH_RAW | u16 root slot, u16 step count, steps | `value index... ->` | Store value into the final slot itself instead of writing through a reference cell there; a mutable reference field rebind. |
 | BIT_AND_INTEGER, BIT_OR_INTEGER, BIT_XOR_INTEGER | | `integer integer -> integer` | Bitwise operations on the 64-bit pattern. |
@@ -85,7 +86,7 @@ on the right.
 | BUILD_RANGE | u8 inclusive | `integer integer -> range` | Build a range value. |
 | RANGE_START, RANGE_END, RANGE_INCLUSIVE | | `range -> integer/integer/boolean` | Range parts, for loop compilation. |
 | BUILD_ENUM | u16 enumeration, u16 variant | `payload -> enumeration` | Build an enumeration value; unit variants consume a void payload. |
-| ENUM_TAG | | `ENUMERATION - GREATER THAN integer` | Variant index, for match dispatch. |
+| ENUM_TAG | | `ENUMERATION - GREATER THAN integer` | Variant index of an owned enumeration value, releasing it. The compiler emits ENUM_TAG_PATH for every tag test on a local place, so this form serves owned temporaries. |
 | ENUM_PAYLOAD | | `ENUMERATION - GREATER THAN payload` | Retained payload copy, for match binding. |
 | EQ_ENUM, NE_ENUM | | `ENUMERATION ENUMERATION - GREATER THAN boolean` | Variant and scalar payload equality. |
 | EQ_RANGE, NE_RANGE | | `range range -> boolean` | Range equality. |
@@ -138,9 +139,15 @@ on the right.
   locals, evaluates the right-hand side, loads the current target,
   applies the typed operator, and stores through the saved path.
 - Match evaluates the scrutinee once into a hidden local and
-  dispatches on ENUM_TAG; the payload binding is an ordinary local
-  released at arm exit. Exhaustiveness is checked before compilation,
-  so the fallthrough path is unreachable.
+  dispatches on ENUM_TAG_PATH from that local; the payload binding
+  is an ordinary local released at arm exit. A wider scrutinee
+  that is a plain local or a field path from one is borrowed in
+  place instead of copied into the hidden local when no arm has
+  a guard and no pattern binds by REFERENCE, because the tests
+  and binding loads run no user code before the chosen arm's
+  bindings are stored; bindings from the borrowed place copy.
+  Exhaustiveness is checked before compilation, so the
+  fallthrough path is unreachable.
 - A half-open range literal loop compiles to scalar locals and a
   plain comparison, keeping it on the scalar JIT path. Other iterables hold
   the iterable and length in hidden locals; a user iterator calls

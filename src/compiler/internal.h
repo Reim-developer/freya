@@ -189,6 +189,9 @@ void freya_compiler_emit_load_local(Compiler *compiler, size_t slot,
                                     FreyaSpan span);
 void freya_compiler_emit_store_local(Compiler *compiler, size_t slot,
                                      FreyaSpan span);
+void freya_compiler_emit_enum_tag_local(Compiler *compiler,
+                                        size_t slot,
+                                        FreyaSpan span);
 void freya_compiler_compile_match(Compiler *compiler,
                                   FreyaIrExpr *scrutinee,
                                   FreyaVec *arms, int is_expr,

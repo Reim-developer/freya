@@ -1188,6 +1188,7 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
     case FREYA_OPCODE_STORE_PATH_RAW:
     case FREYA_OPCODE_LOAD_PATH:
     case FREYA_OPCODE_TAKE_PATH:
+    case FREYA_OPCODE_ENUM_TAG_PATH:
     case FREYA_OPCODE_LOAD_REFERENCE_PATH: {
         uint16_t root = freya_jit_read_u16(chunk, offset + 1);
         uint16_t steps = freya_jit_read_u16(chunk, offset + 3);
@@ -1208,6 +1209,10 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
         }
         if (!general_pop_n(infer, state, depth, indexes)) {
             return 0;
+        }
+        if (opcode == FREYA_OPCODE_ENUM_TAG_PATH) {
+            return general_push(infer, state, depth,
+                                (uint8_t)FREYA_TYPE_INTEGER);
         }
         if (opcode == FREYA_OPCODE_LOAD_REFERENCE_PATH) {
             if (steps == 0) {

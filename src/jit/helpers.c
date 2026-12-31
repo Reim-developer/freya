@@ -420,6 +420,11 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
         freya_vm_op_take_path(vm, 0, chunk, (size_t)offset + 5,
                               first, second, span);
         break;
+    case FREYA_OPCODE_ENUM_TAG_PATH:
+        freya_vm_op_enum_tag_path(vm, 0, chunk,
+                                  (size_t)offset + 5, first,
+                                  second, span);
+        break;
     case FREYA_OPCODE_MAKE_DYNAMIC:
         freya_vm_make_dynamic(vm, (uint8_t)first, chunk,
                           (size_t)offset + 4, second);
