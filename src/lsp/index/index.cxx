@@ -770,47 +770,63 @@ std::string Index::resolveImportUncached(
             leaf.find("..") != std::string::npos) {
             return "";
         }
-        std::vector<std::string> roots = stdRoots_;
-        if (const char *env = std::getenv("FREYA_STD");
-            env != nullptr && *env != '\0') {
+        const char *env = std::getenv("FREYA_STD");
+        const bool explicitStd =
+            env != nullptr && *env != '\0';
+        std::vector<std::string> roots;
+        if (explicitStd) {
+            /* Explicit override: the only root, exactly
+               as the loader resolves it. Indexing the
+               installed library behind an invalid
+               FREYA_STD would offer symbols from a tree
+               the checker refuses to load. */
             roots.push_back(env);
-        }
-        roots.push_back("std");
-        std::string exeDir = executableDir();
-        if (!exeDir.empty()) {
-            /* The executable directory and its ancestors,
-               each probed for std/ then share/freya/std/:
-               the MSI layout (exe in the install folder,
-               share/freya/std beside it), the archive layout
-               (bin/ below share/), and a source checkout.
-               Mirrors the loader std search. */
-            std::string ancestor = exeDir;
-            for (int level = 0; level < 4 && !ancestor.empty();
-                 level++) {
-                roots.push_back(joinPath(ancestor, "std"));
-                roots.push_back(
-                    joinPath(ancestor, "share/freya/std"));
-                std::string parent = parentPath(ancestor);
-                if (parent == ancestor) {
-                    break;
+        } else {
+            roots = stdRoots_;
+            roots.push_back("std");
+            std::string exeDir = executableDir();
+            if (!exeDir.empty()) {
+                /* The executable directory and its
+                   ancestors, each probed for std/ then
+                   share/freya/std/: the MSI layout (exe
+                   in the install folder, share/freya/std
+                   beside it), the archive layout (bin/
+                   below share/), and a source checkout.
+                   Mirrors the loader std search. */
+                std::string ancestor = exeDir;
+                for (int level = 0;
+                     level < 4 && !ancestor.empty();
+                     level++) {
+                    roots.push_back(
+                        joinPath(ancestor, "std"));
+                    roots.push_back(joinPath(
+                        ancestor, "share/freya/std"));
+                    std::string parent =
+                        parentPath(ancestor);
+                    if (parent == ancestor) {
+                        break;
+                    }
+                    ancestor = parent;
                 }
-                ancestor = parent;
+                /* Bazel runfiles layout:
+                   <bin>.runfiles/_main/std beside the
+                   binary's runfiles tree. */
+                roots.push_back(joinPath(
+                    exeDir, "freya.runfiles/_main/std"));
+                roots.push_back(joinPath(
+                    exeDir,
+                    "freya-lsp.runfiles/_main/std"));
             }
-            /* Bazel runfiles layout: <bin>.runfiles/_main/std
-               beside the binary's runfiles tree. */
-            roots.push_back(joinPath(exeDir, "freya.runfiles/_main/std"));
-            roots.push_back(
-                joinPath(exeDir, "freya-lsp.runfiles/_main/std"));
-        }
-        if (!fromPath.empty()) {
-            std::string dir = parentPath(fromPath);
-            for (int i = 0; i < 6; i++) {
-                roots.push_back(joinPath(dir, "std"));
-                std::string parent = parentPath(dir);
-                if (parent == dir) {
-                    break;
+            if (!fromPath.empty()) {
+                std::string dir = parentPath(fromPath);
+                for (int i = 0; i < 6; i++) {
+                    roots.push_back(joinPath(dir, "std"));
+                    std::string parent = parentPath(dir);
+                    if (parent == dir) {
+                        break;
+                    }
+                    dir = parent;
                 }
-                dir = parent;
             }
         }
         for (const std::string &root : roots) {

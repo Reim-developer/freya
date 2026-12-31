@@ -87,9 +87,13 @@ which runs the same server in-process.
 The extension never launches a binary it has not verified
 to exist. A bare name in a setting is searched on the
 `PATH`; a path is checked as written. A configured value
-that does not exist does not fail the launch: discovery
-continues down this chain, and only a total failure is
-reported, naming every location searched.
+(`freya.server.path`, or the active channel path) that
+does not exist fails the launch naming the setting: no
+other binary is used instead, because silently running a
+different server would mask the misconfiguration. Clear
+the setting to return to discovery. Discovery itself
+only runs for unset values, down this chain, and a total
+failure is reported naming every location searched.
 
 1. `freya.server.path`, when set.
 2. The channel path: `freya.server.stablePath` on the
@@ -125,18 +129,21 @@ command palette, or set `freya.channel` to `"stable"` or
 (odd-minor) extension build defaults to the nightly
 channel and a stable (even-minor) build defaults to the
 stable channel; an explicit setting always wins. The
-channel is a preference, not a hard boundary: either
-channel falls back through the discovery chain above when
-its preferred server is missing, so a stable extension
-still finds a nightly install and a nightly extension
-still finds a released server. The server restarts when
+channel is a preference, not a hard boundary: with no
+channel path configured, either channel falls back
+through the discovery chain above when its preferred
+server is missing, so a stable extension still finds a
+nightly install and a nightly extension still finds a
+released server. A configured channel path that does
+not exist is an error instead, with no fallback. The server restarts when
 the channel or a `freya.server.*` setting changes.
 
 - `freya.server.path` is the explicit escape hatch: when
-  set and existing, it is launched before the channel.
-  Point it at a `freya-lsp` binary, or at a `freya` binary
-  to launch it as `freya lsp`. Clear it to return to
-  channel discovery.
+  set, it is launched before the channel, and when set
+  but missing, no server starts and no other binary is
+  used. Point it at a `freya-lsp` binary, or at a `freya`
+  binary to launch it as `freya lsp`. Clear it to return
+  to channel discovery.
 - `freya.server.args` is used exactly as written when you
   set it. When unset, a `freya-lsp` binary is launched
   with `--stdio` and a `freya` binary with `lsp`.
@@ -147,14 +154,17 @@ the channel or a `freya.server.*` setting changes.
   to the extension build's channel: nightly for odd-minor
   builds, stable for even-minor builds.
 - `freya.server.path`: explicit server binary, checked
-  before the channel. Default empty (discovery).
+  before the channel. Default empty (discovery). A set
+  value that does not exist fails the launch.
 - `freya.server.stablePath`: stable server binary, a path
   or a bare name searched on the `PATH`. Default empty
-  (`freya-lsp` on the `PATH`, then discovery).
+  (`freya-lsp` on the `PATH`, then discovery). A set
+  value that does not exist fails the launch.
 - `freya.server.nightlyPath`: nightly server binary, a
   path or a bare name searched on the `PATH`. Default
   empty (nightly install convention, then
-  `freya-lsp-nightly` on the `PATH`, then discovery).
+  `freya-lsp-nightly` on the `PATH`, then discovery). A
+  set value that does not exist fails the launch.
 - `freya.server.args`: server arguments. Default
   `["--stdio"]` for a `freya-lsp` binary; a discovered
   `freya` binary is launched with `["lsp"]` unless this

@@ -11,6 +11,13 @@ notes.
 
 ## Unreleased
 
+- A configured server path that does not exist now fails
+  the launch naming the setting (`freya.server.path`, or
+  the active `freya.server.stablePath` /
+  `freya.server.nightlyPath`), and no other binary is
+  used instead. Discovery and channel fallback apply
+  only when the setting is empty.
+
 - Separate stable and nightly release channels for the
   extension package and for the FreyaLSP binary it launches.
 - Compatibility: requires FreyaLSP from Freya `0.2.0` or a
@@ -26,9 +33,8 @@ notes.
   explicit path, the channel path, the nightly install
   under `~/.freya/nightly/bin`, common install locations,
   a sibling `freya` binary launched as `freya lsp`, and
-  finally `freya` on the `PATH`. A configured path that
-  does not exist falls through to the next step, and a
-  total failure names every location searched. This
+  finally `freya` on the `PATH`. A total discovery
+  failure names every location searched. This
   matters with stable Freya `0.1.1`, which predates
   FreyaLSP and contains no `freya-lsp` binary.
 - An unset `freya.channel` now defaults from the

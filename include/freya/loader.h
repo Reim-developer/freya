@@ -14,8 +14,9 @@ extern "C" {
    IMPORT strings, FROM std::strings IMPORT capitalize):
    the tree is declared in the nearest build.frey, std is the
    builtin crate resolved through the standard library
-   directory ($FREYA_STD, the executable directory layouts,
-   then ./std; see docs/stdlib/index.md), and nothing resolves
+   directory (a non-empty $FREYA_STD alone, else the
+   executable directory layouts, then ./std; see
+   docs/stdlib/index.md), and nothing resolves
    relative to the importing file. Declarations are private by
    default; only public declarations are visible through a module
    qualifier. Each file is loaded once, however many import paths
@@ -218,6 +219,31 @@ int freya_load_program_source_with_policy(
    roots were searched. */
 int freya_std_library_probe(char *root_out, size_t root_capacity,
                             size_t *searched_out);
+
+/* The probe with its reasoning, for doctor's report.
+   explicit_env is set when FREYA_STD names a non-empty
+   value: that value was then the only root searched, so
+   a miss is an invalid explicit override, never a
+   fallback to the installed library. root holds the
+   resolved std root display when found, the FREYA_STD
+   value as written (control characters replaced) when
+   explicit_env and not found, and "" otherwise. */
+typedef struct {
+    int found;
+    int explicit_env;
+    int explicit_root_is_directory;
+    size_t searched_count;
+    char root[4096];
+} FreyaStdProbe;
+
+int freya_std_library_probe_ex(FreyaStdProbe *probe_out);
+
+/* Writes the directory containing the running executable
+   into out. Returns 1 on success, 0 when the platform
+   cannot report it or the path does not fit. Doctor uses
+   it to name the freya-lsp binary beside this executable,
+   the install layout every shipped shape carries. */
+int freya_executable_directory(char *out, size_t capacity);
 
 #ifdef __cplusplus
 }

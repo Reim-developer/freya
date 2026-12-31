@@ -93,15 +93,24 @@ refuses a directory where `deps.frey`, `build.frey`, or
 freya doctor
 ```
 
-Probes this install. The check is the standard library
-itself: `standard library: ok (<root>)` when module
-resolution finds it, or `standard library: not found
-(searched N roots)` with the reinstall-or-`FREYA_STD` fix,
-which fails doctor with exit status 1 - an install whose
-`FROM std IMPORT fs` would fail never reports ready.
-The report is on stdout and ends with `doctor: ready`, or
-`doctor: N required check(s) failed` when the check
-failed. `doctor` takes no arguments.
+Probes this install and prints the resolved paths: the
+standard library root, the package store (`$FREYA_PACKAGES`
+or the default per-user location, with whether it exists
+yet), the registry (`$FREYA_REGISTRY`, or not set), and
+the `freya-lsp` binary beside this executable (or that
+none sits there, in which case `freya lsp` runs the same
+server in this binary). The check that gates the exit
+status is the standard library itself: `standard library:
+ok (<root>)` when module resolution finds it, or a
+failure line with the fix, which fails doctor with exit
+status 1 - an install whose `FROM std IMPORT fs` would
+fail never reports ready. A non-empty `FREYA_STD` is the
+only location searched, so an invalid explicit value
+fails doctor naming `FREYA_STD` instead of falling back
+to the installed library. The report is on stdout and
+ends with `doctor: ready`, or `doctor: N required
+check(s) failed` when the check failed. `doctor` takes
+no arguments.
 
 ## freya run
 
@@ -480,8 +489,10 @@ static libraries under `lib/`, the public headers under
 `include/freya/`, and the Freya standard library under
 `share/freya/std/`. No configuration is needed for the
 standard library: `IMPORT std::<name> FROM std` searches
-`$FREYA_STD` when set, then the executable directory and its
-ancestors for `std/` and `share/freya/std/`, then `./std`;
+a non-empty `$FREYA_STD` alone when set (an invalid value
+fails naming `FREYA_STD`, with no fallback), otherwise
+the executable directory and its ancestors for `std/` and
+`share/freya/std/`, then `./std`;
 see [Standard library overview](stdlib/index.md#resolution).
 When no standard library is found, the diagnostic says so,
 lists the roots searched in a note block, and names the fix:

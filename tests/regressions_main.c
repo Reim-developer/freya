@@ -219,6 +219,7 @@ void test_regression_234_borrowed_scrutinee_tag_path(void);
 void test_regression_235_borrowed_pattern_field_reads(void);
 void test_regression_236_immutable_value_alias_local(void);
 void test_regression_237_fused_enum_payload_slot(void);
+void test_regression_240_std_path_fail_fast(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -440,5 +441,6 @@ int main(void) {
     RUN_TEST(test_regression_235_borrowed_pattern_field_reads);
     RUN_TEST(test_regression_236_immutable_value_alias_local);
     RUN_TEST(test_regression_237_fused_enum_payload_slot);
+    RUN_TEST(test_regression_240_std_path_fail_fast);
     return UNITY_END();
 }

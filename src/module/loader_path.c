@@ -296,7 +296,11 @@ const char *freya_loader_normalize_path(Loader *loader, const char *path) {
    bin/ archive layout), the runfiles manifest, then ./std.
    The first candidate that exists wins; when none exists
    the import is an error naming every root searched, never
-   a silent relative-file fallback. */
+   a silent relative-file fallback. A non-empty FREYA_STD
+   replaces the whole search: it is the only root probed,
+   so an explicit value that does not hold the module is
+   an error naming FREYA_STD, never a fallback to the
+   installed library that would mask the misconfiguration. */
 int freya_loader_file_exists(const char *path) {
     /* Readability, not mere existence: a module file the
        process cannot open is not a module it can load. */
@@ -841,6 +845,24 @@ static const char *parent_dir(Loader *loader, const char *dir) {
                                (size_t)(slash - dir));
 }
 
+/* The FREYA_STD value as a diagnostic may show it: as
+   written, except control characters become '?', so a
+   value carrying a newline cannot forge extra diagnostic
+   or doctor lines. */
+static const char *explicit_root_display(Loader *loader,
+                                         const char *value) {
+    size_t length = strlen(value);
+    size_t i;
+    char *buffer =
+        (char *)freya_arena_alloc(loader->arena, length + 1);
+    for (i = 0; i < length; i++) {
+        unsigned char c = (unsigned char)value[i];
+        buffer[i] = c < 0x20 || c == 0x7f ? '?' : (char)c;
+    }
+    buffer[length] = '\0';
+    return buffer;
+}
+
 /* Resolves a std module name (the part after the std crate
    segment) against the std roots in order. The first root
    holding the module wins whole: the Freya file and its
@@ -851,7 +873,10 @@ static const char *parent_dir(Loader *loader, const char *dir) {
    not-found diagnostic and doctor.
 
    Root order:
-   1. $FREYA_STD, when set and non-empty. An empty value is
+   1. $FREYA_STD, when set and non-empty, is the only root
+      searched: an explicit override that does not hold
+      the module fails fast naming FREYA_STD instead of
+      falling back to a later root. An empty value is
       treated as unset: shells and CI matrices routinely
       export FREYA_STD= to mean "no override", and an empty
       root would probe the working directory instead.
@@ -912,11 +937,19 @@ int freya_loader_resolve_std_path(Loader *loader, const char *rest,
     }
     freya_vec_init(&searched, sizeof(const char *));
     if (env_dir != NULL && env_dir[0] != '\0') {
+        /* Explicit override: this root alone decides. A
+           miss here is the error, however healthy the
+           installed library behind it is. */
+        if (search_out != NULL) {
+            search_out->explicit_env = 1;
+            search_out->explicit_root_display =
+                explicit_root_display(loader, env_dir);
+            search_out->explicit_root_is_directory =
+                std_dir_exists(env_dir);
+        }
         found = probe_std_root(loader, &searched, search_out, env_dir, rest,
                                files);
-        if (found != 0) {
-            goto done;
-        }
+        goto done;
     }
     for (i = 0; i < sizeof runfiles_env / sizeof runfiles_env[0];
          i++) {
@@ -1036,8 +1069,7 @@ done:
     return found;
 }
 
-int freya_std_library_probe(char *root_out, size_t root_capacity,
-                            size_t *searched_out) {
+int freya_std_library_probe_ex(FreyaStdProbe *probe_out) {
     FreyaArena *arena = freya_arena_new();
     FreyaDiagList diags;
     Loader loader;
@@ -1045,6 +1077,7 @@ int freya_std_library_probe(char *root_out, size_t root_capacity,
     FreyaStdSearch search;
     int found;
     memset(&loader, 0, sizeof loader);
+    memset(probe_out, 0, sizeof *probe_out);
     freya_diag_init(&diags);
     loader.arena = arena;
     loader.diags = &diags;
@@ -1052,10 +1085,12 @@ int freya_std_library_probe(char *root_out, size_t root_capacity,
        search is exactly the one an import runs. */
     found = freya_loader_resolve_std_path(&loader, "fs", &files,
                                           &search);
-    if (searched_out != NULL) {
-        *searched_out = search.searched_count;
-    }
-    if (found && root_out != NULL && root_capacity > 0) {
+    probe_out->found = found;
+    probe_out->explicit_env = search.explicit_env;
+    probe_out->explicit_root_is_directory =
+        search.explicit_root_is_directory;
+    probe_out->searched_count = search.searched_count;
+    if (found) {
         const char *root = search.existing_root;
         if (root == NULL && files.primary != NULL) {
             const char *slash =
@@ -1066,12 +1101,48 @@ int freya_std_library_probe(char *root_out, size_t root_capacity,
                              (size_t)(slash - files.primary))
                        : files.primary;
         }
-        snprintf(root_out, root_capacity, "%s",
+        snprintf(probe_out->root, sizeof probe_out->root, "%s",
                  root != NULL ? redact_std_root(&loader, root)
                               : "");
+    } else if (search.explicit_env) {
+        snprintf(probe_out->root, sizeof probe_out->root, "%s",
+                 search.explicit_root_display != NULL
+                     ? search.explicit_root_display
+                     : "");
     }
     freya_arena_free(arena);
     return found;
+}
+
+int freya_std_library_probe(char *root_out, size_t root_capacity,
+                            size_t *searched_out) {
+    FreyaStdProbe probe;
+    int found = freya_std_library_probe_ex(&probe);
+    if (searched_out != NULL) {
+        *searched_out = probe.searched_count;
+    }
+    if (found && root_out != NULL && root_capacity > 0) {
+        snprintf(root_out, root_capacity, "%s", probe.root);
+    }
+    return found;
+}
+
+int freya_executable_directory(char *out, size_t capacity) {
+    FreyaArena *arena;
+    Loader loader;
+    const char *dir;
+    int wrote;
+    if (out == NULL || capacity == 0) {
+        return 0;
+    }
+    arena = freya_arena_new();
+    memset(&loader, 0, sizeof loader);
+    loader.arena = arena;
+    dir = executable_dir(&loader);
+    wrote = dir == NULL ? -1
+                        : snprintf(out, capacity, "%s", dir);
+    freya_arena_free(arena);
+    return wrote >= 0 && (size_t)wrote < capacity;
 }
 
 int freya_loader_is_absolute_import(const char *path) {

@@ -270,13 +270,24 @@ const char *freya_loader_import_base(Loader *loader,
    installed where the search looked: a broken install,
    not a typo). searched_note is the redacted root list as
    a note block, one root per line. suggestion is the
-   closest module name in existing_root, or NULL. */
+   closest module name in existing_root, or NULL.
+   explicit_env is set when FREYA_STD names a non-empty
+   value: that value is then the only root searched, so
+   an invalid explicit root fails instead of silently
+   falling back to the installed library. Its display
+   form is the value as written with control characters
+   replaced, so a hostile value cannot forge diagnostic
+   lines; explicit_root_is_directory says whether it
+   names a directory at all. */
 typedef struct {
     const char *existing_root;
     const char *existing_root_display;
     const char *searched_note;
     const char *suggestion;
+    const char *explicit_root_display;
     size_t searched_count;
+    int explicit_env;
+    int explicit_root_is_directory;
 } FreyaStdSearch;
 int freya_loader_resolve_std_path(Loader *loader, const char *rest,
                                   ModuleFiles *files,

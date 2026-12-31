@@ -46,6 +46,21 @@ in the superseded 0.2.0 section.
   `REFERENCE` field, and more than sixteen fused fields
   in one construction keep the ordinary build exactly
   as before.
+- An explicit path that does not resolve now fails fast
+  instead of silently falling back. A non-empty
+  `FREYA_STD` is the only standard library location
+  searched by the loader, the language server index, and
+  `freya doctor`: a missing directory, a file, or a tree
+  without the imported module is an error naming
+  `FREYA_STD`, never a run against the installed library
+  behind it. An empty `FREYA_STD` remains treated as
+  unset. `freya doctor` prints the resolved standard
+  library root, package store, registry, and `freya-lsp`
+  binary beside the executable, each with its state. In
+  the VS Code extension, a configured `freya.server.path`
+  (or active channel path) that does not exist fails the
+  launch naming the setting, and no other binary is used
+  instead; discovery applies only to empty settings.
 - A wider `IMMUTABLE VALUE` variable reload that the
   rest of its block only reads through its fields no
   longer copies the bound value: when the remaining

@@ -28,7 +28,7 @@
           "type": "boolean"
         },
         "freya.channel": {
-          "description": "FreyaLSP release channel to prefer when freya.server.path does not resolve. When unset, nightly (odd-minor) extension builds default to nightly and stable (even-minor) builds default to stable. Either channel falls back to the nightly install under ~/.freya/nightly/bin, common install locations, and a freya binary launched as \"freya lsp\" when its preferred server is missing.",
+          "description": "FreyaLSP release channel to prefer when freya.server.path is not set. When unset, nightly (odd-minor) extension builds default to nightly and stable (even-minor) builds default to stable. Either channel falls back to the nightly install under ~/.freya/nightly/bin, common install locations, and a freya binary launched as \"freya lsp\" when its preferred server is missing.",
           "enum": [
             "stable",
             "nightly"
@@ -61,17 +61,17 @@
         },
         "freya.server.nightlyPath": {
           "default": "",
-          "description": "Nightly FreyaLSP server binary: a path, or a bare name searched on PATH. Checked first on the nightly channel; if it does not exist, discovery continues. Empty uses $FREYA_HOME/nightly/bin/freya-lsp, then ~/.freya/nightly/bin/freya-lsp, then freya-lsp-nightly on PATH, then common install locations and freya lsp.",
+          "description": "Nightly FreyaLSP server binary: a path, or a bare name searched on PATH. Checked first on the nightly channel; if it is set and does not exist, no server starts and no other binary is used. Empty uses $FREYA_HOME/nightly/bin/freya-lsp, then ~/.freya/nightly/bin/freya-lsp, then freya-lsp-nightly on PATH, then common install locations and freya lsp.",
           "type": "string"
         },
         "freya.server.path": {
           "default": "",
-          "description": "Explicit server binary, checked before the channel: a path, or a bare name searched on PATH. Point it at a freya-lsp binary, or at a freya binary to launch it as \"freya lsp\". If it does not exist, discovery continues with the channel and install locations instead of failing. Leave empty for discovery.",
+          "description": "Explicit server binary, checked before the channel: a path, or a bare name searched on PATH. Point it at a freya-lsp binary, or at a freya binary to launch it as \"freya lsp\". If it is set and does not exist, no server starts and no other binary is used instead. Leave empty for discovery.",
           "type": "string"
         },
         "freya.server.stablePath": {
           "default": "",
-          "description": "Stable FreyaLSP server binary: a path, or a bare name searched on PATH (the historical value \"freya-lsp\" searches PATH). Checked first on the stable channel; if it does not exist, discovery continues. Empty searches PATH for freya-lsp, then continues with the nightly install, common install locations, and freya lsp.",
+          "description": "Stable FreyaLSP server binary: a path, or a bare name searched on PATH (the historical value \"freya-lsp\" searches PATH). Checked first on the stable channel; if it is set and does not exist, no server starts and no other binary is used. Empty searches PATH for freya-lsp, then continues with the nightly install, common install locations, and freya lsp.",
           "type": "string"
         },
         "freya.trace.server": {

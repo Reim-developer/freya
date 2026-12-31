@@ -140,10 +140,13 @@ static const Command COMMANDS[] = {
      "directory that already holds a project.",
      cmd_new},
     {"doctor", "freya doctor",
-     "Probe this install: the standard library\n"
-     "resolution. The report is on stdout; the exit\n"
-     "status is 1 when the standard library cannot be\n"
-     "found. Takes no arguments.",
+     "Probe this install: print the resolved standard\n"
+     "library root, package store, registry, and\n"
+     "freya-lsp binary beside this executable. The\n"
+     "report is on stdout; the exit status is 1 when\n"
+     "the standard library cannot be found, including\n"
+     "an invalid explicit FREYA_STD. Takes no\n"
+     "arguments.",
      cmd_doctor},
     {"pkg",
      "freya pkg add <name> [--path <dir> | --git <url>\n"
