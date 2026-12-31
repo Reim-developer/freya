@@ -355,30 +355,34 @@ typedef struct {
 } PlaceReceiver;
 
 /* Snapshot the receiver place and push it as the receiver
-   operand. Returns 0 when the receiver is not a place
-   rooted at a local, emitting nothing. */
-static int place_receiver_begin(Compiler *compiler,
-                                FreyaIrExpr *expr,
-                                PlaceReceiver *place) {
+   operand. Returns NULL when the receiver is not a place
+   rooted at a local, emitting nothing. The state is heap
+   allocated: expression compilation recurses with AST
+   depth, and the step arrays must not grow its frame. */
+static PlaceReceiver *place_receiver_begin(Compiler *compiler,
+                                           FreyaIrExpr *expr) {
     FreyaIrExpr *root = expr->left;
+    PlaceReceiver *place;
     size_t index_count = 0;
     size_t i;
     if (root == NULL ||
         (root->kind != FREYA_EXPR_FIELD &&
          root->kind != FREYA_EXPR_INDEX)) {
-        return 0;
+        return NULL;
     }
     while (root->kind == FREYA_EXPR_FIELD ||
            root->kind == FREYA_EXPR_INDEX) {
         root = root->left;
         if (root == NULL) {
-            return 0;
+            return NULL;
         }
     }
+    place = (PlaceReceiver *)freya_xmalloc(sizeof *place);
     if (root->kind != FREYA_EXPR_NAME ||
         !freya_compiler_resolve_local(compiler, root->text,
                                       &place->root_slot)) {
-        return 0;
+        free(place);
+        return NULL;
     }
     place->step_count = freya_compiler_collect_path_expr(
         compiler, expr->left, place->steps, &place->root_slot);
@@ -413,7 +417,7 @@ static int place_receiver_begin(Compiler *compiler,
                                     expr->span);
     freya_compiler_emit_load_local(compiler, place->hidden,
                                    expr->span);
-    return 1;
+    return place;
 }
 
 /* Store the mutated receiver back into its place. The
@@ -443,19 +447,23 @@ static void place_receiver_end(Compiler *compiler,
                                PlaceReceiver *place) {
     freya_compiler_scope_leave(compiler, place->mark,
                                expr->span);
+    free(place);
 }
 
 static int compile_bare_place_core_method(Compiler *compiler,
                                           FreyaIrExpr *expr) {
-    PlaceReceiver place;
+    PlaceReceiver *place;
     size_t i;
     if (!is_mutating_core_method(expr->core_method) ||
         expr->left == NULL || expr->left->type == NULL ||
         expr->left->type->is_shared ||
         (expr->left->type->kind != FREYA_TYPE_ARRAY &&
          expr->left->type->kind != FREYA_TYPE_MAP &&
-         expr->left->type->kind != FREYA_TYPE_SET) ||
-        !place_receiver_begin(compiler, expr, &place)) {
+         expr->left->type->kind != FREYA_TYPE_SET)) {
+        return 0;
+    }
+    place = place_receiver_begin(compiler, expr);
+    if (place == NULL) {
         return 0;
     }
     for (i = 0; i < expr->args.count; i++) {
@@ -468,12 +476,12 @@ static int compile_bare_place_core_method(Compiler *compiler,
                             expr->span);
     freya_compiler_emit_u16(compiler, expr->args.count + 1,
                             expr->span);
-    freya_compiler_emit_u16(compiler, place.hidden, expr->span);
+    freya_compiler_emit_u16(compiler, place->hidden, expr->span);
     freya_compiler_emit_u16(compiler,
                             core_aux_index(compiler, expr),
                             expr->span);
-    place_receiver_store(compiler, expr, &place);
-    place_receiver_end(compiler, expr, &place);
+    place_receiver_store(compiler, expr, place);
+    place_receiver_end(compiler, expr, place);
     return 1;
 }
 
@@ -1817,10 +1825,11 @@ static void compile_expr_inner(Compiler *compiler,
             expr->left->type->kind == FREYA_TYPE_DYNAMIC &&
             expr->core_method < 0) {
             size_t mark = compiler->local_count;
-            PlaceReceiver place;
-            int is_place = expr->receiver_is_place &&
-                           place_receiver_begin(compiler, expr,
-                                                &place);
+            PlaceReceiver *place =
+                expr->receiver_is_place
+                    ? place_receiver_begin(compiler, expr)
+                    : NULL;
+            int is_place = place != NULL;
             if (is_place) {
                 /* A SHARED DYNAMIC receiver mutates through
                    its shell, so the snapshot needs no store
@@ -1850,7 +1859,7 @@ static void compile_expr_inner(Compiler *compiler,
             freya_compiler_emit_u16(compiler, expr->args.count, expr->span);
             freya_compiler_emit_byte(compiler, expr->inclusive ? 1 : 0, expr->span);
             if (is_place) {
-                place_receiver_end(compiler, expr, &place);
+                place_receiver_end(compiler, expr, place);
             } else if (expr->receiver_is_reference) {
                 freya_compiler_scope_leave(compiler, mark,
                                            expr->span);
@@ -1967,12 +1976,13 @@ static void compile_expr_inner(Compiler *compiler,
         index = freya_compiler_find_function_index(compiler, expr->resolved_name);
         size_t writeback = 0xFFFFu;
         size_t mark = compiler->local_count;
-        PlaceReceiver place;
-        int is_place = 0;
-        if (expr->receiver_is_place &&
-            place_receiver_begin(compiler, expr, &place)) {
-            is_place = 1;
-            writeback = place.hidden;
+        PlaceReceiver *place =
+            expr->receiver_is_place
+                ? place_receiver_begin(compiler, expr)
+                : NULL;
+        int is_place = place != NULL;
+        if (is_place) {
+            writeback = place->hidden;
         } else if (expr->receiver_is_reference_self) {
             /* Reference self: the cell itself is the receiver
                and there is no write-back, so reentrant mutation
@@ -2070,8 +2080,8 @@ static void compile_expr_inner(Compiler *compiler,
                  expr->span);
         freya_compiler_emit_u16(compiler, writeback, expr->span);
         if (is_place) {
-            place_receiver_store(compiler, expr, &place);
-            place_receiver_end(compiler, expr, &place);
+            place_receiver_store(compiler, expr, place);
+            place_receiver_end(compiler, expr, place);
         } else if (expr->receiver_is_reference &&
                    !expr->receiver_is_reference_self) {
             freya_compiler_scope_leave(compiler, mark, expr->span);
