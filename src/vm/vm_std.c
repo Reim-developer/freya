@@ -913,6 +913,31 @@ void freya_vm_call_std(FreyaVm *vm, FreyaStdFn id, size_t argc,
     case FREYA_STD_ASYNC_BLOCK_ON_TASK:
         freya_vm_push(vm, freya_vm_block_on(vm, args[0], span));
         break;
+    case FREYA_STD_ASYNC_DETACH_TASK:
+        freya_vm_detach_task(vm, args[0]);
+        freya_vm_push(vm, freya_value_void());
+        break;
+    case FREYA_STD_ASYNC_DETACH_GROUP:
+        freya_vm_detach_group(vm, args[0], span);
+        freya_vm_push(vm, freya_value_void());
+        break;
+    case FREYA_STD_ASYNC_TASK_GROUP_NEW:
+        freya_vm_push(vm, freya_value_integer(
+                              freya_vm_task_group_new(vm)));
+        break;
+    case FREYA_STD_ASYNC_TASK_GROUP_SPAWN: {
+        int64_t handle = args[0].integer_value;
+        freya_value_release(args[0]);
+        freya_vm_push(vm, freya_vm_task_group_spawn(
+                              vm, handle, args[1], span));
+        break;
+    }
+    case FREYA_STD_ASYNC_TASK_GROUP_JOIN: {
+        int64_t handle = args[0].integer_value;
+        freya_value_release(args[0]);
+        freya_vm_push(vm, freya_vm_task_group_join(vm, handle, span));
+        break;
+    }
     case FREYA_STD_CHANNEL:
         freya_vm_push(vm, freya_vm_channel_new(
                               vm, args[0].integer_value, span));

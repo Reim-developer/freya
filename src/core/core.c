@@ -628,6 +628,10 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "write cases as 'CASE IMMUTABLE VALUE value = channel.recv():', "
      "'CASE IMMUTABLE VALUE ok = channel.send(value):', "
      "'CASE AFTER(milliseconds):', or one 'DEFAULT:' arm"},
+    {FREYA_DIAG_CONCURRENCY_OWNERSHIP, "E1604",
+     "unconsumed task or task group", "ownership error",
+     "consume every task exactly once: await it, detach it, "
+     "transfer it, or join its task group"},
     {FREYA_DIAG_PATTERN_NON_EXHAUSTIVE, "E1701", "non-exhaustive match",
      "non-exhaustive match",
      "add an arm for the witness pattern, or a wildcard arm"},

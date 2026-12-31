@@ -60,6 +60,30 @@ typedef struct {
    type reaches the rest of the VM. */
 typedef struct FreyaReactor FreyaReactor;
 
+/* One task group (std::asynchronous TaskGroup): the tasks it
+   spawned, retained until the group settles, and its state.
+   The Freya value is a class holding the registry index as
+   its private handle, so copies alias one group and a spawn
+   or join through a copy after the group settled is a
+   runtime error naming the state. Groups live in the VM,
+   never in shared state: a group cannot cross threads. */
+enum {
+    FREYA_TASK_GROUP_OPEN = 0,
+    FREYA_TASK_GROUP_JOINING = 1,
+    FREYA_TASK_GROUP_JOINED = 2,
+    FREYA_TASK_GROUP_DETACHED = 3
+};
+typedef struct {
+    FreyaValue *tasks; /* owned task values, spawn order */
+    size_t count;
+    size_t capacity;
+    int state;
+    int cancelling; /* join was cancelled: children cancel,
+                       the join settles cancelled */
+    int join_failed; /* the recorded join outcome */
+    char join_error[1024];
+} FreyaTaskGroupState;
+
 /* Per-function compiled-code facts, resolved once when the
    function compiles so a hot call reads plain fields instead
    of querying the JIT interface for the kind, entry, locals,
@@ -152,6 +176,23 @@ typedef struct {
     size_t spawned_count;
     size_t spawned_capacity;
     size_t block_on_depth;
+    /* Task groups by handle (index plus one; zero is no
+       group) and the completion sequence stamped on every
+       future that settles, so a group join reports the
+       first failure by completion order. */
+    FreyaTaskGroupState *task_groups;
+    size_t task_group_count;
+    size_t task_group_capacity;
+    uint64_t future_completion_sequence;
+    /* Deferred-cleanup failure captured while cancelling a
+       task whose cleanup must propagate (a group sibling, a
+       pending owned task at the block_on_task boundary):
+       the first cleanup message, or the exit it requested.
+       Cleared by the cancelling poll that records it. */
+    int cancel_cleanup_failed;
+    int cancel_cleanup_exited;
+    int cancel_cleanup_exit_code;
+    char cancel_cleanup_error[512];
     FreyaValue *run_queue;
     size_t run_queue_count;
     size_t run_queue_capacity;
@@ -640,6 +681,24 @@ FreyaValue freya_vm_future_primitive(FreyaVm *vm, int primitive,
 FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
                              FreyaSpan span);
 FreyaValue freya_vm_spawn(FreyaVm *vm, FreyaValue future, FreyaSpan span);
+/* Explicit task ownership (vm_async.c): detach_task marks a
+   task detached, detach_group detaches every task a group
+   spawned, and the group primitives create a group, spawn
+   into it, and build its join future. */
+void freya_vm_detach_task(FreyaVm *vm, FreyaValue task);
+/* Marks a future or task outcome observed by an await or
+   block_on_task delivery, so the boundary does not report
+   its failure a second time. */
+void freya_vm_task_observe(FreyaValue future);
+void freya_vm_detach_group(FreyaVm *vm, FreyaValue group,
+                           FreyaSpan span);
+int64_t freya_vm_task_group_new(FreyaVm *vm);
+FreyaValue freya_vm_task_group_spawn(FreyaVm *vm, int64_t handle,
+                                     FreyaValue future,
+                                     FreyaSpan span);
+FreyaValue freya_vm_task_group_join(FreyaVm *vm, int64_t handle,
+                                    FreyaSpan span);
+void freya_vm_task_groups_clear(FreyaVm *vm);
 int freya_vm_future_is_done(FreyaValue future);
 /* Completes or fails a primitive future and wakes its
    waiters (vm_async.c). Loop thread only; a libuv callback

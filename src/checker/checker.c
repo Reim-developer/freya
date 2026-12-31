@@ -1679,6 +1679,37 @@ const FreyaCheckerSymbol *freya_checker_lookup_symbol(FreyaChecker *checker,
     return symbol;
 }
 
+/* The std::asynchronous TaskGroup class, by declaration
+   identity: a user class named TaskGroup is an ordinary
+   class with no ownership rules. */
+int freya_checker_type_is_task_group(const FreyaChecker *checker,
+                                     const FreyaType *type) {
+    const FreyaStructDecl *decl;
+    const char *file;
+    size_t file_length;
+    if (type == NULL || type->kind != FREYA_TYPE_STRUCT ||
+        type->struct_name == NULL) {
+        return 0;
+    }
+    decl = freya_checker_find_struct(checker, type->struct_name);
+    if (decl == NULL || decl->name == NULL ||
+        decl->file == NULL) {
+        return 0;
+    }
+    {
+        const char *member = strrchr(decl->name, '.');
+        member = member == NULL ? decl->name : member + 1;
+        if (strcmp(member, "TaskGroup") != 0) {
+            return 0;
+        }
+    }
+    file = decl->file;
+    file_length = strlen(file);
+    return file_length >= strlen("asynchronous.frey") &&
+           strcmp(file + file_length - strlen("asynchronous.frey"),
+                  "asynchronous.frey") == 0;
+}
+
 int freya_checker_type_is_result(const FreyaType *type) {
     return type != NULL &&
            (type->kind == FREYA_TYPE_ENUM ||

@@ -88,6 +88,23 @@
  *   [14] deferred cleanup records array, or void
  *   [15] compiled program pointer, for finalizer routing
  *   [16] state tag (see freya/gc.h)
+ *   [17] task ownership: 0 owned, 1 detached, 2 group-owned,
+ *       3 outcome observed (await, block_on_task, or join)
+ *   [18] completion sequence, stamped when the future
+ *       settles; a group join reports the first failure by
+ *       this order
+ *
+ * Ownership is explicit. A spawned task is owned until it is
+ * awaited, detached with detach_task, or spawned into a
+ * TaskGroup whose join observes it. A pending owned or
+ * group-owned task at the outermost block_on_task return is
+ * a runtime error: it is cancelled, its deferred cleanup
+ * runs, and a cleanup failure chains into the error. Only a
+ * detached task drops silently there, because detach_task
+ * or detach_group was written. A failed owned task nobody
+ * observed is likewise an error at that boundary; a
+ * detached failure is suppressed, and a group failure is
+ * the join's to report.
  */
 
 enum {
@@ -108,7 +125,16 @@ enum {
     FUT_DEFERS = FREYA_FUT_SLOT_DEFERS,
     FUT_PROGRAM = FREYA_FUT_SLOT_PROGRAM,
     FUT_TAG = FREYA_FUT_SLOT_TAG,
+    FUT_OWNERSHIP = FREYA_FUT_SLOT_OWNERSHIP,
+    FUT_COMPLETED_AT = FREYA_FUT_SLOT_COMPLETED_AT,
     FUT_SLOTS = FREYA_FUT_SLOTS
+};
+
+enum {
+    OWN_OWNED = 0,
+    OWN_DETACHED = 1,
+    OWN_GROUP = 2,
+    OWN_OBSERVED = 3
 };
 
 enum {
@@ -133,7 +159,11 @@ enum {
     PRIM_TCP_CONNECT = FREYA_PRIM_TCP_CONNECT,
     PRIM_TCP_ACCEPT = FREYA_PRIM_TCP_ACCEPT,
     PRIM_PROCESS_COMMAND = FREYA_PRIM_PROCESS_COMMAND,
-    PRIM_PROCESS_READ_PIPE = FREYA_PRIM_PROCESS_READ_PIPE
+    PRIM_PROCESS_READ_PIPE = FREYA_PRIM_PROCESS_READ_PIPE,
+    /* TaskGroup join: aux is the group handle. Appended
+       after the process kinds so existing primitive numbers
+       keep their meaning. */
+    PRIM_TASK_GROUP_JOIN = 21
 };
 
 /* Blocking-select condition: one process-wide condition for
@@ -243,6 +273,15 @@ static void fut_set_state(FreyaValue future, int64_t state) {
     future.array->items[FUT_STATE] = freya_value_integer(state);
 }
 
+static int64_t fut_ownership(FreyaValue future) {
+    return future.array->items[FUT_OWNERSHIP].integer_value;
+}
+
+static void fut_set_ownership(FreyaValue future, int64_t ownership) {
+    future.array->items[FUT_OWNERSHIP] =
+        freya_value_integer(ownership);
+}
+
 static FreyaValue future_new(FreyaVm *vm, FreyaTypeKind kind) {
     FreyaValue future = freya_value_heap(kind, FUT_SLOTS);
     future.array->items[FUT_STATE] = freya_value_integer(FUT_PENDING);
@@ -251,6 +290,10 @@ static FreyaValue future_new(FreyaVm *vm, FreyaTypeKind kind) {
         freya_value_integer((int64_t)(uintptr_t)vm->program);
     future.array->items[FUT_TAG] =
         freya_value_integer(FREYA_FUTURE_STATE_TAG);
+    future.array->items[FUT_OWNERSHIP] =
+        freya_value_integer(OWN_OWNED);
+    future.array->items[FUT_COMPLETED_AT] =
+        freya_value_integer(0);
     return future;
 }
 
@@ -440,6 +483,8 @@ void freya_vm_future_complete(FreyaVm *vm, FreyaValue future,
     FreyaValue old = future.array->items[FUT_RESULT];
     future.array->items[FUT_RESULT] = result;
     freya_value_release(old);
+    future.array->items[FUT_COMPLETED_AT] = freya_value_integer(
+        (int64_t)++vm->future_completion_sequence);
     fut_set_state(future, FUT_READY);
     wake_waiters(vm, future);
 }
@@ -450,6 +495,8 @@ void freya_vm_future_fail(FreyaVm *vm, FreyaValue future,
     future.array->items[FUT_RESULT] =
         freya_value_string(message, strlen(message));
     freya_value_release(old);
+    future.array->items[FUT_COMPLETED_AT] = freya_value_integer(
+        (int64_t)++vm->future_completion_sequence);
     fut_set_state(future, cancelled ? FUT_CANCELLED : FUT_FAILED);
     wake_waiters(vm, future);
 }
@@ -534,6 +581,186 @@ FreyaValue freya_vm_spawn(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
     freya_vm_future_enqueue(vm, task);
     freya_value_release(future);
     return task;
+}
+
+/* detach_task(task): the written decision to let a task run
+   unobserved. It keeps running while block_on_task drives
+   the loop; still pending at the outermost return it is
+   cancelled and its cleanup failure or exit is suppressed,
+   and a failure nobody observed is suppressed with it.
+   Detaching a settled task, or detaching twice through a
+   copy, is a no-op. */
+void freya_vm_detach_task(FreyaVm *vm, FreyaValue task) {
+    (void)vm;
+    if (task.kind == FREYA_TYPE_TASK || task.kind == FREYA_TYPE_FUTURE) {
+        fut_set_ownership(task, OWN_DETACHED);
+    }
+    freya_value_release(task);
+}
+
+void freya_vm_task_observe(FreyaValue future) {
+    if ((future.kind == FREYA_TYPE_TASK ||
+         future.kind == FREYA_TYPE_FUTURE) &&
+        future.array->length > FUT_OWNERSHIP) {
+        fut_set_ownership(future, OWN_OBSERVED);
+    }
+}
+
+static FreyaTaskGroupState *task_group_lookup(FreyaVm *vm,
+                                              int64_t handle) {
+    if (handle < 1 || (uint64_t)handle > vm->task_group_count) {
+        return NULL;
+    }
+    return &vm->task_groups[handle - 1];
+}
+
+static const char *task_group_state_name(int state) {
+    switch (state) {
+    case FREYA_TASK_GROUP_JOINING:
+        return "joining";
+    case FREYA_TASK_GROUP_JOINED:
+        return "already joined";
+    case FREYA_TASK_GROUP_DETACHED:
+        return "already detached";
+    default:
+        return "open";
+    }
+}
+
+int64_t freya_vm_task_group_new(FreyaVm *vm) {
+    FreyaTaskGroupState *group;
+    if (vm->task_group_count == vm->task_group_capacity) {
+        vm->task_group_capacity =
+            vm->task_group_capacity == 0
+                ? 4
+                : vm->task_group_capacity * 2;
+        vm->task_groups = (FreyaTaskGroupState *)
+            freya_vm_xrealloc(vm->task_groups,
+                              vm->task_group_capacity *
+                                  sizeof *vm->task_groups);
+    }
+    group = &vm->task_groups[vm->task_group_count];
+    memset(group, 0, sizeof *group);
+    group->state = FREYA_TASK_GROUP_OPEN;
+    vm->task_group_count++;
+    return (int64_t)vm->task_group_count;
+}
+
+/* group.spawn(future): registers the task with the group,
+   which observes its outcome at join, and returns the
+   must-use handle for its result or cancellation. Spawning
+   through a copy of a group that is joining, joined, or
+   detached is a runtime error: the checker consumes the
+   group binding at join or detach_group, so only an alias
+   reaches here. */
+FreyaValue freya_vm_task_group_spawn(FreyaVm *vm, int64_t handle,
+                                     FreyaValue future,
+                                     FreyaSpan span) {
+    FreyaTaskGroupState *group = task_group_lookup(vm, handle);
+    FreyaValue task;
+    if (group == NULL || group->state != FREYA_TASK_GROUP_OPEN) {
+        char message[160];
+        snprintf(message, sizeof message,
+                 "cannot spawn into a task group that is %s",
+                 group == NULL
+                     ? "not a task group"
+                     : task_group_state_name(group->state));
+        freya_value_release(future);
+        freya_vm_runtime_error(vm, span,
+                               FREYA_DIAG_RUNTIME_CONCURRENCY,
+                               message);
+        return freya_value_void();
+    }
+    task = freya_vm_spawn(vm, future, span);
+    /* The spawn may have reallocated the registry only if a
+       cleanup ran; it cannot here, but look the group up
+       again rather than holding the pointer across it. */
+    group = task_group_lookup(vm, handle);
+    fut_set_ownership(task, OWN_GROUP);
+    if (group->count == group->capacity) {
+        group->capacity =
+            group->capacity == 0 ? 4 : group->capacity * 2;
+        group->tasks = (FreyaValue *)freya_vm_xrealloc(
+            group->tasks, group->capacity * sizeof *group->tasks);
+    }
+    group->tasks[group->count++] = freya_value_retain(task);
+    return task;
+}
+
+/* The join future behind group.join(): awaiting it waits
+   for every task the group spawned to settle. */
+FreyaValue freya_vm_task_group_join(FreyaVm *vm, int64_t handle,
+                                    FreyaSpan span) {
+    FreyaTaskGroupState *group = task_group_lookup(vm, handle);
+    if (group == NULL) {
+        freya_vm_runtime_error(vm, span,
+                               FREYA_DIAG_RUNTIME_CONCURRENCY,
+                               "cannot join a value that is not "
+                               "a task group");
+        return freya_value_void();
+    }
+    return freya_vm_future_primitive(
+        vm, PRIM_TASK_GROUP_JOIN, freya_value_integer(handle), 0);
+}
+
+/* detach_group(group): detaches every task the group
+   spawned, as detach_task does for one. The group is
+   consumed by the checker, so no task spawns into it
+   afterwards; a spawn or join through a copy is a runtime
+   error. */
+void freya_vm_detach_group(FreyaVm *vm, FreyaValue group_value,
+                           FreyaSpan span) {
+    int64_t handle = 0;
+    FreyaTaskGroupState *group;
+    size_t i;
+    if (group_value.kind == FREYA_TYPE_STRUCT &&
+        group_value.struct_fields != NULL &&
+        group_value.struct_fields[0].kind ==
+            FREYA_TYPE_INTEGER) {
+        handle = group_value.struct_fields[0].integer_value;
+    }
+    group = task_group_lookup(vm, handle);
+    if (group == NULL) {
+        freya_vm_runtime_error(vm, span,
+                               FREYA_DIAG_RUNTIME_CONCURRENCY,
+                               "detach_group expects a task group");
+    } else if (group->state == FREYA_TASK_GROUP_JOINED ||
+               group->state == FREYA_TASK_GROUP_JOINING) {
+        char message[160];
+        snprintf(message, sizeof message,
+                 "cannot detach a task group that is %s",
+                 task_group_state_name(group->state));
+        freya_vm_runtime_error(vm, span,
+                               FREYA_DIAG_RUNTIME_CONCURRENCY,
+                               message);
+    } else {
+        group->state = FREYA_TASK_GROUP_DETACHED;
+        for (i = 0; i < group->count; i++) {
+            fut_set_ownership(group->tasks[i], OWN_DETACHED);
+        }
+    }
+    freya_value_release(group_value);
+}
+
+/* VM finish: releases the task references every group
+   retained and frees the registry. */
+void freya_vm_task_groups_clear(FreyaVm *vm) {
+    size_t g;
+    for (g = 0; g < vm->task_group_count; g++) {
+        FreyaTaskGroupState *group = &vm->task_groups[g];
+        size_t i;
+        for (i = 0; i < group->count; i++) {
+            freya_value_release(group->tasks[i]);
+        }
+        free(group->tasks);
+        group->tasks = NULL;
+        group->count = 0;
+        group->capacity = 0;
+    }
+    free(vm->task_groups);
+    vm->task_groups = NULL;
+    vm->task_group_count = 0;
+    vm->task_group_capacity = 0;
 }
 
 /* File work: the read or write runs on the libuv
@@ -667,6 +894,159 @@ static int queue_primitive_work(FreyaVm *vm, FreyaValue future,
     }
     future.array->items[FUT_AUX] = freya_value_ptr(handle);
     freya_value_release(aux);
+    return 1;
+}
+
+/* Registers the join future as a waiter on one pending
+   child, once: the child's completion enqueues the join,
+   so the loop never polls it while children run. */
+static void join_wait_on(FreyaVm *vm, FreyaValue join,
+                         FreyaValue child) {
+    FreyaValue waiters = child.array->items[FUT_WAITERS];
+    size_t i;
+    (void)vm;
+    if (waiters.kind != FREYA_TYPE_ARRAY) {
+        waiters = freya_value_array(0);
+        child.array->items[FUT_WAITERS] = waiters;
+    }
+    for (i = 0; i < waiters.array->length; i++) {
+        if (waiters.array->items[i].array == join.array) {
+            return;
+        }
+    }
+    freya_value_array_reserve(&waiters, waiters.array->length + 1);
+    child.array->items[FUT_WAITERS] = waiters;
+    waiters.array->items[waiters.array->length++] =
+        freya_value_retain(join);
+}
+
+/* Polls a task-group join. The join settles only when every
+   spawned task has settled: the first failure by completion
+   order cancels the remaining tasks, their deferred
+   cleanups run, and the join then fails with that first
+   failure, chaining a sibling cleanup failure instead of
+   suppressing it. Cancelling the join cancels every child
+   the same way and settles cancelled once they settle.
+   Returns 1 when the join future completed or failed, 0
+   while children are still pending. */
+static int poll_task_group_join(FreyaVm *vm, FreyaValue future,
+                                FreyaSpan span) {
+    int64_t handle =
+        future.array->items[FUT_AUX].integer_value;
+    FreyaTaskGroupState *group = task_group_lookup(vm, handle);
+    size_t i;
+    int pending = 0;
+    const char *first_error = NULL;
+    int64_t first_at = 0;
+    (void)span;
+    if (group == NULL) {
+        freya_vm_future_fail(vm, future,
+                             "cannot join a value that is not "
+                             "a task group",
+                             0);
+        return 1;
+    }
+    if (group->state == FREYA_TASK_GROUP_DETACHED ||
+        group->state == FREYA_TASK_GROUP_JOINED) {
+        char message[160];
+        snprintf(message, sizeof message,
+                 "cannot join a task group that is %s",
+                 task_group_state_name(group->state));
+        freya_vm_future_fail(vm, future, message, 0);
+        return 1;
+    }
+    group->state = FREYA_TASK_GROUP_JOINING;
+    if (future.array->items[FUT_CANCEL].integer_value != 0) {
+        group->cancelling = 1;
+    }
+    for (i = 0; i < group->count; i++) {
+        FreyaValue child = group->tasks[i];
+        if (!freya_vm_future_is_done(child)) {
+            pending = 1;
+        } else if (fut_state(child) == FUT_FAILED ||
+                   fut_state(child) == FUT_CANCELLED) {
+            int64_t at =
+                child.array->items[FUT_COMPLETED_AT].integer_value;
+            FreyaValue error = child.array->items[FUT_RESULT];
+            if (first_error == NULL || at < first_at) {
+                first_at = at;
+                first_error = error.kind == FREYA_TYPE_STRING
+                                  ? error.string->data
+                                  : "task cancelled";
+            }
+        }
+    }
+    if (pending && (first_error != NULL || group->cancelling)) {
+        /* First failure, or a cancelled join, cancels the
+           remaining children; the join waits for their
+           cleanups instead of settling over them. */
+        for (i = 0; i < group->count; i++) {
+            FreyaValue child = group->tasks[i];
+            if (!freya_vm_future_is_done(child)) {
+                freya_vm_task_cancel(vm, child);
+            }
+        }
+    }
+    if (pending) {
+        for (i = 0; i < group->count; i++) {
+            FreyaValue child = group->tasks[i];
+            if (!freya_vm_future_is_done(child)) {
+                join_wait_on(vm, future, child);
+            }
+        }
+        return 0;
+    }
+    group->state = FREYA_TASK_GROUP_JOINED;
+    for (i = 0; i < group->count; i++) {
+        /* The join observed every outcome, including the
+           failures after the first: none is reported again
+           at the block_on_task boundary. */
+        fut_set_ownership(group->tasks[i], OWN_OBSERVED);
+    }
+    if (group->cancelling && first_error == NULL) {
+        group->join_failed = 1;
+        snprintf(group->join_error, sizeof group->join_error,
+                 "task cancelled");
+        freya_vm_future_fail(vm, future, "task cancelled", 1);
+        return 1;
+    }
+    if (first_error != NULL) {
+        char message[1024];
+        const char *cleanup_error = NULL;
+        /* A sibling cancelled by the first failure whose
+           cleanup also failed chains its message; the first
+           failure stays the head of the report. */
+        for (i = 0; i < group->count; i++) {
+            FreyaValue child = group->tasks[i];
+            FreyaValue error = child.array->items[FUT_RESULT];
+            if ((fut_state(child) == FUT_FAILED ||
+                 fut_state(child) == FUT_CANCELLED) &&
+                child.array->items[FUT_CANCEL].integer_value != 0 &&
+                error.kind == FREYA_TYPE_STRING &&
+                strcmp(error.string->data, first_error) != 0 &&
+                strcmp(error.string->data, "task cancelled") != 0) {
+                cleanup_error = error.string->data;
+                break;
+            }
+        }
+        if (cleanup_error != NULL && !group->cancelling) {
+            snprintf(message, sizeof message,
+                     "%s (cleanup of a cancelled task in the "
+                     "group also failed: %s)",
+                     first_error, cleanup_error);
+        } else {
+            snprintf(message, sizeof message, "%s", first_error);
+        }
+        group->join_failed = 1;
+        snprintf(group->join_error, sizeof group->join_error,
+                 "%s", message);
+        freya_vm_future_fail(vm, future, message,
+                             group->cancelling &&
+                                 strcmp(first_error,
+                                        "task cancelled") == 0);
+        return 1;
+    }
+    freya_vm_future_complete(vm, future, freya_value_void());
     return 1;
 }
 
@@ -887,6 +1267,9 @@ static int poll_primitive(FreyaVm *vm, FreyaValue future,
             return freya_vm_process_async_poll(vm, future,
                                                span);
         }
+        if (primitive == PRIM_TASK_GROUP_JOIN) {
+            return poll_task_group_join(vm, future, span);
+        }
         return 0;
     }
 }
@@ -935,6 +1318,9 @@ int freya_vm_future_eager_channel_poll(FreyaVm *vm,
     }
     return poll_primitive(vm, future, span, 1);
 }
+
+static void capture_cleanup_failure(FreyaVm *vm,
+                                    FreyaDiagMark diags_before);
 
 /* Polls one async frame future. The caller has checked that it
    is pending and not cancelled. */
@@ -990,6 +1376,7 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
                 }
             }
             future.array->items[FUT_WAITING_ON] = freya_value_void();
+            freya_vm_task_observe(waiting);
             freya_value_release(waiting);
         }
     }
@@ -1171,10 +1558,22 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
                 freya_vm_defers_pack(vm);
         }
         if (future.array->items[FUT_CANCEL].integer_value != 0) {
+            FreyaDiagMark cleanup_before =
+                freya_diag_mark(vm->diags);
             freya_vm_defer_run_all(vm);
+            capture_cleanup_failure(vm, cleanup_before);
             freya_value_release(awaited);
             future_drop_stack(future);
-            freya_vm_future_fail(vm, future, "task cancelled", 1);
+            if (vm->cancel_cleanup_failed) {
+                char message[512];
+                snprintf(message, sizeof message, "%s",
+                         vm->cancel_cleanup_error);
+                vm->cancel_cleanup_failed = 0;
+                freya_vm_future_fail(vm, future, message, 0);
+            } else {
+                freya_vm_future_fail(vm, future, "task cancelled",
+                                     1);
+            }
         } else {
             FreyaValue waiters;
             future.array->items[FUT_WAITING_ON] = awaited;
@@ -1229,15 +1628,30 @@ static void poll_frame(FreyaVm *vm, FreyaValue future, FreyaSpan span) {
         /* vm->failed and vm->exited stay set: exit in a task
            exits the program, and block_on_task observes it. */
     } else {
+        FreyaDiagMark cleanup_before = freya_diag_mark(vm->diags);
+        FreyaValue result;
         freya_vm_defer_run_all(vm);
-        FreyaValue result = vm->result;
+        capture_cleanup_failure(vm, cleanup_before);
+        result = vm->result;
         vm->result = freya_value_void();
         i = vm->stack_count;
         while (i > 0) {
             i--;
             freya_value_release(vm->stack[i]);
         }
-        freya_vm_future_complete(vm, future, result);
+        if (vm->cancel_cleanup_failed) {
+            char message[512];
+            snprintf(message, sizeof message, "%s",
+                     vm->cancel_cleanup_error);
+            vm->cancel_cleanup_failed = 0;
+            freya_value_release(result);
+            freya_vm_future_fail(vm, future, message, 0);
+        } else if (vm->exited) {
+            freya_value_release(result);
+            freya_vm_future_fail(vm, future, "task exited", 0);
+        } else {
+            freya_vm_future_complete(vm, future, result);
+        }
     }
 
     if (shell_owned) {
@@ -1369,22 +1783,68 @@ static void primitive_cancel(FreyaVm *vm, FreyaValue future) {
     }
 }
 
+/* Captures a deferred-cleanup failure the VM just recorded
+   into the cancel-cleanup fields, rolling its diagnostic
+   back so the failure travels in the cancelled task's
+   future instead of poisoning the loop. The first cleanup
+   failure wins. An exit is not captured: it stays set and
+   ends the program, except where the caller explicitly
+   suppresses it for a detached task. */
+static void capture_cleanup_failure(FreyaVm *vm,
+                                    FreyaDiagMark diags_before) {
+    if (!vm->failed || vm->exited) {
+        return;
+    }
+    if (!vm->cancel_cleanup_failed) {
+        vm->cancel_cleanup_failed = 1;
+        snprintf(vm->cancel_cleanup_error,
+                 sizeof vm->cancel_cleanup_error,
+                 "deferred cleanup failed");
+        if (vm->diags->items.count > diags_before.items_count) {
+            FreyaDiag *diag = (FreyaDiag *)freya_vec_get(
+                &vm->diags->items, vm->diags->items.count - 1);
+            snprintf(vm->cancel_cleanup_error,
+                     sizeof vm->cancel_cleanup_error, "%s",
+                     diag->message);
+        }
+    }
+    freya_diag_rollback(vm->arena, vm->diags, diags_before);
+    vm->failed = 0;
+}
+
 /* Runs one cancelled frame future's deferred cleanups
-   against its suspended stack, in reverse local-declaration order,
-   suppressing cleanup failure or exit under the
-   cancellation outcome. */
+   against its suspended stack, in reverse local-declaration
+   order. When the VM already carries an outcome, cleanup
+   failure is suppressed under it; otherwise the first
+   cleanup failure is captured for the cancelled task's
+   future, so cancellation never silently swallows it. */
 static void cancel_frame_defers(FreyaVm *vm, FreyaValue future) {
     FreyaValue task_defers = future.array->items[FUT_DEFERS];
     FreyaValue stack_array = future.array->items[FUT_STACK];
     size_t count =
         (size_t)future.array->items[FUT_STACK_COUNT].integer_value;
+    int had_failed = vm->failed;
+    int had_exited = vm->exited;
+    int suppress = had_failed || had_exited;
+    FreyaDiagMark diags_before = freya_diag_mark(vm->diags);
     future.array->items[FUT_DEFERS] = freya_value_void();
     future.array->items[FUT_STACK] = freya_value_void();
     future.array->items[FUT_STACK_COUNT] =
         freya_value_integer(0);
-    vm->failed = 1; /* original outcome wins */
+    if (suppress) {
+        vm->failed = 1; /* original outcome wins */
+    }
     freya_vm_defer_run_saved(vm, stack_array, count, task_defers);
-    vm->failed = 0;
+    if (suppress) {
+        /* Restore the original outcome; a cleanup exit
+           that replaced it stays set. */
+        if (!vm->exited || had_exited) {
+            vm->failed = had_failed;
+            vm->exited = had_exited;
+        }
+    } else {
+        capture_cleanup_failure(vm, diags_before);
+    }
     freya_value_release(task_defers);
     freya_value_release(stack_array);
 }
@@ -1454,17 +1914,38 @@ static int poll_future(FreyaVm *vm, FreyaValue future,
         return 0;
     }
     if (future.array->items[FUT_CANCEL].integer_value != 0) {
+        if (future.array->items[FUT_PRIMITIVE].integer_value ==
+            PRIM_TASK_GROUP_JOIN) {
+            /* A cancelled join cancels its children and
+               settles only once they settle, so their
+               cleanups run inside the join's outcome. */
+            if (!poll_task_group_join(vm, future, span)) {
+                fut_set_state(future, FUT_WAITING);
+                return -1;
+            }
+            return 1;
+        }
         cancel_waiting_chain(vm, future);
         primitive_cancel(vm, future);
         if (freya_vm_future_is_done(future)) {
+            vm->cancel_cleanup_failed = 0;
             return 1;
         }
         /* A started task cancelled while waiting still runs its
            deferred cleanups against its suspended stack, in
-           reverse local-declaration order. Cancellation is the original
-           outcome: cleanup failure or exit is suppressed. */
+           reverse local-declaration order. A cleanup failure
+           becomes the task's failure; plain cancellation
+           fails it cancelled. */
         cancel_frame_defers(vm, future);
-        freya_vm_future_fail(vm, future, "task cancelled", 1);
+        if (vm->cancel_cleanup_failed) {
+            char message[512];
+            snprintf(message, sizeof message, "%s",
+                     vm->cancel_cleanup_error);
+            vm->cancel_cleanup_failed = 0;
+            freya_vm_future_fail(vm, future, message, 0);
+        } else {
+            freya_vm_future_fail(vm, future, "task cancelled", 1);
+        }
         return 1;
     }
     if (future.array->items[FUT_PRIMITIVE].integer_value != PRIM_FRAME) {
@@ -1678,10 +2159,15 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
             }
             if (requeue) {
                 void *channel = primitive_channel(next);
-                if (primitive == PRIM_TIMER) {
+                if (primitive == PRIM_TIMER ||
+                    primitive == PRIM_TASK_GROUP_JOIN) {
                     /* The armed uv_timer glue holds the future
-                       and enqueues it at the deadline; the
-                       queue reference ends here. */
+                       and enqueues it at the deadline; a group
+                       join is held by its waiter registration
+                       on each pending child and enqueued when
+                       one settles. The queue reference ends
+                       here either way, so neither spins the
+                       loop nor masks a deadlock. */
                     freya_value_release(next);
                 } else if (channel != NULL) {
                     /* Wait in the channel queue, not the run
@@ -1829,12 +2315,14 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
         }
     }
     if (vm->exited) {
+        freya_vm_task_observe(future);
         freya_value_release(future);
         return freya_value_void();
     }
     if (fut_state(future) == FUT_READY) {
         FreyaValue result =
             freya_value_retain(future.array->items[FUT_RESULT]);
+        freya_vm_task_observe(future);
         freya_value_release(future);
         return result;
     }
@@ -1851,6 +2339,7 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
         } else {
             snprintf(message, sizeof message, "task cancelled");
         }
+        freya_vm_task_observe(future);
         freya_value_release(future);
         freya_vm_runtime_error(vm, span,
             FREYA_DIAG_RUNTIME_CONCURRENCY, message);
@@ -1858,14 +2347,25 @@ static FreyaValue block_on_inner(FreyaVm *vm, FreyaValue future,
     }
 }
 
-/* Outermost block_on_task exit drops still-pending spawned tasks:
-   their deferred cleanups run (suppressed, as cancellation),
-   they become cancelled, and no background executor keeps
-   them alive for a later block_on_task. */
+/* Outermost block_on_task exit settles still-pending spawned
+   tasks; no background executor keeps them alive for a later
+   block_on_task. A detached task is cancelled and its
+   cleanup failure or exit is suppressed under the
+   block_on_task outcome, because detach_task or
+   detach_group was written. A pending owned or group-owned
+   task is a runtime error naming the pending task: it is
+   cancelled, its deferred cleanup runs, and a cleanup
+   failure chains into the error instead of being
+   suppressed. A failed owned task nobody observed is an
+   error the same way; a detached failure is suppressed,
+   and a group failure belongs to the join. */
 FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
                              FreyaSpan span) {
     FreyaValue result;
     size_t i;
+    char boundary_error[1024];
+    int have_boundary_error = 0;
+    boundary_error[0] = '\0';
     vm->block_on_depth++;
     result = block_on_inner(vm, future, span);
     vm->block_on_depth--;
@@ -1874,12 +2374,65 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
     }
     for (i = 0; i < vm->spawned_count; i++) {
         FreyaValue task = vm->spawned[i];
+        int64_t ownership = fut_ownership(task);
         if (!freya_vm_future_is_done(task)) {
+            int detached = ownership == OWN_DETACHED;
+            int had_exited = vm->exited;
+            int had_exit_code = vm->exit_code;
             task.array->items[FUT_CANCEL] = freya_value_integer(1);
             if (fut_state(task) == FUT_WAITING) {
                 fut_set_state(task, FUT_PENDING);
             }
             poll_future(vm, task, span);
+            if (detached) {
+                /* Suppression is the written detach: a
+                   cleanup failure already travelled into the
+                   task future, which nobody observes, and a
+                   cleanup exit does not replace the
+                   block_on_task outcome. */
+                if (!had_exited && vm->exited) {
+                    vm->exited = 0;
+                    vm->failed = 0;
+                    vm->exit_code = had_exit_code;
+                }
+            } else if (!have_boundary_error) {
+                have_boundary_error = 1;
+                if (fut_state(task) == FUT_FAILED &&
+                    task.array->items[FUT_RESULT].kind ==
+                        FREYA_TYPE_STRING &&
+                    strcmp(task.array->items[FUT_RESULT]
+                               .string->data,
+                           "task cancelled") != 0) {
+                    snprintf(
+                        boundary_error, sizeof boundary_error,
+                        "pending %s task at block_on_task "
+                        "return was cancelled and its cleanup "
+                        "failed: %s",
+                        ownership == OWN_GROUP ? "task-group"
+                                               : "owned",
+                        task.array->items[FUT_RESULT].string->data);
+                } else {
+                    snprintf(
+                        boundary_error, sizeof boundary_error,
+                        "pending %s task at block_on_task "
+                        "return: await it, join its task "
+                        "group, or detach it explicitly",
+                        ownership == OWN_GROUP ? "task-group"
+                                               : "owned");
+                }
+            }
+        } else if ((fut_state(task) == FUT_FAILED ||
+                    fut_state(task) == FUT_CANCELLED) &&
+                   ownership == OWN_OWNED &&
+                   !have_boundary_error) {
+            FreyaValue error = task.array->items[FUT_RESULT];
+            have_boundary_error = 1;
+            snprintf(boundary_error, sizeof boundary_error,
+                     "spawned task failed and nobody observed "
+                     "it: %s",
+                     error.kind == FREYA_TYPE_STRING
+                         ? error.string->data
+                         : "task cancelled");
         }
         freya_value_release(task);
     }
@@ -1889,5 +2442,22 @@ FreyaValue freya_vm_block_on(FreyaVm *vm, FreyaValue future,
        the next block_on_task or VM destroy. */
     freya_vm_reactor_run_nowait(vm);
     freya_vm_drain_finalizers(vm);
+    if (have_boundary_error && !vm->exited) {
+        freya_value_release(result);
+        if (vm->failed) {
+            /* The root outcome already failed; chain the
+               boundary error as a second diagnostic rather
+               than suppressing either. */
+            vm->failed = 0;
+            freya_vm_runtime_error(vm, span,
+                                   FREYA_DIAG_RUNTIME_CONCURRENCY,
+                                   boundary_error);
+        } else {
+            freya_vm_runtime_error(vm, span,
+                                   FREYA_DIAG_RUNTIME_CONCURRENCY,
+                                   boundary_error);
+        }
+        return freya_value_void();
+    }
     return result;
 }

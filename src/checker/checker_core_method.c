@@ -1048,7 +1048,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         if (strcmp(name, "send") == 0) {
             const char *blocked;
             if (!arity(checker, expr, 1)) return 1;
-            blocked = freya_checker_nontransferable_kind(inner);
+            blocked = freya_checker_nontransferable_kind(checker, inner);
             if (blocked != NULL) {
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_CONCURRENCY_SEND,
@@ -1118,11 +1118,15 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
     return 0;
 }
 
-const char *freya_checker_nontransferable_kind(const FreyaType *type) {
+const char *freya_checker_nontransferable_kind(
+    const FreyaChecker *checker, const FreyaType *type) {
     size_t i;
     const char *found;
     if (type == NULL) {
         return NULL;
+    }
+    if (freya_checker_type_is_task_group(checker, type)) {
+        return "TaskGroup";
     }
     switch (type->kind) {
     case FREYA_TYPE_FUTURE:
@@ -1137,20 +1141,22 @@ const char *freya_checker_nontransferable_kind(const FreyaType *type) {
         break;
     }
     if (type->elem != NULL) {
-        found = freya_checker_nontransferable_kind(type->elem);
+        found = freya_checker_nontransferable_kind(checker, type->elem);
         if (found != NULL) {
             return found;
         }
     }
     if (type->return_type != NULL &&
         type->kind != FREYA_TYPE_FUNCTION) {
-        found = freya_checker_nontransferable_kind(type->return_type);
+        found = freya_checker_nontransferable_kind(checker,
+                                                  type->return_type);
         if (found != NULL) {
             return found;
         }
     }
     for (i = 0; i < type->type_args.count; i++) {
         found = freya_checker_nontransferable_kind(
+            checker,
             *(FreyaType *const *)freya_vec_get(&type->type_args, i));
         if (found != NULL) {
             return found;
