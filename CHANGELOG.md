@@ -61,6 +61,17 @@ in the superseded 0.2.0 section.
   (or active channel path) that does not exist fails the
   launch naming the setting, and no other binary is used
   instead; discovery applies only to empty settings.
+- Embedding is deny-by-default: `freya_embed_create(NULL)`
+  no longer grants every capability. A NULL config is
+  exactly the new `freya_embed_config_default()` - no
+  capabilities, no instruction budget, no memory cap, JIT
+  enabled, output to stdout - and a zero capability mask
+  grants nothing at every layer, with no zero-means-all
+  encoding inside the VM. The only grant-everything
+  configuration is the explicitly named
+  `freya_embed_config_unrestricted()`, so a full grant is
+  visible at the call site by name. Bits outside
+  `FREYA_EMBED_CAP_ALL` grant nothing.
 - A wider `IMMUTABLE VALUE` variable reload that the
   rest of its block only reads through its fields no
   longer copies the bound value: when the remaining
