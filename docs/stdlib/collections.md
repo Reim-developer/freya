@@ -2,7 +2,7 @@
 
 Collection algorithms and containers, written in Freya.
 
-```text
+```freya fragment
 FROM std IMPORT collections
 ```
 
@@ -51,33 +51,36 @@ compacts when the dead prefix grows past half of it.
 FROM std IMPORT collections
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE sorted: ARRAY OF integer = ARRAY 1, 2, 2, 4 END
+	IMMUTABLE VALUE VARIABLE sorted: ARRAY OF integer = ARRAY 1, 2, 2, 4 END
 
-    print(collections::lower_bound OF integer(sorted, 2))
-    print(collections::upper_bound OF integer(sorted, 2))
-    print(collections::binary_search OF integer(sorted, 4).value_or(-1))
+	print(collections::lower_bound OF integer(sorted, 2))
+	print(collections::upper_bound OF integer(sorted, 2))
+	print(collections::binary_search OF integer(sorted, 4).value_or(-1))
 
-    MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+	MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
 
-    FOR IMMUTABLE VALUE n: integer IN ARRAY 5, 1, 9, 3 END:
-        heap.push OF integer(n)
-    END
+	FOR IMMUTABLE VALUE n: integer IN ARRAY 5, 1, 9, 3 END:
+		heap.push OF integer(n)
+	END
 
-    print(heap.peek OF integer().value_or(0))
-    print(heap.pop OF integer().value_or(0))
+	print(heap.peek OF integer().value_or(0))
+	print(heap.pop OF integer().value_or(0))
 
-    MUTABLE VALUE VARIABLE deque: collections::Deque OF integer = collections::deque_new OF integer()
+	MUTABLE VALUE VARIABLE deque: collections::Deque OF integer =
+		collections::deque_new OF integer()
 
-    deque.push_back OF integer(2)
-    deque.push_front OF integer(1)
-    deque.push_back OF integer(3)
-    print(deque.to_array OF integer().sum())
-    print(collections::frequencies OF string(ARRAY "a", "b", "a" END) AT "a")
+	deque.push_back OF integer(2)
+	deque.push_front OF integer(1)
+	deque.push_back OF integer(3)
+	print(deque.to_array OF integer().sum())
+	print(collections::frequencies OF string(ARRAY "a", "b", "a" END) AT "a")
 
-    IMMUTABLE VALUE VARIABLE groups: Map OF integer TO (ARRAY OF integer) =
-        collections::group_by OF integer AND integer(ARRAY 1, 2, 3, 4 END, ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n % 2)
+	IMMUTABLE VALUE VARIABLE groups: Map OF integer TO (ARRAY OF integer) =
+		collections::group_by OF integer AND
+		integer(ARRAY 1, 2, 3, 4 END,
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n % 2)
 
-    print(groups AT 0.sum())
+	print(groups AT 0.sum())
 END FUNCTION main
 ```
 

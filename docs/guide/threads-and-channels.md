@@ -10,38 +10,39 @@ detaches the thread. A thread calling `exit(code)` joins as
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
-    IMMUTABLE VALUE VARIABLE handle: JoinHandle OF integer = thread_spawn(ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE ch () RETURNS IMMUTABLE VALUE integer:
-        MUTABLE VALUE VARIABLE total: integer = 0
+	IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
+	IMMUTABLE VALUE VARIABLE handle: JoinHandle OF integer =
+		thread_spawn(ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE ch () RETURNS IMMUTABLE VALUE integer:
+		MUTABLE VALUE VARIABLE total: integer = 0
 
-        FOR IMMUTABLE VALUE i: integer IN 0..5:
-            MATCH ch.recv():
-                CASE Some(IMMUTABLE VALUE v):
-                    BIND total + v TO total
-                END
+		FOR IMMUTABLE VALUE i: integer IN 0..5:
+			MATCH ch.recv():
+				CASE Some(IMMUTABLE VALUE v):
+					BIND total + v TO total
+				END
 
-                CASE None:
-                    BIND total + 0 TO total
-                END
-            END
-        END
+				CASE None:
+					BIND total + 0 TO total
+				END
+			END
+		END
 
-        RETURN total
-    END)
+		RETURN total
+	END)
 
-    FOR IMMUTABLE VALUE i: integer IN 1..6:
-        ch.send(i * 10)
-    END
+	FOR IMMUTABLE VALUE i: integer IN 1..6:
+		ch.send(i * 10)
+	END
 
-    MATCH handle.join():
-        CASE Success(IMMUTABLE VALUE v):
-            print(v)
-        END
+	MATCH handle.join():
+		CASE Success(IMMUTABLE VALUE v):
+			print(v)
+		END
 
-        CASE Failure(IMMUTABLE VALUE e):
-            print(e)
-        END
-    END
+		CASE Failure(IMMUTABLE VALUE e):
+			print(e)
+		END
+	END
 END FUNCTION main
 ```
 
@@ -135,14 +136,14 @@ automatic join is a separate facility, not part of `USING`.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 2)
+	IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 2)
 
-    print(ch.try_recv().is_some())
-    print(ch.send(7))
-    print(ch.recv().value_or(-1))
-    ch.close()
-    print(ch.send(1))
-    print(ch.recv().is_some())
+	print(ch.try_recv().is_some())
+	print(ch.send(7))
+	print(ch.recv().value_or(-1))
+	ch.close()
+	print(ch.send(1))
+	print(ch.recv().is_some())
 END FUNCTION main
 ```
 
@@ -171,34 +172,34 @@ so a busy first case cannot starve the rest.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE jobs: Channel OF integer = NEW Channel OF integer(capacity: 1)
-    IMMUTABLE VALUE VARIABLE results: Channel OF integer = NEW Channel OF integer(capacity: 1)
+	IMMUTABLE VALUE VARIABLE jobs: Channel OF integer = NEW Channel OF integer(capacity: 1)
+	IMMUTABLE VALUE VARIABLE results: Channel OF integer = NEW Channel OF integer(capacity: 1)
 
-    print(jobs.send(20))
+	print(jobs.send(20))
 
-    SELECT:
-        CASE IMMUTABLE VALUE value = jobs.recv():
-            print(value.value_or(-1))
-        END
+	SELECT:
+		CASE IMMUTABLE VALUE value = jobs.recv():
+			print(value.value_or(-1))
+		END
 
-        CASE IMMUTABLE VALUE ok = results.send(1):
-            print(ok)
-        END
+		CASE IMMUTABLE VALUE ok = results.send(1):
+			print(ok)
+		END
 
-        DEFAULT:
-            print("idle")
-        END
-    END
+		DEFAULT:
+			print("idle")
+		END
+	END
 
-    SELECT:
-        CASE IMMUTABLE VALUE value = jobs.recv():
-            print(value.value_or(-1))
-        END
+	SELECT:
+		CASE IMMUTABLE VALUE value = jobs.recv():
+			print(value.value_or(-1))
+		END
 
-        CASE AFTER(10):
-            print("timeout")
-        END
-    END
+		CASE AFTER(10):
+			print("timeout")
+		END
+	END
 END FUNCTION main
 ```
 

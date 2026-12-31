@@ -10,16 +10,16 @@ exist for exact-width work; see
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE answer: integer = 6 * 7
-    IMMUTABLE VALUE VARIABLE ratio: float = 1.0 / 4.0
-    IMMUTABLE VALUE VARIABLE ready: boolean = answer GREATER THAN 40 AND NOT FALSE
+	IMMUTABLE VALUE VARIABLE answer: integer = 6 * 7
+	IMMUTABLE VALUE VARIABLE ratio: float = 1.0 / 4.0
+	IMMUTABLE VALUE VARIABLE ready: boolean = answer GREATER THAN 40 AND NOT FALSE
 
-    print(answer)
-    print(ratio)
-    print(ready)
-    print(-2 ** 2)
-    print(-7 DIV 2)
-    print(-7 % 2)
+	print(answer)
+	print(ratio)
+	print(ready)
+	print(-2 ** 2)
+	print(-7 DIV 2)
+	print(-7 % 2)
 END FUNCTION main
 ```
 
@@ -49,10 +49,10 @@ FOR Source` block; there is no implicit conversion:
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(2.9 AS integer)
-    print(3 AS float / 2.0)
-    print('a' AS integer)
-    print(98 AS character)
+	print(2.9 AS integer)
+	print(3 AS float / 2.0)
+	print('a' AS integer)
+	print(98 AS character)
 END FUNCTION main
 ```
 
@@ -74,15 +74,15 @@ copies a substring. Byte access is explicit through `byte_len()`,
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE greeting: string = "hello"
+	IMMUTABLE VALUE VARIABLE greeting: string = "hello"
 
-    print(len(greeting))
-    print(greeting AT 1)
-    print(greeting AT 1..4)
-    print("ab" * 3)
-    print("ell" IN greeting)
-    print("  freya  ".trim().upper())
-    print("{42:5}|{3.14159:.2}")
+	print(len(greeting))
+	print(greeting AT 1)
+	print(greeting AT 1..4)
+	print("ab" * 3)
+	print("ell" IN greeting)
+	print("  freya  ".trim().upper())
+	print("{42:5}|{3.14159:.2}")
 END FUNCTION main
 ```
 
@@ -117,14 +117,14 @@ assignment. Conversion between the forms is explicit, through `AS`,
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE words: ARRAY OF string = ARRAY "pear", "apple", "fig" END
+	MUTABLE VALUE VARIABLE words: ARRAY OF string = ARRAY "pear", "apple", "fig" END
 
-    print(words.sort().join(", "))
-    words.push("kiwi")
-    print(len(words))
-    print(words.pop().value_or("none"))
-    print(words AT 0)
-    print("fig" IN words)
+	print(words.sort().join(", "))
+	words.push("kiwi")
+	print(len(words))
+	print(words.pop().value_or("none"))
+	print(words AT 0)
+	print("fig" IN words)
 END FUNCTION main
 ```
 
@@ -151,26 +151,26 @@ the same type and evaluates only the chosen branch.
 
 ```freya run
 PRIVATE FUNCTION classify(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE string:
-    IF n LESS THAN 0:
-        RETURN "negative"
-    ELSE IF n EQUAL 0:
-        RETURN "zero"
-    ELSE:
-        RETURN CHOOSE "big" WHEN n GREATER THAN 100 OTHERWISE "positive"
-    END
+	IF n LESS THAN 0:
+		RETURN "negative"
+	ELSE IF n EQUAL 0:
+		RETURN "zero"
+	ELSE:
+		RETURN CHOOSE "big" WHEN n GREATER THAN 100 OTHERWISE "positive"
+	END
 END FUNCTION classify
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(classify(-1))
-    print(classify(0))
-    print(classify(7))
+	print(classify(-1))
+	print(classify(0))
+	print(classify(7))
 
-    MUTABLE VALUE VARIABLE countdown: integer = 3
+	MUTABLE VALUE VARIABLE countdown: integer = 3
 
-    WHILE countdown GREATER THAN 0:
-        print(countdown)
-        BIND countdown - 1 TO countdown
-    END
+	WHILE countdown GREATER THAN 0:
+		print(countdown)
+		BIND countdown - 1 TO countdown
+	END
 END FUNCTION main
 ```
 
@@ -192,21 +192,21 @@ variable is immutable and its type is annotated. `BREAK` and
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    FOR IMMUTABLE VALUE word: string IN ARRAY "one", "two" END:
-        print(word)
-    END
+	FOR IMMUTABLE VALUE word: string IN ARRAY "one", "two" END:
+		print(word)
+	END
 
-    FOR IMMUTABLE VALUE c: character IN "ab":
-        print(c)
-    END
+	FOR IMMUTABLE VALUE c: character IN "ab":
+		print(c)
+	END
 
-    FOR IMMUTABLE VALUE i: integer IN 0..3:
-        IF i EQUAL 1:
-            CONTINUE
-        END
+	FOR IMMUTABLE VALUE i: integer IN 0..3:
+		IF i EQUAL 1:
+			CONTINUE
+		END
 
-        print(i)
-    END
+		print(i)
+	END
 END FUNCTION main
 ```
 
@@ -236,9 +236,9 @@ PRIVATE IMMUTABLE VALUE CONSTANT LIMIT: integer = 100
 PRIVATE TYPE Scores = ARRAY OF integer
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE scores: Scores = ARRAY 10, 20, 30 END
+	IMMUTABLE VALUE VARIABLE scores: Scores = ARRAY 10, 20, 30 END
 
-    print(min(LIMIT, scores.sum()))
+	print(min(LIMIT, scores.sum()))
 END FUNCTION main
 ```
 
@@ -269,32 +269,34 @@ PRIVATE TYPE IntegerFunction = Function(IMMUTABLE VALUE integer) RETURNS IMMUTAB
 PRIVATE TYPE Transform = IntegerFunction
 
 PRIVATE STRUCTURE Point:
-    PUBLIC MUTABLE VALUE FIELD x: integer
-    PUBLIC MUTABLE VALUE FIELD y: integer
+	PUBLIC MUTABLE VALUE FIELD x: integer
+	PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Point
 
 PRIVATE TYPE Location = Point
 
-PRIVATE FUNCTION apply(IMMUTABLE VALUE f: Transform, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
-    RETURN f(value)
+PRIVATE FUNCTION apply(IMMUTABLE VALUE f: Transform,
+	IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
+	RETURN f(value)
 END FUNCTION apply
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE raw: ARRAY OF integer = ARRAY 10, 20, 30 END
-    IMMUTABLE VALUE VARIABLE scores: Scores = raw
+	IMMUTABLE VALUE VARIABLE raw: ARRAY OF integer = ARRAY 10, 20, 30 END
+	IMMUTABLE VALUE VARIABLE scores: Scores = raw
 
-    print(scores.sum())
+	print(scores.sum())
 
-    IMMUTABLE VALUE VARIABLE total: integer = 40
-    IMMUTABLE VALUE VARIABLE add_total: IntegerFunction =
-        ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
+	IMMUTABLE VALUE VARIABLE total: integer = 40
+	IMMUTABLE VALUE VARIABLE add_total: IntegerFunction =
+		ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x +
+		total
 
-    print(apply(add_total, 2))
+	print(apply(add_total, 2))
 
-    IMMUTABLE VALUE VARIABLE here: Location = NEW Location(3, 4)
-    IMMUTABLE VALUE VARIABLE point: Point = here
+	IMMUTABLE VALUE VARIABLE here: Location = NEW Location(3, 4)
+	IMMUTABLE VALUE VARIABLE point: Point = here
 
-    print(point.x + point.y)
+	print(point.x + point.y)
 END FUNCTION main
 ```
 
@@ -317,9 +319,9 @@ PRIVATE TYPE A = B
 PRIVATE TYPE B = A
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE x: A = 1
+	IMMUTABLE VALUE VARIABLE x: A = 1
 
-    print(x)
+	print(x)
 END FUNCTION main
 ```
 

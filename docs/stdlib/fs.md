@@ -5,7 +5,7 @@ move the exact string bytes with no newline translation on any
 platform, and the `text` pair is the explicit translation.
 Failure is a `Failure` value, never a runtime error. The error names the path and the OS reason: `Failure("path: os error")`; rename names both paths.
 
-```text
+```freya fragment
 FROM std IMPORT fs
 ```
 
@@ -42,18 +42,19 @@ line endings as CRLF on disk and reads them back as LF.
 ```freya check
 FROM std IMPORT fs
 
-PRIVATE FUNCTION load(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF string AND string:
-    IMMUTABLE VALUE VARIABLE text: string = fs::read(path) OTHERWISE ERROR
-    IMMUTABLE VALUE VARIABLE written: integer = fs::write(path + ".copy", text) OTHERWISE ERROR
+PRIVATE FUNCTION load(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Result OF string AND
+	string:
+	IMMUTABLE VALUE VARIABLE text: string = fs::read(path) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE written: integer = fs::write(path + ".copy", text) OTHERWISE ERROR
 
-    print(written)
+	print(written)
 
-    RETURN Success(text)
+	RETURN Success(text)
 END FUNCTION load
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(load("notes.txt").is_success())
-    print(fs::exists("notes.txt"))
+	print(load("notes.txt").is_success())
+	print(fs::exists("notes.txt"))
 END FUNCTION main
 ```
 

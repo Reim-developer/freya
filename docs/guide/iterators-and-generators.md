@@ -9,31 +9,31 @@ make a type iterable; the trait implement is the explicit opt-in.
 
 ```freya run
 PRIVATE STRUCTURE Countdown:
-    PUBLIC MUTABLE VALUE FIELD current: integer
+	PUBLIC MUTABLE VALUE FIELD current: integer
 END STRUCTURE Countdown
 
 IMPLEMENT Iterator OF integer FOR Countdown:
-    PUBLIC FUNCTION next(MUTABLE VALUE SELF: Countdown) RETURNS IMMUTABLE VALUE Maybe OF integer:
-        IF SELF.current LESS THAN OR EQUAL 0:
-            RETURN None
-        END
+	PUBLIC FUNCTION next(MUTABLE VALUE SELF: Countdown) RETURNS IMMUTABLE VALUE Maybe OF integer:
+		IF SELF.current LESS THAN OR EQUAL 0:
+			RETURN None
+		END
 
-        IMMUTABLE VALUE VARIABLE value: integer = SELF.current
+		IMMUTABLE VALUE VARIABLE value: integer = SELF.current
 
-        BIND SELF.current - 1 TO SELF.current
+		BIND SELF.current - 1 TO SELF.current
 
-        RETURN Some(value)
-    END FUNCTION next
+		RETURN Some(value)
+	END FUNCTION next
 END IMPLEMENT Countdown
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE countdown: Countdown = NEW Countdown(current: 3)
+	MUTABLE VALUE VARIABLE countdown: Countdown = NEW Countdown(current: 3)
 
-    FOR IMMUTABLE VALUE n: integer IN countdown:
-        print(n)
-    END
+	FOR IMMUTABLE VALUE n: integer IN countdown:
+		print(n)
+	END
 
-    print(countdown.current)
+	print(countdown.current)
 END FUNCTION main
 ```
 
@@ -75,20 +75,24 @@ terminal operation (`collect`, `count`, `sum`, `any`, `all`,
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5, 6 END
+	IMMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5, 6 END
 
-    print(values
-        .map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x * x)
-        .filter(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x % 2 EQUAL 0)
-        .sum())
-    print((0..100).take(4).fold(0, ANONYMOUS FUNCTION (IMMUTABLE VALUE acc: integer, IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN acc + x))
+	print(values
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x *
+		x)
+		.filter(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x %
+		2 EQUAL 0).sum())
+	print((0..100).take(4)
+		.fold(0,
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE acc: integer,
+		IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN acc + x))
 
-    FOR IMMUTABLE VALUE pair: Pair OF integer AND string IN ARRAY "a", "b" END.enumerate():
-        print(pair.first)
-        print(pair.second)
-    END
+	FOR IMMUTABLE VALUE pair: Pair OF integer AND string IN ARRAY "a", "b" END.enumerate():
+		print(pair.first)
+		print(pair.second)
+	END
 
-    print(ARRAY "x", "y" END.zip(ARRAY 10, 20 END).collect() AT 1.second)
+	print(ARRAY "x", "y" END.zip(ARRAY 10, 20 END).collect() AT 1.second)
 END FUNCTION main
 ```
 
@@ -121,31 +125,31 @@ composes with `FOR` and every adapter.
 
 ```freya run
 PRIVATE GENERATOR FUNCTION fibonacci() RETURNS IMMUTABLE VALUE Iterator OF integer:
-    MUTABLE VALUE VARIABLE a: integer = 0
-    MUTABLE VALUE VARIABLE b: integer = 1
+	MUTABLE VALUE VARIABLE a: integer = 0
+	MUTABLE VALUE VARIABLE b: integer = 1
 
-    WHILE TRUE:
-        YIELD a
+	WHILE TRUE:
+		YIELD a
 
-        IMMUTABLE VALUE VARIABLE next: integer = a + b
+		IMMUTABLE VALUE VARIABLE next: integer = a + b
 
-        BIND b TO a
-        BIND next TO b
-    END
+		BIND b TO a
+		BIND next TO b
+	END
 END FUNCTION fibonacci
 
 PRIVATE GENERATOR FUNCTION squares(IMMUTABLE VALUE limit: integer) RETURNS IMMUTABLE VALUE Iterator OF integer:
-    FOR IMMUTABLE VALUE i: integer IN 0..limit:
-        YIELD i * i
-    END
+	FOR IMMUTABLE VALUE i: integer IN 0..limit:
+		YIELD i * i
+	END
 END FUNCTION squares
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(fibonacci().take(7).sum())
+	print(fibonacci().take(7).sum())
 
-    FOR IMMUTABLE VALUE x: integer IN squares(4):
-        print(x)
-    END
+	FOR IMMUTABLE VALUE x: integer IN squares(4):
+		print(x)
+	END
 END FUNCTION main
 ```
 

@@ -13,7 +13,7 @@ several threads, as when one thread accepts while another connects;
 closing a stream or listener concurrently with an operation on that same
 value is the caller's synchronization.
 
-```text
+```freya fragment
 FROM std IMPORT tcp
 ```
 
@@ -108,20 +108,21 @@ libcurl, the HTTP client engine.
 FROM std IMPORT tcp
 
 PRIVATE FUNCTION fetch() RETURNS IMMUTABLE VALUE Result OF string AND string:
-    IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream = tcp::TcpStream::connect("127.0.0.1", 8080) OTHERWISE ERROR
-    IMMUTABLE VALUE VARIABLE sent: integer = stream.write("ping") OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE stream: tcp::TcpStream =
+		tcp::TcpStream::connect("127.0.0.1", 8080) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE sent: integer = stream.write("ping") OTHERWISE ERROR
 
-    print(sent)
+	print(sent)
 
-    IMMUTABLE VALUE VARIABLE reply: string = stream.read(4096) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE reply: string = stream.read(4096) OTHERWISE ERROR
 
-    stream.close()
+	stream.close()
 
-    RETURN Success(reply)
+	RETURN Success(reply)
 END FUNCTION fetch
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(fetch().is_success())
+	print(fetch().is_success())
 END FUNCTION main
 ```
 

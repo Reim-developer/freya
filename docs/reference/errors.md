@@ -150,11 +150,11 @@ file's path and location.
 
 ```freya compile-error
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print("before")
+	print("before")
 
-    IMMUTABLE VALUE VARIABLE count: integer = "three"
+	IMMUTABLE VALUE VARIABLE count: integer = "three"
 
-    print(count)
+	print(count)
 END FUNCTION main
 ```
 
@@ -210,9 +210,9 @@ machine. The conditions are:
 
 ```freya runtime-error
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE biggest: integer = 9223372036854775807
+	IMMUTABLE VALUE VARIABLE biggest: integer = 9223372036854775807
 
-    print(biggest + 1)
+	print(biggest + 1)
 END FUNCTION main
 ```
 

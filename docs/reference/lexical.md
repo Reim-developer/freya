@@ -72,28 +72,29 @@ block comment.
 
 ```freya run
 COMMENT
-    DESCRIPTION
-    Adds two integers.
-    END DESCRIPTION
+	DESCRIPTION
+	Adds two integers.
+	END DESCRIPTION
 
-    EXAMPLE
-    print(add(2, 3))
-    END EXAMPLE
+	EXAMPLE
+	print(add(2, 3))
+	END EXAMPLE
 
-    OUTPUT
-    5
-    END OUTPUT
+	OUTPUT
+	5
+	END OUTPUT
 
-    RETURNS
-    The sum.
-    END RETURNS
+	RETURNS
+	The sum.
+	END RETURNS
 END COMMENT
-PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
-    RETURN a + b
+PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer,
+	IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
+	RETURN a + b
 END FUNCTION add
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(add(1, 2))
+	print(add(1, 2))
 END FUNCTION main
 ```
 
@@ -110,41 +111,41 @@ no trailing newline through the C library, and the long
 
 ```freya test
 PUBLIC STRUCTURE Point:
-    COMMENT
-        DESCRIPTION
-        The horizontal coordinate.
-        END DESCRIPTION
+	COMMENT
+		DESCRIPTION
+		The horizontal coordinate.
+		END DESCRIPTION
 
-        EXAMPLE
-        print(NEW Point(x: 1, y: 2).x)
-        END EXAMPLE
+		EXAMPLE
+		print(NEW Point(x: 1, y: 2).x)
+		END EXAMPLE
 
-        OUTPUT
-        1
-        END OUTPUT
-    END COMMENT
-    PUBLIC MUTABLE VALUE FIELD x: integer
-    PUBLIC MUTABLE VALUE FIELD y: integer
+		OUTPUT
+		1
+		END OUTPUT
+	END COMMENT
+	PUBLIC MUTABLE VALUE FIELD x: integer
+	PUBLIC MUTABLE VALUE FIELD y: integer
 END STRUCTURE Point
 
 COMMENT
-    EXAMPLE
-    UNSAFE putchar(53)
-    END EXAMPLE
+	EXAMPLE
+	UNSAFE putchar(53)
+	END EXAMPLE
 
-    OUTPUT WITHOUT TRAILING NEWLINE
-    5
-    END OUTPUT WITHOUT TRAILING NEWLINE
+	OUTPUT WITHOUT TRAILING NEWLINE
+	5
+	END OUTPUT WITHOUT TRAILING NEWLINE
 END COMMENT
 PRIVATE UNSAFE FOREIGN FUNCTION putchar(IMMUTABLE VALUE c: integer) RETURNS IMMUTABLE VALUE integer FROM LIBRARY "c" SYMBOL "putchar"
 ```
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    /* A block comment /* nests */ like this. */
-    IMMUTABLE VALUE VARIABLE total: integer = 1 +
-        2
-    print(total)
+	/* A block comment /* nests */ like this. */
+	IMMUTABLE VALUE VARIABLE total: integer = 1 + 2
+
+	print(total)
 END FUNCTION main
 ```
 
@@ -242,13 +243,13 @@ minima written with a leading `-`: `-2147483648i32` and
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE answer: i32 = 40i32 + 2i32
-    IMMUTABLE VALUE VARIABLE biggest: u64 = 18446744073709551615u64
+	IMMUTABLE VALUE VARIABLE answer: i32 = 40i32 + 2i32
+	IMMUTABLE VALUE VARIABLE biggest: u64 = 18446744073709551615u64
 
-    print(answer)
-    print(biggest)
-    print(biggest.wrapping_add(1u64))
-    print(0.1f32 + 0.2f32)
+	print(answer)
+	print(biggest)
+	print(biggest.wrapping_add(1u64))
+	print(0.1f32 + 0.2f32)
 END FUNCTION main
 ```
 
@@ -280,11 +281,11 @@ A zero mantissa is zero at any exponent: `0e999999` is `0.0`.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(1.7976931348623157e308 EQUAL 1.7976931348623158e308)
-    print(5e-324 GREATER THAN 0.0)
-    print(1e-400 EQUAL 0.0)
-    print(3.4028235e38f32 GREATER THAN 1e38f32)
-    print(1.4e-45f32 GREATER THAN 0f32)
+	print(1.7976931348623157e308 EQUAL 1.7976931348623158e308)
+	print(5e-324 GREATER THAN 0.0)
+	print(1e-400 EQUAL 0.0)
+	print(3.4028235e38f32 GREATER THAN 1e38f32)
+	print(1.4e-45f32 GREATER THAN 0f32)
 END FUNCTION main
 ```
 
@@ -298,9 +299,9 @@ true
 true
 ```
 
-```freya compile-error
+```freya compile-error unformatted
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(1e309)
+	print(1e309)
 END FUNCTION main
 ```
 
@@ -335,12 +336,12 @@ Width and precision are at most 1000.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE name: string = "freya"
-    IMMUTABLE VALUE VARIABLE n: integer = 42
+	IMMUTABLE VALUE VARIABLE name: string = "freya"
+	IMMUTABLE VALUE VARIABLE n: integer = 42
 
-    print("hello, {name}! n={n + 1}")
-    print("{{literal} brace")
-    print("{42:5}|{3.14159:.2}")
+	print("hello, {name}! n={n + 1}")
+	print("{{literal} brace")
+	print("{42:5}|{3.14159:.2}")
 END FUNCTION main
 ```
 

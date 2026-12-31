@@ -4,7 +4,7 @@ Lexical path utilities, written in Freya. Both `/` and `\` are
 treated as separators on input; `join` and `normalize` emit `/`.
 These functions never touch the filesystem.
 
-```text
+```freya fragment
 FROM std IMPORT path
 ```
 
@@ -22,17 +22,17 @@ FROM std IMPORT path
 FROM std IMPORT path
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(path::basename("a/b/c.txt"))
-    print(path::dirname("a/b/c.txt"))
-    print(path::dirname("b"))
-    print(path::extension("a/b/c.txt"))
-    print(path::stem("a/b/c.txt"))
-    print(path::is_absolute("/a/b"))
-    print(path::is_absolute("a/b"))
-    print(path::join("a/b", "c.txt"))
-    print(path::join("a/b", "/c.txt"))
-    print(path::normalize("a/./b/../c"))
-    print(path::normalize("../a"))
+	print(path::basename("a/b/c.txt"))
+	print(path::dirname("a/b/c.txt"))
+	print(path::dirname("b"))
+	print(path::extension("a/b/c.txt"))
+	print(path::stem("a/b/c.txt"))
+	print(path::is_absolute("/a/b"))
+	print(path::is_absolute("a/b"))
+	print(path::join("a/b", "c.txt"))
+	print(path::join("a/b", "/c.txt"))
+	print(path::normalize("a/./b/../c"))
+	print(path::normalize("../a"))
 END FUNCTION main
 ```
 

@@ -13,11 +13,11 @@ program sources. Source files use the `.frey` extension.
 
 ```freya run
 PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE void:
-    print("hello, " + name)
+	print("hello, " + name)
 END FUNCTION greet
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    greet("freya")
+	greet("freya")
 END FUNCTION main
 ```
 

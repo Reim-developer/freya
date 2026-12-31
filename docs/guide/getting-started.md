@@ -12,7 +12,8 @@ This guide teaches the language in reading order. The
 rules, and the [standard library reference](../stdlib/index.md)
 documents every library function. Every Freya example in this
 documentation is extracted and run or checked by the test suite,
-so the output shown is the output produced.
+so the output shown is the output produced, and every example
+stands in the canonical `freya fmt` layout.
 
 ## Building Freya
 
@@ -38,11 +39,11 @@ Save this program as `hello.frey`:
 
 ```freya run
 PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE void:
-    print("hello, " + name)
+	print("hello, " + name)
 END FUNCTION greet
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    greet("freya")
+	greet("freya")
 END FUNCTION main
 ```
 
@@ -83,14 +84,14 @@ The next program uses variables, a loop, and string interpolation.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE limit: integer = 5
-    MUTABLE VALUE VARIABLE total: integer = 0
+	IMMUTABLE VALUE VARIABLE limit: integer = 5
+	MUTABLE VALUE VARIABLE total: integer = 0
 
-    FOR IMMUTABLE VALUE i: integer IN 1..=limit:
-        BIND total + i TO total
-    END
+	FOR IMMUTABLE VALUE i: integer IN 1..=limit:
+		BIND total + i TO total
+	END
 
-    print("sum 1..={limit} is {total}")
+	print("sum 1..={limit} is {total}")
 END FUNCTION main
 ```
 
@@ -111,11 +112,11 @@ The diagnostic names the file, line, and column:
 
 ```freya compile-error
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print("before")
+	print("before")
 
-    IMMUTABLE VALUE VARIABLE count: integer = "three"
+	IMMUTABLE VALUE VARIABLE count: integer = "three"
 
-    print(count)
+	print(count)
 END FUNCTION main
 ```
 
@@ -129,7 +130,7 @@ Runtime errors are reported the same way and exit with status 1:
 
 ```freya runtime-error
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(1 / 0)
+	print(1 / 0)
 END FUNCTION main
 ```
 

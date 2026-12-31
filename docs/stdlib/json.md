@@ -4,7 +4,7 @@ JSON parsing and stringifying over the builtin `JsonValue`
 enumeration, plus accessors and builders written in Freya. Parsing
 and stringifying run in yyjson behind the typed surface.
 
-```text
+```freya fragment
 FROM std IMPORT json
 ```
 
@@ -71,23 +71,24 @@ Each accessor returns a `Maybe`: the extracted value when the
 FROM std IMPORT json
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
+	IMMUTABLE VALUE VARIABLE text: string =
+		"{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
 
-    MATCH json::parse(text):
-        CASE Success(IMMUTABLE VALUE value):
-            print(json::string_field(value, "name").value_or("?"))
-            print(json::number_field(value, "count").value_or(0.0))
-            print(json::get(value, "missing").is_none())
-            print(json::is_null(JsonValue::Null))
-            print(json::stringify(json::from_strings(ARRAY "x", "y" END)))
-            print(json::stringify(json::from_pairs(
-                ARRAY "a" END, ARRAY JsonValue::Number(1.0) END)))
-        END
+	MATCH json::parse(text):
+		CASE Success(IMMUTABLE VALUE value):
+			print(json::string_field(value, "name").value_or("?"))
+			print(json::number_field(value, "count").value_or(0.0))
+			print(json::get(value, "missing").is_none())
+			print(json::is_null(JsonValue::Null))
+			print(json::stringify(json::from_strings(ARRAY "x", "y" END)))
+			print(json::stringify(json::from_pairs(ARRAY "a" END,
+				ARRAY JsonValue::Number(1.0) END)))
+		END
 
-        CASE Failure(IMMUTABLE VALUE message):
-            print(message)
-        END
-    END
+		CASE Failure(IMMUTABLE VALUE message):
+			print(message)
+		END
+	END
 END FUNCTION main
 ```
 

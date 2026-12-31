@@ -54,6 +54,18 @@ in the superseded 0.2.0 section.
   `END`, `ELSE`, `ELSE IF`, `CASE`, and `DEFAULT` dedent
   to their opener while typing, and the line after an
   opener, `ELSE`, or arm indents into its body.
+- Every Freya example in the documentation, the README,
+  and the Hippo README now stands in that canonical
+  layout exactly as written, tab indentation included,
+  and the documentation suite proves it with
+  `freya fmt --check` on each extracted block. Import
+  lists and examples against a package the suite does
+  not install are explicit fragments, held to the
+  formatter alone instead of hiding in text fences; the
+  one example that does not lex, the out-of-range float
+  literal, is marked unformatted and the suite proves
+  the formatter refuses it. The documentation theme
+  renders a canonical tab as four columns.
 - Copying, comparing, and deep-copying a deeply nested value no
   longer recurse with its depth either. Retaining a structure,
   tuple, or enumeration nested 200,000 levels deep overflowed the

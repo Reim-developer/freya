@@ -5,7 +5,7 @@ the `env` builtin; setting one and naming the platform are
 explicit imports, because they observe and change process
 state every later read sees.
 
-```text
+```freya fragment
 FROM std IMPORT env
 ```
 
@@ -19,10 +19,10 @@ FROM std IMPORT env
 FROM std IMPORT env
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    env::set("FREYA_EXAMPLE_MODE", "on")
-    print(env("FREYA_EXAMPLE_MODE").value_or("off"))
-    print(env::os() NOT EQUAL EMPTY STRING)
-    print(env::arch() NOT EQUAL EMPTY STRING)
+	env::set("FREYA_EXAMPLE_MODE", "on")
+	print(env("FREYA_EXAMPLE_MODE").value_or("off"))
+	print(env::os() NOT EQUAL EMPTY STRING)
+	print(env::arch() NOT EQUAL EMPTY STRING)
 END FUNCTION main
 ```
 

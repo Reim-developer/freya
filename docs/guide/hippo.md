@@ -23,10 +23,9 @@ FROM std IMPORT deps
 PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
 	d.package("app", version: "0.1.0")
 
-	IMMUTABLE VALUE VARIABLE hippo: deps::Dependency = d.git("hippo",
-		"https://github.com/Reim-developer/freya.git",
-		rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
-		subdir: "libs/hippo")
+	IMMUTABLE VALUE VARIABLE hippo: deps::Dependency =
+		d.git("hippo", "https://github.com/Reim-developer/freya.git",
+		rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa", subdir: "libs/hippo")
 
 	RETURN d.manifest(ARRAY hippo END)
 END FUNCTION manifest
@@ -52,7 +51,7 @@ builds one `hippo::Context`, records checks on it, and
 returns the outcome; every broken check is reported,
 not just the first.
 
-```text
+```freya fragment
 FROM hippo IMPORT hippo
 
 PRIVATE FUNCTION adds() RETURNS IMMUTABLE VALUE hippo::Outcome:
@@ -97,7 +96,7 @@ the `std::process` Command API: explicit argv, piped
 stdin, captured stdout and stderr, environment control,
 working directory, and a timeout that kills.
 
-```text
+```freya fragment
 FROM hippo IMPORT hippo
 
 PRIVATE FUNCTION version() RETURNS IMMUTABLE VALUE hippo::Outcome:

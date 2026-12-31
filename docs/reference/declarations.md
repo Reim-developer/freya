@@ -332,21 +332,21 @@ listing the candidates with their type parameters and bounds.
 FROM std IMPORT typing
 
 PRIVATE OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string:
-    RETURN "plain integer"
+	RETURN "plain integer"
 END FUNCTION render
 
 PRIVATE GENERIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE string:
-    RETURN "generic"
+	RETURN "generic"
 END FUNCTION render
 
 PRIVATE GENERIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE string:
-    RETURN "generic array"
+	RETURN "generic array"
 END FUNCTION render
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(render(1))
-    print(render OF integer(1))
-    print(render OF integer(ARRAY 1, 2 END))
+	print(render(1))
+	print(render OF integer(1))
+	print(render OF integer(ARRAY 1, 2 END))
 END FUNCTION main
 ```
 
@@ -360,11 +360,11 @@ generic array
 
 ```freya compile-error
 PRIVATE OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string:
-    RETURN "integer"
+	RETURN "integer"
 END FUNCTION render
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(render(1))
+	print(render(1))
 END FUNCTION main
 ```
 
@@ -407,9 +407,9 @@ inference exceptions stated in
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(Some OF integer(41).value_or(0) + 1)
-    print(None OF integer().value_or(7))
-    print(Success OF integer AND string(3).value_or(0))
+	print(Some OF integer(41).value_or(0) + 1)
+	print(None OF integer().value_or(7))
+	print(Success OF integer AND string(3).value_or(0))
 END FUNCTION main
 ```
 
@@ -570,11 +570,12 @@ it is an unreachable-arm type error, whether or not it has a guard.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE whole: Maybe OF integer = Some(9)
+	IMMUTABLE VALUE VARIABLE whole: Maybe OF integer = Some(9)
 
-    print(MATCH whole { CASE IMMUTABLE VALUE value @ Some(IMMUTABLE VALUE n) THEN n + value.value_or(0), CASE None THEN 0 })
-    print(MATCH -3 { CASE ..0 THEN "negative", CASE 0 THEN "zero", CASE _ THEN "positive" })
-    print(MATCH "freya" { CASE "freya" THEN 1, CASE IMMUTABLE VALUE other THEN 2 })
+	print(MATCH whole { CASE IMMUTABLE VALUE value @ Some(IMMUTABLE VALUE n) THEN n +
+		value.value_or(0), CASE None THEN 0 })
+	print(MATCH -3 { CASE ..0 THEN "negative", CASE 0 THEN "zero", CASE _ THEN "positive" })
+	print(MATCH "freya" { CASE "freya" THEN 1, CASE IMMUTABLE VALUE other THEN 2 })
 END FUNCTION main
 ```
 

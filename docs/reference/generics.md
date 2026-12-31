@@ -22,19 +22,20 @@ takes no parentheses: `Maybe OF integer`.
 FROM std IMPORT typing
 
 PRIVATE GENERIC STRUCTURE Duo WHERE A: typing::AnyType, B: typing::AnyType:
-    PUBLIC MUTABLE VALUE FIELD first: A
-    PUBLIC MUTABLE VALUE FIELD second: B
+	PUBLIC MUTABLE VALUE FIELD first: A
+	PUBLIC MUTABLE VALUE FIELD second: B
 END STRUCTURE Duo
 
 PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
-    RETURN value
+	RETURN value
 END FUNCTION identity
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE pair: Duo OF string AND integer = NEW Duo OF string AND integer(first: "freya", second: 7)
+	IMMUTABLE VALUE VARIABLE pair: Duo OF string AND integer = NEW Duo OF string AND
+		integer(first: "freya", second: 7)
 
-    print(pair.first)
-    print(identity OF integer(pair.second))
+	print(pair.first)
+	print(identity OF integer(pair.second))
 END FUNCTION main
 ```
 
@@ -58,11 +59,11 @@ arguments: `identity OF integer`.
 FROM std IMPORT typing
 
 PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
-    RETURN value
+	RETURN value
 END FUNCTION identity
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(identity(42))
+	print(identity(42))
 END FUNCTION main
 ```
 
@@ -129,16 +130,17 @@ implemented by hand.
 
 ```freya check
 PRIVATE GENERIC STRUCTURE Heap WHERE T: Ord:
-    PUBLIC MUTABLE VALUE FIELD items: ARRAY OF T
+	PUBLIC MUTABLE VALUE FIELD items: ARRAY OF T
 END STRUCTURE Heap
 
-PRIVATE GENERIC FUNCTION largest(IMMUTABLE VALUE a: T, IMMUTABLE VALUE b: T) WHERE T: Ord RETURNS IMMUTABLE VALUE T:
-    RETURN CHOOSE a WHEN a GREATER THAN OR EQUAL b OTHERWISE b
+PRIVATE GENERIC FUNCTION largest(IMMUTABLE VALUE a: T,
+	IMMUTABLE VALUE b: T) WHERE T: Ord RETURNS IMMUTABLE VALUE T:
+	RETURN CHOOSE a WHEN a GREATER THAN OR EQUAL b OTHERWISE b
 END FUNCTION largest
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(largest OF integer(3, 7))
-    print(largest OF string("a", "b"))
+	print(largest OF integer(3, 7))
+	print(largest OF string("a", "b"))
 END FUNCTION main
 ```
 

@@ -13,21 +13,21 @@ FROM std IMPORT asynchronous
 FROM std::asynchronous IMPORT spawn_task, block_on_task
 
 PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer:
-    AWAIT asynchronous::sleep(1)
+	AWAIT asynchronous::sleep(1)
 
-    RETURN x * 2
+	RETURN x * 2
 END FUNCTION fetch
 
 PRIVATE ASYNCHRONOUS FUNCTION both() RETURNS IMMUTABLE VALUE Future OF integer:
-    IMMUTABLE VALUE VARIABLE a: integer = AWAIT fetch(21)
-    IMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(fetch(100))
-    IMMUTABLE VALUE VARIABLE b: integer = AWAIT task
+	IMMUTABLE VALUE VARIABLE a: integer = AWAIT fetch(21)
+	IMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(fetch(100))
+	IMMUTABLE VALUE VARIABLE b: integer = AWAIT task
 
-    RETURN a + b
+	RETURN a + b
 END FUNCTION both
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(block_on_task(both()))
+	print(block_on_task(both()))
 END FUNCTION main
 ```
 
@@ -161,24 +161,24 @@ FROM std IMPORT asynchronous
 FROM std::asynchronous IMPORT block_on_task, TaskGroup
 
 PRIVATE ASYNCHRONOUS FUNCTION work(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer:
-    AWAIT asynchronous::sleep(1)
+	AWAIT asynchronous::sleep(1)
 
-    RETURN x + 1
+	RETURN x + 1
 END FUNCTION work
 
 PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF integer:
-    MUTABLE VALUE VARIABLE group: TaskGroup = NEW TaskGroup()
-    IMMUTABLE VALUE VARIABLE a: Task OF integer = group.spawn(work(10))
-    IMMUTABLE VALUE VARIABLE b: Task OF integer = group.spawn(work(20))
-    IMMUTABLE VALUE VARIABLE total: integer = AWAIT a
+	MUTABLE VALUE VARIABLE group: TaskGroup = NEW TaskGroup()
+	IMMUTABLE VALUE VARIABLE a: Task OF integer = group.spawn(work(10))
+	IMMUTABLE VALUE VARIABLE b: Task OF integer = group.spawn(work(20))
+	IMMUTABLE VALUE VARIABLE total: integer = AWAIT a
 
-    AWAIT group.join()
+	AWAIT group.join()
 
-    RETURN total + AWAIT b
+	RETURN total + AWAIT b
 END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(block_on_task(run()))
+	print(block_on_task(run()))
 END FUNCTION main
 ```
 
@@ -314,21 +314,21 @@ FROM std IMPORT asynchronous
 FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task
 
 PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE Future OF integer:
-    AWAIT asynchronous::sleep(10000)
+	AWAIT asynchronous::sleep(10000)
 
-    RETURN 1
+	RETURN 1
 END FUNCTION slow
 
 PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF void:
-    IMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(slow())
+	IMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(slow())
 
-    print(task.cancel())
-    print(task.cancel())
-    detach_task(task)
+	print(task.cancel())
+	print(task.cancel())
+	detach_task(task)
 END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    block_on_task(run())
+	block_on_task(run())
 END FUNCTION main
 ```
 

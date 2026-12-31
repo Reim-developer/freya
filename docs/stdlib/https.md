@@ -17,7 +17,7 @@ Policy is explicit: redirects are followed
 only when the caller asks with a budget, and a proxy is used
 only when the caller names one or opts into the environment.
 
-```text
+```freya fragment
 FROM std IMPORT https
 ```
 
@@ -186,14 +186,13 @@ from every response, so a login flow is:
 ```freya check
 FROM std IMPORT https
 
-PRIVATE FUNCTION login(IMMUTABLE VALUE url: string,
-	IMMUTABLE VALUE account_url: string,
-	IMMUTABLE VALUE credentials: JsonValue) RETURNS IMMUTABLE VALUE Result OF https::HttpResponse AND string:
+PRIVATE FUNCTION login(IMMUTABLE VALUE url: string, IMMUTABLE VALUE account_url: string,
+	IMMUTABLE VALUE credentials: JsonValue) RETURNS IMMUTABLE VALUE Result OF https::HttpResponse AND
+	string:
 	MUTABLE VALUE VARIABLE session: https::Session = https::session()
 	IMMUTABLE VALUE VARIABLE logged_in: https::HttpResponse =
 		session.post_json(url, credentials) OTHERWISE ERROR
-	IMMUTABLE VALUE VARIABLE page: https::HttpResponse =
-		session.get(account_url) OTHERWISE ERROR
+	IMMUTABLE VALUE VARIABLE page: https::HttpResponse = session.get(account_url) OTHERWISE ERROR
 
 	RETURN Success(page)
 END FUNCTION login
@@ -359,20 +358,19 @@ and the environment is not consulted.
 FROM std IMPORT https
 
 PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE url: string) RETURNS IMMUTABLE VALUE Future OF string:
-    IMMUTABLE VALUE VARIABLE result: Result OF string AND string =
-        AWAIT https::get_follow_asynchronous(url)
+	IMMUTABLE VALUE VARIABLE result: Result OF string AND string =
+		AWAIT https::get_follow_asynchronous(url)
 
-    RETURN result.value_or("fetch failed")
+	RETURN result.value_or("fetch failed")
 END FUNCTION fetch
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(https::DEFAULT_MAX_REDIRECTS)
-    print(https::get("http://example.com/").is_failure())
-    print(https::get_any_scheme("ftp://example.com/").is_failure())
-    print(https::request("GET", "http://example.com/", ARRAY END,
-        max_redirects: -1).is_failure())
-    print(https::request_full("GET", "http://example.com/", ARRAY END,
-        proxy_url: "gopher://127.0.0.1:70").is_failure())
+	print(https::DEFAULT_MAX_REDIRECTS)
+	print(https::get("http://example.com/").is_failure())
+	print(https::get_any_scheme("ftp://example.com/").is_failure())
+	print(https::request("GET", "http://example.com/", ARRAY END, max_redirects: -1).is_failure())
+	print(https::request_full("GET", "http://example.com/", ARRAY END,
+		proxy_url: "gopher://127.0.0.1:70").is_failure())
 END FUNCTION main
 ```
 

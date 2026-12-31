@@ -4,7 +4,7 @@
 The core methods (`is_success`, `is_failure`, `value_or`, `map`,
 `and_then`) are in [Core methods](core-methods.md#maybe-and-result).
 
-```text
+```freya fragment
 FROM std IMPORT result
 ```
 
@@ -21,22 +21,29 @@ FROM std IMPORT result
 FROM std IMPORT result
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE bad: Result OF integer AND string = Failure("bad")
+	IMMUTABLE VALUE VARIABLE bad: Result OF integer AND string = Failure("bad")
 
-    print(result::map_err OF integer AND string AND string(bad,
-        ANONYMOUS FUNCTION (IMMUTABLE VALUE e: string) RETURNS IMMUTABLE VALUE string THEN e + "!").is_failure())
-    print(result::or_else OF integer AND string(bad,
-        ANONYMOUS FUNCTION (IMMUTABLE VALUE e: string) RETURNS IMMUTABLE VALUE Result OF integer AND string THEN Success(7)).value_or(0))
-    print(result::value_or_else OF integer AND string(bad,
-        ANONYMOUS FUNCTION (IMMUTABLE VALUE e: string) RETURNS IMMUTABLE VALUE integer THEN len(e)))
-    print(result::is_success_and OF integer AND string(Success(4),
-        ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE boolean THEN n % 2 EQUAL 0))
-    print(result::transpose OF integer AND string(Success(Some(5)))
-        .map(ANONYMOUS FUNCTION (IMMUTABLE VALUE r: Result OF integer AND string) RETURNS IMMUTABLE VALUE integer THEN r.value_or(0))
-        .value_or(-1))
-    print(result::collect OF integer AND string(ARRAY Success(1), Success(2) END)
-        .value_or(ARRAY END).sum())
-    print(result::collect OF integer AND string(ARRAY Success(1), Failure("x") END).is_failure())
+	print(result::map_err OF integer AND string AND
+		string(bad,
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE e: string) RETURNS IMMUTABLE VALUE string THEN e + "!")
+		.is_failure())
+	print(result::or_else OF integer AND
+		string(bad,
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE e: string) RETURNS IMMUTABLE VALUE Result OF integer AND
+		string THEN Success(7)).value_or(0))
+	print(result::value_or_else OF integer AND
+		string(bad,
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE e: string) RETURNS IMMUTABLE VALUE integer THEN len(e)))
+	print(result::is_success_and OF integer AND
+		string(Success(4),
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE boolean THEN n %
+		2 EQUAL 0))
+	print(result::transpose OF integer AND string(Success(Some(5)))
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE r: Result OF integer AND
+		string) RETURNS IMMUTABLE VALUE integer THEN r.value_or(0)).value_or(-1))
+	print(result::collect OF integer AND string(ARRAY Success(1), Success(2) END)
+		.value_or(ARRAY END).sum())
+	print(result::collect OF integer AND string(ARRAY Success(1), Failure("x") END).is_failure())
 END FUNCTION main
 ```
 

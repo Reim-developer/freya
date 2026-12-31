@@ -17,8 +17,10 @@ testing, the intermediate representation, bytecode, the JIT, the
 machine description, benchmarks, and the language server.
 
 Every Freya example in this documentation is extracted and run or
-checked by the test suite, so the output
-shown is the output produced.
+checked by the test suite, so the output shown is the output
+produced, and every example stands in the canonical `freya fmt`
+layout: tab indentation, `END` aligned with its opener, and blank
+lines between logic groups.
 
 ## Design principles
 

@@ -10,6 +10,9 @@
 pre.freya-code {
     padding: 1rem;
     overflow-x: auto;
+    /* Canonical Freya layout indents with tabs; render one
+       tab as the four columns the formatter counts. */
+    tab-size: 4;
 }
 
 pre.freya-code code {

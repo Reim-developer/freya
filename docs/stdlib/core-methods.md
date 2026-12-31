@@ -18,17 +18,21 @@ value.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE parsed: Result OF integer AND string = "42".parse_integer()
+	IMMUTABLE VALUE VARIABLE parsed: Result OF integer AND string = "42".parse_integer()
 
-    print(parsed.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n + 1).value_or(0))
-    print(parsed.and_then(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE Result OF integer AND string THEN
-        CHOOSE Success(n) WHEN n GREATER THAN 0 OTHERWISE Failure("not positive")).is_success())
+	print(parsed
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n +
+		1).value_or(0))
+	print(parsed
+		.and_then(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE Result OF integer AND
+		string THEN CHOOSE Success(n) WHEN n GREATER THAN 0 OTHERWISE Failure("not positive"))
+		.is_success())
 
-    IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
-    IMMUTABLE VALUE VARIABLE present: integer = maybe OTHERWISE ABSENT
+	IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
+	IMMUTABLE VALUE VARIABLE present: integer = maybe OTHERWISE ABSENT
 
-    print(present + 1)
-    print(maybe.is_some())
+	print(present + 1)
+	print(maybe.is_some())
 END FUNCTION main
 ```
 
@@ -81,20 +85,21 @@ including a bare copy of the sorted array, is unaffected.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE words: ARRAY OF string = ARRAY "pear", "apple", "fig" END
+	MUTABLE VALUE VARIABLE words: ARRAY OF string = ARRAY "pear", "apple", "fig" END
 
-    print(words.sort().join(", "))
-    words.push("kiwi")
-    print(words.pop().value_or("none"))
-    words.insert(0, "plum")
-    print(words AT 0)
-    print(words.remove(10).is_none())
-    print(words.contains("fig"))
+	print(words.sort().join(", "))
+	words.push("kiwi")
+	print(words.pop().value_or("none"))
+	words.insert(0, "plum")
+	print(words AT 0)
+	print(words.remove(10).is_none())
+	print(words.contains("fig"))
 
-    MUTABLE VALUE VARIABLE numbers: ARRAY OF integer = ARRAY 3, 1, 2 END
+	MUTABLE VALUE VARIABLE numbers: ARRAY OF integer = ARRAY 3, 1, 2 END
 
-    print(numbers.sort(ANONYMOUS FUNCTION (IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer THEN b - a) AT 0)
-    print(numbers.reverse() AT 0)
+	print(numbers.sort(ANONYMOUS FUNCTION (IMMUTABLE VALUE a: integer,
+		IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer THEN b - a) AT 0)
+	print(numbers.reverse() AT 0)
 END FUNCTION main
 ```
 
@@ -136,12 +141,12 @@ byte 2`, `invalid integer '': input is empty`, or `invalid float
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print("a,b,c".split(",") AT 1)
-    print("  freya  ".trim().upper())
-    print("hello".replace("l", "L"))
-    print("42".parse_integer().value_or(0))
-    print(" 42".parse_integer().is_failure())
-    print("2.5".parse_float().value_or(0.0))
+	print("a,b,c".split(",") AT 1)
+	print("  freya  ".trim().upper())
+	print("hello".replace("l", "L"))
+	print("42".parse_integer().value_or(0))
+	print(" 42".parse_integer().is_failure())
+	print("2.5".parse_float().value_or(0.0))
 END FUNCTION main
 ```
 
@@ -200,20 +205,21 @@ on hash values; hash-flooding resistance is not claimed.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "b": 2, "a": 1 }
+	MUTABLE VALUE VARIABLE scores: Map OF string TO integer =
+		Map OF string TO integer { "b": 2, "a": 1 }
 
-    print(scores.get_or("z", 7))
-    print(scores.insert("b", 20).value_or(0))
-    print(scores AT "b")
-    print(scores.keys() AT 0)
-    print(scores.contains_key("a"))
+	print(scores.get_or("z", 7))
+	print(scores.insert("b", 20).value_or(0))
+	print(scores AT "b")
+	print(scores.keys() AT 0)
+	print(scores.contains_key("a"))
 
-    MUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 3, 1, 3 }
+	MUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 3, 1, 3 }
 
-    print(len(seen))
-    print(seen.add(1))
-    print(seen.add(2))
-    print(seen.elements() AT 0)
+	print(len(seen))
+	print(seen.add(1))
+	print(seen.add(2))
+	print(seen.elements() AT 0)
 END FUNCTION main
 ```
 
@@ -280,11 +286,18 @@ unlike direct `FOR` over a named or place iterator.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(ARRAY 1, 2, 3, 4 END.filter(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x % 2 EQUAL 0).collect() AT 1)
-    print((0..10).skip(8).count())
-    print(ARRAY 5, 6, 7 END.find(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x GREATER THAN 5).value_or(0))
-    print(ARRAY 1, 2, 3 END.any(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x EQUAL 2))
-    print(ARRAY 1, 2, 3 END.all(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x GREATER THAN 0))
+	print(ARRAY 1, 2, 3, 4 END
+		.filter(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x %
+		2 EQUAL 0).collect() AT 1)
+	print((0..10).skip(8).count())
+	print(ARRAY 5, 6, 7 END
+		.find(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x GREATER THAN 5)
+		.value_or(0))
+	print(ARRAY 1, 2, 3 END
+		.any(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x EQUAL
+		2))
+	print(ARRAY 1, 2, 3 END
+		.all(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x GREATER THAN 0))
 END FUNCTION main
 ```
 
@@ -306,10 +319,10 @@ explicit alternative to checked arithmetic.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE biggest: u64 = 18446744073709551615u64
+	IMMUTABLE VALUE VARIABLE biggest: u64 = 18446744073709551615u64
 
-    print(biggest.wrapping_add(1u64))
-    print("42".parse_u32().value_or(0u32))
+	print(biggest.wrapping_add(1u64))
+	print("42".parse_u32().value_or(0u32))
 END FUNCTION main
 ```
 

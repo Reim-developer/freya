@@ -1458,9 +1458,10 @@ py_test(
     size = "large",
 )
 
-# Every Freya example in README.md, CONTRIBUTING.md, and docs/ is
-# extracted and verified with the real binary; internal links and
-# anchors are checked too. The suite is the docs Hippo shard
+# Every Freya example in README.md, CONTRIBUTING.md,
+# libs/hippo/README.md, and docs/ is extracted and verified
+# with the real binary in the canonical formatter
+# layout; internal links and anchors are checked too. The suite is the docs Hippo shard
 # under tests/e2e/ (docs_test.frey on the e2e::docs_markdown
 # module), spawned by the shared e2e launcher with the repository
 # root in its third argument slot. Extracted example, link, and

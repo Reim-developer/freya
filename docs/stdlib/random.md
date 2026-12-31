@@ -6,7 +6,7 @@ sequence on every run, and `seed` makes a sequence
 reproducible. It is not cryptographic; use
 [std/crypto](crypto.md) `random_bytes` for secrets.
 
-```text
+```freya fragment
 FROM std IMPORT random
 ```
 
@@ -23,23 +23,23 @@ FROM std IMPORT random
 FROM std IMPORT random
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    random::seed(42)
+	random::seed(42)
 
-    MUTABLE VALUE VARIABLE deck: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
+	MUTABLE VALUE VARIABLE deck: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
 
-    random::shuffle OF integer(deck)
-    print(deck.sum())
-    print(len(deck))
-    print(random::choice OF integer(ARRAY 10 END).value_or(0))
-    print(random::choice OF integer(ARRAY END).is_none())
-    print(len(random::sample OF integer(ARRAY 1, 2, 3 END, 10)))
-    print(len(random::sample OF integer(ARRAY 1, 2, 3 END, 0)))
-    random::seed(42)
+	random::shuffle OF integer(deck)
+	print(deck.sum())
+	print(len(deck))
+	print(random::choice OF integer(ARRAY 10 END).value_or(0))
+	print(random::choice OF integer(ARRAY END).is_none())
+	print(len(random::sample OF integer(ARRAY 1, 2, 3 END, 10)))
+	print(len(random::sample OF integer(ARRAY 1, 2, 3 END, 0)))
+	random::seed(42)
 
-    IMMUTABLE VALUE VARIABLE first: boolean = random::boolean()
+	IMMUTABLE VALUE VARIABLE first: boolean = random::boolean()
 
-    random::seed(42)
-    print(first EQUAL random::boolean())
+	random::seed(42)
+	print(first EQUAL random::boolean())
 END FUNCTION main
 ```
 

@@ -127,20 +127,21 @@ Pattern bindings take the same prefix: `CASE Some(IMMUTABLE REFERENCE
 n):`. See [Memory and sharing](memory.md#reference-binding).
 
 ```freya run
-PRIVATE FUNCTION divmod(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE (integer, integer):
-    RETURN (a / b, a % b)
+PRIVATE FUNCTION divmod(IMMUTABLE VALUE a: integer,
+	IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE(integer, integer):
+	RETURN (a / b, a % b)
 END FUNCTION divmod
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    VARIABLE (MUTABLE VALUE q: integer, MUTABLE VALUE r: integer) = divmod(17, 5)
+	VARIABLE (MUTABLE VALUE q: integer, MUTABLE VALUE r: integer) = divmod(17, 5)
 
-    BIND q + 1 TO q
-    print(q)
-    print(r)
+	BIND q + 1 TO q
+	print(q)
+	print(r)
 
-    VARIABLE (_, IMMUTABLE VALUE only: integer) = divmod(20, 6)
+	VARIABLE (_, IMMUTABLE VALUE only: integer) = divmod(20, 6)
 
-    print(only)
+	print(only)
 END FUNCTION main
 ```
 
@@ -171,18 +172,18 @@ field or tuple index requires a `MUTABLE VALUE VARIABLE` root.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE total: integer = 10
+	MUTABLE VALUE VARIABLE total: integer = 10
 
-    BIND total + 5 TO total
-    BIND total << 2 TO total
-    BIND total + 1 TO total
-    BIND total + 1 TO total
-    print(total)
+	BIND total + 5 TO total
+	BIND total << 2 TO total
+	BIND total + 1 TO total
+	BIND total + 1 TO total
+	print(total)
 
-    MUTABLE VALUE VARIABLE pair: (integer, string) = (1, "a")
+	MUTABLE VALUE VARIABLE pair: (integer, string) = (1, "a")
 
-    BIND pair.0 + 41 TO pair.0
-    print(pair.0)
+	BIND pair.0 + 41 TO pair.0
+	print(pair.0)
 END FUNCTION main
 ```
 
@@ -263,15 +264,16 @@ named dynamic iterator must.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE xs: SHARED ARRAY OF integer = ARRAY 1, 2, 3 END AS SHARED ARRAY OF integer
+	MUTABLE VALUE VARIABLE xs: SHARED ARRAY OF integer =
+		ARRAY 1, 2, 3 END AS SHARED ARRAY OF integer
 
-    FOR IMMUTABLE VALUE x: integer IN xs:
-        IF x EQUAL 1:
-            BIND 20 TO xs AT 1
-        END
+	FOR IMMUTABLE VALUE x: integer IN xs:
+		IF x EQUAL 1:
+			BIND 20 TO xs AT 1
+		END
 
-        print(x)
-    END
+		print(x)
+	END
 END FUNCTION main
 ```
 
@@ -285,42 +287,42 @@ END FUNCTION main
 
 ```freya run
 PRIVATE STRUCTURE Counter:
-    PUBLIC MUTABLE VALUE FIELD current: integer
-    PUBLIC MUTABLE VALUE FIELD limit: integer
+	PUBLIC MUTABLE VALUE FIELD current: integer
+	PUBLIC MUTABLE VALUE FIELD limit: integer
 END STRUCTURE Counter
 
 IMPLEMENT Iterator OF integer FOR Counter:
-    PUBLIC FUNCTION next(MUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE Maybe OF integer:
-        IF SELF.current GREATER THAN OR EQUAL SELF.limit:
-            RETURN None
-        END
+	PUBLIC FUNCTION next(MUTABLE VALUE SELF: Counter) RETURNS IMMUTABLE VALUE Maybe OF integer:
+		IF SELF.current GREATER THAN OR EQUAL SELF.limit:
+			RETURN None
+		END
 
-        IMMUTABLE VALUE VARIABLE value: integer = SELF.current
+		IMMUTABLE VALUE VARIABLE value: integer = SELF.current
 
-        BIND SELF.current + 1 TO SELF.current
+		BIND SELF.current + 1 TO SELF.current
 
-        RETURN Some(value)
-    END FUNCTION next
+		RETURN Some(value)
+	END FUNCTION next
 END IMPLEMENT Counter
 
 PRIVATE STRUCTURE Holder:
-    PUBLIC MUTABLE VALUE FIELD counter: Counter
+	PUBLIC MUTABLE VALUE FIELD counter: Counter
 END STRUCTURE Holder
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE holder: Holder = NEW Holder(counter: NEW Counter(current: 0, limit: 3))
+	MUTABLE VALUE VARIABLE holder: Holder = NEW Holder(counter: NEW Counter(current: 0, limit: 3))
 
-    FOR IMMUTABLE VALUE n: integer IN holder.counter:
-        print(n)
+	FOR IMMUTABLE VALUE n: integer IN holder.counter:
+		print(n)
 
-        BREAK
-    END
+		BREAK
+	END
 
-    FOR IMMUTABLE VALUE n: integer IN holder.counter:
-        print(n)
-    END
+	FOR IMMUTABLE VALUE n: integer IN holder.counter:
+		print(n)
+	END
 
-    print(holder.counter.current)
+	print(holder.counter.current)
 END FUNCTION main
 ```
 
@@ -344,15 +346,15 @@ returns.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
+	IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
 
-    MATCH maybe:
-        CASE Some(IMMUTABLE VALUE value):
-            print(value + 1)
-        END
+	MATCH maybe:
+		CASE Some(IMMUTABLE VALUE value):
+			print(value + 1)
+		END
 
-        CASE None THEN print(0)
-    END
+		CASE None THEN print(0)
+	END
 END FUNCTION main
 ```
 
@@ -405,19 +407,19 @@ when every arm returns.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
+	IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
 
-    ch.close()
+	ch.close()
 
-    SELECT:
-        CASE IMMUTABLE VALUE value = ch.recv():
-            print(value.value_or(-1))
-        END
+	SELECT:
+		CASE IMMUTABLE VALUE value = ch.recv():
+			print(value.value_or(-1))
+		END
 
-        DEFAULT:
-            print("closed and drained")
-        END
-    END
+		DEFAULT:
+			print("closed and drained")
+		END
+	END
 END FUNCTION main
 ```
 
@@ -449,24 +451,24 @@ and calls `name.close()` when the block exits; a type without a
 
 ```freya run
 PRIVATE STRUCTURE Connection:
-    PUBLIC MUTABLE VALUE FIELD name: string
+	PUBLIC MUTABLE VALUE FIELD name: string
 END STRUCTURE Connection
 
 IMPLEMENT Connection:
-    PUBLIC FUNCTION close(MUTABLE VALUE SELF: Connection) RETURNS IMMUTABLE VALUE void:
-        print("closed " + SELF.name)
-    END FUNCTION close
+	PUBLIC FUNCTION close(MUTABLE VALUE SELF: Connection) RETURNS IMMUTABLE VALUE void:
+		print("closed " + SELF.name)
+	END FUNCTION close
 END IMPLEMENT Connection
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    DEFER print("main cleanup")
+	DEFER print("main cleanup")
 
-    USING MUTABLE VALUE conn: Connection = NEW Connection(name: "db"):
-        DEFER print("block cleanup")
-        print("using " + conn.name)
-    END
+	USING MUTABLE VALUE conn: Connection = NEW Connection(name: "db"):
+		DEFER print("block cleanup")
+		print("using " + conn.name)
+	END
 
-    print("after block")
+	print("after block")
 END FUNCTION main
 ```
 

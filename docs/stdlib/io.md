@@ -4,7 +4,7 @@ Standard input. Output is the `print` builtin; reading a line
 is an explicit import, so a program that never reads stdin
 says so in its imports.
 
-```text
+```freya fragment
 FROM std IMPORT io
 ```
 
@@ -16,15 +16,15 @@ FROM std IMPORT io
 FROM std IMPORT io
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MATCH io::read_line():
-        CASE Some(IMMUTABLE VALUE line):
-            print(line)
-        END
+	MATCH io::read_line():
+		CASE Some(IMMUTABLE VALUE line):
+			print(line)
+		END
 
-        CASE None:
-            print("end of input")
-        END
-    END
+		CASE None:
+			print("end of input")
+		END
+	END
 END FUNCTION main
 ```
 

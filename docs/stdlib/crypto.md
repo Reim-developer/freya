@@ -4,7 +4,7 @@ Cryptographic hashes and random bytes, computed by mbedTLS.
 The seeded generator in [std/random](random.md) is not
 cryptographic and never substitutes for `random_bytes` here.
 
-```text
+```freya fragment
 FROM std IMPORT crypto
 ```
 
@@ -19,9 +19,9 @@ FROM std IMPORT crypto
 FROM std IMPORT crypto
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(len(crypto::sha256("freya")))
-    print(len(crypto::hmac_sha256("key", "freya")))
-    print(len(crypto::random_bytes(16)))
+	print(len(crypto::sha256("freya")))
+	print(len(crypto::hmac_sha256("key", "freya")))
+	print(len(crypto::random_bytes(16)))
 END FUNCTION main
 ```
 

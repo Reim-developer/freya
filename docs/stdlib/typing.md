@@ -3,7 +3,7 @@
 Names for bounds that state a type parameter constraint
 explicitly.
 
-```text
+```freya fragment
 FROM std IMPORT typing
 ```
 
@@ -15,12 +15,12 @@ FROM std IMPORT typing
 FROM std IMPORT typing
 
 PRIVATE GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
-    RETURN value
+	RETURN value
 END FUNCTION identity
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(identity OF integer(42))
-    print(identity OF string("freya"))
+	print(identity OF integer(42))
+	print(identity OF string("freya"))
 END FUNCTION main
 ```
 

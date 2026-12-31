@@ -12,15 +12,15 @@ of the `containers` crate:
 FROM std IMPORT typing
 
 PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:
-    PUBLIC MUTABLE VALUE FIELD value: T
+	PUBLIC MUTABLE VALUE FIELD value: T
 END STRUCTURE Box
 
 PUBLIC GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
-    RETURN value
+	RETURN value
 END FUNCTION identity
 
 PUBLIC GENERIC FUNCTION wrap(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Box OF T:
-    RETURN NEW Box OF T(value: value)
+	RETURN NEW Box OF T(value: value)
 END FUNCTION wrap
 ```
 
@@ -30,9 +30,9 @@ The crate is declared in `build.frey`, beside the targets:
 FROM std IMPORT build
 
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
-    b.crate("containers", root: "containers.frey")
+	b.crate("containers", root: "containers.frey")
 
-    RETURN b.graph(ARRAY END)
+	RETURN b.graph(ARRAY END)
 END FUNCTION targets
 ```
 
@@ -42,11 +42,10 @@ Then `main.frey` imports the crate by name:
 FROM containers IMPORT containers
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
-        containers::wrap OF (containers::Box OF integer)(
-            NEW containers::Box OF integer(value: 42))
+	IMMUTABLE VALUE VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
+		containers::wrap OF (containers::Box OF integer)(NEW containers::Box OF integer(value: 42))
 
-    print(containers::identity OF integer(boxed.value.value))
+	print(containers::identity OF integer(boxed.value.value))
 END FUNCTION main
 ```
 
@@ -62,7 +61,7 @@ END FUNCTION main
   tree, never a file or a path relative to the importing
   file, and then the names it binds:
 
-  ```text
+  ```freya fragment
   FROM std::build IMPORT Builder
   FROM std::build IMPORT Builder AS BuildBuilder
   FROM std::build IMPORT Builder, Runner AS BuildRunner
@@ -152,7 +151,7 @@ END FUNCTION main
 A crate import names a crate and the modules under it, with
 no path relative to the importing file:
 
-```text
+```freya fragment
 FROM core IMPORT core
 FROM core::net IMPORT http
 FROM core::net IMPORT http AS web
@@ -163,12 +162,16 @@ FROM std::strings IMPORT capitalize
 The module tree is declared explicitly in `build.frey`, in
 the same `targets` function that declares the targets:
 
-```text
-b.crate("core", root: "lib/core.frey")
-b.export_module("core::net",
-    files: ARRAY "lib/core/net/tcp.frey",
-            "lib/core/net/http.frey" END)
-b.module("core::helper", files: ARRAY "lib/core/helper.frey" END)
+```freya check
+FROM std IMPORT build
+
+PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
+	b.crate("core", root: "lib/core.frey")
+	b.export_module("core::net", files: ARRAY "lib/core/net/tcp.frey", "lib/core/net/http.frey" END)
+	b.module("core::helper", files: ARRAY "lib/core/helper.frey" END)
+
+	RETURN b.graph(ARRAY END)
+END FUNCTION targets
 ```
 
 Every node names its files directly. There is no `lib.frey`
@@ -245,7 +248,7 @@ mean the same thing, and nothing an import binds is
 visible to modules importing this one. A visibility before
 `FROM` re-exports a declaration item at that tier:
 
-```text
+```freya fragment
 FROM math IMPORT add
 PRIVATE FROM math IMPORT add AS plus
 PUBLIC FROM math IMPORT add
@@ -283,8 +286,9 @@ This example is four files. `lib.frey` defines the declarations:
 ```freya file group=reference-reexport file=lib.frey
 PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42
 
-PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
-    RETURN a + b
+PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer,
+	IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
+	RETURN a + b
 END FUNCTION add
 ```
 
@@ -294,10 +298,10 @@ END FUNCTION add
 FROM std IMPORT build
 
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
-    b.crate("lib", root: "lib.frey")
-    b.crate("mid", root: "mid.frey")
+	b.crate("lib", root: "lib.frey")
+	b.crate("mid", root: "mid.frey")
 
-    RETURN b.graph(ARRAY END)
+	RETURN b.graph(ARRAY END)
 END FUNCTION targets
 ```
 
@@ -314,9 +318,9 @@ FROM mid IMPORT mid
 FROM mid IMPORT add AS sum
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(mid::add(1, 2))
-    print(sum(3, 4))
-    print(mid::ANSWER)
+	print(mid::add(1, 2))
+	print(sum(3, 4))
+	print(mid::ANSWER)
 END FUNCTION main
 ```
 

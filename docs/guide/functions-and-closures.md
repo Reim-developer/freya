@@ -8,15 +8,15 @@ bare `RETURN` or falls off the end. Recursion is ordinary:
 
 ```freya run
 PRIVATE FUNCTION fib(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
-    IF n LESS THAN 2:
-        RETURN n
-    END
+	IF n LESS THAN 2:
+		RETURN n
+	END
 
-    RETURN fib(n - 1) + fib(n - 2)
+	RETURN fib(n - 1) + fib(n - 2)
 END FUNCTION fib
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(fib(20))
+	print(fib(20))
 END FUNCTION main
 ```
 
@@ -36,25 +36,26 @@ arguments by name, and the last parameter may be variadic,
 collecting the trailing arguments into an array:
 
 ```freya run
-PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string = "world", IMMUTABLE VALUE punct: string = "!") RETURNS IMMUTABLE VALUE string:
-    RETURN "hello, " + name + punct
+PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string = "world", IMMUTABLE VALUE punct: string =
+	"!") RETURNS IMMUTABLE VALUE string:
+	RETURN "hello, " + name + punct
 END FUNCTION greet
 
 PRIVATE FUNCTION sum(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE integer:
-    MUTABLE VALUE VARIABLE total: integer = 0
+	MUTABLE VALUE VARIABLE total: integer = 0
 
-    FOR IMMUTABLE VALUE v: integer IN values:
-        BIND total + v TO total
-    END
+	FOR IMMUTABLE VALUE v: integer IN values:
+		BIND total + v TO total
+	END
 
-    RETURN total
+	RETURN total
 END FUNCTION sum
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(greet())
-    print(greet(punct: "?"))
-    print(greet(punct: ".", name: "tuple"))
-    print(sum(1, 2, 3, 4))
+	print(greet())
+	print(greet(punct: "?"))
+	print(greet(punct: ".", name: "tuple"))
+	print(sum(1, 2, 3, 4))
 END FUNCTION main
 ```
 
@@ -77,16 +78,16 @@ affects the caller:
 
 ```freya run
 PRIVATE FUNCTION bump(MUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
-    BIND n + 1 TO n
+	BIND n + 1 TO n
 
-    RETURN n
+	RETURN n
 END FUNCTION bump
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE start: integer = 41
+	IMMUTABLE VALUE VARIABLE start: integer = 41
 
-    print(bump(start))
-    print(start)
+	print(bump(start))
+	print(start)
 END FUNCTION main
 ```
 
@@ -106,50 +107,51 @@ comes after the visibility and before `ASYNCHRONOUS`, `GENERATOR`, or
 
 ```freya run
 PRIVATE TRAIT Show:
-    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
+	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
 END TRAIT Show
 
 PRIVATE STRUCTURE Vec:
-    PUBLIC MUTABLE VALUE FIELD x: integer
+	PUBLIC MUTABLE VALUE FIELD x: integer
 END STRUCTURE Vec
 
 IMPLEMENT Show FOR Vec:
-    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Vec) RETURNS IMMUTABLE VALUE string:
-        RETURN "vec"
-    END FUNCTION show
+	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: Vec) RETURNS IMMUTABLE VALUE string:
+		RETURN "vec"
+	END FUNCTION show
 END IMPLEMENT Vec
 
 PRIVATE OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string:
-    RETURN "integer {value}"
+	RETURN "integer {value}"
 END FUNCTION render
 
 PRIVATE OVERLOAD FUNCTION render(IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE string:
-    RETURN "string {value}"
+	RETURN "string {value}"
 END FUNCTION render
 
 PRIVATE OVERLOAD FUNCTION describe(IMMUTABLE VALUE value: Vec) RETURNS IMMUTABLE VALUE string:
-    RETURN "concrete vec"
+	RETURN "concrete vec"
 END FUNCTION describe
 
 PRIVATE OVERLOAD FUNCTION describe(IMMUTABLE VALUE value: SHARED DYNAMIC Show) RETURNS IMMUTABLE VALUE string:
-    RETURN "dynamic {value.show()}"
+	RETURN "dynamic {value.show()}"
 END FUNCTION describe
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(render(42))
-    print(render(value: "freya"))
+	print(render(42))
+	print(render(value: "freya"))
 
-    IMMUTABLE VALUE VARIABLE v: Vec = NEW Vec(x: 1)
+	IMMUTABLE VALUE VARIABLE v: Vec = NEW Vec(x: 1)
 
-    print(describe(v))
+	print(describe(v))
 
-    IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = v AS SHARED DYNAMIC Show
+	IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = v AS SHARED DYNAMIC Show
 
-    print(describe(shown))
+	print(describe(shown))
 
-    IMMUTABLE VALUE VARIABLE render_integer: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE string = render
+	IMMUTABLE VALUE VARIABLE render_integer: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE string =
+		render
 
-    print(render_integer(1))
+	print(render_integer(1))
 END FUNCTION main
 ```
 
@@ -212,19 +214,23 @@ return value, in an array, a structure field, or a match arm.
 
 ```freya run
 PRIVATE FUNCTION double(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
-    RETURN n * 2
+	RETURN n * 2
 END FUNCTION double
 
-PRIVATE FUNCTION apply(IMMUTABLE VALUE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
-    RETURN f(value)
+PRIVATE FUNCTION apply(IMMUTABLE VALUE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer,
+	IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
+	RETURN f(value)
 END FUNCTION apply
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = double
+	IMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
+		double
 
-    print(apply(f, 21))
-    print(apply(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x * x, 6))
-    print((ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + 1)(41))
+	print(apply(f, 21))
+	print(apply(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x *
+		x, 6))
+	print((ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x +
+		1)(41))
 END FUNCTION main
 ```
 
@@ -252,17 +258,20 @@ and the spelled-out type are the same type:
 ```freya run
 PRIVATE TYPE IntegerFunction = Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer
 
-PRIVATE FUNCTION apply(IMMUTABLE VALUE f: IntegerFunction, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
-    RETURN f(value)
+PRIVATE FUNCTION apply(IMMUTABLE VALUE f: IntegerFunction,
+	IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE integer:
+	RETURN f(value)
 END FUNCTION apply
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE total: integer = 40
-    IMMUTABLE VALUE VARIABLE add_total: IntegerFunction =
-        ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
-    IMMUTABLE VALUE VARIABLE plain: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = add_total
+	IMMUTABLE VALUE VARIABLE total: integer = 40
+	IMMUTABLE VALUE VARIABLE add_total: IntegerFunction =
+		ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x +
+		total
+	IMMUTABLE VALUE VARIABLE plain: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
+		add_total
 
-    print(apply(plain, 2))
+	print(apply(plain, 2))
 END FUNCTION main
 ```
 
@@ -317,32 +326,34 @@ visible inside.
 
 ```freya run
 PRIVATE FUNCTION make_counter(IMMUTABLE VALUE start: integer) RETURNS IMMUTABLE VALUE Function() RETURNS IMMUTABLE VALUE integer:
-    MUTABLE VALUE VARIABLE count: integer = start
+	MUTABLE VALUE VARIABLE count: integer = start
 
-    RETURN ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE count () RETURNS IMMUTABLE VALUE integer:
-        BIND count + 1 TO count
+	RETURN ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE count () RETURNS IMMUTABLE VALUE integer:
+		BIND count + 1 TO count
 
-        RETURN count
-    END
+		RETURN count
+	END
 END FUNCTION make_counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE counter: Function() RETURNS IMMUTABLE VALUE integer = make_counter(40)
+	IMMUTABLE VALUE VARIABLE counter: Function() RETURNS IMMUTABLE VALUE integer = make_counter(40)
 
-    print(counter())
-    print(counter())
+	print(counter())
+	print(counter())
 
-    MUTABLE VALUE VARIABLE base: integer = 10
-    IMMUTABLE VALUE VARIABLE read: Function() RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE base () RETURNS IMMUTABLE VALUE integer THEN base
+	MUTABLE VALUE VARIABLE base: integer = 10
+	IMMUTABLE VALUE VARIABLE read: Function() RETURNS IMMUTABLE VALUE integer =
+		ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE base () RETURNS IMMUTABLE VALUE integer THEN base
 
-    BIND 20 TO base
-    print(read())
+	BIND 20 TO base
+	print(read())
 
-    IMMUTABLE VALUE VARIABLE total: integer = 100
-    IMMUTABLE VALUE VARIABLE add_total: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
-        ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
+	IMMUTABLE VALUE VARIABLE total: integer = 100
+	IMMUTABLE VALUE VARIABLE add_total: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
+		ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x +
+		total
 
-    print(add_total(1))
+	print(add_total(1))
 END FUNCTION main
 ```
 
@@ -362,10 +373,12 @@ and names itself in its own capture list:
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE fact: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE fact (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN
-        CHOOSE 1 WHEN n LESS THAN OR EQUAL 1 OTHERWISE n * fact(n - 1)
+	MUTABLE VALUE VARIABLE fact: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
+		ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE fact (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN
 
-    print(fact(5))
+	CHOOSE 1 WHEN n LESS THAN OR EQUAL 1 OTHERWISE n * fact(n - 1)
+
+	print(fact(5))
 END FUNCTION main
 ```
 
@@ -390,13 +403,14 @@ function.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE total: integer = 40
-    MUTABLE VALUE VARIABLE count: integer = 1
-    IMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
-        ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total, MUTABLE VALUE count (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total + count
+	IMMUTABLE VALUE VARIABLE total: integer = 40
+	MUTABLE VALUE VARIABLE count: integer = 1
+	IMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
+		ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total, MUTABLE VALUE count (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x +
+		total + count
 
-    BIND 2 TO count
-    print(add(0))
+	BIND 2 TO count
+	print(add(0))
 END FUNCTION main
 ```
 
@@ -411,11 +425,12 @@ a silent capture:
 
 ```freya compile-error
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE total: integer = 40
-    IMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
-        ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
+	IMMUTABLE VALUE VARIABLE total: integer = 40
+	IMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x +
+		total
 
-    print(add(2))
+	print(add(2))
 END FUNCTION main
 ```
 
