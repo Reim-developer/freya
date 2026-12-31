@@ -108,9 +108,11 @@ array or structure form; the assertion is the explicit structural
 comparison, and map and set comparison is order-insensitive like
 collection `EQUAL`. Function values, iterators, `void`, and bare type
 parameters have no structural equality and are type errors.
-Comparison and display are depth-capped, so cyclic values terminate
-instead of recursing forever; values past the cap compare unequal
-and display as `...`.
+Comparison has no depth cap: values nested however deep compare
+by their contents, and cyclic values terminate because a pair of
+containers already being compared is assumed equal, so a cycle
+compares against a cycle with the same contents. Only the failure
+display is depth-capped and truncated, showing `...` past the cap.
 
 A failure is a runtime error at the assertion's location, so an
 assertion inside a helper function reports the helper's line.
