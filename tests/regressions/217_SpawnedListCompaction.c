@@ -12,14 +12,14 @@
    fills; pending tasks stay retained as roots for the
    outermost drop. The case below locks the retained peak
    over 20000 sequential spawns and that a still-pending
-   task spawned before the compaction threshold is dropped
-   at exit exactly as before. */
+   task spawned before the compaction threshold is detached
+   and dropped at exit exactly as before. */
 
 void test_regression_217_spawned_list_compaction(void) {
     const char *source =
         "FROM std IMPORT asynchronous\n"
         "FROM std::asynchronous IMPORT spawn_task, "
-        "block_on_task\n"
+        "block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION leaf(IMMUTABLE VALUE value: "
         "integer) RETURNS IMMUTABLE VALUE Future OF integer:\n"
         "\tRETURN value + 1\n"
@@ -33,6 +33,7 @@ void test_regression_217_spawned_list_compaction(void) {
         "RETURNS IMMUTABLE VALUE Future OF integer:\n"
         "\tIMMUTABLE VALUE VARIABLE pending: Task OF void = "
         "spawn_task(sleeper())\n"
+        "\tdetach_task(pending)\n"
         "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
         "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 20000:\n"
@@ -52,7 +53,7 @@ void test_regression_217_spawned_list_compaction(void) {
                                   jit.diagnostics);
     TEST_ASSERT_EQUAL_STRING(vm.output, jit.output);
     TEST_ASSERT_EQUAL_STRING(vm.diagnostics, jit.diagnostics);
-    /* The pending sleeper is dropped at the outermost
+    /* The detached pending sleeper is dropped at the outermost
        exit, running its defer before main prints. */
     TEST_ASSERT_EQUAL_STRING("dropped\n200010000\n",
                              jit.output);

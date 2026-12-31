@@ -325,7 +325,11 @@ UTF-8 there is a runtime error naming the source.
   `second`.
 - `Future OF T` is a suspended asynchronous computation producing a `T`;
   `Task OF T` is a future scheduled on the event loop by
-  `spawn_task` from `std::asynchronous`. Both are shared references to one computation.
+  `spawn_task` from `std::asynchronous`. A task is an owned
+  value consumed exactly once, by `AWAIT`, `detach_task`,
+  transfer, or a `TaskGroup` join; `is_done` and `cancel`
+  borrow it. A `TaskGroup` is owned the same way and is
+  consumed by `AWAIT group.join()` or `detach_group`.
   See [Asynchronous and await](../guide/asynchronous.md).
 - `Channel OF T` is a handle to a synchronized message queue,
   shared by every copy of the handle, including across threads.

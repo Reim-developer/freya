@@ -83,7 +83,7 @@ void test_regression_045_defer_runs_on_panic(void) {
 void test_regression_045_defer_runs_on_async_cancel(void) {
     RunResult result = run_source(
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE Future OF integer:\n"
         "\tDEFER print(\"cleanup slow\")\n"
         "\tAWAIT asynchronous::sleep(10000)\n"
@@ -94,6 +94,7 @@ void test_regression_045_defer_runs_on_async_cancel(void) {
         "\tIMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(slow())\n"
         "\tAWAIT asynchronous::sleep(10)\n"
         "\tprint(task.cancel())\n"
+        "\tdetach_task(task)\n"
         "\tAWAIT asynchronous::sleep(10)\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"

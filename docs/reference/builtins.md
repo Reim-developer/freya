@@ -138,7 +138,8 @@ native operation is reached through an imported standard
 library module by its bound module name, `alias::name(...)` or
 `std::strings::name(...)` (see [Modules](modules.md)).
 Scheduling and driving asynchronous tasks are explicit imports,
-`spawn_task` and `block_on_task` from `std::asynchronous`
+`spawn_task`, `block_on_task`, `detach_task`, `detach_group`,
+and `TaskGroup` from `std::asynchronous`
 (see [Asynchronous and await](../guide/asynchronous.md)).
 
 | Builtin | Type | Semantics |

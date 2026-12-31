@@ -4,7 +4,8 @@ The `std` namespace needs no import and holds exactly the
 language builtins below: process entry and exit, environment
 reading, and the thread runtime. The list is closed. Scheduling
 and driving asynchronous tasks are explicit imports,
-`spawn_task` and `block_on_task` from
+`spawn_task`, `block_on_task`, `detach_task`,
+`detach_group`, and `TaskGroup` from
 [std/asynchronous](asynchronous.md).
 Everything else in the standard library is a module imported
 with a `std/` path, so a program's native surface is visible in

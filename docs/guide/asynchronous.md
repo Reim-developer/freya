@@ -44,9 +44,89 @@ a plain builtin. Tasks run only while a
 `block_on_task` call is driving the loop; there is no background
 thread quietly finishing work after `main` returns. A spawned
 task nobody awaits still runs while the loop is driven for other
-work, and a task still pending when the outermost `block_on_task`
-returns is dropped, releasing its locals. Awaiting a future that
+work. Awaiting a future that
 was never spawned schedules it the same way.
+
+## Task ownership
+
+A `Task OF T` is an owned value, consumed exactly once. The
+consuming forms are `AWAIT`, `detach_task(task)`, transfer to a
+return value, a field, a container element, or a value
+parameter, and spawning into a `TaskGroup` whose join observes
+it. Discarding a spawned task, leaving a task binding
+unconsumed at scope exit, overwriting it, consuming it on only
+some branches, or consuming an outer task inside a loop that
+may run zero or many times is a compile error naming the
+binding. `task.is_done()` and `task.cancel()` borrow the task
+and do not consume it: cancellation requests delivery, and
+the task still needs an `AWAIT` to observe the outcome or a
+`detach_task` to discard it explicitly. A reference parameter
+borrows the same way, and the caller still owns the task; a
+value parameter transfers ownership to the callee. A task
+cannot cross a channel or a thread boundary, because it names
+suspended execution in one heap.
+
+`detach_task(task)`, imported explicitly from
+`std::asynchronous`, consumes the task and lets it run
+unobserved while `block_on_task` drives the loop. Detaching a
+settled task is a no-op. A detached task still pending when
+the outermost `block_on_task` returns is cancelled, its
+deferred cleanups run, and its cleanup failure or `exit` is
+suppressed under the `block_on_task` result, because detach
+was written. A detached failure nobody observes is suppressed
+the same way. A pending task that was neither awaited,
+joined, nor detached - reachable at the boundary only through
+a field, container, or other transfer - is a runtime error
+naming the pending task: it is cancelled, its cleanups run,
+and a cleanup failure chains into the error, never suppressed.
+
+## Task groups
+
+`TaskGroup`, imported explicitly from `std::asynchronous`, is
+structured concurrency. `group.spawn(future)` registers the
+task with the group and returns its must-use `Task OF T`
+handle for the result or for cancellation; awaiting the
+handle consumes the handle, and the group still tracks
+completion. `AWAIT group.join()` consumes the group, waits
+for every spawned task to settle, and propagates the first
+failure by completion order after cancelling the remaining
+tasks and running their cleanups; a sibling cleanup failure
+chains into the join error. Cancelling the join cancels every
+child the same way. The group is owned like a task: leaving
+it unjoined and undetached is a compile error.
+`detach_group(group)` consumes the group and detaches every
+task spawned into it. Spawning into a joined or detached
+group through a copy or a reference alias is a runtime error.
+Groups nest, and a group may spawn inside a task.
+
+```freya run
+FROM std IMPORT asynchronous
+FROM std::asynchronous IMPORT block_on_task, TaskGroup
+
+PRIVATE ASYNCHRONOUS FUNCTION work(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer:
+    AWAIT asynchronous::sleep(1)
+    RETURN x + 1
+END FUNCTION work
+
+PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF integer:
+    MUTABLE VALUE VARIABLE group: TaskGroup = NEW TaskGroup()
+    IMMUTABLE VALUE VARIABLE a: Task OF integer = group.spawn(work(10))
+    IMMUTABLE VALUE VARIABLE b: Task OF integer = group.spawn(work(20))
+    IMMUTABLE VALUE VARIABLE total: integer = AWAIT a
+    AWAIT group.join()
+    RETURN total + AWAIT b
+END FUNCTION run
+
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    print(block_on_task(run()))
+END FUNCTION main
+```
+
+**Results**
+
+```text
+32
+```
 
 Scheduling is cooperative and single-threaded: a task runs until it
 awaits something incomplete, completes, or fails. `AWAIT` on an
@@ -171,7 +251,7 @@ tasks still await.
 
 ```freya run
 FROM std IMPORT asynchronous
-FROM std::asynchronous IMPORT spawn_task, block_on_task
+FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task
 
 PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE Future OF integer:
     AWAIT asynchronous::sleep(10000)
@@ -182,6 +262,7 @@ PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF void:
     IMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(slow())
     print(task.cancel())
     print(task.cancel())
+    detach_task(task)
 END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -196,11 +277,14 @@ true
 false
 ```
 
-A spawned task still pending when the outermost `block_on_task`
-returns is dropped as cancellation: its deferred cleanups run,
-their failure or `exit` is suppressed under the `block_on_task`
-result, and no background executor keeps it alive for a later
-`block_on_task`. Awaiting it afterwards fails with `task cancelled`.
+A detached task still pending when the outermost
+`block_on_task` returns is dropped as cancellation: its
+deferred cleanups run, their failure or `exit` is suppressed
+under the `block_on_task` result, and no background executor
+keeps it alive for a later `block_on_task`. Awaiting it
+afterwards fails with `task cancelled`. A pending owned task
+at that boundary is a runtime error instead, as
+[Task ownership](#task-ownership) states.
 
 A wait cycle with no readiness source - a task awaiting itself,
 directly or through others - is an `asynchronous deadlock` runtime

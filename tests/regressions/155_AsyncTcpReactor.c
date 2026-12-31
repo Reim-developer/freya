@@ -247,7 +247,7 @@ void test_regression_155_async_tcp_reactor(void) {
     /* Echo, byte forms, hostname connect, partial read, and
        synchronous and async forms on one stream. */
     expect_output(
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "FROM std IMPORT tcp\n"
         "PRIVATE ASYNCHRONOUS FUNCTION echo(IMMUTABLE VALUE listener: tcp::TcpListener) RETURNS IMMUTABLE VALUE Future OF (Result OF void AND string):\n"
         "\tIMMUTABLE VALUE VARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR\n"
@@ -285,7 +285,7 @@ void test_regression_155_async_tcp_reactor(void) {
     expect_output(
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION accept_once(IMMUTABLE VALUE listener: tcp::TcpListener) RETURNS IMMUTABLE VALUE Future OF (Result OF tcp::TcpStream AND string):\n"
         "\tRETURN AWAIT listener.accept_asynchronous()\n"
         "END FUNCTION accept_once\n"
@@ -298,6 +298,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tIMMUTABLE VALUE VARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn_task(accept_once(listener))\n"
         "\tAWAIT asynchronous::sleep(50)\n"
         "\tprint(pending.cancel())\n"
+        "\tdetach_task(pending)\n"
         "\tAWAIT asynchronous::sleep(50)\n"
         "\tIMMUTABLE VALUE VARIABLE server: Task OF (Result OF tcp::TcpStream AND string) = spawn_task(accept_once(listener))\n"
         "\tIMMUTABLE VALUE VARIABLE client: tcp::TcpStream = AWAIT tcp::TcpStream::connect_asynchronous(\"127.0.0.1\", port) OTHERWISE ERROR\n"
@@ -329,7 +330,7 @@ void test_regression_155_async_tcp_reactor(void) {
     expect_output(
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION write_loop(IMMUTABLE VALUE stream: tcp::TcpStream, IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Future OF string:\n"
         "\tMUTABLE VALUE VARIABLE rounds: integer = 0\n"
         "\tWHILE rounds LESS THAN 64:\n"
@@ -365,6 +366,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tprint(pending_write.cancel())\n"
         "\tAWAIT asynchronous::sleep(100)\n"
         "\tprint(pending_write.is_done())\n"
+        "\tdetach_task(pending_write)\n"
         "\tclient.close()\n"
         "\taccepted.close()\n"
         "\tlistener.close()\n"
@@ -378,7 +380,7 @@ void test_regression_155_async_tcp_reactor(void) {
 
     /* Concurrent echo clients on one listener. */
     expect_output(
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "FROM std IMPORT tcp\n"
         "PRIVATE ASYNCHRONOUS FUNCTION echo_one(IMMUTABLE VALUE listener: tcp::TcpListener) RETURNS IMMUTABLE VALUE Future OF (Result OF void AND string):\n"
         "\tIMMUTABLE VALUE VARIABLE stream: tcp::TcpStream = AWAIT listener.accept_asynchronous() OTHERWISE ERROR\n"
@@ -479,7 +481,7 @@ void test_regression_155_async_tcp_reactor(void) {
         source, sizeof source,
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION connect_once(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF string:\n"
         "\tIMMUTABLE VALUE VARIABLE result: Result OF tcp::TcpStream AND string = AWAIT tcp::TcpStream::connect_asynchronous(\"127.0.0.1\", port)\n"
         "\tMATCH result:\n"
@@ -498,6 +500,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\tprint(pending.cancel())\n"
         "\tAWAIT asynchronous::sleep(100)\n"
         "\tprint(pending.is_done())\n"
+        "\tdetach_task(pending)\n"
         "\tRETURN \"done\"\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
@@ -550,14 +553,14 @@ void test_regression_155_async_tcp_reactor(void) {
     freya_vm_tcp_async_set_timeout_for_test(0);
     filled_backlog_stop(&filled);
 
-    /* Spawned operations pending at the outermost block_on_task
+    /* Detached operations pending at the outermost block_on_task
        exit drop with their tasks; the VM then destroys with
        no armed wait left, promptly. */
     timespec_get(&start, TIME_UTC);
     expect_output(
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION accept_once(IMMUTABLE VALUE listener: tcp::TcpListener) RETURNS IMMUTABLE VALUE Future OF (Result OF tcp::TcpStream AND string):\n"
         "\tDEFER print(\"defer accept\")\n"
         "\tRETURN AWAIT listener.accept_asynchronous()\n"
@@ -568,9 +571,11 @@ void test_regression_155_async_tcp_reactor(void) {
         "END FUNCTION quick\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR\n"
-        "\tIMMUTABLE VALUE VARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn_task(accept_once(listener))\n"
+        "\tMUTABLE VALUE VARIABLE pending: ARRAY OF (Task OF (Result OF tcp::TcpStream AND string)) = ARRAY END\n"
+        "\tpending.push(spawn_task(accept_once(listener)))\n"
+        "\tdetach_task(pending AT 0)\n"
         "\tprint(block_on_task(quick()))\n"
-        "\tprint(pending.is_done())\n"
+        "\tprint((pending AT 0).is_done())\n"
         "\tlistener.close()\n"
         "\tprint(\"main done\")\n"
         "END FUNCTION main\n",
@@ -626,14 +631,14 @@ void test_regression_155_async_tcp_reactor(void) {
         reset_server_join(&server);
     }
 
-    /* A spawned hostname connect dropped at block_on_task exit:
+    /* A detached hostname connect dropped at block_on_task exit:
        resolution work is cancelled or discarded, no stream
        is created, and VM destroy does not wait on it. */
     timespec_get(&start, TIME_UTC);
     expect_output(
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION connect_once(IMMUTABLE VALUE port: integer) RETURNS IMMUTABLE VALUE Future OF (Result OF tcp::TcpStream AND string):\n"
         "\tDEFER print(\"defer connect\")\n"
         "\tRETURN AWAIT tcp::TcpStream::connect_asynchronous(\"localhost\", port)\n"
@@ -645,9 +650,11 @@ void test_regression_155_async_tcp_reactor(void) {
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE listener: tcp::TcpListener = tcp::TcpListener::bind(0) OTHERWISE ERROR\n"
         "\tIMMUTABLE VALUE VARIABLE port: integer = listener.local_port() OTHERWISE ERROR\n"
-        "\tIMMUTABLE VALUE VARIABLE pending: Task OF (Result OF tcp::TcpStream AND string) = spawn_task(connect_once(port))\n"
+        "\tMUTABLE VALUE VARIABLE pending: ARRAY OF (Task OF (Result OF tcp::TcpStream AND string)) = ARRAY END\n"
+        "\tpending.push(spawn_task(connect_once(port)))\n"
+        "\tdetach_task(pending AT 0)\n"
         "\tprint(block_on_task(quick()))\n"
-        "\tprint(pending.is_done())\n"
+        "\tprint((pending AT 0).is_done())\n"
         "\tlistener.close()\n"
         "\tprint(\"main done\")\n"
         "END FUNCTION main\n",
@@ -663,7 +670,7 @@ void test_regression_155_async_tcp_reactor(void) {
     expect_output(
         "FROM std IMPORT tcp\n"
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION read_once(IMMUTABLE VALUE stream: tcp::TcpStream) RETURNS IMMUTABLE VALUE Future OF (Result OF string AND string):\n"
         "\tRETURN AWAIT stream.read_asynchronous(64)\n"
         "END FUNCTION read_once\n"
@@ -678,6 +685,7 @@ void test_regression_155_async_tcp_reactor(void) {
         "\t\tIMMUTABLE VALUE VARIABLE pending: Task OF (Result OF string AND string) = spawn_task(read_once(client))\n"
         "\t\tBIND writes + accepted.write(\"x\").value_or(-1) TO writes\n"
         "\t\tIMMUTABLE VALUE VARIABLE cancelled: boolean = pending.cancel()\n"
+        "\t\tdetach_task(pending)\n"
         "\t\tAWAIT asynchronous::sleep(1)\n"
         "\t\tclient.close()\n"
         "\t\taccepted.close()\n"

@@ -118,7 +118,7 @@
 #define PRELUDE                                                        \
     "FROM std IMPORT process\n"                         \
     "FROM std IMPORT asynchronous\n"                             \
-    "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"   \
+    "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"   \
     "PRIVATE FUNCTION command_for(IMMUTABLE VALUE script: string) RETURNS IMMUTABLE VALUE "                 \
     "process::Command:\n"                                              \
     "\tMUTABLE VALUE VARIABLE cmd: process::Command = "                      \
@@ -270,14 +270,17 @@ void test_regression_158_async_process_reactor(void) {
         	"\t\tBIND polls + 1 TO polls\n"
         	"\tEND\n"
         	"\tprint(task.is_done())\n"
+        	"\tdetach_task(task)\n"
         	"\tIMMUTABLE VALUE VARIABLE child: process::Child = AWAIT command_for(\"" SCRIPT_LATER "\").spawn_asynchronous() OTHERWISE ERROR\n"
         	"\tIMMUTABLE VALUE VARIABLE wait_task: Task OF (Result OF process::Output AND string) = spawn_task(child.wait_asynchronous())\n"
         	"\tprint(wait_task.cancel())\n"
+        	"\tdetach_task(wait_task)\n"
         	"\tIMMUTABLE VALUE VARIABLE out: process::Output = AWAIT child.wait_timeout_asynchronous(10000) OTHERWISE ERROR\n"
         	"\tprint(out.stdout.contains(\"later\"))\n"
         	"\tIMMUTABLE VALUE VARIABLE piped: process::Child = AWAIT command_for(\"" SCRIPT_DATA "\").spawn_piped_asynchronous() OTHERWISE ERROR\n"
         	"\tIMMUTABLE VALUE VARIABLE read_task: Task OF (Result OF process::PipeRead AND string) = spawn_task(piped.read_stdout_asynchronous(64, 10000))\n"
         	"\tprint(read_task.cancel())\n"
+        	"\tdetach_task(read_task)\n"
         	"\tIMMUTABLE VALUE VARIABLE out_chunk: process::PipeRead = AWAIT piped.read_stdout_asynchronous(64, 10000) OTHERWISE ERROR\n"
         	"\tprint(out_chunk.data.contains(\"data\"))\n"
         	"\tIMMUTABLE VALUE VARIABLE err_chunk: process::PipeRead = AWAIT piped.read_stderr_asynchronous(64, 10000) OTHERWISE ERROR\n"
@@ -352,7 +355,7 @@ void test_regression_158_async_process_reactor(void) {
         "true\ntrue\ntrue\nhostile done\n",
         240000);
 
-    /* A spawned command dropped at the outermost block_on_task
+    /* A detached command dropped at the outermost block_on_task
        exit is killed and discarded, not left running. */
     {
         expect_phase(
@@ -364,6 +367,7 @@ void test_regression_158_async_process_reactor(void) {
             "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF string:\n"
             "\tIMMUTABLE VALUE VARIABLE task: Task OF (Result OF process::Output AND string) = spawn_task(slow())\n"
             "\tAWAIT asynchronous::sleep(100)\n"
+            "\tdetach_task(task)\n"
             "\tRETURN \"dropped\"\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"

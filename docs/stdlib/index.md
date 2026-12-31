@@ -3,8 +3,8 @@
 The `std` namespace needs no import and holds exactly the
 language builtins: `args`, `env`, `exit`,
 `channel`, and `thread_spawn`. Scheduling and driving tasks
-are explicit imports: `spawn_task` and `block_on_task` from
-`std::asynchronous`. The list is closed and specified in
+are explicit imports: `spawn_task`, `block_on_task`, `detach_task`,
+`detach_group`, and `TaskGroup` from `std::asynchronous`. The list is closed and specified in
 [Language builtins in std](builtins.md). Core methods on
 builtin types and iterator adapters are specified in
 [Core methods](core-methods.md).

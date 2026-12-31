@@ -26,7 +26,7 @@ static RunResult run_senders(int count) {
     char source[2048];
     snprintf(source, sizeof source,
              "FROM std IMPORT asynchronous\n"
-             "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+             "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
              "PRIVATE ASYNCHRONOUS FUNCTION worker(IMMUTABLE VALUE channel: Channel OF integer, IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE Future OF void:\n"
              "\tAWAIT asynchronous::yield_now()\n"
              "\tIMMUTABLE VALUE VARIABLE sent: boolean = AWAIT asynchronous::send OF integer(channel, value)\n"
@@ -36,6 +36,7 @@ static RunResult run_senders(int count) {
              "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
              "\tWHILE i LESS THAN %d:\n"
              "\t\tIMMUTABLE VALUE VARIABLE task: Task OF void = spawn_task(worker(channel, i))\n"
+             "\t\tdetach_task(task)\n"
              "\t\tBIND i + 1 TO i\n"
              "\tEND\n"
              "\tMUTABLE VALUE VARIABLE total: integer = 0\n"

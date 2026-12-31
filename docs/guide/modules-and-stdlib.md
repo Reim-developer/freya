@@ -99,8 +99,8 @@ many modules import it. The exact rules are in
 The `std` namespace needs no import and holds exactly the
 language builtins: `args`, `env`, `exit`,
 `channel`, and `thread_spawn`. Scheduling and driving tasks
-are explicit imports: `spawn_task` and `block_on_task` from
-`std::asynchronous`. Everything else is a module, so a
+are explicit imports: `spawn_task`, `block_on_task`, `detach_task`,
+`detach_group`, and `TaskGroup` from `std::asynchronous`. Everything else is a module, so a
 program's native surface is visible in its imports.
 
 ```freya run

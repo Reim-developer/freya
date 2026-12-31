@@ -25,7 +25,7 @@ void test_regression_149_timer_cancel_reactor(void) {
     timespec_get(&start, TIME_UTC);
     expect_output(
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE Future OF integer:\n"
         "\tDEFER print(\"defer slow\")\n"
         "\tAWAIT asynchronous::sleep(60000)\n"
@@ -36,6 +36,7 @@ void test_regression_149_timer_cancel_reactor(void) {
         "\tAWAIT asynchronous::sleep(20)\n"
         "\tprint(task.cancel())\n"
         "\tprint(task.cancel())\n"
+        "\tdetach_task(task)\n"
         "\tAWAIT asynchronous::sleep(20)\n"
         "\tprint(\"run done\")\n"
         "END FUNCTION run\n"
@@ -53,7 +54,7 @@ void test_regression_149_timer_cancel_reactor(void) {
     timespec_get(&start, TIME_UTC);
     expect_output(
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE Future OF void:\n"
         "\tDEFER print(\"defer huge\")\n"
         "\tAWAIT asynchronous::sleep(9223372036854775807)\n"
@@ -63,6 +64,7 @@ void test_regression_149_timer_cancel_reactor(void) {
         "\tIMMUTABLE VALUE VARIABLE task: Task OF void = spawn_task(slow())\n"
         "\tAWAIT asynchronous::sleep(20)\n"
         "\tprint(task.cancel())\n"
+        "\tdetach_task(task)\n"
         "\tAWAIT asynchronous::sleep(20)\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"

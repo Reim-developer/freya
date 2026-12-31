@@ -20,7 +20,7 @@ void test_regression_216_async_nowait_gate(void) {
     const char *source =
         "FROM std IMPORT asynchronous\n"
         "FROM std::asynchronous IMPORT spawn_task, "
-        "block_on_task\n"
+        "block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION producer("
         "IMMUTABLE VALUE channel: Channel OF integer, IMMUTABLE VALUE count: integer) "
         "RETURNS IMMUTABLE VALUE Future OF void:\n"
@@ -53,6 +53,7 @@ void test_regression_216_async_nowait_gate(void) {
         "\t\t\t\tBIND total + value TO total\n"
         "\t\t\tEND\n"
         "\t\t\tCASE None:\n"
+        "\t\t\t\tdetach_task(task)\n"
         "\t\t\t\tRETURN -1\n"
         "\t\t\tEND\n"
         "\t\tEND\n"

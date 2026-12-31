@@ -177,5 +177,30 @@
     ],
     "description": "Explicit trait-object conversion with AS",
     "prefix": "dynamic"
+  },
+  "Spawn task": {
+    "body": [
+      "IMMUTABLE VALUE VARIABLE ${1:task}: Task OF ${2:integer} = spawn_task(${3:work()})",
+      "$0"
+    ],
+    "description": "Spawn an owned task; await, detach, or transfer it exactly once",
+    "prefix": "spawn"
+  },
+  "Detach task": {
+    "body": [
+      "detach_task(${1:task})"
+    ],
+    "description": "Detach an owned task to run unobserved",
+    "prefix": "detach"
+  },
+  "Task group": {
+    "body": [
+      "MUTABLE VALUE VARIABLE ${1:group}: TaskGroup = NEW TaskGroup()",
+      "IMMUTABLE VALUE VARIABLE ${2:task}: Task OF ${3:integer} = $1.spawn(${4:work()})",
+      "$0",
+      "AWAIT $1.join()"
+    ],
+    "description": "Task group with spawn and join; the group and the task handle are each consumed once",
+    "prefix": "taskgroup"
   }
 }
