@@ -236,6 +236,7 @@ void test_regression_251_iterative_teardown(void);
 void test_regression_252_iterative_deep_walks(void);
 void test_regression_253_formatter_blank_line_groups(void);
 void test_regression_254_iterative_hash(void);
+void test_regression_255_formatter_exit_groups(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -474,5 +475,6 @@ int main(void) {
     RUN_TEST(test_regression_252_iterative_deep_walks);
     RUN_TEST(test_regression_253_formatter_blank_line_groups);
     RUN_TEST(test_regression_254_iterative_hash);
+    RUN_TEST(test_regression_255_formatter_exit_groups);
     return UNITY_END();
 }

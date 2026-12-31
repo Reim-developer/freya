@@ -284,12 +284,12 @@ a `COMMENT` or `ANNOTATIONS` prefix from what precedes it, a
 completed block from the next sibling, the sections of a
 `COMMENT` block, a variable-declaration group from the
 statement before or after it, a control header or match arm
-from a preceding simple statement, and a `RETURN` from what
-precedes it; no blank line stands after an opener, before
-`END` or `ELSE`, between consecutive variable declarations,
-or between an attached prefix or standalone comment and the
-statement it introduces. Other blank lines collapse to one
-and stay.
+from a preceding simple statement, and a `RETURN`, `YIELD`,
+`BREAK`, or `CONTINUE` from what precedes it; no blank line
+stands after an opener, before `END` or `ELSE`, between
+consecutive variable declarations, or between an attached
+prefix or standalone comment and the statement it
+introduces; a file-header comment keeps its separation. Other blank lines collapse to one and stay.
 A `COMMENT` block indents its section headers and content one
 tab past the `COMMENT` line and closes each section aligned
 with its header; `END COMMENT` aligns with `COMMENT`.

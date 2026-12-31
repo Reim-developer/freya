@@ -16,7 +16,7 @@ COMMENT
 	  		rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
 	  		subdir: "libs/hippo")
 	  	IMMUTABLE VALUE VARIABLE json: deps::Dependency = d.registry("json", "^1.2.0")
-	
+
 	  	RETURN d.manifest(ARRAY greeter, helper, hippo, json END)
 	  END FUNCTION manifest
 

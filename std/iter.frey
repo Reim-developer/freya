@@ -34,6 +34,7 @@ EXPORT GENERIC GENERATOR FUNCTION drop_while(MUTABLE VALUE source: Iterator OF T
 		END
 
 		BIND FALSE TO dropping
+
 		YIELD value
 	END
 END FUNCTION drop_while
@@ -50,6 +51,7 @@ EXPORT GENERIC GENERATOR FUNCTION scan(MUTABLE VALUE source: Iterator OF T, IMMU
 
 	FOR IMMUTABLE VALUE value: T IN source:
 		BIND step(acc, value) TO acc
+
 		YIELD acc
 	END
 END FUNCTION scan

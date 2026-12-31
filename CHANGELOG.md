@@ -41,6 +41,19 @@ in the superseded 0.2.0 section.
   does not constrain the instantiation. The worklist is runtime
   scratch not charged to an embedding memory cap and grows only
   through the fatal out-of-memory path.
+- The formatter's blank-line layout is canonical inside a
+  variable-declaration group and at every exit statement:
+  an author blank line between consecutive variable
+  declarations is removed, including around a standalone
+  comment between them, no blank line stands between a
+  standalone comment and the statement it introduces
+  (a file-header comment keeps its separation), and
+  `YIELD`, `BREAK`, and `CONTINUE` stand apart from what
+  precedes them exactly as `RETURN` does. VS Code
+  auto-indent no longer outdents the line after `END`;
+  `END`, `ELSE`, `ELSE IF`, `CASE`, and `DEFAULT` dedent
+  to their opener while typing, and the line after an
+  opener, `ELSE`, or arm indents into its body.
 - Copying, comparing, and deep-copying a deeply nested value no
   longer recurse with its depth either. Retaining a structure,
   tuple, or enumeration nested 200,000 levels deep overflowed the
