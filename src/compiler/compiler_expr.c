@@ -560,6 +560,64 @@ int freya_compiler_is_user_type(const FreyaIrType *type) {
 static void compile_expr_inner(Compiler *compiler,
                                FreyaIrExpr *expr);
 
+/* A structure field initializer that builds a wider-payload
+   enumeration directly, such as Some(NEW Wide(...)) into a
+   Maybe OF Wide field, fuses its payload slot into the
+   tail of the structure field array allocation instead of
+   paying a separate one-slot allocation and the BUILD_ENUM
+   helper per rebuild. Returns the payload expression to
+   compile in place of the enumeration, or NULL when the
+   initializer keeps the ordinary construction: a
+   single-word payload already rides inline in the enum
+   value, a reference field or a reference-context
+   initializer names a place the fused slot cannot be, and
+   an unresolvable enum or field declaration has no tail
+   to fuse into. At most 16 fields fuse per construction;
+   the rest build ordinarily. */
+#define FREYA_MAX_FUSED_FIELDS 16
+
+static FreyaIrExpr *fused_field_payload(
+    Compiler *compiler, const FreyaIrStructDecl *decl,
+    const FreyaIrFieldInit *init, int *enum_index) {
+    FreyaIrExpr *value = init->value;
+    FreyaIrExpr *payload;
+    size_t i;
+    if (decl == NULL || value == NULL ||
+        value->kind != FREYA_EXPR_ENUM_VARIANT ||
+        value->args.count != 1 || value->is_reference_context ||
+        value->reference_wrap || value->is_reference_result) {
+        return NULL;
+    }
+    payload = *(FreyaIrExpr **)freya_vec_get(&value->args, 0);
+    if (payload == NULL || payload->type == NULL ||
+        (payload->type->kind != FREYA_TYPE_STRUCT &&
+         payload->type->kind != FREYA_TYPE_TUPLE &&
+         payload->type->kind != FREYA_TYPE_ENUM &&
+         payload->type->kind != FREYA_TYPE_RANGE) ||
+        payload->is_reference_context || payload->reference_wrap ||
+        payload->is_reference_result) {
+        return NULL;
+    }
+    for (i = 0; i < decl->fields.count; i++) {
+        const FreyaIrStructField *field =
+            (const FreyaIrStructField *)freya_vec_get(
+                &decl->fields, i);
+        if (strcmp(init->name, field->name) == 0) {
+            if (field->is_reference) {
+                return NULL;
+            }
+            break;
+        }
+    }
+    if (i >= decl->fields.count) {
+        return NULL;
+    }
+    *enum_index =
+        freya_compiler_find_enum_index(compiler,
+                                       value->resolved_name);
+    return *enum_index >= 0 ? payload : NULL;
+}
+
 /* Borrowed place load: a field/index path rooted at a local
    compiles to one LOAD_PATH instead of copying every
    intermediate structure, tuple, and array element on the way
@@ -1025,6 +1083,15 @@ static void compile_expr_inner(Compiler *compiler,
         const FreyaIrStructDecl *decl =
             index >= 0 ? compiler->compiled->structs[index] : NULL;
         size_t emitted = expr->fields.count;
+        /* Fused wider-payload enum fields: stack position,
+           enum index, and variant per descriptor, in source
+           order. The payload compiles in place of the enum
+           construction and BUILD_STRUCT_FUSED moves it into
+           the field array tail. */
+        size_t fused_positions[FREYA_MAX_FUSED_FIELDS];
+        int fused_enums[FREYA_MAX_FUSED_FIELDS];
+        size_t fused_variants[FREYA_MAX_FUSED_FIELDS];
+        size_t fused_count = 0;
         /* Field values evaluate in source order; the instruction
            carries the destination field index for each. A
            constructor construction additionally emits the zero value
@@ -1032,7 +1099,22 @@ static void compile_expr_inner(Compiler *compiler,
         for (i = 0; i < expr->fields.count; i++) {
             FreyaIrFieldInit *init =
                 (FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
-            freya_compiler_compile_expr(compiler, init->value);
+            int enum_index = -1;
+            FreyaIrExpr *payload =
+                fused_count < FREYA_MAX_FUSED_FIELDS
+                    ? fused_field_payload(compiler, decl, init,
+                                          &enum_index)
+                    : NULL;
+            if (payload != NULL) {
+                fused_positions[fused_count] = i;
+                fused_enums[fused_count] = enum_index;
+                fused_variants[fused_count] =
+                    init->value->variant_index;
+                fused_count++;
+                freya_compiler_compile_expr(compiler, payload);
+            } else {
+                freya_compiler_compile_expr(compiler, init->value);
+            }
         }
         if (decl != NULL) { /* omitted fields: constructor zeros
            and omitted reference fields (fresh wrapped zero) */
@@ -1062,7 +1144,11 @@ static void compile_expr_inner(Compiler *compiler,
                 }
             }
         }
-        freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_STRUCT, expr->span);
+        freya_compiler_emit_op(
+            compiler,
+            fused_count > 0 ? FREYA_OPCODE_BUILD_STRUCT_FUSED
+                            : FREYA_OPCODE_BUILD_STRUCT,
+            expr->span);
         freya_compiler_emit_u16(compiler, index >= 0 ? (size_t)index : 0, expr->span);
         freya_compiler_emit_u16(compiler, emitted, expr->span);
         for (i = 0; i < expr->fields.count; i++) {
@@ -1091,6 +1177,19 @@ static void compile_expr_inner(Compiler *compiler,
                 if (!provided) {
                     freya_compiler_emit_u16(compiler, f, expr->span);
                 }
+            }
+        }
+        if (fused_count > 0) {
+            size_t k;
+            freya_compiler_emit_u16(compiler, fused_count,
+                                    expr->span);
+            for (k = 0; k < fused_count; k++) {
+                freya_compiler_emit_u16(
+                    compiler, fused_positions[k], expr->span);
+                freya_compiler_emit_u16(
+                    compiler, (size_t)fused_enums[k], expr->span);
+                freya_compiler_emit_u16(
+                    compiler, fused_variants[k], expr->span);
             }
         }
         break;

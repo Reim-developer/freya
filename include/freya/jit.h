@@ -247,6 +247,14 @@ void freya_jit_build_enum(FreyaValue *sp, const FreyaIrEnumDecl *decl,
 void freya_jit_build_struct(FreyaValue *sp,
                             const FreyaIrStructDecl *decl,
                             const uint8_t *fields, uint16_t count);
+/* BUILD_STRUCT_FUSED specialized helper: operands points
+   at the instruction operands (structure index, count,
+   field indexes, fused descriptors) in the chunk, and
+   program resolves the structure and enum declarations. */
+void freya_jit_build_struct_fused(FreyaValue *sp,
+                                  const FreyaCompiledProgram *program,
+                                  const uint8_t *operands,
+                                  uint16_t count);
 void freya_jit_make_cell(FreyaValue *sp);
 void freya_jit_concat(FreyaValue *sp);
 /* Concat whose result the next instruction stores straight

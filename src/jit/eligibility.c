@@ -543,7 +543,8 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         delta = 1 - (long)count;
         break;
     }
-    case FREYA_OPCODE_BUILD_STRUCT: {
+    case FREYA_OPCODE_BUILD_STRUCT:
+    case FREYA_OPCODE_BUILD_STRUCT_FUSED: {
         uint16_t index = freya_jit_read_u16(chunk, offset + 1);
         uint16_t count = freya_jit_read_u16(chunk, offset + 3);
         size_t i;
@@ -562,6 +563,36 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
                 if (freya_jit_read_u16(chunk, offset + 5 + j * 2) ==
                     field) {
                     return 0; /* duplicate field would leak a value */
+                }
+            }
+        }
+        if (opcode == FREYA_OPCODE_BUILD_STRUCT_FUSED) {
+            uint16_t fused = freya_jit_read_u16(
+                chunk, offset + 5 + (size_t)count * 2);
+            if (fused == 0 || fused > 16 || fused > count) {
+                return 0;
+            }
+            for (i = 0; i < fused; i++) {
+                size_t at = offset + 7 + (size_t)count * 2 + i * 6;
+                uint16_t position =
+                    freya_jit_read_u16(chunk, at);
+                uint16_t enum_index =
+                    freya_jit_read_u16(chunk, at + 2);
+                uint16_t variant =
+                    freya_jit_read_u16(chunk, at + 4);
+                if (position >= count ||
+                    enum_index >= program->enum_count ||
+                    variant >=
+                        program->enums[enum_index]->variants.count) {
+                    return 0;
+                }
+                for (j = 0; j < i; j++) {
+                    if (freya_jit_read_u16(
+                            chunk,
+                            offset + 7 + (size_t)count * 2 + j * 6) ==
+                        position) {
+                        return 0; /* duplicate fused position */
+                    }
                 }
             }
         }

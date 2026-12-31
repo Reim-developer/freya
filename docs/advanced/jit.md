@@ -344,6 +344,14 @@ General path:
   pattern binding materializes a private payload slot
   before the first write, exactly where the old
   representation already had one.
+- A structure construction that fuses a wider-payload
+  enumeration field initializer into the field array
+  tail (`BUILD_STRUCT_FUSED`) calls the specialized
+  fused-build helper with the operand-stack top pointer
+  directly on x86-64 and ARM64, so the payload slot
+  costs no separate allocation and no enumeration build
+  helper call; an inlined construction takes the shared
+  build handler with the operands intact.
 - Array `push` appends inline on x86-64 and ARM64 when the
   receiver is the uniquely owned local array with spare
   capacity, under the same copy-on-write uniqueness proof

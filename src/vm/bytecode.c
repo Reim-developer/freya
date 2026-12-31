@@ -98,6 +98,23 @@ size_t freya_bytecode_instruction_length(const FreyaChunk *chunk,
         }
         length = 5 + (size_t)freya_bytecode_read_u16(chunk, offset + 3) * 2;
         break;
+    case FREYA_OPCODE_BUILD_STRUCT_FUSED: {
+        size_t count;
+        if (offset + 5 > chunk->count) {
+            return 0;
+        }
+        count = freya_bytecode_read_u16(chunk, offset + 3);
+        if (offset + 7 + count * 2 > chunk->count) {
+            return 0;
+        }
+        /* Structure, count, field indexes, fused count,
+           then position/enum/variant per fused field. */
+        length = 7 + count * 2 +
+                 (size_t)freya_bytecode_read_u16(
+                     chunk, offset + 5 + count * 2) *
+                     6;
+        break;
+    }
     case FREYA_OPCODE_STORE_PATH:
     case FREYA_OPCODE_LOAD_REFERENCE_PATH:
     case FREYA_OPCODE_STORE_PATH_RAW:

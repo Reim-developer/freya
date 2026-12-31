@@ -1044,11 +1044,14 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
     }
     case FREYA_OPCODE_BUILD_ARRAY:
     case FREYA_OPCODE_BUILD_TUPLE:
-    case FREYA_OPCODE_BUILD_STRUCT: {
+    case FREYA_OPCODE_BUILD_STRUCT:
+    case FREYA_OPCODE_BUILD_STRUCT_FUSED: {
         uint16_t count = freya_jit_read_u16(
-            chunk, offset + (opcode == FREYA_OPCODE_BUILD_STRUCT
-                                 ? 3
-                                 : 1));
+            chunk, offset + (opcode == FREYA_OPCODE_BUILD_ARRAY ||
+                                     opcode ==
+                                         FREYA_OPCODE_BUILD_TUPLE
+                                 ? 1
+                                 : 3));
         if (!general_pop_n(infer, state, depth, count)) {
             return 0;
         }

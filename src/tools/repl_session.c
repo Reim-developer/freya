@@ -312,7 +312,8 @@ static size_t map_index(const size_t *map, size_t count, size_t index) {
    fresh-compilation indices to session indices. The operand
    domains are the ones the compiler emits: CALL, CALL_METHOD,
    and MAKE_CLOSURE carry a function index; BUILD_STRUCT a struct
-   index; BUILD_ENUM and ITER_NEXT an enum index; MAKE_ITERATOR
+   index; BUILD_STRUCT_FUSED a struct index and an enum index
+   per fused field; BUILD_ENUM and ITER_NEXT an enum index; MAKE_ITERATOR
    a function index for a user iterator and a vtable slot
    otherwise; CALL_CORE_METHOD an aux that is a struct index for
    enumerate/zip, an element kind for the sums, and an enum index
@@ -348,6 +349,24 @@ static void remap_range(uint8_t *code, const FreyaChunk *chunk,
                          map_index(remap->structs, remap->struct_count,
                                    read_u16_at(code, offset + 1)));
             break;
+        case FREYA_OPCODE_BUILD_STRUCT_FUSED: {
+            uint16_t count = read_u16_at(code, offset + 3);
+            uint16_t fused =
+                read_u16_at(code, offset + 5 + (size_t)count * 2);
+            uint16_t i;
+            write_u16_at(code, offset + 1,
+                         map_index(remap->structs, remap->struct_count,
+                                   read_u16_at(code, offset + 1)));
+            for (i = 0; i < fused; i++) {
+                size_t at = offset + 7 + (size_t)count * 2 +
+                            (size_t)i * 6 + 2;
+                write_u16_at(code, at,
+                             map_index(remap->enums,
+                                       remap->enum_count,
+                                       read_u16_at(code, at)));
+            }
+            break;
+        }
         case FREYA_OPCODE_BUILD_ENUM:
         case FREYA_OPCODE_ITER_NEXT:
             write_u16_at(code, offset + 1,
