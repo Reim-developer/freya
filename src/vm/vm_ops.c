@@ -1000,17 +1000,64 @@ void freya_vm_op_float_arithmetic(FreyaVm *vm, FreyaOpcode opcode,
     }
 }
 
-int freya_vm_scalar_equal(const FreyaValue *left,
-                               const FreyaValue *right) {
-    while (left->kind == FREYA_TYPE_REFERENCE) {
-        left = &left->array->items[0];
+/* Iterative equality. Comparing two values nested 200,000
+   levels deep (two linked trees built in a loop, say) used
+   to recurse once per level in both the scalar walk (enum
+   and tuple payloads) and the contents walk (arrays, maps,
+   sets, structs, enums, tuples), overflowing the C stack
+   and segfaulting. Both walks now run on explicit
+   worklists - a small inline buffer per comparison, growing
+   to the heap only past it and freed before returning -
+   growing only through freya_vm_xrealloc, the
+   fatal E1008 out-of-memory path: a comparison has no
+   failure channel, so it either answers or the process
+   exits out of memory, never a wrong answer. The worklists
+   are plain malloc scratch, not program heap, so they are
+   not charged to an embedding memory cap, matching the
+   teardown and retain worklists in value.c.
+
+   The contents walk is a frame machine that mirrors the
+   recursive walk step for step, because its order is
+   observable in the seen set: pairs of container identities
+   already being compared are assumed equal (coinduction, so
+   a cycle through shared containers terminates), pairs are
+   entered when a container comparison starts and never
+   removed, and a map or set entry search tries candidates
+   left to right, key first and value second, short-
+   circuiting exactly where the recursion did - including
+   pairs entered by a candidate attempt that then failed,
+   which stay entered for the rest of the comparison. The
+   seen set is an open-addressing hash table keyed by the
+   identity pair, so a deep comparison stays linear instead
+   of rescanning every entered pair per level. Identity
+   shortcuts are unchanged: the same array backing, map,
+   set, or struct field array on both sides is equal
+   without descending, and bare and SHARED forms compare by
+   contents. No Freya code runs during a comparison, so
+   nothing can mutate a value mid-walk or observe the
+   worklist. */
+
+typedef struct {
+    FreyaValue left;
+    FreyaValue right;
+} EqualPair;
+
+/* Follows reference wrappers to the place they name, as
+   every equality reader does. A reference chain is a loop,
+   not recursion, so it was already heap-bound. */
+static FreyaValue equal_deref(FreyaValue value) {
+    while (value.kind == FREYA_TYPE_REFERENCE) {
+        value = value.array->items[0];
     }
-    while (right->kind == FREYA_TYPE_REFERENCE) {
-        right = &right->array->items[0];
-    }
-    if (left->kind != right->kind) {
-        return 0;
-    }
+    return value;
+}
+
+/* Leaf equality for kinds that do not descend. Enum and
+   tuple are handled by the walks; every other kind that
+   reaches here compares by its scalar payload or not at
+   all. */
+static int scalar_leaf_equal(const FreyaValue *left,
+                             const FreyaValue *right) {
     switch (left->kind) {
     case FREYA_TYPE_VOID:
         return 1; /* payload-free enum variants */
@@ -1032,206 +1079,449 @@ int freya_vm_scalar_equal(const FreyaValue *left,
         return left->range_start == right->range_start &&
                left->range_end == right->range_end &&
                left->range_inclusive == right->range_inclusive;
-    case FREYA_TYPE_ENUM: {
-        FreyaValue left_payload =
-            freya_value_enum_payload_borrowed(left);
-        FreyaValue right_payload =
-            freya_value_enum_payload_borrowed(right);
-        return left->enum_decl == right->enum_decl &&
-               left->enum_variant == right->enum_variant &&
-               freya_vm_scalar_equal(&left_payload,
-                                     &right_payload);
-    }
-    case FREYA_TYPE_TUPLE: {
-        size_t i;
-        if (left->tuple_length != right->tuple_length) {
-            return 0;
-        }
-        for (i = 0; i < left->tuple_length; i++) {
-            if (!freya_vm_scalar_equal(&left->tuple_fields[i],
-                                       &right->tuple_fields[i])) {
-                return 0;
-            }
-        }
-        return 1;
-    }
     default:
         return 0;
     }
 }
 
+int freya_vm_scalar_equal(const FreyaValue *left,
+                          const FreyaValue *right) {
+    EqualPair inline_work[16];
+    EqualPair *work = inline_work;
+    size_t count = 0;
+    size_t capacity = 16;
+    int equal = 1;
+    {
+        FreyaValue a = equal_deref(*left);
+        FreyaValue b = equal_deref(*right);
+        if (a.kind != b.kind) {
+            return 0;
+        }
+        if (a.kind != FREYA_TYPE_ENUM &&
+            a.kind != FREYA_TYPE_TUPLE) {
+            return scalar_leaf_equal(&a, &b);
+        }
+    }
+    /* A pair stack: children push in reverse order so they
+       pop and compare left to right, short-circuiting on
+       the first unequal pair exactly as the recursion did.
+       Only enum payloads and tuple elements descend; the
+       borrowed payload copies ride in the pair itself. */
+    work[count].left = *left;
+    work[count].right = *right;
+    count++;
+    while (count > 0 && equal) {
+        EqualPair pair = work[--count];
+        FreyaValue a = equal_deref(pair.left);
+        FreyaValue b = equal_deref(pair.right);
+        if (a.kind != b.kind) {
+            equal = 0;
+            break;
+        }
+        if (a.kind == FREYA_TYPE_ENUM) {
+            if (a.enum_decl != b.enum_decl ||
+                a.enum_variant != b.enum_variant) {
+                equal = 0;
+                break;
+            }
+            if (count == capacity) {
+                EqualPair *grown = (EqualPair *)freya_vm_xrealloc(
+                    NULL, capacity * 2 * sizeof *grown);
+                memcpy(grown, work, count * sizeof *grown);
+                if (work != inline_work) {
+                    free(work);
+                }
+                work = grown;
+                capacity *= 2;
+            }
+            work[count].left =
+                freya_value_enum_payload_borrowed(&a);
+            work[count].right =
+                freya_value_enum_payload_borrowed(&b);
+            count++;
+        } else if (a.kind == FREYA_TYPE_TUPLE) {
+            size_t i;
+            if (a.tuple_length != b.tuple_length) {
+                equal = 0;
+                break;
+            }
+            if (count + a.tuple_length > capacity) {
+                EqualPair *grown;
+                while (count + a.tuple_length > capacity) {
+                    capacity *= 2;
+                }
+                grown = (EqualPair *)freya_vm_xrealloc(
+                    NULL, capacity * sizeof *grown);
+                memcpy(grown, work, count * sizeof *grown);
+                if (work != inline_work) {
+                    free(work);
+                }
+                work = grown;
+            }
+            for (i = a.tuple_length; i-- > 0;) {
+                work[count].left = a.tuple_fields[i];
+                work[count].right = b.tuple_fields[i];
+                count++;
+            }
+        } else if (!scalar_leaf_equal(&a, &b)) {
+            equal = 0;
+        }
+    }
+    if (work != inline_work) {
+        free(work);
+    }
+    return equal;
+}
+
+/* Seen identity pairs for the contents walk: an
+   open-addressing hash set, linear probing, grown at half
+   load. The empty slot is a NULL left identity, which no
+   container comparison ever enters. */
 typedef struct {
     const void *left;
     const void *right;
-} EqualPair;
+} SeenPair;
 
 typedef struct {
-    EqualPair *pairs;
+    SeenPair *slots;
+    SeenPair *inline_slots; /* caller buffer, never freed */
     size_t count;
-    size_t capacity;
+    size_t capacity; /* power of two */
 } EqualSeen;
 
-static int value_equal_inner(const FreyaValue *left,
-                             const FreyaValue *right,
-                             EqualSeen *seen);
+static size_t seen_hash(const void *left, const void *right) {
+    uintptr_t a = (uintptr_t)left;
+    uintptr_t b = (uintptr_t)right;
+    /* SplitMix-style finalizer over both identities, so
+       heap addresses that differ only in low bits (pool
+       slots, say) still spread across the table. */
+    uintptr_t hash = a + UINT64_C(0x9e3779b97f4a7c15);
+    hash = (hash ^ (hash >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    hash ^= b + UINT64_C(0x9e3779b97f4a7c15) + (hash << 6) +
+            (hash >> 2);
+    hash = (hash ^ (hash >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    hash = hash ^ (hash >> 31);
+    return (size_t)hash;
+}
 
+/* Enters an identity pair; returns 0 when the pair was
+   already entered, which the walk reads as coinductively
+   equal. */
 static int equal_seen_enter(EqualSeen *seen, const void *left,
                             const void *right) {
-    size_t i;
-    for (i = 0; i < seen->count; i++) {
-        if (seen->pairs[i].left == left &&
-            seen->pairs[i].right == right) {
+    size_t mask;
+    size_t index;
+    if ((seen->count + 1) * 2 > seen->capacity) {
+        size_t capacity = seen->capacity == 0 ? 16 : seen->capacity * 2;
+        SeenPair *slots =
+            (SeenPair *)freya_vm_xrealloc(NULL, capacity * sizeof *slots);
+        size_t i;
+        memset(slots, 0, capacity * sizeof *slots);
+        for (i = 0; i < seen->capacity; i++) {
+            if (seen->slots[i].left != NULL) {
+                size_t at = seen_hash(seen->slots[i].left,
+                                      seen->slots[i].right) &
+                            (capacity - 1);
+                while (slots[at].left != NULL) {
+                    at = (at + 1) & (capacity - 1);
+                }
+                slots[at] = seen->slots[i];
+            }
+        }
+        if (seen->slots != seen->inline_slots) {
+            free(seen->slots);
+        }
+        seen->slots = slots;
+        seen->capacity = capacity;
+    }
+    mask = seen->capacity - 1;
+    index = seen_hash(left, right) & mask;
+    while (seen->slots[index].left != NULL) {
+        if (seen->slots[index].left == left &&
+            seen->slots[index].right == right) {
             return 0;
         }
+        index = (index + 1) & mask;
     }
-    if (seen->count == seen->capacity) {
-        seen->capacity = seen->capacity == 0 ? 16 : seen->capacity * 2;
-        seen->pairs = (EqualPair *)freya_vm_xrealloc(
-            seen->pairs, seen->capacity * sizeof *seen->pairs);
-    }
-    seen->pairs[seen->count].left = left;
-    seen->pairs[seen->count].right = right;
+    seen->slots[index].left = left;
+    seen->slots[index].right = right;
     seen->count++;
     return 1;
 }
 
-static int value_equal_inner(const FreyaValue *left,
-                             const FreyaValue *right,
-                             EqualSeen *seen) {
-    while (left->kind == FREYA_TYPE_REFERENCE) {
-        left = &left->array->items[0];
+/* One contents-comparison frame. left and right are the
+   dereferenced values under comparison; i is the next child
+   index (array, tuple, struct) or the map/set entry being
+   matched, j the map/set candidate being tried, and stage
+   records what a completed child comparison was for, so the
+   frame resumes exactly where the recursion would. */
+typedef struct {
+    FreyaValue left;
+    FreyaValue right;
+    size_t i;
+    size_t j;
+    int stage;
+    int child_result;
+} EqualFrame;
+
+enum {
+    EQUAL_ENTER = 0, /* checks and seen entry not yet done */
+    EQUAL_CHILD,     /* awaiting a conjunction child */
+    EQUAL_MAP_KEY,   /* awaiting a candidate key comparison */
+    EQUAL_MAP_VALUE  /* awaiting a candidate value comparison */
+};
+
+typedef struct {
+    EqualFrame *frames;
+    EqualFrame *inline_frames; /* caller buffer, never freed */
+    size_t count;
+    size_t capacity;
+    EqualSeen seen;
+} EqualWalk;
+
+static void equal_push(EqualWalk *walk, FreyaValue left,
+                       FreyaValue right) {
+    EqualFrame *frame;
+    if (walk->count == walk->capacity) {
+        EqualFrame *grown = (EqualFrame *)freya_vm_xrealloc(
+            NULL, walk->capacity * 2 * sizeof *grown);
+        memcpy(grown, walk->frames, walk->count * sizeof *grown);
+        if (walk->frames != walk->inline_frames) {
+            free(walk->frames);
+        }
+        walk->frames = grown;
+        walk->capacity *= 2;
     }
-    while (right->kind == FREYA_TYPE_REFERENCE) {
-        right = &right->array->items[0];
-    }
-    if (left->kind != right->kind) {
-        return 0;
-    }
-    switch (left->kind) {
-    case FREYA_TYPE_ARRAY: {
-        const FreyaValue *left_backing = freya_array_backing(left);
-        const FreyaValue *right_backing = freya_array_backing(right);
-        size_t i;
-        if (left_backing->array == right_backing->array) {
-            return 1;
-        }
-        if (left_backing->array->length !=
-            right_backing->array->length) {
-            return 0;
-        }
-        if (!equal_seen_enter(seen, left_backing->array,
-                              right_backing->array)) {
-            return 1;
-        }
-        for (i = 0; i < left_backing->array->length; i++) {
-            if (!value_equal_inner(&left_backing->array->items[i],
-                                   &right_backing->array->items[i],
-                                   seen)) {
-                return 0;
-            }
-        }
-        return 1;
-    }
-    case FREYA_TYPE_MAP:
-    case FREYA_TYPE_SET: {
-        size_t count;
-        size_t stride;
-        size_t i;
-        if (left->array == right->array) {
-            return 1;
-        }
-        if (!equal_seen_enter(seen, left->array, right->array)) {
-            return 1;
-        }
-        count = freya_vm_map_count(left);
-        if (count != freya_vm_map_count(right)) {
-            return 0;
-        }
-        stride = left->kind == FREYA_TYPE_MAP ? 2 : 1;
-        for (i = 0; i < count; i++) {
-            const FreyaValue *left_entries =
-                freya_vm_map_entries(left);
-            const FreyaValue *right_entries =
-                freya_vm_map_entries(right);
-            size_t j;
-            int found = 0;
-            for (j = 0; j < count && !found; j++) {
-                if (!value_equal_inner(
-                        &left_entries[i * stride],
-                        &right_entries[j * stride], seen)) {
-                    continue;
-                }
-                if (stride == 1 ||
-                    value_equal_inner(
-                        &left_entries[i * stride + 1],
-                        &right_entries[j * stride + 1], seen)) {
-                    found = 1;
-                }
-            }
-            if (!found) {
-                return 0;
-            }
-        }
-        return 1;
-    }
-    case FREYA_TYPE_ENUM: {
-        FreyaValue left_payload =
-            freya_value_enum_payload_borrowed(left);
-        FreyaValue right_payload =
-            freya_value_enum_payload_borrowed(right);
-        return left->enum_decl == right->enum_decl &&
-               left->enum_variant == right->enum_variant &&
-               value_equal_inner(&left_payload, &right_payload,
-                                 seen);
-    }
-    case FREYA_TYPE_TUPLE: {
-        size_t i;
-        if (left->tuple_length != right->tuple_length) {
-            return 0;
-        }
-        for (i = 0; i < left->tuple_length; i++) {
-            if (!value_equal_inner(&left->tuple_fields[i],
-                                   &right->tuple_fields[i], seen)) {
-                return 0;
-            }
-        }
-        return 1;
-    }
-    case FREYA_TYPE_STRUCT: {
-        size_t i;
-        if (left->struct_decl != right->struct_decl) {
-            return 0;
-        }
-        if (left->struct_fields == right->struct_fields) {
-            return 1;
-        }
-        if (!equal_seen_enter(seen, left->struct_fields,
-                              right->struct_fields)) {
-            return 1;
-        }
-        for (i = 0; i < left->struct_decl->fields.count; i++) {
-            if (!value_equal_inner(&left->struct_fields[i],
-                                   &right->struct_fields[i], seen)) {
-                return 0;
-            }
-        }
-        return 1;
-    }
-    default:
-        return freya_vm_scalar_equal(left, right);
-    }
+    frame = &walk->frames[walk->count++];
+    frame->left = left;
+    frame->right = right;
+    frame->i = 0;
+    frame->j = 0;
+    frame->stage = EQUAL_ENTER;
+    frame->child_result = 0;
 }
 
 int freya_vm_value_equal(const FreyaValue *left,
                          const FreyaValue *right) {
-    EqualSeen seen;
-    int equal;
-    seen.pairs = NULL;
-    seen.count = 0;
-    seen.capacity = 0;
-    equal = value_equal_inner(left, right, &seen);
-    free(seen.pairs);
-    return equal;
+    EqualFrame inline_frames[16];
+    SeenPair inline_slots[16];
+    EqualWalk walk;
+    int result = 0;
+    memset(&walk, 0, sizeof walk);
+    memset(inline_slots, 0, sizeof inline_slots);
+    walk.frames = inline_frames;
+    walk.inline_frames = inline_frames;
+    walk.capacity = 16;
+    walk.seen.slots = inline_slots;
+    walk.seen.inline_slots = inline_slots;
+    walk.seen.capacity = 16;
+    equal_push(&walk, *left, *right);
+    while (walk.count > 0) {
+        EqualFrame *frame = &walk.frames[walk.count - 1];
+        FreyaValue a;
+        FreyaValue b;
+        int done = 0;
+        int outcome = 0;
+        if (frame->stage == EQUAL_ENTER) {
+            a = equal_deref(frame->left);
+            b = equal_deref(frame->right);
+            frame->left = a;
+            frame->right = b;
+            if (a.kind != b.kind) {
+                done = 1;
+                outcome = 0;
+            } else if (a.kind == FREYA_TYPE_ARRAY) {
+                const FreyaValue *left_backing =
+                    freya_array_backing(&a);
+                const FreyaValue *right_backing =
+                    freya_array_backing(&b);
+                if (left_backing->array == right_backing->array) {
+                    done = 1;
+                    outcome = 1;
+                } else if (left_backing->array->length !=
+                           right_backing->array->length) {
+                    done = 1;
+                    outcome = 0;
+                } else if (!equal_seen_enter(
+                               &walk.seen, left_backing->array,
+                               right_backing->array)) {
+                    done = 1;
+                    outcome = 1;
+                } else {
+                    frame->stage = EQUAL_CHILD;
+                }
+            } else if (a.kind == FREYA_TYPE_MAP ||
+                       a.kind == FREYA_TYPE_SET) {
+                if (a.array == b.array) {
+                    done = 1;
+                    outcome = 1;
+                } else if (!equal_seen_enter(&walk.seen, a.array,
+                                             b.array)) {
+                    done = 1;
+                    outcome = 1;
+                } else if (freya_vm_map_count(&a) !=
+                           freya_vm_map_count(&b)) {
+                    done = 1;
+                    outcome = 0;
+                } else {
+                    frame->stage = EQUAL_MAP_KEY;
+                    frame->j = SIZE_MAX; /* no candidate tried yet */
+                }
+            } else if (a.kind == FREYA_TYPE_ENUM) {
+                if (a.enum_decl != b.enum_decl ||
+                    a.enum_variant != b.enum_variant) {
+                    done = 1;
+                    outcome = 0;
+                } else {
+                    frame->stage = EQUAL_CHILD;
+                    frame->i = 1; /* the payload child is out */
+                    equal_push(&walk,
+                               freya_value_enum_payload_borrowed(&a),
+                               freya_value_enum_payload_borrowed(&b));
+                    continue;
+                }
+            } else if (a.kind == FREYA_TYPE_TUPLE) {
+                if (a.tuple_length != b.tuple_length) {
+                    done = 1;
+                    outcome = 0;
+                } else {
+                    frame->stage = EQUAL_CHILD;
+                }
+            } else if (a.kind == FREYA_TYPE_STRUCT) {
+                if (a.struct_decl != b.struct_decl) {
+                    done = 1;
+                    outcome = 0;
+                } else if (a.struct_fields == b.struct_fields) {
+                    done = 1;
+                    outcome = 1;
+                } else if (!equal_seen_enter(&walk.seen,
+                                             a.struct_fields,
+                                             b.struct_fields)) {
+                    done = 1;
+                    outcome = 1;
+                } else {
+                    frame->stage = EQUAL_CHILD;
+                }
+            } else {
+                done = 1;
+                outcome = scalar_leaf_equal(&a, &b);
+            }
+            if (done) {
+                walk.count--;
+                if (walk.count > 0) {
+                    walk.frames[walk.count - 1].child_result = outcome;
+                } else {
+                    result = outcome;
+                }
+            }
+            continue;
+        }
+        a = frame->left;
+        b = frame->right;
+        if (frame->stage == EQUAL_CHILD) {
+            size_t length;
+            if (frame->i > 0 && !frame->child_result) {
+                done = 1;
+                outcome = 0;
+            } else {
+                if (a.kind == FREYA_TYPE_ARRAY) {
+                    length = freya_array_backing(&a)->array->length;
+                } else if (a.kind == FREYA_TYPE_TUPLE) {
+                    length = a.tuple_length;
+                } else if (a.kind == FREYA_TYPE_STRUCT) {
+                    length = a.struct_decl->fields.count;
+                } else {
+                    length = 1; /* enum payload, pushed at enter */
+                }
+                if (frame->i >= length) {
+                    done = 1;
+                    outcome = 1;
+                } else {
+                    size_t index = frame->i++;
+                    FreyaValue child_left;
+                    FreyaValue child_right;
+                    if (a.kind == FREYA_TYPE_ARRAY) {
+                        child_left = freya_array_backing(&a)
+                                         ->array->items[index];
+                        child_right = freya_array_backing(&b)
+                                          ->array->items[index];
+                    } else if (a.kind == FREYA_TYPE_TUPLE) {
+                        child_left = a.tuple_fields[index];
+                        child_right = b.tuple_fields[index];
+                    } else {
+                        child_left = a.struct_fields[index];
+                        child_right = b.struct_fields[index];
+                    }
+                    equal_push(&walk, child_left, child_right);
+                    continue;
+                }
+            }
+        } else {
+            /* Map or set entry search: entry i matches the
+               first candidate j whose key compares equal and,
+               for a map, whose value does too. Candidates are
+               tried in entry order, and a failed candidate
+               leaves its entered seen pairs behind, exactly
+               as the recursive search did. */
+            size_t count = freya_vm_map_count(&a);
+            size_t stride = a.kind == FREYA_TYPE_MAP ? 2 : 1;
+            const FreyaValue *left_entries =
+                freya_vm_map_entries(&a);
+            const FreyaValue *right_entries =
+                freya_vm_map_entries(&b);
+            if (frame->stage == EQUAL_MAP_VALUE &&
+                frame->child_result) {
+                frame->i++;
+                frame->j = SIZE_MAX;
+                frame->stage = EQUAL_MAP_KEY;
+            } else if (frame->stage == EQUAL_MAP_KEY &&
+                       frame->j != SIZE_MAX && frame->child_result &&
+                       stride == 1) {
+                frame->i++;
+                frame->j = SIZE_MAX;
+            }
+            if (frame->i >= count) {
+                done = 1;
+                outcome = 1;
+            } else if (frame->stage == EQUAL_MAP_KEY &&
+                       frame->j != SIZE_MAX && frame->child_result &&
+                       stride == 2) {
+                frame->stage = EQUAL_MAP_VALUE;
+                equal_push(
+                    &walk,
+                    left_entries[frame->i * stride + 1],
+                    right_entries[frame->j * stride + 1]);
+                continue;
+            } else {
+                frame->j = frame->j == SIZE_MAX ? 0 : frame->j + 1;
+                if (frame->j >= count) {
+                    done = 1;
+                    outcome = 0;
+                } else {
+                    frame->stage = EQUAL_MAP_KEY;
+                    equal_push(&walk,
+                               left_entries[frame->i * stride],
+                               right_entries[frame->j * stride]);
+                    continue;
+                }
+            }
+        }
+        if (done) {
+            walk.count--;
+            if (walk.count > 0) {
+                walk.frames[walk.count - 1].child_result = outcome;
+            } else {
+                result = outcome;
+            }
+        }
+    }
+    if (walk.frames != walk.inline_frames) {
+        free(walk.frames);
+    }
+    if (walk.seen.slots != walk.seen.inline_slots) {
+        free(walk.seen.slots);
+    }
+    return result;
 }
 
 void freya_vm_op_comparison(FreyaVm *vm, FreyaOpcode opcode) {

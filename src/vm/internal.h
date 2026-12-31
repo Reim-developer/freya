@@ -599,10 +599,11 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
    source and the shared form never observe each other. */
 FreyaValue freya_vm_container_clone(const FreyaValue *value);
 FreyaValue freya_vm_container_share(const FreyaValue *value);
-/* Recursive contents equality for EQUAL: containers compare
-   element by element across the bare and SHARED forms, and
-   a cycle through shared containers compares coinductively
-   instead of recursing forever. */
+/* Contents equality for EQUAL and assert_eq/assert_ne:
+   containers compare element by element across the bare and
+   SHARED forms on an explicit worklist, and a cycle through
+   shared containers compares coinductively instead of
+   recursing forever. */
 int freya_vm_value_equal(const FreyaValue *left,
                          const FreyaValue *right);
 FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
