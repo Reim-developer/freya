@@ -38,7 +38,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.program("PRIVATE STRUCTURE Bag:\n" + "\tPRIVATE MUTABLE VALUE FIELD name: string\n" +
 		"\tPRIVATE MUTABLE VALUE FIELD items: ARRAY OF string\n" + "END STRUCTURE Bag\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tMUTABLE VALUE VARIABLE bag: Bag = NEW Bag(name: EMPTY STRING, items: ARRAY END AS SHARED ARRAY OF Node)\n" +
+		"\tMUTABLE VALUE VARIABLE bag: Bag = NEW Bag(name: EMPTY STRING, items: ARRAY END)\n" +
 		"\tFOR IMMUTABLE VALUE i: integer IN 0..1000000:\n" +
 		"\t\tIMMUTABLE VALUE VARIABLE s: string = \"fre\" + \"ya\"\n" +
 		"\t\tBIND NEW Bag(name: s, items: ARRAY s, s END) TO bag\n" + "\tEND\n" +
