@@ -9,7 +9,7 @@ Usage:
 The generated space is defined by generate_corpus.py: tens
 of millions of cases addressed by global integer id, never
 committed as files. The default shard is stratified: the
-count is split evenly across the nine families, and each
+count is split evenly across the ten families, and each
 family's share starts with a deterministic covering core
 (generate_corpus.shard_indices), so every pair and every
 triple of structural axis values interacts in every family
@@ -290,7 +290,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("freya")
     parser.add_argument("runner")
-    parser.add_argument("--count", type=int, default=60000)
+    parser.add_argument("--count", type=int, default=61440)
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--family", default=None)

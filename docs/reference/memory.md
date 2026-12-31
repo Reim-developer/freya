@@ -93,8 +93,20 @@ containers, including cycles, while identity with the sender is cut
 at the thread boundary. JSON and standard library APIs return bare
 containers, and a bare parameter does not accept a `SHARED` argument
 implicitly, nor the reverse. Reflection type names include the
-`SHARED` form. A `SHARED` container has no C ABI mapping and cannot
-cross a `FOREIGN` boundary.
+`SHARED` form. Trait identity includes the form as well: the bare
+and `SHARED` forms of an `ARRAY`, `Map`, or `Set` are distinct trait
+receivers, may implement the same trait at once, and never fall back
+to one another for dispatch, bounds, supertraits, `Convert`,
+operators, `Iterator`, or `AS SHARED DYNAMIC Trait` conversion; see
+[Traits](traits.md#implementing-traits). Neither a bare nor a
+`SHARED` container, and no `SHARED DYNAMIC` value, has a C ABI
+mapping. None of them crosses a `FOREIGN` boundary as a parameter or
+return, through a type alias or alias chain, as a represented
+structure field, inside a callback `Function` type, or in a variadic
+tail; each is a plain checker error naming the expanded exact form.
+Supported neighboring types are the scalar, `string`, and `pointer`
+types, a represented structure, and a callback whose parameters and
+return are supported.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:

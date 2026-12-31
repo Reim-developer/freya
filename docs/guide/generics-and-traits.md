@@ -121,15 +121,20 @@ a type that does not implement the trait is a bound-violation error
 naming the type and the bound. A trait may declare supertraits,
 as in `TRAIT Named: Show + Eq:`; a bound on `Named` then implies
 each supertrait, and implementing `Named` requires implementing
-every supertrait for the same receiver. See
+every supertrait for the same exact receiver form. See
 [Supertraits](../reference/traits.md#supertraits). There is at most
-one implement of a given trait per receiver type in the whole program,
-and no orphan rule.
+one implement of a given trait per exact receiver type in the whole
+program, and no orphan rule. A bare container and its `SHARED` form
+are different receiver types for this rule: `ARRAY OF integer` and
+`SHARED ARRAY OF integer` may each implement `Show`, dispatch and
+bounds use the written form, and neither form falls back to the
+other.
 
 ## Operator traits
 
 The builtin traits `Add`, `Sub`, `Mul`, `Div`, `Mod`, `Neg`, `Eq`,
-and `Ord` overload operators for structure and enumeration receivers.
+and `Ord` overload operators for structure, enumeration, and
+exact-form container receivers.
 `Iterator OF Item` is the iteration protocol and `Hash` bounds map
 keys and set elements. Primitive types already implement the
 builtin traits, so generic code works over `integer` and `string` too.

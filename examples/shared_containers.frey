@@ -4,7 +4,9 @@ COMMENT
 	observable through another. SHARED containers alias one
 	shell: every mutation is visible through every alias.
 	Conversion between the forms is explicit, through AS,
-	clone(), and share().
+	clone(), and share(). Trait implements are distinct by
+	form as well: the bare and SHARED arrays dispatch to
+	different Show implements.
 	Expected output:
 	99
 	1
@@ -13,8 +15,26 @@ COMMENT
 	3
 	4
 	3
+	bare array
+	shared array
 	  END DESCRIPTION
 END COMMENT
+PRIVATE TRAIT Show:
+	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
+END TRAIT Show
+
+IMPLEMENT Show FOR ARRAY OF integer:
+	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE string:
+		RETURN "bare array"
+	  END FUNCTION show
+END IMPLEMENT ARRAY
+
+IMPLEMENT Show FOR SHARED ARRAY OF integer:
+	PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE string:
+		RETURN "shared array"
+	  END FUNCTION show
+END IMPLEMENT ARRAY
+
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE bare: ARRAY OF integer = ARRAY 1, 2 END
 	IMMUTABLE VALUE VARIABLE bare_copy: ARRAY OF integer = bare
@@ -34,4 +54,6 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	snapshot.push(4)
 	print(len(snapshot))
 	print(len(shared))
+	print(bare.show())
+	print(shared.show())
 END FUNCTION main

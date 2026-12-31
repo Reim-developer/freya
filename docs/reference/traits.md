@@ -50,32 +50,104 @@ END FUNCTION main
 
 ## Implementing traits
 
-`IMPLEMENT Trait FOR Type:` implements a trait for a structure or enumeration
-receiver; `GENERIC IMPLEMENT Show FOR Box OF T WHERE T: Show:` implements it
-generically, with the receiver applying the implement parameters in
-order. The implement must provide every required method with exactly the
+`IMPLEMENT Trait FOR Type:` implements a trait for a structure,
+enumeration, `ARRAY`, `Map`, or `Set` receiver;
+`GENERIC IMPLEMENT Show FOR Box OF T WHERE T: Show:` implements it
+generically for a structure, with the receiver applying the implement
+parameters in order. A container receiver is an exact type pattern:
+`IMPLEMENT Show FOR ARRAY OF integer`,
+`GENERIC IMPLEMENT Show FOR SHARED ARRAY OF T WHERE T: typing::AnyType:`,
+`GENERIC IMPLEMENT Show FOR Map OF K TO V WHERE K: Hash, V: typing::AnyType:`,
+and the corresponding bare and `SHARED` `Set` forms are distinct
+receivers. Every generic implement parameter must occur in the
+container receiver pattern, so the receiver determines it; a repeated
+parameter must bind the same type at every occurrence, and nested
+forms match exactly at every level. An alias receiver expands to its
+target form and closes with the alias name, as in
+`IMPLEMENT Show FOR Ints:` and `END IMPLEMENT Ints` for
+`TYPE Ints = SHARED ARRAY OF integer`; the other container forms
+close with `END IMPLEMENT ARRAY`, `END IMPLEMENT Map`, or
+`END IMPLEMENT Set`.
+
+The bare and `SHARED` forms of one container may implement the same
+trait at once. Direct dispatch, a generic bound, a supertrait
+requirement, `Convert`, an operator trait, `Iterator`, and conversion
+with `AS SHARED DYNAMIC Trait` all select the exact receiver form.
+There is no fallback from one form to the other: when only the bare
+form implements a trait, using the `SHARED` form is a plain error
+naming the `SHARED` type, and the reverse is a plain error naming the
+bare type. A `MUTABLE VALUE SELF` method writes back to a bare
+receiver binding only; through a `SHARED` receiver, and through a
+trait object wrapping that `SHARED` value, every alias observes the
+mutation.
+
+The implement must provide every required method with exactly the
 trait signature (with `SELF` replaced by the receiver and trait
 parameters by the implement trait arguments) and no method the trait
 does not declare. There is at most one implement of a given trait per
-receiver declaration, even with different trait arguments: a second
-implement is a duplicate-implement error, so a type cannot implement
-`Iterator OF integer` and `Iterator OF string` at once. `Convert` is
-the one exception, because `AS` states the target: a receiver may
-implement `typing::Convert OF Fahrenheit` and
+structure or enumeration receiver declaration, even with different
+trait arguments. For a container, two implements of one trait are a
+duplicate when their receiver patterns can match one type in the same
+form, including a generic pattern beside a concrete receiver it
+covers; concrete receivers with different element, key, or value
+types coexist, and the bare and `SHARED` forms coexist. A type
+cannot implement `Iterator OF integer` and `Iterator OF string` for
+the same exact receiver form at once. `Convert` is the one exception
+to the one-implement rule, because `AS` states the target: a receiver
+may implement `typing::Convert OF Fahrenheit` and
 `typing::Convert OF string` at once, and each `AS` runs the implement
 for its written target. Two Convert implements that could convert
-the same source to the same target are a duplicate-implement error,
-including overlapping generic implements such as
-`Convert OF T FOR Box OF T` beside `Convert OF integer FOR Box OF T`.
-An unqualified `convert()` call on a receiver that converts to more
-than one target is ambiguous; state the target with `AS`. A type
-parameter may carry Convert bounds for several targets, written
+the same source form to the same target are a duplicate-implement
+error, including overlapping generic implements such as
+`Convert OF T FOR Box OF T` beside `Convert OF integer FOR Box OF T`
+and the same overlap in one container form; bare and `SHARED`
+Convert implements to one target coexist. An unqualified `convert()`
+call on a receiver that converts to more than one target is
+ambiguous; state the target with `AS`. A type parameter may carry
+Convert bounds for several targets, written
 `WHERE T: (typing::Convert OF integer) AND (typing::Convert OF string)`,
 and a trait may declare Convert supertraits for several targets.
-There is no orphan
-rule: an implement may live in any module, and the duplicate check is
-program-wide. A trait implement for a primitive type is an error;
-primitives already implement the builtin traits below.
+There is no orphan rule: an implement may live in any module, and the
+duplicate check is program-wide. A trait implement for a primitive
+type, a tuple, a function type, or a `SHARED DYNAMIC` type is an
+error; primitives already implement the builtin traits below. An
+inherent implement remains for a structure or enumeration receiver
+only.
+
+```freya run
+PRIVATE TRAIT Show:
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string
+END TRAIT Show
+
+IMPLEMENT Show FOR ARRAY OF integer:
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: ARRAY OF integer) RETURNS IMMUTABLE VALUE string:
+        RETURN "bare"
+      END FUNCTION show
+END IMPLEMENT ARRAY
+
+IMPLEMENT Show FOR SHARED ARRAY OF integer:
+    PUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE string:
+        RETURN "shared"
+      END FUNCTION show
+END IMPLEMENT ARRAY
+
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+    IMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1 END
+    IMMUTABLE VALUE VARIABLE ys: SHARED ARRAY OF integer = xs AS SHARED ARRAY OF integer
+    print(xs.show())
+    print(ys.show())
+    IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = ys AS SHARED DYNAMIC Show
+    print(shown.show())
+END FUNCTION main
+```
+
+**Results**
+
+```text
+bare
+shared
+shared
+```
 
 Bounds are checked at every instantiation site. Instantiating with
 a type that does not implement the trait is a bound-violation error
@@ -94,7 +166,8 @@ implies each supertrait: `T: Named` may call `Show` and `Eq`
 methods and satisfies a `Show` bound, with supertrait type
 arguments substituted (`PRIVATE GENERIC TRAIT Convert WHERE T: typing::AnyType: Iterator OF T:`). An implement
 of `Named` requires an implement of every supertrait for the same
-receiver; a missing supertrait implement is an error at the implement.
+exact receiver form; a missing supertrait implement is an error at
+the implement.
 Default methods of `Named` may call supertrait methods on `SELF`.
 Supertrait declarations must not cycle, and a method name provided
 by two different traits in the supertrait closure (or by the trait
@@ -168,7 +241,11 @@ parameter converts when its bound proves the trait
 when `Show` is a supertrait of `Named`, aliasing the same object,
 and any iterable value converts to
 `value AS SHARED DYNAMIC Iterator OF T`, including a generator
-`Iterator OF T`. Converting a trait object to itself is a
+`Iterator OF T`. A container converts to a trait object through the
+implement for its exact bare or `SHARED` form. For
+`SHARED DYNAMIC Iterator OF T`, an exact-form `Iterator OF T`
+implement on the container supplies the vtable; without one, the
+iterable conversion supplies the builtin container iterator. Converting a trait object to itself is a
 redundant-conversion error, as is converting to an unrelated
 trait. The conversion is recognized by the checker: a user
 `Convert` implement cannot replace it. Containers are invariant:
@@ -252,12 +329,21 @@ redeclared.
 Implementing them overloads the operators `+ - * / %`, unary `-`,
 `EQUAL` and `NOT EQUAL` (through `Eq`), and `LESS THAN`,
 `LESS THAN OR EQUAL`, `GREATER THAN`, and `GREATER THAN OR EQUAL`
-(through `Ord.cmp` compared with zero) for structure and
-enumeration receivers, including on a bounded abstract receiver.
-Builtin scalar, string, and range semantics keep precedence: trait
-operators apply only to structure, enumeration, and abstract receivers, so an
-`Eq` implement on a scalar-payload enumeration replaces the builtin enumeration
-equality.
+(through `Ord.cmp` compared with zero) for structure, enumeration,
+and exact-form container receivers, including on a bounded abstract
+receiver. The two operands of a binary operator trait call have the
+same exact type, so an `Eq` implement for `ARRAY OF integer` governs
+bare-to-bare equality and an `Eq` implement for
+`SHARED ARRAY OF integer` governs shared-to-shared equality;
+bare-to-shared `EQUAL` and `NOT EQUAL` remain builtin contents
+equality because the operand forms differ. Without an `Eq`
+implement, same-form container equality is also builtin contents
+equality, and the `Eq` bound is satisfied by a container whose
+element or value type satisfies `Eq`. Builtin scalar, string, and
+range semantics keep precedence: trait operators apply only to
+structure, enumeration, container, and abstract receivers with an
+implement, so an `Eq` implement on a scalar-payload enumeration
+replaces the builtin enumeration equality.
 
 Primitive types implement the builtin traits as builtin implement blocks:
 `integer` and `float` implement `Add`, `Sub`, `Mul`, `Div`, `Neg`,
@@ -307,8 +393,12 @@ true
 a set, an `Iterator OF T` value, or a user iterator: a structure or enumeration
 implementing `Iterator OF T`, or a value of abstract type bounded by
 `Iterator OF T`. An inherent `next` method alone does not make a type
-iterable. A generic iterator takes its type arguments from the
-receiver instantiation; `next` must not declare its own type
+iterable. A container may implement `Iterator OF Item` in either
+form; `next()`, an `Iterator` bound, and dynamic Iterator conversion
+use that exact-form implement. `FOR` over a container itself keeps
+builtin container iteration and does not call the container
+`Iterator` implement. A generic iterator takes its type arguments
+from the receiver pattern; `next` must not declare its own type
 parameters.
 
 Adapters are methods on arrays, strings, ranges, maps, sets,

@@ -88,6 +88,18 @@ in the superseded 0.2.0 section.
   JSON and standard library APIs return bare containers;
   the std builder and deps state declares `SHARED` fields,
   and `random::shuffle` takes a reference parameter.
+- Trait implements distinguish container form. A trait may be
+  implemented for a bare `ARRAY`, `Map`, or `Set` receiver pattern
+  and for the corresponding `SHARED` pattern at once, including
+  generic and nested patterns; dispatch, bounds, supertraits,
+  `Convert`, operator traits, `Iterator`, and
+  `AS SHARED DYNAMIC Trait` conversion use the exact form with no
+  fallback to the other form. Overlapping patterns in one form are
+  duplicate implements. A container or `SHARED DYNAMIC` value has
+  no C ABI mapping in either form: crossing a `FOREIGN` boundary
+  directly, through a type alias or alias chain, as a represented
+  structure field, inside a callback, or in a variadic tail is a
+  plain checker error naming the expanded exact form.
 - Trait-object conversion is explicit. A concrete, bounded,
   subtrait, or iterable value no longer converts implicitly
   where a `SHARED DYNAMIC Trait` type is expected: declaration

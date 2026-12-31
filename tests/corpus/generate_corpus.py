@@ -22,7 +22,7 @@ coverage of a shard:
 
     python3 tests/corpus/generate_corpus.py --space
     python3 tests/corpus/generate_corpus.py --case 12345
-    python3 tests/corpus/generate_corpus.py --coverage 60000
+    python3 tests/corpus/generate_corpus.py --coverage 61440
 
 Run cases with tests/corpus/run_corpus.py, which drives
 the in-process corpus runner differentially (VM and JIT)
@@ -1585,6 +1585,144 @@ def sharing_case(axes):
         line + "\n" for line in lines(value))
 
 
+
+
+# ----------------------------------------------------------------
+# Trait sharing: mode x sink x container x form x values.
+# Both bare and SHARED implements are declared; the oracle
+# differs by exact form, and a mutable SELF bump is observed
+# through the alias only in the SHARED form.
+# ----------------------------------------------------------------
+
+def trait_sharing_case(axes):
+    mode_i, sink_i, container_i, form_i, value_i = axes
+    a = A_POOL[value_i % len(A_POOL)]
+    b = A_POOL[(value_i // len(A_POOL)) % len(A_POOL)]
+    shared = form_i == 1
+    prefix = "SHARED " if shared else ""
+    offset = 1000 if shared else 100
+    if container_i == 0:
+        bare_type = "ARRAY OF integer"
+        literal = f"ARRAY {a}, {b} END"
+        bump_body = (
+            "BIND SELF AT 0 + OFFSET TO SELF AT 0")
+        read_alias = "alias AT 0"
+        base = a
+    elif container_i == 1:
+        bare_type = "Map OF string TO integer"
+        literal = (f"Map OF string TO integer "
+                   f"{{ \"a\": {a}, \"b\": {b} }}")
+        bump_body = (
+            "SELF.insert(\"a\", SELF.get(\"a\").value_or(0) "
+            "+ OFFSET)")
+        read_alias = "alias.get(\"a\").value_or(0)"
+        base = a
+    else:
+        bare_type = "Set OF integer"
+        literal = f"Set OF integer {{ {a}, {b} }}"
+        bump_body = "SELF.add(900000 + OFFSET)"
+        read_alias = "len(alias)"
+        base = 1 if a == b else 2
+    exact_type = prefix + bare_type
+    end_name = ("ARRAY" if container_i == 0 else
+                "Map" if container_i == 1 else "Set")
+
+    def implement(form_prefix, form_offset):
+        form_type = form_prefix + bare_type
+        body = bump_body.replace("OFFSET", str(form_offset))
+        return (
+            f"IMPLEMENT Score FOR {form_type}:\n"
+            f"\tPUBLIC FUNCTION score(IMMUTABLE VALUE SELF: "
+            f"{form_type}) RETURNS IMMUTABLE VALUE integer:\n"
+            f"\t\tRETURN len(SELF) + {form_offset}\n"
+            f"\t  END FUNCTION score\n"
+            f"\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: "
+            f"{form_type}) RETURNS IMMUTABLE VALUE void:\n"
+            f"\t\t{body}\n"
+            f"\t  END FUNCTION bump\n"
+            f"END IMPLEMENT {end_name}\n\n")
+
+    prelude = (
+        "FROM std IMPORT typing\n\n"
+        "PRIVATE TRAIT Score:\n"
+        "\tPUBLIC FUNCTION score(IMMUTABLE VALUE SELF: SELF) "
+        "RETURNS IMMUTABLE VALUE integer\n"
+        "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: SELF) "
+        "RETURNS IMMUTABLE VALUE void\n"
+        "\tPUBLIC FUNCTION doubled(IMMUTABLE VALUE SELF: SELF) "
+        "RETURNS IMMUTABLE VALUE integer:\n"
+        "\t\tRETURN SELF.score() * 2\n"
+        "\t  END FUNCTION doubled\n"
+        "END TRAIT Score\n\n"
+        + implement("", 100)
+        + implement("SHARED ", 1000)
+        + "PRIVATE GENERIC FUNCTION describe(IMMUTABLE VALUE "
+          "value: T) WHERE T: Score RETURNS IMMUTABLE VALUE "
+          "integer:\n"
+          "\tRETURN value.score()\n"
+          "END FUNCTION describe\n\n"
+        + f"GENERIC IMPLEMENT typing::Convert OF integer FOR "
+          f"{bare_type}:\n"
+          f"\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: "
+          f"{bare_type}) RETURNS IMMUTABLE VALUE integer:\n"
+          f"\t\tRETURN len(SELF) + 100\n"
+          f"\t  END FUNCTION convert\n"
+          f"END IMPLEMENT {end_name}\n\n"
+        + f"GENERIC IMPLEMENT typing::Convert OF integer FOR "
+          f"SHARED {bare_type}:\n"
+          f"\tPUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: "
+          f"SHARED {bare_type}) RETURNS IMMUTABLE VALUE "
+          f"integer:\n"
+          f"\t\tRETURN len(SELF) + 1000\n"
+          f"\t  END FUNCTION convert\n"
+          f"END IMPLEMENT {end_name}\n\n")
+    # Generic Convert with no parameters is written without
+    # GENERIC; the two blocks above use the plain form.
+    prelude = prelude.replace("GENERIC IMPLEMENT typing::Convert",
+                              "IMPLEMENT typing::Convert")
+    decl = (
+        f"MUTABLE VALUE VARIABLE items: {exact_type} = "
+        f"{literal}"
+        + (f" AS {exact_type}" if shared else "")
+        + f"\nIMMUTABLE VALUE VARIABLE alias: {exact_type} = "
+          f"items\n")
+    length = (1 if a == b else 2) if container_i == 2 else 2
+    if mode_i == 0:
+        body = "MUTABLE VALUE VARIABLE value: integer = items.score()"
+        value = length + offset
+    elif mode_i == 1:
+        body = (f"MUTABLE VALUE VARIABLE value: integer = "
+                f"describe OF ({exact_type})(items)")
+        value = length + offset
+    elif mode_i == 2:
+        body = (f"IMMUTABLE VALUE VARIABLE dyn: SHARED DYNAMIC "
+                f"Score = items AS SHARED DYNAMIC Score\n"
+                f"MUTABLE VALUE VARIABLE value: integer = "
+                f"dyn.score()")
+        value = length + offset
+    elif mode_i == 3:
+        body = (f"items.bump()\n"
+                f"MUTABLE VALUE VARIABLE value: integer = "
+                f"{read_alias}")
+        if container_i == 2:
+            value = base + 1 if shared else base
+        else:
+            value = base + offset if shared else base
+    elif mode_i == 4:
+        body = ("MUTABLE VALUE VARIABLE value: integer = "
+                "items.doubled()")
+        value = (length + offset) * 2
+    else:
+        body = ("MUTABLE VALUE VARIABLE value: integer = "
+                "items AS integer")
+        value = length + offset
+    prelude_k, body_k, lines = int_sink(sink_i % 12, b)
+    source = main_wrap(f"{decl}{body}\n{body_k}",
+                       prelude + prelude_k)
+    return source, "output", "".join(
+        line + "\n" for line in lines(value))
+
+
 # ----------------------------------------------------------------
 # Family table and id addressing
 # ----------------------------------------------------------------
@@ -1601,6 +1739,8 @@ FAMILIES = [
      container_case),
     ("sharing", [12, 12, 3, 2, len(A_POOL) ** 2],
      sharing_case),
+    ("trait-sharing", [6, 12, 3, 2, len(A_POOL) ** 2],
+     trait_sharing_case),
     ("declaration", [12, 3, 12, len(A_POOL) ** 2],
      declaration_case),
     ("hostile", [14, 4, len(A_POOL) ** 2], hostile_case),

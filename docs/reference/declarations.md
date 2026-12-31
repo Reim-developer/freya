@@ -435,8 +435,13 @@ immutable variable and cannot be assigned or captured mutably.
 
 ## Implement blocks and methods
 
-An `IMPLEMENT` block declares methods for a structure or enumeration receiver type. A
-method's first parameter is named `SELF` and has the receiver type.
+An inherent `IMPLEMENT` block declares methods for a structure or
+enumeration receiver type. A trait implement,
+`IMPLEMENT Trait FOR Receiver:`, may also name an exact bare or
+`SHARED` `ARRAY`, `Map`, or `Set` receiver pattern; the two forms
+are distinct trait receivers and close with `END IMPLEMENT ARRAY`,
+`END IMPLEMENT Map`, or `END IMPLEMENT Set`. A method's first
+parameter is named `SELF` and has the receiver type.
 `IMMUTABLE VALUE SELF` is an immutable copy; `MUTABLE VALUE SELF` is a mutable copy
 that is written back to the receiver variable when the method returns,
 so a `MUTABLE VALUE SELF` method must be called on a mutable
@@ -447,7 +452,8 @@ arguments, implement parameters first: `repeat.peek OF string AND integer(7)`.
 Implement blocks are not exported as declarations; methods travel with
 the receiver type, so a `PUBLIC STRUCTURE` iterator can be used by
 importing modules. Method resolution order is inherent implement method,
-then trait method, then core method, then a structure field holding a
+then trait method for the exact receiver form, then core method,
+then a structure field holding a
 function value, which is called with method-call syntax:
 `holder.callback(1)`. If two traits provide the same method name
 for a receiver, the call is ambiguous and is a type error; an
