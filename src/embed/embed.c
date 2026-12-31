@@ -88,18 +88,30 @@ static FreyaEmbedStatus set_diag_error(FreyaEmbedVm *vm,
     return FREYA_EMBED_ERROR;
 }
 
+FreyaEmbedConfig freya_embed_config_default(void) {
+    FreyaEmbedConfig config;
+    memset(&config, 0, sizeof config);
+    config.capabilities = 0; /* deny by default */
+    config.jit_enabled = 1;
+    return config;
+}
+
+FreyaEmbedConfig freya_embed_config_unrestricted(void) {
+    FreyaEmbedConfig config = freya_embed_config_default();
+    config.capabilities = FREYA_EMBED_CAP_ALL;
+    return config;
+}
+
 FreyaEmbedVm *freya_embed_create(const FreyaEmbedConfig *config) {
     FreyaEmbedVm *vm = (FreyaEmbedVm *)calloc(1, sizeof *vm);
     if (vm == NULL) {
         return NULL;
     }
-    if (config != NULL) {
-        vm->config = *config;
-        vm->has_config = 1;
-    } else {
-        vm->config.capabilities = FREYA_EMBED_CAP_ALL;
-        vm->config.jit_enabled = 1;
-    }
+    /* A NULL config grants nothing: it is the deny-by-default
+       configuration, never an implicit unrestricted one. */
+    vm->config = config != NULL ? *config
+                                : freya_embed_config_default();
+    vm->has_config = config != NULL;
     return vm;
 }
 
@@ -1056,10 +1068,10 @@ static FreyaVmOptions embed_vm_options(FreyaEmbedVm *vm,
                                          : NULL;
     options.instruction_budget = vm->config.instruction_budget;
     options.memory_cap = vm->config.memory_cap;
-    /* The VM treats a zero mask as all capabilities; the
-       embedding mask is explicit, so a sentinel bit keeps an
-       empty mask empty. */
-    options.capabilities = vm->config.capabilities | (1u << 31);
+    /* The mask is explicit at every layer: 0 grants nothing,
+       and bits outside the defined set grant nothing. */
+    options.capabilities =
+        vm->config.capabilities & FREYA_EMBED_CAP_ALL;
     for (i = 0; i < vm->native_count; i++) {
         host_table[i].name = vm->natives[i].name;
         host_table[i].callback = host_trampoline;

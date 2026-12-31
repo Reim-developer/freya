@@ -151,6 +151,8 @@ static Outcome execute(FreyaArena *arena,
     options.jit_enabled = jit_enabled;
     options.jit_threshold = 1;
     options.jit = jit_enabled ? freya_jit_interface() : NULL;
+    /* Corpus programs run on the unrestricted CLI surface. */
+    options.capabilities = FREYA_CAP_ALL;
     capture_open(&capture);
     outcome.status = freya_vm_run_with_options(
         arena, compiled, &diags, capture.stream, options,

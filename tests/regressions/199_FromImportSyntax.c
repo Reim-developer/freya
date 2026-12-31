@@ -72,6 +72,7 @@ static ImportRunResult run_import_main(const char *source) {
         } else {
             FreyaVmOptions options;
             memset(&options, 0, sizeof options);
+            options.capabilities = FREYA_CAP_ALL;
             capture = tmpfile();
             result.status = freya_vm_run_with_options(
                 arena, compiled, &diags, capture, options, NULL);

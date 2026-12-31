@@ -424,6 +424,9 @@ static void run_file(const char *path, const FreyaTestOptions *options,
             vm_options.jit = options->jit_enabled
                                  ? freya_jit_interface()
                                  : NULL;
+            /* Tests run the user's own program unrestricted,
+               like the CLI. */
+            vm_options.capabilities = FREYA_CAP_ALL;
             {
                 StdoutCapture stdout_capture;
                 stdout_capture.saved = -1;

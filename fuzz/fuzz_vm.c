@@ -52,8 +52,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
                 memset(&options, 0, sizeof options);
                 options.instruction_budget = 200000;
                 options.memory_cap = 64u * 1024u * 1024u;
-                /* Nonzero mask, no capability bits. */
-                options.capabilities = (1u << 31);
+                /* No capability bits: deny by default. */
+                options.capabilities = 0;
                 options.memory_cap_jump = &jump;
                 options.memory_cap_exceeded = &cap_exceeded;
                 freya_vm_run_with_options(arena, compiled, &diags,

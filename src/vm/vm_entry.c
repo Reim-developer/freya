@@ -115,9 +115,9 @@ static void vm_init(FreyaVm *vm, FreyaArena *arena,
            program->function_count * sizeof *vm->jit_osr_ready);
     memset(vm->jit_cache, 0,
            program->function_count * sizeof *vm->jit_cache);
-    vm->capabilities = options.capabilities == 0
-                           ? FREYA_CAP_ALL
-                           : options.capabilities;
+    /* 0 grants nothing; unknown bits grant nothing. A caller
+       that wants every capability names FREYA_CAP_ALL. */
+    vm->capabilities = options.capabilities & FREYA_CAP_ALL;
     vm->budget_remaining = options.instruction_budget == 0
                                ? (size_t)-1
                                : options.instruction_budget;
@@ -592,6 +592,10 @@ int freya_vm_run(FreyaArena *arena, const FreyaCompiledProgram *program,
     options.program_args = NULL;
     options.program_arg_count = 0;
     options.jit = NULL;
+    /* This convenience entry is the unrestricted CLI surface;
+       sandboxed callers use freya_vm_run_with_options with an
+       explicit mask. */
+    options.capabilities = FREYA_CAP_ALL;
     return freya_vm_run_with_options(arena, program, diags, out, options,
                                      NULL);
 }

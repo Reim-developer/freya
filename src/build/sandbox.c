@@ -221,10 +221,10 @@ int freya_declared_run_sandbox(
             FREYA_DECLARED_ANALYSIS_BUDGET;
         options.memory_cap =
             FREYA_DECLARED_ANALYSIS_MEMORY_CAP;
-        /* A nonzero mask with no capability bits: file,
-           environment, exit, FFI, threads, stdin, and
-           network are all denied during analysis. */
-        options.capabilities = (1u << 31);
+        /* No capability bits: file, environment, exit, FFI,
+           threads, stdin, and network are all denied during
+           analysis. */
+        options.capabilities = 0;
         options.memory_cap_jump = &jump;
         options.memory_cap_exceeded = &cap_exceeded;
         /* Analysis print is not a build output; discard

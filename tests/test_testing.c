@@ -77,6 +77,7 @@ static size_t run_tests(const char *source, int *statuses,
         options.program_args = NULL;
         options.program_arg_count = 0;
         options.jit = freya_jit_interface();
+        options.capabilities = FREYA_CAP_ALL;
         statuses[i] = compiled->tests[i].skip
                           ? -1
                           : freya_vm_run_test(arena, compiled, i,

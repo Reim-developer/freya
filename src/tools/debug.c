@@ -511,6 +511,9 @@ int freya_debug_command(const char *path, FILE *in, FILE *out,
         memset(&options, 0, sizeof options);
         options.jit_enabled = 0;
         options.jit = NULL;
+        /* The debugger runs the user's own program
+           unrestricted, like the CLI. */
+        options.capabilities = FREYA_CAP_ALL;
         options.debug_hook = debug_hook;
         options.debug_userdata = &debugger;
         status = freya_vm_run_with_options(arena, compiled, &diags,
