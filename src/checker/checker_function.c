@@ -863,6 +863,7 @@ void freya_checker_check_function_body(FreyaChecker *checker,
         checker->current_is_constructor = 0;
     }
     freya_checker_scope_leave(checker, mark);
+    freya_checker_check_ownership(checker, function);
     if (!function->is_generator &&
         checker->return_type->kind != FREYA_TYPE_VOID &&
         !definitely_returns) {

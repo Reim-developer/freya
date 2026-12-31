@@ -314,6 +314,11 @@ void freya_checker_validate_function_signature(
     FreyaChecker *checker, FreyaFunction *function);
 void freya_checker_check_function_body(FreyaChecker *checker,
                                        FreyaFunction *function);
+/* Explicit task ownership pass (checker_ownership.c). */
+void freya_checker_check_ownership(FreyaChecker *checker,
+                                   const FreyaFunction *function);
+void freya_checker_check_ownership_lambda(
+    FreyaChecker *checker, const FreyaExpr *expr);
 void freya_checker_validate_type_params(FreyaChecker *checker,
                                         const FreyaVec *params,
                                         const char *owner);
@@ -379,7 +384,8 @@ void freya_checker_dup_collect(FreyaArena *arena, FreyaVec *events,
    ("Future", "Task", "Iterator", "Callback"), or NULL when
    the type may cross a thread boundary. JoinHandle and
    Channel cross by reference and are transferable. */
-const char *freya_checker_nontransferable_kind(const FreyaType *type);
+const char *freya_checker_nontransferable_kind(
+    const FreyaChecker *checker, const FreyaType *type);
 FreyaType *freya_checker_check_function_ref(FreyaChecker *checker,
                                             FreyaExpr *expr,
                                             FreyaType *expected);
@@ -476,6 +482,8 @@ void freya_checker_check_receiver_mode(FreyaChecker *checker,
 FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
                                             FreyaStmt *stmt);
 int freya_checker_type_is_result(const FreyaType *type);
+int freya_checker_type_is_task_group(const FreyaChecker *checker,
+                                     const FreyaType *type);
 size_t freya_checker_scope_enter(FreyaChecker *checker);
 void freya_checker_scope_leave(FreyaChecker *checker, size_t mark);
 FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
