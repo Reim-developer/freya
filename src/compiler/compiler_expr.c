@@ -328,73 +328,136 @@ static int is_mutating_core_method(int method) {
            method == FREYA_CORE_ARRAY_CLEAR;
 }
 
-/* A mutating core method on a bare container place (a field
-   or index path rooted at a local): snapshot the receiver
-   into a hidden local, run the method with writeback to
-   that local, then store the updated value back into the
-   place. The method copy-on-writes against the place's own
-   reference, so no other bare alias observes the mutation,
-   and the store lands the clone in exactly this place. A
-   SHARED place needs no store: the shell mutation is the
+/* A mutating method on a bare place (a field, tuple
+   element, array element, or map entry path rooted at a
+   local): snapshot the receiver into a hidden local, run
+   the method with writeback to that local, then store the
+   updated value back into the place. The index and key
+   operands evaluate once, before the snapshot, and stay
+   in hidden locals for the store, so an argument cannot
+   change which place the write-back lands in. The method
+   copy-on-writes against the place's own reference, so no
+   other bare alias observes the mutation, and the store
+   lands the clone in exactly this place. A SHARED
+   receiver needs no store: the shell mutation is the
    update, and storing back could clobber a place an
-   argument replaced. Returns 1 when emitted. */
-static int compile_bare_place_core_method(Compiler *compiler,
-                                          FreyaIrExpr *expr) {
+   argument replaced, so callers skip the store for it.
+   An asynchronous or generator method captures SELF by
+   value and its mutations do not write back, so storing
+   the snapshot back at the call is the whole update. */
+typedef struct {
     PathStep steps[FREYA_MAX_PATH_STEPS];
+    size_t index_slots[FREYA_MAX_PATH_STEPS];
     size_t root_slot;
     size_t step_count;
-    size_t index_slots[FREYA_MAX_PATH_STEPS];
-    size_t index_count = 0;
-    size_t mark = compiler->local_count;
     size_t hidden;
-    size_t i;
+    size_t mark;
+} PlaceReceiver;
+
+/* Snapshot the receiver place and push it as the receiver
+   operand. Returns 0 when the receiver is not a place
+   rooted at a local, emitting nothing. */
+static int place_receiver_begin(Compiler *compiler,
+                                FreyaIrExpr *expr,
+                                PlaceReceiver *place) {
     FreyaIrExpr *root = expr->left;
+    size_t index_count = 0;
+    size_t i;
+    if (root == NULL ||
+        (root->kind != FREYA_EXPR_FIELD &&
+         root->kind != FREYA_EXPR_INDEX)) {
+        return 0;
+    }
+    while (root->kind == FREYA_EXPR_FIELD ||
+           root->kind == FREYA_EXPR_INDEX) {
+        root = root->left;
+        if (root == NULL) {
+            return 0;
+        }
+    }
+    if (root->kind != FREYA_EXPR_NAME ||
+        !freya_compiler_resolve_local(compiler, root->text,
+                                      &place->root_slot)) {
+        return 0;
+    }
+    place->step_count = freya_compiler_collect_path_expr(
+        compiler, expr->left, place->steps, &place->root_slot);
+    place->mark = compiler->local_count;
+    freya_compiler_scope_enter(compiler);
+    for (i = 0; i < place->step_count; i++) {
+        if (place->steps[i].is_index) {
+            freya_compiler_compile_expr(compiler,
+                                        place->steps[i].index);
+            place->index_slots[index_count] =
+                freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(
+                compiler, place->index_slots[index_count],
+                expr->span);
+            index_count++;
+        }
+    }
+    index_count = 0;
+    for (i = 0; i < place->step_count; i++) {
+        if (place->steps[i].is_index) {
+            freya_compiler_emit_load_local(
+                compiler, place->index_slots[index_count++],
+                expr->span);
+        }
+    }
+    freya_compiler_emit_path_op(compiler, FREYA_OPCODE_LOAD_PATH,
+                                expr->span, place->steps,
+                                place->step_count,
+                                place->root_slot);
+    place->hidden = freya_compiler_declare_local(compiler, NULL);
+    freya_compiler_emit_store_local(compiler, place->hidden,
+                                    expr->span);
+    freya_compiler_emit_load_local(compiler, place->hidden,
+                                   expr->span);
+    return 1;
+}
+
+/* Store the mutated receiver back into its place. The
+   call result stays below the store operands. */
+static void place_receiver_store(Compiler *compiler,
+                                 FreyaIrExpr *expr,
+                                 PlaceReceiver *place) {
+    size_t index_count = 0;
+    size_t i;
+    freya_compiler_emit_load_local(compiler, place->hidden,
+                                   expr->span);
+    for (i = 0; i < place->step_count; i++) {
+        if (place->steps[i].is_index) {
+            freya_compiler_emit_load_local(
+                compiler, place->index_slots[index_count++],
+                expr->span);
+        }
+    }
+    freya_compiler_emit_path_op(compiler, FREYA_OPCODE_STORE_PATH,
+                                expr->span, place->steps,
+                                place->step_count,
+                                place->root_slot);
+}
+
+static void place_receiver_end(Compiler *compiler,
+                               FreyaIrExpr *expr,
+                               PlaceReceiver *place) {
+    freya_compiler_scope_leave(compiler, place->mark,
+                               expr->span);
+}
+
+static int compile_bare_place_core_method(Compiler *compiler,
+                                          FreyaIrExpr *expr) {
+    PlaceReceiver place;
+    size_t i;
     if (!is_mutating_core_method(expr->core_method) ||
         expr->left == NULL || expr->left->type == NULL ||
         expr->left->type->is_shared ||
         (expr->left->type->kind != FREYA_TYPE_ARRAY &&
          expr->left->type->kind != FREYA_TYPE_MAP &&
          expr->left->type->kind != FREYA_TYPE_SET) ||
-        (expr->left->kind != FREYA_EXPR_FIELD &&
-         expr->left->kind != FREYA_EXPR_INDEX)) {
+        !place_receiver_begin(compiler, expr, &place)) {
         return 0;
     }
-    while (root->kind == FREYA_EXPR_FIELD ||
-           root->kind == FREYA_EXPR_INDEX) {
-        root = root->left;
-        if (root == NULL) return 0;
-    }
-    if (root->kind != FREYA_EXPR_NAME ||
-        !freya_compiler_resolve_local(compiler, root->text,
-                                      &root_slot)) {
-        return 0;
-    }
-    step_count = freya_compiler_collect_path_expr(
-        compiler, expr->left, steps, &root_slot);
-    freya_compiler_scope_enter(compiler);
-    for (i = 0; i < step_count; i++) {
-        if (steps[i].is_index) {
-            freya_compiler_compile_expr(compiler, steps[i].index);
-            index_slots[index_count] =
-                freya_compiler_declare_local(compiler, NULL);
-            freya_compiler_emit_store_local(
-                compiler, index_slots[index_count], expr->span);
-            index_count++;
-        }
-    }
-    index_count = 0;
-    for (i = 0; i < step_count; i++) {
-        if (steps[i].is_index) {
-            freya_compiler_emit_load_local(
-                compiler, index_slots[index_count++], expr->span);
-        }
-    }
-    freya_compiler_emit_path_op(compiler, FREYA_OPCODE_LOAD_PATH,
-                                expr->span, steps, step_count,
-                                root_slot);
-    hidden = freya_compiler_declare_local(compiler, NULL);
-    freya_compiler_emit_store_local(compiler, hidden, expr->span);
-    freya_compiler_emit_load_local(compiler, hidden, expr->span);
     for (i = 0; i < expr->args.count; i++) {
         freya_compiler_compile_expr(
             compiler, *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
@@ -405,23 +468,12 @@ static int compile_bare_place_core_method(Compiler *compiler,
                             expr->span);
     freya_compiler_emit_u16(compiler, expr->args.count + 1,
                             expr->span);
-    freya_compiler_emit_u16(compiler, hidden, expr->span);
+    freya_compiler_emit_u16(compiler, place.hidden, expr->span);
     freya_compiler_emit_u16(compiler,
                             core_aux_index(compiler, expr),
                             expr->span);
-    /* The result stays below the store operands. */
-    freya_compiler_emit_load_local(compiler, hidden, expr->span);
-    index_count = 0;
-    for (i = 0; i < step_count; i++) {
-        if (steps[i].is_index) {
-            freya_compiler_emit_load_local(
-                compiler, index_slots[index_count++], expr->span);
-        }
-    }
-    freya_compiler_emit_path_op(compiler, FREYA_OPCODE_STORE_PATH,
-                                expr->span, steps, step_count,
-                                root_slot);
-    freya_compiler_scope_leave(compiler, mark, expr->span);
+    place_receiver_store(compiler, expr, &place);
+    place_receiver_end(compiler, expr, &place);
     return 1;
 }
 
@@ -1765,7 +1817,17 @@ static void compile_expr_inner(Compiler *compiler,
             expr->left->type->kind == FREYA_TYPE_DYNAMIC &&
             expr->core_method < 0) {
             size_t mark = compiler->local_count;
-            if (expr->receiver_is_reference) {
+            PlaceReceiver place;
+            int is_place = expr->receiver_is_place &&
+                           place_receiver_begin(compiler, expr,
+                                                &place);
+            if (is_place) {
+                /* A SHARED DYNAMIC receiver mutates through
+                   its shell, so the snapshot needs no store
+                   back; the place form only evaluates the
+                   path operands once, before the arguments,
+                   and bounds- or key-checks the place. */
+            } else if (expr->receiver_is_reference) {
                 size_t hidden;
                 freya_compiler_scope_enter(compiler);
                 freya_compiler_compile_expr(compiler, expr->left);
@@ -1787,7 +1849,9 @@ static void compile_expr_inner(Compiler *compiler,
             freya_compiler_emit_u16(compiler, expr->variant_index, expr->span);
             freya_compiler_emit_u16(compiler, expr->args.count, expr->span);
             freya_compiler_emit_byte(compiler, expr->inclusive ? 1 : 0, expr->span);
-            if (expr->receiver_is_reference) {
+            if (is_place) {
+                place_receiver_end(compiler, expr, &place);
+            } else if (expr->receiver_is_reference) {
                 freya_compiler_scope_leave(compiler, mark,
                                            expr->span);
             }
@@ -1903,7 +1967,13 @@ static void compile_expr_inner(Compiler *compiler,
         index = freya_compiler_find_function_index(compiler, expr->resolved_name);
         size_t writeback = 0xFFFFu;
         size_t mark = compiler->local_count;
-        if (expr->receiver_is_reference_self) {
+        PlaceReceiver place;
+        int is_place = 0;
+        if (expr->receiver_is_place &&
+            place_receiver_begin(compiler, expr, &place)) {
+            is_place = 1;
+            writeback = place.hidden;
+        } else if (expr->receiver_is_reference_self) {
             /* Reference self: the cell itself is the receiver
                and there is no write-back, so reentrant mutation
                is observed. */
@@ -1999,8 +2069,11 @@ static void compile_expr_inner(Compiler *compiler,
                      : expr->args.count + 1,
                  expr->span);
         freya_compiler_emit_u16(compiler, writeback, expr->span);
-        if (expr->receiver_is_reference &&
-            !expr->receiver_is_reference_self) {
+        if (is_place) {
+            place_receiver_store(compiler, expr, &place);
+            place_receiver_end(compiler, expr, &place);
+        } else if (expr->receiver_is_reference &&
+                   !expr->receiver_is_reference_self) {
             freya_compiler_scope_leave(compiler, mark, expr->span);
         }
         break;
@@ -2025,7 +2098,17 @@ size_t freya_compiler_collect_path_expr(Compiler *compiler,
             break;
         }
         step.is_index = target->kind == FREYA_EXPR_INDEX;
-        step.kind = step.is_index ? 1 : 0;
+        /* A map entry step carries its key operand like an
+           array index step; kind 3 tells the walk to find
+           the entry by key instead of by position. */
+        step.kind = step.is_index
+                        ? (target->left != NULL &&
+                                   target->left->type != NULL &&
+                                   target->left->type->kind ==
+                                       FREYA_TYPE_MAP
+                               ? 3
+                               : 1)
+                        : 0;
         step.field = 0;
         step.index = step.is_index ? target->right : NULL;
         if (!step.is_index) {

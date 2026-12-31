@@ -220,124 +220,19 @@ static FreyaType *closure_arg(FreyaChecker *checker, FreyaExpr *expr,
 }
 
 /* A mutating container method. A SHARED receiver mutates
-   through its shell and rebinds no place, so it follows
-   the map and set rule of today: an immutable binding, a
-   field, an element, and a temporary all mutate the one
-   shared value. A bare receiver copy-on-writes and the
-   updated spine stores back into the receiver place, so
-   that place must be assignable exactly as a BIND target:
-   a mutable or reference root, no immutable value field
-   on the path, and array elements only. */
+   through its shell and rebinds no place, so an immutable
+   binding, a field, an element, and a temporary all mutate
+   the one shared value. A bare receiver copy-on-writes and
+   the updated spine stores back into the receiver place,
+   so that place must be a mutable place under the same
+   rules as a MUTABLE VALUE SELF receiver. */
 static int mutable_receiver(FreyaChecker *checker, FreyaExpr *expr,
                             FreyaType *receiver) {
-    FreyaExpr *root = expr->left;
-    FreyaExpr *steps[128];
-    size_t step_count = 0;
-    size_t i;
-    const FreyaCheckerSymbol *symbol;
-    int capability;
-    int blocked_by_immutable_field = 0;
-    int final_is_reference_field = 0;
     if (receiver != NULL && receiver->is_shared) {
         return 1;
     }
-    if (expr->left->kind == FREYA_EXPR_FIELD &&
-        freya_checker_expr_is_reference_place(checker,
-                                              expr->left)) {
-        expr->receiver_is_reference = 1;
-        expr->left->is_reference_context = 1;
-        expr->left->reference_wrap = 0;
-        return 1;
-    }
-    while (root->kind == FREYA_EXPR_FIELD ||
-           root->kind == FREYA_EXPR_INDEX) {
-        if (step_count < sizeof steps / sizeof steps[0]) {
-            steps[step_count++] = root;
-        }
-        root = root->left;
-        if (root == NULL) break;
-    }
-    if (root == NULL || root->kind != FREYA_EXPR_NAME ||
-        root->text == NULL) {
-        freya_checker_diag(checker, expr->span,
-                           FREYA_DIAG_MUTABILITY_RECEIVER,
-                           "method '%s' mutates its receiver and must be "
-                           "called on a mutable variable, a reference "
-                           "binding, or a reference field",
-                           expr->text);
-        return 0;
-    }
-    symbol = freya_checker_lookup_symbol(checker, root->text,
-                                         root->span);
-    if (symbol == NULL) {
-        return 1;
-    }
-    capability = symbol->mutable || symbol->is_reference;
-    for (i = step_count; i-- > 0;) {
-        FreyaExpr *step = steps[i];
-        int is_final = i == 0;
-        if (step->kind == FREYA_EXPR_INDEX) {
-            const FreyaType *base =
-                step->left != NULL ? step->left->type : NULL;
-            if (base == NULL || base->kind != FREYA_TYPE_ARRAY) {
-                freya_checker_diag(
-                    checker, expr->span,
-                    FREYA_DIAG_MUTABILITY_RECEIVER,
-                    "method '%s' mutates its receiver and must be "
-                    "called on a mutable variable, a reference "
-                    "binding, or a reference field",
-                    expr->text);
-                return 0;
-            }
-            continue;
-        }
-        if (step->text != NULL && step->left != NULL &&
-            step->left->type != NULL &&
-            step->left->type->kind == FREYA_TYPE_STRUCT) {
-            const FreyaStructDecl *decl =
-                freya_checker_find_struct(
-                    checker, step->left->type->struct_name);
-            size_t f;
-            if (decl != NULL) {
-                for (f = 0; f < decl->fields.count; f++) {
-                    const FreyaStructField *field =
-                        (const FreyaStructField *)freya_vec_get(
-                            &decl->fields, f);
-                    if (strcmp(field->name, step->text) != 0) {
-                        continue;
-                    }
-                    if (field->is_reference) {
-                        if (is_final) {
-                            final_is_reference_field = 1;
-                        } else {
-                            capability = 1;
-                            blocked_by_immutable_field = 0;
-                        }
-                    } else if (!field->is_mutable) {
-                        blocked_by_immutable_field = 1;
-                    }
-                    break;
-                }
-            }
-        }
-    }
-    if (blocked_by_immutable_field &&
-        !final_is_reference_field) {
-        freya_checker_diag(
-            checker, expr->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
-            "method '%s' cannot mutate through an immutable "
-            "value field",
-            expr->text);
-        return 0;
-    }
-    if (!capability && !final_is_reference_field) {
-        freya_checker_diag_immutable(
-            checker, expr->span, root->text,
-            "method '%s' mutates '%s' but it is immutable",
-            expr->text, root->text);
-        return 0;
-    }
-    return 1;
+    return freya_checker_check_mutable_receiver(
+        checker, expr, expr->text, "mutates its receiver");
 }
 
 static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,

@@ -2139,6 +2139,7 @@ def asynchronous_cases():
             "\tRETURN x + 1\nEND FUNCTION work\n\n"
             "PRIVATE STRUCTURE Holder:\n"
             "\tPUBLIC MUTABLE VALUE FIELD task: Task OF integer\n"
+            "\tPUBLIC MUTABLE VALUE FIELD group: TaskGroup\n"
             "END STRUCTURE Holder\n\n"
             "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE "
             "Future OF integer:\n"
@@ -2147,23 +2148,28 @@ def asynchronous_cases():
             f"\ttasks.push(spawn_task(work({value})))\n"
             "\ttasks.push(spawn_task(work(20)))\n"
             "\tMUTABLE VALUE VARIABLE holder: Holder = NEW Holder(task: "
-            "spawn_task(work(30)))\n"
+            "spawn_task(work(30)), group: NEW TaskGroup())\n"
             "\tIMMUTABLE REFERENCE VARIABLE alias: Task OF integer = "
             "holder.task\n"
             "\tMUTABLE VALUE VARIABLE total: integer = AWAIT alias\n"
             "\tFOR IMMUTABLE VALUE task: Task OF integer IN tasks:\n"
             "\t\tBIND total + AWAIT task TO total\n\t  END\n"
-            "\tMUTABLE VALUE VARIABLE group: TaskGroup = NEW TaskGroup()\n"
             "\tIMMUTABLE VALUE VARIABLE grouped: Task OF integer = "
-            "group.spawn(work(40))\n"
-            "\tDEFER AWAIT group.join()\n"
+            "holder.group.spawn(work(40))\n"
+            "\tDEFER AWAIT holder.group.join()\n"
+            "\tMUTABLE VALUE VARIABLE groups: ARRAY OF TaskGroup = "
+            "ARRAY NEW TaskGroup() END\n"
+            "\tIMMUTABLE VALUE VARIABLE element: Task OF integer = "
+            "(groups AT 0).spawn(work(60))\n"
+            "\tAWAIT (groups AT 0).join()\n"
+            "\tBIND total + AWAIT element TO total\n"
             "\tIMMUTABLE VALUE VARIABLE deferred: Task OF integer = "
             "spawn_task(work(50))\n"
             "\tDEFER print(AWAIT deferred)\n"
             "\tRETURN total + AWAIT grouped\nEND FUNCTION run\n\n"
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(block_on_task(run()))\nEND FUNCTION main\n",
-            f"51\n{value + 94}\n"))
+            f"51\n{value + 155}\n"))
     return cases
 
 

@@ -679,6 +679,23 @@ static int own_can_remove(Own *own, int entry,
     return 1;
 }
 
+/* Whether a place path steps through a dynamic index or
+   map key, so the exact element cannot be tracked. */
+static int own_place_dynamic_index(FreyaExpr *expr) {
+    while (expr != NULL &&
+           (expr->kind == FREYA_EXPR_FIELD ||
+            expr->kind == FREYA_EXPR_INDEX)) {
+        if (expr->kind == FREYA_EXPR_INDEX &&
+            (expr->right == NULL ||
+             (expr->right->kind != FREYA_EXPR_INTEGER &&
+              expr->right->kind != FREYA_EXPR_STRING))) {
+            return 1;
+        }
+        expr = expr->left;
+    }
+    return 0;
+}
+
 static int own_method_call(Own *own, FreyaExpr *expr, int ctx) {
     FreyaExpr *receiver = expr->left;
     int receiver_kind =
@@ -718,6 +735,16 @@ static int own_method_call(Own *own, FreyaExpr *expr, int ctx) {
                          "transferred",
                          own->items[entry].name);
             }
+        } else if (own_place_dynamic_index(receiver)) {
+            own_diag(own, expr->span,
+                     "cannot spawn into a task group through "
+                     "a dynamic index: the group cannot be "
+                     "tracked; spawn through a literal "
+                     "element or a field");
+            own_expr(own, receiver->left, CTX_BORROW);
+            if (receiver->kind == FREYA_EXPR_INDEX) {
+                own_expr(own, receiver->right, CTX_CONSUME);
+            }
         } else {
             own_expr(own, receiver, CTX_BORROW);
         }
@@ -739,6 +766,16 @@ static int own_method_call(Own *own, FreyaExpr *expr, int ctx) {
                          own->items[entry].name);
             } else {
                 own_consume_entry(own, entry, expr->span);
+            }
+        } else if (own_place_dynamic_index(receiver)) {
+            own_diag(own, expr->span,
+                     "cannot join a task group through a "
+                     "dynamic index: the group cannot be "
+                     "tracked; join a literal element or a "
+                     "field, or iterate the container");
+            own_expr(own, receiver->left, CTX_BORROW);
+            if (receiver->kind == FREYA_EXPR_INDEX) {
+                own_expr(own, receiver->right, CTX_CONSUME);
             }
         } else {
             own_expr(own, receiver, CTX_CONSUME);

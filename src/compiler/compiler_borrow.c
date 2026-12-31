@@ -234,7 +234,8 @@ static int borrow_scan_place_path(BorrowScan *scan,
             node->is_reference_result || node->identity_equality ||
             node->trait_name != NULL ||
             node->receiver_is_reference ||
-            node->receiver_is_reference_self || node->left == NULL) {
+            node->receiver_is_reference_self ||
+            node->receiver_is_place || node->left == NULL) {
             return -1;
         }
         node = node->left;
@@ -281,7 +282,8 @@ static int borrow_scan_expr(BorrowScan *scan,
     if (expr->is_reference_context || expr->reference_wrap ||
         expr->identity_equality || expr->trait_name != NULL ||
         expr->receiver_is_reference ||
-        expr->receiver_is_reference_self) {
+        expr->receiver_is_reference_self ||
+        expr->receiver_is_place) {
         return 0;
     }
     if (expr->kind == FREYA_EXPR_FIELD ||

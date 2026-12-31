@@ -267,6 +267,8 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                         peek_u16(chunk, offset + 4 + i * 3 + 1);
                     if (is_index == 1) {
                         fprintf(out, "%sindex", i == 0 ? "" : " ");
+                    } else if (is_index == 3) {
+                        fprintf(out, "%smap", i == 0 ? "" : " ");
                     } else if (is_index == 2) {
                         fprintf(out, "%spayload", i == 0 ? "" : " ");
                     } else {

@@ -636,13 +636,23 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         }
         for (i = 0; i < steps; i++) {
             uint8_t kind = chunk->code[offset + 5 + i * 3];
-            if (kind > (opcode == FREYA_OPCODE_STORE_PATH ||
-                                opcode == FREYA_OPCODE_STORE_PATH_RAW
-                            ? 1
-                            : 2)) {
+            /* A map entry step (kind 3) is admitted for the
+               place load and store a mutating method
+               receiver emits; the inline walks decline it
+               and the shared handler finds the entry. */
+            if (kind == 3) {
+                if (opcode != FREYA_OPCODE_LOAD_PATH &&
+                    opcode != FREYA_OPCODE_STORE_PATH) {
+                    return 0;
+                }
+            } else if (kind > (opcode == FREYA_OPCODE_STORE_PATH ||
+                                       opcode ==
+                                           FREYA_OPCODE_STORE_PATH_RAW
+                                   ? 1
+                                   : 2)) {
                 return 0;
             }
-            indexes += kind == 1;
+            indexes += kind == 1 || kind == 3;
         }
         if (opcode == FREYA_OPCODE_LOAD_REFERENCE_PATH ||
             opcode == FREYA_OPCODE_LOAD_PATH ||

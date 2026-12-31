@@ -77,6 +77,9 @@ static void print_expr(FILE *out, const FreyaIrExpr *expr, int depth) {
     } else if (expr->receiver_is_reference) {
         fputs(" reference-receiver", out);
     }
+    if (expr->receiver_is_place) {
+        fputs(" place-receiver", out);
+    }
     if (expr->type != NULL) {
         fprintf(out, " : %s",
                 freya_ir_type_name(expr->type, type_buffer,

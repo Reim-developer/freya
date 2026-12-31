@@ -688,6 +688,9 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
         return 0;
     }
     for (i = 0; i < steps; i++) {
+        if (chunk->code[offset + 5 + i * 3] == 3) {
+            return 0; /* map entry step: shared handler */
+        }
         if (chunk->code[offset + 5 + i * 3] == 1) {
             indexes++;
         }

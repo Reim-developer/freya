@@ -519,7 +519,7 @@ static const FreyaDiagCodeInfo DIAG_CODES[] = {
      "declare the binding with 'MUTABLE VALUE VARIABLE' to allow mutation"},
     {FREYA_DIAG_MUTABILITY_RECEIVER, "E0602", "mutating method on an immutable receiver",
      "receiver is not mutable",
-     "call the method on a 'MUTABLE VALUE VARIABLE' binding"},
+     "call the method on a mutable variable or a mutable place"},
     {FREYA_DIAG_PRIVACY_PRIVATE, "E0701", "private member access",
      "private member",
      "declare the member 'PUBLIC' or access it from inside the declaring module or class body"},

@@ -257,6 +257,7 @@ static FreyaExpr *wrap_coercion(FreyaChecker *checker, FreyaExpr *expr,
     expr->identity_equality = 0;
     expr->receiver_is_reference = 0;
     expr->receiver_is_reference_self = 0;
+    expr->receiver_is_place = 0;
     freya_vec_init(&expr->args, sizeof(FreyaExpr *));
     freya_vec_init(&expr->fields, sizeof(FreyaFieldInit));
     freya_vec_init(&expr->type_args, sizeof(FreyaType *));

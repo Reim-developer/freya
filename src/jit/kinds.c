@@ -1201,7 +1201,8 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
             return 0;
         }
         for (i = 0; i < steps; i++) {
-            indexes += chunk->code[offset + 5 + i * 3] == 1;
+            indexes += chunk->code[offset + 5 + i * 3] == 1 ||
+                       chunk->code[offset + 5 + i * 3] == 3;
         }
         if (opcode == FREYA_OPCODE_STORE_PATH ||
             opcode == FREYA_OPCODE_STORE_PATH_RAW) {

@@ -27,11 +27,22 @@
    Stores and consumptions that cannot be tracked (SHARED
    containers, dynamic map keys and indexes, reference
    parameters and captures, map get, clone and share) are
-   plain checker errors. The teeth are behavioral in the VM
-   and the JIT: without place tracking the drop, overwrite,
-   and clear cases compile; without alias resolution the
+   plain checker errors. A group spawns and joins directly
+   through its place (a struct field, an array element, a
+   map entry, a tuple element) with no reference alias
+   workaround: a MUTABLE VALUE SELF method, a property
+   setter, a trait or dynamic method, and a mutating core
+   method all write back into a mutable place, which is a
+   mutable or reference root through mutable fields, tuple
+   elements, array elements, and map entries, and nothing
+   else. The teeth are behavioral in the VM and the JIT:
+   without place tracking the drop, overwrite, and clear
+   cases compile; without alias resolution the
    spawn-after-join cases compile; without deferred
-   consumption the DEFER cases are double consumptions. */
+   consumption the DEFER cases are double consumptions;
+   without place write-back the advance cases read the old
+   value back, and without copy-on-write on the store the
+   alias case observes the mutation. */
 
 static void expect_both_modes(const char *source,
                               const char *expected) {
@@ -43,17 +54,23 @@ static void expect_both_modes(const char *source,
     TEST_ASSERT_EQUAL_STRING(expected, vm.output);
 }
 
-static void expect_plain_error(const char *source,
-                               const char *needle) {
+static void expect_error_code(const char *source,
+                              const char *needle,
+                              const char *code) {
     RunResult result = run_source(source);
     TEST_ASSERT_EQUAL_INT_MESSAGE(1, result.status,
                                   result.diagnostics);
     TEST_ASSERT_NOT_NULL_MESSAGE(
         strstr(result.diagnostics, needle), result.diagnostics);
     TEST_ASSERT_NOT_NULL_MESSAGE(
-        strstr(result.diagnostics, "E1604"), result.diagnostics);
+        strstr(result.diagnostics, code), result.diagnostics);
     /* Plain errors only: no migration hint. */
     TEST_ASSERT_NULL(strstr(result.diagnostics, "instead"));
+}
+
+static void expect_plain_error(const char *source,
+                               const char *needle) {
+    expect_error_code(source, needle, "E1604");
 }
 
 static const char *head =
@@ -78,7 +95,67 @@ static const char *head =
     "PRIVATE STRUCTURE Bag:\n"
     "\tPUBLIC MUTABLE VALUE FIELD tasks: ARRAY OF "
     "(Task OF integer)\n"
-    "END STRUCTURE Bag\n";
+    "END STRUCTURE Bag\n"
+    "PRIVATE STRUCTURE GroupBag:\n"
+    "\tPUBLIC MUTABLE VALUE FIELD groups: ARRAY OF "
+    "TaskGroup\n"
+    "END STRUCTURE GroupBag\n"
+    "PRIVATE STRUCTURE ImmutableGroupHolder:\n"
+    "\tPUBLIC IMMUTABLE VALUE FIELD group: TaskGroup\n"
+    "END STRUCTURE ImmutableGroupHolder\n"
+    "PRIVATE TRAIT Bump:\n"
+    "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: SELF) "
+    "RETURNS IMMUTABLE VALUE integer\n"
+    "END TRAIT Bump\n"
+    "PRIVATE STRUCTURE Counter:\n"
+    "\tPUBLIC MUTABLE VALUE FIELD current: integer\n"
+    "END STRUCTURE Counter\n"
+    "IMPLEMENT Counter:\n"
+    "\tPUBLIC FUNCTION advance(MUTABLE VALUE SELF: "
+    "Counter) RETURNS IMMUTABLE VALUE integer:\n"
+    "\t\tBIND SELF.current + 1 TO SELF.current\n"
+    "\t\tRETURN SELF.current\n"
+    "\t  END FUNCTION advance\n"
+    "END IMPLEMENT Counter\n"
+    "IMPLEMENT Bump FOR Counter:\n"
+    "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Counter) "
+    "RETURNS IMMUTABLE VALUE integer:\n"
+    "\t\tBIND SELF.current + 1 TO SELF.current\n"
+    "\t\tRETURN SELF.current\n"
+    "\t  END FUNCTION bump\n"
+    "END IMPLEMENT Counter\n"
+    "PRIVATE STRUCTURE CounterHolder:\n"
+    "\tPUBLIC MUTABLE VALUE FIELD counter: Counter\n"
+    "\tPUBLIC MUTABLE VALUE FIELD counters: ARRAY OF "
+    "Counter\n"
+    "\tPUBLIC MUTABLE VALUE FIELD by_name: Map OF string "
+    "TO Counter\n"
+    "\tPUBLIC MUTABLE VALUE FIELD dynamic_counter: "
+    "SHARED DYNAMIC Bump\n"
+    "END STRUCTURE CounterHolder\n"
+    "PRIVATE STRUCTURE ImmutableCounterHolder:\n"
+    "\tPUBLIC IMMUTABLE VALUE FIELD counter: Counter\n"
+    "END STRUCTURE ImmutableCounterHolder\n"
+    "PRIVATE CLASS Box:\n"
+    "\tPRIVATE MUTABLE VALUE FIELD n: integer\n"
+    "\tEXPORT CONSTRUCTOR(IMMUTABLE VALUE n: integer):\n"
+    "\t\tBIND n TO SELF.n\n"
+    "\tEND CONSTRUCTOR\n"
+    "\tEXPORT PROPERTY doubled: IMMUTABLE VALUE integer:\n"
+    "\t\tRETURN SELF.n * 2\n"
+    "\tEND PROPERTY doubled\n"
+    "\tEXPORT PROPERTY doubled SET(IMMUTABLE VALUE "
+    "value: integer):\n"
+    "\t\tBIND value / 2 TO SELF.n\n"
+    "\tEND PROPERTY doubled\n"
+    "\tEXPORT FUNCTION get(IMMUTABLE VALUE SELF: SELF) "
+    "RETURNS IMMUTABLE VALUE integer:\n"
+    "\t\tRETURN SELF.n\n"
+    "\tEND FUNCTION get\n"
+    "END CLASS Box\n"
+    "PRIVATE STRUCTURE BoxHolder:\n"
+    "\tPUBLIC MUTABLE VALUE FIELD box: Box\n"
+    "END STRUCTURE BoxHolder\n";
 
 static char source_buffer[16384];
 
@@ -154,11 +231,9 @@ void test_regression_249_task_ownership_places(void) {
             "\tBIND total + AWAIT drain(bag.tasks) TO total\n"
             "\tMUTABLE VALUE VARIABLE groups: GroupHolder = "
             "NEW GroupHolder(group: NEW TaskGroup())\n"
-            "\tIMMUTABLE REFERENCE VARIABLE group_alias: "
-            "TaskGroup = groups.group\n"
             "\tIMMUTABLE VALUE VARIABLE grouped: Task OF "
-            "integer = group_alias.spawn(work(60))\n"
-            "\tAWAIT group_alias.join()\n"
+            "integer = groups.group.spawn(work(60))\n"
+            "\tAWAIT groups.group.join()\n"
             "\tRETURN total + AWAIT grouped\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
@@ -166,6 +241,99 @@ void test_regression_249_task_ownership_places(void) {
             "\tprint(block_on_task(run()))\n"
             "END FUNCTION main\n"),
         "221\n");
+
+    /* A group spawns and joins directly through its place:
+       a struct field, an array element, a map entry, a
+       tuple element, and a nested field element, with a
+       deferred join through a field and a reference alias
+       still naming the same place. No alias workaround is
+       needed to reach a stored group. */
+    expect_both_modes(
+        run_body(
+            "\tMUTABLE VALUE VARIABLE holder: GroupHolder = "
+            "NEW GroupHolder(group: NEW TaskGroup())\n"
+            "\tIMMUTABLE VALUE VARIABLE a: Task OF integer = "
+            "holder.group.spawn(work(1))\n"
+            "\tDEFER AWAIT holder.group.join()\n"
+            "\tprint(AWAIT a)\n"
+            "\tMUTABLE VALUE VARIABLE groups: ARRAY OF "
+            "TaskGroup = ARRAY NEW TaskGroup() END\n"
+            "\tIMMUTABLE VALUE VARIABLE b: Task OF integer = "
+            "(groups AT 0).spawn(work(2))\n"
+            "\tAWAIT (groups AT 0).join()\n"
+            "\tprint(AWAIT b)\n"
+            "\tMUTABLE VALUE VARIABLE by_name: Map OF string "
+            "TO TaskGroup = Map OF string TO TaskGroup "
+            "{ \"g\": NEW TaskGroup() }\n"
+            "\tIMMUTABLE VALUE VARIABLE c: Task OF integer = "
+            "(by_name AT \"g\").spawn(work(3))\n"
+            "\tAWAIT (by_name AT \"g\").join()\n"
+            "\tprint(AWAIT c)\n"
+            "\tMUTABLE VALUE VARIABLE pair: (TaskGroup, "
+            "integer) = (NEW TaskGroup(), 0)\n"
+            "\tIMMUTABLE VALUE VARIABLE d: Task OF integer = "
+            "pair.0.spawn(work(4))\n"
+            "\tAWAIT pair.0.join()\n"
+            "\tprint(AWAIT d)\n"
+            "\tMUTABLE VALUE VARIABLE bag: GroupBag = "
+            "NEW GroupBag(groups: ARRAY NEW TaskGroup() "
+            "END)\n"
+            "\tIMMUTABLE VALUE VARIABLE e: Task OF integer = "
+            "(bag.groups AT 0).spawn(work(5))\n"
+            "\tAWAIT (bag.groups AT 0).join()\n"
+            "\tprint(AWAIT e)\n"
+            "\tMUTABLE VALUE VARIABLE aliased: GroupHolder = "
+            "NEW GroupHolder(group: NEW TaskGroup())\n"
+            "\tIMMUTABLE REFERENCE VARIABLE alias: TaskGroup "
+            "= aliased.group\n"
+            "\tIMMUTABLE VALUE VARIABLE f: Task OF integer = "
+            "alias.spawn(work(6))\n"
+            "\tAWAIT alias.join()\n"
+            "\tprint(AWAIT f)\n"),
+        "2\n3\n4\n5\n6\n7\n");
+
+    /* A mutable place receiver writes back for every
+       mutating method form: an inherent method through a
+       field, an array element, and a map entry, a trait
+       method and a dynamic method through a field, a
+       property setter through a nested field, and a core
+       container method through a map entry. A bare alias
+       copy does not observe the mutation. */
+    expect_both_modes(
+        with_head(
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+            "void:\n"
+            "\tMUTABLE VALUE VARIABLE holder: CounterHolder = "
+            "NEW CounterHolder(counter: NEW Counter(current: "
+            "1), counters: ARRAY NEW Counter(current: 10) "
+            "END, by_name: Map OF string TO Counter "
+            "{ \"c\": NEW Counter(current: 100) }, "
+            "dynamic_counter: NEW Counter(current: 1000) AS "
+            "SHARED DYNAMIC Bump)\n"
+            "\tprint(holder.counter.advance())\n"
+            "\tprint((holder.counters AT 0).advance())\n"
+            "\tprint((holder.by_name AT \"c\").advance())\n"
+            "\tprint(holder.counter.bump())\n"
+            "\tprint(holder.dynamic_counter.bump())\n"
+            "\tprint(holder.dynamic_counter.bump())\n"
+            "\tprint(holder.counter.current)\n"
+            "\tprint((holder.counters AT 0).current)\n"
+            "\tprint((holder.by_name AT \"c\").current)\n"
+            "\tMUTABLE VALUE VARIABLE alias: ARRAY OF "
+            "Counter = holder.counters\n"
+            "\tprint((holder.counters AT 0).advance())\n"
+            "\tprint((alias AT 0).current)\n"
+            "\tMUTABLE VALUE VARIABLE boxes: BoxHolder = "
+            "NEW BoxHolder(box: NEW Box(5))\n"
+            "\tBIND 50 TO boxes.box.doubled\n"
+            "\tprint(boxes.box.get())\n"
+            "\tMUTABLE VALUE VARIABLE lists: Map OF string "
+            "TO (ARRAY OF integer) = Map OF string TO "
+            "(ARRAY OF integer) { \"a\": ARRAY 1 END }\n"
+            "\t(lists AT \"a\").push(2)\n"
+            "\tprint(len(lists AT \"a\"))\n"
+            "END FUNCTION main\n"),
+        "2\n11\n101\n3\n1001\n1002\n3\n11\n101\n12\n11\n25\n2\n");
 
     /* Reading an element into a binding transfers the
        obligation out; a reference alias borrows and then
@@ -471,4 +639,128 @@ void test_regression_249_task_ownership_places(void) {
             "(Task OF integer) = ARRAY END\n"
             "\tDEFER tasks.push(spawn_task(work(1)))\n"),
         "cannot be stored inside DEFER");
+    /* Spawning and joining through a place is tracked
+       exactly as through a binding, and a dynamic index
+       names no trackable group. */
+    expect_plain_error(
+        run_body(
+            "\tMUTABLE VALUE VARIABLE groups: ARRAY OF "
+            "TaskGroup = ARRAY NEW TaskGroup() END\n"
+            "\tAWAIT (groups AT 0).join()\n"
+            "\tIMMUTABLE VALUE VARIABLE task: Task OF integer "
+            "= (groups AT 0).spawn(work(1))\n"
+            "\tprint(AWAIT task)\n"),
+        "cannot spawn into task group 'groups AT 0' after "
+        "it was joined");
+    expect_plain_error(
+        run_body(
+            "\tMUTABLE VALUE VARIABLE by_name: Map OF string "
+            "TO TaskGroup = Map OF string TO TaskGroup "
+            "{ \"g\": NEW TaskGroup() }\n"
+            "\tdetach_group(by_name AT \"g\")\n"
+            "\tIMMUTABLE VALUE VARIABLE task: Task OF integer "
+            "= (by_name AT \"g\").spawn(work(1))\n"
+            "\tprint(AWAIT task)\n"),
+        "cannot spawn into task group 'by_name AT \"g\"' "
+        "after it was joined");
+    expect_plain_error(
+        run_body(
+            "\tMUTABLE VALUE VARIABLE holder: GroupHolder = "
+            "NEW GroupHolder(group: NEW TaskGroup())\n"
+            "\tAWAIT holder.group.join()\n"
+            "\tAWAIT holder.group.join()\n"),
+        "already consumed");
+    expect_plain_error(
+        run_body(
+            "\tMUTABLE VALUE VARIABLE groups: ARRAY OF "
+            "TaskGroup = ARRAY NEW TaskGroup() END\n"
+            "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
+            "\tIMMUTABLE VALUE VARIABLE task: Task OF integer "
+            "= (groups AT i).spawn(work(1))\n"
+            "\tAWAIT (groups AT 0).join()\n"
+            "\tprint(AWAIT task)\n"),
+        "cannot spawn into a task group through a dynamic "
+        "index");
+    expect_plain_error(
+        run_body(
+            "\tMUTABLE VALUE VARIABLE groups: ARRAY OF "
+            "TaskGroup = ARRAY NEW TaskGroup() END\n"
+            "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
+            "\tAWAIT (groups AT i).join()\n"),
+        "cannot join a task group through a dynamic index");
+    expect_plain_error(
+        run_body(
+            "\tMUTABLE VALUE VARIABLE holder: GroupHolder = "
+            "NEW GroupHolder(group: NEW TaskGroup())\n"
+            "\tDEFER AWAIT holder.group.join()\n"
+            "\tDEFER detach_group(holder.group)\n"),
+        "already consumed by a DEFER cleanup");
+
+    /* A mutable place is explicit: an immutable root, an
+       immutable value field, and a temporary have no place
+       the write-back could land, for a group and for an
+       ordinary mutable-self method alike. */
+    expect_error_code(
+        run_body(
+            "\tIMMUTABLE VALUE VARIABLE holder: GroupHolder "
+            "= NEW GroupHolder(group: NEW TaskGroup())\n"
+            "\tIMMUTABLE VALUE VARIABLE task: Task OF integer "
+            "= holder.group.spawn(work(1))\n"
+            "\tprint(AWAIT task)\n"),
+        "takes mutable variable self but 'holder' is "
+        "immutable",
+        "E0601");
+    expect_error_code(
+        run_body(
+            "\tMUTABLE VALUE VARIABLE holder: "
+            "ImmutableGroupHolder = NEW "
+            "ImmutableGroupHolder(group: NEW TaskGroup())\n"
+            "\tIMMUTABLE VALUE VARIABLE task: Task OF integer "
+            "= holder.group.spawn(work(1))\n"
+            "\tprint(AWAIT task)\n"),
+        "cannot mutate through an immutable value field",
+        "E0601");
+    expect_error_code(
+        run_body(
+            "\tIMMUTABLE VALUE VARIABLE task: Task OF integer "
+            "= NEW TaskGroup().spawn(work(1))\n"
+            "\tprint(AWAIT task)\n"),
+        "must be called on a mutable place",
+        "E0602");
+    expect_error_code(
+        with_head(
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+            "void:\n"
+            "\tIMMUTABLE VALUE VARIABLE holder: "
+            "CounterHolder = NEW CounterHolder(counter: "
+            "NEW Counter(current: 1), counters: ARRAY END, "
+            "by_name: Map OF string TO Counter { }, "
+            "dynamic_counter: NEW Counter(current: 0) AS "
+            "SHARED DYNAMIC Bump)\n"
+            "\tprint(holder.counter.advance())\n"
+            "END FUNCTION main\n"),
+        "takes mutable variable self but 'holder' is "
+        "immutable",
+        "E0601");
+    expect_error_code(
+        with_head(
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+            "void:\n"
+            "\tMUTABLE VALUE VARIABLE holder: "
+            "ImmutableCounterHolder = NEW "
+            "ImmutableCounterHolder(counter: NEW "
+            "Counter(current: 1))\n"
+            "\tprint(holder.counter.advance())\n"
+            "END FUNCTION main\n"),
+        "cannot mutate through an immutable value field",
+        "E0601");
+    expect_error_code(
+        with_head(
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE "
+            "void:\n"
+            "\tprint(NEW Counter(current: 1).advance())\n"
+            "END FUNCTION main\n"),
+        "must be called on a mutable place",
+        "E0602");
+
 }

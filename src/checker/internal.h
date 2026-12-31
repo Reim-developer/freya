@@ -483,6 +483,9 @@ void freya_checker_check_receiver_mode(FreyaChecker *checker,
                                        const FreyaParam *self_param,
                                        const char *method_name,
                                        int allow_reference_self);
+int freya_checker_check_mutable_receiver(
+    FreyaChecker *checker, FreyaExpr *expr,
+    const char *method_name, const char *requirement);
 FreyaType *freya_checker_analyze_assignment(FreyaChecker *checker,
                                             FreyaStmt *stmt);
 int freya_checker_type_is_result(const FreyaType *type);

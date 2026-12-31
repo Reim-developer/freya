@@ -568,6 +568,7 @@ static FreyaIrExpr *lower_expr(Lower *lower, const FreyaExpr *expr) {
     out->receiver_is_reference = expr->receiver_is_reference;
     out->receiver_is_reference_self =
         expr->receiver_is_reference_self;
+    out->receiver_is_place = expr->receiver_is_place;
     return out;
 }
 

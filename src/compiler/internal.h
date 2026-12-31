@@ -21,7 +21,9 @@
    generic names leak into the static library symbol table. */
 
 /* One step of a place path from a root local. Kinds match the
-   path opcode encoding: 0 field/tuple, 1 index, 2 enum payload. */
+   path opcode encoding: 0 field/tuple, 1 array index, 2 enum
+   payload, 3 map entry. Array index and map entry steps carry
+   an index or key operand on the stack in path order. */
 typedef struct {
     int is_index;
     int kind;

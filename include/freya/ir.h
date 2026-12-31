@@ -224,6 +224,7 @@ struct FreyaIrExpr {
     int identity_equality;
     int receiver_is_reference;
     int receiver_is_reference_self;
+    int receiver_is_place;
 };
 
 typedef struct {
