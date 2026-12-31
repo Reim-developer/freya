@@ -185,13 +185,13 @@ on hash values; hash-flooding resistance is not claimed.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "b": 2, "a": 1 }
+    MUTABLE VALUE VARIABLE scores: Map OF string TO integer = Map OF string TO integer { "b": 2, "a": 1 }
     print(scores.get_or("z", 7))
     print(scores.insert("b", 20).value_or(0))
     print(scores AT "b")
     print(scores.keys() AT 0)
     print(scores.contains_key("a"))
-    IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 3, 1, 3 }
+    MUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 3, 1, 3 }
     print(len(seen))
     print(seen.add(1))
     print(seen.add(2))

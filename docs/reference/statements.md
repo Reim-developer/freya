@@ -224,7 +224,7 @@ advances in place; a temporary iterator is owned by the loop.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3 END
+    MUTABLE VALUE VARIABLE xs: SHARED ARRAY OF integer = ARRAY 1, 2, 3 END AS SHARED ARRAY OF integer
     FOR IMMUTABLE VALUE x: integer IN xs:
         IF x EQUAL 1:
             BIND 20 TO xs AT 1

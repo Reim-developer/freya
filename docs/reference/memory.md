@@ -244,7 +244,7 @@ long-running program that drops its references runs in bounded
 memory.
 
 Reference cycles are collected automatically. A cycle is
-constructible, for example a `STRUCTURE Node` with an `items: ARRAY OF Node`
+constructible, for example a `STRUCTURE Node` with an `items: SHARED ARRAY OF Node`
 field stored into its own array; when the last external reference
 to such a cycle goes away, the cycle collector reclaims it without
 user action. A cycle that is still reachable is never collected,
@@ -259,14 +259,14 @@ correctness.
 
 ```freya run
 PRIVATE STRUCTURE Node:
-    PUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node
+    PUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node
     PUBLIC MUTABLE VALUE FIELD value: integer
 END STRUCTURE Node
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE total: integer = 0
     FOR IMMUTABLE VALUE i: integer IN 0..1000:
-        MUTABLE VALUE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END
+        MUTABLE VALUE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: i) END
         BIND nodes TO nodes AT 0.items
         BIND total + nodes AT 0.items AT 0.value TO total
       END
