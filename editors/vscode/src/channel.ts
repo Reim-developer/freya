@@ -7,10 +7,13 @@ import * as path from "node:path";
  * prerelease), and the language server binary it launches is
  * selected independently through the same channel names. A
  * candidate is only ever launched after it has been verified
- * to exist as a file: a bare name is searched on the `PATH`,
- * a path-like value is checked as written, and a configured
- * but missing value falls through to the next step instead
- * of failing the launch. The chain, in order:
+ * to exist as a file: a bare name is searched on the `PATH`
+ * and a path-like value is checked as written. A configured
+ * value that does not resolve fails the launch naming the
+ * setting: an explicit path is the user's instruction, and
+ * silently launching a different binary would mask the
+ * misconfiguration. Only unset values discover. The chain,
+ * in order:
  *
  * 1. The explicit `freya.server.path`.
  * 2. The channel path (`freya.server.stablePath` on the
@@ -37,7 +40,11 @@ import * as path from "node:path";
  *
  * When nothing exists, resolution fails with the ordered
  * list of every location searched, so the caller can name
- * them instead of surfacing a raw spawn error.
+ * them instead of surfacing a raw spawn error. A failure
+ * from a configured value names that setting and value in
+ * `invalidSetting`, and its searched list holds only the
+ * locations that value was checked at: nothing behind it
+ * was searched, let alone launched.
  *
  * Arguments follow the resolved command kind. `freya-lsp`
  * takes `--stdio`; `freya` takes the `lsp` subcommand and
@@ -85,19 +92,25 @@ export interface ServerSelectionInput {
      * `channel` is `undefined`.
      */
     readonly extensionVersion: string;
-    /** `freya.server.path`; empty means "use the channel". */
+    /**
+     * `freya.server.path`; empty means "use the channel".
+     * A non-empty value that does not resolve fails
+     * resolution instead of falling through to discovery.
+     */
     readonly explicitPath: string;
     /**
      * `freya.server.stablePath`; empty means "search the
      * `PATH` for `freya-lsp`, then keep discovering". The
      * historical value `freya-lsp` means the same `PATH`
-     * search, checked at the channel step.
+     * search, checked at the channel step. A non-empty
+     * value that does not resolve fails resolution.
      */
     readonly stablePath: string;
     /**
      * `freya.server.nightlyPath`; empty means "nightly
      * install convention, then `freya-lsp-nightly` on the
-     * `PATH`, then keep discovering".
+     * `PATH`, then keep discovering". A non-empty value
+     * that does not resolve fails resolution.
      */
     readonly nightlyPath: string;
     /** `freya.server.args` as configured, default included. */
@@ -138,6 +151,15 @@ export interface ServerResolutionFailure {
     readonly channel: FreyaChannel;
     /** Every location checked, in chain order. */
     readonly searched: readonly string[];
+    /**
+     * The configured setting whose non-empty value did
+     * not resolve, when that is why resolution failed:
+     * no later step was searched. `undefined` when
+     * discovery ran to the end and found nothing.
+     */
+    readonly invalidSetting:
+        | { readonly setting: string; readonly value: string }
+        | undefined;
 }
 
 export type ServerResolution =
@@ -323,13 +345,33 @@ export function resolveServer(
         return undefined;
     };
 
-    // 1. Explicit server path.
+    const invalid = (
+        setting: string,
+        value: string,
+    ): ServerResolutionFailure => ({
+        ok: false,
+        channel,
+        searched,
+        invalidSetting: { setting, value },
+    });
+
+    // 1. Explicit server path. A configured value that
+    // does not resolve is an error, never a fallthrough:
+    // launching whatever discovery finds behind it would
+    // run a different server than the one named. A
+    // whitespace-only value is configured and invalid;
+    // only the empty value means "use the channel".
     const explicit = input.explicitPath.trim();
     if (explicit !== "") {
         const command = checkConfigured(explicit);
         if (command !== undefined) {
             return found(command, "explicit");
         }
+        return invalid("freya.server.path", explicit);
+    }
+    if (input.explicitPath !== "") {
+        return invalid(
+            "freya.server.path", input.explicitPath);
     }
 
     // 2. Channel path. An empty stable path keeps the
@@ -337,15 +379,24 @@ export function resolveServer(
     // empty nightly path defers its historical default,
     // freya-lsp-nightly on the PATH, until after the
     // nightly install convention below.
-    const channelPath = (channel === "stable"
+    const channelSetting = channel === "stable"
+        ? "freya.server.stablePath"
+        : "freya.server.nightlyPath";
+    const channelValue = channel === "stable"
         ? input.stablePath
-        : input.nightlyPath).trim();
+        : input.nightlyPath;
+    const channelPath = channelValue.trim();
     if (channelPath !== "") {
         const command = checkConfigured(channelPath);
         if (command !== undefined) {
             return found(command, "channel-setting");
         }
-    } else if (channel === "stable") {
+        return invalid(channelSetting, channelPath);
+    }
+    if (channelValue !== "") {
+        return invalid(channelSetting, channelValue);
+    }
+    if (channel === "stable") {
         const command = checkConfigured("freya-lsp");
         if (command !== undefined) {
             return found(command, "channel-path");
@@ -435,5 +486,10 @@ export function resolveServer(
         return found(pathFreya, "path-freya");
     }
 
-    return { ok: false, channel, searched };
+    return {
+        ok: false,
+        channel,
+        searched,
+        invalidSetting: undefined,
+    };
 }

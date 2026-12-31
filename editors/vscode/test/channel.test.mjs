@@ -77,28 +77,53 @@ test("explicit relative path is verified as written", () => {
     assertFound(selection, "./bin/freya-lsp", "explicit");
 });
 
-test("missing explicit path falls through to the channel path", () => {
+
+test("missing explicit path fails instead of using the channel path", () => {
     const selection = resolveServer(input({
         explicitPath: "/opt/mine/freya-lsp",
         stablePath: "/opt/stable/freya-lsp",
-        isFile: existing("/opt/stable/freya-lsp"),
+        isFile: existing(
+            "/opt/stable/freya-lsp",
+            "/home/dev/.freya/nightly/bin/freya-lsp",
+            "/usr/local/bin/freya-lsp"),
     }));
-    assertFound(
-        selection, "/opt/stable/freya-lsp", "channel-setting");
+    assert.equal(selection.ok, false);
+    assert.deepEqual(selection.invalidSetting, {
+        setting: "freya.server.path",
+        value: "/opt/mine/freya-lsp",
+    });
+    // Nothing behind the explicit path was searched.
     assert.deepEqual(selection.searched, ["/opt/mine/freya-lsp"]);
 });
 
-test("missing explicit bare name falls through the whole chain", () => {
+
+test("missing explicit bare name fails instead of using discovery", () => {
     const selection = resolveServer(input({
         explicitPath: "no-such-lsp",
         isFile: existing("/home/dev/bin/freya-lsp"),
     }));
-    assertFound(selection, "/home/dev/bin/freya-lsp", "channel-path");
+    assert.equal(selection.ok, false);
+    assert.deepEqual(selection.invalidSetting, {
+        setting: "freya.server.path",
+        value: "no-such-lsp",
+    });
     assert.deepEqual(selection.searched, [
         "/opt/tools/bin/no-such-lsp",
         "/home/dev/bin/no-such-lsp",
-        "/opt/tools/bin/freya-lsp",
     ]);
+});
+
+test("whitespace-only explicit path is configured and invalid", () => {
+    const selection = resolveServer(input({
+        explicitPath: "   ",
+        isFile: existing("/home/dev/bin/freya-lsp"),
+    }));
+    assert.equal(selection.ok, false);
+    assert.deepEqual(selection.invalidSetting, {
+        setting: "freya.server.path",
+        value: "   ",
+    });
+    assert.deepEqual(selection.searched, []);
 });
 
 test("stable channel honours a custom stable path", () => {
@@ -121,15 +146,17 @@ test("historical stablePath freya-lsp means a PATH search", () => {
     assert.deepEqual(selection.searched, ["/opt/tools/bin/freya-lsp"]);
 });
 
-test("missing channel bare name falls through to the nightly install", () => {
+
+test("missing channel bare name fails instead of using the nightly install", () => {
     const selection = resolveServer(input({
         stablePath: "missing-lsp",
         isFile: existing("/home/dev/.freya/nightly/bin/freya-lsp"),
     }));
-    assertFound(
-        selection,
-        "/home/dev/.freya/nightly/bin/freya-lsp",
-        "nightly-install");
+    assert.equal(selection.ok, false);
+    assert.deepEqual(selection.invalidSetting, {
+        setting: "freya.server.stablePath",
+        value: "missing-lsp",
+    });
     assert.deepEqual(selection.searched, [
         "/opt/tools/bin/missing-lsp",
         "/home/dev/bin/missing-lsp",
@@ -169,16 +196,18 @@ test("nightly channel honours the nightly path setting", () => {
         selection, "/opt/nightly/freya-lsp", "channel-setting");
 });
 
-test("missing nightly path setting falls through to the install", () => {
+
+test("missing nightly path setting fails instead of using the install", () => {
     const selection = resolveServer(input({
         channel: "nightly",
         nightlyPath: "/opt/nightly/freya-lsp",
         isFile: existing("/home/dev/.freya/nightly/bin/freya-lsp"),
     }));
-    assertFound(
-        selection,
-        "/home/dev/.freya/nightly/bin/freya-lsp",
-        "nightly-install");
+    assert.equal(selection.ok, false);
+    assert.deepEqual(selection.invalidSetting, {
+        setting: "freya.server.nightlyPath",
+        value: "/opt/nightly/freya-lsp",
+    });
     assert.deepEqual(
         selection.searched, ["/opt/nightly/freya-lsp"]);
 });
@@ -372,23 +401,28 @@ test("sibling freya rescues an install without freya-lsp", () => {
     assert.deepEqual(selection.args, ["lsp"]);
 });
 
-test("common freya-lsp wins over a sibling freya beside explicit", () => {
+
+test("missing explicit path does not fall back to a common freya-lsp", () => {
     const selection = resolveServer(input({
         explicitPath: "/opt/mine/freya-lsp",
         isFile: existing(
             "/opt/mine/freya", "/usr/local/bin/freya-lsp"),
     }));
-    assertFound(
-        selection, "/usr/local/bin/freya-lsp", "common-install");
+    assert.equal(selection.ok, false);
+    assert.equal(
+        selection.invalidSetting.setting, "freya.server.path");
+    assert.deepEqual(selection.searched, ["/opt/mine/freya-lsp"]);
 });
 
-test("sibling freya beside a missing explicit path is found", () => {
+
+test("sibling freya beside a missing explicit path is not used", () => {
     const selection = resolveServer(input({
         explicitPath: "/opt/mine/freya-lsp",
         isFile: existing("/opt/mine/freya"),
     }));
-    assertFound(selection, "/opt/mine/freya", "sibling-freya");
-    assert.deepEqual(selection.args, ["lsp"]);
+    assert.equal(selection.ok, false);
+    assert.equal(
+        selection.invalidSetting.setting, "freya.server.path");
 });
 
 test("freya on the PATH is the last resort, launched as freya lsp", () => {
@@ -452,36 +486,34 @@ test("empty args synthesize from the command kind", () => {
     assert.deepEqual(freya.args, ["lsp"]);
 });
 
+
 test("total failure reports every searched location in order", () => {
     const selection = resolveServer(input({
-        explicitPath: "/opt/x/freya-lsp",
         freyaHome: "/srv/freya",
     }));
     assert.equal(selection.ok, false);
     assert.equal(selection.channel, "stable");
+    assert.equal(selection.invalidSetting, undefined);
     assert.deepEqual(selection.searched, [
-        // 1. Explicit path.
-        "/opt/x/freya-lsp",
-        // 2. Stable default: freya-lsp on the PATH.
+        // 1. Stable default: freya-lsp on the PATH.
         "/opt/tools/bin/freya-lsp",
         "/home/dev/bin/freya-lsp",
-        // 3. Nightly install convention.
+        // 2. Nightly install convention.
         "/srv/freya/nightly/bin/freya-lsp",
         "/home/dev/.freya/nightly/bin/freya-lsp",
-        // 4. Common install locations, then ~/.freya/bin.
+        // 3. Common install locations, then ~/.freya/bin.
         "/usr/local/bin/freya-lsp",
         "/usr/bin/freya-lsp",
         "/home/dev/.local/bin/freya-lsp",
         "/home/dev/.freya/bin/freya-lsp",
-        // 5. Sibling freya beside each path-like candidate.
-        "/opt/x/freya",
+        // 4. Sibling freya beside each path-like candidate.
         "/srv/freya/nightly/bin/freya",
         "/home/dev/.freya/nightly/bin/freya",
         "/usr/local/bin/freya",
         "/usr/bin/freya",
         "/home/dev/.local/bin/freya",
         "/home/dev/.freya/bin/freya",
-        // 6. freya on the PATH.
+        // 5. freya on the PATH.
         "/opt/tools/bin/freya",
         "/home/dev/bin/freya",
     ]);
@@ -499,23 +531,37 @@ test("nightly total failure lists freya-lsp-nightly after the install", () => {
     ]);
 });
 
+
 test("empty PATH still records the bare names that were wanted", () => {
     const selection = resolveServer(input({
-        explicitPath: "my-lsp",
         pathEnv: "",
     }));
     assert.equal(selection.ok, false);
+    assert.equal(selection.invalidSetting, undefined);
     assert.equal(
-        selection.searched[0], "my-lsp on PATH (PATH is empty)");
-    assert.ok(selection.searched.includes(
-        "freya-lsp on PATH (PATH is empty)"));
+        selection.searched[0],
+        "freya-lsp on PATH (PATH is empty)");
     assert.equal(
         selection.searched.at(-1), "freya on PATH (PATH is empty)");
+
+    const explicit = resolveServer(input({
+        explicitPath: "my-lsp",
+        pathEnv: "",
+        isFile: existing("/usr/local/bin/freya-lsp"),
+    }));
+    assert.equal(explicit.ok, false);
+    assert.deepEqual(explicit.invalidSetting, {
+        setting: "freya.server.path",
+        value: "my-lsp",
+    });
+    assert.deepEqual(explicit.searched, [
+        "my-lsp on PATH (PATH is empty)",
+    ]);
 });
+
 
 test("searched locations are deduplicated across steps", () => {
     const selection = resolveServer(input({
-        explicitPath: "/usr/local/bin/freya-lsp",
         pathEnv: "/usr/local/bin",
     }));
     assert.equal(selection.ok, false);
