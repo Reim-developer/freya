@@ -32,6 +32,7 @@ END FUNCTION identity
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE pair: Duo OF string AND integer = NEW Duo OF string AND integer(first: "freya", second: 7)
+
     print(pair.first)
     print(identity OF integer(pair.second))
 END FUNCTION main

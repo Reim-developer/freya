@@ -20,6 +20,7 @@ PRIVATE CLASS Counter:
     END CONSTRUCTOR
 
     PUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
+
         RETURN SELF.n
     END FUNCTION get
 
@@ -33,18 +34,23 @@ PRIVATE CLASS Counter:
 
     PUBLIC STATIC FUNCTION starting_at(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE SELF:
         MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("seed")
+
         BIND n * 2 TO counter.doubled
+
         RETURN counter
     END FUNCTION starting_at
 END CLASS Counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("main")
+
     print(counter.get())
     BIND 50 TO counter.doubled
     print(counter.get())
     print(Counter::starting_at(3).get())
+
     MUTABLE VALUE VARIABLE copy: Counter = counter
+
     BIND 2 TO copy.doubled
     print(counter.get())
     print(copy.get())
@@ -129,6 +135,7 @@ END CLASS Point
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE point: Point = NEW Point(1)
+
     print(point.x)
 END FUNCTION main
 ```
@@ -167,8 +174,11 @@ END STRUCTURE Point
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE counter: Counter = NEW Counter("main")
+
     print(counter.count)
+
     IMMUTABLE VALUE VARIABLE point: Point = NEW Point(y: 20)
+
     print(point.x)
     print(point.y)
 END FUNCTION main

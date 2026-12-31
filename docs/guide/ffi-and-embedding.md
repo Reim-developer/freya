@@ -116,6 +116,7 @@ bytes:
 ANNOTATIONS
 	REPRESENTATION(C)
 END
+
 PRIVATE STRUCTURE DivResult:
     PUBLIC MUTABLE VALUE FIELD quot: i32
     PUBLIC MUTABLE VALUE FIELD rem: i32
@@ -125,6 +126,7 @@ PRIVATE UNSAFE FOREIGN FUNCTION c_div(IMMUTABLE VALUE numer: i32, IMMUTABLE VALU
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)
+
     print(d.quot)
     print(d.rem)
 END FUNCTION main
@@ -153,6 +155,7 @@ PRIVATE UNSAFE FOREIGN FUNCTION sprintf(IMMUTABLE VALUE buf: pointer, IMMUTABLE 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE buf: pointer = UNSAFE ffi::alloc(128)
     IMMUTABLE VALUE VARIABLE written: i32 = UNSAFE sprintf(buf, "%d %s %.2f", 42 AS i32, "freya", 1.5)
+
     print(written)
     UNSAFE ffi::free(buf)
 END FUNCTION main
@@ -186,6 +189,7 @@ PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(IMMUTABLE VALUE base: pointer, IMMUTABLE
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(40)
     MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 5, 2, 9, 1, 7 END
+
     FOR IMMUTABLE VALUE i: integer IN 0..5:
         UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
     END
@@ -255,11 +259,13 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 
     IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(24)
     MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 3, 1, 2 END
+
     FOR IMMUTABLE VALUE i: integer IN 0..3:
         UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
     END
 
     UNSAFE c_qsort(p, 3 AS u64, 8 AS u64, cmp)
+
     FOR IMMUTABLE VALUE i: integer IN 0..3:
         print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
     END

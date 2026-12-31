@@ -63,5 +63,6 @@ TEST "partition":
 		iter::partition OF integer(ARRAY 1, 2, 3, 4 END,
 		ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x %
 		2 EQUAL 0)
+
 	assert_eq(len(parts.0) * 10 + len(parts.1), 22)
 END

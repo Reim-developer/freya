@@ -46,6 +46,7 @@ PRIVATE FUNCTION load(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE Resu
     IMMUTABLE VALUE VARIABLE text: string = fs::read(path) OTHERWISE ERROR
     IMMUTABLE VALUE VARIABLE written: integer = fs::write(path + ".copy", text) OTHERWISE ERROR
     print(written)
+
     RETURN Success(text)
 END FUNCTION load
 

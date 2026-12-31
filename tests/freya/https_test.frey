@@ -11,13 +11,16 @@ END COMMENT
 TEST "https session defaults and json helpers":
 	MUTABLE VALUE VARIABLE session: https::Session =
 		https::session(headers: ARRAY "X-App: test" END, total_timeout_ms: 5000)
+
 	assert_eq(session.max_redirects, 10)
 	assert_eq(session.total_timeout_ms, 5000)
 	assert_eq(len(session.cookies), 0)
 	assert_eq(len(session.headers), 1)
+
 	IMMUTABLE VALUE VARIABLE response: https::HttpResponse =
 		NEW https::HttpResponse(status: 200, headers: ARRAY END, body: "{{\"answer\":42}",
 		cookies: ARRAY END, version: "HTTP/2")
+
 	assert_true(https::ok(response))
 	assert_eq(json::as_number(json::get(https::response_json(response).value_or(JsonValue::Null),
 		"answer").value_or(JsonValue::Null)).value_or(0.0), 42.0)
@@ -28,6 +31,7 @@ TEST "https response header helpers":
 		NEW https::HttpResponse(status: 404, headers: ARRAY "X-Tag: one",
 		"Content-Type: text/plain", "X-Tag: two" END, body: "missing", cookies: ARRAY END,
 		version: "HTTP/1.1")
+
 	assert_eq(response.status, 404)
 	assert_eq(response.body, "missing")
 	assert_eq(https::header(response, "x-tag").value_or("none"), "two")

@@ -9,14 +9,17 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE text: string =
 		"the quick brown fox jumps over the lazy dog the fox runs and the dog sleeps"
 	MUTABLE VALUE VARIABLE counts: Map OF string TO integer = Map OF string TO integer {}
+
 	FOR IMMUTABLE VALUE word: string IN text.split(" "):
 		counts.insert(word, counts.get(word).value_or(0) + 1)
 	END
 
 	MUTABLE VALUE VARIABLE words: ARRAY OF string = counts.keys()
+
 	words.sort(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE counts (IMMUTABLE VALUE a: string,
 		IMMUTABLE VALUE b: string) RETURNS IMMUTABLE VALUE integer THEN counts.get(b).value_or(0) -
 		counts.get(a).value_or(0))
+
 	FOR IMMUTABLE VALUE word: string IN words:
 		print("{word}: {counts.get(word).value_or(0)}")
 	END

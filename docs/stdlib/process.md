@@ -142,8 +142,10 @@ FROM std IMPORT process
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE cmd: process::Command = process::command("git")
+
     cmd.args(ARRAY "status", "--porcelain" END)
     cmd.timeout_ms(10000)
+
     MATCH cmd.output():
         CASE Success(IMMUTABLE VALUE out):
             print(out.status)

@@ -17,6 +17,7 @@ END
 
 TEST "time now and sleep":
 	IMMUTABLE VALUE VARIABLE start: float = time::now()
+
 	time::sleep_ms(1)
 	assert_true(time::elapsed_ms(start) GREATER THAN OR EQUAL 0)
 END

@@ -72,6 +72,7 @@ FROM std IMPORT json
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE text: string = "{{\"name\": \"freya\", \"count\": 3, \"tags\": [\"a\", \"b\"]}"
+
     MATCH json::parse(text):
         CASE Success(IMMUTABLE VALUE value):
             print(json::string_field(value, "name").value_or("?"))

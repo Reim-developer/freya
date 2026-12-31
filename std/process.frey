@@ -128,6 +128,7 @@ EXPORT CLASS Command:
 	EXPORT FUNCTION arg(MUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE argument: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE arguments: ARRAY OF string = SELF.arguments
+
 		arguments.push(argument)
 		BIND arguments TO SELF.arguments
 	END FUNCTION arg
@@ -140,6 +141,7 @@ EXPORT CLASS Command:
 	EXPORT FUNCTION args(MUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE arguments: ARRAY OF string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE collected: ARRAY OF string = SELF.arguments
+
 		FOR IMMUTABLE VALUE argument: string IN arguments:
 			collected.push(argument)
 		END
@@ -168,6 +170,7 @@ EXPORT CLASS Command:
 	EXPORT FUNCTION env(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE name: string,
 		IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE pairs: ARRAY OF string = SELF.env_pairs
+
 		pairs.push("{name}={value}")
 		BIND pairs TO SELF.env_pairs
 	END FUNCTION env
@@ -180,6 +183,7 @@ EXPORT CLASS Command:
 	EXPORT FUNCTION env_remove(MUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE removals: ARRAY OF string = SELF.env_removals
+
 		removals.push(name)
 		BIND removals TO SELF.env_removals
 	END FUNCTION env_remove
@@ -218,6 +222,7 @@ EXPORT CLASS Command:
 
 	PRIVATE FUNCTION argv(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE ARRAY OF string:
 		MUTABLE VALUE VARIABLE argv: ARRAY OF string = ARRAY SELF.program END
+
 		FOR IMMUTABLE VALUE argument: string IN SELF.arguments:
 			argv.push(argument)
 		END

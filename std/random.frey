@@ -16,9 +16,11 @@ COMMENT
 END COMMENT
 EXPORT GENERIC FUNCTION shuffle(IMMUTABLE REFERENCE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE i: integer = len(xs) - 1
+
 	WHILE i GREATER THAN 0:
 		IMMUTABLE VALUE VARIABLE j: integer = builtin::random_integer(0, i)
 		IMMUTABLE VALUE VARIABLE held: T = xs AT i
+
 		BIND xs AT j TO xs AT i
 		BIND held TO xs AT j
 		BIND i - 1 TO i
@@ -43,12 +45,15 @@ END COMMENT
 EXPORT GENERIC FUNCTION sample(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE k: integer) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE ARRAY OF T:
 	MUTABLE VALUE VARIABLE copy: ARRAY OF T = ARRAY END
+
 	FOR IMMUTABLE VALUE x: T IN xs:
 		copy.push(x)
 	END
 
 	shuffle OF T(copy)
+
 	IMMUTABLE VALUE VARIABLE count: integer = min(max(k, 0), len(copy))
+
 	RETURN copy AT 0..count
 END FUNCTION sample
 

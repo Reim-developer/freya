@@ -152,15 +152,18 @@ EXPORT CLASS Builder:
 		assert(len(files) GREATER THAN 0, "module '" + path + "' declares no files")
 		assert(SELF.module_entries.get(path).is_none(), "module '" + path +
 			"' is declared twice in the tree")
+
 		MUTABLE VALUE VARIABLE entry: string =
 			(CHOOSE "EXPORT" WHEN tier EQUAL
 			2 OTHERWISE(CHOOSE "PUBLIC" WHEN tier EQUAL 1 OTHERWISE "mod")) + "\t" + path
+
 		FOR IMMUTABLE VALUE file: string IN files:
 			assert(len(file) GREATER THAN 0, "module '" + path + "' declares an empty file name")
 			BIND entry + "\t" + file TO entry
 		END
 
 		IMMUTABLE VALUE VARIABLE entries: SHARED Map OF string TO string = SELF.module_entries
+
 		entries.insert(path, entry)
 	END FUNCTION declare_module
 
@@ -190,6 +193,7 @@ EXPORT CLASS Builder:
 	EXPORT FUNCTION graph(IMMUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE targets: ARRAY OF Target) RETURNS IMMUTABLE VALUE Graph:
 		MUTABLE VALUE VARIABLE seen: Map OF string TO integer = Map OF string TO integer {}
+
 		FOR IMMUTABLE VALUE target: Target IN targets:
 			assert(SELF.declared.get(target.name).is_some(), "target '" + target.name +
 				"' was not declared through the builder")
@@ -206,8 +210,11 @@ EXPORT CLASS Builder:
 		assert(len(target.name) GREATER THAN 0, "build target declares no name")
 		assert(SELF.declared.get(target.name).is_none(), "duplicate build target '" + target.name +
 			"'")
+
 		IMMUTABLE VALUE VARIABLE declared: SHARED Map OF string TO integer = SELF.declared
+
 		declared.insert(target.name, 1)
+
 		RETURN target
 	END FUNCTION declare
 END CLASS Builder

@@ -11,7 +11,9 @@ END COMMENT
 PRIVATE ASYNCHRONOUS FUNCTION worker(IMMUTABLE VALUE channel: Channel OF integer,
 	IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE Future OF void:
 	AWAIT asynchronous::yield_now()
+
 	IMMUTABLE VALUE VARIABLE sent: boolean = AWAIT asynchronous::send OF integer(channel, value)
+
 	IF NOT sent:
 		print("send failed")
 	END
@@ -20,14 +22,18 @@ END FUNCTION worker
 PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF integer:
 	IMMUTABLE VALUE VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 64)
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i LESS THAN 2000:
 		IMMUTABLE VALUE VARIABLE task: Task OF void = spawn_task(worker(channel, i))
+
 		detach_task(task)
 		BIND i + 1 TO i
 	END
 
 	MUTABLE VALUE VARIABLE total: integer = 0
+
 	BIND 0 TO i
+
 	WHILE i LESS THAN 2000:
 		MATCH AWAIT asynchronous::recv OF integer(channel):
 			CASE Some(IMMUTABLE VALUE value):
@@ -36,6 +42,7 @@ PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF integer:
 
 			CASE None:
 				print("channel closed early")
+
 				RETURN total
 			END
 		END

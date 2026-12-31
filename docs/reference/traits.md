@@ -139,9 +139,12 @@ END IMPLEMENT ARRAY
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1 END
     IMMUTABLE VALUE VARIABLE ys: SHARED ARRAY OF integer = xs AS SHARED ARRAY OF integer
+
     print(xs.show())
     print(ys.show())
+
     IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = ys AS SHARED DYNAMIC Show
+
     print(shown.show())
 END FUNCTION main
 ```
@@ -309,6 +312,7 @@ END IMPLEMENT Counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE items: ARRAY OF (SHARED DYNAMIC Show) = ARRAY NEW Tag(text: "a") AS SHARED DYNAMIC Show, NEW Counter(n: 2) AS SHARED DYNAMIC Show END
+
     FOR IMMUTABLE VALUE item: SHARED DYNAMIC Show IN items:
         print(item.show())
     END
@@ -376,6 +380,7 @@ END IMPLEMENT Vec
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE a: Vec = NEW Vec(x: 1, y: 2)
     IMMUTABLE VALUE VARIABLE b: Vec = NEW Vec(x: 3, y: 4)
+
     print(a LESS THAN b)
     print(a.cmp(b))
     print(5.add(2))

@@ -16,24 +16,30 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(\"before\")\n" + "\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\n" +
 		"END FUNCTION main\n", "run")
+
 	h.check("private type error blocks execution", type_error.status EQUAL 1 AND type_error
 		.stdout EQUAL EMPTY STRING AND type_error.stderr.contains("expected integer, found string"),
 		"rc={type_error.status} out={type_error.stdout} err={type_error.stderr}")
 	BIND host_declaration(h) TO h
 	BIND line_endings(h) TO h
+
 	IMMUTABLE VALUE VARIABLE div_zero: process::Output =
 		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(1 / 0)\n" +
 		"END FUNCTION main\n", "run")
+
 	h.check("division by zero", div_zero.status EQUAL 1 AND div_zero.stderr.contains(":2:") AND
 		div_zero.stderr.contains("division by zero"), "rc={div_zero.status} err={div_zero.stderr}")
+
 	IMMUTABLE VALUE VARIABLE recursion: process::Output =
 		h
 		.program("PRIVATE FUNCTION f(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
 		"\tRETURN f(n + 1)\n" + "END FUNCTION f\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(f(0))\n" +
 		"END FUNCTION main\n", "run")
+
 	h.check("recursion limit", recursion.status EQUAL 1 AND recursion.stderr
 		.contains("recursion limit"), "rc={recursion.status} err={recursion.stderr}")
+
 	IMMUTABLE VALUE VARIABLE churn: process::Output =
 		h.program("PRIVATE STRUCTURE Bag:\n" + "\tPRIVATE MUTABLE VALUE FIELD name: string\n" +
 		"\tPRIVATE MUTABLE VALUE FIELD items: ARRAY OF string\n" + "END STRUCTURE Bag\n" +
@@ -43,6 +49,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		"\t\tIMMUTABLE VALUE VARIABLE s: string = \"fre\" + \"ya\"\n" +
 		"\t\tBIND NEW Bag(name: s, items: ARRAY s, s END) TO bag\n" + "\tEND\n" +
 		"\tprint(bag.name)\n" + "\tprint(len(bag.items))\n" + "END FUNCTION main\n", "run")
+
 	h.check("allocation churn", churn.status EQUAL 0 AND churn.stdout EQUAL "freya\n2\n",
 		"rc={churn.status} out={churn.stdout} err={churn.stderr}")
 	BIND modules(h) TO h
@@ -50,6 +57,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	BIND classes(h) TO h
 	BIND reflection(h) TO h
 	BIND differentials(h) TO h
+
 	RETURN h.finish("language", 50)
 END FUNCTION main
 
@@ -62,6 +70,7 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION host_declaration(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE dir: string = h.temp_dir("host")
+
 	h.write(path::join(dir, "lib.frey"),
 		"PUBLIC NATIVE FUNCTION host_add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer\n")
 	h.write(path::join(dir, "build.frey"), "FROM std IMPORT build\n" + "\n" +
@@ -71,18 +80,24 @@ PRIVATE FUNCTION host_declaration(MUTABLE VALUE h: harness::Harness) RETURNS IMM
 	h.write(path::join(dir, "main.frey"), "FROM lib IMPORT lib\n" + "\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(lib::host_add(20, 22))\n" + "END FUNCTION main\n")
+
 	IMMUTABLE VALUE VARIABLE checked: process::Output =
 		h.run(ARRAY "check", path::join(dir, "main.frey") END)
+
 	h.check("host declaration checks", checked.status EQUAL 0 AND checked.stdout EQUAL EMPTY STRING,
 		"rc={checked.status} err={checked.stderr}")
+
 	IMMUTABLE VALUE VARIABLE jit: process::Output =
 		h.run(ARRAY "run", path::join(dir, "main.frey") END)
+
 	h.check("host declaration unregistered jit", jit.status EQUAL 1 AND jit.stdout EQUAL
 		EMPTY STRING AND NOT jit.stderr.contains("lib.frey") AND jit.stderr
 		.contains(":4:8: error[E1006]: native function 'lib.host_add' is not registered"),
 		"rc={jit.status} out={jit.stdout} err={jit.stderr}")
+
 	IMMUTABLE VALUE VARIABLE no_jit: process::Output =
 		h.run(ARRAY "run", "--no-jit", path::join(dir, "main.frey") END)
+
 	h.check("host declaration unregistered no-jit", no_jit.status EQUAL 1 AND no_jit.stdout EQUAL
 		EMPTY STRING AND NOT no_jit.stderr.contains("lib.frey") AND no_jit.stderr
 		.contains(":4:8: error[E1006]: native function 'lib.host_add' is not registered"),
@@ -97,8 +112,10 @@ PRIVATE FUNCTION host_declaration(MUTABLE VALUE h: harness::Harness) RETURNS IMM
 	h.write(path::join(dir, "dup.frey"), "FROM lib IMPORT lib\n" + "FROM other IMPORT other\n" +
 		"\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(lib::host_add(1, 2) + other::host_add(3, 4))\n" + "END FUNCTION main\n")
+
 	IMMUTABLE VALUE VARIABLE dup: process::Output =
 		h.run(ARRAY "check", path::join(dir, "dup.frey") END)
+
 	h.check("duplicate host registration name", dup.status EQUAL 1 AND dup.stderr
 		.contains("native function 'host_add' is already declared"),
 		"rc={dup.status} err={dup.stderr}")
@@ -106,12 +123,15 @@ PRIVATE FUNCTION host_declaration(MUTABLE VALUE h: harness::Harness) RETURNS IMM
 		"PUBLIC NATIVE FUNCTION host_add( IMMUTABLE VALUE x:integer,IMMUTABLE VALUE y:integer ) RETURNS IMMUTABLE VALUE integer\n" +
 		"\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(host_add(20,22))\n" + "END FUNCTION main\n")
+
 	IMMUTABLE VALUE VARIABLE formatted_run: process::Output =
 		h.run(ARRAY "fmt", path::join(dir, "fmt.frey") END)
 	IMMUTABLE VALUE VARIABLE formatted: string = h.read(path::join(dir, "fmt.frey"))
+
 	h.check("host declaration formats", formatted_run.status EQUAL 0 AND formatted
 		.starts_with("PUBLIC NATIVE FUNCTION host_add(IMMUTABLE VALUE x: integer,\n\tIMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer\n"),
 		"rc={formatted_run.status} formatted={formatted}")
+
 	RETURN h
 END FUNCTION host_declaration
 
@@ -127,21 +147,29 @@ PRIVATE FUNCTION line_endings(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTAB
 	IMMUTABLE VALUE VARIABLE labels: ARRAY OF string = ARRAY "LF", "CRLF", "CR" END
 	IMMUTABLE VALUE VARIABLE eols: ARRAY OF string = ARRAY "\n", "\r\n", "\r" END
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i LESS THAN len(labels):
 		IMMUTABLE VALUE VARIABLE eol: string = eols AT i
 		IMMUTABLE VALUE VARIABLE source: string =
 			"/* heading */{eol}PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:{eol}\tprint(1){eol}\tprint(2){eol}END FUNCTION main{eol}"
 		IMMUTABLE VALUE VARIABLE dir: string = h.temp_dir("eol")
 		IMMUTABLE VALUE VARIABLE file: string = path::join(dir, "main.frey")
+
 		h.write(file, source)
+
 		IMMUTABLE VALUE VARIABLE ran: process::Output = h.run(ARRAY "run", file END)
+
 		h.check("{labels AT i} source runs with LF output", ran.status EQUAL 0 AND ran.stdout EQUAL
 			"1\n2\n" AND ran.stderr EQUAL EMPTY STRING,
 			"rc={ran.status} out={ran.stdout} err={ran.stderr}")
+
 		IMMUTABLE VALUE VARIABLE bad: string =
 			"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:{eol}    print(unknown_name){eol}END FUNCTION main{eol}"
+
 		h.write(file, bad)
+
 		IMMUTABLE VALUE VARIABLE diagnosed: process::Output = h.run(ARRAY "run", file END)
+
 		h.check("{labels AT i} source diagnostic position", diagnosed.status EQUAL 1 AND diagnosed
 			.stderr.contains(":2:11: error["), "rc={diagnosed.status} err={diagnosed.stderr}")
 		BIND i + 1 TO i
@@ -157,9 +185,11 @@ PRIVATE FUNCTION modules(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		"END FUNCTION secret\n", "FROM math IMPORT math\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(math::secret())\n" +
 		"END FUNCTION main\n" END, "main.frey", "run")
+
 	h.check("PRIVATE access rejected", private_access.status EQUAL 1 AND private_access.stdout EQUAL
 		EMPTY STRING AND private_access.stderr.contains("is private"),
 		"rc={private_access.status} err={private_access.stderr}")
+
 	IMMUTABLE VALUE VARIABLE enum_iterator: process::Output =
 		h.module_program(ARRAY "shapes.frey", "main.frey" END, ARRAY "PUBLIC ENUMERATION Shape:\n" +
 		"\tCircle(float)\n" + "\tPoint\n" + "END ENUMERATION Shape\n" +
@@ -177,9 +207,11 @@ PRIVATE FUNCTION modules(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		"\tMUTABLE VALUE VARIABLE counter: shapes::Counter = NEW shapes::Counter(current: 0, limit: 2)\n" +
 		"\tFOR IMMUTABLE VALUE n: integer IN counter:\n" + "\t\tprint(n)\n" + "\tEND\n" +
 		"END FUNCTION main\n" END, "main.frey", "run")
+
 	h.check("module enumeration and iterator", enum_iterator.status EQUAL 0 AND enum_iterator
 		.stdout EQUAL "3\n0\n1\n",
 		"rc={enum_iterator.status} out={enum_iterator.stdout} err={enum_iterator.stderr}")
+
 	IMMUTABLE VALUE VARIABLE module_trait: process::Output =
 		h.module_program(ARRAY "show.frey", "main.frey" END, ARRAY "PUBLIC TRAIT Show:\n" +
 		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
@@ -194,8 +226,10 @@ PRIVATE FUNCTION modules(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		"\tRETURN value.label()\n" + "END FUNCTION describe\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(describe OF Vec(NEW Vec(x: 1)))\n" + "END FUNCTION main\n" END, "main.frey", "run")
+
 	h.check("module trait", module_trait.status EQUAL 0 AND module_trait.stdout EQUAL "[vec]\n",
 		"rc={module_trait.status} out={module_trait.stdout} err={module_trait.stderr}")
+
 	IMMUTABLE VALUE VARIABLE cycle: process::Output =
 		h.module_program(ARRAY "a.frey", "b.frey" END, ARRAY "FROM b IMPORT b\n" +
 		"PUBLIC FUNCTION a() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN b::b()\n" +
@@ -203,9 +237,11 @@ PRIVATE FUNCTION modules(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		"\tprint(a())\n" + "END FUNCTION main\n", "FROM a IMPORT a\n" +
 		"PUBLIC FUNCTION b() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN a::a()\n" +
 		"END FUNCTION b\n" END, "a.frey", "run")
+
 	h.check("import cycle diagnosed", cycle.status EQUAL 1 AND cycle.stderr
 		.contains("import cycle:") AND cycle.stderr.contains("a.frey") AND cycle.stderr
 		.contains("b.frey"), "rc={cycle.status} err={cycle.stderr}")
+
 	IMMUTABLE VALUE VARIABLE imported: process::Output =
 		h.module_program(ARRAY "bad.frey", "main.frey" END,
 		ARRAY "PUBLIC FUNCTION f() RETURNS IMMUTABLE VALUE integer:\n" +
@@ -213,9 +249,11 @@ PRIVATE FUNCTION modules(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		"FROM bad IMPORT bad\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(\"before\")\n" + "\tprint(bad::f())\n" + "END FUNCTION main\n" END, "main.frey",
 		"run")
+
 	h.check("imported type error blocks execution", imported.status EQUAL 1 AND imported
 		.stdout EQUAL EMPTY STRING AND imported.stderr.contains("bad.frey:2:"),
 		"rc={imported.status} out={imported.stdout} err={imported.stderr}")
+
 	IMMUTABLE VALUE VARIABLE const_alias: process::Output =
 		h.module_program(ARRAY "lib.frey", "main.frey" END,
 		ARRAY "PUBLIC IMMUTABLE VALUE CONSTANT LIMIT: integer = 40\n" +
@@ -225,9 +263,11 @@ PRIVATE FUNCTION modules(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tIMMUTABLE VALUE VARIABLE f: lib::IntegerFunction = lib::double\n" +
 		"\tprint(f(1) + lib::LIMIT)\n" + "END FUNCTION main\n" END, "main.frey", "run")
+
 	h.check("module const alias function value", const_alias.status EQUAL 0 AND const_alias
 		.stdout EQUAL "42\n",
 		"rc={const_alias.status} out={const_alias.stdout} err={const_alias.stderr}")
+
 	RETURN h
 END FUNCTION modules
 
@@ -251,8 +291,10 @@ PRIVATE FUNCTION traits(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VAL
 		"\tRETURN value.describe() + \" \" + value.show()\n" + "END FUNCTION render\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(render OF Tag(NEW Tag(text: \"x\")))\n" + "END FUNCTION main\n", "run")
+
 	h.check("supertrait bound and default", supertrait.status EQUAL 0 AND supertrait.stdout EQUAL
 		"tag=x x\n", "rc={supertrait.status} out={supertrait.stdout} err={supertrait.stderr}")
+
 	IMMUTABLE VALUE VARIABLE missing: process::Output =
 		h.program("PRIVATE TRAIT Show:\n" +
 		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
@@ -265,9 +307,11 @@ PRIVATE FUNCTION traits(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VAL
 		"\t\tRETURN \"tag\"\n" + "\tEND FUNCTION name\n" + "END IMPLEMENT Tag\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(\"hi\")\n" +
 		"END FUNCTION main\n", "check")
+
 	h.check("missing supertrait implement diagnosed", missing.status EQUAL 1 AND missing.stderr
 		.contains("requires Tag to implement supertrait Show"),
 		"rc={missing.status} err={missing.stderr}")
+
 	IMMUTABLE VALUE VARIABLE cycle: process::Output =
 		h.program("PRIVATE TRAIT A: B:\n" +
 		"\tPUBLIC FUNCTION a(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer\n" +
@@ -275,12 +319,16 @@ PRIVATE FUNCTION traits(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VAL
 		"\tPUBLIC FUNCTION b(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer\n" +
 		"END TRAIT B\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(\"hi\")\n" + "END FUNCTION main\n", "check")
+
 	h.check("supertrait cycle diagnosed", cycle.status EQUAL 1 AND cycle.stderr
 		.contains("is its own supertrait"), "rc={cycle.status} err={cycle.stderr}")
+
 	IMMUTABLE VALUE VARIABLE dynamic_run: process::Output = h.program(DYNAMIC_SOURCE, "run")
+
 	h.check("dynamic AS conversion upcast and iterator", dynamic_run.status EQUAL 0 AND dynamic_run
 		.stdout EQUAL "a\nb\n2\n1\n2\n",
 		"rc={dynamic_run.status} out={dynamic_run.stdout} err={dynamic_run.stderr}")
+
 	IMMUTABLE VALUE VARIABLE dynamic_missing: process::Output =
 		h.program("PRIVATE TRAIT Show:\n" +
 		"\tPUBLIC FUNCTION show(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE string\n" +
@@ -289,24 +337,30 @@ PRIVATE FUNCTION traits(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VAL
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tIMMUTABLE VALUE VARIABLE x: SHARED DYNAMIC Show = NEW Tag(text: \"a\") AS SHARED DYNAMIC Show\n" +
 		"\tprint(x.show())\n" + "END FUNCTION main\n", "check")
+
 	h.check("dynamic missing implement diagnosed", dynamic_missing.status EQUAL 1 AND
 		dynamic_missing.stderr.contains("does not implement trait Show"),
 		"rc={dynamic_missing.status} err={dynamic_missing.stderr}")
+
 	IMMUTABLE VALUE VARIABLE dynamic_unsafe: process::Output =
 		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tIMMUTABLE VALUE VARIABLE x: SHARED DYNAMIC Eq = 3\n" + "\tprint(\"hi\")\n" +
 		"END FUNCTION main\n", "check")
+
 	h.check("dynamic non-object-safe diagnosed", dynamic_unsafe.status EQUAL 1 AND dynamic_unsafe
 		.stderr.contains("SHARED DYNAMIC Eq is not allowed") AND dynamic_unsafe.stderr
 		.contains("object-safe"), "rc={dynamic_unsafe.status} err={dynamic_unsafe.stderr}")
+
 	RETURN h
 END FUNCTION traits
 
 PRIVATE FUNCTION classes(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE class_run: process::Output = h.program(CLASS_SOURCE, "run")
+
 	h.check("PRIVATE CLASS CONSTRUCTOR PROPERTY STATIC GENERIC copy", class_run.status EQUAL 0 AND
 		class_run.stdout EQUAL "10\n25\n3\n7\n25\n1\n",
 		"rc={class_run.status} out={class_run.stdout} err={class_run.stderr}")
+
 	IMMUTABLE VALUE VARIABLE labels: ARRAY OF string =
 		ARRAY "PRIVATE CLASS PRIVATE MUTABLE VALUE FIELD diagnosed", "PRIVATE CLASS PRIVATE method diagnosed", "PRIVATE CLASS brace construction diagnosed", "PRIVATE CLASS STATIC on instance diagnosed", "PRIVATE CLASS read-only PROPERTY diagnosed", "PRIVATE CLASS CONSTRUCTOR uninitialized field diagnosed" END
 	IMMUTABLE VALUE VARIABLE sources: ARRAY OF string = ARRAY "PRIVATE CLASS P:\n" +
@@ -348,8 +402,10 @@ PRIVATE FUNCTION classes(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 	IMMUTABLE VALUE VARIABLE needles: ARRAY OF string =
 		ARRAY "field 'x' of class 'P' is private", "method 'hidden' of class 'P' is private", "expected a newline after the statement", "is static; call it as", "is read-only", "does not initialize field(s) 's'" END
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i LESS THAN len(labels):
 		IMMUTABLE VALUE VARIABLE diagnosed: process::Output = h.program(sources AT i, "check")
+
 		h.check(labels AT i, diagnosed.status EQUAL 1 AND diagnosed.stderr.contains(needles AT i),
 			"rc={diagnosed.status} err={diagnosed.stderr}")
 		BIND i + 1 TO i
@@ -365,9 +421,11 @@ PRIVATE FUNCTION classes(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VA
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tMUTABLE VALUE VARIABLE p: P = NEW P(1)\n" + "\tBIND p.doubled + 4 TO p.doubled\n" +
 		"\tprint(p.doubled)\n" + "END FUNCTION main\n", "run")
+
 	h.check("property read then BIND through setter", property_update.status EQUAL 0 AND
 		property_update.stdout EQUAL "12\n",
 		"rc={property_update.status} out={property_update.stdout} err={property_update.stderr}")
+
 	RETURN h
 END FUNCTION classes
 
@@ -383,10 +441,12 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION reflection(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE reflected: process::Output = h.program(REFLECT_SOURCE, "run")
+
 	h.check("reflection registry dynamic private hostile", reflected.status EQUAL 0 AND reflected
 		.stdout EQUAL
 		"true\nT\nBox OF integer\ninteger\n2\nfield 'secret' of class Counter is private; reflection does not bypass visibility\ntype Counter has no field 'nope'\n{{\"n\":1}\nCounter\n6\n7\ntrait Bump has no method 'nope' to call by name\nJSON value does not match the reflected type: expected object\nJSON value does not match the reflected type: expected object\n",
 		"rc={reflected.status} out={reflected.stdout} err={reflected.stderr}")
+
 	RETURN h
 END FUNCTION reflection
 
@@ -479,6 +539,7 @@ PRIVATE FUNCTION differentials(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTA
 		"\tMUTABLE VALUE VARIABLE total: integer = 0\n" +
 		"\tFOR IMMUTABLE VALUE i: integer IN 0..200:\n" + "\t\tBIND total + hot(i) TO total\n" +
 		"\tEND\n" + "\tprint(total)\n" + "END FUNCTION main\n")
+
 	RETURN h
 END FUNCTION differentials
 

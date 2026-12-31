@@ -11,6 +11,7 @@ END FUNCTION greet
 
 PRIVATE FUNCTION sum(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE total: integer = 0
+
 	FOR IMMUTABLE VALUE v: integer IN values:
 		BIND total + v TO total
 	END

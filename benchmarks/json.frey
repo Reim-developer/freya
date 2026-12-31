@@ -10,6 +10,7 @@ END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE parts: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i LESS THAN 1000:
 		parts
 			.push("{{\"id\": {i}, \"name\": \"item-{i}\", \"price\": {i}.5, \"tags\": [\"a\", \"b\"], \"active\": true}")
@@ -19,6 +20,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE payload: string = "[" + parts.join(",") + "]"
 	MUTABLE VALUE VARIABLE total: integer = 0
 	MUTABLE VALUE VARIABLE round: integer = 0
+
 	WHILE round LESS THAN 30:
 		MATCH json::parse(payload):
 			CASE Success(IMMUTABLE VALUE value):
@@ -27,6 +29,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 
 			CASE Failure(IMMUTABLE VALUE message):
 				print(message)
+
 				RETURN
 			END
 		END

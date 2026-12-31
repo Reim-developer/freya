@@ -19,6 +19,7 @@ PRIVATE FUNCTION setup() RETURNS IMMUTABLE VALUE string:
 	MATCH hippo::temp_dir("hippo-example"):
 		CASE Success(IMMUTABLE VALUE dir):
 			env::set("HIPPO_EXAMPLE_DIR", dir.path)
+
 			MATCH dir.write("greeting.txt", "hello, hippo\n"):
 				CASE Success(IMMUTABLE VALUE _):
 					RETURN EMPTY STRING
@@ -38,8 +39,10 @@ END FUNCTION setup
 
 PRIVATE FUNCTION teardown() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE dir: string = env("HIPPO_EXAMPLE_DIR").value_or(EMPTY STRING)
+
 	IF dir NOT EQUAL EMPTY STRING:
 		IMMUTABLE VALUE VARIABLE removed: Result OF integer AND string = fs::remove_all(dir)
+
 		IF removed.is_failure():
 			print("teardown: could not remove {dir}")
 		END
@@ -48,17 +51,21 @@ END FUNCTION teardown
 
 PRIVATE FUNCTION arithmetic() RETURNS IMMUTABLE VALUE hippo::Outcome:
 	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
+
 	ctx.eq_integer("addition", 1 + 2, 3)
 	ctx.eq_string("concatenation", "hip" + "po", "hippo")
 	ctx.contains("substring", "hippopotamus", "popo")
 	ctx.eq_bytes("bytes", ARRAY 104, 105 END, ARRAY 104, 105 END)
+
 	RETURN ctx.outcome()
 END FUNCTION arithmetic
 
 PRIVATE FUNCTION fixture_files() RETURNS IMMUTABLE VALUE hippo::Outcome:
 	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
 	IMMUTABLE VALUE VARIABLE dir: string = env("HIPPO_EXAMPLE_DIR").value_or(EMPTY STRING)
+
 	ctx.check("fixture directory set", dir NOT EQUAL EMPTY STRING, "setup did not run")
+
 	MATCH fs::read("{dir}/greeting.txt"):
 		CASE Success(IMMUTABLE VALUE content):
 			ctx.eq_string("greeting file", content, "hello, hippo\n")

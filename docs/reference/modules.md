@@ -31,6 +31,7 @@ FROM std IMPORT build
 
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
     b.crate("containers", root: "containers.frey")
+
     RETURN b.graph(ARRAY END)
 END FUNCTION targets
 ```
@@ -44,6 +45,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
         containers::wrap OF (containers::Box OF integer)(
             NEW containers::Box OF integer(value: 42))
+
     print(containers::identity OF integer(boxed.value.value))
 END FUNCTION main
 ```
@@ -294,6 +296,7 @@ FROM std IMPORT build
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
     b.crate("lib", root: "lib.frey")
     b.crate("mid", root: "mid.frey")
+
     RETURN b.graph(ARRAY END)
 END FUNCTION targets
 ```

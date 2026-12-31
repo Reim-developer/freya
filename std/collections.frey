@@ -13,8 +13,10 @@ EXPORT GENERIC FUNCTION lower_bound(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE target: T) WHERE T: Ord RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE low: integer = 0
 	MUTABLE VALUE VARIABLE high: integer = len(xs)
+
 	WHILE low LESS THAN high:
 		IMMUTABLE VALUE VARIABLE mid: integer = low + (high - low) / 2
+
 		IF xs AT mid LESS THAN target:
 			BIND mid + 1 TO low
 		ELSE:
@@ -35,8 +37,10 @@ EXPORT GENERIC FUNCTION upper_bound(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE target: T) WHERE T: Ord RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE low: integer = 0
 	MUTABLE VALUE VARIABLE high: integer = len(xs)
+
 	WHILE low LESS THAN high:
 		IMMUTABLE VALUE VARIABLE mid: integer = low + (high - low) / 2
+
 		IF xs AT mid LESS THAN OR EQUAL target:
 			BIND mid + 1 TO low
 		ELSE:
@@ -56,6 +60,7 @@ END COMMENT
 EXPORT GENERIC FUNCTION binary_search(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE target: T) WHERE T: Ord RETURNS IMMUTABLE VALUE Maybe OF integer:
 	IMMUTABLE VALUE VARIABLE at: integer = lower_bound OF T(xs, target)
+
 	IF at LESS THAN len(xs) AND xs AT at.cmp(target) EQUAL 0:
 		RETURN Some(at)
 	END
@@ -96,15 +101,20 @@ GENERIC IMPLEMENT Heap OF T WHERE T: Ord:
 	EXPORT FUNCTION push(MUTABLE VALUE SELF: Heap OF T,
 		IMMUTABLE VALUE value: T) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE items: ARRAY OF T = SELF.items
+
 		items.push(value)
+
 		MUTABLE VALUE VARIABLE at: integer = len(items) - 1
+
 		WHILE at GREATER THAN 0:
 			IMMUTABLE VALUE VARIABLE parent: integer = (at - 1) / 2
+
 			IF items AT parent GREATER THAN OR EQUAL items AT at:
 				BREAK
 			END
 
 			IMMUTABLE VALUE VARIABLE held: T = items AT parent
+
 			BIND items AT at TO items AT parent
 			BIND held TO items AT at
 			BIND parent TO at
@@ -123,13 +133,17 @@ GENERIC IMPLEMENT Heap OF T WHERE T: Ord:
 		IMMUTABLE VALUE VARIABLE last: T =
 			MATCH items.pop() { CASE Some(IMMUTABLE VALUE value) THEN value,
 			CASE None THEN panic("heap is not empty") }
+
 		IF len(items) GREATER THAN 0:
 			BIND last TO items AT 0
+
 			MUTABLE VALUE VARIABLE at: integer = 0
+
 			WHILE TRUE:
 				IMMUTABLE VALUE VARIABLE left: integer = at * 2 + 1
 				IMMUTABLE VALUE VARIABLE right: integer = left + 1
 				MUTABLE VALUE VARIABLE largest: integer = at
+
 				IF left LESS THAN len(items) AND items AT left GREATER THAN items AT largest:
 					BIND left TO largest
 				END
@@ -143,6 +157,7 @@ GENERIC IMPLEMENT Heap OF T WHERE T: Ord:
 				END
 
 				IMMUTABLE VALUE VARIABLE held: T = items AT at
+
 				BIND items AT largest TO items AT at
 				BIND held TO items AT largest
 				BIND largest TO at
@@ -150,6 +165,7 @@ GENERIC IMPLEMENT Heap OF T WHERE T: Ord:
 		END
 
 		BIND items TO SELF.items
+
 		RETURN Some(top)
 	END FUNCTION pop
 END IMPLEMENT Heap
@@ -183,6 +199,7 @@ GENERIC IMPLEMENT Deque OF T WHERE T: typing::AnyType:
 	EXPORT FUNCTION push_back(MUTABLE VALUE SELF: Deque OF T,
 		IMMUTABLE VALUE value: T) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE items: ARRAY OF T = SELF.items
+
 		items.push(value)
 		BIND items TO SELF.items
 	END FUNCTION push_back
@@ -192,10 +209,12 @@ GENERIC IMPLEMENT Deque OF T WHERE T: typing::AnyType:
 		IF SELF.head GREATER THAN 0:
 			BIND SELF.head - 1 TO SELF.head
 			BIND value TO SELF.items AT (SELF.head)
+
 			RETURN
 		END
 
 		MUTABLE VALUE VARIABLE items: ARRAY OF T = SELF.items
+
 		items.insert(0, value)
 		BIND items TO SELF.items
 	END FUNCTION push_front
@@ -206,7 +225,9 @@ GENERIC IMPLEMENT Deque OF T WHERE T: typing::AnyType:
 		END
 
 		IMMUTABLE VALUE VARIABLE value: T = SELF.items AT (SELF.head)
+
 		BIND SELF.head + 1 TO SELF.head
+
 		IF SELF.head * 2 GREATER THAN OR EQUAL len(SELF.items) AND SELF.head GREATER THAN 0:
 			BIND SELF.items AT (SELF.head)..TO SELF.items
 			BIND 0 TO SELF.head
@@ -222,7 +243,9 @@ GENERIC IMPLEMENT Deque OF T WHERE T: typing::AnyType:
 
 		MUTABLE VALUE VARIABLE items: ARRAY OF T = SELF.items
 		IMMUTABLE VALUE VARIABLE value: Maybe OF T = items.pop()
+
 		BIND items TO SELF.items
+
 		RETURN value
 	END FUNCTION pop_back
 
@@ -259,6 +282,7 @@ COMMENT
 END COMMENT
 EXPORT GENERIC FUNCTION frequencies(IMMUTABLE VALUE xs: ARRAY OF T) WHERE T: Hash RETURNS IMMUTABLE VALUE Map OF T TO integer:
 	MUTABLE VALUE VARIABLE counts: Map OF T TO integer = Map OF T TO integer {}
+
 	FOR IMMUTABLE VALUE x: T IN xs:
 		counts.insert(x, counts.get(x).value_or(0) + 1)
 	END
@@ -275,11 +299,14 @@ END COMMENT
 EXPORT GENERIC FUNCTION group_by(IMMUTABLE VALUE xs: ARRAY OF T,
 	IMMUTABLE VALUE key: Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE K) WHERE T: typing::AnyType, K: Hash RETURNS IMMUTABLE VALUE Map OF K TO (ARRAY OF T):
 	MUTABLE VALUE VARIABLE groups: Map OF K TO (ARRAY OF T) = Map OF K TO (ARRAY OF T) {}
+
 	FOR IMMUTABLE VALUE x: T IN xs:
 		IMMUTABLE VALUE VARIABLE k: K = key(x)
+
 		MATCH groups.get(k):
 			CASE Some(IMMUTABLE VALUE existing):
 				MUTABLE VALUE VARIABLE bucket: ARRAY OF T = existing
+
 				bucket.push(x)
 				groups.insert(k, bucket)
 			END

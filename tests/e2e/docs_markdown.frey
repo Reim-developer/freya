@@ -91,25 +91,32 @@ PUBLIC FUNCTION parse_page(IMMUTABLE VALUE rel: string,
 		parse_issues: ARRAY END)
 	MUTABLE VALUE VARIABLE prose: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE number: integer = 0
+
 	FOR IMMUTABLE VALUE line: string IN lines:
 		BIND number + 1 TO number
+
 		FOR IMMUTABLE VALUE issue: string IN prose_issues(rel, number, line):
 			prose.push(issue)
 		END
 	END
 
 	BIND prose TO page.prose_issues
+
 	MUTABLE VALUE VARIABLE examples: ARRAY OF Example = ARRAY END
 	MUTABLE VALUE VARIABLE links: ARRAY OF Link = ARRAY END
 	MUTABLE VALUE VARIABLE parse_issues: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE index: integer = 0
+
 	WHILE index LESS THAN len(lines):
 		IMMUTABLE VALUE VARIABLE line: string = lines AT index
+
 		IF line.starts_with("```"):
 			IMMUTABLE VALUE VARIABLE info: ARRAY OF string = strings::words(line AT 3..)
 			IMMUTABLE VALUE VARIABLE start: integer = index + 1
 			MUTABLE VALUE VARIABLE body: ARRAY OF string = ARRAY END
+
 			BIND index + 1 TO index
+
 			WHILE index LESS THAN len(lines) AND NOT lines AT index.starts_with("```"):
 				body.push(lines AT index)
 				BIND index + 1 TO index
@@ -121,11 +128,13 @@ PUBLIC FUNCTION parse_page(IMMUTABLE VALUE rel: string,
 
 			IF len(info) GREATER THAN 0 AND info AT 0 EQUAL "freya":
 				IMMUTABLE VALUE VARIABLE where: string = "{rel}:{start}"
+
 				IF len(info) LESS THAN 2 OR NOT is_mode(info AT 1):
 					parse_issues.push("{where}: freya block must declare a mode: {MODES}")
 				ELSE:
 					MUTABLE VALUE VARIABLE block_kind: string = EMPTY STRING
 					MUTABLE VALUE VARIABLE block_lines: ARRAY OF string = ARRAY END
+
 					IF index + 4 LESS THAN len(lines) AND lines AT (index + 1) EQUAL
 						EMPTY STRING AND
 						(lines AT (index + 2) EQUAL "**Results**" OR lines AT (index + 2) EQUAL
@@ -133,6 +142,7 @@ PUBLIC FUNCTION parse_page(IMMUTABLE VALUE rel: string,
 						lines AT (index + 4) EQUAL "```text":
 						BIND lines AT (index + 2) TO block_kind
 						BIND index + 5 TO index
+
 						WHILE index LESS THAN len(lines) AND NOT lines AT index.starts_with("```"):
 							block_lines.push(lines AT index)
 							BIND index + 1 TO index
@@ -158,6 +168,7 @@ PUBLIC FUNCTION parse_page(IMMUTABLE VALUE rel: string,
 	BIND examples TO page.examples
 	BIND links TO page.links
 	BIND parse_issues TO page.parse_issues
+
 	RETURN page
 END FUNCTION parse_page
 
@@ -174,15 +185,18 @@ PUBLIC FUNCTION anchors(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE AR
 	MUTABLE VALUE VARIABLE bases: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE counts: ARRAY OF integer = ARRAY END
 	MUTABLE VALUE VARIABLE in_fence: boolean = FALSE
+
 	FOR IMMUTABLE VALUE line: string IN strings::lines(text):
 		IF line.starts_with("```"):
 			BIND NOT in_fence TO in_fence
 		ELSE IF NOT in_fence:
 			IMMUTABLE VALUE VARIABLE heading: string = heading_text(line)
+
 			IF heading NOT EQUAL EMPTY STRING:
 				IMMUTABLE VALUE VARIABLE base: string = slug(heading)
 				MUTABLE VALUE VARIABLE seen: integer = 0
 				MUTABLE VALUE VARIABLE at: integer = 0
+
 				WHILE at LESS THAN len(bases):
 					IF bases AT at EQUAL base:
 						BIND counts AT at TO seen
@@ -209,6 +223,7 @@ END FUNCTION anchors
 PRIVATE FUNCTION is_mode(IMMUTABLE VALUE mode: string) RETURNS IMMUTABLE VALUE boolean:
 	IMMUTABLE VALUE VARIABLE modes: ARRAY OF string =
 		ARRAY "run", "check", "compile-error", "runtime-error", "test", "file" END
+
 	RETURN modes.contains(mode)
 END FUNCTION is_mode
 
@@ -225,9 +240,11 @@ PRIVATE FUNCTION prose_issues(IMMUTABLE VALUE rel: string, IMMUTABLE VALUE numbe
 	IMMUTABLE VALUE VARIABLE names: ARRAY OF string =
 		ARRAY "left single quote", "right single quote", "left double quote", "right double quote", "en dash", "em dash", "ellipsis character" END
 	MUTABLE VALUE VARIABLE issues: ARRAY OF string = ARRAY END
+
 	FOR IMMUTABLE VALUE i: integer IN 0..len(characters):
 		IF line.contains(characters AT i):
 			IMMUTABLE VALUE VARIABLE name: string = names AT i
+
 			issues.push("{rel}:{number}: non-ASCII {name} in repo prose")
 		END
 	END
@@ -244,9 +261,11 @@ END COMMENT
 PRIVATE FUNCTION link_targets(IMMUTABLE VALUE line: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	MUTABLE VALUE VARIABLE targets: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i + 1 LESS THAN len(line):
 		IF line AT i..(i + 2) EQUAL "](":
 			MUTABLE VALUE VARIABLE j: integer = i + 2
+
 			WHILE j LESS THAN len(line) AND line AT j..(j + 1) NOT EQUAL ")" AND
 				line AT j..(j + 1) NOT EQUAL " " AND line AT j..(j + 1) NOT EQUAL "\t":
 				BIND j + 1 TO j
@@ -274,6 +293,7 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION heading_text(IMMUTABLE VALUE line: string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE hashes: integer = 0
+
 	WHILE hashes LESS THAN len(line) AND line AT hashes..(hashes + 1) EQUAL "#":
 		BIND hashes + 1 TO hashes
 	END
@@ -283,6 +303,7 @@ PRIVATE FUNCTION heading_text(IMMUTABLE VALUE line: string) RETURNS IMMUTABLE VA
 	END
 
 	IMMUTABLE VALUE VARIABLE next: string = line AT hashes..(hashes + 1)
+
 	IF next NOT EQUAL " " AND next NOT EQUAL "\t":
 		RETURN EMPTY STRING
 	END
@@ -292,6 +313,7 @@ END FUNCTION heading_text
 
 PRIVATE FUNCTION slug(IMMUTABLE VALUE heading: string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE result: string = EMPTY STRING
+
 	FOR IMMUTABLE VALUE c: character IN heading.trim().characters():
 		IF c GREATER THAN OR EQUAL 'a' AND c LESS THAN OR EQUAL 'z' OR
 			c GREATER THAN OR EQUAL '0' AND c LESS THAN OR EQUAL '9' OR c EQUAL '_' OR c EQUAL '-':
@@ -320,9 +342,11 @@ PRIVATE FUNCTION make_example(IMMUTABLE VALUE where: string, IMMUTABLE VALUE inf
 	MUTABLE VALUE VARIABLE group: string = EMPTY STRING
 	MUTABLE VALUE VARIABLE file: string = EMPTY STRING
 	MUTABLE VALUE VARIABLE issues: ARRAY OF string = ARRAY END
+
 	FOR IMMUTABLE VALUE at_token: integer IN 2..len(info):
 		IMMUTABLE VALUE VARIABLE token: string = info AT at_token
 		IMMUTABLE VALUE VARIABLE at: integer = index_of(token, "=")
+
 		IF at LESS THAN 0:
 			issues.push("unknown option '{token}'")
 		ELSE IF token AT 0..at EQUAL "group":
@@ -336,6 +360,7 @@ PRIVATE FUNCTION make_example(IMMUTABLE VALUE where: string, IMMUTABLE VALUE inf
 	MUTABLE VALUE VARIABLE has_output: boolean = FALSE
 	MUTABLE VALUE VARIABLE error: string = EMPTY STRING
 	MUTABLE VALUE VARIABLE contains: ARRAY OF string = ARRAY END
+
 	IF block_kind EQUAL "**Results**":
 		IF mode EQUAL "run":
 			BIND block_lines TO output
@@ -354,6 +379,7 @@ PRIVATE FUNCTION make_example(IMMUTABLE VALUE where: string, IMMUTABLE VALUE inf
 	END
 
 	IMMUTABLE VALUE VARIABLE source: string = body.join("\n") + "\n"
+
 	FOR IMMUTABLE VALUE issue: string IN validate(mode, group, file, source, has_output, error,
 		contains):
 		issues.push(issue)
@@ -368,6 +394,7 @@ PRIVATE FUNCTION validate(IMMUTABLE VALUE mode: string, IMMUTABLE VALUE group: s
 	IMMUTABLE VALUE has_output: boolean, IMMUTABLE VALUE error: string,
 	IMMUTABLE VALUE contains: ARRAY OF string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	MUTABLE VALUE VARIABLE issues: ARRAY OF string = ARRAY END
+
 	IF mode EQUAL "run" AND NOT has_output:
 		issues.push("run example needs a Results block below the code")
 	END
@@ -411,6 +438,7 @@ END FUNCTION validate
 PRIVATE FUNCTION index_of(IMMUTABLE VALUE text: string,
 	IMMUTABLE VALUE needle: string) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i + len(needle) LESS THAN OR EQUAL len(text):
 		IF text AT i..(i + len(needle)) EQUAL needle:
 			RETURN i

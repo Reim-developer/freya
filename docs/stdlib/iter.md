@@ -55,8 +55,10 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(len(iter::chunks OF integer(ARRAY 1, 2, 3, 4, 5 END, 2)))
     print(len(iter::windows OF integer(ARRAY 1, 2, 3, 4 END, 3)))
     print(iter::unique OF integer(ARRAY 1, 1, 2, 1, 3 END).sum())
+
     IMMUTABLE VALUE VARIABLE parts: (ARRAY OF integer, ARRAY OF integer) =
         iter::partition OF integer(ARRAY 1, 2, 3, 4 END, ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x % 2 EQUAL 0)
+
     print(parts.0.sum())
     print(parts.1.sum())
 END FUNCTION main

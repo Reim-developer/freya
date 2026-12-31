@@ -25,7 +25,9 @@ IMPLEMENT Iterator OF integer FOR Counter:
 		END
 
 		IMMUTABLE VALUE VARIABLE value: integer = SELF.current
+
 		BIND SELF.current + 1 TO SELF.current
+
 		RETURN Some(value)
 	END FUNCTION next
 END IMPLEMENT Counter
@@ -36,11 +38,16 @@ END STRUCTURE Holder
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE shape: Shape = Shape::Circle(2.0)
+
 	print(MATCH shape { CASE Circle(IMMUTABLE VALUE radius) THEN radius * radius,
 		CASE Point THEN 0.0 })
+
 	IMMUTABLE VALUE SHADOW VARIABLE Circle: integer = 9
+
 	print(Circle)
+
 	IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
+
 	MATCH maybe:
 		CASE Some(IMMUTABLE VALUE value):
 			print(value + 1)
@@ -64,6 +71,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	END
 
 	MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(current: 0, limit: 3)
+
 	FOR IMMUTABLE VALUE n: integer IN counter:
 		print(n)
 	END
@@ -71,6 +79,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(counter.current)
 
 	MUTABLE VALUE VARIABLE holder: Holder = NEW Holder(counter: NEW Counter(current: 0, limit: 3))
+
 	FOR IMMUTABLE VALUE n: integer IN holder.counter:
 		print(n)
 		BREAK

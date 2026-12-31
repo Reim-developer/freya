@@ -21,7 +21,9 @@ IMPLEMENT Outcome:
 	EXPORT FUNCTION absorb(MUTABLE VALUE SELF: Outcome,
 		IMMUTABLE VALUE other: Outcome) RETURNS IMMUTABLE VALUE void:
 		BIND SELF.checks + other.checks TO SELF.checks
+
 		MUTABLE VALUE VARIABLE failures: ARRAY OF string = SELF.failures
+
 		FOR IMMUTABLE VALUE failure: string IN other.failures:
 			failures.push(failure)
 		END
@@ -51,8 +53,10 @@ EXPORT CLASS Context:
 		IMMUTABLE VALUE condition: boolean,
 		IMMUTABLE VALUE detail: string) RETURNS IMMUTABLE VALUE void:
 		BIND SELF.recorded.checks + 1 TO SELF.recorded.checks
+
 		IF NOT condition:
 			MUTABLE VALUE VARIABLE failures: ARRAY OF string = SELF.recorded.failures
+
 			IF detail EQUAL EMPTY STRING:
 				failures.push(name)
 			ELSE:
@@ -144,6 +148,7 @@ EXPORT FUNCTION bytes_message(IMMUTABLE VALUE actual: ARRAY OF integer,
 	IMMUTABLE VALUE expected: ARRAY OF integer) RETURNS IMMUTABLE VALUE string:
 	IMMUTABLE VALUE VARIABLE shared: integer = CHOOSE len(actual) WHEN
 		len(actual) LESS THAN len(expected) OTHERWISE len(expected)
+
 	FOR IMMUTABLE VALUE i: integer IN 0..shared:
 		IF actual AT i NOT EQUAL expected AT i:
 			RETURN "bytes differ at offset {i}: expected {expected AT i}, got {actual AT i} (lengths {len(expected)} and {len(actual)})"

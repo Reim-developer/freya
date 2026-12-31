@@ -133,10 +133,13 @@ END FUNCTION divmod
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     VARIABLE (MUTABLE VALUE q: integer, MUTABLE VALUE r: integer) = divmod(17, 5)
+
     BIND q + 1 TO q
     print(q)
     print(r)
+
     VARIABLE (_, IMMUTABLE VALUE only: integer) = divmod(20, 6)
+
     print(only)
 END FUNCTION main
 ```
@@ -169,12 +172,15 @@ field or tuple index requires a `MUTABLE VALUE VARIABLE` root.
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE total: integer = 10
+
     BIND total + 5 TO total
     BIND total << 2 TO total
     BIND total + 1 TO total
     BIND total + 1 TO total
     print(total)
+
     MUTABLE VALUE VARIABLE pair: (integer, string) = (1, "a")
+
     BIND pair.0 + 41 TO pair.0
     print(pair.0)
 END FUNCTION main
@@ -258,6 +264,7 @@ named dynamic iterator must.
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE xs: SHARED ARRAY OF integer = ARRAY 1, 2, 3 END AS SHARED ARRAY OF integer
+
     FOR IMMUTABLE VALUE x: integer IN xs:
         IF x EQUAL 1:
             BIND 20 TO xs AT 1
@@ -289,7 +296,9 @@ IMPLEMENT Iterator OF integer FOR Counter:
         END
 
         IMMUTABLE VALUE VARIABLE value: integer = SELF.current
+
         BIND SELF.current + 1 TO SELF.current
+
         RETURN Some(value)
     END FUNCTION next
 END IMPLEMENT Counter
@@ -300,6 +309,7 @@ END STRUCTURE Holder
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE holder: Holder = NEW Holder(counter: NEW Counter(current: 0, limit: 3))
+
     FOR IMMUTABLE VALUE n: integer IN holder.counter:
         print(n)
         BREAK
@@ -334,6 +344,7 @@ returns.
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
+
     MATCH maybe:
         CASE Some(IMMUTABLE VALUE value):
             print(value + 1)
@@ -394,7 +405,9 @@ when every arm returns.
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
+
     ch.close()
+
     SELECT:
         CASE IMMUTABLE VALUE value = ch.recv():
             print(value.value_or(-1))
@@ -446,6 +459,7 @@ END IMPLEMENT Connection
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     DEFER print("main cleanup")
+
     USING MUTABLE VALUE conn: Connection = NEW Connection(name: "db"):
         DEFER print("block cleanup")
         print("using " + conn.name)

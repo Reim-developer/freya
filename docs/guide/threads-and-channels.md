@@ -135,6 +135,7 @@ automatic join is a separate facility, not part of `USING`.
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: 2)
+
     print(ch.try_recv().is_some())
     print(ch.send(7))
     print(ch.recv().value_or(-1))
@@ -171,7 +172,9 @@ so a busy first case cannot starve the rest.
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE jobs: Channel OF integer = NEW Channel OF integer(capacity: 1)
     IMMUTABLE VALUE VARIABLE results: Channel OF integer = NEW Channel OF integer(capacity: 1)
+
     print(jobs.send(20))
+
     SELECT:
         CASE IMMUTABLE VALUE value = jobs.recv():
             print(value.value_or(-1))

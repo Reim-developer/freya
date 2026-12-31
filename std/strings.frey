@@ -16,6 +16,7 @@ EXPORT FUNCTION pad_left(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: in
 	END
 
 	MUTABLE VALUE VARIABLE filler: string = EMPTY STRING
+
 	WHILE len(filler) LESS THAN width - len(text):
 		BIND filler + pad TO filler
 	END
@@ -30,6 +31,7 @@ EXPORT FUNCTION pad_right(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: i
 	END
 
 	MUTABLE VALUE VARIABLE filler: string = EMPTY STRING
+
 	WHILE len(filler) LESS THAN width - len(text):
 		BIND filler + pad TO filler
 	END
@@ -50,6 +52,7 @@ EXPORT FUNCTION center(IMMUTABLE VALUE text: string, IMMUTABLE VALUE width: inte
 	END
 
 	IMMUTABLE VALUE VARIABLE left: integer = (width - len(text)) / 2
+
 	RETURN pad_right(pad_left(text, len(text) + left, pad), width, pad)
 END FUNCTION center
 
@@ -65,6 +68,7 @@ EXPORT FUNCTION lines(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE ARRA
 	END
 
 	MUTABLE VALUE VARIABLE result: ARRAY OF string = ARRAY END
+
 	FOR IMMUTABLE VALUE line: string IN text.split("\n"):
 		IF line.ends_with("\r"):
 			result.push(line AT 0..(len(line) - 1))
@@ -75,6 +79,7 @@ EXPORT FUNCTION lines(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE ARRA
 
 	IF text.ends_with("\n") AND len(result) GREATER THAN 0:
 		IMMUTABLE VALUE VARIABLE dropped: Maybe OF string = result.pop()
+
 		assert(dropped.is_some())
 	END
 
@@ -89,6 +94,7 @@ END COMMENT
 EXPORT FUNCTION words(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	MUTABLE VALUE VARIABLE result: ARRAY OF string = ARRAY END
 	MUTABLE VALUE VARIABLE current: string = EMPTY STRING
+
 	FOR IMMUTABLE VALUE c: character IN text.characters():
 		IF c EQUAL ' ' OR c EQUAL '\t' OR c EQUAL '\n' OR c EQUAL '\r':
 			IF len(current) GREATER THAN 0:

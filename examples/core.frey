@@ -10,8 +10,11 @@ PRIVATE TYPE Scores = ARRAY OF integer
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE words: ARRAY OF string = ARRAY "pear", "apple", "fig" END
+
 	print(words.sort().join(", "))
+
 	IMMUTABLE VALUE VARIABLE scores: Scores = ARRAY 10, 20, 30 END
+
 	print(scores.sum())
 	print("  freya  ".trim().upper())
 	print("42".parse_integer()

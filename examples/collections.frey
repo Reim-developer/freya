@@ -12,12 +12,15 @@ END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE scores: Map OF string TO integer =
 		Map OF string TO integer { "b": 2, "a": 1 }
+
 	print(len(scores))
+
 	FOR IMMUTABLE VALUE entry: (string, integer) IN scores:
 		print(entry.0)
 	END
 
 	IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer { 1, 2, 3 }
+
 	print(2 IN seen)
 	print(scores.get("b").value_or(0) + 1)
 END FUNCTION main

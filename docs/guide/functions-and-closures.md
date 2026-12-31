@@ -42,6 +42,7 @@ END FUNCTION greet
 
 PRIVATE FUNCTION sum(IMMUTABLE VALUE values: integer...) RETURNS IMMUTABLE VALUE integer:
     MUTABLE VALUE VARIABLE total: integer = 0
+
     FOR IMMUTABLE VALUE v: integer IN values:
         BIND total + v TO total
     END
@@ -77,11 +78,13 @@ affects the caller:
 ```freya run
 PRIVATE FUNCTION bump(MUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:
     BIND n + 1 TO n
+
     RETURN n
 END FUNCTION bump
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE start: integer = 41
+
     print(bump(start))
     print(start)
 END FUNCTION main
@@ -135,11 +138,17 @@ END FUNCTION describe
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(render(42))
     print(render(value: "freya"))
+
     IMMUTABLE VALUE VARIABLE v: Vec = NEW Vec(x: 1)
+
     print(describe(v))
+
     IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = v AS SHARED DYNAMIC Show
+
     print(describe(shown))
+
     IMMUTABLE VALUE VARIABLE render_integer: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE string = render
+
     print(render_integer(1))
 END FUNCTION main
 ```
@@ -212,6 +221,7 @@ END FUNCTION apply
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = double
+
     print(apply(f, 21))
     print(apply(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x * x, 6))
     print((ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + 1)(41))
@@ -251,6 +261,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE add_total: IntegerFunction =
         ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
     IMMUTABLE VALUE VARIABLE plain: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = add_total
+
     print(apply(plain, 2))
 END FUNCTION main
 ```
@@ -306,23 +317,30 @@ visible inside.
 ```freya run
 PRIVATE FUNCTION make_counter(IMMUTABLE VALUE start: integer) RETURNS IMMUTABLE VALUE Function() RETURNS IMMUTABLE VALUE integer:
     MUTABLE VALUE VARIABLE count: integer = start
+
     RETURN ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE count () RETURNS IMMUTABLE VALUE integer:
         BIND count + 1 TO count
+
         RETURN count
     END
 END FUNCTION make_counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE counter: Function() RETURNS IMMUTABLE VALUE integer = make_counter(40)
+
     print(counter())
     print(counter())
+
     MUTABLE VALUE VARIABLE base: integer = 10
     IMMUTABLE VALUE VARIABLE read: Function() RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE base () RETURNS IMMUTABLE VALUE integer THEN base
+
     BIND 20 TO base
     print(read())
+
     IMMUTABLE VALUE VARIABLE total: integer = 100
     IMMUTABLE VALUE VARIABLE add_total: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
         ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
+
     print(add_total(1))
 END FUNCTION main
 ```
@@ -345,6 +363,7 @@ and names itself in its own capture list:
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE fact: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer = ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE fact (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN
         CHOOSE 1 WHEN n LESS THAN OR EQUAL 1 OTHERWISE n * fact(n - 1)
+
     print(fact(5))
 END FUNCTION main
 ```
@@ -374,6 +393,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     MUTABLE VALUE VARIABLE count: integer = 1
     IMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
         ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total, MUTABLE VALUE count (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total + count
+
     BIND 2 TO count
     print(add(0))
 END FUNCTION main
@@ -393,6 +413,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE total: integer = 40
     IMMUTABLE VALUE VARIABLE add: Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer =
         ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x + total
+
     print(add(2))
 END FUNCTION main
 ```

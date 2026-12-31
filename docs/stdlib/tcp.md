@@ -113,6 +113,7 @@ PRIVATE FUNCTION fetch() RETURNS IMMUTABLE VALUE Result OF string AND string:
     print(sent)
     IMMUTABLE VALUE VARIABLE reply: string = stream.read(4096) OTHERWISE ERROR
     stream.close()
+
     RETURN Success(reply)
 END FUNCTION fetch
 

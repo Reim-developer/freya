@@ -13,10 +13,13 @@ TEST "asynchronous sleep yield recv send":
 		ASYNCHRONOUS ANONYMOUS FUNCTION () RETURNS IMMUTABLE VALUE Future OF integer:
 		IMMUTABLE VALUE VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: 1)
 		IMMUTABLE VALUE VARIABLE sent: boolean = AWAIT asynchronous::send OF integer(channel, 41)
+
 		AWAIT asynchronous::sleep(1)
 		AWAIT asynchronous::yield_now()
+
 		IMMUTABLE VALUE VARIABLE value: Maybe OF integer =
 			AWAIT asynchronous::recv OF integer(channel)
+
 		RETURN CHOOSE value.value_or(0) + 1 WHEN sent OTHERWISE 0
 	END
 
@@ -25,6 +28,7 @@ END
 
 PRIVATE ASYNCHRONOUS FUNCTION work(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer:
 	AWAIT asynchronous::sleep(1)
+
 	RETURN x + 1
 END FUNCTION work
 
@@ -39,9 +43,13 @@ TEST "asynchronous task group join and detach":
 		IMMUTABLE VALUE VARIABLE a: Task OF integer = group.spawn(work(19))
 		IMMUTABLE VALUE VARIABLE b: Task OF integer = group.spawn(work(21))
 		IMMUTABLE VALUE VARIABLE pending: Task OF void = spawn_task(slow())
+
 		detach_task(pending)
+
 		IMMUTABLE VALUE VARIABLE total: integer = AWAIT a
+
 		AWAIT group.join()
+
 		RETURN total + AWAIT b
 	END
 

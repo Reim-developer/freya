@@ -13,7 +13,9 @@ COMMENT
 END COMMENT
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 	b.crate("core", root: "lib/core.frey")
+
 	IMMUTABLE VALUE VARIABLE tests: build::Target =
 		b.freya_test("core-tests", entry: "tests/core_test.frey")
+
 	RETURN b.graph(ARRAY tests END)
 END FUNCTION targets

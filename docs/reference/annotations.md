@@ -20,6 +20,7 @@ ANNOTATIONS
 	must_use()
 	AND inline()
 END
+
 PRIVATE FUNCTION answer() RETURNS IMMUTABLE VALUE integer:
     RETURN 42
 END FUNCTION answer
@@ -28,6 +29,7 @@ ANNOTATIONS
 	inline()
 	AND must_use(reason = "use the value")
 END
+
 PRIVATE FUNCTION other() RETURNS IMMUTABLE VALUE integer:
     RETURN 1
 END FUNCTION other
@@ -58,6 +60,7 @@ function calling itself does not warn.
 ANNOTATIONS
 	deprecated::warning(since = "0.2.0", reason = "use greet", replacement = "greet")
 END
+
 PRIVATE FUNCTION old_greet() RETURNS IMMUTABLE VALUE string:
     RETURN "hi"
 END FUNCTION old_greet
@@ -136,6 +139,7 @@ until it crosses.
 ANNOTATIONS
 	REPRESENTATION(C)
 END
+
 PRIVATE STRUCTURE DivResult:
     PUBLIC MUTABLE VALUE FIELD quot: i32
     PUBLIC MUTABLE VALUE FIELD rem: i32
@@ -145,6 +149,7 @@ PRIVATE UNSAFE FOREIGN FUNCTION c_div(IMMUTABLE VALUE numer: i32, IMMUTABLE VALU
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     IMMUTABLE VALUE VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)
+
     print(d.quot)
     print(d.rem)
 END FUNCTION main
@@ -184,6 +189,7 @@ END ANNOTATION Route
 ANNOTATIONS
 	Route(path = "/api")
 END
+
 PRIVATE CLASS Server:
     PUBLIC MUTABLE VALUE FIELD port: integer
 
@@ -248,6 +254,7 @@ option in a declaration.
 ANNOTATIONS
 	must_use()
 END
+
 PRIVATE STRUCTURE Point:
     PUBLIC MUTABLE VALUE FIELD x: integer
 END STRUCTURE Point

@@ -93,6 +93,7 @@ EXPORT GENERIC FUNCTION collect(IMMUTABLE VALUE values: ARRAY OF (Result OF T AN
 	E)) WHERE T: typing::AnyType, E: typing::AnyType RETURNS IMMUTABLE VALUE Result OF (ARRAY OF T) AND
 	E:
 	MUTABLE VALUE VARIABLE collected: ARRAY OF T = ARRAY END
+
 	FOR IMMUTABLE VALUE value: Result OF T AND E IN values:
 		MATCH value:
 			CASE Success(IMMUTABLE VALUE inner):

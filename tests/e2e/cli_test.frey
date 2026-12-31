@@ -11,10 +11,12 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE h: harness::Harness = harness::harness_new()
+
 	BIND stdlib_io(h) TO h
 	BIND native_testing(h) TO h
 	BIND declared_test_targets(h) TO h
 	BIND cli_contract(h) TO h
+
 	RETURN h.finish("cli", 43)
 END FUNCTION main
 
@@ -28,18 +30,24 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE 
 		harness::string_literal(data_path) +
 		"):\n\t\tCASE Success(IMMUTABLE VALUE content):\n\t\t\tprint(content)\n\t\tEND\n\t\tCASE Failure(IMMUTABLE VALUE message):\n\t\t\tprint(message)\n\t\tEND\n\tEND\n\tMATCH fs::read(\"/nonexistent/freya-e2e\"):\n\t\tCASE Success(IMMUTABLE VALUE content):\n\t\t\tprint(content)\n\t\tEND\n\t\tCASE Failure(IMMUTABLE VALUE message):\n\t\t\tprint(message)\n\t\tEND\n\tEND\nEND FUNCTION main\n"
 	IMMUTABLE VALUE VARIABLE file: string = path::join(dir, "main.frey")
+
 	h.write(file, source)
+
 	IMMUTABLE VALUE VARIABLE ran: process::Output =
 		h.run_full(ARRAY "run", file, "alpha", "beta" END, ARRAY "FREYA_E2E_ENV=present" END,
 		"stdin line\n", TRUE, EMPTY STRING, 30000)
+
 	h.check("stdlib argv env stdin file", ran.status EQUAL 0 AND ran.stdout
 		.starts_with("2\nalpha\npresent\nstdin line\n8\npayload\n\n/nonexistent/freya-e2e: "),
 		"rc={ran.status} out={ran.stdout} err={ran.stderr}")
+
 	IMMUTABLE VALUE VARIABLE exited: process::Output =
 		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(\"before\")\n" + "\texit(5)\n" + "END FUNCTION main\n", "run")
+
 	h.check("std exit code", exited.status EQUAL 5 AND exited.stdout EQUAL "before\n" AND exited
 		.stderr EQUAL EMPTY STRING, "rc={exited.status} out={exited.stdout} err={exited.stderr}")
+
 	IMMUTABLE VALUE VARIABLE exact_path: string = path::join(dir, "exact.bin")
 	IMMUTABLE VALUE VARIABLE text_path: string = path::join(dir, "text.txt")
 	IMMUTABLE VALUE VARIABLE content: string = "a\\r\\nb\\nc\\rd"
@@ -55,17 +63,21 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE 
 		").value_or(\"?\" ) EQUAL \"a\\r\\nb\\r\\nc\\rd\")\n\tprint(fs::read_text(" +
 		harness::string_literal(text_path) +
 		").value_or(\"?\" ) EQUAL \"a\\nb\\nc\\nd\")\nEND FUNCTION main\n"
+
 	h.write(file, newline_source)
+
 	IMMUTABLE VALUE VARIABLE newline_run: process::Output = h.run(ARRAY "run", file END)
 	IMMUTABLE VALUE VARIABLE exact_bytes: ARRAY OF integer = fs::read_bytes(exact_path)
 		.value_or(ARRAY END)
 	IMMUTABLE VALUE VARIABLE text_bytes: ARRAY OF integer = fs::read_bytes(text_path)
 		.value_or(ARRAY END)
+
 	h.check("file newline modes", newline_run.status EQUAL 0 AND newline_run.stdout EQUAL
 		"8\ntrue\ntrue\n9\ntrue\ntrue\n" AND
 		bytes_equal(exact_bytes, ARRAY 97, 13, 10, 98, 10, 99, 13, 100 END) AND
 		bytes_equal(text_bytes, ARRAY 97, 13, 10, 98, 13, 10, 99, 13, 100 END),
 		"rc={newline_run.status} out={newline_run.stdout} err={newline_run.stderr}")
+
 	IMMUTABLE VALUE VARIABLE pool_path: string = path::join(dir, "pool.txt")
 	IMMUTABLE VALUE VARIABLE pool_source: string =
 		"FROM std IMPORT fs\nFROM std::asynchronous IMPORT block_on_task\nPRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF void:\n\tMATCH AWAIT fs::write_asynchronous(" +
@@ -75,13 +87,17 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE 
 		"\tEND\n" + "END FUNCTION run\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tblock_on_task(run())\n" +
 		"END FUNCTION main\n"
+
 	h.write(file, pool_source)
+
 	MUTABLE VALUE VARIABLE pool_ok: boolean = TRUE
 	MUTABLE VALUE VARIABLE pool_detail: string = EMPTY STRING
+
 	FOR IMMUTABLE VALUE value: string IN ARRAY "-1", "0", "abc", "1025", "4abc", EMPTY STRING END:
 		IMMUTABLE VALUE VARIABLE invalid: process::Output =
 			h.run_full(ARRAY "run", file END, ARRAY "UV_THREADPOOL_SIZE=" + value END, EMPTY STRING,
 			TRUE, EMPTY STRING, 30000)
+
 		IF invalid.status NOT EQUAL 0 OR invalid.stdout NOT EQUAL
 			"UV_THREADPOOL_SIZE must be a decimal integer from 1 to 1024\n":
 			BIND FALSE TO pool_ok
@@ -93,6 +109,7 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE 
 		IMMUTABLE VALUE VARIABLE valid: process::Output =
 			h.run_full(ARRAY "run", file END, ARRAY "UV_THREADPOOL_SIZE=" + value END, EMPTY STRING,
 			TRUE, EMPTY STRING, 30000)
+
 		IF valid.status NOT EQUAL 0 OR valid.stdout NOT EQUAL "4\n":
 			BIND FALSE TO pool_ok
 			BIND pool_detail + value + ": rc={valid.status} out={valid.stdout} " TO pool_detail
@@ -100,6 +117,7 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE 
 	END
 
 	h.check("UV_THREADPOOL_SIZE validation", pool_ok, pool_detail)
+
 	IMMUTABLE VALUE VARIABLE https_source: string =
 		"FROM std IMPORT https\nFROM std::asynchronous IMPORT block_on_task\n" +
 		"PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF void:\n" +
@@ -109,19 +127,26 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE 
 		"\t\t\tprint(message.contains(\"cannot connect\"))\n" + "\t\tEND\n" + "\tEND\n" +
 		"END FUNCTION run\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tblock_on_task(run())\n" + "END FUNCTION main\n"
+
 	h.write(file, https_source)
+
 	IMMUTABLE VALUE VARIABLE https_run: process::Output =
 		h.run_full(ARRAY "run", file END, ARRAY "UV_THREADPOOL_SIZE=abc" END, EMPTY STRING, TRUE,
 		EMPTY STRING, 30000)
+
 	h.check("asynchronous https ignores UV_THREADPOOL_SIZE", https_run.status EQUAL 0 AND https_run
 		.stdout EQUAL "true\n",
 		"rc={https_run.status} out={https_run.stdout} err={https_run.stderr}")
+
 	IMMUTABLE VALUE VARIABLE printed: process::Output =
 		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(\"a\\r\\nb\")\n" + "END FUNCTION main\n", "run")
+
 	h.check("print exact bytes, LF terminator", printed.status EQUAL 0 AND printed.stdout EQUAL
 		"a\r\nb\n", "rc={printed.status} out={printed.stdout} err={printed.stderr}")
+
 	IMMUTABLE VALUE VARIABLE reader: string = path::join(dir, "reader.frey")
+
 	h.write(reader, "FROM std IMPORT io\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(io::read_line().value_or(\"<eof>\"))\n" +
@@ -129,21 +154,28 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE 
 		"\tprint(io::read_line().value_or(\"<eof>\"))\n" +
 		"\tprint(io::read_line().value_or(\"<eof>\"))\n" +
 		"\tprint(io::read_line().value_or(\"<eof>\"))\n" + "END FUNCTION main\n")
+
 	IMMUTABLE VALUE VARIABLE terminators: process::Output =
 		h.run_full(ARRAY "run", reader END, ARRAY END, "one\r\ntwo\rthree\nfour", TRUE,
 		EMPTY STRING, 30000)
+
 	h.check("read_line terminators", terminators.status EQUAL 0 AND terminators.stdout EQUAL
 		"one\ntwo\nthree\nfour\n<eof>\n",
 		"rc={terminators.status} out={terminators.stdout} err={terminators.stderr}")
+
 	IMMUTABLE VALUE VARIABLE empty_lines: process::Output =
 		h.run_full(ARRAY "run", reader END, ARRAY END, "\r\n\r", TRUE, EMPTY STRING, 30000)
+
 	h.check("read_line empty lines", empty_lines.status EQUAL 0 AND empty_lines.stdout EQUAL
 		"\n\n<eof>\n<eof>\n<eof>\n",
 		"rc={empty_lines.status} out={empty_lines.stdout} err={empty_lines.stderr}")
+
 	IMMUTABLE VALUE VARIABLE main_integer: process::Output =
 		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 7\n" +
 		"END FUNCTION main\n", "run")
+
 	h.check("main integer exit", main_integer.status EQUAL 7, "rc={main_integer.status}")
+
 	IMMUTABLE VALUE VARIABLE foreign: string = h.temp_dir("foreign")
 	IMMUTABLE VALUE VARIABLE suite: string = path::join(path::dirname(h.subject), "tests/freya")
 	IMMUTABLE VALUE VARIABLE std_tests: process::Output =
@@ -158,25 +190,31 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE 
 		path::join(suite, "strings_test.frey"), path::join(suite, "tcp_test.frey"),
 		path::join(suite, "time_test.frey"), path::join(suite, "tls_test.frey") END,
 		ARRAY "FREYA_TEST_BINARY={h.binary}" END, EMPTY STRING, FALSE, foreign, 120000)
+
 	h.check("std tests from foreign cwd", std_tests.status EQUAL 0 AND std_tests.stdout
 		.ends_with("120 passed, 0 failed, 0 skipped\n") AND NOT std_tests.stdout.contains("FAILED"),
 		"rc={std_tests.status} out={std_tests.stdout} err={std_tests.stderr}")
+
 	IMMUTABLE VALUE VARIABLE escape: process::Output =
 		h.program("FROM \"std/../examples\" IMPORT escape\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(1)\n" +
 		"END FUNCTION main\n", "run")
+
 	h.check("string import rejected plainly", escape.status EQUAL 1 AND escape.stderr
 		.contains("a string is not an import path") AND NOT escape.stderr.contains("write 'import"),
 		"rc={escape.status} err={escape.stderr}")
+
 	IMMUTABLE VALUE VARIABLE missing: process::Output =
 		h.program("FROM std IMPORT no_such_module AS missing\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(1)\n" +
 		"END FUNCTION main\n", "run")
+
 	h.check("std import missing diagnosed", missing.status EQUAL 1 AND missing.stderr
 		.contains("module 'std::no_such_module' not found in the standard library") AND missing
 		.stderr.contains("no such module in std") AND NOT missing.stderr
 		.contains("searched for") AND NOT missing.stderr.contains("build.frey"),
 		"rc={missing.status} err={missing.stderr}")
+
 	RETURN h
 END FUNCTION stdlib_io
 
@@ -187,6 +225,7 @@ PRIVATE FUNCTION bytes_equal(IMMUTABLE VALUE left: ARRAY OF integer,
 	END
 
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i LESS THAN len(left):
 		IF left AT i NOT EQUAL right AT i:
 			RETURN FALSE
@@ -207,6 +246,7 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION native_testing(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE root: string = h.temp_dir("native-testing")
+
 	h.write(path::join(root, "math_test.frey"),
 		"PRIVATE FUNCTION double(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer:\n" +
 		"\tRETURN n * 2\n" + "END FUNCTION double\n" + "SETUP:\n" + "\tprint(\"setup\")\n" +
@@ -216,7 +256,9 @@ PRIVATE FUNCTION native_testing(MUTABLE VALUE h: harness::Harness) RETURNS IMMUT
 		"TEST \"later\" skip:\n" + "\tassert_eq(1, 2)\n" + "END\n")
 	h.write(path::join(root, "sub/other_test.frey"), "TEST \"other\":\n\tassert_true(TRUE)\nEND\n")
 	h.write(path::join(root, "plain.frey"), "TEST \"not discovered\":\n\tassert_eq(1, 2)\nEND\n")
+
 	IMMUTABLE VALUE VARIABLE discovered: process::Output = h.run(ARRAY "test", root END)
+
 	h.check("freya test discovery and isolation", discovered.status EQUAL 1 AND discovered.stdout
 		.contains("::doubles ... ok") AND discovered.stdout.contains("::fails ... FAILED") AND
 		discovered.stdout.contains("::later ... skipped") AND discovered.stdout
@@ -226,49 +268,67 @@ PRIVATE FUNCTION native_testing(MUTABLE VALUE h: harness::Harness) RETURNS IMMUT
 		.contains("assert_eq failed: expected 5, got 4: math") AND discovered.stdout
 		.contains("2 passed, 1 failed, 1 skipped"),
 		"rc={discovered.status} out={discovered.stdout} err={discovered.stderr}")
+
 	IMMUTABLE VALUE VARIABLE listed: process::Output = h.run(ARRAY "test", "--list", root END)
+
 	h.check("freya test list", listed.status EQUAL 0 AND listed.stdout.contains("::doubles\n") AND
 		listed.stdout.contains("::later (skipped)"), "rc={listed.status} out={listed.stdout}")
+
 	IMMUTABLE VALUE VARIABLE filtered: process::Output =
 		h.run(ARRAY "test", "--filter", "doubles", root END)
+
 	h.check("freya test filter", filtered.status EQUAL 0 AND filtered.stdout
 		.contains("1 passed, 0 failed, 0 skipped, 3 filtered out"),
 		"rc={filtered.status} out={filtered.stdout}")
+
 	IMMUTABLE VALUE VARIABLE nomatch: process::Output =
 		h.run(ARRAY "test", "--filter=nomatch", root END)
+
 	h.check("freya test filter matching nothing", nomatch.status EQUAL 1 AND nomatch.stderr
 		.contains("no tests matched the filter"), "rc={nomatch.status} err={nomatch.stderr}")
+
 	IMMUTABLE VALUE VARIABLE nocapture: process::Output =
 		h.run(ARRAY "test", "--nocapture", "--filter", "doubles", root END)
+
 	h.check("freya test nocapture", nocapture.status EQUAL 0 AND nocapture.stdout
 		.contains("setup\nhidden on pass\n"), "rc={nocapture.status} out={nocapture.stdout}")
+
 	IMMUTABLE VALUE VARIABLE no_jit: process::Output =
 		h.run(ARRAY "test", "--no-jit", "--filter", "other", root END)
+
 	h.check("freya test no-jit", no_jit.status EQUAL 0, "rc={no_jit.status} out={no_jit.stdout}")
 	h.write(path::join(root, "broken_test.frey"),
 		"TEST \"broken\":\n\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\nEND\n")
+
 	IMMUTABLE VALUE VARIABLE explicit: process::Output =
 		h.run(ARRAY "test", path::join(root, "plain.frey"), path::join(root, "broken_test.frey"),
 		path::join(root, "sub/other_test.frey") END)
+
 	h.check("freya test explicit files and file errors", explicit.status EQUAL 1 AND explicit.stdout
 		.contains("::not discovered ... FAILED") AND explicit.stdout
 		.contains("expected integer, found string") AND explicit.stdout
 		.contains("::other ... ok") AND explicit.stdout.contains("1 file error(s)"),
 		"rc={explicit.status} out={explicit.stdout}")
+
 	IMMUTABLE VALUE VARIABLE empty: string = h.temp_dir("empty-discovery")
 	IMMUTABLE VALUE VARIABLE empty_run: process::Output = h.run(ARRAY "test", empty END)
+
 	h.check("freya test empty discovery", empty_run.status EQUAL 1 AND empty_run.stderr
 		.contains("no tests found"), "rc={empty_run.status} err={empty_run.stderr}")
+
 	IMMUTABLE VALUE VARIABLE missing_path: process::Output =
 		h.run(ARRAY "test", "/nonexistent/freya-test" END)
+
 	h.check("freya test missing path", missing_path.status EQUAL 2, "rc={missing_path.status}")
 	h.write(path::join(root, "example_test.frey"), "COMMENT\n" + "EXAMPLE\n" +
 		"print(add(2, 3))\n" + "END EXAMPLE\n" + "OUTPUT\n" + "5\n" + "END OUTPUT\n" +
 		"END COMMENT\n" +
 		"PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n" +
 		"\tRETURN a + b\n" + "END FUNCTION add\n")
+
 	IMMUTABLE VALUE VARIABLE example_match: process::Output =
 		h.run(ARRAY "test", path::join(root, "example_test.frey") END)
+
 	h.check("freya test comment example output match", example_match.status EQUAL 0 AND
 		example_match.stdout.contains("::example for add ... ok") AND example_match.stdout
 		.contains("1 passed, 0 failed"),
@@ -278,8 +338,10 @@ PRIVATE FUNCTION native_testing(MUTABLE VALUE h: harness::Harness) RETURNS IMMUT
 		"END COMMENT\n" +
 		"PRIVATE FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:\n" +
 		"\tRETURN a + b\n" + "END FUNCTION add\n")
+
 	IMMUTABLE VALUE VARIABLE example_mismatch: process::Output =
 		h.run(ARRAY "test", path::join(root, "example_mismatch_test.frey") END)
+
 	h.check("freya test comment example output mismatch", example_mismatch.status EQUAL 1 AND
 		example_mismatch.stdout.contains("::example for add ... FAILED") AND example_mismatch.stdout
 		.contains("example output mismatch for 'example for add'") AND example_mismatch.stdout
@@ -291,8 +353,10 @@ PRIVATE FUNCTION native_testing(MUTABLE VALUE h: harness::Harness) RETURNS IMMUT
 		"\tOUTPUT\n" + "\t1\n" + "\tEND OUTPUT\n" + "\tEND COMMENT\n" +
 		"\tPUBLIC MUTABLE VALUE FIELD x: integer\n" + "\tPUBLIC MUTABLE VALUE FIELD y: integer\n" +
 		"END STRUCTURE Point\n")
+
 	IMMUTABLE VALUE VARIABLE member_example: process::Output =
 		h.run(ARRAY "test", path::join(root, "member_example_test.frey") END)
+
 	h.check("freya test member comment example", member_example.status EQUAL 0 AND member_example
 		.stdout.contains("::example for Point.x ... ok"),
 		"rc={member_example.status} out={member_example.stdout} err={member_example.stderr}")
@@ -301,8 +365,10 @@ PRIVATE FUNCTION native_testing(MUTABLE VALUE h: harness::Harness) RETURNS IMMUT
 		"END OUTPUT WITHOUT TRAILING NEWLINE\n" + "END COMMENT\n" +
 		"PRIVATE UNSAFE FOREIGN FUNCTION putchar(IMMUTABLE VALUE c: integer) RETURNS IMMUTABLE VALUE integer " +
 		"FROM LIBRARY \"c\" SYMBOL \"putchar\"\n")
+
 	IMMUTABLE VALUE VARIABLE without_match: process::Output =
 		h.run(ARRAY "test", path::join(root, "without_newline_test.frey") END)
+
 	h.check("freya test output without trailing newline match", without_match.status EQUAL 0 AND
 		without_match.stdout.contains("::example for putchar ... ok"),
 		"rc={without_match.status} out={without_match.stdout} err={without_match.stderr}")
@@ -311,8 +377,10 @@ PRIVATE FUNCTION native_testing(MUTABLE VALUE h: harness::Harness) RETURNS IMMUT
 		"END OUTPUT WITHOUT TRAILING NEWLINE\n" + "END COMMENT\n" +
 		"PRIVATE FUNCTION five() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(5)\n" +
 		"END FUNCTION five\n")
+
 	IMMUTABLE VALUE VARIABLE without_mismatch: process::Output =
 		h.run(ARRAY "test", path::join(root, "without_newline_mismatch_test.frey") END)
+
 	h.check("freya test output without trailing newline mismatch", without_mismatch.status EQUAL
 		1 AND without_mismatch.stdout.contains("::example for five ... FAILED") AND without_mismatch
 		.stdout.contains("expected stdout:\n5\n(no trailing newline)\n") AND without_mismatch.stdout
@@ -324,16 +392,23 @@ PRIVATE FUNCTION native_testing(MUTABLE VALUE h: harness::Harness) RETURNS IMMUT
 		"END COMMENT\n" +
 		"PRIVATE UNSAFE FOREIGN FUNCTION putchar(IMMUTABLE VALUE c: integer) RETURNS IMMUTABLE VALUE integer " +
 		"FROM LIBRARY \"c\" SYMBOL \"putchar\"\n")
+
 	IMMUTABLE VALUE VARIABLE plain_mismatch: process::Output =
 		h.run(ARRAY "test", path::join(root, "plain_output_no_newline_test.frey") END)
+
 	h.check("freya test plain output against no newline", plain_mismatch.status EQUAL 1 AND
 		plain_mismatch.stdout.contains("::example for putchar ... FAILED") AND plain_mismatch.stdout
 		.contains("actual stdout:\n5\n(no trailing newline)\n"),
 		"rc={plain_mismatch.status} out={plain_mismatch.stdout} err={plain_mismatch.stderr}")
+
 	IMMUTABLE VALUE VARIABLE unknown: process::Output = h.run(ARRAY "test", "--bogus" END)
+
 	h.check("freya test unknown option", unknown.status EQUAL 2, "rc={unknown.status}")
+
 	IMMUTABLE VALUE VARIABLE no_value: process::Output = h.run(ARRAY "test", "--filter" END)
+
 	h.check("freya test filter without value", no_value.status EQUAL 2, "rc={no_value.status}")
+
 	IMMUTABLE VALUE VARIABLE entry_only: process::Output =
 		h.module_program(ARRAY "lib.frey", "main_test.frey" END,
 		ARRAY "PUBLIC FUNCTION answer() RETURNS IMMUTABLE VALUE integer:\n" + "\tRETURN 42\n" +
@@ -341,16 +416,20 @@ PRIVATE FUNCTION native_testing(MUTABLE VALUE h: harness::Harness) RETURNS IMMUT
 		"FROM lib IMPORT lib\n" + "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(\"main\")\n" + "END FUNCTION main\n" + "TEST \"uses lib\":\n" +
 		"\tassert_eq(lib::answer(), 42)\n" + "END\n" END, "main_test.frey", "test")
+
 	h.check("freya test entry file only", entry_only.status EQUAL 0 AND entry_only.stdout
 		.contains("::uses lib ... ok") AND NOT entry_only.stdout.contains("lib test") AND
 		NOT entry_only.stdout.contains("main\n"),
 		"rc={entry_only.status} out={entry_only.stdout} err={entry_only.stderr}")
+
 	IMMUTABLE VALUE VARIABLE broken: process::Output =
 		h.program("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
 		"\tprint(\"main\")\n" + "END FUNCTION main\n" + "TEST \"broken\":\n" +
 		"\tIMMUTABLE VALUE VARIABLE x: integer = \"nope\"\n" + "END\n", "run")
+
 	h.check("broken test does not affect run", broken.status EQUAL 0 AND broken.stdout EQUAL
 		"main\n", "rc={broken.status} out={broken.stdout} err={broken.stderr}")
+
 	RETURN h
 END FUNCTION native_testing
 
@@ -362,6 +441,7 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION declared_test_targets(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE VALUE harness::Harness:
 	IMMUTABLE VALUE VARIABLE root: string = h.temp_dir("declared-tests")
+
 	h.write(path::join(root, "src/main.frey"),
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" + "\tprint(1)\n" +
 		"END FUNCTION main\n")
@@ -371,31 +451,39 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VALUE h: harness::Harness) RETURN
 		"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 		"\tIMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n" +
 		"\tRETURN b.graph(ARRAY tests END)\n" + "END FUNCTION targets\n")
+
 	IMMUTABLE VALUE VARIABLE declared: process::Output =
 		h.run_full(ARRAY "test" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+
 	h.check("freya test declared project targets", declared.status EQUAL 0 AND declared.stdout
 		.contains("tests/math_test.frey::adds ... ok") AND declared.stdout
 		.ends_with("1 passed, 0 failed, 0 skipped\n"),
 		"rc={declared.status} out={declared.stdout} err={declared.stderr}")
+
 	IMMUTABLE VALUE VARIABLE filtered: process::Output =
 		h.run_full(ARRAY "test", "--filter", "adds" END, ARRAY END, EMPTY STRING, FALSE, root,
 		30000)
+
 	h.check("freya test declared project filter", filtered.status EQUAL 0 AND filtered.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
 		"rc={filtered.status} out={filtered.stdout} err={filtered.stderr}")
 	h.write(path::join(root, "tests/extra_test.frey"),
 		"TEST \"extra\":\n\tassert_true(TRUE)\nEND\n")
+
 	IMMUTABLE VALUE VARIABLE undeclared: process::Output =
 		h.run_full(ARRAY "test" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+
 	h.check("freya test undeclared file diagnosed", undeclared.status EQUAL 1 AND undeclared.stderr
 		.contains("tests/extra_test.frey' is not declared") AND NOT undeclared.stdout
 		.contains("adds"), "rc={undeclared.status} out={undeclared.stdout} err={undeclared.stderr}")
+
 	IMMUTABLE VALUE VARIABLE removed_extra: Result OF integer AND string =
 		fs::remove(path::join(root, "tests/extra_test.frey"))
 	IMMUTABLE VALUE VARIABLE removed_math: Result OF integer AND string =
 		fs::remove(path::join(root, "tests/math_test.frey"))
 	IMMUTABLE VALUE VARIABLE missing: process::Output =
 		h.run_full(ARRAY "test" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+
 	h.check("freya test missing declared entry diagnosed", removed_extra.is_success() AND
 		removed_math.is_success() AND missing.status EQUAL 1 AND missing.stderr
 		.contains("test target 'app-tests' entry 'tests/math_test.frey' does not exist") AND missing
@@ -403,13 +491,17 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VALUE h: harness::Harness) RETURN
 		"rc={missing.status} out={missing.stdout} err={missing.stderr}")
 	h.write(path::join(root, "tests/math_test.frey"),
 		"TEST \"adds\":\n\tassert_eq(1 + 1, 2)\nEND\n")
+
 	IMMUTABLE VALUE VARIABLE explicit: process::Output =
 		h.run_full(ARRAY "test", "tests" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+
 	h.check("freya test explicit directory in project", explicit.status EQUAL 0 AND explicit.stdout
 		.contains("1 passed, 0 failed, 0 skipped"),
 		"rc={explicit.status} out={explicit.stdout} err={explicit.stderr}")
+
 	IMMUTABLE VALUE VARIABLE build_test: process::Output =
 		h.run_full(ARRAY "build", "app-tests" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+
 	h.check("freya build checks the selected test target", build_test.status EQUAL 0 AND build_test
 		.stdout.contains("checked app-tests"),
 		"rc={build_test.status} out={build_test.stdout} err={build_test.stderr}")
@@ -418,21 +510,26 @@ PRIVATE FUNCTION declared_test_targets(MUTABLE VALUE h: harness::Harness) RETURN
 		"\tIMMUTABLE VALUE VARIABLE tests: build::Target = b.freya_test(\"app-tests\", entry: \"tests/math_test.frey\")\n" +
 		"\tIMMUTABLE VALUE VARIABLE app: build::Target = b.freya_binary(\"app\", entry: \"src/main.frey\", deps: [\":app-tests\"])\n" +
 		"\treturn b.graph([app, tests])\n" + "END FUNCTION targets\n")
+
 	IMMUTABLE VALUE VARIABLE dependent: process::Output =
 		h.run_full(ARRAY "test" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+
 	h.check("removed target kind diagnosed", dependent.status EQUAL 1 AND dependent.stderr
 		.contains("freya_" + "binary"),
 		"rc={dependent.status} out={dependent.stdout} err={dependent.stderr}")
 	h.write(path::join(root, "build.frey"), "FROM std IMPORT build\n" +
 		"PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:\n" +
 		"\tRETURN b.graph(ARRAY END)\n" + "END FUNCTION targets\n")
+
 	IMMUTABLE VALUE VARIABLE removed_again: Result OF integer AND string =
 		fs::remove(path::join(root, "tests/math_test.frey"))
 	IMMUTABLE VALUE VARIABLE none_declared: process::Output =
 		h.run_full(ARRAY "test" END, ARRAY END, EMPTY STRING, FALSE, root, 30000)
+
 	h.check("freya test project without test targets", removed_again.is_success() AND none_declared
 		.status EQUAL 1 AND none_declared.stderr.contains("declares no test targets"),
 		"rc={none_declared.status} out={none_declared.stdout} err={none_declared.stderr}")
+
 	RETURN h
 END FUNCTION declared_test_targets
 
@@ -440,6 +537,7 @@ PRIVATE FUNCTION cli_contract(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTAB
 	IMMUTABLE VALUE VARIABLE version: process::Output = h.run(ARRAY "--version" END)
 	IMMUTABLE VALUE VARIABLE expected: string = env("FREYA_VERSION").value_or(EMPTY STRING)
 	MUTABLE VALUE VARIABLE version_ok: boolean = FALSE
+
 	IF expected NOT EQUAL EMPTY STRING:
 		BIND version.stdout EQUAL "freya {expected}\n" TO version_ok
 	ELSE:
@@ -447,14 +545,21 @@ PRIVATE FUNCTION cli_contract(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTAB
 	END
 
 	h.check("version", version.status EQUAL 0 AND version_ok, version.stdout)
+
 	IMMUTABLE VALUE VARIABLE missing: process::Output =
 		h.run(ARRAY "run", "/nonexistent/nope.frey" END)
+
 	h.check("missing file", missing.status EQUAL 2 AND missing.stderr.contains("cannot read"),
 		"rc={missing.status}")
+
 	IMMUTABLE VALUE VARIABLE unknown: process::Output = h.run(ARRAY "bogus", "x.frey" END)
+
 	h.check("unknown command", unknown.status EQUAL 2, "rc={unknown.status}")
+
 	IMMUTABLE VALUE VARIABLE no_args: process::Output = h.run(ARRAY END)
+
 	h.check("no arguments", no_args.status EQUAL 2, "rc={no_args.status}")
+
 	RETURN h
 END FUNCTION cli_contract
 
@@ -464,6 +569,7 @@ PRIVATE FUNCTION version_shape(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE V
 	END
 
 	IMMUTABLE VALUE VARIABLE parts: ARRAY OF string = text AT 6..(len(text) - 1).split(".")
+
 	IF len(parts) NOT EQUAL 3:
 		RETURN FALSE
 	END

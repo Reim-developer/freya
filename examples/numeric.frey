@@ -13,6 +13,7 @@ END COMMENT
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	IMMUTABLE VALUE VARIABLE answer: i32 = 40i32 + 2i32
 	IMMUTABLE VALUE VARIABLE biggest: u64 = 18446744073709551615u64
+
 	print(answer)
 	print(biggest)
 	print(biggest.wrapping_add(1u64))

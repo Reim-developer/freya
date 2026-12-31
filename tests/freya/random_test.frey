@@ -13,9 +13,12 @@ END
 
 TEST "shuffle is permutation":
 	MUTABLE VALUE VARIABLE deck: ARRAY OF integer = ARRAY 1, 2, 3, 4, 5 END
+
 	random::shuffle OF integer(deck)
+
 	MUTABLE VALUE VARIABLE deck_sorted: ARRAY OF integer = deck
 	IMMUTABLE VALUE VARIABLE deck_ordered: ARRAY OF integer = deck_sorted.sort()
+
 	assert_eq(deck_ordered, ARRAY 1, 2, 3, 4, 5 END)
 END
 

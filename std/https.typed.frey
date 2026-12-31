@@ -313,6 +313,7 @@ EXPORT FUNCTION request_full(IMMUTABLE VALUE method: string, IMMUTABLE VALUE url
 				IMMUTABLE VALUE response_body: string,
 				IMMUTABLE VALUE response_cookies: ARRAY OF string,
 				IMMUTABLE VALUE response_version: string) = parts
+
 			RETURN Success(NEW HttpResponse(status: status, headers: response_headers,
 				body: response_body, cookies: response_cookies, version: response_version))
 		END
@@ -353,6 +354,7 @@ EXPORT ASYNCHRONOUS FUNCTION request_full_asynchronous(IMMUTABLE VALUE method: s
 				IMMUTABLE VALUE response_body: string,
 				IMMUTABLE VALUE response_cookies: ARRAY OF string,
 				IMMUTABLE VALUE response_version: string) = parts
+
 			RETURN Success(NEW HttpResponse(status: status, headers: response_headers,
 				body: response_body, cookies: response_cookies, version: response_version))
 		END
@@ -372,11 +374,14 @@ END COMMENT
 EXPORT FUNCTION headers_all(IMMUTABLE VALUE response: HttpResponse,
 	IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	MUTABLE VALUE VARIABLE values: ARRAY OF string = ARRAY END
+
 	FOR IMMUTABLE VALUE line: string IN response.headers:
 		IMMUTABLE VALUE VARIABLE parts: ARRAY OF string = line.split(":")
+
 		IF len(parts) GREATER THAN 1 AND parts AT 0.lower() EQUAL name.lower():
 			MUTABLE VALUE VARIABLE value: string = parts AT 1
 			MUTABLE VALUE VARIABLE at: integer = 2
+
 			WHILE at LESS THAN len(parts):
 				BIND value + ":" + parts AT at TO value
 				BIND at + 1 TO at
@@ -399,6 +404,7 @@ END COMMENT
 EXPORT FUNCTION header(IMMUTABLE VALUE response: HttpResponse,
 	IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE Maybe OF string:
 	IMMUTABLE VALUE VARIABLE values: ARRAY OF string = headers_all(response, name)
+
 	IF len(values) EQUAL 0:
 		RETURN None
 	END
@@ -484,6 +490,7 @@ IMPLEMENT Session:
 		IMMUTABLE VALUE body: string =
 		EMPTY STRING) RETURNS IMMUTABLE VALUE Result OF HttpResponse AND string:
 		MUTABLE VALUE VARIABLE sent: ARRAY OF string = SELF.headers
+
 		FOR IMMUTABLE VALUE line: string IN headers:
 			sent.push(line)
 		END
@@ -498,6 +505,7 @@ IMPLEMENT Session:
 			accept_encoding: SELF.accept_encoding, client_cert_pem: SELF.client_cert_pem,
 			client_key_pem: SELF.client_key_pem, use_cookie_jar: TRUE, cookie_jar: SELF.cookies,
 			allow_ntlm_proxy_auth: SELF.allow_ntlm_proxy_auth)
+
 		MATCH result:
 			CASE Success(IMMUTABLE VALUE response):
 				BIND response.cookies TO SELF.cookies
@@ -572,13 +580,16 @@ END IMPLEMENT Session
 PRIVATE FUNCTION with_json_content_type(IMMUTABLE VALUE headers: ARRAY OF string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	FOR IMMUTABLE VALUE line: string IN headers:
 		IMMUTABLE VALUE VARIABLE parts: ARRAY OF string = line.split(":")
+
 		IF len(parts) GREATER THAN 1 AND parts AT 0.lower() EQUAL "content-type":
 			RETURN headers
 		END
 	END
 
 	MUTABLE VALUE VARIABLE sent: ARRAY OF string = headers
+
 	sent.push("Content-Type: application/json")
+
 	RETURN sent
 END FUNCTION with_json_content_type
 
@@ -638,6 +649,7 @@ EXPORT FUNCTION post(IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY
 		total_timeout_ms: total_timeout_ms, http_version: http_version,
 		accept_encoding: accept_encoding, client_cert_pem: client_cert_pem,
 		client_key_pem: client_key_pem, allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
+
 	RETURN fresh.post(url, headers: headers, body: body)
 END FUNCTION post
 
@@ -664,6 +676,7 @@ EXPORT FUNCTION put(IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY 
 		total_timeout_ms: total_timeout_ms, http_version: http_version,
 		accept_encoding: accept_encoding, client_cert_pem: client_cert_pem,
 		client_key_pem: client_key_pem, allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
+
 	RETURN fresh.put(url, headers: headers, body: body)
 END FUNCTION put
 
@@ -690,6 +703,7 @@ EXPORT FUNCTION patch(IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRA
 		total_timeout_ms: total_timeout_ms, http_version: http_version,
 		accept_encoding: accept_encoding, client_cert_pem: client_cert_pem,
 		client_key_pem: client_key_pem, allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
+
 	RETURN fresh.patch(url, headers: headers, body: body)
 END FUNCTION patch
 
@@ -716,6 +730,7 @@ EXPORT FUNCTION delete(IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARR
 		total_timeout_ms: total_timeout_ms, http_version: http_version,
 		accept_encoding: accept_encoding, client_cert_pem: client_cert_pem,
 		client_key_pem: client_key_pem, allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
+
 	RETURN fresh.delete(url, headers: headers)
 END FUNCTION delete
 
@@ -742,5 +757,6 @@ EXPORT FUNCTION head(IMMUTABLE VALUE url: string, IMMUTABLE VALUE headers: ARRAY
 		total_timeout_ms: total_timeout_ms, http_version: http_version,
 		accept_encoding: accept_encoding, client_cert_pem: client_cert_pem,
 		client_key_pem: client_key_pem, allow_ntlm_proxy_auth: allow_ntlm_proxy_auth)
+
 	RETURN fresh.head(url, headers: headers)
 END FUNCTION head

@@ -49,6 +49,7 @@ PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VAL
 		b.freya_test("std-time", entry: "time_test.frey")
 	IMMUTABLE VALUE VARIABLE tls_tests: build::Target =
 		b.freya_test("std-tls", entry: "tls_test.frey")
+
 	RETURN b.graph(ARRAY asynchronous_tests, collections_tests, crypto_tests, env_process_tests,
 		ffi_tests, fs_tests, https_tests, iter_tests, json_tests, math_tests, maybe_tests,
 		path_tests, random_tests, reflect_tests, result_tests, strings_tests, tcp_tests, time_tests,

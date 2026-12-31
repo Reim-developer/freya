@@ -69,8 +69,11 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	END
 
 	print(reflect::type_info("Nope").is_none())
+
 	IMMUTABLE VALUE VARIABLE item: Item = NEW Item(1, "s3cret")
+
 	print(reflect::type_name OF Item(item))
+
 	MATCH reflect::get_field OF Item(item, "secret"):
 		CASE Success(IMMUTABLE VALUE value):
 			print(json::stringify(value))
@@ -82,6 +85,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	END
 
 	MUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Tagged = item AS SHARED DYNAMIC Tagged
+
 	MATCH reflect::call_dynamic OF (SHARED DYNAMIC Tagged)(shown, "tag", ARRAY END):
 		CASE Success(IMMUTABLE VALUE value):
 			print(json::stringify(value))
@@ -94,9 +98,11 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 
 	IMMUTABLE VALUE VARIABLE config: Config =
 		NEW Config(host: "localhost", port: 8080, tags: ARRAY "a", "b" END)
+
 	MATCH reflect::to_json OF Config(config):
 		CASE Success(IMMUTABLE VALUE value):
 			print(json::stringify(value))
+
 			MATCH reflect::from_json OF Config(value):
 				CASE Success(IMMUTABLE VALUE back):
 					print(back.host)

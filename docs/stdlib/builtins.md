@@ -29,7 +29,9 @@ value. Named arguments are not accepted for these functions.
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     print(len(args()))
     print(env("FREYA_EXAMPLE_UNSET").is_none())
+
     IMMUTABLE VALUE VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
+
     channel.send(7)
     print(channel.recv().value_or(0))
 END FUNCTION main

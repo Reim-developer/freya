@@ -12,5 +12,6 @@ END COMMENT
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
 	b.crate("e2e", root: "harness.frey")
 	b.public_module("e2e::docs_markdown", files: ARRAY "docs_markdown.frey" END)
+
 	RETURN b.graph(ARRAY END)
 END FUNCTION targets

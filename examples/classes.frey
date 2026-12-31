@@ -40,7 +40,9 @@ PRIVATE CLASS Counter:
 
 	PUBLIC STATIC FUNCTION starting_at(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE SELF:
 		MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("seed")
+
 		BIND n * 2 TO counter.doubled
+
 		RETURN counter
 	END FUNCTION starting_at
 END CLASS Counter
@@ -65,16 +67,23 @@ END CLASS Box
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("main")
+
 	print(counter.get())
 	print(counter.doubled)
 	BIND 50 TO counter.doubled
 	print(counter.get())
 	print(Counter::starting_at(3).get())
+
 	IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = counter AS SHARED DYNAMIC Show
+
 	print(shown.show())
+
 	IMMUTABLE VALUE VARIABLE boxed: Box OF integer = NEW Box OF integer(7)
+
 	print(boxed.get())
+
 	MUTABLE VALUE VARIABLE copy: Counter = counter
+
 	BIND 2 TO copy.doubled
 	print(counter.get())
 	print(copy.get())

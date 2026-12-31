@@ -139,10 +139,13 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
     END
 
     print(reflect::type_info("Nope").is_none())
+
     IMMUTABLE VALUE VARIABLE config: Config = NEW Config(host: "localhost", port: 8080)
+
     MATCH reflect::to_json OF Config(config):
         CASE Success(IMMUTABLE VALUE value):
             print(json::stringify(value))
+
             MATCH reflect::from_json OF Config(value):
                 CASE Success(IMMUTABLE VALUE back):
                     print(back.port)

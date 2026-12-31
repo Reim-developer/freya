@@ -48,6 +48,7 @@ END FUNCTION jarr
 PUBLIC FUNCTION jat(IMMUTABLE VALUE value: JsonValue,
 	IMMUTABLE VALUE index: integer) RETURNS IMMUTABLE VALUE JsonValue:
 	IMMUTABLE VALUE VARIABLE items: ARRAY OF JsonValue = jarr(value)
+
 	IF index LESS THAN 0 OR index GREATER THAN OR EQUAL len(items):
 		RETURN JsonValue::Null
 	END
@@ -95,6 +96,7 @@ END COMMENT
 PUBLIC FUNCTION fields_of(IMMUTABLE VALUE items: JsonValue,
 	IMMUTABLE VALUE field: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
 	MUTABLE VALUE VARIABLE out: ARRAY OF string = ARRAY END
+
 	FOR IMMUTABLE VALUE item: JsonValue IN jarr(items):
 		out.push(jstr(jget(item, field)))
 	END
@@ -121,7 +123,9 @@ COMMENT
 END COMMENT
 PUBLIC FUNCTION sorted_join(IMMUTABLE VALUE items: ARRAY OF string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE copy: ARRAY OF string = items
+
 	copy.sort()
+
 	RETURN copy.join("\n")
 END FUNCTION sorted_join
 
@@ -133,6 +137,7 @@ END COMMENT
 PRIVATE FUNCTION find_from(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: string,
 	IMMUTABLE VALUE start: integer) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE at: integer = start
+
 	WHILE at + len(needle) LESS THAN OR EQUAL len(text):
 		IF text AT at..(at + len(needle)) EQUAL needle:
 			RETURN at
@@ -154,8 +159,10 @@ PRIVATE FUNCTION utf16_units(IMMUTABLE VALUE text: string, IMMUTABLE VALUE start
 	IMMUTABLE VALUE stop: integer) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE units: integer = 0
 	MUTABLE VALUE VARIABLE at: integer = start
+
 	WHILE at LESS THAN stop:
 		IMMUTABLE VALUE VARIABLE lead: integer = text.byte_at(at)
+
 		IF lead LESS THAN 128:
 			BIND at + 1 TO at
 			BIND units + 1 TO units
@@ -189,8 +196,10 @@ PUBLIC FUNCTION pos_of(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: str
 	IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE(integer, integer):
 	MUTABLE VALUE VARIABLE at: integer = -1
 	MUTABLE VALUE VARIABLE seen: integer = 0
+
 	WHILE seen LESS THAN OR EQUAL occurrence:
 		BIND find_from(text, needle, at + 1) TO at
+
 		IF at LESS THAN 0:
 			RETURN (0, offset)
 		END
@@ -201,6 +210,7 @@ PUBLIC FUNCTION pos_of(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: str
 	MUTABLE VALUE VARIABLE line: integer = 0
 	MUTABLE VALUE VARIABLE line_start: integer = 0
 	MUTABLE VALUE VARIABLE i: integer = 0
+
 	WHILE i LESS THAN at:
 		IF text.byte_at(i) EQUAL 10:
 			BIND line + 1 TO line
@@ -223,6 +233,7 @@ PUBLIC FUNCTION at_json(IMMUTABLE VALUE text: string, IMMUTABLE VALUE needle: st
 	IMMUTABLE VALUE occurrence: integer,
 	IMMUTABLE VALUE offset: integer) RETURNS IMMUTABLE VALUE JsonValue:
 	IMMUTABLE VALUE VARIABLE found: (integer, integer) = pos_of(text, needle, occurrence, offset)
+
 	RETURN position_json(found.0, found.1)
 END FUNCTION at_json
 
@@ -237,6 +248,7 @@ PUBLIC FUNCTION uri_of(IMMUTABLE VALUE file: string) RETURNS IMMUTABLE VALUE str
 	IMMUTABLE VALUE VARIABLE slashed: string = file.replace("\\", "/")
 	IMMUTABLE VALUE VARIABLE encoded: string = slashed.replace(" ", "%20").replace("#", "%23")
 		.replace("?", "%3F")
+
 	IF encoded.starts_with("/"):
 		RETURN "file://" + encoded
 	END
@@ -254,6 +266,7 @@ PUBLIC FUNCTION write_file(IMMUTABLE VALUE file: string,
 	IMMUTABLE VALUE content: string) RETURNS IMMUTABLE VALUE boolean:
 	IMMUTABLE VALUE VARIABLE made: Result OF integer AND string = fs::mkdir_all(path::dirname(file))
 	IMMUTABLE VALUE VARIABLE written: Result OF integer AND string = fs::write(file, content)
+
 	RETURN made.is_success() AND written.is_success()
 END FUNCTION write_file
 
@@ -293,6 +306,7 @@ PUBLIC CLASS Client:
 	PRIVATE FUNCTION write_all(MUTABLE VALUE SELF: SELF,
 		IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE void:
 		MUTABLE VALUE VARIABLE sent: integer = 0
+
 		WHILE sent LESS THAN len(text) AND NOT SELF.dead:
 			MATCH SELF.child.write_stdin(text AT sent.., 60000):
 				CASE Success(IMMUTABLE VALUE written):
@@ -348,25 +362,33 @@ PUBLIC CLASS Client:
 	END COMMENT
 	PUBLIC FUNCTION recv(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE JsonValue:
 		IMMUTABLE VALUE VARIABLE deadline: float = time::now() + 240.0
+
 		WHILE NOT SELF.dead:
 			IMMUTABLE VALUE VARIABLE header_end: integer = find_from(SELF.buffer, "\r\n\r\n", 0)
+
 			IF header_end GREATER THAN OR EQUAL 0:
 				IMMUTABLE VALUE VARIABLE length: integer =
 					content_length(SELF.buffer AT 0..header_end)
+
 				IF length LESS THAN 0:
 					BIND TRUE TO SELF.dead
 					BIND "bad response framing" TO SELF.failure_reason
+
 					RETURN JsonValue::Null
 				END
 
 				IMMUTABLE VALUE VARIABLE body_start: integer = header_end + 4
+
 				IF len(SELF.buffer) GREATER THAN OR EQUAL body_start + length:
 					IMMUTABLE VALUE VARIABLE body: string =
 						SELF.buffer AT body_start..(body_start + length)
+
 					BIND SELF.buffer AT (body_start + length)..TO SELF.buffer
+
 					MATCH json::parse(body):
 						CASE Success(IMMUTABLE VALUE message):
 							BIND SELF.last_seen + " | " + describe(message) TO SELF.last_seen
+
 							IF len(SELF.last_seen) GREATER THAN 600:
 								BIND SELF.last_seen AT (len(SELF.last_seen) - 600)..TO SELF
 									.last_seen
@@ -378,6 +400,7 @@ PUBLIC CLASS Client:
 						CASE Failure(IMMUTABLE VALUE _message):
 							BIND TRUE TO SELF.dead
 							BIND "unparseable response" TO SELF.failure_reason
+
 							RETURN JsonValue::Null
 						END
 					END
@@ -386,9 +409,11 @@ PUBLIC CLASS Client:
 
 			IMMUTABLE VALUE VARIABLE remaining_ms: integer =
 				((deadline - time::now()) * 1000.0 AS integer)
+
 			IF remaining_ms LESS THAN OR EQUAL 0:
 				BIND TRUE TO SELF.dead
 				BIND "no response within 240s" TO SELF.failure_reason
+
 				RETURN JsonValue::Null
 			END
 
@@ -408,6 +433,7 @@ PUBLIC CLASS Client:
 				CASE Failure(IMMUTABLE VALUE message):
 					BIND TRUE TO SELF.dead
 					BIND "read failed: " + message TO SELF.failure_reason
+
 					RETURN JsonValue::Null
 				END
 			END
@@ -427,8 +453,10 @@ PUBLIC CLASS Client:
 		IMMUTABLE VALUE id: JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
 		SELF.send(obj(ARRAY "jsonrpc", "id", "method", "params" END, ARRAY JsonValue::String("2.0"),
 			id, JsonValue::String(method), params END))
+
 		WHILE NOT SELF.dead:
 			IMMUTABLE VALUE VARIABLE message: JsonValue = SELF.recv()
+
 			IF jnull(message):
 				RETURN message
 			END
@@ -438,6 +466,7 @@ PUBLIC CLASS Client:
 			END
 
 			MUTABLE VALUE VARIABLE queued: ARRAY OF JsonValue = SELF.notifications
+
 			queued.push(message)
 			BIND queued TO SELF.notifications
 		END
@@ -448,7 +477,9 @@ PUBLIC CLASS Client:
 	PUBLIC FUNCTION request(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
 		IMMUTABLE VALUE params: JsonValue) RETURNS IMMUTABLE VALUE JsonValue:
 		IMMUTABLE VALUE VARIABLE id: integer = SELF.next_id
+
 		BIND SELF.next_id + 1 TO SELF.next_id
+
 		RETURN SELF.request_id(method, params, JsonValue::Number((id AS float)))
 	END FUNCTION request
 
@@ -468,13 +499,17 @@ PUBLIC CLASS Client:
 	PUBLIC FUNCTION wait_notification(MUTABLE VALUE SELF: SELF, IMMUTABLE VALUE method: string,
 		IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE JsonValue:
 		IMMUTABLE VALUE VARIABLE deadline: float = time::now() + 240.0
+
 		WHILE NOT SELF.dead:
 			MUTABLE VALUE VARIABLE i: integer = 0
+
 			WHILE i LESS THAN len(SELF.notifications):
 				IMMUTABLE VALUE VARIABLE queued: JsonValue = SELF.notifications AT i
+
 				IF notification_matches(queued, method, uri):
 					MUTABLE VALUE VARIABLE kept: ARRAY OF JsonValue = ARRAY END
 					MUTABLE VALUE VARIABLE j: integer = 0
+
 					WHILE j LESS THAN len(SELF.notifications):
 						IF j NOT EQUAL i:
 							kept.push(SELF.notifications AT j)
@@ -484,6 +519,7 @@ PUBLIC CLASS Client:
 					END
 
 					BIND kept TO SELF.notifications
+
 					RETURN queued
 				END
 
@@ -492,10 +528,12 @@ PUBLIC CLASS Client:
 
 			IF time::now() GREATER THAN OR EQUAL deadline:
 				BIND "timed out waiting for " + method + " " + uri TO SELF.failure_reason
+
 				RETURN JsonValue::Null
 			END
 
 			IMMUTABLE VALUE VARIABLE message: JsonValue = SELF.recv()
+
 			IF jnull(message):
 				RETURN message
 			END
@@ -503,10 +541,12 @@ PUBLIC CLASS Client:
 			IF notification_matches(message, method, uri):
 				BIND EMPTY STRING TO SELF.failure_reason
 				BIND EMPTY STRING TO SELF.failure_detail
+
 				RETURN message
 			END
 
 			MUTABLE VALUE VARIABLE queued_all: ARRAY OF JsonValue = SELF.notifications
+
 			queued_all.push(message)
 			BIND queued_all TO SELF.notifications
 		END
@@ -528,6 +568,7 @@ PUBLIC CLASS Client:
 		IMMUTABLE VALUE uri: string) RETURNS IMMUTABLE VALUE JsonValue:
 		IMMUTABLE VALUE VARIABLE note: JsonValue =
 			SELF.wait_notification("textDocument/publishDiagnostics", uri)
+
 		RETURN jget(jget(note, "params"), "diagnostics")
 	END FUNCTION diagnostics
 
@@ -538,11 +579,13 @@ PUBLIC CLASS Client:
 			ARRAY obj(ARRAY "uri", "languageId", "version", "text" END,
 			ARRAY JsonValue::String(uri), JsonValue::String("freya"), JsonValue::Number(1.0),
 			JsonValue::String(text) END) END))
+
 		RETURN SELF.diagnostics(uri)
 	END FUNCTION open
 
 	PUBLIC FUNCTION close_stdin(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE void:
 		IMMUTABLE VALUE VARIABLE closed: Result OF integer AND string = SELF.child.close_stdin()
+
 		IF closed.is_failure():
 			BIND TRUE TO SELF.dead
 		END
@@ -588,6 +631,7 @@ PUBLIC CLASS Client:
 
 		IF SELF.failure_detail EQUAL EMPTY STRING:
 			MUTABLE VALUE VARIABLE queued: string = EMPTY STRING
+
 			FOR IMMUTABLE VALUE note: JsonValue IN SELF.notifications:
 				BIND queued + " | " + describe(note) TO queued
 			END
@@ -621,8 +665,10 @@ COMMENT
 END COMMENT
 PRIVATE FUNCTION describe(IMMUTABLE VALUE message: JsonValue) RETURNS IMMUTABLE VALUE string:
 	IMMUTABLE VALUE VARIABLE method: string = jstr(jget(message, "method"))
+
 	IF method NOT EQUAL EMPTY STRING:
 		IMMUTABLE VALUE VARIABLE uri: string = jstr(jget(jget(message, "params"), "uri"))
+
 		RETURN CHOOSE method WHEN uri EQUAL EMPTY STRING OTHERWISE method + " " + uri
 	END
 
@@ -662,8 +708,10 @@ PUBLIC FUNCTION spawn_client(IMMUTABLE VALUE program: string,
 	IMMUTABLE VALUE arguments: ARRAY OF string,
 	IMMUTABLE VALUE cwd: string) RETURNS IMMUTABLE VALUE Maybe OF Client:
 	MUTABLE VALUE VARIABLE cmd: process::Command = process::command(program)
+
 	cmd.args(arguments)
 	cmd.current_dir(cwd)
+
 	MATCH cmd.spawn_piped():
 		CASE Success(IMMUTABLE VALUE child):
 			RETURN Some(NEW Client(child))

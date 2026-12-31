@@ -9,6 +9,7 @@ END COMMENT
 PRIVATE FUNCTION last_separator(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE integer:
 	MUTABLE VALUE VARIABLE found: integer = -1
 	IMMUTABLE VALUE VARIABLE characters: ARRAY OF character = text.characters()
+
 	FOR IMMUTABLE VALUE i: integer IN 0..len(characters):
 		IF characters AT i EQUAL '/' OR characters AT i EQUAL '\\':
 			BIND i TO found
@@ -26,11 +27,13 @@ COMMENT
 END COMMENT
 EXPORT FUNCTION basename(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE text: string = path
+
 	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
 		BIND text AT 0..(len(text) - 1) TO text
 	END
 
 	IMMUTABLE VALUE VARIABLE at: integer = last_separator(text)
+
 	IF at LESS THAN 0:
 		RETURN text
 	END
@@ -46,11 +49,13 @@ COMMENT
 END COMMENT
 EXPORT FUNCTION dirname(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
 	MUTABLE VALUE VARIABLE text: string = path
+
 	WHILE len(text) GREATER THAN 1 AND (text.ends_with("/") OR text.ends_with("\\")):
 		BIND text AT 0..(len(text) - 1) TO text
 	END
 
 	IMMUTABLE VALUE VARIABLE at: integer = last_separator(text)
+
 	IF at LESS THAN 0:
 		RETURN "."
 	END
@@ -72,6 +77,7 @@ EXPORT FUNCTION extension(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE 
 	IMMUTABLE VALUE VARIABLE base: string = basename(path)
 	MUTABLE VALUE VARIABLE found: integer = -1
 	IMMUTABLE VALUE VARIABLE characters: ARRAY OF character = base.characters()
+
 	FOR IMMUTABLE VALUE i: integer IN 1..len(characters):
 		IF characters AT i EQUAL '.':
 			BIND i TO found
@@ -93,6 +99,7 @@ END COMMENT
 EXPORT FUNCTION stem(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
 	IMMUTABLE VALUE VARIABLE base: string = basename(path)
 	IMMUTABLE VALUE VARIABLE ext: string = extension(path)
+
 	IF len(ext) EQUAL 0:
 		RETURN base
 	END
@@ -106,9 +113,11 @@ EXPORT FUNCTION is_absolute(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALU
 	END
 
 	IMMUTABLE VALUE VARIABLE characters: ARRAY OF character = path.characters()
+
 	IF len(characters) GREATER THAN OR EQUAL 3 AND characters AT 1 EQUAL ':' AND
 		(characters AT 2 EQUAL '/' OR characters AT 2 EQUAL '\\'):
 		IMMUTABLE VALUE VARIABLE letter: character = characters AT 0
+
 		RETURN (letter GREATER THAN OR EQUAL 'a' AND letter LESS THAN OR EQUAL 'z') OR
 			(letter GREATER THAN OR EQUAL 'A' AND letter LESS THAN OR EQUAL 'Z')
 	END
@@ -148,6 +157,7 @@ END COMMENT
 EXPORT FUNCTION normalize(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE string:
 	IMMUTABLE VALUE VARIABLE absolute: boolean = is_absolute(path)
 	MUTABLE VALUE VARIABLE parts: ARRAY OF string = ARRAY END
+
 	FOR IMMUTABLE VALUE part: string IN path.replace("\\", "/").split("/"):
 		IF len(part) EQUAL 0 OR part EQUAL ".":
 			CONTINUE
@@ -156,6 +166,7 @@ EXPORT FUNCTION normalize(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE 
 		IF part EQUAL "..":
 			IF len(parts) GREATER THAN 0 AND parts AT (len(parts) - 1) NOT EQUAL "..":
 				IMMUTABLE VALUE VARIABLE dropped: Maybe OF string = parts.pop()
+
 				assert(dropped.is_some())
 			ELSE IF NOT absolute:
 				parts.push(part)
@@ -166,6 +177,7 @@ EXPORT FUNCTION normalize(IMMUTABLE VALUE path: string) RETURNS IMMUTABLE VALUE 
 	END
 
 	IMMUTABLE VALUE VARIABLE joined: string = parts.join("/")
+
 	IF absolute:
 		RETURN "/" + joined
 	END
