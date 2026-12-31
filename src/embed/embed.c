@@ -311,6 +311,12 @@ static int embed_to_value(FreyaEmbedVm *vm,
                 return 0;
             }
         }
+        if (type->is_shared) {
+            FreyaValue shell = freya_value_array(1);
+            shell.value_aux = FREYA_VALUE_SHARED;
+            shell.array->items[0] = array;
+            array = shell;
+        }
         *out = array;
         return 1;
     }
@@ -359,6 +365,7 @@ static int embed_to_value(FreyaEmbedVm *vm,
             }
             freya_vm_map_insert_owned(&map, key, value);
         }
+        if (type->is_shared) map.value_aux = FREYA_VALUE_SHARED;
         *out = map;
         return 1;
     }
@@ -463,6 +470,7 @@ static int embed_to_value(FreyaEmbedVm *vm,
             }
             freya_vm_set_insert_owned(&set, element);
         }
+        if (type->is_shared) set.value_aux = FREYA_VALUE_SHARED;
         *out = set;
         return 1;
     }
@@ -524,21 +532,22 @@ static int value_to_embed(FreyaEmbedVm *vm, FreyaValue value,
         return 1;
     case FREYA_TYPE_ARRAY: {
         FreyaEmbedValue *items = NULL;
-        if (value.array->length > 0) {
+        const FreyaValue *backing = freya_array_backing(&value);
+        if (backing->array->length > 0) {
             items = (FreyaEmbedValue *)calloc(
-                value.array->length, sizeof *items);
+                backing->array->length, sizeof *items);
             if (items == NULL) exit(1);
         }
-        for (i = 0; i < value.array->length; i++) {
-            if (!value_to_embed(vm, value.array->items[i],
+        for (i = 0; i < backing->array->length; i++) {
+            if (!value_to_embed(vm, backing->array->items[i],
                                 depth + 1, &items[i])) {
-                FreyaEmbedValue tree =
-                    freya_embed_array(items, value.array->length);
+                FreyaEmbedValue tree = freya_embed_array(
+                    items, backing->array->length);
                 freya_embed_value_free(&tree);
                 return 0;
             }
         }
-        *out = freya_embed_array(items, value.array->length);
+        *out = freya_embed_array(items, backing->array->length);
         return 1;
     }
     case FREYA_TYPE_TUPLE: {

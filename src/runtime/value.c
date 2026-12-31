@@ -674,7 +674,8 @@ FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
     value.kind = FREYA_TYPE_ENUM;
     value.enum_decl = decl;
     value.enum_variant = variant;
-    if (freya_value_enum_payload_is_single_word(payload.kind)) {
+    if (freya_value_enum_payload_is_single_word(payload.kind) &&
+        !freya_value_is_shared(&payload)) {
         /* No slot, no allocation, no collector hook: the
            payload rides in the value, and retain and
            release adjust only its refcount. JSON conversion

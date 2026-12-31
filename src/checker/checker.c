@@ -1039,6 +1039,18 @@ static void validate_type_inner(FreyaChecker *checker, FreyaType *type,
         type->kind = FREYA_TYPE_ERROR;
         return;
     }
+    if (type->is_shared &&
+        type->kind != FREYA_TYPE_ARRAY &&
+        type->kind != FREYA_TYPE_MAP &&
+        type->kind != FREYA_TYPE_SET &&
+        type->kind != FREYA_TYPE_DYNAMIC) {
+        freya_checker_diag(
+            checker, type->span, FREYA_DIAG_TYPE_MISMATCH,
+            "'SHARED' applies only to ARRAY, Map, Set, and "
+            "DYNAMIC types");
+        type->kind = FREYA_TYPE_ERROR;
+        return;
+    }
     if (type->kind == FREYA_TYPE_VOID && !allow_void) {
         freya_checker_diag(checker, type->span,
             FREYA_DIAG_TYPE_MISMATCH,

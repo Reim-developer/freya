@@ -169,6 +169,32 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             result = target;
             break;
         }
+        if ((source->kind == FREYA_TYPE_ARRAY ||
+             source->kind == FREYA_TYPE_MAP ||
+             source->kind == FREYA_TYPE_SET) &&
+            source->kind == target->kind &&
+            source->is_shared != target->is_shared) {
+            /* The explicit form conversion: AS SHARED wraps a
+               cloned spine in the shared shell, AS bare clones
+               the spine out of it. The element shape must match
+               exactly; only the form changes. */
+            FreyaType *shape =
+                freya_checker_clone_type(checker, source);
+            shape->is_shared = target->is_shared;
+            shape->binding_is_mutable =
+                target->binding_is_mutable;
+            shape->binding_is_reference =
+                target->binding_is_reference;
+            if (freya_type_equal(shape, target)) {
+                expr->convert_method = NULL;
+                expr->trait_name = NULL;
+                expr->core_method = target->is_shared
+                                        ? FREYA_CORE_CONTAINER_SHARE
+                                        : FREYA_CORE_CONTAINER_CLONE;
+                result = target;
+                break;
+            }
+        }
         if ((freya_kind_is_numeric(source->kind) &&
              freya_kind_is_numeric(target->kind)) ||
             (source->kind == FREYA_TYPE_CHARACTER &&

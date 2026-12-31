@@ -675,9 +675,12 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
     uint16_t i;
     uint16_t indexes = 0;
     uint16_t index_pos = 0;
-    /* Eight index steps branch to the helper three times
-       each, plus one fused tag, payload, or field check. */
-    size_t helper[32];
+    /* Eight index steps branch to the helper four times
+       each (kind, SHARED form, index kind, bounds), plus
+       one fused tag, payload, or field check. A SHARED
+       array declines to the helper, which resolves the
+       backing behind the shell. */
+    size_t helper[40];
     size_t helper_count = 0;
     size_t inline_done = 0;
     size_t next;
@@ -793,6 +796,10 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
             freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
             helper[helper_count++] =
                 freya_a64_b_cond(gen, FREYA_A64_NE);
+            freya_a64_ldr_w(gen, 10, 9, 4); /* SHARED form */
+            freya_a64_cmp_imm(gen, 10, 1);
+            helper[helper_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_EQ);
             freya_a64_ldur_w(gen, 10, TOP, slot_disp);
             freya_a64_cmp_imm(gen, 10, FREYA_TYPE_INTEGER);
             helper[helper_count++] =
@@ -1061,7 +1068,7 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         return 1;
     }
     if (chunk->code[offset + 5] == 1) {
-        size_t helper[3];
+        size_t helper[4];
         size_t next;
         size_t i;
         freya_a64_add_imm(gen, 9, SLOTS, (uint64_t)root * 32,
@@ -1070,6 +1077,9 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         freya_a64_ldr_w(gen, 10, 9, 0); /* root kind */
         freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
         helper[0] = freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_ldr_w(gen, 10, 9, 4); /* SHARED form */
+        freya_a64_cmp_imm(gen, 10, 1);
+        helper[3] = freya_a64_b_cond(gen, FREYA_A64_EQ);
         freya_a64_ldur_w(gen, 10, TOP, -32); /* index kind */
         freya_a64_cmp_imm(gen, 10, FREYA_TYPE_INTEGER);
         helper[1] = freya_a64_b_cond(gen, FREYA_A64_NE);
@@ -1086,7 +1096,7 @@ static int emit_store_path(Gen *gen, const FreyaChunk *chunk,
         }
         emit_store_value_x9(gen, -64, 64);
         next = freya_a64_b_local(gen);
-        for (i = 0; i < 3; i++) {
+        for (i = 0; i < 4; i++) {
             freya_a64_patch_here(gen, helper[i]);
         }
         emit_helper_call(
@@ -1529,7 +1539,7 @@ static void emit_enum_payload_inline(Gen *gen) {
    emit_build_enum_inline in general.c. */
 static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
                                    uint16_t variant) {
-    size_t helper[2];
+    size_t helper[3];
     size_t inline_path[4];
     size_t next;
     size_t not_bool;
@@ -1538,6 +1548,9 @@ static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
     size_t not_char;
     size_t not_void;
     size_t i;
+    freya_a64_ldur_w(gen, 10, TOP, -28); /* SHARED form */
+    freya_a64_cmp_imm(gen, 10, 1);
+    helper[2] = freya_a64_b_cond(gen, FREYA_A64_EQ);
     freya_a64_ldur_w(gen, 10, TOP, -32); /* payload kind */
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
     inline_path[0] = freya_a64_b_cond(gen, FREYA_A64_LS);
@@ -1590,6 +1603,7 @@ static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
     next = freya_a64_b_local(gen);
     freya_a64_patch_here(gen, helper[0]);
     freya_a64_patch_here(gen, helper[1]);
+    freya_a64_patch_here(gen, helper[2]);
     emit_sp_call_ptr_imm(gen, (uintptr_t)&freya_jit_build_enum,
                          decl, variant);
     freya_a64_patch_here(gen, next);
@@ -1651,6 +1665,10 @@ static int emit_core_method_push_inline(Gen *gen,
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
     helper[helper_count++] =
         freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_ldur_w(gen, 10, TOP, -60); /* SHARED form */
+    freya_a64_cmp_imm(gen, 10, 1);
+    helper[helper_count++] =
+        freya_a64_b_cond(gen, FREYA_A64_EQ);
     freya_a64_ldur(gen, 9, TOP, -56); /* array object */
     freya_a64_ldr(gen, 10, 9, 0);     /* refcount */
     freya_a64_cmp_imm(gen, 10, 2);
@@ -1901,6 +1919,12 @@ static int emit_len_inline(Gen *gen, uint8_t kind, size_t offset,
         freya_a64_str(gen, 11, 9, 0);
         freya_a64_patch_here(gen, done);
     } else {
+        if (kind == FREYA_TYPE_ARRAY) {
+            freya_a64_ldur_w(gen, 10, TOP, -28); /* SHARED */
+            freya_a64_cmp_imm(gen, 10, 1);
+            helper[helper_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_EQ);
+        }
         freya_a64_ldur(gen, 9, TOP, -24); /* array object */
         freya_a64_ldr(gen, 10, 9,
                       kind == FREYA_TYPE_ARRAY ? 8 : 112);
@@ -2961,7 +2985,7 @@ FreyaJitCode *freya_jit_compile_general(
                the array already a buffered purple GC root so the
                skipped decrement hook only delays a collection
                trigger. Everything else takes the helper. */
-            size_t helper[11];
+            size_t helper[12];
             size_t done;
             size_t range_done;
             size_t next;
@@ -2969,6 +2993,9 @@ FreyaJitCode *freya_jit_compile_general(
             freya_a64_ldur_w(&gen, 10, TOP, -64);
             freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_ARRAY);
             helper[0] = freya_a64_b_cond(&gen, FREYA_A64_NE);
+            freya_a64_ldur_w(&gen, 10, TOP, -60); /* SHARED */
+            freya_a64_cmp_imm(&gen, 10, 1);
+            helper[11] = freya_a64_b_cond(&gen, FREYA_A64_EQ);
             freya_a64_ldur_w(&gen, 10, TOP, -32);
             freya_a64_cmp_imm(&gen, 10, FREYA_TYPE_INTEGER);
             helper[1] = freya_a64_b_cond(&gen, FREYA_A64_NE);
@@ -3055,7 +3082,7 @@ FreyaJitCode *freya_jit_compile_general(
                 freya_a64_sub_imm(&gen, TOP, TOP, 32, 17);
                 next = freya_a64_b_local(&gen);
             }
-            for (i = 0; i < 11; i++) {
+            for (i = 0; i < 12; i++) {
                 freya_a64_patch_here(&gen, helper[i]);
             }
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,

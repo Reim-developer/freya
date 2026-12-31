@@ -632,12 +632,12 @@ static int write_value(FreyaVm *vm, JsonWriter *writer,
         return 1;
     case JSON_ARRAY:
         json_writer_append_byte(writer, '[');
-        for (i = 0; i < payload->array->length; i++) {
+        for (i = 0; i < freya_array_length(payload); i++) {
             if (i > 0) {
                 json_writer_append_byte(writer, ',');
             }
             if (!write_value(vm, writer,
-                             &payload->array->items[i],
+                             &freya_array_items(payload)[i],
                              depth + 1, span)) {
                 return 0;
             }

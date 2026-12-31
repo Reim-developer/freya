@@ -15,6 +15,24 @@ static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
         type->kind == FREYA_TYPE_RANGE) {
         return 1;
     }
+    if (type->kind == FREYA_TYPE_ARRAY) {
+        return type->elem != NULL &&
+               scalar_equality_type(checker, type->elem);
+    }
+    if (type->kind == FREYA_TYPE_MAP) {
+        return type->type_args.count == 2 &&
+               scalar_equality_type(
+                   checker,
+                   *(FreyaType *const *)freya_vec_get(
+                       &type->type_args, 1));
+    }
+    if (type->kind == FREYA_TYPE_SET) {
+        return type->type_args.count == 1 &&
+               scalar_equality_type(
+                   checker,
+                   *(FreyaType *const *)freya_vec_get(
+                       &type->type_args, 0));
+    }
     if (type->kind == FREYA_TYPE_TUPLE) {
         for (i = 0; i < type->params.count; i++) {
             if (!scalar_equality_type(
@@ -51,6 +69,36 @@ static int scalar_equality_type(FreyaChecker *checker, const FreyaType *type) {
     return 0;
 }
 
+static void clear_shared_form(FreyaType *type) {
+    size_t i;
+    if (type == NULL) return;
+    type->is_shared = 0;
+    clear_shared_form(type->elem);
+    clear_shared_form(type->return_type);
+    for (i = 0; i < type->type_args.count; i++) {
+        clear_shared_form(
+            *(FreyaType **)freya_vec_get(&type->type_args, i));
+    }
+    for (i = 0; i < type->params.count; i++) {
+        clear_shared_form(
+            *(FreyaType **)freya_vec_get(&type->params, i));
+    }
+}
+
+/* Contents equality compares across the bare and SHARED
+   forms at every nesting level: the form states sharing,
+   not contents, so a SHARED array equals a bare array with
+   the same elements. */
+static int type_equal_ignoring_shared(FreyaChecker *checker,
+                                      const FreyaType *left,
+                                      const FreyaType *right) {
+    FreyaType *left_copy = freya_checker_clone_type(checker, left);
+    FreyaType *right_copy = freya_checker_clone_type(checker, right);
+    clear_shared_form(left_copy);
+    clear_shared_form(right_copy);
+    return freya_type_equal(left_copy, right_copy);
+}
+
 /* Result type of a binary operator on already-checked operands, or
    an error type with a diagnostic. Shared by binary expressions and
    compound assignment. */
@@ -75,24 +123,11 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
         return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN, span);
     case FREYA_OP_EQ:
     case FREYA_OP_NE:
-        if (freya_type_equal(left, right) &&
-            (left->kind == FREYA_TYPE_MAP ||
-             left->kind == FREYA_TYPE_SET) &&
-            left->type_args.count > 0 &&
-            (left->kind == FREYA_TYPE_SET ||
-             (left->type_args.count == 2 &&
-              scalar_equality_type(
-                  checker,
-                  *(FreyaType **)freya_vec_get(&left->type_args,
-                                               1))))) {
-            return freya_checker_make_type(checker, FREYA_TYPE_BOOLEAN,
-                                           span);
-        }
-        if (!freya_type_equal(left, right) ||
+        if (!type_equal_ignoring_shared(checker, left, right) ||
             !scalar_equality_type(checker, left)) {
             freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
-                 "equality requires two values of the same scalar, "
-                 "range, or scalar-payload enumeration type, found %s and %s",
+                 "equality requires two values of the same "
+                 "contents-comparable type, found %s and %s",
                  freya_type_name(left, left_name, sizeof left_name),
                  freya_type_name(right, right_name, sizeof right_name));
         }
@@ -115,7 +150,8 @@ FreyaType *freya_checker_binary_result_type(FreyaChecker *checker, FreyaOp op,
     case FREYA_OP_IN:
     case FREYA_OP_NOT_IN:
         if (right->kind == FREYA_TYPE_ARRAY) {
-            if (!freya_type_equal(left, right->elem) ||
+            if (!type_equal_ignoring_shared(checker, left,
+                                            right->elem) ||
                 !scalar_equality_type(checker, left)) {
                 freya_checker_diag(checker, span, FREYA_DIAG_TYPE_OPERATOR,
                      "membership in an array requires an element of the "

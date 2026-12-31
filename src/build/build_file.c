@@ -34,7 +34,9 @@ static int extract_string_list(const FreyaValue *value,
 
 /* The host-seeded builder: no declared targets and an
    empty module tree. The maps are shared state the
-   builder methods write through; see std/build.frey. */
+   builder methods write through; see std/build.frey. The
+   seeded maps carry the SHARED form their field types
+   declare. */
 static FreyaValue seed_builder(
     const FreyaIrStructDecl *builder_decl) {
     FreyaValue builder = freya_value_struct(builder_decl);
@@ -46,6 +48,8 @@ static FreyaValue seed_builder(
         if (strcmp(field->name, "declared") == 0 ||
             strcmp(field->name, "module_entries") == 0) {
             builder.struct_fields[f] = freya_vm_map_new();
+            builder.struct_fields[f].value_aux =
+                FREYA_VALUE_SHARED;
         }
     }
     return builder;

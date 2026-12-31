@@ -149,30 +149,31 @@ FreyaOpcode freya_compiler_binary_opcode(FreyaOp op, const FreyaIrType *left_typ
         default: return FREYA_OPCODE_CONTAINS_INTEGER;
         }
     case FREYA_OP_EQ:
-        return kind == FREYA_TYPE_MAP || kind == FREYA_TYPE_SET
+        /* Contents equality: containers, tuples, and
+           enumerations compare recursively across the bare
+           and SHARED forms in the collection helper. */
+        return kind == FREYA_TYPE_ARRAY || kind == FREYA_TYPE_MAP ||
+                       kind == FREYA_TYPE_SET ||
+                       kind == FREYA_TYPE_TUPLE ||
+                       kind == FREYA_TYPE_ENUM
                    ? FREYA_OPCODE_EQ_COLLECTION
                    : is_string ? FREYA_OPCODE_EQ_STRING
                          : is_float ? FREYA_OPCODE_EQ_FLOAT
                                     : is_boolean ? FREYA_OPCODE_EQ_BOOLEAN
-                                    : kind == FREYA_TYPE_ENUM
-                                          ? FREYA_OPCODE_EQ_ENUM
                                     : kind == FREYA_TYPE_RANGE
                                           ? FREYA_OPCODE_EQ_RANGE
-                                    : kind == FREYA_TYPE_TUPLE
-                                          ? FREYA_OPCODE_EQ_TUPLE
                                           : FREYA_OPCODE_EQ_INTEGER;
     case FREYA_OP_NE:
-        return kind == FREYA_TYPE_MAP || kind == FREYA_TYPE_SET
+        return kind == FREYA_TYPE_ARRAY || kind == FREYA_TYPE_MAP ||
+                       kind == FREYA_TYPE_SET ||
+                       kind == FREYA_TYPE_TUPLE ||
+                       kind == FREYA_TYPE_ENUM
                    ? FREYA_OPCODE_EQ_COLLECTION
                    : is_string ? FREYA_OPCODE_NE_STRING
                          : is_float ? FREYA_OPCODE_NE_FLOAT
                                     : is_boolean ? FREYA_OPCODE_NE_BOOLEAN
-                                    : kind == FREYA_TYPE_ENUM
-                                          ? FREYA_OPCODE_NE_ENUM
                                     : kind == FREYA_TYPE_RANGE
                                           ? FREYA_OPCODE_NE_RANGE
-                                    : kind == FREYA_TYPE_TUPLE
-                                          ? FREYA_OPCODE_NE_TUPLE
                                           : FREYA_OPCODE_NE_INTEGER;
     case FREYA_OP_LT:
         return is_string ? FREYA_OPCODE_LT_STRING
@@ -297,6 +298,117 @@ static void compile_map_get_or(Compiler *compiler,
                            select_span);
 }
 
+static int is_mutating_core_method(int method) {
+    return method == FREYA_CORE_ARRAY_PUSH ||
+           method == FREYA_CORE_ARRAY_POP ||
+           method == FREYA_CORE_ARRAY_INSERT ||
+           method == FREYA_CORE_ARRAY_REMOVE ||
+           method == FREYA_CORE_ARRAY_SORT ||
+           method == FREYA_CORE_ARRAY_REVERSE ||
+           method == FREYA_CORE_MAP_INSERT ||
+           method == FREYA_CORE_MAP_REMOVE ||
+           method == FREYA_CORE_SET_ADD ||
+           method == FREYA_CORE_SET_REMOVE ||
+           method == FREYA_CORE_COLLECTION_CLEAR;
+}
+
+/* A mutating core method on a bare container place (a field
+   or index path rooted at a local): snapshot the receiver
+   into a hidden local, run the method with writeback to
+   that local, then store the updated value back into the
+   place. The method copy-on-writes against the place's own
+   reference, so no other bare alias observes the mutation,
+   and the store lands the clone in exactly this place. A
+   SHARED place needs no store: the shell mutation is the
+   update, and storing back could clobber a place an
+   argument replaced. Returns 1 when emitted. */
+static int compile_bare_place_core_method(Compiler *compiler,
+                                          FreyaIrExpr *expr) {
+    PathStep steps[FREYA_MAX_PATH_STEPS];
+    size_t root_slot;
+    size_t step_count;
+    size_t index_slots[FREYA_MAX_PATH_STEPS];
+    size_t index_count = 0;
+    size_t mark = compiler->local_count;
+    size_t hidden;
+    size_t i;
+    FreyaIrExpr *root = expr->left;
+    if (!is_mutating_core_method(expr->core_method) ||
+        expr->left == NULL || expr->left->type == NULL ||
+        expr->left->type->is_shared ||
+        (expr->left->type->kind != FREYA_TYPE_ARRAY &&
+         expr->left->type->kind != FREYA_TYPE_MAP &&
+         expr->left->type->kind != FREYA_TYPE_SET) ||
+        (expr->left->kind != FREYA_EXPR_FIELD &&
+         expr->left->kind != FREYA_EXPR_INDEX)) {
+        return 0;
+    }
+    while (root->kind == FREYA_EXPR_FIELD ||
+           root->kind == FREYA_EXPR_INDEX) {
+        root = root->left;
+        if (root == NULL) return 0;
+    }
+    if (root->kind != FREYA_EXPR_NAME ||
+        !freya_compiler_resolve_local(compiler, root->text,
+                                      &root_slot)) {
+        return 0;
+    }
+    step_count = freya_compiler_collect_path_expr(
+        compiler, expr->left, steps, &root_slot);
+    freya_compiler_scope_enter(compiler);
+    for (i = 0; i < step_count; i++) {
+        if (steps[i].is_index) {
+            freya_compiler_compile_expr(compiler, steps[i].index);
+            index_slots[index_count] =
+                freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(
+                compiler, index_slots[index_count], expr->span);
+            index_count++;
+        }
+    }
+    index_count = 0;
+    for (i = 0; i < step_count; i++) {
+        if (steps[i].is_index) {
+            freya_compiler_emit_load_local(
+                compiler, index_slots[index_count++], expr->span);
+        }
+    }
+    freya_compiler_emit_path_op(compiler, FREYA_OPCODE_LOAD_PATH,
+                                expr->span, steps, step_count,
+                                root_slot);
+    hidden = freya_compiler_declare_local(compiler, NULL);
+    freya_compiler_emit_store_local(compiler, hidden, expr->span);
+    freya_compiler_emit_load_local(compiler, hidden, expr->span);
+    for (i = 0; i < expr->args.count; i++) {
+        freya_compiler_compile_expr(
+            compiler, *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
+    }
+    freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_CORE_METHOD,
+                           expr->span);
+    freya_compiler_emit_u16(compiler, (size_t)expr->core_method,
+                            expr->span);
+    freya_compiler_emit_u16(compiler, expr->args.count + 1,
+                            expr->span);
+    freya_compiler_emit_u16(compiler, hidden, expr->span);
+    freya_compiler_emit_u16(compiler,
+                            core_aux_index(compiler, expr),
+                            expr->span);
+    /* The result stays below the store operands. */
+    freya_compiler_emit_load_local(compiler, hidden, expr->span);
+    index_count = 0;
+    for (i = 0; i < step_count; i++) {
+        if (steps[i].is_index) {
+            freya_compiler_emit_load_local(
+                compiler, index_slots[index_count++], expr->span);
+        }
+    }
+    freya_compiler_emit_path_op(compiler, FREYA_OPCODE_STORE_PATH,
+                                expr->span, steps, step_count,
+                                root_slot);
+    freya_compiler_scope_leave(compiler, mark, expr->span);
+    return 1;
+}
+
 static void compile_core_method(Compiler *compiler, FreyaIrExpr *expr) {
     size_t i;
     if (expr->core_method == FREYA_CORE_MAP_GET_OR &&
@@ -340,12 +452,7 @@ static void compile_core_method(Compiler *compiler, FreyaIrExpr *expr) {
                 compiler,
                 *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
         }
-        if (expr->core_method == FREYA_CORE_ARRAY_PUSH ||
-            expr->core_method == FREYA_CORE_ARRAY_POP ||
-            expr->core_method == FREYA_CORE_ARRAY_INSERT ||
-            expr->core_method == FREYA_CORE_ARRAY_REMOVE ||
-            expr->core_method == FREYA_CORE_ARRAY_SORT ||
-            expr->core_method == FREYA_CORE_ARRAY_REVERSE) {
+        if (is_mutating_core_method(expr->core_method)) {
             writeback = hidden;
         }
         argc = expr->args.count + 1;
@@ -360,6 +467,9 @@ static void compile_core_method(Compiler *compiler, FreyaIrExpr *expr) {
         freya_compiler_emit_u16(
             compiler, core_aux_index(compiler, expr), expr->span);
         freya_compiler_scope_leave(compiler, mark, expr->span);
+        return;
+    }
+    if (compile_bare_place_core_method(compiler, expr)) {
         return;
     }
     if (is_iter_core_method(expr->core_method)) {
@@ -378,12 +488,7 @@ static void compile_core_method(Compiler *compiler, FreyaIrExpr *expr) {
             freya_compiler_compile_expr(compiler,
                          *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
         }
-        if ((expr->core_method == FREYA_CORE_ARRAY_PUSH ||
-             expr->core_method == FREYA_CORE_ARRAY_POP ||
-             expr->core_method == FREYA_CORE_ARRAY_INSERT ||
-             expr->core_method == FREYA_CORE_ARRAY_REMOVE ||
-             expr->core_method == FREYA_CORE_ARRAY_SORT ||
-             expr->core_method == FREYA_CORE_ARRAY_REVERSE) &&
+        if (is_mutating_core_method(expr->core_method) &&
             expr->left->kind == FREYA_EXPR_NAME) {
             size_t slot;
             if (freya_compiler_resolve_local(compiler, expr->left->text, &slot)) {
@@ -1012,8 +1117,11 @@ static void compile_expr_inner(Compiler *compiler,
                 expr->span);
         if (expr->op == FREYA_OP_NOT_IN ||
             (expr->op == FREYA_OP_NE &&
-             (expr->left->type->kind == FREYA_TYPE_MAP ||
-              expr->left->type->kind == FREYA_TYPE_SET))) {
+             (expr->left->type->kind == FREYA_TYPE_ARRAY ||
+              expr->left->type->kind == FREYA_TYPE_MAP ||
+              expr->left->type->kind == FREYA_TYPE_SET ||
+              expr->left->type->kind == FREYA_TYPE_TUPLE ||
+              expr->left->type->kind == FREYA_TYPE_ENUM))) {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_NOT, expr->span);
         }
         break;
@@ -1575,7 +1683,18 @@ static void compile_expr_inner(Compiler *compiler,
     }
     case FREYA_EXPR_CONVERT: {
         freya_compiler_compile_expr(compiler, expr->left);
-        if (expr->convert_method != NULL) {
+        if (expr->core_method == FREYA_CORE_CONTAINER_CLONE ||
+            expr->core_method == FREYA_CORE_CONTAINER_SHARE) {
+            /* Explicit bare/SHARED form conversion. */
+            freya_compiler_emit_op(
+                compiler, FREYA_OPCODE_CALL_CORE_METHOD, expr->span);
+            freya_compiler_emit_u16(compiler,
+                                    (size_t)expr->core_method,
+                                    expr->span);
+            freya_compiler_emit_u16(compiler, 1, expr->span);
+            freya_compiler_emit_u16(compiler, 0xFFFFu, expr->span);
+            freya_compiler_emit_u16(compiler, 0, expr->span);
+        } else if (expr->convert_method != NULL) {
             int index = freya_compiler_find_function_index(
                 compiler, expr->convert_method);
             if (index < 0) {

@@ -9,6 +9,19 @@
 
 static int scalar_equality(FreyaType *type) {
     size_t i;
+    if (type->kind == FREYA_TYPE_ARRAY) {
+        return type->elem != NULL && scalar_equality(type->elem);
+    }
+    if (type->kind == FREYA_TYPE_MAP ||
+        type->kind == FREYA_TYPE_SET) {
+        for (i = 0; i < type->type_args.count; i++) {
+            if (!scalar_equality(
+                    *(FreyaType **)freya_vec_get(&type->type_args, i))) {
+                return 0;
+            }
+        }
+        return type->type_args.count > 0;
+    }
     if (type->kind == FREYA_TYPE_TUPLE) {
         for (i = 0; i < type->params.count; i++) {
             if (!scalar_equality(
@@ -188,32 +201,122 @@ static FreyaType *closure_arg(FreyaChecker *checker, FreyaExpr *expr,
     return actual;
 }
 
-static int mutable_receiver(FreyaChecker *checker, FreyaExpr *expr) {
+/* A mutating container method. A SHARED receiver mutates
+   through its shell and rebinds no place, so it follows
+   the map and set rule of today: an immutable binding, a
+   field, an element, and a temporary all mutate the one
+   shared value. A bare receiver copy-on-writes and the
+   updated spine stores back into the receiver place, so
+   that place must be assignable exactly as a BIND target:
+   a mutable or reference root, no immutable value field
+   on the path, and array elements only. */
+static int mutable_receiver(FreyaChecker *checker, FreyaExpr *expr,
+                            FreyaType *receiver) {
+    FreyaExpr *root = expr->left;
+    FreyaExpr *steps[128];
+    size_t step_count = 0;
+    size_t i;
     const FreyaCheckerSymbol *symbol;
-    if (expr->left->kind != FREYA_EXPR_NAME) {
-        if (expr->left->kind == FREYA_EXPR_FIELD &&
-            freya_checker_expr_is_reference_place(checker,
-                                                  expr->left)) {
-            expr->receiver_is_reference = 1;
-            expr->left->is_reference_context = 1;
-            expr->left->reference_wrap = 0;
-            return 1;
+    int capability;
+    int blocked_by_immutable_field = 0;
+    int final_is_reference_field = 0;
+    if (receiver != NULL && receiver->is_shared) {
+        return 1;
+    }
+    if (expr->left->kind == FREYA_EXPR_FIELD &&
+        freya_checker_expr_is_reference_place(checker,
+                                              expr->left)) {
+        expr->receiver_is_reference = 1;
+        expr->left->is_reference_context = 1;
+        expr->left->reference_wrap = 0;
+        return 1;
+    }
+    while (root->kind == FREYA_EXPR_FIELD ||
+           root->kind == FREYA_EXPR_INDEX) {
+        if (step_count < sizeof steps / sizeof steps[0]) {
+            steps[step_count++] = root;
         }
-        freya_checker_diag(checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
+        root = root->left;
+        if (root == NULL) break;
+    }
+    if (root == NULL || root->kind != FREYA_EXPR_NAME ||
+        root->text == NULL) {
+        freya_checker_diag(checker, expr->span,
+                           FREYA_DIAG_MUTABILITY_RECEIVER,
                            "method '%s' mutates its receiver and must be "
                            "called on a mutable variable, a reference "
                            "binding, or a reference field",
                            expr->text);
         return 0;
     }
-    symbol = freya_checker_lookup_symbol(checker, expr->left->text,
-                                         expr->left->span);
-    if (symbol != NULL && !symbol->mutable &&
-        !symbol->is_reference) {
+    symbol = freya_checker_lookup_symbol(checker, root->text,
+                                         root->span);
+    if (symbol == NULL) {
+        return 1;
+    }
+    capability = symbol->mutable || symbol->is_reference;
+    for (i = step_count; i-- > 0;) {
+        FreyaExpr *step = steps[i];
+        int is_final = i == 0;
+        if (step->kind == FREYA_EXPR_INDEX) {
+            const FreyaType *base =
+                step->left != NULL ? step->left->type : NULL;
+            if (base == NULL || base->kind != FREYA_TYPE_ARRAY) {
+                freya_checker_diag(
+                    checker, expr->span,
+                    FREYA_DIAG_MUTABILITY_RECEIVER,
+                    "method '%s' mutates its receiver and must be "
+                    "called on a mutable variable, a reference "
+                    "binding, or a reference field",
+                    expr->text);
+                return 0;
+            }
+            continue;
+        }
+        if (step->text != NULL && step->left != NULL &&
+            step->left->type != NULL &&
+            step->left->type->kind == FREYA_TYPE_STRUCT) {
+            const FreyaStructDecl *decl =
+                freya_checker_find_struct(
+                    checker, step->left->type->struct_name);
+            size_t f;
+            if (decl != NULL) {
+                for (f = 0; f < decl->fields.count; f++) {
+                    const FreyaStructField *field =
+                        (const FreyaStructField *)freya_vec_get(
+                            &decl->fields, f);
+                    if (strcmp(field->name, step->text) != 0) {
+                        continue;
+                    }
+                    if (field->is_reference) {
+                        if (is_final) {
+                            final_is_reference_field = 1;
+                        } else {
+                            capability = 1;
+                            blocked_by_immutable_field = 0;
+                        }
+                    } else if (!field->is_mutable) {
+                        blocked_by_immutable_field = 1;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    if (blocked_by_immutable_field &&
+        !final_is_reference_field) {
+        freya_checker_diag(
+            checker, expr->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
+            "method '%s' cannot mutate through an immutable "
+            "value field",
+            expr->text);
+        return 0;
+    }
+    if (!capability && !final_is_reference_field) {
         freya_checker_diag_immutable(
-            checker, expr->span, expr->left->text,
+            checker, expr->span, root->text,
             "method '%s' mutates '%s' but it is immutable",
-            expr->text, expr->left->text);
+            expr->text, root->text);
         return 0;
     }
     return 1;
@@ -360,6 +463,38 @@ static int check_iterator_method(FreyaChecker *checker, FreyaExpr *expr,
     }
     (void)receiver;
     return 0;
+}
+
+/* The bare or SHARED form of a container receiver type:
+   clone() returns the bare shallow clone, share() the
+   SHARED form. Elements keep their own form. */
+static FreyaType *container_form_type(FreyaChecker *checker,
+                                      FreyaType *receiver,
+                                      int shared, FreyaSpan span) {
+    FreyaType *result = freya_checker_clone_type(checker, receiver);
+    result->is_shared = shared;
+    result->binding_is_mutable = 0;
+    result->binding_is_reference = 0;
+    result->span = span;
+    return result;
+}
+
+static int check_container_form_method(FreyaChecker *checker,
+                                       FreyaExpr *expr,
+                                       FreyaType *receiver,
+                                       FreyaType **result_out) {
+    if (strcmp(expr->text, "clone") != 0 &&
+        strcmp(expr->text, "share") != 0) {
+        return 0;
+    }
+    if (!arity(checker, expr, 0)) return 1;
+    expr->core_method = strcmp(expr->text, "clone") == 0
+                            ? FREYA_CORE_CONTAINER_CLONE
+                            : FREYA_CORE_CONTAINER_SHARE;
+    *result_out = container_form_type(
+        checker, receiver,
+        expr->core_method == FREYA_CORE_CONTAINER_SHARE, expr->span);
+    return 1;
 }
 
 static int is_enum_named(FreyaType *type, const char *name) {
@@ -528,7 +663,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
     if (receiver->kind == FREYA_TYPE_ARRAY) {
         FreyaType *inner = receiver->elem;
         if (strcmp(name, "push") == 0) {
-            mutable_receiver(checker, expr);
+            mutable_receiver(checker, expr, receiver);
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0, inner);
             expr->core_method = FREYA_CORE_ARRAY_PUSH;
@@ -536,14 +671,14 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             return 1;
         }
         if (strcmp(name, "pop") == 0) {
-            mutable_receiver(checker, expr);
+            mutable_receiver(checker, expr, receiver);
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_ARRAY_POP;
             *result_out = freya_checker_option_of(checker, inner, expr->span);
             return 1;
         }
         if (strcmp(name, "insert") == 0) {
-            mutable_receiver(checker, expr);
+            mutable_receiver(checker, expr, receiver);
             if (!arity(checker, expr, 2)) return 1;
             arg_type(checker, expr, 0, integer_type);
             arg_type(checker, expr, 1, inner);
@@ -552,7 +687,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             return 1;
         }
         if (strcmp(name, "remove") == 0) {
-            mutable_receiver(checker, expr);
+            mutable_receiver(checker, expr, receiver);
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0, integer_type);
             expr->core_method = FREYA_CORE_ARRAY_REMOVE;
@@ -572,7 +707,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             return 1;
         }
         if (strcmp(name, "sort") == 0) {
-            mutable_receiver(checker, expr);
+            mutable_receiver(checker, expr, receiver);
             if (expr->args.count == 0) {
                 if (!freya_kind_is_numeric(inner->kind) &&
                     inner->kind != FREYA_TYPE_STRING &&
@@ -612,7 +747,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             return 1;
         }
         if (strcmp(name, "reverse") == 0) {
-            mutable_receiver(checker, expr);
+            mutable_receiver(checker, expr, receiver);
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_ARRAY_REVERSE;
             *result_out = receiver;
@@ -628,6 +763,10 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             arg_type(checker, expr, 0, string_type);
             expr->core_method = FREYA_CORE_ARRAY_JOIN;
             *result_out = string_type;
+            return 1;
+        }
+        if (check_container_form_method(checker, expr, receiver,
+                                        result_out)) {
             return 1;
         }
         return 0;
@@ -754,6 +893,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             return 1;
         }
         if (strcmp(name, "insert") == 0) {
+            mutable_receiver(checker, expr, receiver);
             if (!arity(checker, expr, 2)) return 1;
             arg_type(checker, expr, 0, key);
             arg_type(checker, expr, 1, value);
@@ -762,6 +902,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             return 1;
         }
         if (strcmp(name, "remove") == 0) {
+            mutable_receiver(checker, expr, receiver);
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0, key);
             expr->core_method = FREYA_CORE_MAP_REMOVE;
@@ -807,9 +948,14 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             return 1;
         }
         if (strcmp(name, "clear") == 0) {
+            mutable_receiver(checker, expr, receiver);
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_COLLECTION_CLEAR;
             *result_out = void_type;
+            return 1;
+        }
+        if (check_container_form_method(checker, expr, receiver,
+                                        result_out)) {
             return 1;
         }
         return 0;
@@ -819,6 +965,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
         FreyaType *element =
             *(FreyaType **)freya_vec_get(&receiver->type_args, 0);
         if (strcmp(name, "add") == 0) {
+            mutable_receiver(checker, expr, receiver);
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0, element);
             expr->core_method = FREYA_CORE_SET_ADD;
@@ -826,6 +973,7 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             return 1;
         }
         if (strcmp(name, "remove") == 0) {
+            mutable_receiver(checker, expr, receiver);
             if (!arity(checker, expr, 1)) return 1;
             arg_type(checker, expr, 0, element);
             expr->core_method = FREYA_CORE_SET_REMOVE;
@@ -852,9 +1000,14 @@ int freya_checker_check_core_method(FreyaChecker *checker, FreyaExpr *expr,
             return 1;
         }
         if (strcmp(name, "clear") == 0) {
+            mutable_receiver(checker, expr, receiver);
             if (!arity(checker, expr, 0)) return 1;
             expr->core_method = FREYA_CORE_COLLECTION_CLEAR;
             *result_out = void_type;
+            return 1;
+        }
+        if (check_container_form_method(checker, expr, receiver,
+                                        result_out)) {
             return 1;
         }
         return 0;

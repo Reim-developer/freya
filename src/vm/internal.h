@@ -399,8 +399,23 @@ int freya_vm_collection_contains(const FreyaValue *collection,
                                  const FreyaValue *key);
 int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
                                FreyaValue receiver, FreyaValue *args,
-                               size_t aux, FreyaSpan span,
-                               FreyaValue *result_out);
+                               size_t aux, FreyaSpan span, int in_place,
+                               FreyaValue *result_out,
+                               FreyaValue *updated_out);
+/* Container form conversion. The argument is borrowed; the
+   result is owned. Clone returns the bare shallow clone of
+   an array, map, or set in either form; share returns the
+   SHARED form, aliasing the argument when it is already
+   shared and otherwise wrapping a cloned spine, so the bare
+   source and the shared form never observe each other. */
+FreyaValue freya_vm_container_clone(const FreyaValue *value);
+FreyaValue freya_vm_container_share(const FreyaValue *value);
+/* Recursive contents equality for EQUAL: containers compare
+   element by element across the bare and SHARED forms, and
+   a cycle through shared containers compares coinductively
+   instead of recursing forever. */
+int freya_vm_value_equal(const FreyaValue *left,
+                         const FreyaValue *right);
 FreyaValue freya_vm_collection_index(FreyaVm *vm, FreyaValue base,
                                      FreyaValue index, FreyaSpan span);
 /* Map get_or probe: stored value retained, or void when absent.

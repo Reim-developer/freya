@@ -299,7 +299,10 @@ static const char *value_type_name(const FreyaValue *value,
     case FREYA_TYPE_CHARACTER: snprintf(buffer, size, "character"); break;
     case FREYA_TYPE_BOOLEAN: snprintf(buffer, size, "boolean"); break;
     case FREYA_TYPE_STRING: snprintf(buffer, size, "string"); break;
-    case FREYA_TYPE_ARRAY: snprintf(buffer, size, "array"); break;
+    case FREYA_TYPE_ARRAY:
+        snprintf(buffer, size, "%sarray",
+                 freya_value_is_shared(value) ? "SHARED " : "");
+        break;
     case FREYA_TYPE_STRUCT:
         snprintf(buffer, size, "%s", value->struct_decl->name);
         break;
@@ -310,8 +313,14 @@ static const char *value_type_name(const FreyaValue *value,
     case FREYA_TYPE_FUNCTION: snprintf(buffer, size, "function"); break;
     case FREYA_TYPE_TUPLE: snprintf(buffer, size, "tuple"); break;
     case FREYA_TYPE_ITERATOR: snprintf(buffer, size, "Iterator"); break;
-    case FREYA_TYPE_MAP: snprintf(buffer, size, "Map"); break;
-    case FREYA_TYPE_SET: snprintf(buffer, size, "Set"); break;
+    case FREYA_TYPE_MAP:
+        snprintf(buffer, size, "%sMap",
+                 freya_value_is_shared(value) ? "SHARED " : "");
+        break;
+    case FREYA_TYPE_SET:
+        snprintf(buffer, size, "%sSet",
+                 freya_value_is_shared(value) ? "SHARED " : "");
+        break;
     case FREYA_TYPE_DYNAMIC:
         /* Concrete type name recorded at coercion. */
         snprintf(buffer, size, "%s",
@@ -409,13 +418,13 @@ static int value_to_json(FreyaVm *vm, const FreyaValue *value,
     case FREYA_TYPE_ARRAY:
     case FREYA_TYPE_TUPLE: {
         size_t count = value->kind == FREYA_TYPE_ARRAY
-                           ? value->array->length
+                           ? freya_array_length(value)
                            : value->tuple_length;
         FreyaValue array = freya_value_array(count);
         for (i = 0; i < count; i++) {
             const FreyaValue *item =
                 value->kind == FREYA_TYPE_ARRAY
-                    ? &value->array->items[i]
+                    ? &freya_array_items(value)[i]
                     : &value->tuple_fields[i];
             if (!value_to_json(vm, item, depth + 1,
                                &array.array->items[i], error_out)) {
@@ -722,14 +731,20 @@ static int json_to_value(FreyaVm *vm,
             return shape_fail(error_out, "array");
         }
         items = &json_payload;
-        array = freya_value_array(items->array->length);
-        for (i = 0; i < items->array->length; i++) {
+        array = freya_value_array(freya_array_length(items));
+        for (i = 0; i < freya_array_length(items); i++) {
             if (!json_to_value(vm, descriptor->elem,
-                               &items->array->items[i], depth + 1,
+                               &freya_array_items(items)[i],
+                               depth + 1,
                                &array.array->items[i], error_out)) {
                 freya_value_release(array);
                 return 0;
             }
+        }
+        if (descriptor->is_shared) {
+            FreyaValue shared = freya_vm_container_share(&array);
+            freya_value_release(array);
+            array = shared;
         }
         *out = array;
         return 1;
@@ -956,6 +971,9 @@ static int json_to_value(FreyaVm *vm,
             freya_vm_map_insert_owned(
                 &map, freya_value_retain(entries[i * 2]), converted);
         }
+        if (descriptor->is_shared) {
+            map.value_aux = FREYA_VALUE_SHARED;
+        }
         *out = map;
         return 1;
     }
@@ -969,16 +987,20 @@ static int json_to_value(FreyaVm *vm,
             return shape_fail(error_out, "array");
         }
         items = &json_payload;
-        set = freya_vm_set_new_sized(items->array->length);
-        for (i = 0; i < items->array->length; i++) {
+        set = freya_vm_set_new_sized(freya_array_length(items));
+        for (i = 0; i < freya_array_length(items); i++) {
             FreyaValue converted;
             if (!json_to_value(vm, descriptor->args[0],
-                               &items->array->items[i], depth + 1,
+                               &freya_array_items(items)[i],
+                               depth + 1,
                                &converted, error_out)) {
                 freya_value_release(set);
                 return 0;
             }
             freya_vm_set_insert_owned(&set, converted);
+        }
+        if (descriptor->is_shared) {
+            set.value_aux = FREYA_VALUE_SHARED;
         }
         *out = set;
         return 1;
@@ -1005,6 +1027,7 @@ static int descriptor_from_type(FreyaVm *vm, const FreyaIrType *type,
         return 1;
     }
     out->kind = type->kind;
+    out->is_shared = type->is_shared;
     out->name = type->struct_name;
     if (type->elem != NULL) {
         out->elem = (FreyaReflectDescriptor *)malloc(sizeof *out->elem);
@@ -1169,6 +1192,29 @@ static int descriptor_from_name(TypeNameParser *parser,
     size_t i;
     memset(out, 0, sizeof *out);
     parser_skip(parser);
+    if (strncmp(parser->text + parser->pos, "SHARED ", 7) == 0) {
+        parser->pos += 7;
+        if (!descriptor_from_name(parser, out)) return 0;
+        if (out->kind != FREYA_TYPE_ARRAY &&
+            out->kind != FREYA_TYPE_MAP &&
+            out->kind != FREYA_TYPE_SET &&
+            out->kind != FREYA_TYPE_DYNAMIC) {
+            return 0;
+        }
+        out->is_shared = 1;
+        return 1;
+    }
+    if (parser->text[parser->pos] == '(' &&
+        strncmp(parser->text + parser->pos + 1, "SHARED ", 7) == 0) {
+        /* A parenthesized nested form, as in
+           ARRAY OF (SHARED Map OF string TO integer). */
+        parser->pos++;
+        if (!descriptor_from_name(parser, out)) return 0;
+        parser_skip(parser);
+        if (parser->text[parser->pos] != ')') return 0;
+        parser->pos++;
+        return 1;
+    }
     if (strncmp(parser->text + parser->pos, "ARRAY OF ", 9) == 0) {
         FreyaReflectDescriptor *elem =
             (FreyaReflectDescriptor *)calloc(1, sizeof *elem);
@@ -1183,6 +1229,7 @@ static int descriptor_from_name(TypeNameParser *parser,
         parser->pos += 8;
         if (!descriptor_from_name(parser, out)) return 0;
         out->kind = FREYA_TYPE_DYNAMIC;
+        out->is_shared = 1;
         return 1;
     }
     if (parser->text[parser->pos] == '(') {

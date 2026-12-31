@@ -87,7 +87,15 @@ void freya_vm_make_iterator(FreyaVm *vm, uint8_t kind, uint16_t aux) {
     state.array->items[1] = source;
     if (kind == FREYA_ITER_SOURCE_ARRAY) {
         state.array->items[2] = freya_value_integer(0);
-        state.array->items[3] = freya_value_integer((int64_t)source.array->length);
+        /* A bare source snapshots through copy-on-write: the
+           iterator retains the spine, so a later bare mutation
+           clones away from it. A SHARED source stores the
+           shell and resolves the backing at each next, so
+           element writes are observed, growth past the
+           snapshot length is not, and shrinking below the
+           position ends iteration. */
+        state.array->items[3] =
+            freya_value_integer((int64_t)freya_array_length(&source));
     } else if (kind == FREYA_ITER_SOURCE_STRING) {
         state.array->items[2] = freya_value_integer(0);
         state.array->items[3] = freya_value_integer((int64_t)source.string->length);
@@ -115,10 +123,11 @@ int freya_vm_iter_next_raw(FreyaVm *vm, FreyaValue iterator, FreyaSpan span,
         int64_t index = state->items[2].integer_value;
         int64_t length = state->items[3].integer_value;
         FreyaValue source = state->items[1];
-        if (index >= length || index >= (int64_t)source.array->length) {
+        if (index >= length ||
+            index >= (int64_t)freya_array_length(&source)) {
             return 0;
         }
-        *out = freya_value_retain(source.array->items[index]);
+        *out = freya_value_retain(freya_array_items(&source)[index]);
         state->items[2].integer_value = index + 1;
         return 1;
     }
@@ -289,6 +298,7 @@ void freya_vm_make_dynamic(FreyaVm *vm, uint8_t mode,
                        const FreyaChunk *chunk, size_t entries_offset,
                        uint16_t count) {
     FreyaValue dynamic = freya_value_heap(FREYA_TYPE_DYNAMIC, 3 + count);
+    dynamic.value_aux = FREYA_VALUE_SHARED;
     size_t i;
     if (mode == FREYA_DYNAMIC_UPCAST) {
         FreyaValue source = freya_vm_pop(vm);

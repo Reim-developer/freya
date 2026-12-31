@@ -80,17 +80,24 @@ static void describe_value(FILE *out, const FreyaValue *value,
             describe_value(out, &value->array->items[0], depth);
             break;
         }
-        fputc('[', out);
-        for (i = 0; i < value->array->length && i < 8; i++) {
-            if (i > 0) {
-                fputs(", ", out);
+        {
+            const FreyaValue *shown =
+                value->kind == FREYA_TYPE_ARRAY
+                    ? freya_array_backing(value)
+                    : value;
+            fputc('[', out);
+            for (i = 0; i < shown->array->length && i < 8; i++) {
+                if (i > 0) {
+                    fputs(", ", out);
+                }
+                describe_value(out, &shown->array->items[i],
+                               depth + 1);
             }
-            describe_value(out, &value->array->items[i], depth + 1);
+            if (shown->array->length > 8) {
+                fputs(", ...", out);
+            }
+            fputc(']', out);
         }
-        if (value->array->length > 8) {
-            fputs(", ...", out);
-        }
-        fputc(']', out);
         break;
     case FREYA_TYPE_STRUCT:
         fputs("structure { ... }", out);
