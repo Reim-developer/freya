@@ -68,7 +68,7 @@ static int pool_size_for_test(void) {
 
 #define BLOCKER_SOURCE                                                    \
     "FROM std IMPORT asynchronous\n"                               \
-    "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"      \
+    "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"      \
     "FROM std IMPORT fs\n"                                     \
     "FROM std IMPORT https\n"                               \
     "PRIVATE ASYNCHRONOUS FUNCTION blocker(IMMUTABLE VALUE port: integer) "                      \
@@ -128,7 +128,7 @@ void test_regression_154_threadpool_queue_work(void) {
         snprintf(
             source, sizeof source,
             "FROM std IMPORT asynchronous\n"
-            "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+            "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
             "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION fifo_writer(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE Future OF boolean:\n"
             "\tIMMUTABLE VALUE VARIABLE result: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-fifo-154-{n}\", \"fifo\")\n"
@@ -147,6 +147,7 @@ void test_regression_154_threadpool_queue_work(void) {
             "\tprint(write_task.cancel())\n"
             "\tAWAIT asynchronous::sleep(50)\n"
             "\tprint(write_task.is_done())\n"
+            "\tdetach_task(write_task)\n"
             "\tMUTABLE VALUE VARIABLE successes: integer = 0\n"
             "\tFOR IMMUTABLE VALUE task: Task OF boolean IN tasks:\n"
             "\t\tIF AWAIT task:\n"
@@ -199,6 +200,7 @@ void test_regression_154_threadpool_queue_work(void) {
         "\tprint(task.cancel())\n"
         "\tAWAIT asynchronous::sleep(50)\n"
         "\tprint(task.is_done())\n"
+        "\tdetach_task(task)\n"
         "\tprint(\"run done\")\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
@@ -231,7 +233,7 @@ void test_regression_154_threadpool_queue_work(void) {
             regression_server_start(&server, 4, responses));
         snprintf(
             source, sizeof source,
-            "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+            "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
             "FROM std IMPORT fs\n"
             "FROM std IMPORT https\n"
             "PRIVATE ASYNCHRONOUS FUNCTION writer(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE Future OF integer:\n"
@@ -297,7 +299,7 @@ void test_regression_154_threadpool_queue_work(void) {
         snprintf(
             source, sizeof source,
             "FROM std IMPORT asynchronous\n"
-            "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+            "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
             "FROM std IMPORT fs\n"
             "PRIVATE ASYNCHRONOUS FUNCTION fifo_writer(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE Future OF boolean:\n"
             "\tIMMUTABLE VALUE VARIABLE result: Result OF integer AND string = AWAIT fs::write_asynchronous(\"freya-regression-fifo-154d-{n}\", \"fifo\")\n"
@@ -307,11 +309,13 @@ void test_regression_154_threadpool_queue_work(void) {
             "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
             "\tWHILE i LESS THAN blockers:\n"
             "\t\tIMMUTABLE VALUE VARIABLE held: Task OF boolean = spawn_task(fifo_writer(i))\n"
+            "\t\tdetach_task(held)\n"
             "\t\tBIND i + 1 TO i\n"
             "\tEND\n"
             "\tAWAIT asynchronous::sleep(200)\n"
             "\tIMMUTABLE VALUE VARIABLE write_task: Task OF (Result OF integer AND string) = spawn_task(fs::write_asynchronous(\"freya-regression-154-destroy.txt\", \"destroy\"))\n"
             "\tAWAIT asynchronous::sleep(100)\n"
+            "\tdetach_task(write_task)\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tblock_on_task(run(%d))\n"

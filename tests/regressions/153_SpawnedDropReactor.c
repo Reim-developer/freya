@@ -3,7 +3,7 @@
 
 #include <time.h>
 
-/* Regression: pending spawned tasks still drop at
+/* Regression: pending detached tasks still drop at
    outermost block_on_task exit on the libuv reactor. A spawned
    minute-long sleep does not keep the loop alive, its
    deferred cleanup runs exactly once, no background
@@ -24,7 +24,7 @@ void test_regression_153_spawned_drop_reactor(void) {
     timespec_get(&start, TIME_UTC);
     expect_output(
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE Future OF void:\n"
         "\tDEFER print(\"defer dropped\")\n"
         "\tAWAIT asynchronous::sleep(60000)\n"
@@ -36,6 +36,7 @@ void test_regression_153_spawned_drop_reactor(void) {
         "END FUNCTION quick\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE task: Task OF void = spawn_task(slow())\n"
+        "\tdetach_task(task)\n"
         "\tprint(block_on_task(quick()))\n"
         "\tprint(block_on_task(quick()))\n"
         "\tprint(\"main done\")\n"

@@ -15,7 +15,7 @@
 void test_regression_152_async_deadlock_reactor(void) {
     expect_error_after_output(
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tMUTABLE VALUE VARIABLE tasks: ARRAY OF (Task OF integer) = ARRAY END\n"
         "\tIMMUTABLE VALUE VARIABLE stuck: Function() RETURNS IMMUTABLE VALUE Future OF integer = ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE tasks () RETURNS IMMUTABLE VALUE Future OF integer:\n"
@@ -24,15 +24,15 @@ void test_regression_152_async_deadlock_reactor(void) {
         "\tEND\n"
         "\tIMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(stuck())\n"
         "\ttasks.push(task)\n"
-        "\tprint(block_on_task(task))\n"
+        "\tprint(block_on_task(tasks AT 0))\n"
         "END FUNCTION main\n",
-        "\n",
+        "",
         "asynchronous deadlock: the future waits on a task that can "
         "never run");
 
     expect_error_after_output(
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION sleeper() RETURNS IMMUTABLE VALUE Future OF void:\n"
         "\tAWAIT asynchronous::sleep(30)\n"
         "\tprint(\"sleeper done\")\n"
@@ -44,11 +44,12 @@ void test_regression_152_async_deadlock_reactor(void) {
         "\t\tRETURN AWAIT tasks AT 0\n"
         "\tEND\n"
         "\tIMMUTABLE VALUE VARIABLE other: Task OF void = spawn_task(sleeper())\n"
+        "\tdetach_task(other)\n"
         "\tIMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(stuck())\n"
         "\ttasks.push(task)\n"
-        "\tprint(block_on_task(task))\n"
+        "\tprint(block_on_task(tasks AT 0))\n"
         "END FUNCTION main\n",
-        "sleeper done\n\n",
+        "sleeper done\n",
         "asynchronous deadlock: the future waits on a task that can "
         "never run");
 }

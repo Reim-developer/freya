@@ -251,7 +251,7 @@ static void drip_server_join(DripServer *server) {
 
 #define FETCH_SOURCE                                                    \
     "FROM std IMPORT https\n"                              \
-    "FROM std::asynchronous IMPORT spawn_task, block_on_task\n" \
+    "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n" \
     "PRIVATE ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE port: integer, IMMUTABLE VALUE path: string, "        \
     "IMMUTABLE VALUE read_ms: integer, IMMUTABLE VALUE total_ms: integer) RETURNS IMMUTABLE VALUE Future OF string:\n"         \
     "\tIMMUTABLE VALUE VARIABLE result: Result OF string AND string = AWAIT "                \
@@ -342,6 +342,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\t\tIF task.cancel():\n"
             "\t\t\tBIND cancels + 1 TO cancels\n"
             "\t\tEND\n"
+            "\t\tdetach_task(task)\n"
             "\tEND\n"
             "\tprint(cancels)\n"
             "END FUNCTION run\n"
@@ -487,6 +488,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\t\tIF task.cancel():\n"
             "\t\t\tBIND cancels + 1 TO cancels\n"
             "\t\tEND\n"
+            "\t\tdetach_task(task)\n"
             "\tEND\n"
             "\tprint(cancels)\n"
             "\tAWAIT settle()\n"
@@ -495,6 +497,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\t\tIF task.is_done():\n"
             "\t\t\tBIND dones + 1 TO dones\n"
             "\t\tEND\n"
+            "\t\tdetach_task(task)\n"
             "\tEND\n"
             "\tprint(dones)\n"
             "END FUNCTION run\n"
@@ -564,6 +567,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\t\tAWAIT asynchronous::sleep(5)\n"
             "\tEND\n"
             "\tprint(task.is_done())\n"
+            "\tdetach_task(task)\n"
             "\tprint(AWAIT fetch(port, \"/ok\", 0, 0))\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
@@ -655,6 +659,7 @@ void test_regression_156_curl_multi_reactor(void) {
             "\t\tEND\n"
             "\t\tAWAIT asynchronous::sleep(5)\n"
             "\tEND\n"
+            "\tdetach_task(held)\n"
             "END FUNCTION run\n"
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tblock_on_task(run(%d))\n"

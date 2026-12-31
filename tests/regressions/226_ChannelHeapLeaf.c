@@ -252,7 +252,7 @@ void test_regression_226_channel_heap_leaf(void) {
        the leaf path in the same program. */
     expect_program(
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION consumer(IMMUTABLE VALUE channel: Channel OF string, IMMUTABLE VALUE count: integer) RETURNS IMMUTABLE VALUE Future OF integer:\n"
         "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
         "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
@@ -310,7 +310,7 @@ void test_regression_226_channel_heap_leaf(void) {
        queues nothing. */
     expect_program(
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION sender(IMMUTABLE VALUE channel: Channel OF string, IMMUTABLE VALUE value: string) RETURNS IMMUTABLE VALUE Future OF boolean:\n"
         "\tRETURN AWAIT asynchronous::send OF string(channel, value)\n"
         "END FUNCTION sender\n"
@@ -319,6 +319,7 @@ void test_regression_226_channel_heap_leaf(void) {
         "\tIMMUTABLE VALUE VARIABLE blocked: Task OF boolean = spawn_task(sender(rendezvous, \"lost\"))\n"
         "\tAWAIT asynchronous::yield_now()\n"
         "\tprint(blocked.cancel())\n"
+        "\tdetach_task(blocked)\n"
         "\tAWAIT asynchronous::yield_now()\n"
         "\tprint(rendezvous.try_recv().is_some())\n"
         "\tIMMUTABLE VALUE VARIABLE bounded: Channel OF string = NEW Channel OF string(capacity: 1)\n"

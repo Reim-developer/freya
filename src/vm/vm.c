@@ -1375,6 +1375,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                 if (state == 3) { /* ready */
                     FreyaValue result =
                         freya_value_retain(future.array->items[5]);
+                    freya_vm_task_observe(future);
                     freya_value_release(future);
                     freya_vm_push(vm, result);
                 } else if (state == 4 || state == 5) {
@@ -1393,6 +1394,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                         snprintf(message, sizeof message,
                                  "awaited task was cancelled");
                     }
+                    freya_vm_task_observe(future);
                     freya_value_release(future);
                     freya_vm_runtime_error(vm, span,
                         FREYA_DIAG_RUNTIME_CONCURRENCY, message);
@@ -1404,6 +1406,7 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                        order, without suspending this frame. */
                     FreyaValue result =
                         freya_value_retain(future.array->items[5]);
+                    freya_vm_task_observe(future);
                     freya_value_release(future);
                     freya_vm_push(vm, result);
                 } else {

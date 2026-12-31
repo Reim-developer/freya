@@ -24,6 +24,24 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Async task ownership is explicit. A `Task OF T` and a
+  `TaskGroup` are owned values consumed exactly once, by
+  `AWAIT`, `detach_task`, transfer to a return, field,
+  container, or value parameter, or a group join; discarding,
+  overwriting, branch-only consumption, and scope exit with
+  an unconsumed binding are compile errors (`E1604`).
+  `task.is_done()`, `task.cancel()`, and a reference parameter
+  borrow without consuming. `detach_task`, `detach_group`,
+  and `TaskGroup` are explicit imports from
+  `std::asynchronous`: a detached task pending at the
+  outermost `block_on_task` return is cancelled with its
+  cleanup failure suppressed, while a pending owned task at
+  that boundary is a runtime error whose cleanup failure
+  chains. `group.spawn(future)` returns the must-use task
+  handle, and `AWAIT group.join()` waits for every child to
+  settle, propagates the first failure by completion order
+  after cancelling the remaining children, and propagates
+  cleanup failures. Cancelling a join cancels its children.
 - The canonical layout puts a block `END` half a tab past
   its opener: the body indents one tab, the `END` line sits
   two spaces past the opener, and a top-level `END` stays at

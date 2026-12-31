@@ -303,6 +303,13 @@ static const StdSignature STD_SIGNATURES[] = {
     {"asynchronous_yield", FREYA_STD_ASYNC_YIELD, 0, {0, 0, 0}, 0, "asynchronous", "asynchronous::yield_now"},
     {"asynchronous_spawn_task", FREYA_STD_ASYNC_SPAWN_TASK, 1, {0, 0, 0}, 1, "asynchronous", "asynchronous::spawn_task"},
     {"asynchronous_block_on_task", FREYA_STD_ASYNC_BLOCK_ON_TASK, 1, {0, 0, 0}, 1, "asynchronous", "asynchronous::block_on_task"},
+    {"asynchronous_detach_task", FREYA_STD_ASYNC_DETACH_TASK, 1, {0, 0, 0}, 1, "asynchronous", "asynchronous::detach_task"},
+    {"asynchronous_detach_group", FREYA_STD_ASYNC_DETACH_GROUP, 1, {0, 0, 0}, 1, "asynchronous", "asynchronous::detach_group"},
+    {"asynchronous_task_group_new", FREYA_STD_ASYNC_TASK_GROUP_NEW, 0, {0, 0, 0}, 0, "asynchronous", "asynchronous::TaskGroup"},
+    {"asynchronous_task_group_spawn", FREYA_STD_ASYNC_TASK_GROUP_SPAWN, 2,
+     {FREYA_TYPE_INTEGER, 0, 0}, 2, "asynchronous", "asynchronous::TaskGroup::spawn"},
+    {"asynchronous_task_group_join", FREYA_STD_ASYNC_TASK_GROUP_JOIN, 1,
+     {FREYA_TYPE_INTEGER, 0, 0}, 0, "asynchronous", "asynchronous::TaskGroup::join"},
     {"channel", FREYA_STD_CHANNEL, 1, {FREYA_TYPE_INTEGER, 0, 0}, 0, NULL, NULL},
     {"channel_unbounded", FREYA_STD_CHANNEL_UNBOUNDED, 0, {0, 0, 0}, 0, NULL, NULL},
     {"thread_spawn", FREYA_STD_THREAD_SPAWN, 1, {0, 0, 0}, 1, NULL, NULL},
@@ -771,6 +778,8 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
             shown = "spawn_task";
         } else if (signature->id == FREYA_STD_ASYNC_BLOCK_ON_TASK) {
             shown = "block_on_task";
+        } else if (signature->id == FREYA_STD_ASYNC_DETACH_TASK) {
+            shown = "detach_task";
         } else {
             snprintf(shown_buffer, sizeof shown_buffer,
                      "builtin::%s", name);
@@ -1109,6 +1118,56 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         }
         return arg->elem;
     }
+    case FREYA_STD_ASYNC_DETACH_TASK: {
+        FreyaType *arg = arg_types[0];
+        if (arg == NULL || arg->kind != FREYA_TYPE_TASK) {
+            if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
+                    "detach_task expects a Task OF T, found %s",
+                    freya_type_name(arg, name_buffer,
+                                    sizeof name_buffer));
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        return freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                       expr->span);
+    }
+    case FREYA_STD_ASYNC_DETACH_GROUP:
+        /* The std wrapper declares the TaskGroup parameter;
+           the primitive trusts its handle field. */
+        return freya_checker_make_type(checker, FREYA_TYPE_VOID,
+                                       expr->span);
+    case FREYA_STD_ASYNC_TASK_GROUP_NEW:
+        return freya_checker_make_type(checker, FREYA_TYPE_INTEGER,
+                                       expr->span);
+    case FREYA_STD_ASYNC_TASK_GROUP_SPAWN: {
+        FreyaType *arg = arg_types[1];
+        FreyaType *type;
+        if (arg == NULL || arg->kind != FREYA_TYPE_FUTURE) {
+            if (arg != NULL && arg->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span, FREYA_DIAG_CONCURRENCY_ASYNC,
+                    "TaskGroup spawn expects a Future OF T, found %s",
+                    freya_type_name(arg, name_buffer,
+                                    sizeof name_buffer));
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        type = freya_checker_make_type(checker, FREYA_TYPE_TASK,
+                                      expr->span);
+        type->elem = arg->elem;
+        return type;
+    }
+    case FREYA_STD_ASYNC_TASK_GROUP_JOIN: {
+        FreyaType *type = freya_checker_make_type(
+            checker, FREYA_TYPE_FUTURE, expr->span);
+        type->elem = freya_checker_make_type(
+            checker, FREYA_TYPE_VOID, expr->span);
+        return type;
+    }
     case FREYA_STD_CHANNEL:
     case FREYA_STD_CHANNEL_UNBOUNDED: {
         FreyaType *type = freya_checker_make_type(
@@ -1130,7 +1189,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                                         "a channel element type");
             {
                 const char *blocked =
-                    freya_checker_nontransferable_kind(type->elem);
+                    freya_checker_nontransferable_kind(checker, type->elem);
                 if (blocked != NULL) {
                     freya_checker_diag(
                         checker, expr->span, FREYA_DIAG_CONCURRENCY_SEND,
@@ -1168,7 +1227,7 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
         }
         {
             const char *blocked =
-                freya_checker_nontransferable_kind(arg->return_type);
+                freya_checker_nontransferable_kind(checker, arg->return_type);
             if (blocked != NULL) {
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_CONCURRENCY_SEND,
@@ -1195,6 +1254,19 @@ FreyaType *freya_checker_check_std_call(FreyaChecker *checker,
                     FreyaCapture *capture =
                         (FreyaCapture *)freya_vec_get(
                             &closure->captures, capture_index);
+                    const char *blocked =
+                        freya_checker_nontransferable_kind(
+                            checker, capture->type);
+                    if (blocked != NULL) {
+                        freya_checker_diag(
+                            checker, closure->span,
+                            FREYA_DIAG_CONCURRENCY_SEND,
+                            "thread_spawn capture of '%s' is a %s "
+                            "value, which names suspended "
+                            "execution in one heap and cannot "
+                            "cross to the worker heap",
+                            capture->name, blocked);
+                    }
                     if (capture->is_mutable || capture->is_reference) {
                         char type_buffer[160];
                         char help[384];

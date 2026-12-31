@@ -285,6 +285,7 @@ FreyaType *freya_checker_check_lambda(FreyaChecker *checker,
         int saved_constructor = checker->current_is_constructor;
         checker->current_is_constructor = 0;
         returns = freya_checker_check_block(checker, &function->body);
+        freya_checker_check_ownership_lambda(checker, expr);
         checker->current_is_constructor = saved_constructor;
     }
     checker->return_type = saved_return;

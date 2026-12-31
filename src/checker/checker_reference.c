@@ -45,7 +45,9 @@ int freya_checker_reference_kind_allowed(FreyaChecker *checker,
         reason = "a Future is suspended execution, not data";
         break;
     case FREYA_TYPE_TASK:
-        reason = "a Task is suspended execution, not data";
+        /* A reference Task parameter or binding borrows the
+           task: is_done and cancel through it do not consume
+           the caller's ownership. */
         break;
     case FREYA_TYPE_ITERATOR:
         reason = "an Iterator is a stateful cursor; aliasing "

@@ -97,7 +97,12 @@ enum {
     FREYA_FUT_SLOT_DEFERS = 14,
     FREYA_FUT_SLOT_PROGRAM = 15,
     FREYA_FUT_SLOT_TAG = 16,
-    FREYA_FUT_SLOTS = 17
+    /* Task ownership state and completion order, appended
+       after the tag so existing slot indices keep their
+       meaning; see vm_async.c. */
+    FREYA_FUT_SLOT_OWNERSHIP = 17,
+    FREYA_FUT_SLOT_COMPLETED_AT = 18,
+    FREYA_FUT_SLOTS = 19
 };
 #define FREYA_FUTURE_STATE_TAG INT64_C(0x4652455941465554)
 

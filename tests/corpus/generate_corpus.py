@@ -1844,6 +1844,45 @@ def asynchronous_cases():
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tprint(block_on_task(run()))\nEND FUNCTION main\n",
             f"{value}\n"))
+    for index, value in enumerate([3, 10, 25]):
+        cases.append((
+            f"asynchronous-task-group-{index}",
+            "FROM std IMPORT asynchronous\n"
+            "FROM std::asynchronous IMPORT block_on_task, "
+            "TaskGroup\n\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION work(IMMUTABLE VALUE x: integer) "
+            "RETURNS IMMUTABLE VALUE Future OF integer:\n"
+            "\tAWAIT asynchronous::sleep(1)\n"
+            "\tRETURN x + 1\nEND FUNCTION work\n\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE "
+            "Future OF integer:\n"
+            "\tMUTABLE VALUE VARIABLE group: TaskGroup = NEW TaskGroup()\n"
+            f"\tIMMUTABLE VALUE VARIABLE a: Task OF integer = group.spawn(work({value}))\n"
+            "\tIMMUTABLE VALUE VARIABLE b: Task OF integer = group.spawn(work(20))\n"
+            "\tIMMUTABLE VALUE VARIABLE total: integer = AWAIT a\n"
+            "\tAWAIT group.join()\n"
+            "\tRETURN total + AWAIT b\nEND FUNCTION run\n\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tprint(block_on_task(run()))\nEND FUNCTION main\n",
+            f"{value + 22}\n"))
+        cases.append((
+            f"asynchronous-detach-task-{index}",
+            "FROM std IMPORT asynchronous\n"
+            "FROM std::asynchronous IMPORT spawn_task, "
+            "block_on_task, detach_task\n\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE "
+            "Future OF void:\n"
+            "\tDEFER print(\"detached cleanup\")\n"
+            "\tAWAIT asynchronous::sleep(60000)\nEND FUNCTION slow\n\n"
+            "PRIVATE ASYNCHRONOUS FUNCTION quick() RETURNS IMMUTABLE VALUE "
+            "Future OF integer:\n"
+            "\tAWAIT asynchronous::sleep(1)\n"
+            f"\tRETURN {value}\nEND FUNCTION quick\n\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tIMMUTABLE VALUE VARIABLE task: Task OF void = spawn_task(slow())\n"
+            "\tdetach_task(task)\n"
+            "\tprint(block_on_task(quick()))\nEND FUNCTION main\n",
+            f"detached cleanup\n{value}\n"))
     cases.append((
         "asynchronous-tcp-loopback",
         "FROM std IMPORT tcp\n"

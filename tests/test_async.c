@@ -77,7 +77,7 @@ static void test_error_propagation(void) {
 static void test_cancellation(void) {
     expect_output(
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE Future OF integer:\n"
         "\tAWAIT asynchronous::sleep(10000)\n"
         "\tRETURN 1\n"
@@ -86,6 +86,7 @@ static void test_cancellation(void) {
         "\tIMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(slow())\n"
         "\tprint(task.cancel())\n"
         "\tprint(task.cancel())\n"
+        "\tdetach_task(task)\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tblock_on_task(run())\n"
@@ -113,8 +114,8 @@ static void test_cancellation(void) {
 static void test_deadlock_diagnostic(void) {
     /* A task awaiting itself through a captured array is a
        wait cycle with no readiness source: reported, never
-       spun. The print emits its newline before the
-       deadlock diagnostic, so that stdout is pinned. */
+       spun, and the pending owned task chains at the
+       block_on_task boundary. */
     expect_error_after_output(
         "FROM std IMPORT asynchronous\n"
         "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
@@ -126,9 +127,9 @@ static void test_deadlock_diagnostic(void) {
         "\tEND\n"
         "\tIMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(stuck())\n"
         "\ttasks.push(task)\n"
-        "\tprint(block_on_task(task))\n"
+        "\tprint(block_on_task(tasks AT 0))\n"
         "END FUNCTION main\n",
-        "\n",
+        "",
         "deadlock");
 }
 
@@ -490,7 +491,7 @@ static void test_async_select_cancellation(void) {
 	   nothing and takes the default arm. */
 	expect_output(
 		"FROM std IMPORT asynchronous\n"
-		"FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+		"FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
 		"PRIVATE ASYNCHRONOUS FUNCTION blocked(IMMUTABLE VALUE ch: Channel OF integer) RETURNS IMMUTABLE VALUE Future OF integer:\n"
 		"\tSELECT:\n"
 		"\t\tCASE IMMUTABLE VALUE ok = ch.send(99):\n"
@@ -507,6 +508,7 @@ static void test_async_select_cancellation(void) {
 		"\tIMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(blocked(ch))\n"
 		"\tAWAIT asynchronous::sleep(20)\n"
 		"\ttask.cancel()\n"
+		"\tdetach_task(task)\n"
 		"\tAWAIT asynchronous::sleep(20)\n"
 		"\tSELECT:\n"
 		"\t\tCASE IMMUTABLE VALUE value = ch.recv():\n"

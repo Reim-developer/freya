@@ -6,8 +6,8 @@
 /* Regression: VM destroy with pending reactor work. A
    spawned sleep and a spawned select with a minute-long
    after arm are still pending when main returns: their
-   deferred cleanups run once at the outermost block_on_task
-   drop, the select unregisters its channel interest, every
+   deferred cleanups run once when the detached tasks are
+   cancelled at the outermost block_on_task return, the select unregisters its channel interest, every
    timer handle closes, and the loop closes clean instead
    of waiting out the deadlines or failing UV_EBUSY. A
    producer thread that sends after the waiting VM has
@@ -26,7 +26,7 @@ void test_regression_150_destroy_pending_reactor(void) {
     timespec_get(&start, TIME_UTC);
     expect_output(
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE Future OF void:\n"
         "\tDEFER print(\"defer sleep\")\n"
         "\tAWAIT asynchronous::sleep(60000)\n"
@@ -51,6 +51,8 @@ void test_regression_150_destroy_pending_reactor(void) {
         "\tIMMUTABLE VALUE VARIABLE ch: Channel OF integer = NEW Channel OF integer(capacity: unbounded)\n"
         "\tIMMUTABLE VALUE VARIABLE a: Task OF void = spawn_task(slow())\n"
         "\tIMMUTABLE VALUE VARIABLE b: Task OF void = spawn_task(selecting(ch))\n"
+        "\tdetach_task(a)\n"
+        "\tdetach_task(b)\n"
         "\tprint(block_on_task(quick()))\n"
         "\tprint(\"main done\")\n"
         "END FUNCTION main\n",
@@ -61,12 +63,12 @@ void test_regression_150_destroy_pending_reactor(void) {
     TEST_ASSERT_TRUE(elapsed_ms_since(start) < 10000);
 
     /* The producer sends after block_on_task returned and the
-       spawned receiver was dropped; the blocking receive
+       spawned receiver was detached; the blocking receive
        still gets the value, and VM finish then clears the
        leftover waiter and its interest. */
     expect_output(
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "FROM std IMPORT time\n"
         "PRIVATE ASYNCHRONOUS FUNCTION waiter(IMMUTABLE VALUE ch: Channel OF integer) RETURNS IMMUTABLE VALUE Future OF integer:\n"
         "\tIMMUTABLE VALUE VARIABLE value: Maybe OF integer = AWAIT asynchronous::recv OF integer(ch)\n"
@@ -82,6 +84,7 @@ void test_regression_150_destroy_pending_reactor(void) {
         "\t\tRETURN ch.send(77)\n"
         "\tEND)\n"
         "\tIMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(waiter(ch))\n"
+        "\tdetach_task(task)\n"
         "\tblock_on_task(quick())\n"
         "\tprint(\"dropped\")\n"
         "\tIMMUTABLE VALUE VARIABLE value: Maybe OF integer = ch.recv()\n"

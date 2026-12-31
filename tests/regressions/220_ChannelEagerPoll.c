@@ -22,7 +22,7 @@
 void test_regression_220_channel_eager_poll(void) {
     const char *source =
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION receiver(IMMUTABLE VALUE name: string, IMMUTABLE VALUE channel: Channel OF integer) RETURNS IMMUTABLE VALUE Future OF void:\n"
         "\tMATCH AWAIT asynchronous::recv OF integer(channel):\n"
         "\t\tCASE Some(IMMUTABLE VALUE value):\n"
@@ -56,6 +56,7 @@ void test_regression_220_channel_eager_poll(void) {
         "\tIMMUTABLE VALUE VARIABLE blocked: Task OF void = spawn_task(sender(rendezvous, 5))\n"
         "\tAWAIT asynchronous::yield_now()\n"
         "\tprint(blocked.cancel())\n"
+        "\tdetach_task(blocked)\n"
         "\tAWAIT asynchronous::yield_now()\n"
         "\tprint(rendezvous.try_recv().is_some())\n"
         "\tIMMUTABLE VALUE VARIABLE bools: Channel OF boolean = NEW Channel OF boolean(capacity: 1)\n"

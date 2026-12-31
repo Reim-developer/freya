@@ -297,8 +297,10 @@ END FUNCTION main
 | Method | Type | Semantics |
 | --- | --- | --- |
 | `future.is_done()` | `boolean` | Completed, failed, or cancelled. |
-| `task.is_done()` | `boolean` | As `future.is_done()`. |
-| `task.cancel()` | `boolean` | Requests cooperative cancellation; `FALSE` when already done or already requested. |
+| `task.is_done()` | `boolean` | As `future.is_done()`. Borrows the task; does not consume it. |
+| `task.cancel()` | `boolean` | Requests cooperative cancellation; `FALSE` when already done or already requested. Borrows the task; the task still needs an `AWAIT` or a `detach_task`. |
+| `group.spawn(future)` | `Task OF T` | Registers the future with a `TaskGroup` and returns its must-use task handle. Borrows the group. |
+| `group.join()` | `Future OF void` | Consumes the `TaskGroup`; awaiting it waits for every spawned task to settle and propagates the first failure by completion order after cancelling the remaining tasks. |
 | `channel.send(value)` | `boolean` | Deep-copies the value into the queue, blocking while a bounded queue is full or, on a rendezvous channel, until a receiver takes it; `FALSE` when closed. |
 | `channel.recv()` | `Maybe OF T` | Blocks for the next message; `None` when closed and drained. |
 | `channel.try_recv()` | `Maybe OF T` | Never blocks; `None` when empty or closed and drained. |

@@ -12,6 +12,15 @@ COMMENT
 	drives the event loop; awaiting the task yields its value or
 	re-raises its error. The element type comes from the future,
 	so a call writes no type argument: spawn_task(fetch()).
+
+	A task is owned: every spawned task is consumed exactly
+	once, by awaiting it, by detach_task, by transferring it
+	to a return, a field, a container, or a value parameter,
+	or by spawning it into a TaskGroup whose join observes it.
+	Discarding, overwriting, or leaving a task unconsumed at
+	scope exit is a compile error. task.is_done() and
+	task.cancel() borrow the task and do not consume it; a
+	reference parameter borrows it the same way.
 	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION spawn_task(IMMUTABLE VALUE future: Future OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Task OF T:
@@ -26,11 +35,101 @@ COMMENT
 	would deadlock it, so await the future instead. The element
 	type comes from the argument, so a call writes no type
 	argument: block_on_task(run()).
+
+	At the outermost block_on_task return, a pending task that
+	was neither awaited, joined, nor detached is a runtime
+	error: it is cancelled, its deferred cleanup runs, and a
+	cleanup failure chains into the error. A detached task is
+	cancelled there with its cleanup failure or exit
+	suppressed, because detach_task was written.
 	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION block_on_task(IMMUTABLE VALUE future: Future OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
 	RETURN builtin::asynchronous_block_on_task(future)
 END FUNCTION block_on_task
+
+COMMENT
+	DESCRIPTION
+	Detaches a task: consumes it and lets it run unobserved
+	while block_on_task drives the event loop. A detached task
+	still pending at the outermost block_on_task return is
+	cancelled, its deferred cleanup runs, and its cleanup
+	failure or exit is suppressed under the block_on_task
+	result. A detached task failure nobody observes is
+	suppressed the same way. Detaching a settled task is a
+	no-op. The element type comes from the task, so a call
+	writes no type argument: detach_task(task).
+	  END DESCRIPTION
+END COMMENT
+EXPORT GENERIC FUNCTION detach_task(IMMUTABLE VALUE task: Task OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE void:
+	builtin::asynchronous_detach_task(task)
+END FUNCTION detach_task
+
+COMMENT
+	DESCRIPTION
+	Structured concurrency: a group owns every task spawned
+	into it. spawn registers the task with the group and
+	returns its must-use handle for the result or for
+	cancellation; awaiting the handle consumes the handle and
+	the group still tracks completion. Await join() to wait
+	for every spawned task to settle: the first failure by
+	completion order cancels the remaining tasks, their
+	deferred cleanups run, and join re-raises that first
+	failure, chaining a sibling cleanup failure. Cancelling
+	the join cancels every child the same way. The group is
+	owned like a task: leaving it unjoined and undetached is
+	a compile error, and spawning into a joined or detached
+	group through a copy is a runtime error.
+	Import with: FROM std::asynchronous IMPORT TaskGroup
+	  END DESCRIPTION
+END COMMENT
+EXPORT CLASS TaskGroup:
+	PRIVATE MUTABLE VALUE FIELD handle: integer
+
+	COMMENT
+		DESCRIPTION
+		Creates an empty task group.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT CONSTRUCTOR():
+		BIND builtin::asynchronous_task_group_new() TO SELF.handle
+	  END CONSTRUCTOR
+
+	COMMENT
+		DESCRIPTION
+		Spawns a future into the group and returns its task.
+		The element type comes from the future, so a call
+		writes no type argument: group.spawn(fetch()).
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT GENERIC FUNCTION spawn(MUTABLE VALUE SELF: SELF,
+		IMMUTABLE VALUE future: Future OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Task OF T:
+		RETURN builtin::asynchronous_task_group_spawn(SELF.handle, future)
+	  END FUNCTION spawn
+
+	COMMENT
+		DESCRIPTION
+		Waits for every task spawned into the group to settle
+		and consumes the group. The first failure by
+		completion order cancels the remaining tasks and is
+		re-raised after their cleanups run.
+		  END DESCRIPTION
+	  END COMMENT
+	EXPORT ASYNCHRONOUS FUNCTION join(MUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE Future OF void:
+		AWAIT builtin::asynchronous_task_group_join(SELF.handle)
+	  END FUNCTION join
+END CLASS TaskGroup
+
+COMMENT
+	DESCRIPTION
+	Detaches a task group: consumes it and detaches every
+	task spawned into it, as detach_task does for one task.
+	No task spawns into the group afterwards.
+	  END DESCRIPTION
+END COMMENT
+EXPORT FUNCTION detach_group(IMMUTABLE VALUE group: TaskGroup) RETURNS IMMUTABLE VALUE void:
+	builtin::asynchronous_detach_group(group)
+END FUNCTION detach_group
 
 COMMENT
 	DESCRIPTION

@@ -107,6 +107,7 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_TIME_NOW:
     case FREYA_STD_REFLECT_TYPE_NAMES:
     case FREYA_STD_ASYNC_YIELD:
+    case FREYA_STD_ASYNC_TASK_GROUP_NEW:
     case FREYA_STD_FFI_NULL:
     case FREYA_STD_ENV_OS:
     case FREYA_STD_ENV_ARCH:
@@ -141,6 +142,7 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
         return argc == 2;
     case FREYA_STD_WRITE_FILE:
     case FREYA_STD_WRITE_TEXT_FILE:
+    case FREYA_STD_ASYNC_TASK_GROUP_SPAWN:
     case FREYA_STD_ASYNC_SEND:
     case FREYA_STD_ASYNC_WRITE_FILE:
     case FREYA_STD_RANDOM_INTEGER:
@@ -185,6 +187,9 @@ static int std_argc_ok(uint8_t id, uint8_t argc) {
     case FREYA_STD_ASYNC_SLEEP:
     case FREYA_STD_ASYNC_SPAWN_TASK:
     case FREYA_STD_ASYNC_BLOCK_ON_TASK:
+    case FREYA_STD_ASYNC_DETACH_TASK:
+    case FREYA_STD_ASYNC_DETACH_GROUP:
+    case FREYA_STD_ASYNC_TASK_GROUP_JOIN:
     case FREYA_STD_CHANNEL:
     case FREYA_STD_CHANNEL_UNBOUNDED:
     case FREYA_STD_SELECT:

@@ -120,7 +120,7 @@ void test_regression_201_spawn_task_import(void) {
         "2\n3\n42\n");
     /* Cancellation is unchanged through the imported names. */
     expect_output(
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task, sleep\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task, sleep\n"
         "PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE Future OF integer:\n"
         "\tAWAIT sleep(10000)\n"
         "\tRETURN 1\n"
@@ -129,6 +129,7 @@ void test_regression_201_spawn_task_import(void) {
         "\tIMMUTABLE VALUE VARIABLE task: Task OF integer = spawn_task(slow())\n"
         "\tprint(task.cancel())\n"
         "\tprint(task.cancel())\n"
+        "\tdetach_task(task)\n"
         "END FUNCTION run\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tblock_on_task(run())\n"

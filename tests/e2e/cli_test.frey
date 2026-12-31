@@ -159,7 +159,7 @@ PRIVATE FUNCTION stdlib_io(MUTABLE VALUE h: harness::Harness) RETURNS IMMUTABLE 
 		path::join(suite, "time_test.frey"), path::join(suite, "tls_test.frey") END,
 		ARRAY "FREYA_TEST_BINARY={h.binary}" END, EMPTY STRING, FALSE, foreign, 120000)
 	h.check("std tests from foreign cwd", std_tests.status EQUAL 0 AND std_tests.stdout
-		.ends_with("119 passed, 0 failed, 0 skipped\n") AND NOT std_tests.stdout.contains("FAILED"),
+		.ends_with("120 passed, 0 failed, 0 skipped\n") AND NOT std_tests.stdout.contains("FAILED"),
 		"rc={std_tests.status} out={std_tests.stdout} err={std_tests.stderr}")
 	IMMUTABLE VALUE VARIABLE escape: process::Output =
 		h.program("FROM \"std/../examples\" IMPORT escape\n" +

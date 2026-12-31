@@ -23,7 +23,8 @@ static const char *display_qualified_name(char *buffer, size_t size,
            strlen(dot + 1) + 1);
     return buffer;
 }
-/* std::asynchronous spawn_task and block_on_task: the element
+/* std::asynchronous spawn_task, block_on_task, and
+   detach_task: the element
    type comes from the future or task argument, block_on_task
    accepts a Future OF T or a Task OF T, and driving the loop
    inside an asynchronous function is rejected. No ordinary
@@ -59,6 +60,9 @@ static const char *task_primitive_name(const FreyaFunction *function) {
     }
     if (strcmp(member, "block_on_task") == 0) {
         return "asynchronous_block_on_task";
+    }
+    if (strcmp(member, "detach_task") == 0) {
+        return "asynchronous_detach_task";
     }
     return NULL;
 }

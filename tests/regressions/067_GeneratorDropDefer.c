@@ -164,7 +164,7 @@ void test_regression_067_generator_drop_defer(void) {
     check_both(
         "067g",
         "FROM std IMPORT asynchronous\n"
-        "FROM std::asynchronous IMPORT spawn_task, block_on_task\n"
+        "FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task\n"
         "PRIVATE ASYNCHRONOUS FUNCTION work() RETURNS IMMUTABLE VALUE Future OF void:\n"
         "\tDEFER print(\"task cleanup\")\n"
         "\tAWAIT asynchronous::sleep(1000)\n"
@@ -172,6 +172,7 @@ void test_regression_067_generator_drop_defer(void) {
         "END FUNCTION work\n"
         "PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF void:\n"
         "\tIMMUTABLE VALUE VARIABLE task: Task OF void = spawn_task(work())\n"
+        "\tdetach_task(task)\n"
         "\tAWAIT asynchronous::yield_now()\n"
         "\tprint(\"main done\")\n"
         "END FUNCTION run\n"

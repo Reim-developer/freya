@@ -546,7 +546,7 @@
           "name": "support.type.builtin.freya"
         },
         {
-          "match": "\\b(Maybe|Result|Pair|Iterator|Map|Set|Function|Callback|Future|Task|Channel|JoinHandle|JsonValue|Add|Sub|Mul|Div|Mod|Neg|Eq|Ord|Hash|Convert|AnyType)\\b",
+          "match": "\\b(Maybe|Result|Pair|Iterator|Map|Set|Function|Callback|Future|Task|TaskGroup|Channel|JoinHandle|JsonValue|Add|Sub|Mul|Div|Mod|Neg|Eq|Ord|Hash|Convert|AnyType)\\b",
           "name": "support.type.builtin.freya"
         },
         {

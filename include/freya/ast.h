@@ -352,7 +352,17 @@ typedef enum {
     FREYA_STD_ASYNC_PROCESS_SPAWN_PIPED,
     FREYA_STD_ASYNC_PROCESS_WAIT,
     FREYA_STD_ASYNC_PROCESS_WRITE_STDIN,
-    FREYA_STD_ASYNC_PROCESS_READ_PIPE
+    FREYA_STD_ASYNC_PROCESS_READ_PIPE,
+    /* Explicit task ownership (std/asynchronous detach_task,
+       detach_group, and the TaskGroup class): detaching a task
+       or a group, creating a group, spawning into it, and the
+       join future its join method awaits. Appended for the
+       same bytecode-numbering reason. */
+    FREYA_STD_ASYNC_DETACH_TASK,
+    FREYA_STD_ASYNC_DETACH_GROUP,
+    FREYA_STD_ASYNC_TASK_GROUP_NEW,
+    FREYA_STD_ASYNC_TASK_GROUP_SPAWN,
+    FREYA_STD_ASYNC_TASK_GROUP_JOIN
 } FreyaStdFn;
 
 /* Core method ids: the checker resolves a method call to one of

@@ -543,7 +543,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     } else {
                         const char *blocked =
                             freya_checker_nontransferable_kind(
-                                inner);
+                                checker, inner);
                         if (blocked != NULL) {
                             freya_checker_diag(
                                 checker, arm->span,

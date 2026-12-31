@@ -1,5 +1,5 @@
 FROM std IMPORT asynchronous
-FROM std::asynchronous IMPORT block_on_task
+FROM std::asynchronous IMPORT spawn_task, block_on_task, detach_task, TaskGroup
 
 COMMENT
 	DESCRIPTION
@@ -18,6 +18,31 @@ TEST "asynchronous sleep yield recv send":
 		IMMUTABLE VALUE VARIABLE value: Maybe OF integer =
 			AWAIT asynchronous::recv OF integer(channel)
 		RETURN CHOOSE value.value_or(0) + 1 WHEN sent OTHERWISE 0
+	  END
+
+	assert_eq(block_on_task(run()), 42)
+END
+
+PRIVATE ASYNCHRONOUS FUNCTION work(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer:
+	AWAIT asynchronous::sleep(1)
+	RETURN x + 1
+END FUNCTION work
+
+PRIVATE ASYNCHRONOUS FUNCTION slow() RETURNS IMMUTABLE VALUE Future OF void:
+	AWAIT asynchronous::sleep(60000)
+END FUNCTION slow
+
+TEST "asynchronous task group join and detach":
+	IMMUTABLE VALUE VARIABLE run: Function() RETURNS IMMUTABLE VALUE Future OF integer =
+		ASYNCHRONOUS ANONYMOUS FUNCTION () RETURNS IMMUTABLE VALUE Future OF integer:
+		MUTABLE VALUE VARIABLE group: TaskGroup = NEW TaskGroup()
+		IMMUTABLE VALUE VARIABLE a: Task OF integer = group.spawn(work(19))
+		IMMUTABLE VALUE VARIABLE b: Task OF integer = group.spawn(work(21))
+		IMMUTABLE VALUE VARIABLE pending: Task OF void = spawn_task(slow())
+		detach_task(pending)
+		IMMUTABLE VALUE VARIABLE total: integer = AWAIT a
+		AWAIT group.join()
+		RETURN total + AWAIT b
 	  END
 
 	assert_eq(block_on_task(run()), 42)

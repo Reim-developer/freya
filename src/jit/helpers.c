@@ -598,6 +598,7 @@ int freya_jit_op_await(FreyaJitContext *context, FreyaJitFrame *frame,
     if (state == 3) {
         freya_vm_push(vm,
                       freya_value_retain(future.array->items[5]));
+        freya_vm_task_observe(future);
         freya_value_release(future);
         return helper_finish(vm, frame);
     }
@@ -614,6 +615,7 @@ int freya_jit_op_await(FreyaJitContext *context, FreyaJitFrame *frame,
         } else {
             memcpy(message, "task cancelled", 15);
         }
+        freya_vm_task_observe(future);
         freya_value_release(future);
         freya_vm_runtime_error(vm, helper_span(vm, frame, offset),
             FREYA_DIAG_RUNTIME_CONCURRENCY,
@@ -627,6 +629,7 @@ int freya_jit_op_await(FreyaJitContext *context, FreyaJitFrame *frame,
            suspending this frame; mirrors the VM handler. */
         freya_vm_push(vm,
                       freya_value_retain(future.array->items[5]));
+        freya_vm_task_observe(future);
         freya_value_release(future);
         return helper_finish(vm, frame);
     }

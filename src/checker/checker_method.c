@@ -325,6 +325,63 @@ FreyaType *freya_checker_check_method_call_receiver(FreyaChecker *checker,
     freya_checker_annotation_use_site(
         checker, expr->span, &match.method->annotations,
         "METHOD", expr->text, internal_name);
+    if (expr->type_args.count == 0 &&
+        strcmp(expr->text, "spawn") == 0 &&
+        match.method->in_stdlib_module &&
+        freya_checker_type_is_task_group(checker, receiver)) {
+        /* TaskGroup.spawn(future) takes its element type
+           from the future, as spawn_task does: no ordinary
+           generic method expresses that surface. The
+           explicit form, group.spawn OF T(future), keeps
+           the ordinary generic path below. */
+        FreyaType *future;
+        FreyaType *task;
+        freya_checker_reject_named_args(checker, expr,
+                                        "TaskGroup spawn");
+        if (match.method->params.count > 0) {
+            freya_checker_check_receiver_mode(
+                checker, expr,
+                (const FreyaParam *)freya_vec_get(
+                    &match.method->params, 0),
+                expr->text, 1);
+        }
+        if (expr->args.count != 1) {
+            freya_checker_diag(checker, expr->span,
+                               FREYA_DIAG_ARG_COUNT,
+                               "TaskGroup spawn expects 1 "
+                               "argument(s), found %zu",
+                               expr->args.count);
+            for (i = 0; i < expr->args.count; i++) {
+                freya_checker_check_expr(
+                    checker,
+                    *(FreyaExpr **)freya_vec_get(&expr->args, i),
+                    NULL);
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        future = freya_checker_check_expr(
+            checker, *(FreyaExpr **)freya_vec_get(&expr->args, 0),
+            NULL);
+        if (future->kind != FREYA_TYPE_FUTURE) {
+            if (future->kind != FREYA_TYPE_ERROR) {
+                char name_buffer[160];
+                freya_checker_diag(
+                    checker, expr->span,
+                    FREYA_DIAG_CONCURRENCY_ASYNC,
+                    "TaskGroup spawn expects a Future OF T, "
+                    "found %s",
+                    freya_type_name(future, name_buffer,
+                                    sizeof name_buffer));
+            }
+            return freya_checker_error_type(checker, expr->span);
+        }
+        FREYA_VEC_PUSH(checker->arena, &expr->type_args, FreyaType *,
+                       future->elem);
+        task = freya_checker_make_type(checker, FREYA_TYPE_TASK,
+                                      expr->span);
+        task->elem = future->elem;
+        return task;
+    }
     if (expr->type_args.count == 0 && match.implement->type_params.count > 0 &&
         match.method->type_params.count == 0 &&
         receiver->type_args.count == match.implement->type_params.count) {

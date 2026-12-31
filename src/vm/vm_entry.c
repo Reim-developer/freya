@@ -251,6 +251,7 @@ static void vm_release_async(FreyaVm *vm) {
         freya_value_release(vm->spawned[q]);
     }
     vm->spawned_count = 0;
+    freya_vm_task_groups_clear(vm);
     freya_vm_reactor_destroy(vm);
 }
 
