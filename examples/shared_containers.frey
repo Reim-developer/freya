@@ -1,0 +1,37 @@
+COMMENT
+DESCRIPTION
+Bare containers are values: mutating one binding is never
+observable through another. SHARED containers alias one
+shell: every mutation is visible through every alias.
+Conversion between the forms is explicit, through AS,
+clone(), and share().
+Expected output:
+99
+1
+2
+99
+3
+4
+3
+END DESCRIPTION
+END COMMENT
+PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
+	MUTABLE VALUE VARIABLE bare: ARRAY OF integer = ARRAY 1, 2 END
+	IMMUTABLE VALUE VARIABLE bare_copy: ARRAY OF integer = bare
+	BIND 99 TO bare AT 0
+	bare.push(3)
+	print(bare AT 0)
+	print(bare_copy AT 0)
+	print(len(bare_copy))
+	MUTABLE VALUE VARIABLE shared: SHARED ARRAY OF integer =
+		ARRAY 1, 2 END AS SHARED ARRAY OF integer
+	IMMUTABLE VALUE VARIABLE shared_alias: SHARED ARRAY OF integer = shared
+	BIND 99 TO shared AT 0
+	shared.push(3)
+	print(shared_alias AT 0)
+	print(len(shared_alias))
+	MUTABLE VALUE VARIABLE snapshot: ARRAY OF integer = shared.clone()
+	snapshot.push(4)
+	print(len(snapshot))
+	print(len(shared))
+END FUNCTION main

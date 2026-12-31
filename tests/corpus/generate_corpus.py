@@ -1408,6 +1408,148 @@ def runtime_error_case(axes):
     return source, "error", needle
 
 
+
+# ----------------------------------------------------------------
+# Sharing: form x container x operation x sink x values.
+# The oracle differs by form: a bare alias never observes
+# mutation, a SHARED alias always does.
+# ----------------------------------------------------------------
+
+def sharing_case(axes):
+    op_i, sink_i, container_i, form_i, value_i = axes
+    a = A_POOL[value_i % len(A_POOL)]
+    b = A_POOL[(value_i // len(A_POOL)) % len(A_POOL)]
+    shared = form_i == 1
+    prefix = "SHARED " if shared else ""
+    # Each operation mutates `items` and reads the alias
+    # into the integer `value`.
+    if container_i == 0:
+        decl = (f"MUTABLE VALUE VARIABLE items: {prefix}ARRAY OF "
+                f"integer = ARRAY {a}, {b} END"
+                + (f" AS SHARED ARRAY OF integer" if shared else "")
+                + f"\nIMMUTABLE VALUE VARIABLE alias: {prefix}"
+                f"ARRAY OF integer = items\n")
+        ops = [
+            (f"items.push({a})\nMUTABLE VALUE VARIABLE value: "
+             f"integer = len(alias)", 3 if shared else 2),
+            (f"BIND {a} + 1 TO items AT 0\nMUTABLE VALUE "
+             f"VARIABLE value: integer = alias AT 0",
+             a + 1 if shared else a),
+            ("MUTABLE VALUE VARIABLE value: integer = "
+             "items.pop().value_or(0) + len(alias)",
+             b + (1 if shared else 2)),
+            (f"items.insert(0, {a})\nMUTABLE VALUE VARIABLE "
+             f"value: integer = len(alias)", 3 if shared else 2),
+            ("MUTABLE VALUE VARIABLE value: integer = "
+             "items.remove(0).value_or(0) + len(alias)",
+             a + (1 if shared else 2)),
+            ("items.sort()\nMUTABLE VALUE VARIABLE value: "
+             "integer = alias AT 0",
+             min(a, b) if shared else a),
+            ("items.reverse()\nMUTABLE VALUE VARIABLE value: "
+             "integer = alias AT 0", b if shared else a),
+            ("items.clear()\nMUTABLE VALUE VARIABLE value: "
+             "integer = len(alias)", 0 if shared else 2),
+            (f"MUTABLE VALUE VARIABLE value: integer = CHOOSE 1 "
+             f"WHEN items EQUAL alias OTHERWISE 0", 1),
+            ("MUTABLE VALUE VARIABLE value: integer = "
+             "len(items.clone()) + len(alias)", 4),
+            ("MUTABLE VALUE VARIABLE value: integer = "
+             "len(items.share()) + len(alias)", 4),
+            (f"BIND {b} TO items AT 1\nitems.push({a})\n"
+             f"MUTABLE VALUE VARIABLE value: integer = "
+             f"(alias AT 1) + len(alias)",
+             (b + 3) if shared else (b + 2)),
+        ]
+    elif container_i == 1:
+        decl = (f"MUTABLE VALUE VARIABLE items: {prefix}Map OF "
+                f"string TO integer = Map OF string TO integer "
+                f"{{ \"a\": {a}, \"b\": {b} }}"
+                + (f" AS SHARED Map OF string TO integer"
+                   if shared else "")
+                + f"\nIMMUTABLE VALUE VARIABLE alias: {prefix}"
+                f"Map OF string TO integer = items\n")
+        ops = [
+            (f"items.insert(\"c\", {a})\nMUTABLE VALUE "
+             f"VARIABLE value: integer = len(alias)",
+             3 if shared else 2),
+            (f"items.insert(\"a\", {a} + 1)\nMUTABLE VALUE "
+             f"VARIABLE value: integer = "
+             f"alias.get(\"a\").value_or(0)",
+             a + 1 if shared else a),
+            ("items.remove(\"a\")\nMUTABLE VALUE VARIABLE "
+             "value: integer = len(alias)", 1 if shared else 2),
+            ("items.clear()\nMUTABLE VALUE VARIABLE value: "
+             "integer = len(alias)", 0 if shared else 2),
+            ("MUTABLE VALUE VARIABLE value: integer = CHOOSE 1 "
+             "WHEN items EQUAL alias OTHERWISE 0", 1),
+            ("MUTABLE VALUE VARIABLE value: integer = "
+             "len(items.clone()) + len(alias)", 4),
+            ("MUTABLE VALUE VARIABLE value: integer = "
+             "len(items.share()) + len(alias)", 4),
+            (f"items.insert(\"c\", {b})\nitems.remove(\"a\")"
+             f"\nMUTABLE VALUE VARIABLE value: integer = "
+             f"len(alias) + alias.get(\"c\").value_or(0)",
+             (2 + b) if shared else 2),
+            ("MUTABLE VALUE VARIABLE value: integer = "
+             "alias.get(\"b\").value_or(0) + len(alias)", b + 2),
+            (f"items.insert(\"b\", {a})\nMUTABLE VALUE "
+             f"VARIABLE value: integer = "
+             f"alias.get(\"b\").value_or(0)",
+             a if shared else b),
+            ("MUTABLE VALUE VARIABLE value: integer = "
+             "len(alias.keys()) + len(alias.values())", 4),
+            ("items.clear()\n"
+             f"items.insert(\"z\", {a})\nMUTABLE VALUE "
+             f"VARIABLE value: integer = len(alias) + "
+             f"alias.get(\"z\").value_or(0)",
+             (1 + a) if shared else 2),
+        ]
+    else:
+        decl = (f"MUTABLE VALUE VARIABLE items: {prefix}Set OF "
+                f"integer = Set OF integer {{ {a}, {b} }}"
+                + (f" AS SHARED Set OF integer" if shared else "")
+                + f"\nIMMUTABLE VALUE VARIABLE alias: {prefix}"
+                f"Set OF integer = items\n")
+        base = 1 if a == b else 2
+        ops = [
+            (f"items.add({a} + 100000)\nMUTABLE VALUE VARIABLE "
+             f"value: integer = len(alias)",
+             base + 1 if shared else base),
+            (f"items.remove({a})\nMUTABLE VALUE VARIABLE value: "
+             f"integer = len(alias)",
+             base - 1 if shared else base),
+            ("items.clear()\nMUTABLE VALUE VARIABLE value: "
+             "integer = len(alias)", 0 if shared else base),
+            ("MUTABLE VALUE VARIABLE value: integer = CHOOSE 1 "
+             "WHEN items EQUAL alias OTHERWISE 0", 1),
+            ("MUTABLE VALUE VARIABLE value: integer = "
+             "len(items.clone()) + len(alias)", 2 * base),
+            ("MUTABLE VALUE VARIABLE value: integer = "
+             "len(items.share()) + len(alias)", 2 * base),
+            (f"MUTABLE VALUE VARIABLE value: integer = CHOOSE 1 "
+             f"WHEN {a} IN alias OTHERWISE 0", 1),
+            (f"items.add({b} + 200000)\nitems.remove({b})\n"
+             f"MUTABLE VALUE VARIABLE value: integer = len(alias)",
+             base if shared else base),
+            ("MUTABLE VALUE VARIABLE value: integer = "
+             "len(alias.elements()) + len(alias)", 2 * base),
+            (f"items.remove({a})\nitems.remove({b})\nMUTABLE "
+             f"VALUE VARIABLE value: integer = len(alias)",
+             0 if shared else base),
+            ("items.clear()\n"
+             f"items.add({a})\nMUTABLE VALUE VARIABLE value: "
+             f"integer = len(alias)", 1 if shared else base),
+            (f"MUTABLE VALUE VARIABLE value: integer = "
+             f"CHOOSE {a} WHEN {b} IN alias OTHERWISE {b}", a),
+        ]
+    body, value = ops[op_i]
+    prelude_k, body_k, lines = int_sink(sink_i % 12, b)
+    source = main_wrap(f"{decl}{body}\n{body_k}", prelude_k)
+    return source, "output", "".join(
+        line + "\n" for line in lines(value))
+
+
 # ----------------------------------------------------------------
 # Family table and id addressing
 # ----------------------------------------------------------------
@@ -1422,6 +1564,8 @@ FAMILIES = [
     ("float", [10, 10, 8, len(A_POOL) ** 2], float_case),
     ("container", [4, 12, 12, len(A_POOL) ** 2],
      container_case),
+    ("sharing", [12, 12, 3, 2, len(A_POOL) ** 2],
+     sharing_case),
     ("declaration", [11, 3, 12, len(A_POOL) ** 2],
      declaration_case),
     ("hostile", [14, 4, len(A_POOL) ** 2], hostile_case),

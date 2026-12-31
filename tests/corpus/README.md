@@ -1,10 +1,10 @@
 # Combinatorial corpus
 
 The corpus is a deterministic case space, not a directory
-of committed programs. `generate_corpus.py` defines eight
+of committed programs. `generate_corpus.py` defines nine
 families as full cross products of feature axes (source,
 transform, sink, control, and a boundary value set), for a
-space of 66,034,692 cases over 61,188 distinct structures.
+space of 66,975,588 cases over 62,052 distinct structures.
 A case is addressed by one integer id; the id is permuted
 inside its family before mixed-radix decomposition, so a
 contiguous shard samples the whole axis space instead of
@@ -35,14 +35,15 @@ binary.
         ./bazel-bin/corpus_runner --count 60000
 
 The default shard is stratified: the count splits evenly
-across the eight families, and each family's share starts
+across the nine families, and each family's share starts
 with a deterministic covering core before the permuted id
-range fills the rest. At 60,000 cases (7,500 per family)
+range fills the rest. At 60,000 cases (6,666 per family)
 every pair and every triple of structural axis values
 interacts in every family: integer triples 6144/6144,
 4096/4096, 3072/3072, and 1536/1536; string 1152/1152,
 1152/1152, 768/768, and 768/768; boolean 960/960;
-float 800/800; container 576/576; declaration 288/288;
+float 800/800; container 576/576; sharing 432/432, 288/288, 72/72, and
+72/72; declaration 396/396;
 hostile and runtime-error have two structural axes and
 cover all 56 and 32 pairs. `--coverage 60000` prints the
 exact pair and triple counts per family, and the runner

@@ -9,8 +9,9 @@ COMMENT
 	secrets.
 	Import with: FROM std IMPORT random
 
-	Fisher-Yates shuffle in place; the caller observes the new
-	order through the shared array.
+	Fisher-Yates shuffle in place through a reference
+	parameter; the caller observes the new order in its
+	own array place.
 	  END DESCRIPTION
 END COMMENT
 EXPORT GENERIC FUNCTION shuffle(IMMUTABLE REFERENCE xs: ARRAY OF T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE void:
