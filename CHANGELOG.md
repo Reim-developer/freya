@@ -24,6 +24,23 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- `FOR` over an iterator stored in a place advances the
+  place. A user iterator or a container `Iterator` implement
+  in a mutable field, tuple element, array element, or map
+  entry (nested, or through a reference field) reloads
+  before each `next` call and writes the advanced iterator
+  back right after it, before the body and before the `None`
+  exit, so `BREAK`, `RETURN`, and a body error observe each
+  advance exactly once and a second loop resumes. The index
+  and key operands evaluate once, the write-back
+  copy-on-writes a bare spine so a bare alias does not
+  observe the advance, and a `SHARED` container iterator
+  drains through its aliases. The place must be mutable
+  under the mutable-self receiver rule (`E0601` for an
+  immutable root or field); a temporary, a named binding,
+  builtin snapshot iteration, and the shared-cursor advance
+  of an `Iterator OF T` or `SHARED DYNAMIC` iterator in a
+  place are unchanged.
 - Asynchronous HTTP and TCP readiness no longer reuses a
   poll watcher across socket lifetimes. On Windows a new
   socket reusing a closed socket's value could inherit

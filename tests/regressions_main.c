@@ -231,6 +231,7 @@ void test_regression_246_explicit_task_ownership(void);
 void test_regression_247_trait_shared_foreign(void);
 void test_regression_248_sort_comparator_mutation(void);
 void test_regression_249_task_ownership_places(void);
+void test_regression_250_for_place_iterator(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -464,5 +465,6 @@ int main(void) {
     RUN_TEST(test_regression_247_trait_shared_foreign);
     RUN_TEST(test_regression_248_sort_comparator_mutation);
     RUN_TEST(test_regression_249_task_ownership_places);
+    RUN_TEST(test_regression_250_for_place_iterator);
     return UNITY_END();
 }

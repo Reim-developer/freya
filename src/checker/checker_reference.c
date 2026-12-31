@@ -423,13 +423,20 @@ int freya_checker_pattern_has_reference(const FreyaPattern *pattern) {
    compiles by snapshotting the place into a hidden local
    and storing the mutated receiver back; a reference
    field receiver is marked receiver_is_reference and
-   writes through its cell. Returns 1 when the receiver
-   may mutate. requirement is the clause naming why the
-   method mutates, as in "takes mutable variable self". */
-int freya_checker_check_mutable_receiver(
-    FreyaChecker *checker, FreyaExpr *expr,
-    const char *method_name, const char *requirement) {
-    FreyaExpr *receiver = expr->left;
+   writes through its cell. The marks land on the
+   receiver expression itself; a method call copies them
+   onto the call node its compiler reads. Returns 1 when
+   the receiver may mutate. requirement is the clause
+   naming why the method mutates, as in "takes mutable
+   variable self". diagnose_temporary is 0 for a FOR
+   iterable, where a temporary-rooted place is owned by
+   the loop and keeps iterating its copy instead of
+   erroring; the caller only asks about a place rooted
+   at a name. */
+int freya_checker_check_mutable_place(
+    FreyaChecker *checker, FreyaExpr *receiver,
+    FreyaSpan span, const char *method_name,
+    const char *requirement, int diagnose_temporary) {
     FreyaExpr *root = receiver;
     FreyaExpr *steps[128];
     size_t step_count = 0;
@@ -444,7 +451,7 @@ int freya_checker_check_mutable_receiver(
     if (receiver->kind == FREYA_EXPR_FIELD &&
         freya_checker_expr_is_reference_place(checker,
                                               receiver)) {
-        expr->receiver_is_reference = 1;
+        receiver->receiver_is_reference = 1;
         receiver->is_reference_context = 1;
         receiver->reference_wrap = 0;
         return 1;
@@ -461,8 +468,11 @@ int freya_checker_check_mutable_receiver(
     }
     if (root == NULL || root->kind != FREYA_EXPR_NAME ||
         root->text == NULL) {
+        if (!diagnose_temporary) {
+            return 0;
+        }
         freya_checker_diag(
-            checker, expr->span, FREYA_DIAG_MUTABILITY_RECEIVER,
+            checker, span, FREYA_DIAG_MUTABILITY_RECEIVER,
             "method '%s' %s and must be called on a mutable "
             "place: a mutable variable, a reference binding, "
             "a reference field, or a mutable field, tuple "
@@ -491,7 +501,7 @@ int freya_checker_check_mutable_receiver(
                 (base->kind != FREYA_TYPE_ARRAY &&
                  base->kind != FREYA_TYPE_MAP)) {
                 freya_checker_diag(
-                    checker, expr->span,
+                    checker, span,
                     FREYA_DIAG_MUTABILITY_RECEIVER,
                     "method '%s' %s and cannot be called on "
                     "this element: only an array element or "
@@ -508,7 +518,7 @@ int freya_checker_check_mutable_receiver(
         field = field_of(checker, step);
         if (field == NULL) {
             freya_checker_diag(
-                checker, expr->span,
+                checker, span,
                 FREYA_DIAG_MUTABILITY_RECEIVER,
                 "method '%s' %s and must be called on a "
                 "mutable place: a mutable variable, a "
@@ -533,7 +543,7 @@ int freya_checker_check_mutable_receiver(
     if (blocked_by_immutable_field &&
         !final_is_reference_field) {
         freya_checker_diag(
-            checker, expr->span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
+            checker, span, FREYA_DIAG_MUTABILITY_IMMUTABLE,
             "method '%s' cannot mutate through an immutable "
             "value field",
             method_name);
@@ -541,15 +551,34 @@ int freya_checker_check_mutable_receiver(
     }
     if (!capability && !final_is_reference_field) {
         freya_checker_diag_immutable(
-            checker, expr->span, root->text,
+            checker, span, root->text,
             "method '%s' %s but '%s' is immutable",
             method_name, requirement, root->text);
         return 0;
     }
     if (step_count > 0 && !final_is_reference_field) {
-        expr->receiver_is_place = 1;
+        receiver->receiver_is_place = 1;
     }
     return 1;
+}
+
+/* A mutable-self method receiver: the place check above
+   with the temporary diagnosed, and the marks copied
+   onto the call node. */
+int freya_checker_check_mutable_receiver(
+    FreyaChecker *checker, FreyaExpr *expr,
+    const char *method_name, const char *requirement) {
+    int ok;
+    if (expr->left == NULL) {
+        return 0;
+    }
+    ok = freya_checker_check_mutable_place(
+        checker, expr->left, expr->span, method_name,
+        requirement, 1);
+    expr->receiver_is_place = expr->left->receiver_is_place;
+    expr->receiver_is_reference =
+        expr->left->receiver_is_reference;
+    return ok;
 }
 
 /* Receiver mode for a method, property, trait, or dynamic call.

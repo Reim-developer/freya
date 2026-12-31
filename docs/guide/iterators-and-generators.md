@@ -43,8 +43,15 @@ END FUNCTION main
 0
 ```
 
-A named iterator variable advances in place through `MUTABLE VALUE VARIABLE
-SELF` write-back, so after the loop it holds its final state. A
+A named iterator variable advances in place through `MUTABLE VALUE
+SELF` write-back, so after the loop it holds its final state. So
+does an iterator stored in a mutable place, such as
+`holder.counter`, `counters AT 0`, or `by_name AT "main"`: each
+advance writes back into the place before the body runs, so
+breaking out and looping over the place again resumes where the
+first loop stopped, and a bare alias of the holder does not
+observe the advance. The place must be mutable, exactly as for a
+mutable-self method receiver. A
 container may implement `Iterator OF Item` for its bare form, its
 `SHARED` form, or both; `FOR` over that form then calls the
 implement `next` and binds `Item` values, and adapters such as

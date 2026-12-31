@@ -41,6 +41,34 @@ static int cleanup_expr_awaits(const FreyaExpr *expr) {
     return 0;
 }
 
+/* A FOR iterable naming a place rooted at a name: next
+   takes mutable variable self, so the place advances in
+   place and must be mutable exactly as a mutable-self
+   method receiver must. A named binding is checked by
+   the caller, and a temporary or temporary-rooted place
+   is owned by the loop, so neither is asked here. */
+static void check_for_place_iterator(FreyaChecker *checker,
+                                     FreyaExpr *expr) {
+    FreyaExpr *root = expr;
+    if (expr->kind != FREYA_EXPR_FIELD &&
+        expr->kind != FREYA_EXPR_INDEX) {
+        return;
+    }
+    while (root->kind == FREYA_EXPR_FIELD ||
+           root->kind == FREYA_EXPR_INDEX) {
+        root = root->left;
+        if (root == NULL) {
+            return;
+        }
+    }
+    if (root->kind != FREYA_EXPR_NAME) {
+        return;
+    }
+    freya_checker_check_mutable_place(
+        checker, expr, expr->span, "next",
+        "takes mutable variable self", 0);
+}
+
 /* Returns 1 when the block definitely returns on every path. */
 static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
     size_t i;
@@ -910,6 +938,7 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                         stmt->expr->text);
                 }
             }
+            check_for_place_iterator(checker, stmt->expr);
         } else if (stmt->iterable_kind == FREYA_ITERABLE_USER ||
                    iterable->kind == FREYA_TYPE_STRUCT ||
                    iterable->kind == FREYA_TYPE_ENUM ||
@@ -965,8 +994,11 @@ static int check_stmt(FreyaChecker *checker, FreyaStmt *stmt) {
                     }
                 }
                 /* next takes mutable variable self: a named iterator must be
-                   mutable so it advances in place; a temporary is
-                   owned by the loop. */
+                   mutable so it advances in place, a place
+                   iterator must name a mutable place so the
+                   advance writes back into it, and a
+                   temporary is owned by the loop. */
+                check_for_place_iterator(checker, stmt->expr);
                 if (stmt->expr->kind == FREYA_EXPR_NAME) {
                     const FreyaCheckerSymbol *symbol =
                         freya_checker_lookup_symbol(checker,

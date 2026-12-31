@@ -1789,8 +1789,8 @@ cc_binary(
 # each family starting with a covering core so every pair
 # and triple of structural axis values interacts,
 # differentially (VM and JIT) through the in-process
-# corpus runner, plus the asynchronous, foreign, and
-# multi-package special families through the shipped
+# corpus runner, plus the asynchronous, iterator-place,
+# foreign, and multi-package special families through the shipped
 # binary. Larger shards run locally by id range; see
 # tests/corpus/README.md.
 py_test(

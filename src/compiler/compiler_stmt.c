@@ -564,12 +564,38 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
         size_t exit_jump = (size_t)-1;
         size_t exit_jump2 = (size_t)-1;
         Loop *loop;
+        PlaceReceiver *place = NULL;
         freya_compiler_scope_enter(compiler);
         if (stmt->iterable_kind == FREYA_ITERABLE_USER &&
             stmt->expr->kind == FREYA_EXPR_NAME &&
             freya_compiler_resolve_local(compiler, stmt->expr->text, &iterable_slot)) {
             /* A named iterator advances in place through mutable variable self
                write-back; the loop does not own the variable. */
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_USER &&
+                   stmt->expr->receiver_is_place &&
+                   (place = freya_compiler_place_prepare(
+                        compiler, stmt->expr, stmt->span)) !=
+                       NULL) {
+            /* A place iterator: the index and key operands
+               evaluate once here, the place reloads into
+               the hidden local before each next call, and
+               the advanced iterator stores back into the
+               place right after it, before the loop
+               variable binds and before the None exit, so
+               BREAK, CONTINUE, RETURN, and a body error
+               each observe every advance exactly once. */
+            iterable_slot = place->hidden;
+        } else if (stmt->iterable_kind == FREYA_ITERABLE_USER &&
+                   stmt->expr->receiver_is_reference) {
+            /* A reference field iterator: the hidden local
+               holds its cell, and each next call writes
+               back through the cell, as a mutable-self
+               method receiver through the field does. */
+            freya_compiler_compile_expr(compiler, stmt->expr);
+            iterable_slot =
+                freya_compiler_declare_local(compiler, NULL);
+            freya_compiler_emit_store_local(
+                compiler, iterable_slot, stmt->span);
         } else if (stmt->iterable_kind == FREYA_ITERABLE_RANGE &&
                    stmt->expr->kind == FREYA_EXPR_RANGE) {
             /* Range literal: bounds compile directly to scalar
@@ -896,12 +922,20 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
             freya_compiler_emit_store_local(compiler, option_slot, stmt->span);
             variable_slot = freya_compiler_declare_local(compiler, stmt->name);
             loop_start = compiler->chunk->count;
+            if (place != NULL) {
+                freya_compiler_place_load(compiler, place,
+                                          stmt->span);
+            }
             freya_compiler_emit_load_local(compiler, iterable_slot, stmt->span);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_CALL_METHOD, stmt->span);
             freya_compiler_emit_u16(compiler, (size_t)function_index, stmt->span);
             freya_compiler_emit_u16(compiler, 1, stmt->span);
             freya_compiler_emit_u16(compiler, iterable_slot, stmt->span);
             freya_compiler_emit_store_local(compiler, option_slot, stmt->span);
+            if (place != NULL) {
+                freya_compiler_place_store(compiler, place,
+                                           stmt->span);
+            }
             freya_compiler_emit_enum_tag_local(compiler,
                                                option_slot,
                                                stmt->span);
@@ -942,6 +976,7 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
         }
         pop_loop(compiler);
         freya_compiler_scope_leave(compiler, mark, stmt->span);
+        freya_compiler_place_free(place);
         break;
     }
     case FREYA_STMT_MATCH:

@@ -207,8 +207,16 @@ void freya_compiler_compile_iterable(Compiler *compiler, FreyaIrExpr *expr,
     }
     if (type->kind == FREYA_TYPE_DYNAMIC) {
         /* dynamic Iterator OF T: the iterator state pulls next through
-           the vtable slot the checker recorded. */
+           the vtable slot the checker recorded. A dynamic
+           iterator in a reference field compiles to its
+           cell; the state wraps the pointee shell, whose
+           advance is visible through the field. */
         freya_compiler_compile_expr(compiler, expr);
+        if (expr->is_reference_context) {
+            freya_compiler_emit_op(
+                compiler, FREYA_OPCODE_DEREF_REFERENCE,
+                expr->span);
+        }
         freya_compiler_emit_op(compiler, FREYA_OPCODE_MAKE_ITERATOR, expr->span);
         freya_compiler_emit_byte(compiler, (uint8_t)FREYA_ITER_SOURCE_DYNAMIC, expr->span);
         freya_compiler_emit_u16(compiler, owner->variant_index, expr->span);
@@ -345,23 +353,21 @@ static int is_mutating_core_method(int method) {
    An asynchronous or generator method captures SELF by
    value and its mutations do not write back, so storing
    the snapshot back at the call is the whole update. */
-typedef struct {
-    PathStep steps[FREYA_MAX_PATH_STEPS];
-    size_t index_slots[FREYA_MAX_PATH_STEPS];
-    size_t root_slot;
-    size_t step_count;
-    size_t hidden;
-    size_t mark;
-} PlaceReceiver;
-
-/* Snapshot the receiver place and push it as the receiver
-   operand. Returns NULL when the receiver is not a place
-   rooted at a local, emitting nothing. The state is heap
-   allocated: expression compilation recurses with AST
-   depth, and the step arrays must not grow its frame. */
-static PlaceReceiver *place_receiver_begin(Compiler *compiler,
-                                           FreyaIrExpr *expr) {
-    FreyaIrExpr *root = expr->left;
+/* Prepare a place rooted at a local: evaluate its index
+   and key operands once into hidden locals and declare
+   the hidden receiver local. With snapshot, also load
+   the place into the hidden local, push it as the
+   receiver operand, and enter the scope place_receiver_end
+   leaves; without it the hidden local starts void and
+   the caller reloads with freya_compiler_place_load,
+   as a FOR place iterator does before each next call.
+   Returns NULL when the place is not rooted at a local,
+   emitting nothing. */
+static PlaceReceiver *place_prepare(Compiler *compiler,
+                                    FreyaIrExpr *place_expr,
+                                    FreyaSpan span,
+                                    int snapshot) {
+    FreyaIrExpr *root = place_expr;
     PlaceReceiver *place;
     size_t index_count = 0;
     size_t i;
@@ -385,9 +391,11 @@ static PlaceReceiver *place_receiver_begin(Compiler *compiler,
         return NULL;
     }
     place->step_count = freya_compiler_collect_path_expr(
-        compiler, expr->left, place->steps, &place->root_slot);
+        compiler, place_expr, place->steps, &place->root_slot);
     place->mark = compiler->local_count;
-    freya_compiler_scope_enter(compiler);
+    if (snapshot) {
+        freya_compiler_scope_enter(compiler);
+    }
     for (i = 0; i < place->step_count; i++) {
         if (place->steps[i].is_index) {
             freya_compiler_compile_expr(compiler,
@@ -396,50 +404,104 @@ static PlaceReceiver *place_receiver_begin(Compiler *compiler,
                 freya_compiler_declare_local(compiler, NULL);
             freya_compiler_emit_store_local(
                 compiler, place->index_slots[index_count],
-                expr->span);
+                span);
             index_count++;
         }
+    }
+    if (!snapshot) {
+        freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID,
+                               span);
+        place->hidden =
+            freya_compiler_declare_local(compiler, NULL);
+        freya_compiler_emit_store_local(compiler,
+                                        place->hidden, span);
+        return place;
     }
     index_count = 0;
     for (i = 0; i < place->step_count; i++) {
         if (place->steps[i].is_index) {
             freya_compiler_emit_load_local(
                 compiler, place->index_slots[index_count++],
-                expr->span);
+                span);
         }
     }
     freya_compiler_emit_path_op(compiler, FREYA_OPCODE_LOAD_PATH,
-                                expr->span, place->steps,
+                                span, place->steps,
                                 place->step_count,
                                 place->root_slot);
     place->hidden = freya_compiler_declare_local(compiler, NULL);
     freya_compiler_emit_store_local(compiler, place->hidden,
-                                    expr->span);
+                                    span);
     freya_compiler_emit_load_local(compiler, place->hidden,
-                                   expr->span);
+                                   span);
     return place;
 }
 
-/* Store the mutated receiver back into its place. The
-   call result stays below the store operands. */
-static void place_receiver_store(Compiler *compiler,
-                                 FreyaIrExpr *expr,
-                                 PlaceReceiver *place) {
+PlaceReceiver *freya_compiler_place_prepare(
+    Compiler *compiler, FreyaIrExpr *place, FreyaSpan span) {
+    return place_prepare(compiler, place, span, 0);
+}
+
+/* Reload the place into the hidden local, so a body
+   mutation or replacement of the place is what the next
+   advance mutates. */
+void freya_compiler_place_load(Compiler *compiler,
+                               PlaceReceiver *place,
+                               FreyaSpan span) {
     size_t index_count = 0;
     size_t i;
-    freya_compiler_emit_load_local(compiler, place->hidden,
-                                   expr->span);
     for (i = 0; i < place->step_count; i++) {
         if (place->steps[i].is_index) {
             freya_compiler_emit_load_local(
                 compiler, place->index_slots[index_count++],
-                expr->span);
+                span);
+        }
+    }
+    freya_compiler_emit_path_op(compiler, FREYA_OPCODE_LOAD_PATH,
+                                span, place->steps,
+                                place->step_count,
+                                place->root_slot);
+    freya_compiler_emit_store_local(compiler, place->hidden,
+                                    span);
+}
+
+/* Store the mutated receiver back into its place. The
+   call result stays below the store operands. */
+void freya_compiler_place_store(Compiler *compiler,
+                                PlaceReceiver *place,
+                                FreyaSpan span) {
+    size_t index_count = 0;
+    size_t i;
+    freya_compiler_emit_load_local(compiler, place->hidden,
+                                   span);
+    for (i = 0; i < place->step_count; i++) {
+        if (place->steps[i].is_index) {
+            freya_compiler_emit_load_local(
+                compiler, place->index_slots[index_count++],
+                span);
         }
     }
     freya_compiler_emit_path_op(compiler, FREYA_OPCODE_STORE_PATH,
-                                expr->span, place->steps,
+                                span, place->steps,
                                 place->step_count,
                                 place->root_slot);
+}
+
+void freya_compiler_place_free(PlaceReceiver *place) {
+    free(place);
+}
+
+/* Snapshot the receiver place and push it as the receiver
+   operand. */
+static PlaceReceiver *place_receiver_begin(Compiler *compiler,
+                                           FreyaIrExpr *expr) {
+    return place_prepare(compiler, expr->left, expr->span, 1);
+}
+
+static void place_receiver_store(Compiler *compiler,
+                                 FreyaIrExpr *expr,
+                                 PlaceReceiver *place) {
+    freya_compiler_place_store(compiler, place, expr->span);
 }
 
 static void place_receiver_end(Compiler *compiler,

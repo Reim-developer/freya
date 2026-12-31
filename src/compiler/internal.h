@@ -41,6 +41,24 @@ typedef struct {
    plus the borrowed binding steps prepended to it. */
 #define FREYA_MAX_PATH_STEPS (64 + FREYA_MAX_ALIAS_STEPS)
 
+/* A mutable place rooted at a local, snapshotted into a
+   hidden local and stored back after mutation: a
+   mutable-self method receiver, or a FOR place iterator
+   reloading before each next call and storing after it.
+   The index and key operands evaluate once into hidden
+   locals, so the store lands in the place the snapshot
+   came from. Heap allocated: expression compilation
+   recurses with AST depth, and the step arrays must not
+   grow its frame. */
+typedef struct {
+    PathStep steps[FREYA_MAX_PATH_STEPS];
+    size_t index_slots[FREYA_MAX_PATH_STEPS];
+    size_t root_slot;
+    size_t step_count;
+    size_t hidden;
+    size_t mark;
+} PlaceReceiver;
+
 typedef struct {
     const char *name; /* NULL for hidden slots */
     size_t slot;
@@ -297,6 +315,26 @@ void freya_compiler_emit_path_op(Compiler *compiler,
                                  FreyaOpcode opcode, FreyaSpan span,
                                  PathStep *steps, size_t step_count,
                                  size_t root_slot);
+/* Place receiver state (compiler_expr.c). prepare
+   evaluates the index and key operands once and declares
+   the hidden local void, for a FOR loop that reloads
+   with place_load before each next call; begin also
+   snapshots and pushes the receiver operand and enters
+   a scope place_end leaves, for a method call. Both
+   return NULL, emitting nothing, when the place is not
+   rooted at a local. place_store stores the hidden
+   local back into the place; place_free drops the state
+   without emitting, for a loop whose own scope releases
+   the hidden locals. */
+PlaceReceiver *freya_compiler_place_prepare(
+    Compiler *compiler, FreyaIrExpr *place, FreyaSpan span);
+void freya_compiler_place_load(Compiler *compiler,
+                               PlaceReceiver *place,
+                               FreyaSpan span);
+void freya_compiler_place_store(Compiler *compiler,
+                                PlaceReceiver *place,
+                                FreyaSpan span);
+void freya_compiler_place_free(PlaceReceiver *place);
 
 /* Statements (compiler_stmt.c). */
 void freya_compiler_compile_block(Compiler *compiler,
