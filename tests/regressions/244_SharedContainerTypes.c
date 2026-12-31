@@ -172,6 +172,9 @@ static const char *sharing_program_second =
         "\tprint(bare NOT EQUAL shared)\n"
         "\tIMMUTABLE VALUE VARIABLE callback: Function(IMMUTABLE VALUE SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE SHARED ARRAY OF integer = bump_shared\n"
         "\tprint(len(callback(shared)))\n"
+        "\tIMMUTABLE VALUE VARIABLE empty_shared: SHARED ARRAY OF integer = ARRAY END AS SHARED ARRAY OF integer\n"
+        "\tempty_shared.push(1)\n"
+        "\tprint(len(empty_shared))\n"
         "END FUNCTION main\n"
 ;
 
@@ -224,6 +227,7 @@ void test_regression_244_shared_container_types(void) {
         "true\n"
         "true\n"
         "9\n"
+        "1\n"
     );
 
     /* Iterator snapshot against shared observation, dynamic

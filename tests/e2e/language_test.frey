@@ -38,7 +38,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
 		h.program("PRIVATE STRUCTURE Bag:\n" + "\tPRIVATE MUTABLE VALUE FIELD name: string\n" +
 		"\tPRIVATE MUTABLE VALUE FIELD items: ARRAY OF string\n" + "END STRUCTURE Bag\n" +
 		"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-		"\tMUTABLE VALUE VARIABLE bag: Bag = NEW Bag(name: EMPTY STRING, items: ARRAY END)\n" +
+		"\tMUTABLE VALUE VARIABLE bag: Bag = NEW Bag(name: EMPTY STRING, items: ARRAY END AS SHARED ARRAY OF Node)\n" +
 		"\tFOR IMMUTABLE VALUE i: integer IN 0..1000000:\n" +
 		"\t\tIMMUTABLE VALUE VARIABLE s: string = \"fre\" + \"ya\"\n" +
 		"\t\tBIND NEW Bag(name: s, items: ARRAY s, s END) TO bag\n" + "\tEND\n" +
@@ -503,7 +503,7 @@ PRIVATE IMMUTABLE VALUE CONSTANT DYNAMIC_SOURCE: string = "PRIVATE TRAIT Show:\n
 	"PRIVATE GENERATOR FUNCTION gen() RETURNS IMMUTABLE VALUE Iterator OF integer:\n" +
 	"\tYIELD 10\n" + "\tYIELD 20\n" + "END FUNCTION gen\n" +
 	"PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n" +
-	"\tIMMUTABLE VALUE VARIABLE items: ARRAY OF (SHARED DYNAMIC Show = ARRAY NEW Tag(text: \"a\") END\n" +
+	"\tIMMUTABLE VALUE VARIABLE items: ARRAY OF (SHARED DYNAMIC Show) = ARRAY NEW Tag(text: \"a\") END\n" +
 	"\tprint(items AT 0.show())\n" +
 	"\tIMMUTABLE VALUE VARIABLE named: SHARED DYNAMIC Named = NEW Tag(text: \"b\")\n" +
 	"\tIMMUTABLE VALUE VARIABLE up: SHARED DYNAMIC Show = named\n" + "\tprint(up.show())\n" +

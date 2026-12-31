@@ -85,7 +85,7 @@ static void test_compound_assignment(void) {
         "PRIVATE STRUCTURE Point:\n"
         "\tPUBLIC MUTABLE VALUE FIELD x: integer\n"
         "END STRUCTURE Point\n"
-        "PRIVATE FUNCTION next(MUTABLE VALUE state: ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "PRIVATE FUNCTION next(MUTABLE VALUE state: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tBIND state AT 0 + 1 TO state AT 0\n"
         "\tRETURN state AT 0 - 1\n"
         "END FUNCTION next\n"
@@ -107,7 +107,7 @@ static void test_compound_assignment(void) {
         "\tMUTABLE VALUE VARIABLE point: Point = NEW Point(x: 1)\n"
         "\tBIND point.x + 41 TO point.x\n"
         "\tprint(point.x)\n"
-        "\tMUTABLE VALUE VARIABLE state: ARRAY OF integer = ARRAY 0 END\n"
+        "\tMUTABLE VALUE VARIABLE state: SHARED ARRAY OF integer = ARRAY 0 END AS SHARED ARRAY OF integer\n"
         "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 10, 20 END\n"
         "\tIMMUTABLE VALUE VARIABLE index: integer = next(state)\n"
         "\tBIND xs AT index + (next(state) * 100) TO xs AT index\n"
@@ -141,12 +141,12 @@ static void test_compound_assignment(void) {
 
 static void test_conditional_short_circuit(void) {
     expect_output(
-        "PRIVATE FUNCTION bump(MUTABLE VALUE state: ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "PRIVATE FUNCTION bump(MUTABLE VALUE state: SHARED ARRAY OF integer) RETURNS IMMUTABLE VALUE integer:\n"
         "\tBIND state AT 0 + 1 TO state AT 0\n"
         "\tRETURN state AT 0\n"
         "END FUNCTION bump\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-        "\tMUTABLE VALUE VARIABLE state: ARRAY OF integer = ARRAY 0 END\n"
+        "\tMUTABLE VALUE VARIABLE state: SHARED ARRAY OF integer = ARRAY 0 END AS SHARED ARRAY OF integer\n"
         "\tprint(CHOOSE bump(state) WHEN TRUE OTHERWISE bump(state))\n"
         "\tprint(CHOOSE bump(state) WHEN FALSE OTHERWISE bump(state))\n"
         "\tprint(state AT 0)\n"

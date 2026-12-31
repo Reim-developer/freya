@@ -217,23 +217,24 @@ static void test_stringify_hostile_values(void) {
     	"\tprint(json::stringify(value))\n"
     	"END FUNCTION main\n",
                  "nested deeper than 128");
-    /* A cyclic object hits the same cap instead of looping. */
+    /* JsonValue payloads are bare containers, so a shared map
+       cycle converted into an object snapshots instead of
+       forming a cyclic JSON value. */
     {
         size_t baseline = freya_runtime_live_objects();
         RunResult result = run_source(
             "FROM std IMPORT json\n"
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-            "\tMUTABLE VALUE VARIABLE fields: Map OF string TO JsonValue = Map OF string TO JsonValue {}\n"
-            "\tfields.insert(\"self\", JsonValue::Object(fields))\n"
-            "\tprint(json::stringify(JsonValue::Object(fields)))\n"
+            "\tIMMUTABLE VALUE VARIABLE fields: SHARED Map OF string TO JsonValue = Map OF string TO JsonValue {} AS SHARED Map OF string TO JsonValue\n"
+            "\tfields.insert(\"self\", JsonValue::Object(fields AS Map OF string TO JsonValue))\n"
+            "\tprint(json::stringify(JsonValue::Object(fields AS Map OF string TO JsonValue)))\n"
             "END FUNCTION main\n");
-        TEST_ASSERT_EQUAL_INT(1, result.status);
-        TEST_ASSERT_NOT_NULL_MESSAGE(
-            strstr(result.diagnostics, "nested deeper than 128"),
-            result.diagnostics);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,
+                                      result.diagnostics);
+        TEST_ASSERT_EQUAL_STRING("{\"self\":{}}\n", result.output);
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
             baseline, freya_runtime_live_objects(),
-            "cyclic JSON value leaked");
+            "shared JSON snapshot leaked");
     }
 }
 

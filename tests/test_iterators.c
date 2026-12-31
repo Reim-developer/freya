@@ -100,7 +100,7 @@ static void test_option_and_generic_enum(void) {
 
 static void test_builtin_iterators(void) {
     expect_output("PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-    	"\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3 END\n"
+    	"\tMUTABLE VALUE VARIABLE xs: SHARED ARRAY OF integer = ARRAY 1, 2, 3 END AS SHARED ARRAY OF integer\n"
     	"\tFOR IMMUTABLE VALUE x: integer IN xs:\n"
     	"\t\tprint(x)\n"
     	"\t\tBIND 99 TO xs AT 1\n"
@@ -219,7 +219,7 @@ static void test_iterator_errors(void) {
 static void test_enum_cycle_collected(void) {
     expect_no_leak(
         "PRIVATE STRUCTURE Node:\n"
-        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node\n"
         "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "END STRUCTURE Node\n"
         "PRIVATE ENUMERATION Wrap:\n"
@@ -229,7 +229,7 @@ static void test_enum_cycle_collected(void) {
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
         "\tFOR IMMUTABLE VALUE i: integer IN 0..100:\n"
-        "\t\tMUTABLE VALUE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END\n"
+        "\t\tMUTABLE VALUE VARIABLE nodes: SHARED ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: i) END AS SHARED ARRAY OF Node\n"
         "\t\tBIND nodes TO nodes AT 0.items\n"
         "\t\tMUTABLE VALUE VARIABLE wraps: ARRAY OF Wrap = ARRAY Wrap::Node(nodes AT 0) END\n"
         "\t\tBIND total + (MATCH wraps AT 0 { CASE Node(IMMUTABLE VALUE node) THEN node.value, CASE Empty THEN 0 }) TO total\n"

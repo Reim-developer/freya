@@ -253,6 +253,9 @@ static void test_reference_pattern_destructuring_for(void) {
         "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "\tPUBLIC MUTABLE REFERENCE FIELD next: Maybe OF Node\n"
         "END STRUCTURE Node\n"
+        "PRIVATE STRUCTURE Holder:\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF integer\n"
+        "END STRUCTURE Holder\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tMUTABLE VALUE VARIABLE head: Node = NEW Node(value: 1, next: Some(NEW Node(value: 2, next: None)))\n"
         "\tMATCH head.next:\n"
@@ -281,8 +284,13 @@ static void test_reference_pattern_destructuring_for(void) {
         "\t\tBIND item + 10 TO item\n"
         "\tEND\n"
         "\tprint(xs AT 0 + xs AT 2)\n"
+        "\tMUTABLE VALUE VARIABLE holder: Holder = NEW Holder(items: ARRAY 1, 2 END)\n"
+        "\tFOR IMMUTABLE REFERENCE item: integer IN holder.items:\n"
+        "\t\tBIND item + 10 TO item\n"
+        "\tEND\n"
+        "\tprint(holder.items AT 0 + holder.items AT 1)\n"
         "END FUNCTION main\n",
-        "99\n6\n2\n24\n");
+        "99\n6\n2\n24\n23\n");
 }
 
 static void test_reference_pattern_temporary_rejected(void) {
@@ -698,11 +706,11 @@ static void test_reference_field_cycle_collected(void) {
        reference cell and return live objects to baseline. */
     expect_output(
         "PRIVATE STRUCTURE Node:\n"
-        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node\n"
         "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-        "\tMUTABLE VALUE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
+        "\tMUTABLE VALUE VARIABLE nodes: SHARED ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: 7) END AS SHARED ARRAY OF Node\n"
         "\tIMMUTABLE REFERENCE VARIABLE alias: Node = nodes AT 0\n"
         "\tBIND nodes TO alias.items\n"
         "\tprint(nodes AT 0.items AT 0.value)\n"

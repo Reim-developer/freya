@@ -9,8 +9,8 @@
    writeback local (or a uniquely owned string temporary, or the
    s += x writeback shape) mutates in place with geometric
    capacity, while any alias, iterator source, or capture forces
-   the documented copy. Aliases must never observe a mutating
-   method, element assignment stays shared, an iterator keeps
+   the documented copy. Bare aliases must never observe a
+   mutating method or element assignment, an iterator keeps
    its snapshot, and builder loops allocate logarithmically. */
 void test_regression_020_copy_on_write_growth(void) {
     const char *source =
@@ -79,7 +79,7 @@ void test_regression_020_copy_on_write_growth(void) {
         "\tprint(text.byte_len())\n"
         "END FUNCTION main\n";
     const char *expected =
-        "30\n4\n3\n4\n3\n9\n30\n9\n3\n1\n30\n30\n30\n2\n"
+        "3\n4\n3\n4\n3\n9\n3\n9\n3\n1\n3\n30\n3\n2\n"
         "33\n6\n2\n2\n3\na\nab\nab\nabc\n5000\n4999\n"
         "12497500\n5000\n";
     const char *growth =

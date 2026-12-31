@@ -61,8 +61,8 @@ static void test_arrays_and_len(void) {
 static void test_array_reference_semantics(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-        "\tMUTABLE VALUE VARIABLE a: ARRAY OF integer = ARRAY 1, 2 END\n"
-        "\tMUTABLE VALUE VARIABLE b: ARRAY OF integer = a\n"
+        "\tMUTABLE VALUE VARIABLE a: SHARED ARRAY OF integer = ARRAY 1, 2 END AS SHARED ARRAY OF integer\n"
+        "\tMUTABLE VALUE VARIABLE b: SHARED ARRAY OF integer = a\n"
         "\tBIND 42 TO b AT 0\n"
         "\tprint(a AT 0)\n"
         "END FUNCTION main\n",
@@ -354,14 +354,14 @@ static void test_gc_aggressive_collection_under_vm(void) {
     size_t baseline = freya_runtime_live_objects();
     RunResult result = run_source(
         "PRIVATE STRUCTURE Node:\n"
-        "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+        "\tPUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node\n"
         "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
         "END STRUCTURE Node\n"
-        "PRIVATE FUNCTION total(IMMUTABLE VALUE nodes: ARRAY OF Node) RETURNS IMMUTABLE VALUE integer:\n"
+        "PRIVATE FUNCTION total(IMMUTABLE VALUE nodes: SHARED ARRAY OF Node) RETURNS IMMUTABLE VALUE integer:\n"
         "\tRETURN nodes AT 0.value + nodes AT 0.items AT 0.value\n"
         "END FUNCTION total\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-        "\tMUTABLE VALUE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 5) END\n"
+        "\tMUTABLE VALUE VARIABLE keep: SHARED ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: 5) END AS SHARED ARRAY OF Node\n"
         "\tBIND keep TO keep AT 0.items\n"
         "\tprint(total(keep) + total(ARRAY keep END AT 0))\n"
         "END FUNCTION main\n");

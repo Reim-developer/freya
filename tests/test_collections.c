@@ -9,7 +9,7 @@ void tearDown(void) {}
 static void test_map_basics_and_order(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-        "\tIMMUTABLE VALUE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"b\": 2, \"a\": 1 }\n"
+        "\tMUTABLE VALUE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"b\": 2, \"a\": 1 }\n"
         "\tprint(len(m))\n"
         "\tprint(m.is_empty())\n"
         "\tprint(m.get(\"a\").value_or(0))\n"
@@ -48,7 +48,7 @@ static void test_map_basics_and_order(void) {
 static void test_set_basics_and_equality(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-        "\tIMMUTABLE VALUE VARIABLE s: Set OF integer = Set OF integer { 3, 1, 3 }\n"
+        "\tMUTABLE VALUE VARIABLE s: Set OF integer = Set OF integer { 3, 1, 3 }\n"
         "\tprint(len(s))\n"
         "\tprint(s.add(2))\n"
         "\tprint(s.add(2))\n"
@@ -69,7 +69,7 @@ static void test_set_basics_and_equality(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tIMMUTABLE VALUE VARIABLE a: Map OF string TO integer = Map OF string TO integer { \"x\": 1, \"y\": 2 }\n"
-        "\tIMMUTABLE VALUE VARIABLE b: Map OF string TO integer = Map OF string TO integer { \"y\": 2, \"x\": 1 }\n"
+        "\tMUTABLE VALUE VARIABLE b: Map OF string TO integer = Map OF string TO integer { \"y\": 2, \"x\": 1 }\n"
         "\tprint(a EQUAL b)\n"
         "\tb.insert(\"x\", 9)\n"
         "\tprint(a EQUAL b)\n"
@@ -80,8 +80,8 @@ static void test_set_basics_and_equality(void) {
 static void test_aliasing_and_snapshot(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-        "\tIMMUTABLE VALUE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1 }\n"
-        "\tIMMUTABLE VALUE VARIABLE alias: Map OF string TO integer = m\n"
+        "\tIMMUTABLE VALUE VARIABLE m: SHARED Map OF string TO integer = Map OF string TO integer { \"a\": 1 } AS SHARED Map OF string TO integer\n"
+        "\tIMMUTABLE VALUE VARIABLE alias: SHARED Map OF string TO integer = m\n"
         "\talias.insert(\"b\", 2)\n"
         "\tprint(len(m))\n"
         "\tFOR IMMUTABLE VALUE entry: (string, integer) IN m:\n"
@@ -97,7 +97,7 @@ static void test_aliasing_and_snapshot(void) {
 static void test_growth_and_key_types(void) {
     expect_output(
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-        "\tIMMUTABLE VALUE VARIABLE m: Map OF integer TO integer = Map OF integer TO integer {}\n"
+        "\tMUTABLE VALUE VARIABLE m: Map OF integer TO integer = Map OF integer TO integer {}\n"
         "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 1000:\n"
         "\t\tm.insert(i, i * 2)\n"
@@ -178,12 +178,12 @@ static void test_map_cycle_churn_collected(void) {
     size_t collected_before = freya_gc_cycle_objects_collected();
     RunResult result = run_source(
         "PRIVATE STRUCTURE Node:\n"
-        "\tPUBLIC MUTABLE VALUE FIELD kids: Map OF string TO Node\n"
+        "\tPUBLIC MUTABLE VALUE FIELD kids: SHARED Map OF string TO Node\n"
         "END STRUCTURE Node\n"
         "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
         "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
         "\tWHILE i LESS THAN 2000:\n"
-        "\t\tIMMUTABLE VALUE VARIABLE node: Node = NEW Node(kids: Map OF string TO Node {})\n"
+        "\t\tIMMUTABLE VALUE VARIABLE node: Node = NEW Node(kids: Map OF string TO Node {} AS SHARED Map OF string TO Node)\n"
         "\t\tnode.kids.insert(\"self\", node)\n"
         "\t\tBIND i + 1 TO i\n"
         "\tEND\n"
@@ -205,7 +205,7 @@ static void test_adapters_over_collections(void) {
         "\tIMMUTABLE VALUE VARIABLE m: Map OF string TO integer = Map OF string TO integer { \"a\": 1, \"b\": 2 }\n"
         "\tprint(m.count())\n"
         "\tprint(m.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE e: (string, integer)) RETURNS IMMUTABLE VALUE integer THEN e.1).sum())\n"
-        "\tIMMUTABLE VALUE VARIABLE s: Set OF integer = Set OF integer { 1, 2, 3 }\n"
+        "\tMUTABLE VALUE VARIABLE s: Set OF integer = Set OF integer { 1, 2, 3 }\n"
         "\tprint(s.filter(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x GREATER THAN 1).sum())\n"
         "END FUNCTION main\n",
         "2\n3\n5\n");

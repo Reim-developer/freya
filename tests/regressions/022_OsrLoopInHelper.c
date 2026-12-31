@@ -206,15 +206,15 @@ void test_regression_022_osr_loop_in_helper(void) {
     {
         const char *source =
             "PRIVATE STRUCTURE Node:\n"
-            "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+            "\tPUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node\n"
             "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
             "END STRUCTURE Node\n"
             "PRIVATE FUNCTION helper() RETURNS IMMUTABLE VALUE integer:\n"
-            "\tMUTABLE VALUE VARIABLE keep: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: 7) END\n"
+            "\tMUTABLE VALUE VARIABLE keep: SHARED ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: 7) END AS SHARED ARRAY OF Node\n"
             "\tBIND keep TO keep AT 0.items\n"
             "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
             "\tFOR IMMUTABLE VALUE i: integer IN 0..5000:\n"
-            "\t\tMUTABLE VALUE VARIABLE nodes: ARRAY OF Node = ARRAY NEW Node(items: ARRAY END, value: i) END\n"
+            "\t\tMUTABLE VALUE VARIABLE nodes: SHARED ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: i) END AS SHARED ARRAY OF Node\n"
             "\t\tBIND nodes TO nodes AT 0.items\n"
             "\t\tBIND total + nodes AT 0.items AT 0.value TO total\n"
             "\tEND\n"

@@ -20,7 +20,7 @@
    operands for the shared handler and its exact diagnostic.
    The cases below lock the semantics the inline sequence
    must not break: scalar and heap overwrites, self-assignment,
-   an alias observing element assignment, a reference element
+   a shared alias observing element assignment, a reference element
    and a reference root, a captured root, a self-cycle
    overwrite, compound assignment, evaluation order, an
    inlined leaf storing through its parameter, on-stack
@@ -33,11 +33,11 @@ static const char *STORE_SOURCE =
     "\tPUBLIC MUTABLE VALUE FIELD name: string\n"
     "END STRUCTURE Point\n"
     "PRIVATE STRUCTURE Node:\n"
-    "\tPUBLIC MUTABLE VALUE FIELD items: ARRAY OF Node\n"
+    "\tPUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node\n"
     "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
     "END STRUCTURE Node\n"
     "PRIVATE FUNCTION set_at(MUTABLE VALUE xs: "
-    "ARRAY OF integer, IMMUTABLE VALUE i: integer, IMMUTABLE VALUE v: integer) "
+    "SHARED ARRAY OF integer, IMMUTABLE VALUE i: integer, IMMUTABLE VALUE v: integer) "
     "RETURNS IMMUTABLE VALUE void:\n"
     "\tBIND v TO xs AT i\n"
     "END FUNCTION set_at\n"
@@ -47,9 +47,9 @@ static const char *STORE_SOURCE =
     "\tRETURN 7\n"
     "END FUNCTION swap\n"
     "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-    "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
-    "ARRAY 0, 0, 0, 0 END\n"
-    "\tMUTABLE VALUE VARIABLE alias: ARRAY OF integer = xs\n"
+    "\tMUTABLE VALUE VARIABLE xs: SHARED ARRAY OF integer = "
+    "ARRAY 0, 0, 0, 0 END AS SHARED ARRAY OF integer\n"
+    "\tMUTABLE VALUE VARIABLE alias: SHARED ARRAY OF integer = xs\n"
     "\tMUTABLE VALUE VARIABLE total: integer = 0\n"
     "\tFOR IMMUTABLE VALUE i: integer IN 0..1000:\n"
     "\t\tset_at(xs, i % 4, i)\n"
@@ -64,7 +64,7 @@ static const char *STORE_SOURCE =
     "\tprint(element)\n"
     "\tBIND 100 TO element\n"
     "\tprint(xs AT 1)\n"
-    "\tIMMUTABLE REFERENCE VARIABLE root_alias: ARRAY OF integer = xs\n"
+    "\tIMMUTABLE REFERENCE VARIABLE root_alias: SHARED ARRAY OF integer = xs\n"
     "\tBIND 55 TO root_alias AT 2\n"
     "\tprint(xs AT 2)\n"
     "\tIMMUTABLE VALUE VARIABLE read_first: Function() RETURNS IMMUTABLE VALUE integer = "
@@ -88,11 +88,11 @@ static const char *STORE_SOURCE =
     "\tEND\n"
     "\tprint((points AT 0).x)\n"
     "\tprint((points AT 0).name)\n"
-    "\tMUTABLE VALUE VARIABLE nodes: ARRAY OF Node = "
-    "ARRAY NEW Node(items: ARRAY END, value: 1) END\n"
+    "\tMUTABLE VALUE VARIABLE nodes: SHARED ARRAY OF Node = "
+    "ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: 1) END AS SHARED ARRAY OF Node\n"
     "\tBIND nodes TO (nodes AT 0).items\n"
     "\tprint(len((nodes AT 0).items))\n"
-    "\tBIND NEW Node(items: ARRAY END, value: 9) TO nodes AT 0\n"
+    "\tBIND NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: 9) TO nodes AT 0\n"
     "\tprint((nodes AT 0).value)\n"
     "\tMUTABLE VALUE VARIABLE order: ARRAY OF integer = "
     "ARRAY 1, 2 END\n"
@@ -106,8 +106,8 @@ static const char *STORE_SOURCE =
 
 static const char *OSR_SOURCE =
     "PRIVATE FUNCTION fill() RETURNS IMMUTABLE VALUE integer:\n"
-    "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = "
-    "ARRAY 0, 0, 0, 0 END\n"
+    "\tMUTABLE VALUE VARIABLE xs: SHARED ARRAY OF integer = "
+    "ARRAY 0, 0, 0, 0 END AS SHARED ARRAY OF integer\n"
     "\tMUTABLE VALUE VARIABLE i: integer = 0\n"
     "\tWHILE i LESS THAN 1000:\n"
     "\t\tBIND i TO xs AT (i % 4)\n"
