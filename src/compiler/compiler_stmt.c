@@ -816,8 +816,9 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
                      option_index >= 0 ? (size_t)option_index : 0,
                      stmt->span);
             freya_compiler_emit_store_local(compiler, option_slot, stmt->span);
-            freya_compiler_emit_load_local(compiler, option_slot, stmt->span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_TAG, stmt->span);
+            freya_compiler_emit_enum_tag_local(compiler,
+                                               option_slot,
+                                               stmt->span);
             freya_compiler_emit_constant(compiler, freya_value_integer(1), stmt->span);
             freya_compiler_emit_op(compiler, FREYA_OPCODE_EQ_INTEGER, stmt->span);
             exit_jump = freya_compiler_emit_jump(compiler, FREYA_OPCODE_JUMP_IF_TRUE_KEEP,
@@ -881,8 +882,9 @@ static void compile_stmt(Compiler *compiler, FreyaIrStmt *stmt) {
             freya_compiler_emit_u16(compiler, 1, stmt->span);
             freya_compiler_emit_u16(compiler, iterable_slot, stmt->span);
             freya_compiler_emit_store_local(compiler, option_slot, stmt->span);
-            freya_compiler_emit_load_local(compiler, option_slot, stmt->span);
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_ENUM_TAG, stmt->span);
+            freya_compiler_emit_enum_tag_local(compiler,
+                                               option_slot,
+                                               stmt->span);
             freya_compiler_emit_constant(compiler,
                           freya_value_integer((int64_t)none_variant),
                           stmt->span);

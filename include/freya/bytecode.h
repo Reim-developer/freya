@@ -141,7 +141,8 @@
     X(MAP_GET_OR_PROBE, NONE)                                                 \
     X(MAP_GET_OR_SELECT, NONE)                                                \
     X(TAKE_LOCAL, U16)                                                        \
-    X(TAKE_PATH, PATH)
+    X(TAKE_PATH, PATH)                                                        \
+    X(ENUM_TAG_PATH, PATH)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,

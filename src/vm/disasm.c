@@ -239,7 +239,8 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
             case FREYA_OPCODE_LOAD_REFERENCE_PATH:
             case FREYA_OPCODE_STORE_PATH_RAW:
             case FREYA_OPCODE_LOAD_PATH:
-            case FREYA_OPCODE_TAKE_PATH: {
+            case FREYA_OPCODE_TAKE_PATH:
+            case FREYA_OPCODE_ENUM_TAG_PATH: {
                 uint16_t root = peek_u16(chunk, offset);
                 uint16_t count = peek_u16(chunk, offset + 2);
                 size_t i;

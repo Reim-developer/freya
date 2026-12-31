@@ -373,6 +373,51 @@ void freya_vm_op_take_path(FreyaVm *vm, size_t base,
               step_count, span, 1);
 }
 
+/* ENUM_TAG_PATH: stack holds the index operands in path
+   order. Walks the borrowed place exactly as LOAD_PATH
+   walks it and pushes the variant index of the enumeration
+   there, retaining and releasing nothing: a pattern tag
+   test over a wider payload no longer copies the payload
+   (and its field and array storage) only to read the tag
+   and release the copy. A destination that is not an
+   enumeration pushes zero, so hostile bytecode reads a
+   defined tag instead of a union member. A bounds error
+   on an index step records the same diagnostic LOAD_PATH
+   records and pushes void. */
+void freya_vm_op_enum_tag_path(FreyaVm *vm, size_t base,
+                               const FreyaChunk *chunk,
+                               size_t steps_offset,
+                               uint16_t root_slot,
+                               uint16_t step_count,
+                               FreyaSpan span) {
+    size_t index_count = 0;
+    size_t i;
+    size_t index_pos;
+    FreyaValue *slot;
+    FreyaValue inline_temp = freya_value_void();
+    int64_t tag = 0;
+    for (i = 0; i < step_count; i++) {
+        if (chunk->code[steps_offset + i * 3] == 1) {
+            index_count++;
+        }
+    }
+    index_pos = vm->stack_count - index_count;
+    slot = walk_path(vm, chunk, steps_offset,
+                     &vm->stack[base + root_slot], step_count,
+                     index_pos, span, 0, &inline_temp, NULL);
+    if (slot != NULL) {
+        slot = deref_slot(slot);
+        if (slot->kind == FREYA_TYPE_ENUM) {
+            tag = (int64_t)slot->enum_variant;
+        }
+    }
+    while (vm->stack_count > index_pos) {
+        freya_value_release(freya_vm_pop(vm));
+    }
+    freya_vm_push(vm, slot == NULL ? freya_value_void()
+                                   : freya_value_integer(tag));
+}
+
 /* MAKE_REFERENCE: wrap the owned top value in a fresh reference
    cell. Ownership of the pointee moves into the cell. */
 void freya_vm_op_make_reference(FreyaVm *vm) {

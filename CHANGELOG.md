@@ -24,6 +24,18 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A match over a retained wider scrutinee no longer copies
+  it: when the scrutinee is a plain local or a field path
+  from one, no arm has a guard, and no pattern binds by
+  `REFERENCE`, the compiler borrows the scrutinee place
+  itself instead of copying it into a hidden local, and
+  each variant test reads only the tag through the new
+  `ENUM_TAG_PATH` walk, natively in the JIT on x86-64 and
+  ARM64 and without a copy in the VM. A guard, which runs
+  user code before the next arm tests again, and a
+  `REFERENCE` binding, which promotes the place it names,
+  keep the hidden local and its snapshot exactly, and
+  bindings from a borrowed place copy as before.
 - A `REFERENCE` pattern binding over a place an earlier
   match already promoted now loads natively in the JIT:
   the field and payload walk to the destination runs in
