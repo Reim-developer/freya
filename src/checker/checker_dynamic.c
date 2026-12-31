@@ -1,8 +1,11 @@
 #include "checker/internal.h"
 
-/* Trait objects: dynamic Trait types, object safety, coercion from
-   concrete, abstract, supertrait-dynamic, and iterable values, and
-   method calls through the vtable.
+/* Trait objects: dynamic Trait types, object safety, the explicit
+   AS conversion from concrete, abstract, supertrait-dynamic, and
+   iterable values, and method calls through the vtable. The
+   conversion is never implicit: an expected SHARED DYNAMIC type
+   does not box or upcast a value, so the allocation and the
+   aliasing are written where they happen.
 
    A dynamic value is a shared heap object (like an array): copying a
    dynamic value aliases the same concrete value, so a mutable variable self method
@@ -225,7 +228,7 @@ int freya_checker_dynamic_iterator_elem(FreyaChecker *checker,
     return 0;
 }
 
-/* Rewrites expr in place into a coercion node whose operand is a
+/* Rewrites expr in place into a conversion node whose operand is a
    copy of the original expression. */
 static FreyaExpr *wrap_coercion(FreyaChecker *checker, FreyaExpr *expr,
                                 FreyaType *expected, int mode) {
@@ -278,7 +281,7 @@ static void push_entry(FreyaChecker *checker, FreyaExpr *expr,
                    FreyaDynamicVtableEntry, entry);
 }
 
-FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
+FreyaType *freya_checker_convert_dynamic_as(FreyaChecker *checker,
                                           FreyaExpr *expr,
                                           FreyaType *expected,
                                           FreyaType *actual) {
@@ -308,7 +311,7 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
                               &methods);
 
     if (actual->kind == FREYA_TYPE_DYNAMIC) {
-        /* Upcast: dynamic Sub coerces to dynamic Super when Super is a
+        /* Upcast: dynamic Sub converts to dynamic Super when Super is a
            supertrait of Sub with matching arguments. */
         const FreyaTraitDecl *source =
             freya_checker_find_trait(checker, actual->struct_name);
@@ -328,7 +331,7 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
         if (!allowed) {
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_TYPE_BOUND,
-                "cannot coerce %s to %s: %s is not a supertrait of "
+                "cannot convert %s to %s: %s is not a supertrait of "
                 "%s, and a trait object cannot change its trait",
                 actual_name, expected_name, expected->struct_name,
                 actual->struct_name);
@@ -369,7 +372,7 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_TYPE_BOUND,
                 "type %s does not implement trait %s, so it cannot "
-                "coerce to %s; add an implement of %s for %s",
+                "convert to %s; add an implement of %s for %s",
                 actual_name, expected->struct_name, expected_name,
                 expected->struct_name, actual_name);
             return expected;
@@ -391,7 +394,7 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
                 freya_checker_diag(
                     checker, expr->span, FREYA_DIAG_TYPE_BOUND,
                     "type %s does not implement trait %s, so it "
-                    "cannot coerce to %s",
+                    "cannot convert to %s",
                     actual_name, entry->trait->name, expected_name);
                 push_entry(checker, expr, NULL, entry->trait->name,
                            -1);
@@ -440,7 +443,7 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_TYPE_BOUND,
                 "type parameter %s is not bounded by %s, so it "
-                "cannot coerce to %s; add a %s bound",
+                "cannot convert to %s; add a %s bound",
                 actual_name, expected->struct_name, expected_name,
                 expected->struct_name);
             return expected;
@@ -474,7 +477,7 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
 
     if (strcmp(expected->struct_name, "Iterator") == 0 &&
         expected->type_args.count == 1) {
-        /* Any iterable value coerces to dynamic Iterator OF T: the
+        /* Any iterable value converts to dynamic Iterator OF T: the
            concrete value is the iterator state, and next pulls
            from it. This covers generator Iterator OF T values,
            arrays, strings, ranges, maps, and sets. */
@@ -501,7 +504,7 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
             char want_name[160];
             freya_checker_diag(
                 checker, expr->span, FREYA_DIAG_TYPE_BOUND,
-                "cannot coerce %s to %s: it iterates %s, not %s",
+                "cannot convert %s to %s: it iterates %s, not %s",
                 actual_name, expected_name,
                 freya_type_name(elem, elem_name, sizeof elem_name),
                 freya_type_name(want, want_name, sizeof want_name));
@@ -511,9 +514,11 @@ FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
 
     freya_checker_diag(
         checker, expr->span, FREYA_DIAG_TYPE_BOUND,
-        "cannot coerce %s to %s: only a structure or enumeration value "
-        "implementing %s, a type parameter bounded by %s, or a "
-        "dynamic value of a subtrait coerces to a trait object",
+        "cannot convert %s to %s: only a structure or enumeration "
+        "value implementing %s, a type parameter bounded by %s, a "
+        "dynamic value of a subtrait, or an iterable value "
+        "converting to a dynamic Iterator converts to a trait "
+        "object",
         actual_name, expected_name, expected->struct_name,
         expected->struct_name);
     return expected;

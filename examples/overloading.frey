@@ -4,8 +4,9 @@ COMMENT
 	DESCRIPTION
 	Explicit function overloading: every member of a set
 	carries the overload marker, and a call resolves by the
-	exact argument types. An exact concrete member beats an
-	implicit coercion to dynamic Trait, named arguments select
+	exact argument types. An concrete member and a
+	SHARED DYNAMIC Trait member are distinct exact matches, reached
+	by the explicit AS conversion, named arguments select
 	by the member's parameter names, and a function value is
 	selected by its expected Function type. Generic members
 	are selected by explicit type arguments: a call without
@@ -119,7 +120,7 @@ PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
 	print(render(value: "freya"))
 	IMMUTABLE VALUE VARIABLE v: Vec = NEW Vec(x: 1)
 	print(describe(v))
-	IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = v
+	IMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = v AS SHARED DYNAMIC Show
 	print(describe(shown))
 	IMMUTABLE VALUE VARIABLE counter: Counter = NEW Counter(10)
 	print(counter.add(5))

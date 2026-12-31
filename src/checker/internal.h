@@ -676,10 +676,13 @@ void freya_checker_dynamic_methods(FreyaChecker *checker,
                                const FreyaVec *args, FreyaVec *out);
 void freya_checker_validate_dynamic_type(FreyaChecker *checker,
                                      FreyaType *type);
-/* Wraps expr in a dynamic coercion when expected is a dynamic type the
-   actual type coerces to; diagnoses a failed coercion with the
-   reason. Returns the resulting type. */
-FreyaType *freya_checker_maybe_coerce_dynamic(FreyaChecker *checker,
+/* The explicit AS dynamic conversion: wraps expr in a dynamic
+   conversion to the SHARED DYNAMIC target when the actual type
+   converts to it; diagnoses a failed conversion with the
+   reason. No expected-type context calls this: boxing and
+   upcasting are written with AS, never implicit. Returns the
+   resulting type. */
+FreyaType *freya_checker_convert_dynamic_as(FreyaChecker *checker,
                                           FreyaExpr *expr,
                                           FreyaType *expected,
                                           FreyaType *actual);

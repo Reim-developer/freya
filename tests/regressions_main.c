@@ -226,6 +226,7 @@ void test_regression_241_float_literal_overflow(void);
 void test_regression_242_explicit_constructor_initialization(void);
 void test_regression_243_formatter_end_indent(void);
 void test_regression_244_shared_container_types(void);
+void test_regression_245_explicit_dynamic_coercion(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -454,5 +455,6 @@ int main(void) {
     RUN_TEST(test_regression_242_explicit_constructor_initialization);
     RUN_TEST(test_regression_243_formatter_end_indent);
     RUN_TEST(test_regression_244_shared_container_types);
+    RUN_TEST(test_regression_245_explicit_dynamic_coercion);
     return UNITY_END();
 }

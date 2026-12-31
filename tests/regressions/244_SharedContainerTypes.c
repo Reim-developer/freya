@@ -262,7 +262,7 @@ void test_regression_244_shared_container_types(void) {
         "\tBIND 99 TO shared AT 0\n"
         "\tshared.push(4)\n"
         "\tprint(shared_iter.sum())\n"
-        "\tMUTABLE VALUE VARIABLE counter: SHARED DYNAMIC Counter = NEW Box(value: 1)\n"
+        "\tMUTABLE VALUE VARIABLE counter: SHARED DYNAMIC Counter = NEW Box(value: 1) AS SHARED DYNAMIC Counter\n"
         "\tMUTABLE VALUE VARIABLE counter_alias: SHARED DYNAMIC Counter = counter\n"
         "\tprint(counter.bump())\n"
         "\tprint(counter_alias.bump())\n"

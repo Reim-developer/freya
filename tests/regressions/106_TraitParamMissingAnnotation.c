@@ -114,7 +114,7 @@ void test_regression_106_trait_param_missing_annotation(
             "END IMPLEMENT Counter\n"
             "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
             "\tIMMUTABLE VALUE VARIABLE counter: Counter = NEW Counter()\n"
-            "\tIMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = counter\n"
+            "\tIMMUTABLE VALUE VARIABLE shown: SHARED DYNAMIC Show = counter AS SHARED DYNAMIC Show\n"
             "\tprint(shown.show(\"hi\"))\n"
             "END FUNCTION main\n");
         TEST_ASSERT_EQUAL_INT_MESSAGE(0, result.status,

@@ -151,22 +151,32 @@ void freya_checker_mark_reference_place(FreyaChecker *checker,
     const FreyaCheckerSymbol *symbol;
     if (expected != NULL && expected->kind == FREYA_TYPE_DYNAMIC &&
         expr->type != NULL &&
-        !freya_type_equal(expected, expr->type) &&
+        (expr->kind == FREYA_EXPR_DYNAMIC_COERCE ||
+         !freya_type_equal(expected, expr->type)) &&
         expr->type->kind != FREYA_TYPE_ERROR) {
         char expected_name[160];
         char actual_name[160];
         freya_checker_diag_ex(
             checker, expr->span, FREYA_DIAG_TYPE_MISMATCH,
-            "dynamic coercion cannot alias",
+            "dynamic conversion cannot alias",
             "bind the value to a dynamic variable first, then "
             "alias that binding",
-            "%s: a %s cannot coerce to %s in reference context; "
-            "the alias would name the coercion, not the place",
+            "%s: a %s cannot convert to %s in reference "
+            "context; the alias would name the conversion, "
+            "not the place",
             what,
-            freya_type_name(expr->type, actual_name,
-                            sizeof actual_name),
+            freya_type_name(
+                expr->kind == FREYA_EXPR_DYNAMIC_COERCE &&
+                        expr->left != NULL &&
+                        expr->left->type != NULL
+                    ? expr->left->type
+                    : expr->type,
+                actual_name, sizeof actual_name),
             freya_type_name(expected, expected_name,
                             sizeof expected_name));
+        if (expr->kind == FREYA_EXPR_DYNAMIC_COERCE) {
+            return;
+        }
     }
     if (expr->is_reference_result) {
         expr->is_reference_context = 1;
@@ -267,8 +277,9 @@ void freya_checker_mark_reference_place(FreyaChecker *checker,
 }
 
 /* Checks an expression in reference context. The expected type
-   is not threaded into the check, so no dynamic coercion wraps
-   the place; the type must match exactly. */
+   is not threaded into the check, so no conversion wraps the
+   place; the type must match exactly, and an AS dynamic
+   conversion is diagnosed as a conversion that cannot alias. */
 FreyaType *freya_checker_check_reference_expr(FreyaChecker *checker,
                                               FreyaExpr *expr,
                                               FreyaType *expected,
@@ -296,7 +307,7 @@ FreyaType *freya_checker_check_reference_expr(FreyaChecker *checker,
           actual != NULL && actual->kind != FREYA_TYPE_ERROR &&
           !freya_type_equal(expected, actual))) {
         /* A dynamic mismatch was already diagnosed as a
-           coercion that cannot alias; do not repeat it. */
+           conversion that cannot alias; do not repeat it. */
         freya_checker_expect_type(checker, expr->span, expected,
                                   actual, "reference type mismatch");
     }

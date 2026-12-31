@@ -163,6 +163,10 @@ std::string inferType(Builder &builder, const FreyaExpr *expr,
     }
     case FREYA_EXPR_RANGE:
         return "range";
+    case FREYA_EXPR_CONVERT:
+        return expr->convert_type != nullptr
+                   ? renderType(expr->convert_type)
+                   : "";
     case FREYA_EXPR_BINARY: {
         if (expr->op == FREYA_OP_EQ || expr->op == FREYA_OP_NE ||
             expr->op == FREYA_OP_LT || expr->op == FREYA_OP_LE ||
@@ -539,6 +543,10 @@ void walkExpr(Builder &builder, const FreyaExpr *expr,
             walkType(builder, vecPtrAt<FreyaType>(expr->type_args, i),
                      scope);
         }
+        /* An AS target is a written type: hover, references,
+           and semantic tokens cover it, including a SHARED
+           DYNAMIC trait. */
+        walkType(builder, expr->convert_type, scope);
         break;
     }
 }

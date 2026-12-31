@@ -283,7 +283,7 @@ static FreyaExpr *copy_expr(FreyaArena *arena,
                               copy_str_ptr);
     dst->interp_parts = copy_vec(arena, &src->interp_parts,
                                  copy_interp_part);
-    /* A dynamic coercion is checker-inserted; a pristine
+    /* A dynamic conversion node is checker-built from AS; a pristine
        parse never carries one, so the vtable stays empty
        exactly as a fresh parse leaves it. */
     freya_vec_init(&dst->dynamic_vtable,

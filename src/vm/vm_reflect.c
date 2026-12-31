@@ -322,7 +322,7 @@ static const char *value_type_name(const FreyaValue *value,
                  freya_value_is_shared(value) ? "SHARED " : "");
         break;
     case FREYA_TYPE_DYNAMIC:
-        /* Concrete type name recorded at coercion. */
+        /* Concrete type name recorded at conversion. */
         snprintf(buffer, size, "%s",
                  value->array->items[2].string->data);
         break;

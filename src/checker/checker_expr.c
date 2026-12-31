@@ -144,7 +144,12 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
         /* source AS TargetType: the one conversion form. A
            primitive conversion is numeric to numeric or
            integer to character and back, range-checked at
-           runtime. A custom conversion is an
+           runtime. A SHARED DYNAMIC target is the explicit
+           trait-object conversion: boxing a concrete or
+           bounded value, upcasting a subtrait object, or
+           wrapping an iterable as a dynamic Iterator; it is
+           checker-recognized, so a user Convert implement
+           cannot hijack it. A custom conversion is an
            IMPLEMENT Convert OF Target FOR Source block whose
            convert method runs. Anything else is an error
            naming both types; there is no implicit conversion
@@ -160,6 +165,21 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
             source_expected =
                 freya_checker_clone_type(checker, target);
             source_expected->is_shared = 0;
+        }
+        if (expr->left->kind == FREYA_EXPR_ARRAY_LITERAL &&
+            expr->left->args.count == 0 &&
+            target->kind == FREYA_TYPE_DYNAMIC &&
+            target->struct_name != NULL &&
+            strcmp(target->struct_name, "Iterator") == 0 &&
+            target->type_args.count == 1) {
+            /* An array literal converted to a dynamic Iterator
+               takes its element type from the target, so an
+               empty literal needs no separate annotation:
+               ARRAY END AS SHARED DYNAMIC Iterator OF integer. */
+            source_expected = freya_checker_make_type(
+                checker, FREYA_TYPE_ARRAY, expr->span);
+            source_expected->elem = *(FreyaType **)freya_vec_get(
+                &target->type_args, 0);
         }
         FreyaType *source = freya_checker_check_expr(
             checker, expr->left, source_expected);
@@ -178,6 +198,27 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
                 freya_type_name(source, name_buffer,
                                 sizeof name_buffer));
             result = target;
+            break;
+        }
+        if (target->kind == FREYA_TYPE_DYNAMIC) {
+            /* The explicit trait-object conversion. The operand
+               node is wrapped in place into the conversion node
+               and this node becomes it, so the compiler, the
+               monomorphizer, and the JIT see the same node an
+               expected-type context used to insert. A failed
+               conversion leaves this node a plain conversion
+               with the target type, so checking continues
+               without a cascade; it never compiles. */
+            FreyaExpr *operand = expr->left;
+            result = freya_checker_convert_dynamic_as(
+                checker, operand, target, source);
+            if (operand->kind == FREYA_EXPR_DYNAMIC_COERCE) {
+                *expr = *operand;
+                expr->span = operand->span;
+            } else {
+                expr->convert_method = NULL;
+                expr->trait_name = NULL;
+            }
             break;
         }
         if ((source->kind == FREYA_TYPE_ARRAY ||
@@ -1269,13 +1310,11 @@ static FreyaType *check_expr_inner(FreyaChecker *checker, FreyaExpr *expr,
     return result;
 }
 
-/* Every checked expression passes the dynamic coercion boundary: when
-   the expected type is a trait object and the value coerces, the
-   expression is wrapped in place. This one boundary covers variable
-   and variable initializers, assignments, returns, call arguments,
-   struct fields, array and tuple elements, conditional branches,
-   match arms, and enum payloads, because all of them thread an
-   expected type through here. */
+/* The expected type guides deferred literals and overload
+   selection; it never converts. A concrete, bounded, subtrait, or
+   iterable value where a SHARED DYNAMIC type is expected is a
+   plain type mismatch at the context that threaded the expected
+   type, and the written form is value AS SHARED DYNAMIC Trait. */
 FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
                                     FreyaType *expected) {
     FreyaType *result;
@@ -1292,8 +1331,6 @@ FreyaType *freya_checker_check_expr(FreyaChecker *checker, FreyaExpr *expr,
     }
     checker->ast_depth++;
     result = check_expr_inner(checker, expr, expected);
-    result = freya_checker_maybe_coerce_dynamic(checker, expr, expected,
-                                            result);
     checker->ast_depth--;
     expr->type = result;
     return result;

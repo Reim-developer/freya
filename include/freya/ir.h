@@ -33,7 +33,7 @@
    - Every declaration family is walked: structs, enums,
      aliases, implement_blocks, traits, bounds, captures, and bindings.
    - Parallel vectors stay parallel (interpolation parts,
-     argument names, variadic packs), a dynamic coercion carries
+     argument names, variadic packs), a dynamic conversion carries
      a non-empty vtable, and operator, std, and core method
      ids are in range. Name patterns are resolved.
 
@@ -123,9 +123,9 @@ typedef struct {
     FreyaVec body; /* FreyaIrStmt* for match statement arm */
 } FreyaIrMatchArm;
 
-/* One vtable entry of a dynamic coercion. In concrete mode name is
+/* One vtable entry of a dynamic conversion. In concrete mode name is
    the lowered implement function (Receiver.Trait.method) and type_args
-   its instantiation arguments. In abstract mode (coercing a
+   its instantiation arguments. In abstract mode (converting a
    bounded type parameter) name is the method name and trait_name
    the declaring trait; the monomorphizer resolves both. In
    dynamic-to-dynamic mode slot is the entry index in the source vtable. */

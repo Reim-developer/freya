@@ -817,6 +817,9 @@ void freya_loader_rewrite_expr(Rewrite *rewrite, FreyaExpr *expr) {
     for (i = 0; i < expr->type_args.count; i++) {
         freya_loader_rewrite_type(rewrite, *(FreyaType **)freya_vec_get(&expr->type_args, i));
     }
+    /* An AS target qualifies like any written type, including a
+       module-qualified dynamic trait. */
+    freya_loader_rewrite_type(rewrite, expr->convert_type);
     if (expr->kind == FREYA_EXPR_LAMBDA) {
         freya_loader_rewrite_function_body(rewrite, expr->lambda);
         return;
