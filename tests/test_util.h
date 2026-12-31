@@ -89,6 +89,9 @@ static inline RunResult run_source_policy(
                 options.jit_threshold = jit_threshold;
                 options.jit =
                     jit_enabled ? freya_jit_interface() : NULL;
+                /* Test programs run on the unrestricted CLI
+                   surface unless a test names a mask. */
+                options.capabilities = FREYA_CAP_ALL;
                 result.status = freya_vm_run_with_options(
                     arena, compiled, &diags, capture, options,
                     &result.stats);

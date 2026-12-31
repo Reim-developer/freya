@@ -94,6 +94,7 @@ static ExampleRun run_example_tests(const char *source) {
         options.jit_enabled = 1;
         options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
         options.jit = freya_jit_interface();
+        options.capabilities = FREYA_CAP_ALL;
         result.status = freya_vm_run_test(arena, compiled, 0,
                                           &diags, capture,
                                           options);

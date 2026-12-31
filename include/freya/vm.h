@@ -206,9 +206,10 @@ typedef struct {
 typedef int (*FreyaDebugHook)(void *userdata,
                               const FreyaDebugEvent *event);
 
-/* Capability gates for sandboxed embedding. A zero mask in
-   FreyaVmOptions means every capability is granted (the CLI);
-   the embedding API always passes an explicit mask. */
+/* Capability gates for sandboxed embedding. The mask in
+   FreyaVmOptions is explicit at every layer: 0 grants
+   nothing, and a caller that wants the CLI surface names
+   FREYA_CAP_ALL. There is no zero-means-all encoding. */
 enum {
     FREYA_CAP_FILE = 1u << 0,   /* std file IO, async_read_file */
     FREYA_CAP_ENV = 1u << 1,    /* env, args */
@@ -258,7 +259,7 @@ typedef struct {
        thread (see freya/value.h). */
     size_t instruction_budget;
     size_t memory_cap;
-    unsigned capabilities; /* 0 means FREYA_CAP_ALL */
+    unsigned capabilities; /* explicit mask; 0 grants nothing */
     const FreyaNativeFunction *native_functions;
     size_t native_function_count;
     /* Memory-cap recovery, for the embedding layer:

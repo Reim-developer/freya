@@ -27,10 +27,11 @@ int main(void) {
     FreyaEmbedKind params[2] = {FREYA_EMBED_INTEGER, FREYA_EMBED_INTEGER};
     FreyaEmbedValue args[1] = {freya_embed_integer(20)};
     FreyaEmbedValue result;
-    config.capabilities = 0; /* no file, env, FFI, threads */
+    /* Deny by default: no file, env, FFI, or thread
+       capability. Add capability bits explicitly to grant. */
+    config = freya_embed_config_default();
     config.instruction_budget = 1000000;
     config.memory_cap = 16 * 1024 * 1024;
-    config.jit_enabled = 1;
     config.output = stdout;
     vm = freya_embed_create(&config);
     if (vm == NULL) {

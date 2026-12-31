@@ -141,8 +141,7 @@ static void test_capability_sandbox(void) {
     FreyaEmbedConfig config;
     FreyaEmbedVm *vm;
     FreyaEmbedValue result;
-    memset(&config, 0, sizeof config);
-    config.capabilities = 0; /* grant nothing */
+    config = freya_embed_config_default(); /* grant nothing */
     vm = freya_embed_create(&config);
     TEST_ASSERT_EQUAL_INT(
         FREYA_EMBED_OK,
@@ -172,8 +171,7 @@ static void test_instruction_budget(void) {
     FreyaEmbedConfig config;
     FreyaEmbedVm *vm;
     FreyaEmbedValue result;
-    memset(&config, 0, sizeof config);
-    config.capabilities = FREYA_EMBED_CAP_ALL;
+    config = freya_embed_config_unrestricted();
     config.instruction_budget = 100000;
     vm = freya_embed_create(&config);
     TEST_ASSERT_EQUAL_INT(
@@ -199,8 +197,7 @@ static void test_memory_cap_recovers(void) {
     FreyaEmbedConfig config;
     FreyaEmbedVm *vm;
     FreyaEmbedValue result;
-    memset(&config, 0, sizeof config);
-    config.capabilities = FREYA_EMBED_CAP_ALL;
+    config = freya_embed_config_unrestricted();
     config.memory_cap = 65536;
     vm = freya_embed_create(&config);
     TEST_ASSERT_EQUAL_INT(
@@ -234,7 +231,7 @@ static void test_exit_is_value(void) {
     FreyaEmbedConfig config;
     FreyaEmbedVm *vm;
     int exit_code = -1;
-    memset(&config, 0, sizeof config);
+    config = freya_embed_config_default();
     config.capabilities = FREYA_EMBED_CAP_EXIT;
     vm = freya_embed_create(&config);
     TEST_ASSERT_EQUAL_INT(
@@ -747,9 +744,7 @@ static void test_embed_load_file_and_eval_kinds(void) {
     	"END FUNCTION main\n",
           file);
     fclose(file);
-    memset(&config, 0, sizeof config);
-    config.capabilities = FREYA_EMBED_CAP_ALL;
-    config.jit_enabled = 1;
+    config = freya_embed_config_unrestricted();
     config.output = capture;
     vm = freya_embed_create(&config);
     TEST_ASSERT_NOT_NULL(vm);

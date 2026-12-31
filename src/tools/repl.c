@@ -282,6 +282,9 @@ static int drain_session_finalizers(FreyaReplSession *session, FILE *in,
     options.jit_enabled = 1;
     options.jit_threshold = FREYA_JIT_DEFAULT_THRESHOLD;
     options.jit = freya_jit_interface();
+    /* The REPL runs the user's own input unrestricted, like
+       the CLI. */
+    options.capabilities = FREYA_CAP_ALL;
     options.input = in;
     status = freya_vm_drain_program_finalizers(
         arena, session->program, &diags, out, options, suppress);
@@ -312,6 +315,9 @@ static void run_statement(FreyaReplSession *session, FreyaReplAttempt *attempt,
     options.program_args = NULL;
     options.program_arg_count = 0;
     options.jit = freya_jit_interface();
+    /* The REPL runs the user's own input unrestricted, like
+       the CLI. */
+    options.capabilities = FREYA_CAP_ALL;
     options.input = in;
     status = freya_vm_run_session_chunk(
         arena, session->program, chunk_index, &attempt->diags, out,

@@ -378,6 +378,8 @@ static int execute_compiled(const char *path, FreyaArena *arena,
     options.program_args = program_args;
     options.program_arg_count = program_arg_count;
     options.jit = jit_enabled ? freya_jit_interface() : NULL;
+    /* The CLI runs the user's own program unrestricted. */
+    options.capabilities = FREYA_CAP_ALL;
     status = freya_vm_run_with_options(arena, compiled, diags,
                                        stdout, options, NULL);
     if (freya_diag_has_errors(diags)) {

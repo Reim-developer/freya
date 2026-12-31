@@ -11,15 +11,21 @@
  * failure outside the memory cap, which is fatal exactly as in
  * the CLI.
  *
- * Sandbox: FreyaEmbedConfig carries an explicit capability
- * mask (file, environment, exit, FFI, threads, stdin), an
+ * Sandbox: embedding is deny-by-default. A NULL config
+ * grants no capability; every grant is named in the config
+ * mask, and freya_embed_config_unrestricted is the explicit
+ * grant-everything configuration. FreyaEmbedConfig carries
+ * an explicit capability mask (file, environment, exit,
+ * FFI, threads, stdin, network), an
  * instruction budget, and a memory cap. A capability the mask
  * omits makes the corresponding std operation a runtime error
  * at its call site. The instruction budget counts bytecode
  * instructions and disables the JIT for the run, so native
  * loops cannot bypass it. The memory cap bounds accounted live
- * heap bytes; exceeding it unwinds the call, releases its
- * heap, and leaves the VM usable for the next call. Budget
+ * heap bytes and likewise disables the JIT for the run, so
+ * cap recovery unwinds on the bytecode VM; exceeding it
+ * unwinds the call, releases its heap, and leaves the VM
+ * usable for the next call. Budget
  * and capability failures are ordinary runtime errors.
  *
  * Threading: a VM is used from one thread at a time. Freya
@@ -323,15 +329,29 @@ enum {
 };
 
 typedef struct {
-    /* Explicit capability mask; 0 grants nothing. Passing a
-       NULL config to freya_embed_create grants everything with
-       no limits, like the CLI. */
+    /* Explicit capability mask; 0 grants nothing. Bits
+       outside FREYA_EMBED_CAP_ALL grant nothing. */
     unsigned capabilities;
     size_t instruction_budget; /* 0 = unlimited */
     size_t memory_cap;         /* bytes, 0 = unlimited */
     int jit_enabled;
     FILE *output; /* print destination, NULL = stdout */
 } FreyaEmbedConfig;
+
+/* The deny-by-default configuration: no capabilities, no
+   instruction budget, no memory cap, JIT enabled, output to
+   stdout. Passing NULL to freya_embed_create is exactly
+   passing this configuration; it grants nothing. Start from
+   it and add only the capability bits the embedded program
+   needs. */
+FREYA_API FreyaEmbedConfig freya_embed_config_default(void);
+
+/* The unrestricted configuration: every capability
+   (FREYA_EMBED_CAP_ALL), no instruction budget, no memory
+   cap, JIT enabled, output to stdout, like the CLI. This is
+   the only way to grant every capability at once, and the
+   call site says so by name. */
+FREYA_API FreyaEmbedConfig freya_embed_config_unrestricted(void);
 
 /* Native function callback. Arguments are borrowed; write the
    result to *result_out. Return 0 on success. Return nonzero
@@ -343,6 +363,11 @@ typedef int (*FreyaEmbedNative)(void *userdata,
                                 FreyaEmbedValue *result_out,
                                 char *error, size_t error_capacity);
 
+/* Creates a VM. A NULL config is the deny-by-default
+   configuration from freya_embed_config_default: it grants
+   no capability. Grant capabilities only by naming them in
+   a config, or by passing the explicit unrestricted
+   configuration. */
 FREYA_API FreyaEmbedVm *freya_embed_create(const FreyaEmbedConfig *config);
 FREYA_API void freya_embed_destroy(FreyaEmbedVm *vm);
 

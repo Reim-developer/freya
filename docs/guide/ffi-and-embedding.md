@@ -382,19 +382,21 @@ int main(void) {
     FreyaEmbedKind params[2] = {FREYA_EMBED_INTEGER, FREYA_EMBED_INTEGER};
     FreyaEmbedValue args[1] = {freya_embed_integer(20)};
     FreyaEmbedValue result;
-    config.capabilities = 0; /* no file, env, FFI, threads */
+    /* Deny by default: no file, env, FFI, or thread
+       capability. Add capability bits explicitly to grant. */
+    config = freya_embed_config_default();
     config.instruction_budget = 1000000;
     config.memory_cap = 16 * 1024 * 1024;
-    config.jit_enabled = 1;
     config.output = stdout;
     vm = freya_embed_create(&config);
     freya_embed_register_native(vm, "native_add", params, 2,
                                 FREYA_EMBED_INTEGER, native_add, NULL);
     freya_embed_load_source(
         vm, "example.frey",
-        "function compute(x: integer) returns integer:\n"
-        "\treturn native_add(x, 22)\n"
-        "end\n");
+        "PRIVATE NATIVE FUNCTION native_add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer\n"
+        "PRIVATE FUNCTION compute(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:\n"
+        "\tRETURN native_add(x, 22)\n"
+        "END FUNCTION compute\n");
     freya_embed_call(vm, "compute", args, 1, &result, NULL);
     printf("%lld\n", (long long)result.integer_value); /* 42 */
     freya_embed_destroy(vm);
@@ -407,16 +409,28 @@ CI. The sandbox is explicit in `FreyaEmbedConfig`:
 
 - `capabilities` is a mask of `FREYA_EMBED_CAP_FILE`,
   `FREYA_EMBED_CAP_ENV`, `FREYA_EMBED_CAP_EXIT`,
-  `FREYA_EMBED_CAP_FFI`, `FREYA_EMBED_CAP_THREAD`, and
-  `FREYA_EMBED_CAP_STDIN`. An omitted capability makes the
-  corresponding std operation a runtime error at its call
-  site. A NULL config grants everything, like the CLI.
+  `FREYA_EMBED_CAP_FFI`, `FREYA_EMBED_CAP_THREAD`,
+  `FREYA_EMBED_CAP_STDIN`, and `FREYA_EMBED_CAP_NET`; 0
+  grants nothing, and bits outside
+  `FREYA_EMBED_CAP_ALL` grant nothing. An omitted
+  capability makes the corresponding std operation a
+  runtime error at its call site. Embedding is
+  deny-by-default: a NULL config is exactly
+  `freya_embed_config_default()` (no capabilities, no
+  instruction budget, no memory cap, JIT enabled, output
+  to stdout) and grants nothing. The only grant-everything
+  configuration is the explicitly named
+  `freya_embed_config_unrestricted()` - every capability,
+  no budget, no memory cap, JIT enabled, output to
+  stdout, like the CLI - so the grant is visible at the
+  call site by name.
 - `instruction_budget` counts bytecode instructions and
   disables the JIT for the run, so native loops cannot bypass
   the count. Exceeding it is an ordinary runtime error.
-- `memory_cap` bounds accounted live heap bytes. Exceeding it
-  unwinds the call and releases its heap; the VM stays usable
-  for the next call.
+- `memory_cap` bounds accounted live heap bytes and disables
+  the JIT for the run, so cap recovery unwinds on the
+  bytecode VM. Exceeding it unwinds the call and releases
+  its heap; the VM stays usable for the next call.
 
 Values crossing the boundary are trees: void, integer, float,
 boolean, string, array, map, structure, tuple, enumeration (including
@@ -467,7 +481,9 @@ supported API. The surface is:
 | `FreyaEmbedKind` | Value kinds crossing the boundary. |
 | `FreyaEmbedValue` | Owned value tree; constructors `freya_embed_void`, `freya_embed_integer`, `freya_embed_float`, `freya_embed_boolean`, `freya_embed_string`, `freya_embed_array`, `freya_embed_tuple`, `freya_embed_map`, `freya_embed_struct`, `freya_embed_enum`, `freya_embed_set`, `freya_embed_range`, `freya_embed_ptr`, released by `freya_embed_value_free`. |
 | `FreyaEmbedNative` | Native callback signature. |
-| `freya_embed_create` / `freya_embed_destroy` | VM lifecycle. |
+| `freya_embed_config_default` | The deny-by-default configuration: no capabilities, no limits, JIT enabled, output to stdout. A NULL config means exactly this. |
+| `freya_embed_config_unrestricted` | The explicit grant-everything configuration: `FREYA_EMBED_CAP_ALL`, no limits, JIT enabled, output to stdout. |
+| `freya_embed_create` / `freya_embed_destroy` | VM lifecycle. A NULL config grants no capability. |
 | `freya_embed_register_native` | Register a native function with scalar kinds. |
 | `freya_embed_register_native_typed` | Register a native function with a full Freya signature. |
 | `freya_embed_load_source` / `freya_embed_load_file` | Load and compile a program. |
