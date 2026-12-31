@@ -30,18 +30,18 @@ and the rest) are in [Core methods](core-methods.md#strings).
 FROM std IMPORT strings
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(strings::pad_left("42", 5, "0"))
-    print(strings::pad_right("42", 5, "."))
-    print(strings::center("hi", 6, "-"))
-    print(len(strings::lines("a\nb\n")))
-    print(strings::words("  one  two ") AT 1)
-    print(strings::capitalize("freya"))
-    print(strings::reverse("abc"))
-    print(strings::count_occurrences("aaa", "aa"))
-    print(strings::strip_prefix("freya-lang", "freya-").value_or("?"))
-    print(strings::strip_suffix("file.frey", ".frey").value_or("?"))
-    print(strings::is_blank("   "))
-    print(strings::truncate("hello world", 8))
+	print(strings::pad_left("42", 5, "0"))
+	print(strings::pad_right("42", 5, "."))
+	print(strings::center("hi", 6, "-"))
+	print(len(strings::lines("a\nb\n")))
+	print(strings::words("  one  two ") AT 1)
+	print(strings::capitalize("freya"))
+	print(strings::reverse("abc"))
+	print(strings::count_occurrences("aaa", "aa"))
+	print(strings::strip_prefix("freya-lang", "freya-").value_or("?"))
+	print(strings::strip_suffix("file.frey", ".frey").value_or("?"))
+	print(strings::is_blank("   "))
+	print(strings::truncate("hello world", 8))
 END FUNCTION main
 ```
 

@@ -12,11 +12,11 @@ arguments are not accepted for builtins; pass positionally.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(3.0)
-    print(TRUE)
-    print(len("freya"))
-    print(len(ARRAY 1, 2, 3 END))
-    print(len(0..10))
+	print(3.0)
+	print(TRUE)
+	print(len("freya"))
+	print(len(ARRAY 1, 2, 3 END))
+	print(len(0..10))
 END FUNCTION main
 ```
 
@@ -67,13 +67,13 @@ arithmetic. Integer power remains the `**` operator.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(abs(-7))
-    print(min(3, 9))
-    print(max(3.5, 9.5))
-    print(sqrt(16.0))
-    print(floor(2.7))
-    print(ceil(2.1))
-    print(pow(2.0, 10.0))
+	print(abs(-7))
+	print(min(3, 9))
+	print(max(3.5, 9.5))
+	print(sqrt(16.0))
+	print(floor(2.7))
+	print(ceil(2.1))
+	print(pow(2.0, 10.0))
 END FUNCTION main
 ```
 
@@ -122,7 +122,7 @@ arrays as `ARRAY 1, 2 END`, structures as `NEW Point(x: 1, y: 2)`, enumerations 
 
 ```freya runtime-error
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    assert_eq(42, 43)
+	assert_eq(42, 43)
 END FUNCTION main
 ```
 
@@ -153,8 +153,8 @@ and `TaskGroup` from `std::asynchronous`
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(env("FREYA_BUILTINS_EXAMPLE_UNSET").is_none())
-    print(len(args()))
+	print(env("FREYA_BUILTINS_EXAMPLE_UNSET").is_none())
+	print(len(args()))
 END FUNCTION main
 ```
 

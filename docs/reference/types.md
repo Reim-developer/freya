@@ -129,22 +129,23 @@ reference signature does not fill those positions.
 
 ```freya run
 PRIVATE STRUCTURE Counter:
-    PUBLIC MUTABLE VALUE FIELD value: integer
+	PUBLIC MUTABLE VALUE FIELD value: integer
 END STRUCTURE Counter
 
 PRIVATE FUNCTION bump(IMMUTABLE REFERENCE counter: Counter) RETURNS IMMUTABLE REFERENCE Counter:
-    BIND counter.value + 1 TO counter.value
+	BIND counter.value + 1 TO counter.value
 
-    RETURN counter
+	RETURN counter
 END FUNCTION bump
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(value: 41)
-    IMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE REFERENCE Counter) RETURNS IMMUTABLE REFERENCE Counter = bump
-    IMMUTABLE REFERENCE VARIABLE alias: Counter = f(counter)
+	MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(value: 41)
+	IMMUTABLE VALUE VARIABLE f: Function(IMMUTABLE REFERENCE Counter) RETURNS IMMUTABLE REFERENCE Counter =
+		bump
+	IMMUTABLE REFERENCE VARIABLE alias: Counter = f(counter)
 
-    print(counter.value)
-    print(alias IDENTICAL TO counter)
+	print(counter.value)
+	print(alias IDENTICAL TO counter)
 END FUNCTION main
 ```
 
@@ -165,7 +166,7 @@ errors.
 
 ```freya compile-error
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(1 + 2.5)
+	print(1 + 2.5)
 END FUNCTION main
 ```
 
@@ -202,19 +203,19 @@ through its vtable:
 FROM std IMPORT typing
 
 PRIVATE GENERIC STRUCTURE Box WHERE T: typing::AnyType:
-    PUBLIC MUTABLE VALUE FIELD value: T
+	PUBLIC MUTABLE VALUE FIELD value: T
 END STRUCTURE Box
 
 GENERIC IMPLEMENT typing::Convert OF T FOR Box OF T WHERE T: typing::AnyType:
-    PUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) RETURNS IMMUTABLE VALUE T:
-        RETURN SELF.value
-    END FUNCTION convert
+	PUBLIC FUNCTION convert(IMMUTABLE VALUE SELF: Box OF T) RETURNS IMMUTABLE VALUE T:
+		RETURN SELF.value
+	END FUNCTION convert
 END IMPLEMENT Box
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE box: Box OF integer = NEW Box OF integer(value: 41)
+	IMMUTABLE VALUE VARIABLE box: Box OF integer = NEW Box OF integer(value: 41)
 
-    print(box AS integer)
+	print(box AS integer)
 END FUNCTION main
 ```
 
@@ -272,13 +273,13 @@ byte bounds-checked, `s.characters()` is the `ARRAY OF character` of codepoints,
 FROM std IMPORT strings
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE greeting: string = "hello"
+	IMMUTABLE VALUE VARIABLE greeting: string = "hello"
 
-    print(len(greeting))
-    print(greeting.byte_len())
-    print(greeting.characters() AT 0)
-    print(strings::from_bytes(ARRAY 104, 105 END).value_or("?"))
-    print(strings::from_bytes(ARRAY 255 END).is_failure())
+	print(len(greeting))
+	print(greeting.byte_len())
+	print(greeting.characters() AT 0)
+	print(strings::from_bytes(ARRAY 104, 105 END).value_or("?"))
+	print(strings::from_bytes(ARRAY 255 END).is_failure())
 END FUNCTION main
 ```
 

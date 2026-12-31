@@ -128,22 +128,22 @@ return are supported.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END
-    IMMUTABLE VALUE VARIABLE copy: ARRAY OF integer = xs
+	MUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2 END
+	IMMUTABLE VALUE VARIABLE copy: ARRAY OF integer = xs
 
-    BIND 10 TO xs AT 0
-    xs.push(3)
-    print(copy AT 0)
-    print(len(copy))
+	BIND 10 TO xs AT 0
+	xs.push(3)
+	print(copy AT 0)
+	print(len(copy))
 
-    MUTABLE VALUE VARIABLE shared: SHARED ARRAY OF integer = xs AS SHARED ARRAY OF integer
-    IMMUTABLE VALUE VARIABLE alias: SHARED ARRAY OF integer = shared
+	MUTABLE VALUE VARIABLE shared: SHARED ARRAY OF integer = xs AS SHARED ARRAY OF integer
+	IMMUTABLE VALUE VARIABLE alias: SHARED ARRAY OF integer = shared
 
-    BIND 99 TO shared AT 0
-    shared.push(4)
-    print(alias AT 0)
-    print(len(alias))
-    print(shared EQUAL ARRAY 99, 2, 3, 4 END)
+	BIND 99 TO shared AT 0
+	shared.push(4)
+	print(alias AT 0)
+	print(len(alias))
+	print(shared EQUAL ARRAY 99, 2, 3, 4 END)
 END FUNCTION main
 ```
 
@@ -168,23 +168,23 @@ type such as `Maybe OF REFERENCE Node`.
 
 ```freya run
 PRIVATE STRUCTURE Counter:
-    PUBLIC MUTABLE VALUE FIELD value: integer
+	PUBLIC MUTABLE VALUE FIELD value: integer
 END STRUCTURE Counter
 
 PRIVATE FUNCTION bump(IMMUTABLE REFERENCE counter: Counter) RETURNS IMMUTABLE VALUE void:
-    BIND counter.value + 1 TO counter.value
+	BIND counter.value + 1 TO counter.value
 END FUNCTION bump
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(value: 41)
-    MUTABLE VALUE VARIABLE copy: Counter = counter
-    IMMUTABLE REFERENCE VARIABLE alias: Counter = counter
+	MUTABLE VALUE VARIABLE counter: Counter = NEW Counter(value: 41)
+	MUTABLE VALUE VARIABLE copy: Counter = counter
+	IMMUTABLE REFERENCE VARIABLE alias: Counter = counter
 
-    bump(counter)
-    print(alias.value)
-    print(copy.value)
-    print(alias IDENTICAL TO counter)
-    print(alias IDENTICAL TO copy)
+	bump(counter)
+	print(alias.value)
+	print(copy.value)
+	print(alias IDENTICAL TO counter)
+	print(alias IDENTICAL TO copy)
 END FUNCTION main
 ```
 
@@ -321,21 +321,23 @@ correctness.
 
 ```freya run
 PRIVATE STRUCTURE Node:
-    PUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node
-    PUBLIC MUTABLE VALUE FIELD value: integer
+	PUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node
+	PUBLIC MUTABLE VALUE FIELD value: integer
 END STRUCTURE Node
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE total: integer = 0
+	MUTABLE VALUE VARIABLE total: integer = 0
 
-    FOR IMMUTABLE VALUE i: integer IN 0..1000:
-        MUTABLE VALUE VARIABLE nodes: SHARED ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: i) END AS SHARED ARRAY OF Node
+	FOR IMMUTABLE VALUE i: integer IN 0..1000:
+		MUTABLE VALUE VARIABLE nodes: SHARED ARRAY OF Node =
+			ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node,
+			value: i) END AS SHARED ARRAY OF Node
 
-        BIND nodes TO nodes AT 0.items
-        BIND total + nodes AT 0.items AT 0.value TO total
-    END
+		BIND nodes TO nodes AT 0.items
+		BIND total + nodes AT 0.items AT 0.value TO total
+	END
 
-    print(total)
+	print(total)
 END FUNCTION main
 ```
 

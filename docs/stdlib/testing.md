@@ -35,16 +35,16 @@ fields `passed` and `failed` are readable.
 FROM std IMPORT testing
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE integer:
-    testing::assert_eq_integer(42, 42, "answer")
-    testing::assert_eq_string("freya", "freya", "name")
+	testing::assert_eq_integer(42, 42, "answer")
+	testing::assert_eq_string("freya", "freya", "name")
 
-    MUTABLE VALUE VARIABLE harness: testing::Harness = testing::harness_new()
+	MUTABLE VALUE VARIABLE harness: testing::Harness = testing::harness_new()
 
-    harness.check("one is one", 1 EQUAL 1)
-    harness.check_eq_integer("sum", 1 + 2, 3)
-    harness.check_eq_string("join", "fre" + "ya", "freya")
+	harness.check("one is one", 1 EQUAL 1)
+	harness.check_eq_integer("sum", 1 + 2, 3)
+	harness.check_eq_string("join", "fre" + "ya", "freya")
 
-    RETURN harness.summary()
+	RETURN harness.summary()
 END FUNCTION main
 ```
 

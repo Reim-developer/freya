@@ -122,45 +122,45 @@ FROM std IMPORT json
 FROM std IMPORT reflect
 
 PRIVATE STRUCTURE Config:
-    PUBLIC MUTABLE VALUE FIELD host: string
-    PUBLIC MUTABLE VALUE FIELD port: integer
+	PUBLIC MUTABLE VALUE FIELD host: string
+	PUBLIC MUTABLE VALUE FIELD port: integer
 END STRUCTURE Config
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MATCH reflect::type_info("Config"):
-        CASE Some(IMMUTABLE VALUE info):
-            print(info.kind)
-            print(len(info.fields))
-        END
+	MATCH reflect::type_info("Config"):
+		CASE Some(IMMUTABLE VALUE info):
+			print(info.kind)
+			print(len(info.fields))
+		END
 
-        CASE None:
-            print("missing")
-        END
-    END
+		CASE None:
+			print("missing")
+		END
+	END
 
-    print(reflect::type_info("Nope").is_none())
+	print(reflect::type_info("Nope").is_none())
 
-    IMMUTABLE VALUE VARIABLE config: Config = NEW Config(host: "localhost", port: 8080)
+	IMMUTABLE VALUE VARIABLE config: Config = NEW Config(host: "localhost", port: 8080)
 
-    MATCH reflect::to_json OF Config(config):
-        CASE Success(IMMUTABLE VALUE value):
-            print(json::stringify(value))
+	MATCH reflect::to_json OF Config(config):
+		CASE Success(IMMUTABLE VALUE value):
+			print(json::stringify(value))
 
-            MATCH reflect::from_json OF Config(value):
-                CASE Success(IMMUTABLE VALUE back):
-                    print(back.port)
-                END
+			MATCH reflect::from_json OF Config(value):
+				CASE Success(IMMUTABLE VALUE back):
+					print(back.port)
+				END
 
-                CASE Failure(IMMUTABLE VALUE message):
-                    print(message)
-                END
-            END
-        END
+				CASE Failure(IMMUTABLE VALUE message):
+					print(message)
+				END
+			END
+		END
 
-        CASE Failure(IMMUTABLE VALUE message):
-            print(message)
-        END
-    END
+		CASE Failure(IMMUTABLE VALUE message):
+			print(message)
+		END
+	END
 END FUNCTION main
 ```
 

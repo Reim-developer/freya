@@ -12,48 +12,47 @@ whose values alias like arrays.
 
 ```freya run
 PRIVATE CLASS Counter:
-    PRIVATE MUTABLE VALUE FIELD n: integer = 10
-    PUBLIC MUTABLE VALUE FIELD name: string
+	PRIVATE MUTABLE VALUE FIELD n: integer = 10
+	PUBLIC MUTABLE VALUE FIELD name: string
 
-    PUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):
-        BIND name TO SELF.name
-    END CONSTRUCTOR
+	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):
+		BIND name TO SELF.name
+	END CONSTRUCTOR
 
-    PUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
+	PUBLIC FUNCTION get(IMMUTABLE VALUE SELF: SELF) RETURNS IMMUTABLE VALUE integer:
+		RETURN SELF.n
+	END FUNCTION get
 
-        RETURN SELF.n
-    END FUNCTION get
+	PUBLIC PROPERTY doubled: IMMUTABLE VALUE integer:
+		RETURN SELF.n * 2
+	END PROPERTY doubled
 
-    PUBLIC PROPERTY doubled:IMMUTABLE VALUE integer:
-        RETURN SELF.n * 2
-    END PROPERTY doubled
+	PUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):
+		BIND value / 2 TO SELF.n
+	END PROPERTY doubled
 
-    PUBLIC PROPERTY doubled SET(IMMUTABLE VALUE value: integer):
-        BIND value / 2 TO SELF.n
-    END PROPERTY doubled
+	PUBLIC STATIC FUNCTION starting_at(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE SELF:
+		MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("seed")
 
-    PUBLIC STATIC FUNCTION starting_at(IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE SELF:
-        MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("seed")
+		BIND n * 2 TO counter.doubled
 
-        BIND n * 2 TO counter.doubled
-
-        RETURN counter
-    END FUNCTION starting_at
+		RETURN counter
+	END FUNCTION starting_at
 END CLASS Counter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("main")
+	MUTABLE VALUE VARIABLE counter: Counter = NEW Counter("main")
 
-    print(counter.get())
-    BIND 50 TO counter.doubled
-    print(counter.get())
-    print(Counter::starting_at(3).get())
+	print(counter.get())
+	BIND 50 TO counter.doubled
+	print(counter.get())
+	print(Counter::starting_at(3).get())
 
-    MUTABLE VALUE VARIABLE copy: Counter = counter
+	MUTABLE VALUE VARIABLE copy: Counter = counter
 
-    BIND 2 TO copy.doubled
-    print(counter.get())
-    print(copy.get())
+	BIND 2 TO copy.doubled
+	print(counter.get())
+	print(copy.get())
 END FUNCTION main
 ```
 
@@ -126,17 +125,17 @@ them outside the class body.
 
 ```freya compile-error
 PRIVATE CLASS Point:
-    PRIVATE MUTABLE VALUE FIELD x: integer
+	PRIVATE MUTABLE VALUE FIELD x: integer
 
-    PUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):
-        BIND x TO SELF.x
-    END CONSTRUCTOR
+	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE x: integer):
+		BIND x TO SELF.x
+	END CONSTRUCTOR
 END CLASS Point
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE point: Point = NEW Point(1)
+	IMMUTABLE VALUE VARIABLE point: Point = NEW Point(1)
 
-    print(point.x)
+	print(point.x)
 END FUNCTION main
 ```
 
@@ -159,28 +158,28 @@ A field may declare an initializer after its type:
 
 ```freya run
 PRIVATE CLASS Counter:
-    PUBLIC MUTABLE VALUE FIELD count: integer = 0
-    PUBLIC IMMUTABLE VALUE FIELD name: string
+	PUBLIC MUTABLE VALUE FIELD count: integer = 0
+	PUBLIC IMMUTABLE VALUE FIELD name: string
 
-    PUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):
-        BIND name TO SELF.name
-    END CONSTRUCTOR
+	PUBLIC CONSTRUCTOR(IMMUTABLE VALUE name: string):
+		BIND name TO SELF.name
+	END CONSTRUCTOR
 END CLASS Counter
 
 PRIVATE STRUCTURE Point:
-    PUBLIC MUTABLE VALUE FIELD x: integer = 0
-    PUBLIC MUTABLE VALUE FIELD y: integer = 0
+	PUBLIC MUTABLE VALUE FIELD x: integer = 0
+	PUBLIC MUTABLE VALUE FIELD y: integer = 0
 END STRUCTURE Point
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE counter: Counter = NEW Counter("main")
+	IMMUTABLE VALUE VARIABLE counter: Counter = NEW Counter("main")
 
-    print(counter.count)
+	print(counter.count)
 
-    IMMUTABLE VALUE VARIABLE point: Point = NEW Point(y: 20)
+	IMMUTABLE VALUE VARIABLE point: Point = NEW Point(y: 20)
 
-    print(point.x)
-    print(point.y)
+	print(point.x)
+	print(point.y)
 END FUNCTION main
 ```
 

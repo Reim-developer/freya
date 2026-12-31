@@ -32,13 +32,13 @@ written with its own `UNSAFE`.
 FROM std IMPORT ffi
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(ffi::is_null(ffi::null()))
+	print(ffi::is_null(ffi::null()))
 
-    IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(16)
+	IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(16)
 
-    UNSAFE ffi::write_integer(p, 42)
-    print(UNSAFE ffi::read_integer(p))
-    UNSAFE ffi::free(p)
+	UNSAFE ffi::write_integer(p, 42)
+	print(UNSAFE ffi::read_integer(p))
+	UNSAFE ffi::free(p)
 END FUNCTION main
 ```
 

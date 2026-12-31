@@ -27,17 +27,17 @@ The builtin math functions `abs`, `min`, `max`, `sqrt`, `floor`,
 FROM std IMPORT math
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(math::clamp OF integer(42, 0, 10))
-    print(math::sign(-7))
-    print(math::gcd(48, 36))
-    print(math::lcm(4, 6))
-    print(math::pow_integer(2, 10))
-    print(math::factorial(5))
-    print(math::is_prime(97))
-    print(math::sum_to(100))
-    print(math::lerp(0.0, 10.0, 0.25))
-    print(math::average(ARRAY 1, 2, 3 END).value_or(0.0))
-    print(math::median(ARRAY 3, 1, 2 END).value_or(0.0))
+	print(math::clamp OF integer(42, 0, 10))
+	print(math::sign(-7))
+	print(math::gcd(48, 36))
+	print(math::lcm(4, 6))
+	print(math::pow_integer(2, 10))
+	print(math::factorial(5))
+	print(math::is_prime(97))
+	print(math::sum_to(100))
+	print(math::lerp(0.0, 10.0, 0.25))
+	print(math::average(ARRAY 1, 2, 3 END).value_or(0.0))
+	print(math::median(ARRAY 3, 1, 2 END).value_or(0.0))
 END FUNCTION main
 ```
 

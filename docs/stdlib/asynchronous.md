@@ -26,19 +26,20 @@ FROM std IMPORT asynchronous
 FROM std::asynchronous IMPORT block_on_task
 
 PRIVATE ASYNCHRONOUS FUNCTION run() RETURNS IMMUTABLE VALUE Future OF integer:
-    IMMUTABLE VALUE VARIABLE channel: Channel OF integer = NEW Channel OF integer(capacity: unbounded)
+	IMMUTABLE VALUE VARIABLE channel: Channel OF integer =
+		NEW Channel OF integer(capacity: unbounded)
 
-    channel.send(41)
-    AWAIT asynchronous::sleep(1)
-    AWAIT asynchronous::yield_now()
+	channel.send(41)
+	AWAIT asynchronous::sleep(1)
+	AWAIT asynchronous::yield_now()
 
-    IMMUTABLE VALUE VARIABLE value: Maybe OF integer = AWAIT asynchronous::recv OF integer(channel)
+	IMMUTABLE VALUE VARIABLE value: Maybe OF integer = AWAIT asynchronous::recv OF integer(channel)
 
-    RETURN value.value_or(0) + 1
+	RETURN value.value_or(0) + 1
 END FUNCTION run
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(block_on_task(run()))
+	print(block_on_task(run()))
 END FUNCTION main
 ```
 

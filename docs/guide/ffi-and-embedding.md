@@ -19,8 +19,8 @@ PRIVATE UNSAFE FOREIGN FUNCTION labs(IMMUTABLE VALUE x: integer) RETURNS IMMUTAB
 PRIVATE UNSAFE FOREIGN FUNCTION c_strlen(IMMUTABLE VALUE s: string) RETURNS IMMUTABLE VALUE u64 FROM LIBRARY "c" SYMBOL "strlen"
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(UNSAFE labs(-42))
-    print(UNSAFE c_strlen("hello"))
+	print(UNSAFE labs(-42))
+	print(UNSAFE c_strlen("hello"))
 END FUNCTION main
 ```
 
@@ -116,19 +116,19 @@ bytes:
 ANNOTATIONS
 	REPRESENTATION(C)
 END
-
 PRIVATE STRUCTURE DivResult:
-    PUBLIC MUTABLE VALUE FIELD quot: i32
-    PUBLIC MUTABLE VALUE FIELD rem: i32
+	PUBLIC MUTABLE VALUE FIELD quot: i32
+	PUBLIC MUTABLE VALUE FIELD rem: i32
 END STRUCTURE DivResult
 
-PRIVATE UNSAFE FOREIGN FUNCTION c_div(IMMUTABLE VALUE numer: i32, IMMUTABLE VALUE denom: i32) RETURNS IMMUTABLE VALUE DivResult FROM LIBRARY "c" SYMBOL "div"
+PRIVATE UNSAFE FOREIGN FUNCTION c_div(IMMUTABLE VALUE numer: i32,
+	IMMUTABLE VALUE denom: i32) RETURNS IMMUTABLE VALUE DivResult FROM LIBRARY "c" SYMBOL "div"
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)
+	IMMUTABLE VALUE VARIABLE d: DivResult = UNSAFE c_div(17 AS i32, 5 AS i32)
 
-    print(d.quot)
-    print(d.rem)
+	print(d.quot)
+	print(d.rem)
 END FUNCTION main
 ```
 
@@ -150,14 +150,16 @@ with `...`:
 ```freya check
 FROM std IMPORT ffi
 
-PRIVATE UNSAFE FOREIGN FUNCTION sprintf(IMMUTABLE VALUE buf: pointer, IMMUTABLE VALUE fmt: string, ...) RETURNS IMMUTABLE VALUE i32 FROM LIBRARY "c" SYMBOL "sprintf"
+PRIVATE UNSAFE FOREIGN FUNCTION sprintf(IMMUTABLE VALUE buf: pointer, IMMUTABLE VALUE fmt: string,
+	...) RETURNS IMMUTABLE VALUE i32 FROM LIBRARY "c" SYMBOL "sprintf"
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE buf: pointer = UNSAFE ffi::alloc(128)
-    IMMUTABLE VALUE VARIABLE written: i32 = UNSAFE sprintf(buf, "%d %s %.2f", 42 AS i32, "freya", 1.5)
+	IMMUTABLE VALUE VARIABLE buf: pointer = UNSAFE ffi::alloc(128)
+	IMMUTABLE VALUE VARIABLE written: i32 =
+		UNSAFE sprintf(buf, "%d %s %.2f", 42 AS i32, "freya", 1.5)
 
-    print(written)
-    UNSAFE ffi::free(buf)
+	print(written)
+	UNSAFE ffi::free(buf)
 END FUNCTION main
 ```
 
@@ -184,36 +186,41 @@ the foreign call:
 ```freya run
 FROM std IMPORT ffi
 
-PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(IMMUTABLE VALUE base: pointer, IMMUTABLE VALUE count: u64, IMMUTABLE VALUE size: u64, IMMUTABLE VALUE compare: Function(IMMUTABLE VALUE pointer, IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE void FROM LIBRARY "c" SYMBOL "qsort"
+PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(IMMUTABLE VALUE base: pointer, IMMUTABLE VALUE count: u64,
+	IMMUTABLE VALUE size: u64,
+	IMMUTABLE VALUE compare: Function(IMMUTABLE VALUE pointer,
+	IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE void FROM LIBRARY "c" SYMBOL "qsort"
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(40)
-    MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 5, 2, 9, 1, 7 END
+	IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(40)
+	MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 5, 2, 9, 1, 7 END
 
-    FOR IMMUTABLE VALUE i: integer IN 0..5:
-        UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
-    END
+	FOR IMMUTABLE VALUE i: integer IN 0..5:
+		UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
+	END
 
-    UNSAFE c_qsort(p, 5 AS u64, 8 AS u64, ANONYMOUS FUNCTION (IMMUTABLE VALUE a: pointer, IMMUTABLE VALUE b: pointer) RETURNS IMMUTABLE VALUE integer:
-        IMMUTABLE VALUE VARIABLE x: integer = UNSAFE ffi::read_integer(a)
-        IMMUTABLE VALUE VARIABLE y: integer = UNSAFE ffi::read_integer(b)
+	UNSAFE c_qsort(p, 5 AS u64, 8 AS u64,
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE a: pointer,
+		IMMUTABLE VALUE b: pointer) RETURNS IMMUTABLE VALUE integer:
+		IMMUTABLE VALUE VARIABLE x: integer = UNSAFE ffi::read_integer(a)
+		IMMUTABLE VALUE VARIABLE y: integer = UNSAFE ffi::read_integer(b)
 
-        IF x LESS THAN y:
-            RETURN -1
-        END
+		IF x LESS THAN y:
+			RETURN -1
+		END
 
-        IF x GREATER THAN y:
-            RETURN 1
-        END
+		IF x GREATER THAN y:
+			RETURN 1
+		END
 
-        RETURN 0
-    END)
+		RETURN 0
+	END)
 
-    FOR IMMUTABLE VALUE i: integer IN 0..5:
-        print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
-    END
+	FOR IMMUTABLE VALUE i: integer IN 0..5:
+		print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
+	END
 
-    UNSAFE ffi::free(p)
+	UNSAFE ffi::free(p)
 END FUNCTION main
 ```
 
@@ -241,40 +248,47 @@ a comparator stored by a library - create an explicit handle:
 ```freya run
 FROM std IMPORT ffi
 
-PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(IMMUTABLE VALUE base: pointer, IMMUTABLE VALUE count: u64, IMMUTABLE VALUE size: u64, IMMUTABLE VALUE compare: Function(IMMUTABLE VALUE pointer, IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE void FROM LIBRARY "c" SYMBOL "qsort"
+PRIVATE UNSAFE FOREIGN FUNCTION c_qsort(IMMUTABLE VALUE base: pointer, IMMUTABLE VALUE count: u64,
+	IMMUTABLE VALUE size: u64,
+	IMMUTABLE VALUE compare: Function(IMMUTABLE VALUE pointer,
+	IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE void FROM LIBRARY "c" SYMBOL "qsort"
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE cmp: Callback OF Function(IMMUTABLE VALUE pointer, IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer = UNSAFE ffi::callback OF Function(IMMUTABLE VALUE pointer, IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer(ANONYMOUS FUNCTION (IMMUTABLE VALUE a: pointer, IMMUTABLE VALUE b: pointer) RETURNS IMMUTABLE VALUE integer:
-        IMMUTABLE VALUE VARIABLE x: integer = UNSAFE ffi::read_integer(a)
-        IMMUTABLE VALUE VARIABLE y: integer = UNSAFE ffi::read_integer(b)
+	IMMUTABLE VALUE VARIABLE cmp: Callback OF Function(IMMUTABLE VALUE pointer,
+		IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer =
+		UNSAFE ffi::callback OF Function(IMMUTABLE VALUE pointer,
+		IMMUTABLE VALUE pointer) RETURNS IMMUTABLE VALUE integer(ANONYMOUS FUNCTION (IMMUTABLE VALUE a: pointer,
+		IMMUTABLE VALUE b: pointer) RETURNS IMMUTABLE VALUE integer:
+		IMMUTABLE VALUE VARIABLE x: integer = UNSAFE ffi::read_integer(a)
+		IMMUTABLE VALUE VARIABLE y: integer = UNSAFE ffi::read_integer(b)
 
-        IF x LESS THAN y:
-            RETURN -1
-        END
+		IF x LESS THAN y:
+			RETURN -1
+		END
 
-        IF x GREATER THAN y:
-            RETURN 1
-        END
+		IF x GREATER THAN y:
+			RETURN 1
+		END
 
-        RETURN 0
-    END)
+		RETURN 0
+	END)
 
-    IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(24)
-    MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 3, 1, 2 END
+	IMMUTABLE VALUE VARIABLE p: pointer = UNSAFE ffi::alloc(24)
+	MUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 3, 1, 2 END
 
-    FOR IMMUTABLE VALUE i: integer IN 0..3:
-        UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
-    END
+	FOR IMMUTABLE VALUE i: integer IN 0..3:
+		UNSAFE ffi::write_integer(UNSAFE ffi::pointer_add(p, i * 8), values AT i)
+	END
 
-    UNSAFE c_qsort(p, 3 AS u64, 8 AS u64, cmp)
+	UNSAFE c_qsort(p, 3 AS u64, 8 AS u64, cmp)
 
-    FOR IMMUTABLE VALUE i: integer IN 0..3:
-        print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
-    END
+	FOR IMMUTABLE VALUE i: integer IN 0..3:
+		print(UNSAFE ffi::read_integer(UNSAFE ffi::pointer_add(p, i * 8)))
+	END
 
-    print(cmp.release())
-    print(cmp.is_released())
-    UNSAFE ffi::free(p)
+	print(cmp.release())
+	print(cmp.is_released())
+	UNSAFE ffi::free(p)
 END FUNCTION main
 ```
 
@@ -325,10 +339,11 @@ and the signature is verified against the registration
 instead of trusted.
 
 ```freya check
-PRIVATE NATIVE FUNCTION native_add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer
+PRIVATE NATIVE FUNCTION native_add(IMMUTABLE VALUE x: integer,
+	IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer
 
 PRIVATE FUNCTION compute(IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer:
-    RETURN native_add(x, 22)
+	RETURN native_add(x, 22)
 END FUNCTION compute
 ```
 
@@ -351,10 +366,11 @@ runs:
   the call site, never an unknown-name diagnostic:
 
 ```freya runtime-error
-PRIVATE NATIVE FUNCTION native_add(IMMUTABLE VALUE x: integer, IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer
+PRIVATE NATIVE FUNCTION native_add(IMMUTABLE VALUE x: integer,
+	IMMUTABLE VALUE y: integer) RETURNS IMMUTABLE VALUE integer
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(native_add(20, 22))
+	print(native_add(20, 22))
 END FUNCTION main
 ```
 

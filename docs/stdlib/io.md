@@ -16,15 +16,15 @@ FROM std IMPORT io
 FROM std IMPORT io
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MATCH io::read_line():
-        CASE Some(IMMUTABLE VALUE line):
-            print(line)
-        END
+	MATCH io::read_line():
+		CASE Some(IMMUTABLE VALUE line):
+			print(line)
+		END
 
-        CASE None:
-            print("end of input")
-        END
-    END
+		CASE None:
+			print("end of input")
+		END
+	END
 END FUNCTION main
 ```
 

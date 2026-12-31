@@ -26,12 +26,13 @@ the `math` crate:
 ```freya file group=guide-modules file=math.frey
 PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42
 
-PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
-    RETURN a + b
+PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer,
+	IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
+	RETURN a + b
 END FUNCTION add
 
 PRIVATE FUNCTION hidden() RETURNS IMMUTABLE VALUE integer:
-    RETURN 0
+	RETURN 0
 END FUNCTION hidden
 ```
 
@@ -41,9 +42,9 @@ The crate is declared in `build.frey`:
 FROM std IMPORT build
 
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
-    b.crate("math", root: "math.frey")
+	b.crate("math", root: "math.frey")
 
-    RETURN b.graph(ARRAY END)
+	RETURN b.graph(ARRAY END)
 END FUNCTION targets
 ```
 
@@ -55,9 +56,9 @@ FROM math IMPORT math
 FROM math IMPORT add AS sum
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(math::add(1, 2))
-    print(sum(3, 4))
-    print(math::ANSWER)
+	print(math::add(1, 2))
+	print(sum(3, 4))
+	print(math::ANSWER)
 END FUNCTION main
 ```
 
@@ -108,19 +109,19 @@ program's native surface is visible in its imports.
 FROM std IMPORT random
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    random::seed(42)
-    print(random::integer(1, 100))
-    print(len(args()))
+	random::seed(42)
+	print(random::integer(1, 100))
+	print(len(args()))
 
-    MATCH env("FREYA_EXAMPLE_UNSET"):
-        CASE Some(IMMUTABLE VALUE value):
-            print(value)
-        END
+	MATCH env("FREYA_EXAMPLE_UNSET"):
+		CASE Some(IMMUTABLE VALUE value):
+			print(value)
+		END
 
-        CASE None:
-            print("unset")
-        END
-    END
+		CASE None:
+			print("unset")
+		END
+	END
 END FUNCTION main
 ```
 
@@ -153,17 +154,17 @@ FROM std IMPORT iter
 FROM std IMPORT path
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
+	MUTABLE VALUE VARIABLE heap: collections::Heap OF integer = collections::heap_new OF integer()
 
-    FOR IMMUTABLE VALUE n: integer IN ARRAY 5, 1, 9, 3 END:
-        heap.push OF integer(n)
-    END
+	FOR IMMUTABLE VALUE n: integer IN ARRAY 5, 1, 9, 3 END:
+		heap.push OF integer(n)
+	END
 
-    print(heap.pop OF integer().value_or(0))
-    print(strings::pad_left("42", 5, "0"))
-    print(math::gcd(48, 36))
-    print(iter::range_step(0, 10, 3).sum())
-    print(path::normalize("a/./b/../c"))
+	print(heap.pop OF integer().value_or(0))
+	print(strings::pad_left("42", 5, "0"))
+	print(math::gcd(48, 36))
+	print(iter::range_step(0, 10, 3).sum())
+	print(path::normalize("a/./b/../c"))
 END FUNCTION main
 ```
 
@@ -196,18 +197,18 @@ preserves object insertion order.
 FROM std IMPORT json
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
+	IMMUTABLE VALUE VARIABLE text: string = "{{\"name\": \"freya\", \"tags\": [1, 2.5, true, null]}"
 
-    MATCH json::parse(text):
-        CASE Success(IMMUTABLE VALUE value):
-            print(json::stringify(value))
-            print(json::string_field(value, "name").value_or("?"))
-        END
+	MATCH json::parse(text):
+		CASE Success(IMMUTABLE VALUE value):
+			print(json::stringify(value))
+			print(json::string_field(value, "name").value_or("?"))
+		END
 
-        CASE Failure(IMMUTABLE VALUE message):
-            print(message)
-        END
-    END
+		CASE Failure(IMMUTABLE VALUE message):
+			print(message)
+		END
+	END
 END FUNCTION main
 ```
 

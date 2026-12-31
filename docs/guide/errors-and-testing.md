@@ -8,18 +8,22 @@ failure is `Result OF T AND E`, and both are handled explicitly with
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE parsed: Result OF integer AND string = "42".parse_integer()
+	IMMUTABLE VALUE VARIABLE parsed: Result OF integer AND string = "42".parse_integer()
 
-    print(parsed.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n + 1).value_or(0))
-    print("nope".parse_integer().is_failure())
+	print(parsed
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n +
+		1).value_or(0))
+	print("nope".parse_integer().is_failure())
 
-    IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
+	IMMUTABLE VALUE VARIABLE maybe: Maybe OF integer = Some(41)
 
-    print(maybe.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n + 1).value_or(0))
+	print(maybe
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE n: integer) RETURNS IMMUTABLE VALUE integer THEN n +
+		1).value_or(0))
 
-    IMMUTABLE VALUE VARIABLE missing: Maybe OF integer = None
+	IMMUTABLE VALUE VARIABLE missing: Maybe OF integer = None
 
-    print(missing.is_none())
+	print(missing.is_none())
 END FUNCTION main
 ```
 
@@ -53,21 +57,21 @@ value, or returns `None` from an enclosing `Maybe`-returning
 function.
 
 ```freya run
-PRIVATE FUNCTION parse_positive(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND string:
-    IMMUTABLE VALUE VARIABLE value: integer = text.parse_integer() OTHERWISE ERROR
+PRIVATE FUNCTION parse_positive(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND
+	string:
+	IMMUTABLE VALUE VARIABLE value: integer = text.parse_integer() OTHERWISE ERROR
 
-    IF value LESS THAN OR EQUAL 0:
+	IF value LESS THAN OR EQUAL 0:
+		RETURN Failure("not positive")
+	END
 
-        RETURN Failure("not positive")
-    END
-
-    RETURN Success(value)
+	RETURN Success(value)
 END FUNCTION parse_positive
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(parse_positive("42").value_or(-1))
-    print(parse_positive("x").value_or(-1))
-    print(parse_positive("-3").is_failure())
+	print(parse_positive("42").value_or(-1))
+	print(parse_positive("x").value_or(-1))
+	print(parse_positive("-3").is_failure())
 END FUNCTION main
 ```
 
@@ -103,11 +107,11 @@ a failure reports both values.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    assert_eq(ARRAY 1, 2 END, ARRAY 1, 2 END)
-    assert_ne("freya", "other")
-    assert_true(3 GREATER THAN 2)
-    assert_false(3 LESS THAN 2)
-    print("all assertions passed")
+	assert_eq(ARRAY 1, 2 END, ARRAY 1, 2 END)
+	assert_ne("freya", "other")
+	assert_true(3 GREATER THAN 2)
+	assert_false(3 LESS THAN 2)
+	print("all assertions passed")
 END FUNCTION main
 ```
 
@@ -124,29 +128,30 @@ by `freya test`. There is no harness to import and no `main` to
 write for a test file.
 
 ```freya test
-PRIVATE FUNCTION clamp(IMMUTABLE VALUE value: integer, IMMUTABLE VALUE low: integer, IMMUTABLE VALUE high: integer) RETURNS IMMUTABLE VALUE integer:
-    IF value LESS THAN low:
-        RETURN low
-    END
+PRIVATE FUNCTION clamp(IMMUTABLE VALUE value: integer, IMMUTABLE VALUE low: integer,
+	IMMUTABLE VALUE high: integer) RETURNS IMMUTABLE VALUE integer:
+	IF value LESS THAN low:
+		RETURN low
+	END
 
-    IF value GREATER THAN high:
-        RETURN high
-    END
+	IF value GREATER THAN high:
+		RETURN high
+	END
 
-    RETURN value
+	RETURN value
 END FUNCTION clamp
 
 TEST "clamp inside range":
-    assert_eq(clamp(5, 0, 10), 5)
+	assert_eq(clamp(5, 0, 10), 5)
 END
 
 TEST "clamp above range":
-    assert_eq(clamp(42, 0, 10), 10)
-    assert_ne(clamp(42, 0, 10), 42)
+	assert_eq(clamp(42, 0, 10), 10)
+	assert_ne(clamp(42, 0, 10), 42)
 END
 
 TEST "not yet" skip:
-    assert_eq(clamp(1, 0, 10), 2)
+	assert_eq(clamp(1, 0, 10), 2)
 END
 ```
 
@@ -180,9 +185,9 @@ runtime errors explicit and located instead of crashes:
 
 ```freya runtime-error
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3 END
+	IMMUTABLE VALUE VARIABLE values: ARRAY OF integer = ARRAY 1, 2, 3 END
 
-    print(values AT 10)
+	print(values AT 10)
 END FUNCTION main
 ```
 

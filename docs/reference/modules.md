@@ -12,15 +12,15 @@ of the `containers` crate:
 FROM std IMPORT typing
 
 PUBLIC GENERIC STRUCTURE Box WHERE T: typing::AnyType:
-    PUBLIC MUTABLE VALUE FIELD value: T
+	PUBLIC MUTABLE VALUE FIELD value: T
 END STRUCTURE Box
 
 PUBLIC GENERIC FUNCTION identity(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE T:
-    RETURN value
+	RETURN value
 END FUNCTION identity
 
 PUBLIC GENERIC FUNCTION wrap(IMMUTABLE VALUE value: T) WHERE T: typing::AnyType RETURNS IMMUTABLE VALUE Box OF T:
-    RETURN NEW Box OF T(value: value)
+	RETURN NEW Box OF T(value: value)
 END FUNCTION wrap
 ```
 
@@ -30,9 +30,9 @@ The crate is declared in `build.frey`, beside the targets:
 FROM std IMPORT build
 
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
-    b.crate("containers", root: "containers.frey")
+	b.crate("containers", root: "containers.frey")
 
-    RETURN b.graph(ARRAY END)
+	RETURN b.graph(ARRAY END)
 END FUNCTION targets
 ```
 
@@ -42,11 +42,10 @@ Then `main.frey` imports the crate by name:
 FROM containers IMPORT containers
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
-        containers::wrap OF (containers::Box OF integer)(
-            NEW containers::Box OF integer(value: 42))
+	IMMUTABLE VALUE VARIABLE boxed: containers::Box OF (containers::Box OF integer) =
+		containers::wrap OF (containers::Box OF integer)(NEW containers::Box OF integer(value: 42))
 
-    print(containers::identity OF integer(boxed.value.value))
+	print(containers::identity OF integer(boxed.value.value))
 END FUNCTION main
 ```
 
@@ -283,8 +282,9 @@ This example is four files. `lib.frey` defines the declarations:
 ```freya file group=reference-reexport file=lib.frey
 PUBLIC IMMUTABLE VALUE CONSTANT ANSWER: integer = 42
 
-PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer, IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
-    RETURN a + b
+PUBLIC FUNCTION add(IMMUTABLE VALUE a: integer,
+	IMMUTABLE VALUE b: integer) RETURNS IMMUTABLE VALUE integer:
+	RETURN a + b
 END FUNCTION add
 ```
 
@@ -294,10 +294,10 @@ END FUNCTION add
 FROM std IMPORT build
 
 PUBLIC FUNCTION targets(IMMUTABLE VALUE b: build::Builder) RETURNS IMMUTABLE VALUE build::Graph:
-    b.crate("lib", root: "lib.frey")
-    b.crate("mid", root: "mid.frey")
+	b.crate("lib", root: "lib.frey")
+	b.crate("mid", root: "mid.frey")
 
-    RETURN b.graph(ARRAY END)
+	RETURN b.graph(ARRAY END)
 END FUNCTION targets
 ```
 
@@ -314,9 +314,9 @@ FROM mid IMPORT mid
 FROM mid IMPORT add AS sum
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(mid::add(1, 2))
-    print(sum(3, 4))
-    print(mid::ANSWER)
+	print(mid::add(1, 2))
+	print(sum(3, 4))
+	print(mid::ANSWER)
 END FUNCTION main
 ```
 

@@ -39,28 +39,35 @@ likewise.
 FROM std IMPORT iter
 
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(iter::take_while OF integer(
-        (0..100).map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x),
-        ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x LESS THAN 4).sum())
-    print(iter::drop_while OF integer(
-        ARRAY 1, 2, 3, 1 END.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x),
-        ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x LESS THAN 3).sum())
-    print(iter::scan OF integer AND integer(
-        ARRAY 1, 2, 3 END.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x), 0,
-        ANONYMOUS FUNCTION (IMMUTABLE VALUE acc: integer, IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN acc + x).collect() AT 2)
-    print(iter::range_step(0, 10, 3).sum())
-    print(iter::range_step(10, 0, -3).sum())
-    print(iter::repeat OF integer(7).take(3).sum())
-    print(iter::cycle OF integer(ARRAY 1, 2 END).take(5).sum())
-    print(len(iter::chunks OF integer(ARRAY 1, 2, 3, 4, 5 END, 2)))
-    print(len(iter::windows OF integer(ARRAY 1, 2, 3, 4 END, 3)))
-    print(iter::unique OF integer(ARRAY 1, 1, 2, 1, 3 END).sum())
+	print(iter::take_while OF integer((0..100)
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x),
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x LESS THAN 4)
+		.sum())
+	print(iter::drop_while OF integer(ARRAY 1, 2, 3, 1 END
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x),
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x LESS THAN 3)
+		.sum())
+	print(iter::scan OF integer AND
+		integer(ARRAY 1, 2, 3 END
+		.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN x),
+		0,
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE acc: integer,
+		IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE integer THEN acc + x).collect() AT 2)
+	print(iter::range_step(0, 10, 3).sum())
+	print(iter::range_step(10, 0, -3).sum())
+	print(iter::repeat OF integer(7).take(3).sum())
+	print(iter::cycle OF integer(ARRAY 1, 2 END).take(5).sum())
+	print(len(iter::chunks OF integer(ARRAY 1, 2, 3, 4, 5 END, 2)))
+	print(len(iter::windows OF integer(ARRAY 1, 2, 3, 4 END, 3)))
+	print(iter::unique OF integer(ARRAY 1, 1, 2, 1, 3 END).sum())
 
-    IMMUTABLE VALUE VARIABLE parts: (ARRAY OF integer, ARRAY OF integer) =
-        iter::partition OF integer(ARRAY 1, 2, 3, 4 END, ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x % 2 EQUAL 0)
+	IMMUTABLE VALUE VARIABLE parts: (ARRAY OF integer, ARRAY OF integer) =
+		iter::partition OF integer(ARRAY 1, 2, 3, 4 END,
+		ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE boolean THEN x %
+		2 EQUAL 0)
 
-    print(parts.0.sum())
-    print(parts.1.sum())
+	print(parts.0.sum())
+	print(parts.1.sum())
 END FUNCTION main
 ```
 

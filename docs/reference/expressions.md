@@ -128,11 +128,11 @@ expression, so a nested conditional groups in parentheses:
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(2 + 3 * 4)
-    print(2 ** 3 ** 2)
-    print(TRUE OR FALSE AND FALSE)
-    print(3 IN 1..4)
-    print(CHOOSE 1 / 0 WHEN FALSE OTHERWISE 42)
+	print(2 + 3 * 4)
+	print(2 ** 3 ** 2)
+	print(TRUE OR FALSE AND FALSE)
+	print(3 IN 1..4)
+	print(CHOOSE 1 / 0 WHEN FALSE OTHERWISE 42)
 END FUNCTION main
 ```
 
@@ -183,16 +183,16 @@ true
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    print(6 & 3)
-    print(1 << 10)
-    print(-16 >> 2)
-    print("ab" * 3)
+	print(6 & 3)
+	print(1 << 10)
+	print(-16 >> 2)
+	print("ab" * 3)
 
-    IMMUTABLE VALUE VARIABLE span: range = 2..=5
+	IMMUTABLE VALUE VARIABLE span: range = 2..=5
 
-    print(len(span))
-    print(5 IN span)
-    print(span EQUAL 2..=5)
+	print(len(span))
+	print(5 IN span)
+	print(span EQUAL 2..=5)
 END FUNCTION main
 ```
 
@@ -223,12 +223,12 @@ or the slice is a runtime error. String slice bounds count codepoints.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-    IMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
+	IMMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 1, 2, 3, 4 END
 
-    print(xs AT 1..3 AT 0)
-    print((xs AT 2..).sum())
-    print("hello" AT 1..4)
-    print("hello" AT ..2)
+	print(xs AT 1..3 AT 0)
+	print((xs AT 2..).sum())
+	print("hello" AT 1..4)
+	print("hello" AT..2)
 END FUNCTION main
 ```
 

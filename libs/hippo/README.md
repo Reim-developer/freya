@@ -24,10 +24,10 @@ FROM std IMPORT deps
 
 PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
 	d.package("app", version: "0.1.0")
-	IMMUTABLE VALUE VARIABLE hippo: deps::Dependency = d.git("hippo",
-		"https://github.com/Reim-developer/freya.git",
-		rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa",
-		subdir: "libs/hippo")
+
+	IMMUTABLE VALUE VARIABLE hippo: deps::Dependency =
+		d.git("hippo", "https://github.com/Reim-developer/freya.git",
+		rev: "42eca4a92cbbfa20d6e8ab59603e3efa8cd09faa", subdir: "libs/hippo")
 
 	RETURN d.manifest(ARRAY hippo END)
 END FUNCTION manifest
@@ -46,6 +46,7 @@ FROM hippo IMPORT hippo
 
 PRIVATE FUNCTION adds() RETURNS IMMUTABLE VALUE hippo::Outcome:
 	MUTABLE VALUE VARIABLE ctx: hippo::Context = hippo::context()
+
 	ctx.eq_integer("addition", 1 + 2, 3)
 	ctx.contains("substring", "hippopotamus", "popo")
 
