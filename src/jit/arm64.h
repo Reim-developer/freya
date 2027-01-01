@@ -231,6 +231,15 @@ static inline void freya_a64_mov_w_reg(FreyaJitEmit *gen, int rd,
                             ((uint32_t)rm << 16) | (uint32_t)rd);
 }
 
+/* and rd, rn, #31 (ubfm rd, rn, #0, #4): the inline
+   payload kind out of its marker, whose bit above the
+   five kind bits names a SHARED payload form. */
+static inline void freya_a64_mask_kind(FreyaJitEmit *gen, int rd,
+                                       int rn) {
+    freya_a64_insn(gen, UINT32_C(0xd3401000) |
+                            ((uint32_t)rn << 5) | (uint32_t)rd);
+}
+
 /* Loads and stores. The scaled forms take a non-negative offset
    that is a multiple of the access size; the unscaled forms take
    a signed byte offset in [-256, 255]. */

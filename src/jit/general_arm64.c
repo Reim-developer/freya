@@ -164,6 +164,13 @@ static void emit_deref_x9(Gen *gen) {
     freya_a64_patch_here(gen, have);
 }
 
+/* Decode the inline payload kind from the marker in x10,
+   mirroring emit_marker_kind_eax in general.c. */
+static void emit_marker_kind_x10(Gen *gen) {
+    freya_a64_sub_imm(gen, 10, 10, 1, 17);
+    freya_a64_mask_kind(gen, 10, 10); /* payload kind */
+}
+
 /* Retain the inline enumeration payload whose marker sits
    at [x20+marker_disp] and whose word sits at
    [x20+bits_disp], mirroring emit_retain_inline_payload in
@@ -176,7 +183,7 @@ static void emit_retain_inline_payload(Gen *gen, int marker_disp,
     size_t done[4];
     size_t i;
     freya_a64_ldur_w(gen, 10, TOP, marker_disp);
-    freya_a64_sub_imm(gen, 10, 10, 1, 17); /* payload kind */
+    emit_marker_kind_x10(gen);
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
     done[0] = freya_a64_b_cond(gen, FREYA_A64_LO);
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_RANGE);
@@ -213,7 +220,7 @@ static void emit_release_easy_check(Gen *gen, int kind_disp,
     size_t i;
     freya_a64_ldur_w(gen, 10, TOP, kind_disp);
     if (kind_is_marker) {
-        freya_a64_sub_imm(gen, 10, 10, 1, 17); /* payload kind */
+        emit_marker_kind_x10(gen);
     }
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
     done[0] = freya_a64_b_cond(gen, FREYA_A64_LO);
@@ -269,7 +276,7 @@ static void emit_release_easy_dec(Gen *gen, int kind_disp,
     size_t i;
     freya_a64_ldur_w(gen, 10, TOP, kind_disp);
     if (kind_is_marker) {
-        freya_a64_sub_imm(gen, 10, 10, 1, 17);
+        emit_marker_kind_x10(gen);
     }
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
     done[0] = freya_a64_b_cond(gen, FREYA_A64_LO);
@@ -493,7 +500,9 @@ static void emit_release_slot_x9(Gen *gen) {
         size_t heap = freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_ldr_w(gen, 10, 9, 4); /* inline marker */
         helper[4] = freya_a64_cbz_w(gen, 10); /* slotted */
-        freya_a64_sub_imm(gen, 10, 10, 1, 17); /* payload kind */
+        freya_a64_sub_imm(gen, 12, 10, 1, 17);
+        freya_a64_lsr_imm(gen, 12, 12, 5); /* SHARED form */
+        emit_marker_kind_x10(gen);
         freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
         zero[3] = freya_a64_b_cond(gen, FREYA_A64_LO);
         freya_a64_cmp_imm(gen, 10, FREYA_TYPE_RANGE);
@@ -517,7 +526,7 @@ static void emit_release_slot_x9(Gen *gen) {
         freya_a64_ldr(gen, 11, 9, 24); /* payload object */
         freya_a64_str(gen, 11, 9, 8);
         freya_a64_str_w(gen, 10, 9, 0);
-        freya_a64_str_w(gen, 31, 9, 4);
+        freya_a64_str_w(gen, 12, 9, 4); /* SHARED form */
         freya_a64_stp(gen, 31, 31, 9, 16);
         heap_path = freya_a64_b_local(gen);
         freya_a64_patch_here(gen, heap);
@@ -678,7 +687,7 @@ static void emit_store_value_x9(Gen *gen, int value_disp,
     slow = freya_a64_b_cond(gen, FREYA_A64_NE);
     freya_a64_ldr_w(gen, 10, 9, 4); /* inline marker */
     slow2 = freya_a64_cbz_w(gen, 10); /* slotted */
-    freya_a64_sub_imm(gen, 10, 10, 1, 17); /* payload kind */
+    emit_marker_kind_x10(gen);
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRING);
     inline_old3 = freya_a64_b_cond(gen, FREYA_A64_LO);
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_PTR);
@@ -1110,12 +1119,15 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
                    The root local keeps its enumeration, so a
                    heap payload retains here. */
                 freya_a64_ldr_w(gen, 10, 9, 4);
-                freya_a64_sub_imm(gen, 10, 10, 1, 17);
+                freya_a64_sub_imm(gen, 13, 10, 1, 17);
+                freya_a64_lsr_imm(gen, 13, 13, 5);
+                /* SHARED form */
+                emit_marker_kind_x10(gen);
                 freya_a64_ldr(gen, 11, 9, 24); /* payload word */
                 freya_a64_sub_imm(gen, 12, TOP,
                                   (uint64_t)indexes * 32, 17);
                 freya_a64_str_w(gen, 10, 12, 0);
-                freya_a64_str_w(gen, 31, 12, 4);
+                freya_a64_str_w(gen, 13, 12, 4); /* SHARED form */
                 freya_a64_str(gen, 11, 12, 8);
                 {
                     size_t retain_done[4];
@@ -1899,10 +1911,12 @@ static void emit_enum_payload_inline(Gen *gen) {
     fused_path = emit_fused_marker_branch(gen, 10);
     /* Decode the inline payload in place. */
     freya_a64_ldur_w(gen, 10, TOP, -28);
-    freya_a64_sub_imm(gen, 10, 10, 1, 17);
+    freya_a64_sub_imm(gen, 12, 10, 1, 17);
+    freya_a64_lsr_imm(gen, 12, 12, 5); /* SHARED form */
+    emit_marker_kind_x10(gen);
     freya_a64_ldur(gen, 11, TOP, -8); /* payload bits */
     freya_a64_stur_w(gen, 10, TOP, -32);
-    freya_a64_stur_w(gen, 31, TOP, -28);
+    freya_a64_stur_w(gen, 12, TOP, -28); /* SHARED form */
     freya_a64_stur(gen, 11, TOP, -24);
     freya_a64_stp(gen, 31, 31, TOP, -16);
     next = freya_a64_b_local(gen);
@@ -1923,7 +1937,7 @@ static void emit_enum_payload_inline(Gen *gen) {
    emit_build_enum_inline in general.c. */
 static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
                                    uint16_t variant) {
-    size_t helper[3];
+    size_t helper[2];
     size_t inline_path[4];
     size_t next;
     size_t not_bool;
@@ -1932,9 +1946,6 @@ static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
     size_t not_char;
     size_t not_void;
     size_t i;
-    freya_a64_ldur_w(gen, 10, TOP, -28); /* SHARED form */
-    freya_a64_cmp_imm(gen, 10, 1);
-    helper[2] = freya_a64_b_cond(gen, FREYA_A64_EQ);
     freya_a64_ldur_w(gen, 10, TOP, -32); /* payload kind */
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
     inline_path[0] = freya_a64_b_cond(gen, FREYA_A64_LS);
@@ -1975,6 +1986,33 @@ static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
     not_void = freya_a64_b_cond(gen, FREYA_A64_NE);
     freya_a64_mov_reg(gen, 11, 31);
     freya_a64_patch_here(gen, not_void);
+    /* A SHARED array, map, set, or dynamic payload adds
+       the marker offset, mirroring general.c; the form
+       word is read before the marker overwrites it. */
+    {
+        size_t shared[3];
+        size_t marker;
+        size_t not_shared;
+        size_t s;
+        freya_a64_ldur_w(gen, 12, TOP, -28); /* SHARED form */
+        freya_a64_cmp_imm(gen, 12, 1);
+        marker = freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
+        shared[0] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_MAP);
+        shared[1] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_SET);
+        shared[2] = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_DYNAMIC);
+        not_shared = freya_a64_b_cond(gen, FREYA_A64_NE);
+        for (s = 0; s < 3; s++) {
+            freya_a64_patch_here(gen, shared[s]);
+        }
+        freya_a64_add_imm(gen, 10, 10, FREYA_ENUM_INLINE_SHARED,
+                          17);
+        freya_a64_patch_here(gen, not_shared);
+        freya_a64_patch_here(gen, marker);
+    }
     freya_a64_add_imm(gen, 10, 10, 1, 17);
     freya_a64_stur_w(gen, 10, TOP, -28); /* marker */
     freya_a64_mov_imm64(gen, 10, (uint64_t)decl);
@@ -1987,7 +2025,6 @@ static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
     next = freya_a64_b_local(gen);
     freya_a64_patch_here(gen, helper[0]);
     freya_a64_patch_here(gen, helper[1]);
-    freya_a64_patch_here(gen, helper[2]);
     emit_sp_call_ptr_imm(gen, (uintptr_t)&freya_jit_build_enum,
                          decl, variant);
     freya_a64_patch_here(gen, next);
@@ -2156,10 +2193,12 @@ static int emit_core_method_enum_inline(Gen *gen,
         emit_release_easy(gen, -32, -24, 0, helper,
                           &helper_count);
         freya_a64_ldur_w(gen, 10, TOP, -60); /* marker */
-        freya_a64_sub_imm(gen, 10, 10, 1, 17);
+        freya_a64_sub_imm(gen, 12, 10, 1, 17);
+        freya_a64_lsr_imm(gen, 12, 12, 5); /* SHARED form */
+        emit_marker_kind_x10(gen);
         freya_a64_ldur(gen, 11, TOP, -40); /* payload word */
         freya_a64_stur_w(gen, 10, TOP, -64);
-        freya_a64_stur_w(gen, 31, TOP, -60);
+        freya_a64_stur_w(gen, 12, TOP, -60); /* SHARED form */
         freya_a64_stur(gen, 11, TOP, -56);
         freya_a64_stp(gen, 31, 31, TOP, -48);
         done = freya_a64_b_local(gen);
@@ -2304,11 +2343,16 @@ static void emit_hash_mix_x0(Gen *gen) {
 
 /* Check that the value at x0 rides the option inline word,
    mirroring emit_option_payload_check in general.c. The
-   value kind lands in w1. */
+   value kind lands in w1 and the SHARED marker offset in
+   x4, which the retain and normalize steps preserve. */
 static void emit_option_payload_check(Gen *gen, size_t *helper,
-                                      size_t *helper_count) {
+                                      size_t *helper_count,
+                                      size_t *wide,
+                                      size_t *wide_count) {
     size_t shared[3];
+    size_t shared_kind[3];
     size_t ok;
+    size_t not_shared;
     size_t i;
     freya_a64_ldr_w(gen, 1, 0, 0); /* kind */
     freya_a64_cmp_imm(gen, 1, FREYA_TYPE_ARRAY);
@@ -2316,8 +2360,13 @@ static void emit_option_payload_check(Gen *gen, size_t *helper,
     freya_a64_cmp_imm(gen, 1, FREYA_TYPE_FUNCTION);
     shared[1] = freya_a64_b_cond(gen, FREYA_A64_EQ);
     freya_a64_cmp_imm(gen, 1, FREYA_TYPE_ITERATOR);
-    helper[(*helper_count)++] =
-        freya_a64_b_cond(gen, FREYA_A64_LO);
+    if (wide != NULL) {
+        wide[(*wide_count)++] =
+            freya_a64_b_cond(gen, FREYA_A64_LO);
+    } else {
+        helper[(*helper_count)++] =
+            freya_a64_b_cond(gen, FREYA_A64_LO);
+    }
     freya_a64_cmp_imm(gen, 1, FREYA_TYPE_PTR);
     shared[2] = freya_a64_b_cond(gen, FREYA_A64_LS);
     freya_a64_cmp_imm(gen, 1, FREYA_TYPE_CALLBACK);
@@ -2326,21 +2375,23 @@ static void emit_option_payload_check(Gen *gen, size_t *helper,
     for (i = 0; i < 3; i++) {
         freya_a64_patch_here(gen, shared[i]);
     }
+    freya_a64_mov_reg(gen, 4, 31); /* bare form */
     freya_a64_ldr_w(gen, 2, 0, 4); /* form */
     freya_a64_cmp_imm(gen, 2, 1);
     ok = freya_a64_b_cond(gen, FREYA_A64_NE);
     freya_a64_cmp_imm(gen, 1, FREYA_TYPE_ARRAY);
-    helper[(*helper_count)++] =
-        freya_a64_b_cond(gen, FREYA_A64_EQ);
+    shared_kind[0] = freya_a64_b_cond(gen, FREYA_A64_EQ);
     freya_a64_cmp_imm(gen, 1, FREYA_TYPE_MAP);
-    helper[(*helper_count)++] =
-        freya_a64_b_cond(gen, FREYA_A64_EQ);
+    shared_kind[1] = freya_a64_b_cond(gen, FREYA_A64_EQ);
     freya_a64_cmp_imm(gen, 1, FREYA_TYPE_SET);
-    helper[(*helper_count)++] =
-        freya_a64_b_cond(gen, FREYA_A64_EQ);
+    shared_kind[2] = freya_a64_b_cond(gen, FREYA_A64_EQ);
     freya_a64_cmp_imm(gen, 1, FREYA_TYPE_DYNAMIC);
-    helper[(*helper_count)++] =
-        freya_a64_b_cond(gen, FREYA_A64_EQ);
+    not_shared = freya_a64_b_cond(gen, FREYA_A64_NE);
+    for (i = 0; i < 3; i++) {
+        freya_a64_patch_here(gen, shared_kind[i]);
+    }
+    freya_a64_mov_imm32(gen, 4, FREYA_ENUM_INLINE_SHARED);
+    freya_a64_patch_here(gen, not_shared);
     freya_a64_patch_here(gen, ok);
 }
 
@@ -2468,6 +2519,8 @@ static int emit_collection_probe_inline(
     int value_disp;
     size_t helper[64];
     size_t helper_count = 0;
+    size_t wide[2];
+    size_t wide_count = 0;
     size_t found[12];
     size_t found_count = 0;
     size_t cont[16];
@@ -3014,10 +3067,13 @@ static int emit_collection_probe_inline(
     if (method == FREYA_CORE_MAP_GET || method < 0) {
         freya_a64_mov_reg(gen, 9, 0); /* entry */
         freya_a64_add_imm(gen, 0, 9, 32, 17);
-        emit_option_payload_check(gen, helper, &helper_count);
+        emit_option_payload_check(gen, helper, &helper_count,
+                                  wide, &wide_count);
         emit_option_payload_retain(gen);
         if (method == FREYA_CORE_MAP_GET) {
             emit_option_payload_normalize(gen);
+            freya_a64_alu_reg(gen, FREYA_A64_ADD, 0, 0, 4);
+            /* kind plus SHARED offset */
             freya_a64_mov_reg(gen, 16, 0);
         }
         emit_release_easy_dec(gen, result_disp,
@@ -3041,8 +3097,11 @@ static int emit_collection_probe_inline(
     } else if (method == FREYA_CORE_MAP_INSERT) {
         freya_a64_mov_reg(gen, 9, 0); /* entry */
         freya_a64_add_imm(gen, 0, 9, 32, 17);
-        emit_option_payload_check(gen, helper, &helper_count);
+        emit_option_payload_check(gen, helper, &helper_count,
+                                  NULL, NULL);
         emit_option_payload_normalize(gen);
+        freya_a64_alu_reg(gen, FREYA_A64_ADD, 0, 0, 4);
+        /* kind plus SHARED offset */
         freya_a64_mov_reg(gen, 16, 0);
         emit_release_easy_check(gen, key_disp, key_disp + 8, 0,
                                 helper, &helper_count);
@@ -3084,8 +3143,10 @@ static int emit_collection_probe_inline(
         if (is_map) {
             freya_a64_add_imm(gen, 0, 9, 32, 17);
             emit_option_payload_check(gen, helper,
-                                      &helper_count);
+                                      &helper_count, NULL, NULL);
             emit_option_payload_normalize(gen);
+            freya_a64_alu_reg(gen, FREYA_A64_ADD, 0, 0, 4);
+            /* kind plus SHARED offset */
             freya_a64_mov_reg(gen, 16, 0);
         }
         freya_a64_ldur(gen, 0, TOP, result_disp + 8);
@@ -3142,6 +3203,29 @@ static int emit_collection_probe_inline(
     freya_a64_sub_imm(gen, TOP, TOP, (uint64_t)argc * 32 - 32,
                       17);
     next[next_count++] = freya_a64_b_local(gen);
+    if (wide_count > 0) {
+        size_t skip_drain;
+        for (i = 0; i < wide_count; i++) {
+            freya_a64_patch_here(gen, wide[i]);
+        }
+        /* x0 names the stored wider value, mirroring the
+           wide result helper call in general.c. */
+        freya_a64_mov_reg(gen, 1, 0); /* stored */
+        freya_a64_sub_imm(gen, 0, TOP,
+                          (uint64_t)-result_disp, 17);
+        /* operand slots */
+        freya_a64_mov_imm64(gen, 2,
+                            method < 0 ? 0 : (uint64_t)decl);
+        emit_call(gen, (uintptr_t)&freya_jit_option_wide);
+        freya_a64_sub_imm(gen, TOP, TOP, 32, 17);
+        freya_a64_ldr(gen, 9, CTX, 56); /* finalizers pointer */
+        freya_a64_ldr(gen, 10, 9, 0);
+        skip_drain = freya_a64_cbz(gen, 10);
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_drain, 0,
+                         offset, locals, depth - 1);
+        freya_a64_patch_here(gen, skip_drain);
+        next[next_count++] = freya_a64_b_local(gen);
+    }
     for (i = 0; i < helper_count; i++) {
         freya_a64_patch_here(gen, helper[i]);
     }

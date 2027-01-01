@@ -817,15 +817,18 @@ FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
     value.kind = FREYA_TYPE_ENUM;
     value.enum_decl = decl;
     value.enum_variant = variant;
-    if (freya_value_enum_payload_is_single_word(payload.kind) &&
-        !freya_value_is_shared(&payload)) {
+    if (freya_value_enum_payload_is_single_word(payload.kind)) {
         /* No slot, no allocation, no collector hook: the
-           payload rides in the value, and retain and
-           release adjust only its refcount. JSON conversion
-           builds every variant this way, so a document
-           allocates no payload slots at all. */
+           payload rides in the value, a SHARED form in the
+           marker offset, and retain and release adjust
+           only its refcount. JSON conversion builds every
+           variant this way, so a document allocates no
+           payload slots at all. */
         value.value_aux =
-            (uint32_t)payload.kind + 1;
+            (uint32_t)payload.kind + 1 +
+            (freya_value_is_shared(&payload)
+                 ? FREYA_ENUM_INLINE_SHARED
+                 : 0);
         value.enum_inline_bits = enum_inline_bits(payload);
         return value;
     }

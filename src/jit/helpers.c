@@ -791,6 +791,30 @@ void freya_jit_build_enum(FreyaValue *sp, const FreyaIrEnumDecl *decl,
     sp[-1] = freya_value_enum(decl, variant, sp[-1]);
 }
 
+/* The wider-payload map get and get_or probe result, as
+   declared in jit.h. The result is built before either
+   operand releases, exactly as the VM get retains the
+   stored value and builds its option result before
+   releasing the receiver and key, and it lands in the
+   receiver slot before the releases so a collection a
+   release triggers sees it as an owned operand root.
+   The key slot voids before its release for the same
+   stale-edge reason. */
+void freya_jit_option_wide(FreyaValue *slots,
+                           const FreyaValue *stored,
+                           const FreyaIrEnumDecl *decl) {
+    FreyaValue receiver = slots[0];
+    FreyaValue key = slots[1];
+    FreyaValue result = freya_value_retain(*stored);
+    if (decl != NULL) {
+        result = freya_value_enum(decl, 0, result);
+    }
+    slots[0] = result;
+    slots[1] = freya_value_void();
+    freya_value_release(receiver);
+    freya_value_release(key);
+}
+
 void freya_jit_build_struct(FreyaValue *sp,
                             const FreyaIrStructDecl *decl,
                             const uint8_t *fields, uint16_t count) {

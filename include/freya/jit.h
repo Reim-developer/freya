@@ -254,6 +254,17 @@ void freya_jit_build_array(FreyaValue *sp, uint16_t count);
 void freya_jit_build_tuple(FreyaValue *sp, uint16_t count);
 void freya_jit_build_enum(FreyaValue *sp, const FreyaIrEnumDecl *decl,
                           uint16_t variant);
+/* The wider-payload map get and get_or probe result: the
+   inline probe already located the entry, so this retains
+   the stored value it names, wraps it in the option
+   declaration for a get (a null declaration for get_or,
+   whose result is the value itself), lands the result in
+   the receiver slot, and releases the receiver and key
+   operands in the VM's order. Generated code drains any
+   finalizer the allocation or releases queued. */
+void freya_jit_option_wide(FreyaValue *slots,
+                           const FreyaValue *stored,
+                           const FreyaIrEnumDecl *decl);
 void freya_jit_build_struct(FreyaValue *sp,
                             const FreyaIrStructDecl *decl,
                             const uint8_t *fields, uint16_t count);
