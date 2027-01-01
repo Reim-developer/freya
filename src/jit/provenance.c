@@ -40,7 +40,12 @@
    earlier one takes that earlier filling's guard instead
    of guard-missing every guard into the shared helper on
    every iteration; a filling past the eight named still
-   guard-misses every guard. The guards run in that same
+   guard-misses every guard. One slot search collects up
+   to FREYA_JIT_PROVENANCE_MAX_FILLINGS distinct fillings
+   behind a hash index before it stops scanning filling
+   callers, so frequency, not program position among the
+   first few dozen distinct fillings, decides the guards
+   until that bound. The guards run in that same
    order, so the most frequent filling pays no miss and
    each later filling pays one guard check per earlier
    candidate - a few comparisons against the shared
@@ -125,12 +130,18 @@ typedef struct {
    can take its guard, bounded like the filling search. */
 #define FREYA_JIT_PROVENANCE_MAX_RETURNS 32
 /* Distinct fillings one slot search collects before it
-   stops scanning filling callers: past the eight guards,
-   so a frequent ninth filling is seen and counted, and
+   stops scanning filling callers: far past the eight
+   guards, so a frequent filling behind dozens of
+   distinct earlier fillings is still seen, counted, and
+   can take a guard from a filling seen once, and
    bounded so the search stays a compile-time profile,
    not a program scan per slot. A filling past this many
-   distinct fillings of one slot is not collected. */
-#define FREYA_JIT_PROVENANCE_MAX_FILLINGS 32
+   distinct fillings of one slot is not collected. The
+   collected entries live on the heap behind a hash
+   index, so collecting this many distinct fillings
+   costs neither C stack per nested search nor a linear
+   coalescing scan per filling site. */
+#define FREYA_JIT_PROVENANCE_MAX_FILLINGS 256
 /* Filling weights saturate here: past it, one more
    filling site cannot change which guards a candidate
    wins, and a chain of resolutions cannot inflate a
@@ -221,8 +232,18 @@ typedef struct {
     int32_t function;
     int32_t slot;
     int capture;
-    ProvEntry entries[FREYA_JIT_PROVENANCE_MAX_FILLINGS];
+    /* Distinct entries collected so far, heap held and
+       handed to the slot frame when the search ends. */
+    ProvEntry *entries;
     size_t count;
+    size_t capacity;
+    /* Open-addressing index into entries by entry hash,
+       -1 for an empty bucket, or NULL when allocation
+       failed and coalescing falls back to a linear scan
+       over the same entries. */
+    int32_t *buckets;
+    size_t bucket_count;
+    int hash_failed;
 } ProvCollect;
 
 static ProvEntry prov_unknown(void) {
@@ -1327,7 +1348,9 @@ static ProvSlot *provenance_slot_record(Provenance *provenance,
 
 typedef struct {
     size_t record;
-    ProvEntry raw[FREYA_JIT_PROVENANCE_MAX_FILLINGS];
+    /* The collected distinct fillings, owned by the
+       frame and freed when it completes. */
+    ProvEntry *raw;
     size_t raw_count;
     size_t next;
     int collected;
@@ -1396,6 +1419,7 @@ static ProvSet provenance_slot_set(Provenance *provenance,
             frame = &stack[stack_count++];
             frame->record =
                 (size_t)(record - provenance->slots);
+            frame->raw = NULL;
             frame->raw_count = 0;
             frame->next = 0;
             frame->collected = 0;
@@ -1438,9 +1462,9 @@ static ProvSet provenance_slot_set(Provenance *provenance,
                 }
             }
             frame = &stack[stack_count - 1];
+            frame->raw = collect.entries;
             frame->raw_count = collect.count;
-            memcpy(frame->raw, collect.entries,
-                   collect.count * sizeof *frame->raw);
+            free(collect.buckets);
             frame->collected = 1;
             continue;
         }
@@ -1451,6 +1475,8 @@ static ProvSet provenance_slot_set(Provenance *provenance,
             slot_record->set = frame->result;
             slot_record->state = 2;
             result = frame->result;
+            free(frame->raw);
+            frame->raw = NULL;
             stack_count--;
             if (stack_count == 0) {
                 break;
@@ -1491,6 +1517,7 @@ static ProvSet provenance_slot_set(Provenance *provenance,
             frame = &stack[stack_count++];
             frame->record =
                 (size_t)(next_record - provenance->slots);
+            frame->raw = NULL;
             frame->raw_count = 0;
             frame->next = 0;
             frame->collected = 0;
@@ -1513,39 +1540,231 @@ static ProvSet provenance_slot_set(Provenance *provenance,
             slot_record->set = frame->result;
             slot_record->state = 2;
         }
+        free(frame->raw);
     }
     free(stack);
     return result;
 }
 
+/* The hash one collected filling coalesces by. It
+   covers exactly what prov_entry_same compares - the
+   candidate, owner, slot, dynamic marker, and the place
+   descriptor recursively with its map keys - and
+   nothing it ignores, such as weight or a constant the
+   entry carries, so two entries the comparison calls
+   the same filling always hash alike and land in one
+   bucket chain. The walk is truncated in depth, in
+   descriptors visited, and in elements per descriptor:
+   truncation is deterministic, so equal descriptors
+   still hash alike, and a collision past the truncation
+   only costs the full comparison in the probe. */
+static uint64_t prov_hash_mix(uint64_t hash, uint64_t value) {
+    hash ^= value + UINT64_C(0x9e3779b97f4a7c15) +
+            (hash << 6) + (hash >> 2);
+    return hash;
+}
+
+static uint64_t prov_entry_hash_budget(Provenance *provenance,
+                                       ProvEntry entry,
+                                       unsigned depth,
+                                       size_t *budget);
+
+static uint64_t prov_place_hash_budget(Provenance *provenance,
+                                       int32_t place_index,
+                                       unsigned depth,
+                                       size_t *budget) {
+    ProvPlace *place;
+    uint64_t hash;
+    size_t i;
+    size_t hashed;
+    if (place_index < 0) {
+        return prov_hash_mix(UINT64_C(0x51ab3f),
+                             (uint64_t)(place_index + 2));
+    }
+    if ((size_t)place_index >= provenance->place_count ||
+        depth > 32 || *budget == 0) {
+        return UINT64_C(0x9e3779b97f4a7c15);
+    }
+    (*budget)--;
+    place = &provenance->places[place_index];
+    hash = prov_hash_mix((uint64_t)place->count,
+                         place->keys != NULL ? 1 : 0);
+    hashed = place->count < 16 ? place->count : 16;
+    for (i = 0; i < hashed; i++) {
+        hash = prov_hash_mix(
+            hash, prov_entry_hash_budget(provenance,
+                                         place->elems[i],
+                                         depth + 1, budget));
+        if (place->keys != NULL) {
+            ProvEntry key = place->keys[i];
+            size_t at;
+            size_t bytes = key.const_str_len < 64
+                               ? key.const_str_len
+                               : 64;
+            hash = prov_hash_mix(hash, key.has_const ? 1 : 0);
+            hash = prov_hash_mix(hash,
+                                 (uint64_t)key.const_int);
+            hash = prov_hash_mix(
+                hash, key.has_const_str ? 1 : 0);
+            hash = prov_hash_mix(hash,
+                                 (uint64_t)key.const_str_len);
+            for (at = 0; key.has_const_str &&
+                         key.const_str != NULL && at < bytes;
+                 at++) {
+                hash = prov_hash_mix(
+                    hash, (uint8_t)key.const_str[at]);
+            }
+        }
+    }
+    return hash;
+}
+
+static uint64_t prov_entry_hash_budget(Provenance *provenance,
+                                       ProvEntry entry,
+                                       unsigned depth,
+                                       size_t *budget) {
+    uint64_t hash = prov_hash_mix((uint64_t)(uint32_t)entry.prov,
+                                  (uint64_t)(uint32_t)entry.owner);
+    hash = prov_hash_mix(hash, (uint64_t)(uint32_t)entry.slot);
+    hash = prov_hash_mix(hash, entry.dynamic ? 1 : 0);
+    hash = prov_hash_mix(hash,
+                         prov_place_hash_budget(
+                             provenance, entry.place, depth,
+                             budget));
+    return hash;
+}
+
+static uint64_t prov_entry_hash(Provenance *provenance,
+                                ProvEntry entry) {
+    size_t budget = 64;
+    return prov_entry_hash_budget(provenance, entry, 0,
+                                  &budget);
+}
+
+/* Grows the collect hash index to twice its buckets and
+   rehashes the entries already collected into it. On
+   allocation failure the index is dropped and
+   coalescing falls back to the linear scan, so a failed
+   allocation costs compile time, never a candidate. */
+static int prov_collect_grow_buckets(Provenance *provenance,
+                                     ProvCollect *collect) {
+    size_t capacity = collect->bucket_count == 0
+                          ? 64
+                          : collect->bucket_count * 2;
+    int32_t *buckets =
+        (int32_t *)malloc(capacity * sizeof *buckets);
+    size_t i;
+    if (buckets == NULL) {
+        free(collect->buckets);
+        collect->buckets = NULL;
+        collect->bucket_count = 0;
+        collect->hash_failed = 1;
+        return 0;
+    }
+    for (i = 0; i < capacity; i++) {
+        buckets[i] = -1;
+    }
+    for (i = 0; i < collect->count; i++) {
+        size_t at = (size_t)prov_entry_hash(
+                        provenance, collect->entries[i]) &
+                    (capacity - 1);
+        while (buckets[at] >= 0) {
+            at = (at + 1) & (capacity - 1);
+        }
+        buckets[at] = (int32_t)i;
+    }
+    free(collect->buckets);
+    collect->buckets = buckets;
+    collect->bucket_count = capacity;
+    return 1;
+}
+
 /* Collects one filling of the searched slot. A filling
    already collected gains frequency instead of a second
    entry, even once the distinct bound is full, so the
-   count is every filling site the scan reached. */
+   count is every filling site the scan reached.
+   Coalescing probes the hash index, so a filling site
+   pays the full place comparison only against entries
+   that hash alike instead of against every distinct
+   filling collected before it. */
 static void prov_collect(Provenance *provenance,
                          ProvCollect *collect, int32_t function,
                          int32_t slot, int capture,
                          ProvEntry entry) {
     size_t i;
+    size_t bucket = 0;
+    int hashed = 0;
     if (collect == NULL || collect->function != function ||
         collect->slot != slot || collect->capture != capture ||
         !prov_informative(entry)) {
         return;
     }
-    for (i = 0; i < collect->count; i++) {
-        ProvEntry seen = collect->entries[i];
-        if (seen.owner == entry.owner &&
-            seen.slot == entry.slot &&
-            prov_entry_same(provenance, seen, entry)) {
-            collect->entries[i].weight = prov_weight_sum(
-                prov_weight(seen), prov_weight(entry));
-            return;
+    if (collect->buckets == NULL && !collect->hash_failed) {
+        prov_collect_grow_buckets(provenance, collect);
+    }
+    if (collect->buckets != NULL) {
+        size_t mask = collect->bucket_count - 1;
+        bucket = (size_t)prov_entry_hash(provenance, entry) &
+                 mask;
+        while (collect->buckets[bucket] >= 0) {
+            ProvEntry seen =
+                collect->entries[collect->buckets[bucket]];
+            if (seen.owner == entry.owner &&
+                seen.slot == entry.slot &&
+                prov_entry_same(provenance, seen, entry)) {
+                collect->entries[collect->buckets[bucket]]
+                    .weight = prov_weight_sum(
+                    prov_weight(seen), prov_weight(entry));
+                return;
+            }
+            bucket = (bucket + 1) & mask;
+        }
+        hashed = 1;
+    } else {
+        for (i = 0; i < collect->count; i++) {
+            ProvEntry seen = collect->entries[i];
+            if (seen.owner == entry.owner &&
+                seen.slot == entry.slot &&
+                prov_entry_same(provenance, seen, entry)) {
+                collect->entries[i].weight = prov_weight_sum(
+                    prov_weight(seen), prov_weight(entry));
+                return;
+            }
         }
     }
     if (collect->count >= FREYA_JIT_PROVENANCE_MAX_FILLINGS) {
         return;
     }
+    if (collect->count == collect->capacity) {
+        size_t capacity = collect->capacity == 0
+                              ? 32
+                              : collect->capacity * 2;
+        ProvEntry *grown = (ProvEntry *)realloc(
+            collect->entries, capacity * sizeof *grown);
+        if (grown == NULL) {
+            return;
+        }
+        collect->entries = grown;
+        collect->capacity = capacity;
+    }
+    if (hashed &&
+        (collect->count + 1) * 2 > collect->bucket_count) {
+        if (prov_collect_grow_buckets(provenance, collect)) {
+            size_t mask = collect->bucket_count - 1;
+            bucket = (size_t)prov_entry_hash(provenance,
+                                             entry) &
+                     mask;
+            while (collect->buckets[bucket] >= 0) {
+                bucket = (bucket + 1) & mask;
+            }
+        } else {
+            hashed = 0;
+        }
+    }
     entry.weight = prov_weight(entry);
+    if (hashed) {
+        collect->buckets[bucket] = (int32_t)collect->count;
+    }
     collect->entries[collect->count++] = entry;
 }
 

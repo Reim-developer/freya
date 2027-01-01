@@ -24,6 +24,20 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A guarded candidate search now collects up to 256
+  distinct fillings of a parameter, capture, or trait
+  self slot, coalesced through a hash index, where it
+  stopped at the first 32: a frequent closure or
+  concrete type behind dozens of distinct earlier
+  fillings is counted and can take a guard from a
+  filling seen once, instead of guard-missing every
+  guard into the shared helper on every call. The
+  guard remains the authority: a filling past the
+  collected bound, an evicted filling, and a value
+  swapped for a type no filling named guard-miss into
+  the shared path with exact results, and error and
+  defer behavior inside the splice is unchanged.
+
 - A trait method delegating to a dynamic field now
   splices the inner call for every inner concrete type
   its fillings hold, not only the first filling's: a
