@@ -218,17 +218,31 @@ static const char *jit_error_message(int code) {
     }
 }
 
+/* Consumes the recorded JIT error: it becomes the VM
+   diagnostic exactly once, and the context field clears
+   whether or not a diagnostic was added. Deferred
+   cleanups and finalizers run with the VM failure
+   cleared under the original outcome, and a cleanup that
+   enters native code - a dynamic get in a DEFER, say -
+   must not re-translate the stale error on its return
+   and fail before its own result is observed. A
+   VM_FAILED record needs no diagnostic (the helper
+   already set the VM failure) and clears the same way,
+   so scalar native code checking the field after a call
+   sees only an error that call recorded. */
 void freya_vm_translate_jit_error(FreyaVm *vm) {
-    if (vm->jit_ctx.error_code != FREYA_JIT_OK &&
-        vm->jit_ctx.error_code != FREYA_JIT_ERROR_VM_FAILED &&
-        !vm->failed) {
+    int code = vm->jit_ctx.error_code;
+    if (code == FREYA_JIT_OK) {
+        return;
+    }
+    vm->jit_ctx.error_code = FREYA_JIT_OK;
+    if (code != FREYA_JIT_ERROR_VM_FAILED && !vm->failed) {
         const FreyaCompiledFunction *function =
             &vm->program->functions[vm->jit_ctx.error_function];
         freya_vm_runtime_error_at(
             vm, function,
             function->chunk.spans[vm->jit_ctx.error_offset],
-            jit_error_diag_code(vm->jit_ctx.error_code),
-            jit_error_message(vm->jit_ctx.error_code));
+            jit_error_diag_code(code), jit_error_message(code));
     }
 }
 

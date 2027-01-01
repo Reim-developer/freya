@@ -24,6 +24,15 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A deferred cleanup that entered native code after a JIT
+  error - a dynamic `get` in a `DEFER` after an inlined
+  body errored - stopped before observing its result,
+  because the recorded JIT error was translated again on
+  the cleanup frame's return under the cleared failure.
+  The recorded error is now consumed exactly once, so
+  cleanups and finalizers behave identically on the VM
+  and the JIT.
+
 - The hot map and set methods - get, insert, remove,
   contains, add - dispatch straight off the operand stack
   instead of through the generic core-method path with its
