@@ -24,6 +24,22 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A trait method delegating to a dynamic field now
+  splices the inner call for every inner concrete type
+  its fillings hold, not only the first filling's: a
+  place read merges the element of every filling into
+  one candidate set, ordered and selected by filling
+  frequency, and repeated constructions of the same
+  outer value coalesce into one frequent filling
+  instead of crowding a different inner type out of
+  the guards. The set survives a factory return, an
+  array element read at a variable index, and an
+  upcast. The guard remains the authority: an inner
+  value swapped for a type no filling named
+  guard-misses into the shared path with exact
+  results, and error and defer behavior inside the
+  nested splice is unchanged.
+
 - The Windows MSI disables Windows Installer rollback
   (`DISABLEROLLBACK=1`), so it never writes `Config.Msi`
   rollback files at the root of the destination drive.
