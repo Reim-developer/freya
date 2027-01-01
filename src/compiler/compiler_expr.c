@@ -2050,15 +2050,30 @@ static void compile_expr_inner(Compiler *compiler,
             int struct_index = freya_compiler_find_struct_index(
                 compiler, expr->left->type->struct_name);
             size_t field = 0;
-            freya_compiler_compile_expr(compiler, expr->left);
-            if (struct_index >= 0) {
-                const FreyaIrStructDecl *decl =
-                    (const FreyaIrStructDecl *)freya_vec_get(
-                        &compiler->program->structs, (size_t)struct_index);
-                field = freya_compiler_field_index(compiler, decl, expr->text);
+            /* A field call on a place receiver reads the
+               closure through one borrowed LOAD_PATH, exactly
+               as the same field read outside a call does:
+               loading the receiver struct first would copy
+               its field array on every call only to extract
+               and release it. The closure is still extracted
+               before the arguments evaluate. A temporary
+               receiver keeps the load-then-field sequence. */
+            FreyaIrExpr field_expr = *expr;
+            field_expr.kind = FREYA_EXPR_FIELD;
+            field_expr.is_reference_context = 0;
+            field_expr.is_reference_result = 0;
+            field_expr.reference_wrap = 0;
+            if (!try_compile_load_path(compiler, &field_expr)) {
+                freya_compiler_compile_expr(compiler, expr->left);
+                if (struct_index >= 0) {
+                    const FreyaIrStructDecl *decl =
+                        (const FreyaIrStructDecl *)freya_vec_get(
+                            &compiler->program->structs, (size_t)struct_index);
+                    field = freya_compiler_field_index(compiler, decl, expr->text);
+                }
+                freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, expr->span);
+                freya_compiler_emit_u16(compiler, field, expr->span);
             }
-            freya_compiler_emit_op(compiler, FREYA_OPCODE_FIELD_LOAD, expr->span);
-            freya_compiler_emit_u16(compiler, field, expr->span);
             for (i = 0; i < expr->args.count; i++) {
                 freya_compiler_compile_expr(compiler,
                              *(FreyaIrExpr **)freya_vec_get(&expr->args, i));

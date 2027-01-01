@@ -28,19 +28,28 @@ int freya_jit_analyze(const FreyaCompiledProgram *program,
    offset is not an instruction boundary), which the resume
    dispatch uses for on-stack replacement loop heads. Both are
    NULL for the scalar form, whose emitter needs neither. */
-/* One guarded closure splice site, recorded at the flagged
-   CALL_VALUE offset in the transformed chunk: the candidate
-   callee the guard checks the closure value against, its
-   capture count, the inline locals base its arguments and
-   captures bind into, and the transformed offset just past
-   the splice exit, where a guard miss lands after taking the
-   shared CALL_VALUE helper. candidate is -1 at every offset
-   that is not a closure splice site. */
+/* One guarded splice site, recorded at the flagged
+   CALL_VALUE or CALL_DYNAMIC offset in the transformed
+   chunk: the candidate callee the guard checks the value
+   against, its capture count (closure sites), the inline
+   locals base its arguments and captures bind into, and
+   the transformed offset just past the splice exit, where
+   a guard miss lands after taking the shared helper. A
+   mutable-self dynamic site also records aux, the offset
+   from base of the extra inline local holding the dynamic
+   value for the exit writeback, and the flagged exit
+   instruction carries its own site with the same base and
+   aux. candidate is -1 at every offset that is not a
+   guarded splice site. inline_check values: 1 direct or
+   method splice, 2 closure splice, 3 dynamic splice with
+   immutable self, 4 dynamic splice with mutable self,
+   5 dynamic splice exit writeback. */
 typedef struct {
     int32_t candidate;
     uint32_t captures;
     uint32_t base;
     uint32_t end_offset;
+    uint32_t aux;
 } FreyaJitInlineSite;
 
 typedef struct {
@@ -75,6 +84,18 @@ int freya_jit_inline_general_callees(
     const FreyaCompiledProgram *program, size_t function_index,
     size_t caller_max_stack, const int32_t *caller_depths,
     FreyaJitInlined *out);
+/* Closure and trait method candidate provenance
+   (provenance.c): per caller bytecode offset, the candidate
+   closure callee at a CALL_VALUE and the candidate trait
+   method at a CALL_DYNAMIC, or -1 where no candidate is
+   named. The run-time guard at each splice site is the
+   authority; a candidate only has to be right often
+   enough to name the hot callee. Returns 0 and NULL arrays
+   when no candidate array is available. */
+int freya_jit_closure_candidates(
+    const FreyaCompiledProgram *program, size_t function_index,
+    size_t caller_max_stack, const int32_t *caller_depths,
+    int32_t **candidates_out, int32_t **dynamic_candidates_out);
 void freya_jit_inlined_free(FreyaJitInlined *inlined);
 
 int freya_jit_scalar_signature(const FreyaCompiledFunction *function);

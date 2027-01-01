@@ -164,6 +164,7 @@ static int builder_emit(Builder *builder, const uint8_t *bytes,
         builder->sites[builder->count + i].captures = 0;
         builder->sites[builder->count + i].base = 0;
         builder->sites[builder->count + i].end_offset = 0;
+        builder->sites[builder->count + i].aux = 0;
     }
     builder->count += count;
     return 1;
@@ -295,350 +296,6 @@ void freya_jit_inlined_free(FreyaJitInlined *inlined) {
     memset(inlined, 0, sizeof *inlined);
 }
 
-/* Closure provenance for candidate naming. Program-order
-   provenance: a local remembers the function index of the
-   MAKE_CLOSURE value last stored into it, and the operand
-   stack simulation carries that index through loads and
-   stores. Provenance also flows through call results: a
-   direct callee whose RETURN carries a known closure - a
-   factory function, transitively through factories
-   returning factories - names the candidate for the call
-   result, and a known closure whose body returns a closure
-   does the same for its CALL_VALUE result. Control flow
-   joins, rebinding through a captured cell, a conditional
-   factory returning a different closure than the candidate,
-   and every other way the actual closure can differ from
-   the candidate are exactly what the run-time guard at the
-   splice site checks, so this scan only has to be right
-   often enough to name the hot closure; a wrong candidate
-   is a guard miss on the shared path, never a wrong body.
-   A closure that arrives as a parameter, out of a
-   container, or through a dynamic or builtin call has no
-   provenance and keeps the shared path. A call result
-   travels through the simulation unresolved, encoded as
-   -(callee + 2), and resolves only where a candidate is
-   actually named - a CALL_VALUE operand or a RETURN - so
-   compiling a caller never analyzes callees whose results
-   are not called as closures. */
-typedef struct {
-    const FreyaCompiledProgram *program;
-    /* Per function: the closure its RETURN carries, or -1. */
-    int32_t *return_candidate;
-    /* Per function: 0 unknown, 1 resolving, 2 resolved. The
-       resolving mark makes recursive factories terminate;
-       the nesting cap bounds the C stack on a long factory
-       chain, at the price of a lost candidate. */
-    uint8_t *resolved;
-} Provenance;
-
-#define FREYA_JIT_PROVENANCE_MAX_NESTING 64
-
-static int32_t provenance_scan(Provenance *provenance,
-                               size_t function_index,
-                               size_t max_stack,
-                               const int32_t *depths,
-                               int32_t *candidates,
-                               unsigned nesting);
-static int32_t provenance_return(Provenance *provenance,
-                                 size_t function_index,
-                                 unsigned nesting) {
-    const FreyaCompiledFunction *function;
-    FreyaJitKind kind = FREYA_JIT_NONE;
-    size_t max_stack = 0;
-    int32_t *depths;
-    int32_t candidate = -1;
-    if (function_index >= provenance->program->function_count ||
-        nesting > FREYA_JIT_PROVENANCE_MAX_NESTING) {
-        return -1;
-    }
-    if (provenance->resolved[function_index] != 0) {
-        return provenance->return_candidate[function_index];
-    }
-    provenance->resolved[function_index] = 1;
-    function = &provenance->program->functions[function_index];
-    /* A generator or async call packages an Iterator or a
-       Future, never the closure itself; a foreign or native
-       callee has no chunk to scan. */
-    if (!function->is_generator && !function->is_async &&
-        !function->is_foreign && !function->is_native &&
-        function->chunk.count > 0) {
-        depths = (int32_t *)malloc(function->chunk.count *
-                                   sizeof *depths);
-        if (depths != NULL) {
-            if (freya_jit_analyze(provenance->program,
-                                  function_index, &kind,
-                                  &max_stack, depths) &&
-                kind != FREYA_JIT_NONE) {
-                candidate = provenance_scan(
-                    provenance, function_index, max_stack, depths,
-                    NULL, nesting);
-            }
-            free(depths);
-        }
-    }
-    provenance->return_candidate[function_index] = candidate;
-    provenance->resolved[function_index] = 2;
-    return candidate;
-}
-
-/* Resolves one simulation entry to a closure candidate:
-   a MAKE_CLOSURE index names itself, an encoded call
-   result resolves through the callee's RETURN, and -1
-   stays -1. */
-static int32_t provenance_resolve(Provenance *provenance,
-                                  int32_t entry,
-                                  unsigned nesting) {
-    if (entry >= 0) {
-        return entry;
-    }
-    if (entry <= -2) {
-        return provenance_return(provenance,
-                                 (size_t)(-entry - 2),
-                                 nesting + 1);
-    }
-    return -1;
-}
-
-/* One provenance simulation over a function chunk. When
-   candidates is non-NULL it receives the candidate closure
-   callee per CALL_VALUE offset, or -1. Returns the closure
-   a RETURN in the chunk carries, or -1: the first RETURN
-   with provenance names it, because a later RETURN of a
-   different closure is a guard miss, not a hazard, and the
-   implicit void return at the chunk end carries none. */
-static int32_t provenance_scan(Provenance *provenance,
-                               size_t function_index,
-                               size_t max_stack,
-                               const int32_t *depths,
-                               int32_t *candidates,
-                               unsigned nesting) {
-    const FreyaCompiledFunction *function =
-        &provenance->program->functions[function_index];
-    const FreyaChunk *chunk = &function->chunk;
-    int32_t *slot_map;
-    int32_t *prov;
-    size_t prov_capacity = max_stack + 1;
-    size_t prov_count = 0;
-    size_t ip = 0;
-    size_t i;
-    int32_t return_candidate = -1;
-    slot_map = (int32_t *)malloc(
-        (function->max_locals == 0 ? 1 : function->max_locals) *
-        sizeof *slot_map);
-    prov = (int32_t *)malloc(prov_capacity * sizeof *prov);
-    if (slot_map == NULL || prov == NULL) {
-        free(slot_map);
-        free(prov);
-        return -1;
-    }
-    for (i = 0; i < function->max_locals; i++) {
-        slot_map[i] = -1;
-    }
-    while (ip < chunk->count) {
-        FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
-        size_t length =
-            freya_bytecode_instruction_length(chunk, ip);
-        int32_t depth = depths[ip];
-        long pops = -1;
-        long pushes = 0;
-        int32_t pushed = -1;
-        if (length == 0) {
-            break;
-        }
-        if (depth < 0) {
-            ip += length;
-            continue;
-        }
-        /* Resynchronize with the proven depth: a jump target
-           can arrive with a different stack than the
-           fallthrough simulation left. */
-        if (prov_count > (size_t)depth) {
-            prov_count = (size_t)depth;
-        }
-        while (prov_count < (size_t)depth &&
-               prov_count < prov_capacity) {
-            prov[prov_count++] = -1;
-        }
-        switch (opcode) {
-        case FREYA_OPCODE_LOAD_LOCAL:
-        case FREYA_OPCODE_LOAD_RAW_LOCAL: {
-            uint16_t slot = freya_jit_read_u16(chunk, ip + 1);
-            pops = 0;
-            pushes = 1;
-            pushed = slot < function->max_locals
-                         ? slot_map[slot]
-                         : -1;
-            break;
-        }
-        case FREYA_OPCODE_MAKE_CLOSURE:
-            pops = freya_jit_read_u16(chunk, ip + 3);
-            pushes = 1;
-            pushed = freya_jit_read_u16(chunk, ip + 1);
-            break;
-        case FREYA_OPCODE_STORE_LOCAL:
-        case FREYA_OPCODE_STORE_RAW_LOCAL: {
-            uint16_t slot = freya_jit_read_u16(chunk, ip + 1);
-            if (slot < function->max_locals) {
-                slot_map[slot] =
-                    prov_count > 0 ? prov[prov_count - 1] : -1;
-            }
-            pops = 1;
-            break;
-        }
-        case FREYA_OPCODE_RELEASE_LOCAL:
-        case FREYA_OPCODE_INC_LOCAL: {
-            uint16_t slot = freya_jit_read_u16(chunk, ip + 1);
-            if (slot < function->max_locals) {
-                slot_map[slot] = -1;
-            }
-            pops = 0;
-            break;
-        }
-        case FREYA_OPCODE_CALL:
-        case FREYA_OPCODE_CALL_METHOD:
-            pops = freya_jit_read_u16(chunk, ip + 3);
-            pushes = 1;
-            pushed = -(int32_t)freya_jit_read_u16(chunk, ip + 1) -
-                     2;
-            break;
-        case FREYA_OPCODE_CALL_VALUE: {
-            uint16_t argc = freya_jit_read_u16(chunk, ip + 1);
-            int32_t entry =
-                depth > argc ? prov[depth - argc - 1] : -1;
-            int32_t candidate = provenance_resolve(
-                provenance, entry, nesting);
-            if (candidates != NULL) {
-                candidates[ip] = candidate;
-            }
-            pops = (long)argc + 1;
-            pushes = 1;
-            pushed = candidate >= 0 ? -candidate - 2 : -1;
-            break;
-        }
-        case FREYA_OPCODE_CALL_CORE_METHOD: {
-            uint16_t writeback =
-                freya_jit_read_u16(chunk, ip + 5);
-            if (writeback != 0xFFFFu &&
-                writeback < function->max_locals) {
-                slot_map[writeback] = -1;
-            }
-            pops = freya_jit_read_u16(chunk, ip + 3);
-            pushes = 1;
-            break;
-        }
-        case FREYA_OPCODE_CALL_BUILTIN:
-            pops = chunk->code[ip + 2];
-            pushes = 1;
-            break;
-        case FREYA_OPCODE_CALL_STD:
-            pops = chunk->code[ip + 2];
-            pushes = 1;
-            break;
-        case FREYA_OPCODE_CALL_DYNAMIC:
-            pops = (long)freya_jit_read_u16(chunk, ip + 3) + 1;
-            pushes = 1;
-            break;
-        case FREYA_OPCODE_JUMP:
-        case FREYA_OPCODE_JUMP_IF_FALSE_KEEP:
-        case FREYA_OPCODE_JUMP_IF_TRUE_KEEP:
-            pops = 0;
-            break;
-        case FREYA_OPCODE_JUMP_IF_FALSE:
-            pops = 1;
-            break;
-        case FREYA_OPCODE_RETURN:
-            if (return_candidate < 0 && depth > 0 &&
-                prov_count >= (size_t)depth) {
-                return_candidate = provenance_resolve(
-                    provenance, prov[depth - 1], nesting);
-            }
-            pops = 0;
-            break;
-        default:
-            break;
-        }
-        if (pops < 0) {
-            /* Generic stack effect from the proven depths of
-               this instruction and its fallthrough successor.
-               A stale provenance entry can survive below a
-               result this way; the guard makes that a miss,
-               not a hazard. */
-            if (ip + length < chunk->count &&
-                depths[ip + length] >= 0) {
-                long delta =
-                    (long)depths[ip + length] - depth;
-                if (delta > 0) {
-                    pops = 0;
-                    pushes = delta;
-                } else {
-                    pops = -delta;
-                    pushes = 0;
-                }
-            } else {
-                pops = 0;
-            }
-        }
-        while (pops-- > 0 && prov_count > 0) {
-            prov_count--;
-        }
-        while (pushes-- > 0 && prov_count < prov_capacity) {
-            prov[prov_count++] = pushed;
-            pushed = -1;
-        }
-        ip += length;
-    }
-    free(slot_map);
-    free(prov);
-    return return_candidate;
-}
-
-/* Candidate closure callee per CALL_VALUE offset in the
-   caller, or -1. Returns NULL when no candidate is
-   available. */
-static int32_t *closure_candidates(
-    const FreyaCompiledProgram *program, size_t function_index,
-    size_t caller_max_stack, const int32_t *caller_depths) {
-    const FreyaChunk *chunk =
-        &program->functions[function_index].chunk;
-    Provenance provenance;
-    int32_t *candidates;
-    size_t i;
-    if (caller_depths == NULL || chunk->count == 0) {
-        return NULL;
-    }
-    candidates =
-        (int32_t *)malloc(chunk->count * sizeof *candidates);
-    provenance.program = program;
-    provenance.return_candidate = (int32_t *)malloc(
-        (program->function_count == 0 ? 1
-                                      : program->function_count) *
-        sizeof *provenance.return_candidate);
-    provenance.resolved = (uint8_t *)calloc(
-        program->function_count == 0 ? 1
-                                     : program->function_count,
-        sizeof *provenance.resolved);
-    if (candidates == NULL ||
-        provenance.return_candidate == NULL ||
-        provenance.resolved == NULL) {
-        free(candidates);
-        free(provenance.return_candidate);
-        free(provenance.resolved);
-        return NULL;
-    }
-    for (i = 0; i < chunk->count; i++) {
-        candidates[i] = -1;
-    }
-    for (i = 0; i < program->function_count; i++) {
-        provenance.return_candidate[i] = -1;
-    }
-    (void)provenance_scan(&provenance, function_index,
-                          caller_max_stack, caller_depths,
-                          candidates, 0);
-    free(provenance.return_candidate);
-    free(provenance.resolved);
-    return candidates;
-}
-
 static int inline_callees(const FreyaCompiledProgram *program,
                           size_t function_index,
                           size_t caller_max_stack, int general,
@@ -658,6 +315,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
     size_t sites = 0;
     size_t ip = 0;
     int32_t *candidates = NULL;
+    int32_t *dynamic_candidates = NULL;
     memset(out, 0, sizeof *out);
     memset(&builder, 0, sizeof builder);
     /* Constants start as the caller's; each inlined callee's are
@@ -682,9 +340,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
     }
     constant_count = chunk->constant_count;
     if (general) {
-        candidates = closure_candidates(program, function_index,
-                                        caller_max_stack,
-                                        caller_depths);
+        (void)freya_jit_closure_candidates(
+            program, function_index, caller_max_stack,
+            caller_depths, &candidates, &dynamic_candidates);
     }
 
     while (ip < chunk->count) {
@@ -696,23 +354,39 @@ static int inline_callees(const FreyaCompiledProgram *program,
              (opcode == FREYA_OPCODE_CALL_METHOD && general) ||
              (opcode == FREYA_OPCODE_CALL_VALUE && general &&
               candidates != NULL && candidates[ip] >= 0 &&
-              depth > freya_jit_read_u16(chunk, ip + 1))) &&
+              depth > freya_jit_read_u16(chunk, ip + 1)) ||
+             (opcode == FREYA_OPCODE_CALL_DYNAMIC && general &&
+              dynamic_candidates != NULL &&
+              dynamic_candidates[ip] >= 0 &&
+              depth > freya_jit_read_u16(chunk, ip + 3))) &&
             ip + length < chunk->count &&
             inlined_bytes < FREYA_JIT_INLINE_MAX_TOTAL_BYTES) {
             int is_closure =
                 opcode == FREYA_OPCODE_CALL_VALUE;
+            int is_dynamic =
+                opcode == FREYA_OPCODE_CALL_DYNAMIC;
+            int is_guarded = is_closure || is_dynamic;
+            int dynamic_mutable =
+                is_dynamic && chunk->code[ip + 5] != 0;
             uint16_t callee_index =
                 is_closure
                     ? (uint16_t)candidates[ip]
-                    : freya_jit_read_u16(chunk, ip + 1);
+                    : is_dynamic
+                          ? (uint16_t)dynamic_candidates[ip]
+                          : freya_jit_read_u16(chunk, ip + 1);
             uint16_t argc = freya_jit_read_u16(
                 chunk, ip + (is_closure ? 1 : 3));
             size_t callee_max_stack = 0;
             int32_t *callee_depths = NULL;
-            if (callee_inlinable(program, function_index,
-                                 callee_index, argc, general,
-                                 is_closure, &callee_max_stack,
-                                 &callee_depths)) {
+            if (!(is_dynamic &&
+                  callee_index < program->function_count &&
+                  program->functions[callee_index]
+                      .has_reference_signature) &&
+                callee_inlinable(
+                    program, function_index, callee_index,
+                    (uint16_t)(argc + (is_dynamic ? 1 : 0)),
+                    general, is_closure, &callee_max_stack,
+                    &callee_depths)) {
                 const FreyaCompiledFunction *callee =
                     &program->functions[callee_index];
                 const FreyaChunk *callee_chunk = &callee->chunk;
@@ -732,7 +406,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     depth < 0
                         ? -1
                         : depth - (int32_t)argc -
-                              (is_closure ? 1 : 0);
+                              (is_guarded ? 1 : 0);
                 size_t flagged_offset = 0;
                 /* Method writeback slot in the caller, or
                    0xFFFF when self does not copy back. */
@@ -801,14 +475,27 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     goto fail;
                 }
                 builder.inline_check[flagged_offset] =
-                    is_closure ? 2 : 1;
-                if (is_closure) {
+                    is_closure ? 2
+                               : is_dynamic
+                                     ? (dynamic_mutable ? 4 : 3)
+                                     : 1;
+                if (is_guarded) {
                     builder.sites[flagged_offset].candidate =
                         callee_index;
                     builder.sites[flagged_offset].captures =
-                        (uint32_t)callee->capture_count;
+                        is_closure
+                            ? (uint32_t)callee->capture_count
+                            : 0;
                     builder.sites[flagged_offset].base =
                         (uint32_t)base;
+                    /* A mutable-self dynamic splice keeps the
+                       dynamic value in one extra inline local
+                       past the callee locals, so the exit can
+                       write self back into it. */
+                    builder.sites[flagged_offset].aux =
+                        dynamic_mutable
+                            ? (uint32_t)callee->max_locals
+                            : 0;
                 }
                 /* Store arguments into the inline locals, top of
                    stack last argument first. The inline slots
@@ -816,7 +503,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
                    the previous splice exit), so the ordinary
                    store cannot write through a stale reference
                    cell. */
-                for (i = is_closure ? 0 : argc; i-- > 0;) {
+                for (i = is_guarded ? 0 : argc; i-- > 0;) {
                     uint8_t store[3];
                     uint16_t slot = (uint16_t)(base + i);
                     store[0] = (uint8_t)FREYA_OPCODE_STORE_LOCAL;
@@ -1012,6 +699,32 @@ static int inline_callees(const FreyaCompiledProgram *program,
                         goto fail;
                     }
                 }
+                if (dynamic_mutable) {
+                    /* Flagged exit: write self back into the
+                       dynamic value the entry kept, before
+                       the callee locals release, exactly as
+                       the RETURN handler orders it. A guard
+                       miss jumps past this and the releases,
+                       because the shared helper already wrote
+                       back. */
+                    size_t exit_offset = builder.count;
+                    if (!builder_emit(&builder, chunk->code + ip,
+                                      length,
+                                      (uint32_t)function_index,
+                                      (uint32_t)ip,
+                                      stack_base < 0
+                                          ? -1
+                                          : stack_base + 1)) {
+                        goto fail;
+                    }
+                    builder.inline_check[exit_offset] = 5;
+                    builder.sites[exit_offset].candidate =
+                        callee_index;
+                    builder.sites[exit_offset].base =
+                        (uint32_t)base;
+                    builder.sites[exit_offset].aux =
+                        (uint32_t)callee->max_locals;
+                }
                 if (general) {
                     /* Newest local first, as the compiler's
                        own scope releases run. */
@@ -1035,16 +748,24 @@ static int inline_callees(const FreyaCompiledProgram *program,
                         }
                     }
                 }
-                if (is_closure) {
+                if (is_guarded) {
                     builder.sites[flagged_offset].end_offset =
                         (uint32_t)builder.count;
                 }
-                if (callee->max_locals > inline_locals) {
-                    inline_locals = callee->max_locals;
+                if (callee->max_locals +
+                        (dynamic_mutable ? 1 : 0) >
+                    inline_locals) {
+                    inline_locals = callee->max_locals +
+                                    (dynamic_mutable ? 1 : 0);
                 }
                 if (callee_max_stack > argc &&
                     callee_max_stack - argc > inline_stack_extra) {
                     inline_stack_extra = callee_max_stack - argc;
+                }
+                if (dynamic_mutable && inline_stack_extra < 1) {
+                    /* The exit take writes self into one
+                       scratch slot above the result. */
+                    inline_stack_extra = 1;
                 }
                 inlined_bytes += callee_chunk->count;
                 sites++;
@@ -1069,6 +790,8 @@ static int inline_callees(const FreyaCompiledProgram *program,
     }
     free(candidates);
     candidates = NULL;
+    free(dynamic_candidates);
+    dynamic_candidates = NULL;
     if (sites == 0) {
         builder_free(&builder);
         free(constants);
@@ -1159,6 +882,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
     return 1;
 fail:
     free(candidates);
+    free(dynamic_candidates);
     builder_free(&builder);
     free(constants);
     free(constant_ptrs);
