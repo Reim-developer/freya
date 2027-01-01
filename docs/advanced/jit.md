@@ -70,13 +70,11 @@ Two platform notes are exact:
   so a structured exception or a C++ exception propagating
   through a generated frame (for example a fault inside a
   helper) unwinds it correctly, restoring the callee-saved
-  registers and the stack pointer; the test suite verifies on
-  Windows that `RtlLookupFunctionEntry` resolves generated code
-  addresses and stops resolving them after the code is freed.
+  registers and the stack pointer.
   Freya's own errors never unwind this way -- helpers return
   error codes and generated code exits through its epilogue --
-  so this matters only for foreign exceptions and for stack
-  walking by debuggers and profilers. One honest limit remains:
+  This applies to foreign exceptions and stack walking by
+  debuggers and profilers. One limit remains:
   a function whose native code exceeds the ARM64 `.xdata`
   function-length field (about 1 MiB of generated code) cannot
   be described, so it stays on the VM instead of running

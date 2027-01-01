@@ -1,8 +1,7 @@
 # std/json
 
 JSON parsing and stringifying over the builtin `JsonValue`
-enumeration, plus accessors and builders written in Freya. Parsing
-and stringifying run in yyjson behind the typed surface.
+enumeration, with accessors and builders.
 
 ```freya fragment
 FROM std IMPORT json

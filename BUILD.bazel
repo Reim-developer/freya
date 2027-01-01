@@ -20,7 +20,7 @@ dependency order the architecture documents:
     freya (CLI)     -> freya_checker, freya_compiler, freya_loader,
                        freya_vm, freya_jit, freya_testing
 
-The public C API is include/Freya.h alone, like Python.h:
+The public C API is include/Freya.h alone:
 freya_embed is the only library target with public visibility,
 and the distribution archive installs only that header. The
 headers under include/freya/ are internal implementation
@@ -92,8 +92,7 @@ DEFINES = select({
     "//conditions:default": [],
 })
 
-# Single source of truth for the release version: the module
-# version declared in MODULE.bazel. The CLI gets it as the
+# Release version, declared in MODULE.bazel. The CLI gets it as the
 # FREYA_VERSION define (unquoted; cli.c stringifies it, so no
 # compiler-specific quoting is needed), the distribution
 # archive directory is named from it, and the end-to-end test
@@ -525,16 +524,11 @@ cc_library(
     ],
 )
 
-# Support engine behind std/crypto, std/tcp, std/tls,
-# std/https, and std/process: the cryptography, TCP, TLS,
-# HTTP/HTTPS, and child-process engines the VM runs. The
-# HTTP client is libcurl (mbedTLS backend, HTTP/2 through
-# nghttp2; see .bazelrc), never hand-rolled: libcurl owns
-# transfer semantics end to end and http_curl.c is the thin
-# explicit wrapper over it. DNS resolution behind std/tcp
-# is c-ares, never hand-rolled: net_resolve.c is the thin
-# explicit wrapper over it. zlib and brotli are libcurl's
-# content-encoding decoders, wired in the curl patch.
+# Support library for std/crypto, std/tcp, std/tls,
+# std/https, and std/process. HTTP uses libcurl (mbedTLS
+# backend, HTTP/2 through nghttp2; see .bazelrc); DNS uses
+# c-ares. zlib and brotli are libcurl's content-encoding
+# decoders, wired in the curl patch.
 cc_library(
     name = "freya_support",
     srcs = [
@@ -1367,16 +1361,10 @@ py_test(
     main = "tests/e2e/launcher.py",
 )
 
-# End-to-end tests driving the real binary, as Hippo
-# suites under tests/e2e/: one target per shard. The
-# Python launcher owns only the host-side checks
-# (peak-RSS flatness, invalid-UTF-8 bytes, Windows
-# vcvars capture) and spawning the shard;
-# every shard pins its check count, and the launcher pins
-# the host counts, so a dropped check cannot pass
-# silently. Shards import Hippo through tests/e2e/deps.frey
-# (path dependency on libs/hippo, locked in
-# tests/e2e/freya.lock).
+# End-to-end Hippo suites under tests/e2e/, one target per
+# shard. The Python launcher performs host-side checks and
+# spawns each shard. Shards import Hippo through
+# tests/e2e/deps.frey.
 [
     py_test(
         name = "e2e_" + shard,
@@ -1459,15 +1447,8 @@ py_test(
     size = "large",
 )
 
-# Every Freya example in README.md, CONTRIBUTING.md,
-# libs/hippo/README.md, and docs/ is extracted and verified
-# with the real binary in the canonical formatter
-# layout; internal links and anchors are checked too. The suite is the docs Hippo shard
-# under tests/e2e/ (docs_test.frey on the e2e::docs_markdown
-# module), spawned by the shared e2e launcher with the repository
-# root in its third argument slot. Extracted example, link, and
-# anchor counts are pinned in the suite, so a dropped check
-# cannot pass silently.
+# Documentation examples, internal links, and anchors,
+# checked by the docs Hippo shard under tests/e2e/.
 py_test(
     name = "docs_examples",
     srcs = ["tests/e2e/launcher.py"],

@@ -1,7 +1,6 @@
 # std/tls
 
-TLS server sockets over mbedTLS, the server mirror of
-[std/tcp](tcp.md) and of the [std/https](https.md) client.
+TLS server sockets over mbedTLS.
 A listener is configured with an explicit certificate
 chain and private key in PEM form: there is no implicit
 certificate discovery, no self-signed fallback, and no

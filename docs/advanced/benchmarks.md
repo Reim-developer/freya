@@ -1,13 +1,9 @@
 # Benchmarks
 
-The benchmark suite in `benchmarks/` measures whole programs,
-not micro-kernels. Each benchmark is a Freya program run as its
-own process, so a timing covers process start, lexing, parsing,
-checking, compiling, JIT tiering, and execution: the cost a
-user pays for running a script. A recursive Fibonacci program
-is deliberately not in the suite; it measures one call-heavy
-shape and says nothing about strings, collections, JSON, asynchronous
-scheduling, or startup, which is where programs spend time.
+The benchmark suite in `benchmarks/` measures whole programs.
+Each benchmark runs as its own process; a timing covers process
+start, lexing, parsing, checking, compiling, JIT tiering, and
+execution.
 
 ## Workloads
 
@@ -19,10 +15,9 @@ scheduling, or startup, which is where programs spend time.
 | `json` | Parse and stringify a generated array of a thousand objects, the shape of a typical API response. |
 | `asynchronous` | Thousands of spawned tasks yielding and sending over a bounded channel, driven by one `block_on_task`. |
 
-Every program prints a checksum of the work it did. The runner
-verifies the checksum on every run, so a fast run that did no
-work cannot pass. Changing a workload means updating its
-expected checksum in `benchmarks/run.py` in the same commit.
+Every program prints a checksum. The runner verifies it on
+every run. Changing a workload requires updating its expected
+checksum in `benchmarks/run.py` in the same commit.
 
 ## Running
 
@@ -40,40 +35,23 @@ tooling.
 
 ## Methodology
 
-- One warmup run per benchmark is discarded; it pays page-cache
-  and filesystem costs that say nothing about the code.
-- Each timed run is a fresh process. Nothing is reused between
-  runs, so allocator state, JIT state, and GC state start from
-  the same place every time.
-- The report is the median and minimum wall time. The median
-  resists scheduler noise; the minimum shows the floor when the
-  machine is quiet. The maximum is reported so noise is visible
-  rather than hidden.
+- One warmup run per benchmark is discarded.
+- Each timed run is a fresh process.
+- The report gives median, minimum, and maximum wall time.
 - Compare medians only between runs on the same machine in the
-  same session, ideally alternating the two binaries being
-  compared. Absolute numbers say nothing across machines, so
-  none are recorded in this repository.
+  same session, alternating the two binaries. Absolute numbers
+  are not recorded in this repository.
 - A change is an improvement only when the median moves by more
-  than the run-to-run spread on the same machine. When in
-  doubt, raise `--runs` and rerun; do not argue from one run.
-- Benchmarks are not tests: the suite verifies that the
-  programs run and print their checksums, and never asserts a
-  speed, because a shared or loaded machine cannot measure one
-  honestly.
+  than the run-to-run spread. Otherwise raise `--runs` and
+  rerun.
+- The suite verifies checksums and does not assert a speed.
 
-For in-process repetition of a single program's `main`, the
-`freya bench` command exists. It loads, checks, and compiles
-the file once, before the clock starts, then executes the
-compiled program once per run on a fresh VM. Process startup
-and front-end cost (loading, checking, and bytecode
-compilation) are excluded; everything a
-run itself does is included, JIT compilation of eager `main`
-and hot functions included, because each run starts with
-empty JIT state. It therefore answers a different question
-than this suite: steady execution of one program, not the
-whole-process cost of running it. Side effects outside the
-VM (files, network, environment) persist across runs exactly
-as written; VM state does not.
+`freya bench` repeats one program's `main` in process. It
+loads, checks, and compiles the file before timing, then
+executes the compiled program once per run on a fresh VM.
+Process startup and front-end cost are excluded; JIT
+compilation during each run is included. Side effects outside
+the VM persist across runs; VM state does not.
 
 ---
 

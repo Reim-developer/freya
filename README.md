@@ -5,11 +5,12 @@
 # The Freya Programming Language
 
 Freya is a statically typed programming language implemented in
-C. Programs are type-checked as a whole before anything runs,
-compile to bytecode for a stack-based virtual machine with a
-baseline JIT. Freya is VM and JIT only: programs run with
-`freya run`, and deployment ships the interpreter with the
-program sources. Source files use the `.frey` extension.
+C. Programs are type-checked before execution and run on a
+bytecode virtual machine with a baseline JIT (`freya run`).
+There is no ahead-of-time compilation: deployment includes the
+interpreter and the program sources. Source files use the
+`.frey` extension. Freya is pre-1.0; the latest stable release
+is 0.1.1.
 
 ```freya run
 PRIVATE FUNCTION greet(IMMUTABLE VALUE name: string) RETURNS IMMUTABLE VALUE void:
@@ -30,37 +31,24 @@ hello, freya
 ## Design principles
 
 Freya is oriented toward explicitness, consistency, and
-readability. The surface syntax states what a program does
-instead of leaving it to convention or inference:
+readability:
 
-- Keywords are full words in uppercase, so declarations,
-  control flow, and binding forms are visible at a glance.
+- Keywords are full words in uppercase.
 - Generic parameters carry explicit bounds, and every generic
   type annotation carries its full type arguments.
-- Operators that compare, bind, index, or construct are words
-  (`EQUAL`, `BIND ... TO ...`, `AT`, `ARRAY ... END`,
-  `OF`), so no symbol carries a second, hidden meaning.
-- Mutation and conversion are written out: assignment is a
-  `BIND` statement, shadowing is marked with `SHADOW`, and
-  values are never converted implicitly.
-
-The same form means the same thing everywhere it appears, and
-a reader should be able to tell what a line does from the line
-itself.
+- Comparison, binding, indexing, and construction operators
+  are words (`EQUAL`, `BIND ... TO ...`, `AT`,
+  `ARRAY ... END`, `OF`).
+- Assignment is a `BIND` statement, shadowing is marked with
+  `SHADOW`, and values are never converted implicitly.
 
 ## Install
 
 Download the archive or installer for your platform from the
-release page, or build from source with Bazel:
-
-```sh
-bazel build //:freya
-./bazel-bin/freya run examples/hello.frey
-```
-
+[releases page](https://github.com/Reim-developer/freya/releases).
 See [Installing Freya](docs/guide/install.md) for platform
-packages and the archive layout. Linux, macOS, and Windows are
-supported on x86-64 and ARM64.
+packages, checksum verification, and the archive layout.
+Linux, macOS, and Windows are supported on x86-64 and ARM64.
 
 ## Documentation
 
@@ -70,7 +58,7 @@ supported on x86-64 and ARM64.
 - [Command line reference](docs/cli.md)
 - [Build system](docs/guide/build-system.md)
 - [FreyaLSP: the language server](docs/advanced/lsp.md)
-- [Examples](examples/) - one runnable program per feature.
+- [Examples](examples/) - runnable example programs.
 
 ## Contributing
 

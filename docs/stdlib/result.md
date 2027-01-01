@@ -1,6 +1,6 @@
 # std/result
 
-`Result` combinators beyond the core methods, written in Freya.
+`Result` combinators beyond the core methods.
 The core methods (`is_success`, `is_failure`, `value_or`, `map`,
 `and_then`) are in [Core methods](core-methods.md#maybe-and-result).
 

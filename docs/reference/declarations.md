@@ -2,8 +2,8 @@
 
 ## Program structure
 
-A program is a sequence of modules. The entry module is the file
-named on the command line; it imports other modules with `IMPORT`.
+A program is a sequence of modules. The entry module is the
+file named on the command line.
 A module is a sequence of imports and declarations. There are no
 top-level statements. Execution starts at `main` in the entry
 module, which must take no parameters, must not be generic, and

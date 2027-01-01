@@ -4,51 +4,10 @@
   <img src="images/freya.png" alt="Freya: a pink hippopotamus" width="200">
 </p>
 
-Freya is a statically typed programming language implemented in C.
-Programs are type-checked as a whole before anything runs, compile
-to bytecode for a stack-based virtual machine, and compile further
-to native code with a baseline JIT on supported platforms.
-Freya is VM and JIT only: programs run with `freya run`, and
-deployment ships the interpreter with the program sources. This
-documentation has four parts, in the order most readers need them:
-a guide that teaches the language, a reference that states the
-exact rules, a standard library reference, and advanced chapters on
-testing, the intermediate representation, bytecode, the JIT, the
-machine description, benchmarks, and the language server.
-
-Every Freya example in this documentation is extracted and run or
-checked by the test suite, so the output shown is the output
-produced, and every example stands in the canonical `freya fmt`
-layout: tab indentation, `END` aligned with its opener, and blank
-lines between logic groups.
-
-## Design principles
-
-Freya is oriented toward explicitness, consistency, and
-readability. The surface syntax states what a program does
-instead of leaving it to convention or inference:
-
-- Keywords are full words in uppercase, so declarations,
-  control flow, and binding forms are visible at a glance.
-- Generic parameters carry explicit bounds, and every generic
-  type annotation carries its full type arguments.
-- Operators that compare, bind, index, or construct are words
-  (`EQUAL`, `BIND ... TO ...`, `AT`, `ARRAY ... END`,
-  `OF`), so no symbol carries a second, hidden meaning.
-- Mutation and conversion are written out: assignment is a
-  `BIND` statement, shadowing is marked with `SHADOW`, and
-  values are never converted implicitly.
-
-The same form means the same thing everywhere it appears, and
-a reader should be able to tell what a line does from the line
-itself.
-
 ## Guide
 
-Learn Freya in reading order, each chapter with runnable examples.
-
-- [Getting started](guide/getting-started.md) - building, hello
-  world, and the first tour.
+- [Getting started](guide/getting-started.md) - installation,
+  a first program, errors, and projects.
 - [Values and control flow](guide/values-and-control-flow.md) -
   scalars, strings, arrays, conditionals, and loops.
 - [Functions and closures](guide/functions-and-closures.md) -
@@ -65,8 +24,6 @@ Learn Freya in reading order, each chapter with runnable examples.
   imports, visibility, re-export, and the two library layers.
 
 ## Language reference
-
-The exact rules, chapter by chapter.
 
 - [Lexical structure](reference/lexical.md) - source text,
   identifiers, literals, and interpolation.
@@ -112,13 +69,12 @@ The exact rules, chapter by chapter.
   [std/ffi](stdlib/ffi.md), [std/env](stdlib/env.md),
   [std/process](stdlib/process.md),
   [std/crypto](stdlib/crypto.md), [std/tcp](stdlib/tcp.md), and
-  [std/testing](stdlib/testing.md) - one page per module, with
-  signatures, semantics, and a verified example.
+  [std/testing](stdlib/testing.md).
 
 ## Command line and advanced
 
-- [Command line reference](cli.md) - `run`, `check`, `disasm`,
-  `build`, `TEST`, flags, and exit codes.
+- [Command line reference](cli.md) - commands, flags, and exit
+  codes.
 - [Native testing](advanced/testing.md) - discovery, test blocks,
   assertions, setup and teardown, and exit status.
 - [Intermediate representation](advanced/ir.md) - the typed

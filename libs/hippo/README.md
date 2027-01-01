@@ -1,20 +1,19 @@
 # Hippo
 
 Hippo is the Freya testing framework: explicit test
-suites written in Freya, with assertions that report
+suites, with assertions that report
 every failure, fixture setup and teardown, process
 spawning for testing a binary end to end, temporary
 directories, and a runner with filter, list, and shard
 selection. It is a package in `libs/hippo` of the Freya
 repository, not part of the standard library.
 
-Hippo is the framework layer for suites that drive a
-program from outside - spawning processes, staging
-files, comparing bytes. Unit tests inside a module use
-the native `TEST "...":` blocks and `freya test`; the
-two do not duplicate each other, and Hippo registers
-nothing by scanning or naming convention: a suite is a
-value listing its tests explicitly.
+Hippo suites drive a program from outside: spawning
+processes, staging files, and comparing bytes. Unit tests
+inside a module use native `TEST "...":` blocks and
+`freya test`. A Hippo suite is a value listing its tests
+explicitly; registration does not use scanning or naming
+conventions.
 
 Depend on it explicitly from `deps.frey`, naming the
 subdirectory and the exact revision:

@@ -1,8 +1,7 @@
 # std/reflect
 
-Controlled reflection over the declared types of the program,
-written in Freya over the native type registry,
-imported as the one module `std::reflect`.
+Controlled reflection over the declared types of the program.
+Import `std::reflect`.
 
 ```freya fragment
 FROM std IMPORT reflect

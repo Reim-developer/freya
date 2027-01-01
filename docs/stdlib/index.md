@@ -9,11 +9,8 @@ are explicit imports: `spawn_task`, `block_on_task`, `detach_task`,
 builtin types and iterator adapters are specified in
 [Core methods](core-methods.md).
 
-Everything else is a module of the builtin `std` crate, so a
-program's native surface is visible in its imports. Modules ship
-as source in the `std/` directory; algorithms and high-level
-API are written in Freya, and native hot paths sit behind the
-module's typed surface. Import one by crate and module:
+Everything else is a module of the builtin `std` crate.
+Import one by crate and module:
 
 ```freya run
 FROM std IMPORT collections
@@ -33,8 +30,8 @@ END FUNCTION main
 9
 ```
 
-Generic functions and methods take explicit type arguments, as
-everywhere in Freya: `heap.push OF integer(3)`, not `heap.push(3)`.
+Generic functions and methods take explicit type arguments:
+`heap.push OF integer(3)`, not `heap.push(3)`.
 
 ## Resolution
 

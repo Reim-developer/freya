@@ -1,8 +1,6 @@
 # Contributing to Freya
 
-Thank you for contributing to Freya. This document states how to
-build and test the project and the standards a change must meet
-before it merges. By contributing, you agree that your contribution
+By contributing, you agree that your contribution
 is licensed under the Apache License 2.0 (see [LICENSE](LICENSE)
 and [NOTICE](NOTICE)).
 
@@ -35,7 +33,7 @@ bazel build --config=fuzz //:fuzz_frontend  # libFuzzer (Clang)
 Run a single test target by name while iterating, for example
 `bazel test //:test_lexer`, but run the full suite before opening a
 pull request. The suite includes unit tests, end-to-end tests that
-drive the real binary, standard library tests, documentation
+drive the built binary, standard library tests, documentation
 example checks, and forced-JIT differential tests that check
 the JIT against the virtual machine.
 
@@ -58,7 +56,7 @@ scheduled libFuzzer workflow is the exploratory half. A
 crash found by either becomes a numbered regression with
 the seed checked into the corpus.
 
-The test suite is layered by what each layer can catch:
+Test layers:
 
 - Unit tests (`tests/test_*.c`, Unity) over the public
   internal headers, including `test_hostile.c`: hostile
@@ -68,16 +66,14 @@ The test suite is layered by what each layer can catch:
 - Property-based and statistical tests
   (`tests/test_property.c`): seeded generation of programs
   and inputs checked against an independent oracle, with
-  greedy shrinking of a failing case, in the QuickCheck
-  tradition. Seeds are fixed constants, so a failure
-  replays byte for byte; statistical assertions (uniformity
-  of `std/random`, shuffle fairness) state their
-  significance level and use fixed seeds, so they cannot
-  flake.
+  greedy shrinking of a failing case. Seeds are fixed
+  constants, so a failure replays byte for byte. Statistical
+  assertions (uniformity of `std/random`, shuffle fairness)
+  state their significance level and use fixed seeds.
 - Numbered regressions (`tests/regressions/`), one per bug,
   teeth-verified: failing without the fix, passing with it.
 - End-to-end suites and forced-JIT differential suites
-  (JIT against virtual machine) driving the real binary,
+  (JIT against virtual machine) driving the built binary,
   and `//:archive_smoke`, which extracts the
   distribution archive and runs the installed binary in
   both shipped layouts (archive `bin/` and MSI install
@@ -135,7 +131,7 @@ All work lands on `master` through a branch and a pull request.
   building and passing the tests on its own. Stage explicit paths
   and read the staged file list before committing; generated files
   and build output never ride along.
-- Commit messages are kernel-style: an imperative subject line, a
+- Commit messages use an imperative subject line, a
   body of bullets explaining what changed and why, and a
   `Signed-off-by: Name <email>` trailer certifying that you wrote
   the change or have the right to submit it under the project
@@ -145,8 +141,7 @@ All work lands on `master` through a branch and a pull request.
 Reject duplicate module declarations
 
 - The loader accepted a second declaration of the same module
-  and silently kept the first, so the program that ran was not
-  the program that was written
+  and silently kept the first
 - Report both declaration sites in the diagnostic; regression
   096 covers the duplicate and the single-declaration case
 
@@ -184,21 +179,18 @@ Signed-off-by: Your Name <you@example.com>
   `docs/` declares how it is checked in its fence info string
   (`freya run`, `freya check`, `freya compile-error`,
   `freya runtime-error`, or `freya test`), and
-  `bazel test //:docs_examples` verifies each one with the real
-  binary. A `freya run` block is followed below the code by a
+  `bazel test //:docs_examples` verifies each one. A `freya run` block is followed below the code by a
   Results block giving its exact stdout, and an error block by
   an Error block giving the diagnostic substring. Syntax
   fragments use a `text` fence and shell commands a `sh` fence.
 - The documentation builds as a book with `mdbook build`, after
   `npm ci --prefix editors/shiki` installs the Shiki
   preprocessor that highlights Freya code blocks (Node.js 22 or
-  later); the Markdown must also read correctly on its own, with
-  relative links and no site-only markup.
+  later). Links are relative; site-only markup is not used.
 
 ## Supported platforms
 
-Platform support is tiered, in the shape of Rust's target tiers.
-Continuous integration enforces exactly what each tier promises.
+Platform support is tiered.
 
 Tier 1 is built and tested natively on every change, and a tier-1
 failure blocks merging: Linux x86-64 (GCC and Clang), Linux ARM64

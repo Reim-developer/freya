@@ -8,7 +8,7 @@ offending source line with a caret span under the exact
 bytes the diagnostic points at, a label after the carets,
 `= expected:` and `= found:` lines when the mismatch has
 structured values, and a `= help:` line.
-The rendering is Rust-style:
+Example:
 
 ```text
 main.frey:3:8: error[E0301]: unknown variable 'cuont'
@@ -18,9 +18,7 @@ main.frey:3:8: error[E0301]: unknown variable 'cuont'
   = help: did you mean 'count'?
 ```
 
-Every diagnostic is structured at its call site: the code, caret label,
-help line, and expected/found values are chosen where the error is
-known, never guessed from the message text. Codes are stable and grouped
+Codes are stable and grouped
 by class: `E01xx` lexer, `E02xx` parser, `E03xx` names, `E04xx` types,
 `E05xx` arguments, `E06xx` mutability, `E07xx` privacy, `E08xx`
 constructors, `E09xx` modules, `E10xx` runtime, `E11xx` build,

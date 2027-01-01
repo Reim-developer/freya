@@ -16,55 +16,36 @@ Installers:
 - Windows: `freya-windows-<arch>.msi`, or the tarball. If
   SmartScreen asks, choose More info, then Run anyway.
 
-Every shape installs `freya-lsp`, the language server, beside
-`freya` (the `.exe` forms on Windows), so editors find it on the
-same `PATH`; see [FreyaLSP](../advanced/lsp.md).
+Every package installs `freya-lsp` beside `freya`; see
+[FreyaLSP](../advanced/lsp.md).
 
-Every release ships one `CHECKSUMS.txt` with the SHA-256
-digest of every artifact, one `<digest>  <name>` line each.
-Download it beside the artifact and verify before
-installing, either the one file:
+Each release includes `CHECKSUMS.txt`, with one SHA-256 digest
+per artifact. Verify a downloaded artifact before installing:
 
 ```text
 grep 'freya-<platform>.tar.gz' CHECKSUMS.txt | sha256sum -c -
 ```
 
-or every downloaded artifact at once:
+Verify every downloaded artifact:
 
 ```text
 sha256sum -c CHECKSUMS.txt
 ```
 
-The archive layout is `bin/freya`, `bin/freya-lsp`, `share/freya/std/`,
-`include/Freya.h`, and `lib/`. The binary finds its standard library
-beside itself, so the archive works unpacked anywhere. No environment
-variable is needed: `FREYA_STD` exists only to override the search with
-a different standard library tree. A non-empty `FREYA_STD` is the only
-location searched, so an invalid value fails naming `FREYA_STD`
-instead of falling back to the installed library; an empty `FREYA_STD`
-is treated as unset. `freya doctor` prints the resolved standard
-library root, package store, registry, and `freya-lsp` binary. See [Standard library
-resolution](../stdlib/index.md#resolution) for the exact search order.
+The archive layout is `bin/freya`, `bin/freya-lsp`,
+`share/freya/std/`, `include/Freya.h`, and `lib/`. The binary
+locates its standard library relative to its own location.
+`FREYA_STD` overrides that search; see [Standard library
+resolution](../stdlib/index.md#resolution) for the search order
+and `freya doctor` output.
 
 ## Windows installer
 
-On Windows `freya.exe` is a thin launcher and the CLI
-lives in `libfreya.dll`, bundled beside the executable
-by both the MSI and the tarball, the way Python ships
-`python.exe` with its DLL. Keep the files together, with
-`freya-lsp.exe` beside them.
-The MSI places them in the install folder itself,
-with the standard library under `share\freya\std` beside
-them; the tarball places them under `bin\` with
-`share\freya\std` at the archive root. Either way the
-executable finds the library relative to its own location,
-from any working directory.
-
-The MSI is a dual-scope installer. The wizard walks through
-the license, the installation scope, the destination folder,
-and the PATH option before installing, and ends on a finish
-page that reports success; failures and cancellations get
-their own pages. Nothing closes until you click Finish.
+Keep `freya.exe`, `libfreya.dll`, and `freya-lsp.exe` in the
+same directory. The MSI places them in the install folder,
+with the standard library under `share\freya\std`; the
+tarball places them under `bin\`, with `share\freya\std` at
+the archive root.
 
 Scope and folder defaults:
 
@@ -73,16 +54,11 @@ Scope and folder defaults:
 - All users: administrator rights required, installed under
   `%ProgramFiles%\Freya`.
 
-The destination folder page shows the full path for the
-chosen scope; type a different path or use Change to browse.
-The options page shows the chosen scope and folder and the
-"Add Freya to PATH" checkbox, which is on by default. When
-it is on, the install folder is added to your user PATH for
-a per-user install, or to the system PATH for an all-users
-install, so `freya` runs from a new terminal. Uninstalling
-removes the PATH entry again.
+"Add Freya to PATH" is on by default. It adds the install
+folder to the user PATH for a per-user install or the system
+PATH for an all-users install. Uninstalling removes the entry.
 
-Silent installs take the same options as properties:
+Silent install properties:
 
 ```text
 msiexec /i freya-windows-x86_64.msi /qn
@@ -94,20 +70,15 @@ msiexec /i freya-windows-x86_64.msi /qn ^
 - No properties: per-user install to the default folder,
   PATH updated.
 - `ALLUSERS=1`: all-users install (elevated shell required).
-  `ALLUSERS=2 MSIINSTALLPERUSER=1` spells out the per-user
-  default explicitly.
+  `ALLUSERS=2 MSIINSTALLPERUSER=1` selects per-user scope.
 - `INSTALLFOLDER=<path>`: install folder, in either scope.
 - `FREYA_ADDTOPATH=0`: leave PATH unchanged. The default,
   `FREYA_ADDTOPATH=1`, adds the install folder to PATH.
 
-The MSI does not use Windows Installer rollback, so it
-never writes `Config.Msi` rollback files at the root of
-the destination drive. Rollback file security fails with
-error 1926 on some secondary drives; disabling it lets
-the destination folder live on any volume. The trade is
-that an interrupted install can leave a partial copy:
-run the MSI again to repair it, or uninstall. Passing
-`DISABLEROLLBACK=""` to `msiexec` re-enables rollback.
+The MSI disables Windows Installer rollback. An interrupted
+install can therefore leave a partial copy; run the MSI again
+to repair it, or uninstall. Passing `DISABLEROLLBACK=""` to
+`msiexec` re-enables rollback.
 
 Upgrades replace the installed copy in the same scope, and
 installing an older version over a newer one is refused.
@@ -119,10 +90,7 @@ scope first, or both copies stay installed side by side.
 
 Freya follows semantic versioning. Before 1.0, minor releases
 may break language and library APIs; patch releases do not.
-From 1.0, breaking changes require a major release. The
-embedding header `Freya.h`, the package manifest and lockfile
-formats, and the error codes are part of the stable surface
-from the release that introduces them.
+From 1.0, breaking changes require a major release.
 
 ---
 

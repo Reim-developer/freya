@@ -1,6 +1,6 @@
 # std/collections
 
-Collection algorithms and containers, written in Freya.
+Collection algorithms and containers.
 
 ```freya fragment
 FROM std IMPORT collections

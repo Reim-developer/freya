@@ -1,6 +1,6 @@
 # std/math
 
-Math utilities, written in Freya.
+Math utilities.
 
 ```freya fragment
 FROM std IMPORT math
