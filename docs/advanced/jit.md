@@ -405,8 +405,12 @@ reference cell copies its pointee instead, so closures and
 aliases sharing that place keep reading it. A
 known small leaf closure inlines the same way
 into a general caller, behind a run-time guard on the closure
-value itself: a matching closure binds its arguments and its
-retained captures - a captured mutable cell, a captured
+value itself. The candidate closure is named by provenance:
+a closure created in the caller, or one a direct callee
+returns, resolved transitively through factory functions
+and closures returning closures. A matching closure binds
+its arguments and its retained captures - a captured
+mutable cell, a captured
 `REFERENCE` binding - into the inline area and runs the spliced
 body, while any other closure value, including a rebound
 variable and a generator or async function, takes the shared

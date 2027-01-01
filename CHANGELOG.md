@@ -24,6 +24,13 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A small leaf closure returned by a factory function now
+  inlines at its hot call sites on the general JIT path,
+  behind the same run-time guard as a locally created
+  closure: provenance flows through direct call results,
+  transitively through factories returning factories and
+  closures returning closures, and any other closure value
+  takes the shared call path unchanged.
 - FreyaLSP symbol surfaces preserve the written declaration.
   Hover, completion, signature help, definition, references,
   highlight, rename, and document symbols now keep exact
