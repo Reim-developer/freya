@@ -1155,6 +1155,14 @@ static int inline_callees(const FreyaCompiledProgram *program,
     size_t inlined_bytes = 0;
     size_t sites = 0;
     size_t ip = 0;
+    /* Spliceable sites in this chunk, counted before the
+       transform so a guarded chain can share the total
+       spliced-byte budget fairly with the sites after it
+       instead of spending it in program order. */
+    size_t splice_sites_total = 0;
+    size_t splice_sites_seen = 0;
+    size_t guarded_sites_total = 0;
+    size_t guarded_sites_seen = 0;
     /* A borrowed dynamic splice needs no deferred cleanup
        in any frame of the splice chain; see the header. */
     int borrow_chain_clean = general;
@@ -1199,6 +1207,47 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 borrow_chain_clean = 0;
             }
         }
+        /* Count the sites the loop below can splice, with
+           the same candidate and depth conditions, so the
+           budget share of a guarded chain knows how many
+           guarded sites share the budget with it and how
+           many spliceable sites follow it. */
+        {
+            size_t scan = 0;
+            while (scan < chunk->count) {
+                FreyaOpcode scan_opcode =
+                    (FreyaOpcode)chunk->code[scan];
+                size_t scan_length =
+                    freya_bytecode_instruction_length(chunk,
+                                                      scan);
+                int32_t scan_depth = caller_depths != NULL
+                                         ? caller_depths[scan]
+                                         : -1;
+                if (scan_length == 0) {
+                    break;
+                }
+                if (scan + scan_length < chunk->count &&
+                    (scan_opcode == FREYA_OPCODE_CALL ||
+                     scan_opcode == FREYA_OPCODE_CALL_METHOD)) {
+                    splice_sites_total++;
+                } else if (
+                    scan + scan_length < chunk->count &&
+                    ((scan_opcode == FREYA_OPCODE_CALL_VALUE &&
+                      candidates.closure[0] != NULL &&
+                      candidates.closure[0][scan] >= 0 &&
+                      scan_depth >
+                          freya_jit_read_u16(chunk, scan + 1)) ||
+                     (scan_opcode == FREYA_OPCODE_CALL_DYNAMIC &&
+                      candidates.dynamic[0] != NULL &&
+                      candidates.dynamic[0][scan] >= 0 &&
+                      scan_depth >
+                          freya_jit_read_u16(chunk, scan + 3)))) {
+                    splice_sites_total++;
+                    guarded_sites_total++;
+                }
+                scan += scan_length;
+            }
+        }
     }
 
     while (ip < chunk->count) {
@@ -1206,6 +1255,23 @@ static int inline_callees(const FreyaCompiledProgram *program,
         size_t length = freya_bytecode_instruction_length(chunk, ip);
         int32_t depth =
             caller_depths != NULL ? caller_depths[ip] : -1;
+        if (general && ip + length < chunk->count &&
+            (opcode == FREYA_OPCODE_CALL ||
+             opcode == FREYA_OPCODE_CALL_METHOD ||
+             (opcode == FREYA_OPCODE_CALL_VALUE &&
+              candidates.closure[0] != NULL &&
+              candidates.closure[0][ip] >= 0 &&
+              depth > freya_jit_read_u16(chunk, ip + 1)) ||
+             (opcode == FREYA_OPCODE_CALL_DYNAMIC &&
+              candidates.dynamic[0] != NULL &&
+              candidates.dynamic[0][ip] >= 0 &&
+              depth > freya_jit_read_u16(chunk, ip + 3)))) {
+            splice_sites_seen++;
+            if (opcode == FREYA_OPCODE_CALL_VALUE ||
+                opcode == FREYA_OPCODE_CALL_DYNAMIC) {
+                guarded_sites_seen++;
+            }
+        }
         if ((opcode == FREYA_OPCODE_CALL ||
              (opcode == FREYA_OPCODE_CALL_METHOD && general) ||
              (opcode == FREYA_OPCODE_CALL_VALUE && general &&
@@ -1240,15 +1306,65 @@ static int inline_callees(const FreyaCompiledProgram *program,
                past a bound - is skipped, and the chain
                links the emitted candidates around it.
                Every body counts against the same total
-               spliced-byte budget, so four candidates at
+               spliced-byte budget, so eight candidates at
                one site cannot grow the caller past the
-               bound one candidate already had. A direct
-               or method site has one candidate. */
+               bound one candidate already had. A guarded
+               chain also shares that budget fairly: its
+               share is the remaining budget divided by
+               the guarded sites from this one on, unused
+               share rolling forward to the next guarded
+               site, and a reserve of one ordinary callee
+               per spliceable site after it, at most half
+               the remaining budget, stays for those sites,
+               so one wide chain cannot starve a later
+               site of every splice. The share never drops
+               below one ordinary callee while budget
+               remains, so a site can always splice its
+               first candidate. A direct or method site
+               has one candidate and keeps the remaining
+               budget as before. */
             int32_t candidate_list
                 [FREYA_JIT_INLINE_MAX_CANDIDATES];
             size_t candidate_count = 0;
             size_t candidate_at;
             size_t emitted = 0;
+            size_t site_budget =
+                FREYA_JIT_INLINE_MAX_TOTAL_BYTES - inlined_bytes;
+            size_t site_used = 0;
+            if (is_guarded) {
+                size_t remaining = site_budget;
+                size_t guarded_remaining =
+                    guarded_sites_seen < guarded_sites_total
+                        ? guarded_sites_total -
+                              guarded_sites_seen + 1
+                        : 1;
+                size_t later_sites =
+                    splice_sites_seen < splice_sites_total
+                        ? splice_sites_total - splice_sites_seen
+                        : 0;
+                size_t fair_share =
+                    (remaining + guarded_remaining - 1) /
+                    guarded_remaining;
+                size_t reserve =
+                    later_sites *
+                    FREYA_JIT_INLINE_MAX_CALLEE_BYTES;
+                if (reserve > remaining / 2) {
+                    reserve = remaining / 2;
+                }
+                site_budget = fair_share;
+                if (site_budget > remaining - reserve) {
+                    site_budget = remaining - reserve;
+                }
+                if (site_budget <
+                        FREYA_JIT_INLINE_MAX_CALLEE_BYTES &&
+                    site_budget < remaining) {
+                    site_budget =
+                        remaining <
+                                FREYA_JIT_INLINE_MAX_CALLEE_BYTES
+                            ? remaining
+                            : FREYA_JIT_INLINE_MAX_CALLEE_BYTES;
+                }
+            }
             size_t previous_flagged = SIZE_MAX;
             size_t skip_jumps[FREYA_JIT_INLINE_MAX_CANDIDATES];
             size_t skip_count = 0;
@@ -1292,8 +1408,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     (uint16_t)(argc + (is_dynamic ? 1 : 0)),
                     general, is_closure, is_guarded, chain,
                     chain_len,
-                    FREYA_JIT_INLINE_MAX_TOTAL_BYTES -
-                        inlined_bytes,
+                    site_budget > site_used
+                        ? site_budget - site_used
+                        : 0,
                     work, &plan)) {
                 const FreyaCompiledFunction *callee =
                     &program->functions[callee_index];
@@ -1828,6 +1945,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     inline_stack_extra = 1;
                 }
                 inlined_bytes += plan.bytes;
+                site_used += plan.bytes;
                 callee_plan_free(&plan);
                 sites++;
                 emitted++;

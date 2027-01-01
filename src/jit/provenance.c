@@ -27,10 +27,10 @@
    this scan only has to be right often enough to name
    the hot closure; a wrong candidate is a guard miss on
    the shared path, never a wrong body. A slot or factory
-   filled with up to four different closures names all
-   four, in filling program order, and the site splices
+   filled with up to eight different closures names all
+   eight, in filling program order, and the site splices
    behind chained guards, so no named filling pays the
-   shared path; a fifth filling guard-misses every guard.
+   shared path; a ninth filling guard-misses every guard.
    The guards run in that same order, so the first filling
    pays no miss and each later filling pays one guard
    check per earlier candidate - a few comparisons against
