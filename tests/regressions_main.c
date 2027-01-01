@@ -246,6 +246,7 @@ void test_regression_261_nested_closure_splice(void);
 void test_regression_262_map_probe_jit_inline(void);
 void test_regression_263_chained_guard_candidates(void);
 void test_regression_264_map_cold_dispatch(void);
+void test_regression_265_dynamic_leaf_borrow(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -494,5 +495,6 @@ int main(void) {
     RUN_TEST(test_regression_262_map_probe_jit_inline);
     RUN_TEST(test_regression_263_chained_guard_candidates);
     RUN_TEST(test_regression_264_map_cold_dispatch);
+    RUN_TEST(test_regression_265_dynamic_leaf_borrow);
     return UNITY_END();
 }

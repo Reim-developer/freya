@@ -449,7 +449,20 @@ path, and any other dynamic value, including a different
 concrete type and an iterator dynamic, takes the shared
 call path with the operand stack untouched. A dynamic value
 filled with up to four concrete types likewise splices all
-four trait methods behind chained guards. Heap slot releases on the general
+four trait methods behind chained guards. A mutable-self
+candidate whose body is a narrow leaf over a structure with
+only scalar fields borrows the concrete value instead of
+retaining a copy: the guard proves the concrete structure
+and that no sort comparator is running, the concrete value
+moves into the inline self slot for the body, and the exit
+moves it back, so no field array is allocated or released
+per call. The leaf proof bars calls, captures, references,
+deferred cleanups in the splice chain, and any instruction
+that can fail after the first self mutation, so an error
+exit restores the concrete value before deferred cleanups
+run and aliases observe exactly the shared-path state;
+every other candidate keeps the retained copy and
+writeback. Heap slot releases on the general
 path decrement string and array-like counts inline, skipping
 the collector hook only for an already-buffered possible root
 with no collection due, so collection timing is unchanged.

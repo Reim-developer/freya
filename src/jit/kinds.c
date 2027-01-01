@@ -947,7 +947,8 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
     case FREYA_OPCODE_CALL_DYNAMIC: {
         uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
         if (infer->inline_check != NULL &&
-            infer->inline_check[offset] == 5) {
+            (infer->inline_check[offset] == 5 ||
+             infer->inline_check[offset] == 9)) {
             /* Dynamic splice exit: the writeback helper
                moves self into the kept dynamic value and
                releases it; the result stays on the stack
@@ -966,7 +967,8 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
         }
         if (infer->inline_check != NULL &&
             (infer->inline_check[offset] == 3 ||
-             infer->inline_check[offset] == 4)) {
+             infer->inline_check[offset] == 4 ||
+             infer->inline_check[offset] == 8)) {
             /* Guarded dynamic splice: the flagged
                instruction binds the retained concrete self
                and the arguments into the inline locals and
@@ -993,7 +995,8 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
                 state[site->base + i] =
                     (uint8_t)FREYA_KIND_CONFLICT;
             }
-            if (infer->inline_check[offset] == 4) {
+            if (infer->inline_check[offset] == 4 ||
+                infer->inline_check[offset] == 8) {
                 if (site->base + site->aux >=
                     infer->function->max_locals) {
                     return 0;
@@ -1412,7 +1415,8 @@ uint8_t *freya_jit_general_kind_states(
         if (infer.inline_check != NULL &&
             (infer.inline_check[offset] == 2 ||
              infer.inline_check[offset] == 3 ||
-             infer.inline_check[offset] == 4) &&
+             infer.inline_check[offset] == 4 ||
+             infer.inline_check[offset] == 8) &&
             infer.sites[offset].miss_offset != 0) {
             /* Not the last candidate: a guard miss reaches
                the next flagged instruction with the operand

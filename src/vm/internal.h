@@ -757,6 +757,11 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index,
                                    size_t writeback_slot,
                                    FreyaValue *writeback_value);
 void freya_vm_osr_back_edge(FreyaVm *vm, int32_t jump);
+/* Moves a borrowed dynamic self back into its dynamic
+   value before a native frame's slots release on an
+   error exit; see FREYA_JIT_DYNAMIC_BORROW_TAG. */
+void freya_vm_restore_borrowed_dynamic(FreyaValue *slots,
+                                       size_t count);
 void freya_vm_runtime_error_at(FreyaVm *vm,
                                const FreyaCompiledFunction *function,
                                FreyaSpan span, FreyaDiagCode code,

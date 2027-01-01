@@ -290,6 +290,9 @@ int freya_vm_generator_next(FreyaVm *vm, FreyaValue iterator,
             vm->yield_value = jit_frame.yield_value;
             vm->frames[0].ip = jit_frame.resume_offset;
         } else {
+            /* Before deferred cleanups below run. */
+            freya_vm_restore_borrowed_dynamic(vm->stack,
+                                              vm->stack_count);
             freya_vm_translate_jit_error(vm);
             if (jit_frame.returned) {
                 vm->result = jit_frame.result;
