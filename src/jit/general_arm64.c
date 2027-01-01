@@ -2483,15 +2483,13 @@ static int emit_collection_probe_inline(
         freya_a64_ldr(gen, 12, 0, 24); /* cached hash */
         {
             size_t cached = freya_a64_cbnz(gen, 12);
-            size_t finish[4];
+            size_t finish[5];
             size_t len8;
             size_t len4;
+            size_t len16;
             size_t finish_count = 0;
             freya_a64_mov_reg(gen, 3, 0); /* key string */
             freya_a64_ldr(gen, 4, 3, 8);  /* length */
-            freya_a64_cmp_imm(gen, 4, 16);
-            helper[helper_count++] =
-                freya_a64_b_cond(gen, FREYA_A64_HI);
             freya_a64_mov_imm64(
                 gen, 0, UINT64_C(0xCBF29CE484222325));
             freya_a64_mov_imm32(gen, 1, FREYA_TYPE_STRING);
@@ -2502,6 +2500,8 @@ static int emit_collection_probe_inline(
                 gen, 1, UINT64_C(0x9E3779B97F4A7C15));
             freya_a64_alu_reg(gen, FREYA_A64_MUL, 0, 4, 1);
             freya_a64_alu_reg(gen, FREYA_A64_EOR, 12, 12, 0);
+            freya_a64_cmp_imm(gen, 4, 16);
+            len16 = freya_a64_b_cond(gen, FREYA_A64_HI);
             freya_a64_cmp_imm(gen, 4, 8);
             len8 = freya_a64_b_cond(gen, FREYA_A64_HS);
             freya_a64_cmp_imm(gen, 4, 4);
@@ -2530,6 +2530,9 @@ static int emit_collection_probe_inline(
             freya_a64_alu_reg(gen, FREYA_A64_EOR, 12, 12, 0);
             finish[finish_count++] = freya_a64_b_local(gen);
             freya_a64_patch_here(gen, len8);
+            /* 8 to 16 bytes: the overlapping head and tail
+               loads, landing on hash_bytes' hash at
+               exactly 16 as in general.c. */
             freya_a64_mov_reg(gen, 0, 12);
             freya_a64_ldr(gen, 1, 3, 32);
             freya_a64_alu_reg(gen, FREYA_A64_EOR, 0, 0, 1);
@@ -2540,6 +2543,46 @@ static int emit_collection_probe_inline(
             freya_a64_ldr(gen, 1, 5, 0);
             freya_a64_alu_reg(gen, FREYA_A64_EOR, 0, 0, 1);
             freya_a64_mov_reg(gen, 12, 0);
+            finish[finish_count++] = freya_a64_b_local(gen);
+            freya_a64_patch_here(gen, len16);
+            {
+                /* Past 16 bytes, hash_bytes' fold loop
+                   exactly, as in general.c: the data base
+                   in x5, the offset in x6. */
+                size_t loop_head_hash;
+                size_t tail_check;
+                size_t tail_done;
+                freya_a64_add_imm(gen, 5, 3, 32, 17);
+                freya_a64_mov_imm32(gen, 6, 0);
+                loop_head_hash = gen->code.count;
+                freya_a64_add_imm(gen, 0, 6, 16, 17);
+                freya_a64_cmp_reg(gen, 0, 4);
+                tail_check =
+                    freya_a64_b_cond(gen, FREYA_A64_HI);
+                freya_a64_ldr_reg(gen, 1, 5, 6);
+                freya_a64_mov_reg(gen, 0, 12);
+                freya_a64_alu_reg(gen, FREYA_A64_EOR, 0, 0, 1);
+                emit_hash_mix_x0(gen);
+                freya_a64_add_imm(gen, 1, 6, 8, 17);
+                freya_a64_ldr_reg(gen, 1, 5, 1);
+                freya_a64_alu_reg(gen, FREYA_A64_EOR, 0, 0, 1);
+                freya_a64_mov_reg(gen, 12, 0);
+                freya_a64_add_imm(gen, 6, 6, 16, 17);
+                {
+                    size_t back = freya_a64_b_local(gen);
+                    emit_branch_back(gen, back,
+                                     loop_head_hash);
+                }
+                freya_a64_patch_here(gen, tail_check);
+                freya_a64_cmp_reg(gen, 6, 4);
+                tail_done =
+                    freya_a64_b_cond(gen, FREYA_A64_HS);
+                freya_a64_sub_imm(gen, 1, 4, 8, 17);
+                freya_a64_ldr_reg(gen, 1, 5, 1);
+                freya_a64_alu_reg(gen, FREYA_A64_EOR, 12, 12,
+                                  1);
+                freya_a64_patch_here(gen, tail_done);
+            }
             finish[finish_count++] = freya_a64_b_local(gen);
             for (i = 0; i < finish_count; i++) {
                 freya_a64_patch_here(gen, finish[i]);
@@ -2600,6 +2643,7 @@ static int emit_collection_probe_inline(
     {
         size_t tombstone = freya_a64_cbz_w(gen, 1);
         size_t string_eq;
+        size_t long_eq;
         freya_a64_lsr_imm(gen, 1, 0, 32);
         freya_a64_cmp_reg(gen, 1, 12);
         cont[cont_count++] =
@@ -2639,8 +2683,7 @@ static int emit_collection_probe_inline(
         cont[cont_count++] =
             freya_a64_b_cond(gen, FREYA_A64_NE);
         freya_a64_cmp_imm(gen, 3, 16);
-        helper[helper_count++] =
-            freya_a64_b_cond(gen, FREYA_A64_HI);
+        long_eq = freya_a64_b_cond(gen, FREYA_A64_HI);
         freya_a64_cmp_imm(gen, 3, 8);
         {
             size_t eq8 = freya_a64_b_cond(gen, FREYA_A64_HS);
@@ -2666,6 +2709,51 @@ static int emit_collection_probe_inline(
             freya_a64_patch_here(gen, eq8);
             freya_a64_add_imm(gen, 1, 1, 32, 17);
             freya_a64_add_imm(gen, 2, 2, 32, 17);
+            freya_a64_ldr(gen, 4, 1, 0);
+            freya_a64_ldr(gen, 5, 2, 0);
+            freya_a64_cmp_reg(gen, 4, 5);
+            cont[cont_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_NE);
+            freya_a64_sub_imm(gen, 3, 3, 8, 17);
+            freya_a64_alu_reg(gen, FREYA_A64_ADD, 1, 1, 3);
+            freya_a64_alu_reg(gen, FREYA_A64_ADD, 2, 2, 3);
+            freya_a64_ldr(gen, 4, 1, 0);
+            freya_a64_ldr(gen, 5, 2, 0);
+            freya_a64_cmp_reg(gen, 4, 5);
+            cont[cont_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_NE);
+            found[found_count++] = freya_a64_b_local(gen);
+        }
+        freya_a64_patch_here(gen, long_eq);
+        {
+            /* Past 16 bytes, as in general.c: 8-byte
+               chunks while more than 16 remain, then the
+               overlapping head and tail pair over the
+               last 9 to 16 bytes. The data pointers
+               advance in x1 and x2 and the remaining
+               length counts down in x3; the entry
+               pointer in x0 is untouched. */
+            size_t loop_head_eq;
+            size_t final_pair;
+            freya_a64_add_imm(gen, 1, 1, 32, 17);
+            freya_a64_add_imm(gen, 2, 2, 32, 17);
+            loop_head_eq = gen->code.count;
+            freya_a64_cmp_imm(gen, 3, 16);
+            final_pair =
+                freya_a64_b_cond(gen, FREYA_A64_LS);
+            freya_a64_ldr(gen, 4, 1, 0);
+            freya_a64_ldr(gen, 5, 2, 0);
+            freya_a64_cmp_reg(gen, 4, 5);
+            cont[cont_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_NE);
+            freya_a64_add_imm(gen, 1, 1, 8, 17);
+            freya_a64_add_imm(gen, 2, 2, 8, 17);
+            freya_a64_sub_imm(gen, 3, 3, 8, 17);
+            {
+                size_t back = freya_a64_b_local(gen);
+                emit_branch_back(gen, back, loop_head_eq);
+            }
+            freya_a64_patch_here(gen, final_pair);
             freya_a64_ldr(gen, 4, 1, 0);
             freya_a64_ldr(gen, 5, 2, 0);
             freya_a64_cmp_reg(gen, 4, 5);
