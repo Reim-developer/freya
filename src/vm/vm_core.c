@@ -373,6 +373,17 @@ static int place_navigate(FreyaValue value,
     size_t i;
     FreyaValue *slot = NULL;
     for (i = 0; i < step_count; i++) {
+        if (steps[i].kind == 2 &&
+            value.kind == FREYA_TYPE_ENUM &&
+            freya_value_enum_is_inline(&value)) {
+            /* An inline payload has no slot to navigate
+               through; the decoded value carries the
+               walk, SHARED form included, and a later
+               step may still land on a real slot. */
+            value = freya_value_enum_payload_borrowed(&value);
+            slot = NULL;
+            continue;
+        }
         slot = place_child_slot(value, &steps[i]);
         if (slot == NULL) {
             return 0;
@@ -413,7 +424,18 @@ static void guard_refresh_ids(FreyaVm *vm, FreyaSortGuard *guard,
         return;
     }
     for (i = depth; i < guard->step_count; i++) {
-        FreyaValue *slot = place_child_slot(value, &guard->steps[i]);
+        FreyaValue *slot;
+        if (guard->steps[i].kind == 2 &&
+            value.kind == FREYA_TYPE_ENUM &&
+            freya_value_enum_is_inline(&value)) {
+            /* No slot identity to refresh at an inline
+               payload step; the parent identity plus the
+               step names the place, and deeper steps
+               refresh from the decoded value. */
+            value = freya_value_enum_payload_borrowed(&value);
+            continue;
+        }
+        slot = place_child_slot(value, &guard->steps[i]);
         if (slot == NULL) {
             return;
         }
@@ -510,6 +532,9 @@ static int place_visited_add(PlaceVisited *visited,
 typedef struct {
     FreyaValue value; /* container value, once entered */
     FreyaValue *slot; /* slot the frame was reached through */
+    FreyaValue carried; /* inline payload value, when the
+                           frame has no slot */
+    int has_carried;
     size_t child;     /* next child to search */
     size_t child_count;
     size_t route_length; /* route steps reaching this frame */
@@ -544,19 +569,20 @@ static int guard_find_route(FreyaVm *vm,
             FreyaValue *at = frame->slot;
             int stop = 0;
             frame->entered = 1;
-            if (at == NULL) {
+            if (at == NULL && !frame->has_carried) {
                 stop = 1;
                 value = freya_value_void();
-            } else if (place_id_equal(
+            } else if (at != NULL &&
+                       (place_id_equal(
                            guard->place,
                            freya_vm_place_id(vm, at)) ||
                        place_id_equal(
                            guard->place,
-                           freya_vm_place_root_id(vm, at))) {
+                           freya_vm_place_root_id(vm, at)))) {
                 found = 1;
                 break;
             } else {
-                value = *at;
+                value = at != NULL ? *at : frame->carried;
                 for (;;) {
                     while (value.kind == FREYA_TYPE_CELL ||
                            value.kind ==
@@ -638,7 +664,25 @@ static int guard_find_route(FreyaVm *vm,
             }
             case FREYA_TYPE_ENUM:
                 if (freya_value_enum_is_inline(&value)) {
-                    stop = 1;
+                    /* A SHARED container or dynamic payload
+                       rides the inline word and can still
+                       reach the sorted place, so the walk
+                       descends into the decoded payload;
+                       a scalar or string payload cannot. */
+                    FreyaValue payload =
+                        freya_value_enum_payload_borrowed(
+                            &value);
+                    if (payload.kind == FREYA_TYPE_ARRAY ||
+                        payload.kind == FREYA_TYPE_MAP ||
+                        payload.kind == FREYA_TYPE_SET ||
+                        payload.kind == FREYA_TYPE_DYNAMIC ||
+                        payload.kind == FREYA_TYPE_CELL ||
+                        payload.kind ==
+                            FREYA_TYPE_REFERENCE) {
+                        frame->child_count = 1;
+                    } else {
+                        stop = 1;
+                    }
                 } else {
                     stop = place_visited_add(
                         &visited, value.enum_payload);
@@ -681,6 +725,8 @@ static int guard_find_route(FreyaVm *vm,
             size_t i = frame->child++;
             size_t route_length = frame->route_length;
             FreyaValue *child_slot = NULL;
+            FreyaValue child_carried = freya_value_void();
+            int child_has_carried = 0;
             FreyaPlaceStep step;
             memset(&step, 0, sizeof step);
             switch (value.kind) {
@@ -716,7 +762,14 @@ static int guard_find_route(FreyaVm *vm,
             }
             case FREYA_TYPE_ENUM:
                 step.kind = 2;
-                child_slot = value.enum_payload;
+                if (freya_value_enum_is_inline(&value)) {
+                    child_carried =
+                        freya_value_enum_payload_borrowed(
+                            &value);
+                    child_has_carried = 1;
+                } else {
+                    child_slot = value.enum_payload;
+                }
                 break;
             case FREYA_TYPE_MAP: {
                 size_t count;
@@ -754,6 +807,9 @@ static int guard_find_route(FreyaVm *vm,
             memset(&frames[frame_count], 0,
                    sizeof frames[frame_count]);
             frames[frame_count].slot = child_slot;
+            frames[frame_count].carried = child_carried;
+            frames[frame_count].has_carried =
+                child_has_carried;
             frames[frame_count].route_length = route_count;
             frame_count++;
         }

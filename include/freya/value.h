@@ -35,9 +35,11 @@
  *   f32, character, or boolean), a ptr, or a shared heap
  *   object (string, array, map, set, function, iterator,
  *   dynamic, cell, future, task, channel, join handle, or
- *   callback) - carries the payload inside the value itself,
+ *   callback, a SHARED array, map, set, or dynamic among
+ *   them) - carries the payload inside the value itself,
  *   in the word the payload slot pointer would occupy, with
- *   the payload kind in the padding after kind: construction,
+ *   the payload kind and SHARED form in the padding after
+ *   kind: construction,
  *   retain, and release allocate nothing, and retain and
  *   release adjust only the payload refcount, exactly as
  *   retaining or releasing the payload itself would. A
@@ -116,10 +118,20 @@ typedef struct FreyaArray FreyaArray;
    observes it through the stable shell; SHARED map and set
    values use the collection shell directly, and a SHARED
    dynamic value is the trait object heap value itself. A
-   shared container or dynamic payload of an enumeration
-   always rides in the owned payload slot, never inline, so
-   the inline marker never has to encode the form. */
+   SHARED container or dynamic payload of an enumeration
+   rides inline like any other single-word payload, with
+   the form encoded in the inline marker below. */
 #define FREYA_VALUE_SHARED 1u
+
+/* The inline enum marker offset of a SHARED payload: the
+   marker is the payload kind plus one, plus this offset
+   when the payload is a SHARED array, map, set, or
+   dynamic, so the payload form survives the round trip
+   through the enum value with no payload slot. Kinds stay
+   below 32 (the array-like mask assert below), so the
+   kind is the marker minus one masked to five bits and
+   the form is the bit above them. */
+#define FREYA_ENUM_INLINE_SHARED 32u
 
 /* A borrowed dynamic splice (see src/jit/inline.c) moves
    the concrete self out of the dynamic value into the
@@ -149,7 +161,8 @@ typedef struct FreyaValue {
     FreyaTypeKind kind;
     /* Padding after kind, so the value stays 32 bytes and
        every other offset is unchanged. For an enum it is
-       the inline single-word payload kind plus one, zero
+       the inline single-word payload kind plus one, plus
+       FREYA_ENUM_INLINE_SHARED for a SHARED payload, zero
        when the payload lives in the owned slot, or
        FREYA_ENUM_FUSED_PAYLOAD when the payload slot is
        fused into the tail of the containing structure
@@ -458,7 +471,13 @@ static inline FreyaValue freya_value_enum_payload_borrowed(
     const FreyaValue *value) {
     if (freya_value_enum_is_inline(value)) {
         FreyaValue payload = freya_value_void();
-        payload.kind = (FreyaTypeKind)(value->value_aux - 1);
+        payload.kind = (FreyaTypeKind)(
+            (value->value_aux - 1) &
+            (FREYA_ENUM_INLINE_SHARED - 1));
+        payload.value_aux =
+            value->value_aux - 1 >= FREYA_ENUM_INLINE_SHARED
+                ? FREYA_VALUE_SHARED
+                : 0;
         payload.uint_value = value->enum_inline_bits;
         return payload;
     }
@@ -558,20 +577,24 @@ static inline int freya_value_enum_payload_is_single_word(
 /* freya_value_enum with the single-word payload case
    inline: no slot, no allocation, and no call, exactly the
    value freya_value_enum builds for such a payload (the
-   payload word normalized as its inline bits are). A wider
-   or SHARED payload takes freya_value_enum itself. The map
+   payload word normalized as its inline bits are, a
+   SHARED form in the marker offset). A wider payload
+   takes freya_value_enum itself. The map
    get/insert/remove option result rides this per call. */
 static inline FreyaValue freya_value_enum_inline(
     const FreyaIrEnumDecl *decl, size_t variant,
     FreyaValue payload) {
     FreyaValue value;
-    if (!freya_value_enum_payload_is_single_word(payload.kind) ||
-        freya_value_is_shared(&payload)) {
+    if (!freya_value_enum_payload_is_single_word(payload.kind)) {
         return freya_value_enum(decl, variant, payload);
     }
     value = freya_value_void();
     value.kind = FREYA_TYPE_ENUM;
-    value.value_aux = (uint32_t)payload.kind + 1;
+    value.value_aux =
+        (uint32_t)payload.kind + 1 +
+        (freya_value_is_shared(&payload)
+             ? FREYA_ENUM_INLINE_SHARED
+             : 0);
     value.enum_inline_decl = decl;
     value.enum_inline_variant = variant;
     switch (payload.kind) {

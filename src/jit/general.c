@@ -190,6 +190,17 @@ static void emit_deref_rcx(Gen *gen) {
     patch_here(gen, have);
 }
 
+/* Decode the inline payload kind from the marker in eax:
+   the kind is the marker minus one masked to five bits,
+   the bit above them naming a SHARED payload form. A
+   slotted marker decodes past every kind and a fused
+   marker to 30, so classification checks that run on a
+   marker they have not proved inline still fall back. */
+static void emit_marker_kind_eax(Gen *gen) {
+    EMIT(gen, 0xff, 0xc8);       /* dec eax */
+    EMIT(gen, 0x83, 0xe0, 0x1f); /* and eax, 31 (payload kind) */
+}
+
 /* Retain the inline enumeration payload whose marker sits
    at [r12+marker_disp] and whose word sits at
    [r12+bits_disp]: a scalar, range, or ptr payload retains
@@ -203,7 +214,7 @@ static void emit_retain_inline_payload(Gen *gen, int marker_disp,
     size_t i;
     EMIT(gen, 0x41, 0x8b, 0x44, 0x24, (uint8_t)marker_disp);
     /* mov eax, [r12+marker_disp] */
-    EMIT(gen, 0xff, 0xc8); /* dec eax (payload kind) */
+    emit_marker_kind_eax(gen);
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRING);
     done[0] = emit_jcc(gen, 0x82); /* jb done (scalar) */
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_RANGE);
@@ -245,7 +256,7 @@ static void emit_release_easy_check(Gen *gen, int kind_disp,
     EMIT(gen, 0x41, 0x8b, 0x44, 0x24, (uint8_t)kind_disp);
     /* mov eax, [r12+kind_disp] */
     if (kind_is_marker) {
-        EMIT(gen, 0xff, 0xc8); /* dec eax (payload kind) */
+        emit_marker_kind_eax(gen);
     }
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRING);
     done[0] = emit_jcc(gen, 0x82); /* jb done (scalar) */
@@ -298,7 +309,7 @@ static void emit_release_easy_dec(Gen *gen, int kind_disp,
     EMIT(gen, 0x41, 0x8b, 0x44, 0x24, (uint8_t)kind_disp);
     /* mov eax, [r12+kind_disp] */
     if (kind_is_marker) {
-        EMIT(gen, 0xff, 0xc8); /* dec eax (payload kind) */
+        emit_marker_kind_eax(gen);
     }
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRING);
     done[0] = emit_jcc(gen, 0x82); /* jb done (scalar) */
@@ -575,7 +586,10 @@ static void emit_release_slot_rcx(Gen *gen) {
         EMIT(gen, 0x8b, 0x41, 0x04); /* mov eax, [rcx+4] */
         EMIT(gen, 0x85, 0xc0);       /* test eax, eax */
         helper[4] = emit_jcc(gen, 0x84); /* je helper (slotted) */
-        EMIT(gen, 0xff, 0xc8); /* dec eax (payload kind) */
+        EMIT(gen, 0x89, 0xc6);       /* mov esi, eax (marker) */
+        EMIT(gen, 0xff, 0xce);       /* dec esi */
+        EMIT(gen, 0xc1, 0xee, 0x05); /* shr esi, 5 (SHARED form) */
+        emit_marker_kind_eax(gen);
         EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRING);
         zero[3] = emit_jcc(gen, 0x82); /* jb zero (scalar) */
         EMIT(gen, 0x83, 0xf8, FREYA_TYPE_RANGE);
@@ -602,9 +616,8 @@ static void emit_release_slot_rcx(Gen *gen) {
         EMIT(gen, 0x48, 0x89, 0x51, 0x08);
         /* mov [rcx+8], rdx */
         EMIT(gen, 0x89, 0x01); /* mov [rcx], eax (payload kind) */
-        EMIT(gen, 0xc7, 0x41, 0x04);
-        freya_emit_u32(&gen->code, 0);
-        /* mov dword [rcx+4], 0 */
+        EMIT(gen, 0x89, 0x71, 0x04);
+        /* mov [rcx+4], esi (SHARED form) */
         EMIT(gen, 0x31, 0xc0);             /* xor eax, eax */
         EMIT(gen, 0x48, 0x89, 0x41, 0x10); /* mov [rcx+16], rax */
         EMIT(gen, 0x48, 0x89, 0x41, 0x18); /* mov [rcx+24], rax */
@@ -1224,7 +1237,7 @@ static void emit_store_value_rcx(Gen *gen, int value_disp,
     EMIT(gen, 0x8b, 0x41, 0x04); /* mov eax, [rcx+4] (marker) */
     EMIT(gen, 0x85, 0xc0);       /* test eax, eax */
     slow2 = emit_jcc(gen, 0x84); /* je slow (slotted payload) */
-    EMIT(gen, 0xff, 0xc8);       /* dec eax (payload kind) */
+    emit_marker_kind_eax(gen);
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRING);
     inline_old3 = emit_jcc(gen, 0x82); /* jb inline (scalar) */
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_PTR);
@@ -1401,7 +1414,12 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
                    no-op it is. */
                 EMIT(gen, 0x8b, 0x46, 0x04);
                 /* mov eax, [rsi+4] (marker) */
-                EMIT(gen, 0xff, 0xc8); /* dec eax */
+                EMIT(gen, 0x41, 0x89, 0xc0);
+                /* mov r8d, eax (marker) */
+                EMIT(gen, 0x41, 0xff, 0xc8); /* dec r8d */
+                EMIT(gen, 0x41, 0xc1, 0xe8, 0x05);
+                /* shr r8d, 5 (SHARED form) */
+                emit_marker_kind_eax(gen);
                 EMIT(gen, 0x48, 0x8b, 0x56, 0x18);
                 /* mov rdx, [rsi+24] (payload bits) */
                 EMIT(gen, 0x49, 0x8d, 0x8c, 0x24);
@@ -1410,9 +1428,8 @@ static int emit_load_path(Gen *gen, const FreyaChunk *chunk,
                     &gen->code,
                     (uint32_t)(-(int32_t)indexes * 32));
                 EMIT(gen, 0x89, 0x01); /* mov [rcx], eax */
-                EMIT(gen, 0xc7, 0x41, 0x04);
-                freya_emit_u32(&gen->code, 0);
-                /* mov dword [rcx+4], 0 */
+                EMIT(gen, 0x44, 0x89, 0x41, 0x04);
+                /* mov [rcx+4], r8d (SHARED form) */
                 EMIT(gen, 0x48, 0x89, 0x51, 0x08);
                 /* mov [rcx+8], rdx */
                 {
@@ -2309,13 +2326,16 @@ static void emit_enum_payload_inline(Gen *gen) {
        marker, bits from offset 24, the rest zero. */
     EMIT(gen, 0x41, 0x8b, 0x44, 0x24, 0xe4);
     /* mov eax, [r12-28] (marker) */
-    EMIT(gen, 0xff, 0xc8); /* dec eax */
+    EMIT(gen, 0x89, 0xc2);       /* mov edx, eax (marker) */
+    EMIT(gen, 0xff, 0xca);       /* dec edx */
+    EMIT(gen, 0xc1, 0xea, 0x05); /* shr edx, 5 (SHARED form) */
+    emit_marker_kind_eax(gen);
     EMIT(gen, 0x49, 0x8b, 0x4c, 0x24, 0xf8);
     /* mov rcx, [r12-8] (payload bits) */
     EMIT(gen, 0x41, 0x89, 0x44, 0x24, 0xe0);
     /* mov [r12-32], eax */
-    EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe4);
-    freya_emit_u32(&gen->code, 0);
+    EMIT(gen, 0x41, 0x89, 0x54, 0x24, 0xe4);
+    /* mov [r12-28], edx (SHARED form) */
     EMIT(gen, 0x49, 0x89, 0x4c, 0x24, 0xe8);
     /* mov [r12-24], rcx */
     EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
@@ -2338,14 +2358,15 @@ static void emit_enum_payload_inline(Gen *gen) {
 
 /* Inline BUILD_ENUM for a single-word payload: transform
    the operand top in place into the enum, with the payload
-   kind plus one in the marker word and the normalized
-   payload word at offset 24. A wider payload - structure,
-   tuple, nested enum, or range - and a reference payload
-   take the specialized helper, which builds the owned slot
-   exactly as the VM handler does. */
+   kind plus one (plus the SHARED offset for a SHARED
+   container or dynamic) in the marker word and the
+   normalized payload word at offset 24. A wider payload -
+   structure, tuple, nested enum, or range - and a
+   reference payload take the specialized helper, which
+   builds the owned slot exactly as the VM handler does. */
 static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
                                    uint16_t variant) {
-    size_t helper[3];
+    size_t helper[2];
     size_t inline_path[4];
     size_t next;
     size_t not_bool;
@@ -2354,12 +2375,6 @@ static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
     size_t not_char;
     size_t not_void;
     size_t i;
-    /* A SHARED container or dynamic payload rides in the
-       owned slot, never inline, so the marker never has to
-       encode the form. */
-    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe4, 0x01);
-    /* cmp dword [r12-28], SHARED */
-    helper[2] = emit_jcc(gen, 0x84); /* je helper */
     /* The single-word kinds: every kind up to array,
        function, iterator through ptr, and callback. */
     EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_ARRAY);
@@ -2408,6 +2423,35 @@ static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
     not_void = emit_jcc(gen, 0x85);
     EMIT(gen, 0x31, 0xc9); /* xor ecx, ecx */
     patch_here(gen, not_void);
+    /* A SHARED array, map, set, or dynamic payload adds
+       the marker offset, exactly as freya_value_enum
+       encodes it; the form word is read before the marker
+       overwrites it. */
+    {
+        size_t shared[3];
+        size_t marker;
+        size_t s;
+        EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe4, 0x01);
+        /* cmp dword [r12-28], SHARED */
+        marker = emit_jcc(gen, 0x85); /* jne marker */
+        EMIT(gen, 0x83, 0xf8, FREYA_TYPE_ARRAY);
+        shared[0] = emit_jcc(gen, 0x84);
+        EMIT(gen, 0x83, 0xf8, FREYA_TYPE_MAP);
+        shared[1] = emit_jcc(gen, 0x84);
+        EMIT(gen, 0x83, 0xf8, FREYA_TYPE_SET);
+        shared[2] = emit_jcc(gen, 0x84);
+        EMIT(gen, 0x83, 0xf8, FREYA_TYPE_DYNAMIC);
+        {
+            size_t not_shared = emit_jcc(gen, 0x85);
+            for (s = 0; s < 3; s++) {
+                patch_here(gen, shared[s]);
+            }
+            EMIT(gen, 0x83, 0xc0, FREYA_ENUM_INLINE_SHARED);
+            /* add eax, SHARED offset */
+            patch_here(gen, not_shared);
+        }
+        patch_here(gen, marker);
+    }
     /* The marker goes down before rax takes the decl
        pointer, which would clobber the payload kind. */
     EMIT(gen, 0xff, 0xc0); /* inc eax */
@@ -2427,7 +2471,6 @@ static void emit_build_enum_inline(Gen *gen, uintptr_t decl,
     next = emit_jmp(gen);
     patch_here(gen, helper[0]);
     patch_here(gen, helper[1]);
-    patch_here(gen, helper[2]);
     emit_sp_call_ptr_imm(gen, (uintptr_t)&freya_jit_build_enum,
                          decl, variant);
     patch_here(gen, next);
@@ -2620,12 +2663,16 @@ static int emit_core_method_enum_inline(Gen *gen,
                           &helper_count);
         EMIT(gen, 0x41, 0x8b, 0x44, 0x24, 0xc4);
         /* mov eax, [r12-60] (marker) */
-        EMIT(gen, 0xff, 0xc8); /* dec eax */
+        EMIT(gen, 0x89, 0xc2); /* mov edx, eax (marker) */
+        EMIT(gen, 0xff, 0xca); /* dec edx */
+        EMIT(gen, 0xc1, 0xea, 0x05);
+        /* shr edx, 5 (SHARED form) */
+        emit_marker_kind_eax(gen);
         EMIT(gen, 0x49, 0x8b, 0x4c, 0x24, 0xd8);
         /* mov rcx, [r12-40] (payload word) */
         EMIT(gen, 0x41, 0x89, 0x44, 0x24, 0xc0);
-        EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xc4);
-        freya_emit_u32(&gen->code, 0);
+        EMIT(gen, 0x41, 0x89, 0x54, 0x24, 0xc4);
+        /* mov [r12-60], edx (SHARED form) */
         EMIT(gen, 0x49, 0x89, 0x4c, 0x24, 0xc8);
         EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
         EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xd0);
@@ -2797,12 +2844,19 @@ static void emit_hash_mix_rax(Gen *gen) {
 
 /* Check that the value at rax rides the option inline word
    exactly as freya_value_enum_inline decides: a single-word
-   kind and not a SHARED container or dynamic, whose option
-   result allocates its payload slot in the helper. The
-   value kind lands in ecx. Clobbers rcx. */
+   kind, a SHARED container or dynamic among them. The
+   value kind lands in ecx and the SHARED marker offset
+   (zero for a bare payload) in edx, which the retain and
+   normalize steps preserve for the option store. A wider
+   payload branches to the caller's wide list when it
+   passes one (the get and get_or result helper), and to
+   the general helper otherwise. Clobbers rcx and rdx. */
 static void emit_option_payload_check(Gen *gen, size_t *helper,
-                                      size_t *helper_count) {
+                                      size_t *helper_count,
+                                      size_t *wide,
+                                      size_t *wide_count) {
     size_t shared[3];
+    size_t shared_kind[3];
     size_t ok;
     size_t i;
     EMIT(gen, 0x8b, 0x08); /* mov ecx, [rax] (kind) */
@@ -2811,8 +2865,12 @@ static void emit_option_payload_check(Gen *gen, size_t *helper,
     EMIT(gen, 0x83, 0xf9, FREYA_TYPE_FUNCTION);
     shared[1] = emit_jcc(gen, 0x84); /* je shared check */
     EMIT(gen, 0x83, 0xf9, FREYA_TYPE_ITERATOR);
-    helper[(*helper_count)++] = emit_jcc(gen, 0x82);
-    /* jb helper (struct, enum, range, tuple) */
+    if (wide != NULL) {
+        wide[(*wide_count)++] = emit_jcc(gen, 0x82);
+    } else {
+        helper[(*helper_count)++] = emit_jcc(gen, 0x82);
+    }
+    /* jb wide/helper (struct, enum, range, tuple) */
     EMIT(gen, 0x83, 0xf9, FREYA_TYPE_PTR);
     shared[2] = emit_jcc(gen, 0x86); /* jbe shared check */
     EMIT(gen, 0x83, 0xf9, FREYA_TYPE_CALLBACK);
@@ -2821,17 +2879,26 @@ static void emit_option_payload_check(Gen *gen, size_t *helper,
     for (i = 0; i < 3; i++) {
         patch_here(gen, shared[i]);
     }
+    EMIT(gen, 0x31, 0xd2); /* xor edx, edx (bare form) */
     EMIT(gen, 0x83, 0x78, 0x04, 0x01);
     /* cmp dword [rax+4], SHARED */
     ok = emit_jcc(gen, 0x85); /* jne ok */
     EMIT(gen, 0x83, 0xf9, FREYA_TYPE_ARRAY);
-    helper[(*helper_count)++] = emit_jcc(gen, 0x84);
+    shared_kind[0] = emit_jcc(gen, 0x84);
     EMIT(gen, 0x83, 0xf9, FREYA_TYPE_MAP);
-    helper[(*helper_count)++] = emit_jcc(gen, 0x84);
+    shared_kind[1] = emit_jcc(gen, 0x84);
     EMIT(gen, 0x83, 0xf9, FREYA_TYPE_SET);
-    helper[(*helper_count)++] = emit_jcc(gen, 0x84);
+    shared_kind[2] = emit_jcc(gen, 0x84);
     EMIT(gen, 0x83, 0xf9, FREYA_TYPE_DYNAMIC);
-    helper[(*helper_count)++] = emit_jcc(gen, 0x84);
+    {
+        size_t not_shared = emit_jcc(gen, 0x85);
+        for (i = 0; i < 3; i++) {
+            patch_here(gen, shared_kind[i]);
+        }
+        EMIT(gen, 0xba); /* mov edx, SHARED offset */
+        freya_emit_u32(&gen->code, FREYA_ENUM_INLINE_SHARED);
+        patch_here(gen, not_shared);
+    }
     patch_here(gen, ok);
 }
 
@@ -2980,13 +3047,23 @@ static void emit_boolean_store(Gen *gen, uint32_t value,
    copy-on-write clone is the helper's), a release that
    cannot finish inline (a sole-owner key, receiver, or
    removed key frees in the helper, with its collector
-   hook, finalizer queue, and pool accounting), an option
-   payload wider than one word or SHARED, an insert that
-   must grow, and a remove that must compact. The inline
-   form allocates nothing and decrements only counts that
-   stay positive, so no memory-cap recovery can trigger
-   inside it and no operand needs cap-root registration,
-   exactly as the array push inline form relies on.
+   hook, finalizer queue, and pool accounting), an insert
+   or remove option payload wider than one word, an insert
+   that must grow, and a remove that must compact. A SHARED
+   payload rides the option inline word with its form in
+   the marker offset. A wider get or get_or payload the
+   walk found takes the specialized result helper with
+   the entry already located - it retains the stored
+   value, builds the option result for a get, and releases
+   the receiver and key in the VM's order - instead of
+   the general helper re-probing the map; generated code
+   then drains any finalizer its allocations or releases
+   queued, as the general helper's finish would. The
+   inline form itself allocates nothing and decrements
+   only counts that stay positive, so no memory-cap
+   recovery can trigger inside it and no operand needs
+   cap-root registration, exactly as the array push
+   inline form relies on; a capped run stays on the VM.
    Returns 1 when emitted. */
 static int emit_collection_probe_inline(
     Gen *gen, const FreyaCompiledProgram *program,
@@ -3018,6 +3095,8 @@ static int emit_collection_probe_inline(
     int value_disp;
     size_t helper[64];
     size_t helper_count = 0;
+    size_t wide[2];
+    size_t wide_count = 0;
     size_t found[8];
     size_t found_count = 0;
     size_t cont[16];
@@ -3809,11 +3888,14 @@ static int emit_collection_probe_inline(
         EMIT(gen, 0x49, 0x89, 0xc0); /* mov r8, rax (entry) */
         EMIT(gen, 0x49, 0x8d, 0x40, 0x20);
         /* lea rax, [r8+32] (stored value) */
-        emit_option_payload_check(gen, helper, &helper_count);
+        emit_option_payload_check(gen, helper, &helper_count,
+                                  wide, &wide_count);
         emit_option_payload_retain(gen);
         if (method == FREYA_CORE_MAP_GET) {
             emit_option_payload_normalize(gen);
-            EMIT(gen, 0x89, 0xc2); /* mov edx, eax (kind) */
+            EMIT(gen, 0x01, 0xd0);
+            /* add eax, edx (kind plus SHARED offset) */
+            EMIT(gen, 0x89, 0xc2); /* mov edx, eax */
         }
         emit_release_easy_dec(gen, result_disp,
                               result_disp + 8, 0);
@@ -3840,9 +3922,12 @@ static int emit_collection_probe_inline(
         EMIT(gen, 0x48, 0x89, 0xc6); /* mov rsi, rax (entry) */
         EMIT(gen, 0x48, 0x8d, 0x46, 0x20);
         /* lea rax, [rsi+32] (previous value) */
-        emit_option_payload_check(gen, helper, &helper_count);
+        emit_option_payload_check(gen, helper, &helper_count,
+                                  NULL, NULL);
         emit_option_payload_normalize(gen);
-        EMIT(gen, 0x89, 0xc2); /* mov edx, eax (kind) */
+        EMIT(gen, 0x01, 0xd0);
+        /* add eax, edx (kind plus SHARED offset) */
+        EMIT(gen, 0x89, 0xc2); /* mov edx, eax */
         emit_release_easy_check(gen, key_disp, key_disp + 8, 0,
                                 helper, &helper_count);
         EMIT(gen, 0x41, 0x0f, 0x10, 0x44, 0x24,
@@ -3894,9 +3979,11 @@ static int emit_collection_probe_inline(
             EMIT(gen, 0x48, 0x8d, 0x46, 0x20);
             /* lea rax, [rsi+32] (previous value) */
             emit_option_payload_check(gen, helper,
-                                      &helper_count);
+                                      &helper_count, NULL, NULL);
             emit_option_payload_normalize(gen);
-            EMIT(gen, 0x89, 0xc2); /* mov edx, eax (kind) */
+            EMIT(gen, 0x01, 0xd0);
+            /* add eax, edx (kind plus SHARED offset) */
+            EMIT(gen, 0x89, 0xc2); /* mov edx, eax */
         }
         EMIT(gen, 0x49, 0x8b, 0x44, 0x24,
              (uint8_t)(result_disp + 8));
@@ -3973,6 +4060,55 @@ static int emit_collection_probe_inline(
     EMIT(gen, 0x49, 0x83, 0xec, (uint8_t)(argc * 32 - 32));
     /* sub r12, operands - result */
     next[next_count++] = emit_jmp(gen);
+    if (wide_count > 0) {
+        size_t skip_drain;
+        for (i = 0; i < wide_count; i++) {
+            patch_here(gen, wide[i]);
+        }
+        /* rax names the stored wider value in the entry
+           the walk found; the receiver and key operands
+           are intact in their slots. The result helper
+           retains the stored value, builds the option
+           result for a get (a null declaration for the
+           get_or probe, whose result is the value
+           itself), lands it in the receiver slot, and
+           releases the receiver and key in the VM's
+           order. */
+#if FREYA_JIT_WINDOWS
+        EMIT(gen, 0x49, 0x8d, 0x4c, 0x24,
+             (uint8_t)result_disp);
+        /* lea rcx, [r12+result_disp] (operand slots) */
+        EMIT(gen, 0x48, 0x89, 0xc2); /* mov rdx, rax (stored) */
+        EMIT(gen, 0x49, 0xb8);       /* mov r8, decl */
+        freya_emit_u64(&gen->code,
+                       method < 0 ? 0 : (uint64_t)decl);
+#else
+        EMIT(gen, 0x49, 0x8d, 0x7c, 0x24,
+             (uint8_t)result_disp);
+        /* lea rdi, [r12+result_disp] (operand slots) */
+        EMIT(gen, 0x48, 0x89, 0xc6); /* mov rsi, rax (stored) */
+        EMIT(gen, 0x48, 0xba);       /* mov rdx, decl */
+        freya_emit_u64(&gen->code,
+                       method < 0 ? 0 : (uint64_t)decl);
+#endif
+        emit_call_rax(gen, (uintptr_t)&freya_jit_option_wide);
+        EMIT(gen, 0x49, 0x83, 0xec, 0x20);
+        /* sub r12, 32 (result top) */
+        /* The retain allocation or a release may have
+           queued a generator-drop finalizer; drain it
+           before the next instruction observes the
+           program, exactly as the general helper's
+           finish drain would. */
+        EMIT(gen, 0x48, 0x8b, 0x43, 0x38);
+        /* mov rax, [rbx+56] (finalizers pointer) */
+        EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+        /* cmp qword [rax], 0 */
+        skip_drain = emit_jcc(gen, 0x84); /* je skip */
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_drain, 0,
+                         offset, locals, depth - 1);
+        patch_here(gen, skip_drain);
+        next[next_count++] = emit_jmp(gen);
+    }
     for (i = 0; i < helper_count; i++) {
         patch_here(gen, helper[i]);
     }
