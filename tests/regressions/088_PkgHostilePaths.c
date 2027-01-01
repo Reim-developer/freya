@@ -93,9 +93,22 @@ static int read_equals(const char *path, const char *expected) {
     return strcmp(buffer, expected) == 0;
 }
 
-static void join(char *out, size_t capacity, const char *left,
-                 const char *right) {
-    snprintf(out, capacity, "%s/%s", left, right);
+/* Joins with a separator, or fails with an empty out when
+   the joined path does not fit: a truncated path would
+   name a different file than the test built, so callers
+   assert on the result instead of acting on a prefix. */
+static int join(char *out, size_t capacity, const char *left,
+                const char *right) {
+    size_t left_length = strlen(left);
+    size_t right_length = strlen(right);
+    if (left_length + 1 + right_length + 1 > capacity) {
+        out[0] = '\0';
+        return 0;
+    }
+    memcpy(out, left, left_length);
+    out[left_length] = '/';
+    memcpy(out + left_length + 1, right, right_length + 1);
+    return 1;
 }
 
 /* Test-local cleanup walk; never follows a symlink. */
@@ -114,7 +127,9 @@ static void remove_tree(const char *path) {
         DeleteFileA(path);
         return;
     }
-    snprintf(pattern, sizeof pattern, "%s/*", path);
+    if (!join(pattern, sizeof pattern, path, "*")) {
+        return;
+    }
     handle = FindFirstFileA(pattern, &found);
     if (handle != INVALID_HANDLE_VALUE) {
         do {
@@ -123,8 +138,10 @@ static void remove_tree(const char *path) {
                 strcmp(found.cFileName, "..") == 0) {
                 continue;
             }
-            join(child, sizeof child, path, found.cFileName);
-            remove_tree(child);
+            if (join(child, sizeof child, path,
+                     found.cFileName)) {
+                remove_tree(child);
+            }
         } while (FindNextFileA(handle, &found));
         FindClose(handle);
     }
@@ -150,8 +167,10 @@ static void remove_tree(const char *path) {
                     strcmp(entry->d_name, "..") == 0) {
                     continue;
                 }
-                join(child, sizeof child, path, entry->d_name);
-                remove_tree(child);
+                if (join(child, sizeof child, path,
+                         entry->d_name)) {
+                    remove_tree(child);
+                }
             }
             closedir(dir);
         }
@@ -234,33 +253,44 @@ void test_regression_088_pkg_hostile_paths(void) {
     /* The dependency, under its hostile name, with hostile
        names inside it too. */
     TEST_ASSERT_TRUE(test_make_dir(HOSTILE_DIR));
-    join(path, sizeof path, HOSTILE_DIR, "deps.frey");
+    TEST_ASSERT_TRUE(
+        join(path, sizeof path, HOSTILE_DIR, "deps.frey"));
     TEST_ASSERT_TRUE(write_text(path, GREETER_DEPS));
-    join(path, sizeof path, HOSTILE_DIR, "build.frey");
+    TEST_ASSERT_TRUE(
+        join(path, sizeof path, HOSTILE_DIR, "build.frey"));
     TEST_ASSERT_TRUE(write_text(path, BUILD_FILE));
-    join(path, sizeof path, HOSTILE_DIR, "src");
+    TEST_ASSERT_TRUE(
+        join(path, sizeof path, HOSTILE_DIR, "src"));
     TEST_ASSERT_TRUE(test_make_dir(path));
-    join(nested, sizeof nested, path, "greeter.frey");
+    TEST_ASSERT_TRUE(
+        join(nested, sizeof nested, path, "greeter.frey"));
     TEST_ASSERT_TRUE(write_text(nested, "EXPORT FUNCTION greet() RETURNS IMMUTABLE VALUE string:\n"
     	"\tRETURN \"hi\"\n"
     	"END FUNCTION greet\n"));
-    join(path, sizeof path, HOSTILE_DIR, "sub dir");
+    TEST_ASSERT_TRUE(
+        join(path, sizeof path, HOSTILE_DIR, "sub dir"));
     TEST_ASSERT_TRUE(test_make_dir(path));
-    join(nested, sizeof nested, path, "$(touch pwned2).txt");
+    TEST_ASSERT_TRUE(
+        join(nested, sizeof nested, path, "$(touch pwned2).txt"));
     TEST_ASSERT_TRUE(write_text(nested, "nested\n"));
-    join(path, sizeof path, HOSTILE_DIR, ".hidden");
+    TEST_ASSERT_TRUE(
+        join(path, sizeof path, HOSTILE_DIR, ".hidden"));
     TEST_ASSERT_TRUE(write_text(path, "hidden\n"));
-    join(path, sizeof path, HOSTILE_DIR, "empty dir");
+    TEST_ASSERT_TRUE(
+        join(path, sizeof path, HOSTILE_DIR, "empty dir"));
     TEST_ASSERT_TRUE(test_make_dir(path));
 #if !defined(_WIN32)
-    join(path, sizeof path, HOSTILE_DIR, "run.sh");
+    TEST_ASSERT_TRUE(
+        join(path, sizeof path, HOSTILE_DIR, "run.sh"));
     TEST_ASSERT_TRUE(write_text(path, "#!/bin/sh\nexit 0\n"));
     TEST_ASSERT_EQUAL_INT(0, chmod(path, 0755));
     TEST_ASSERT_TRUE(test_make_dir("outside"));
     TEST_ASSERT_TRUE(write_text("outside/keep.txt", "keep\n"));
-    join(path, sizeof path, HOSTILE_DIR, "link.txt");
+    TEST_ASSERT_TRUE(
+        join(path, sizeof path, HOSTILE_DIR, "link.txt"));
     TEST_ASSERT_EQUAL_INT(0, symlink("src/greeter.frey", path));
-    join(path, sizeof path, HOSTILE_DIR, "dirlink");
+    TEST_ASSERT_TRUE(
+        join(path, sizeof path, HOSTILE_DIR, "dirlink"));
     /* A contained directory link: copied as a link,
        never followed. An escaping link ("../outside")
        is refused at install since regression 128. */

@@ -1541,26 +1541,55 @@ static FreyaValue collection_snapshot(const FreyaValue *receiver,
 
 /* The entries snapshot: one array of (key, value) tuples in
    insertion order, each field retained, tombstones skipped.
-   The receiver is borrowed. */
+   The receiver is borrowed. Every tuple's fields share one
+   slab allocation, so the snapshot is two heap objects - the
+   array and the slab - however many entries it holds,
+   instead of a tuple allocation per entry on top of the
+   array. The descriptors land in the array before any field
+   retains, with void fields a collection an allocating
+   retain triggers walks as the empty slots they are; the
+   retained fields then fill the slab in the same key-then-
+   value order the per-entry tuples retained them. A count
+   past the slab distance bound - a map past two billion
+   entries, over 128 GiB of entry slots - keeps the
+   per-entry tuples. */
 static FreyaValue collection_entries_snapshot(
     const FreyaValue *receiver) {
     size_t count = collection_count(receiver);
     size_t used = collection_used(receiver);
     size_t at = 0;
     size_t i;
-    FreyaValue result = freya_value_array(count);
+    FreyaValue *fields = NULL;
+    FreyaValue result;
+    /* The shell never moves and no mutation runs during a
+       retain, so the entries base is stable across the
+       allocating retains below, as in the clone spine. */
+    const FreyaValue *source = collection_entries(receiver);
+    if (count > (size_t)UINT32_MAX / 2) {
+        result = freya_value_array(count);
+        for (i = 0; i < used; i++) {
+            FreyaValue pair;
+            if (entry_is_tombstone(&source[i * 2])) {
+                continue;
+            }
+            pair = freya_value_tuple(2);
+            pair.tuple_fields[0] =
+                freya_value_retain(source[i * 2]);
+            pair.tuple_fields[1] =
+                freya_value_retain(source[i * 2 + 1]);
+            result.array->items[at++] = pair;
+        }
+        return result;
+    }
+    result = freya_value_tuple_array(count, 2, &fields);
     for (i = 0; i < used; i++) {
-        FreyaValue pair;
-        if (entry_is_tombstone(
-                &collection_entries(receiver)[i * 2])) {
+        if (entry_is_tombstone(&source[i * 2])) {
             continue;
         }
-        pair = freya_value_tuple(2);
-        pair.tuple_fields[0] = freya_value_retain(
-            collection_entries(receiver)[i * 2]);
-        pair.tuple_fields[1] = freya_value_retain(
-            collection_entries(receiver)[i * 2 + 1]);
-        result.array->items[at++] = pair;
+        fields[at * 2] = freya_value_retain(source[i * 2]);
+        fields[at * 2 + 1] =
+            freya_value_retain(source[i * 2 + 1]);
+        at++;
     }
     return result;
 }

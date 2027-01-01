@@ -249,6 +249,7 @@ void test_regression_264_map_cold_dispatch(void);
 void test_regression_265_dynamic_leaf_borrow(void);
 void test_regression_266_map_clone_spine(void);
 void test_regression_267_defer_spliced_error(void);
+void test_regression_268_map_entries_snapshot(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -500,5 +501,6 @@ int main(void) {
     RUN_TEST(test_regression_265_dynamic_leaf_borrow);
     RUN_TEST(test_regression_266_map_clone_spine);
     RUN_TEST(test_regression_267_defer_spliced_error);
+    RUN_TEST(test_regression_268_map_entries_snapshot);
     return UNITY_END();
 }

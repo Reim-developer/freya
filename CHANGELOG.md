@@ -117,6 +117,18 @@ in the superseded 0.2.0 section.
   copy-on-write and SHARED behavior, insertion order, and
   diagnostics are unchanged.
 
+- A map `entries()` snapshot shares one slab allocation
+  for every tuple's fields instead of allocating a tuple
+  field array per entry, so the snapshot is two heap
+  objects - the array and the slab - however many entries
+  it holds. A tuple that moves out of the array keeps the
+  slab alive through its own release, a retained tuple
+  copy owns private field storage as any tuple copy does,
+  and tuple and structure teardown releases leaf fields
+  inline instead of pushing a worklist frame per tuple.
+  Semantics, insertion order, and diagnostics are
+  unchanged.
+
 - Removing a map or set entry no longer shifts every
   later entry and rebuilds the bucket region. A remove
   tombstones the entry in place, survivors keep exact
