@@ -150,9 +150,13 @@ int freya_jit_inline_general_callees(
     size_t caller_max_stack, const int32_t *caller_depths,
     FreyaJitInlined *out);
 /* Guarded candidates per call site: up to eight distinct
-   fillings splice behind chained guards, in the program
-   order provenance found them. A ninth filling guard-
-   misses every guard into the shared helper. The total
+   fillings splice behind chained guards, ordered by how
+   many filling sites in the program name each one, with
+   filling program order breaking ties, so the most
+   frequent fillings take the first guards and, past
+   eight distinct fillings, the guards themselves. A
+   filling past the eight named guard-misses every guard
+   into the shared helper. The total
    spliced-byte budget per caller bounds the code growth
    the extra bodies can cause, so naming eight candidates
    never grows a caller past the bound four already had,
@@ -165,8 +169,8 @@ int freya_jit_inline_general_callees(
    (provenance.c): per caller bytecode offset, up to
    FREYA_JIT_INLINE_MAX_CANDIDATES distinct candidate
    closure callees at a CALL_VALUE and trait methods at
-   a CALL_DYNAMIC, in filling program order, or -1 where
-   no candidate is named. The run-time guards at each
+   a CALL_DYNAMIC, most frequent filling first, or -1
+   where no candidate is named. The run-time guards at each
    splice site are the authority; a candidate only has
    to be right often enough to name a hot callee.
    Returns 0 and NULL arrays when no candidate array is
