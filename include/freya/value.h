@@ -59,13 +59,30 @@
  *   value records the tail count in its padding word.
  *   Releasing the structure releases the payload contents
  *   and pools the whole allocation once; the fused enum
- *   release never pools the tail slot. A fused enum lives
- *   only in that field slot: a retained copy of the
- *   structure or the enum allocates a private payload
- *   slot, and a take that moves the enum out of its field
- *   materializes a private slot before the enum escapes,
- *   so no fused enum ever reaches the operand stack, an
- *   array element, or another owner.
+ *   release never pools the tail slot. A tail-fused enum
+ *   lives only in that field slot: a retained copy of the
+ *   structure or the enum allocates its own payload
+ *   storage - the slab below for a tuple payload, a
+ *   private payload slot otherwise - and a take that
+ *   moves the enum out of its field materializes a
+ *   private slot before the enum escapes, so no tail
+ *   slot is ever pooled under a live enum.
+ * - A retained enum whose payload is a tuple fuses its
+ *   payload slot into the tuple field slab instead: one
+ *   allocation carries the slab header, the payload slot,
+ *   and the tuple fields, the tuple records its slot
+ *   distance back to the header as a slab tuple does, and
+ *   the header count is that one tuple owner. The fused
+ *   enum may live anywhere an enum value lives - the
+ *   operand stack, an array element, another owner -
+ *   because the slab lives exactly as long as the payload
+ *   tuple in the slot: releasing the enum releases the
+ *   tuple, whose release pools the whole slab, slot
+ *   included, and the fused release never pools the slot
+ *   separately. A payload moved out of the enum carries
+ *   the slab with it, and materializing the enum copies
+ *   the tuple value into a private slot and voids the
+ *   slab slot, leaving the slab to the tuple.
  * - A tuple built by freya_value_tuple_array shares one
  *   slab allocation with its sibling tuples: the slab
  *   header slot carries a reference count of the tuples
@@ -147,9 +164,11 @@ typedef struct FreyaArray FreyaArray;
 #define FREYA_JIT_DYNAMIC_BORROW_TAG 0xB0000000u
 
 /* The value_aux marker of an enum whose payload slot is
-   fused into the tail of the containing structure field
-   array. The marker is the all-ones word so native marker
-   checks that decode an inline payload kind from it fall
+   fused into storage another value owns: the tail of the
+   containing structure field array, or the slab the
+   payload tuple's fields live in. The marker is the
+   all-ones word so native marker checks that decode an
+   inline payload kind from it fall
    back to the shared handlers instead of decoding a kind
    no payload can have. */
 #define FREYA_ENUM_FUSED_PAYLOAD UINT32_MAX
@@ -165,8 +184,8 @@ typedef struct FreyaValue {
        FREYA_ENUM_INLINE_SHARED for a SHARED payload, zero
        when the payload lives in the owned slot, or
        FREYA_ENUM_FUSED_PAYLOAD when the payload slot is
-       fused into the tail of the containing structure
-       field array. For a structure it is the count of
+       fused into a structure field array tail or a tuple
+       payload slab. For a structure it is the count of
        fused payload slots in that tail, zero for an
        ordinary field array. For a tuple it is the slot
        distance from the fields back to a shared slab
@@ -448,11 +467,11 @@ static inline int freya_value_enum_is_inline(
            value->value_aux != FREYA_ENUM_FUSED_PAYLOAD;
 }
 /* Whether this enum carries its payload slot fused into
-   the tail of the containing structure field array (see
-   the ownership note above). The slot pointer is real,
-   but the tail storage belongs to the structure
-   allocation: releasing the enum releases the payload
-   contents and never pools the slot. */
+   storage another value owns (see the ownership note
+   above). The slot pointer is real, but the slot storage
+   belongs to the containing allocation: releasing the
+   enum releases the payload contents and never pools
+   the slot. */
 static inline int freya_value_enum_is_fused(
     const FreyaValue *value) {
     return value->kind == FREYA_TYPE_ENUM &&
@@ -490,14 +509,14 @@ static inline FreyaValue freya_value_enum_payload_borrowed(
     }
 }
 /* Gives an enum value a private payload slot if it carries
-   its payload inline or fused into a structure field
-   array tail, copying the payload and voiding the tail
-   slot a fused payload leaves behind; a no-op otherwise.
-   The caller owns the enum slot being updated in place.
-   After materializing, enum_payload is a real owned slot
-   a reference promotion may wrap and a store may write
+   its payload inline or fused into storage another value
+   owns, copying the payload and voiding the fused slot
+   it leaves behind; a no-op otherwise. The caller owns
+   the enum slot being updated in place. After
+   materializing, enum_payload is a real owned slot a
+   reference promotion may wrap and a store may write
    through, and the enum may escape its containing
-   structure. */
+   structure or slab. */
 void freya_value_enum_materialize_payload(FreyaValue *value);
 static inline FreyaValue freya_value_range(int64_t start, int64_t end,
                                            int inclusive) {

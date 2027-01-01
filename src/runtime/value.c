@@ -17,8 +17,10 @@ _Static_assert(FREYA_TYPE_VOID == 0, "void kind must be zero");
    Values cross threads only as deep copies through channels. */
 #if defined(_MSC_VER)
 #define FREYA_TLS __declspec(thread)
+#define FREYA_NOINLINE __declspec(noinline)
 #else
 #define FREYA_TLS __thread
+#define FREYA_NOINLINE __attribute__((noinline))
 #endif
 static FREYA_TLS size_t live_objects;
 static FREYA_TLS size_t total_allocations;
@@ -842,11 +844,13 @@ void freya_value_enum_materialize_payload(FreyaValue *value) {
     FreyaValue payload;
     FreyaValue *slot;
     if (freya_value_enum_is_fused(value)) {
-        /* Allocate before voiding the tail slot, so a
+        /* Allocate before voiding the fused slot, so a
            collection the allocation hook triggers still
-           sees the payload owned by the tail slot. The
-           tail storage itself stays with the containing
-           structure allocation and pools with it. */
+           sees the payload owned by that slot. The fused
+           storage itself stays with the containing
+           allocation - the structure field array tail, or
+           the slab the payload tuple now owns alone -
+           and pools with it. */
         slot = pool_alloc_slots(1);
         *slot = *value->enum_payload;
         *value->enum_payload = freya_value_void();
@@ -892,8 +896,10 @@ FreyaValue freya_value_heap(FreyaTypeKind kind, size_t length) {
    shared by the copy exactly as a reference field copy
    shares its place. Identity and sharing are unchanged:
    every struct, tuple, and slotted-enum level of the copy
-   owns fresh storage (a fused enum field retains into a
-   private payload slot, never the tail), while a string or
+   owns fresh storage (a bulk enumeration over a tuple
+   fuses its payload slot into the tuple field slab, and
+   every other fused enum field retains into a private
+   payload slot, never the tail), while a string or
    array-like child is shared with the source, its count
    incremented once per incoming edge. Struct, tuple, and
    enum values are trees by construction - a cycle can only
@@ -1106,19 +1112,98 @@ size_t freya_runtime_bulk_retain_items(void) {
    a plain single-word payload in a materialized slot
    still inlines into the copy with no slot allocation,
    and a reference wrapper in the slot is still shared by
-   the copy. Identity and sharing match the worklist
-   copy: every level owns fresh storage, a fused enum
-   field retains into a private payload slot, a slab
-   tuple copy owns its fields outright, and a string or
-   array-like child is shared, its count incremented once
-   per incoming edge. A descending field past the depth
-   bound takes the worklist directly at its turn, so the
-   copy order and the allocation points are the
-   worklist's child for child however deep the value
-   nests. No Freya code runs during the copy, and the
-   source owner keeps every field live until its retain
-   lands, exactly as the worklist copy exposes it to the
-   same hooks. */
+   the copy. An enumeration over a tuple retains into the
+   one slab allocation below instead of a private slot
+   behind a private field array. Identity and sharing
+   match the worklist copy: every level owns fresh
+   storage, a slab tuple copy owns its fields outright,
+   and a string or array-like child is shared, its count
+   incremented once per incoming edge. A descending field
+   past the depth bound takes the worklist directly at
+   its turn, so the copy order is the worklist's child
+   for child however deep the value nests, and the
+   allocation points match it except for the payload
+   slot the slab absorbs. No Freya code runs during the
+   copy, and the source owner keeps every field live
+   until its retain lands, exactly as the worklist copy
+   exposes it to the same hooks. */
+static FreyaValue retain_bulk(FreyaValue value, int depth);
+
+/* Retains a slotted enumeration whose payload is a tuple
+   into one slab allocation, outlined from retain_bulk so
+   the plain structure and tuple copy there stays small. */
+static FREYA_NOINLINE FreyaValue
+retain_enum_tuple_slab(FreyaValue value, FreyaValue payload,
+                       int depth) {
+    size_t i;
+    /* The enumeration slot and the tuple fields
+       share one slab allocation - header, payload
+       slot, fields - instead of a private slot
+       behind a private field array, the mixed
+       enumeration array clone above all. The
+       tuple names the slab header two slots back
+       in value_aux exactly as a slab tuple names
+       its array slab, and the header count is the
+       one tuple owner: releasing the enumeration
+       releases the payload tuple, whose release
+       pools the whole slab, slot included, and
+       the fused marker keeps every release, the
+       collector, and value_or from pooling the
+       slot separately, exactly as a structure
+       tail slot is never pooled separately. A
+       payload moved out of the enumeration - a
+       pattern binding, value_or - carries the
+       slab with it and pools it at its own
+       release, and materializing the enumeration
+       copies the tuple value into a private slot
+       and voids the slab slot, leaving the slab
+       to the tuple, so no path pools the slab
+       under a live slot or leaks it. The fields
+       copy across before the allocation hook and
+       retain left to right at the depth the
+       unfused tuple copy retained them, the
+       enumeration level spending one level as
+       before. */
+    size_t fields = payload.tuple_length;
+    FreyaValue *storage = pool_alloc_slots(2 + fields);
+    TupleSlab *slab = (TupleSlab *)storage;
+    FreyaValue tuple = freya_value_void();
+    FreyaValue fused_enum = freya_value_void();
+    slab->refcount = 1;
+    slab->slots = 2 + fields;
+    tuple.kind = FREYA_TYPE_TUPLE;
+    tuple.value_aux = 2;
+    tuple.tuple_length = fields;
+    tuple.tuple_fields = storage + 2;
+    memcpy(tuple.tuple_fields, payload.tuple_fields,
+           fields * sizeof *storage);
+    storage[1] = tuple;
+    freya_gc_on_allocation();
+    bulk_retain_items += fields;
+    for (i = 0; i < fields; i++) {
+        FreyaValue field = tuple.tuple_fields[i];
+        if (field.kind < FREYA_TYPE_STRING) {
+            continue;
+        }
+        if (!retain_descends(field)) {
+            tuple.tuple_fields[i] =
+                retain_leaf(field);
+        } else if (depth >= 2) {
+            tuple.tuple_fields[i] =
+                retain_bulk(field, depth - 2);
+        } else {
+            tuple.tuple_fields[i] =
+                retain_worklist(field);
+        }
+    }
+    fused_enum.kind = FREYA_TYPE_ENUM;
+    fused_enum.value_aux = FREYA_ENUM_FUSED_PAYLOAD;
+    fused_enum.enum_decl = value.enum_decl;
+    fused_enum.enum_variant = value.enum_variant;
+    fused_enum.enum_payload = storage + 1;
+    return fused_enum;
+}
+
 static FreyaValue retain_bulk(FreyaValue value, int depth) {
     size_t count;
     size_t i;
@@ -1128,6 +1213,10 @@ static FreyaValue retain_bulk(FreyaValue value, int depth) {
         FreyaValue payload = *value.enum_payload;
         FreyaValue retained;
         bulk_retain_items++;
+        if (payload.kind == FREYA_TYPE_TUPLE) {
+            return retain_enum_tuple_slab(value, payload,
+                                          depth);
+        }
         if (!retain_descends(payload)) {
             retained = retain_leaf(payload);
         } else if (depth > 0) {
@@ -1494,7 +1583,7 @@ static inline int release_bulk_fast(FreyaValue value,
    a hostile or deeply nested value: past it the pending
    frame continues on the worklist, where the next level
    attempts in bulk again. A fused enum payload slot
-   pools with its containing structure, never here,
+   pools with its containing allocation, never here,
    exactly as the frame walk pools it; a pending slotted
    enumeration frame carries no remaining child, only the
    slot pooling after its payload prefix. */
@@ -1990,7 +2079,7 @@ static FreyaValue release_frame_child(const ReleaseFrame *frame,
    the array pool hook (channel and join-handle disposal)
    runs here, after the children and with the items still
    readable, and a fused enum payload slot pools with its
-   containing structure allocation, never separately. */
+   containing allocation, never separately. */
 static void release_pool_frame(FreyaValue value) {
     if (freya_value_is_array_like(value.kind)) {
         freya_runtime_pool_array(value.array);

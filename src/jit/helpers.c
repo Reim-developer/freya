@@ -739,10 +739,11 @@ void freya_jit_enum_value_or_slotted(FreyaValue *sp) {
                 ? freya_value_enum_payload_retained(&receiver)
                 : slot;
         if (freya_value_enum_is_fused(&receiver)) {
-            /* A fused receiver never reaches the operand
-               stack by construction; void the tail slot
-               instead of pooling storage the containing
-               structure allocation owns. */
+            /* Void the fused slot instead of pooling
+               storage the containing allocation owns: a
+               structure tail pools with its structure,
+               and a tuple payload slab pools with the
+               payload tuple moving out here. */
             *receiver.enum_payload = freya_value_void();
         } else {
             freya_runtime_pool_slots(receiver.enum_payload, 1);
