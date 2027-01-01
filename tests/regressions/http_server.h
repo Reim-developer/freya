@@ -458,7 +458,15 @@ static void *regression_fifo_reader_main(void *argument) {
             timeout.tv_usec = 0;
             if (select(fd + 1, &readable, NULL, NULL,
                        &timeout) > 0) {
-                (void)read(fd, buffer, sizeof buffer);
+                /* Drain what the writer sent; the byte
+                   count itself names nothing the cleanup
+                   acts on, and a failed drain still closes
+                   below. The result is read, not cast away:
+                   the fortified read is warn_unused_result
+                   in a release build. */
+                ssize_t drained =
+                    read(fd, buffer, sizeof buffer);
+                (void)drained;
             }
             close(fd);
         }

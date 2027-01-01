@@ -64,6 +64,18 @@
  *   materializes a private slot before the enum escapes,
  *   so no fused enum ever reaches the operand stack, an
  *   array element, or another owner.
+ * - A tuple built by freya_value_tuple_array shares one
+ *   slab allocation with its sibling tuples: the slab
+ *   header slot carries a reference count of the tuples
+ *   naming it, and each tuple records in value_aux the
+ *   slot distance from its fields back to that header.
+ *   Releasing such a tuple releases its fields and drops
+ *   the slab count; the last sibling pools the slab. A
+ *   tuple that moves out of the array therefore keeps the
+ *   slab alive exactly as long as it lives, and a retained
+ *   copy allocates private field storage as any tuple copy
+ *   does. An ordinary tuple carries zero in value_aux and
+ *   owns its field array outright.
  * - Reference cycles are collected automatically by the cycle
  *   collector in freya/gc.h (Bacon-Rajan trial deletion) on top of
  *   the counts: acyclic objects still free deterministically at
@@ -143,9 +155,12 @@ typedef struct FreyaValue {
        fused into the tail of the containing structure
        field array. For a structure it is the count of
        fused payload slots in that tail, zero for an
-       ordinary field array. Native code that synthesizes
-       a scalar writes kind and the payload word and may
-       leave this field stale, which is why every reader
+       ordinary field array. For a tuple it is the slot
+       distance from the fields back to a shared slab
+       header, zero for an ordinary tuple. Native code
+       that synthesizes a scalar writes kind and the
+       payload word and may leave this field stale, which
+       is why every reader
        checks kind first. Constructors zero it through
        freya_value_void. */
     uint32_t value_aux;
@@ -393,6 +408,19 @@ FreyaValue freya_value_struct_fused(
     const FreyaValue *values, const uint8_t *operands,
     uint16_t count);
 FreyaValue freya_value_tuple(size_t length); /* elements are void */
+/* Array of count tuples of length fields each, sharing one
+   slab allocation for every tuple's fields instead of one
+   field allocation per tuple: two heap objects however
+   many tuples the array holds. The tuple descriptors land
+   in the array items and *fields_out receives the slab
+   field slots, count * length void values in tuple order,
+   for the caller to fill before the array escapes; an
+   empty array allocates no slab and *fields_out is NULL.
+   The caller keeps count * length below UINT32_MAX, the
+   bound the per-tuple slab distance in value_aux encodes,
+   and falls back to freya_value_tuple past it. */
+FreyaValue freya_value_tuple_array(size_t count, size_t length,
+                                   FreyaValue **fields_out);
 FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
 /* Whether this enum carries its single-word payload inline
@@ -659,6 +687,13 @@ size_t freya_runtime_total_allocations(void);
    array-like object whose capacity selects its pool class. */
 void freya_runtime_pool_slots(void *ptr, size_t count);
 void freya_runtime_pool_array(FreyaArray *array);
+/* Pools a tuple's field storage after its fields released:
+   an ordinary tuple pools its field array, a slab tuple
+   drops the slab count and only the last sibling pools
+   the slab. Returns whether storage pooled, so the cycle
+   collector counts a slab once, as the one heap object
+   it is. Used by the release walk and the collector. */
+int freya_runtime_pool_tuple_storage(FreyaValue value);
 
 /* Pool hook for heap objects that own synchronized native state
    (Channel, JoinHandle). The VM layer registers one hook at

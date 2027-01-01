@@ -166,8 +166,11 @@ static size_t grown_capacity(size_t current, size_t needed) {
    storage above the largest class, and overflow beyond a free
    list's bound, goes through malloc/free exactly as before.
    Retained memory is bounded by the class tables below: at most
-   64 slot arrays of at most 16 values, 32 array objects of at
-   most 64 slots, and 64 strings of at most 128 bytes per class.
+   64 slot arrays of at most 16 values and 16 of each larger
+   slot class to 256 values (the entries slab of a map past
+   eight entries, a wide struct's fields), 32 array objects of
+   at most 64 slots, and 64 strings of at most 128 bytes per
+   class.
    Pools are thread-local like the rest of the runtime: each
    OS thread owns its heap, and no pooled storage crosses.
 
@@ -196,11 +199,19 @@ static size_t grown_capacity(size_t current, size_t needed) {
    ownership discipline and the live-object accounting are the
    guards, exactly as for the recycled JIT frame buffers. */
 
-#define FREYA_POOL_SLOT_CLASSES 8
+#define FREYA_POOL_SLOT_CLASSES 16
 #define FREYA_POOL_SLOT_BOUND 64
 static const size_t pool_slot_sizes[FREYA_POOL_SLOT_CLASSES] = {
-    1, 2, 3, 4, 6, 8, 12, 16
+    1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256
 };
+
+/* Free-list bound per slot class: the small classes churn
+   deepest, and the large classes retain bounded memory. */
+static size_t pool_slot_bound(int class_index) {
+    return pool_slot_sizes[class_index] <= 16
+               ? FREYA_POOL_SLOT_BOUND
+               : 16;
+}
 static FREYA_TLS FreyaValue *pool_slots[FREYA_POOL_SLOT_CLASSES]
                                        [FREYA_POOL_SLOT_BOUND];
 static FREYA_TLS size_t pool_slot_counts[FREYA_POOL_SLOT_CLASSES];
@@ -278,7 +289,8 @@ void freya_runtime_pool_slots(void *ptr, size_t count) {
                                       : (count == 0 ? 1 : count)) *
                     sizeof(FreyaValue));
     if (class_index >= 0 &&
-        pool_slot_counts[class_index] < FREYA_POOL_SLOT_BOUND) {
+        pool_slot_counts[class_index] <
+            pool_slot_bound(class_index)) {
         pool_slots[class_index][pool_slot_counts[class_index]++] =
             (FreyaValue *)ptr;
     } else {
@@ -715,6 +727,69 @@ FreyaValue freya_value_tuple(size_t length) {
     return value;
 }
 
+/* The slab header overlaying the first slot of a tuple
+   slab: how many tuples still name the slab, and the
+   slab size in slots, which selects the pool class the
+   storage returns to. The field slots follow the header
+   slot, so every tuple's fields keep value alignment. */
+typedef struct {
+    size_t refcount;
+    size_t slots;
+} TupleSlab;
+
+FreyaValue freya_value_tuple_array(size_t count, size_t length,
+                                   FreyaValue **fields_out) {
+    FreyaValue *storage;
+    FreyaValue result;
+    TupleSlab *slab;
+    size_t i;
+    *fields_out = NULL;
+    if (count == 0) {
+        return freya_value_array(0);
+    }
+    /* One slab for every tuple's fields. The header count
+       starts at the tuple count and each tuple records
+       its slot distance back to the header in value_aux,
+       so a tuple that moves out of the array - a pop, an
+       index take, a sort swap followed by a drop of the
+       array - keeps the slab alive through its own
+       release, and the last sibling pools it. A retained
+       copy is an ordinary tuple with private storage, as
+       the retain walk already builds. */
+    storage = pool_alloc_slots(1 + count * length);
+    memset(storage, 0, (1 + count * length) * sizeof *storage);
+    slab = (TupleSlab *)storage;
+    slab->refcount = count;
+    slab->slots = 1 + count * length;
+    result = freya_value_array(count);
+    for (i = 0; i < count; i++) {
+        FreyaValue tuple = freya_value_void();
+        tuple.kind = FREYA_TYPE_TUPLE;
+        tuple.value_aux = (uint32_t)(1 + i * length);
+        tuple.tuple_length = length;
+        tuple.tuple_fields = storage + 1 + i * length;
+        result.array->items[i] = tuple;
+    }
+    *fields_out = storage + 1;
+    freya_gc_on_allocation();
+    return result;
+}
+
+int freya_runtime_pool_tuple_storage(FreyaValue value) {
+    TupleSlab *slab;
+    if (value.value_aux == 0) {
+        freya_runtime_pool_slots(value.tuple_fields,
+                                 value.tuple_length);
+        return 1;
+    }
+    slab = (TupleSlab *)(value.tuple_fields - value.value_aux);
+    if (--slab->refcount != 0) {
+        return 0;
+    }
+    freya_runtime_pool_slots(slab, slab->slots);
+    return 1;
+}
+
 /* Canonical inline bits for a single-word payload, so a
    scalar payload whose upper word bytes a producer left
    unspecified (a boolean written as a dword by native code,
@@ -919,9 +994,10 @@ FreyaValue freya_value_retain_slow(FreyaValue value) {
                allocation hook runs, so a collection the hook
                triggers sees the same fully formed value the
                zero-then-fill order produced. The copy owns a
-               plain field array with no fused tail: each
-               fused enum field retains into a private
-               payload slot below. */
+               plain field array with no fused tail and no
+               slab: each fused enum field retains into a
+               private payload slot below, and a slab tuple
+               copy owns its fields outright. */
             {
                 size_t count = source.kind == FREYA_TYPE_TUPLE
                                    ? source.tuple_length
@@ -1048,6 +1124,78 @@ static void release_push_frame(FreyaValue value, size_t remaining) {
     release_stack_count++;
 }
 
+/* Releases a child inline when the release finishes here:
+   a scalar owns nothing, a string decrements and pools at
+   zero, an array-like child decrements and stays alive
+   through another owner, and an inline enum releases its
+   single-word payload the same way. Returns 0 with the
+   child untouched when the release must descend - a
+   struct, tuple, or slotted enum, or a heap object whose
+   count would reach zero and begin its own teardown.
+   The check runs at release time, never as a pre-scan: a
+   collection an earlier field's decrement triggers can
+   drop a later field's object to its last owner, and that
+   field then takes the frame path like any other. */
+static int release_leaf_child(FreyaValue value) {
+    if (value.kind < FREYA_TYPE_STRING ||
+        value.kind == FREYA_TYPE_RANGE ||
+        value.kind == FREYA_TYPE_PTR) {
+        return 1;
+    }
+    if (value.kind == FREYA_TYPE_STRING) {
+        if (value.string->refcount < FREYA_REFCOUNT_IMMORTAL &&
+            --value.string->refcount == 0) {
+            pool_free_string(value.string);
+        }
+        return 1;
+    }
+    if (freya_value_is_array_like(value.kind)) {
+        if (value.array->refcount >= FREYA_REFCOUNT_IMMORTAL) {
+            return 1;
+        }
+        if (value.array->refcount <= 1) {
+            return 0;
+        }
+        value.array->refcount--;
+        freya_gc_on_array_decrement(value.array);
+        return 1;
+    }
+    if (value.kind == FREYA_TYPE_ENUM &&
+        freya_value_enum_is_inline(&value)) {
+        return release_leaf_child(
+            freya_value_enum_payload_borrowed(&value));
+    }
+    return 0;
+}
+
+/* Tears down a struct or tuple whose fields all release
+   inline, in the reverse construction order the frame
+   walk uses, without pushing a worklist frame: the common
+   entries tuple - a string key and a scalar or shared
+   value - finishes here. The first field that must
+   descend pushes the frame with exactly the unreleased
+   prefix remaining, so order, pooling, and finalizer
+   extraction match the frame walk field for field. */
+static void release_fields_container(FreyaValue value,
+                                     const FreyaValue *fields,
+                                     size_t count) {
+    size_t i = count;
+    while (i > 0) {
+        i--;
+        if (!release_leaf_child(fields[i])) {
+            release_push_frame(value, i + 1);
+            return;
+        }
+    }
+    if (value.kind == FREYA_TYPE_STRUCT) {
+        freya_runtime_pool_slots(
+            value.struct_fields,
+            value.struct_decl->fields.count + value.value_aux);
+    } else {
+        freya_runtime_pool_tuple_storage(value);
+    }
+}
+
 /* Begins tearing down a container whose storage this release
    owns outright: an array-like object whose count already
    reached zero, or struct, tuple, or slotted-enum storage.
@@ -1065,11 +1213,14 @@ static void release_begin_container(FreyaValue value) {
         return;
     }
     if (value.kind == FREYA_TYPE_STRUCT) {
-        release_push_frame(value, value.struct_decl->fields.count);
+        release_fields_container(
+            value, value.struct_fields,
+            value.struct_decl->fields.count);
         return;
     }
     if (value.kind == FREYA_TYPE_TUPLE) {
-        release_push_frame(value, value.tuple_length);
+        release_fields_container(value, value.tuple_fields,
+                                 value.tuple_length);
         return;
     }
     if (value.kind == FREYA_TYPE_ENUM &&
@@ -1150,8 +1301,7 @@ static void release_pool_frame(FreyaValue value) {
         return;
     }
     if (value.kind == FREYA_TYPE_TUPLE) {
-        freya_runtime_pool_slots(value.tuple_fields,
-                                 value.tuple_length);
+        freya_runtime_pool_tuple_storage(value);
         return;
     }
     if (!freya_value_enum_is_fused(&value)) {

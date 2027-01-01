@@ -736,9 +736,12 @@ static void collect_pool_frame(FreyaValue value) {
         return;
     }
     if (value.kind == FREYA_TYPE_TUPLE) {
-        cycle_objects_collected++;
-        freya_runtime_pool_slots(value.tuple_fields,
-                                 value.tuple_length);
+        /* A slab tuple counts once, when the last sibling
+           pools the slab: the slab is one heap object,
+           however many tuples named it. */
+        if (freya_runtime_pool_tuple_storage(value)) {
+            cycle_objects_collected++;
+        }
         return;
     }
     if (!freya_value_enum_is_fused(&value)) {
