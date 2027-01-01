@@ -2023,6 +2023,50 @@ static int emit_core_method_enum_inline(Gen *gen,
     return 1;
 }
 
+/* Inline the map get_or select, mirroring
+   emit_map_get_or_select_inline in general.c: the probed
+   value at [x20-64] wins when it is not the void missing
+   marker and the fallback at [x20-32] releases in place; a
+   void probe copies the fallback down over the marker.
+   The inline form runs only when no finalizer is queued,
+   and a fallback whose release cannot finish inline takes
+   the helper with the operands intact. */
+static int emit_map_get_or_select_inline(Gen *gen, size_t offset,
+                                         size_t locals,
+                                         long depth) {
+    size_t helper[10];
+    size_t helper_count = 0;
+    size_t use_fallback;
+    size_t next;
+    size_t i;
+    freya_a64_ldr(gen, 9, CTX, 56); /* finalizers pointer */
+    freya_a64_ldr(gen, 10, 9, 0);
+    helper[helper_count++] = freya_a64_cbnz(gen, 10);
+    freya_a64_ldur_w(gen, 10, TOP, -64); /* probed kind */
+    use_fallback = freya_a64_cbz_w(gen, 10); /* void marker */
+    emit_release_easy(gen, -32, -24, 0, helper, &helper_count);
+    freya_a64_sub_imm(gen, TOP, TOP, 32, 17);
+    next = freya_a64_b_local(gen);
+    freya_a64_patch_here(gen, use_fallback);
+    freya_a64_ldp(gen, 10, 13, TOP, -32); /* fallback */
+    freya_a64_stp(gen, 10, 13, TOP, -64);
+    freya_a64_ldp(gen, 10, 13, TOP, -16);
+    freya_a64_stp(gen, 10, 13, TOP, -48);
+    freya_a64_sub_imm(gen, TOP, TOP, 32, 17);
+    {
+        size_t done = freya_a64_b_local(gen);
+        for (i = 0; i < helper_count; i++) {
+            freya_a64_patch_here(gen, helper[i]);
+        }
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_binary,
+                         (uint64_t)FREYA_OPCODE_MAP_GET_OR_SELECT,
+                         offset, locals, depth);
+        freya_a64_patch_here(gen, done);
+    }
+    freya_a64_patch_here(gen, next);
+    return 1;
+}
+
 /* Inline len for a proven operand kind, mirroring
    emit_len_inline in general.c: the same lengths, the same
    exact release and finalizer conditions, and the shared
@@ -3120,8 +3164,11 @@ FreyaJitCode *freya_jit_compile_general(
                 &gen, (uintptr_t)&freya_jit_op_unary,
                 pack_op(opcode, 0, 0, 0), offset, locals, depth);
             break;
-        case FREYA_OPCODE_MAP_GET_OR_PROBE:
         case FREYA_OPCODE_MAP_GET_OR_SELECT:
+            emit_map_get_or_select_inline(&gen, offset, locals,
+                                          depth);
+            break;
+        case FREYA_OPCODE_MAP_GET_OR_PROBE:
         case FREYA_OPCODE_EQ_IDENTITY:
         case FREYA_OPCODE_NE_IDENTITY:
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,

@@ -2434,6 +2434,58 @@ static int emit_core_method_enum_inline(Gen *gen,
     return 1;
 }
 
+/* Inline the map get_or select: the probed value at
+   [r12-64] wins when it is not the void missing marker,
+   and the fallback at [r12-32] releases in place; a void
+   probe takes the fallback, which copies down over the
+   marker. The general helper is a finalizer safepoint, so
+   the inline form runs only when no finalizer is queued,
+   and a fallback whose release cannot finish inline takes
+   the helper with the operands intact. Returns 1 when
+   emitted. */
+static int emit_map_get_or_select_inline(Gen *gen, size_t offset,
+                                         size_t locals,
+                                         long depth) {
+    size_t helper[10];
+    size_t helper_count = 0;
+    size_t use_fallback;
+    size_t next;
+    size_t i;
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x38);
+    /* mov rax, [rbx+56] (finalizers pointer) */
+    EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+    /* cmp qword [rax], 0 */
+    helper[helper_count++] = emit_jcc(gen, 0x85); /* jne helper */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xc0, FREYA_TYPE_VOID);
+    /* cmp dword [r12-64], void (missing marker) */
+    use_fallback = emit_jcc(gen, 0x84); /* je use_fallback */
+    emit_release_easy(gen, -32, -24, 0, helper, &helper_count);
+    EMIT(gen, 0x49, 0x83, 0xec, 0x20); /* sub r12, 32 */
+    next = emit_jmp(gen);
+    patch_here(gen, use_fallback);
+    EMIT(gen, 0x41, 0x0f, 0x10, 0x44, 0x24, 0xe0);
+    /* movups xmm0, [r12-32] (fallback) */
+    EMIT(gen, 0x41, 0x0f, 0x11, 0x44, 0x24, 0xc0);
+    /* movups [r12-64], xmm0 */
+    EMIT(gen, 0x41, 0x0f, 0x10, 0x44, 0x24, 0xf0);
+    /* movups xmm0, [r12-16] */
+    EMIT(gen, 0x41, 0x0f, 0x11, 0x44, 0x24, 0xd0);
+    /* movups [r12-48], xmm0 */
+    EMIT(gen, 0x49, 0x83, 0xec, 0x20); /* sub r12, 32 */
+    {
+        size_t done = emit_jmp(gen);
+        for (i = 0; i < helper_count; i++) {
+            patch_here(gen, helper[i]);
+        }
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_binary,
+                         (uint64_t)FREYA_OPCODE_MAP_GET_OR_SELECT,
+                         offset, locals, depth);
+        patch_here(gen, done);
+    }
+    patch_here(gen, next);
+    return 1;
+}
+
 /* Inline len for a proven operand kind: array length at
    offset 8 of the array object, map and set count in
    items[2] (payload at object offset 112), string codepoint
@@ -3651,8 +3703,11 @@ FreyaJitCode *freya_jit_compile_general(
                 &gen, (uintptr_t)&freya_jit_op_unary,
                 pack_op(opcode, 0, 0, 0), offset, locals, depth);
             break;
-        case FREYA_OPCODE_MAP_GET_OR_PROBE:
         case FREYA_OPCODE_MAP_GET_OR_SELECT:
+            emit_map_get_or_select_inline(&gen, offset, locals,
+                                          depth);
+            break;
+        case FREYA_OPCODE_MAP_GET_OR_PROBE:
         case FREYA_OPCODE_EQ_IDENTITY:
         case FREYA_OPCODE_NE_IDENTITY:
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,
