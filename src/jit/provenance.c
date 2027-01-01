@@ -81,7 +81,12 @@
    call splices behind chained guards for every named
    inner type instead of only the first filling's; an
    element read at an unknown index or map key merges
-   every element the same way. Place descriptors compare
+   every element the same way. A map get_or result
+   merges the stored element with the default the same
+   way: the probe carries the element a present key
+   names, the select merges it with the default an
+   absent key takes, and the call site guards for each
+   instead of naming neither. Place descriptors compare
    recursively, so two constructions of the same outer
    value coalesce into one frequent filling instead of
    spending a guard each. */
@@ -779,6 +784,25 @@ static ProvEntry prov_map_elem(Provenance *provenance,
                               prov_weight(base));
         }
     }
+    return prov_entry_from_set(provenance, result);
+}
+
+/* The entry naming either of two values a select can
+   take - the stored element a map get_or probe found
+   or the default an absent key selects - merged into
+   one candidate set, so the call site guards for both
+   instead of naming only the stored element and
+   guard-missing every absent key into the shared
+   helper, or only the default and guard-missing every
+   present key. An entry naming nothing contributes
+   nothing; a constant on either side keeps the
+   constant merge prov_set_add_elem gives it. */
+static ProvEntry prov_merge_entries(Provenance *provenance,
+                                    ProvEntry left,
+                                    ProvEntry right) {
+    ProvSet result = prov_set_empty();
+    prov_set_add_elem(provenance, &result, left, 1);
+    prov_set_add_elem(provenance, &result, right, 1);
     return prov_entry_from_set(provenance, result);
 }
 
@@ -2260,7 +2284,8 @@ static void provenance_scan(Provenance *provenance,
             case FREYA_CORE_MAP_GET_OR: {
                 ProvEntry found = prov_map_elem(
                     provenance, receiver, arg, nesting + 1);
-                pushed = prov_informative(found) ? found : arg2;
+                pushed = prov_merge_entries(provenance, found,
+                                            arg2);
                 break;
             }
             case FREYA_CORE_CONTAINER_CLONE:
@@ -2382,6 +2407,35 @@ static void provenance_scan(Provenance *provenance,
                 }
             }
             pops = (long)count * (long)stride;
+            pushes = 1;
+            break;
+        }
+        case FREYA_OPCODE_MAP_GET_OR_PROBE: {
+            /* The probe leaves the stored value or void:
+               its entry is the element a present key
+               names, carried under the default expression
+               until the select merges the two. Without
+               this case the generic stack effect left the
+               map receiver entry as the result, so a
+               get_or result named no candidate at all. */
+            ProvEntry key = depth > 0 ? prov[depth - 1]
+                                      : prov_unknown();
+            ProvEntry receiver = depth > 1 ? prov[depth - 2]
+                                           : prov_unknown();
+            pushed = prov_map_elem(provenance, receiver, key,
+                                   nesting + 1);
+            pops = 2;
+            pushes = 1;
+            break;
+        }
+        case FREYA_OPCODE_MAP_GET_OR_SELECT: {
+            ProvEntry fallback = depth > 0 ? prov[depth - 1]
+                                           : prov_unknown();
+            ProvEntry found = depth > 1 ? prov[depth - 2]
+                                        : prov_unknown();
+            pushed = prov_merge_entries(provenance, found,
+                                        fallback);
+            pops = 2;
             pushes = 1;
             break;
         }
@@ -2634,6 +2688,102 @@ static void provenance_scan(Provenance *provenance,
             }
             pops = 0;
             break;
+        case FREYA_OPCODE_POP:
+        case FREYA_OPCODE_DEFER_PUSH:
+        case FREYA_OPCODE_YIELD:
+            pops = 1;
+            break;
+        case FREYA_OPCODE_DEFER_RUN:
+            pops = 0;
+            break;
+        /* A scalar result carries no candidate and no
+           constant: the generic stack effect below would
+           leave an operand entry in the result slot, and
+           a stale constant there narrows a later map key
+           or index read to the wrong element or to none,
+           losing the stored candidate a get_or merge
+           names. pops = -2 marks the result unknown
+           whatever the depth delta says the operands
+           were. */
+        case FREYA_OPCODE_ADD_INTEGER:
+        case FREYA_OPCODE_ADD_FLOAT:
+        case FREYA_OPCODE_CONCAT:
+        case FREYA_OPCODE_SUB_INTEGER:
+        case FREYA_OPCODE_SUB_FLOAT:
+        case FREYA_OPCODE_MUL_INTEGER:
+        case FREYA_OPCODE_MUL_FLOAT:
+        case FREYA_OPCODE_DIV_INTEGER:
+        case FREYA_OPCODE_DIV_FLOAT:
+        case FREYA_OPCODE_MOD_INTEGER:
+        case FREYA_OPCODE_NEG_INTEGER:
+        case FREYA_OPCODE_NEG_FLOAT:
+        case FREYA_OPCODE_NOT:
+        case FREYA_OPCODE_EQ_INTEGER:
+        case FREYA_OPCODE_EQ_FLOAT:
+        case FREYA_OPCODE_EQ_BOOLEAN:
+        case FREYA_OPCODE_EQ_STRING:
+        case FREYA_OPCODE_NE_INTEGER:
+        case FREYA_OPCODE_NE_FLOAT:
+        case FREYA_OPCODE_NE_BOOLEAN:
+        case FREYA_OPCODE_NE_STRING:
+        case FREYA_OPCODE_LT_INTEGER:
+        case FREYA_OPCODE_LE_INTEGER:
+        case FREYA_OPCODE_GT_INTEGER:
+        case FREYA_OPCODE_GE_INTEGER:
+        case FREYA_OPCODE_LT_FLOAT:
+        case FREYA_OPCODE_LE_FLOAT:
+        case FREYA_OPCODE_GT_FLOAT:
+        case FREYA_OPCODE_GE_FLOAT:
+        case FREYA_OPCODE_LT_STRING:
+        case FREYA_OPCODE_LE_STRING:
+        case FREYA_OPCODE_GT_STRING:
+        case FREYA_OPCODE_GE_STRING:
+        case FREYA_OPCODE_BIT_AND_INTEGER:
+        case FREYA_OPCODE_BIT_OR_INTEGER:
+        case FREYA_OPCODE_BIT_XOR_INTEGER:
+        case FREYA_OPCODE_BIT_NOT_INTEGER:
+        case FREYA_OPCODE_SHL_INTEGER:
+        case FREYA_OPCODE_SHR_INTEGER:
+        case FREYA_OPCODE_POW_INTEGER:
+        case FREYA_OPCODE_POW_FLOAT:
+        case FREYA_OPCODE_FLOOR_DIV_INTEGER:
+        case FREYA_OPCODE_FLOOR_DIV_FLOAT:
+        case FREYA_OPCODE_REPEAT_STRING:
+        case FREYA_OPCODE_CONTAINS_INTEGER:
+        case FREYA_OPCODE_CONTAINS_FLOAT:
+        case FREYA_OPCODE_CONTAINS_BOOLEAN:
+        case FREYA_OPCODE_CONTAINS_STRING:
+        case FREYA_OPCODE_CONTAINS_ENUM:
+        case FREYA_OPCODE_CONTAINS_RANGE:
+        case FREYA_OPCODE_SUBSTRING:
+        case FREYA_OPCODE_IN_RANGE:
+        case FREYA_OPCODE_SLICE_ARRAY:
+        case FREYA_OPCODE_SLICE_STRING:
+        case FREYA_OPCODE_BUILD_RANGE:
+        case FREYA_OPCODE_ENUM_TAG:
+        case FREYA_OPCODE_EQ_ENUM:
+        case FREYA_OPCODE_NE_ENUM:
+        case FREYA_OPCODE_EQ_RANGE:
+        case FREYA_OPCODE_NE_RANGE:
+        case FREYA_OPCODE_RANGE_START:
+        case FREYA_OPCODE_RANGE_END:
+        case FREYA_OPCODE_RANGE_INCLUSIVE:
+        case FREYA_OPCODE_EQ_TUPLE:
+        case FREYA_OPCODE_NE_TUPLE:
+        case FREYA_OPCODE_CONTAINS_TUPLE:
+        case FREYA_OPCODE_TO_STRING_INTEGER:
+        case FREYA_OPCODE_TO_STRING_FLOAT:
+        case FREYA_OPCODE_TO_STRING_BOOLEAN:
+        case FREYA_OPCODE_TO_STRING_CHARACTER:
+        case FREYA_OPCODE_FORMAT_VALUE:
+        case FREYA_OPCODE_EQ_COLLECTION:
+        case FREYA_OPCODE_CONTAINS_COLLECTION:
+        case FREYA_OPCODE_BUILD_STRING:
+        case FREYA_OPCODE_EQ_IDENTITY:
+        case FREYA_OPCODE_NE_IDENTITY:
+        case FREYA_OPCODE_AWAIT:
+            pops = -2;
+            break;
         default:
             break;
         }
@@ -2642,7 +2792,9 @@ static void provenance_scan(Provenance *provenance,
                this instruction and its fallthrough successor.
                A stale provenance entry can survive below a
                result this way; the guard makes that a miss,
-               not a hazard. */
+               not a hazard. A scalar result marked above
+               instead replaces the operand entry it would
+               have survived in with an unknown entry. */
             if (ip + length < chunk->count &&
                 depths[ip + length] >= 0) {
                 long delta =
@@ -2650,6 +2802,9 @@ static void provenance_scan(Provenance *provenance,
                 if (delta > 0) {
                     pops = 0;
                     pushes = delta;
+                } else if (pops == -2) {
+                    pops = -delta + 1;
+                    pushes = 1;
                 } else {
                     pops = -delta;
                     pushes = 0;
