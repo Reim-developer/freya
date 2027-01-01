@@ -93,8 +93,23 @@
    void or the error, never the value), and a receiver
    a map get or array pop named by its element directly
    contributes that element, each merged with the
-   default. Place descriptors compare
-   recursively, so two constructions of the same outer
+   default. A Maybe or Result map or and_then result
+   carries the same provenance one step earlier: a
+   present receiver contributes the callback result -
+   a variant 0 place wrapping it for map, the result
+   itself for and_then - an absent receiver contributes
+   its variant 1 place with the error payload map
+   preserves or and_then retains, and an unknown
+   receiver contributes both, present first so absent
+   fillings cannot crowd the value a later value_or
+   selects out of the guards. The callback parameter
+   is filled by the receiver payload where a literal
+   or named callback stands immediately before the
+   core method, so a callback returning its parameter,
+   or a Some or Success wrapping it, names the payload
+   candidate instead of guard-missing every call.
+   Place descriptors compare recursively, so two
+   constructions of the same outer
    value coalesce into one frequent filling instead of
    spending a guard each. */
 typedef struct {
@@ -191,10 +206,14 @@ typedef struct {
 
 /* One site that can fill a parameter or capture slot: a
    direct or method call of target in caller, a
-   MAKE_CLOSURE of target when capture is one, or a
+   MAKE_CLOSURE of target when capture is one, a
    MAKE_DYNAMIC in caller whose vtable names target
    when capture is two, filling the trait method's
-   self slot with the concrete value. */
+   self slot with the concrete value, or a Maybe or
+   Result map or and_then in caller whose literal or
+   named callback is target when capture is three,
+   filling the callback parameter with the receiver
+   payload. */
 typedef struct {
     int32_t target;
     int32_t caller;
@@ -873,6 +892,201 @@ static ProvEntry prov_value_or_entry(Provenance *provenance,
     return prov_entry_from_set(provenance, result);
 }
 
+/* The entry a callback result carries, as a CALL_VALUE
+   result names every candidate's return: a callback
+   returning a closure, a dynamic value, or a Maybe or
+   Result wrapping one keeps that candidate set, weighed
+   by how often each callback filling was named. */
+static ProvEntry prov_callback_result(Provenance *provenance,
+                                      ProvEntry callback,
+                                      unsigned nesting) {
+    ProvSet set =
+        provenance_resolve_set(provenance, callback, nesting);
+    ProvSet results = prov_set_empty();
+    size_t at;
+    for (at = 0; at < set.count; at++) {
+        ProvEntry result;
+        if (set.entries[at].dynamic ||
+            set.entries[at].prov < 0) {
+            continue;
+        }
+        result = prov_unknown();
+        result.prov = -set.entries[at].prov - 2;
+        result.weight = prov_weight(set.entries[at]);
+        prov_set_add(provenance, &results, result);
+    }
+    return prov_entry_from_set(provenance, results);
+}
+
+/* The entry a Maybe or Result map or and_then result
+   carries. Without this the core method named no
+   candidate at all, so a closure or dynamic value read
+   out of the result - the value_or default alone
+   guarding - paid the shared helper on every present
+   call however the receiver was built. A present
+   filling contributes the callback result: wrapped in
+   a variant 0 place for map, which builds a fresh Some
+   or Success around it, and bare for and_then, whose
+   callback returns the Maybe or Result itself. An
+   absent filling contributes its variant place: map
+   preserves the error payload in a fresh variant 1
+   place, and_then retains the receiver itself, so a
+   pattern payload read out of either still names the
+   error candidate. A filling with no enumeration place
+   is a receiver a map get or array pop named by its
+   element directly, and counts as present. An unknown
+   receiver contributes both sides, since the callback
+   result is known even when the receiver is not.
+   Present contributions merge before absent ones, so a
+   crowd of Failure fillings cannot spend every guard
+   before the value a later value_or selects is named;
+   an absent filling past the guards still guard-misses
+   with exact results. */
+static ProvEntry prov_map_and_then_entry(Provenance *provenance,
+                                         ProvEntry receiver,
+                                         ProvEntry callback,
+                                         int and_then,
+                                         unsigned nesting) {
+    ProvEntry mapped =
+        prov_callback_result(provenance, callback, nesting);
+    ProvSet bases =
+        provenance_resolve_set(provenance, receiver, nesting);
+    ProvSet result = prov_set_empty();
+    int pass;
+    for (pass = 0; pass < 2; pass++) {
+        size_t at;
+        if (bases.count == 0) {
+            int32_t place;
+            ProvEntry entry;
+            if (pass == 0 && and_then) {
+                prov_set_add_elem(provenance, &result, mapped,
+                                  1);
+                continue;
+            }
+            place = prov_place_new(provenance, 1, 0);
+            if (place < 0) {
+                continue;
+            }
+            provenance->places[place].variant = pass;
+            if (pass == 0) {
+                provenance->places[place].elems[0] = mapped;
+            }
+            entry = prov_unknown();
+            entry.place = place;
+            prov_set_add_elem(provenance, &result, entry, 1);
+            continue;
+        }
+        for (at = 0; at < bases.count; at++) {
+            ProvEntry base = bases.entries[at];
+            int32_t variant = -1;
+            ProvEntry payload = prov_unknown();
+            int present;
+            if (base.place >= 0 &&
+                (size_t)base.place < provenance->place_count) {
+                ProvPlace *descriptor =
+                    &provenance->places[base.place];
+                variant = descriptor->variant;
+                if (descriptor->count > 0) {
+                    payload = descriptor->elems[0];
+                }
+            }
+            present = variant <= 0;
+            if ((pass == 0) != present) {
+                continue;
+            }
+            if (and_then) {
+                if (present) {
+                    prov_set_add_elem(provenance, &result,
+                                      mapped,
+                                      prov_weight(base));
+                } else {
+                    prov_set_add_elem(provenance, &result, base,
+                                      1);
+                }
+                continue;
+            }
+            {
+                int32_t place = prov_place_new(provenance, 1, 0);
+                ProvEntry entry;
+                if (place < 0) {
+                    continue;
+                }
+                provenance->places[place].variant =
+                    present ? 0 : variant;
+                provenance->places[place].elems[0] =
+                    present ? mapped : payload;
+                entry = prov_unknown();
+                entry.place = place;
+                entry.weight = prov_weight(base);
+                prov_set_add_elem(provenance, &result, entry, 1);
+            }
+        }
+    }
+    return prov_entry_from_set(provenance, result);
+}
+
+static void prov_collect(Provenance *provenance,
+                         ProvCollect *collect, int32_t function,
+                         int32_t slot, int capture,
+                         ProvEntry entry);
+
+/* Collects the receiver payload as a filling of the
+   searched callback parameter when this map or and_then
+   site names the searched function as its callback: the
+   VM calls the callback with the payload a present
+   receiver carries, or with the element a map get or
+   array pop named directly, and never calls it for an
+   absent receiver, so a callback returning its
+   parameter - or a Some or Success wrapping it - names
+   the payload candidate. A site whose callback resolves
+   to another function collects nothing, however the
+   filling-site index reached this caller. */
+static void prov_collect_callback_payload(
+    Provenance *provenance, ProvCollect *collect,
+    ProvEntry receiver, ProvEntry callback, unsigned nesting) {
+    ProvSet callbacks;
+    ProvSet bases;
+    size_t at;
+    int named = 0;
+    if (collect == NULL || collect->capture ||
+        collect->slot != 0) {
+        return;
+    }
+    callbacks =
+        provenance_resolve_set(provenance, callback, nesting);
+    for (at = 0; at < callbacks.count; at++) {
+        if (!callbacks.entries[at].dynamic &&
+            callbacks.entries[at].prov == collect->function) {
+            named = 1;
+            break;
+        }
+    }
+    if (!named) {
+        return;
+    }
+    bases =
+        provenance_resolve_set(provenance, receiver, nesting);
+    for (at = 0; at < bases.count; at++) {
+        ProvEntry base = bases.entries[at];
+        ProvEntry payload;
+        if (base.place >= 0 &&
+            (size_t)base.place < provenance->place_count &&
+            provenance->places[base.place].variant >= 0) {
+            if (provenance->places[base.place].variant != 0 ||
+                provenance->places[base.place].count == 0) {
+                continue;
+            }
+            payload = provenance->places[base.place].elems[0];
+        } else {
+            payload = base;
+        }
+        payload.weight = prov_weight_product(
+            prov_weight(base), prov_weight(payload));
+        prov_collect(provenance, collect, collect->function, 0,
+                     0, payload);
+    }
+}
+
 /* Stores value into a place path below entry, cloning each
    descriptor on the path. Any step the scan cannot name
    exactly - a variable index, an unknown map key - drops
@@ -1339,11 +1553,15 @@ static int prov_fill_site_add(Provenance *provenance,
 
 /* Builds the filling-site index: every direct or method
    call, MAKE_CLOSURE, and MAKE_DYNAMIC vtable entry in
-   the program, in program order. Decoded, not analyzed,
-   so a slot search only analyzes functions that can
-   actually fill the slot. An upcast names source slots
-   and an iterator build names an enumeration, never a
-   trait method, so neither fills a self slot. */
+   the program, in program order, plus every Maybe or
+   Result map or and_then whose callback a MAKE_CLOSURE
+   immediately before it names - a literal or named
+   callback, the only callback the bytecode names at
+   the site. Decoded, not analyzed, so a slot search
+   only analyzes functions that can actually fill the
+   slot. An upcast names source slots and an iterator
+   build names an enumeration, never a trait method,
+   so neither fills a self slot. */
 static void provenance_fill_index(Provenance *provenance) {
     size_t i;
     if (provenance->fill_indexed) {
@@ -1354,6 +1572,7 @@ static void provenance_fill_index(Provenance *provenance) {
         const FreyaChunk *chunk =
             &provenance->program->functions[i].chunk;
         size_t ip = 0;
+        int32_t prev_closure = -1;
         while (ip < chunk->count) {
             FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
             size_t length =
@@ -1361,6 +1580,19 @@ static void provenance_fill_index(Provenance *provenance) {
             int capture = -1;
             if (length == 0) {
                 break;
+            }
+            if (opcode == FREYA_OPCODE_CALL_CORE_METHOD &&
+                prev_closure >= 0 && ip + 3 <= chunk->count) {
+                uint16_t method =
+                    freya_jit_read_u16(chunk, ip + 1);
+                if ((method == FREYA_CORE_OPTION_MAP ||
+                     method == FREYA_CORE_OPTION_AND_THEN ||
+                     method == FREYA_CORE_RESULT_MAP ||
+                     method == FREYA_CORE_RESULT_AND_THEN) &&
+                    !prov_fill_site_add(provenance, prev_closure,
+                                        (int32_t)i, 3)) {
+                    return;
+                }
             }
             if (opcode == FREYA_OPCODE_MAKE_CLOSURE) {
                 capture = 1;
@@ -1377,6 +1609,7 @@ static void provenance_fill_index(Provenance *provenance) {
                     freya_jit_read_u16(chunk, ip + 2);
                 uint16_t at;
                 if (ip + 4 + (size_t)count * 2 > chunk->count) {
+                    prev_closure = -1;
                     ip += length;
                     continue;
                 }
@@ -1389,6 +1622,7 @@ static void provenance_fill_index(Provenance *provenance) {
                         return;
                     }
                 }
+                prev_closure = -1;
                 ip += length;
                 continue;
             }
@@ -1399,6 +1633,11 @@ static void provenance_fill_index(Provenance *provenance) {
                     (int32_t)i, capture)) {
                 return;
             }
+            prev_closure =
+                opcode == FREYA_OPCODE_MAKE_CLOSURE &&
+                        ip + 3 <= chunk->count
+                    ? (int32_t)freya_jit_read_u16(chunk, ip + 1)
+                    : -1;
             ip += length;
         }
     }
@@ -1541,7 +1780,8 @@ static ProvSet provenance_slot_set(Provenance *provenance,
                     if (site->target != collect.function ||
                         site->caller == last_caller ||
                         !(site->capture == collect.capture ||
-                          (site->capture == 2 &&
+                          ((site->capture == 2 ||
+                            site->capture == 3) &&
                            !collect.capture &&
                            collect.slot == 0))) {
                         continue;
@@ -2360,6 +2600,26 @@ static void provenance_scan(Provenance *provenance,
             case FREYA_CORE_RESULT_VALUE_OR:
                 pushed = prov_value_or_entry(
                     provenance, receiver, arg, nesting + 1);
+                break;
+            case FREYA_CORE_OPTION_MAP:
+            case FREYA_CORE_RESULT_MAP:
+                if (argc >= 2) {
+                    prov_collect_callback_payload(
+                        provenance, collect, receiver, arg,
+                        nesting + 1);
+                }
+                pushed = prov_map_and_then_entry(
+                    provenance, receiver, arg, 0, nesting + 1);
+                break;
+            case FREYA_CORE_OPTION_AND_THEN:
+            case FREYA_CORE_RESULT_AND_THEN:
+                if (argc >= 2) {
+                    prov_collect_callback_payload(
+                        provenance, collect, receiver, arg,
+                        nesting + 1);
+                }
+                pushed = prov_map_and_then_entry(
+                    provenance, receiver, arg, 1, nesting + 1);
                 break;
             case FREYA_CORE_CONTAINER_CLONE:
             case FREYA_CORE_CONTAINER_SHARE:
