@@ -54,9 +54,11 @@
    splices the same way on the general path, behind a
    guard on the closure value
    itself. Provenance (which MAKE_CLOSURE a local was last
-   stored from, tracked in program order) only names the
-   candidate callee; the flagged CALL_VALUE the emitters see
-   checks at run time that the closure operand really is
+   stored from, tracked in program order, and which closure
+   a direct callee returns, resolved through factory
+   functions and closures returning closures) only names
+   the candidate callee; the flagged CALL_VALUE the emitters
+   see checks at run time that the closure operand really is
    that function with that capture count, binds the
    arguments and the retained captures into the inline
    locals, and releases the closure operand, exactly as a
@@ -293,54 +295,150 @@ void freya_jit_inlined_free(FreyaJitInlined *inlined) {
     memset(inlined, 0, sizeof *inlined);
 }
 
-/* Candidate closure callee per CALL_VALUE offset, or -1.
-   Program-order provenance: a local remembers the function
-   index of the MAKE_CLOSURE value last stored into it, and
-   the operand stack simulation carries that index through
-   loads and stores. Control flow joins, rebinding through a
-   captured cell, and every other way the actual closure can
-   differ from the candidate are exactly what the run-time
-   guard at the splice site checks, so this scan only has to
-   be right often enough to name the hot closure; a wrong
-   candidate is a guard miss on the shared path, never a
-   wrong body. Returns NULL when no candidate is available. */
-static int32_t *closure_candidates(
-    const FreyaCompiledFunction *caller, size_t caller_max_stack,
-    const int32_t *caller_depths) {
-    const FreyaChunk *chunk = &caller->chunk;
-    int32_t *candidates;
+/* Closure provenance for candidate naming. Program-order
+   provenance: a local remembers the function index of the
+   MAKE_CLOSURE value last stored into it, and the operand
+   stack simulation carries that index through loads and
+   stores. Provenance also flows through call results: a
+   direct callee whose RETURN carries a known closure - a
+   factory function, transitively through factories
+   returning factories - names the candidate for the call
+   result, and a known closure whose body returns a closure
+   does the same for its CALL_VALUE result. Control flow
+   joins, rebinding through a captured cell, a conditional
+   factory returning a different closure than the candidate,
+   and every other way the actual closure can differ from
+   the candidate are exactly what the run-time guard at the
+   splice site checks, so this scan only has to be right
+   often enough to name the hot closure; a wrong candidate
+   is a guard miss on the shared path, never a wrong body.
+   A closure that arrives as a parameter, out of a
+   container, or through a dynamic or builtin call has no
+   provenance and keeps the shared path. A call result
+   travels through the simulation unresolved, encoded as
+   -(callee + 2), and resolves only where a candidate is
+   actually named - a CALL_VALUE operand or a RETURN - so
+   compiling a caller never analyzes callees whose results
+   are not called as closures. */
+typedef struct {
+    const FreyaCompiledProgram *program;
+    /* Per function: the closure its RETURN carries, or -1. */
+    int32_t *return_candidate;
+    /* Per function: 0 unknown, 1 resolving, 2 resolved. The
+       resolving mark makes recursive factories terminate;
+       the nesting cap bounds the C stack on a long factory
+       chain, at the price of a lost candidate. */
+    uint8_t *resolved;
+} Provenance;
+
+#define FREYA_JIT_PROVENANCE_MAX_NESTING 64
+
+static int32_t provenance_scan(Provenance *provenance,
+                               size_t function_index,
+                               size_t max_stack,
+                               const int32_t *depths,
+                               int32_t *candidates,
+                               unsigned nesting);
+static int32_t provenance_return(Provenance *provenance,
+                                 size_t function_index,
+                                 unsigned nesting) {
+    const FreyaCompiledFunction *function;
+    FreyaJitKind kind = FREYA_JIT_NONE;
+    size_t max_stack = 0;
+    int32_t *depths;
+    int32_t candidate = -1;
+    if (function_index >= provenance->program->function_count ||
+        nesting > FREYA_JIT_PROVENANCE_MAX_NESTING) {
+        return -1;
+    }
+    if (provenance->resolved[function_index] != 0) {
+        return provenance->return_candidate[function_index];
+    }
+    provenance->resolved[function_index] = 1;
+    function = &provenance->program->functions[function_index];
+    /* A generator or async call packages an Iterator or a
+       Future, never the closure itself; a foreign or native
+       callee has no chunk to scan. */
+    if (!function->is_generator && !function->is_async &&
+        !function->is_foreign && !function->is_native &&
+        function->chunk.count > 0) {
+        depths = (int32_t *)malloc(function->chunk.count *
+                                   sizeof *depths);
+        if (depths != NULL) {
+            if (freya_jit_analyze(provenance->program,
+                                  function_index, &kind,
+                                  &max_stack, depths) &&
+                kind != FREYA_JIT_NONE) {
+                candidate = provenance_scan(
+                    provenance, function_index, max_stack, depths,
+                    NULL, nesting);
+            }
+            free(depths);
+        }
+    }
+    provenance->return_candidate[function_index] = candidate;
+    provenance->resolved[function_index] = 2;
+    return candidate;
+}
+
+/* Resolves one simulation entry to a closure candidate:
+   a MAKE_CLOSURE index names itself, an encoded call
+   result resolves through the callee's RETURN, and -1
+   stays -1. */
+static int32_t provenance_resolve(Provenance *provenance,
+                                  int32_t entry,
+                                  unsigned nesting) {
+    if (entry >= 0) {
+        return entry;
+    }
+    if (entry <= -2) {
+        return provenance_return(provenance,
+                                 (size_t)(-entry - 2),
+                                 nesting + 1);
+    }
+    return -1;
+}
+
+/* One provenance simulation over a function chunk. When
+   candidates is non-NULL it receives the candidate closure
+   callee per CALL_VALUE offset, or -1. Returns the closure
+   a RETURN in the chunk carries, or -1: the first RETURN
+   with provenance names it, because a later RETURN of a
+   different closure is a guard miss, not a hazard, and the
+   implicit void return at the chunk end carries none. */
+static int32_t provenance_scan(Provenance *provenance,
+                               size_t function_index,
+                               size_t max_stack,
+                               const int32_t *depths,
+                               int32_t *candidates,
+                               unsigned nesting) {
+    const FreyaCompiledFunction *function =
+        &provenance->program->functions[function_index];
+    const FreyaChunk *chunk = &function->chunk;
     int32_t *slot_map;
     int32_t *prov;
-    size_t prov_capacity = caller_max_stack + 1;
+    size_t prov_capacity = max_stack + 1;
     size_t prov_count = 0;
     size_t ip = 0;
     size_t i;
-    if (caller_depths == NULL || chunk->count == 0) {
-        return NULL;
-    }
-    candidates =
-        (int32_t *)malloc(chunk->count * sizeof *candidates);
+    int32_t return_candidate = -1;
     slot_map = (int32_t *)malloc(
-        (caller->max_locals == 0 ? 1 : caller->max_locals) *
+        (function->max_locals == 0 ? 1 : function->max_locals) *
         sizeof *slot_map);
     prov = (int32_t *)malloc(prov_capacity * sizeof *prov);
-    if (candidates == NULL || slot_map == NULL || prov == NULL) {
-        free(candidates);
+    if (slot_map == NULL || prov == NULL) {
         free(slot_map);
         free(prov);
-        return NULL;
+        return -1;
     }
-    for (i = 0; i < chunk->count; i++) {
-        candidates[i] = -1;
-    }
-    for (i = 0; i < caller->max_locals; i++) {
+    for (i = 0; i < function->max_locals; i++) {
         slot_map[i] = -1;
     }
     while (ip < chunk->count) {
         FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
         size_t length =
             freya_bytecode_instruction_length(chunk, ip);
-        int32_t depth = caller_depths[ip];
+        int32_t depth = depths[ip];
         long pops = -1;
         long pushes = 0;
         int32_t pushed = -1;
@@ -367,7 +465,7 @@ static int32_t *closure_candidates(
             uint16_t slot = freya_jit_read_u16(chunk, ip + 1);
             pops = 0;
             pushes = 1;
-            pushed = slot < caller->max_locals
+            pushed = slot < function->max_locals
                          ? slot_map[slot]
                          : -1;
             break;
@@ -380,7 +478,7 @@ static int32_t *closure_candidates(
         case FREYA_OPCODE_STORE_LOCAL:
         case FREYA_OPCODE_STORE_RAW_LOCAL: {
             uint16_t slot = freya_jit_read_u16(chunk, ip + 1);
-            if (slot < caller->max_locals) {
+            if (slot < function->max_locals) {
                 slot_map[slot] =
                     prov_count > 0 ? prov[prov_count - 1] : -1;
             }
@@ -390,7 +488,7 @@ static int32_t *closure_candidates(
         case FREYA_OPCODE_RELEASE_LOCAL:
         case FREYA_OPCODE_INC_LOCAL: {
             uint16_t slot = freya_jit_read_u16(chunk, ip + 1);
-            if (slot < caller->max_locals) {
+            if (slot < function->max_locals) {
                 slot_map[slot] = -1;
             }
             pops = 0;
@@ -400,21 +498,28 @@ static int32_t *closure_candidates(
         case FREYA_OPCODE_CALL_METHOD:
             pops = freya_jit_read_u16(chunk, ip + 3);
             pushes = 1;
+            pushed = -(int32_t)freya_jit_read_u16(chunk, ip + 1) -
+                     2;
             break;
         case FREYA_OPCODE_CALL_VALUE: {
             uint16_t argc = freya_jit_read_u16(chunk, ip + 1);
-            if (depth > argc) {
-                candidates[ip] = prov[depth - argc - 1];
+            int32_t entry =
+                depth > argc ? prov[depth - argc - 1] : -1;
+            int32_t candidate = provenance_resolve(
+                provenance, entry, nesting);
+            if (candidates != NULL) {
+                candidates[ip] = candidate;
             }
             pops = (long)argc + 1;
             pushes = 1;
+            pushed = candidate >= 0 ? -candidate - 2 : -1;
             break;
         }
         case FREYA_OPCODE_CALL_CORE_METHOD: {
             uint16_t writeback =
                 freya_jit_read_u16(chunk, ip + 5);
             if (writeback != 0xFFFFu &&
-                writeback < caller->max_locals) {
+                writeback < function->max_locals) {
                 slot_map[writeback] = -1;
             }
             pops = freya_jit_read_u16(chunk, ip + 3);
@@ -442,6 +547,11 @@ static int32_t *closure_candidates(
             pops = 1;
             break;
         case FREYA_OPCODE_RETURN:
+            if (return_candidate < 0 && depth > 0 &&
+                prov_count >= (size_t)depth) {
+                return_candidate = provenance_resolve(
+                    provenance, prov[depth - 1], nesting);
+            }
             pops = 0;
             break;
         default:
@@ -454,9 +564,9 @@ static int32_t *closure_candidates(
                result this way; the guard makes that a miss,
                not a hazard. */
             if (ip + length < chunk->count &&
-                caller_depths[ip + length] >= 0) {
+                depths[ip + length] >= 0) {
                 long delta =
-                    (long)caller_depths[ip + length] - depth;
+                    (long)depths[ip + length] - depth;
                 if (delta > 0) {
                     pops = 0;
                     pushes = delta;
@@ -479,6 +589,53 @@ static int32_t *closure_candidates(
     }
     free(slot_map);
     free(prov);
+    return return_candidate;
+}
+
+/* Candidate closure callee per CALL_VALUE offset in the
+   caller, or -1. Returns NULL when no candidate is
+   available. */
+static int32_t *closure_candidates(
+    const FreyaCompiledProgram *program, size_t function_index,
+    size_t caller_max_stack, const int32_t *caller_depths) {
+    const FreyaChunk *chunk =
+        &program->functions[function_index].chunk;
+    Provenance provenance;
+    int32_t *candidates;
+    size_t i;
+    if (caller_depths == NULL || chunk->count == 0) {
+        return NULL;
+    }
+    candidates =
+        (int32_t *)malloc(chunk->count * sizeof *candidates);
+    provenance.program = program;
+    provenance.return_candidate = (int32_t *)malloc(
+        (program->function_count == 0 ? 1
+                                      : program->function_count) *
+        sizeof *provenance.return_candidate);
+    provenance.resolved = (uint8_t *)calloc(
+        program->function_count == 0 ? 1
+                                     : program->function_count,
+        sizeof *provenance.resolved);
+    if (candidates == NULL ||
+        provenance.return_candidate == NULL ||
+        provenance.resolved == NULL) {
+        free(candidates);
+        free(provenance.return_candidate);
+        free(provenance.resolved);
+        return NULL;
+    }
+    for (i = 0; i < chunk->count; i++) {
+        candidates[i] = -1;
+    }
+    for (i = 0; i < program->function_count; i++) {
+        provenance.return_candidate[i] = -1;
+    }
+    (void)provenance_scan(&provenance, function_index,
+                          caller_max_stack, caller_depths,
+                          candidates, 0);
+    free(provenance.return_candidate);
+    free(provenance.resolved);
     return candidates;
 }
 
@@ -525,7 +682,8 @@ static int inline_callees(const FreyaCompiledProgram *program,
     }
     constant_count = chunk->constant_count;
     if (general) {
-        candidates = closure_candidates(caller, caller_max_stack,
+        candidates = closure_candidates(program, function_index,
+                                        caller_max_stack,
                                         caller_depths);
     }
 
