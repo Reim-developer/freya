@@ -149,14 +149,17 @@ int freya_jit_inline_general_callees(
     const FreyaCompiledProgram *program, size_t function_index,
     size_t caller_max_stack, const int32_t *caller_depths,
     FreyaJitInlined *out);
-/* Guarded candidates per call site: up to four distinct
+/* Guarded candidates per call site: up to eight distinct
    fillings splice behind chained guards, in the program
-   order provenance found them. A fifth filling guard-
+   order provenance found them. A ninth filling guard-
    misses every guard into the shared helper. The total
    spliced-byte budget per caller bounds the code growth
-   the extra bodies can cause, so naming four candidates
-   never grows a caller past the bound two already had. */
-#define FREYA_JIT_INLINE_MAX_CANDIDATES 4
+   the extra bodies can cause, so naming eight candidates
+   never grows a caller past the bound four already had,
+   and the transform shares that budget fairly among the
+   guarded sites of one caller (see inline.c), so one
+   wide chain cannot starve a later site. */
+#define FREYA_JIT_INLINE_MAX_CANDIDATES 8
 
 /* Closure and trait method candidate provenance
    (provenance.c): per caller bytecode offset, up to

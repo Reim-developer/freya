@@ -253,6 +253,7 @@ void test_regression_268_map_entries_snapshot(void);
 void test_regression_269_dynamic_heap_borrow(void);
 void test_regression_270_map_long_key_jit_inline(void);
 void test_regression_271_map_clear_snapshot(void);
+void test_regression_272_dynamic_candidate_chain(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -508,5 +509,6 @@ int main(void) {
     RUN_TEST(test_regression_269_dynamic_heap_borrow);
     RUN_TEST(test_regression_270_map_long_key_jit_inline);
     RUN_TEST(test_regression_271_map_clear_snapshot);
+    RUN_TEST(test_regression_272_dynamic_candidate_chain);
     return UNITY_END();
 }

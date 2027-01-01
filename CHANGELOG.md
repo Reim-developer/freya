@@ -42,6 +42,20 @@ in the superseded 0.2.0 section.
   whole operation, every byte compared with no load
   leaving the string.
 
+- A closure parameter, capture, or factory filled with up
+  to eight different closures, and a dynamic value filled
+  with up to eight concrete types, now splice all eight
+  candidates behind chained guards in filling program
+  order at a JIT call site, where the fifth to eighth
+  fillings previously guard-missed into the shared call
+  path on every iteration; a ninth filling still takes
+  the shared path. Every spliced body counts against the
+  same total spliced-byte budget per caller as before,
+  and a guarded chain shares that budget fairly with the
+  other guarded sites of its caller, unused share
+  rolling forward, so one wide chain of large bodies
+  cannot starve a later site of every splice.
+
 - A mutable-self trait method inlined at a dynamic call
   whose body is a narrow leaf over a structure with heap
   fields now borrows the concrete value instead of

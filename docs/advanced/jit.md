@@ -426,17 +426,24 @@ body, while any other closure value, including a rebound
 variable, a replaced container element, and a generator or
 async function, takes the shared
 call path with the operand stack untouched. A parameter,
-capture, or factory filled with up to four different closures
-names all four candidates, in filling program order, spliced
+capture, or factory filled with up to eight different closures
+names all eight candidates, in filling program order, spliced
 behind chained guards, so no named filling takes the shared
-path; a fifth filling guard-misses every guard. The guards
-run in filling order, and every spliced body counts against
-the same total spliced-byte budget per caller, so four
+path; a ninth filling guard-misses every guard. The guards
+run in filling order, so a later filling pays one guard check
+per earlier candidate, and every spliced body counts against
+the same total spliced-byte budget per caller, so eight
 candidates at one site cannot grow the caller past the bound
-one candidate already had. Capture mutation,
-aliasing, and rebinding are the frame's own, because the inline
-capture slots hold the same retained cell or reference the
-closure environment holds. A known small trait method
+one candidate already had. A guarded chain shares that budget
+fairly with the other guarded sites of its caller: it takes
+its share of the remaining budget divided by the guarded
+sites from it on, unused share rolling forward, with a
+reserve for the spliceable sites after it, so one wide chain
+of large bodies cannot starve a later site of every splice;
+a candidate past its site share keeps the shared path.
+Capture mutation, aliasing, and rebinding are the frame's
+own, because the inline capture slots hold the same retained
+cell or reference the closure environment holds. A known small trait method
 inlines the same way at a dynamic call, behind a guard on
 the dynamic value's vtable slot: provenance names the
 candidate method from the vtable that built the value,
@@ -448,8 +455,8 @@ so aliases observe the mutation exactly as on the shared
 path, and any other dynamic value, including a different
 concrete type and an iterator dynamic, takes the shared
 call path with the operand stack untouched. A dynamic value
-filled with up to four concrete types likewise splices all
-four trait methods behind chained guards. A mutable-self
+filled with up to eight concrete types likewise splices all
+eight trait methods behind chained guards. A mutable-self
 candidate whose body is a narrow leaf borrows the concrete
 value instead of retaining a copy: the guard proves the
 concrete structure and that no sort comparator is running,
