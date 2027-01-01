@@ -24,6 +24,24 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A closure or dynamic value read with an unfused
+  `Maybe` or `Result` `value_or(default)` now splices
+  at the call site: the candidate search merges the
+  payload a `Some` or `Success` receiver carries - or
+  the element a bound map `get` or array `pop` named
+  directly - with the default, so both values guard
+  instead of naming neither and paying the shared
+  helper on every call. A `None` or `Failure` receiver
+  contributes no candidate of its own: its payload is
+  void or the error, never the value `value_or`
+  returns, and naming error values would crowd the
+  payload and the default out of the guards. The guard
+  remains the authority: a payload swapped for one no
+  filling named guard-misses into the shared path with
+  exact results, the default still evaluates whether
+  or not the payload is present, and error and defer
+  behavior is unchanged.
+
 - A closure or dynamic value read with `map.get_or`
   or `map.get(key).value_or(default)` now splices at
   the call site: the candidate search carries the
