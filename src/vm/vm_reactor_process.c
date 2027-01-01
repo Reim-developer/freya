@@ -15,9 +15,8 @@
  * reactor (vm_process_async.c owns the primitive futures
  * and the Result semantics; this file owns the child).
  *
- * Ownership is unambiguous: libuv owns spawn, pipe, and
- * exit semantics, and this file is the thin explicit
- * wrapper that maps the std/process contract onto them.
+ * libuv provides spawn, pipe, and exit semantics; this
+ * file maps the std/process contract onto them.
  * The synchronous engine in src/process/ is unchanged and
  * keeps its process-wide table; an async child instead
  * lives on the reactor that spawned it, because its

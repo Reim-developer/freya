@@ -10,10 +10,9 @@ FROM std IMPORT process
 
 ## Command
 
-`command(program)` starts an explicit argv specification,
-modeled on Rust's `std::process::Command`: the program and
-its arguments are separate values, never a shell string, so
-nothing is quoted or expanded implicitly. The program is
+`command(program)` starts an explicit argv specification.
+The program and its arguments are separate values, never a
+shell string; nothing is quoted or expanded implicitly. The program is
 resolved against the effective `PATH` at spawn time; a
 program containing a path separator is used as given.
 

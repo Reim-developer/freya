@@ -230,36 +230,6 @@ JIT execution is observably identical to VM execution: same output,
 exit status, and runtime diagnostics. See
 [Baseline JIT](../advanced/jit.md#semantics).
 
-## What is not an error channel
-
-File and JSON failures are values, not runtime errors:
-`fs::read` and `fs::write` return `Result`, and
-`json::parse` returns `Failure` with a byte offset. Parsing strings
-to numbers returns `Result`. Absence from a map, an empty array
-pop, and an absent environment variable are `Maybe` values.
-Propagation with `OTHERWISE ERROR` turns those values into early returns without
-changing the error. See [std/fs](../stdlib/fs.md) and
-[std/json](../stdlib/json.md).
-
-## Dynamic dispatch, classes, and tools
-
-Trait objects (`SHARED DYNAMIC Trait`) and supertraits are part of the
-language; see [Traits](traits.md). Classes are syntax sugar over a
-structure and its inherent implement, with no class inheritance; see
-[Classes](classes.md). The formatter, REPL, and debugger ship as
-the `freya fmt`, `freya repl`, and `freya debug` commands; see the
-[Command line reference](../cli.md).
-
-## Deliberately absent
-
-- There is no class inheritance,
-  exceptions, or null: `Maybe` and `Result` with `MATCH`,
-  `OTHERWISE ERROR`, and `OTHERWISE ABSENT` are the explicit
-  forms.
-- Generators take no sent-back value and have no `YIELD`
-  delegation syntax or generator methods; asynchronous functions are
-  the readiness-driven suspension mechanism.
-
 ---
 
 Previous: [Memory and sharing](memory.md) | Next: [Builtins](builtins.md)

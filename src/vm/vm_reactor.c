@@ -13,8 +13,8 @@
 
 /* The libuv reactor behind block_on_task.
  *
- * Ownership is unambiguous: libuv owns the OS readiness
- * machinery (epoll, kqueue, IOCP), one-shot timers, the
+ * libuv provides the OS readiness machinery (epoll,
+ * kqueue, IOCP), one-shot timers, the
  * cross-thread async wakeup, uv_poll readiness for async
  * TCP (vm_reactor_tcp.c), uv_poll readiness for the
  * libcurl multi handle behind async HTTPS

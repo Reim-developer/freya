@@ -1,6 +1,6 @@
 COMMENT
 	DESCRIPTION
-	Lexical path utilities, written in Freya. Both "/" and "\\"
+	Lexical path utilities. Both "/" and "\\"
 	are treated as separators on input; join and normalize emit
 	"/". These functions never touch the filesystem.
 	Import with: FROM std IMPORT path

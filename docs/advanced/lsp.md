@@ -177,104 +177,6 @@ target entry, or giving it a `main` outside a project
 clears the diagnostic and resumes services, and removing
 its last import detaches it again.
 
-## Architecture
-
-The server combines the two reference designs for language
-servers, scaled to Freya: clangd's scheduling and index,
-and rust-analyzer's incremental query model (Salsa).
-
-A transport layer frames JSON-RPC strictly: one
-`Content-Length`, decimal digits, bounded headers and
-bodies, no resync after a protocol error. A reader thread
-frames messages into an inbox so the dispatch thread can
-see pipelined work, the way clangd's `TUScheduler` queues
-per-file operations: consecutive `didChange` writes for one
-file that are already queued coalesce into one analysis of
-the latest version, superseded writes never build a
-snapshot, and a `$/cancelRequest` that arrives before its
-request answers that request with the cancellation error.
-Reads dispatch in arrival order after the writes issued
-before them, so a request always sees the latest document
-version.
-
-Analysis is a query database, not a pipeline. Inputs are
-file texts -- open buffers, workspace files, standard
-library modules -- set only from outside a query. Derived
-queries are memoized: `syntax` (lex, parse, extract),
-`signature` (a fingerprint of the public field surface: exported
-names, kinds, parameter and return types, fields, variants,
-re-exports), and `checked` (the loader and checker, with
-the signatures of everything the file transitively imports
-recorded as dependencies). Setting an input whose text is
-unchanged advances nothing. When a query is asked again it
-revalidates red-green: unchanged inputs verify green and
-reuse the memo, changed inputs recompute. A recomputation
-whose signature is unchanged -- an edit inside a function
-body, a comment, a private helper -- backdates its
-changed-at revision, so importers recorded against that
-signature stay green and are not rechecked or republished.
-Only a public-surface change rechecks open importers.
-Inputs carry durability: open buffers are volatile,
-standard library and installed package files are durable, and a memo
-that read only durable inputs skips revalidation while no
-durable input has changed, however many keystrokes land
-elsewhere. Each snapshot is immutable -- tokens, symbols,
-references, diagnostics, no compiler pointer escaping the
-analysis layer -- so a stale snapshot can be read while a
-newer version is analyzed. An open document's syntax
-snapshot also retains its clean entry parse inside the
-analysis layer, and the checked build of the same text
-hands that tree to the loader instead of lexing and
-parsing the entry file a second time; the loader compares
-the supplied source byte for byte, so a parse retained
-from a previous version is refused, and a parse with
-diagnostics is never retained. The reachable module set
-behind linkage is keyed by a linkage revision that only
-an import change, a `main` appearing or disappearing, a
-file entering or leaving the input set, or a wholesale
-resolution invalidation advances, so a body edit does not
-re-walk the import graph. Completion item lists are cached
-the same way: candidates are collected as views into the
-snapshot and the index, the exact candidate sequence is
-fingerprinted, and the serialized items are reused behind
-that fingerprint with the edit range spliced in per
-request. A body edit that moved no candidate therefore
-reuses the list, while a rename, a signature change, or an
-overlay edit in an imported file changes the sequence and
-misses at once.
-
-Checking sees the editor's text, not the disk's. The
-database inputs form a virtual filesystem overlay for the
-module loader: an import resolves to the open buffer for
-its path when there is one, including a module that exists
-only as an unsaved buffer, and falls through to disk
-otherwise. Overlay probes resolve through an index by
-normalized path, maintained as inputs are set, rather
-than scanning every input per probe.
-
-The index is clangd's merged shape: a dynamic layer of
-open documents, always fresh and shadowing everything,
-over a background layer built by scanning the workspace on
-a bounded thread pool. Each background file is published
-as soon as it is indexed, syntax-only, through the same
-query database, so a rescan of unchanged files reuses
-memos instead of reparsing. Features query one merged view
-and resolve names through scopes, imports, and containers,
-never by text search. Watched-file events reload through
-the hash-checked input path: an event for unchanged
-content invalidates nothing, and a signature change on
-disk rechecks open importers exactly like an edit.
-
-The server is C++20 (`src/lsp/`, `.hxx` and `.cxx`, one
-module directory per responsibility: `core`, `analysis`,
-`query`, `index`, `features`, `server`) over the C core,
-whose internal headers carry `extern "C"` guards. The
-tier-2 armv7 and riscv64 cross builds have no C++
-compiler in their toolchain, so `freya lsp` there reports
-that the server is unavailable in that build and exits with
-status 2; every other platform, including the musl and
-FreeBSD tier-2 builds, runs the full server.
-
 ## Limits
 
 - A receiver whose type cannot be determined from a declared
@@ -288,7 +190,6 @@ FreeBSD tier-2 builds, runs the full server.
   null and rename is rejected as language-fixed.
   `typing::AnyType` and `typing::Convert` are ordinary
   standard library declarations and navigate normally.
-- An `AUTO CAPTURE` anonymous function shows an inlay hint
   naming the bindings it captures, with `(shared cell)`
   after each `MUTABLE VALUE VARIABLE` capture, under the
   `typeHints` option. Capture-list names are references:

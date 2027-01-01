@@ -13,15 +13,12 @@
  *   net.c          socket table, TCP handle API, raw
  *                  send/recv helpers
  *   net_resolve.c  c-ares name resolution and connect
- *                  for the TCP handle API; DNS resolution
- *                  is c-ares, never hand-rolled
+ *                  for the TCP handle API
  *   http.c         API-shape validation and request
  *                  execution (see http_internal.h)
- *   http_curl.c    the thin explicit wrapper over libcurl,
- *                  which owns HTTP transfer semantics end
- *                  to end: redirects, cookies, proxy
- *                  authentication, content encoding, and
- *                  URL parsing are libcurl's
+ *   http_curl.c    libcurl transfer handling: redirects,
+ *                  cookies, proxy authentication, content
+ *                  encoding, and URL parsing
  *   tls_server.c   TLS server over mbedTLS (std/tls)
  *   crypto.c       SHA-256 and HMAC through mbedTLS
  */

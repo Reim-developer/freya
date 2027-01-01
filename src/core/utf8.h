@@ -125,8 +125,7 @@ size_t freya_utf8_offset_fallback(const char *data, size_t length,
 
 /* Unicode whitespace (the White_Space property): the Zs, Zl,
    and Zp categories plus the ASCII controls U+0009..U+000D and
-   U+0085. Backed by utf8proc categories in utf8.c; the tables
-   are library-owned, never hand-rolled. */
+   U+0085. Backed by utf8proc categories in utf8.c. */
 int freya_utf8_is_space(uint32_t codepoint);
 
 /* Terminal cell width of one codepoint (utf8proc_charwidth):

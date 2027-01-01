@@ -29,8 +29,7 @@
  * handle API. The socket table and TCP handle API live in
  * net.c.
  *
- * DNS resolution is c-ares, never hand-rolled: this file is
- * the thin explicit wrapper over it. Freya owns the API
+ * DNS resolution uses c-ares. This file provides the API
  * shape, the 30 second budget shared by resolution and
  * connection establishment, deadline cancellation, error
  * mapping, and trying every resolved address in order.
