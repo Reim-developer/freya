@@ -442,6 +442,76 @@ static size_t entry_stride(const FreyaValue *collection) {
     return collection->kind == FREYA_TYPE_MAP ? 2 : 1;
 }
 
+/* Byte equality for the probe: overlapping word loads cover
+   every byte up to 16 without reading outside
+   data[0..length), exactly as the hash loads do; longer
+   strings take memcmp. */
+static int string_bytes_equal(const char *left, const char *right,
+                              size_t length) {
+    if (length >= 8) {
+        if (length > 16) {
+            return memcmp(left, right, length) == 0;
+        }
+        return hash_load64(left) == hash_load64(right) &&
+               hash_load64(left + length - 8) ==
+                   hash_load64(right + length - 8);
+    }
+    if (length >= 4) {
+        return hash_load32(left) == hash_load32(right) &&
+               hash_load32(left + length - 4) ==
+                   hash_load32(right + length - 4);
+    }
+    return length == 0 ||
+           (left[0] == right[0] &&
+            left[length / 2] == right[length / 2] &&
+            left[length - 1] == right[length - 1]);
+}
+
+/* Key equality inside the probe loop, with
+   freya_vm_scalar_equal's exact semantics: flat keys - a
+   string by identity, length, and bytes, a scalar by its
+   payload - compare here instead of through the equality
+   worklist call chain per probed slot; a reference,
+   enumeration, or tuple key, which descends or dereferences,
+   keeps the shared walk. */
+static int collection_key_equal(const FreyaValue *entry,
+                                const FreyaValue *key) {
+    if (entry->kind != key->kind ||
+        entry->kind == FREYA_TYPE_ENUM ||
+        entry->kind == FREYA_TYPE_TUPLE ||
+        entry->kind == FREYA_TYPE_REFERENCE) {
+        return freya_vm_scalar_equal(entry, key);
+    }
+    switch (entry->kind) {
+    case FREYA_TYPE_STRING:
+        return entry->string == key->string ||
+               (entry->string->length == key->string->length &&
+                string_bytes_equal(entry->string->data,
+                                   key->string->data,
+                                   entry->string->length));
+    case FREYA_TYPE_VOID:
+        return 1;
+    case FREYA_TYPE_U64:
+        return entry->uint_value == key->uint_value;
+    case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_F32:
+        return entry->float_value == key->float_value;
+    case FREYA_TYPE_BOOLEAN:
+        return entry->boolean_value == key->boolean_value;
+    case FREYA_TYPE_RANGE:
+        return entry->range_start == key->range_start &&
+               entry->range_end == key->range_end &&
+               entry->range_inclusive == key->range_inclusive;
+    case FREYA_TYPE_INTEGER:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_CHARACTER:
+        return entry->integer_value == key->integer_value;
+    default:
+        return 0;
+    }
+}
+
 /* Position of key in entries, or (size_t)-1. The hash-taking
    form lets insert probe and then place with one hash of the
    key instead of two. */
@@ -449,6 +519,7 @@ static size_t collection_find_hash(const FreyaValue *collection,
                                    const FreyaValue *key,
                                    uint64_t hash) {
     const uint64_t *buckets = collection_buckets(collection);
+    const FreyaValue *entries = collection_entries(collection);
     size_t mask = collection_bucket_count(collection) - 1;
     size_t at = (size_t)hash & mask;
     size_t stride = entry_stride(collection);
@@ -459,9 +530,8 @@ static size_t collection_find_hash(const FreyaValue *collection,
         if (slot == 0) return (size_t)-1;
         position = (size_t)(uint32_t)slot - 1;
         if ((uint32_t)(slot >> 32) == (uint32_t)hash &&
-            freya_vm_scalar_equal(
-                &collection_entries(collection)[position * stride],
-                key)) {
+            collection_key_equal(&entries[position * stride],
+                                 key)) {
             return position;
         }
         at = (at + 1) & mask;
@@ -704,6 +774,7 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
                                            int *existed,
                                            uint64_t hash) {
     uint64_t *buckets = collection_buckets(collection);
+    FreyaValue *entries = collection_entries(collection);
     size_t bucket_count = collection_bucket_count(collection);
     size_t mask = bucket_count - 1;
     size_t at = (size_t)hash & mask;
@@ -728,16 +799,13 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
         }
         position = (size_t)(uint32_t)slot - 1;
         if ((uint32_t)(slot >> 32) == (uint32_t)hash &&
-            freya_vm_scalar_equal(
-                &collection_entries(collection)[position * stride],
-                &key)) {
+            collection_key_equal(&entries[position * stride],
+                                 &key)) {
             *existed = 1;
             freya_value_release(key);
             if (collection->kind == FREYA_TYPE_MAP) {
-                previous = collection_entries(
-                    collection)[position * stride + 1];
-                collection_entries(collection)
-                    [position * stride + 1] = value;
+                previous = entries[position * stride + 1];
+                entries[position * stride + 1] = value;
             }
             return previous;
         }
