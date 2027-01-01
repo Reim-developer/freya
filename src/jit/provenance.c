@@ -52,11 +52,20 @@
    only where a candidate is actually named - a CALL_VALUE
    or CALL_DYNAMIC operand, a place read, or a RETURN -
    so compiling a caller never analyzes callees whose
-   results are not called. Factory return chains resolve
-   iteratively over an explicit heap stack, so a chain of
-   any length keeps its candidate; only genuinely nested
-   resolution (a candidate named inside a scan that a
-   resolution started) recurses, bounded by the nesting
+   results are not called. A trait method's self slot is
+   filled where a dynamic value naming the method in its
+   vtable is built, with the concrete value that build
+   carries, so a field load or store path rooted at self
+   reads the concrete place the filling built and a
+   dynamic field inside it names its candidate: a trait
+   method delegating to a dynamic field splices the
+   inner call inside its own splice instead of paying
+   the shared helper on every call. Factory return
+   chains resolve iteratively over an explicit heap
+   stack, so a chain of any length keeps its candidate;
+   only genuinely nested resolution (a candidate named
+   inside a scan that a resolution started) recurses,
+   bounded by the nesting
    cap below at the price of a lost candidate. */
 typedef struct {
     /* >= 0: closure or trait method function index.
@@ -129,8 +138,11 @@ typedef struct {
 } ProvSlot;
 
 /* One site that can fill a parameter or capture slot: a
-   direct or method call of target in caller, or a
-   MAKE_CLOSURE of target when capture is set. */
+   direct or method call of target in caller, a
+   MAKE_CLOSURE of target when capture is one, or a
+   MAKE_DYNAMIC in caller whose vtable names target
+   when capture is two, filling the trait method's
+   self slot with the concrete value. */
 typedef struct {
     int32_t target;
     int32_t caller;
@@ -956,10 +968,43 @@ static ProvSet provenance_return_set(Provenance *provenance,
     return result;
 }
 
+/* Appends one filling site to the index, or drops the
+   whole index on allocation failure, as the search
+   then names no candidate through a slot. */
+static int prov_fill_site_add(Provenance *provenance,
+                              int32_t target, int32_t caller,
+                              int capture) {
+    ProvFillSite *site;
+    if (provenance->fill_count == provenance->fill_capacity) {
+        size_t capacity = provenance->fill_capacity == 0
+                              ? 64
+                              : provenance->fill_capacity * 2;
+        ProvFillSite *grown = (ProvFillSite *)realloc(
+            provenance->fill_sites, capacity * sizeof *grown);
+        if (grown == NULL) {
+            free(provenance->fill_sites);
+            provenance->fill_sites = NULL;
+            provenance->fill_count = 0;
+            provenance->fill_capacity = 0;
+            return 0;
+        }
+        provenance->fill_sites = grown;
+        provenance->fill_capacity = capacity;
+    }
+    site = &provenance->fill_sites[provenance->fill_count++];
+    site->target = target;
+    site->caller = caller;
+    site->capture = capture;
+    return 1;
+}
+
 /* Builds the filling-site index: every direct or method
-   call and MAKE_CLOSURE in the program, in program order.
-   Decoded, not analyzed, so a slot search only analyzes
-   functions that can actually fill the slot. */
+   call, MAKE_CLOSURE, and MAKE_DYNAMIC vtable entry in
+   the program, in program order. Decoded, not analyzed,
+   so a slot search only analyzes functions that can
+   actually fill the slot. An upcast names source slots
+   and an iterator build names an enumeration, never a
+   trait method, so neither fills a self slot. */
 static void provenance_fill_index(Provenance *provenance) {
     size_t i;
     if (provenance->fill_indexed) {
@@ -983,35 +1028,37 @@ static void provenance_fill_index(Provenance *provenance) {
             } else if (opcode == FREYA_OPCODE_CALL ||
                        opcode == FREYA_OPCODE_CALL_METHOD) {
                 capture = 0;
-            }
-            if (capture >= 0) {
-                ProvFillSite *site;
-                if (provenance->fill_count ==
-                    provenance->fill_capacity) {
-                    size_t capacity =
-                        provenance->fill_capacity == 0
-                            ? 64
-                            : provenance->fill_capacity * 2;
-                    ProvFillSite *grown =
-                        (ProvFillSite *)realloc(
-                            provenance->fill_sites,
-                            capacity * sizeof *grown);
-                    if (grown == NULL) {
-                        free(provenance->fill_sites);
-                        provenance->fill_sites = NULL;
-                        provenance->fill_count = 0;
-                        provenance->fill_capacity = 0;
+            } else if (opcode == FREYA_OPCODE_MAKE_DYNAMIC &&
+                       ip + 4 <= chunk->count &&
+                       chunk->code[ip + 1] !=
+                           FREYA_DYNAMIC_UPCAST &&
+                       chunk->code[ip + 1] !=
+                           FREYA_DYNAMIC_ITERATOR) {
+                uint16_t count =
+                    freya_jit_read_u16(chunk, ip + 2);
+                uint16_t at;
+                if (ip + 4 + (size_t)count * 2 > chunk->count) {
+                    ip += length;
+                    continue;
+                }
+                for (at = 0; at < count; at++) {
+                    if (!prov_fill_site_add(
+                            provenance,
+                            freya_jit_read_u16(
+                                chunk, ip + 4 + (size_t)at * 2),
+                            (int32_t)i, 2)) {
                         return;
                     }
-                    provenance->fill_sites = grown;
-                    provenance->fill_capacity = capacity;
                 }
-                site = &provenance->fill_sites
-                            [provenance->fill_count++];
-                site->target =
-                    freya_jit_read_u16(chunk, ip + 1);
-                site->caller = (int32_t)i;
-                site->capture = capture;
+                ip += length;
+                continue;
+            }
+            if (capture >= 0 &&
+                !prov_fill_site_add(
+                    provenance,
+                    freya_jit_read_u16(chunk, ip + 1),
+                    (int32_t)i, capture)) {
+                return;
             }
             ip += length;
         }
@@ -1146,8 +1193,11 @@ static ProvSet provenance_slot_set(Provenance *provenance,
                     ProvFillSite *site =
                         &provenance->fill_sites[i];
                     if (site->target != collect.function ||
-                        site->capture != collect.capture ||
-                        site->caller == last_caller) {
+                        site->caller == last_caller ||
+                        !(site->capture == collect.capture ||
+                          (site->capture == 2 &&
+                           !collect.capture &&
+                           collect.slot == 0))) {
                         continue;
                     }
                     last_caller = site->caller;
@@ -1986,6 +2036,28 @@ static void provenance_scan(Provenance *provenance,
             uint8_t mode = chunk->code[ip + 1];
             uint16_t count = freya_jit_read_u16(chunk, ip + 2);
             int32_t place = prov_place_new(provenance, count, 0);
+            if (collect != NULL && !collect->capture &&
+                collect->slot == 0 && depth > 0 &&
+                mode != FREYA_DYNAMIC_UPCAST &&
+                mode != FREYA_DYNAMIC_ITERATOR &&
+                ip + 4 + (size_t)count * 2 <= chunk->count) {
+                /* A vtable naming the searched trait method
+                   fills its self slot with the concrete
+                   value on top of the stack, below the
+                   trait and concrete name constants. */
+                uint16_t at;
+                for (at = 0; at < count; at++) {
+                    if (freya_jit_read_u16(
+                            chunk,
+                            ip + 4 + (size_t)at * 2) ==
+                        collect->function) {
+                        prov_collect(provenance, collect,
+                                     collect->function, 0, 0,
+                                     prov[depth - 1]);
+                        break;
+                    }
+                }
+            }
             if (place >= 0 && mode != FREYA_DYNAMIC_ITERATOR &&
                 ip + 4 + (size_t)count * 2 <= chunk->count) {
                 uint16_t at;

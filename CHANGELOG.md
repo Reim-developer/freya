@@ -34,6 +34,22 @@ in the superseded 0.2.0 section.
   a partial copy, repaired by running the MSI again or
   uninstalling; `DISABLEROLLBACK=""` re-enables rollback.
 
+- A trait method delegating to a dynamic field now
+  splices the inner call inside its own splice: the
+  concrete value a dynamic build carries fills the
+  self slot of every trait method its vtable names, so
+  a load or store path rooted at self reads the
+  concrete place the filling built and the dynamic
+  field inside it names its candidate, where the inner
+  call previously paid the shared dynamic helper on
+  every iteration. The guard remains the authority: an
+  inner value replaced with a different concrete type,
+  or a second outer value whose inner field holds a
+  different type than the first filling named,
+  guard-misses into the shared path with exact
+  results, and error and defer behavior inside the
+  nested splice is unchanged.
+
 - A borrowed mutable-self dynamic splice now covers a
   concrete structure with up to sixteen heap fields,
   matching the callee locals and captures bounds, where
