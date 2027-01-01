@@ -928,10 +928,15 @@ def container_case(axes):
          f"string TO integer {{ \"a\": {a}, \"b\": {b} }}\n"
          f"MUTABLE VALUE VARIABLE value: integer = "
          f"table.get(\"a\").value_or(0)", a),
-        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = Map OF "
-         f"string TO integer {{ \"a\": {a} }}\n"
-         f"MUTABLE VALUE VARIABLE value: integer = len(table) + {a}",
-         1 + a),
+        (f"MUTABLE VALUE VARIABLE table: Map OF string TO (integer, "
+         f"integer) = Map OF string TO (integer, integer) "
+         f"{{ \"a\": ({a}, {b}), \"b\": ({b}, {a}) }}\n"
+         f"MUTABLE VALUE VARIABLE value: integer = MATCH "
+         f"table.insert(\"a\", ({b}, {a})) {{ CASE Some(IMMUTABLE "
+         f"VALUE prev) THEN prev.0 + len(table), CASE None THEN {b} }}\n"
+         f"BIND value + MATCH table.get(\"a\") {{ CASE Some(IMMUTABLE "
+         f"VALUE cur) THEN cur.1, CASE None THEN 0 }} TO value",
+         2 * a + 2),
         (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = EMPTY "
          f"MAP OF string TO integer\nMUTABLE VALUE VARIABLE value: "
          f"integer = len(table) + {a}", a),
@@ -974,10 +979,16 @@ def container_case(axes):
          f"= MATCH maybe {{ CASE Some(IMMUTABLE VALUE inner) THEN "
          f"inner.get(\"a\").value_or(0), CASE None THEN {b} }}",
          a),
-        (f"IMMUTABLE VALUE VARIABLE table: Map OF string TO integer = Map OF "
-         f"string TO integer {{ \"a\": {a} + {b} }}\n"
-         f"MUTABLE VALUE VARIABLE value: integer = "
-         f"table.get(\"a\").value_or(0)", a + b),
+        (f"MUTABLE VALUE VARIABLE table: Map OF string TO (integer, "
+         f"integer) = Map OF string TO (integer, integer) "
+         f"{{ \"a\": ({a}, {b}), \"b\": ({b}, {a}) }}\n"
+         f"MUTABLE VALUE VARIABLE value: integer = MATCH "
+         f"table.remove(\"a\") {{ CASE Some(IMMUTABLE VALUE prev) "
+         f"THEN prev.1 + len(table), CASE None THEN {b} }}\n"
+         f"BIND value + MATCH table.remove(\"a\") {{ CASE "
+         f"Some(IMMUTABLE VALUE prev) THEN prev.0, CASE None THEN "
+         f"{a} }} TO value",
+         a + b + 1),
     ]
     set_ops = [
         (f"IMMUTABLE VALUE VARIABLE seen: Set OF integer = Set OF integer "

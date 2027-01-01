@@ -256,6 +256,7 @@ void test_regression_271_map_clear_snapshot(void);
 void test_regression_272_dynamic_candidate_chain(void);
 void test_regression_273_shared_wide_option_inline(void);
 void test_regression_274_guard_order_profile(void);
+void test_regression_275_map_wide_insert_remove(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -514,5 +515,6 @@ int main(void) {
     RUN_TEST(test_regression_272_dynamic_candidate_chain);
     RUN_TEST(test_regression_273_shared_wide_option_inline);
     RUN_TEST(test_regression_274_guard_order_profile);
+    RUN_TEST(test_regression_275_map_wide_insert_remove);
     return UNITY_END();
 }

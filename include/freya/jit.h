@@ -265,6 +265,28 @@ void freya_jit_build_enum(FreyaValue *sp, const FreyaIrEnumDecl *decl,
 void freya_jit_option_wide(FreyaValue *slots,
                            const FreyaValue *stored,
                            const FreyaIrEnumDecl *decl);
+/* The wider-payload map insert and remove probe results:
+   the inline probe already located the entry (and, for a
+   remove, its bucket slot, with the compaction trigger
+   already proved clear in generated code), so these
+   finish the mutation with the VM's transfer and release
+   order instead of the general helper re-probing. An
+   insert releases the key operand, moves the new value
+   into the entry, and wraps the transferred previous
+   value; a remove tombstones the entry and bucket, drops
+   the live count, releases the removed key, and wraps
+   the transferred previous value before releasing the
+   key operand. Both land the result in the receiver
+   slot before releasing the receiver operand last.
+   Generated code drains any finalizer the allocation or
+   releases queued. */
+void freya_jit_map_insert_wide(FreyaValue *slots,
+                               FreyaValue *entry,
+                               const FreyaIrEnumDecl *decl);
+void freya_jit_map_remove_wide(FreyaValue *slots,
+                               FreyaValue *entry,
+                               uint64_t *bucket,
+                               const FreyaIrEnumDecl *decl);
 void freya_jit_build_struct(FreyaValue *sp,
                             const FreyaIrStructDecl *decl,
                             const uint8_t *fields, uint16_t count);

@@ -2482,6 +2482,49 @@ static void emit_boolean_store(Gen *gen, uint32_t value,
     freya_a64_stp(gen, 31, 31, TOP, result_disp + 16);
 }
 
+/* Check that a found remove stays clear of the
+   compaction trigger, mirroring
+   emit_remove_compact_check in general.c. Clobbers x0,
+   x1, and x2. */
+static void emit_remove_compact_check(Gen *gen, int result_disp,
+                                      size_t *fallback,
+                                      size_t *fallback_count) {
+    size_t compact_ok;
+    freya_a64_ldur(gen, 0, TOP, result_disp + 8);
+    freya_a64_ldr(gen, 1, 0, 112); /* counts */
+    freya_a64_lsr_imm(gen, 2, 1, 32);
+    freya_a64_cmp_imm(gen, 2, 64);
+    compact_ok = freya_a64_b_cond(gen, FREYA_A64_LO);
+    freya_a64_mov_w_reg(gen, 1, 1); /* live */
+    freya_a64_alu_reg(gen, FREYA_A64_ADD, 1, 1, 1);
+    freya_a64_add_imm(gen, 2, 2, 2, 17);
+    freya_a64_cmp_reg(gen, 2, 1);
+    fallback[(*fallback_count)++] =
+        freya_a64_b_cond(gen, FREYA_A64_HI);
+    freya_a64_patch_here(gen, compact_ok);
+}
+
+/* Check that releasing the removed entry key, whose kind
+   is in w14 and word in x15, finishes inline, mirroring
+   emit_removed_key_easy_check in general.c. Clobbers
+   x0. */
+static void emit_removed_key_easy_check(Gen *gen, int key_disp,
+                                        size_t *fallback,
+                                        size_t *fallback_count) {
+    size_t removed_ok;
+    freya_a64_cmp_imm(gen, 14, FREYA_TYPE_STRING);
+    removed_ok = freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_ldr(gen, 0, 15, 0);
+    freya_a64_cmp_imm(gen, 0, 1);
+    fallback[(*fallback_count)++] =
+        freya_a64_b_cond(gen, FREYA_A64_LS);
+    freya_a64_ldur(gen, 0, TOP, key_disp + 8);
+    freya_a64_cmp_reg(gen, 15, 0);
+    fallback[(*fallback_count)++] =
+        freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_patch_here(gen, removed_ok);
+}
+
 /* Inline the hot collection probe, mirroring
    emit_collection_probe_inline in general.c instruction
    for instruction: the same bucket walk, guards, and
@@ -3098,7 +3141,7 @@ static int emit_collection_probe_inline(
         freya_a64_mov_reg(gen, 9, 0); /* entry */
         freya_a64_add_imm(gen, 0, 9, 32, 17);
         emit_option_payload_check(gen, helper, &helper_count,
-                                  NULL, NULL);
+                                  wide, &wide_count);
         emit_option_payload_normalize(gen);
         freya_a64_alu_reg(gen, FREYA_A64_ADD, 0, 0, 4);
         /* kind plus SHARED offset */
@@ -3122,45 +3165,37 @@ static int emit_collection_probe_inline(
                               result_disp + 8, 0);
         emit_boolean_store(gen, 0, result_disp);
     } else { /* map or set remove, found */
-        size_t removed_ok;
-        size_t compact_ok;
         freya_a64_mov_reg(gen, 9, 0); /* entry */
         freya_a64_lsl_imm(gen, 13, 13, 3);
         freya_a64_alu_reg(gen, FREYA_A64_ADD, 13, 11, 13);
         freya_a64_ldr_w(gen, 14, 9, 0);
         freya_a64_ldr(gen, 15, 9, 8);
-        freya_a64_cmp_imm(gen, 14, FREYA_TYPE_STRING);
-        removed_ok = freya_a64_b_cond(gen, FREYA_A64_NE);
-        freya_a64_ldr(gen, 0, 15, 0);
-        freya_a64_cmp_imm(gen, 0, 1);
-        helper[helper_count++] =
-            freya_a64_b_cond(gen, FREYA_A64_LS);
-        freya_a64_ldur(gen, 0, TOP, key_disp + 8);
-        freya_a64_cmp_reg(gen, 15, 0);
-        helper[helper_count++] =
-            freya_a64_b_cond(gen, FREYA_A64_EQ);
-        freya_a64_patch_here(gen, removed_ok);
         if (is_map) {
+            /* The compaction trigger is proved clear
+               before the payload check, mirroring
+               general.c: a wider previous value takes
+               the specialized remove helper, which never
+               compacts and finishes a removed key
+               release the inline form branches away
+               from. */
+            emit_remove_compact_check(gen, result_disp, helper,
+                                      &helper_count);
             freya_a64_add_imm(gen, 0, 9, 32, 17);
             emit_option_payload_check(gen, helper,
-                                      &helper_count, NULL, NULL);
+                                      &helper_count, wide,
+                                      &wide_count);
             emit_option_payload_normalize(gen);
             freya_a64_alu_reg(gen, FREYA_A64_ADD, 0, 0, 4);
             /* kind plus SHARED offset */
             freya_a64_mov_reg(gen, 16, 0);
+            emit_removed_key_easy_check(gen, key_disp, helper,
+                                        &helper_count);
+        } else {
+            emit_removed_key_easy_check(gen, key_disp, helper,
+                                        &helper_count);
+            emit_remove_compact_check(gen, result_disp, helper,
+                                      &helper_count);
         }
-        freya_a64_ldur(gen, 0, TOP, result_disp + 8);
-        freya_a64_ldr(gen, 1, 0, 112); /* counts */
-        freya_a64_lsr_imm(gen, 2, 1, 32);
-        freya_a64_cmp_imm(gen, 2, 64);
-        compact_ok = freya_a64_b_cond(gen, FREYA_A64_LO);
-        freya_a64_mov_w_reg(gen, 1, 1); /* live */
-        freya_a64_alu_reg(gen, FREYA_A64_ADD, 1, 1, 1);
-        freya_a64_add_imm(gen, 2, 2, 2, 17);
-        freya_a64_cmp_reg(gen, 2, 1);
-        helper[helper_count++] =
-            freya_a64_b_cond(gen, FREYA_A64_HI);
-        freya_a64_patch_here(gen, compact_ok);
         freya_a64_mov_imm32(gen, 0, FREYA_TYPE_ERROR);
         freya_a64_str_w(gen, 0, 9, 0);
         freya_a64_mov_imm32(gen, 0, UINT32_MAX);
@@ -3208,21 +3243,47 @@ static int emit_collection_probe_inline(
         for (i = 0; i < wide_count; i++) {
             freya_a64_patch_here(gen, wide[i]);
         }
-        /* x0 names the stored wider value, mirroring the
-           wide result helper call in general.c. */
-        freya_a64_mov_reg(gen, 1, 0); /* stored */
-        freya_a64_sub_imm(gen, 0, TOP,
-                          (uint64_t)-result_disp, 17);
-        /* operand slots */
-        freya_a64_mov_imm64(gen, 2,
-                            method < 0 ? 0 : (uint64_t)decl);
-        emit_call(gen, (uintptr_t)&freya_jit_option_wide);
-        freya_a64_sub_imm(gen, TOP, TOP, 32, 17);
+        /* x0 names the wider value in the entry the
+           walk found; an insert or remove also holds
+           the entry in x9, a remove its bucket slot in
+           x13. The specialized helper finishes the
+           operation in the VM's transfer and release
+           order, mirroring general.c. The entry moves
+           to x1 before emit_call takes x9 for the
+           target. */
+        if (method == FREYA_CORE_MAP_INSERT) {
+            freya_a64_mov_reg(gen, 1, 9); /* entry */
+            freya_a64_sub_imm(gen, 0, TOP,
+                              (uint64_t)-result_disp, 17);
+            /* operand slots */
+            freya_a64_mov_imm64(gen, 2, (uint64_t)decl);
+            emit_call(gen,
+                      (uintptr_t)&freya_jit_map_insert_wide);
+        } else if (method == FREYA_CORE_MAP_REMOVE) {
+            freya_a64_mov_reg(gen, 1, 9);  /* entry */
+            freya_a64_mov_reg(gen, 2, 13); /* bucket slot */
+            freya_a64_sub_imm(gen, 0, TOP,
+                              (uint64_t)-result_disp, 17);
+            /* operand slots */
+            freya_a64_mov_imm64(gen, 3, (uint64_t)decl);
+            emit_call(gen,
+                      (uintptr_t)&freya_jit_map_remove_wide);
+        } else {
+            freya_a64_mov_reg(gen, 1, 0); /* stored */
+            freya_a64_sub_imm(gen, 0, TOP,
+                              (uint64_t)-result_disp, 17);
+            /* operand slots */
+            freya_a64_mov_imm64(gen, 2,
+                                method < 0 ? 0 : (uint64_t)decl);
+            emit_call(gen, (uintptr_t)&freya_jit_option_wide);
+        }
+        freya_a64_sub_imm(gen, TOP, TOP,
+                          (uint64_t)argc * 32 - 32, 17);
         freya_a64_ldr(gen, 9, CTX, 56); /* finalizers pointer */
         freya_a64_ldr(gen, 10, 9, 0);
         skip_drain = freya_a64_cbz(gen, 10);
         emit_helper_call(gen, (uintptr_t)&freya_jit_op_drain, 0,
-                         offset, locals, depth - 1);
+                         offset, locals, depth - (argc - 1));
         freya_a64_patch_here(gen, skip_drain);
         next[next_count++] = freya_a64_b_local(gen);
     }

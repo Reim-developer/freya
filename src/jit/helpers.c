@@ -815,6 +815,96 @@ void freya_jit_option_wide(FreyaValue *slots,
     freya_value_release(key);
 }
 
+/* End the receiver temporary's ownership for a mutating
+   probe whose writeback slot already holds the mutated
+   receiver, exactly as the VM operands writeback does:
+   when the object is already a buffered purple collector
+   root and another owner keeps it alive, the decrement
+   finishes inline and the skipped hook only delays a
+   collection trigger; every other shape releases in
+   full. */
+static void release_mutated_receiver(FreyaValue receiver) {
+    if (receiver.array->refcount > 1 &&
+        receiver.array->gc_buffered &&
+        receiver.array->gc_color == FREYA_GC_PURPLE) {
+        receiver.array->refcount--;
+    } else {
+        freya_value_release(receiver);
+    }
+}
+
+/* The wider-payload map insert probe result, as declared
+   in jit.h. The order is the VM operands path exactly:
+   collection_insert releases the key operand before the
+   previous value leaves the entry and the new value
+   lands in it, option_result then wraps the transferred
+   previous value, and the receiver temporary releases
+   last, the writeback slot already holding the mutated
+   receiver. The key slot voids before its release and
+   the result lands in the receiver slot before the
+   receiver release, so a collection either triggers
+   sees no stale operand edge and sees the result as an
+   owned root. The previous value is transferred, never
+   retained: the entry held its one ownership and the
+   option payload holds it now. */
+void freya_jit_map_insert_wide(FreyaValue *slots,
+                               FreyaValue *entry,
+                               const FreyaIrEnumDecl *decl) {
+    FreyaValue receiver = slots[0];
+    FreyaValue key = slots[1];
+    FreyaValue value = slots[2];
+    FreyaValue previous;
+    FreyaValue result;
+    slots[1] = freya_value_void();
+    freya_value_release(key);
+    previous = entry[1];
+    entry[1] = value;
+    result = freya_value_enum(decl, 0, previous);
+    slots[0] = result;
+    slots[2] = freya_value_void();
+    release_mutated_receiver(receiver);
+}
+
+/* The wider-payload map remove probe result, as declared
+   in jit.h. The order is the VM operands path exactly:
+   the previous value and removed key leave the entry,
+   the entry and bucket tombstone and the live count
+   drops - the shell count slot and tombstone shapes
+   vm_collection.c defines, generated code having
+   already proved the compaction trigger clear, so no
+   compaction runs here - the removed key releases,
+   option_result wraps the transferred previous value,
+   and the key operand and receiver temporary release
+   last in that order, the writeback slot already
+   holding the mutated receiver. The shell is fully
+   consistent before the removed key release, so a
+   collection it triggers walks live entries and
+   tombstone no-ops only, and the result lands in the
+   receiver slot before the operand releases for the
+   same root reason as the insert above. */
+void freya_jit_map_remove_wide(FreyaValue *slots,
+                               FreyaValue *entry,
+                               uint64_t *bucket,
+                               const FreyaIrEnumDecl *decl) {
+    FreyaValue receiver = slots[0];
+    FreyaValue key = slots[1];
+    FreyaValue removed_key = entry[0];
+    FreyaValue previous = entry[1];
+    FreyaValue result;
+    entry[1] = freya_value_void();
+    entry[0] = freya_value_void();
+    entry[0].kind = FREYA_TYPE_ERROR;
+    entry[0].value_aux = UINT32_MAX;
+    *bucket = UINT64_C(0xFFFFFFFF00000000);
+    receiver.array->items[2].integer_value--;
+    freya_value_release(removed_key);
+    result = freya_value_enum(decl, 0, previous);
+    slots[0] = result;
+    slots[1] = freya_value_void();
+    freya_value_release(key);
+    release_mutated_receiver(receiver);
+}
+
 void freya_jit_build_struct(FreyaValue *sp,
                             const FreyaIrStructDecl *decl,
                             const uint8_t *fields, uint16_t count) {
