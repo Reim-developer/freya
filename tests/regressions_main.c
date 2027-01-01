@@ -266,6 +266,7 @@ void test_regression_281_inner_candidate_set(void);
 void test_regression_282_wide_get_fusion(void);
 void test_regression_283_enum_struct_slab(void);
 void test_regression_284_filling_collect_bound(void);
+void test_regression_285_tuple_enum_tail(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -534,5 +535,6 @@ int main(void) {
     RUN_TEST(test_regression_282_wide_get_fusion);
     RUN_TEST(test_regression_283_enum_struct_slab);
     RUN_TEST(test_regression_284_filling_collect_bound);
+    RUN_TEST(test_regression_285_tuple_enum_tail);
     return UNITY_END();
 }
