@@ -2850,14 +2850,18 @@ static void emit_boolean_store(Gen *gen, uint32_t value,
    bucket tombstone stepped over and remembered for
    placement, the stored hash bits compared before the key,
    a flat key hashed inline (a string from its header
-   cache or, uncached at 16 bytes or fewer, through
-   string_bytes_hash's arithmetic into the cache, an
-   integer-payload or u64 key through the same splitmix64
-   arithmetic), and a candidate key compared by
-   identity, length, and bytes for a string of 4 to 16
-   bytes or by payload for an integer key. A new entry
-   appends at the used end with the counts, live length,
-   and bucket slot the C insert writes, in insertion order;
+   cache or, uncached, through string_bytes_hash's exact
+   arithmetic into the cache - the overlapping head and
+   tail loads at 16 bytes or fewer, the 16-byte fold loop
+   and tail load past them - an integer-payload or u64
+   key through the same splitmix64 arithmetic), and a
+   candidate key compared by identity, length, and bytes
+   for a string of 4 bytes or more (the overlapping loads
+   to 16 bytes, then 8-byte chunks under the same final
+   overlapping pair) or by payload for an integer key.
+   A new entry appends at the used end with the counts,
+   live length, and bucket slot the C insert writes, in
+   insertion order;
    a remove leaves the entry and bucket tombstones the C
    remove leaves, with the compaction trigger checked
    before anything mutates.
@@ -2867,9 +2871,8 @@ static void emit_boolean_store(Gen *gen, uint32_t value,
    with the operands intact, before any mutation: a queued
    finalizer or an active sort comparator (the helper is
    the safepoint and the mutation guard), a key whose hash
-   is not flat, or an uncached string over 16 bytes, a
-   candidate of another kind,
-   a string candidate outside the inline byte compare, a
+   is not flat, a candidate of another kind,
+   a string candidate under 4 bytes, a
    mutating receiver that is neither SHARED nor the
    writeback slot's own object at refcount two (the
    copy-on-write clone is the helper's), a release that
@@ -3025,25 +3028,22 @@ static int emit_collection_probe_inline(
         {
             size_t cached = emit_jcc(gen, 0x85);
             /* jne cached */
-            size_t finish[4];
+            size_t finish[5];
             size_t len8;
             size_t len4;
+            size_t len16;
             size_t finish_count = 0;
-            /* An uncached string of at most 16 bytes hashes
-               inline with string_bytes_hash's exact
-               arithmetic and lands in the header cache,
-               unless the string is immortal; a longer
-               uncached string hashes in the helper. The
-               key string rides r8 and its length r9, both
-               free until the probe layout. */
+            /* An uncached string hashes inline with
+               string_bytes_hash's exact arithmetic and
+               lands in the header cache, unless the string
+               is immortal. The key string rides r8 and its
+               length r9, both free until the probe layout;
+               the fold loop past 16 bytes rides rsi as its
+               offset, free for the same reason. */
             EMIT(gen, 0x49, 0x89, 0xc0);
             /* mov r8, rax (key string) */
             EMIT(gen, 0x4d, 0x8b, 0x48, 0x08);
             /* mov r9, [r8+8] (length) */
-            EMIT(gen, 0x49, 0x83, 0xf9, 0x10);
-            /* cmp r9, 16 */
-            helper[helper_count++] = emit_jcc(gen, 0x87);
-            /* ja helper (long uncached string) */
             EMIT(gen, 0x48, 0xb8); /* movabs rax, hash seed */
             freya_emit_u64(&gen->code,
                            UINT64_C(0xCBF29CE484222325));
@@ -3059,6 +3059,9 @@ static int emit_collection_probe_inline(
             EMIT(gen, 0x48, 0x0f, 0xaf, 0xc1);
             /* imul rax, rcx */
             EMIT(gen, 0x49, 0x31, 0xc3); /* xor r11, rax */
+            EMIT(gen, 0x49, 0x83, 0xf9, 0x10);
+            /* cmp r9, 16 */
+            len16 = emit_jcc(gen, 0x87); /* ja len16 */
             EMIT(gen, 0x49, 0x83, 0xf9, 0x08);
             /* cmp r9, 8 */
             len8 = emit_jcc(gen, 0x83); /* jae len8 */
@@ -3095,6 +3098,12 @@ static int emit_collection_probe_inline(
             EMIT(gen, 0x49, 0x31, 0xc3); /* xor r11, rax */
             finish[finish_count++] = emit_jmp(gen);
             patch_here(gen, len8);
+            /* 8 to 16 bytes: the overlapping head and tail
+               loads. At exactly 16 the tail load is the
+               second word, which is what hash_bytes' fold
+               loop folds there, so both spellings land on
+               the same hash and the loop below only runs
+               past 16. */
             EMIT(gen, 0x4c, 0x89, 0xd8); /* mov rax, r11 */
             EMIT(gen, 0x49, 0x33, 0x40, 0x20);
             /* xor rax, [r8+32] (head) */
@@ -3102,6 +3111,54 @@ static int emit_collection_probe_inline(
             EMIT(gen, 0x4b, 0x33, 0x44, 0x08, 0x18);
             /* xor rax, [r8+r9+24] (tail) */
             EMIT(gen, 0x49, 0x89, 0xc3); /* mov r11, rax */
+            finish[finish_count++] = emit_jmp(gen);
+            patch_here(gen, len16);
+            {
+                /* Past 16 bytes, hash_bytes' fold loop
+                   exactly: mix the accumulator with each
+                   16-byte step's first word, fold the
+                   second word in plain, and fold the
+                   overlapping tail word when a remainder
+                   is left. Every load stays inside
+                   data[0..length). */
+                size_t loop_head_hash;
+                size_t tail_check;
+                size_t tail_done;
+                EMIT(gen, 0x31, 0xf6); /* xor esi, esi */
+                loop_head_hash = gen->code.count;
+                EMIT(gen, 0x48, 0x8d, 0x46, 0x10);
+                /* lea rax, [rsi+16] */
+                EMIT(gen, 0x4c, 0x39, 0xc8);
+                /* cmp rax, r9 */
+                tail_check = emit_jcc(gen, 0x87);
+                /* ja tail_check */
+                EMIT(gen, 0x4c, 0x89, 0xd8);
+                /* mov rax, r11 */
+                EMIT(gen, 0x49, 0x33, 0x44, 0x30, 0x20);
+                /* xor rax, [r8+rsi+32] */
+                emit_hash_mix_rax(gen);
+                EMIT(gen, 0x49, 0x33, 0x44, 0x30, 0x28);
+                /* xor rax, [r8+rsi+40] */
+                EMIT(gen, 0x49, 0x89, 0xc3);
+                /* mov r11, rax */
+                EMIT(gen, 0x48, 0x83, 0xc6, 0x10);
+                /* add rsi, 16 */
+                {
+                    size_t back = emit_jmp(gen);
+                    freya_emit_patch_rel32(
+                        &gen->code, back, loop_head_hash);
+                }
+                patch_here(gen, tail_check);
+                EMIT(gen, 0x4c, 0x39, 0xce);
+                /* cmp rsi, r9 */
+                tail_done = emit_jcc(gen, 0x83);
+                /* jae finish (no remainder) */
+                EMIT(gen, 0x4b, 0x8b, 0x44, 0x08, 0x18);
+                /* mov rax, [r8+r9+24] (tail) */
+                EMIT(gen, 0x49, 0x31, 0xc3);
+                /* xor r11, rax */
+                patch_here(gen, tail_done);
+            }
             finish[finish_count++] = emit_jmp(gen);
             {
                 size_t f;
@@ -3226,8 +3283,10 @@ static int emit_collection_probe_inline(
         cont[cont_count++] = emit_jmp(gen);
         patch_here(gen, string_eq);
         /* String candidate: identity, then length, then the
-           overlapping head and tail loads string_bytes_equal
-           makes for 4 to 16 bytes. The entry pointer and
+           bytes - the overlapping head and tail loads
+           string_bytes_equal makes for 4 to 16 bytes, and
+           past 16 the chunk loop below under the same
+           final overlapping pair. The entry pointer and
            the remembered tombstone ride the stack while rax,
            rcx, and r8 compare; every exit restores them
            before branching, so the helper still sees the
@@ -3243,7 +3302,9 @@ static int emit_collection_probe_inline(
         {
             size_t found2[2];
             size_t cont2;
-            size_t helper2;
+            size_t long_eq;
+            size_t cont2_target;
+            size_t found2_target;
             size_t eq8;
             size_t cont3[2];
             size_t found3;
@@ -3255,9 +3316,8 @@ static int emit_collection_probe_inline(
             cont2 = emit_jcc(gen, 0x85); /* jne cont2 */
             EMIT(gen, 0x49, 0x83, 0xf8, 0x10);
             /* cmp r8, 16 */
-            helper2 = emit_jcc(gen, 0x87);
-            /* ja helper2 (longer bytes compare in the
-               helper) */
+            long_eq = emit_jcc(gen, 0x87);
+            /* ja long_eq (chunked byte compare below) */
             EMIT(gen, 0x49, 0x83, 0xf8, 0x08);
             /* cmp r8, 8 */
             eq8 = emit_jcc(gen, 0x83); /* jae eq8 */
@@ -3324,18 +3384,83 @@ static int emit_collection_probe_inline(
                 patch_here(gen, found3);
                 patch_here(gen, found3b);
                 EMIT(gen, 0x48, 0x83, 0xc4, 0x08);
+                found2_target = gen->code.count;
                 patch_here(gen, found2[0]);
                 EMIT(gen, 0x41, 0x58); /* pop r8 */
                 EMIT(gen, 0x58);       /* pop rax (entry) */
                 found[found_count++] = emit_jmp(gen);
+                cont2_target = gen->code.count;
                 patch_here(gen, cont2);
                 EMIT(gen, 0x41, 0x58);
                 EMIT(gen, 0x58);
                 cont[cont_count++] = emit_jmp(gen);
-                patch_here(gen, helper2);
-                EMIT(gen, 0x41, 0x58);
-                EMIT(gen, 0x58);
-                helper[helper_count++] = emit_jmp(gen);
+                patch_here(gen, long_eq);
+                {
+                    /* Past 16 bytes: 8-byte chunks while
+                       more than 16 remain, then the same
+                       overlapping head and tail pair the
+                       8-to-16 path makes over the last 9
+                       to 16 bytes, so every byte compares
+                       and no load leaves the string. The
+                       entry and key pointers advance in
+                       rax and rcx and the remaining length
+                       counts down in r8; the entry pointer
+                       rides the stack across each load,
+                       and every exit lands on the cont2 or
+                       found2 cleanup above with the stack
+                       as those paths left it. */
+                    size_t loop_head_eq = gen->code.count;
+                    size_t final_pair;
+                    size_t back;
+                    EMIT(gen, 0x49, 0x83, 0xf8, 0x10);
+                    /* cmp r8, 16 */
+                    final_pair = emit_jcc(gen, 0x86);
+                    /* jbe final_pair */
+                    EMIT(gen, 0x50); /* push rax */
+                    EMIT(gen, 0x48, 0x8b, 0x40, 0x20);
+                    /* mov rax, [rax+32] (chunk) */
+                    EMIT(gen, 0x48, 0x3b, 0x41, 0x20);
+                    /* cmp rax, [rcx+32] */
+                    EMIT(gen, 0x58); /* pop rax */
+                    freya_emit_patch_rel32(
+                        &gen->code, emit_jcc(gen, 0x85),
+                        cont2_target);
+                    /* jne cont2 */
+                    EMIT(gen, 0x48, 0x83, 0xc0, 0x08);
+                    /* add rax, 8 */
+                    EMIT(gen, 0x48, 0x83, 0xc1, 0x08);
+                    /* add rcx, 8 */
+                    EMIT(gen, 0x49, 0x83, 0xe8, 0x08);
+                    /* sub r8, 8 */
+                    back = emit_jmp(gen);
+                    freya_emit_patch_rel32(
+                        &gen->code, back, loop_head_eq);
+                    patch_here(gen, final_pair);
+                    EMIT(gen, 0x50); /* push rax */
+                    EMIT(gen, 0x48, 0x8b, 0x40, 0x20);
+                    /* mov rax, [rax+32] (head) */
+                    EMIT(gen, 0x48, 0x3b, 0x41, 0x20);
+                    /* cmp rax, [rcx+32] */
+                    EMIT(gen, 0x58); /* pop rax */
+                    freya_emit_patch_rel32(
+                        &gen->code, emit_jcc(gen, 0x85),
+                        cont2_target);
+                    /* jne cont2 */
+                    EMIT(gen, 0x50); /* push rax */
+                    EMIT(gen, 0x4a, 0x8b, 0x44, 0x00, 0x18);
+                    /* mov rax, [rax+r8+24] (tail) */
+                    EMIT(gen, 0x4a, 0x3b, 0x44, 0x01, 0x18);
+                    /* cmp rax, [rcx+r8+24] */
+                    EMIT(gen, 0x58); /* pop rax */
+                    freya_emit_patch_rel32(
+                        &gen->code, emit_jcc(gen, 0x85),
+                        cont2_target);
+                    /* jne cont2 */
+                    freya_emit_patch_rel32(
+                        &gen->code, emit_jmp(gen),
+                        found2_target);
+                    /* jmp found2 */
+                }
             }
         }
     }

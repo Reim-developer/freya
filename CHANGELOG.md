@@ -129,6 +129,17 @@ in the superseded 0.2.0 section.
   Semantics, insertion order, and diagnostics are
   unchanged.
 
+- The JIT inline map and set probe now finishes string
+  keys past 16 bytes in native code on x86-64 and ARM64
+  instead of falling back to the shared helper for the
+  whole operation: an uncached long key hashes through
+  the same 16-byte fold loop and tail load the shared
+  handler runs, into the header cache, and a long
+  candidate key compares in 8-byte chunks under the same
+  final overlapping head and tail pair. Hash values,
+  bucket placement, copy-on-write and SHARED behavior,
+  insertion order, and diagnostics are unchanged.
+
 - Removing a map or set entry no longer shifts every
   later entry and rebuilds the bucket region. A remove
   tombstones the entry in place, survivors keep exact
