@@ -793,6 +793,94 @@ static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
 static size_t emit_sort_guard_active_jcc(Gen *gen);
 static void emit_store_top_rcx(Gen *gen);
 
+/* Snapshot-retain the heap fields of a borrowed concrete
+   self (proof in inline.c) into the inline locals right
+   after the self slot, in field order, exactly the
+   retains the retained copy took. The self slot already
+   holds the moved concrete value; each snapshot copies
+   the field value and increments its object count unless
+   immortal. A field slot promoted to a reference cell
+   snapshots the cell the same way, as the copy shared
+   it. Clobbers rax and rsi. */
+static void emit_borrow_snapshots(Gen *gen,
+                                  const FreyaJitInlineSite *site) {
+    const FreyaIrStructDecl *decl = site->borrow_decl;
+    size_t snapshot = 0;
+    size_t field;
+    int word;
+    if (decl == NULL) {
+        return;
+    }
+    for (field = 0; field < decl->fields.count; field++) {
+        const FreyaIrStructField *entry =
+            (const FreyaIrStructField *)freya_vec_get(
+                &decl->fields, field);
+        size_t slot;
+        size_t skip;
+        if (entry == NULL || entry->type == NULL ||
+            !freya_jit_borrow_heap_kind(entry->type->kind)) {
+            continue;
+        }
+        slot = site->base + 1 + snapshot;
+        EMIT(gen, 0x49, 0x8b, 0xb6);
+        /* mov rsi, [r14+base*32+16] (struct_fields) */
+        freya_emit_u32(&gen->code,
+                       (uint32_t)(site->base * 32 + 16));
+        for (word = 0; word < 4; word++) {
+            EMIT(gen, 0x48, 0x8b, 0x86);
+            /* mov rax, [rsi+field*32+disp] */
+            freya_emit_u32(
+                &gen->code,
+                (uint32_t)(field * 32 + (size_t)word * 8));
+            EMIT(gen, 0x49, 0x89, 0x86);
+            /* mov [r14+slot*32+disp], rax */
+            freya_emit_u32(
+                &gen->code,
+                (uint32_t)(slot * 32 + (size_t)word * 8));
+        }
+        EMIT(gen, 0x49, 0x8b, 0x86);
+        /* mov rax, [r14+slot*32+8] (object) */
+        freya_emit_u32(&gen->code, (uint32_t)(slot * 32 + 8));
+        EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+        /* cmp qword [rax], 0 */
+        skip = emit_jcc(gen, 0x88); /* js immortal */
+        EMIT(gen, 0x48, 0xff, 0x00); /* inc qword [rax] */
+        patch_here(gen, skip);
+        snapshot++;
+    }
+}
+
+/* Release the heap field snapshots of a borrowed splice
+   in reverse field order, exactly the old concrete
+   release the writeback performed, voiding each slot. */
+static void emit_borrow_snapshot_releases(
+    Gen *gen, const FreyaJitInlineSite *site) {
+    const FreyaIrStructDecl *decl = site->borrow_decl;
+    size_t remaining = freya_jit_borrow_snapshot_count(decl);
+    size_t field;
+    if (decl == NULL) {
+        return;
+    }
+    field = decl->fields.count;
+    while (field > 0) {
+        const FreyaIrStructField *entry;
+        field--;
+        entry = (const FreyaIrStructField *)freya_vec_get(
+            &decl->fields, field);
+        if (entry == NULL || entry->type == NULL ||
+            !freya_jit_borrow_heap_kind(entry->type->kind)) {
+            continue;
+        }
+        remaining--;
+        EMIT(gen, 0x49, 0x8d, 0x8e);
+        /* lea rcx, [r14+slot*32] */
+        freya_emit_u32(
+            &gen->code,
+            (uint32_t)((site->base + 1 + remaining) * 32));
+        emit_release_slot_rcx(gen);
+    }
+}
+
 /* Guarded dynamic splice entry at a flagged CALL_DYNAMIC:
    drain queued finalizers, check the dynamic operand
    really is a trait object whose vtable slot holds the
@@ -807,10 +895,11 @@ static void emit_store_top_rcx(Gen *gen);
    the concrete value is the candidate structure with no
    fused payload tail and no sort comparator guard active,
    then moves the concrete value itself into the inline
-   self slot and tags the kept dynamic value with the
-   borrow marker naming that slot, so the exit and the
-   error cleanup move it back instead of writing back a
-   retained copy. The spliced body
+   self slot, snapshot-retains its heap fields into the
+   locals after self, and tags the kept dynamic value
+   with the borrow marker naming that slot, so the exit
+   and the error cleanup move it back instead of writing
+   back a retained copy. The spliced body
    follows with the operand top below where the dynamic
    value sat. A guard miss takes the shared CALL_DYNAMIC
    helper with the operand stack untouched and lands past
@@ -935,6 +1024,7 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
             EMIT(gen, 0x48, 0x89, 0x46,
                  (uint8_t)(word * 8)); /* mov [rsi+disp], rax */
         }
+        emit_borrow_snapshots(gen, site);
     } else {
         EMIT(gen, 0x4d, 0x8d, 0xa6);
         /* lea r12, [r14+base*32] */
@@ -943,7 +1033,11 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     }
     for (i = 0; i < argc; i++) {
         size_t from = dynamic_slot + 1 + i;
-        size_t to = site->base + 1 + i;
+        size_t to = site->base + 1 +
+                    (borrow ? freya_jit_borrow_snapshot_count(
+                                  site->borrow_decl)
+                            : 0) +
+                    i;
         for (word = 0; word < 4; word++) {
             EMIT(gen, 0x49, 0x8b, 0x86); /* mov rax, [r14+disp] */
             freya_emit_u32(
@@ -1031,11 +1125,13 @@ static void emit_dynamic_exit(Gen *gen, size_t offset,
     size_t helper;
     if (inlined->inline_check[offset] == 9) {
         /* Borrowed exit: move self back into the void
-           concrete slot, restore the shared marker, and
-           release the kept dynamic value. The entry proved
-           no sort guard active and the leaf body cannot
-           activate one, so no writeback abandonment check
-           is owed here. */
+           concrete slot, release the heap field snapshots
+           in reverse field order where the writeback
+           released the old concrete value, restore the
+           shared marker, and release the kept dynamic
+           value. The entry proved no sort guard active
+           and the leaf body cannot activate one, so no
+           writeback abandonment check is owed here. */
         int word;
         EMIT(gen, 0x49, 0x8d, 0x8e);
         /* lea rcx, [r14+aux*32] */
@@ -1063,6 +1159,12 @@ static void emit_dynamic_exit(Gen *gen, size_t offset,
                 &gen->code,
                 (uint32_t)(site->base * 32 + (size_t)word * 8));
         }
+        emit_borrow_snapshot_releases(gen, site);
+        EMIT(gen, 0x49, 0x8d, 0x8e);
+        /* lea rcx, [r14+aux*32] */
+        freya_emit_u32(
+            &gen->code,
+            (uint32_t)((site->base + site->aux) * 32));
         EMIT(gen, 0xc7, 0x41, 0x04);
         /* mov dword [rcx+4], shared marker */
         freya_emit_u32(&gen->code, FREYA_VALUE_SHARED);

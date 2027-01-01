@@ -982,7 +982,14 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
                returns. */
             const FreyaJitInlineSite *site =
                 &infer->sites[offset];
-            size_t bound = (size_t)argc + 1;
+            /* A borrowed splice binds its heap field
+               snapshots between self and the arguments, so
+               the bound range covers them too. */
+            size_t bound = (size_t)argc + 1 +
+                           (infer->inline_check[offset] == 8
+                                ? freya_jit_borrow_snapshot_count(
+                                      site->borrow_decl)
+                                : 0);
             size_t i;
             if (site->candidate < 0 ||
                 site->base + bound >

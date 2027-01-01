@@ -74,6 +74,49 @@ typedef struct {
     const FreyaIrStructDecl *borrow_decl;
 } FreyaJitInlineSite;
 
+/* Borrowed dynamic self heap fields (proof in inline.c): a
+   field whose declared kind is a string or an array-like
+   heap object is snapshot-retained into an inline local
+   right after the self slot on entry and released in
+   reverse field order on exit, exactly the retain and
+   release pair the retained concrete copy and its
+   writeback performed, so a replaced heap field keeps its
+   old value alive until the exit and its finalizer,
+   collector buffering, and pool disposal land where the
+   shared path lands them. The snapshot slots sit between
+   self and the shifted callee locals, so an error unwind
+   releases them after the callee locals and before the
+   caller locals, the position the self copy release held.
+   At most this many heap fields borrow; a structure with
+   more keeps the retained copy. */
+#define FREYA_JIT_BORROW_MAX_HEAP_FIELDS 4
+
+static inline int freya_jit_borrow_heap_kind(FreyaTypeKind kind) {
+    return kind == FREYA_TYPE_STRING ||
+           (freya_value_is_array_like(kind) &&
+            kind != FREYA_TYPE_CELL &&
+            kind != FREYA_TYPE_REFERENCE);
+}
+
+static inline size_t freya_jit_borrow_snapshot_count(
+    const FreyaIrStructDecl *decl) {
+    size_t count = 0;
+    size_t i;
+    if (decl == NULL) {
+        return 0;
+    }
+    for (i = 0; i < decl->fields.count; i++) {
+        const FreyaIrStructField *field =
+            (const FreyaIrStructField *)freya_vec_get(
+                &decl->fields, i);
+        if (field != NULL && field->type != NULL &&
+            freya_jit_borrow_heap_kind(field->type->kind)) {
+            count++;
+        }
+    }
+    return count;
+}
+
 typedef struct {
     FreyaChunk chunk;
     FreyaCompiledFunction function;
