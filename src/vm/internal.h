@@ -398,6 +398,49 @@ static inline FreyaValue freya_vm_pop(FreyaVm *vm) {
     return vm->stack[--vm->stack_count];
 }
 
+/* The writeback slot a mutating method stores its receiver
+   back into, through a captured-variable cell or reference,
+   or NULL when the call has no writeback. The pointer is
+   only valid until the VM stack can move. */
+static inline FreyaValue *freya_vm_writeback_slot(
+    FreyaVm *vm, FreyaVmFrame *frame, uint16_t writeback) {
+    FreyaValue *target;
+    if (writeback == 0xFFFFu) {
+        return NULL;
+    }
+    target = &vm->stack[frame->base + writeback];
+    while (target->kind == FREYA_TYPE_CELL ||
+           target->kind == FREYA_TYPE_REFERENCE) {
+        target = &target->array->items[0];
+    }
+    return target;
+}
+
+/* Copy-on-write uniqueness for a mutating array or
+   collection receiver: mutating in place is
+   indistinguishable from the documented copy-and-writeback
+   exactly when no alias can observe it - either the receiver
+   temporary is the sole owner (refcount 1), or the only
+   other owner is the writeback slot itself holding this
+   same object (refcount 2). Any alias, iterator source,
+   cell, element, or closure capture adds a reference and
+   forces the copy. */
+static inline int freya_vm_receiver_unique(FreyaVm *vm,
+                                           FreyaVmFrame *frame,
+                                           uint16_t writeback,
+                                           FreyaValue receiver) {
+    FreyaValue *slot;
+    if (receiver.array->refcount == 1) {
+        return 1;
+    }
+    if (receiver.array->refcount != 2) {
+        return 0;
+    }
+    slot = freya_vm_writeback_slot(vm, frame, writeback);
+    return slot != NULL && slot->kind == receiver.kind &&
+           slot->array == receiver.array;
+}
+
 /* Hand integer formatting for the scalar display paths (print,
    interpolation, map-key diagnostics): snprintf pays format-string
    parsing and locale machinery per number, which dominated the
@@ -591,6 +634,24 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
                                size_t aux, FreyaSpan span, int in_place,
                                FreyaValue *result_out,
                                FreyaValue *updated_out);
+/* The hot collection methods (map get/insert/remove/
+   contains, set add/remove/contains) dispatched straight
+   off the operand stack: no popped-argument copies, no
+   memory-cap root registration, no sort-guard chain, and
+   the copy-on-write uniqueness proof only for a mutating
+   receiver. Returns 1 with the operands consumed and the
+   result pushed, or 0 with the operands untouched when a
+   guard needs the generic dispatch - a sort comparator is
+   running (its mutation guard must judge the call), a
+   memory-cap recovery jump is armed (popped operands must
+   register as cap roots for the longjmp unwind), or the
+   method is a cold collection method. */
+int freya_vm_collection_method_operands(FreyaVm *vm,
+                                        FreyaVmFrame *frame,
+                                        FreyaCoreMethod method,
+                                        size_t argc,
+                                        uint16_t writeback,
+                                        size_t aux);
 /* Container form conversion. The argument is borrowed; the
    result is owned. Clone returns the bare shallow clone of
    an array, map, or set in either form; share returns the

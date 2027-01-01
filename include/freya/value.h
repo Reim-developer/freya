@@ -514,6 +514,47 @@ static inline int freya_value_enum_payload_is_single_word(
            kind == FREYA_TYPE_CALLBACK;
 }
 
+/* freya_value_enum with the single-word payload case
+   inline: no slot, no allocation, and no call, exactly the
+   value freya_value_enum builds for such a payload (the
+   payload word normalized as its inline bits are). A wider
+   or SHARED payload takes freya_value_enum itself. The map
+   get/insert/remove option result rides this per call. */
+static inline FreyaValue freya_value_enum_inline(
+    const FreyaIrEnumDecl *decl, size_t variant,
+    FreyaValue payload) {
+    FreyaValue value;
+    if (!freya_value_enum_payload_is_single_word(payload.kind) ||
+        freya_value_is_shared(&payload)) {
+        return freya_value_enum(decl, variant, payload);
+    }
+    value = freya_value_void();
+    value.kind = FREYA_TYPE_ENUM;
+    value.value_aux = (uint32_t)payload.kind + 1;
+    value.enum_inline_decl = decl;
+    value.enum_inline_variant = variant;
+    switch (payload.kind) {
+    case FREYA_TYPE_VOID:
+        value.enum_inline_bits = 0;
+        break;
+    case FREYA_TYPE_BOOLEAN:
+        value.enum_inline_bits = payload.boolean_value != 0 ? 1 : 0;
+        break;
+    case FREYA_TYPE_I32:
+        value.enum_inline_bits =
+            (uint64_t)(int64_t)(int32_t)payload.integer_value;
+        break;
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_CHARACTER:
+        value.enum_inline_bits = (uint32_t)payload.integer_value;
+        break;
+    default:
+        value.enum_inline_bits = payload.uint_value;
+        break;
+    }
+    return value;
+}
+
 /* Returns a new owned reference to the same value: strings and arrays
    share the object, structs copy their fields. The argument is
    borrowed and remains owned by the caller. Scalar and shared
