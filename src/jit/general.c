@@ -220,21 +220,25 @@ static void emit_retain_inline_payload(Gen *gen, int marker_disp,
     }
 }
 
-/* Release the value whose kind (or, when kind_is_marker, an
-   inline enumeration marker naming the payload kind) sits
-   at [r12+kind_disp] and whose object word sits at
-   [r12+bits_disp], but only when the release finishes
-   inline exactly as freya_value_release would: a scalar,
-   range, or ptr releases as a no-op, a string decrements a
-   count that stays positive, and an array-like value does
-   the same while already a buffered purple collector root,
-   so the skipped decrement hook only delays a collection
-   trigger. Every other shape branches to the caller's
-   fallback with the operands untouched, before anything is
-   decremented. Clobbers rax and rcx. */
-static void emit_release_easy(Gen *gen, int kind_disp, int bits_disp,
-                              int kind_is_marker, size_t *fallback,
-                              size_t *fallback_count) {
+/* Check that releasing the value whose kind (or, when
+   kind_is_marker, an inline enumeration marker naming the
+   payload kind) sits at [r12+kind_disp] and whose object
+   word sits at [r12+bits_disp] finishes inline exactly as
+   freya_value_release would: a scalar, range, or ptr
+   releases as a no-op, a string decrements a count that
+   stays positive, and an array-like value does the same
+   while already a buffered purple collector root, so the
+   skipped decrement hook only delays a collection trigger.
+   Every other shape branches to the caller's fallback with
+   the operands untouched; nothing is decremented here, so
+   a caller that must mutate before releasing checks first
+   and decrements through emit_release_easy_dec once the
+   mutation has committed. Clobbers rax and rcx. */
+static void emit_release_easy_check(Gen *gen, int kind_disp,
+                                    int bits_disp,
+                                    int kind_is_marker,
+                                    size_t *fallback,
+                                    size_t *fallback_count) {
     size_t done[4];
     size_t dec_path;
     size_t i;
@@ -268,7 +272,7 @@ static void emit_release_easy(Gen *gen, int kind_disp, int bits_disp,
     fallback[(*fallback_count)++] = emit_jcc(gen, 0x86);
     /* jbe fallback (release would free it) */
     EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRING);
-    dec_path = emit_jcc(gen, 0x84); /* je dec (string) */
+    dec_path = emit_jcc(gen, 0x84); /* je done (string) */
     EMIT(gen, 0x83, 0x79, 0x1c, 0x00);
     /* cmp dword [rcx+28], 0 (gc_buffered) */
     fallback[(*fallback_count)++] = emit_jcc(gen, 0x84);
@@ -276,10 +280,56 @@ static void emit_release_easy(Gen *gen, int kind_disp, int bits_disp,
     /* cmp dword [rcx+24], purple (gc_color) */
     fallback[(*fallback_count)++] = emit_jcc(gen, 0x85);
     patch_here(gen, dec_path);
-    EMIT(gen, 0x48, 0xff, 0x09); /* dec qword [rcx] */
     for (i = 0; i < 4; i++) {
         patch_here(gen, done[i]);
     }
+}
+
+/* The decrement half of emit_release_easy_check: the caller
+   has already proved the release finishes inline, so a
+   scalar, range, ptr, or immortal count does nothing and
+   every other shape decrements the object count, which
+   stays positive. Clobbers rax and rcx. */
+static void emit_release_easy_dec(Gen *gen, int kind_disp,
+                                  int bits_disp,
+                                  int kind_is_marker) {
+    size_t done[4];
+    size_t i;
+    EMIT(gen, 0x41, 0x8b, 0x44, 0x24, (uint8_t)kind_disp);
+    /* mov eax, [r12+kind_disp] */
+    if (kind_is_marker) {
+        EMIT(gen, 0xff, 0xc8); /* dec eax (payload kind) */
+    }
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRING);
+    done[0] = emit_jcc(gen, 0x82); /* jb done (scalar) */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_RANGE);
+    done[1] = emit_jcc(gen, 0x84); /* je done */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_PTR);
+    done[2] = emit_jcc(gen, 0x84); /* je done */
+    EMIT(gen, 0x49, 0x8b, 0x4c, 0x24, (uint8_t)bits_disp);
+    /* mov rcx, [r12+bits_disp] (heap object) */
+    EMIT(gen, 0x48, 0x83, 0x39, 0x00); /* cmp qword [rcx], 0 */
+    done[3] = emit_jcc(gen, 0x88);     /* js done (immortal) */
+    EMIT(gen, 0x48, 0xff, 0x09);       /* dec qword [rcx] */
+    for (i = 0; i < 4; i++) {
+        patch_here(gen, done[i]);
+    }
+}
+
+/* Release the value at [r12+kind_disp] inline when the
+   release finishes there, exactly as
+   emit_release_easy_check describes; every other shape
+   branches to the caller's fallback with the operands
+   untouched, before anything is decremented. Clobbers rax
+   and rcx. */
+static void emit_release_easy(Gen *gen, int kind_disp, int bits_disp,
+                              int kind_is_marker, size_t *fallback,
+                              size_t *fallback_count) {
+    emit_release_easy_check(gen, kind_disp, bits_disp,
+                            kind_is_marker, fallback,
+                            fallback_count);
+    emit_release_easy_dec(gen, kind_disp, bits_disp,
+                          kind_is_marker);
 }
 
 /* Copy the 32-byte value at rsi to the operand top and retain it.
@@ -2514,6 +2564,1037 @@ static int emit_map_get_or_select_inline(Gen *gen, size_t offset,
     return 1;
 }
 
+/* The splitmix64 finalizer hash_mix in vm_collection.c
+   applies to a flat key hash, on rax, clobbering rcx. */
+static void emit_hash_mix_rax(Gen *gen) {
+    static const uint64_t multipliers[2] = {
+        UINT64_C(0xBF58476D1CE4E5B9),
+        UINT64_C(0x94D049BB133111EB)};
+    static const uint8_t shifts[3] = {30, 27, 31};
+    int i;
+    for (i = 0; i < 3; i++) {
+        EMIT(gen, 0x48, 0x89, 0xc1); /* mov rcx, rax */
+        EMIT(gen, 0x48, 0xc1, 0xe9, shifts[i]);
+        /* shr rcx, shift */
+        EMIT(gen, 0x48, 0x31, 0xc8); /* xor rax, rcx */
+        if (i < 2) {
+            EMIT(gen, 0x48, 0xb9); /* movabs rcx, multiplier */
+            freya_emit_u64(&gen->code, multipliers[i]);
+            EMIT(gen, 0x48, 0x0f, 0xaf, 0xc1);
+            /* imul rax, rcx */
+        }
+    }
+}
+
+/* Check that the value at rax rides the option inline word
+   exactly as freya_value_enum_inline decides: a single-word
+   kind and not a SHARED container or dynamic, whose option
+   result allocates its payload slot in the helper. The
+   value kind lands in ecx. Clobbers rcx. */
+static void emit_option_payload_check(Gen *gen, size_t *helper,
+                                      size_t *helper_count) {
+    size_t shared[3];
+    size_t ok;
+    size_t i;
+    EMIT(gen, 0x8b, 0x08); /* mov ecx, [rax] (kind) */
+    EMIT(gen, 0x83, 0xf9, FREYA_TYPE_ARRAY);
+    shared[0] = emit_jcc(gen, 0x86); /* jbe shared check */
+    EMIT(gen, 0x83, 0xf9, FREYA_TYPE_FUNCTION);
+    shared[1] = emit_jcc(gen, 0x84); /* je shared check */
+    EMIT(gen, 0x83, 0xf9, FREYA_TYPE_ITERATOR);
+    helper[(*helper_count)++] = emit_jcc(gen, 0x82);
+    /* jb helper (struct, enum, range, tuple) */
+    EMIT(gen, 0x83, 0xf9, FREYA_TYPE_PTR);
+    shared[2] = emit_jcc(gen, 0x86); /* jbe shared check */
+    EMIT(gen, 0x83, 0xf9, FREYA_TYPE_CALLBACK);
+    helper[(*helper_count)++] = emit_jcc(gen, 0x85);
+    /* jne helper (param, reference, error) */
+    for (i = 0; i < 3; i++) {
+        patch_here(gen, shared[i]);
+    }
+    EMIT(gen, 0x83, 0x78, 0x04, 0x01);
+    /* cmp dword [rax+4], SHARED */
+    ok = emit_jcc(gen, 0x85); /* jne ok */
+    EMIT(gen, 0x83, 0xf9, FREYA_TYPE_ARRAY);
+    helper[(*helper_count)++] = emit_jcc(gen, 0x84);
+    EMIT(gen, 0x83, 0xf9, FREYA_TYPE_MAP);
+    helper[(*helper_count)++] = emit_jcc(gen, 0x84);
+    EMIT(gen, 0x83, 0xf9, FREYA_TYPE_SET);
+    helper[(*helper_count)++] = emit_jcc(gen, 0x84);
+    EMIT(gen, 0x83, 0xf9, FREYA_TYPE_DYNAMIC);
+    helper[(*helper_count)++] = emit_jcc(gen, 0x84);
+    patch_here(gen, ok);
+}
+
+/* Retain the single-word payload at rax whose kind is in
+   ecx, exactly as freya_value_retain does: a scalar or ptr
+   retains as a no-op and a heap payload increments its
+   count unless the count is immortal. Clobbers rcx. */
+static void emit_option_payload_retain(Gen *gen) {
+    size_t done[3];
+    size_t i;
+    EMIT(gen, 0x83, 0xf9, FREYA_TYPE_STRING);
+    done[0] = emit_jcc(gen, 0x82); /* jb done (scalar) */
+    EMIT(gen, 0x83, 0xf9, FREYA_TYPE_PTR);
+    done[1] = emit_jcc(gen, 0x84); /* je done */
+    EMIT(gen, 0x48, 0x8b, 0x48, 0x08);
+    /* mov rcx, [rax+8] (payload object) */
+    EMIT(gen, 0x48, 0x83, 0x39, 0x00); /* cmp qword [rcx], 0 */
+    done[2] = emit_jcc(gen, 0x88);     /* js done (immortal) */
+    EMIT(gen, 0x48, 0xff, 0x01);       /* inc qword [rcx] */
+    for (i = 0; i < 3; i++) {
+        patch_here(gen, done[i]);
+    }
+}
+
+/* Load the payload at rax as the option inline word:
+   the kind in eax and the normalized bits in r8, exactly
+   as freya_value_enum_inline normalizes them. */
+static void emit_option_payload_normalize(Gen *gen) {
+    size_t next[3];
+    size_t zero_extend[2];
+    size_t done[4];
+    size_t i;
+    EMIT(gen, 0x4c, 0x8b, 0x40, 0x08); /* mov r8, [rax+8] */
+    EMIT(gen, 0x8b, 0x00);             /* mov eax, [rax] */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_BOOLEAN);
+    next[0] = emit_jcc(gen, 0x85); /* jne next */
+    EMIT(gen, 0x4d, 0x85, 0xc0);   /* test r8, r8 */
+    EMIT(gen, 0x41, 0x0f, 0x95, 0xc0);
+    /* setne r8b */
+    EMIT(gen, 0x4d, 0x0f, 0xb6, 0xc0);
+    /* movzx r8, r8b */
+    done[0] = emit_jmp(gen);
+    patch_here(gen, next[0]);
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_I32);
+    next[1] = emit_jcc(gen, 0x85); /* jne next */
+    EMIT(gen, 0x4d, 0x63, 0xc0);   /* movsxd r8, r8d */
+    done[1] = emit_jmp(gen);
+    patch_here(gen, next[1]);
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_U32);
+    zero_extend[0] = emit_jcc(gen, 0x84); /* je zero_extend */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_CHARACTER);
+    zero_extend[1] = emit_jcc(gen, 0x84); /* je zero_extend */
+    EMIT(gen, 0x83, 0xf8, FREYA_TYPE_VOID);
+    done[2] = emit_jcc(gen, 0x85); /* jne done */
+    EMIT(gen, 0x45, 0x31, 0xc0);   /* xor r8d, r8d */
+    done[3] = emit_jmp(gen);
+    patch_here(gen, zero_extend[0]);
+    patch_here(gen, zero_extend[1]);
+    EMIT(gen, 0x45, 0x89, 0xc0); /* mov r8d, r8d */
+    for (i = 0; i < 4; i++) {
+        patch_here(gen, done[i]);
+    }
+}
+
+/* Store the option result in the receiver slot at
+   [r12+result_disp]: the payload kind in eax, its
+   normalized bits in r8, the declaration and variant
+   baked in, exactly the value option_result builds for a
+   single-word payload. Clobbers rax. */
+static void emit_option_store(Gen *gen, uintptr_t decl,
+                              uint32_t variant, int result_disp) {
+    EMIT(gen, 0xff, 0xc0); /* inc eax (payload marker) */
+    EMIT(gen, 0x41, 0x89, 0x44, 0x24,
+         (uint8_t)(result_disp + 4));
+    /* mov [r12+result_disp+4], eax */
+    EMIT(gen, 0x41, 0xc7, 0x44, 0x24, (uint8_t)result_disp);
+    freya_emit_u32(&gen->code, FREYA_TYPE_ENUM);
+    /* mov dword [r12+result_disp], enum */
+    freya_jit_emit_mov_rax_imm64(gen, (uint64_t)decl);
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24,
+         (uint8_t)(result_disp + 8));
+    /* mov [r12+result_disp+8], rax (declaration) */
+    EMIT(gen, 0x49, 0xc7, 0x44, 0x24,
+         (uint8_t)(result_disp + 16));
+    freya_emit_u32(&gen->code, variant);
+    /* mov qword [r12+result_disp+16], variant */
+    EMIT(gen, 0x4d, 0x89, 0x44, 0x24,
+         (uint8_t)(result_disp + 24));
+    /* mov [r12+result_disp+24], r8 (payload bits) */
+}
+
+/* Store a boolean result in the receiver slot at
+   [r12+result_disp]. Clobbers rax. */
+static void emit_boolean_store(Gen *gen, uint32_t value,
+                               int result_disp) {
+    EMIT(gen, 0x41, 0xc7, 0x44, 0x24, (uint8_t)result_disp);
+    freya_emit_u32(&gen->code, FREYA_TYPE_BOOLEAN);
+    EMIT(gen, 0x41, 0xc7, 0x44, 0x24,
+         (uint8_t)(result_disp + 4));
+    freya_emit_u32(&gen->code, 0);
+    EMIT(gen, 0x49, 0xc7, 0x44, 0x24,
+         (uint8_t)(result_disp + 8));
+    freya_emit_u32(&gen->code, value);
+    EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24,
+         (uint8_t)(result_disp + 16));
+    EMIT(gen, 0x49, 0x89, 0x44, 0x24,
+         (uint8_t)(result_disp + 24));
+}
+
+/* Inline the hot collection probe: map get, insert,
+   remove, and contains, set add, remove, and contains, and
+   the map get_or probe (method -1) run their bucket walk
+   in native code instead of one helper call per operation.
+   The walk mirrors collection_find_hash and
+   collection_insert_hashed in vm_collection.c exactly:
+   triangular probing over the packed bucket slots, a
+   bucket tombstone stepped over and remembered for
+   placement, the stored hash bits compared before the key,
+   a flat key hashed inline (a string from its header
+   cache or, uncached at 16 bytes or fewer, through
+   string_bytes_hash's arithmetic into the cache, an
+   integer-payload or u64 key through the same splitmix64
+   arithmetic), and a candidate key compared by
+   identity, length, and bytes for a string of 4 to 16
+   bytes or by payload for an integer key. A new entry
+   appends at the used end with the counts, live length,
+   and bucket slot the C insert writes, in insertion order;
+   a remove leaves the entry and bucket tombstones the C
+   remove leaves, with the compaction trigger checked
+   before anything mutates.
+ *
+   Every shape the inline walk cannot finish with the
+   helper's exact semantics branches to the general helper
+   with the operands intact, before any mutation: a queued
+   finalizer or an active sort comparator (the helper is
+   the safepoint and the mutation guard), a key whose hash
+   is not flat, or an uncached string over 16 bytes, a
+   candidate of another kind,
+   a string candidate outside the inline byte compare, a
+   mutating receiver that is neither SHARED nor the
+   writeback slot's own object at refcount two (the
+   copy-on-write clone is the helper's), a release that
+   cannot finish inline (a sole-owner key, receiver, or
+   removed key frees in the helper, with its collector
+   hook, finalizer queue, and pool accounting), an option
+   payload wider than one word or SHARED, an insert that
+   must grow, and a remove that must compact. The inline
+   form allocates nothing and decrements only counts that
+   stay positive, so no memory-cap recovery can trigger
+   inside it and no operand needs cap-root registration,
+   exactly as the array push inline form relies on.
+   Returns 1 when emitted. */
+static int emit_collection_probe_inline(
+    Gen *gen, const FreyaCompiledProgram *program,
+    const FreyaChunk *chunk, size_t offset, size_t locals,
+    long depth, int method) {
+    uint16_t argc = method < 0
+                        ? 2
+                        : freya_jit_read_u16(chunk, offset + 3);
+    uint16_t writeback =
+        method < 0 ? 0xFFFFu
+                   : freya_jit_read_u16(chunk, offset + 5);
+    uint16_t aux = method < 0
+                       ? 0
+                       : freya_jit_read_u16(chunk, offset + 7);
+    int is_map = method < 0 || method == FREYA_CORE_MAP_GET ||
+                 method == FREYA_CORE_MAP_INSERT ||
+                 method == FREYA_CORE_MAP_REMOVE ||
+                 method == FREYA_CORE_MAP_CONTAINS;
+    int mutating = method == FREYA_CORE_MAP_INSERT ||
+                   method == FREYA_CORE_MAP_REMOVE ||
+                   method == FREYA_CORE_SET_ADD ||
+                   method == FREYA_CORE_SET_REMOVE;
+    int option_result = method == FREYA_CORE_MAP_GET ||
+                        method == FREYA_CORE_MAP_INSERT ||
+                        method == FREYA_CORE_MAP_REMOVE;
+    uintptr_t decl = 0;
+    int result_disp;
+    int key_disp;
+    int value_disp;
+    size_t helper[64];
+    size_t helper_count = 0;
+    size_t found[8];
+    size_t found_count = 0;
+    size_t cont[16];
+    size_t cont_count = 0;
+    size_t next[4];
+    size_t next_count = 0;
+    size_t not_found;
+    size_t loop_head;
+    size_t i;
+    if (method >= 0 &&
+        method != FREYA_CORE_MAP_GET &&
+        method != FREYA_CORE_MAP_INSERT &&
+        method != FREYA_CORE_MAP_REMOVE &&
+        method != FREYA_CORE_MAP_CONTAINS &&
+        method != FREYA_CORE_SET_ADD &&
+        method != FREYA_CORE_SET_REMOVE &&
+        method != FREYA_CORE_SET_CONTAINS) {
+        return 0;
+    }
+    if (argc != (method == FREYA_CORE_MAP_INSERT ? 3 : 2) ||
+        (mutating && writeback == 0xFFFFu) ||
+        (!mutating && writeback != 0xFFFFu)) {
+        return 0;
+    }
+    if (option_result) {
+        if (aux >= program->enum_count) {
+            return 0;
+        }
+        decl = (uintptr_t)program->enums[aux];
+    }
+    result_disp = -(int)argc * 32;
+    key_disp = result_disp + 32;
+    value_disp = result_disp + 64;
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x38);
+    /* mov rax, [rbx+56] (finalizers pointer) */
+    EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+    /* cmp qword [rax], 0 */
+    helper[helper_count++] = emit_jcc(gen, 0x85); /* jne helper */
+    helper[helper_count++] = emit_sort_guard_active_jcc(gen);
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, (uint8_t)result_disp,
+         is_map ? FREYA_TYPE_MAP : FREYA_TYPE_SET);
+    /* cmp dword [r12+result_disp], receiver kind */
+    helper[helper_count++] = emit_jcc(gen, 0x85); /* jne helper */
+    if (mutating) {
+        size_t shared_ok;
+        EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+wb*32] */
+        freya_emit_u32(&gen->code, (uint32_t)writeback * 32);
+        EMIT(gen, 0x83, 0x39,
+             is_map ? FREYA_TYPE_MAP : FREYA_TYPE_SET);
+        /* cmp dword [rcx], receiver kind */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        EMIT(gen, 0x41, 0x8b, 0x44, 0x24,
+             (uint8_t)(result_disp + 4));
+        /* mov eax, [r12+result_disp+4] (form) */
+        EMIT(gen, 0x3b, 0x41, 0x04); /* cmp eax, [rcx+4] */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24,
+             (uint8_t)(result_disp + 8));
+        /* mov rax, [r12+result_disp+8] (shell) */
+        EMIT(gen, 0x48, 0x3b, 0x41, 0x08);
+        /* cmp rax, [rcx+8] (same shell) */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        EMIT(gen, 0x41, 0x83, 0x7c, 0x24,
+             (uint8_t)(result_disp + 4), 0x01);
+        /* cmp dword [r12+result_disp+4], SHARED */
+        shared_ok = emit_jcc(gen, 0x84); /* je shared_ok */
+        EMIT(gen, 0x48, 0x83, 0x38, 0x02);
+        /* cmp qword [rax], 2 (writeback slot and operand) */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        patch_here(gen, shared_ok);
+        emit_release_easy_check(gen, result_disp,
+                                result_disp + 8, 0, helper,
+                                &helper_count);
+    } else {
+        emit_release_easy_check(gen, result_disp,
+                                result_disp + 8, 0, helper,
+                                &helper_count);
+        emit_release_easy_check(gen, key_disp, key_disp + 8, 0,
+                                helper, &helper_count);
+    }
+    /* The key hash in r11: a string from its header cache,
+       an integer-payload or u64 key through hash_flat's
+       arithmetic. Every other key takes the helper. */
+    {
+        size_t string_key;
+        size_t int_key[5];
+        size_t setup;
+        EMIT(gen, 0x41, 0x8b, 0x44, 0x24, (uint8_t)key_disp);
+        /* mov eax, [r12+key_disp] (key kind) */
+        EMIT(gen, 0x83, 0xf8, FREYA_TYPE_STRING);
+        string_key = emit_jcc(gen, 0x84); /* je string_key */
+        EMIT(gen, 0x83, 0xf8, FREYA_TYPE_INTEGER);
+        int_key[0] = emit_jcc(gen, 0x84);
+        EMIT(gen, 0x83, 0xf8, FREYA_TYPE_I32);
+        int_key[1] = emit_jcc(gen, 0x84);
+        EMIT(gen, 0x83, 0xf8, FREYA_TYPE_U32);
+        int_key[2] = emit_jcc(gen, 0x84);
+        EMIT(gen, 0x83, 0xf8, FREYA_TYPE_CHARACTER);
+        int_key[3] = emit_jcc(gen, 0x84);
+        EMIT(gen, 0x83, 0xf8, FREYA_TYPE_U64);
+        int_key[4] = emit_jcc(gen, 0x84);
+        helper[helper_count++] = emit_jmp(gen);
+        patch_here(gen, string_key);
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24,
+             (uint8_t)(key_disp + 8));
+        /* mov rax, [r12+key_disp+8] (key string) */
+        EMIT(gen, 0x4c, 0x8b, 0x58, 0x18);
+        /* mov r11, [rax+24] (cached hash) */
+        EMIT(gen, 0x4d, 0x85, 0xdb); /* test r11, r11 */
+        {
+            size_t cached = emit_jcc(gen, 0x85);
+            /* jne cached */
+            size_t finish[4];
+            size_t len8;
+            size_t len4;
+            size_t finish_count = 0;
+            /* An uncached string of at most 16 bytes hashes
+               inline with string_bytes_hash's exact
+               arithmetic and lands in the header cache,
+               unless the string is immortal; a longer
+               uncached string hashes in the helper. The
+               key string rides r8 and its length r9, both
+               free until the probe layout. */
+            EMIT(gen, 0x49, 0x89, 0xc0);
+            /* mov r8, rax (key string) */
+            EMIT(gen, 0x4d, 0x8b, 0x48, 0x08);
+            /* mov r9, [r8+8] (length) */
+            EMIT(gen, 0x49, 0x83, 0xf9, 0x10);
+            /* cmp r9, 16 */
+            helper[helper_count++] = emit_jcc(gen, 0x87);
+            /* ja helper (long uncached string) */
+            EMIT(gen, 0x48, 0xb8); /* movabs rax, hash seed */
+            freya_emit_u64(&gen->code,
+                           UINT64_C(0xCBF29CE484222325));
+            EMIT(gen, 0x48, 0x83, 0xf0, FREYA_TYPE_STRING);
+            /* xor rax, string kind */
+            emit_hash_mix_rax(gen);
+            EMIT(gen, 0x49, 0x89, 0xc3); /* mov r11, rax */
+            EMIT(gen, 0x4c, 0x89, 0xc8); /* mov rax, r9 */
+            EMIT(gen, 0x48, 0xb9);
+            /* movabs rcx, length multiplier */
+            freya_emit_u64(&gen->code,
+                           UINT64_C(0x9E3779B97F4A7C15));
+            EMIT(gen, 0x48, 0x0f, 0xaf, 0xc1);
+            /* imul rax, rcx */
+            EMIT(gen, 0x49, 0x31, 0xc3); /* xor r11, rax */
+            EMIT(gen, 0x49, 0x83, 0xf9, 0x08);
+            /* cmp r9, 8 */
+            len8 = emit_jcc(gen, 0x83); /* jae len8 */
+            EMIT(gen, 0x49, 0x83, 0xf9, 0x04);
+            /* cmp r9, 4 */
+            len4 = emit_jcc(gen, 0x83); /* jae len4 */
+            EMIT(gen, 0x4d, 0x85, 0xc9); /* test r9, r9 */
+            finish[finish_count++] = emit_jcc(gen, 0x84);
+            /* je finish (empty string) */
+            EMIT(gen, 0x41, 0x0f, 0xb6, 0x40, 0x20);
+            /* movzx eax, byte [r8+32] (first) */
+            EMIT(gen, 0x48, 0xc1, 0xe0, 0x10);
+            /* shl rax, 16 */
+            EMIT(gen, 0x4c, 0x89, 0xc9); /* mov rcx, r9 */
+            EMIT(gen, 0x48, 0xd1, 0xe9); /* shr rcx, 1 */
+            EMIT(gen, 0x41, 0x0f, 0xb6, 0x4c, 0x08, 0x20);
+            /* movzx ecx, byte [r8+rcx+32] (middle) */
+            EMIT(gen, 0x48, 0xc1, 0xe1, 0x08);
+            /* shl rcx, 8 */
+            EMIT(gen, 0x48, 0x09, 0xc8); /* or rax, rcx */
+            EMIT(gen, 0x43, 0x0f, 0xb6, 0x4c, 0x08, 0x1f);
+            /* movzx ecx, byte [r8+r9+31] (last) */
+            EMIT(gen, 0x48, 0x09, 0xc8); /* or rax, rcx */
+            EMIT(gen, 0x49, 0x31, 0xc3); /* xor r11, rax */
+            finish[finish_count++] = emit_jmp(gen);
+            patch_here(gen, len4);
+            EMIT(gen, 0x41, 0x8b, 0x40, 0x20);
+            /* mov eax, [r8+32] (head) */
+            EMIT(gen, 0x48, 0xc1, 0xe0, 0x20);
+            /* shl rax, 32 */
+            EMIT(gen, 0x43, 0x8b, 0x4c, 0x08, 0x1c);
+            /* mov ecx, [r8+r9+28] (tail) */
+            EMIT(gen, 0x48, 0x09, 0xc8); /* or rax, rcx */
+            EMIT(gen, 0x49, 0x31, 0xc3); /* xor r11, rax */
+            finish[finish_count++] = emit_jmp(gen);
+            patch_here(gen, len8);
+            EMIT(gen, 0x4c, 0x89, 0xd8); /* mov rax, r11 */
+            EMIT(gen, 0x49, 0x33, 0x40, 0x20);
+            /* xor rax, [r8+32] (head) */
+            emit_hash_mix_rax(gen);
+            EMIT(gen, 0x4b, 0x33, 0x44, 0x08, 0x18);
+            /* xor rax, [r8+r9+24] (tail) */
+            EMIT(gen, 0x49, 0x89, 0xc3); /* mov r11, rax */
+            finish[finish_count++] = emit_jmp(gen);
+            {
+                size_t f;
+                for (f = 0; f < finish_count; f++) {
+                    patch_here(gen, finish[f]);
+                }
+            }
+            EMIT(gen, 0x4c, 0x89, 0xd8); /* mov rax, r11 */
+            emit_hash_mix_rax(gen);
+            EMIT(gen, 0x49, 0x89, 0xc3); /* mov r11, rax */
+            EMIT(gen, 0x49, 0x83, 0x38, 0x00);
+            /* cmp qword [r8], 0 (refcount) */
+            {
+                size_t immortal = emit_jcc(gen, 0x88);
+                /* js immortal (never write the cache) */
+                EMIT(gen, 0x4d, 0x89, 0x58, 0x18);
+                /* mov [r8+24], r11 (cache the hash) */
+                patch_here(gen, immortal);
+            }
+            patch_here(gen, cached);
+        }
+        setup = emit_jmp(gen);
+        for (i = 0; i < 5; i++) {
+            patch_here(gen, int_key[i]);
+        }
+        EMIT(gen, 0x48, 0xb9); /* movabs rcx, hash seed */
+        freya_emit_u64(&gen->code,
+                       UINT64_C(0xCBF29CE484222325));
+        EMIT(gen, 0x48, 0x31, 0xc1); /* xor rcx, rax (kind) */
+        EMIT(gen, 0x48, 0x89, 0xc8); /* mov rax, rcx */
+        emit_hash_mix_rax(gen);
+        EMIT(gen, 0x49, 0x33, 0x44, 0x24,
+             (uint8_t)(key_disp + 8));
+        /* xor rax, [r12+key_disp+8] (payload) */
+        emit_hash_mix_rax(gen);
+        EMIT(gen, 0x49, 0x89, 0xc3); /* mov r11, rax (hash) */
+        patch_here(gen, setup);
+    }
+    /* The probe layout: entries in r9, buckets in r10, the
+       bucket index in rdx, the triangular step in rsi, and
+       the remembered tombstone bucket in r8. The shell
+       header slots sit at items offsets 40 (backing), 72
+       (shape), and 104 (counts), payloads 8 bytes in. */
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24,
+         (uint8_t)(result_disp + 8));
+    /* mov rax, [r12+result_disp+8] (shell) */
+    EMIT(gen, 0x48, 0x8b, 0x48, 0x50);
+    /* mov rcx, [rax+80] (shape) */
+    EMIT(gen, 0x49, 0x89, 0xca);       /* mov r10, rcx */
+    EMIT(gen, 0x49, 0xc1, 0xea, 0x20); /* shr r10, 32 */
+    EMIT(gen, 0x49, 0xc1, 0xe2, 0x05);
+    /* shl r10, 5 (entries capacity bytes) */
+    EMIT(gen, 0x83, 0x78, 0x28, 0x00);
+    /* cmp dword [rax+40], void (inline regions) */
+    {
+        size_t inline_entries = emit_jcc(gen, 0x84);
+        size_t entries_done;
+        EMIT(gen, 0x48, 0x8b, 0x48, 0x30);
+        /* mov rcx, [rax+48] (backing array) */
+        EMIT(gen, 0x4c, 0x8d, 0x49, 0x28);
+        /* lea r9, [rcx+40] (backing items) */
+        entries_done = emit_jmp(gen);
+        patch_here(gen, inline_entries);
+        EMIT(gen, 0x4c, 0x8d, 0x88);
+        freya_emit_u32(&gen->code, 136);
+        /* lea r9, [rax+136] (inline entries) */
+        patch_here(gen, entries_done);
+    }
+    EMIT(gen, 0x4d, 0x01, 0xca); /* add r10, r9 (buckets) */
+    EMIT(gen, 0x4c, 0x89, 0xda); /* mov rdx, r11 (hash) */
+    EMIT(gen, 0x8b, 0x48, 0x50);
+    /* mov ecx, [rax+80] (bucket count) */
+    EMIT(gen, 0x48, 0xff, 0xc9); /* dec rcx (mask) */
+    EMIT(gen, 0x48, 0x21, 0xca); /* and rdx, rcx */
+    EMIT(gen, 0x45, 0x89, 0xdb); /* mov r11d, r11d (hash bits) */
+    EMIT(gen, 0xbe, 0x01, 0x00, 0x00, 0x00);
+    /* mov esi, 1 (step) */
+    EMIT(gen, 0x49, 0xc7, 0xc0, 0xff, 0xff, 0xff, 0xff);
+    /* mov r8, -1 (no tombstone remembered) */
+    loop_head = gen->code.count;
+    EMIT(gen, 0x49, 0x8b, 0x04, 0xd2);
+    /* mov rax, [r10+rdx*8] (bucket slot) */
+    EMIT(gen, 0x48, 0x85, 0xc0); /* test rax, rax */
+    not_found = emit_jcc(gen, 0x84); /* je not_found */
+    EMIT(gen, 0x85, 0xc0);           /* test eax, eax */
+    {
+        size_t tombstone = emit_jcc(gen, 0x84);
+        size_t string_eq;
+        EMIT(gen, 0x50);                   /* push rax */
+        EMIT(gen, 0x48, 0xc1, 0xe8, 0x20); /* shr rax, 32 */
+        EMIT(gen, 0x4c, 0x39, 0xd8); /* cmp rax, r11 */
+        EMIT(gen, 0x58);             /* pop rax */
+        cont[cont_count++] = emit_jcc(gen, 0x85);
+        /* jne continue (hash bits differ) */
+        EMIT(gen, 0x89, 0xc0);       /* mov eax, eax */
+        EMIT(gen, 0x48, 0xff, 0xc8); /* dec rax (position) */
+        EMIT(gen, 0x48, 0xc1, 0xe0, is_map ? 6 : 5);
+        /* shl rax, stride shift */
+        EMIT(gen, 0x4c, 0x01, 0xc8); /* add rax, r9 (entry) */
+        EMIT(gen, 0x8b, 0x08);       /* mov ecx, [rax] */
+        EMIT(gen, 0x41, 0x3b, 0x4c, 0x24, (uint8_t)key_disp);
+        /* cmp ecx, [r12+key_disp] (entry kind) */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        /* jne helper (another kind may still compare equal
+           through a reference; the helper judges it) */
+        EMIT(gen, 0x83, 0xf9, FREYA_TYPE_STRING);
+        string_eq = emit_jcc(gen, 0x84); /* je string_eq */
+        EMIT(gen, 0x48, 0x8b, 0x48, 0x08);
+        /* mov rcx, [rax+8] (entry payload) */
+        EMIT(gen, 0x49, 0x3b, 0x4c, 0x24,
+             (uint8_t)(key_disp + 8));
+        /* cmp rcx, [r12+key_disp+8] (key payload) */
+        cont[cont_count++] = emit_jcc(gen, 0x85);
+        /* jne continue */
+        found[found_count++] = emit_jmp(gen);
+        patch_here(gen, tombstone);
+        EMIT(gen, 0x49, 0x83, 0xf8, 0xff);
+        /* cmp r8, -1 */
+        cont[cont_count++] = emit_jcc(gen, 0x85);
+        /* jne continue (tombstone already remembered) */
+        EMIT(gen, 0x49, 0x89, 0xd0); /* mov r8, rdx */
+        cont[cont_count++] = emit_jmp(gen);
+        patch_here(gen, string_eq);
+        /* String candidate: identity, then length, then the
+           overlapping head and tail loads string_bytes_equal
+           makes for 4 to 16 bytes. The entry pointer and
+           the remembered tombstone ride the stack while rax,
+           rcx, and r8 compare; every exit restores them
+           before branching, so the helper still sees the
+           operands and a balanced stack. */
+        EMIT(gen, 0x50);       /* push rax (entry) */
+        EMIT(gen, 0x41, 0x50); /* push r8 (tombstone) */
+        EMIT(gen, 0x48, 0x8b, 0x40, 0x08);
+        /* mov rax, [rax+8] (entry string) */
+        EMIT(gen, 0x49, 0x8b, 0x4c, 0x24,
+             (uint8_t)(key_disp + 8));
+        /* mov rcx, [r12+key_disp+8] (key string) */
+        EMIT(gen, 0x48, 0x39, 0xc8); /* cmp rax, rcx */
+        {
+            size_t found2[2];
+            size_t cont2;
+            size_t helper2;
+            size_t eq8;
+            size_t cont3[2];
+            size_t found3;
+            found2[0] = emit_jcc(gen, 0x84); /* je found2 */
+            EMIT(gen, 0x4c, 0x8b, 0x40, 0x08);
+            /* mov r8, [rax+8] (entry length) */
+            EMIT(gen, 0x4c, 0x3b, 0x41, 0x08);
+            /* cmp r8, [rcx+8] (key length) */
+            cont2 = emit_jcc(gen, 0x85); /* jne cont2 */
+            EMIT(gen, 0x49, 0x83, 0xf8, 0x10);
+            /* cmp r8, 16 */
+            helper2 = emit_jcc(gen, 0x87);
+            /* ja helper2 (longer bytes compare in the
+               helper) */
+            EMIT(gen, 0x49, 0x83, 0xf8, 0x08);
+            /* cmp r8, 8 */
+            eq8 = emit_jcc(gen, 0x83); /* jae eq8 */
+            EMIT(gen, 0x49, 0x83, 0xf8, 0x04);
+            /* cmp r8, 4 */
+            {
+                size_t helper2b = emit_jcc(gen, 0x82);
+                /* jb helper2 (shorter bytes compare in the
+                   helper) */
+                EMIT(gen, 0x50); /* push rax (entry string) */
+                EMIT(gen, 0x8b, 0x40, 0x20);
+                /* mov eax, [rax+32] (head) */
+                EMIT(gen, 0x3b, 0x41, 0x20);
+                /* cmp eax, [rcx+32] */
+                cont3[0] = emit_jcc(gen, 0x85); /* jne cont3 */
+                EMIT(gen, 0x48, 0x8b, 0x04, 0x24);
+                /* mov rax, [rsp] (entry string) */
+                EMIT(gen, 0x42, 0x8b, 0x44, 0x00, 0x1c);
+                /* mov eax, [rax+r8+28] (tail) */
+                EMIT(gen, 0x42, 0x3b, 0x44, 0x01, 0x1c);
+                /* cmp eax, [rcx+r8+28] */
+                cont3[1] = emit_jcc(gen, 0x85); /* jne cont3 */
+                found3 = emit_jmp(gen);
+                patch_here(gen, helper2b);
+                /* Land on helper2's cleanup below. */
+                EMIT(gen, 0x41, 0x58); /* pop r8 */
+                EMIT(gen, 0x58);       /* pop rax */
+                helper[helper_count++] = emit_jmp(gen);
+            }
+            patch_here(gen, eq8);
+            EMIT(gen, 0x50); /* push rax (entry string) */
+            EMIT(gen, 0x48, 0x8b, 0x40, 0x20);
+            /* mov rax, [rax+32] (head) */
+            EMIT(gen, 0x48, 0x3b, 0x41, 0x20);
+            /* cmp rax, [rcx+32] */
+            {
+                size_t cont3b = emit_jcc(gen, 0x85);
+                size_t found3b;
+                EMIT(gen, 0x48, 0x8b, 0x04, 0x24);
+                /* mov rax, [rsp] (entry string) */
+                EMIT(gen, 0x4a, 0x8b, 0x44, 0x00, 0x18);
+                /* mov rax, [rax+r8+24] (tail) */
+                EMIT(gen, 0x4a, 0x3b, 0x44, 0x01, 0x18);
+                /* cmp rax, [rcx+r8+24] */
+                {
+                    size_t cont3c = emit_jcc(gen, 0x85);
+                    found3b = emit_jmp(gen);
+                    patch_here(gen, cont3b);
+                    patch_here(gen, cont3c);
+                }
+                /* cont3: drop the entry string, restore the
+                   tombstone and entry, and continue. */
+                EMIT(gen, 0x48, 0x83, 0xc4, 0x08);
+                /* add rsp, 8 */
+                EMIT(gen, 0x41, 0x58); /* pop r8 */
+                EMIT(gen, 0x58);       /* pop rax */
+                cont[cont_count++] = emit_jmp(gen);
+                patch_here(gen, cont3[0]);
+                patch_here(gen, cont3[1]);
+                EMIT(gen, 0x48, 0x83, 0xc4, 0x08);
+                EMIT(gen, 0x41, 0x58);
+                EMIT(gen, 0x58);
+                cont[cont_count++] = emit_jmp(gen);
+                patch_here(gen, found3);
+                patch_here(gen, found3b);
+                EMIT(gen, 0x48, 0x83, 0xc4, 0x08);
+                patch_here(gen, found2[0]);
+                EMIT(gen, 0x41, 0x58); /* pop r8 */
+                EMIT(gen, 0x58);       /* pop rax (entry) */
+                found[found_count++] = emit_jmp(gen);
+                patch_here(gen, cont2);
+                EMIT(gen, 0x41, 0x58);
+                EMIT(gen, 0x58);
+                cont[cont_count++] = emit_jmp(gen);
+                patch_here(gen, helper2);
+                EMIT(gen, 0x41, 0x58);
+                EMIT(gen, 0x58);
+                helper[helper_count++] = emit_jmp(gen);
+            }
+        }
+    }
+    for (i = 0; i < cont_count; i++) {
+        patch_here(gen, cont[i]);
+    }
+    EMIT(gen, 0x48, 0x01, 0xf2); /* add rdx, rsi (step) */
+    EMIT(gen, 0x49, 0x8b, 0x4c, 0x24,
+         (uint8_t)(result_disp + 8));
+    /* mov rcx, [r12+result_disp+8] (shell) */
+    EMIT(gen, 0x8b, 0x49, 0x50);
+    /* mov ecx, [rcx+80] (bucket count) */
+    EMIT(gen, 0x48, 0xff, 0xc9); /* dec rcx (mask) */
+    EMIT(gen, 0x48, 0x21, 0xca); /* and rdx, rcx */
+    EMIT(gen, 0x48, 0xff, 0xc6); /* inc rsi (step) */
+    {
+        size_t back = emit_jmp(gen);
+        freya_emit_patch_rel32(&gen->code, back, loop_head);
+    }
+    patch_here(gen, not_found);
+    if (method == FREYA_CORE_MAP_INSERT ||
+        method == FREYA_CORE_SET_ADD) {
+        size_t backed_length;
+        size_t length_done;
+        EMIT(gen, 0x49, 0x83, 0xf8, 0xff);
+        /* cmp r8, -1 */
+        EMIT(gen, 0x49, 0x0f, 0x45, 0xd0);
+        /* cmovne rdx, r8 (placement bucket) */
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24,
+             (uint8_t)(result_disp + 8));
+        /* mov rax, [r12+result_disp+8] (shell) */
+        EMIT(gen, 0x48, 0x8b, 0x48, 0x70);
+        /* mov rcx, [rax+112] (counts) */
+        EMIT(gen, 0x48, 0x89, 0xce);       /* mov rsi, rcx */
+        EMIT(gen, 0x48, 0xc1, 0xee, 0x20); /* shr rsi, 32 */
+        EMIT(gen, 0x89, 0xc9); /* mov ecx, ecx (live) */
+        EMIT(gen, 0x51);       /* push rcx (live) */
+        EMIT(gen, 0x48, 0x89, 0xf1); /* mov rcx, rsi */
+        EMIT(gen, 0x48, 0xff, 0xc1); /* inc rcx (used + 1) */
+        EMIT(gen, 0x48, 0x6b, 0xc9, 0x0a);
+        /* imul rcx, rcx, 10 */
+        EMIT(gen, 0x8b, 0x40, 0x50);
+        /* mov eax, [rax+80] (bucket count) */
+        EMIT(gen, 0x48, 0x6b, 0xc0, 0x07);
+        /* imul rax, rax, 7 */
+        EMIT(gen, 0x48, 0x39, 0xc1); /* cmp rcx, rax */
+        EMIT(gen, 0x59);             /* pop rcx (live) */
+        helper[helper_count++] = emit_jcc(gen, 0x87);
+        /* ja helper (growth rehashes in the helper) */
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24,
+             (uint8_t)(result_disp + 8));
+        EMIT(gen, 0x8b, 0x40, 0x54);
+        /* mov eax, [rax+84] (entries capacity) */
+        if (is_map) {
+            EMIT(gen, 0x51);             /* push rcx */
+            EMIT(gen, 0x48, 0x89, 0xf1); /* mov rcx, rsi */
+            EMIT(gen, 0x48, 0xd1, 0xe1); /* shl rcx, 1 */
+            EMIT(gen, 0x48, 0x39, 0xc1); /* cmp rcx, rax */
+            EMIT(gen, 0x59);             /* pop rcx */
+        } else {
+            EMIT(gen, 0x48, 0x39, 0xc6); /* cmp rsi, rax */
+        }
+        helper[helper_count++] = emit_jcc(gen, 0x83);
+        /* jae helper (entries region must grow) */
+        EMIT(gen, 0x48, 0x89, 0xf0); /* mov rax, rsi (used) */
+        EMIT(gen, 0x48, 0xc1, 0xe0, is_map ? 6 : 5);
+        EMIT(gen, 0x4c, 0x01, 0xc8); /* add rax, r9 (append) */
+        EMIT(gen, 0x41, 0x0f, 0x10, 0x44, 0x24,
+             (uint8_t)key_disp);
+        /* movups xmm0, [r12+key_disp] (key) */
+        EMIT(gen, 0x0f, 0x11, 0x00); /* movups [rax], xmm0 */
+        EMIT(gen, 0x41, 0x0f, 0x10, 0x44, 0x24,
+             (uint8_t)(key_disp + 16));
+        EMIT(gen, 0x0f, 0x11, 0x40, 0x10);
+        /* movups [rax+16], xmm0 */
+        if (is_map) {
+            EMIT(gen, 0x41, 0x0f, 0x10, 0x44, 0x24,
+                 (uint8_t)value_disp);
+            /* movups xmm0, [r12+value_disp] (value) */
+            EMIT(gen, 0x0f, 0x11, 0x40, 0x20);
+            /* movups [rax+32], xmm0 */
+            EMIT(gen, 0x41, 0x0f, 0x10, 0x44, 0x24,
+                 (uint8_t)(value_disp + 16));
+            EMIT(gen, 0x0f, 0x11, 0x40, 0x30);
+            /* movups [rax+48], xmm0 */
+        }
+        EMIT(gen, 0x48, 0xff, 0xc6); /* inc rsi (used + 1) */
+        EMIT(gen, 0x48, 0x89, 0xf0); /* mov rax, rsi */
+        EMIT(gen, 0x48, 0xc1, 0xe0, 0x20); /* shl rax, 32 */
+        EMIT(gen, 0xff, 0xc1);             /* inc ecx (live) */
+        EMIT(gen, 0x48, 0x09, 0xc8);       /* or rax, rcx */
+        EMIT(gen, 0x49, 0x8b, 0x4c, 0x24,
+             (uint8_t)(result_disp + 8));
+        /* mov rcx, [r12+result_disp+8] (shell) */
+        EMIT(gen, 0x48, 0x89, 0x41, 0x70);
+        /* mov [rcx+112], rax (counts) */
+        EMIT(gen, 0x83, 0x79, 0x28, 0x00);
+        /* cmp dword [rcx+40], void (inline regions) */
+        backed_length = emit_jcc(gen, 0x85); /* jne backed */
+        if (is_map) {
+            EMIT(gen, 0x48, 0x8d, 0x44, 0x36, 0x03);
+            /* lea rax, [rsi+rsi+3] (shell length) */
+        } else {
+            EMIT(gen, 0x48, 0x8d, 0x46, 0x03);
+            /* lea rax, [rsi+3] (shell length) */
+        }
+        EMIT(gen, 0x48, 0x89, 0x41, 0x08);
+        /* mov [rcx+8], rax (length) */
+        length_done = emit_jmp(gen);
+        patch_here(gen, backed_length);
+        EMIT(gen, 0x48, 0x8b, 0x41, 0x30);
+        /* mov rax, [rcx+48] (backing array) */
+        if (is_map) {
+            EMIT(gen, 0x48, 0x8d, 0x0c, 0x36);
+            /* lea rcx, [rsi+rsi] (backing length) */
+        } else {
+            EMIT(gen, 0x48, 0x89, 0xf1);
+            /* mov rcx, rsi (backing length) */
+        }
+        EMIT(gen, 0x48, 0x89, 0x48, 0x08);
+        /* mov [rax+8], rcx (length) */
+        patch_here(gen, length_done);
+        EMIT(gen, 0x4c, 0x89, 0xd8);       /* mov rax, r11 */
+        EMIT(gen, 0x48, 0xc1, 0xe0, 0x20); /* shl rax, 32 */
+        EMIT(gen, 0x48, 0x8d, 0x04, 0x30);
+        /* lea rax, [rax+rsi] (packed bucket slot) */
+        EMIT(gen, 0x49, 0x89, 0x04, 0xd2);
+        /* mov [r10+rdx*8], rax */
+        emit_release_easy_dec(gen, result_disp,
+                              result_disp + 8, 0);
+        if (is_map) {
+            EMIT(gen, 0x31, 0xc0);       /* xor eax, eax */
+            EMIT(gen, 0x45, 0x31, 0xc0); /* xor r8d, r8d */
+            emit_option_store(gen, decl, 1, result_disp);
+        } else {
+            emit_boolean_store(gen, 1, result_disp);
+        }
+    } else if (method == FREYA_CORE_MAP_REMOVE ||
+               method == FREYA_CORE_SET_REMOVE) {
+        emit_release_easy_dec(gen, key_disp, key_disp + 8, 0);
+        emit_release_easy_dec(gen, result_disp,
+                              result_disp + 8, 0);
+        if (is_map) {
+            EMIT(gen, 0x31, 0xc0);
+            EMIT(gen, 0x45, 0x31, 0xc0);
+            emit_option_store(gen, decl, 1, result_disp);
+        } else {
+            emit_boolean_store(gen, 0, result_disp);
+        }
+    } else {
+        emit_release_easy_dec(gen, result_disp,
+                              result_disp + 8, 0);
+        emit_release_easy_dec(gen, key_disp, key_disp + 8, 0);
+        if (method == FREYA_CORE_MAP_GET) {
+            EMIT(gen, 0x31, 0xc0);
+            EMIT(gen, 0x45, 0x31, 0xc0);
+            emit_option_store(gen, decl, 1, result_disp);
+        } else if (method < 0) {
+            EMIT(gen, 0x31, 0xc0); /* xor eax, eax (void) */
+            EMIT(gen, 0x49, 0x89, 0x44, 0x24,
+                 (uint8_t)result_disp);
+            EMIT(gen, 0x49, 0x89, 0x44, 0x24,
+                 (uint8_t)(result_disp + 8));
+            EMIT(gen, 0x49, 0x89, 0x44, 0x24,
+                 (uint8_t)(result_disp + 16));
+            EMIT(gen, 0x49, 0x89, 0x44, 0x24,
+                 (uint8_t)(result_disp + 24));
+        } else {
+            emit_boolean_store(gen, 0, result_disp);
+        }
+    }
+    EMIT(gen, 0x49, 0x83, 0xec, (uint8_t)(argc * 32 - 32));
+    /* sub r12, operands - result */
+    next[next_count++] = emit_jmp(gen);
+    for (i = 0; i < found_count; i++) {
+        patch_here(gen, found[i]);
+    }
+    if (method == FREYA_CORE_MAP_GET || method < 0) {
+        EMIT(gen, 0x49, 0x89, 0xc0); /* mov r8, rax (entry) */
+        EMIT(gen, 0x49, 0x8d, 0x40, 0x20);
+        /* lea rax, [r8+32] (stored value) */
+        emit_option_payload_check(gen, helper, &helper_count);
+        emit_option_payload_retain(gen);
+        if (method == FREYA_CORE_MAP_GET) {
+            emit_option_payload_normalize(gen);
+            EMIT(gen, 0x89, 0xc2); /* mov edx, eax (kind) */
+        }
+        emit_release_easy_dec(gen, result_disp,
+                              result_disp + 8, 0);
+        emit_release_easy_dec(gen, key_disp, key_disp + 8, 0);
+        if (method == FREYA_CORE_MAP_GET) {
+            EMIT(gen, 0x89, 0xd0); /* mov eax, edx */
+            emit_option_store(gen, decl, 0, result_disp);
+        } else {
+            EMIT(gen, 0x41, 0x0f, 0x10, 0x40, 0x20);
+            /* movups xmm0, [r8+32] (stored value) */
+            EMIT(gen, 0x41, 0x0f, 0x11, 0x44, 0x24,
+                 (uint8_t)result_disp);
+            EMIT(gen, 0x41, 0x0f, 0x10, 0x40, 0x30);
+            EMIT(gen, 0x41, 0x0f, 0x11, 0x44, 0x24,
+                 (uint8_t)(result_disp + 16));
+        }
+    } else if (method == FREYA_CORE_MAP_CONTAINS ||
+               method == FREYA_CORE_SET_CONTAINS) {
+        emit_release_easy_dec(gen, result_disp,
+                              result_disp + 8, 0);
+        emit_release_easy_dec(gen, key_disp, key_disp + 8, 0);
+        emit_boolean_store(gen, 1, result_disp);
+    } else if (method == FREYA_CORE_MAP_INSERT) {
+        EMIT(gen, 0x48, 0x89, 0xc6); /* mov rsi, rax (entry) */
+        EMIT(gen, 0x48, 0x8d, 0x46, 0x20);
+        /* lea rax, [rsi+32] (previous value) */
+        emit_option_payload_check(gen, helper, &helper_count);
+        emit_option_payload_normalize(gen);
+        EMIT(gen, 0x89, 0xc2); /* mov edx, eax (kind) */
+        emit_release_easy_check(gen, key_disp, key_disp + 8, 0,
+                                helper, &helper_count);
+        EMIT(gen, 0x41, 0x0f, 0x10, 0x44, 0x24,
+             (uint8_t)value_disp);
+        /* movups xmm0, [r12+value_disp] (new value) */
+        EMIT(gen, 0x0f, 0x11, 0x46, 0x20);
+        /* movups [rsi+32], xmm0 */
+        EMIT(gen, 0x41, 0x0f, 0x10, 0x44, 0x24,
+             (uint8_t)(value_disp + 16));
+        EMIT(gen, 0x0f, 0x11, 0x46, 0x30);
+        /* movups [rsi+48], xmm0 */
+        emit_release_easy_dec(gen, key_disp, key_disp + 8, 0);
+        emit_release_easy_dec(gen, result_disp,
+                              result_disp + 8, 0);
+        EMIT(gen, 0x89, 0xd0); /* mov eax, edx */
+        emit_option_store(gen, decl, 0, result_disp);
+    } else if (method == FREYA_CORE_SET_ADD) {
+        emit_release_easy_check(gen, key_disp, key_disp + 8, 0,
+                                helper, &helper_count);
+        emit_release_easy_dec(gen, key_disp, key_disp + 8, 0);
+        emit_release_easy_dec(gen, result_disp,
+                              result_disp + 8, 0);
+        emit_boolean_store(gen, 0, result_disp);
+    } else { /* map or set remove, found */
+        size_t removed_ok;
+        size_t compact_ok;
+        EMIT(gen, 0x48, 0x89, 0xc6); /* mov rsi, rax (entry) */
+        EMIT(gen, 0x4d, 0x8d, 0x0c, 0xd2);
+        /* lea r9, [r10+rdx*8] (bucket slot) */
+        EMIT(gen, 0x44, 0x8b, 0x16);
+        /* mov r10d, [rsi] (removed key kind) */
+        EMIT(gen, 0x4c, 0x8b, 0x5e, 0x08);
+        /* mov r11, [rsi+8] (removed key word) */
+        EMIT(gen, 0x41, 0x83, 0xfa, FREYA_TYPE_STRING);
+        /* cmp r10d, string */
+        removed_ok = emit_jcc(gen, 0x85); /* jne removed_ok */
+        EMIT(gen, 0x49, 0x83, 0x3b, 0x01);
+        /* cmp qword [r11], 1 (removed key refcount) */
+        helper[helper_count++] = emit_jcc(gen, 0x86);
+        /* jbe helper (the removed key would free) */
+        EMIT(gen, 0x49, 0x3b, 0x5c, 0x24,
+             (uint8_t)(key_disp + 8));
+        /* cmp r11, [r12+key_disp+8] (same string object) */
+        helper[helper_count++] = emit_jcc(gen, 0x84);
+        /* je helper (both releases together could reach
+           zero and free, which only the helper does) */
+        patch_here(gen, removed_ok);
+        if (is_map) {
+            EMIT(gen, 0x48, 0x8d, 0x46, 0x20);
+            /* lea rax, [rsi+32] (previous value) */
+            emit_option_payload_check(gen, helper,
+                                      &helper_count);
+            emit_option_payload_normalize(gen);
+            EMIT(gen, 0x89, 0xc2); /* mov edx, eax (kind) */
+        }
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24,
+             (uint8_t)(result_disp + 8));
+        /* mov rax, [r12+result_disp+8] (shell) */
+        EMIT(gen, 0x48, 0x8b, 0x48, 0x70);
+        /* mov rcx, [rax+112] (counts) */
+        EMIT(gen, 0x48, 0x89, 0xc8);       /* mov rax, rcx */
+        EMIT(gen, 0x48, 0xc1, 0xe8, 0x20); /* shr rax, 32 */
+        EMIT(gen, 0x48, 0x83, 0xf8, 0x40);
+        /* cmp rax, 64 (used) */
+        compact_ok = emit_jcc(gen, 0x82);
+        /* jb compact_ok (below the compaction floor) */
+        EMIT(gen, 0x89, 0xc9);       /* mov ecx, ecx (live) */
+        EMIT(gen, 0x48, 0x8d, 0x0c, 0x09);
+        /* lea rcx, [rcx+rcx] (twice live) */
+        EMIT(gen, 0x48, 0x8d, 0x40, 0x02);
+        /* lea rax, [rax+2] (used + 2) */
+        EMIT(gen, 0x48, 0x39, 0xc8); /* cmp rax, rcx */
+        helper[helper_count++] = emit_jcc(gen, 0x87);
+        /* ja helper (tombstones would outnumber live
+           entries and compact in the helper) */
+        patch_here(gen, compact_ok);
+        EMIT(gen, 0xc7, 0x06);
+        freya_emit_u32(&gen->code, FREYA_TYPE_ERROR);
+        /* mov dword [rsi], error (entry tombstone) */
+        EMIT(gen, 0xc7, 0x46, 0x04, 0xff, 0xff, 0xff, 0xff);
+        /* mov dword [rsi+4], -1 */
+        EMIT(gen, 0x31, 0xc0);             /* xor eax, eax */
+        EMIT(gen, 0x48, 0x89, 0x46, 0x08); /* mov [rsi+8], rax */
+        EMIT(gen, 0x48, 0x89, 0x46, 0x10);
+        EMIT(gen, 0x48, 0x89, 0x46, 0x18);
+        if (is_map) {
+            EMIT(gen, 0x48, 0x89, 0x46, 0x20);
+            /* mov [rsi+32], rax (value voided) */
+            EMIT(gen, 0x48, 0x89, 0x46, 0x28);
+            EMIT(gen, 0x48, 0x89, 0x46, 0x30);
+            EMIT(gen, 0x48, 0x89, 0x46, 0x38);
+        }
+        EMIT(gen, 0x48, 0xb8); /* movabs rax, bucket tombstone */
+        freya_emit_u64(&gen->code,
+                       UINT64_C(0xFFFFFFFF00000000));
+        EMIT(gen, 0x49, 0x89, 0x01); /* mov [r9], rax */
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24,
+             (uint8_t)(result_disp + 8));
+        EMIT(gen, 0x48, 0x8b, 0x48, 0x70);
+        /* mov rcx, [rax+112] (counts) */
+        EMIT(gen, 0x48, 0xff, 0xc9); /* dec rcx (live - 1) */
+        EMIT(gen, 0x48, 0x89, 0x48, 0x70);
+        /* mov [rax+112], rcx (counts) */
+        {
+            size_t dec_done[2];
+            EMIT(gen, 0x41, 0x83, 0xfa, FREYA_TYPE_STRING);
+            /* cmp r10d, string */
+            dec_done[0] = emit_jcc(gen, 0x85); /* jne done */
+            EMIT(gen, 0x49, 0x83, 0x3b, 0x00);
+            /* cmp qword [r11], 0 */
+            dec_done[1] = emit_jcc(gen, 0x88);
+            /* js done (immortal) */
+            EMIT(gen, 0x49, 0xff, 0x0b);
+            /* dec qword [r11] (removed key) */
+            patch_here(gen, dec_done[0]);
+            patch_here(gen, dec_done[1]);
+        }
+        emit_release_easy_dec(gen, key_disp, key_disp + 8, 0);
+        emit_release_easy_dec(gen, result_disp,
+                              result_disp + 8, 0);
+        if (is_map) {
+            EMIT(gen, 0x89, 0xd0); /* mov eax, edx */
+            emit_option_store(gen, decl, 0, result_disp);
+        } else {
+            emit_boolean_store(gen, 1, result_disp);
+        }
+    }
+    EMIT(gen, 0x49, 0x83, 0xec, (uint8_t)(argc * 32 - 32));
+    /* sub r12, operands - result */
+    next[next_count++] = emit_jmp(gen);
+    for (i = 0; i < helper_count; i++) {
+        patch_here(gen, helper[i]);
+    }
+    if (method < 0) {
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_binary,
+                         (uint64_t)FREYA_OPCODE_MAP_GET_OR_PROBE,
+                         offset, locals, depth);
+    } else {
+        emit_helper_call(
+            gen, (uintptr_t)&freya_jit_op_core_method,
+            (uint64_t)method | ((uint64_t)argc << 16) |
+                ((uint64_t)writeback << 32) |
+                ((uint64_t)aux << 48),
+            offset, locals, depth);
+    }
+    for (i = 0; i < next_count; i++) {
+        patch_here(gen, next[i]);
+    }
+    return 1;
+}
+
 /* Inline len for a proven operand kind: array length at
    offset 8 of the array object, map and set count in
    items[2] (payload at object offset 112), string codepoint
@@ -3534,7 +4615,10 @@ FreyaJitCode *freya_jit_compile_general(
             }
             break;
         case FREYA_OPCODE_CALL_CORE_METHOD:
-            if (!emit_core_method_push_inline(&gen, chunk, offset,
+            if (!emit_collection_probe_inline(
+                    &gen, program, chunk, offset, locals, depth,
+                    (int)freya_jit_read_u16(chunk, offset + 1)) &&
+                !emit_core_method_push_inline(&gen, chunk, offset,
                                               locals, depth) &&
                 !emit_core_method_enum_inline(&gen, chunk, offset,
                                               locals, depth)) {
@@ -3750,6 +4834,10 @@ FreyaJitCode *freya_jit_compile_general(
                                           depth);
             break;
         case FREYA_OPCODE_MAP_GET_OR_PROBE:
+            emit_collection_probe_inline(&gen, program, chunk,
+                                         offset, locals, depth,
+                                         -1);
+            break;
         case FREYA_OPCODE_EQ_IDENTITY:
         case FREYA_OPCODE_NE_IDENTITY:
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_binary,

@@ -192,6 +192,45 @@ static inline void freya_a64_cset(FreyaJitEmit *gen, int rd,
                             ((uint32_t)(cond ^ 1) << 12) | (uint32_t)rd);
 }
 
+/* lsr rd, rn, #shift (ubfm) and eor rd, rn, rm, lsr
+   #shift, for the splitmix64 finalizer the collection
+   probe hash runs. */
+static inline void freya_a64_lsr_imm(FreyaJitEmit *gen, int rd,
+                                     int rn, int shift) {
+    freya_a64_insn(gen, UINT32_C(0xd3400000) |
+                            ((uint32_t)shift << 16) | (63u << 10) |
+                            ((uint32_t)rn << 5) | (uint32_t)rd);
+}
+
+static inline void freya_a64_eor_lsr(FreyaJitEmit *gen, int rd,
+                                     int rn, int rm, int shift) {
+    freya_a64_insn(gen, UINT32_C(0xca400000) |
+                            ((uint32_t)rm << 16) |
+                            ((uint32_t)shift << 10) |
+                            ((uint32_t)rn << 5) | (uint32_t)rd);
+}
+
+/* cmp wn, wm, sxtw xd, wn, and mov wd, wm (zero-extending
+   the word), for payload kind and normalization work. */
+static inline void freya_a64_cmp_w_reg(FreyaJitEmit *gen, int rn,
+                                       int rm) {
+    freya_a64_insn(gen, UINT32_C(0x6b00001f) |
+                            ((uint32_t)rm << 16) |
+                            ((uint32_t)rn << 5));
+}
+
+static inline void freya_a64_sxtw(FreyaJitEmit *gen, int rd,
+                                  int rn) {
+    freya_a64_insn(gen, UINT32_C(0x93407c00) |
+                            ((uint32_t)rn << 5) | (uint32_t)rd);
+}
+
+static inline void freya_a64_mov_w_reg(FreyaJitEmit *gen, int rd,
+                                       int rm) {
+    freya_a64_insn(gen, UINT32_C(0x2a0003e0) |
+                            ((uint32_t)rm << 16) | (uint32_t)rd);
+}
+
 /* Loads and stores. The scaled forms take a non-negative offset
    that is a multiple of the access size; the unscaled forms take
    a signed byte offset in [-256, 255]. */
@@ -275,6 +314,52 @@ static inline void freya_a64_stp(FreyaJitEmit *gen, int rt, int rt2,
     freya_a64_insn(gen, UINT32_C(0xa9000000) |
                             (((uint32_t)(offset / 8) & 0x7f) << 15) |
                             ((uint32_t)rt2 << 10) |
+                            ((uint32_t)rn << 5) | (uint32_t)rt);
+}
+
+/* Register-offset loads and stores: ldr/str rt, [rn, rm]
+   and the lsl #3 scaled forms the bucket walk indexes
+   with, plus the word and byte loads key comparison
+   reads. */
+static inline void freya_a64_ldr_reg(FreyaJitEmit *gen, int rt,
+                                     int rn, int rm) {
+    freya_a64_insn(gen, UINT32_C(0xf8606800) |
+                            ((uint32_t)rm << 16) |
+                            ((uint32_t)rn << 5) | (uint32_t)rt);
+}
+
+static inline void freya_a64_ldr_reg_lsl3(FreyaJitEmit *gen,
+                                          int rt, int rn, int rm) {
+    freya_a64_insn(gen, UINT32_C(0xf8607800) |
+                            ((uint32_t)rm << 16) |
+                            ((uint32_t)rn << 5) | (uint32_t)rt);
+}
+
+static inline void freya_a64_str_reg(FreyaJitEmit *gen, int rt,
+                                     int rn, int rm) {
+    freya_a64_insn(gen, UINT32_C(0xf8206800) |
+                            ((uint32_t)rm << 16) |
+                            ((uint32_t)rn << 5) | (uint32_t)rt);
+}
+
+static inline void freya_a64_str_reg_lsl3(FreyaJitEmit *gen,
+                                          int rt, int rn, int rm) {
+    freya_a64_insn(gen, UINT32_C(0xf8207800) |
+                            ((uint32_t)rm << 16) |
+                            ((uint32_t)rn << 5) | (uint32_t)rt);
+}
+
+static inline void freya_a64_ldr_w_reg(FreyaJitEmit *gen, int rt,
+                                       int rn, int rm) {
+    freya_a64_insn(gen, UINT32_C(0xb8606800) |
+                            ((uint32_t)rm << 16) |
+                            ((uint32_t)rn << 5) | (uint32_t)rt);
+}
+
+static inline void freya_a64_ldrb_reg(FreyaJitEmit *gen, int rt,
+                                      int rn, int rm) {
+    freya_a64_insn(gen, UINT32_C(0x38606800) |
+                            ((uint32_t)rm << 16) |
                             ((uint32_t)rn << 5) | (uint32_t)rt);
 }
 

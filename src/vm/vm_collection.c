@@ -103,12 +103,15 @@
 #define COLLECTION_INLINE_ENTRIES 3
 
 /* Test/diagnostic counters, never shown in program output:
-   string byte hashes actually computed (a header cache hit
-   computes nothing and counts nothing) and bucket slots
-   examined by find/insert probing on this thread. They let a
-   regression prove a parse hashes each object key once, a
-   reused key object hashes once however often it probes, and
-   each bucket chain probes once, without measuring time. */
+   string byte hashes the C code computes (a header cache
+   hit computes nothing and counts nothing) and bucket
+   slots the C find/insert probing examines on this thread.
+   The JIT inline probe walks and hashes in native code
+   and counts neither, so the counters bound the C work
+   from above. They let a regression prove a parse hashes
+   each object key once, a reused key object hashes once
+   however often it probes, and each bucket chain probes
+   once, without measuring time. */
 #if defined(_MSC_VER)
 #define FREYA_TLS __declspec(thread)
 #else

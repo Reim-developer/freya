@@ -243,6 +243,7 @@ void test_regression_258_closure_provenance_places(void);
 void test_regression_259_map_remove_tombstone(void);
 void test_regression_260_map_dispatch_entry(void);
 void test_regression_261_nested_closure_splice(void);
+void test_regression_262_map_probe_jit_inline(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -488,5 +489,6 @@ int main(void) {
     RUN_TEST(test_regression_259_map_remove_tombstone);
     RUN_TEST(test_regression_260_map_dispatch_entry);
     RUN_TEST(test_regression_261_nested_closure_splice);
+    RUN_TEST(test_regression_262_map_probe_jit_inline);
     return UNITY_END();
 }

@@ -51,6 +51,22 @@ in the superseded 0.2.0 section.
   frame whose body contains a call counts in the shared
   call depth while its body runs.
 
+- The hot map and set methods and the `get_or` probe now
+  run their bucket walk in native code on x86-64 and
+  ARM64 instead of one JIT helper call per operation:
+  triangular probing over the packed bucket slots,
+  tombstones stepped over and remembered for placement,
+  flat keys hashed inline, and appends and removes
+  landing exactly as the shared handler lands them.
+  Every shape the inline walk cannot finish with the
+  handler's exact semantics - a queued finalizer, an
+  active sort comparator, a copy-on-write receiver, a
+  release that would free, a wide or SHARED option
+  payload, a growth, a compaction - takes the shared
+  helper with the operands intact. Semantics,
+  copy-on-write and SHARED behavior, insertion order, and
+  diagnostics are unchanged.
+
 - Removing a map or set entry no longer shifts every
   later entry and rebuilds the bucket region. A remove
   tombstones the entry in place, survivors keep exact
