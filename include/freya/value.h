@@ -73,12 +73,21 @@
  *   does; a wider field past the cap retains into the
  *   slab below or a private slot, and a copy past the
  *   bulk depth bound keeps the worklist private slots.
+ *   A retained tuple copy fuses at most sixteen
+ *   range or nested-enumeration fields the same way,
+ *   into the tail of a slab allocation whose header
+ *   the tuple names in value_aux, so the tuple
+ *   release pools the whole slab, tail included; a
+ *   structure or tuple payload field retains into
+ *   its own slab, one allocation either way.
  * - A retained enum whose payload is a tuple or a
  *   structure fuses its payload slot into the payload
  *   field slab instead: one allocation carries the
  *   payload fields and the payload slot. A tuple slab
  *   leads with its header, then the slot, then the
- *   fields, and the tuple records its slot distance
+ *   fields, then the fused tail slots of its range
+ *   and nested-enumeration fields, and the tuple
+ *   records its slot distance
  *   back to the header as a slab tuple does, the header
  *   count being that one tuple owner. A structure slab
  *   needs no header: the fields lead and the slot sits

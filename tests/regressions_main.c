@@ -266,6 +266,7 @@ void test_regression_281_inner_candidate_set(void);
 void test_regression_282_wide_get_fusion(void);
 void test_regression_283_enum_struct_slab(void);
 void test_regression_284_filling_collect_bound(void);
+void test_regression_285_tuple_enum_tail(void);
 void test_regression_286_get_or_provenance(void);
 
 int main(void) {
@@ -535,6 +536,7 @@ int main(void) {
     RUN_TEST(test_regression_282_wide_get_fusion);
     RUN_TEST(test_regression_283_enum_struct_slab);
     RUN_TEST(test_regression_284_filling_collect_bound);
+    RUN_TEST(test_regression_285_tuple_enum_tail);
     RUN_TEST(test_regression_286_get_or_provenance);
     return UNITY_END();
 }
