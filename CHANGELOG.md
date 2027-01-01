@@ -96,6 +96,18 @@ in the superseded 0.2.0 section.
   copy-on-write and SHARED behavior, insertion order, and
   diagnostics are unchanged.
 
+- Cloning a map or set spine - the copy-on-write clone
+  behind a bare mutation, `clone()`, and `share()` - copies
+  the dense entries in bulk in insertion order and takes
+  its bucket region from the source packed hash bits,
+  instead of re-inserting every entry through a hash, a
+  probe walk, and an equality check. The clone carries one
+  entry of headroom, so the first insert it was made to
+  absorb lands in place instead of growing through a second
+  allocation and a copy of both regions. Semantics,
+  copy-on-write and SHARED behavior, insertion order, and
+  diagnostics are unchanged.
+
 - Removing a map or set entry no longer shifts every
   later entry and rebuilds the bucket region. A remove
   tombstones the entry in place, survivors keep exact

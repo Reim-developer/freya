@@ -918,38 +918,120 @@ static FreyaValue collection_new(FreyaTypeKind kind) {
     return collection_new_sized(kind, 0, 0);
 }
 
-static FreyaValue collection_insert(FreyaValue *collection,
-                                    FreyaValue key, FreyaValue value,
-                                    int *existed);
-
 /* A bare shallow clone of a collection spine: a fresh shell
    holding the same entries in insertion order, each retained.
    Elements follow their own form, so a SHARED element still
    aliases and a bare element copy-on-writes on its own
-   mutation. */
+   mutation.
+
+   The entries copy across in bulk instead of re-inserting
+   one by one: the source keys are already unique, so the
+   per-entry hash, probe walk, and equality check an insert
+   pays to rediscover that prove nothing. A tombstoned
+   source compacts first, as at the dense-entries boundary:
+   contents and insertion order are unchanged, entries
+   move only within their own region, and no alias observes
+   a difference, so the copy is a dense prefix and the
+   bucket region follows from what the source already
+   knows - copied verbatim when the bucket count is
+   unchanged (positions and packed hash bits are already
+   exact), or rebuilt from the source packed slots when it
+   changed (the cached hash bits place every entry, as in
+   a growth). When the source bucket region dwarfs the
+   live count, as after a clear or a drain, neither
+   compacting nor scanning it is worth its cost: the copy
+   skips tombstones as it goes and the clone buckets
+   rebuild from the dense keys. Retains run in the same
+   key-then-value order the inserts ran them, and the
+   counts and live length settle after each entry, so the
+   clone is a valid prefix collection at every retain that
+   allocates.
+
+   The clone is sized for one entry past the source count.
+   A clone exists to absorb a mutation - the copy-on-write
+   write that forced it, the first insert through a SHARED
+   alias, a place write on the cloned spine - and an
+   exactly sized clone forced that first insert into a
+   growth allocation and a copy of both regions. One entry
+   of headroom is the bounded price; the bucket count
+   follows the same count, so the insert the clone was made
+   for lands in place. */
 static FreyaValue collection_clone_spine(const FreyaValue *collection) {
     size_t count = collection_count(collection);
     size_t used = collection_used(collection);
     size_t stride = entry_stride(collection);
-    FreyaValue clone =
-        collection_new_sized(collection->kind, count, 1);
+    int dense = used == count;
+    FreyaValue clone;
+    const FreyaValue *source;
+    FreyaValue *entries;
+    size_t at = 0;
     size_t i;
+    if (!dense &&
+        collection_bucket_count(collection) <= count * 8) {
+        /* The shell is a mutable heap object behind the
+           borrowed value, as at the dense-entries boundary
+           in freya_vm_map_entries. */
+        collection_compact((FreyaValue *)collection);
+        used = count;
+        dense = 1;
+    }
+    clone = collection_new_sized(collection->kind, count + 1, 1);
+    source = collection_entries(collection);
+    entries = collection_entries(&clone);
     for (i = 0; i < used; i++) {
-        int existed;
-        if (entry_is_tombstone(
-                &collection_entries(collection)[i * stride])) {
+        FreyaValue key;
+        FreyaValue value = freya_value_void();
+        if (entry_is_tombstone(&source[i * stride])) {
             continue;
         }
-        FreyaValue previous = collection_insert(
-            &clone,
-            freya_value_retain(
-                collection_entries(collection)[i * stride]),
-            collection->kind == FREYA_TYPE_MAP
-                ? freya_value_retain(
-                      collection_entries(collection)[i * stride + 1])
-                : freya_value_void(),
-            &existed);
-        freya_value_release(previous);
+        key = freya_value_retain(source[i * stride]);
+        if (collection->kind == FREYA_TYPE_MAP) {
+            value = freya_value_retain(source[i * stride + 1]);
+        }
+        entries[at * stride] = key;
+        if (collection->kind == FREYA_TYPE_MAP) {
+            entries[at * stride + 1] = value;
+        }
+        at++;
+        /* The clone is inline until a later growth, so its
+           length is the header plus the copied prefix and
+           the count slot already holds an integer whose
+           payload updates in place, as in an insert. */
+        clone.array->length =
+            COLLECTION_INLINE_ENTRIES + at * stride;
+        clone.array->items[COLLECTION_COUNT].integer_value =
+            (int64_t)(((uint64_t)at << 32) | (uint32_t)at);
+    }
+    if (dense &&
+        collection_bucket_count(collection) ==
+            collection_bucket_count(&clone)) {
+        memcpy(collection_buckets(&clone),
+               collection_buckets(collection),
+               collection_bucket_count(&clone) *
+                   sizeof(uint64_t));
+    } else if (dense &&
+               collection_bucket_count(collection) <=
+                   count * 8) {
+        const uint64_t *source_buckets =
+            collection_buckets(collection);
+        size_t source_bucket_count =
+            collection_bucket_count(collection);
+        for (i = 0; i < source_bucket_count; i++) {
+            uint64_t slot = source_buckets[i];
+            if ((uint32_t)slot == 0) continue;
+            buckets_insert_hash(
+                collection_buckets(&clone),
+                collection_bucket_count(&clone),
+                (size_t)(uint32_t)slot - 1,
+                (uint32_t)(slot >> 32));
+        }
+    } else {
+        for (i = 0; i < count; i++) {
+            buckets_insert_hash(
+                collection_buckets(&clone),
+                collection_bucket_count(&clone), i,
+                collection_key_hash(&entries[i * stride]));
+        }
     }
     return clone;
 }
