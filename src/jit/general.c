@@ -777,7 +777,7 @@ static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
         patch_here(gen, miss[i]);
     }
     if (site->miss_offset != 0) {
-        /* First of two candidates: try the second guard
+        /* Not the last candidate: try the next guard
            with the operand stack untouched. */
         EMIT(gen, 0xe9);
         freya_jit_emit_jump_to(gen, site->miss_offset);

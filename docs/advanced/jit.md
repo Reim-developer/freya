@@ -426,10 +426,14 @@ body, while any other closure value, including a rebound
 variable, a replaced container element, and a generator or
 async function, takes the shared
 call path with the operand stack untouched. A parameter,
-capture, or factory filled with two different closures names
-both candidates, spliced behind chained guards, so neither
-filling takes the shared path; a third filling guard-misses
-both. Capture mutation,
+capture, or factory filled with up to four different closures
+names all four candidates, in filling program order, spliced
+behind chained guards, so no named filling takes the shared
+path; a fifth filling guard-misses every guard. The guards
+run in filling order, and every spliced body counts against
+the same total spliced-byte budget per caller, so four
+candidates at one site cannot grow the caller past the bound
+one candidate already had. Capture mutation,
 aliasing, and rebinding are the frame's own, because the inline
 capture slots hold the same retained cell or reference the
 closure environment holds. A known small trait method
@@ -444,8 +448,8 @@ so aliases observe the mutation exactly as on the shared
 path, and any other dynamic value, including a different
 concrete type and an iterator dynamic, takes the shared
 call path with the operand stack untouched. A dynamic value
-filled with two concrete types likewise splices both trait
-methods behind chained guards. Heap slot releases on the general
+filled with up to four concrete types likewise splices all
+four trait methods behind chained guards. Heap slot releases on the general
 path decrement string and array-like counts inline, skipping
 the collector hook only for an already-buffered possible root
 with no collection due, so collection timing is unchanged.

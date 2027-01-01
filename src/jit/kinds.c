@@ -1414,10 +1414,12 @@ uint8_t *freya_jit_general_kind_states(
              infer.inline_check[offset] == 3 ||
              infer.inline_check[offset] == 4) &&
             infer.sites[offset].miss_offset != 0) {
-            /* First of two candidates: a guard miss reaches
-               the second flagged instruction with the operand
+            /* Not the last candidate: a guard miss reaches
+               the next flagged instruction with the operand
                stack and locals exactly as they were here, so
-               its body proves kinds like the first body. */
+               its body proves kinds like the first body, and
+               the chain proves every later candidate the
+               same way through its own miss edge. */
             miss_successor = infer.sites[offset].miss_offset;
             successors[successor_count++] = miss_successor;
         }

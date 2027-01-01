@@ -43,13 +43,15 @@ in the superseded 0.2.0 section.
   native frame for the outer call on every iteration; a
   wrapper closure wrapping a wrapper inlines level by
   level to a nesting bound. A parameter, capture, or
-  factory filled with two different closures, and a
-  dynamic value filled with two concrete types, splice
-  both candidates behind chained run-time guards, so
-  neither filling takes the shared call path. Semantics
-  are unchanged, including the recursion limit: a spliced
-  frame whose body contains a call counts in the shared
-  call depth while its body runs.
+  factory filled with up to four different closures, and
+  a dynamic value filled with up to four concrete types,
+  splice every candidate behind chained run-time guards
+  in filling program order, so no named filling takes
+  the shared call path; a fifth filling guard-misses
+  every guard. Semantics are unchanged, including the
+  recursion limit: a spliced frame whose body contains a
+  call counts in the shared call depth while its body
+  runs.
 
 - The hot map and set methods and the `get_or` probe now
   run their bucket walk in native code on x86-64 and

@@ -27,10 +27,14 @@
    this scan only has to be right often enough to name
    the hot closure; a wrong candidate is a guard miss on
    the shared path, never a wrong body. A slot or factory
-   filled with two different closures names both, and the
-   site splices behind two chained guards, so neither
-   filling pays the shared path; a third filling guard-
-   misses both. A call result
+   filled with up to four different closures names all
+   four, in filling program order, and the site splices
+   behind chained guards, so no named filling pays the
+   shared path; a fifth filling guard-misses every guard.
+   The guards run in that same order, so the first filling
+   pays no miss and each later filling pays one guard
+   check per earlier candidate - a few comparisons against
+   the shared helper call it replaces. A call result
    travels through the simulation unresolved and resolves
    only where a candidate is actually named - a CALL_VALUE
    or CALL_DYNAMIC operand, a place read, or a RETURN -
@@ -59,13 +63,14 @@ typedef struct {
     uint8_t dynamic;
 } ProvEntry;
 
-/* Up to two distinct resolved candidates for one value:
-   the two closures a slot or factory is filled with, in
+/* Up to FREYA_JIT_INLINE_MAX_CANDIDATES distinct
+   resolved candidates for one value: the closures or
+   concrete types a slot or factory is filled with, in
    program order. */
 typedef struct {
-    ProvEntry entries[2];
+    ProvEntry entries[FREYA_JIT_INLINE_MAX_CANDIDATES];
     size_t count;
-} ProvPair;
+} ProvSet;
 
 #define PROV_PARAM (-1000000000)
 #define PROV_CAPTURE (-1000000001)
@@ -85,7 +90,7 @@ typedef struct {
     int32_t slot;
     int capture;
     uint8_t state; /* 0 unknown, 1 resolving, 2 resolved */
-    ProvPair pair;
+    ProvSet set;
 } ProvSlot;
 
 /* One site that can fill a parameter or capture slot: a
@@ -100,7 +105,7 @@ typedef struct {
 typedef struct {
     const FreyaCompiledProgram *program;
     /* Per function: the candidates its RETURN carries. */
-    ProvPair *return_pair;
+    ProvSet *return_set;
     /* Per function: 0 unknown, 1 resolving, 2 resolved. */
     uint8_t *resolved;
     ProvPlace *places;
@@ -110,8 +115,8 @@ typedef struct {
     size_t slot_count;
     size_t slot_capacity;
     /* Filling-site index over the whole program, built
-       once on the first slot search: a search for two
-       fillings scans the whole program when only one
+       once on the first slot search: a search for every
+       filling scans the whole program when only one
        exists, so the index keeps that at one decode of
        every chunk per provenance scan instead of one per
        slot. */
@@ -122,13 +127,14 @@ typedef struct {
 } Provenance;
 
 /* A search for the entries call or MAKE_CLOSURE sites
-   fill into a parameter or capture slot: the first two
-   distinct informative entries in program order. */
+   fill into a parameter or capture slot: the first
+   FREYA_JIT_INLINE_MAX_CANDIDATES distinct informative
+   entries in program order. */
 typedef struct {
     int32_t function;
     int32_t slot;
     int capture;
-    ProvEntry entries[2];
+    ProvEntry entries[FREYA_JIT_INLINE_MAX_CANDIDATES];
     size_t count;
 } ProvCollect;
 
@@ -148,33 +154,34 @@ static int prov_informative(ProvEntry entry) {
     return entry.prov != -1 || entry.place >= 0;
 }
 
-static ProvPair prov_pair_empty(void) {
-    ProvPair pair;
-    memset(&pair, 0, sizeof pair);
-    return pair;
+static ProvSet prov_set_empty(void) {
+    ProvSet set;
+    memset(&set, 0, sizeof set);
+    return set;
 }
 
-/* Adds a resolved entry to a pair when it is informative
+/* Adds a resolved entry to a set when it is informative
    and distinct from the candidate already named. */
-static void prov_pair_add(ProvPair *pair, ProvEntry entry) {
+static void prov_set_add(ProvSet *set, ProvEntry entry) {
     size_t i;
-    if (!prov_informative(entry) || pair->count >= 2) {
+    if (!prov_informative(entry) ||
+        set->count >= FREYA_JIT_INLINE_MAX_CANDIDATES) {
         return;
     }
-    for (i = 0; i < pair->count; i++) {
-        if (pair->entries[i].prov == entry.prov &&
-            pair->entries[i].place == entry.place &&
-            pair->entries[i].dynamic == entry.dynamic) {
+    for (i = 0; i < set->count; i++) {
+        if (set->entries[i].prov == entry.prov &&
+            set->entries[i].place == entry.place &&
+            set->entries[i].dynamic == entry.dynamic) {
             return;
         }
     }
-    pair->entries[pair->count++] = entry;
+    set->entries[set->count++] = entry;
 }
 
-static void prov_pair_merge(ProvPair *pair, ProvPair other) {
+static void prov_set_merge(ProvSet *set, ProvSet other) {
     size_t i;
     for (i = 0; i < other.count; i++) {
-        prov_pair_add(pair, other.entries[i]);
+        prov_set_add(set, other.entries[i]);
     }
 }
 
@@ -182,25 +189,22 @@ static void provenance_scan(Provenance *provenance,
                             size_t function_index,
                             size_t max_stack,
                             const int32_t *depths,
-                            int32_t *candidates,
-                            int32_t *candidates2,
-                            int32_t *dynamic_candidates,
-                            int32_t *dynamic_candidates2,
+                            FreyaJitCandidates *candidates,
                             ProvCollect *collect,
                             ProvEntry *return_entries,
                             size_t return_capacity,
                             size_t *return_count,
                             unsigned nesting);
-static ProvPair provenance_resolve_pair(Provenance *provenance,
+static ProvSet provenance_resolve_set(Provenance *provenance,
                                         ProvEntry entry,
                                         unsigned nesting);
 static ProvEntry provenance_resolve(Provenance *provenance,
                                     ProvEntry entry,
                                     unsigned nesting);
-static ProvPair provenance_return_pair(Provenance *provenance,
+static ProvSet provenance_return_set(Provenance *provenance,
                                        size_t function_index,
                                        unsigned nesting);
-static ProvPair provenance_slot_pair(Provenance *provenance,
+static ProvSet provenance_slot_set(Provenance *provenance,
                                      int32_t function,
                                      int32_t slot, int capture,
                                      unsigned nesting);
@@ -481,37 +485,37 @@ static ProvEntry prov_place_set(Provenance *provenance,
    following call results through RETURN entries and
    parameter or capture slots through their filling sites.
    The return and slot chains are iterative
-   (provenance_return_pair, provenance_slot_pair); the
+   (provenance_return_set, provenance_slot_set); the
    nesting cap bounds only the C recursion through nested
    scans. */
-static ProvPair provenance_resolve_pair(Provenance *provenance,
+static ProvSet provenance_resolve_set(Provenance *provenance,
                                         ProvEntry entry,
                                         unsigned nesting) {
-    ProvPair pair = prov_pair_empty();
+    ProvSet set = prov_set_empty();
     size_t i;
     if (entry.prov >= 0 || entry.prov == -1) {
-        prov_pair_add(&pair, entry);
-        return pair;
+        prov_set_add(&set, entry);
+        return set;
     }
     if (entry.prov == PROV_PARAM || entry.prov == PROV_CAPTURE) {
         if (nesting > FREYA_JIT_PROVENANCE_MAX_NESTING) {
-            return pair;
+            return set;
         }
-        pair = provenance_slot_pair(provenance, entry.owner,
+        set = provenance_slot_set(provenance, entry.owner,
                                     entry.slot,
                                     entry.prov == PROV_CAPTURE,
                                     nesting);
     } else {
-        pair = provenance_return_pair(
+        set = provenance_return_set(
             provenance, (size_t)(-entry.prov - 2), nesting);
     }
     if (entry.place >= 0) {
-        for (i = 0; i < pair.count; i++) {
-            pair.entries[i].place = entry.place;
-            pair.entries[i].dynamic = entry.dynamic;
+        for (i = 0; i < set.count; i++) {
+            set.entries[i].place = entry.place;
+            set.entries[i].dynamic = entry.dynamic;
         }
     }
-    return pair;
+    return set;
 }
 
 /* The first candidate an entry names, for the scans that
@@ -519,10 +523,10 @@ static ProvPair provenance_resolve_pair(Provenance *provenance,
 static ProvEntry provenance_resolve(Provenance *provenance,
                                     ProvEntry entry,
                                     unsigned nesting) {
-    ProvPair pair =
-        provenance_resolve_pair(provenance, entry, nesting);
-    if (pair.count > 0) {
-        return pair.entries[0];
+    ProvSet set =
+        provenance_resolve_set(provenance, entry, nesting);
+    if (set.count > 0) {
+        return set.entries[0];
     }
     entry.prov = -1;
     return entry;
@@ -534,10 +538,7 @@ static ProvEntry provenance_resolve(Provenance *provenance,
    foreign or native callee has no chunk to scan. */
 static void provenance_scan_function(Provenance *provenance,
                                      size_t function_index,
-                                     int32_t *candidates,
-                                     int32_t *candidates2,
-                                     int32_t *dynamic_candidates,
-                                     int32_t *dynamic_candidates2,
+                                     FreyaJitCandidates *candidates,
                                      ProvCollect *collect,
                                      ProvEntry *return_entries,
                                      size_t return_capacity,
@@ -565,9 +566,8 @@ static void provenance_scan_function(Provenance *provenance,
                           &kind, &max_stack, depths) &&
         kind != FREYA_JIT_NONE) {
         provenance_scan(provenance, function_index, max_stack,
-                        depths, candidates, candidates2,
-                        dynamic_candidates, dynamic_candidates2,
-                        collect, return_entries, return_capacity,
+                        depths, candidates, collect,
+                        return_entries, return_capacity,
                         return_count, nesting);
     }
     free(depths);
@@ -578,7 +578,7 @@ typedef struct {
     ProvEntry entries[FREYA_JIT_PROVENANCE_MAX_RETURNS];
     size_t count;
     size_t next;
-    ProvPair result;
+    ProvSet result;
 } ProvFrame;
 
 /* The candidates a function RETURN carries, resolved
@@ -586,22 +586,23 @@ typedef struct {
    stack of functions whose RETURN entries call the next
    factory, so chain length costs heap, not C stack, and
    no layer cap loses the candidate. A frame accumulates
-   up to two distinct candidates across its RETURN
-   entries - a conditional factory returning two closures
-   names both - and a cycle contributes nothing. */
-static ProvPair provenance_return_pair(Provenance *provenance,
+   up to FREYA_JIT_INLINE_MAX_CANDIDATES distinct
+   candidates across its RETURN entries - a conditional
+   factory returning several closures names them all -
+   and a cycle contributes nothing. */
+static ProvSet provenance_return_set(Provenance *provenance,
                                        size_t function_index,
                                        unsigned nesting) {
     ProvFrame *stack = NULL;
     size_t stack_count = 0;
     size_t stack_capacity = 0;
-    ProvPair result = prov_pair_empty();
+    ProvSet result = prov_set_empty();
     if (function_index >= provenance->program->function_count ||
         provenance->resolved[function_index] == 1) {
         return result;
     }
     if (provenance->resolved[function_index] == 2) {
-        return provenance->return_pair[function_index];
+        return provenance->return_set[function_index];
     }
     for (;;) {
         ProvFrame *frame;
@@ -627,18 +628,19 @@ static ProvPair provenance_return_pair(Provenance *provenance,
             frame->function = target;
             frame->count = 0;
             frame->next = 0;
-            frame->result = prov_pair_empty();
+            frame->result = prov_set_empty();
             provenance->resolved[target] = 1;
             provenance_scan_function(
-                provenance, target, NULL, NULL, NULL, NULL, NULL,
-                frame->entries, FREYA_JIT_PROVENANCE_MAX_RETURNS,
-                &frame->count, nesting);
+                provenance, target, NULL, NULL, frame->entries,
+                FREYA_JIT_PROVENANCE_MAX_RETURNS, &frame->count,
+                nesting);
             continue;
         }
         frame = &stack[stack_count - 1];
-        if (frame->result.count >= 2 ||
+        if (frame->result.count >=
+                FREYA_JIT_INLINE_MAX_CANDIDATES ||
             frame->next >= frame->count) {
-            provenance->return_pair[frame->function] =
+            provenance->return_set[frame->function] =
                 frame->result;
             provenance->resolved[frame->function] = 2;
             result = frame->result;
@@ -646,7 +648,7 @@ static ProvPair provenance_return_pair(Provenance *provenance,
             if (stack_count == 0) {
                 break;
             }
-            prov_pair_merge(&stack[stack_count - 1].result,
+            prov_set_merge(&stack[stack_count - 1].result,
                             result);
             continue;
         }
@@ -659,9 +661,9 @@ static ProvPair provenance_return_pair(Provenance *provenance,
                 continue; /* cycle: try the next RETURN */
             }
             if (provenance->resolved[callee] == 2) {
-                prov_pair_merge(
+                prov_set_merge(
                     &frame->result,
-                    provenance->return_pair[callee]);
+                    provenance->return_set[callee]);
                 continue;
             }
             if (stack_count == stack_capacity) {
@@ -680,22 +682,22 @@ static ProvPair provenance_return_pair(Provenance *provenance,
             frame->function = callee;
             frame->count = 0;
             frame->next = 0;
-            frame->result = prov_pair_empty();
+            frame->result = prov_set_empty();
             provenance->resolved[callee] = 1;
             provenance_scan_function(
-                provenance, callee, NULL, NULL, NULL, NULL, NULL,
-                frame->entries, FREYA_JIT_PROVENANCE_MAX_RETURNS,
-                &frame->count, nesting);
+                provenance, callee, NULL, NULL, frame->entries,
+                FREYA_JIT_PROVENANCE_MAX_RETURNS, &frame->count,
+                nesting);
             continue;
         }
-        prov_pair_merge(&frame->result,
-                        provenance_resolve_pair(provenance, entry,
+        prov_set_merge(&frame->result,
+                        provenance_resolve_set(provenance, entry,
                                                 nesting + 1));
     }
     while (stack_count > 0) {
         ProvFrame *frame = &stack[--stack_count];
         if (provenance->resolved[frame->function] == 1) {
-            provenance->return_pair[frame->function] =
+            provenance->return_set[frame->function] =
                 frame->result;
             provenance->resolved[frame->function] = 2;
         }
@@ -795,43 +797,44 @@ static ProvSlot *provenance_slot_record(Provenance *provenance,
     record->slot = slot;
     record->capture = capture;
     record->state = 0;
-    record->pair = prov_pair_empty();
+    record->set = prov_set_empty();
     return record;
 }
 
 typedef struct {
     size_t record;
-    ProvEntry raw[2];
+    ProvEntry raw[FREYA_JIT_INLINE_MAX_CANDIDATES];
     size_t raw_count;
     size_t next;
     int collected;
-    ProvPair result;
+    ProvSet result;
 } ProvSlotFrame;
 
 /* The candidates a parameter or capture slot is filled
-   with: the first two distinct informative filling sites
-   in program order, resolved. A slot filled from another
-   slot follows the chain iteratively over an explicit
-   heap stack, each frame accumulating its own pair, so a
-   chain of any length costs heap, not C stack; a cycle
-   contributes nothing. A function called with two
-   different closures names both, and the splice site
-   guards for each in turn. */
-static ProvPair provenance_slot_pair(Provenance *provenance,
+   with: the first FREYA_JIT_INLINE_MAX_CANDIDATES
+   distinct informative filling sites in program order,
+   resolved. A slot filled from another slot follows the
+   chain iteratively over an explicit heap stack, each
+   frame accumulating its own set, so a chain of any
+   length costs heap, not C stack; a cycle contributes
+   nothing. A function called with several different
+   closures names them all, and the splice site guards
+   for each in turn. */
+static ProvSet provenance_slot_set(Provenance *provenance,
                                      int32_t function,
                                      int32_t slot, int capture,
                                      unsigned nesting) {
     ProvSlotFrame *stack = NULL;
     size_t stack_count = 0;
     size_t stack_capacity = 0;
-    ProvPair result = prov_pair_empty();
+    ProvSet result = prov_set_empty();
     ProvSlot *record = provenance_slot_record(provenance, function,
                                               slot, capture);
     if (record == NULL || record->state == 1) {
         return result;
     }
     if (record->state == 2) {
-        return record->pair;
+        return record->set;
     }
     for (;;) {
         ProvSlotFrame *frame;
@@ -858,7 +861,7 @@ static ProvPair provenance_slot_pair(Provenance *provenance,
             frame->raw_count = 0;
             frame->next = 0;
             frame->collected = 0;
-            frame->result = prov_pair_empty();
+            frame->result = prov_set_empty();
             record->state = 1;
             continue;
         }
@@ -876,7 +879,8 @@ static ProvPair provenance_slot_pair(Provenance *provenance,
             {
                 int32_t last_caller = -1;
                 for (i = 0; i < provenance->fill_count &&
-                            collect.count < 2;
+                            collect.count <
+                                FREYA_JIT_INLINE_MAX_CANDIDATES;
                      i++) {
                     ProvFillSite *site =
                         &provenance->fill_sites[i];
@@ -888,29 +892,29 @@ static ProvPair provenance_slot_pair(Provenance *provenance,
                     last_caller = site->caller;
                     provenance_scan_function(
                         provenance, (size_t)site->caller, NULL,
-                        NULL, NULL, NULL, &collect, NULL, 0,
-                        NULL, nesting + 1);
+                        &collect, NULL, 0, NULL, nesting + 1);
                 }
             }
             frame = &stack[stack_count - 1];
             frame->raw_count = collect.count;
-            frame->raw[0] = collect.entries[0];
-            frame->raw[1] = collect.entries[1];
+            memcpy(frame->raw, collect.entries,
+                   collect.count * sizeof *frame->raw);
             frame->collected = 1;
             continue;
         }
-        if (frame->result.count >= 2 ||
+        if (frame->result.count >=
+                FREYA_JIT_INLINE_MAX_CANDIDATES ||
             frame->next >= frame->raw_count) {
             ProvSlot *slot_record =
                 &provenance->slots[frame->record];
-            slot_record->pair = frame->result;
+            slot_record->set = frame->result;
             slot_record->state = 2;
             result = frame->result;
             stack_count--;
             if (stack_count == 0) {
                 break;
             }
-            prov_pair_merge(&stack[stack_count - 1].result,
+            prov_set_merge(&stack[stack_count - 1].result,
                             result);
             continue;
         }
@@ -924,8 +928,8 @@ static ProvPair provenance_slot_pair(Provenance *provenance,
                 continue;
             }
             if (next_record->state == 2) {
-                prov_pair_merge(&stack[stack_count - 1].result,
-                                next_record->pair);
+                prov_set_merge(&stack[stack_count - 1].result,
+                                next_record->set);
                 continue;
             }
             if (stack_count == stack_capacity) {
@@ -946,12 +950,12 @@ static ProvPair provenance_slot_pair(Provenance *provenance,
             frame->raw_count = 0;
             frame->next = 0;
             frame->collected = 0;
-            frame->result = prov_pair_empty();
+            frame->result = prov_set_empty();
             next_record->state = 1;
             continue;
         }
-        prov_pair_merge(&stack[stack_count - 1].result,
-                        provenance_resolve_pair(provenance, entry,
+        prov_set_merge(&stack[stack_count - 1].result,
+                        provenance_resolve_set(provenance, entry,
                                                 nesting + 1));
     }
     while (stack_count > 0) {
@@ -959,7 +963,7 @@ static ProvPair provenance_slot_pair(Provenance *provenance,
         ProvSlot *slot_record =
             &provenance->slots[frame->record];
         if (slot_record->state == 1) {
-            slot_record->pair = frame->result;
+            slot_record->set = frame->result;
             slot_record->state = 2;
         }
     }
@@ -971,7 +975,8 @@ static void prov_collect(ProvCollect *collect, int32_t function,
                          int32_t slot, int capture,
                          ProvEntry entry) {
     size_t i;
-    if (collect == NULL || collect->count >= 2 ||
+    if (collect == NULL ||
+        collect->count >= FREYA_JIT_INLINE_MAX_CANDIDATES ||
         collect->function != function ||
         collect->slot != slot || collect->capture != capture ||
         !prov_informative(entry)) {
@@ -988,20 +993,44 @@ static void prov_collect(ProvCollect *collect, int32_t function,
     collect->entries[collect->count++] = entry;
 }
 
+/* Records one distinct named candidate at a call site,
+   in the order provenance resolved it, into the site's
+   candidate arrays when the scan is naming candidates
+   for the caller being transformed. seen carries the
+   candidates already named at this site, so a set that
+   resolves two fillings to the same function names it
+   once and a later distinct filling still gets a guard. */
+static void prov_name_candidate(int32_t **arrays, size_t ip,
+                                int32_t named, int32_t *seen,
+                                size_t *seen_count) {
+    size_t i;
+    if (named < 0 ||
+        *seen_count >= FREYA_JIT_INLINE_MAX_CANDIDATES) {
+        return;
+    }
+    for (i = 0; i < *seen_count; i++) {
+        if (seen[i] == named) {
+            return;
+        }
+    }
+    seen[*seen_count] = named;
+    if (arrays != NULL && arrays[*seen_count] != NULL) {
+        arrays[*seen_count][ip] = named;
+    }
+    (*seen_count)++;
+}
+
 /* One provenance simulation over a function chunk. When
    candidates is non-NULL it receives the candidate closure
-   callee per CALL_VALUE offset, and dynamic_candidates the
-   candidate trait method per CALL_DYNAMIC offset, or -1.
-   When return_entries is non-NULL it receives the first
+   callees per CALL_VALUE offset and the candidate trait
+   methods per CALL_DYNAMIC offset, or -1. When
+   return_entries is non-NULL it receives the first
    informative RETURN entries in program order. */
 static void provenance_scan(Provenance *provenance,
                             size_t function_index,
                             size_t max_stack,
                             const int32_t *depths,
-                            int32_t *candidates,
-                            int32_t *candidates2,
-                            int32_t *dynamic_candidates,
-                            int32_t *dynamic_candidates2,
+                            FreyaJitCandidates *candidates,
                             ProvCollect *collect,
                             ProvEntry *return_entries,
                             size_t return_capacity,
@@ -1189,30 +1218,24 @@ static void provenance_scan(Provenance *provenance,
             ProvEntry entry = depth > argc
                                   ? prov[depth - argc - 1]
                                   : prov_unknown();
-            ProvPair pair = provenance_resolve_pair(
+            ProvSet set = provenance_resolve_set(
                 provenance, entry, nesting + 1);
-            int32_t candidate = -1;
+            int32_t seen[FREYA_JIT_INLINE_MAX_CANDIDATES];
+            size_t seen_count = 0;
+            int32_t candidate;
             size_t at;
-            for (at = 0; at < pair.count; at++) {
+            for (at = 0; at < set.count; at++) {
                 int32_t named =
-                    !pair.entries[at].dynamic &&
-                            pair.entries[at].prov >= 0
-                        ? pair.entries[at].prov
+                    !set.entries[at].dynamic &&
+                            set.entries[at].prov >= 0
+                        ? set.entries[at].prov
                         : -1;
-                if (named < 0) {
-                    continue;
-                }
-                if (candidate < 0) {
-                    candidate = named;
-                    if (candidates != NULL) {
-                        candidates[ip] = named;
-                    }
-                } else if (named != candidate &&
-                           candidates2 != NULL) {
-                    candidates2[ip] = named;
-                    break;
-                }
+                prov_name_candidate(
+                    candidates != NULL ? candidates->closure
+                                       : NULL,
+                    ip, named, seen, &seen_count);
             }
+            candidate = seen_count > 0 ? seen[0] : -1;
             if (candidate >= 0 && collect != NULL &&
                 !collect->capture && collect->slot >= 0 &&
                 collect->slot < argc && depth >= argc) {
@@ -1231,33 +1254,27 @@ static void provenance_scan(Provenance *provenance,
             ProvEntry entry = depth > argc
                                   ? prov[depth - argc - 1]
                                   : prov_unknown();
-            ProvPair pair = provenance_resolve_pair(
+            ProvSet set = provenance_resolve_set(
                 provenance, entry, nesting + 1);
-            int32_t candidate = -1;
+            int32_t seen[FREYA_JIT_INLINE_MAX_CANDIDATES];
+            size_t seen_count = 0;
+            int32_t candidate;
             size_t at;
-            for (at = 0; at < pair.count; at++) {
+            for (at = 0; at < set.count; at++) {
                 ProvEntry method;
                 int32_t named;
-                if (!pair.entries[at].dynamic) {
+                if (!set.entries[at].dynamic) {
                     continue;
                 }
-                method = prov_elem(provenance, pair.entries[at],
+                method = prov_elem(provenance, set.entries[at],
                                    slot, 1, nesting + 1);
                 named = method.prov >= 0 ? method.prov : -1;
-                if (named < 0) {
-                    continue;
-                }
-                if (candidate < 0) {
-                    candidate = named;
-                    if (dynamic_candidates != NULL) {
-                        dynamic_candidates[ip] = named;
-                    }
-                } else if (named != candidate &&
-                           dynamic_candidates2 != NULL) {
-                    dynamic_candidates2[ip] = named;
-                    break;
-                }
+                prov_name_candidate(
+                    candidates != NULL ? candidates->dynamic
+                                       : NULL,
+                    ip, named, seen, &seen_count);
             }
+            candidate = seen_count > 0 ? seen[0] : -1;
             if (candidate >= 0 && collect != NULL &&
                 !collect->capture && collect->slot > 0 &&
                 collect->slot <= argc && depth >= argc) {
@@ -1801,73 +1818,73 @@ static void provenance_scan(Provenance *provenance,
 
 /* Candidate closure callees per CALL_VALUE offset and
    candidate trait methods per CALL_DYNAMIC offset in the
-   caller, first and second distinct candidate or -1.
-   Returns 0 when no candidate array is available. */
+   caller, up to FREYA_JIT_INLINE_MAX_CANDIDATES distinct
+   candidates in filling program order, or -1. Returns 0
+   when no candidate array is available. */
+void freya_jit_candidates_free(FreyaJitCandidates *candidates) {
+    size_t i;
+    if (candidates == NULL) {
+        return;
+    }
+    for (i = 0; i < FREYA_JIT_INLINE_MAX_CANDIDATES; i++) {
+        free(candidates->closure[i]);
+        free(candidates->dynamic[i]);
+        candidates->closure[i] = NULL;
+        candidates->dynamic[i] = NULL;
+    }
+}
+
 int freya_jit_closure_candidates(
     const FreyaCompiledProgram *program, size_t function_index,
     size_t caller_max_stack, const int32_t *caller_depths,
-    int32_t **candidates_out, int32_t **candidates2_out,
-    int32_t **dynamic_candidates_out,
-    int32_t **dynamic_candidates2_out) {
+    FreyaJitCandidates *candidates_out) {
     const FreyaChunk *chunk =
         &program->functions[function_index].chunk;
     Provenance provenance;
-    int32_t *candidates;
-    int32_t *candidates2;
-    int32_t *dynamic_candidates;
-    int32_t *dynamic_candidates2;
     size_t i;
-    *candidates_out = NULL;
-    *candidates2_out = NULL;
-    *dynamic_candidates_out = NULL;
-    *dynamic_candidates2_out = NULL;
+    size_t k;
+    memset(candidates_out, 0, sizeof *candidates_out);
     if (caller_depths == NULL || chunk->count == 0) {
         return 0;
     }
-    candidates =
-        (int32_t *)malloc(chunk->count * sizeof *candidates);
-    candidates2 =
-        (int32_t *)malloc(chunk->count * sizeof *candidates2);
-    dynamic_candidates = (int32_t *)malloc(
-        chunk->count * sizeof *dynamic_candidates);
-    dynamic_candidates2 = (int32_t *)malloc(
-        chunk->count * sizeof *dynamic_candidates2);
+    for (k = 0; k < FREYA_JIT_INLINE_MAX_CANDIDATES; k++) {
+        candidates_out->closure[k] = (int32_t *)malloc(
+            chunk->count * sizeof *candidates_out->closure[k]);
+        candidates_out->dynamic[k] = (int32_t *)malloc(
+            chunk->count * sizeof *candidates_out->dynamic[k]);
+        if (candidates_out->closure[k] == NULL ||
+            candidates_out->dynamic[k] == NULL) {
+            freya_jit_candidates_free(candidates_out);
+            return 0;
+        }
+        for (i = 0; i < chunk->count; i++) {
+            candidates_out->closure[k][i] = -1;
+            candidates_out->dynamic[k][i] = -1;
+        }
+    }
     memset(&provenance, 0, sizeof provenance);
     provenance.program = program;
-    provenance.return_pair = (ProvPair *)malloc(
+    provenance.return_set = (ProvSet *)malloc(
         (program->function_count == 0 ? 1
                                       : program->function_count) *
-        sizeof *provenance.return_pair);
+        sizeof *provenance.return_set);
     provenance.resolved = (uint8_t *)calloc(
         program->function_count == 0 ? 1
                                      : program->function_count,
         sizeof *provenance.resolved);
-    if (candidates == NULL || candidates2 == NULL ||
-        dynamic_candidates == NULL ||
-        dynamic_candidates2 == NULL ||
-        provenance.return_pair == NULL ||
+    if (provenance.return_set == NULL ||
         provenance.resolved == NULL) {
-        free(candidates);
-        free(candidates2);
-        free(dynamic_candidates);
-        free(dynamic_candidates2);
-        free(provenance.return_pair);
+        freya_jit_candidates_free(candidates_out);
+        free(provenance.return_set);
         free(provenance.resolved);
         return 0;
     }
-    for (i = 0; i < chunk->count; i++) {
-        candidates[i] = -1;
-        candidates2[i] = -1;
-        dynamic_candidates[i] = -1;
-        dynamic_candidates2[i] = -1;
-    }
     for (i = 0; i < program->function_count; i++) {
-        provenance.return_pair[i] = prov_pair_empty();
+        provenance.return_set[i] = prov_set_empty();
     }
     provenance_scan(&provenance, function_index,
-                    caller_max_stack, caller_depths, candidates,
-                    candidates2, dynamic_candidates,
-                    dynamic_candidates2, NULL, NULL, 0, NULL, 0);
+                    caller_max_stack, caller_depths,
+                    candidates_out, NULL, NULL, 0, NULL, 0);
     for (i = 0; i < provenance.place_count; i++) {
         free(provenance.places[i].elems);
         free(provenance.places[i].keys);
@@ -1875,12 +1892,7 @@ int freya_jit_closure_candidates(
     free(provenance.places);
     free(provenance.slots);
     free(provenance.fill_sites);
-    free(provenance.return_pair);
+    free(provenance.return_set);
     free(provenance.resolved);
-    *candidates_out = candidates;
-    *candidates2_out = candidates2;
-    *dynamic_candidates_out = dynamic_candidates;
-    *dynamic_candidates2_out = dynamic_candidates2;
     return 1;
 }
-
