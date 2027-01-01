@@ -2958,9 +2958,10 @@ static void emit_boolean_store(Gen *gen, uint32_t value,
    and tail load past them - an integer-payload or u64
    key through the same splitmix64 arithmetic), and a
    candidate key compared by identity, length, and bytes
-   for a string of 4 bytes or more (the overlapping loads
-   to 16 bytes, then 8-byte chunks under the same final
-   overlapping pair) or by payload for an integer key.
+   for a string (byte loads under 4 bytes, the overlapping
+   loads to 16 bytes, then 8-byte chunks under the same
+   final overlapping pair) or by payload for an integer
+   key.
    A new entry appends at the used end with the counts,
    live length, and bucket slot the C insert writes, in
    insertion order;
@@ -2973,8 +2974,7 @@ static void emit_boolean_store(Gen *gen, uint32_t value,
    with the operands intact, before any mutation: a queued
    finalizer or an active sort comparator (the helper is
    the safepoint and the mutation guard), a key whose hash
-   is not flat, a candidate of another kind,
-   a string candidate under 4 bytes, a
+   is not flat, a candidate of another kind, a
    mutating receiver that is neither SHARED nor the
    writeback slot's own object at refcount two (the
    copy-on-write clone is the helper's), a release that
@@ -3385,11 +3385,12 @@ static int emit_collection_probe_inline(
         cont[cont_count++] = emit_jmp(gen);
         patch_here(gen, string_eq);
         /* String candidate: identity, then length, then the
-           bytes - the overlapping head and tail loads
-           string_bytes_equal makes for 4 to 16 bytes, and
-           past 16 the chunk loop below under the same
-           final overlapping pair. The entry pointer and
-           the remembered tombstone ride the stack while rax,
+           bytes - byte loads under 4 bytes, the overlapping
+           head and tail loads string_bytes_equal makes for
+           4 to 16 bytes, and past 16 the chunk loop below
+           under the same final overlapping pair. The entry
+           pointer and the remembered tombstone ride the
+           stack while rax,
            rcx, and r8 compare; every exit restores them
            before branching, so the helper still sees the
            operands and a balanced stack. */
@@ -3426,9 +3427,9 @@ static int emit_collection_probe_inline(
             EMIT(gen, 0x49, 0x83, 0xf8, 0x04);
             /* cmp r8, 4 */
             {
-                size_t helper2b = emit_jcc(gen, 0x82);
-                /* jb helper2 (shorter bytes compare in the
-                   helper) */
+                size_t short_eq = emit_jcc(gen, 0x82);
+                /* jb short_eq (under 4 bytes compare by
+                   byte loads below) */
                 EMIT(gen, 0x50); /* push rax (entry string) */
                 EMIT(gen, 0x8b, 0x40, 0x20);
                 /* mov eax, [rax+32] (head) */
@@ -3443,11 +3444,75 @@ static int emit_collection_probe_inline(
                 /* cmp eax, [rcx+r8+28] */
                 cont3[1] = emit_jcc(gen, 0x85); /* jne cont3 */
                 found3 = emit_jmp(gen);
-                patch_here(gen, helper2b);
-                /* Land on helper2's cleanup below. */
-                EMIT(gen, 0x41, 0x58); /* pop r8 */
-                EMIT(gen, 0x58);       /* pop rax */
-                helper[helper_count++] = emit_jmp(gen);
+                patch_here(gen, short_eq);
+                /* Under 4 bytes at equal length: the first
+                   byte, the last byte past one, and the
+                   middle byte at three compare every byte
+                   with no load leaving the string, where an
+                   overlapping word load would read past
+                   the end. The exits restore the tombstone
+                   and entry exactly as the found2 and cont2
+                   cleanups below do. */
+                {
+                    size_t short_found[3];
+                    size_t short_cont[3];
+                    size_t short_i;
+                    /* The byte loads land in eax, so the
+                       entry string rides the stack and
+                       reloads before each load past the
+                       first, as in the 4-to-7 path. */
+                    EMIT(gen, 0x50); /* push rax (entry string) */
+                    EMIT(gen, 0x4d, 0x85, 0xc0);
+                    /* test r8, r8 */
+                    short_found[0] = emit_jcc(gen, 0x84);
+                    /* je short_found (empty) */
+                    EMIT(gen, 0x0f, 0xb6, 0x40, 0x20);
+                    /* movzx eax, byte [rax+32] */
+                    EMIT(gen, 0x3a, 0x41, 0x20);
+                    /* cmp al, [rcx+32] */
+                    short_cont[0] = emit_jcc(gen, 0x85);
+                    /* jne short_cont */
+                    EMIT(gen, 0x49, 0x83, 0xf8, 0x02);
+                    /* cmp r8, 2 */
+                    short_found[1] = emit_jcc(gen, 0x82);
+                    /* jb short_found (one byte) */
+                    EMIT(gen, 0x48, 0x8b, 0x04, 0x24);
+                    /* mov rax, [rsp] (entry string) */
+                    EMIT(gen, 0x42, 0x0f, 0xb6, 0x44, 0x00,
+                         0x1f);
+                    /* movzx eax, byte [rax+r8+31] */
+                    EMIT(gen, 0x42, 0x3a, 0x44, 0x01, 0x1f);
+                    /* cmp al, [rcx+r8+31] */
+                    short_cont[1] = emit_jcc(gen, 0x85);
+                    /* jne short_cont */
+                    EMIT(gen, 0x49, 0x83, 0xf8, 0x03);
+                    /* cmp r8, 3 */
+                    short_found[2] = emit_jcc(gen, 0x82);
+                    /* jb short_found (two bytes) */
+                    EMIT(gen, 0x48, 0x8b, 0x04, 0x24);
+                    /* mov rax, [rsp] (entry string) */
+                    EMIT(gen, 0x0f, 0xb6, 0x40, 0x21);
+                    /* movzx eax, byte [rax+33] */
+                    EMIT(gen, 0x3a, 0x41, 0x21);
+                    /* cmp al, [rcx+33] */
+                    short_cont[2] = emit_jcc(gen, 0x85);
+                    /* jne short_cont */
+                    for (short_i = 0; short_i < 3; short_i++) {
+                        patch_here(gen, short_found[short_i]);
+                    }
+                    EMIT(gen, 0x48, 0x83, 0xc4, 0x08);
+                    /* add rsp, 8 (drop entry string) */
+                    EMIT(gen, 0x41, 0x58); /* pop r8 */
+                    EMIT(gen, 0x58);       /* pop rax */
+                    found[found_count++] = emit_jmp(gen);
+                    for (short_i = 0; short_i < 3; short_i++) {
+                        patch_here(gen, short_cont[short_i]);
+                    }
+                    EMIT(gen, 0x48, 0x83, 0xc4, 0x08);
+                    EMIT(gen, 0x41, 0x58); /* pop r8 */
+                    EMIT(gen, 0x58);       /* pop rax */
+                    cont[cont_count++] = emit_jmp(gen);
+                }
             }
             patch_here(gen, eq8);
             EMIT(gen, 0x50); /* push rax (entry string) */

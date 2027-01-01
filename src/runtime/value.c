@@ -1196,6 +1196,137 @@ static void release_fields_container(FreyaValue value,
     }
 }
 
+/* Whether releasing this value finishes with no reentrancy
+   at all: a scalar owns nothing and a string only
+   decrements and pools, and an inline enum over either
+   does the same. An array-like child is excluded even
+   when another owner keeps it alive, because its
+   decrement buffers it as a possible cycle root and can
+   run a collection, which could drop a later sibling to
+   its last owner; the bulk walk below therefore never
+   pre-scans a shape whose release could change under it. */
+static int release_bulk_leaf(FreyaValue value) {
+    if (value.kind <= FREYA_TYPE_STRING ||
+        value.kind == FREYA_TYPE_RANGE ||
+        value.kind == FREYA_TYPE_PTR) {
+        return 1;
+    }
+    if (value.kind == FREYA_TYPE_ENUM &&
+        freya_value_enum_is_inline(&value)) {
+        FreyaValue payload =
+            freya_value_enum_payload_borrowed(&value);
+        return payload.kind <= FREYA_TYPE_STRING ||
+               payload.kind == FREYA_TYPE_PTR;
+    }
+    return 0;
+}
+
+static void release_bulk_leaf_value(FreyaValue value) {
+    if (value.kind == FREYA_TYPE_STRING) {
+        if (value.string->refcount < FREYA_REFCOUNT_IMMORTAL &&
+            --value.string->refcount == 0) {
+            pool_free_string(value.string);
+        }
+        return;
+    }
+    if (value.kind == FREYA_TYPE_ENUM) {
+        release_bulk_leaf_value(
+            freya_value_enum_payload_borrowed(&value));
+    }
+}
+
+/* Tears down a bare array, map, or set whose items are
+   bulk leaves or tuples of bulk leaves - an entries
+   snapshot, a keys snapshot, a string-to-scalar map -
+   in one reverse pass with no worklist frame per tuple,
+   in exactly the frame walk's order: items in reverse,
+   tuple fields in reverse, tuple storage pooled after
+   its fields, the array pooled last. Tuples sharing one
+   slab drop the slab count by their number once, after
+   every field, where the frame walk's last sibling
+   pooled it at the same point; a slab a popped tuple
+   still names stays alive by the same arithmetic. Any
+   other shape returns 0 untouched for the frame walk,
+   and the scan stops at its first such item, so a
+   container that must descend pays one item check. */
+static int release_bulk_array(FreyaValue value) {
+    size_t length;
+    size_t i;
+    size_t slab_tuples = 0;
+    const FreyaValue *slab_base = NULL;
+    int uniform_slab = 1;
+    int any_release = 0;
+    if (value.kind != FREYA_TYPE_ARRAY &&
+        value.kind != FREYA_TYPE_MAP &&
+        value.kind != FREYA_TYPE_SET) {
+        return 0;
+    }
+    length = value.array->length;
+    for (i = 0; i < length; i++) {
+        FreyaValue item = value.array->items[i];
+        size_t j;
+        if (item.kind != FREYA_TYPE_TUPLE) {
+            if (!release_bulk_leaf(item)) {
+                return 0;
+            }
+            if (item.kind == FREYA_TYPE_STRING ||
+                item.kind == FREYA_TYPE_ENUM) {
+                any_release = 1;
+            }
+            continue;
+        }
+        any_release = 1;
+        for (j = 0; j < item.tuple_length; j++) {
+            if (!release_bulk_leaf(item.tuple_fields[j])) {
+                return 0;
+            }
+        }
+        if (item.value_aux == 0) {
+            uniform_slab = 0;
+            continue;
+        }
+        slab_tuples++;
+        if (slab_base == NULL) {
+            slab_base = item.tuple_fields - item.value_aux;
+        } else if (item.tuple_fields - item.value_aux !=
+                   slab_base) {
+            uniform_slab = 0;
+        }
+    }
+    if (any_release) {
+        i = length;
+        while (i > 0) {
+            FreyaValue item;
+            i--;
+            item = value.array->items[i];
+            if (item.kind != FREYA_TYPE_TUPLE) {
+                release_bulk_leaf_value(item);
+                continue;
+            }
+            {
+                size_t j = item.tuple_length;
+                while (j > 0) {
+                    j--;
+                    release_bulk_leaf_value(
+                        item.tuple_fields[j]);
+                }
+            }
+            if (!uniform_slab) {
+                freya_runtime_pool_tuple_storage(item);
+            }
+        }
+        if (uniform_slab && slab_tuples > 0) {
+            TupleSlab *slab = (TupleSlab *)slab_base;
+            slab->refcount -= slab_tuples;
+            if (slab->refcount == 0) {
+                freya_runtime_pool_slots(slab, slab->slots);
+            }
+        }
+    }
+    freya_runtime_pool_array(value.array);
+    return 1;
+}
+
 /* Begins tearing down a container whose storage this release
    owns outright: an array-like object whose count already
    reached zero, or struct, tuple, or slotted-enum storage.
@@ -1207,6 +1338,9 @@ static void release_begin_container(FreyaValue value) {
         freya_gc_on_array_free(value.array);
         if (freya_gc_extract_generator_drop(value.array,
                                             value.kind)) {
+            return;
+        }
+        if (release_bulk_array(value)) {
             return;
         }
         release_push_frame(value, value.array->length);

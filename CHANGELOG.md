@@ -24,6 +24,24 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- The map snapshot lifecycle no longer pays per tuple
+  past the entries slab: cloning an array of tuples -
+  an `entries()` snapshot above all - builds a fresh
+  slab of its own instead of a private field allocation
+  per tuple, the snapshot, clone, and keys paths copy
+  their slots in bulk and retain them in place, a bare
+  array, map, or set of scalar, string, or tuple leaves
+  tears down in one reverse pass with a shared slab
+  count dropped once, and `clear` skips the release
+  call for slots that own nothing. A place write
+  through a clone's tuple fields lands in the clone
+  alone, exactly as the private copies kept it. The
+  JIT collection probe also compares a string
+  candidate under 4 bytes by byte loads on x86-64 and
+  ARM64 instead of falling back to the helper for the
+  whole operation, every byte compared with no load
+  leaving the string.
+
 - A mutable-self trait method inlined at a dynamic call
   whose body is a narrow leaf over a structure with heap
   fields now borrows the concrete value instead of
