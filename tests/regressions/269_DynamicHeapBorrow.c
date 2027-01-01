@@ -673,9 +673,9 @@ void test_regression_269_dynamic_heap_borrow(void) {
         "END FUNCTION main\n",
         "1\nx 19999\n", "division by zero", 0);
 
-    /* More heap fields than the snapshot bound, and a
-       store through a heap field, keep the retained copy
-       with exact results. */
+    /* Five heap fields, and a store through a heap
+       field, keep exact results; the snapshot bound
+       itself is regression 276. */
     expect_matches_vm(
         "PRIVATE TRAIT Bump:\n"
         "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: SELF) "

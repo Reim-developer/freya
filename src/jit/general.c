@@ -110,14 +110,21 @@ static void emit_helper_call(Gen *gen, uintptr_t helper,
     uint32_t error_offset;
     freya_jit_error_site(gen, bc_offset, &error_function,
                          &error_offset);
-    if (error_function != gen->function_index) {
-        /* Inlined body: attribute the helper's span and chunk
-           operands to the callee (frame field at 144, index
-           plus one; the helper consumes and clears it). */
-        EMIT(gen, 0x49, 0xc7, 0x85); /* mov qword [r13+144], imm32 */
-        freya_emit_u32(&gen->code, 144);
-        freya_emit_u32(&gen->code, error_function + 1);
-    }
+    /* Attribute the helper's span and chunk operands to
+       the function the instruction came from: an inlined
+       callee by index plus one in the frame field at 144,
+       the frame's own function as zero. The store is
+       unconditional because a helper that reads no span -
+       the finalizer drain at a splice entry, a yield -
+       leaves the field as it found it, and a stale callee
+       attribution would pair the next caller helper with
+       the callee chunk at a caller offset. */
+    EMIT(gen, 0x49, 0xc7, 0x85); /* mov qword [r13+144], imm32 */
+    freya_emit_u32(&gen->code, 144);
+    freya_emit_u32(&gen->code,
+                   error_function != gen->function_index
+                       ? error_function + 1
+                       : 0);
     bc_offset = error_offset;
     EMIT(gen, 0x49, 0x8b, 0x45, 0x58); /* mov rax, [r13+88] */
     EMIT(gen, 0x48, 0xc7, 0x00);       /* mov qword [rax], count */
