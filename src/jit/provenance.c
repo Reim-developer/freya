@@ -66,11 +66,25 @@
    only genuinely nested resolution (a candidate named
    inside a scan that a resolution started) recurses,
    bounded by the nesting
-   cap below at the price of a lost candidate. */
+   cap below at the price of a lost candidate. A place
+   read through a value with several fillings - the
+   dynamic field of a trait method whose self slot
+   several concrete values fill, each holding a
+   different inner type - merges the element of every
+   filling into one candidate set entry, ordered and
+   selected by the same filling frequency, so the inner
+   call splices behind chained guards for every named
+   inner type instead of only the first filling's; an
+   element read at an unknown index or map key merges
+   every element the same way. Place descriptors compare
+   recursively, so two constructions of the same outer
+   value coalesce into one frequent filling instead of
+   spending a guard each. */
 typedef struct {
     /* >= 0: closure or trait method function index.
        -1: unknown. <= -2: call result of -(prov + 2).
-       PROV_PARAM / PROV_CAPTURE: the owner slot below. */
+       PROV_PARAM / PROV_CAPTURE: the owner slot below.
+       PROV_SET: owner indexes the candidate set arena. */
     int32_t prov;
     int32_t owner;
     int32_t slot;
@@ -102,6 +116,7 @@ typedef struct {
 
 #define PROV_PARAM (-1000000000)
 #define PROV_CAPTURE (-1000000001)
+#define PROV_SET (-1000000002)
 #define FREYA_JIT_PROVENANCE_MAX_NESTING 64
 #define FREYA_JIT_PROVENANCE_MAX_ELEMS 256
 /* RETURN entries one factory scan collects: past the
@@ -137,6 +152,14 @@ typedef struct {
     ProvSet set;
 } ProvSlot;
 
+typedef struct {
+    ProvSet set;
+    /* The expanded candidates, memoized once resolved
+       without the nesting cap cutting expansion short. */
+    ProvSet resolved;
+    uint8_t state; /* 0 unknown, 1 resolving, 2 resolved */
+} ProvSetRecord;
+
 /* One site that can fill a parameter or capture slot: a
    direct or method call of target in caller, a
    MAKE_CLOSURE of target when capture is one, or a
@@ -161,6 +184,21 @@ typedef struct {
     ProvSlot *slots;
     size_t slot_count;
     size_t slot_capacity;
+    /* Candidate sets a PROV_SET entry names: the merged
+       elements of a place read through several fillings.
+       Entries inside a set may name earlier sets, never
+       the set itself, so expansion is a DAG walk bounded
+       by the nesting cap. Each set memoizes its expanded
+       candidates, so a shared set DAG expands once per
+       set instead of once per path through it. */
+    ProvSetRecord *sets;
+    size_t set_count;
+    size_t set_capacity;
+    /* Resolutions cut short by the nesting cap or a
+       cycle reentry; a set whose expansion cut one short
+       does not memoize, so a later expansion outside the
+       cap or cycle still names every candidate. */
+    size_t cap_hits;
     /* Filling-site index over the whole program, built
        once on the first slot search: a search for every
        filling scans the whole program when only one
@@ -249,6 +287,12 @@ static void prov_set_sort(ProvSet *set) {
     }
 }
 
+static int prov_entry_same_budget(Provenance *provenance,
+                                  ProvEntry left,
+                                  ProvEntry right,
+                                  unsigned depth,
+                                  size_t *budget);
+
 /* Whether two place descriptors name the same filling:
    the same element candidates in the same slots, with
    the same map keys. Each construction site builds its
@@ -257,10 +301,19 @@ static void prov_set_sort(ProvSet *set) {
    the same vtable; comparing descriptors by index
    would count that filling twice as two candidates
    and never as one frequent filling. Element places
-   compare by index, so only a descriptor whose nested
-   places are the very same descriptors merges. */
-static int prov_place_equal(Provenance *provenance,
-                            int32_t left, int32_t right) {
+   compare recursively, so two constructions of the
+   same outer value - a structure holding a dynamic
+   field of one concrete type - coalesce into one
+   frequent filling instead of spending a guard each
+   and crowding a different inner type out of the set.
+   The walk is bounded in depth and in descriptors
+   compared: past either bound the descriptors read as
+   different fillings, which costs a guard, never a
+   wrong candidate. */
+static int prov_place_equal_budget(Provenance *provenance,
+                                   int32_t left, int32_t right,
+                                   unsigned depth,
+                                   size_t *budget) {
     ProvPlace *a;
     ProvPlace *b;
     size_t i;
@@ -269,9 +322,11 @@ static int prov_place_equal(Provenance *provenance,
     }
     if (left < 0 || right < 0 ||
         (size_t)left >= provenance->place_count ||
-        (size_t)right >= provenance->place_count) {
+        (size_t)right >= provenance->place_count ||
+        depth > 32 || *budget == 0) {
         return 0;
     }
+    (*budget)--;
     a = &provenance->places[left];
     b = &provenance->places[right];
     if (a->count != b->count ||
@@ -279,9 +334,9 @@ static int prov_place_equal(Provenance *provenance,
         return 0;
     }
     for (i = 0; i < a->count; i++) {
-        if (a->elems[i].prov != b->elems[i].prov ||
-            a->elems[i].place != b->elems[i].place ||
-            a->elems[i].dynamic != b->elems[i].dynamic) {
+        if (!prov_entry_same_budget(provenance, a->elems[i],
+                                    b->elems[i], depth + 1,
+                                    budget)) {
             return 0;
         }
         if (a->keys != NULL &&
@@ -301,13 +356,28 @@ static int prov_place_equal(Provenance *provenance,
     return 1;
 }
 
-/* Whether two entries name the same candidate filling. */
+/* Whether two entries name the same candidate filling.
+   The owner and slot distinguish parameter, capture,
+   and candidate set entries, whose prov alone does not
+   name the filling. */
+static int prov_entry_same_budget(Provenance *provenance,
+                                  ProvEntry left,
+                                  ProvEntry right,
+                                  unsigned depth,
+                                  size_t *budget) {
+    return left.prov == right.prov &&
+           left.owner == right.owner &&
+           left.slot == right.slot &&
+           left.dynamic == right.dynamic &&
+           prov_place_equal_budget(provenance, left.place,
+                                   right.place, depth, budget);
+}
+
 static int prov_entry_same(Provenance *provenance,
                            ProvEntry left, ProvEntry right) {
-    return left.prov == right.prov &&
-           left.dynamic == right.dynamic &&
-           prov_place_equal(provenance, left.place,
-                            right.place);
+    size_t budget = 256;
+    return prov_entry_same_budget(provenance, left, right, 0,
+                                  &budget);
 }
 
 /* Adds a resolved entry to a set when it is informative.
@@ -395,6 +465,44 @@ static void prov_set_merge_entry(Provenance *provenance,
                                    prov_weight(entry));
     }
     prov_set_merge(provenance, set, resolved);
+}
+
+/* The entry naming one merged candidate set: the entry
+   itself when the set names one candidate, a PROV_SET
+   entry into the set arena when it names several, and
+   unknown when it names none. On allocation failure
+   the most frequent candidate still names, so the set
+   degrades to the single candidate the scan named
+   before sets existed. */
+static ProvEntry prov_entry_from_set(Provenance *provenance,
+                                     ProvSet set) {
+    ProvEntry entry;
+    if (set.count == 0) {
+        return prov_unknown();
+    }
+    if (set.count == 1) {
+        return set.entries[0];
+    }
+    if (provenance->set_count == provenance->set_capacity) {
+        size_t capacity = provenance->set_capacity == 0
+                              ? 16
+                              : provenance->set_capacity * 2;
+        ProvSetRecord *grown = (ProvSetRecord *)realloc(
+            provenance->sets, capacity * sizeof *grown);
+        if (grown == NULL) {
+            return set.entries[0];
+        }
+        provenance->sets = grown;
+        provenance->set_capacity = capacity;
+    }
+    provenance->sets[provenance->set_count].set = set;
+    provenance->sets[provenance->set_count].resolved =
+        prov_set_empty();
+    provenance->sets[provenance->set_count].state = 0;
+    entry = prov_unknown();
+    entry.prov = PROV_SET;
+    entry.owner = (int32_t)provenance->set_count++;
+    return entry;
 }
 
 static void provenance_scan(Provenance *provenance,
@@ -506,82 +614,151 @@ static int prov_key_known(ProvEntry entry) {
     return entry.has_const || entry.has_const_str;
 }
 
-/* The candidate an entry names, or -1. */
-static int32_t prov_candidate(Provenance *provenance,
-                              ProvEntry entry, unsigned nesting) {
-    ProvEntry resolved =
-        provenance_resolve(provenance, entry, nesting);
-    if (resolved.dynamic) {
-        return -1;
+/* Adds one element entry to a merged set, weighed by
+   the filling frequency of the place it was read from,
+   so an inner type held by a frequent outer filling
+   guards ahead of one held by a filling seen once. */
+static void prov_set_add_elem(Provenance *provenance,
+                              ProvSet *set, ProvEntry elem,
+                              uint32_t base_weight) {
+    size_t i;
+    elem.weight = prov_weight_product(base_weight,
+                                      prov_weight(elem));
+    if (prov_informative(elem)) {
+        prov_set_add(provenance, set, elem);
+        return;
     }
-    return resolved.prov >= 0 ? resolved.prov : -1;
+    if (!elem.has_const && !elem.has_const_str) {
+        return;
+    }
+    /* A constant element - an index or map key read out
+       of a structure field - names no candidate, but a
+       read through one filling, or several fillings
+       holding the same constant, keeps the constant the
+       single-filling read returned. Distinct constants
+       merge into a set whose expansion names nothing,
+       which reads as unknown, as it should. */
+    for (i = 0; i < set->count; i++) {
+        ProvEntry seen = set->entries[i];
+        if (!prov_informative(seen) &&
+            seen.has_const == elem.has_const &&
+            seen.const_int == elem.const_int &&
+            seen.has_const_str == elem.has_const_str &&
+            seen.const_str_len == elem.const_str_len &&
+            (!elem.has_const_str ||
+             memcmp(seen.const_str, elem.const_str,
+                    elem.const_str_len) == 0)) {
+            set->entries[i].weight = prov_weight_sum(
+                prov_weight(seen), elem.weight);
+            prov_set_sort(set);
+            return;
+        }
+    }
+    if (set->count < FREYA_JIT_INLINE_MAX_CANDIDATES) {
+        set->entries[set->count++] = elem;
+        prov_set_sort(set);
+        return;
+    }
+    {
+        size_t least = 0;
+        for (i = 1; i < set->count; i++) {
+            if (prov_weight(set->entries[i]) <=
+                prov_weight(set->entries[least])) {
+                least = i;
+            }
+        }
+        if (elem.weight > prov_weight(set->entries[least])) {
+            set->entries[least] = elem;
+            prov_set_sort(set);
+        }
+    }
 }
 
-/* The entry at one place element, or unknown. An unknown
-   index names the common candidate when every element
-   resolves to the same closure - an array of counters
-   indexed by a variable - and nothing otherwise. */
+/* The entry at one place element, merged over every
+   filling the base value resolves to: a trait method
+   whose self slot several concrete values fill, each
+   holding a different inner dynamic type in the field
+   read here, names every inner type as one candidate
+   set instead of only the first filling's, and the
+   call site guards for each in filling-frequency
+   order. An unknown index merges every element the
+   same way - an array of counters indexed by a
+   variable names the counters it holds, most frequent
+   first - where only a common candidate named before.
+   A filling with no place, or no element at the index,
+   contributes nothing; the guard covers the value it
+   actually holds. */
 static ProvEntry prov_elem(Provenance *provenance, ProvEntry entry,
                            int64_t index, int index_known,
                            unsigned nesting) {
-    ProvEntry resolved =
-        provenance_resolve(provenance, entry, nesting);
-    ProvPlace *place;
-    if (resolved.place < 0) {
-        return prov_unknown();
-    }
-    place = &provenance->places[resolved.place];
-    if (index_known) {
-        if (index < 0 || (uint64_t)index >= place->count) {
-            return prov_unknown();
-        }
-        return place->elems[index];
-    }
-    if (place->count > 0) {
-        /* Resolution can grow the descriptor arena and move
-           it; the element array itself never moves. */
-        ProvEntry *elems = place->elems;
-        size_t count = place->count;
-        int32_t candidate =
-            prov_candidate(provenance, elems[0], nesting + 1);
+    ProvSet bases =
+        provenance_resolve_set(provenance, entry, nesting);
+    ProvSet result = prov_set_empty();
+    size_t at;
+    for (at = 0; at < bases.count; at++) {
+        ProvEntry base = bases.entries[at];
+        ProvPlace *place;
         size_t i;
-        if (candidate < 0) {
-            return prov_unknown();
+        if (base.place < 0 ||
+            (size_t)base.place >= provenance->place_count) {
+            continue;
         }
-        for (i = 1; i < count; i++) {
-            if (prov_candidate(provenance, elems[i],
-                               nesting + 1) != candidate) {
-                return prov_unknown();
+        place = &provenance->places[base.place];
+        if (index_known) {
+            if (index >= 0 && (uint64_t)index < place->count) {
+                prov_set_add_elem(provenance, &result,
+                                  place->elems[index],
+                                  prov_weight(base));
             }
+            continue;
         }
-        entry = prov_unknown();
-        entry.prov = candidate;
-        return entry;
+        for (i = 0; i < place->count; i++) {
+            prov_set_add_elem(provenance, &result,
+                              place->elems[i],
+                              prov_weight(base));
+        }
     }
-    return prov_unknown();
+    return prov_entry_from_set(provenance, result);
 }
 
+/* The entry at one map key, merged over every filling
+   the base value resolves to, as prov_elem merges a
+   field. An unknown key merges every value; a known
+   key a filling does not hold contributes nothing. */
 static ProvEntry prov_map_elem(Provenance *provenance,
                                ProvEntry entry, ProvEntry key,
                                unsigned nesting) {
-    ProvEntry resolved =
-        provenance_resolve(provenance, entry, nesting);
-    ProvPlace *place;
-    size_t i;
-    if (resolved.place < 0 ||
-        provenance->places[resolved.place].keys == NULL) {
-        return prov_elem(provenance, entry, 0, 0, nesting);
-    }
-    place = &provenance->places[resolved.place];
-    if (prov_key_known(key)) {
-        for (i = 0; i < place->count; i++) {
-            if (prov_key_equal(place->keys[i], key)) {
-                return place->elems[i];
-            }
+    ProvSet bases =
+        provenance_resolve_set(provenance, entry, nesting);
+    ProvSet result = prov_set_empty();
+    size_t at;
+    for (at = 0; at < bases.count; at++) {
+        ProvEntry base = bases.entries[at];
+        ProvPlace *place;
+        size_t i;
+        if (base.place < 0 ||
+            (size_t)base.place >= provenance->place_count) {
+            continue;
         }
-        return prov_unknown();
+        place = &provenance->places[base.place];
+        if (place->keys != NULL && prov_key_known(key)) {
+            for (i = 0; i < place->count; i++) {
+                if (prov_key_equal(place->keys[i], key)) {
+                    prov_set_add_elem(provenance, &result,
+                                      place->elems[i],
+                                      prov_weight(base));
+                    break;
+                }
+            }
+            continue;
+        }
+        for (i = 0; i < place->count; i++) {
+            prov_set_add_elem(provenance, &result,
+                              place->elems[i],
+                              prov_weight(base));
+        }
     }
-    return prov_elem(provenance, entry, 0, 0, nesting);
+    return prov_entry_from_set(provenance, result);
 }
 
 /* Stores value into a place path below entry, cloning each
@@ -709,8 +886,53 @@ static ProvSet provenance_resolve_set(Provenance *provenance,
         prov_set_add(provenance, &set, entry);
         return set;
     }
+    if (entry.prov == PROV_SET) {
+        /* Expand every entry the set names, so the result
+           holds direct candidates and places only, never
+           a set entry, and the eight guards go to the
+           most frequent expanded candidates. The stored
+           set is copied first: expansion can grow the
+           set arena and move it. */
+        ProvSet stored;
+        size_t cap_hits;
+        if (entry.owner < 0 ||
+            (size_t)entry.owner >= provenance->set_count) {
+            return set;
+        }
+        if (provenance->sets[entry.owner].state == 1) {
+            provenance->cap_hits++;
+            return set;
+        }
+        if (provenance->sets[entry.owner].state == 2) {
+            return provenance->sets[entry.owner].resolved;
+        }
+        if (nesting > FREYA_JIT_PROVENANCE_MAX_NESTING) {
+            provenance->cap_hits++;
+            return set;
+        }
+        stored = provenance->sets[entry.owner].set;
+        provenance->sets[entry.owner].state = 1;
+        cap_hits = provenance->cap_hits;
+        for (i = 0; i < stored.count; i++) {
+            prov_set_merge_entry(
+                provenance, &set, stored.entries[i],
+                provenance_resolve_set(provenance,
+                                       stored.entries[i],
+                                       nesting + 1));
+        }
+        /* Expansion can grow the set arena and move it;
+           the record is reached by index again. */
+        if (provenance->cap_hits == cap_hits) {
+            provenance->sets[entry.owner].resolved = set;
+            provenance->sets[entry.owner].state = 2;
+        } else {
+            provenance->sets[entry.owner].state = 0;
+        }
+        return set;
+    }
     if (entry.prov == PROV_PARAM || entry.prov == PROV_CAPTURE) {
         if (nesting > FREYA_JIT_PROVENANCE_MAX_NESTING) {
+            provenance->cap_hits++;
             return set;
         }
         set = provenance_slot_set(provenance, entry.owner,
@@ -731,7 +953,8 @@ static ProvSet provenance_resolve_set(Provenance *provenance,
 }
 
 /* The first candidate an entry names, for the scans that
-   only need one: a place element, a common candidate. */
+   only need one place to clone or inspect; the guard
+   covers every other filling. */
 static ProvEntry provenance_resolve(Provenance *provenance,
                                     ProvEntry entry,
                                     unsigned nesting) {
@@ -854,8 +1077,11 @@ static ProvSet provenance_return_set(Provenance *provenance,
     size_t stack_count = 0;
     size_t stack_capacity = 0;
     ProvSet result = prov_set_empty();
-    if (function_index >= provenance->program->function_count ||
-        provenance->resolved[function_index] == 1) {
+    if (function_index >= provenance->program->function_count) {
+        return result;
+    }
+    if (provenance->resolved[function_index] == 1) {
+        provenance->cap_hits++;
         return result;
     }
     if (provenance->resolved[function_index] == 2) {
@@ -913,7 +1139,8 @@ static ProvSet provenance_return_set(Provenance *provenance,
         }
         entry = frame->entries[frame->next++];
         if (entry.prov <= -2 && entry.prov != PROV_PARAM &&
-            entry.prov != PROV_CAPTURE && entry.place < 0) {
+            entry.prov != PROV_CAPTURE &&
+            entry.prov != PROV_SET && entry.place < 0) {
             size_t callee = (size_t)(-entry.prov - 2);
             if (callee >= provenance->program->function_count ||
                 provenance->resolved[callee] == 1) {
@@ -1137,7 +1364,11 @@ static ProvSet provenance_slot_set(Provenance *provenance,
     ProvSet result = prov_set_empty();
     ProvSlot *record = provenance_slot_record(provenance, function,
                                               slot, capture);
-    if (record == NULL || record->state == 1) {
+    if (record == NULL) {
+        return result;
+    }
+    if (record->state == 1) {
+        provenance->cap_hits++;
         return result;
     }
     if (record->state == 2) {
@@ -1547,7 +1778,7 @@ static void provenance_scan(Provenance *provenance,
                 provenance, entry, nesting + 1);
             int32_t seen[FREYA_JIT_INLINE_MAX_CANDIDATES];
             size_t seen_count = 0;
-            int32_t candidate;
+            ProvSet results = prov_set_empty();
             size_t at;
             for (at = 0; at < set.count; at++) {
                 int32_t named =
@@ -1559,19 +1790,32 @@ static void provenance_scan(Provenance *provenance,
                     candidates != NULL ? candidates->closure
                                        : NULL,
                     ip, named, seen, &seen_count);
+                if (named >= 0) {
+                    /* The result names every candidate's
+                       return, weighed by the candidate's
+                       filling frequency, so a closure or
+                       dynamic value a guarded call returns
+                       keeps its whole candidate set. */
+                    ProvEntry result = prov_unknown();
+                    result.prov = -named - 2;
+                    result.weight =
+                        prov_weight(set.entries[at]);
+                    prov_set_add(provenance, &results, result);
+                }
             }
-            candidate = seen_count > 0 ? seen[0] : -1;
-            if (candidate >= 0 && collect != NULL &&
-                !collect->capture && collect->slot >= 0 &&
-                collect->slot < argc && depth >= argc) {
-                prov_collect(provenance, collect,
-                             candidate, collect->slot,
-                             0, prov[depth - argc +
-                                     collect->slot]);
+            if (collect != NULL && !collect->capture &&
+                collect->slot >= 0 && collect->slot < argc &&
+                depth >= argc) {
+                for (at = 0; at < seen_count; at++) {
+                    prov_collect(provenance, collect, seen[at],
+                                 collect->slot, 0,
+                                 prov[depth - argc +
+                                      collect->slot]);
+                }
             }
             pops = (long)argc + 1;
             pushes = 1;
-            pushed.prov = candidate >= 0 ? -candidate - 2 : -1;
+            pushed = prov_entry_from_set(provenance, results);
             break;
         }
         case FREYA_OPCODE_CALL_DYNAMIC: {
@@ -1584,7 +1828,7 @@ static void provenance_scan(Provenance *provenance,
                 provenance, entry, nesting + 1);
             int32_t seen[FREYA_JIT_INLINE_MAX_CANDIDATES];
             size_t seen_count = 0;
-            int32_t candidate;
+            ProvSet results = prov_set_empty();
             size_t at;
             for (at = 0; at < set.count; at++) {
                 ProvEntry method;
@@ -1599,19 +1843,26 @@ static void provenance_scan(Provenance *provenance,
                     candidates != NULL ? candidates->dynamic
                                        : NULL,
                     ip, named, seen, &seen_count);
+                if (named >= 0) {
+                    ProvEntry result = prov_unknown();
+                    result.prov = -named - 2;
+                    result.weight = prov_weight(method);
+                    prov_set_add(provenance, &results, result);
+                }
             }
-            candidate = seen_count > 0 ? seen[0] : -1;
-            if (candidate >= 0 && collect != NULL &&
-                !collect->capture && collect->slot > 0 &&
-                collect->slot <= argc && depth >= argc) {
-                prov_collect(provenance, collect,
-                             candidate, collect->slot,
-                             0, prov[depth - argc +
-                                     collect->slot - 1]);
+            if (collect != NULL && !collect->capture &&
+                collect->slot > 0 && collect->slot <= argc &&
+                depth >= argc) {
+                for (at = 0; at < seen_count; at++) {
+                    prov_collect(provenance, collect, seen[at],
+                                 collect->slot, 0,
+                                 prov[depth - argc +
+                                      collect->slot - 1]);
+                }
             }
             pops = (long)argc + 1;
             pushes = 1;
-            pushed.prov = candidate >= 0 ? -candidate - 2 : -1;
+            pushed = prov_entry_from_set(provenance, results);
             break;
         }
         case FREYA_OPCODE_CALL_CORE_METHOD: {
@@ -2035,7 +2286,10 @@ static void provenance_scan(Provenance *provenance,
         case FREYA_OPCODE_MAKE_DYNAMIC: {
             uint8_t mode = chunk->code[ip + 1];
             uint16_t count = freya_jit_read_u16(chunk, ip + 2);
-            int32_t place = prov_place_new(provenance, count, 0);
+            int32_t place =
+                mode == FREYA_DYNAMIC_UPCAST
+                    ? -1
+                    : prov_place_new(provenance, count, 0);
             if (collect != NULL && !collect->capture &&
                 collect->slot == 0 && depth > 0 &&
                 mode != FREYA_DYNAMIC_UPCAST &&
@@ -2058,31 +2312,64 @@ static void provenance_scan(Provenance *provenance,
                     }
                 }
             }
-            if (place >= 0 && mode != FREYA_DYNAMIC_ITERATOR &&
+            if (mode == FREYA_DYNAMIC_UPCAST && depth > 0 &&
                 ip + 4 + (size_t)count * 2 <= chunk->count) {
-                uint16_t at;
-                if (mode != FREYA_DYNAMIC_UPCAST) {
-                    for (at = 0; at < count; at++) {
-                        provenance->places[place].elems[at].prov =
-                            freya_jit_read_u16(
-                                chunk, ip + 4 + (size_t)at * 2);
+                /* Upcast: the source dynamic value is on
+                   top; each operand names a source slot.
+                   Every filling the source resolves to
+                   upcasts to its own vtable descriptor, so
+                   an inner candidate set survives the
+                   upcast instead of naming only the first
+                   filling's methods. */
+                ProvSet sources = provenance_resolve_set(
+                    provenance, prov[depth - 1], nesting + 1);
+                ProvSet result = prov_set_empty();
+                size_t at;
+                for (at = 0; at < sources.count; at++) {
+                    ProvEntry source = sources.entries[at];
+                    int32_t upcast;
+                    uint16_t slot_at;
+                    if (source.place < 0 ||
+                        (size_t)source.place >=
+                            provenance->place_count) {
+                        continue;
                     }
-                } else if (depth > 0) {
-                    /* Upcast: the source dynamic value is on
-                       top; each operand names a source slot. */
-                    ProvEntry source = provenance_resolve(
-                        provenance, prov[depth - 1], nesting + 1);
-                    for (at = 0; at < count; at++) {
+                    upcast = prov_place_new(provenance, count, 0);
+                    if (upcast < 0) {
+                        continue;
+                    }
+                    for (slot_at = 0; slot_at < count;
+                         slot_at++) {
                         uint16_t slot = freya_jit_read_u16(
-                            chunk, ip + 4 + (size_t)at * 2);
-                        if (source.place >= 0 &&
-                            slot < provenance->places[source.place]
-                                       .count) {
-                            provenance->places[place].elems[at] =
+                            chunk,
+                            ip + 4 + (size_t)slot_at * 2);
+                        if (slot <
+                            provenance->places[source.place]
+                                .count) {
+                            provenance->places[upcast]
+                                .elems[slot_at] =
                                 provenance->places[source.place]
                                     .elems[slot];
                         }
                     }
+                    {
+                        ProvEntry entry = prov_unknown();
+                        entry.place = upcast;
+                        entry.dynamic = 1;
+                        entry.weight = prov_weight(source);
+                        prov_set_add(provenance, &result, entry);
+                    }
+                }
+                pushed = prov_entry_from_set(provenance, result);
+            } else if (place >= 0 &&
+                       mode != FREYA_DYNAMIC_ITERATOR &&
+                       ip + 4 + (size_t)count * 2 <=
+                           chunk->count) {
+                uint16_t at;
+                for (at = 0; at < count; at++) {
+                    provenance->places[place].elems[at].prov =
+                        freya_jit_read_u16(
+                            chunk, ip + 4 + (size_t)at * 2);
                 }
                 pushed.place = place;
                 pushed.dynamic = 1;
@@ -2239,6 +2526,7 @@ int freya_jit_closure_candidates(
         free(provenance.places[i].keys);
     }
     free(provenance.places);
+    free(provenance.sets);
     free(provenance.slots);
     free(provenance.fill_sites);
     free(provenance.return_set);
