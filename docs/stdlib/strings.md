@@ -1,6 +1,6 @@
 # std/strings
 
-String utilities, written in Freya. All operations are
+String utilities. All operations are
 codepoint-based, matching the core string semantics.
 
 ```freya fragment

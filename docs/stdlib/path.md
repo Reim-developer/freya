@@ -1,6 +1,6 @@
 # std/path
 
-Lexical path utilities, written in Freya. Both `/` and `\` are
+Lexical path utilities. Both `/` and `\` are
 treated as separators on input; `join` and `normalize` emit `/`.
 These functions never touch the filesystem.
 

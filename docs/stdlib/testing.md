@@ -1,6 +1,6 @@
 # std/testing
 
-Assertion and test-harness helpers, written in Freya. Native
+Assertion and test-harness helpers. Native
 testing (`TEST "...":` blocks, `freya test`, and the builtin
 `assert_eq`/`assert_ne`/`assert_true`/`assert_false`) is the
 primary mechanism; see [Native testing](../advanced/testing.md).

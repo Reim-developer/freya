@@ -295,7 +295,7 @@ FreeBSD tier-2 builds, runs the full server.
   hover, definition, references, and rename treat them as
   uses of the captured binding, and a variable holding an
   anonymous function hovers with its capture list.
-- Type inference is deliberately shallow: literals, known
+- Type inference covers: literals, known
   calls, constructions, core-method results, channel and
   `SELECT` results, and simple operators. When it is
   unsure, it shows nothing instead of an invented type.

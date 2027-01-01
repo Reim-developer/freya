@@ -1,7 +1,7 @@
 """Freya: a statically typed programming language implemented in C.
 
-Bazel is the only build system. The module graph is deliberately
-small: rules_cc for the C targets, rules_python for the end-to-end
+Bazel is the only build system. Dependencies: rules_cc for
+the C targets, rules_python for the end-to-end
 and documentation test drivers, rules_pkg for the distribution
 archive, platforms for platform constraints, and
 hermetic_cc_toolchain (zig cc) for the cross-compiled tier-2 CI
@@ -14,12 +14,7 @@ behind block_on, mbedtls for the TLS
 server behind std/tls and the SHA-256/HMAC/random_bytes
 primitives behind std/crypto, zlib and brotli for HTTP
 content-encoding, and utf8proc for Unicode case mapping,
-whitespace categories, and character width. The HTTP
-client is curl, never hand-rolled; DNS resolution is
-c-ares, never hand-rolled; the reactor is libuv, never
-hand-rolled; TLS, cryptography,
-HTTP/2, compression, and Unicode case/width tables are
-likewise never hand-rolled. The zig toolchains are not registered here, so ordinary
+whitespace categories, and character width. The zig toolchains are not registered here, so ordinary
 builds always use the host compiler (GCC, Clang, or MSVC); cross
 builds opt in explicitly with --extra_toolchains and --platforms,
 as documented in CONTRIBUTING.md.
@@ -100,9 +95,7 @@ bazel_dep(name = "rules_pkg", version = "1.4.0")
 bazel_dep(name = "rules_python", version = "2.5.2")
 bazel_dep(name = "hermetic_cc_toolchain", version = "4.3.0")
 
-# Hermetic Python for the py_test drivers (tests/e2e/launcher.py and
-# tests/docs_check.py), so the test suite does not depend on a
-# system Python being installed or on its version.
+# Hermetic Python for the py_test drivers.
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.toolchain(
     ignore_root_user_error = True,

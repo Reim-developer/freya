@@ -43,7 +43,7 @@
  * callback receives borrowed arguments and transfers ownership
  * of its result tree to the VM.
  *
- * This header is the entire public C API, like Python.h: the
+ * This header is the entire public C API. The
  * headers under include/freya/ in the source tree are internal
  * implementation headers, are not installed, and may change
  * without notice. Only the declarations below are supported

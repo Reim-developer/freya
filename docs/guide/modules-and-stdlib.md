@@ -2,8 +2,8 @@
 
 ## Modules
 
-A program is a sequence of modules. The entry module is the file
-named on the command line; it imports other modules with `IMPORT`.
+A program is a sequence of modules. The entry module is the
+file named on the command line.
 Every declaration states its visibility explicitly:
 `PUBLIC` exports it to importing modules and `PRIVATE`
 keeps it inside its module.

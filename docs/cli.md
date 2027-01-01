@@ -260,8 +260,7 @@ are paths even when they start with `-`.
 
 Exit status is 0 only when every selected test passes. It is 1 on
 any test failure, any file error, or an empty selection (no tests
-found, or a filter matching nothing), so a misconfigured suite
-cannot pass silently. It is 2 on a usage or discovery error:
+found, or a filter matching nothing), It is 2 on a usage or discovery error:
 unknown option, a missing `--filter` value, a missing path, or a
 path that is neither a `.frey` file nor a directory. Discovery,
 order, setup and teardown, output capture, and the summary format
@@ -274,8 +273,7 @@ freya fmt main.frey
 freya fmt --check main.frey lib.frey
 ```
 
-Formats each file into the canonical layout, in the shape of
-`rustfmt`: tab indentation by block depth, canonical spacing
+Formats each file into the canonical layout: tab indentation by block depth, canonical spacing
 between tokens, comments preserved in place, and a final
 newline. A block body indents one tab past its opener; its
 `END` and `ELSE` lines align with the opener at every
@@ -402,7 +400,7 @@ $ freya repl
 80
 ```
 
-An interactive session in the shape of the Python REPL.
+An interactive session .
 Declarations (functions, structures, imports, and the rest) and
 bindings persist across inputs, a bare expression prints its
 value, and a multiline block continues with the `...` prompt
@@ -449,8 +447,7 @@ sum = 42
 42
 ```
 
-Runs the program on the bytecode VM under a pdb-style command
-loop. The JIT is disabled while debugging, so every source line
+Runs the program on the bytecode VM. The JIT is disabled while debugging, so every source line
 is observable; semantics are otherwise identical. Execution
 pauses at the first line of `main`. Commands are `break <line>`,
 `step` (into calls), `next` (over calls), `continue`, `locals`
@@ -461,11 +458,7 @@ with the one-letter forms `b`, `s`, `n`, `c`, `l`, `p`, `q`.
 parameters, captures, and bindings, with the innermost binding
 winning under shadowing -- and `print <name>` resolves the same
 way. Hidden compiler slots have no name and are reachable only
-by slot number. End of input quits, as in pdb. The underlying
-mechanism is a VM hook invoked at every source-line change,
-exposed to embedders as `FreyaVmOptions.debug_hook` in
-`freya/vm.h`; the event carries the frame's named-local ranges
-and the paused instruction offset.
+by slot number. End of input quits.
 
 Exit status follows `freya run`: 0 on success, the `integer` returned
 by `main`, or the code passed to `exit`; 1 on a parse, type, or
@@ -481,7 +474,7 @@ freya-lsp --version
 ```
 
 Runs FreyaLSP, the Language Server Protocol server, on
-stdio: diagnostics from the real checker, hover, definition,
+stdio: diagnostics from the checker, hover, definition,
 references, semantic rename, completion, signature help,
 document and workspace symbols over a background index,
 semantic tokens, inlay hints, code actions, and formatting.

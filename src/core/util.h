@@ -5,10 +5,8 @@
 
 #include "core/hex.h"
 
-/* Small shared utilities that used to be copied per subsystem
-   with drifting contracts. Each function states its failure
-   channel here; callers that need a different one wrap it
-   and say so, instead of forking the implementation. */
+/* Shared utilities. Each function states its failure channel
+   here; callers that need a different one wrap it. */
 
 /* Joins two path pieces with exactly one '/' separator: an
    empty left piece adds no separator, a left piece already

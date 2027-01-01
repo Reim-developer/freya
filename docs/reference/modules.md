@@ -1,9 +1,8 @@
 # Modules
 
-A program is a sequence of modules. The entry module is the file
-named on the command line; it imports other modules with `IMPORT`.
-A `main` in an imported module is an ordinary function, never an
-entry point.
+A program is a sequence of modules. The entry module is the
+file named on the command line. A `main` in an imported module
+is an ordinary function, not an entry point.
 
 This example is three files. First `containers.frey`, the root
 of the `containers` crate:

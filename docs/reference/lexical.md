@@ -1,9 +1,5 @@
 # Lexical structure
 
-This reference states the exact language rules. The
-[guide](../guide/getting-started.md) teaches the same material in
-reading order.
-
 ## Source text
 
 Source text must be valid UTF-8. Invalid UTF-8 never enters a

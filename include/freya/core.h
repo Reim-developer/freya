@@ -234,7 +234,7 @@ void *freya_vec_get(const FreyaVec *vec, size_t index);
  * names a FreyaDiagCode, never a bare message, so the code,
  * caret label, and help line are chosen where the error is
  * known, not guessed from the message text later. Rendering
- * is Rust-style: the stable one-line header
+ * format is: the stable one-line header
  * "file:line:column: error[E0301]: message" comes first,
  * then, when the source text for the file is registered with
  * the list, the offending source line with a caret span under

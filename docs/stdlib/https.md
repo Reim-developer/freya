@@ -4,18 +4,10 @@ The native client speaks HTTP/1.1 and HTTP/2.
 `https::request` returns the response body as a
 `Result OF string AND string`; `https::request_full` returns
 the status, headers, body, cookies, and negotiated version
-as typed values. The client engine is libcurl, linked
-through Bzlmod on its mbedTLS TLS backend with HTTP/2
-through nghttp2; the HTTP client is never hand-rolled.
-Ownership is unambiguous: libcurl owns HTTP transfer
-semantics end to end (framing, redirects, cookies, proxy
-authentication, `NO_PROXY` matching, content-encoding
-decoding, and URL parsing), and Freya is the thin explicit
-wrapper that maps the `std/https` API and policy to
-libcurl options and libcurl results back to the API.
-Policy is explicit: redirects are followed
-only when the caller asks with a budget, and a proxy is used
-only when the caller names one or opts into the environment.
+as typed values. The client uses libcurl with mbedTLS and
+nghttp2. Redirects are followed only when the caller supplies a redirect budget.
+A proxy is used only when the caller names one or opts into
+the environment.
 
 ```freya fragment
 FROM std IMPORT https

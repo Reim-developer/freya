@@ -46,7 +46,7 @@ PRIVATE IMMUTABLE VALUE CONSTANT PIN_RUNTIME_ERROR: integer = 5
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_TEST: integer = 5
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_FILE: integer = 7
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_FRAGMENT: integer = 31
-PRIVATE IMMUTABLE VALUE CONSTANT PIN_LINKS: integer = 426
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_LINKS: integer = 422
 PRIVATE IMMUTABLE VALUE CONSTANT PIN_ANCHORS: integer = 53
 
 COMMENT
@@ -60,7 +60,7 @@ COMMENT
 	twelve count pins above.
 	END DESCRIPTION
 END COMMENT
-PRIVATE IMMUTABLE VALUE CONSTANT PIN_TOTAL: integer = 1256
+PRIVATE IMMUTABLE VALUE CONSTANT PIN_TOTAL: integer = 1322
 
 PRIVATE CLASS Docs:
 	PRIVATE MUTABLE VALUE FIELD h: harness::Harness
@@ -231,6 +231,9 @@ PRIVATE CLASS Docs:
 		SELF.check("freya fence without a mode is an issue", len(modeless.examples) EQUAL 0 AND
 			len(modeless.parse_issues) EQUAL 1 AND (modeless.parse_issues AT 0)
 			.contains("declare a mode"), modeless.parse_issues.join("; "))
+		SELF.check("reference prose rejects narration",
+			len(prose_issues("Rust-style, written in Freya, in the shape of rustfmt")) EQUAL 4,
+			prose_issues("Rust-style, written in Freya, in the shape of rustfmt").join("; "))
 	END FUNCTION check_fences
 
 	COMMENT
@@ -303,6 +306,9 @@ PRIVATE CLASS Docs:
 
 				SELF.check("ascii prose {rel}", len(page.prose_issues) EQUAL 0, page.prose_issues
 					.join("; "))
+
+				SELF.check("reference prose {rel}", len(prose_issues(text)) EQUAL 0,
+					prose_issues(text).join("; "))
 
 				FOR IMMUTABLE VALUE issue: string IN page.parse_issues:
 					SELF.check(issue, FALSE, EMPTY STRING)
@@ -774,6 +780,26 @@ PRIVATE CLASS Docs:
 		SELF.check_eq("anchors pinned", SELF.anchors_checked, PIN_ANCHORS)
 	END FUNCTION check_pins
 END CLASS Docs
+
+COMMENT
+	DESCRIPTION
+	Phrases that narrate provenance, analogy, or verification
+	process instead of stating user-visible behavior.
+	END DESCRIPTION
+END COMMENT
+PRIVATE FUNCTION prose_issues(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE ARRAY OF string:
+	IMMUTABLE VALUE VARIABLE banned: ARRAY OF string =
+		ARRAY "Rust-style", "in the shape of", "like Python.h", "written in Freya", "extracted and run or checked by the test suite", "visible at a glance", "hidden meaning", "real binary", "pdb-style", "rustfmt", "QuickCheck tradition", "kernel-style", "imports other modules with `IMPORT`", "one runnable program per feature", "tour one feature", "in reading order" END
+	MUTABLE VALUE VARIABLE issues: ARRAY OF string = ARRAY END
+
+	FOR IMMUTABLE VALUE phrase: string IN banned:
+		IF text.contains(phrase):
+			issues.push(phrase)
+		END
+	END
+
+	RETURN issues
+END FUNCTION prose_issues
 
 PRIVATE FUNCTION mode_index(IMMUTABLE VALUE mode: string) RETURNS IMMUTABLE VALUE integer:
 	IF mode EQUAL "run":

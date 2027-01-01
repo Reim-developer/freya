@@ -1,6 +1,6 @@
 # std/iter
 
-Iterator helpers beyond the core adapters, written in Freya. The
+Iterator helpers beyond the core adapters. The
 core adapters (`map`, `filter`, `take`, `fold`, and the rest) are
 in [Core methods](core-methods.md#iterator-adapters).
 
