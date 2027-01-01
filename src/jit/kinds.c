@@ -940,6 +940,63 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
     }
     case FREYA_OPCODE_CALL_DYNAMIC: {
         uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+        if (infer->inline_check != NULL &&
+            infer->inline_check[offset] == 5) {
+            /* Dynamic splice exit: the writeback helper
+               moves self into the kept dynamic value and
+               releases it; the result stays on the stack
+               and no slot kind is proven by it. */
+            const FreyaJitInlineSite *site =
+                &infer->sites[offset];
+            if (site->candidate < 0 ||
+                site->base + site->aux >=
+                    infer->function->max_locals) {
+                return 0;
+            }
+            state[site->base] = (uint8_t)FREYA_KIND_CONFLICT;
+            state[site->base + site->aux] =
+                (uint8_t)FREYA_KIND_CONFLICT;
+            return 1;
+        }
+        if (infer->inline_check != NULL &&
+            (infer->inline_check[offset] == 3 ||
+             infer->inline_check[offset] == 4)) {
+            /* Guarded dynamic splice: the flagged
+               instruction binds the retained concrete self
+               and the arguments into the inline locals and
+               consumes the dynamic operand (keeping it in
+               the aux local on a mutable self), and the
+               spliced body follows. The bound slots are
+               unproven exactly as at a closure splice. A
+               guard miss takes the shared helper and lands
+               past the splice with the declared return
+               kind, which is the kind the spliced body
+               returns. */
+            const FreyaJitInlineSite *site =
+                &infer->sites[offset];
+            size_t bound = (size_t)argc + 1;
+            size_t i;
+            if (site->candidate < 0 ||
+                site->base + bound >
+                    infer->function->max_locals ||
+                !general_pop_n(infer, state, depth,
+                               (long)argc + 1)) {
+                return 0;
+            }
+            for (i = 0; i < bound; i++) {
+                state[site->base + i] =
+                    (uint8_t)FREYA_KIND_CONFLICT;
+            }
+            if (infer->inline_check[offset] == 4) {
+                if (site->base + site->aux >=
+                    infer->function->max_locals) {
+                    return 0;
+                }
+                state[site->base + site->aux] =
+                    (uint8_t)FREYA_KIND_CONFLICT;
+            }
+            return 1;
+        }
         if (!general_pop_n(infer, state, depth, (long)argc + 1)) {
             return 0;
         }

@@ -725,6 +725,189 @@ static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
     patch_here(gen, done);
 }
 
+static size_t emit_sort_guard_active_jcc(Gen *gen);
+static void emit_store_top_rcx(Gen *gen);
+
+/* Guarded dynamic splice entry at a flagged CALL_DYNAMIC:
+   drain queued finalizers, check the dynamic operand
+   really is a trait object whose vtable slot holds the
+   candidate method and whose concrete value is not an
+   iterator dynamic (whose vtable entry is an enumeration
+   index, not a method), check the shared depth limit,
+   then bind the retained concrete self and the arguments
+   into the inline locals. An immutable self releases the
+   dynamic operand; a mutable self moves it into the aux
+   inline local for the exit writeback. The spliced body
+   follows with the operand top below where the dynamic
+   value sat. A guard miss takes the shared CALL_DYNAMIC
+   helper with the operand stack untouched and lands past
+   the splice exit with the result where the body would
+   have left it. */
+static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
+                                size_t offset, size_t locals,
+                                long depth,
+                                const FreyaJitInlined *inlined) {
+    const FreyaJitInlineSite *site = &inlined->sites[offset];
+    uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+    int mutable_self = inlined->inline_check[offset] == 4;
+    size_t dynamic_slot = locals + (size_t)depth - argc - 1;
+    size_t miss[7];
+    size_t done;
+    size_t i;
+    int word;
+    {
+        size_t skip_drain;
+        EMIT(gen, 0x48, 0x8b, 0x43, 0x38);
+        /* mov rax, [rbx+56] (finalizers pointer) */
+        EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+        /* cmp qword [rax], 0 */
+        skip_drain = emit_jcc(gen, 0x84); /* je skip */
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_drain, 0,
+                         offset, locals, depth);
+        patch_here(gen, skip_drain);
+    }
+    EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+dynamic*32] */
+    freya_emit_u32(&gen->code, (uint32_t)(dynamic_slot * 32));
+    EMIT(gen, 0x83, 0x39, FREYA_TYPE_DYNAMIC);
+    /* cmp dword [rcx], dynamic */
+    miss[0] = emit_jcc(gen, 0x85); /* jne miss */
+    EMIT(gen, 0x48, 0x8b, 0x41, 0x08); /* mov rax, [rcx+8] */
+    EMIT(gen, 0x48, 0x81, 0x78, 0x08);
+    freya_emit_u32(&gen->code, (uint32_t)slot + 4);
+    /* cmp qword [rax+8], slot + 4 (length) */
+    miss[1] = emit_jcc(gen, 0x82); /* jb miss */
+    EMIT(gen, 0x83, 0x78, 0x28, FREYA_TYPE_ITERATOR);
+    /* cmp dword [rax+40], iterator (items[0] kind) */
+    miss[2] = emit_jcc(gen, 0x84); /* je miss */
+    /* A concrete value behind a capture or reference cell
+       writes back through the cell on the shared path; the
+       splice exit stores into items[0] itself, so it takes
+       the shared path instead. */
+    EMIT(gen, 0x83, 0x78, 0x28, FREYA_TYPE_CELL);
+    miss[5] = emit_jcc(gen, 0x84); /* je miss */
+    EMIT(gen, 0x83, 0x78, 0x28, FREYA_TYPE_REFERENCE);
+    miss[6] = emit_jcc(gen, 0x84); /* je miss */
+    EMIT(gen, 0x83, 0xb8); /* cmp dword [rax+disp], integer */
+    freya_emit_u32(&gen->code,
+                   (uint32_t)(40 + ((size_t)slot + 3) * 32));
+    EMIT(gen, FREYA_TYPE_INTEGER);
+    miss[3] = emit_jcc(gen, 0x85); /* jne miss */
+    EMIT(gen, 0xba); /* mov edx, candidate */
+    freya_emit_u32(&gen->code, (uint32_t)site->candidate);
+    EMIT(gen, 0x48, 0x39, 0x90); /* cmp [rax+disp], rdx */
+    freya_emit_u32(&gen->code,
+                   (uint32_t)(48 + ((size_t)slot + 3) * 32));
+    miss[4] = emit_jcc(gen, 0x85); /* jne miss */
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x18);
+    /* mov rax, [rbx+24] (depth pointer) */
+    EMIT(gen, 0x48, 0x81, 0x38); /* cmp qword [rax], 256 */
+    freya_emit_u32(&gen->code, 256);
+    emit_cond_error(gen, 0x83, FREYA_JIT_ERROR_RECURSION_LIMIT,
+                    offset, locals, depth);
+    /* Bind self: retain the concrete value into the first
+       inline local, exactly as a frame entry binds it. */
+    EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+dynamic*32] */
+    freya_emit_u32(&gen->code, (uint32_t)(dynamic_slot * 32));
+    EMIT(gen, 0x48, 0x8b, 0x71, 0x08); /* mov rsi, [rcx+8] */
+    EMIT(gen, 0x48, 0x83, 0xc6, 0x28); /* add rsi, 40 (items) */
+    EMIT(gen, 0x4d, 0x8d, 0xa6);       /* lea r12, [r14+base*32] */
+    freya_emit_u32(&gen->code, (uint32_t)(site->base * 32));
+    emit_load_retain(gen, 0);
+    for (i = 0; i < argc; i++) {
+        size_t from = dynamic_slot + 1 + i;
+        size_t to = site->base + 1 + i;
+        for (word = 0; word < 4; word++) {
+            EMIT(gen, 0x49, 0x8b, 0x86); /* mov rax, [r14+disp] */
+            freya_emit_u32(
+                &gen->code,
+                (uint32_t)(from * 32 + (size_t)word * 8));
+            EMIT(gen, 0x49, 0x89, 0x86); /* mov [r14+disp], rax */
+            freya_emit_u32(&gen->code,
+                           (uint32_t)(to * 32 + (size_t)word * 8));
+        }
+    }
+    if (mutable_self) {
+        size_t to = site->base + site->aux;
+        for (word = 0; word < 4; word++) {
+            EMIT(gen, 0x49, 0x8b, 0x86); /* mov rax, [r14+disp] */
+            freya_emit_u32(&gen->code,
+                           (uint32_t)(dynamic_slot * 32 +
+                                      (size_t)word * 8));
+            EMIT(gen, 0x49, 0x89, 0x86); /* mov [r14+disp], rax */
+            freya_emit_u32(&gen->code,
+                           (uint32_t)(to * 32 + (size_t)word * 8));
+        }
+        EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+        for (word = 0; word < 4; word++) {
+            EMIT(gen, 0x49, 0x89, 0x86); /* mov [r14+disp], rax */
+            freya_emit_u32(&gen->code,
+                           (uint32_t)(dynamic_slot * 32 +
+                                      (size_t)word * 8));
+        }
+    } else {
+        EMIT(gen, 0x49, 0x8d, 0x8e);
+        /* lea rcx, [r14+dynamic*32] */
+        freya_emit_u32(&gen->code, (uint32_t)(dynamic_slot * 32));
+        emit_release_slot_rcx(gen);
+    }
+    EMIT(gen, 0x4d, 0x8d, 0xa6); /* lea r12, [r14+disp] */
+    freya_emit_u32(&gen->code, (uint32_t)(dynamic_slot * 32));
+    done = emit_jmp(gen);
+    for (i = 0; i < 7; i++) {
+        patch_here(gen, miss[i]);
+    }
+    emit_helper_call(gen, (uintptr_t)&freya_jit_op_unary,
+                     pack_op(FREYA_OPCODE_CALL_DYNAMIC, slot, argc,
+                             chunk->code[offset + 5]),
+                     offset, locals, depth);
+    EMIT(gen, 0xe9);
+    freya_jit_emit_jump_to(gen, site->end_offset);
+    patch_here(gen, done);
+}
+
+/* Dynamic splice exit at a flagged CALL_DYNAMIC: write
+   self back into the dynamic value the entry kept in the
+   aux inline local, then release that value, leaving the
+   result on the operand stack. The move is TAKE_LOCAL
+   plus the ordinary store into items[0], exactly the
+   shared writeback: a plain self slot transfers with no
+   retain copy, a self slot shared through a capture or
+   reference cell retains a copy of the pointee and keeps
+   the cell for the local releases, and the old concrete
+   value releases after the store. While a sort comparator
+   guard is active the shared writeback helper is the
+   authority, because it abandons the writeback with the
+   sort diagnostic. The take uses one scratch slot above
+   the result, which the inline stack budget reserves. */
+static void emit_dynamic_exit(Gen *gen, size_t offset,
+                              size_t locals, long depth,
+                              const FreyaJitInlined *inlined) {
+    const FreyaJitInlineSite *site = &inlined->sites[offset];
+    size_t helper = emit_sort_guard_active_jcc(gen);
+    size_t next;
+    EMIT(gen, 0x49, 0x8d, 0xb6); /* lea rsi, [r14+base*32] */
+    freya_emit_u32(&gen->code, (uint32_t)(site->base * 32));
+    emit_take_local(gen, FREYA_JIT_KIND_UNKNOWN);
+    EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+aux*32] */
+    freya_emit_u32(&gen->code,
+                   (uint32_t)((site->base + site->aux) * 32));
+    EMIT(gen, 0x48, 0x8b, 0x49, 0x08); /* mov rcx, [rcx+8] */
+    EMIT(gen, 0x48, 0x83, 0xc1, 0x28); /* add rcx, 40 (items) */
+    emit_store_top_rcx(gen);
+    EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+aux*32] */
+    freya_emit_u32(&gen->code,
+                   (uint32_t)((site->base + site->aux) * 32));
+    emit_release_slot_rcx(gen);
+    next = emit_jmp(gen);
+    patch_here(gen, helper);
+    emit_helper_call(gen, (uintptr_t)&freya_jit_op_dynamic_writeback,
+                     (uint64_t)site->base |
+                         ((uint64_t)(site->base + site->aux) << 16),
+                     offset, locals, depth);
+    patch_here(gen, next);
+}
+
 /* Store the value at [r12+value_disp] into the slot in rcx
    and pop pop_bytes of operands. A scalar, range, or
    inline enum with a scalar payload as the old value is
@@ -3415,12 +3598,24 @@ FreyaJitCode *freya_jit_compile_general(
                 offset, locals, depth);
             break;
         case FREYA_OPCODE_CALL_DYNAMIC:
-            emit_helper_call(
-                &gen, (uintptr_t)&freya_jit_op_unary,
-                pack_op(opcode, freya_jit_read_u16(chunk, offset + 1),
-                        freya_jit_read_u16(chunk, offset + 3),
-                        chunk->code[offset + 5]),
-                offset, locals, depth);
+            if (inlined != NULL &&
+                (inlined->inline_check[offset] == 3 ||
+                 inlined->inline_check[offset] == 4)) {
+                emit_dynamic_inline(&gen, chunk, offset, locals,
+                                    depth, inlined);
+            } else if (inlined != NULL &&
+                       inlined->inline_check[offset] == 5) {
+                emit_dynamic_exit(&gen, offset, locals, depth,
+                                  inlined);
+            } else {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_unary,
+                    pack_op(opcode,
+                            freya_jit_read_u16(chunk, offset + 1),
+                            freya_jit_read_u16(chunk, offset + 3),
+                            chunk->code[offset + 5]),
+                    offset, locals, depth);
+            }
             break;
         case FREYA_OPCODE_BUILD_ENUM: {
             uint16_t index = freya_jit_read_u16(chunk, offset + 1);

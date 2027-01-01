@@ -37,7 +37,16 @@ in the superseded 0.2.0 section.
   closure: provenance flows through direct call results,
   transitively through factories returning factories and
   closures returning closures, and any other closure value
-  takes the shared call path unchanged.
+  takes the shared call path unchanged. Provenance also
+  flows through parameter and capture filling sites,
+  array elements, structure fields, tuple elements, and
+  map entries, and factory chains of any depth, and a
+  small leaf trait method inlines at a dynamic call
+  behind a guard on the dynamic value's vtable slot, with
+  mutable self writing back into the dynamic value at the
+  splice exit. A field call on a place receiver reads the
+  closure through one borrowed place load instead of
+  copying the receiver structure on every call.
 
 - String map keys and set elements hash their bytes once.
   A string caches its hash in its header at the first

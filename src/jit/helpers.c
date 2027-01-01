@@ -510,6 +510,31 @@ int freya_jit_op_call_value(FreyaJitContext *context,
     return helper_finish(vm, frame);
 }
 
+/* Dynamic splice exit writeback while a sort comparator
+   guard is active. Packed: the inline self slot and the
+   inline local holding the dynamic value. The shared
+   writeback is the authority on the guard: it abandons the
+   writeback with the sort diagnostic when the self copy
+   mutated the array being sorted, and otherwise moves self
+   into the dynamic value exactly as the RETURN handler
+   does. The dynamic value then releases; the result stays
+   on the operand stack above the locals. */
+int freya_jit_op_dynamic_writeback(FreyaJitContext *context,
+                                   FreyaJitFrame *frame,
+                                   uint64_t packed, int offset) {
+    FreyaVm *vm = helper_vm(context);
+    FreyaSpan span = helper_span(vm, frame, offset);
+    FreyaValue *dynamic;
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
+    dynamic = &vm->stack[packed_u16(packed, 16)];
+    freya_vm_writeback_self(vm, &vm->stack[packed_u16(packed, 0)],
+                            &dynamic->array->items[0], span);
+    freya_jit_release_slot(dynamic);
+    return helper_finish(vm, frame);
+}
+
 /* Core methods. Packed: method, argc, writeback slot, aux. The
    frame argument is this function's VM frame (base 0 in its own
    buffer), which the handler uses for mutating-receiver writeback. */

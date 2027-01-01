@@ -406,18 +406,34 @@ aliases sharing that place keep reading it. A
 known small leaf closure inlines the same way
 into a general caller, behind a run-time guard on the closure
 value itself. The candidate closure is named by provenance:
-a closure created in the caller, or one a direct callee
+a closure created in the caller, one a direct callee
 returns, resolved transitively through factory functions
-and closures returning closures. A matching closure binds
+of any depth and closures returning closures, one that
+fills a parameter or capture slot at its call and creation
+sites, or one read out of an array element, a structure
+field, a tuple element, or a map entry the scan saw built
+or mutated. A matching closure binds
 its arguments and its retained captures - a captured
 mutable cell, a captured
 `REFERENCE` binding - into the inline area and runs the spliced
 body, while any other closure value, including a rebound
-variable and a generator or async function, takes the shared
+variable, a replaced container element, and a generator or
+async function, takes the shared
 call path with the operand stack untouched. Capture mutation,
 aliasing, and rebinding are the frame's own, because the inline
 capture slots hold the same retained cell or reference the
-closure environment holds. Heap slot releases on the general
+closure environment holds. A known small leaf trait method
+inlines the same way at a dynamic call, behind a guard on
+the dynamic value's vtable slot: provenance names the
+candidate method from the vtable that built the value,
+through the same parameters, places, and returns. A
+matching value binds its retained concrete self and its
+arguments; a mutable self writes back into the dynamic
+value at the splice exit, before the callee locals release,
+so aliases observe the mutation exactly as on the shared
+path, and any other dynamic value, including a different
+concrete type and an iterator dynamic, takes the shared
+call path with the operand stack untouched. Heap slot releases on the general
 path decrement string and array-like counts inline, skipping
 the collector hook only for an already-buffered possible root
 with no collection due, so collection timing is unchanged.

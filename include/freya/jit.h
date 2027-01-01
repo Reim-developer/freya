@@ -205,6 +205,16 @@ int freya_jit_op_drain(FreyaJitContext *context, FreyaJitFrame *frame,
 int freya_jit_op_call_value(FreyaJitContext *context,
                             FreyaJitFrame *frame, uint64_t packed,
                             int offset);
+/* Dynamic splice exit writeback, taken only while a sort
+   comparator guard is active: packed names the inline self
+   slot and the inline local holding the dynamic value, and
+   the shared writeback moves self into the dynamic value
+   (or abandons it with the sort guard diagnostic) and
+   releases the dynamic value. The result stays on the
+   operand stack. */
+int freya_jit_op_dynamic_writeback(FreyaJitContext *context,
+                                   FreyaJitFrame *frame,
+                                   uint64_t packed, int offset);
 int freya_jit_op_core_method(FreyaJitContext *context,
                              FreyaJitFrame *frame, uint64_t packed,
                              int offset);
