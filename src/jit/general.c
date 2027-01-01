@@ -683,6 +683,14 @@ static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
     freya_emit_u32(&gen->code, 256);
     emit_cond_error(gen, 0x83, FREYA_JIT_ERROR_RECURSION_LIMIT,
                     offset, locals, depth);
+    if (site->nested) {
+        /* The body contains a splice of its own: count this
+           frame in the shared depth while it runs, so the
+           nested guard and guard-miss helper see the depth
+           a real frame would have. The exit decrement
+           restores it; a guard miss never increments. */
+        EMIT(gen, 0x48, 0xff, 0x00); /* inc qword [rax] */
+    }
     for (i = 0; i < argc; i++) {
         size_t from = closure_slot + 1 + i;
         size_t to = site->base + i;
@@ -718,10 +726,17 @@ static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
     for (i = 0; i < 3; i++) {
         patch_here(gen, miss[i]);
     }
-    emit_helper_call(gen, (uintptr_t)&freya_jit_op_call_value,
-                     argc, offset, locals, depth);
-    EMIT(gen, 0xe9);
-    freya_jit_emit_jump_to(gen, site->end_offset);
+    if (site->miss_offset != 0) {
+        /* First of two candidates: try the second guard
+           with the operand stack untouched. */
+        EMIT(gen, 0xe9);
+        freya_jit_emit_jump_to(gen, site->miss_offset);
+    } else {
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_call_value,
+                         argc, offset, locals, depth);
+        EMIT(gen, 0xe9);
+        freya_jit_emit_jump_to(gen, site->end_offset);
+    }
     patch_here(gen, done);
 }
 
@@ -805,6 +820,14 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     freya_emit_u32(&gen->code, 256);
     emit_cond_error(gen, 0x83, FREYA_JIT_ERROR_RECURSION_LIMIT,
                     offset, locals, depth);
+    if (site->nested) {
+        /* The body contains a splice of its own: count this
+           frame in the shared depth while it runs, so the
+           nested guard and guard-miss helper see the depth
+           a real frame would have. The exit decrement
+           restores it; a guard miss never increments. */
+        EMIT(gen, 0x48, 0xff, 0x00); /* inc qword [rax] */
+    }
     /* Bind self: retain the concrete value into the first
        inline local, exactly as a frame entry binds it. */
     EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+dynamic*32] */
@@ -857,12 +880,17 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     for (i = 0; i < 7; i++) {
         patch_here(gen, miss[i]);
     }
-    emit_helper_call(gen, (uintptr_t)&freya_jit_op_unary,
-                     pack_op(FREYA_OPCODE_CALL_DYNAMIC, slot, argc,
-                             chunk->code[offset + 5]),
-                     offset, locals, depth);
-    EMIT(gen, 0xe9);
-    freya_jit_emit_jump_to(gen, site->end_offset);
+    if (site->miss_offset != 0) {
+        EMIT(gen, 0xe9);
+        freya_jit_emit_jump_to(gen, site->miss_offset);
+    } else {
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_unary,
+                         pack_op(FREYA_OPCODE_CALL_DYNAMIC, slot,
+                                 argc, chunk->code[offset + 5]),
+                         offset, locals, depth);
+        EMIT(gen, 0xe9);
+        freya_jit_emit_jump_to(gen, site->end_offset);
+    }
     patch_here(gen, done);
 }
 
@@ -2786,6 +2814,16 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         case FREYA_OPCODE_VOID:
+            if (inlined != NULL &&
+                inlined->inline_check[offset] == 6) {
+                /* Nested splice exit: restore the call depth
+                   the flagged entry incremented. */
+                EMIT(&gen, 0x48, 0x8b, 0x43, 0x18);
+                /* mov rax, [rbx+24] (depth pointer) */
+                EMIT(&gen, 0x48, 0xff, 0x08);
+                /* dec qword [rax] */
+                break;
+            }
             emit_push_scalar(&gen, FREYA_TYPE_VOID, 0);
             break;
         case FREYA_OPCODE_TRUE:
@@ -3464,6 +3502,10 @@ FreyaJitCode *freya_jit_compile_general(
                 emit_cond_error(&gen, 0x83,
                                 FREYA_JIT_ERROR_RECURSION_LIMIT,
                                 offset, locals, depth);
+                if (inlined->sites[offset].nested) {
+                    EMIT(&gen, 0x48, 0xff, 0x00);
+                    /* inc qword [rax] (nested splice body) */
+                }
                 break;
             }
             callee = freya_jit_read_u16(chunk, offset + 1);

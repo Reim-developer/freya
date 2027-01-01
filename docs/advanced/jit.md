@@ -372,14 +372,20 @@ General path:
   and scalar entries from the VM use a fixed argument buffer
   for up to 16 arguments.
 
-Small leaf callees are inlined into a caller at compile time on
+Small callees are inlined into a caller at compile time on
 both paths: the callee body is spliced into the caller chunk with
 its locals remapped into an inline frame area, its constants
 appended, and each return rewritten as a jump past the splice, so
-both emitters share one transform. Only leaf callees inline (no
-call-like instruction of their own, so inlining cannot nest or
-recurse), bounded by callee size, local count, and a total
-spliced-byte budget per caller. A general caller inlines scalar
+both emitters share one transform. A leaf callee (no call-like
+instruction of its own) splices as itself. On the general path a
+callee whose calls are direct, method, closure, or dynamic calls
+splices as its own inlined transform, so a closure calling a
+captured closure inlines into its caller with the inner splice
+inside it, level by level to a nesting bound; a call inside the
+body that could not splice keeps the shared call path, entering
+at the depth the spliced frame counts while its body runs, so
+the recursion limit is unchanged. Splicing is bounded by callee
+size, local count, and a total spliced-byte budget per caller. A general caller inlines scalar
 and heap callees alike, including a `REFERENCE` parameter leaf,
 whose alias names the same place as on the VM; the splice exit
 releases every callee local, so no owned value lingers in the
@@ -403,7 +409,7 @@ there, before releasing the callee locals, exactly as a frame
 return does; a self slot shared through a capture or
 reference cell copies its pointee instead, so closures and
 aliases sharing that place keep reading it. A
-known small leaf closure inlines the same way
+known small closure inlines the same way
 into a general caller, behind a run-time guard on the closure
 value itself. The candidate closure is named by provenance:
 a closure created in the caller, one a direct callee
@@ -419,10 +425,14 @@ mutable cell, a captured
 body, while any other closure value, including a rebound
 variable, a replaced container element, and a generator or
 async function, takes the shared
-call path with the operand stack untouched. Capture mutation,
+call path with the operand stack untouched. A parameter,
+capture, or factory filled with two different closures names
+both candidates, spliced behind chained guards, so neither
+filling takes the shared path; a third filling guard-misses
+both. Capture mutation,
 aliasing, and rebinding are the frame's own, because the inline
 capture slots hold the same retained cell or reference the
-closure environment holds. A known small leaf trait method
+closure environment holds. A known small trait method
 inlines the same way at a dynamic call, behind a guard on
 the dynamic value's vtable slot: provenance names the
 candidate method from the vtable that built the value,
@@ -433,7 +443,9 @@ value at the splice exit, before the callee locals release,
 so aliases observe the mutation exactly as on the shared
 path, and any other dynamic value, including a different
 concrete type and an iterator dynamic, takes the shared
-call path with the operand stack untouched. Heap slot releases on the general
+call path with the operand stack untouched. A dynamic value
+filled with two concrete types likewise splices both trait
+methods behind chained guards. Heap slot releases on the general
 path decrement string and array-like counts inline, skipping
 the collector hook only for an already-buffered possible root
 with no collection due, so collection timing is unchanged.

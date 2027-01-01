@@ -649,6 +649,12 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
         return general_push(infer, state, depth, kind);
     }
     case FREYA_OPCODE_VOID:
+        if (infer->inline_check != NULL &&
+            infer->inline_check[offset] == 6) {
+            /* Nested splice exit depth decrement: the
+               result stays on the stack, no slot changes. */
+            return 1;
+        }
         return general_push(infer, state, depth,
                             (uint8_t)FREYA_TYPE_VOID);
     case FREYA_OPCODE_TRUE:
@@ -1372,8 +1378,10 @@ uint8_t *freya_jit_general_kind_states(
         size_t length =
             freya_bytecode_instruction_length(chunk, offset);
         int32_t depth = depths[offset];
-        size_t successors[2];
+        int32_t entry_depth = depth;
+        size_t successors[3];
         size_t successor_count = 0;
+        size_t miss_successor = SIZE_MAX;
         queued[offset] = 0;
         if (length == 0 || depth < 0 ||
             (size_t)depth > max_stack) {
@@ -1401,25 +1409,43 @@ uint8_t *freya_jit_general_kind_states(
             }
             successors[successor_count++] = offset + length;
         }
+        if (infer.inline_check != NULL &&
+            (infer.inline_check[offset] == 2 ||
+             infer.inline_check[offset] == 3 ||
+             infer.inline_check[offset] == 4) &&
+            infer.sites[offset].miss_offset != 0) {
+            /* First of two candidates: a guard miss reaches
+               the second flagged instruction with the operand
+               stack and locals exactly as they were here, so
+               its body proves kinds like the first body. */
+            miss_successor = infer.sites[offset].miss_offset;
+            successors[successor_count++] = miss_successor;
+        }
         for (i = 0; i < successor_count; i++) {
             size_t successor = successors[i];
             uint8_t *state = states + successor * infer.width;
+            const uint8_t *from = out_state;
+            int32_t from_depth = depth;
             int changed = 0;
             size_t slot;
-            if (depths[successor] != depth) {
+            if (successor == miss_successor) {
+                from = states + offset * infer.width;
+                from_depth = entry_depth;
+            }
+            if (depths[successor] != from_depth) {
                 goto fail;
             }
             for (slot = 0; slot < function->max_locals; slot++) {
                 uint8_t joined =
-                    kind_join(state[slot], out_state[slot]);
+                    kind_join(state[slot], from[slot]);
                 if (joined != state[slot]) {
                     state[slot] = joined;
                     changed = 1;
                 }
             }
-            for (slot = 0; slot < (size_t)depth; slot++) {
+            for (slot = 0; slot < (size_t)from_depth; slot++) {
                 size_t at = function->max_locals + slot;
-                uint8_t joined = kind_join(state[at], out_state[at]);
+                uint8_t joined = kind_join(state[at], from[at]);
                 if (joined != state[at]) {
                     state[at] = joined;
                     changed = 1;

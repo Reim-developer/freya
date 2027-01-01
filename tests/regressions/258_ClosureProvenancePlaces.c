@@ -158,11 +158,13 @@ void test_regression_258_closure_provenance_places(void) {
                                       hot.diagnostics);
         TEST_ASSERT_EQUAL_STRING("800040000\n", hot.output);
 #if FREYA_JIT_SUPPORTED
-        /* main, run, make_counter, and the 70 deep
-           factories compile; the counter closure splices
+        /* main, run, and make_counter compile, and the
+           70 deep factories splice four levels at a time
+           into their callers, so only every fourth factory
+           compiles on its own; the counter closure splices
            at every site and never compiles on its own. */
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
-            73, hot.stats.jit_compiled,
+            19, hot.stats.jit_compiled,
             "closure through a place was not inlined");
         TEST_ASSERT_TRUE_MESSAGE(
             hot.stats.jit_calls < 100,

@@ -574,6 +574,12 @@ static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
     emit_cond_error(gen, FREYA_A64_HS,
                     FREYA_JIT_ERROR_RECURSION_LIMIT, offset,
                     locals, depth);
+    if (site->nested) {
+        /* Count this frame in the shared depth while the
+           nested body runs, mirroring general.c. */
+        freya_a64_add_imm(gen, 10, 10, 1, 17);
+        freya_a64_str(gen, 10, 9, 0);
+    }
     for (i = 0; i < argc; i++) {
         freya_a64_add_imm(gen, 9, SLOTS,
                           (closure_slot + 1 + i) * 32, 17);
@@ -599,9 +605,13 @@ static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
     for (i = 0; i < 3; i++) {
         freya_a64_patch_here(gen, miss[i]);
     }
-    emit_helper_call(gen, (uintptr_t)&freya_jit_op_call_value,
-                     argc, offset, locals, depth);
-    freya_a64_b_to(gen, site->end_offset);
+    if (site->miss_offset != 0) {
+        freya_a64_b_to(gen, site->miss_offset);
+    } else {
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_call_value,
+                         argc, offset, locals, depth);
+        freya_a64_b_to(gen, site->end_offset);
+    }
     freya_a64_patch_here(gen, done);
 }
 
@@ -721,6 +731,12 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     emit_cond_error(gen, FREYA_A64_HS,
                     FREYA_JIT_ERROR_RECURSION_LIMIT, offset,
                     locals, depth);
+    if (site->nested) {
+        /* Count this frame in the shared depth while the
+           nested body runs, mirroring general.c. */
+        freya_a64_add_imm(gen, 10, 10, 1, 17);
+        freya_a64_str(gen, 10, 9, 0);
+    }
     freya_a64_add_imm(gen, 9, SLOTS, dynamic_slot * 32, 17);
     freya_a64_ldr(gen, 9, 9, 8);
     freya_a64_add_imm(gen, 9, 9, 40, 17); /* items[0] self */
@@ -756,11 +772,15 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     for (i = 0; i < 7; i++) {
         freya_a64_patch_here(gen, miss[i]);
     }
-    emit_helper_call(gen, (uintptr_t)&freya_jit_op_unary,
-                     pack_op(FREYA_OPCODE_CALL_DYNAMIC, slot, argc,
-                             chunk->code[offset + 5]),
-                     offset, locals, depth);
-    freya_a64_b_to(gen, site->end_offset);
+    if (site->miss_offset != 0) {
+        freya_a64_b_to(gen, site->miss_offset);
+    } else {
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_unary,
+                         pack_op(FREYA_OPCODE_CALL_DYNAMIC, slot,
+                                 argc, chunk->code[offset + 5]),
+                         offset, locals, depth);
+        freya_a64_b_to(gen, site->end_offset);
+    }
     freya_a64_patch_here(gen, done);
 }
 
@@ -2324,6 +2344,16 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         case FREYA_OPCODE_VOID:
+            if (inlined != NULL &&
+                inlined->inline_check[offset] == 6) {
+                /* Nested splice exit depth decrement,
+                   mirroring general.c. */
+                freya_a64_ldr(&gen, 9, CTX, 24);
+                freya_a64_ldr(&gen, 10, 9, 0);
+                freya_a64_sub_imm(&gen, 10, 10, 1, 17);
+                freya_a64_str(&gen, 10, 9, 0);
+                break;
+            }
             emit_push_scalar(&gen, FREYA_TYPE_VOID, 0);
             break;
         case FREYA_OPCODE_TRUE:
@@ -2926,6 +2956,10 @@ FreyaJitCode *freya_jit_compile_general(
                 emit_cond_error(&gen, FREYA_A64_HS,
                                 FREYA_JIT_ERROR_RECURSION_LIMIT,
                                 offset, locals, depth);
+                if (inlined->sites[offset].nested) {
+                    freya_a64_add_imm(&gen, 10, 10, 1, 17);
+                    freya_a64_str(&gen, 10, 9, 0);
+                }
                 break;
             }
             callee = freya_jit_read_u16(chunk, offset + 1);
