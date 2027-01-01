@@ -101,13 +101,19 @@ static void emit_helper_call(Gen *gen, uintptr_t helper,
     uint32_t error_offset;
     freya_jit_error_site(gen, bc_offset, &error_function,
                          &error_offset);
-    if (error_function != gen->function_index) {
-        /* Inlined body: attribute the helper's span and chunk
-           operands to the callee (frame field at 144, index
-           plus one; the helper consumes and clears it). */
-        freya_a64_mov_imm64(gen, 10, error_function + 1);
-        freya_a64_str(gen, 10, FRAME, 144);
-    }
+    /* Attribute the helper's span and chunk operands to
+       the function the instruction came from, mirroring
+       emit_helper_call in general.c: an inlined callee by
+       index plus one in the frame field at 144, the
+       frame's own function as zero, stored
+       unconditionally so a spanless helper cannot leave
+       a stale callee attribution for the next caller
+       helper. */
+    freya_a64_mov_imm64(gen, 10,
+                        error_function != gen->function_index
+                            ? error_function + 1
+                            : 0);
+    freya_a64_str(gen, 10, FRAME, 144);
     bc_offset = error_offset;
     freya_a64_ldr(gen, 9, FRAME, 88);
     freya_a64_mov_imm64(gen, 10, locals + (size_t)depth);

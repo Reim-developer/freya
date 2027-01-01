@@ -24,6 +24,23 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A borrowed mutable-self dynamic splice now covers a
+  concrete structure with up to sixteen heap fields,
+  matching the callee locals and captures bounds, where
+  five or more heap fields previously kept the retained
+  concrete copy and its writeback on every call. Each
+  heap field is snapshot-retained into an inline local
+  on entry and released in reverse field order on exit,
+  so a replaced field keeps its old value alive until
+  the exit and its finalizer lands where the writeback
+  release lands it; a structure past the bound, an error
+  after a heap mutation, and a store through a heap
+  field keep the retained copy with exact results.
+  Helper attribution at a splice entry is now stored
+  unconditionally, so a spanless finalizer drain inside
+  a nested splice cannot leave the inner function's
+  attribution behind for a caller helper.
+
 - Guarded JIT candidates are now ordered and selected by
   filling frequency, counted at compile time from the
   filling sites in the program, with filling program

@@ -88,8 +88,15 @@ typedef struct {
    releases them after the callee locals and before the
    caller locals, the position the self copy release held.
    At most this many heap fields borrow; a structure with
-   more keeps the retained copy. */
-#define FREYA_JIT_BORROW_MAX_HEAP_FIELDS 4
+   more keeps the retained copy. The bound matches the
+   callee locals and captures bounds in inline.c: the
+   snapshot slots extend the inline area by at most that
+   many 32-byte slots, and each field costs one snapshot
+   retain on entry and one release on exit in generated
+   code, the same per-field pair the retained copy paid
+   with a field array allocation and its release on
+   top. */
+#define FREYA_JIT_BORROW_MAX_HEAP_FIELDS 16
 
 static inline int freya_jit_borrow_heap_kind(FreyaTypeKind kind) {
     return kind == FREYA_TYPE_STRING ||
