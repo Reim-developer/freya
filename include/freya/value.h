@@ -702,6 +702,9 @@ size_t freya_runtime_total_allocations(void);
    released inline instead of through a worklist frame, on
    this thread. */
 size_t freya_runtime_bulk_release_items(void);
+/* Fields and payloads the bulk retain walk copied inline
+   instead of through a worklist frame, on this thread. */
+size_t freya_runtime_bulk_retain_items(void);
 
 /* Returns dead heap storage to the allocation pools (or to free
    above the largest pool class) and updates the live counter.

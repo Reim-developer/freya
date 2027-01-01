@@ -877,8 +877,9 @@ FreyaValue freya_value_heap(FreyaTypeKind kind, size_t length) {
    value nested 200,000 enums deep (a chain received over a
    channel, say) overflowed the C stack and segfaulted even
    though its teardown was already heap-bound. The copy now
-   runs on the explicit retain_stack worklist, one frame per
-   level, and performs exactly the operations the recursive
+   runs in bulk to a bounded depth and on the explicit
+   retain_stack worklist past it, one frame per level
+   there, and performs exactly the operations the recursive
    walk performed, in the same order: a struct or tuple copy
    allocates its field slots, copies them with one memcpy,
    and runs the allocation hook before any field is
@@ -963,12 +964,13 @@ static void retain_push_frame(FreyaValue source, size_t dest_frame,
     frame->entered = 0;
 }
 
-FreyaValue freya_value_retain_slow(FreyaValue value) {
+/* The worklist copy below, entered directly only past
+   the bulk depth bound: a descending field there keeps
+   the heap-bound walk, so a hostile or deeply nested
+   value never recurses on the C stack past the bound. */
+static FreyaValue retain_worklist(FreyaValue value) {
     size_t base;
     FreyaValue result = freya_value_void();
-    if (!retain_descends(value)) {
-        return retain_leaf(value);
-    }
     base = retain_stack_count;
     retain_push_frame(value, SIZE_MAX, SIZE_MAX);
     while (retain_stack_count > base) {
@@ -1071,6 +1073,105 @@ FreyaValue freya_value_retain_slow(FreyaValue value) {
         }
     }
     return result;
+}
+
+/* Test/diagnostic counter, never shown in program output:
+   fields and payloads the bulk retain below copied inline
+   instead of through a worklist frame, on this thread. It
+   lets a regression bound the bulk copy of a shape without
+   measuring time, as the bulk release counter bounds
+   teardown. */
+static FREYA_TLS size_t bulk_retain_items;
+
+size_t freya_runtime_bulk_retain_items(void) {
+    return bulk_retain_items;
+}
+
+/* The recursion bound of the bulk retain below, mirroring
+   the bulk teardown bound: deep enough for an enumeration
+   over a tuple, a structure holding an enumeration over a
+   structure, and a wide map value, shallow enough that a
+   hostile or deeply nested value continues on the
+   worklist instead of the C stack. */
+#define RETAIN_BULK_DEPTH 4
+
+/* Copies one descending value in a single depth-first
+   pass in exactly the worklist's order, with no frame per
+   level: a structure or tuple allocates its field slots,
+   copies them with one memcpy, and runs the allocation
+   hook before any field is retained, then fields retain
+   left to right, each subtree completing before the next
+   field; a slotted enumeration retains its payload
+   subtree first and only then builds the enum value, so
+   a plain single-word payload in a materialized slot
+   still inlines into the copy with no slot allocation,
+   and a reference wrapper in the slot is still shared by
+   the copy. Identity and sharing match the worklist
+   copy: every level owns fresh storage, a fused enum
+   field retains into a private payload slot, a slab
+   tuple copy owns its fields outright, and a string or
+   array-like child is shared, its count incremented once
+   per incoming edge. A descending field past the depth
+   bound takes the worklist directly at its turn, so the
+   copy order and the allocation points are the
+   worklist's child for child however deep the value
+   nests. No Freya code runs during the copy, and the
+   source owner keeps every field live until its retain
+   lands, exactly as the worklist copy exposes it to the
+   same hooks. */
+static FreyaValue retain_bulk(FreyaValue value, int depth) {
+    size_t count;
+    size_t i;
+    const FreyaValue *fields;
+    FreyaValue copy;
+    if (value.kind == FREYA_TYPE_ENUM) {
+        FreyaValue payload = *value.enum_payload;
+        FreyaValue retained;
+        bulk_retain_items++;
+        if (!retain_descends(payload)) {
+            retained = retain_leaf(payload);
+        } else if (depth > 0) {
+            retained = retain_bulk(payload, depth - 1);
+        } else {
+            retained = retain_worklist(payload);
+        }
+        return freya_value_enum(value.enum_decl,
+                                value.enum_variant, retained);
+    }
+    count = value.kind == FREYA_TYPE_TUPLE
+                ? value.tuple_length
+                : value.struct_decl->fields.count;
+    fields = value.kind == FREYA_TYPE_TUPLE
+                 ? value.tuple_fields
+                 : value.struct_fields;
+    copy = value;
+    copy.value_aux = 0;
+    copy.struct_fields = pool_alloc_slots(count);
+    memcpy(copy.struct_fields, fields, count * sizeof *fields);
+    freya_gc_on_allocation();
+    bulk_retain_items += count;
+    for (i = 0; i < count; i++) {
+        FreyaValue field = copy.struct_fields[i];
+        if (field.kind < FREYA_TYPE_STRING) {
+            continue;
+        }
+        if (!retain_descends(field)) {
+            copy.struct_fields[i] = retain_leaf(field);
+        } else if (depth > 0) {
+            copy.struct_fields[i] =
+                retain_bulk(field, depth - 1);
+        } else {
+            copy.struct_fields[i] = retain_worklist(field);
+        }
+    }
+    return copy;
+}
+
+FreyaValue freya_value_retain_slow(FreyaValue value) {
+    if (!retain_descends(value)) {
+        return retain_leaf(value);
+    }
+    return retain_bulk(value, RETAIN_BULK_DEPTH);
 }
 
 /* Iterative teardown. Releasing a container used to recurse
