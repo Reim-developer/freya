@@ -698,8 +698,9 @@ size_t freya_runtime_live_objects(void);
    before exiting. */
 void freya_runtime_release_pools(void);
 size_t freya_runtime_total_allocations(void);
-/* Container items the bulk teardown walk released inline
-   instead of through a worklist frame, on this thread. */
+/* Container items and fields the bulk teardown walk
+   released inline instead of through a worklist frame, on
+   this thread. */
 size_t freya_runtime_bulk_release_items(void);
 
 /* Returns dead heap storage to the allocation pools (or to free

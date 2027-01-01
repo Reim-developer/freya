@@ -1139,7 +1139,7 @@ static void release_push_frame(FreyaValue value, size_t remaining) {
    collection an earlier field's decrement triggers can
    drop a later field's object to its last owner, and that
    field then takes the frame path like any other. */
-static int release_leaf_child(FreyaValue value) {
+static inline int release_leaf_child(FreyaValue value) {
     if (value.kind < FREYA_TYPE_STRING ||
         value.kind == FREYA_TYPE_RANGE ||
         value.kind == FREYA_TYPE_PTR) {
@@ -1210,53 +1210,46 @@ static inline void release_bulk_leaf_value(FreyaValue value) {
     }
 }
 
-/* A bulk node releases with no reentrancy at all, like a
-   bulk leaf, but may own storage: a structure, tuple, or
-   slotted enumeration whose fields or payload are bulk
-   nodes, to a bounded depth. Releasing one only
-   decrements strings and pools field and payload storage,
-   so it runs no collection, extracts no finalizer (a
-   generator or future is array-like and never a bulk
-   node), and cannot change a sibling's shape, which is
-   what lets the walks below release a bulk suffix or
-   field inline and hand only the unreleased prefix to
-   the frame walk. The depth bound keeps the scan and the
-   release off the C stack's mercy on a hostile or deeply
-   nested value; a node past the bound is not bulk and
-   takes the frame walk exactly as before. A fused enum
-   payload slot pools with its containing structure, never
-   here, exactly as the frame walk pools it. */
+/* The recursion bound of the bulk attempt below: deep
+   enough for a container of containers of structures,
+   shallow enough that a hostile or deeply nested value
+   continues on the worklist instead of the C stack. */
 #define RELEASE_BULK_DEPTH 4
 
-static int release_bulk_node(FreyaValue value, int depth) {
-    size_t i;
-    size_t count;
-    const FreyaValue *fields;
-    if (release_bulk_leaf(value)) {
-        return 1;
-    }
-    if (depth == 0) {
-        return 0;
-    }
-    if (value.kind == FREYA_TYPE_STRUCT) {
-        count = value.struct_decl->fields.count;
-        fields = value.struct_fields;
-    } else if (value.kind == FREYA_TYPE_TUPLE) {
-        count = value.tuple_length;
-        fields = value.tuple_fields;
-    } else if (value.kind == FREYA_TYPE_ENUM &&
-               !freya_value_enum_is_inline(&value)) {
-        return release_bulk_node(*value.enum_payload,
-                                 depth - 1);
-    } else {
-        return 0;
-    }
-    for (i = 0; i < count; i++) {
-        if (!release_bulk_node(fields[i], depth - 1)) {
-            return 0;
-        }
-    }
-    return 1;
+/* Whether a nested bare array, map, or set may descend
+   in the bulk attempt. The conditions are the frame
+   walk's own points, each checked at the container's
+   turn: the bare form only (a SHARED
+   shell aliases its backing and is never bulk),
+   a count of one (the edge being released is the last
+   owner, so the decrement buffers no cycle root and a
+   second edge naming the same object, a cycle back into
+   it included, keeps the count above one and falls back),
+   black or purple (a buffered possible root - the inner
+   array whose local dropped after the push into its
+   parent - is removed from the roots buffer by the same
+   free hook the frame walk runs when it begins the
+   container, at the same point; a gray or white object
+   belongs to a collector subgraph and falls back), and
+   no pointer first item (the pool hook that disposes a
+   channel or join handle by that shape then cannot fire
+   mid-walk, so pooling the container re-enters nothing).
+   Every other array-like kind - a function, iterator,
+   cell, dynamic value, future, task, channel, join
+   handle, callback, or reference - is never bulk, so its
+   cycle-root buffering, finalizer extraction, and native
+   disposal keep their exact frame-walk points. */
+static inline int release_bulk_bare_container(
+    FreyaValue value) {
+    return (value.kind == FREYA_TYPE_ARRAY ||
+            value.kind == FREYA_TYPE_MAP ||
+            value.kind == FREYA_TYPE_SET) &&
+           value.value_aux == 0 &&
+           value.array->refcount == 1 &&
+           (value.array->gc_color == FREYA_GC_BLACK ||
+            value.array->gc_color == FREYA_GC_PURPLE) &&
+           !(value.array->length >= 2 &&
+             value.array->items[0].kind == FREYA_TYPE_PTR);
 }
 
 /* Pools tuple field storage inline, as
@@ -1282,7 +1275,7 @@ static inline void release_pool_tuple_inline(FreyaValue value) {
    flat loops with no recursion, fields in reverse and
    storage pooled after them, exactly as the frame walk
    released it. Returns 0 untouched when a field is not a
-   bulk leaf, for the general bulk node walk. */
+   bulk leaf, for the bulk attempt. */
 static inline int release_bulk_fields_leaf(FreyaValue value) {
     size_t count;
     const FreyaValue *fields;
@@ -1314,35 +1307,48 @@ static inline int release_bulk_fields_leaf(FreyaValue value) {
     return 1;
 }
 
-/* Releases a bulk node of the common shapes without
-   recursion: a bulk leaf, a structure or tuple of bulk
-   leaves, or a slotted enumeration over either. Returns
-   0 untouched for any other shape. */
-static inline int release_bulk_fast(FreyaValue value) {
+/* Releases the common leaf shapes without a call into the
+   bulk attempt: a bulk leaf, a structure or tuple of bulk
+   leaves, or a slotted enumeration over either, counting
+   the children released in bulk_count. Returns 0
+   untouched for any other shape, the nested container
+   and the inline enumeration above all, for the attempt. */
+static inline int release_bulk_fast(FreyaValue value,
+                                    size_t *bulk_count) {
     FreyaValue payload;
+    *bulk_count = 0;
     if (release_bulk_leaf(value)) {
         release_bulk_leaf_value(value);
         return 1;
     }
-    if (value.kind == FREYA_TYPE_STRUCT ||
-        value.kind == FREYA_TYPE_TUPLE) {
-        return release_bulk_fields_leaf(value);
+    if (value.kind == FREYA_TYPE_STRUCT) {
+        if (!release_bulk_fields_leaf(value)) {
+            return 0;
+        }
+        *bulk_count = value.struct_decl->fields.count;
+        return 1;
+    }
+    if (value.kind == FREYA_TYPE_TUPLE) {
+        if (!release_bulk_fields_leaf(value)) {
+            return 0;
+        }
+        *bulk_count = value.tuple_length;
+        return 1;
     }
     if (value.kind != FREYA_TYPE_ENUM ||
         freya_value_enum_is_inline(&value)) {
-        /* An inline enum over a heap payload is not bulk:
-           its slot word holds the payload itself, and
-           releasing it decrements an array-like object,
-           which can buffer a cycle root and collect. */
         return 0;
     }
     payload = *value.enum_payload;
     if (release_bulk_leaf(payload)) {
         release_bulk_leaf_value(payload);
-    } else if ((payload.kind == FREYA_TYPE_STRUCT ||
-                payload.kind == FREYA_TYPE_TUPLE) &&
+        *bulk_count = 1;
+    } else if (payload.kind == FREYA_TYPE_STRUCT &&
                release_bulk_fields_leaf(payload)) {
-        /* The payload storage pooled with its fields. */
+        *bulk_count = payload.struct_decl->fields.count + 1;
+    } else if (payload.kind == FREYA_TYPE_TUPLE &&
+               release_bulk_fields_leaf(payload)) {
+        *bulk_count = payload.tuple_length + 1;
     } else {
         return 0;
     }
@@ -1352,84 +1358,240 @@ static inline int release_bulk_fast(FreyaValue value) {
     return 1;
 }
 
-static void release_bulk_node_value(FreyaValue value) {
+/* Releases one owned child in a single depth-first pass
+   in exactly the frame walk's order - children in
+   reverse, storage pooled after its children - without a
+   worklist frame per level and without pre-scanning the
+   shape, to a bounded recursion depth. Returns 1 when
+   the value released in full, 0 when it is untouched and
+   must take the frame walk, and 2 when a suffix released
+   and the unreleased prefix is named by pending frames,
+   outermost first, for the caller to push below any
+   frame of its own: the frame walk then continues the
+   same depth-first order, pooling each ancestor after
+   its prefix, so order, pooling, cycle-root buffering,
+   collection, and finalizer extraction match the frame
+   walk child for child.
+ *
+ * A child that finishes inline - a scalar, a string, or
+   an array-like object another owner keeps alive, whose
+   decrement buffers a possible cycle root and can
+   collect - releases at its turn through
+   release_leaf_child, and every later sibling is checked
+   after it, exactly as the frame walk checks it. A
+   structure, tuple, or eligible bare container descends;
+   an enumeration descends into its payload, the slotted
+   slot read directly so a reference wrapper there stays
+   untouched for the frame walk, an inline enumeration
+   carrying no slot to pool. Anything else - a SHARED
+   container at its last owner, a generator or future at
+   its last owner, a dynamic value, a channel - returns 0
+   untouched, so its frame-walk points stay exact; inside
+   a descending parent it stops the pass and the pending
+   frame hands it to the frame walk at its turn. The
+   depth bound keeps the pass off the C stack's mercy on
+   a hostile or deeply nested value: past it the pending
+   frame continues on the worklist, where the next level
+   attempts in bulk again. A fused enum payload slot
+   pools with its containing structure, never here,
+   exactly as the frame walk pools it; a pending slotted
+   enumeration frame carries no remaining child, only the
+   slot pooling after its payload prefix. */
+static int release_bulk_attempt(FreyaValue value, int depth,
+                                ReleaseFrame *pending,
+                                size_t *pending_count,
+                                size_t *bulk_count) {
     size_t i;
     size_t count;
+    size_t bulk = 0;
     const FreyaValue *fields;
-    if (release_bulk_leaf(value)) {
-        release_bulk_leaf_value(value);
-        return;
+    *pending_count = 0;
+    *bulk_count = 0;
+    if (value.kind != FREYA_TYPE_STRUCT &&
+        value.kind != FREYA_TYPE_TUPLE &&
+        value.kind != FREYA_TYPE_ENUM &&
+        release_leaf_child(value)) {
+        return 1;
+    }
+    if (depth == 0) {
+        return 0;
     }
     if (value.kind == FREYA_TYPE_ENUM) {
-        release_bulk_node_value(*value.enum_payload);
-        if (!freya_value_enum_is_fused(&value)) {
+        FreyaValue payload =
+            freya_value_enum_is_inline(&value)
+                ? freya_value_enum_payload_borrowed(&value)
+                : *value.enum_payload;
+        ReleaseFrame child_pending[RELEASE_BULK_DEPTH];
+        size_t child_count = 0;
+        size_t child_bulk = 0;
+        int result = release_bulk_attempt(
+            payload, depth - 1, child_pending, &child_count,
+            &child_bulk);
+        if (result == 0) {
+            return 0;
+        }
+        *bulk_count = child_bulk + 1;
+        if (result == 2) {
+            size_t at = 0;
+            if (!freya_value_enum_is_inline(&value)) {
+                pending[at].value = value;
+                pending[at].remaining = 0;
+                at++;
+            }
+            for (i = 0; i < child_count; i++) {
+                pending[at + i] = child_pending[i];
+            }
+            *pending_count = at + child_count;
+            return 2;
+        }
+        if (!freya_value_enum_is_inline(&value) &&
+            !freya_value_enum_is_fused(&value)) {
             freya_runtime_pool_slots(value.enum_payload, 1);
         }
-        return;
+        return 1;
     }
     if (value.kind == FREYA_TYPE_STRUCT) {
         count = value.struct_decl->fields.count;
         fields = value.struct_fields;
-    } else {
+    } else if (value.kind == FREYA_TYPE_TUPLE) {
         count = value.tuple_length;
         fields = value.tuple_fields;
+    } else if (release_bulk_bare_container(value)) {
+        count = value.array->length;
+        fields = value.array->items;
+        /* The frame walk removes a buffered possible root
+           when it begins the container, before its
+           children; the attempt descends at the same
+           point. */
+        freya_gc_on_array_free(value.array);
+    } else {
+        return 0;
     }
     i = count;
     while (i > 0) {
+        FreyaValue child;
+        ReleaseFrame child_pending[RELEASE_BULK_DEPTH];
+        size_t child_count = 0;
+        size_t child_bulk = 0;
+        int result;
         i--;
-        release_bulk_node_value(fields[i]);
+        child = fields[i];
+        if (child.kind <= FREYA_TYPE_STRING) {
+            /* The scalar and string children between
+               container children - map keys above all -
+               release here without a call. */
+            if (child.kind == FREYA_TYPE_STRING &&
+                child.string->refcount <
+                    FREYA_REFCOUNT_IMMORTAL &&
+                --child.string->refcount == 0) {
+                pool_free_string(child.string);
+            }
+            bulk++;
+            continue;
+        }
+        if (release_bulk_fast(child, &child_bulk)) {
+            bulk += child_bulk + 1;
+            continue;
+        }
+        result = release_bulk_attempt(child, depth - 1,
+                                      child_pending,
+                                      &child_count,
+                                      &child_bulk);
+        if (result != 0) {
+            bulk += child_bulk + 1;
+        }
+        if (result == 1) {
+            continue;
+        }
+        pending[0].value = value;
+        pending[0].remaining = result == 2 ? i : i + 1;
+        if (result == 2) {
+            size_t j;
+            for (j = 0; j < child_count; j++) {
+                pending[1 + j] = child_pending[j];
+            }
+            *pending_count = 1 + child_count;
+        } else {
+            *pending_count = 1;
+        }
+        *bulk_count = bulk;
+        return 2;
     }
     if (value.kind == FREYA_TYPE_STRUCT) {
         freya_runtime_pool_slots(
             value.struct_fields,
             value.struct_decl->fields.count + value.value_aux);
+    } else if (value.kind == FREYA_TYPE_TUPLE) {
+        release_pool_tuple_inline(value);
     } else {
-        freya_runtime_pool_tuple_storage(value);
+        /* The count is the one edge being released, so
+           pooling is the whole decrement. */
+        freya_runtime_pool_array(value.array);
+    }
+    *bulk_count = bulk;
+    return 1;
+}
+
+/* Pushes pending frames from a partial bulk attempt,
+   outermost first, so the innermost prefix releases
+   first and each ancestor pools after it. */
+static void release_push_pending(const ReleaseFrame *pending,
+                                 size_t pending_count) {
+    size_t i;
+    for (i = 0; i < pending_count; i++) {
+        release_push_frame(pending[i].value,
+                           pending[i].remaining);
     }
 }
 
-/* Tears down a struct or tuple whose fields release
-   inline, in the reverse construction order the frame
-   walk uses, without pushing a worklist frame: the common
-   entries tuple - a string key and a scalar or shared
-   value - finishes here, and so does a field that is a
-   bulk node, a nested structure or enumeration of leaves
-   above all. The first field that must descend pushes
-   the frame with exactly the unreleased prefix remaining,
-   so order, pooling, and finalizer extraction match the
-   frame walk field for field. */
-static void release_fields_container(FreyaValue value,
-                                     const FreyaValue *fields,
-                                     size_t count) {
-    size_t i = count;
+/* Releases an eligible nested bare container whose items
+   are scalars, strings, or leaf shapes, in one reverse
+   pass inline in the caller's loop, with no attempt call
+   or pending frames: the array of arrays and the map of
+   arrays above all. Returns 1 when the container released
+   in full and pooled, and 2 when a suffix released and
+   remaining names the unreleased prefix for the caller to
+   frame below its own frame, exactly where the frame
+   walk would continue. The buffered-root removal runs
+   before the items, at the frame walk's container-begin
+   point. */
+static inline int release_bulk_container_pass(
+    FreyaValue value, size_t *remaining, size_t *bulk_count) {
+    size_t i = value.array->length;
+    size_t bulk = 0;
+    freya_gc_on_array_free(value.array);
     while (i > 0) {
+        FreyaValue child;
+        size_t child_bulk = 0;
         i--;
-        if (release_leaf_child(fields[i])) {
+        child = value.array->items[i];
+        if (child.kind <= FREYA_TYPE_STRING) {
+            if (child.kind == FREYA_TYPE_STRING &&
+                child.string->refcount <
+                    FREYA_REFCOUNT_IMMORTAL &&
+                --child.string->refcount == 0) {
+                pool_free_string(child.string);
+            }
+            bulk++;
             continue;
         }
-        if (release_bulk_fast(fields[i])) {
+        if (release_bulk_fast(child, &child_bulk)) {
+            bulk += child_bulk + 1;
             continue;
         }
-        if (release_bulk_node(fields[i], RELEASE_BULK_DEPTH)) {
-            release_bulk_node_value(fields[i]);
-            continue;
-        }
-        release_push_frame(value, i + 1);
-        return;
+        *remaining = i + 1;
+        *bulk_count = bulk;
+        return 2;
     }
-    if (value.kind == FREYA_TYPE_STRUCT) {
-        freya_runtime_pool_slots(
-            value.struct_fields,
-            value.struct_decl->fields.count + value.value_aux);
-    } else {
-        freya_runtime_pool_tuple_storage(value);
-    }
+    freya_runtime_pool_array(value.array);
+    *bulk_count = bulk;
+    return 1;
 }
 
 /* Test/diagnostic counter, never shown in program output:
-   container items the bulk walk below released inline
-   instead of through a worklist frame, on this thread. It
-   lets a regression bound the bulk teardown of a shape
+   container items and fields the bulk walk below released
+   inline instead of through a worklist frame, on this
+   thread. It lets a regression bound the bulk teardown of a shape
    without measuring time, as the collection probe counter
    bounds probing. */
 static FREYA_TLS size_t bulk_release_items;
@@ -1439,25 +1601,22 @@ size_t freya_runtime_bulk_release_items(void) {
 }
 
 /* Tears down a bare array, map, or set in one reverse
-   pass, releasing every bulk-node item inline - an
-   entries snapshot, a string-to-structure map, an array
-   of enumerations over structures - with no worklist
-   frame per item, in exactly the frame walk's order:
-   items in reverse, fields and payloads in reverse,
-   storage pooled after its children, the array pooled
-   last. A slab tuple drops the slab count as its turn
-   comes and the last sibling pools the slab, as the
+   pass, releasing every item inline through the bulk
+   attempt - an entries snapshot, a string-to-structure
+   map, an array of enumerations over structures, an
+   array of bare arrays - with no worklist frame per
+   item, in exactly the frame walk's order: items in
+   reverse, fields, payloads, and nested items in
+   reverse, storage pooled after its children, the array
+   pooled last. A slab tuple drops the slab count as its
+   turn comes and the last sibling pools the slab, as the
    frame walk pooled it; a slab a popped tuple still
-   names stays alive by the same arithmetic. The first
-   item that is not a bulk node hands the unreleased
-   prefix to the frame walk, which checks each remaining
+   names stays alive by the same arithmetic. An item the
+   attempt leaves untouched, or releases only in suffix,
+   hands the unreleased prefix to the frame walk below
+   this container's frame, which checks each remaining
    child at its release time exactly as before, so a
-   mixed container bulks its suffix and a container with
-   no bulk suffix pays one item scan. The bulk suffix
-   releases first either way, and no bulk release runs a
-   collection, so the prefix shapes the frame walk meets
-   are the shapes it would have met without the bulk
-   pass. */
+   mixed container bulks its suffix. */
 /* Drops a deferred slab tuple count, pooling the slab
    when the last sibling it names is gone. The bulk walk
    defers the count over a run of slab tuples - an entries
@@ -1552,18 +1711,78 @@ static int release_bulk_array(FreyaValue value) {
             bulk_items++;
             continue;
         }
-        if (release_bulk_fast(item)) {
-            bulk_items++;
-            continue;
+        {
+            ReleaseFrame pending[RELEASE_BULK_DEPTH];
+            size_t pending_count = 0;
+            size_t item_bulk = 0;
+            int result;
+            FreyaValue container = freya_value_void();
+            int enum_slot = 0;
+            if (release_bulk_bare_container(item)) {
+                container = item;
+            } else if (item.kind == FREYA_TYPE_ENUM) {
+                FreyaValue payload =
+                    freya_value_enum_is_inline(&item)
+                        ? freya_value_enum_payload_borrowed(
+                              &item)
+                        : *item.enum_payload;
+                if (release_bulk_bare_container(payload)) {
+                    container = payload;
+                    enum_slot =
+                        !freya_value_enum_is_inline(&item);
+                }
+            }
+            if (container.kind != FREYA_TYPE_VOID) {
+                size_t remaining = 0;
+                result = release_bulk_container_pass(
+                    container, &remaining, &item_bulk);
+                bulk_items += item_bulk + 1 +
+                              (item.kind == FREYA_TYPE_ENUM
+                                   ? 1
+                                   : 0);
+                if (result == 1) {
+                    if (enum_slot &&
+                        !freya_value_enum_is_fused(&item)) {
+                        freya_runtime_pool_slots(
+                            item.enum_payload, 1);
+                    }
+                    continue;
+                }
+                bulk_release_items += bulk_items;
+                release_push_frame(value, i);
+                if (enum_slot) {
+                    release_push_frame(item, 0);
+                }
+                release_push_frame(container, remaining);
+                return 1;
+            }
+            if (release_bulk_fast(item, &item_bulk)) {
+                bulk_items += item_bulk + 1;
+                continue;
+            }
+            result = release_bulk_attempt(
+                item, RELEASE_BULK_DEPTH, pending,
+                &pending_count, &item_bulk);
+            bulk_items += item_bulk;
+            if (result == 1) {
+                bulk_items++;
+                continue;
+            }
+            bulk_release_items += bulk_items;
+            if (result == 2) {
+                /* The item suffix released inline; this
+                   container frame goes below the item
+                   prefix frames, so the prefix releases
+                   before the items before it and this
+                   container pools last. */
+                bulk_release_items++;
+                release_push_frame(value, i);
+                release_push_pending(pending, pending_count);
+            } else {
+                release_push_frame(value, i + 1);
+            }
+            return 1;
         }
-        if (release_bulk_node(item, RELEASE_BULK_DEPTH)) {
-            release_bulk_node_value(item);
-            bulk_items++;
-            continue;
-        }
-        bulk_release_items += bulk_items;
-        release_push_frame(value, i + 1);
-        return 1;
     }
     bulk_release_items += bulk_items;
     freya_runtime_pool_array(value.array);
@@ -1589,27 +1808,25 @@ static void release_begin_container(FreyaValue value) {
         release_push_frame(value, value.array->length);
         return;
     }
-    if (value.kind == FREYA_TYPE_STRUCT) {
-        release_fields_container(
-            value, value.struct_fields,
-            value.struct_decl->fields.count);
-        return;
-    }
-    if (value.kind == FREYA_TYPE_TUPLE) {
-        release_fields_container(value, value.tuple_fields,
-                                 value.tuple_length);
-        return;
-    }
-    if (value.kind == FREYA_TYPE_ENUM &&
-        !freya_value_enum_is_inline(&value)) {
-        if (release_bulk_fast(value)) {
-            return;
+    if (value.kind == FREYA_TYPE_STRUCT ||
+        value.kind == FREYA_TYPE_TUPLE ||
+        (value.kind == FREYA_TYPE_ENUM &&
+         !freya_value_enum_is_inline(&value))) {
+        ReleaseFrame pending[RELEASE_BULK_DEPTH];
+        size_t pending_count = 0;
+        size_t bulk_count = 0;
+        int result = release_bulk_attempt(
+            value, RELEASE_BULK_DEPTH, pending,
+            &pending_count, &bulk_count);
+        bulk_release_items += bulk_count;
+        if (result == 2) {
+            release_push_pending(pending, pending_count);
+        } else if (result == 0) {
+            /* A slotted enumeration over a payload the
+               attempt leaves untouched: the frame walk
+               releases the payload and pools the slot. */
+            release_push_frame(value, 1);
         }
-        if (release_bulk_node(value, RELEASE_BULK_DEPTH)) {
-            release_bulk_node_value(value);
-            return;
-        }
-        release_push_frame(value, 1);
     }
 }
 

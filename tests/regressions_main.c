@@ -259,6 +259,7 @@ void test_regression_274_guard_order_profile(void);
 void test_regression_275_map_wide_insert_remove(void);
 void test_regression_276_heap_snapshot_bound(void);
 void test_regression_277_bulk_teardown_struct_enum(void);
+void test_regression_278_bulk_teardown_nested_container(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -520,5 +521,6 @@ int main(void) {
     RUN_TEST(test_regression_275_map_wide_insert_remove);
     RUN_TEST(test_regression_276_heap_snapshot_bound);
     RUN_TEST(test_regression_277_bulk_teardown_struct_enum);
+    RUN_TEST(test_regression_278_bulk_teardown_nested_container);
     return UNITY_END();
 }
