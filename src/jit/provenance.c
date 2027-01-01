@@ -86,7 +86,14 @@
    way: the probe carries the element a present key
    names, the select merges it with the default an
    absent key takes, and the call site guards for each
-   instead of naming neither. Place descriptors compare
+   instead of naming neither. An unfused Maybe or
+   Result value_or merges the same way: a Some or
+   Success place contributes its payload, a None or
+   Failure place contributes nothing (its payload is
+   void or the error, never the value), and a receiver
+   a map get or array pop named by its element directly
+   contributes that element, each merged with the
+   default. Place descriptors compare
    recursively, so two constructions of the same outer
    value coalesce into one frequent filling instead of
    spending a guard each. */
@@ -158,6 +165,12 @@ typedef struct {
     /* Map keys parallel to elems, or NULL. */
     ProvEntry *keys;
     size_t count;
+    /* Enumeration variant the place was built with, or
+       -1 for a place that is not an enumeration payload:
+       variant 0 is Some or Success, variant 1 is None
+       or Failure, and only the first carries the value
+       a value_or selects. */
+    int32_t variant;
 } ProvPlace;
 
 typedef struct {
@@ -355,7 +368,7 @@ static int prov_place_equal_budget(Provenance *provenance,
     (*budget)--;
     a = &provenance->places[left];
     b = &provenance->places[right];
-    if (a->count != b->count ||
+    if (a->count != b->count || a->variant != b->variant ||
         (a->keys == NULL) != (b->keys == NULL)) {
         return 0;
     }
@@ -594,6 +607,7 @@ static int32_t prov_place_new(Provenance *provenance, size_t count,
         }
     }
     place->count = count;
+    place->variant = -1;
     return (int32_t)provenance->place_count++;
 }
 
@@ -615,6 +629,7 @@ static int32_t prov_place_clone(Provenance *provenance,
     if (copy > count) {
         copy = count;
     }
+    place->variant = provenance->places[source].variant;
     memcpy(place->elems, provenance->places[source].elems,
            copy * sizeof *place->elems);
     if (place->keys != NULL) {
@@ -803,6 +818,58 @@ static ProvEntry prov_merge_entries(Provenance *provenance,
     ProvSet result = prov_set_empty();
     prov_set_add_elem(provenance, &result, left, 1);
     prov_set_add_elem(provenance, &result, right, 1);
+    return prov_entry_from_set(provenance, result);
+}
+
+/* The entry an unfused Maybe or Result value_or
+   selects: the payload a Some or Success receiver
+   carries, or the default a None or Failure receiver
+   takes, merged into one candidate set as the get_or
+   select merges its two sides. Without this the core
+   method named no candidate at all, so a closure or
+   dynamic value read out of a Maybe or Result paid the
+   shared helper on every call however the receiver was
+   built. The receiver resolves over every filling: an
+   enumeration place contributes its payload only for
+   variant 0, since variant 1 carries void or the
+   error and naming it would spend a guard on a value
+   value_or never returns; a filling with no
+   enumeration place is a receiver a map get or an
+   array pop or remove named by its element directly,
+   and contributes that element itself. A constant
+   receiver the resolution drops keeps its constant
+   merge against the default. */
+static ProvEntry prov_value_or_entry(Provenance *provenance,
+                                     ProvEntry receiver,
+                                     ProvEntry fallback,
+                                     unsigned nesting) {
+    ProvSet bases =
+        provenance_resolve_set(provenance, receiver, nesting);
+    ProvSet result = prov_set_empty();
+    size_t at;
+    if (bases.count == 0) {
+        prov_set_add_elem(provenance, &result, receiver, 1);
+    }
+    for (at = 0; at < bases.count; at++) {
+        ProvEntry base = bases.entries[at];
+        ProvPlace *place;
+        if (base.place < 0) {
+            prov_set_add_elem(provenance, &result, base, 1);
+            continue;
+        }
+        if ((size_t)base.place >= provenance->place_count) {
+            continue;
+        }
+        place = &provenance->places[base.place];
+        if (place->variant < 0) {
+            prov_set_add_elem(provenance, &result, base, 1);
+        } else if (place->variant == 0 && place->count > 0) {
+            prov_set_add_elem(provenance, &result,
+                              place->elems[0],
+                              prov_weight(base));
+        }
+    }
+    prov_set_add_elem(provenance, &result, fallback, 1);
     return prov_entry_from_set(provenance, result);
 }
 
@@ -1613,6 +1680,7 @@ static uint64_t prov_place_hash_budget(Provenance *provenance,
     place = &provenance->places[place_index];
     hash = prov_hash_mix((uint64_t)place->count,
                          place->keys != NULL ? 1 : 0);
+    hash = prov_hash_mix(hash, (uint64_t)(place->variant + 2));
     hashed = place->count < 16 ? place->count : 16;
     for (i = 0; i < hashed; i++) {
         hash = prov_hash_mix(
@@ -2288,6 +2356,11 @@ static void provenance_scan(Provenance *provenance,
                                             arg2);
                 break;
             }
+            case FREYA_CORE_OPTION_VALUE_OR:
+            case FREYA_CORE_RESULT_VALUE_OR:
+                pushed = prov_value_or_entry(
+                    provenance, receiver, arg, nesting + 1);
+                break;
             case FREYA_CORE_CONTAINER_CLONE:
             case FREYA_CORE_CONTAINER_SHARE:
                 pushed = receiver;
@@ -2368,6 +2441,14 @@ static void provenance_scan(Provenance *provenance,
                 if (place >= 0) {
                     provenance->places[place].elems[0] =
                         prov[depth - 1];
+                    /* The variant operand tells a value_or
+                       whether the payload is the value it
+                       selects or the void or error it
+                       discards. */
+                    if (ip + 5 <= chunk->count) {
+                        provenance->places[place].variant =
+                            freya_jit_read_u16(chunk, ip + 3);
+                    }
                     pushed.place = place;
                 }
             }
