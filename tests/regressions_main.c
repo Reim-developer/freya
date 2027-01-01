@@ -264,6 +264,7 @@ void test_regression_279_nested_inner_dynamic(void);
 void test_regression_280_bulk_retain_wide_payload(void);
 void test_regression_281_inner_candidate_set(void);
 void test_regression_282_wide_get_fusion(void);
+void test_regression_283_enum_struct_slab(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -530,5 +531,6 @@ int main(void) {
     RUN_TEST(test_regression_280_bulk_retain_wide_payload);
     RUN_TEST(test_regression_281_inner_candidate_set);
     RUN_TEST(test_regression_282_wide_get_fusion);
+    RUN_TEST(test_regression_283_enum_struct_slab);
     return UNITY_END();
 }
