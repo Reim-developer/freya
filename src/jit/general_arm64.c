@@ -1954,8 +1954,14 @@ static int emit_len_inline(Gen *gen, uint8_t kind, size_t offset,
                 freya_a64_b_cond(gen, FREYA_A64_EQ);
         }
         freya_a64_ldur(gen, 9, TOP, -24); /* array object */
-        freya_a64_ldr(gen, 10, 9,
-                      kind == FREYA_TYPE_ARRAY ? 8 : 112);
+        if (kind == FREYA_TYPE_ARRAY) {
+            freya_a64_ldr(gen, 10, 9, 8); /* length */
+        } else {
+            /* items[2] payload low word: the live count; the
+               high word is the used count, tombstones
+               included. */
+            freya_a64_ldr_w(gen, 10, 9, 112);
+        }
         freya_a64_ldr(gen, 11, 9, 0); /* refcount */
         freya_a64_cmp_reg(gen, 11, 31);
         done = freya_a64_b_cond(gen, FREYA_A64_LT);

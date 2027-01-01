@@ -2347,8 +2347,10 @@ static int emit_len_inline(Gen *gen, uint8_t kind, size_t offset,
             EMIT(gen, 0x48, 0x8b, 0x48, 0x08);
             /* mov rcx, [rax+8] (length) */
         } else {
-            EMIT(gen, 0x48, 0x8b, 0x88);
-            /* mov rcx, [rax+112] (items[2] payload) */
+            EMIT(gen, 0x8b, 0x88);
+            /* mov ecx, [rax+112] (items[2] payload low word:
+               the live count; the high word is the used
+               count, tombstones included) */
             freya_emit_u32(&gen->code, 112);
         }
         EMIT(gen, 0x48, 0x83, 0x38, 0x00); /* cmp qword [rax], 0 */

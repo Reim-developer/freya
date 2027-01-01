@@ -197,8 +197,9 @@ every alias observes the change. `clone()` returns the bare form
 and `share()` returns the `SHARED` form. Equality is by contents,
 order-insensitive, and compares across forms.
 Collections have no ordering and cannot be printed. `get`,
-`contains`, and `insert` are average O(1), insert amortized;
-`remove` is O(n) because entries shift to preserve order; `keys`,
+`contains`, `insert`, and `remove` are average O(1), insert
+and remove amortized, with survivors keeping insertion
+order; `keys`,
 `values`, `entries`, and `elements` are O(n) snapshots. Hashing is
 deterministic with a fixed seed, so iteration order never depends
 on hash values; hash-flooding resistance is not claimed.

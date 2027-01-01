@@ -24,6 +24,13 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Removing a map or set entry no longer shifts every
+  later entry and rebuilds the bucket region. A remove
+  tombstones the entry in place, survivors keep exact
+  insertion order, and a compaction reclaims tombstones
+  only when they outnumber live entries, so draining a
+  collection is linear instead of quadratic.
+
 - A small leaf closure returned by a factory function now
   inlines at its hot call sites on the general JIT path,
   behind the same run-time guard as a locally created
