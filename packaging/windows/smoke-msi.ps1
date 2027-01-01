@@ -11,7 +11,14 @@
   With -MsiPath, smoke-tests an already built MSI instead.
 
   Cases, each installed silently, verified, uninstalled, and
-  verified clean (executable gone, PATH entry gone):
+  verified clean (executable gone, PATH entry gone).
+  Every install and uninstall log must also show
+  RollbackDisabled and no Config.Msi path: the package
+  disables Windows Installer rollback, whose .rbf files
+  under <drive>:\Config.Msi fail with error 1926
+  (access denied setting file security) on secondary
+  volumes whose root ACL, filesystem, or antivirus
+  refuses the rollback security descriptor:
     1. Per-user, custom INSTALLFOLDER, FREYA_ADDTOPATH=0.
     2. Per-user, default folder (%LOCALAPPDATA%\Programs\Freya),
        PATH on by default (user PATH).
@@ -156,6 +163,16 @@ function Invoke-Msiexec {
                "$($process.ExitCode) (log: $log)")
     }
     Write-Host "  msiexec exit code $($process.ExitCode)"
+}
+
+function Assert-MsiRollbackDisabled {
+    param([string]$LogName)
+    $log = Join-Path $script:LogDir $LogName
+    $text = Get-Content $log -Raw
+    Assert-True ($text -match 'RollbackDisabled') `
+        "$LogName shows RollbackDisabled"
+    Assert-True ($text -notmatch 'Config\.Msi') `
+        "$LogName has no Config.Msi rollback path"
 }
 
 function Invoke-FreyaTimed {
@@ -372,6 +389,7 @@ function Invoke-SmokeCase {
         Invoke-Msiexec -LogName "$Name-install.log" -Arguments `
             (@('/i', $script:MsiPath, '/qn', '/norestart') +
              $InstallProperties)
+        Assert-MsiRollbackDisabled "$Name-install.log"
         $installed = $true
         Invoke-InstalledFreya -Directory $ExpectedDirectory
         if ($PathScope -ne 'None') {
@@ -388,6 +406,7 @@ function Invoke-SmokeCase {
             Invoke-Msiexec -LogName "$Name-uninstall.log" -Arguments `
                 (@('/x', $script:MsiPath, '/qn', '/norestart') +
                  $UninstallProperties)
+            Assert-MsiRollbackDisabled "$Name-uninstall.log"
         }
     }
     Assert-True (-not (Test-Path $exe)) `

@@ -24,6 +24,16 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- The Windows MSI disables Windows Installer rollback
+  (`DISABLEROLLBACK=1`), so it never writes `Config.Msi`
+  rollback files at the root of the destination drive.
+  Setting rollback file security failed with error 1926
+  (access denied) when the destination folder was on a
+  secondary drive whose root ACL, filesystem, or
+  antivirus refused it. An interrupted install can leave
+  a partial copy, repaired by running the MSI again or
+  uninstalling; `DISABLEROLLBACK=""` re-enables rollback.
+
 - A borrowed mutable-self dynamic splice now covers a
   concrete structure with up to sixteen heap fields,
   matching the callee locals and captures bounds, where

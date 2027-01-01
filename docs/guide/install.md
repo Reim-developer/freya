@@ -100,6 +100,15 @@ msiexec /i freya-windows-x86_64.msi /qn ^
 - `FREYA_ADDTOPATH=0`: leave PATH unchanged. The default,
   `FREYA_ADDTOPATH=1`, adds the install folder to PATH.
 
+The MSI does not use Windows Installer rollback, so it
+never writes `Config.Msi` rollback files at the root of
+the destination drive. Rollback file security fails with
+error 1926 on some secondary drives; disabling it lets
+the destination folder live on any volume. The trade is
+that an interrupted install can leave a partial copy:
+run the MSI again to repair it, or uninstall. Passing
+`DISABLEROLLBACK=""` to `msiexec` re-enables rollback.
+
 Upgrades replace the installed copy in the same scope, and
 installing an older version over a newer one is refused.
 Windows Installer tracks the per-user and all-users copies

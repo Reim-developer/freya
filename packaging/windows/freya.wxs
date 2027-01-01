@@ -39,6 +39,21 @@
      FREYA_ADDTOPATH=0 leaves PATH unchanged. The PATH
      entry is removed on uninstall.
 
+     Rollback is disabled (DISABLEROLLBACK=1): Windows
+     Installer otherwise writes rollback .rbf files under
+     Config.Msi at the root of the target volume and sets
+     their security descriptor, which fails with error
+     1926 (access denied) when that volume is a secondary
+     drive whose root ACL, filesystem (for example exFAT,
+     which has no ACLs), or antivirus refuses it, in
+     either scope. This package installs only files, one
+     PATH entry, and one registry value, with no services
+     or custom actions, so an interrupted install is
+     repaired by running the MSI again or uninstalling;
+     that is the explicit trade for installing to any
+     folder on any volume. DISABLEROLLBACK="" on the
+     msiexec command line re-enables rollback.
+
      Interactive flow (WixUI_InstallDir dialog set from
      WixToolset.UI.wixext, with the stock scope dialog
      inserted and one custom options dialog for PATH):
@@ -63,6 +78,7 @@
          to 1, preserving the PATH behavior of the previous
          per-machine-only package. -->
     <Property Id="FREYA_ADDTOPATH" Value="1" Secure="yes" />
+    <Property Id="DISABLEROLLBACK" Value="1" Secure="yes" />
     <!-- Default radio selection on the scope dialog. -->
     <Property Id="WixAppFolder" Value="WixPerUserFolder" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
