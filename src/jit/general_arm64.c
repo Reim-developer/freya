@@ -2885,6 +2885,108 @@ static int emit_collection_probe_inline(
     return 1;
 }
 
+/* Inline the cold collection methods that need no walk,
+   mirroring emit_collection_cold_inline in general.c: the
+   same is_empty count read, the same already-cleared clear,
+   the same guards, and the helper fallback with the operand
+   intact. Returns 1 when emitted. */
+static int emit_collection_cold_inline(Gen *gen,
+                                       const FreyaChunk *chunk,
+                                       size_t offset,
+                                       size_t locals, long depth,
+                                       int method) {
+    uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t writeback = freya_jit_read_u16(chunk, offset + 5);
+    uint16_t aux = freya_jit_read_u16(chunk, offset + 7);
+    int mutating = method == FREYA_CORE_COLLECTION_CLEAR;
+    size_t helper[16];
+    size_t helper_count = 0;
+    size_t kind_ok;
+    size_t next;
+    size_t i;
+    if (method != FREYA_CORE_COLLECTION_IS_EMPTY && !mutating) {
+        return 0;
+    }
+    if (argc != 1 ||
+        (mutating && writeback == 0xFFFFu) ||
+        (!mutating && writeback != 0xFFFFu)) {
+        return 0;
+    }
+    freya_a64_ldr(gen, 9, CTX, 56); /* finalizers pointer */
+    freya_a64_ldr(gen, 10, 9, 0);
+    helper[helper_count++] = freya_a64_cbnz(gen, 10);
+    helper[helper_count++] = emit_sort_guard_active_cbnz(gen);
+    freya_a64_ldur_w(gen, 0, TOP, -32);
+    freya_a64_cmp_imm(gen, 0, FREYA_TYPE_MAP);
+    kind_ok = freya_a64_b_cond(gen, FREYA_A64_EQ);
+    freya_a64_cmp_imm(gen, 0, FREYA_TYPE_SET);
+    helper[helper_count++] =
+        freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_patch_here(gen, kind_ok);
+    if (mutating) {
+        size_t shared_ok;
+        freya_a64_add_imm(gen, 0, SLOTS,
+                          (uint64_t)writeback * 32, 17);
+        freya_a64_ldur_w(gen, 1, TOP, -32);
+        freya_a64_ldr_w(gen, 2, 0, 0);
+        freya_a64_cmp_w_reg(gen, 1, 2);
+        helper[helper_count++] =
+            freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_ldur_w(gen, 1, TOP, -28);
+        freya_a64_ldr_w(gen, 2, 0, 4);
+        freya_a64_cmp_w_reg(gen, 1, 2);
+        helper[helper_count++] =
+            freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_ldur(gen, 1, TOP, -24);
+        freya_a64_ldr(gen, 2, 0, 8);
+        freya_a64_cmp_reg(gen, 1, 2);
+        helper[helper_count++] =
+            freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_ldur_w(gen, 1, TOP, -28);
+        freya_a64_cmp_imm(gen, 1, 1); /* SHARED */
+        shared_ok = freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_ldur(gen, 1, TOP, -24);
+        freya_a64_ldr(gen, 2, 1, 0); /* refcount */
+        freya_a64_cmp_imm(gen, 2, 2);
+        helper[helper_count++] =
+            freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_patch_here(gen, shared_ok);
+    }
+    emit_release_easy_check(gen, -32, -24, 0, helper,
+                            &helper_count);
+    freya_a64_ldur(gen, 0, TOP, -24); /* shell */
+    if (mutating) {
+        freya_a64_ldr(gen, 1, 0, 112); /* counts */
+        helper[helper_count++] = freya_a64_cbnz(gen, 1);
+        /* entries release in the helper */
+        emit_release_easy_dec(gen, -32, -24, 0);
+        freya_a64_stp(gen, 31, 31, TOP, -32);
+        freya_a64_stp(gen, 31, 31, TOP, -16);
+    } else {
+        freya_a64_ldr_w(gen, 1, 0, 112); /* live count */
+        freya_a64_cmp_imm(gen, 1, 0);
+        freya_a64_cset(gen, 8, FREYA_A64_EQ);
+        emit_release_easy_dec(gen, -32, -24, 0);
+        freya_a64_mov_imm32(gen, 0, FREYA_TYPE_BOOLEAN);
+        freya_a64_stur_w(gen, 0, TOP, -32);
+        freya_a64_stur_w(gen, 31, TOP, -28);
+        freya_a64_stur(gen, 8, TOP, -24);
+        freya_a64_stp(gen, 31, 31, TOP, -16);
+    }
+    next = freya_a64_b_local(gen);
+    for (i = 0; i < helper_count; i++) {
+        freya_a64_patch_here(gen, helper[i]);
+    }
+    emit_helper_call(
+        gen, (uintptr_t)&freya_jit_op_core_method,
+        (uint64_t)method | ((uint64_t)argc << 16) |
+            ((uint64_t)writeback << 32) |
+            ((uint64_t)aux << 48),
+        offset, locals, depth);
+    freya_a64_patch_here(gen, next);
+    return 1;
+}
+
 /* Inline len for a proven operand kind, mirroring
    emit_len_inline in general.c: the same lengths, the same
    exact release and finalizer conditions, and the shared
@@ -3788,6 +3890,9 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_CALL_CORE_METHOD:
             if (!emit_collection_probe_inline(
                     &gen, program, chunk, offset, locals, depth,
+                    (int)freya_jit_read_u16(chunk, offset + 1)) &&
+                !emit_collection_cold_inline(
+                    &gen, chunk, offset, locals, depth,
                     (int)freya_jit_read_u16(chunk, offset + 1)) &&
                 !emit_core_method_push_inline(&gen, chunk, offset,
                                               locals, depth) &&

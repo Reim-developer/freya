@@ -290,12 +290,11 @@ typedef struct {
     /* Collection core methods that took the generic dispatch
        in freya_vm_call_core_method - popped-argument copies,
        memory-cap root registration, and the sort-guard chain -
-       because a sort comparator was running, a memory-cap
-       recovery jump was armed, or the method was a cold
-       collection method. The hot map and set methods
-       dispatch straight off the operand stack and never
-       count here, so a hot loop over them keeps this count
-       constant in its trip count. */
+       because a sort comparator was running or a memory-cap
+       recovery jump was armed. The map and set methods,
+       hot and cold alike, dispatch straight off the operand
+       stack and never count here, so a hot loop over them
+       keeps this count constant in its trip count. */
     size_t collection_generic_dispatches;
     /* Polls of async channel send and receive primitives.
        Waiting senders and receivers sit in per-channel FIFO

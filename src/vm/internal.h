@@ -634,18 +634,18 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
                                size_t aux, FreyaSpan span, int in_place,
                                FreyaValue *result_out,
                                FreyaValue *updated_out);
-/* The hot collection methods (map get/insert/remove/
-   contains, set add/remove/contains) dispatched straight
-   off the operand stack: no popped-argument copies, no
-   memory-cap root registration, no sort-guard chain, and
-   the copy-on-write uniqueness proof only for a mutating
-   receiver. Returns 1 with the operands consumed and the
-   result pushed, or 0 with the operands untouched when a
-   guard needs the generic dispatch - a sort comparator is
-   running (its mutation guard must judge the call), a
-   memory-cap recovery jump is armed (popped operands must
-   register as cap roots for the longjmp unwind), or the
-   method is a cold collection method. */
+/* The collection methods (the hot probe methods and the
+   cold keys/values/entries/elements/is_empty/clear)
+   dispatched straight off the operand stack: no
+   popped-argument copies, no memory-cap root registration,
+   no sort-guard chain, and the copy-on-write uniqueness
+   proof only for a mutating receiver. Returns 1 with the
+   operands consumed and the result pushed, or 0 with the
+   operands untouched when a guard needs the generic
+   dispatch - a sort comparator is running (its mutation
+   guard must judge the call) or a memory-cap recovery jump
+   is armed (popped operands must register as cap roots for
+   the longjmp unwind). */
 int freya_vm_collection_method_operands(FreyaVm *vm,
                                         FreyaVmFrame *frame,
                                         FreyaCoreMethod method,
