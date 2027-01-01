@@ -3009,6 +3009,65 @@ static void emit_boolean_store(Gen *gen, uint32_t value,
          (uint8_t)(result_disp + 24));
 }
 
+/* Check that a found remove stays clear of the
+   compaction trigger collection_maybe_compact applies:
+   past the used floor, tombstones after this remove
+   must not outnumber the live entries before it.
+   Branches to the caller's fallback with the operands
+   intact; clobbers rax and rcx. */
+static void emit_remove_compact_check(Gen *gen, int result_disp,
+                                      size_t *fallback,
+                                      size_t *fallback_count) {
+    size_t compact_ok;
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24,
+         (uint8_t)(result_disp + 8));
+    /* mov rax, [r12+result_disp+8] (shell) */
+    EMIT(gen, 0x48, 0x8b, 0x48, 0x70);
+    /* mov rcx, [rax+112] (counts) */
+    EMIT(gen, 0x48, 0x89, 0xc8);       /* mov rax, rcx */
+    EMIT(gen, 0x48, 0xc1, 0xe8, 0x20); /* shr rax, 32 */
+    EMIT(gen, 0x48, 0x83, 0xf8, 0x40);
+    /* cmp rax, 64 (used) */
+    compact_ok = emit_jcc(gen, 0x82);
+    /* jb compact_ok (below the compaction floor) */
+    EMIT(gen, 0x89, 0xc9);       /* mov ecx, ecx (live) */
+    EMIT(gen, 0x48, 0x8d, 0x0c, 0x09);
+    /* lea rcx, [rcx+rcx] (twice live) */
+    EMIT(gen, 0x48, 0x8d, 0x40, 0x02);
+    /* lea rax, [rax+2] (used + 2) */
+    EMIT(gen, 0x48, 0x39, 0xc8); /* cmp rax, rcx */
+    fallback[(*fallback_count)++] = emit_jcc(gen, 0x87);
+    /* ja fallback (tombstones would outnumber live
+       entries and compact in the helper) */
+    patch_here(gen, compact_ok);
+}
+
+/* Check that releasing the removed entry key, whose kind
+   is in r10d and word in r11, finishes inline: a string
+   key must stay alive past both its own decrement and
+   the key operand's, which the same string object would
+   take together. Branches to the caller's fallback with
+   the operands intact. */
+static void emit_removed_key_easy_check(Gen *gen, int key_disp,
+                                        size_t *fallback,
+                                        size_t *fallback_count) {
+    size_t removed_ok;
+    EMIT(gen, 0x41, 0x83, 0xfa, FREYA_TYPE_STRING);
+    /* cmp r10d, string */
+    removed_ok = emit_jcc(gen, 0x85); /* jne removed_ok */
+    EMIT(gen, 0x49, 0x83, 0x3b, 0x01);
+    /* cmp qword [r11], 1 (removed key refcount) */
+    fallback[(*fallback_count)++] = emit_jcc(gen, 0x86);
+    /* jbe fallback (the removed key would free) */
+    EMIT(gen, 0x49, 0x3b, 0x5c, 0x24,
+         (uint8_t)(key_disp + 8));
+    /* cmp r11, [r12+key_disp+8] (same string object) */
+    fallback[(*fallback_count)++] = emit_jcc(gen, 0x84);
+    /* je fallback (both releases together could reach
+       zero and free, which only the helper does) */
+    patch_here(gen, removed_ok);
+}
+
 /* Inline the hot collection probe: map get, insert,
    remove, and contains, set add, remove, and contains, and
    the map get_or probe (method -1) run their bucket walk
@@ -3048,18 +3107,26 @@ static void emit_boolean_store(Gen *gen, uint32_t value,
    cannot finish inline (a sole-owner key, receiver, or
    removed key frees in the helper, with its collector
    hook, finalizer queue, and pool accounting), an insert
-   or remove option payload wider than one word, an insert
    that must grow, and a remove that must compact. A SHARED
    payload rides the option inline word with its form in
-   the marker offset. A wider get or get_or payload the
-   walk found takes the specialized result helper with
-   the entry already located - it retains the stored
-   value, builds the option result for a get, and releases
-   the receiver and key in the VM's order - instead of
-   the general helper re-probing the map; generated code
-   then drains any finalizer its allocations or releases
-   queued, as the general helper's finish would. The
-   inline form itself allocates nothing and decrements
+   the marker offset. A wider payload the walk found
+   takes a specialized result helper with the entry
+   already located instead of the general helper
+   re-probing the map: a get or get_or retains the stored
+   value and builds the option result for a get, an
+   insert releases the key, moves the new value into the
+   entry, and wraps the transferred previous value, and
+   a remove - its compaction trigger proved clear in
+   generated code before the payload check, so the
+   helper never compacts - tombstones the entry and
+   bucket, releases the removed key, and wraps the
+   transferred previous value, each releasing the
+   receiver and key operands in the VM's order; a wide
+   insert or remove therefore also finishes a sole-owner
+   key or removed key release the inline form branches
+   away from. Generated code then drains any finalizer
+   its allocations or releases queued, as the general
+   helper's finish would. The inline form itself allocates nothing and decrements
    only counts that stay positive, so no memory-cap
    recovery can trigger inside it and no operand needs
    cap-root registration, exactly as the array push
@@ -3923,7 +3990,7 @@ static int emit_collection_probe_inline(
         EMIT(gen, 0x48, 0x8d, 0x46, 0x20);
         /* lea rax, [rsi+32] (previous value) */
         emit_option_payload_check(gen, helper, &helper_count,
-                                  NULL, NULL);
+                                  wide, &wide_count);
         emit_option_payload_normalize(gen);
         EMIT(gen, 0x01, 0xd0);
         /* add eax, edx (kind plus SHARED offset) */
@@ -3952,8 +4019,6 @@ static int emit_collection_probe_inline(
                               result_disp + 8, 0);
         emit_boolean_store(gen, 0, result_disp);
     } else { /* map or set remove, found */
-        size_t removed_ok;
-        size_t compact_ok;
         EMIT(gen, 0x48, 0x89, 0xc6); /* mov rsi, rax (entry) */
         EMIT(gen, 0x4d, 0x8d, 0x0c, 0xd2);
         /* lea r9, [r10+rdx*8] (bucket slot) */
@@ -3961,51 +4026,34 @@ static int emit_collection_probe_inline(
         /* mov r10d, [rsi] (removed key kind) */
         EMIT(gen, 0x4c, 0x8b, 0x5e, 0x08);
         /* mov r11, [rsi+8] (removed key word) */
-        EMIT(gen, 0x41, 0x83, 0xfa, FREYA_TYPE_STRING);
-        /* cmp r10d, string */
-        removed_ok = emit_jcc(gen, 0x85); /* jne removed_ok */
-        EMIT(gen, 0x49, 0x83, 0x3b, 0x01);
-        /* cmp qword [r11], 1 (removed key refcount) */
-        helper[helper_count++] = emit_jcc(gen, 0x86);
-        /* jbe helper (the removed key would free) */
-        EMIT(gen, 0x49, 0x3b, 0x5c, 0x24,
-             (uint8_t)(key_disp + 8));
-        /* cmp r11, [r12+key_disp+8] (same string object) */
-        helper[helper_count++] = emit_jcc(gen, 0x84);
-        /* je helper (both releases together could reach
-           zero and free, which only the helper does) */
-        patch_here(gen, removed_ok);
         if (is_map) {
+            /* The compaction trigger is proved clear
+               before the payload check, so a wider
+               previous value takes the specialized
+               remove helper, which never compacts and
+               finishes a removed key release the inline
+               form branches away from; the removed key
+               check below then guards only the inline
+               decrement. */
+            emit_remove_compact_check(gen, result_disp, helper,
+                                      &helper_count);
             EMIT(gen, 0x48, 0x8d, 0x46, 0x20);
             /* lea rax, [rsi+32] (previous value) */
             emit_option_payload_check(gen, helper,
-                                      &helper_count, NULL, NULL);
+                                      &helper_count, wide,
+                                      &wide_count);
             emit_option_payload_normalize(gen);
             EMIT(gen, 0x01, 0xd0);
             /* add eax, edx (kind plus SHARED offset) */
             EMIT(gen, 0x89, 0xc2); /* mov edx, eax */
+            emit_removed_key_easy_check(gen, key_disp, helper,
+                                        &helper_count);
+        } else {
+            emit_removed_key_easy_check(gen, key_disp, helper,
+                                        &helper_count);
+            emit_remove_compact_check(gen, result_disp, helper,
+                                      &helper_count);
         }
-        EMIT(gen, 0x49, 0x8b, 0x44, 0x24,
-             (uint8_t)(result_disp + 8));
-        /* mov rax, [r12+result_disp+8] (shell) */
-        EMIT(gen, 0x48, 0x8b, 0x48, 0x70);
-        /* mov rcx, [rax+112] (counts) */
-        EMIT(gen, 0x48, 0x89, 0xc8);       /* mov rax, rcx */
-        EMIT(gen, 0x48, 0xc1, 0xe8, 0x20); /* shr rax, 32 */
-        EMIT(gen, 0x48, 0x83, 0xf8, 0x40);
-        /* cmp rax, 64 (used) */
-        compact_ok = emit_jcc(gen, 0x82);
-        /* jb compact_ok (below the compaction floor) */
-        EMIT(gen, 0x89, 0xc9);       /* mov ecx, ecx (live) */
-        EMIT(gen, 0x48, 0x8d, 0x0c, 0x09);
-        /* lea rcx, [rcx+rcx] (twice live) */
-        EMIT(gen, 0x48, 0x8d, 0x40, 0x02);
-        /* lea rax, [rax+2] (used + 2) */
-        EMIT(gen, 0x48, 0x39, 0xc8); /* cmp rax, rcx */
-        helper[helper_count++] = emit_jcc(gen, 0x87);
-        /* ja helper (tombstones would outnumber live
-           entries and compact in the helper) */
-        patch_here(gen, compact_ok);
         EMIT(gen, 0xc7, 0x06);
         freya_emit_u32(&gen->code, FREYA_TYPE_ERROR);
         /* mov dword [rsi], error (entry tombstone) */
@@ -4065,47 +4113,91 @@ static int emit_collection_probe_inline(
         for (i = 0; i < wide_count; i++) {
             patch_here(gen, wide[i]);
         }
-        /* rax names the stored wider value in the entry
-           the walk found; the receiver and key operands
-           are intact in their slots. The result helper
-           retains the stored value, builds the option
-           result for a get (a null declaration for the
-           get_or probe, whose result is the value
-           itself), lands it in the receiver slot, and
-           releases the receiver and key in the VM's
-           order. */
+        /* rax names the wider value in the entry the
+           walk found and the operands are intact in
+           their slots; an insert or remove also holds
+           the entry in rsi, a remove its bucket slot in
+           r9. The specialized helper finishes the
+           operation in the VM's transfer and release
+           order and lands the result in the receiver
+           slot. */
+        if (method == FREYA_CORE_MAP_INSERT) {
 #if FREYA_JIT_WINDOWS
-        EMIT(gen, 0x49, 0x8d, 0x4c, 0x24,
-             (uint8_t)result_disp);
-        /* lea rcx, [r12+result_disp] (operand slots) */
-        EMIT(gen, 0x48, 0x89, 0xc2); /* mov rdx, rax (stored) */
-        EMIT(gen, 0x49, 0xb8);       /* mov r8, decl */
-        freya_emit_u64(&gen->code,
-                       method < 0 ? 0 : (uint64_t)decl);
+            EMIT(gen, 0x49, 0x8d, 0x4c, 0x24,
+                 (uint8_t)result_disp);
+            /* lea rcx, [r12+result_disp] (operand slots) */
+            EMIT(gen, 0x48, 0x89, 0xf2);
+            /* mov rdx, rsi (entry) */
+            EMIT(gen, 0x49, 0xb8); /* mov r8, decl */
+            freya_emit_u64(&gen->code, (uint64_t)decl);
 #else
-        EMIT(gen, 0x49, 0x8d, 0x7c, 0x24,
-             (uint8_t)result_disp);
-        /* lea rdi, [r12+result_disp] (operand slots) */
-        EMIT(gen, 0x48, 0x89, 0xc6); /* mov rsi, rax (stored) */
-        EMIT(gen, 0x48, 0xba);       /* mov rdx, decl */
-        freya_emit_u64(&gen->code,
-                       method < 0 ? 0 : (uint64_t)decl);
+            EMIT(gen, 0x49, 0x8d, 0x7c, 0x24,
+                 (uint8_t)result_disp);
+            /* lea rdi, [r12+result_disp] (operand slots);
+               rsi already holds the entry */
+            EMIT(gen, 0x48, 0xba); /* mov rdx, decl */
+            freya_emit_u64(&gen->code, (uint64_t)decl);
 #endif
-        emit_call_rax(gen, (uintptr_t)&freya_jit_option_wide);
-        EMIT(gen, 0x49, 0x83, 0xec, 0x20);
-        /* sub r12, 32 (result top) */
-        /* The retain allocation or a release may have
-           queued a generator-drop finalizer; drain it
-           before the next instruction observes the
-           program, exactly as the general helper's
-           finish drain would. */
+            emit_call_rax(gen,
+                          (uintptr_t)&freya_jit_map_insert_wide);
+        } else if (method == FREYA_CORE_MAP_REMOVE) {
+#if FREYA_JIT_WINDOWS
+            EMIT(gen, 0x49, 0x8d, 0x4c, 0x24,
+                 (uint8_t)result_disp);
+            /* lea rcx, [r12+result_disp] (operand slots) */
+            EMIT(gen, 0x48, 0x89, 0xf2);
+            /* mov rdx, rsi (entry) */
+            EMIT(gen, 0x4d, 0x89, 0xc8);
+            /* mov r8, r9 (bucket slot) */
+            EMIT(gen, 0x49, 0xb9); /* mov r9, decl */
+            freya_emit_u64(&gen->code, (uint64_t)decl);
+#else
+            EMIT(gen, 0x49, 0x8d, 0x7c, 0x24,
+                 (uint8_t)result_disp);
+            /* lea rdi, [r12+result_disp] (operand slots);
+               rsi already holds the entry */
+            EMIT(gen, 0x4c, 0x89, 0xca);
+            /* mov rdx, r9 (bucket slot) */
+            EMIT(gen, 0x48, 0xb9); /* mov rcx, decl */
+            freya_emit_u64(&gen->code, (uint64_t)decl);
+#endif
+            emit_call_rax(gen,
+                          (uintptr_t)&freya_jit_map_remove_wide);
+        } else {
+#if FREYA_JIT_WINDOWS
+            EMIT(gen, 0x49, 0x8d, 0x4c, 0x24,
+                 (uint8_t)result_disp);
+            /* lea rcx, [r12+result_disp] (operand slots) */
+            EMIT(gen, 0x48, 0x89, 0xc2);
+            /* mov rdx, rax (stored) */
+            EMIT(gen, 0x49, 0xb8); /* mov r8, decl */
+            freya_emit_u64(&gen->code,
+                           method < 0 ? 0 : (uint64_t)decl);
+#else
+            EMIT(gen, 0x49, 0x8d, 0x7c, 0x24,
+                 (uint8_t)result_disp);
+            /* lea rdi, [r12+result_disp] (operand slots) */
+            EMIT(gen, 0x48, 0x89, 0xc6);
+            /* mov rsi, rax (stored) */
+            EMIT(gen, 0x48, 0xba); /* mov rdx, decl */
+            freya_emit_u64(&gen->code,
+                           method < 0 ? 0 : (uint64_t)decl);
+#endif
+            emit_call_rax(gen, (uintptr_t)&freya_jit_option_wide);
+        }
+        EMIT(gen, 0x49, 0x83, 0xec, (uint8_t)(argc * 32 - 32));
+        /* sub r12, operands - result */
+        /* The allocation or a release may have queued a
+           generator-drop finalizer; drain it before the
+           next instruction observes the program, exactly
+           as the general helper's finish drain would. */
         EMIT(gen, 0x48, 0x8b, 0x43, 0x38);
         /* mov rax, [rbx+56] (finalizers pointer) */
         EMIT(gen, 0x48, 0x83, 0x38, 0x00);
         /* cmp qword [rax], 0 */
         skip_drain = emit_jcc(gen, 0x84); /* je skip */
         emit_helper_call(gen, (uintptr_t)&freya_jit_op_drain, 0,
-                         offset, locals, depth - 1);
+                         offset, locals, depth - (argc - 1));
         patch_here(gen, skip_drain);
         next[next_count++] = emit_jmp(gen);
     }
