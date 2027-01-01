@@ -23,12 +23,16 @@
      buckets: a power-of-two count of packed 64-bit slots
          (low 32 hash bits in the high word, entry position + 1
          in the low word), or 0 for an empty bucket, packed
-         four to a value slot after the entries region; linear
-         probing resolves collisions. The cached hash bits let
-         growth and probing skip rehashing keys and most
-         equality checks. Positions fit 32 bits: a collection
-         with 2^32 entries needs over 128 GiB of entries and
-         buckets, past any allocation that succeeds.
+         four to a value slot after the entries region;
+         triangular probing (steps 1, 2, 3, ... from the home
+         bucket, visiting every slot of a power-of-two table)
+         resolves collisions without the primary clustering
+         linear probing builds at the 0.7 load point. The
+         cached hash bits let growth and probing skip
+         rehashing keys and most equality checks. Positions
+         fit 32 bits: a collection with 2^32 entries needs
+         over 128 GiB of entries and buckets, past any
+         allocation that succeeds.
 
    The shell is the identity aliases share, so it can never
    move: growth past the shell allocation replaces the inline
@@ -522,6 +526,7 @@ static size_t collection_find_hash(const FreyaValue *collection,
     const FreyaValue *entries = collection_entries(collection);
     size_t mask = collection_bucket_count(collection) - 1;
     size_t at = (size_t)hash & mask;
+    size_t step = 1;
     size_t stride = entry_stride(collection);
     for (;;) {
         uint64_t slot = buckets[at];
@@ -534,7 +539,8 @@ static size_t collection_find_hash(const FreyaValue *collection,
                                  key)) {
             return position;
         }
-        at = (at + 1) & mask;
+        at = (at + step) & mask;
+        step++;
     }
 }
 
@@ -548,12 +554,14 @@ static void buckets_insert_hash(uint64_t *buckets,
                                 size_t position, uint64_t hash) {
     size_t mask = bucket_count - 1;
     size_t at = (size_t)hash & mask;
+    size_t step = 1;
     for (;;) {
         collection_probes++;
         if (buckets[at] == 0) {
             break;
         }
-        at = (at + 1) & mask;
+        at = (at + step) & mask;
+        step++;
     }
     buckets[at] = ((uint64_t)(uint32_t)hash << 32) |
                   (uint32_t)(position + 1);
@@ -562,17 +570,23 @@ static void buckets_insert_hash(uint64_t *buckets,
 /* Grows to the new shape. When the shell allocation already
    has room (pool size classes round it up), the regions grow
    in place: entries stay put, the bucket region moves past
-   the wider entries capacity and rebuilds by rehashing the
-   live keys, and nothing allocates. Otherwise one backing
-   allocation takes both regions: live entries copy across,
-   buckets rebuild from the old packed slots so no key is
-   rehashed, and the shell keeps its identity so aliases
-   observe the growth. Ownership of the entries moves to the
-   backing; the old entry slots are voided before the old
-   storage can be walked or released, so transferred keys and
-   values are not released a second time. The allocation
-   happens while the old shape is still fully consistent, so
-   a collection it triggers walks live entries only. */
+   the wider entries capacity, and nothing allocates.
+   Otherwise one backing allocation takes both regions: live
+   entries copy across and the shell keeps its identity so
+   aliases observe the growth. A growth that only widens the
+   entries region keeps the bucket count, so the bucket
+   region copies verbatim to its new offset - placement is
+   unchanged and no slot re-probes; a growth that doubles
+   the bucket count rebuilds from the old packed slots, so
+   no key is rehashed either way (the in-place doubling
+   rehashes, reading the header cache for string keys,
+   because its new bucket region can overlap the old).
+   Ownership of the entries moves to the backing; the old
+   entry slots are voided before the old storage can be
+   walked or released, so transferred keys and values are
+   not released a second time. The allocation happens while
+   the old shape is still fully consistent, so a collection
+   it triggers walks live entries only. */
 static void collection_grow(FreyaValue *collection,
                             size_t entries_capacity,
                             size_t bucket_count) {
@@ -588,6 +602,11 @@ static void collection_grow(FreyaValue *collection,
             collection->array->capacity) {
         collection_set_shape(collection, entries_capacity,
                              bucket_count);
+        if (bucket_count == old_bucket_count) {
+            memmove(collection_buckets(collection), old_buckets,
+                    bucket_count * sizeof(uint64_t));
+            return;
+        }
         memset(collection_buckets(collection), 0,
                bucket_count * sizeof(uint64_t));
         for (i = 0; i < count; i++) {
@@ -603,15 +622,20 @@ static void collection_grow(FreyaValue *collection,
         entries_capacity + collection_bucket_slots(bucket_count));
     memcpy(grown.array->items, collection_entries(collection),
            count * stride * sizeof *grown.array->items);
-    memset(grown.array->items + entries_capacity, 0,
-           bucket_count * sizeof(uint64_t));
-    for (i = 0; i < old_bucket_count; i++) {
-        uint64_t slot = old_buckets[i];
-        if (slot == 0) continue;
-        buckets_insert_hash(
-            (uint64_t *)(grown.array->items + entries_capacity),
-            bucket_count, (size_t)(uint32_t)slot - 1,
-            (uint32_t)(slot >> 32));
+    if (bucket_count == old_bucket_count) {
+        memcpy(grown.array->items + entries_capacity, old_buckets,
+               bucket_count * sizeof(uint64_t));
+    } else {
+        memset(grown.array->items + entries_capacity, 0,
+               bucket_count * sizeof(uint64_t));
+        for (i = 0; i < old_bucket_count; i++) {
+            uint64_t slot = old_buckets[i];
+            if (slot == 0) continue;
+            buckets_insert_hash(
+                (uint64_t *)(grown.array->items + entries_capacity),
+                bucket_count, (size_t)(uint32_t)slot - 1,
+                (uint32_t)(slot >> 32));
+        }
     }
     memset(collection_entries(collection), 0,
            count * stride * sizeof *grown.array->items);
@@ -778,6 +802,7 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
     size_t bucket_count = collection_bucket_count(collection);
     size_t mask = bucket_count - 1;
     size_t at = (size_t)hash & mask;
+    size_t step = 1;
     size_t count = collection_count(collection);
     size_t stride = entry_stride(collection);
     FreyaValue previous = freya_value_void();
@@ -809,7 +834,8 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
             }
             return previous;
         }
-        at = (at + 1) & mask;
+        at = (at + step) & mask;
+        step++;
     }
     *existed = 0;
     {

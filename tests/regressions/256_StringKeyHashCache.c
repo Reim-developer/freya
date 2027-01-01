@@ -258,7 +258,7 @@ void test_regression_256_string_key_hash_cache(void) {
         snprintf(message, sizeof message,
                  "%d inserts and probes examined %zu bucket slots",
                  KEYS, probes);
-        TEST_ASSERT_TRUE_MESSAGE(probes <= (size_t)KEYS * 9,
+        TEST_ASSERT_TRUE_MESSAGE(probes <= (size_t)KEYS * 6,
                                  message);
         TEST_ASSERT_TRUE(total ==
                          (int64_t)(KEYS - 1) * KEYS / 2);
