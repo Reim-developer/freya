@@ -24,6 +24,19 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A closure or dynamic value read with `map.get_or`
+  or `map.get(key).value_or(default)` now splices at
+  the call site: the candidate search carries the
+  stored element through the probe and merges it with
+  the default at the select, so both the present-key
+  and absent-key values guard instead of naming
+  neither and paying the shared helper on every call.
+  The guard remains the authority: a stored value
+  swapped for one no filling named guard-misses into
+  the shared path with exact results, a default that
+  mutates the map cannot change the probed answer,
+  and error and defer behavior is unchanged.
+
 - A guarded candidate search now collects up to 256
   distinct fillings of a parameter, capture, or trait
   self slot, coalesced through a hash index, where it
