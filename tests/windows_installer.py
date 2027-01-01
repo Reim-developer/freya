@@ -60,6 +60,10 @@ def main():
                   for p in find_all(root, ".//w:Property")}
     check(properties.get("FREYA_ADDTOPATH") == "1",
           "FREYA_ADDTOPATH defaults to 1")
+    check(properties.get("DISABLEROLLBACK") == "1",
+          "rollback disabled so Windows Installer never "
+          "creates Config.Msi rollback files on the target "
+          "volume (error 1926 on secondary drives)")
     check(properties.get("WixAppFolder") == "WixPerUserFolder",
           "scope dialog defaults to per-user")
     check("installed successfully" in
@@ -225,7 +229,13 @@ def main():
             ("libfreya.dll",
              "smoke asserts the bundled DLL"),
             ("freya-lsp.exe",
-             "smoke asserts the installed language server")):
+             "smoke asserts the installed language server"),
+            ("RollbackDisabled",
+             "smoke asserts rollback is disabled in the "
+             "msiexec log"),
+            ("Config.Msi",
+             "smoke asserts no Config.Msi rollback path "
+             "appears in the msiexec log")):
         check(needle in smoke, message)
 
     if failures:
