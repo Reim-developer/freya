@@ -1434,6 +1434,76 @@ static FreyaValue option_result(FreyaVm *vm, size_t aux, int some,
                                    some ? 0 : 1, payload);
 }
 
+/* The keys, values, and elements snapshot: one array of the
+   live entry slots at offset (0 for keys and elements, 1 for
+   map values) in insertion order, each retained, tombstones
+   skipped. The receiver is borrowed. */
+static FreyaValue collection_snapshot(const FreyaValue *receiver,
+                                      size_t offset) {
+    size_t count = collection_count(receiver);
+    size_t used = collection_used(receiver);
+    size_t stride = entry_stride(receiver);
+    size_t at = 0;
+    size_t i;
+    FreyaValue result = freya_value_array(count);
+    for (i = 0; i < used; i++) {
+        if (entry_is_tombstone(
+                &collection_entries(receiver)[i * stride])) {
+            continue;
+        }
+        result.array->items[at++] = freya_value_retain(
+            collection_entries(receiver)[i * stride + offset]);
+    }
+    return result;
+}
+
+/* The entries snapshot: one array of (key, value) tuples in
+   insertion order, each field retained, tombstones skipped.
+   The receiver is borrowed. */
+static FreyaValue collection_entries_snapshot(
+    const FreyaValue *receiver) {
+    size_t count = collection_count(receiver);
+    size_t used = collection_used(receiver);
+    size_t at = 0;
+    size_t i;
+    FreyaValue result = freya_value_array(count);
+    for (i = 0; i < used; i++) {
+        FreyaValue pair;
+        if (entry_is_tombstone(
+                &collection_entries(receiver)[i * 2])) {
+            continue;
+        }
+        pair = freya_value_tuple(2);
+        pair.tuple_fields[0] = freya_value_retain(
+            collection_entries(receiver)[i * 2]);
+        pair.tuple_fields[1] = freya_value_retain(
+            collection_entries(receiver)[i * 2 + 1]);
+        result.array->items[at++] = pair;
+    }
+    return result;
+}
+
+/* Clear in place: void each entry slot before releasing it,
+   for the same stale-edge reason as collection_remove: a
+   cycle through this collection must not lose a live member
+   to a slot that no longer owns it. The counts and the live
+   length settle first, so a collection a release triggers
+   walks the empty shell; the buckets zero last. */
+static void collection_clear_in_place(FreyaValue *receiver) {
+    size_t used = collection_used(receiver);
+    size_t stride = entry_stride(receiver);
+    size_t i;
+    collection_set_counts(receiver, 0, 0);
+    collection_set_live_length(receiver, 0, stride);
+    for (i = 0; i < used * stride; i++) {
+        FreyaValue old = collection_entries(receiver)[i];
+        collection_entries(receiver)[i] = freya_value_void();
+        freya_value_release(old);
+    }
+    memset(collection_buckets(receiver), 0,
+           collection_bucket_count(receiver) * sizeof(uint64_t));
+}
+
 /* Core methods on maps and sets. The receiver and args are owned;
    the result is owned. Returns 0 when the method is not a
    collection method. A SHARED receiver, or a bare receiver the
@@ -1449,9 +1519,6 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
                                FreyaValue *result_out,
                                FreyaValue *updated_out) {
     size_t count;
-    size_t used;
-    size_t stride;
-    size_t i;
     int mutating = method == FREYA_CORE_MAP_INSERT ||
                    method == FREYA_CORE_MAP_REMOVE ||
                    method == FREYA_CORE_SET_ADD ||
@@ -1469,8 +1536,6 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
         receiver = clone;
     }
     count = collection_count(&receiver);
-    used = collection_used(&receiver);
-    stride = entry_stride(&receiver);
     switch (method) {
     case FREYA_CORE_MAP_GET: {
         size_t position = collection_find(&receiver, &args[1]);
@@ -1520,38 +1585,13 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
         break;
     case FREYA_CORE_MAP_KEYS:
     case FREYA_CORE_MAP_VALUES:
-    case FREYA_CORE_SET_ELEMENTS: {
-        size_t offset = method == FREYA_CORE_MAP_VALUES ? 1 : 0;
-        size_t at = 0;
-        *result_out = freya_value_array(count);
-        for (i = 0; i < used; i++) {
-            if (entry_is_tombstone(
-                    &collection_entries(&receiver)[i * stride])) {
-                continue;
-            }
-            result_out->array->items[at++] = freya_value_retain(
-                collection_entries(&receiver)[i * stride + offset]);
-        }
+    case FREYA_CORE_SET_ELEMENTS:
+        *result_out = collection_snapshot(
+            &receiver, method == FREYA_CORE_MAP_VALUES ? 1 : 0);
         break;
-    }
-    case FREYA_CORE_MAP_ENTRIES: {
-        size_t at = 0;
-        *result_out = freya_value_array(count);
-        for (i = 0; i < used; i++) {
-            FreyaValue pair;
-            if (entry_is_tombstone(
-                    &collection_entries(&receiver)[i * 2])) {
-                continue;
-            }
-            pair = freya_value_tuple(2);
-            pair.tuple_fields[0] = freya_value_retain(
-                collection_entries(&receiver)[i * 2]);
-            pair.tuple_fields[1] = freya_value_retain(
-                collection_entries(&receiver)[i * 2 + 1]);
-            result_out->array->items[at++] = pair;
-        }
+    case FREYA_CORE_MAP_ENTRIES:
+        *result_out = collection_entries_snapshot(&receiver);
         break;
-    }
     case FREYA_CORE_SET_ADD: {
         int existed;
         FreyaValue previous = collection_insert(
@@ -1573,20 +1613,7 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
         *result_out = freya_value_boolean(count == 0);
         break;
     case FREYA_CORE_COLLECTION_CLEAR:
-        /* Void each entry slot before releasing it, for the same
-           stale-edge reason as collection_remove: a cycle through
-           this collection must not lose a live member to a slot
-           that no longer owns it. */
-        collection_set_counts(&receiver, 0, 0);
-        collection_set_live_length(&receiver, 0, stride);
-        for (i = 0; i < used * stride; i++) {
-            FreyaValue old = collection_entries(&receiver)[i];
-            collection_entries(&receiver)[i] = freya_value_void();
-            freya_value_release(old);
-        }
-        memset(collection_buckets(&receiver), 0,
-               collection_bucket_count(&receiver) *
-                   sizeof(uint64_t));
+        collection_clear_in_place(&receiver);
         *result_out = freya_value_void();
         break;
     default:
@@ -1602,7 +1629,7 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
     return 1;
 }
 
-/* The hot collection methods dispatched straight off the
+/* The collection methods dispatched straight off the
    operand stack; see the declaration in vm/internal.h for
    the guards that keep a call on the generic dispatch.
    Semantics are freya_vm_collection_method's exactly, with
@@ -1610,7 +1637,9 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
    receiver the uniqueness proof clears, mutates in place;
    a bare receiver with another owner copy-on-writes onto a
    cloned spine the writeback installs, so no alias
-   observes it. The operands leave the stack count before
+   observes it - a clear copy-on-writes onto a fresh empty
+   collection instead of a clone, exactly as the generic
+   method does. The operands leave the stack count before
    any allocation, so the collector never scans the stale
    slots as roots; the locals own them, exactly as the
    generic dispatch's popped copies do. The result pushes
@@ -1634,26 +1663,36 @@ int freya_vm_collection_method_operands(FreyaVm *vm,
     case FREYA_CORE_MAP_GET:
     case FREYA_CORE_MAP_CONTAINS:
     case FREYA_CORE_SET_CONTAINS:
+    case FREYA_CORE_MAP_KEYS:
+    case FREYA_CORE_MAP_VALUES:
+    case FREYA_CORE_MAP_ENTRIES:
+    case FREYA_CORE_SET_ELEMENTS:
+    case FREYA_CORE_COLLECTION_IS_EMPTY:
         mutating = 0;
         break;
     case FREYA_CORE_MAP_INSERT:
     case FREYA_CORE_MAP_REMOVE:
     case FREYA_CORE_SET_ADD:
     case FREYA_CORE_SET_REMOVE:
+    case FREYA_CORE_COLLECTION_CLEAR:
         mutating = 1;
         break;
     default:
         return 0;
     }
     receiver = vm->stack[vm->stack_count - argc];
-    key = vm->stack[vm->stack_count - argc + 1];
+    key = argc > 1 ? vm->stack[vm->stack_count - argc + 1]
+                   : freya_value_void();
     value = argc > 2 ? vm->stack[vm->stack_count - argc + 2]
                      : freya_value_void();
     vm->stack_count -= argc;
     if (mutating && !freya_value_is_shared(&receiver) &&
         !freya_vm_receiver_unique(vm, frame, writeback,
                                   receiver)) {
-        FreyaValue clone = collection_clone_spine(&receiver);
+        FreyaValue clone =
+            method == FREYA_CORE_COLLECTION_CLEAR
+                ? collection_new(receiver.kind)
+                : collection_clone_spine(&receiver);
         freya_value_release(receiver);
         receiver = clone;
     }
@@ -1699,7 +1738,7 @@ int freya_vm_collection_method_operands(FreyaVm *vm,
         result = freya_value_boolean(!existed);
         break;
     }
-    default: { /* FREYA_CORE_SET_REMOVE */
+    case FREYA_CORE_SET_REMOVE: {
         int existed;
         FreyaValue previous =
             collection_remove(&receiver, &key, &existed);
@@ -1707,6 +1746,23 @@ int freya_vm_collection_method_operands(FreyaVm *vm,
         result = freya_value_boolean(existed);
         break;
     }
+    case FREYA_CORE_MAP_KEYS:
+    case FREYA_CORE_MAP_VALUES:
+    case FREYA_CORE_SET_ELEMENTS:
+        result = collection_snapshot(
+            &receiver, method == FREYA_CORE_MAP_VALUES ? 1 : 0);
+        break;
+    case FREYA_CORE_MAP_ENTRIES:
+        result = collection_entries_snapshot(&receiver);
+        break;
+    case FREYA_CORE_COLLECTION_IS_EMPTY:
+        result =
+            freya_value_boolean(collection_count(&receiver) == 0);
+        break;
+    default: /* FREYA_CORE_COLLECTION_CLEAR */
+        collection_clear_in_place(&receiver);
+        result = freya_value_void();
+        break;
     }
     if (!mutating) {
         freya_value_release(receiver);

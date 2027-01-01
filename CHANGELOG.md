@@ -69,6 +69,19 @@ in the superseded 0.2.0 section.
   copy-on-write and SHARED behavior, insertion order, and
   diagnostics are unchanged.
 
+- The cold map and set methods dispatch straight off the
+  operand stack like the hot ones, instead of through the
+  generic core-method path, whenever no sort comparator is
+  running and no memory-cap recovery is armed. `is_empty`
+  reads the live count in native code on x86-64 and ARM64,
+  and a `clear` of a collection with no used entries -
+  already in its cleared state - finishes there too; a
+  clear with entries to release, a copy-on-write receiver,
+  a queued finalizer, and an active sort comparator take
+  the shared handler with the operands intact. Semantics,
+  copy-on-write and SHARED behavior, insertion order, and
+  diagnostics are unchanged.
+
 - Removing a map or set entry no longer shifts every
   later entry and rebuilds the bucket region. A remove
   tombstones the entry in place, survivors keep exact

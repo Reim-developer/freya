@@ -3595,6 +3595,133 @@ static int emit_collection_probe_inline(
     return 1;
 }
 
+/* Inline the cold collection methods that need no walk:
+   is_empty reads the live count word, and a clear of a
+   collection with no used entries is already in its cleared
+   state - counts and live length settled, buckets zero -
+   so only the receiver temporary's ownership ends and the
+   void result lands. Every other shape branches to the
+   general helper with the operand intact, before any
+   mutation: a queued finalizer or an active sort comparator
+   (the helper is the safepoint and the mutation guard), a
+   receiver that is neither map nor set, a clear whose
+   writeback slot does not hold the receiver's own shell at
+   refcount two or SHARED (the copy-on-write empty clone is
+   the helper's, and its identity differs), a receiver
+   release that cannot finish inline, and a clear with used
+   entries, whose releases the helper walks. The inline
+   form allocates nothing and decrements only a count that
+   stays positive, so no memory-cap recovery can trigger
+   inside it. Returns 1 when emitted. */
+static int emit_collection_cold_inline(Gen *gen,
+                                       const FreyaChunk *chunk,
+                                       size_t offset,
+                                       size_t locals, long depth,
+                                       int method) {
+    uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t writeback = freya_jit_read_u16(chunk, offset + 5);
+    uint16_t aux = freya_jit_read_u16(chunk, offset + 7);
+    int mutating = method == FREYA_CORE_COLLECTION_CLEAR;
+    size_t helper[16];
+    size_t helper_count = 0;
+    size_t kind_ok;
+    size_t next;
+    size_t i;
+    if (method != FREYA_CORE_COLLECTION_IS_EMPTY && !mutating) {
+        return 0;
+    }
+    if (argc != 1 ||
+        (mutating && writeback == 0xFFFFu) ||
+        (!mutating && writeback != 0xFFFFu)) {
+        return 0;
+    }
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x38);
+    /* mov rax, [rbx+56] (finalizers pointer) */
+    EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+    /* cmp qword [rax], 0 */
+    helper[helper_count++] = emit_jcc(gen, 0x85); /* jne helper */
+    helper[helper_count++] = emit_sort_guard_active_jcc(gen);
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_MAP);
+    /* cmp dword [r12-32], map */
+    kind_ok = emit_jcc(gen, 0x84); /* je kind_ok */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_SET);
+    /* cmp dword [r12-32], set */
+    helper[helper_count++] = emit_jcc(gen, 0x85); /* jne helper */
+    patch_here(gen, kind_ok);
+    if (mutating) {
+        size_t shared_ok;
+        EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+wb*32] */
+        freya_emit_u32(&gen->code, (uint32_t)writeback * 32);
+        EMIT(gen, 0x41, 0x8b, 0x44, 0x24, 0xe0);
+        /* mov eax, [r12-32] (receiver kind) */
+        EMIT(gen, 0x3b, 0x01); /* cmp eax, [rcx] */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        EMIT(gen, 0x41, 0x8b, 0x44, 0x24, 0xe4);
+        /* mov eax, [r12-28] (form) */
+        EMIT(gen, 0x3b, 0x41, 0x04); /* cmp eax, [rcx+4] */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xe8);
+        /* mov rax, [r12-24] (shell) */
+        EMIT(gen, 0x48, 0x3b, 0x41, 0x08);
+        /* cmp rax, [rcx+8] (same shell) */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe4, 0x01);
+        /* cmp dword [r12-28], SHARED */
+        shared_ok = emit_jcc(gen, 0x84); /* je shared_ok */
+        EMIT(gen, 0x48, 0x83, 0x38, 0x02);
+        /* cmp qword [rax], 2 (writeback slot and operand) */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        patch_here(gen, shared_ok);
+    }
+    emit_release_easy_check(gen, -32, -24, 0, helper,
+                            &helper_count);
+    EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xe8);
+    /* mov rax, [r12-24] (shell) */
+    if (mutating) {
+        EMIT(gen, 0x48, 0x83, 0x78, 0x70, 0x00);
+        /* cmp qword [rax+112], 0 (counts: live and used) */
+        helper[helper_count++] = emit_jcc(gen, 0x85);
+        /* jne helper (entries release in the helper) */
+        emit_release_easy_dec(gen, -32, -24, 0);
+        EMIT(gen, 0x31, 0xc0); /* xor eax, eax (void) */
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xe0);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xe8);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf0);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf8);
+    } else {
+        EMIT(gen, 0x8b, 0x48, 0x70);
+        /* mov ecx, [rax+112] (live count) */
+        EMIT(gen, 0x45, 0x31, 0xc0); /* xor r8d, r8d */
+        EMIT(gen, 0x85, 0xc9);       /* test ecx, ecx */
+        EMIT(gen, 0x41, 0x0f, 0x94, 0xc0);
+        /* sete r8b (empty) */
+        emit_release_easy_dec(gen, -32, -24, 0);
+        EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe0);
+        freya_emit_u32(&gen->code, FREYA_TYPE_BOOLEAN);
+        /* mov dword [r12-32], boolean */
+        EMIT(gen, 0x41, 0xc7, 0x44, 0x24, 0xe4);
+        freya_emit_u32(&gen->code, 0);
+        /* mov dword [r12-28], 0 */
+        EMIT(gen, 0x4d, 0x89, 0x44, 0x24, 0xe8);
+        /* mov [r12-24], r8 (payload) */
+        EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf0);
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, 0xf8);
+    }
+    next = emit_jmp(gen);
+    for (i = 0; i < helper_count; i++) {
+        patch_here(gen, helper[i]);
+    }
+    emit_helper_call(
+        gen, (uintptr_t)&freya_jit_op_core_method,
+        (uint64_t)method | ((uint64_t)argc << 16) |
+            ((uint64_t)writeback << 32) |
+            ((uint64_t)aux << 48),
+        offset, locals, depth);
+    patch_here(gen, next);
+    return 1;
+}
+
 /* Inline len for a proven operand kind: array length at
    offset 8 of the array object, map and set count in
    items[2] (payload at object offset 112), string codepoint
@@ -4617,6 +4744,9 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_CALL_CORE_METHOD:
             if (!emit_collection_probe_inline(
                     &gen, program, chunk, offset, locals, depth,
+                    (int)freya_jit_read_u16(chunk, offset + 1)) &&
+                !emit_collection_cold_inline(
+                    &gen, chunk, offset, locals, depth,
                     (int)freya_jit_read_u16(chunk, offset + 1)) &&
                 !emit_core_method_push_inline(&gen, chunk, offset,
                                               locals, depth) &&
