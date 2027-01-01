@@ -118,7 +118,15 @@
  *   slab alive exactly as long as it lives, and a retained
  *   copy allocates private field storage as any tuple copy
  *   does. An ordinary tuple carries zero in value_aux and
- *   owns its field array outright.
+ *   owns its field array outright. The slab may carry a
+ *   tail of payload slots past every tuple's fields, one
+ *   per range or nested-enumeration field the caller
+ *   fuses into it: such a field is a fused enumeration
+ *   pointing into the tail, exactly as a retained tuple
+ *   copy fuses the same fields into its slab tail, so
+ *   the last sibling pools the tail with the slab and a
+ *   field moved out materializes a private slot before
+ *   it escapes.
  * - Reference cycles are collected automatically by the cycle
  *   collector in freya/gc.h (Bacon-Rajan trial deletion) on top of
  *   the counts: acyclic objects still free deterministically at
@@ -469,14 +477,26 @@ FreyaValue freya_value_tuple(size_t length); /* elements are void */
    field allocation per tuple: two heap objects however
    many tuples the array holds. The tuple descriptors land
    in the array items and *fields_out receives the slab
-   field slots, count * length void values in tuple order,
-   for the caller to fill before the array escapes; an
+   field slots, count * length uninitialized values in
+   tuple order, for the caller to fill every one before
+   the array escapes or any allocation can collect; an
    empty array allocates no slab and *fields_out is NULL.
-   The caller keeps count * length below UINT32_MAX, the
-   bound the per-tuple slab distance in value_aux encodes,
-   and falls back to freya_value_tuple past it. */
+   The slab carries tail further slots past the fields,
+   and *tail_out receives them, likewise uninitialized,
+   for the caller to fuse range and nested-enumeration
+   field payloads into instead of retaining each behind
+   a private slot; a tail of zero leaves *tail_out NULL.
+   The array carries room for capacity items, raised to
+   count when smaller, so a copy that grows by one
+   element needs no second allocation for the spare
+   slot. The caller keeps count * length below
+   UINT32_MAX, the bound the per-tuple slab distance in
+   value_aux encodes, and falls back to
+   freya_value_tuple past it. */
 FreyaValue freya_value_tuple_array(size_t count, size_t length,
-                                   FreyaValue **fields_out);
+                                   size_t tail, size_t capacity,
+                                   FreyaValue **fields_out,
+                                   FreyaValue **tail_out);
 FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
 /* Whether this enum carries its single-word payload inline
@@ -500,6 +520,29 @@ static inline int freya_value_enum_is_fused(
     const FreyaValue *value) {
     return value->kind == FREYA_TYPE_ENUM &&
            value->value_aux == FREYA_ENUM_FUSED_PAYLOAD;
+}
+/* Whether a tuple field retains into a slab tail: a
+   slotted enumeration over a range or a nested
+   enumeration, the payloads with no field allocation
+   of their own for a slab to absorb the slot into.
+   A structure or tuple payload retains into its slab
+   at its turn, one allocation either way, and a
+   single-word or reference payload keeps the private
+   slot rules of the structure tail. The retained
+   tuple copy and the tuple spine - an array clone
+   and an entries snapshot - share this test, so a
+   field fuses the same way however its tuple copy
+   is built. */
+static inline int freya_value_enum_tail_candidate(
+    const FreyaValue *value) {
+    FreyaTypeKind payload;
+    if (value->kind != FREYA_TYPE_ENUM ||
+        freya_value_enum_is_inline(value)) {
+        return 0;
+    }
+    payload = value->enum_payload->kind;
+    return payload == FREYA_TYPE_ENUM ||
+           payload == FREYA_TYPE_RANGE;
 }
 /* The payload value, borrowed: for an inline payload the
    reconstructed single-word value, for a slotted payload a

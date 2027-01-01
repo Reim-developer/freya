@@ -660,6 +660,13 @@ int freya_vm_collection_method_operands(FreyaVm *vm,
    source and the shared form never observe each other. */
 FreyaValue freya_vm_container_clone(const FreyaValue *value);
 FreyaValue freya_vm_container_share(const FreyaValue *value);
+/* A bare shallow copy of an array in either form into
+   a result of length elements, the copied prefix
+   retained and void slots past it: the copy-on-write
+   push, pop, and sort spine, slabbed with its fused
+   tail when the elements are tuples of one length. */
+FreyaValue freya_vm_array_copy(const FreyaValue *source,
+                               size_t length);
 /* Contents equality for EQUAL and assert_eq/assert_ne:
    containers compare element by element across the bare and
    SHARED forms on an explicit worklist, and a cycle through

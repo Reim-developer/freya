@@ -961,6 +961,60 @@ static void retain_slots_in_place(FreyaValue *slots,
     }
 }
 
+/* Retains tuple fields copied across into a slab, as
+   above, fusing every range or nested-enumeration
+   field into the slab tail instead of retaining it
+   behind a private payload slot: the payload copies
+   into the next tail slot, in field order, the field
+   becomes the fused enumeration naming that slot, and
+   the payload retains in the tail at the field's own
+   turn, runs of other fields retaining exactly as
+   above between fused fields, so the retain order is
+   the per-field order either way. The tail count is
+   the caller's pre-scan of the same fields; a
+   candidate past it retains behind a private slot,
+   so a miscount can cost an allocation and never
+   write past the slab. Ownership is the slab
+   ownership: the last sibling pools the tail with
+   the slab, the fused field release never pools its
+   slot, and a field moved out materializes a private
+   slot before it escapes, exactly as a retained
+   tuple copy's tail field does. */
+static void retain_tuple_fields_in_place(FreyaValue *slots,
+                                         size_t count,
+                                         FreyaValue *tail,
+                                         size_t tail_count) {
+    size_t i = 0;
+    size_t fused = 0;
+    while (i < count) {
+        if (fused < tail_count &&
+            freya_value_enum_tail_candidate(&slots[i])) {
+            FreyaValue field = slots[i];
+            FreyaValue fused_enum = freya_value_void();
+            tail[fused] = *field.enum_payload;
+            fused_enum.kind = FREYA_TYPE_ENUM;
+            fused_enum.value_aux = FREYA_ENUM_FUSED_PAYLOAD;
+            fused_enum.enum_decl = field.enum_decl;
+            fused_enum.enum_variant = field.enum_variant;
+            fused_enum.enum_payload = &tail[fused];
+            slots[i] = fused_enum;
+            retain_slots_in_place(&tail[fused], 1);
+            fused++;
+            i++;
+        } else {
+            size_t start = i;
+            i++;
+            while (i < count &&
+                   !(fused < tail_count &&
+                     freya_value_enum_tail_candidate(
+                         &slots[i]))) {
+                i++;
+            }
+            retain_slots_in_place(slots + start, i - start);
+        }
+    }
+}
+
 /* A bare shallow clone of a collection spine: a fresh shell
    holding the same entries in insertion order, each retained.
    Elements follow their own form, so a SHARED element still
@@ -1083,49 +1137,82 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
     return clone;
 }
 
-/* A bare shallow clone of an array spine: the items copy
-   across in bulk and retain in place, as in the
-   collection clone. An array of tuples of one length -
-   an entries snapshot above all - clones onto a fresh
-   slab of its own instead of a private field allocation
-   per tuple: two heap objects however many tuples it
-   holds, the fields copied tuple by tuple in order and
-   retained in place across the slab in the same order
-   the per-tuple copies retained them. The slab is new
-   storage, never the source slab, so a place write
-   through the clone's tuple fields lands in the clone
-   alone and the source tuples keep their fields, exactly
-   as the private copies kept them. A mixed array, and a
-   tuple count past the slab distance bound, keeps the
-   bulk item copy. */
-static FreyaValue array_clone_spine(const FreyaValue *value) {
+/* A bare shallow copy of an array spine in either
+   form into a result of length elements, always bare,
+   the copied prefix retained and void slots past it:
+   the items copy across in
+   bulk and retain in place, as in the collection
+   clone. An array of tuples of one length - an
+   entries snapshot above all - copies onto a fresh
+   slab of its own instead of a private field
+   allocation per tuple: two heap objects however many
+   tuples it holds, the fields copied tuple by tuple
+   in order and retained in place across the slab in
+   the same order the per-tuple copies retained them,
+   every range or nested-enumeration field fusing its
+   payload slot into the slab tail instead of
+   retaining behind a private slot per tuple. The
+   slab is new storage, never the source slab, so a
+   place write through the copy's tuple fields lands
+   in the copy alone and the source tuples keep their
+   fields, exactly as the private copies kept them. A
+   mixed array, and a tuple count past the slab
+   distance bound, keeps the bulk item copy. The
+   clone, share, and copy-on-write push, pop, and
+   sort paths all copy the spine here, so a tuple
+   array pays the slab however its copy is forced. */
+static FreyaValue array_spine_copy(const FreyaValue *value,
+                                   size_t length) {
     const FreyaValue *backing = freya_array_backing(value);
-    size_t length = backing->array->length;
+    size_t shared = backing->array->length < length
+                        ? backing->array->length
+                        : length;
     size_t i;
-    if (length > 0 &&
+    if (shared > 0 &&
         backing->array->items[0].kind == FREYA_TYPE_TUPLE) {
         size_t fields = backing->array->items[0].tuple_length;
         int uniform = fields == 0 ||
-                      length <= (size_t)UINT32_MAX / fields;
-        for (i = 1; uniform && i < length; i++) {
+                      shared <= (size_t)UINT32_MAX / fields;
+        for (i = 1; uniform && i < shared; i++) {
             FreyaValue item = backing->array->items[i];
             uniform = item.kind == FREYA_TYPE_TUPLE &&
                       item.tuple_length == fields;
         }
         if (uniform) {
             FreyaValue *slab_fields = NULL;
-            FreyaValue clone =
-                freya_value_tuple_array(length, fields,
-                                        &slab_fields);
+            FreyaValue *slab_tail = NULL;
+            size_t tail = 0;
+            FreyaValue clone;
+            for (i = 0; i < shared; i++) {
+                size_t j;
+                for (j = 0; j < fields; j++) {
+                    if (freya_value_enum_tail_candidate(
+                            &backing->array->items[i]
+                                 .tuple_fields[j])) {
+                        tail++;
+                    }
+                }
+            }
+            clone = freya_value_tuple_array(shared, fields,
+                                            tail, length,
+                                            &slab_fields,
+                                            &slab_tail);
             if (fields > 0) {
-                for (i = 0; i < length; i++) {
+                for (i = 0; i < shared; i++) {
                     memcpy(slab_fields + i * fields,
                            backing->array->items[i]
                                .tuple_fields,
                            fields * sizeof *slab_fields);
                 }
-                retain_slots_in_place(slab_fields,
-                                      length * fields);
+                retain_tuple_fields_in_place(
+                    slab_fields, shared * fields, slab_tail,
+                    tail);
+            }
+            clone.array->length = length;
+            if (length > shared) {
+                memset(clone.array->items + shared, 0,
+                       (length - shared) *
+                           sizeof *clone.array->items);
             }
             return clone;
         }
@@ -1133,10 +1220,19 @@ static FreyaValue array_clone_spine(const FreyaValue *value) {
     {
         FreyaValue clone = freya_value_array(length);
         memcpy(clone.array->items, backing->array->items,
-               length * sizeof *clone.array->items);
-        retain_slots_in_place(clone.array->items, length);
+               shared * sizeof *clone.array->items);
+        retain_slots_in_place(clone.array->items, shared);
         return clone;
     }
+}
+
+static FreyaValue array_clone_spine(const FreyaValue *value) {
+    return array_spine_copy(value, freya_array_length(value));
+}
+
+FreyaValue freya_vm_array_copy(const FreyaValue *source,
+                               size_t length) {
+    return array_spine_copy(source, length);
 }
 
 FreyaValue freya_vm_container_clone(const FreyaValue *value) {
@@ -1640,7 +1736,10 @@ static FreyaValue collection_snapshot(const FreyaValue *receiver,
    slab allocation, so the snapshot is two heap objects - the
    array and the slab - however many entries it holds,
    instead of a tuple allocation per entry on top of the
-   array. The entry slots copy into the slab in bulk - one
+   array, and a range or nested-enumeration key or value
+   fuses its payload slot into the slab tail instead of
+   retaining behind a private slot per entry. The entry
+   slots copy into the slab in bulk - one
    memcpy for a dense map, a pair gather over tombstones -
    and retain in place in the same key-then-value order
    the per-entry tuples retained them, scalars untouched
@@ -1657,7 +1756,9 @@ static FreyaValue collection_entries_snapshot(
     size_t used = collection_used(receiver);
     size_t at = 0;
     size_t i;
+    size_t tail = 0;
     FreyaValue *fields = NULL;
+    FreyaValue *tail_slots = NULL;
     FreyaValue result;
     /* The shell never moves and no mutation runs during a
        retain, so the entries base is stable across the
@@ -1678,7 +1779,20 @@ static FreyaValue collection_entries_snapshot(
         }
         return result;
     }
-    result = freya_value_tuple_array(count, 2, &fields);
+    for (i = 0; i < used; i++) {
+        if (entry_is_tombstone(&source[i * 2])) {
+            continue;
+        }
+        if (freya_value_enum_tail_candidate(&source[i * 2])) {
+            tail++;
+        }
+        if (freya_value_enum_tail_candidate(
+                &source[i * 2 + 1])) {
+            tail++;
+        }
+    }
+    result = freya_value_tuple_array(count, 2, tail, count,
+                                     &fields, &tail_slots);
     if (used == count) {
         if (count > 0) {
             memcpy(fields, source,
@@ -1694,7 +1808,8 @@ static FreyaValue collection_entries_snapshot(
             at++;
         }
     }
-    retain_slots_in_place(fields, count * 2);
+    retain_tuple_fields_in_place(fields, count * 2, tail_slots,
+                                 tail);
     return result;
 }
 

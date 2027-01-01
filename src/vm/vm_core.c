@@ -71,22 +71,6 @@ static FreyaValue parse_error_value(const FreyaIrEnumDecl *decl,
                                                strlen(message)));
 }
 
-/* A bare shallow copy of the first length elements of an
-   array in either form; the result is always bare. */
-static FreyaValue array_copy(FreyaValue source, size_t length) {
-    const FreyaValue *backing = freya_array_backing(&source);
-    FreyaValue result = freya_value_array(length);
-    size_t i;
-    size_t shared = backing->array->length < length
-                        ? backing->array->length
-                        : length;
-    for (i = 0; i < shared; i++) {
-        result.array->items[i] =
-            freya_value_retain(backing->array->items[i]);
-    }
-    return result;
-}
-
 /* After in-place growth the array object may have moved; point
    the writeback slot at the new address immediately so no stale
    copy of the old pointer survives into allocation or writeback.
@@ -1819,8 +1803,8 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             result = receiver;
             args[0] = freya_value_void();
         } else {
-            FreyaValue grown =
-                array_copy(receiver, receiver.array->length + 1);
+            FreyaValue grown = freya_vm_array_copy(
+                &receiver, receiver.array->length + 1);
             grown.array->items[receiver.array->length] =
                 freya_value_retain(args[1]);
             result = grown;
@@ -1846,12 +1830,13 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             /* Receiver stays in args[0] for the writeback below. */
         } else if (receiver.array->length == 0) {
             result = freya_vm_option_value(vm, aux, 0, freya_value_void());
-            args[0] = array_copy(receiver, receiver.array->length);
+            args[0] = freya_vm_array_copy(
+                &receiver, receiver.array->length);
             freya_value_release(receiver);
             receiver = args[0];
         } else {
-            FreyaValue shrunk =
-                array_copy(receiver, receiver.array->length - 1);
+            FreyaValue shrunk = freya_vm_array_copy(
+                &receiver, receiver.array->length - 1);
             result = freya_vm_option_value(
                 vm, aux, 1,
                 freya_value_retain(
@@ -1921,7 +1906,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             result = freya_vm_option_value(vm, aux, 0, freya_value_void());
             if (!freya_value_is_shared(&receiver) &&
                 !freya_vm_receiver_unique(vm, frame, writeback, receiver)) {
-                args[0] = array_copy(receiver, length);
+                args[0] = freya_vm_array_copy(&receiver, length);
                 freya_value_release(receiver);
                 receiver = args[0];
             }
@@ -1983,7 +1968,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             freya_vm_receiver_unique(vm, frame, writeback, receiver)) {
             sorted = freya_value_retain(receiver);
         } else {
-            sorted = array_copy(receiver, length);
+            sorted = freya_vm_array_copy(&receiver, length);
         }
         {
             FreyaValue *scratch = (FreyaValue *)freya_vm_xrealloc(

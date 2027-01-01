@@ -740,30 +740,40 @@ typedef struct {
 } TupleSlab;
 
 FreyaValue freya_value_tuple_array(size_t count, size_t length,
-                                   FreyaValue **fields_out) {
+                                   size_t tail, size_t capacity,
+                                   FreyaValue **fields_out,
+                                   FreyaValue **tail_out) {
     FreyaValue *storage;
     FreyaValue result;
     TupleSlab *slab;
     size_t i;
     *fields_out = NULL;
+    *tail_out = NULL;
     if (count == 0) {
         return freya_value_array(0);
     }
-    /* One slab for every tuple's fields. The header count
-       starts at the tuple count and each tuple records
-       its slot distance back to the header in value_aux,
-       so a tuple that moves out of the array - a pop, an
+    /* One slab for every tuple's fields, with the fused
+       payload tail past them. The header count starts at
+       the tuple count and each tuple records its slot
+       distance back to the header in value_aux, so a
+       tuple that moves out of the array - a pop, an
        index take, a sort swap followed by a drop of the
        array - keeps the slab alive through its own
-       release, and the last sibling pools it. A retained
-       copy is an ordinary tuple with private storage, as
-       the retain walk already builds. */
-    storage = pool_alloc_slots(1 + count * length);
-    memset(storage, 0, (1 + count * length) * sizeof *storage);
+       release, tail included, and the last sibling pools
+       it. A retained copy is an ordinary tuple with
+       private storage, as the retain walk already
+       builds. */
+    /* The field and tail slots stay uninitialized: both
+       callers copy every field across and fuse every
+       tail slot before the array escapes, and the array
+       is named by nothing else until then, so zeroing
+       the slab first is pure waste on the clone and
+       snapshot paths, as in freya_value_array_raw. */
+    storage = pool_alloc_slots(1 + count * length + tail);
     slab = (TupleSlab *)storage;
     slab->refcount = count;
-    slab->slots = 1 + count * length;
-    result = freya_value_array(count);
+    slab->slots = 1 + count * length + tail;
+    result = freya_value_array_with_capacity(count, capacity);
     for (i = 0; i < count; i++) {
         FreyaValue tuple = freya_value_void();
         tuple.kind = FREYA_TYPE_TUPLE;
@@ -773,6 +783,9 @@ FreyaValue freya_value_tuple_array(size_t count, size_t length,
         result.array->items[i] = tuple;
     }
     *fields_out = storage + 1;
+    if (tail > 0) {
+        *tail_out = storage + 1 + count * length;
+    }
     freya_gc_on_allocation();
     return result;
 }
@@ -1159,26 +1172,6 @@ static inline int retain_fused_candidate(FreyaValue field) {
            payload == FREYA_TYPE_RANGE;
 }
 
-/* Whether a tuple field retains into the copy's fused
-   tail: a slotted enumeration over a range or a nested
-   enumeration, the payloads with no field allocation
-   of their own for a slab to absorb the slot into.
-   A structure or tuple payload retains into its slab
-   at its turn, one allocation either way, and a
-   single-word or reference payload keeps the structure
-   field rules above. */
-static inline int retain_tuple_tail_candidate(
-    FreyaValue field) {
-    FreyaTypeKind payload;
-    if (field.kind != FREYA_TYPE_ENUM ||
-        freya_value_enum_is_inline(&field)) {
-        return 0;
-    }
-    payload = field.enum_payload->kind;
-    return payload == FREYA_TYPE_ENUM ||
-           payload == FREYA_TYPE_RANGE;
-}
-
 /* Retains a slotted enumeration whose payload is a tuple
    into one slab allocation, outlined from retain_bulk so
    the plain structure and tuple copy there stays small. */
@@ -1228,8 +1221,8 @@ retain_enum_tuple_slab(FreyaValue value, FreyaValue payload,
     FreyaValue tuple = freya_value_void();
     FreyaValue fused_enum = freya_value_void();
     for (i = 0; i < fields && fused < 16; i++) {
-        if (retain_tuple_tail_candidate(
-                payload.tuple_fields[i])) {
+        if (freya_value_enum_tail_candidate(
+                &payload.tuple_fields[i])) {
             fused++;
         }
     }
@@ -1246,7 +1239,7 @@ retain_enum_tuple_slab(FreyaValue value, FreyaValue payload,
     for (i = 0; i < fields && fused_index < fused; i++) {
         FreyaValue field = payload.tuple_fields[i];
         FreyaValue tail_enum;
-        if (!retain_tuple_tail_candidate(field)) {
+        if (!freya_value_enum_tail_candidate(&field)) {
             continue;
         }
         storage[2 + fields + fused_index] =
@@ -1416,7 +1409,8 @@ static FreyaValue retain_bulk(FreyaValue value, int depth) {
     for (i = 0; i < count && fused < 16; i++) {
         if (value.kind == FREYA_TYPE_STRUCT
                 ? retain_fused_candidate(fields[i])
-                : retain_tuple_tail_candidate(fields[i])) {
+                : freya_value_enum_tail_candidate(
+                      &fields[i])) {
             fused++;
         }
     }
@@ -1460,7 +1454,7 @@ static FreyaValue retain_bulk(FreyaValue value, int depth) {
         FreyaValue fused_enum;
         if (value.kind == FREYA_TYPE_STRUCT
                 ? !retain_fused_candidate(field)
-                : !retain_tuple_tail_candidate(field)) {
+                : !freya_value_enum_tail_candidate(&field)) {
             continue;
         }
         copy.struct_fields[count + fused_index] =
