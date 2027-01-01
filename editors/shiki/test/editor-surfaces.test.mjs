@@ -2,13 +2,6 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-// The VS Code surfaces (snippets and language configuration)
-// are tested here because this suite is the editor test
-// suite CI runs (the docs job runs `npm test` in
-// editors/shiki); the VS Code package tests are not wired
-// into CI yet. The grammar copies are covered by
-// grammar.test.mjs in the same suite.
-
 const vscode = new URL("../../vscode/", import.meta.url);
 const readJson = (name) =>
   JSON.parse(readFileSync(new URL(name, vscode), "utf8"));
@@ -236,7 +229,7 @@ test("language configuration indents and folds current forms", () => {
   assert.ok(foldStart.test("ANNOTATIONS"));
   assert.ok(foldStart.test("\tOUTPUT WITHOUT TRAILING NEWLINE"));
   assert.ok(!foldStart.test("\tDESCRIPTION = 5"));
-  // The dedent-while-typing rules from the formatter round
+  // The dedent-while-typing rules
   // stay: indentOutdent before a closing keyword, and the
   // line after END keeps the END line's indent.
   const actions = configuration.onEnterRules.map(

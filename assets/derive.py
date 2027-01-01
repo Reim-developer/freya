@@ -1,12 +1,7 @@
 #!/usr/bin/env python3
 """Derive every Freya icon asset from assets/freya-source.png.
 
-The source artwork is the pink hippopotamus supplied by the
-project owner (see assets/README.md): flat geometric shapes,
-oversized white buck teeth, a drooling open mouth, and the
-word "Freya", tightly cropped on a full-bleed teal ground
-with no white corners and no excess margin. This script
-writes:
+Outputs:
 
 - text-free hippo PNGs at 16..512 px (installer, favicon,
   and other small surfaces, where the word would not read);

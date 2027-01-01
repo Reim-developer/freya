@@ -11,12 +11,10 @@
  * https::get, https.get_ca, https.request, and
  * https.request_full.
  *
- * libcurl owns HTTP transfer semantics end to end (see
- * http_curl.c); this file owns only what is Freya's: the
- * argument shape and its validation, the legacy get
- * surface, and execution into the libcurl wrapper. There
- * is no Freya-side redirect, cookie, proxy, authentication,
- * content-encoding, or URL-parsing implementation. */
+ * libcurl provides HTTP transfer semantics (see
+ * http_curl.c). This file provides argument validation,
+ * the legacy get surface, and execution into the libcurl
+ * wrapper. */
 
 char *freya_http_copy_range(const char *start, size_t length) {
     char *copy = (char *)malloc(length + 1);

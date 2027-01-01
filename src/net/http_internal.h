@@ -5,9 +5,8 @@
 
 #include <stdint.h>
 
-/* Shared internals of the HTTP/HTTPS client. Ownership is
- * unambiguous: libcurl owns HTTP transfer semantics end to
- * end, and Freya is a thin explicit wrapper over it.
+/* Shared internals of the HTTP/HTTPS client. libcurl
+ * provides HTTP transfer semantics.
  *
  *   http_curl.c  the wrapper: it maps the std/https API and
  *                its explicit policy (redirect budget and

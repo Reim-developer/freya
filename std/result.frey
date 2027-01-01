@@ -2,7 +2,7 @@ FROM std IMPORT typing
 
 COMMENT
 	DESCRIPTION
-	Result combinators beyond the core methods, written in Freya.
+	Result combinators beyond the core methods.
 	Import with: FROM std IMPORT result
 	END DESCRIPTION
 END COMMENT

@@ -178,14 +178,8 @@ END FUNCTION main
 a/c
 ```
 
-The modules are `collections`, `strings`, `math`, `option`,
-`result`, `iter`, `json`, `https`, `reflect`, `path`, `random`,
-`time`, `fs`, `io`, `asynchronous`, `ffi`, `env`, `process`, `crypto`,
-`tcp`, and `testing`.
-Each has a reference page under the
-[standard library](../stdlib/index.md), with signatures, semantics,
-and a verified example. Generic methods take explicit type
-arguments, as everywhere in Freya.
+Module signatures and semantics are in the
+[standard library reference](../stdlib/index.md).
 
 ## JSON
 

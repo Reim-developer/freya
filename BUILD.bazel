@@ -66,10 +66,8 @@ COPTS = ["-Isrc"] + select({
     ],
 })
 
-# The language server (src/lsp/) is the one C++20 component:
-# clangd-shaped classes over the C core, whose internal
-# headers carry extern "C" guards for it. Everything else
-# stays C11 under COPTS above.
+# The language server (src/lsp/) is the C++20 component.
+# Everything else is C11 under COPTS above.
 CXXOPTS = ["-Isrc"] + select({
     "@platforms//os:windows": [
         "/std:c++20",
@@ -832,8 +830,8 @@ alias(
     }),
 )
 
-# The language server as its own binary, the way clangd and
-# rust-analyzer ship; `freya lsp` runs the same server.
+# The language server binary; `freya lsp` runs the same
+# server in process.
 cc_binary(
     name = "freya-lsp",
     srcs = ["src/lsp/server/main.c"],
@@ -899,14 +897,10 @@ DIST_LIBRARIES = [
     if library != ":freya_testing"
 ]
 
-# Shared CLI library: on Windows the shipped freya.exe is a
-# thin launcher over libfreya.dll (bundled beside the
-# exe by the MSI and the distribution archive), the way
-# Python ships python.exe with python3xx.dll, instead of
-# one large static binary. Other platforms keep the static
-# binary. The library is built everywhere so the shared
-# surface stays verified; only Windows links the exe
-# against it.
+# Shared CLI library: on Windows freya.exe loads
+# libfreya.dll beside it. Other platforms use a static
+# binary. The library builds everywhere; only Windows
+# links the executable against it.
 cc_library(
     name = "freya_cli",
     srcs = [

@@ -2,8 +2,7 @@ FROM std IMPORT typing
 
 COMMENT
 	DESCRIPTION
-	Controlled reflection over the declared types of the program,
-	written in Freya over the native registry.
+	Reflection over the declared types of the program.
 	Import with: FROM std IMPORT reflect
 
 	Reflection is controlled: only structure, class, enumeration, and trait

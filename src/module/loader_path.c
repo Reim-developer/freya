@@ -286,7 +286,7 @@ const char *freya_loader_normalize_path(Loader *loader, const char *path) {
     return buffer;
 }
 
-/* Standard library modules written in Freya live in a std/
+/* Standard library modules live in a std/
    directory and are imported from the builtin std crate
    (FROM std IMPORT strings). The search
    order is documented at freya_loader_resolve_std_path

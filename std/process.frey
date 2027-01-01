@@ -5,8 +5,8 @@ COMMENT
 	import.
 	Import with: FROM std IMPORT process
 
-	Command is the explicit argv form, modeled on Rust's
-	std::process::Command: the program and its arguments are
+	Command is the explicit argv form: the program and its
+	arguments are
 	separate values, never a shell string, so nothing is quoted
 	or expanded implicitly. The environment is inherited unless
 	env_clear opts out; env and env_remove adjust it by name.

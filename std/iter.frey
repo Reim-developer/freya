@@ -2,7 +2,7 @@ FROM std IMPORT typing
 
 COMMENT
 	DESCRIPTION
-	Iterator helpers beyond the core adapters, written in Freya.
+	Iterator helpers beyond the core adapters.
 	Import with: FROM std IMPORT iter
 
 	Yields elements while the predicate holds, then stops.

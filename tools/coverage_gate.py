@@ -42,21 +42,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-# Audit threshold, percent line coverage of src/ + include/.
-# Baseline measured 2026-12-23 at 71.29% locally before the
-# property, hostile, fuzz-replay, and in-process LSP tests;
-# 78.5% after them (49 of 50 tests, archive_smoke failing
-# only on the MSI layout until the loader searches
-# share/freya/std). The in-process CLI, embed,
-# LSP session, property, tools, and hostile error-path
-# tests then measured 81.17% (50298/61967 lines, all 54
-# tests passing under bazel coverage --config=coverage
-# //...). The threshold is 80, the bottom of the 80-85%
-# target band, below the measured value with headroom for
-# platform variance. It is an audit comparison point, not
-# a CI merge condition. Remaining gaps are named in the
-# audit output: framed HTTP, the LSP analysis walk,
-# VM reflection, and package resolution.
+# 80%: bottom of the 80-85% audit band; not a CI merge
+# condition.
 MIN_LINE_COVERAGE = 80.0
 
 INCLUDE_PREFIXES = ("src/", "include/")

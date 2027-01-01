@@ -331,13 +331,12 @@ END FUNCTION main
 type alias 'A' is recursive
 ```
 
-The runnable program `examples/type_aliases.frey` tours these
-rules. The formal statement is in
-[Types](../reference/types.md#type-aliases).
+See [Types](../reference/types.md#type-aliases) for the rules.
 
-Comments start with `#` and run to the end of the line. Statements
-end at a newline; an expression may continue on the next line after
-an operator, inside brackets, or before a `.method` in a chain.
+Statements end at a newline; an expression may continue on the
+next line after an operator, inside brackets, or before a
+`.method` in a chain. Block comments use `/* ... */` and nest.
+There is no line comment.
 
 ---
 

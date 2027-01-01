@@ -82,10 +82,8 @@ runs with `freya test tests/app_test.frey` and a scratch suite
 needs no project at all. With no path arguments and no
 `build.frey`, the current directory is searched.
 
-A test target builds no artifact. `freya build` checks its entry
-with its test blocks during analysis, so a broken test fails the
-build instead of rotting, and then builds the binary, library,
-and custom targets as declared. Selecting a test target to build
+A test target builds no artifact. `freya build` checks its
+entry and test blocks during analysis. Selecting a test target to build
 (`freya build app-tests`) is a diagnostic naming `freya test`,
 and a binary or library may not depend on a test target, because
 there is no artifact to depend on; a test target may depend on
@@ -266,48 +264,6 @@ in a project, or a project declaring no test target, so a
 misconfigured suite cannot pass silently. It is 2 on a usage or discovery error:
 unknown option, missing path, or a path that is neither a `.frey`
 file nor a directory.
-
-The standard library's own tests are the worked example. The
-suite is one native test file per std module under
-`tests/freya/`, declared as `freya_test` targets in
-`tests/freya/build.frey`: `freya test tests/freya` runs all of
-them by discovery, `freya test` inside `tests/freya` runs the
-declared targets, and one module runs alone with
-`freya test tests/freya/math_test.frey` or
-`freya test --filter math_test tests/freya`. `examples/testing.frey` in the repository shows
-tests colocated with a program.
-
-| std module | Native test file | Tests |
-| --- | --- | --- |
-| `std/collections` | `collections_test.frey` | 13 |
-| `std/strings` | `strings_test.frey` | 16 |
-| `std/path` | `path_test.frey` | 13 |
-| `std/iter` | `iter_test.frey` | 11 |
-| `std/math` | `math_test.frey` | 10 |
-| `std/json` | `json_test.frey` | 8 |
-| `std/maybe` | `maybe_test.frey` | 5 |
-| `std/result` | `result_test.frey` | 4 |
-| `std/random` | `random_test.frey` | 4 |
-| `std/reflect` | `reflect_test.frey` | 5 |
-| `std/time` | `time_test.frey` | 3 |
-| `std/fs` | `fs_test.frey` | 5 |
-| `std/https` | `https_test.frey` | 2 |
-| `std/asynchronous` | `asynchronous_test.frey` | 1 |
-| `std/crypto` | `crypto_test.frey` | 1 |
-| `std/env`, `std/process` | `env_process_test.frey` | 8 |
-| `std/ffi` | `ffi_test.frey` | 1 |
-| `std/tcp` | `tcp_test.frey` | 2 |
-| `std/tls` | `tls_test.frey` | 1 |
-
-The remaining std modules have no native test file, each for a
-stated reason: `std/build` and `std/deps` are declaration
-surfaces exercised by the build and package end-to-end tests
-(and by this suite's own `build.frey`), the internal build-executor
-modules under `std/` (not importable from user code) are
-the native executor those builds run, `std/io` reads stdin and
-is covered by end-to-end tests that feed it lines, and
-`std/testing` is the legacy harness the native runner replaces,
-covered by the runner's own tests.
 
 ---
 

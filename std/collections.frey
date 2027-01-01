@@ -2,7 +2,7 @@ FROM std IMPORT typing
 
 COMMENT
 	DESCRIPTION
-	Collection algorithms and containers, written in Freya.
+	Collection algorithms and containers.
 	Import with: FROM std IMPORT collections
 
 	First index whose element is not less than target, in a sorted

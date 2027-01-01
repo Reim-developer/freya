@@ -134,36 +134,8 @@ assert_eq failed: expected 43, got 42
 
 ## Process and concurrency
 
-These four builtins are plain names, like `print`: no import
-and no qualifier. They are the complete list; every other
-native operation is reached through an imported standard
-library module by its bound module name, `alias::name(...)` or
-`std::strings::name(...)` (see [Modules](modules.md)).
-Scheduling and driving asynchronous tasks are explicit imports,
-`spawn_task`, `block_on_task`, `detach_task`, `detach_group`,
-and `TaskGroup` from `std::asynchronous`
-(see [Asynchronous and await](../guide/asynchronous.md)).
-
-| Builtin | Type | Semantics |
-| --- | --- | --- |
-| `args()` | `ARRAY OF string` | The program arguments after the script name. |
-| `env(name)` | `Maybe OF string` | The environment variable `name`, or `None` when unset. |
-| `exit(code)` | diverges | Ends the process with `code` after flushing output. |
-| `thread_spawn(closure)` | `JoinHandle OF T` | Runs a `Function() RETURNS IMMUTABLE VALUE T` closure on a new thread with deep-copied captures. A literal closure capturing a `MUTABLE VALUE VARIABLE` is an error; capture a snapshot or use a channel. |
-
-```freya run
-PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
-	print(env("FREYA_BUILTINS_EXAMPLE_UNSET").is_none())
-	print(len(args()))
-END FUNCTION main
-```
-
-**Results**
-
-```text
-true
-0
-```
+Process and concurrency builtins are specified in
+[Language builtins in std](../stdlib/builtins.md).
 
 ---
 

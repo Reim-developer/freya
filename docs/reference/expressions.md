@@ -246,10 +246,8 @@ he
 Arguments evaluate in parameter order, regardless of the order
 named arguments are written in. Assignment evaluates the value
 first, then index expressions left to right. Field-construction
-arguments evaluate in source order. Compound assignment evaluates target
-index expressions exactly once, left to right, then the right-hand
-side, then loads the current target value, applies the operator,
-and stores through the same path.
+arguments evaluate in source order. A `BIND` update evaluates
+its value first, then the target place.
 
 Named arguments require a named function or an implement method, whose
 parameter names are known. Builtins, core methods, enumeration variants,

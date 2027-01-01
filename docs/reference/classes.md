@@ -74,10 +74,8 @@ inherent implement, the class body:
 - each field is a structure field carrying member visibility;
 - each method is an inherent implement method;
 - `CONSTRUCTOR` declares the constructor, called
-  `NEW Counter(...)`; the removed `Counter::new(...)` and
-  `init(...)` spellings are diagnosed with a suggestion to
-  write the current form;
-- - a property getter is an inherent method named for the property, and
+  `NEW Counter(...)`;
+- a property getter is an inherent method named for the property, and
   a setter is a `MUTABLE VALUE SELF` method with an internal name
   that source code cannot spell;
 - a static method is an inherent method with no `SELF`, called
@@ -260,10 +258,9 @@ mutable field receiver such as `BIND 50 TO holder.value.doubled`
 writes back through the field. A getter without a
 setter is read-only, a setter without a getter is write-only, and
 a getter/setter pair must agree on the property type. A property
-name collides with a field of the same name. Compound assignment
-to a property (`BIND value.doubled + 1 TO value.doubled`) is not supported; write the
-explicit assignment through the getter and setter. There are no
-static properties.
+name collides with a field of the same name. A `BIND` update
+through a property (`BIND value.doubled + 1 TO value.doubled`)
+is not supported. There are no static properties.
 
 ---
 

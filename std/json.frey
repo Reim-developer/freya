@@ -1,6 +1,6 @@
 COMMENT
 	DESCRIPTION
-	JsonValue helpers, written in Freya. Parsing and
+	JsonValue helpers. Parsing and
 	stringifying are the native parse and stringify below.
 	Import with: FROM std IMPORT json
 	END DESCRIPTION

@@ -2,13 +2,9 @@ COMMENT
 	DESCRIPTION
 	Typed surface for the native HTTP/HTTPS client.
 
-	The standard library follows the Python hybrid model:
-	algorithms and high-level API live in Freya, while the
-	client engine is native libcurl (mbedTLS TLS backend),
-	which owns HTTP transfer semantics end to end, exposed
-	through a typed stub like this one. Certificate
-	verification is always required;
-	there is no insecure mode. Import with:
+	The client uses libcurl with the mbedTLS TLS backend.
+	Certificate verification is always required; there is no
+	insecure mode. Import with:
 	FROM std IMPORT https
 
 	Policy is explicit: get and get_ca never follow redirects

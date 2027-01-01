@@ -208,7 +208,7 @@ The rules are explicit:
   is an error. `MUTABLE REFERENCE VARIABLE` may rebind, and
   rebinding names a different place; it never copy-assigns
   into the old pointee. Mutation through the alias (field
-  assignment, compound assignment, a `MUTABLE VALUE SELF`
+  assignment, a `BIND` update, a `MUTABLE VALUE SELF`
   method, a property setter) is always allowed. Mutable
   governs rebinding only.
 - Assigning to the original place writes through the shared
