@@ -918,6 +918,49 @@ static FreyaValue collection_new(FreyaTypeKind kind) {
     return collection_new_sized(kind, 0, 0);
 }
 
+/* Retains slots already copied in bulk from a source the
+   caller still owns, in the same left-to-right order the
+   per-slot retain-and-store loops ran: scalars ride along
+   in the copy untouched, a string or array-like slot
+   increments its count in place, and only a structure,
+   tuple, or enumeration slot replaces itself with its
+   retained copy. The destination is a fresh clone or
+   snapshot no other value names yet, so a collection an
+   allocating retain triggers cannot reach the copied
+   slots, and the source owner keeps every slot live
+   until its own retain lands - the same exposure the
+   structure copy in freya_value_retain_slow already
+   makes with its memcpy'd fields. */
+static void retain_slots_in_place(FreyaValue *slots,
+                                  size_t count) {
+    size_t i;
+    for (i = 0; i < count; i++) {
+        FreyaValue slot = slots[i];
+        if (slot.kind < FREYA_TYPE_STRING) {
+            continue;
+        }
+        if (slot.kind == FREYA_TYPE_STRING) {
+            if (slot.string->refcount <
+                FREYA_REFCOUNT_IMMORTAL) {
+                slot.string->refcount++;
+            }
+            continue;
+        }
+        if (freya_value_is_array_like(slot.kind)) {
+            if (slot.array->refcount <
+                FREYA_REFCOUNT_IMMORTAL) {
+                slot.array->refcount++;
+            }
+            continue;
+        }
+        if (slot.kind == FREYA_TYPE_STRUCT ||
+            slot.kind == FREYA_TYPE_TUPLE ||
+            slot.kind == FREYA_TYPE_ENUM) {
+            slots[i] = freya_value_retain(slot);
+        }
+    }
+}
+
 /* A bare shallow clone of a collection spine: a fresh shell
    holding the same entries in insertion order, each retained.
    Elements follow their own form, so a SHARED element still
@@ -941,11 +984,16 @@ static FreyaValue collection_new(FreyaTypeKind kind) {
    live count, as after a clear or a drain, neither
    compacting nor scanning it is worth its cost: the copy
    skips tombstones as it goes and the clone buckets
-   rebuild from the dense keys. Retains run in the same
-   key-then-value order the inserts ran them, and the
-   counts and live length settle after each entry, so the
-   clone is a valid prefix collection at every retain that
-   allocates.
+   rebuild from the dense keys. The entry slots copy
+   across in bulk first - one memcpy for a dense source,
+   a gather over tombstones for a sparse one - the counts
+   and live length settle over the whole copy, and the
+   retains then run in place in the same key-then-value
+   order the inserts ran them, scalars untouched in the
+   copy. The clone is named by nothing else until it
+   returns, so a collection an allocating retain triggers
+   cannot walk the copied slots, and the source keeps
+   every entry live until its retain lands.
 
    The clone is sized for one entry past the source count.
    A clone exists to absorb a mutation - the copy-on-write
@@ -978,30 +1026,29 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
     clone = collection_new_sized(collection->kind, count + 1, 1);
     source = collection_entries(collection);
     entries = collection_entries(&clone);
-    for (i = 0; i < used; i++) {
-        FreyaValue key;
-        FreyaValue value = freya_value_void();
-        if (entry_is_tombstone(&source[i * stride])) {
-            continue;
+    if (dense) {
+        memcpy(entries, source,
+               count * stride * sizeof *entries);
+        at = count;
+    } else {
+        for (i = 0; i < used; i++) {
+            if (entry_is_tombstone(&source[i * stride])) {
+                continue;
+            }
+            memcpy(&entries[at * stride], &source[i * stride],
+                   stride * sizeof *entries);
+            at++;
         }
-        key = freya_value_retain(source[i * stride]);
-        if (collection->kind == FREYA_TYPE_MAP) {
-            value = freya_value_retain(source[i * stride + 1]);
-        }
-        entries[at * stride] = key;
-        if (collection->kind == FREYA_TYPE_MAP) {
-            entries[at * stride + 1] = value;
-        }
-        at++;
-        /* The clone is inline until a later growth, so its
-           length is the header plus the copied prefix and
-           the count slot already holds an integer whose
-           payload updates in place, as in an insert. */
-        clone.array->length =
-            COLLECTION_INLINE_ENTRIES + at * stride;
-        clone.array->items[COLLECTION_COUNT].integer_value =
-            (int64_t)(((uint64_t)at << 32) | (uint32_t)at);
     }
+    /* The clone is inline until a later growth, so its
+       length is the header plus the copied entries and
+       the count slot already holds an integer whose
+       payload updates in place, as in an insert. */
+    clone.array->length =
+        COLLECTION_INLINE_ENTRIES + at * stride;
+    clone.array->items[COLLECTION_COUNT].integer_value =
+        (int64_t)(((uint64_t)at << 32) | (uint32_t)at);
+    retain_slots_in_place(entries, at * stride);
     if (dense &&
         collection_bucket_count(collection) ==
             collection_bucket_count(&clone)) {
@@ -1036,15 +1083,60 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
     return clone;
 }
 
+/* A bare shallow clone of an array spine: the items copy
+   across in bulk and retain in place, as in the
+   collection clone. An array of tuples of one length -
+   an entries snapshot above all - clones onto a fresh
+   slab of its own instead of a private field allocation
+   per tuple: two heap objects however many tuples it
+   holds, the fields copied tuple by tuple in order and
+   retained in place across the slab in the same order
+   the per-tuple copies retained them. The slab is new
+   storage, never the source slab, so a place write
+   through the clone's tuple fields lands in the clone
+   alone and the source tuples keep their fields, exactly
+   as the private copies kept them. A mixed array, and a
+   tuple count past the slab distance bound, keeps the
+   bulk item copy. */
 static FreyaValue array_clone_spine(const FreyaValue *value) {
     const FreyaValue *backing = freya_array_backing(value);
-    FreyaValue clone = freya_value_array(backing->array->length);
+    size_t length = backing->array->length;
     size_t i;
-    for (i = 0; i < backing->array->length; i++) {
-        clone.array->items[i] =
-            freya_value_retain(backing->array->items[i]);
+    if (length > 0 &&
+        backing->array->items[0].kind == FREYA_TYPE_TUPLE) {
+        size_t fields = backing->array->items[0].tuple_length;
+        int uniform = fields == 0 ||
+                      length <= (size_t)UINT32_MAX / fields;
+        for (i = 1; uniform && i < length; i++) {
+            FreyaValue item = backing->array->items[i];
+            uniform = item.kind == FREYA_TYPE_TUPLE &&
+                      item.tuple_length == fields;
+        }
+        if (uniform) {
+            FreyaValue *slab_fields = NULL;
+            FreyaValue clone =
+                freya_value_tuple_array(length, fields,
+                                        &slab_fields);
+            if (fields > 0) {
+                for (i = 0; i < length; i++) {
+                    memcpy(slab_fields + i * fields,
+                           backing->array->items[i]
+                               .tuple_fields,
+                           fields * sizeof *slab_fields);
+                }
+                retain_slots_in_place(slab_fields,
+                                      length * fields);
+            }
+            return clone;
+        }
     }
-    return clone;
+    {
+        FreyaValue clone = freya_value_array(length);
+        memcpy(clone.array->items, backing->array->items,
+               length * sizeof *clone.array->items);
+        retain_slots_in_place(clone.array->items, length);
+        return clone;
+    }
 }
 
 FreyaValue freya_vm_container_clone(const FreyaValue *value) {
@@ -1519,7 +1611,9 @@ static FreyaValue option_result(FreyaVm *vm, size_t aux, int some,
 /* The keys, values, and elements snapshot: one array of the
    live entry slots at offset (0 for keys and elements, 1 for
    map values) in insertion order, each retained, tombstones
-   skipped. The receiver is borrowed. */
+   skipped. The receiver is borrowed. The slots gather
+   across first and retain in place in the same order, as
+   in the clone spine. */
 static FreyaValue collection_snapshot(const FreyaValue *receiver,
                                       size_t offset) {
     size_t count = collection_count(receiver);
@@ -1527,15 +1621,16 @@ static FreyaValue collection_snapshot(const FreyaValue *receiver,
     size_t stride = entry_stride(receiver);
     size_t at = 0;
     size_t i;
+    const FreyaValue *source = collection_entries(receiver);
     FreyaValue result = freya_value_array(count);
     for (i = 0; i < used; i++) {
-        if (entry_is_tombstone(
-                &collection_entries(receiver)[i * stride])) {
+        if (entry_is_tombstone(&source[i * stride])) {
             continue;
         }
-        result.array->items[at++] = freya_value_retain(
-            collection_entries(receiver)[i * stride + offset]);
+        result.array->items[at++] =
+            source[i * stride + offset];
     }
+    retain_slots_in_place(result.array->items, count);
     return result;
 }
 
@@ -1545,11 +1640,14 @@ static FreyaValue collection_snapshot(const FreyaValue *receiver,
    slab allocation, so the snapshot is two heap objects - the
    array and the slab - however many entries it holds,
    instead of a tuple allocation per entry on top of the
-   array. The descriptors land in the array before any field
-   retains, with void fields a collection an allocating
-   retain triggers walks as the empty slots they are; the
-   retained fields then fill the slab in the same key-then-
-   value order the per-entry tuples retained them. A count
+   array. The entry slots copy into the slab in bulk - one
+   memcpy for a dense map, a pair gather over tombstones -
+   and retain in place in the same key-then-value order
+   the per-entry tuples retained them, scalars untouched
+   in the copy; the snapshot is named by nothing else
+   until it returns, so a collection an allocating retain
+   triggers cannot walk the copied fields, and the map
+   keeps every entry live until its retain lands. A count
    past the slab distance bound - a map past two billion
    entries, over 128 GiB of entry slots - keeps the
    per-entry tuples. */
@@ -1573,24 +1671,30 @@ static FreyaValue collection_entries_snapshot(
                 continue;
             }
             pair = freya_value_tuple(2);
-            pair.tuple_fields[0] =
-                freya_value_retain(source[i * 2]);
-            pair.tuple_fields[1] =
-                freya_value_retain(source[i * 2 + 1]);
+            memcpy(pair.tuple_fields, &source[i * 2],
+                   2 * sizeof *pair.tuple_fields);
+            retain_slots_in_place(pair.tuple_fields, 2);
             result.array->items[at++] = pair;
         }
         return result;
     }
     result = freya_value_tuple_array(count, 2, &fields);
-    for (i = 0; i < used; i++) {
-        if (entry_is_tombstone(&source[i * 2])) {
-            continue;
+    if (used == count) {
+        if (count > 0) {
+            memcpy(fields, source,
+                   count * 2 * sizeof *fields);
         }
-        fields[at * 2] = freya_value_retain(source[i * 2]);
-        fields[at * 2 + 1] =
-            freya_value_retain(source[i * 2 + 1]);
-        at++;
+    } else {
+        for (i = 0; i < used; i++) {
+            if (entry_is_tombstone(&source[i * 2])) {
+                continue;
+            }
+            memcpy(&fields[at * 2], &source[i * 2],
+                   2 * sizeof *fields);
+            at++;
+        }
     }
+    retain_slots_in_place(fields, count * 2);
     return result;
 }
 
@@ -1599,16 +1703,26 @@ static FreyaValue collection_entries_snapshot(
    cycle through this collection must not lose a live member
    to a slot that no longer owns it. The counts and the live
    length settle first, so a collection a release triggers
-   walks the empty shell; the buckets zero last. */
+   walks the empty shell; the buckets zero last. The entry
+   base hoists out of the loop - the shell never moves and
+   no mutation runs during a release, as in the snapshot -
+   and scalar, range, and ptr slots skip the release call
+   they own nothing through, in the same forward order. */
 static void collection_clear_in_place(FreyaValue *receiver) {
     size_t used = collection_used(receiver);
     size_t stride = entry_stride(receiver);
+    FreyaValue *entries = collection_entries(receiver);
     size_t i;
     collection_set_counts(receiver, 0, 0);
     collection_set_live_length(receiver, 0, stride);
     for (i = 0; i < used * stride; i++) {
-        FreyaValue old = collection_entries(receiver)[i];
-        collection_entries(receiver)[i] = freya_value_void();
+        FreyaValue old = entries[i];
+        entries[i] = freya_value_void();
+        if (old.kind < FREYA_TYPE_STRING ||
+            old.kind == FREYA_TYPE_RANGE ||
+            old.kind == FREYA_TYPE_PTR) {
+            continue;
+        }
         freya_value_release(old);
     }
     memset(collection_buckets(receiver), 0,

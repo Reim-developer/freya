@@ -2468,7 +2468,7 @@ static int emit_collection_probe_inline(
     int value_disp;
     size_t helper[64];
     size_t helper_count = 0;
-    size_t found[8];
+    size_t found[12];
     size_t found_count = 0;
     size_t cont[16];
     size_t cont_count = 0;
@@ -2774,9 +2774,9 @@ static int emit_collection_probe_inline(
         freya_a64_cmp_imm(gen, 3, 8);
         {
             size_t eq8 = freya_a64_b_cond(gen, FREYA_A64_HS);
+            size_t short_eq;
             freya_a64_cmp_imm(gen, 3, 4);
-            helper[helper_count++] =
-                freya_a64_b_cond(gen, FREYA_A64_LO);
+            short_eq = freya_a64_b_cond(gen, FREYA_A64_LO);
             freya_a64_add_imm(gen, 1, 1, 32, 17);
             freya_a64_add_imm(gen, 2, 2, 32, 17);
             freya_a64_ldr_w(gen, 4, 1, 0);
@@ -2789,6 +2789,40 @@ static int emit_collection_probe_inline(
             freya_a64_alu_reg(gen, FREYA_A64_ADD, 2, 2, 3);
             freya_a64_ldr_w(gen, 4, 1, 0);
             freya_a64_ldr_w(gen, 5, 2, 0);
+            freya_a64_cmp_w_reg(gen, 4, 5);
+            cont[cont_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_NE);
+            found[found_count++] = freya_a64_b_local(gen);
+            freya_a64_patch_here(gen, short_eq);
+            /* Under 4 bytes at equal length, as in
+               general.c: the first byte, the last byte
+               past one, and the middle byte at three
+               compare every byte with no load leaving
+               the string. The entry pointer in x0 is
+               untouched. */
+            found[found_count++] = freya_a64_cbz(gen, 3);
+            freya_a64_add_imm(gen, 1, 1, 32, 17);
+            freya_a64_add_imm(gen, 2, 2, 32, 17);
+            freya_a64_ldrb_reg(gen, 4, 1, 31);
+            freya_a64_ldrb_reg(gen, 5, 2, 31);
+            freya_a64_cmp_w_reg(gen, 4, 5);
+            cont[cont_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_NE);
+            freya_a64_cmp_imm(gen, 3, 2);
+            found[found_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_LO);
+            freya_a64_sub_imm(gen, 17, 3, 1, 17);
+            freya_a64_ldrb_reg(gen, 4, 1, 17);
+            freya_a64_ldrb_reg(gen, 5, 2, 17);
+            freya_a64_cmp_w_reg(gen, 4, 5);
+            cont[cont_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_NE);
+            freya_a64_cmp_imm(gen, 3, 3);
+            found[found_count++] =
+                freya_a64_b_cond(gen, FREYA_A64_LO);
+            freya_a64_mov_imm32(gen, 17, 1);
+            freya_a64_ldrb_reg(gen, 4, 1, 17);
+            freya_a64_ldrb_reg(gen, 5, 2, 17);
             freya_a64_cmp_w_reg(gen, 4, 5);
             cont[cont_count++] =
                 freya_a64_b_cond(gen, FREYA_A64_NE);
