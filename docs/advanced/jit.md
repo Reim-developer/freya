@@ -427,12 +427,22 @@ variable, a replaced container element, and a generator or
 async function, takes the shared
 call path with the operand stack untouched. A parameter,
 capture, or factory filled with up to eight different closures
-names all eight candidates, in filling program order, spliced
-behind chained guards, so no named filling takes the shared
-path; a ninth filling guard-misses every guard. The guards
-run in filling order, so a later filling pays one guard check
-per earlier candidate, and every spliced body counts against
-the same total spliced-byte budget per caller, so eight
+names all eight candidates, spliced behind chained guards, so
+no named filling takes the shared path. The candidates are
+ordered by filling frequency, counted at compile time from
+the filling sites in the program, with filling program order
+breaking ties: the most frequent filling takes the first
+guard, and past eight distinct fillings the eight most
+frequent take the guards, so a ninth filling that fills its
+slot at more sites than an earlier one splices instead of
+guard-missing every guard, while a filling past the eight
+named still guard-misses every guard into the shared path.
+Frequency only orders and selects guards; the guards remain
+the authority, so a mispredicted order costs guard misses,
+never a wrong body. The guards run in that order, so a later
+filling pays one guard check per earlier candidate, and every
+spliced body counts against the same total spliced-byte
+budget per caller, so eight
 candidates at one site cannot grow the caller past the bound
 one candidate already had. A guarded chain shares that budget
 fairly with the other guarded sites of its caller: it takes
@@ -455,8 +465,9 @@ so aliases observe the mutation exactly as on the shared
 path, and any other dynamic value, including a different
 concrete type and an iterator dynamic, takes the shared
 call path with the operand stack untouched. A dynamic value
-filled with up to eight concrete types likewise splices all
-eight trait methods behind chained guards. A mutable-self
+filled with concrete types likewise splices the eight most
+frequent trait methods behind chained guards, most frequent
+first. A mutable-self
 candidate whose body is a narrow leaf borrows the concrete
 value instead of retaining a copy: the guard proves the
 concrete structure and that no sort comparator is running,

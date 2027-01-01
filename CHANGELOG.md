@@ -24,6 +24,25 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Guarded JIT candidates are now ordered and selected by
+  filling frequency, counted at compile time from the
+  filling sites in the program, with filling program
+  order breaking ties. A closure or dynamic parameter,
+  capture, or factory filled with more than eight
+  different closures or concrete types splices the eight
+  most frequent fillings behind chained guards, most
+  frequent first, where the ninth filling previously
+  guard-missed every guard into the shared call path on
+  every iteration even when it filled its slot at more
+  sites than the earlier fillings, and a frequent later
+  filling no longer pays one guard miss per earlier
+  candidate or stands past its guarded chain's fair
+  budget share. The guards remain the authority: an
+  evicted or unnamed filling takes the shared path with
+  exact results, and every spliced body still counts
+  against the same total spliced-byte budget per caller,
+  shared fairly among the guarded sites of one caller.
+
 - The map snapshot lifecycle no longer pays per tuple
   past the entries slab: cloning an array of tuples -
   an `entries()` snapshot above all - builds a fresh

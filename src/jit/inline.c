@@ -1295,8 +1295,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 chunk, ip + (is_closure ? 1 : 3));
             /* A guarded site splices up to
                FREYA_JIT_INLINE_MAX_CANDIDATES candidates
-               behind chained guards, in filling program
-               order: each guard miss lands on the next
+               behind chained guards, most frequent filling
+               first (provenance counts the filling sites):
+               each guard miss lands on the next
                flagged instruction with the operand stack
                untouched, a jump after each exit but the
                last named candidate's skips the remaining
