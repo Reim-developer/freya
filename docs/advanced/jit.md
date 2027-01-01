@@ -450,19 +450,28 @@ concrete type and an iterator dynamic, takes the shared
 call path with the operand stack untouched. A dynamic value
 filled with up to four concrete types likewise splices all
 four trait methods behind chained guards. A mutable-self
-candidate whose body is a narrow leaf over a structure with
-only scalar fields borrows the concrete value instead of
-retaining a copy: the guard proves the concrete structure
-and that no sort comparator is running, the concrete value
-moves into the inline self slot for the body, and the exit
-moves it back, so no field array is allocated or released
-per call. The leaf proof bars calls, captures, references,
-deferred cleanups in the splice chain, and any instruction
-that can fail after the first self mutation, so an error
-exit restores the concrete value before deferred cleanups
-run and aliases observe exactly the shared-path state;
-every other candidate keeps the retained copy and
-writeback. Heap slot releases on the general
+candidate whose body is a narrow leaf borrows the concrete
+value instead of retaining a copy: the guard proves the
+concrete structure and that no sort comparator is running,
+the concrete value moves into the inline self slot for the
+body, and the exit moves it back, so no field array is
+allocated or released per call. A heap field - a string or
+an array-like object, up to four of them - is
+snapshot-retained into an inline local after self on entry
+and released in reverse field order at the exit, the
+retain and release pair the copy and its writeback
+performed, so a replaced heap field keeps its old value
+alive until the exit and its finalizer and collector
+buffering land where the shared path lands them; a plain
+nested structure, tuple, or enumeration field whose only
+heap leaves are strings needs no snapshot. The leaf proof
+bars calls, captures, references, deferred cleanups in the
+splice chain, a store through a heap field, and any
+instruction that can fail after the first self mutation,
+so an error exit restores the concrete value before
+deferred cleanups run and aliases observe exactly the
+shared-path state; every other candidate keeps the
+retained copy and writeback. Heap slot releases on the general
 path decrement string and array-like counts inline, skipping
 the collector hook only for an already-buffered possible root
 with no collection due, so collection timing is unchanged.

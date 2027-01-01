@@ -710,6 +710,80 @@ static void emit_store_top_x9(Gen *gen) {
 
 static size_t emit_sort_guard_active_cbnz(Gen *gen);
 
+/* Snapshot-retain the heap fields of a borrowed concrete
+   self into the inline locals right after the self slot,
+   mirroring emit_borrow_snapshots in general.c. Clobbers
+   x9-x13 and x17. */
+static void emit_borrow_snapshots(Gen *gen,
+                                  const FreyaJitInlineSite *site) {
+    const FreyaIrStructDecl *decl = site->borrow_decl;
+    size_t snapshot = 0;
+    size_t field;
+    if (decl == NULL) {
+        return;
+    }
+    for (field = 0; field < decl->fields.count; field++) {
+        const FreyaIrStructField *entry =
+            (const FreyaIrStructField *)freya_vec_get(
+                &decl->fields, field);
+        size_t slot;
+        size_t skip;
+        if (entry == NULL || entry->type == NULL ||
+            !freya_jit_borrow_heap_kind(entry->type->kind)) {
+            continue;
+        }
+        slot = site->base + 1 + snapshot;
+        freya_a64_add_imm(gen, 12, SLOTS,
+                          (uint64_t)site->base * 32 + 16, 17);
+        freya_a64_ldr(gen, 9, 12, 0); /* struct_fields */
+        freya_a64_add_imm(gen, 9, 9, (uint64_t)field * 32,
+                          17);
+        freya_a64_add_imm(gen, 12, SLOTS,
+                          (uint64_t)slot * 32, 17);
+        freya_a64_ldp(gen, 10, 11, 9, 0);
+        freya_a64_stp(gen, 10, 11, 12, 0);
+        freya_a64_ldp(gen, 10, 11, 9, 16);
+        freya_a64_stp(gen, 10, 11, 12, 16);
+        freya_a64_ldr(gen, 13, 12, 8); /* object */
+        freya_a64_ldr(gen, 10, 13, 0); /* refcount */
+        freya_a64_cmp_reg(gen, 10, 31);
+        skip = freya_a64_b_cond(gen, FREYA_A64_LT);
+        /* immortal */
+        freya_a64_add_imm(gen, 10, 10, 1, 17);
+        freya_a64_str(gen, 10, 13, 0);
+        freya_a64_patch_here(gen, skip);
+        snapshot++;
+    }
+}
+
+/* Release the heap field snapshots of a borrowed splice
+   in reverse field order, mirroring general.c. */
+static void emit_borrow_snapshot_releases(
+    Gen *gen, const FreyaJitInlineSite *site) {
+    const FreyaIrStructDecl *decl = site->borrow_decl;
+    size_t remaining = freya_jit_borrow_snapshot_count(decl);
+    size_t field;
+    if (decl == NULL) {
+        return;
+    }
+    field = decl->fields.count;
+    while (field > 0) {
+        const FreyaIrStructField *entry;
+        field--;
+        entry = (const FreyaIrStructField *)freya_vec_get(
+            &decl->fields, field);
+        if (entry == NULL || entry->type == NULL ||
+            !freya_jit_borrow_heap_kind(entry->type->kind)) {
+            continue;
+        }
+        remaining--;
+        freya_a64_add_imm(
+            gen, 9, SLOTS,
+            (uint64_t)(site->base + 1 + remaining) * 32, 17);
+        emit_release_slot_x9(gen);
+    }
+}
+
 /* Guarded dynamic splice entry at a flagged CALL_DYNAMIC,
    mirroring emit_dynamic_inline in general.c: drain, guard
    the dynamic operand against the candidate vtable method
@@ -818,6 +892,7 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
         freya_a64_stp(gen, 10, 11, 12, 16);
         freya_a64_stp(gen, 31, 31, 9, 0);
         freya_a64_stp(gen, 31, 31, 9, 16);
+        emit_borrow_snapshots(gen, site);
     } else {
         freya_a64_add_imm(gen, TOP, SLOTS,
                           (size_t)site->base * 32, 17);
@@ -826,8 +901,15 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     for (i = 0; i < argc; i++) {
         freya_a64_add_imm(gen, 9, SLOTS,
                           (dynamic_slot + 1 + i) * 32, 17);
-        freya_a64_add_imm(gen, 12, SLOTS,
-                          (site->base + 1 + i) * 32, 17);
+        freya_a64_add_imm(
+            gen, 12, SLOTS,
+            (site->base + 1 +
+             (borrow ? freya_jit_borrow_snapshot_count(
+                           site->borrow_decl)
+                     : 0) +
+             i) *
+                32,
+            17);
         freya_a64_ldp(gen, 10, 11, 9, 0);
         freya_a64_stp(gen, 10, 11, 12, 0);
         freya_a64_ldp(gen, 10, 11, 9, 16);
@@ -884,8 +966,10 @@ static void emit_dynamic_exit(Gen *gen, size_t offset,
     size_t helper;
     if (inlined->inline_check[offset] == 9) {
         /* Borrowed exit, mirroring general.c: move self
-           back into the void concrete slot, restore the
-           shared marker, release the kept dynamic value. */
+           back into the void concrete slot, release the
+           heap field snapshots in reverse field order,
+           restore the shared marker, release the kept
+           dynamic value. */
         freya_a64_add_imm(gen, 9, SLOTS,
                           (site->base + site->aux) * 32, 17);
         freya_a64_ldr(gen, 10, 9, 8);
@@ -899,6 +983,9 @@ static void emit_dynamic_exit(Gen *gen, size_t offset,
         freya_a64_stp(gen, 13, 14, 10, 16);
         freya_a64_stp(gen, 31, 31, 12, 0);
         freya_a64_stp(gen, 31, 31, 12, 16);
+        emit_borrow_snapshot_releases(gen, site);
+        freya_a64_add_imm(gen, 9, SLOTS,
+                          (site->base + site->aux) * 32, 17);
         freya_a64_mov_imm32(gen, 10, FREYA_VALUE_SHARED);
         freya_a64_str_w(gen, 10, 9, 4);
         emit_release_slot_x9(gen);

@@ -24,6 +24,23 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A mutable-self trait method inlined at a dynamic call
+  whose body is a narrow leaf over a structure with heap
+  fields now borrows the concrete value instead of
+  retaining a copy of it and writing it back, as scalar
+  field structures already did: each string or array-like
+  field, up to four, is snapshot-retained into an inline
+  local on entry and released in reverse field order at
+  the exit, and a plain nested structure, tuple, or
+  enumeration field whose only heap leaves are strings
+  needs no snapshot, so the hot loop allocates no field
+  array per call. A replaced heap field keeps its old
+  value alive in the snapshot until the exit, so its
+  finalizer and collector buffering land where the shared
+  path lands them; aliases, errors, and diagnostics match
+  the shared path exactly, and every other candidate
+  keeps the retained copy.
+
 - A deferred cleanup that entered native code after a JIT
   error - a dynamic `get` in a `DEFER` after an inlined
   body errored - stopped before observing its result,

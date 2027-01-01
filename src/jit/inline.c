@@ -96,40 +96,55 @@
    A mutable-self dynamic splice whose candidate body is a
    narrow leaf borrows the concrete self instead of
    retaining a copy of it: the entry guard proves the
-   concrete value is the candidate structure, whose fields
-   are all scalars, with no sort comparator guard active,
-   then moves the concrete value out of the dynamic value
-   into the inline self slot, and the exit moves it back
-   before releasing the dynamic value. The copy the shared
-   path binds and the writeback that returns it - a field
-   array allocation, its release, and the old concrete
-   release on every call - never happen. The proof that
-   makes the move unobservable is dynamic_borrow_leaf
-   below: the body makes no call, creates no closure,
-   iterator, reference, or defer, never rebinds or
-   releases self, and mutates self only through field
-   steps, so nothing inside the body can observe the
-   dynamic value while its concrete slot is void or reach
-   the self place except through the inline slot. Every
-   instruction that can fail runs before the first self
-   mutation in execution order (a backward jump bars a
-   failing instruction anywhere in a mutating body), so an
-   error exit always finds self unmutated; the kept
-   dynamic value carries a borrow tag naming the self
-   slot, and the frame cleanup moves self back before
-   releasing the slots or running any deferred cleanup,
-   exactly the state the shared path leaves on an error.
-   No ancestor frame in the splice chain carries a defer,
-   so no deferred cleanup can run while the borrow is
-   active either. Scalar fields keep the heap graph
-   identical apart from the void concrete slot: no field
-   release can queue a finalizer or buffer a collector
-   root the copy would not have. Any candidate outside
-   the proof splices with the retained copy and writeback
-   exactly as before, and a guard miss - a different
-   concrete type, a fused payload tail, an active sort
-   guard - takes the next candidate or the shared helper
-   with the operand stack untouched.
+   concrete value is the candidate structure with no sort
+   comparator guard active, then moves the concrete value
+   out of the dynamic value into the inline self slot, and
+   the exit moves it back before releasing the dynamic
+   value. The copy the shared path binds and the writeback
+   that returns it - a field array allocation, its
+   release, and the old concrete release on every call -
+   never happen. The proof that makes the move
+   unobservable is dynamic_borrow_leaf below: the body
+   makes no call, creates no closure, iterator, reference,
+   or defer, never rebinds or releases self, and mutates
+   self only through field steps the declared field types
+   prove stay inside the structure, so nothing inside the
+   body can observe the dynamic value while its concrete
+   slot is void or reach the self place except through
+   the inline slot. Every instruction that can fail runs
+   before the first self mutation in execution order (a
+   backward jump bars a failing instruction anywhere in a
+   mutating body), so an error exit always finds self
+   unmutated; the kept dynamic value carries a borrow tag
+   naming the self slot, and the frame cleanup moves self
+   back before releasing the slots or running any
+   deferred cleanup, exactly the state the shared path
+   leaves on an error. No ancestor frame in the splice
+   chain carries a defer, so no deferred cleanup can run
+   while the borrow is active either. A heap field - a
+   string or an array-like object, at most
+   FREYA_JIT_BORROW_MAX_HEAP_FIELDS of them - is
+   snapshot-retained into an inline local right after the
+   self slot on entry and released in reverse field order
+   at the exit, the retain and release pair the copy and
+   its writeback performed: a heap field the body replaces
+   keeps its old value alive in the snapshot until the
+   exit, so its finalizer, collector buffering, and pool
+   disposal land exactly where the shared path lands
+   them, and the snapshot slots release on an error
+   unwind after the callee locals, where the self copy
+   release stood. Every other field is plain: a scalar, a
+   range, a pointer, or a structure, tuple, or enumeration
+   whose nested fields are plain in turn, with strings
+   the only heap leaves, so retaining and releasing the
+   copy of a plain field could only adjust string counts
+   and pool slot storage, neither of which queues a
+   finalizer or buffers a collector root.
+   Any candidate outside the proof splices with the
+   retained copy and writeback exactly as before, and a
+   guard miss - a different concrete type, a fused payload
+   tail, an active sort guard - takes the next candidate
+   or the shared helper with the operand stack untouched.
 
    The one deliberate difference is accounting: an inlined call
    does not increment the JIT call counter, because no call
@@ -326,14 +341,176 @@ static int chunk_has_defer(const FreyaChunk *chunk) {
     return 0;
 }
 
+/* The one structure declaration of this name, or NULL
+   when the name is absent or names declarations in more
+   than one module: a nested plain field proof reads the
+   declaration it finds, so the name must name exactly
+   the declaration the field value carries. The candidate
+   self declaration itself needs no uniqueness, because
+   the entry guard compares the concrete declaration
+   pointer and a same-named declaration from another
+   module simply guard-misses. */
+static const FreyaIrStructDecl *borrow_unique_struct_decl(
+    const FreyaCompiledProgram *program, const char *name) {
+    const FreyaIrStructDecl *found = NULL;
+    size_t i;
+    if (name == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < program->struct_count; i++) {
+        const FreyaIrStructDecl *decl = program->structs[i];
+        if (decl == NULL || decl->name == NULL ||
+            strcmp(decl->name, name) != 0) {
+            continue;
+        }
+        if (found != NULL) {
+            return NULL;
+        }
+        found = decl;
+    }
+    return found;
+}
+
+static const FreyaIrEnumDecl *borrow_unique_enum_decl(
+    const FreyaCompiledProgram *program, const char *name) {
+    const FreyaIrEnumDecl *found = NULL;
+    size_t i;
+    if (name == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < program->enum_count; i++) {
+        const FreyaIrEnumDecl *decl = program->enums[i];
+        if (decl == NULL || decl->name == NULL ||
+            strcmp(decl->name, name) != 0) {
+            continue;
+        }
+        if (found != NULL) {
+            return NULL;
+        }
+        found = decl;
+    }
+    return found;
+}
+
+/* Whether a field type is plain under the header proof:
+   scalars, range, pointer, and string leaves, and
+   structure, tuple, and enumeration types whose nested
+   fields and payloads are plain in turn. Retaining and
+   releasing a plain copy adjusts only string counts and
+   pools slot storage; no finalizer queues and no
+   collector root buffers. A reference or shared form, a generic
+   instantiation, a foreign layout, and every array-like
+   kind are not plain. The visited declarations bound the
+   walk over a recursive type: a declaration already on
+   the path is plain exactly when the frame checking it
+   proves every field, which the outer frames still do. */
+#define FREYA_JIT_BORROW_PLAIN_MAX_DECLS 16
+
+static int borrow_plain_type(const FreyaCompiledProgram *program,
+                             const FreyaIrType *type,
+                             const void **visited,
+                             size_t visited_count) {
+    size_t i;
+    if (type == NULL || type->binding_is_reference ||
+        type->is_shared) {
+        return 0;
+    }
+    if (type->kind < FREYA_TYPE_STRING ||
+        type->kind == FREYA_TYPE_RANGE ||
+        type->kind == FREYA_TYPE_PTR ||
+        type->kind == FREYA_TYPE_STRING) {
+        return 1;
+    }
+    if (type->kind == FREYA_TYPE_TUPLE) {
+        for (i = 0; i < type->params.count; i++) {
+            const FreyaIrType *elem =
+                *(FreyaIrType *const *)freya_vec_get(
+                    &type->params, i);
+            if (!borrow_plain_type(program, elem, visited,
+                                   visited_count)) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    if (type->kind == FREYA_TYPE_STRUCT) {
+        const FreyaIrStructDecl *decl;
+        if (type->type_args.count != 0) {
+            return 0;
+        }
+        decl = borrow_unique_struct_decl(program,
+                                         type->struct_name);
+        if (decl == NULL ||
+            decl->representation != FREYA_REPR_NONE ||
+            decl->type_params.count != 0) {
+            return 0;
+        }
+        for (i = 0; i < visited_count; i++) {
+            if (visited[i] == (const void *)decl) {
+                return 1;
+            }
+        }
+        if (visited_count >= FREYA_JIT_BORROW_PLAIN_MAX_DECLS) {
+            return 0;
+        }
+        visited[visited_count] = (const void *)decl;
+        for (i = 0; i < decl->fields.count; i++) {
+            const FreyaIrStructField *entry =
+                (const FreyaIrStructField *)freya_vec_get(
+                    &decl->fields, i);
+            if (entry == NULL || entry->is_reference ||
+                !borrow_plain_type(program, entry->type,
+                                   visited,
+                                   visited_count + 1)) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    if (type->kind == FREYA_TYPE_ENUM) {
+        const FreyaIrEnumDecl *decl;
+        if (type->type_args.count != 0) {
+            return 0;
+        }
+        decl = borrow_unique_enum_decl(program,
+                                       type->struct_name);
+        if (decl == NULL || decl->type_params.count != 0) {
+            return 0;
+        }
+        for (i = 0; i < visited_count; i++) {
+            if (visited[i] == (const void *)decl) {
+                return 1;
+            }
+        }
+        if (visited_count >= FREYA_JIT_BORROW_PLAIN_MAX_DECLS) {
+            return 0;
+        }
+        visited[visited_count] = (const void *)decl;
+        for (i = 0; i < decl->variants.count; i++) {
+            const FreyaIrEnumVariant *variant =
+                (const FreyaIrEnumVariant *)freya_vec_get(
+                    &decl->variants, i);
+            if (variant == NULL ||
+                (variant->payload != NULL &&
+                 !borrow_plain_type(program, variant->payload,
+                                    visited,
+                                    visited_count + 1))) {
+                return 0;
+            }
+        }
+        return 1;
+    }
+    return 0;
+}
+
 /* The concrete structure declaration a borrowed dynamic
    splice may move, or NULL: the candidate self parameter
-   is a plain structure whose fields all own nothing, so
-   moving the concrete value instead of retaining a copy
-   changes no heap edge and no field release can queue a
-   finalizer or buffer a collector root. A reference
-   field, a generic instantiation, or a foreign layout
-   keeps the retained copy. */
+   is a structure whose every field is either plain under
+   borrow_plain_type or a heap field the entry
+   snapshot-retains, at most
+   FREYA_JIT_BORROW_MAX_HEAP_FIELDS heap fields in all.
+   A reference field, a generic instantiation, or a
+   foreign layout keeps the retained copy. */
 static const FreyaIrStructDecl *borrow_struct_decl(
     const FreyaCompiledProgram *program,
     const FreyaCompiledFunction *callee) {
@@ -357,6 +534,7 @@ static const FreyaIrStructDecl *borrow_struct_decl(
     for (i = 0; i < program->struct_count; i++) {
         const FreyaIrStructDecl *decl = program->structs[i];
         size_t field;
+        size_t heap_fields = 0;
         if (decl == NULL || decl->name == NULL ||
             strcmp(decl->name, self->type->struct_name) != 0) {
             continue;
@@ -369,21 +547,98 @@ static const FreyaIrStructDecl *borrow_struct_decl(
             const FreyaIrStructField *entry =
                 (const FreyaIrStructField *)freya_vec_get(
                     &decl->fields, field);
-            FreyaTypeKind kind;
+            const void *visited[
+                FREYA_JIT_BORROW_PLAIN_MAX_DECLS];
             if (entry == NULL || entry->type == NULL ||
-                entry->is_reference) {
+                entry->is_reference ||
+                entry->type->binding_is_reference) {
                 return NULL;
             }
-            kind = entry->type->kind;
-            if (!(kind < FREYA_TYPE_STRING ||
-                  kind == FREYA_TYPE_RANGE ||
-                  kind == FREYA_TYPE_PTR)) {
+            if (freya_jit_borrow_heap_kind(entry->type->kind)) {
+                /* A string or array-like field, bare or
+                   SHARED shell alike, snapshot-retains. */
+                heap_fields++;
+                continue;
+            }
+            visited[0] = (const void *)decl;
+            if (!borrow_plain_type(program, entry->type,
+                                   visited, 1)) {
                 return NULL;
             }
+        }
+        if (heap_fields > FREYA_JIT_BORROW_MAX_HEAP_FIELDS) {
+            return NULL;
         }
         return decl;
     }
     return NULL;
+}
+
+/* Whether a field-only store path rooted at self stays
+   inside the borrowed structure: every step names a
+   field of the structure or plain nested structure or
+   tuple the previous step reached, so the store lands in
+   the moved field storage or replaces a whole field the
+   proof classified. A step through a heap field - into
+   an array, a dynamic value, a closure - would mutate
+   an object the snapshot only retains, where the copy
+   path mutation and its error discard differ, and keeps
+   the retained copy. */
+static int borrow_store_path_proven(
+    const FreyaCompiledProgram *program,
+    const FreyaIrStructDecl *decl, const FreyaChunk *chunk,
+    size_t ip, uint16_t steps) {
+    const FreyaIrStructDecl *container = decl;
+    const FreyaIrType *tuple = NULL;
+    uint16_t step;
+    for (step = 0; step < steps; step++) {
+        uint16_t field = freya_jit_read_u16(
+            chunk, ip + 6 + (size_t)step * 3);
+        const FreyaIrType *type;
+        if (tuple != NULL) {
+            if (field >= tuple->params.count) {
+                return 0;
+            }
+            type = *(FreyaIrType *const *)freya_vec_get(
+                &tuple->params, field);
+        } else {
+            const FreyaIrStructField *entry;
+            if (container == NULL ||
+                field >= container->fields.count) {
+                return 0;
+            }
+            entry = (const FreyaIrStructField *)freya_vec_get(
+                &container->fields, field);
+            if (entry == NULL || entry->is_reference) {
+                return 0;
+            }
+            type = entry->type;
+        }
+        if (type == NULL || type->binding_is_reference) {
+            return 0;
+        }
+        if (step + 1 == steps) {
+            return 1;
+        }
+        tuple = NULL;
+        container = NULL;
+        if (type->kind == FREYA_TYPE_TUPLE && !type->is_shared) {
+            tuple = type;
+        } else if (type->kind == FREYA_TYPE_STRUCT &&
+                   type->type_args.count == 0 &&
+                   !type->is_shared) {
+            container = borrow_unique_struct_decl(
+                program, type->struct_name);
+            if (container == NULL ||
+                container->representation != FREYA_REPR_NONE ||
+                container->type_params.count != 0) {
+                return 0;
+            }
+        } else {
+            return 0;
+        }
+    }
+    return 0;
 }
 
 /* The borrowed-self proof over a candidate body, as the
@@ -393,7 +648,9 @@ static const FreyaIrStructDecl *borrow_struct_decl(
    instruction that calls, suspends, captures, references,
    defers, or rebinds self. Anything outside the proof
    keeps the retained copy splice. */
-static int dynamic_borrow_leaf(const FreyaChunk *chunk) {
+static int dynamic_borrow_leaf(
+    const FreyaCompiledProgram *program,
+    const FreyaIrStructDecl *decl, const FreyaChunk *chunk) {
     uint8_t *reachable;
     size_t *work;
     size_t work_count = 0;
@@ -474,7 +731,10 @@ static int dynamic_borrow_leaf(const FreyaChunk *chunk) {
                 }
             }
             if (root == 0) {
-                if (!field_only) {
+                if (!field_only ||
+                    !borrow_store_path_proven(program, decl,
+                                              chunk, ip,
+                                              steps)) {
                     goto done;
                 }
                 mutation = 1;
@@ -1092,8 +1352,19 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 }
                 int borrow =
                     borrow_decl != NULL &&
-                    borrow_bound < 65536 &&
-                    dynamic_borrow_leaf(&callee->chunk);
+                    borrow_bound + plan.locals +
+                            FREYA_JIT_BORROW_MAX_HEAP_FIELDS <
+                        65536 &&
+                    dynamic_borrow_leaf(program, borrow_decl,
+                                        &callee->chunk);
+                /* Heap field snapshot slots between self and
+                   the shifted callee locals; zero outside a
+                   borrowed splice, so every other splice
+                   layout is unchanged. */
+                size_t snapshot_count =
+                    borrow ? freya_jit_borrow_snapshot_count(
+                                 borrow_decl)
+                           : 0;
                 /* Append the callee constants. */
                 if (constant_count + callee_chunk->constant_count >
                     constant_capacity) {
@@ -1182,11 +1453,15 @@ static int inline_callees(const FreyaCompiledProgram *program,
                         (uint32_t)base;
                     /* A mutable-self dynamic splice keeps the
                        dynamic value in one extra inline local
-                       past the callee locals, so the exit can
-                       write self back into it. */
+                       past the callee locals (and past the
+                       heap field snapshots of a borrowed
+                       splice), so the exit can write self
+                       back into it. */
                     builder.sites[flagged_offset].aux =
-                        dynamic_mutable ? (uint32_t)plan.locals
-                                        : 0;
+                        dynamic_mutable
+                            ? (uint32_t)(plan.locals +
+                                         snapshot_count)
+                            : 0;
                 }
                 /* Store arguments into the inline locals, top of
                    stack last argument first. The inline slots
@@ -1218,7 +1493,8 @@ static int inline_callees(const FreyaCompiledProgram *program,
                          (is_closure ? callee->capture_count : 0);
                      !failed && i < callee->max_locals; i++) {
                     uint8_t zero[4];
-                    uint16_t slot = (uint16_t)(base + i);
+                    uint16_t slot = (uint16_t)(
+                        base + snapshot_count + i);
                     zero[0] = (uint8_t)FREYA_OPCODE_VOID;
                     zero[1] = (uint8_t)FREYA_OPCODE_STORE_LOCAL;
                     zero[2] = (uint8_t)(slot & 0xff);
@@ -1292,10 +1568,16 @@ static int inline_callees(const FreyaCompiledProgram *program,
                                cop == FREYA_OPCODE_ENUM_TAG_PATH ||
                                cop == FREYA_OPCODE_LOAD_REFERENCE_PATH) {
                         /* Local slot, or path root slot: both
-                           name a callee local at operand one. */
+                           name a callee local at operand one.
+                           A borrowed splice keeps self at the
+                           base and shifts every later callee
+                           local past the heap field snapshot
+                           slots. */
+                        uint16_t local = freya_jit_read_u16(
+                            callee_chunk, cip + 1);
                         uint16_t slot = (uint16_t)(
-                            base +
-                            freya_jit_read_u16(callee_chunk, cip + 1));
+                            base + local +
+                            (local == 0 ? 0 : snapshot_count));
                         bytes[1] = (uint8_t)(slot & 0xff);
                         bytes[2] = (uint8_t)(slot >> 8);
                     } else if (cop == FREYA_OPCODE_CALL_METHOD &&
@@ -1475,7 +1757,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     builder.sites[exit_offset].base =
                         (uint32_t)base;
                     builder.sites[exit_offset].aux =
-                        (uint32_t)plan.locals;
+                        (uint32_t)(plan.locals + snapshot_count);
                 }
                 if (general) {
                     /* Newest local first, as the compiler's
@@ -1483,8 +1765,12 @@ static int inline_callees(const FreyaCompiledProgram *program,
                        releases its whole transformed locals,
                        inner inline area included, restoring
                        the void inline area the next splice
-                       binds into. */
-                    i = plan.locals;
+                       binds into. A borrowed splice releases
+                       its snapshot slots here too; the exit
+                       already released and voided them, so
+                       each is a void-slot check, and the
+                       range restores the void inline area. */
+                    i = plan.locals + snapshot_count;
                     while (i > 0) {
                         uint8_t release[3];
                         uint16_t slot;
@@ -1526,10 +1812,11 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     builder.sites[flagged_offset].end_offset =
                         (uint32_t)builder.count;
                 }
-                if (plan.locals + (dynamic_mutable ? 1 : 0) >
+                if (plan.locals + snapshot_count +
+                        (dynamic_mutable ? 1 : 0) >
                     inline_locals) {
-                    inline_locals =
-                        plan.locals + (dynamic_mutable ? 1 : 0);
+                    inline_locals = plan.locals + snapshot_count +
+                                    (dynamic_mutable ? 1 : 0);
                 }
                 if (plan.max_stack > argc &&
                     plan.max_stack - argc > inline_stack_extra) {
