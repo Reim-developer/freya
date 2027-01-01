@@ -108,11 +108,18 @@
 /* Splice levels in one transformed chunk: a closure whose
    body calls a captured closure splices with the inner
    splice inside it, and so on to this depth. The chain of
-   functions being transformed also bars a cycle, so a
-   closure that (through candidates) calls itself splices
-   at most once per chunk and the inner call keeps the
-   shared helper. */
-#define FREYA_JIT_INLINE_MAX_NESTING 4
+   functions being transformed also bars a direct or
+   method cycle; a guarded candidate may repeat to this
+   depth, so a self-recursive closure unrolls this many
+   levels and the deepest call keeps the shared helper.
+   The cap is not the compile-time or code-size bound:
+   the transform work budget bounds how many nested
+   transforms one caller compilation runs, the total
+   spliced-byte budget bounds the transformed chunk, and
+   the callee locals bound bounds the inline area, so
+   raising the cap only lets a deep wrapper chain use
+   budget the shallower chain already could spend. */
+#define FREYA_JIT_INLINE_MAX_NESTING 8
 
 typedef struct {
     uint8_t *code;
@@ -537,10 +544,8 @@ static int inline_callees(const FreyaCompiledProgram *program,
     size_t inlined_bytes = 0;
     size_t sites = 0;
     size_t ip = 0;
-    int32_t *candidates = NULL;
-    int32_t *candidates2 = NULL;
-    int32_t *dynamic_candidates = NULL;
-    int32_t *dynamic_candidates2 = NULL;
+    FreyaJitCandidates candidates;
+    memset(&candidates, 0, sizeof candidates);
     memset(out, 0, sizeof *out);
     memset(&builder, 0, sizeof builder);
     if (*work == 0) {
@@ -571,8 +576,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
     if (general) {
         (void)freya_jit_closure_candidates(
             program, function_index, caller_max_stack,
-            caller_depths, &candidates, &candidates2,
-            &dynamic_candidates, &dynamic_candidates2);
+            caller_depths, &candidates);
     }
 
     while (ip < chunk->count) {
@@ -583,11 +587,12 @@ static int inline_callees(const FreyaCompiledProgram *program,
         if ((opcode == FREYA_OPCODE_CALL ||
              (opcode == FREYA_OPCODE_CALL_METHOD && general) ||
              (opcode == FREYA_OPCODE_CALL_VALUE && general &&
-              candidates != NULL && candidates[ip] >= 0 &&
+              candidates.closure[0] != NULL &&
+              candidates.closure[0][ip] >= 0 &&
               depth > freya_jit_read_u16(chunk, ip + 1)) ||
              (opcode == FREYA_OPCODE_CALL_DYNAMIC && general &&
-              dynamic_candidates != NULL &&
-              dynamic_candidates[ip] >= 0 &&
+              candidates.dynamic[0] != NULL &&
+              candidates.dynamic[0][ip] >= 0 &&
               depth > freya_jit_read_u16(chunk, ip + 3))) &&
             ip + length < chunk->count &&
             inlined_bytes < FREYA_JIT_INLINE_MAX_TOTAL_BYTES) {
@@ -600,32 +605,56 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 is_dynamic && chunk->code[ip + 5] != 0;
             uint16_t argc = freya_jit_read_u16(
                 chunk, ip + (is_closure ? 1 : 3));
-            /* A guarded site splices up to two candidates
-               behind chained guards: the first guard miss
-               lands on the second flagged instruction with
-               the operand stack untouched, a jump after the
-               first exit skips the second splice, and only
-               the second miss takes the shared helper. A
-               direct or method site has one candidate. */
-            int32_t candidate_list[2];
-            size_t candidate_count = 1;
+            /* A guarded site splices up to
+               FREYA_JIT_INLINE_MAX_CANDIDATES candidates
+               behind chained guards, in filling program
+               order: each guard miss lands on the next
+               flagged instruction with the operand stack
+               untouched, a jump after each exit but the
+               last named candidate's skips the remaining
+               splices, and only the last emitted
+               candidate's miss takes the shared helper.
+               A candidate whose plan fails - too large,
+               past a bound - is skipped, and the chain
+               links the emitted candidates around it.
+               Every body counts against the same total
+               spliced-byte budget, so four candidates at
+               one site cannot grow the caller past the
+               bound one candidate already had. A direct
+               or method site has one candidate. */
+            int32_t candidate_list
+                [FREYA_JIT_INLINE_MAX_CANDIDATES];
+            size_t candidate_count = 0;
             size_t candidate_at;
             size_t emitted = 0;
-            size_t first_flagged = SIZE_MAX;
-            size_t skip_jump = SIZE_MAX;
-            candidate_list[0] =
-                is_closure
-                    ? candidates[ip]
-                    : is_dynamic
-                          ? dynamic_candidates[ip]
-                          : freya_jit_read_u16(chunk, ip + 1);
-            candidate_list[1] =
-                is_closure
-                    ? candidates2[ip]
-                    : is_dynamic ? dynamic_candidates2[ip] : -1;
-            if (candidate_list[1] >= 0 &&
-                candidate_list[1] != candidate_list[0]) {
-                candidate_count = 2;
+            size_t previous_flagged = SIZE_MAX;
+            size_t skip_jumps[FREYA_JIT_INLINE_MAX_CANDIDATES];
+            size_t skip_count = 0;
+            if (is_guarded) {
+                size_t k;
+                for (k = 0;
+                     k < FREYA_JIT_INLINE_MAX_CANDIDATES; k++) {
+                    int32_t named =
+                        is_closure ? candidates.closure[k][ip]
+                                   : candidates.dynamic[k][ip];
+                    size_t seen;
+                    if (named < 0) {
+                        continue;
+                    }
+                    for (seen = 0; seen < candidate_count;
+                         seen++) {
+                        if (candidate_list[seen] == named) {
+                            break;
+                        }
+                    }
+                    if (seen == candidate_count) {
+                        candidate_list[candidate_count++] =
+                            named;
+                    }
+                }
+            } else {
+                candidate_list[candidate_count++] =
+                    freya_jit_read_u16(chunk, ip + 1);
             }
             for (candidate_at = 0; candidate_at < candidate_count;
                  candidate_at++) {
@@ -1113,16 +1142,23 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 callee_plan_free(&plan);
                 sites++;
                 emitted++;
-                if (candidate_count == 2 && emitted == 1 &&
-                    candidate_at == 0) {
-                    /* Skip the second splice on the first
+                if (previous_flagged != SIZE_MAX) {
+                    builder.sites[previous_flagged].miss_offset =
+                        (uint32_t)flagged_offset;
+                }
+                previous_flagged = flagged_offset;
+                if (candidate_at + 1 < candidate_count) {
+                    /* Skip the remaining splices on this
                        candidate's exit path. inline_check 7
                        keeps the caller-jump relocation pass
-                       from claiming this generated jump. */
+                       from claiming this generated jump.
+                       When every later candidate's plan
+                       fails, the jump simply lands past
+                       this splice, where the guard-miss
+                       helper result also lands. */
                     uint8_t jump[5] = {
                         (uint8_t)FREYA_OPCODE_JUMP, 0, 0, 0, 0};
-                    first_flagged = flagged_offset;
-                    skip_jump = builder.count;
+                    size_t skip_jump = builder.count;
                     if (!builder_emit(
                             &builder, jump, 5,
                             (uint32_t)function_index, (uint32_t)ip,
@@ -1131,16 +1167,18 @@ static int inline_callees(const FreyaCompiledProgram *program,
                         goto fail;
                     }
                     builder.inline_check[skip_jump] = 7;
-                } else if (first_flagged != SIZE_MAX) {
-                    builder.sites[first_flagged].miss_offset =
-                        (uint32_t)flagged_offset;
+                    skip_jumps[skip_count++] = skip_jump;
                 }
             }
             }
-            if (skip_jump != SIZE_MAX) {
-                int32_t rel = (int32_t)(builder.count -
-                                        (skip_jump + 5));
-                memcpy(builder.code + skip_jump + 1, &rel, 4);
+            {
+                size_t k;
+                for (k = 0; k < skip_count; k++) {
+                    int32_t rel = (int32_t)(
+                        builder.count - (skip_jumps[k] + 5));
+                    memcpy(builder.code + skip_jumps[k] + 1,
+                           &rel, 4);
+                }
             }
             if (emitted > 0) {
                 ip += length;
@@ -1166,14 +1204,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
         }
         ip += length;
     }
-    free(candidates);
-    candidates = NULL;
-    free(candidates2);
-    candidates2 = NULL;
-    free(dynamic_candidates);
-    dynamic_candidates = NULL;
-    free(dynamic_candidates2);
-    dynamic_candidates2 = NULL;
+    freya_jit_candidates_free(&candidates);
     if (sites == 0) {
         builder_free(&builder);
         free(constants);
@@ -1263,10 +1294,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
     out->max_stack = caller_max_stack + inline_stack_extra;
     return 1;
 fail:
-    free(candidates);
-    free(candidates2);
-    free(dynamic_candidates);
-    free(dynamic_candidates2);
+    freya_jit_candidates_free(&candidates);
     builder_free(&builder);
     free(constants);
     free(constant_ptrs);

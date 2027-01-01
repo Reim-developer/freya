@@ -41,10 +41,10 @@ int freya_jit_analyze(const FreyaCompiledProgram *program,
    instruction carries its own site with the same base and
    aux. candidate is -1 at every offset that is not a
    guarded splice site. miss_offset, when nonzero, is the
-   second candidate's flagged instruction: a guard miss
+   next candidate's flagged instruction: a guard miss
    lands there with the operand stack untouched instead
-   of taking the shared helper, and only the second
-   miss takes the helper. nested is set at a splice whose
+   of taking the shared helper, and only the last
+   candidate's miss takes the helper. nested is set at a splice whose
    body itself contains a splice: entering it increments
    the shared call depth for the body, so a nested guard
    check and a nested guard-miss helper see the depth a
@@ -98,21 +98,35 @@ int freya_jit_inline_general_callees(
     const FreyaCompiledProgram *program, size_t function_index,
     size_t caller_max_stack, const int32_t *caller_depths,
     FreyaJitInlined *out);
+/* Guarded candidates per call site: up to four distinct
+   fillings splice behind chained guards, in the program
+   order provenance found them. A fifth filling guard-
+   misses every guard into the shared helper. The total
+   spliced-byte budget per caller bounds the code growth
+   the extra bodies can cause, so naming four candidates
+   never grows a caller past the bound two already had. */
+#define FREYA_JIT_INLINE_MAX_CANDIDATES 4
+
 /* Closure and trait method candidate provenance
-   (provenance.c): per caller bytecode offset, the first
-   and second distinct candidate closure callees at a
-   CALL_VALUE and trait methods at a CALL_DYNAMIC, or -1
-   where no candidate is named. The run-time guards at
-   each splice site are the authority; a candidate only
-   has to be right often enough to name a hot callee.
+   (provenance.c): per caller bytecode offset, up to
+   FREYA_JIT_INLINE_MAX_CANDIDATES distinct candidate
+   closure callees at a CALL_VALUE and trait methods at
+   a CALL_DYNAMIC, in filling program order, or -1 where
+   no candidate is named. The run-time guards at each
+   splice site are the authority; a candidate only has
+   to be right often enough to name a hot callee.
    Returns 0 and NULL arrays when no candidate array is
    available. */
+typedef struct {
+    int32_t *closure[FREYA_JIT_INLINE_MAX_CANDIDATES];
+    int32_t *dynamic[FREYA_JIT_INLINE_MAX_CANDIDATES];
+} FreyaJitCandidates;
+
 int freya_jit_closure_candidates(
     const FreyaCompiledProgram *program, size_t function_index,
     size_t caller_max_stack, const int32_t *caller_depths,
-    int32_t **candidates_out, int32_t **candidates2_out,
-    int32_t **dynamic_candidates_out,
-    int32_t **dynamic_candidates2_out);
+    FreyaJitCandidates *candidates_out);
+void freya_jit_candidates_free(FreyaJitCandidates *candidates);
 void freya_jit_inlined_free(FreyaJitInlined *inlined);
 
 int freya_jit_scalar_signature(const FreyaCompiledFunction *function);
