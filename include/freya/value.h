@@ -179,6 +179,18 @@ struct FreyaString {
     size_t refcount;
     size_t length;
     size_t capacity; /* bytes usable in data, excluding the NUL */
+    /* The map hash of the bytes, cached by the first hash
+       computation, or 0 while uncomputed. A string whose
+       hash is exactly 0 therefore recomputes on every use
+       and stays correct; every other string hashes its
+       bytes once, however often it is a map key, a set
+       element, or a nested key part. Strings are immutable
+       except the uniquely owned append, which resets the
+       cache. An immortal literal is never written: after
+       the first thread_spawn its header is shared by every
+       thread VM, so its hash computes without caching
+       unless a cache landed before the spawn. */
+    uint64_t hash;
     char data[1]; /* capacity bytes plus a NUL terminator follow */
 };
 
@@ -310,8 +322,9 @@ FreyaValue freya_value_string_buffer(size_t length, char **data_out);
    allocation, and byte counters exactly as a pool allocation
    of the same capacity would, so the later release (pool or
    free, by exact capacity class) balances on the receiving
-   thread. The caller sets refcount 1, length, and capacity
-   and fills the payload before the block crosses; adoption
+   thread. The caller sets refcount 1, length, capacity,
+   and the cached hash (0 while uncomputed) and fills the
+   payload before the block crosses; adoption
    runs the collector allocation hook on the receiving
    thread, as every fresh heap object does. */
 size_t freya_value_string_capacity_for(size_t length);

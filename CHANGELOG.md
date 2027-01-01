@@ -31,6 +31,17 @@ in the superseded 0.2.0 section.
   transitively through factories returning factories and
   closures returning closures, and any other closure value
   takes the shared call path unchanged.
+
+- String map keys and set elements hash their bytes once.
+  A string caches its hash in its header at the first
+  computation, so a reused key object - a variable, a
+  literal, an interned JSON key, or a stored key a growth,
+  clone, remove, or equality walk rehashes - probes without
+  hashing again, and flat string and scalar keys hash
+  directly instead of building the nested-key worklist.
+  Hash values, iteration order, and every observable
+  behavior are unchanged.
+
 - FreyaLSP symbol surfaces preserve the written declaration.
   Hover, completion, signature help, definition, references,
   highlight, rename, and document symbols now keep exact

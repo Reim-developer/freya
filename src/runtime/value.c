@@ -370,6 +370,7 @@ static void pool_free_string(FreyaString *string) {
         pool_string_counts[class_index] < FREYA_POOL_STRING_BOUND) {
         string->refcount = 0;
         string->length = 0;
+        string->hash = 0;
         pool_strings[class_index][pool_string_counts[class_index]++] =
             string;
     } else {
@@ -476,6 +477,7 @@ FreyaValue freya_value_string(const char *data, size_t length) {
     string->refcount = 1;
     string->length = length;
     string->capacity = capacity;
+    string->hash = 0;
     memcpy(string->data, data, length);
     string->data[length] = '\0';
     value.kind = FREYA_TYPE_STRING;
@@ -491,6 +493,7 @@ FreyaValue freya_value_string_buffer(size_t length, char **data_out) {
     string->refcount = 1;
     string->length = length;
     string->capacity = capacity;
+    string->hash = 0;
     string->data[length] = '\0';
     value.kind = FREYA_TYPE_STRING;
     value.string = string;
@@ -508,6 +511,7 @@ FreyaValue freya_value_string_concat(const FreyaValue *left,
     string->refcount = 1;
     string->length = length;
     string->capacity = capacity;
+    string->hash = 0;
     memcpy(string->data, left->string->data, left->string->length);
     memcpy(string->data + left->string->length, right->string->data,
            right->string->length);
@@ -605,6 +609,7 @@ FreyaValue freya_value_string_append(FreyaValue left, FreyaValue right) {
     memmove(left.string->data + left.string->length, right.string->data,
             right.string->length);
     left.string->length = needed;
+    left.string->hash = 0; /* the bytes changed in place */
     left.string->data[needed] = '\0';
     freya_value_release(right);
     return left;

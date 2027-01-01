@@ -67,7 +67,8 @@ _Static_assert(offsetof(FreyaArray, capacity) == 32,
                "array layout");
 _Static_assert(offsetof(FreyaArray, items) == 40, "array layout");
 _Static_assert(offsetof(FreyaString, length) == 8, "string layout");
-_Static_assert(offsetof(FreyaString, data) == 24, "string layout");
+_Static_assert(offsetof(FreyaString, hash) == 24, "string layout");
+_Static_assert(offsetof(FreyaString, data) == 32, "string layout");
 _Static_assert(offsetof(FreyaJitContext, error_code) == 8, "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, depth_ptr) == 24, "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, scalar_entries) == 32,

@@ -23,12 +23,16 @@
      buckets: a power-of-two count of packed 64-bit slots
          (low 32 hash bits in the high word, entry position + 1
          in the low word), or 0 for an empty bucket, packed
-         four to a value slot after the entries region; linear
-         probing resolves collisions. The cached hash bits let
-         growth and probing skip rehashing keys and most
-         equality checks. Positions fit 32 bits: a collection
-         with 2^32 entries needs over 128 GiB of entries and
-         buckets, past any allocation that succeeds.
+         four to a value slot after the entries region;
+         triangular probing (steps 1, 2, 3, ... from the home
+         bucket, visiting every slot of a power-of-two table)
+         resolves collisions without the primary clustering
+         linear probing builds at the 0.7 load point. The
+         cached hash bits let growth and probing skip
+         rehashing keys and most equality checks. Positions
+         fit 32 bits: a collection with 2^32 entries needs
+         over 128 GiB of entries and buckets, past any
+         allocation that succeeds.
 
    The shell is the identity aliases share, so it can never
    move: growth past the shell allocation replaces the inline
@@ -58,9 +62,13 @@
    Hashing is deterministic and word-at-a-time: string bytes load
    as overlapping 64-bit words (the short-key case is two loads,
    not a per-byte loop) and every hash ends in a splitmix64
-   finalizer. There is no per-process randomization, so hash
-   flooding resistance is not claimed; iteration order never
-   depends on hash values. */
+   finalizer. A string caches its hash in its header at the
+   first computation, so a reused key object - a variable, a
+   literal, an interned JSON key, a stored key a growth, clone,
+   remove, or equality walk rehashes - hashes its bytes once.
+   There is no per-process randomization, so hash flooding
+   resistance is not claimed; iteration order never depends on
+   hash values. */
 
 #define COLLECTION_BACKING 0
 #define COLLECTION_SHAPE 1
@@ -68,10 +76,12 @@
 #define COLLECTION_INLINE_ENTRIES 3
 
 /* Test/diagnostic counters, never shown in program output:
-   string key hashes computed and bucket slots examined by
-   find/insert probing on this thread. They let a regression
-   prove a parse hashes each object key once and probes each
-   bucket chain once, without measuring time. */
+   string byte hashes actually computed (a header cache hit
+   computes nothing and counts nothing) and bucket slots
+   examined by find/insert probing on this thread. They let a
+   regression prove a parse hashes each object key once, a
+   reused key object hashes once however often it probes, and
+   each bucket chain probes once, without measuring time. */
 #if defined(_MSC_VER)
 #define FREYA_TLS __declspec(thread)
 #else
@@ -165,9 +175,10 @@ static uint64_t hash_bytes(uint64_t hash, const char *data,
    for step, because the hash value is observable in bucket
    placement and cached hash bits: the same seed, kind and
    variant mixing, tuple fields hashed left to right and
-   folded in that order, string bytes counted once per
-   occurrence, and the same finalizer, so every existing
-   key hashes exactly as it did. Frames borrow their value:
+   folded in that order, and the same finalizer, so every
+   existing key hashes exactly as it did. A string frame
+   takes the string object's cached hash, computing and
+   caching it on first use. Frames borrow their value:
    the caller holds the key for the whole hash, no Freya
    code runs during it, and the only allocation is the
    worklist itself, so nothing can move, mutate, or collect
@@ -177,6 +188,34 @@ static uint64_t hash_bytes(uint64_t hash, const char *data,
    so no cycle or shared identity reaches the walk: a shared
    string hashes by contents at each occurrence, exactly as
    two equal strings do. */
+
+/* The map hash of string bytes, exactly as the frame machine
+   below computes it for a string value. */
+static uint64_t string_bytes_hash(const char *data, size_t length) {
+    uint64_t hash = hash_mix(UINT64_C(0xCBF29CE484222325) ^
+                             (uint64_t)FREYA_TYPE_STRING);
+    hash = hash_bytes(hash, data, length);
+    return hash_mix(hash);
+}
+
+/* The hash of a string object: the header cache when a
+   previous computation landed one, else one byte hash that
+   lands in the cache. An immortal literal is never written
+   (its header is shared by every thread VM after the first
+   thread_spawn), and a hash of exactly 0 never sticks, so
+   both recompute and stay correct. */
+static uint64_t string_object_hash(FreyaString *string) {
+    uint64_t hash = string->hash;
+    if (hash != 0) {
+        return hash;
+    }
+    string_key_hashes++;
+    hash = string_bytes_hash(string->data, string->length);
+    if (string->refcount < FREYA_REFCOUNT_IMMORTAL) {
+        string->hash = hash;
+    }
+    return hash;
+}
 
 typedef struct {
     FreyaValue value; /* borrowed */
@@ -191,6 +230,41 @@ uint64_t freya_vm_hash_value(const FreyaValue *value) {
     size_t count = 0;
     size_t capacity = 16;
     uint64_t result = 0;
+    {
+        /* The flat keys - a string or a scalar, the map and
+           set hot path - hash directly with the frame
+           machine's exact arithmetic and never build its
+           worklist. Only a tuple or enum key, which descends,
+           enters the machine below. */
+        FreyaValue current = *value;
+        uint64_t hash;
+        while (current.kind == FREYA_TYPE_REFERENCE) {
+            current = current.array->items[0];
+        }
+        if (current.kind == FREYA_TYPE_STRING) {
+            return string_object_hash(current.string);
+        }
+        if (current.kind != FREYA_TYPE_TUPLE &&
+            current.kind != FREYA_TYPE_ENUM) {
+            hash = hash_mix(UINT64_C(0xCBF29CE484222325) ^
+                            (uint64_t)current.kind);
+            switch (current.kind) {
+            case FREYA_TYPE_U64:
+                hash ^= current.uint_value;
+                break;
+            case FREYA_TYPE_RANGE:
+                hash ^= (uint64_t)current.range_start;
+                hash = hash_mix(
+                    hash ^ (uint64_t)current.range_end ^
+                    (current.range_inclusive ? 1 : 0));
+                break;
+            default:
+                hash ^= (uint64_t)current.integer_value;
+                break;
+            }
+            return hash_mix(hash);
+        }
+    }
     work[count].value = *value;
     work[count].hash = 0;
     work[count].next = 0;
@@ -212,10 +286,11 @@ uint64_t freya_vm_hash_value(const FreyaValue *value) {
             frame->started = 1;
             switch (current.kind) {
             case FREYA_TYPE_STRING:
-                string_key_hashes++;
-                frame->hash = hash_bytes(frame->hash,
-                                         current.string->data,
-                                         current.string->length);
+                /* The finished string hash, cache included;
+                   the completion below takes it as the frame
+                   result without the finalizer the other
+                   kinds still owe. */
+                frame->hash = string_object_hash(current.string);
                 break;
             case FREYA_TYPE_U64:
                 frame->hash ^= current.uint_value;
@@ -266,7 +341,9 @@ uint64_t freya_vm_hash_value(const FreyaValue *value) {
             count++;
             continue;
         }
-        result = hash_mix(frame->hash);
+        result = frame->value.kind == FREYA_TYPE_STRING
+                     ? frame->hash
+                     : hash_mix(frame->hash);
         count--;
         if (count > 0) {
             work[count - 1].hash =
@@ -285,11 +362,8 @@ uint64_t freya_vm_hash_value(const FreyaValue *value) {
    the same hash to the map insert, so a key is never hashed
    twice under two seeds. */
 uint64_t freya_vm_map_string_hash(const char *data, size_t length) {
-    uint64_t hash = UINT64_C(0xCBF29CE484222325);
     string_key_hashes++;
-    hash = hash_mix(hash ^ (uint64_t)FREYA_TYPE_STRING);
-    hash = hash_bytes(hash, data, length);
-    return hash_mix(hash);
+    return string_bytes_hash(data, length);
 }
 
 static size_t collection_count(const FreyaValue *collection) {
@@ -372,6 +446,76 @@ static size_t entry_stride(const FreyaValue *collection) {
     return collection->kind == FREYA_TYPE_MAP ? 2 : 1;
 }
 
+/* Byte equality for the probe: overlapping word loads cover
+   every byte up to 16 without reading outside
+   data[0..length), exactly as the hash loads do; longer
+   strings take memcmp. */
+static int string_bytes_equal(const char *left, const char *right,
+                              size_t length) {
+    if (length >= 8) {
+        if (length > 16) {
+            return memcmp(left, right, length) == 0;
+        }
+        return hash_load64(left) == hash_load64(right) &&
+               hash_load64(left + length - 8) ==
+                   hash_load64(right + length - 8);
+    }
+    if (length >= 4) {
+        return hash_load32(left) == hash_load32(right) &&
+               hash_load32(left + length - 4) ==
+                   hash_load32(right + length - 4);
+    }
+    return length == 0 ||
+           (left[0] == right[0] &&
+            left[length / 2] == right[length / 2] &&
+            left[length - 1] == right[length - 1]);
+}
+
+/* Key equality inside the probe loop, with
+   freya_vm_scalar_equal's exact semantics: flat keys - a
+   string by identity, length, and bytes, a scalar by its
+   payload - compare here instead of through the equality
+   worklist call chain per probed slot; a reference,
+   enumeration, or tuple key, which descends or dereferences,
+   keeps the shared walk. */
+static int collection_key_equal(const FreyaValue *entry,
+                                const FreyaValue *key) {
+    if (entry->kind != key->kind ||
+        entry->kind == FREYA_TYPE_ENUM ||
+        entry->kind == FREYA_TYPE_TUPLE ||
+        entry->kind == FREYA_TYPE_REFERENCE) {
+        return freya_vm_scalar_equal(entry, key);
+    }
+    switch (entry->kind) {
+    case FREYA_TYPE_STRING:
+        return entry->string == key->string ||
+               (entry->string->length == key->string->length &&
+                string_bytes_equal(entry->string->data,
+                                   key->string->data,
+                                   entry->string->length));
+    case FREYA_TYPE_VOID:
+        return 1;
+    case FREYA_TYPE_U64:
+        return entry->uint_value == key->uint_value;
+    case FREYA_TYPE_FLOAT:
+    case FREYA_TYPE_F32:
+        return entry->float_value == key->float_value;
+    case FREYA_TYPE_BOOLEAN:
+        return entry->boolean_value == key->boolean_value;
+    case FREYA_TYPE_RANGE:
+        return entry->range_start == key->range_start &&
+               entry->range_end == key->range_end &&
+               entry->range_inclusive == key->range_inclusive;
+    case FREYA_TYPE_INTEGER:
+    case FREYA_TYPE_I32:
+    case FREYA_TYPE_U32:
+    case FREYA_TYPE_CHARACTER:
+        return entry->integer_value == key->integer_value;
+    default:
+        return 0;
+    }
+}
+
 /* Position of key in entries, or (size_t)-1. The hash-taking
    form lets insert probe and then place with one hash of the
    key instead of two. */
@@ -379,8 +523,10 @@ static size_t collection_find_hash(const FreyaValue *collection,
                                    const FreyaValue *key,
                                    uint64_t hash) {
     const uint64_t *buckets = collection_buckets(collection);
+    const FreyaValue *entries = collection_entries(collection);
     size_t mask = collection_bucket_count(collection) - 1;
     size_t at = (size_t)hash & mask;
+    size_t step = 1;
     size_t stride = entry_stride(collection);
     for (;;) {
         uint64_t slot = buckets[at];
@@ -389,12 +535,12 @@ static size_t collection_find_hash(const FreyaValue *collection,
         if (slot == 0) return (size_t)-1;
         position = (size_t)(uint32_t)slot - 1;
         if ((uint32_t)(slot >> 32) == (uint32_t)hash &&
-            freya_vm_scalar_equal(
-                &collection_entries(collection)[position * stride],
-                key)) {
+            collection_key_equal(&entries[position * stride],
+                                 key)) {
             return position;
         }
-        at = (at + 1) & mask;
+        at = (at + step) & mask;
+        step++;
     }
 }
 
@@ -408,12 +554,14 @@ static void buckets_insert_hash(uint64_t *buckets,
                                 size_t position, uint64_t hash) {
     size_t mask = bucket_count - 1;
     size_t at = (size_t)hash & mask;
+    size_t step = 1;
     for (;;) {
         collection_probes++;
         if (buckets[at] == 0) {
             break;
         }
-        at = (at + 1) & mask;
+        at = (at + step) & mask;
+        step++;
     }
     buckets[at] = ((uint64_t)(uint32_t)hash << 32) |
                   (uint32_t)(position + 1);
@@ -422,17 +570,23 @@ static void buckets_insert_hash(uint64_t *buckets,
 /* Grows to the new shape. When the shell allocation already
    has room (pool size classes round it up), the regions grow
    in place: entries stay put, the bucket region moves past
-   the wider entries capacity and rebuilds by rehashing the
-   live keys, and nothing allocates. Otherwise one backing
-   allocation takes both regions: live entries copy across,
-   buckets rebuild from the old packed slots so no key is
-   rehashed, and the shell keeps its identity so aliases
-   observe the growth. Ownership of the entries moves to the
-   backing; the old entry slots are voided before the old
-   storage can be walked or released, so transferred keys and
-   values are not released a second time. The allocation
-   happens while the old shape is still fully consistent, so
-   a collection it triggers walks live entries only. */
+   the wider entries capacity, and nothing allocates.
+   Otherwise one backing allocation takes both regions: live
+   entries copy across and the shell keeps its identity so
+   aliases observe the growth. A growth that only widens the
+   entries region keeps the bucket count, so the bucket
+   region copies verbatim to its new offset - placement is
+   unchanged and no slot re-probes; a growth that doubles
+   the bucket count rebuilds from the old packed slots, so
+   no key is rehashed either way (the in-place doubling
+   rehashes, reading the header cache for string keys,
+   because its new bucket region can overlap the old).
+   Ownership of the entries moves to the backing; the old
+   entry slots are voided before the old storage can be
+   walked or released, so transferred keys and values are
+   not released a second time. The allocation happens while
+   the old shape is still fully consistent, so a collection
+   it triggers walks live entries only. */
 static void collection_grow(FreyaValue *collection,
                             size_t entries_capacity,
                             size_t bucket_count) {
@@ -448,6 +602,11 @@ static void collection_grow(FreyaValue *collection,
             collection->array->capacity) {
         collection_set_shape(collection, entries_capacity,
                              bucket_count);
+        if (bucket_count == old_bucket_count) {
+            memmove(collection_buckets(collection), old_buckets,
+                    bucket_count * sizeof(uint64_t));
+            return;
+        }
         memset(collection_buckets(collection), 0,
                bucket_count * sizeof(uint64_t));
         for (i = 0; i < count; i++) {
@@ -463,15 +622,20 @@ static void collection_grow(FreyaValue *collection,
         entries_capacity + collection_bucket_slots(bucket_count));
     memcpy(grown.array->items, collection_entries(collection),
            count * stride * sizeof *grown.array->items);
-    memset(grown.array->items + entries_capacity, 0,
-           bucket_count * sizeof(uint64_t));
-    for (i = 0; i < old_bucket_count; i++) {
-        uint64_t slot = old_buckets[i];
-        if (slot == 0) continue;
-        buckets_insert_hash(
-            (uint64_t *)(grown.array->items + entries_capacity),
-            bucket_count, (size_t)(uint32_t)slot - 1,
-            (uint32_t)(slot >> 32));
+    if (bucket_count == old_bucket_count) {
+        memcpy(grown.array->items + entries_capacity, old_buckets,
+               bucket_count * sizeof(uint64_t));
+    } else {
+        memset(grown.array->items + entries_capacity, 0,
+               bucket_count * sizeof(uint64_t));
+        for (i = 0; i < old_bucket_count; i++) {
+            uint64_t slot = old_buckets[i];
+            if (slot == 0) continue;
+            buckets_insert_hash(
+                (uint64_t *)(grown.array->items + entries_capacity),
+                bucket_count, (size_t)(uint32_t)slot - 1,
+                (uint32_t)(slot >> 32));
+        }
     }
     memset(collection_entries(collection), 0,
            count * stride * sizeof *grown.array->items);
@@ -634,13 +798,23 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
                                            int *existed,
                                            uint64_t hash) {
     uint64_t *buckets = collection_buckets(collection);
+    FreyaValue *entries = collection_entries(collection);
     size_t bucket_count = collection_bucket_count(collection);
     size_t mask = bucket_count - 1;
     size_t at = (size_t)hash & mask;
+    size_t step = 1;
     size_t count = collection_count(collection);
     size_t stride = entry_stride(collection);
     FreyaValue previous = freya_value_void();
     int rehashed = 0;
+    /* Land the caller's hash in the key's header cache, so a
+       stored key a later growth, clone, remove, or equality
+       walk rehashes never hashes its bytes again. The hash
+       is the key's own by the caller's contract. */
+    if (key.kind == FREYA_TYPE_STRING && key.string->hash == 0 &&
+        key.string->refcount < FREYA_REFCOUNT_IMMORTAL) {
+        key.string->hash = hash;
+    }
     for (;;) {
         uint64_t slot = buckets[at];
         size_t position;
@@ -650,20 +824,18 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
         }
         position = (size_t)(uint32_t)slot - 1;
         if ((uint32_t)(slot >> 32) == (uint32_t)hash &&
-            freya_vm_scalar_equal(
-                &collection_entries(collection)[position * stride],
-                &key)) {
+            collection_key_equal(&entries[position * stride],
+                                 &key)) {
             *existed = 1;
             freya_value_release(key);
             if (collection->kind == FREYA_TYPE_MAP) {
-                previous = collection_entries(
-                    collection)[position * stride + 1];
-                collection_entries(collection)
-                    [position * stride + 1] = value;
+                previous = entries[position * stride + 1];
+                entries[position * stride + 1] = value;
             }
             return previous;
         }
-        at = (at + 1) & mask;
+        at = (at + step) & mask;
+        step++;
     }
     *existed = 0;
     {

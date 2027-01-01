@@ -1935,7 +1935,7 @@ static int emit_len_inline(Gen *gen, uint8_t kind, size_t offset,
         freya_a64_cmp_imm(gen, 10, 1);
         helper[helper_count++] =
             freya_a64_b_cond(gen, FREYA_A64_EQ);
-        freya_a64_add_imm(gen, 0, 9, 24, 17); /* data */
+        freya_a64_add_imm(gen, 0, 9, 32, 17); /* data */
         freya_a64_ldr(gen, 1, 9, 8);          /* byte length */
         emit_call(gen, (uintptr_t)&freya_utf8_count);
         freya_a64_mov_reg(gen, 10, 0); /* codepoint count */

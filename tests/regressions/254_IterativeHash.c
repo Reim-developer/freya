@@ -160,9 +160,11 @@ void test_regression_254_iterative_hash(void) {
     /* Sharing and identity: a string object shared between
        two tuple fields hashes by contents at each occurrence,
        exactly as two equal strings do, and the string-hash
-       counter counts one hash per occurrence in field order.
-       A reference wrapper hashes as the place it names,
-       through a chain of wrappers. */
+       counter counts one byte hash for the shared object:
+       the first occurrence computes and caches in the string
+       header, the second reads the cache. A reference
+       wrapper hashes as the place it names, through a chain
+       of wrappers. */
     {
         FreyaValue shared = freya_value_string("kept", 4);
         FreyaValue pair = tuple_of(freya_value_retain(shared),
@@ -175,7 +177,7 @@ void test_regression_254_iterative_hash(void) {
         size_t hashes_before = freya_vm_string_key_hashes();
         uint64_t hash = freya_vm_hash_value(&pair);
         TEST_ASSERT_EQUAL_UINT(
-            2, freya_vm_string_key_hashes() - hashes_before);
+            1, freya_vm_string_key_hashes() - hashes_before);
         TEST_ASSERT_TRUE(hash == freya_vm_hash_value(&equal_pair));
         freya_value_release(pair);
         freya_value_release(equal_pair);
