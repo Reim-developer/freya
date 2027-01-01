@@ -52,37 +52,52 @@
  *   field array. A reference payload also keeps the slot:
  *   it names a place, and readers follow it to its pointee.
  * - A wider-payload enum built directly into a structure
- *   field fuses its payload slot into the tail of the
- *   structure field array allocation instead: the field
- *   array carries one extra slot per fused field, the
- *   enum field points into that tail, and the structure
+ *   field, or retained as one, fuses its payload slot
+ *   into the tail of the structure field array
+ *   allocation instead: the field array carries one
+ *   extra slot per fused field, the enum field points
+ *   into that tail, and the structure
  *   value records the tail count in its padding word.
  *   Releasing the structure releases the payload contents
  *   and pools the whole allocation once; the fused enum
  *   release never pools the tail slot. A tail-fused enum
- *   lives only in that field slot: a retained copy of the
- *   structure or the enum allocates its own payload
- *   storage - the slab below for a tuple payload, a
+ *   lives only in that field slot: a retained copy of
+ *   the enum allocates its own payload storage - the
+ *   slab below for a tuple or structure payload, a
  *   private payload slot otherwise - and a take that
- *   moves the enum out of its field materializes a
- *   private slot before the enum escapes, so no tail
- *   slot is ever pooled under a live enum.
- * - A retained enum whose payload is a tuple fuses its
- *   payload slot into the tuple field slab instead: one
- *   allocation carries the slab header, the payload slot,
- *   and the tuple fields, the tuple records its slot
- *   distance back to the header as a slab tuple does, and
- *   the header count is that one tuple owner. The fused
- *   enum may live anywhere an enum value lives - the
- *   operand stack, an array element, another owner -
- *   because the slab lives exactly as long as the payload
- *   tuple in the slot: releasing the enum releases the
- *   tuple, whose release pools the whole slab, slot
- *   included, and the fused release never pools the slot
+ *   moves the enum out of its field
+ *   materializes a private slot before the enum
+ *   escapes, so no tail slot is ever pooled under a
+ *   live enum. A retained structure copy fuses at most
+ *   sixteen such fields into its tail, as construction
+ *   does; a wider field past the cap retains into the
+ *   slab below or a private slot, and a copy past the
+ *   bulk depth bound keeps the worklist private slots.
+ * - A retained enum whose payload is a tuple or a
+ *   structure fuses its payload slot into the payload
+ *   field slab instead: one allocation carries the
+ *   payload fields and the payload slot. A tuple slab
+ *   leads with its header, then the slot, then the
+ *   fields, and the tuple records its slot distance
+ *   back to the header as a slab tuple does, the header
+ *   count being that one tuple owner. A structure slab
+ *   needs no header: the fields lead and the slot sits
+ *   in the one-slot fused tail the structure records in
+ *   its padding word, so every structure release pools
+ *   the whole slab exactly as it pools a fused tail,
+ *   and the slab structure carries no fused field of
+ *   its own, each fused field of the source retaining
+ *   into its own slab or private slot. The fused enum
+ *   may live anywhere an enum value lives - the operand
+ *   stack, an array element, another owner - because
+ *   the slab lives exactly as long as the payload in
+ *   the slot: releasing the enum releases the payload,
+ *   whose release pools the whole slab, slot included,
+ *   and the fused release never pools the slot
  *   separately. A payload moved out of the enum carries
  *   the slab with it, and materializing the enum copies
- *   the tuple value into a private slot and voids the
- *   slab slot, leaving the slab to the tuple.
+ *   the payload value into a private slot and voids the
+ *   slab slot, leaving the slab to the payload.
  * - A tuple built by freya_value_tuple_array shares one
  *   slab allocation with its sibling tuples: the slab
  *   header slot carries a reference count of the tuples
@@ -166,11 +181,10 @@ typedef struct FreyaArray FreyaArray;
 /* The value_aux marker of an enum whose payload slot is
    fused into storage another value owns: the tail of the
    containing structure field array, or the slab the
-   payload tuple's fields live in. The marker is the
-   all-ones word so native marker checks that decode an
-   inline payload kind from it fall
-   back to the shared handlers instead of decoding a kind
-   no payload can have. */
+   payload fields live in. The marker is the all-ones
+   word so native marker checks that decode an inline
+   payload kind from it fall back to the shared handlers
+   instead of decoding a kind no payload can have. */
 #define FREYA_ENUM_FUSED_PAYLOAD UINT32_MAX
 
 /* Tagged value: scalars are stored inline, strings and arrays are
@@ -184,15 +198,16 @@ typedef struct FreyaValue {
        FREYA_ENUM_INLINE_SHARED for a SHARED payload, zero
        when the payload lives in the owned slot, or
        FREYA_ENUM_FUSED_PAYLOAD when the payload slot is
-       fused into a structure field array tail or a tuple
+       fused into a structure field array tail or a
        payload slab. For a structure it is the count of
        fused payload slots in that tail, zero for an
-       ordinary field array. For a tuple it is the slot
-       distance from the fields back to a shared slab
-       header, zero for an ordinary tuple. Native code
-       that synthesizes a scalar writes kind and the
-       payload word and may leave this field stale, which
-       is why every reader
+       ordinary field array - one for a structure whose
+       fused tail slot is its own enum payload slot. For
+       a tuple it is the slot distance from the fields
+       back to a shared slab header, zero for an ordinary
+       tuple. Native code that synthesizes a scalar
+       writes kind and the payload word and may leave
+       this field stale, which is why every reader
        checks kind first. Constructors zero it through
        freya_value_void. */
     uint32_t value_aux;

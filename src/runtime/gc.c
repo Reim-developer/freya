@@ -726,7 +726,7 @@ static FreyaValue collect_frame_child(FreyaValue value,
    counting the collected object exactly where the recursive
    walk counted it. A fused enum payload slot pools with its
    containing allocation - the structure field array or
-   the payload tuple slab - never separately, and is not
+   the payload slab - never separately, and is not
    counted separately either. */
 static void collect_pool_frame(FreyaValue value) {
     if (value.kind == FREYA_TYPE_STRUCT) {
