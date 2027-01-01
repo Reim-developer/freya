@@ -237,6 +237,7 @@ void test_regression_252_iterative_deep_walks(void);
 void test_regression_253_formatter_blank_line_groups(void);
 void test_regression_254_iterative_hash(void);
 void test_regression_255_formatter_exit_groups(void);
+void test_regression_256_string_key_hash_cache(void);
 void test_regression_257_factory_closure_inline(void);
 
 int main(void) {
@@ -477,6 +478,7 @@ int main(void) {
     RUN_TEST(test_regression_253_formatter_blank_line_groups);
     RUN_TEST(test_regression_254_iterative_hash);
     RUN_TEST(test_regression_255_formatter_exit_groups);
+    RUN_TEST(test_regression_256_string_key_hash_cache);
     RUN_TEST(test_regression_257_factory_closure_inline);
     return UNITY_END();
 }

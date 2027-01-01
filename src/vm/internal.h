@@ -641,9 +641,10 @@ void freya_vm_map_insert_owned_hashed(FreyaValue *map, FreyaValue key,
    declared here so a regression can pin shallow hash values
    against the recursive definition. */
 uint64_t freya_vm_hash_value(const FreyaValue *value);
-/* Test/diagnostic counters: string key hashes computed and
-   bucket slots examined by find/insert probing on this
-   thread, never shown in program output. */
+/* Test/diagnostic counters: string byte hashes actually
+   computed (a header cache hit counts nothing) and bucket
+   slots examined by find/insert probing on this thread,
+   never shown in program output. */
 size_t freya_vm_string_key_hashes(void);
 size_t freya_vm_collection_probes(void);
 FreyaValue freya_vm_set_new(void);

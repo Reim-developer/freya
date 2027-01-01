@@ -1284,6 +1284,7 @@ static int channel_value_from(FreyaVm *vm, FreyaValue value,
         block->refcount = 1;
         block->length = value.string->length;
         block->capacity = capacity;
+        block->hash = value.string->hash;
         memcpy(block->data, value.string->data,
                value.string->length + 1);
         out->kind = CHANNEL_VALUE_STRING;

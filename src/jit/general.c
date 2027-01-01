@@ -2320,10 +2320,10 @@ static int emit_len_inline(Gen *gen, uint8_t kind, size_t offset,
         /* cmp qword [rax], 1 (refcount) */
         helper[helper_count++] = emit_jcc(gen, 0x84); /* je helper */
 #if FREYA_JIT_WINDOWS
-        EMIT(gen, 0x48, 0x8d, 0x48, 0x18); /* lea rcx, [rax+24] */
+        EMIT(gen, 0x48, 0x8d, 0x48, 0x20); /* lea rcx, [rax+32] */
         EMIT(gen, 0x48, 0x8b, 0x50, 0x08); /* mov rdx, [rax+8] */
 #else
-        EMIT(gen, 0x48, 0x8d, 0x78, 0x18); /* lea rdi, [rax+24] */
+        EMIT(gen, 0x48, 0x8d, 0x78, 0x20); /* lea rdi, [rax+32] */
         EMIT(gen, 0x48, 0x8b, 0x70, 0x08); /* mov rsi, [rax+8] */
 #endif
         emit_call_rax(gen, (uintptr_t)&freya_utf8_count);

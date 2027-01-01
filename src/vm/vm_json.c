@@ -192,6 +192,7 @@ static FreyaValue json_intern_key(JsonKeyCache *cache,
         if (entry->key.kind == FREYA_TYPE_VOID) {
             entry->hash = hash;
             entry->key = freya_value_string(data, length);
+            entry->key.string->hash = hash;
             cache->count++;
             return freya_value_retain(entry->key);
         }
