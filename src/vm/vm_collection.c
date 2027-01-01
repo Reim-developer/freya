@@ -125,7 +125,7 @@ size_t freya_vm_collection_probes(void) {
     return collection_probes;
 }
 
-static uint64_t hash_mix(uint64_t hash) {
+static inline uint64_t hash_mix(uint64_t hash) {
     hash ^= hash >> 30;
     hash *= UINT64_C(0xBF58476D1CE4E5B9);
     hash ^= hash >> 27;
@@ -134,13 +134,13 @@ static uint64_t hash_mix(uint64_t hash) {
     return hash;
 }
 
-static uint64_t hash_load64(const char *data) {
+static inline uint64_t hash_load64(const char *data) {
     uint64_t word;
     memcpy(&word, data, sizeof word);
     return word;
 }
 
-static uint64_t hash_load32(const char *data) {
+static inline uint64_t hash_load32(const char *data) {
     uint32_t word;
     memcpy(&word, data, sizeof word);
     return word;
@@ -251,46 +251,66 @@ typedef struct {
     int started;
 } HashFrame;
 
+/* The flat keys - a string or a scalar, the map and set
+   hot path - hash directly with the frame machine's exact
+   arithmetic and never build its worklist; returns 0 for a
+   tuple or enum key, which descends into the machine. A
+   string with a cached header hash answers from the cache
+   without a call. */
+static inline int hash_flat(const FreyaValue *value,
+                            uint64_t *hash_out) {
+    FreyaValue current = *value;
+    uint64_t hash;
+    while (current.kind == FREYA_TYPE_REFERENCE) {
+        current = current.array->items[0];
+    }
+    if (current.kind == FREYA_TYPE_STRING) {
+        *hash_out = current.string->hash != 0
+                        ? current.string->hash
+                        : string_object_hash(current.string);
+        return 1;
+    }
+    if (current.kind == FREYA_TYPE_TUPLE ||
+        current.kind == FREYA_TYPE_ENUM) {
+        return 0;
+    }
+    hash = hash_mix(UINT64_C(0xCBF29CE484222325) ^
+                    (uint64_t)current.kind);
+    switch (current.kind) {
+    case FREYA_TYPE_U64:
+        hash ^= current.uint_value;
+        break;
+    case FREYA_TYPE_RANGE:
+        hash ^= (uint64_t)current.range_start;
+        hash = hash_mix(hash ^ (uint64_t)current.range_end ^
+                        (current.range_inclusive ? 1 : 0));
+        break;
+    default:
+        hash ^= (uint64_t)current.integer_value;
+        break;
+    }
+    *hash_out = hash_mix(hash);
+    return 1;
+}
+
+/* The key hash for a probe: flat keys inline, a descending
+   key through the frame machine. */
+static inline uint64_t collection_key_hash(const FreyaValue *key) {
+    uint64_t hash;
+    if (hash_flat(key, &hash)) {
+        return hash;
+    }
+    return freya_vm_hash_value(key);
+}
+
 uint64_t freya_vm_hash_value(const FreyaValue *value) {
     HashFrame inline_work[16];
     HashFrame *work = inline_work;
     size_t count = 0;
     size_t capacity = 16;
     uint64_t result = 0;
-    {
-        /* The flat keys - a string or a scalar, the map and
-           set hot path - hash directly with the frame
-           machine's exact arithmetic and never build its
-           worklist. Only a tuple or enum key, which descends,
-           enters the machine below. */
-        FreyaValue current = *value;
-        uint64_t hash;
-        while (current.kind == FREYA_TYPE_REFERENCE) {
-            current = current.array->items[0];
-        }
-        if (current.kind == FREYA_TYPE_STRING) {
-            return string_object_hash(current.string);
-        }
-        if (current.kind != FREYA_TYPE_TUPLE &&
-            current.kind != FREYA_TYPE_ENUM) {
-            hash = hash_mix(UINT64_C(0xCBF29CE484222325) ^
-                            (uint64_t)current.kind);
-            switch (current.kind) {
-            case FREYA_TYPE_U64:
-                hash ^= current.uint_value;
-                break;
-            case FREYA_TYPE_RANGE:
-                hash ^= (uint64_t)current.range_start;
-                hash = hash_mix(
-                    hash ^ (uint64_t)current.range_end ^
-                    (current.range_inclusive ? 1 : 0));
-                break;
-            default:
-                hash ^= (uint64_t)current.integer_value;
-                break;
-            }
-            return hash_mix(hash);
-        }
+    if (hash_flat(value, &result)) {
+        return result;
     }
     work[count].value = *value;
     work[count].hash = 0;
@@ -519,7 +539,7 @@ static size_t entry_stride(const FreyaValue *collection) {
    every byte up to 16 without reading outside
    data[0..length), exactly as the hash loads do; longer
    strings take memcmp. */
-static int string_bytes_equal(const char *left, const char *right,
+static inline int string_bytes_equal(const char *left, const char *right,
                               size_t length) {
     if (length >= 8) {
         if (length > 16) {
@@ -585,6 +605,62 @@ static int collection_key_equal(const FreyaValue *entry,
     }
 }
 
+/* The probe layout in one pass over the shell header:
+   entries base, bucket region, and the shape words, where
+   the accessor chain re-read the backing kind, shape, and
+   count slots per derived value. */
+typedef struct {
+    FreyaValue *entries;
+    uint64_t *buckets;
+    size_t entries_capacity;
+    size_t bucket_count;
+} CollectionLayout;
+
+static inline CollectionLayout collection_layout(
+    const FreyaValue *collection) {
+    CollectionLayout layout;
+    uint64_t shape = (uint64_t)collection->array
+                         ->items[COLLECTION_SHAPE]
+                         .integer_value;
+    layout.entries_capacity = (size_t)(shape >> 32);
+    layout.bucket_count = (size_t)(uint32_t)shape;
+    layout.entries =
+        collection->array->items[COLLECTION_BACKING].kind ==
+                FREYA_TYPE_VOID
+            ? collection->array->items + COLLECTION_INLINE_ENTRIES
+            : collection->array->items[COLLECTION_BACKING]
+                  .array->items;
+    layout.buckets =
+        (uint64_t *)(layout.entries + layout.entries_capacity);
+    return layout;
+}
+
+/* Probe-loop key equality with the flat cases inline: a
+   string key by identity, length, and bytes, an integer-
+   payload key by its payload, everything else through
+   collection_key_equal. The hash bits already matched, so
+   this runs once per candidate slot, not per probe step. */
+static inline int collection_key_equal_probe(
+    const FreyaValue *entry, const FreyaValue *key) {
+    if (entry->kind == key->kind) {
+        if (entry->kind == FREYA_TYPE_STRING) {
+            return entry->string == key->string ||
+                   (entry->string->length ==
+                        key->string->length &&
+                    string_bytes_equal(entry->string->data,
+                                       key->string->data,
+                                       entry->string->length));
+        }
+        if (entry->kind == FREYA_TYPE_INTEGER ||
+            entry->kind == FREYA_TYPE_I32 ||
+            entry->kind == FREYA_TYPE_U32 ||
+            entry->kind == FREYA_TYPE_CHARACTER) {
+            return entry->integer_value == key->integer_value;
+        }
+    }
+    return collection_key_equal(entry, key);
+}
+
 /* Position of key in entries, or (size_t)-1; bucket_out,
    when given, receives the bucket holding the entry, which
    remove tombstones. A bucket tombstone is stepped over:
@@ -595,9 +671,10 @@ static size_t collection_find_hash(const FreyaValue *collection,
                                    const FreyaValue *key,
                                    uint64_t hash,
                                    size_t *bucket_out) {
-    const uint64_t *buckets = collection_buckets(collection);
-    const FreyaValue *entries = collection_entries(collection);
-    size_t mask = collection_bucket_count(collection) - 1;
+    CollectionLayout layout = collection_layout(collection);
+    const uint64_t *buckets = layout.buckets;
+    const FreyaValue *entries = layout.entries;
+    size_t mask = layout.bucket_count - 1;
     size_t at = (size_t)hash & mask;
     size_t step = 1;
     size_t stride = entry_stride(collection);
@@ -609,7 +686,7 @@ static size_t collection_find_hash(const FreyaValue *collection,
         if ((uint32_t)slot != 0) {
             position = (size_t)(uint32_t)slot - 1;
             if ((uint32_t)(slot >> 32) == (uint32_t)hash &&
-                collection_key_equal(
+                collection_key_equal_probe(
                     &entries[position * stride], key)) {
                 if (bucket_out != NULL) *bucket_out = at;
                 return position;
@@ -623,7 +700,7 @@ static size_t collection_find_hash(const FreyaValue *collection,
 static size_t collection_find(const FreyaValue *collection,
                               const FreyaValue *key) {
     return collection_find_hash(collection, key,
-                                freya_vm_hash_value(key), NULL);
+                                collection_key_hash(key), NULL);
 }
 
 static void buckets_insert_hash(uint64_t *buckets,
@@ -926,14 +1003,18 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
                                            FreyaValue value,
                                            int *existed,
                                            uint64_t hash) {
-    uint64_t *buckets = collection_buckets(collection);
-    FreyaValue *entries = collection_entries(collection);
-    size_t bucket_count = collection_bucket_count(collection);
+    CollectionLayout layout = collection_layout(collection);
+    uint64_t *buckets = layout.buckets;
+    FreyaValue *entries = layout.entries;
+    size_t bucket_count = layout.bucket_count;
     size_t mask = bucket_count - 1;
     size_t at = (size_t)hash & mask;
     size_t step = 1;
-    size_t count = collection_count(collection);
-    size_t used = collection_used(collection);
+    uint64_t counts = (uint64_t)collection->array
+                          ->items[COLLECTION_COUNT]
+                          .integer_value;
+    size_t count = (size_t)(uint32_t)counts;
+    size_t used = (size_t)(counts >> 32);
     size_t stride = entry_stride(collection);
     size_t reuse = (size_t)-1;
     FreyaValue previous = freya_value_void();
@@ -964,8 +1045,8 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
         }
         position = (size_t)(uint32_t)slot - 1;
         if ((uint32_t)(slot >> 32) == (uint32_t)hash &&
-            collection_key_equal(&entries[position * stride],
-                                 &key)) {
+            collection_key_equal_probe(
+                &entries[position * stride], &key)) {
             *existed = 1;
             freya_value_release(key);
             if (collection->kind == FREYA_TYPE_MAP) {
@@ -979,8 +1060,7 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
     }
     *existed = 0;
     {
-        size_t entries_capacity =
-            collection_entries_capacity(collection);
+        size_t entries_capacity = layout.entries_capacity;
         size_t grown_entries = entries_capacity;
         size_t grown_buckets = bucket_count;
         if ((used + 1) * 10 > bucket_count * 7) {
@@ -1003,19 +1083,27 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
             rehashed = 1;
         }
     }
+    if (rehashed) {
+        layout = collection_layout(collection);
+        entries = layout.entries;
+        buckets = layout.buckets;
+        bucket_count = layout.bucket_count;
+    }
     /* The new entry appends at the used end, past every
        tombstone: insertion order is append order, and entry
-       tombstone slots are reclaimed by compaction alone. */
-    collection_entries(collection)[used * stride] = key;
+       tombstone slots are reclaimed by compaction alone.
+       The count slot already holds an integer, so its
+       payload word updates in place. */
+    entries[used * stride] = key;
     if (collection->kind == FREYA_TYPE_MAP) {
-        collection_entries(collection)[used * stride + 1] = value;
+        entries[used * stride + 1] = value;
     }
     collection_set_live_length(collection, used + 1, stride);
-    collection_set_counts(collection, count + 1, used + 1);
+    collection->array->items[COLLECTION_COUNT].integer_value =
+        (int64_t)(((uint64_t)(used + 1) << 32) |
+                  (uint32_t)(count + 1));
     if (rehashed) {
-        buckets_insert_hash(collection_buckets(collection),
-                            collection_bucket_count(collection),
-                            used, hash);
+        buckets_insert_hash(buckets, bucket_count, used, hash);
     } else {
         buckets[reuse == (size_t)-1 ? at : reuse] =
             ((uint64_t)(uint32_t)hash << 32) |
@@ -1028,7 +1116,7 @@ static FreyaValue collection_insert(FreyaValue *collection,
                                     FreyaValue key, FreyaValue value,
                                     int *existed) {
     return collection_insert_hashed(collection, key, value, existed,
-                                    freya_vm_hash_value(&key));
+                                    collection_key_hash(&key));
 }
 
 /* Removes key; returns the previous value (owned) or void
@@ -1041,7 +1129,7 @@ static FreyaValue collection_remove(FreyaValue *collection,
                                     int *existed) {
     size_t bucket = 0;
     size_t position = collection_find_hash(
-        collection, key, freya_vm_hash_value(key), &bucket);
+        collection, key, collection_key_hash(key), &bucket);
     size_t count = collection_count(collection);
     size_t used = collection_used(collection);
     size_t stride = entry_stride(collection);
@@ -1339,8 +1427,8 @@ FreyaValue freya_vm_map_get_or_probe(FreyaValue base,
 
 static FreyaValue option_result(FreyaVm *vm, size_t aux, int some,
                                 FreyaValue payload) {
-    return freya_value_enum(vm->program->enums[aux], some ? 0 : 1,
-                            payload);
+    return freya_value_enum_inline(vm->program->enums[aux],
+                                   some ? 0 : 1, payload);
 }
 
 /* Core methods on maps and sets. The receiver and args are owned;
@@ -1508,5 +1596,148 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
     freya_value_release(receiver);
     freya_value_release(args[1]);
     freya_value_release(args[2]);
+    return 1;
+}
+
+/* The hot collection methods dispatched straight off the
+   operand stack; see the declaration in vm/internal.h for
+   the guards that keep a call on the generic dispatch.
+   Semantics are freya_vm_collection_method's exactly, with
+   the same release order: a SHARED receiver, or a bare
+   receiver the uniqueness proof clears, mutates in place;
+   a bare receiver with another owner copy-on-writes onto a
+   cloned spine the writeback installs, so no alias
+   observes it. The operands leave the stack count before
+   any allocation, so the collector never scans the stale
+   slots as roots; the locals own them, exactly as the
+   generic dispatch's popped copies do. The result pushes
+   into the room the operands vacated. */
+int freya_vm_collection_method_operands(FreyaVm *vm,
+                                        FreyaVmFrame *frame,
+                                        FreyaCoreMethod method,
+                                        size_t argc,
+                                        uint16_t writeback,
+                                        size_t aux) {
+    FreyaValue receiver;
+    FreyaValue key;
+    FreyaValue value;
+    FreyaValue result;
+    int mutating;
+    if (vm->sort_guard != NULL ||
+        vm->options.memory_cap_jump != NULL) {
+        return 0;
+    }
+    switch (method) {
+    case FREYA_CORE_MAP_GET:
+    case FREYA_CORE_MAP_CONTAINS:
+    case FREYA_CORE_SET_CONTAINS:
+        mutating = 0;
+        break;
+    case FREYA_CORE_MAP_INSERT:
+    case FREYA_CORE_MAP_REMOVE:
+    case FREYA_CORE_SET_ADD:
+    case FREYA_CORE_SET_REMOVE:
+        mutating = 1;
+        break;
+    default:
+        return 0;
+    }
+    receiver = vm->stack[vm->stack_count - argc];
+    key = vm->stack[vm->stack_count - argc + 1];
+    value = argc > 2 ? vm->stack[vm->stack_count - argc + 2]
+                     : freya_value_void();
+    vm->stack_count -= argc;
+    if (mutating && !freya_value_is_shared(&receiver) &&
+        !freya_vm_receiver_unique(vm, frame, writeback,
+                                  receiver)) {
+        FreyaValue clone = collection_clone_spine(&receiver);
+        freya_value_release(receiver);
+        receiver = clone;
+    }
+    switch (method) {
+    case FREYA_CORE_MAP_GET: {
+        size_t position = collection_find(&receiver, &key);
+        result = option_result(
+            vm, aux, position != (size_t)-1,
+            position == (size_t)-1
+                ? freya_value_void()
+                : freya_value_retain(
+                      collection_entries(&receiver)[position * 2 +
+                                                    1]));
+        break;
+    }
+    case FREYA_CORE_MAP_CONTAINS:
+    case FREYA_CORE_SET_CONTAINS:
+        result = freya_value_boolean(
+            collection_find(&receiver, &key) != (size_t)-1);
+        break;
+    case FREYA_CORE_MAP_INSERT: {
+        int existed;
+        FreyaValue previous =
+            collection_insert(&receiver, key, value, &existed);
+        key = freya_value_void();
+        value = freya_value_void();
+        result = option_result(vm, aux, existed, previous);
+        break;
+    }
+    case FREYA_CORE_MAP_REMOVE: {
+        int existed;
+        FreyaValue previous =
+            collection_remove(&receiver, &key, &existed);
+        result = option_result(vm, aux, existed, previous);
+        break;
+    }
+    case FREYA_CORE_SET_ADD: {
+        int existed;
+        FreyaValue previous = collection_insert(
+            &receiver, key, freya_value_void(), &existed);
+        key = freya_value_void();
+        freya_value_release(previous);
+        result = freya_value_boolean(!existed);
+        break;
+    }
+    default: { /* FREYA_CORE_SET_REMOVE */
+        int existed;
+        FreyaValue previous =
+            collection_remove(&receiver, &key, &existed);
+        freya_value_release(previous);
+        result = freya_value_boolean(existed);
+        break;
+    }
+    }
+    if (!mutating) {
+        freya_value_release(receiver);
+        freya_value_release(key);
+    } else {
+        FreyaValue *target =
+            freya_vm_writeback_slot(vm, frame, writeback);
+        freya_value_release(key);
+        freya_value_release(value);
+        if (target == NULL) {
+            freya_value_release(receiver);
+        } else if (target->kind == receiver.kind &&
+                   target->value_aux == receiver.value_aux &&
+                   target->array == receiver.array) {
+            /* The slot already holds the mutated receiver:
+               the writeback store is a no-op and only the
+               receiver temporary's ownership ends. When the
+               object is already a buffered purple collector
+               root, the decrement finishes inline exactly
+               as the JIT release inline does - the skipped
+               hook only delays a collection trigger. */
+            if (receiver.array->refcount > 1 &&
+                receiver.array->gc_buffered &&
+                receiver.array->gc_color == FREYA_GC_PURPLE) {
+                receiver.array->refcount--;
+            } else {
+                freya_value_release(receiver);
+            }
+        } else {
+            FreyaValue old = *target;
+            *target = receiver;
+            freya_value_release(old);
+        }
+    }
+    vm->stack[vm->stack_count++] = result;
     return 1;
 }

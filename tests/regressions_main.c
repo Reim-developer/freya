@@ -241,6 +241,7 @@ void test_regression_256_string_key_hash_cache(void);
 void test_regression_257_factory_closure_inline(void);
 void test_regression_258_closure_provenance_places(void);
 void test_regression_259_map_remove_tombstone(void);
+void test_regression_260_map_dispatch_entry(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -484,5 +485,6 @@ int main(void) {
     RUN_TEST(test_regression_257_factory_closure_inline);
     RUN_TEST(test_regression_258_closure_provenance_places);
     RUN_TEST(test_regression_259_map_remove_tombstone);
+    RUN_TEST(test_regression_260_map_dispatch_entry);
     return UNITY_END();
 }

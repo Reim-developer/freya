@@ -24,6 +24,19 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- The hot map and set methods - get, insert, remove,
+  contains, add - dispatch straight off the operand stack
+  instead of through the generic core-method path with its
+  popped-argument copies, memory-cap root registration,
+  and sort-guard chain, whenever no sort comparator is
+  running and no memory-cap recovery is armed; the probe
+  hashes and compares flat keys inline, the option result
+  builds inline for a single-word payload, and the
+  `get_or` select is inline native code on x86-64 and
+  ARM64 with the shared helper as its fallback. Semantics,
+  copy-on-write and SHARED behavior, insertion order, and
+  diagnostics are unchanged.
+
 - Removing a map or set entry no longer shifts every
   later entry and rebuilds the bucket region. A remove
   tombstones the entry in place, survivors keep exact
