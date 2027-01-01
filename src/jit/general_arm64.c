@@ -726,9 +726,12 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     const FreyaJitInlineSite *site = &inlined->sites[offset];
     uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
     uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
-    int mutable_self = inlined->inline_check[offset] == 4;
+    int borrow = inlined->inline_check[offset] == 8;
+    int mutable_self =
+        inlined->inline_check[offset] == 4 || borrow;
     size_t dynamic_slot = locals + (size_t)depth - argc - 1;
-    size_t miss[7];
+    size_t miss[11];
+    size_t miss_count = 7;
     size_t done;
     size_t i;
     {
@@ -767,6 +770,27 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     freya_a64_mov_imm64(gen, 11, (uint64_t)site->candidate);
     freya_a64_cmp_reg(gen, 10, 11);
     miss[4] = freya_a64_b_cond(gen, FREYA_A64_NE);
+    if (borrow) {
+        /* Borrowed self checks, mirroring general.c: the
+           concrete value is the candidate structure with
+           no fused payload tail, and no sort comparator
+           guard is active. x9 still holds the dynamic
+           array here. */
+        freya_a64_ldr_w(gen, 10, 9, 40); /* items[0] kind */
+        freya_a64_cmp_imm(gen, 10, FREYA_TYPE_STRUCT);
+        miss[7] = freya_a64_b_cond(gen, FREYA_A64_NE);
+        freya_a64_ldr_w(gen, 10, 9, 44);
+        /* items[0] value_aux */
+        miss[8] = freya_a64_cbnz_w(gen, 10);
+        freya_a64_ldr(gen, 10, 9, 48);
+        /* items[0] struct_decl */
+        freya_a64_mov_imm64(
+            gen, 11, (uint64_t)(uintptr_t)site->borrow_decl);
+        freya_a64_cmp_reg(gen, 10, 11);
+        miss[9] = freya_a64_b_cond(gen, FREYA_A64_NE);
+        miss[10] = emit_sort_guard_active_cbnz(gen);
+        miss_count = 11;
+    }
     freya_a64_ldr(gen, 9, CTX, 24);
     freya_a64_ldr(gen, 10, 9, 0);
     freya_a64_cmp_imm(gen, 10, 256);
@@ -782,9 +806,23 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     freya_a64_add_imm(gen, 9, SLOTS, dynamic_slot * 32, 17);
     freya_a64_ldr(gen, 9, 9, 8);
     freya_a64_add_imm(gen, 9, 9, 40, 17); /* items[0] self */
-    freya_a64_add_imm(gen, TOP, SLOTS,
-                      (size_t)site->base * 32, 17);
-    emit_load_retain(gen, 0);
+    if (borrow) {
+        /* Move the concrete value into the inline self
+           slot and void its dynamic slot, mirroring
+           general.c. */
+        freya_a64_add_imm(gen, 12, SLOTS,
+                          (size_t)site->base * 32, 17);
+        freya_a64_ldp(gen, 10, 11, 9, 0);
+        freya_a64_stp(gen, 10, 11, 12, 0);
+        freya_a64_ldp(gen, 10, 11, 9, 16);
+        freya_a64_stp(gen, 10, 11, 12, 16);
+        freya_a64_stp(gen, 31, 31, 9, 0);
+        freya_a64_stp(gen, 31, 31, 9, 16);
+    } else {
+        freya_a64_add_imm(gen, TOP, SLOTS,
+                          (size_t)site->base * 32, 17);
+        emit_load_retain(gen, 0);
+    }
     for (i = 0; i < argc; i++) {
         freya_a64_add_imm(gen, 9, SLOTS,
                           (dynamic_slot + 1 + i) * 32, 17);
@@ -805,13 +843,21 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
         freya_a64_stp(gen, 10, 11, 12, 16);
         freya_a64_stp(gen, 31, 31, 9, 0);
         freya_a64_stp(gen, 31, 31, 9, 16);
+        if (borrow) {
+            /* Tag the kept dynamic value with the borrow
+               marker naming the self slot. */
+            freya_a64_mov_imm32(
+                gen, 10,
+                FREYA_JIT_DYNAMIC_BORROW_TAG | site->base);
+            freya_a64_str_w(gen, 10, 12, 4);
+        }
     } else {
         freya_a64_add_imm(gen, 9, SLOTS, dynamic_slot * 32, 17);
         emit_release_slot_x9(gen);
     }
     freya_a64_add_imm(gen, TOP, SLOTS, dynamic_slot * 32, 17);
     done = freya_a64_b_local(gen);
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < miss_count; i++) {
         freya_a64_patch_here(gen, miss[i]);
     }
     if (site->miss_offset != 0) {
@@ -835,7 +881,30 @@ static void emit_dynamic_exit(Gen *gen, size_t offset,
                               size_t locals, long depth,
                               const FreyaJitInlined *inlined) {
     const FreyaJitInlineSite *site = &inlined->sites[offset];
-    size_t helper = emit_sort_guard_active_cbnz(gen);
+    size_t helper;
+    if (inlined->inline_check[offset] == 9) {
+        /* Borrowed exit, mirroring general.c: move self
+           back into the void concrete slot, restore the
+           shared marker, release the kept dynamic value. */
+        freya_a64_add_imm(gen, 9, SLOTS,
+                          (site->base + site->aux) * 32, 17);
+        freya_a64_ldr(gen, 10, 9, 8);
+        freya_a64_add_imm(gen, 10, 10, 40, 17);
+        /* items[0] */
+        freya_a64_add_imm(gen, 12, SLOTS,
+                          (size_t)site->base * 32, 17);
+        freya_a64_ldp(gen, 13, 14, 12, 0);
+        freya_a64_stp(gen, 13, 14, 10, 0);
+        freya_a64_ldp(gen, 13, 14, 12, 16);
+        freya_a64_stp(gen, 13, 14, 10, 16);
+        freya_a64_stp(gen, 31, 31, 12, 0);
+        freya_a64_stp(gen, 31, 31, 12, 16);
+        freya_a64_mov_imm32(gen, 10, FREYA_VALUE_SHARED);
+        freya_a64_str_w(gen, 10, 9, 4);
+        emit_release_slot_x9(gen);
+        return;
+    }
+    helper = emit_sort_guard_active_cbnz(gen);
     size_t next;
     freya_a64_add_imm(gen, 9, SLOTS, (size_t)site->base * 32,
                       17);
@@ -4053,11 +4122,13 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_CALL_DYNAMIC:
             if (inlined != NULL &&
                 (inlined->inline_check[offset] == 3 ||
-                 inlined->inline_check[offset] == 4)) {
+                 inlined->inline_check[offset] == 4 ||
+                 inlined->inline_check[offset] == 8)) {
                 emit_dynamic_inline(&gen, chunk, offset, locals,
                                     depth, inlined);
             } else if (inlined != NULL &&
-                       inlined->inline_check[offset] == 5) {
+                       (inlined->inline_check[offset] == 5 ||
+                       inlined->inline_check[offset] == 9)) {
                 emit_dynamic_exit(&gen, offset, locals, depth,
                                   inlined);
             } else {

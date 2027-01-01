@@ -109,6 +109,19 @@ typedef struct FreyaArray FreyaArray;
    the inline marker never has to encode the form. */
 #define FREYA_VALUE_SHARED 1u
 
+/* A borrowed dynamic splice (see src/jit/inline.c) moves
+   the concrete self out of the dynamic value into the
+   inline self slot for the body and marks the kept dynamic
+   value in its inline local with this value_aux tag plus
+   the self slot index, so the frame cleanup that releases
+   the slots on an error exit first moves self back into
+   the dynamic value, exactly as the splice exit does. The
+   tag only ever sits in that inline local copy, never in a
+   value the program can name; the exit restores the
+   ordinary shared marker before releasing the dynamic
+   value. */
+#define FREYA_JIT_DYNAMIC_BORROW_TAG 0xB0000000u
+
 /* The value_aux marker of an enum whose payload slot is
    fused into the tail of the containing structure field
    array. The marker is the all-ones word so native marker

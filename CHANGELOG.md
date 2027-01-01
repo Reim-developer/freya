@@ -53,6 +53,20 @@ in the superseded 0.2.0 section.
   call counts in the shared call depth while its body
   runs.
 
+- A mutable-self trait method inlined at a dynamic call
+  whose body is a narrow leaf over a structure with only
+  scalar fields now borrows the concrete value instead of
+  retaining a copy of it and writing it back: the guard
+  proves the concrete structure and that no sort
+  comparator is running, the concrete value moves into
+  the inline self slot for the body, and the exit moves
+  it back, so the hot loop allocates no field array per
+  call. The proof bars a failing instruction after the
+  first self mutation, so an error exit restores the
+  concrete value before deferred cleanups run; aliases,
+  errors, and diagnostics match the shared path exactly,
+  and every other candidate keeps the retained copy.
+
 - The hot map and set methods and the `get_or` probe now
   run their bucket walk in native code on x86-64 and
   ARM64 instead of one JIT helper call per operation:

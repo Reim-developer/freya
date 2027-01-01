@@ -20,6 +20,40 @@
 
 /* JIT tiering: compile thresholds, eager main compilation,
    general-code invocation, and on-stack replacement transfer. */
+
+/* A borrowed dynamic splice leaves the concrete slot of
+   the kept dynamic value void while its body runs, with
+   the borrow tag naming the inline self slot (see
+   src/jit/inline.c). The splice exit moves self back; an
+   error exit reaches the frame cleanup instead, which
+   calls this before releasing the slots or running
+   deferred cleanups, so aliases observe the unmutated
+   concrete value exactly as on the shared path, where
+   the retained self copy is discarded on an error. The
+   proof bars a failing instruction after the first self
+   mutation, so the value moved back here is always the
+   one that moved out. */
+void freya_vm_restore_borrowed_dynamic(FreyaValue *slots,
+                                       size_t count) {
+    size_t i;
+    for (i = 0; i < count; i++) {
+        FreyaValue *dynamic = &slots[i];
+        size_t self_slot;
+        if (dynamic->kind != FREYA_TYPE_DYNAMIC ||
+            (dynamic->value_aux & 0xFFFF0000u) !=
+                FREYA_JIT_DYNAMIC_BORROW_TAG) {
+            continue;
+        }
+        self_slot =
+            dynamic->value_aux & ~FREYA_JIT_DYNAMIC_BORROW_TAG;
+        dynamic->value_aux = FREYA_VALUE_SHARED;
+        if (self_slot < count &&
+            dynamic->array->items[0].kind == FREYA_TYPE_VOID) {
+            dynamic->array->items[0] = slots[self_slot];
+            slots[self_slot] = freya_value_void();
+        }
+    }
+}
 void freya_vm_unwind(FreyaVm *vm) {
     /* Deferred cleanups run on every unwind path (runtime
        error, panic, exit) before locals are released. */
@@ -372,6 +406,7 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index, size_t argc,
         result = frame.result;
     } else {
         size_t owned = (size_t)(frame.sp - frame.slots);
+        freya_vm_restore_borrowed_dynamic(frame.slots, owned);
         /* Reverse order: temporaries, then locals newest
            first, matching VM unwind. */
         i = owned;
@@ -514,6 +549,8 @@ static void osr_transfer_general(FreyaVm *vm, size_t index, size_t target) {
         result = jit_frame.result;
     } else {
         size_t owned = (size_t)(jit_frame.sp - jit_frame.slots);
+        freya_vm_restore_borrowed_dynamic(jit_frame.slots,
+                                          owned);
         i = owned;
         while (i > 0) {
             i--;

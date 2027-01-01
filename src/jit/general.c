@@ -802,7 +802,15 @@ static void emit_store_top_rcx(Gen *gen);
    then bind the retained concrete self and the arguments
    into the inline locals. An immutable self releases the
    dynamic operand; a mutable self moves it into the aux
-   inline local for the exit writeback. The spliced body
+   inline local for the exit writeback. A borrowed self
+   (inline_check 8, proof in inline.c) additionally checks
+   the concrete value is the candidate structure with no
+   fused payload tail and no sort comparator guard active,
+   then moves the concrete value itself into the inline
+   self slot and tags the kept dynamic value with the
+   borrow marker naming that slot, so the exit and the
+   error cleanup move it back instead of writing back a
+   retained copy. The spliced body
    follows with the operand top below where the dynamic
    value sat. A guard miss takes the shared CALL_DYNAMIC
    helper with the operand stack untouched and lands past
@@ -815,9 +823,12 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     const FreyaJitInlineSite *site = &inlined->sites[offset];
     uint16_t slot = freya_jit_read_u16(chunk, offset + 1);
     uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
-    int mutable_self = inlined->inline_check[offset] == 4;
+    int borrow = inlined->inline_check[offset] == 8;
+    int mutable_self =
+        inlined->inline_check[offset] == 4 || borrow;
     size_t dynamic_slot = locals + (size_t)depth - argc - 1;
-    size_t miss[7];
+    size_t miss[11];
+    size_t miss_count = 7;
     size_t done;
     size_t i;
     int word;
@@ -864,6 +875,28 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     freya_emit_u32(&gen->code,
                    (uint32_t)(48 + ((size_t)slot + 3) * 32));
     miss[4] = emit_jcc(gen, 0x85); /* jne miss */
+    if (borrow) {
+        /* The concrete value must be the candidate
+           structure itself, with no fused payload tail,
+           and no sort comparator guard may be active: the
+           borrowed body mutates the concrete fields in
+           place, where the shared writeback would abandon
+           the mutation with the sort diagnostic. */
+        EMIT(gen, 0x83, 0x78, 0x28, FREYA_TYPE_STRUCT);
+        /* cmp dword [rax+40], struct (items[0] kind) */
+        miss[7] = emit_jcc(gen, 0x85); /* jne miss */
+        EMIT(gen, 0x83, 0x78, 0x2c, 0x00);
+        /* cmp dword [rax+44], 0 (items[0] value_aux) */
+        miss[8] = emit_jcc(gen, 0x85); /* jne miss */
+        EMIT(gen, 0x48, 0xba); /* mov rdx, borrow_decl */
+        freya_emit_u64(&gen->code,
+                       (uint64_t)(uintptr_t)site->borrow_decl);
+        EMIT(gen, 0x48, 0x39, 0x50, 0x30);
+        /* cmp [rax+48], rdx (items[0] struct_decl) */
+        miss[9] = emit_jcc(gen, 0x85); /* jne miss */
+        miss[10] = emit_sort_guard_active_jcc(gen);
+        miss_count = 11;
+    }
     EMIT(gen, 0x48, 0x8b, 0x43, 0x18);
     /* mov rax, [rbx+24] (depth pointer) */
     EMIT(gen, 0x48, 0x81, 0x38); /* cmp qword [rax], 256 */
@@ -879,14 +912,35 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
         EMIT(gen, 0x48, 0xff, 0x00); /* inc qword [rax] */
     }
     /* Bind self: retain the concrete value into the first
-       inline local, exactly as a frame entry binds it. */
+       inline local, exactly as a frame entry binds it. A
+       borrowed self moves instead: the concrete value
+       transfers into the inline local and its slot in the
+       dynamic value voids until the exit moves it back. */
     EMIT(gen, 0x49, 0x8d, 0x8e); /* lea rcx, [r14+dynamic*32] */
     freya_emit_u32(&gen->code, (uint32_t)(dynamic_slot * 32));
     EMIT(gen, 0x48, 0x8b, 0x71, 0x08); /* mov rsi, [rcx+8] */
     EMIT(gen, 0x48, 0x83, 0xc6, 0x28); /* add rsi, 40 (items) */
-    EMIT(gen, 0x4d, 0x8d, 0xa6);       /* lea r12, [r14+base*32] */
-    freya_emit_u32(&gen->code, (uint32_t)(site->base * 32));
-    emit_load_retain(gen, 0);
+    if (borrow) {
+        for (word = 0; word < 4; word++) {
+            EMIT(gen, 0x48, 0x8b, 0x46,
+                 (uint8_t)(word * 8)); /* mov rax, [rsi+disp] */
+            EMIT(gen, 0x49, 0x89, 0x86);
+            /* mov [r14+base*32+disp], rax */
+            freya_emit_u32(
+                &gen->code,
+                (uint32_t)(site->base * 32 + (size_t)word * 8));
+        }
+        EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+        for (word = 0; word < 4; word++) {
+            EMIT(gen, 0x48, 0x89, 0x46,
+                 (uint8_t)(word * 8)); /* mov [rsi+disp], rax */
+        }
+    } else {
+        EMIT(gen, 0x4d, 0x8d, 0xa6);
+        /* lea r12, [r14+base*32] */
+        freya_emit_u32(&gen->code, (uint32_t)(site->base * 32));
+        emit_load_retain(gen, 0);
+    }
     for (i = 0; i < argc; i++) {
         size_t from = dynamic_slot + 1 + i;
         size_t to = site->base + 1 + i;
@@ -918,6 +972,18 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
                            (uint32_t)(dynamic_slot * 32 +
                                       (size_t)word * 8));
         }
+        if (borrow) {
+            /* Tag the kept dynamic value with the borrow
+               marker naming the self slot, so an error
+               cleanup moves self back before releasing. */
+            EMIT(gen, 0x41, 0xc7, 0x86);
+            /* mov dword [r14+aux*32+4], tag | base */
+            freya_emit_u32(&gen->code,
+                           (uint32_t)(to * 32 + 4));
+            freya_emit_u32(&gen->code,
+                           FREYA_JIT_DYNAMIC_BORROW_TAG |
+                               site->base);
+        }
     } else {
         EMIT(gen, 0x49, 0x8d, 0x8e);
         /* lea rcx, [r14+dynamic*32] */
@@ -927,7 +993,7 @@ static void emit_dynamic_inline(Gen *gen, const FreyaChunk *chunk,
     EMIT(gen, 0x4d, 0x8d, 0xa6); /* lea r12, [r14+disp] */
     freya_emit_u32(&gen->code, (uint32_t)(dynamic_slot * 32));
     done = emit_jmp(gen);
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < miss_count; i++) {
         patch_here(gen, miss[i]);
     }
     if (site->miss_offset != 0) {
@@ -962,7 +1028,48 @@ static void emit_dynamic_exit(Gen *gen, size_t offset,
                               size_t locals, long depth,
                               const FreyaJitInlined *inlined) {
     const FreyaJitInlineSite *site = &inlined->sites[offset];
-    size_t helper = emit_sort_guard_active_jcc(gen);
+    size_t helper;
+    if (inlined->inline_check[offset] == 9) {
+        /* Borrowed exit: move self back into the void
+           concrete slot, restore the shared marker, and
+           release the kept dynamic value. The entry proved
+           no sort guard active and the leaf body cannot
+           activate one, so no writeback abandonment check
+           is owed here. */
+        int word;
+        EMIT(gen, 0x49, 0x8d, 0x8e);
+        /* lea rcx, [r14+aux*32] */
+        freya_emit_u32(
+            &gen->code,
+            (uint32_t)((site->base + site->aux) * 32));
+        EMIT(gen, 0x48, 0x8b, 0x51, 0x08);
+        /* mov rdx, [rcx+8] */
+        EMIT(gen, 0x48, 0x83, 0xc2, 0x28);
+        /* add rdx, 40 (items) */
+        for (word = 0; word < 4; word++) {
+            EMIT(gen, 0x49, 0x8b, 0x86);
+            /* mov rax, [r14+base*32+disp] */
+            freya_emit_u32(
+                &gen->code,
+                (uint32_t)(site->base * 32 + (size_t)word * 8));
+            EMIT(gen, 0x48, 0x89, 0x42,
+                 (uint8_t)(word * 8)); /* mov [rdx+disp], rax */
+        }
+        EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+        for (word = 0; word < 4; word++) {
+            EMIT(gen, 0x49, 0x89, 0x86);
+            /* mov [r14+base*32+disp], rax */
+            freya_emit_u32(
+                &gen->code,
+                (uint32_t)(site->base * 32 + (size_t)word * 8));
+        }
+        EMIT(gen, 0xc7, 0x41, 0x04);
+        /* mov dword [rcx+4], shared marker */
+        freya_emit_u32(&gen->code, FREYA_VALUE_SHARED);
+        emit_release_slot_rcx(gen);
+        return;
+    }
+    helper = emit_sort_guard_active_jcc(gen);
     size_t next;
     EMIT(gen, 0x49, 0x8d, 0xb6); /* lea rsi, [r14+base*32] */
     freya_emit_u32(&gen->code, (uint32_t)(site->base * 32));
@@ -4908,11 +5015,13 @@ FreyaJitCode *freya_jit_compile_general(
         case FREYA_OPCODE_CALL_DYNAMIC:
             if (inlined != NULL &&
                 (inlined->inline_check[offset] == 3 ||
-                 inlined->inline_check[offset] == 4)) {
+                 inlined->inline_check[offset] == 4 ||
+                 inlined->inline_check[offset] == 8)) {
                 emit_dynamic_inline(&gen, chunk, offset, locals,
                                     depth, inlined);
             } else if (inlined != NULL &&
-                       inlined->inline_check[offset] == 5) {
+                       (inlined->inline_check[offset] == 5 ||
+                       inlined->inline_check[offset] == 9)) {
                 emit_dynamic_exit(&gen, offset, locals, depth,
                                   inlined);
             } else {

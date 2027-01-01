@@ -93,6 +93,44 @@
    the frame's own: the inline capture slots hold the same
    retained cell or reference the closure environment holds.
 
+   A mutable-self dynamic splice whose candidate body is a
+   narrow leaf borrows the concrete self instead of
+   retaining a copy of it: the entry guard proves the
+   concrete value is the candidate structure, whose fields
+   are all scalars, with no sort comparator guard active,
+   then moves the concrete value out of the dynamic value
+   into the inline self slot, and the exit moves it back
+   before releasing the dynamic value. The copy the shared
+   path binds and the writeback that returns it - a field
+   array allocation, its release, and the old concrete
+   release on every call - never happen. The proof that
+   makes the move unobservable is dynamic_borrow_leaf
+   below: the body makes no call, creates no closure,
+   iterator, reference, or defer, never rebinds or
+   releases self, and mutates self only through field
+   steps, so nothing inside the body can observe the
+   dynamic value while its concrete slot is void or reach
+   the self place except through the inline slot. Every
+   instruction that can fail runs before the first self
+   mutation in execution order (a backward jump bars a
+   failing instruction anywhere in a mutating body), so an
+   error exit always finds self unmutated; the kept
+   dynamic value carries a borrow tag naming the self
+   slot, and the frame cleanup moves self back before
+   releasing the slots or running any deferred cleanup,
+   exactly the state the shared path leaves on an error.
+   No ancestor frame in the splice chain carries a defer,
+   so no deferred cleanup can run while the borrow is
+   active either. Scalar fields keep the heap graph
+   identical apart from the void concrete slot: no field
+   release can queue a finalizer or buffer a collector
+   root the copy would not have. Any candidate outside
+   the proof splices with the retained copy and writeback
+   exactly as before, and a guard miss - a different
+   concrete type, a fused payload tail, an active sort
+   guard - takes the next candidate or the shared helper
+   with the operand stack untouched.
+
    The one deliberate difference is accounting: an inlined call
    does not increment the JIT call counter, because no call
    happens. */
@@ -220,6 +258,7 @@ static int builder_emit(Builder *builder, const uint8_t *bytes,
         builder->sites[builder->count + i].aux = 0;
         builder->sites[builder->count + i].nested = 0;
         builder->sites[builder->count + i].miss_offset = 0;
+        builder->sites[builder->count + i].borrow_decl = NULL;
         builder->caller_insn[builder->count + i] = 0;
     }
     builder->count += count;
@@ -261,6 +300,317 @@ static int general_leaf_opcode(FreyaOpcode opcode) {
     default:
         return 1;
     }
+}
+
+/* Whether a chunk pushes a deferred cleanup anywhere.
+   A borrowed dynamic splice is barred when any frame in
+   the splice chain carries one: deferred cleanups run on
+   an error unwind before the frame slots release, and
+   the borrow restore rides that release, so a cleanup
+   could otherwise observe the dynamic value with its
+   concrete slot void. */
+static int chunk_has_defer(const FreyaChunk *chunk) {
+    size_t ip = 0;
+    while (ip < chunk->count) {
+        size_t length =
+            freya_bytecode_instruction_length(chunk, ip);
+        if (length == 0) {
+            return 1;
+        }
+        if ((FreyaOpcode)chunk->code[ip] ==
+            FREYA_OPCODE_DEFER_PUSH) {
+            return 1;
+        }
+        ip += length;
+    }
+    return 0;
+}
+
+/* The concrete structure declaration a borrowed dynamic
+   splice may move, or NULL: the candidate self parameter
+   is a plain structure whose fields all own nothing, so
+   moving the concrete value instead of retaining a copy
+   changes no heap edge and no field release can queue a
+   finalizer or buffer a collector root. A reference
+   field, a generic instantiation, or a foreign layout
+   keeps the retained copy. */
+static const FreyaIrStructDecl *borrow_struct_decl(
+    const FreyaCompiledProgram *program,
+    const FreyaCompiledFunction *callee) {
+    const FreyaIrParam *self;
+    size_t i;
+    if (callee->arity == 0 || callee->param_kinds == NULL ||
+        callee->param_kinds[0] != FREYA_TYPE_STRUCT ||
+        callee->decl == NULL ||
+        callee->decl->params.count == 0) {
+        return NULL;
+    }
+    self = (const FreyaIrParam *)freya_vec_get(
+        &callee->decl->params, 0);
+    if (self == NULL || self->type == NULL ||
+        self->is_reference ||
+        self->type->kind != FREYA_TYPE_STRUCT ||
+        self->type->struct_name == NULL ||
+        self->type->type_args.count != 0) {
+        return NULL;
+    }
+    for (i = 0; i < program->struct_count; i++) {
+        const FreyaIrStructDecl *decl = program->structs[i];
+        size_t field;
+        if (decl == NULL || decl->name == NULL ||
+            strcmp(decl->name, self->type->struct_name) != 0) {
+            continue;
+        }
+        if (decl->representation != FREYA_REPR_NONE ||
+            decl->type_params.count != 0) {
+            return NULL;
+        }
+        for (field = 0; field < decl->fields.count; field++) {
+            const FreyaIrStructField *entry =
+                (const FreyaIrStructField *)freya_vec_get(
+                    &decl->fields, field);
+            FreyaTypeKind kind;
+            if (entry == NULL || entry->type == NULL ||
+                entry->is_reference) {
+                return NULL;
+            }
+            kind = entry->type->kind;
+            if (!(kind < FREYA_TYPE_STRING ||
+                  kind == FREYA_TYPE_RANGE ||
+                  kind == FREYA_TYPE_PTR)) {
+                return NULL;
+            }
+        }
+        return decl;
+    }
+    return NULL;
+}
+
+/* The borrowed-self proof over a candidate body, as the
+   file header states it: reachable instructions only, a
+   whitelist of total instructions plus failing ones that
+   all run before the first self field mutation, and no
+   instruction that calls, suspends, captures, references,
+   defers, or rebinds self. Anything outside the proof
+   keeps the retained copy splice. */
+static int dynamic_borrow_leaf(const FreyaChunk *chunk) {
+    uint8_t *reachable;
+    size_t *work;
+    size_t work_count = 0;
+    size_t ip;
+    int backward = 0;
+    int mutation_seen = 0;
+    int error_seen = 0;
+    int ok = 0;
+    if (chunk->count == 0) {
+        return 0;
+    }
+    reachable = (uint8_t *)calloc(chunk->count, 1);
+    work = (size_t *)malloc(chunk->count * sizeof *work);
+    if (reachable == NULL || work == NULL) {
+        free(reachable);
+        free(work);
+        return 0;
+    }
+    work[work_count++] = 0;
+    while (work_count > 0) {
+        size_t length;
+        FreyaOpcode opcode;
+        ip = work[--work_count];
+        if (ip >= chunk->count || reachable[ip]) {
+            continue;
+        }
+        length = freya_bytecode_instruction_length(chunk, ip);
+        if (length == 0) {
+            goto done;
+        }
+        reachable[ip] = 1;
+        opcode = (FreyaOpcode)chunk->code[ip];
+        if (freya_opcode_is_jump(opcode)) {
+            int64_t target = (int64_t)ip + 5 +
+                             freya_jit_read_i32(chunk, ip + 1);
+            if (target < 0 ||
+                target >= (int64_t)chunk->count) {
+                goto done;
+            }
+            if ((size_t)target < ip) {
+                backward = 1;
+            }
+            work[work_count++] = (size_t)target;
+            if (opcode == FREYA_OPCODE_JUMP) {
+                continue;
+            }
+        }
+        if (opcode != FREYA_OPCODE_RETURN &&
+            ip + length < chunk->count) {
+            work[work_count++] = ip + length;
+        }
+    }
+    ip = 0;
+    while (ip < chunk->count) {
+        size_t length =
+            freya_bytecode_instruction_length(chunk, ip);
+        FreyaOpcode opcode;
+        int mutation = 0;
+        int may_error = 0;
+        if (length == 0) {
+            goto done;
+        }
+        if (!reachable[ip]) {
+            ip += length;
+            continue;
+        }
+        opcode = (FreyaOpcode)chunk->code[ip];
+        switch (opcode) {
+        case FREYA_OPCODE_STORE_PATH: {
+            uint16_t root = freya_jit_read_u16(chunk, ip + 1);
+            uint16_t steps = freya_jit_read_u16(chunk, ip + 3);
+            uint16_t step;
+            int field_only = steps > 0;
+            for (step = 0; step < steps; step++) {
+                if (chunk->code[ip + 5 + (size_t)step * 3] !=
+                    0) {
+                    field_only = 0;
+                }
+            }
+            if (root == 0) {
+                if (!field_only) {
+                    goto done;
+                }
+                mutation = 1;
+            } else if (!field_only) {
+                may_error = 1;
+            }
+            break;
+        }
+        case FREYA_OPCODE_LOAD_PATH: {
+            uint16_t steps = freya_jit_read_u16(chunk, ip + 3);
+            uint16_t step;
+            for (step = 0; step < steps; step++) {
+                if (chunk->code[ip + 5 + (size_t)step * 3] !=
+                    0) {
+                    may_error = 1;
+                }
+            }
+            break;
+        }
+        case FREYA_OPCODE_STORE_LOCAL:
+        case FREYA_OPCODE_RELEASE_LOCAL:
+            if (freya_jit_read_u16(chunk, ip + 1) == 0) {
+                goto done;
+            }
+            break;
+        case FREYA_OPCODE_INC_LOCAL:
+            if (freya_jit_read_u16(chunk, ip + 1) == 0) {
+                goto done;
+            }
+            may_error = 1;
+            break;
+        case FREYA_OPCODE_ADD_INTEGER:
+        case FREYA_OPCODE_SUB_INTEGER:
+        case FREYA_OPCODE_MUL_INTEGER:
+        case FREYA_OPCODE_NEG_INTEGER:
+        case FREYA_OPCODE_DIV_INTEGER:
+        case FREYA_OPCODE_MOD_INTEGER:
+        case FREYA_OPCODE_FLOOR_DIV_INTEGER:
+        case FREYA_OPCODE_POW_INTEGER:
+        case FREYA_OPCODE_SHL_INTEGER:
+        case FREYA_OPCODE_SHR_INTEGER:
+        case FREYA_OPCODE_INDEX_LOAD:
+            may_error = 1;
+            break;
+        case FREYA_OPCODE_CONST:
+        case FREYA_OPCODE_VOID:
+        case FREYA_OPCODE_TRUE:
+        case FREYA_OPCODE_FALSE:
+        case FREYA_OPCODE_LOAD_LOCAL:
+        case FREYA_OPCODE_POP:
+        case FREYA_OPCODE_DUP:
+        case FREYA_OPCODE_ADD_FLOAT:
+        case FREYA_OPCODE_SUB_FLOAT:
+        case FREYA_OPCODE_MUL_FLOAT:
+        case FREYA_OPCODE_DIV_FLOAT:
+        case FREYA_OPCODE_FLOOR_DIV_FLOAT:
+        case FREYA_OPCODE_POW_FLOAT:
+        case FREYA_OPCODE_NEG_FLOAT:
+        case FREYA_OPCODE_NOT:
+        case FREYA_OPCODE_EQ_INTEGER:
+        case FREYA_OPCODE_EQ_FLOAT:
+        case FREYA_OPCODE_EQ_BOOLEAN:
+        case FREYA_OPCODE_EQ_STRING:
+        case FREYA_OPCODE_EQ_ENUM:
+        case FREYA_OPCODE_EQ_RANGE:
+        case FREYA_OPCODE_EQ_TUPLE:
+        case FREYA_OPCODE_EQ_COLLECTION:
+        case FREYA_OPCODE_EQ_IDENTITY:
+        case FREYA_OPCODE_NE_INTEGER:
+        case FREYA_OPCODE_NE_FLOAT:
+        case FREYA_OPCODE_NE_BOOLEAN:
+        case FREYA_OPCODE_NE_STRING:
+        case FREYA_OPCODE_NE_ENUM:
+        case FREYA_OPCODE_NE_RANGE:
+        case FREYA_OPCODE_NE_TUPLE:
+        case FREYA_OPCODE_NE_IDENTITY:
+        case FREYA_OPCODE_LT_INTEGER:
+        case FREYA_OPCODE_LE_INTEGER:
+        case FREYA_OPCODE_GT_INTEGER:
+        case FREYA_OPCODE_GE_INTEGER:
+        case FREYA_OPCODE_LT_FLOAT:
+        case FREYA_OPCODE_LE_FLOAT:
+        case FREYA_OPCODE_GT_FLOAT:
+        case FREYA_OPCODE_GE_FLOAT:
+        case FREYA_OPCODE_LT_STRING:
+        case FREYA_OPCODE_LE_STRING:
+        case FREYA_OPCODE_GT_STRING:
+        case FREYA_OPCODE_GE_STRING:
+        case FREYA_OPCODE_JUMP:
+        case FREYA_OPCODE_JUMP_IF_FALSE:
+        case FREYA_OPCODE_JUMP_IF_FALSE_KEEP:
+        case FREYA_OPCODE_JUMP_IF_TRUE_KEEP:
+        case FREYA_OPCODE_RETURN:
+        case FREYA_OPCODE_CONCAT:
+        case FREYA_OPCODE_BUILD_ARRAY:
+        case FREYA_OPCODE_BUILD_STRUCT:
+        case FREYA_OPCODE_FIELD_LOAD:
+        case FREYA_OPCODE_BIT_AND_INTEGER:
+        case FREYA_OPCODE_BIT_OR_INTEGER:
+        case FREYA_OPCODE_BIT_XOR_INTEGER:
+        case FREYA_OPCODE_BIT_NOT_INTEGER:
+        case FREYA_OPCODE_BUILD_RANGE:
+        case FREYA_OPCODE_BUILD_ENUM:
+        case FREYA_OPCODE_ENUM_TAG:
+        case FREYA_OPCODE_BUILD_TUPLE:
+        case FREYA_OPCODE_RANGE_START:
+        case FREYA_OPCODE_RANGE_END:
+        case FREYA_OPCODE_RANGE_INCLUSIVE:
+        case FREYA_OPCODE_TO_STRING_INTEGER:
+        case FREYA_OPCODE_TO_STRING_FLOAT:
+        case FREYA_OPCODE_TO_STRING_BOOLEAN:
+        case FREYA_OPCODE_TO_STRING_CHARACTER:
+        case FREYA_OPCODE_BUILD_COLLECTION:
+            break;
+        default:
+            goto done;
+        }
+        if (may_error) {
+            if (mutation_seen) {
+                goto done;
+            }
+            error_seen = 1;
+        }
+        if (mutation) {
+            if (backward && error_seen) {
+                goto done;
+            }
+            mutation_seen = 1;
+        }
+        ip += length;
+    }
+    ok = 1;
+done:
+    free(reachable);
+    free(work);
+    return ok;
 }
 
 /* One spliceable callee body: either the callee chunk
@@ -482,6 +832,7 @@ static int callee_plan(const FreyaCompiledProgram *program,
             body->sites[i2].aux = 0;
             body->sites[i2].nested = 0;
             body->sites[i2].miss_offset = 0;
+            body->sites[i2].borrow_decl = NULL;
         }
         for (i2 = 0; i2 < callee->chunk.constant_count; i2++) {
             body->constant_ptrs[i2] = &callee->chunk.constants[i2];
@@ -544,6 +895,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
     size_t inlined_bytes = 0;
     size_t sites = 0;
     size_t ip = 0;
+    /* A borrowed dynamic splice needs no deferred cleanup
+       in any frame of the splice chain; see the header. */
+    int borrow_chain_clean = general;
     FreyaJitCandidates candidates;
     memset(&candidates, 0, sizeof candidates);
     memset(out, 0, sizeof *out);
@@ -574,9 +928,17 @@ static int inline_callees(const FreyaCompiledProgram *program,
     }
     constant_count = chunk->constant_count;
     if (general) {
+        size_t link;
         (void)freya_jit_closure_candidates(
             program, function_index, caller_max_stack,
             caller_depths, &candidates);
+        for (link = 0; link < chain_len; link++) {
+            if (chain[link] >= program->function_count ||
+                chunk_has_defer(
+                    &program->functions[chain[link]].chunk)) {
+                borrow_chain_clean = 0;
+            }
+        }
     }
 
     while (ip < chunk->count) {
@@ -704,6 +1066,34 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     opcode == FREYA_OPCODE_CALL_METHOD
                         ? freya_jit_read_u16(chunk, ip + 5)
                         : 0xFFFFu;
+                /* Borrowed self: a mutable dynamic leaf
+                   under the header proof moves the concrete
+                   value instead of retaining a copy. */
+                const FreyaIrStructDecl *borrow_decl =
+                    dynamic_mutable && borrow_chain_clean &&
+                            !plan.has_nested
+                        ? borrow_struct_decl(program, callee)
+                        : NULL;
+                /* The borrow tag encodes the self slot in
+                   its low bits; the rebased slot in the
+                   outermost frame stays below the bound
+                   when every chain frame's locals do. */
+                size_t borrow_bound = base;
+                {
+                    size_t link;
+                    for (link = 0; link < chain_len; link++) {
+                        if (chain[link] <
+                            program->function_count) {
+                            borrow_bound +=
+                                program->functions[chain[link]]
+                                    .max_locals;
+                        }
+                    }
+                }
+                int borrow =
+                    borrow_decl != NULL &&
+                    borrow_bound < 65536 &&
+                    dynamic_borrow_leaf(&callee->chunk);
                 /* Append the callee constants. */
                 if (constant_count + callee_chunk->constant_count >
                     constant_capacity) {
@@ -770,8 +1160,15 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 builder.inline_check[flagged_offset] =
                     is_closure ? 2
                                : is_dynamic
-                                     ? (dynamic_mutable ? 4 : 3)
+                                     ? (borrow ? 8
+                                               : dynamic_mutable
+                                                     ? 4
+                                                     : 3)
                                      : 1;
+                if (borrow) {
+                    builder.sites[flagged_offset].borrow_decl =
+                        borrow_decl;
+                }
                 builder.sites[flagged_offset].nested =
                     plan.has_nested ? 1 : 0;
                 if (is_guarded) {
@@ -1067,7 +1464,12 @@ static int inline_callees(const FreyaCompiledProgram *program,
                         callee_plan_free(&plan);
                         goto fail;
                     }
-                    builder.inline_check[exit_offset] = 5;
+                    builder.inline_check[exit_offset] =
+                        borrow ? 9 : 5;
+                    if (borrow) {
+                        builder.sites[exit_offset].borrow_decl =
+                            borrow_decl;
+                    }
                     builder.sites[exit_offset].candidate =
                         callee_index;
                     builder.sites[exit_offset].base =

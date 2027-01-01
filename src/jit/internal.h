@@ -55,7 +55,14 @@ int freya_jit_analyze(const FreyaCompiledProgram *program,
    values: 1 direct or method splice, 2 closure splice,
    3 dynamic splice with immutable self, 4 dynamic splice
    with mutable self, 5 dynamic splice exit writeback,
-   6 nested splice exit depth decrement. */
+   6 nested splice exit depth decrement, 7 generated skip
+   jump past the remaining candidates, 8 dynamic splice
+   with a borrowed mutable self (the concrete value moves
+   into the inline self slot instead of being retained as
+   a copy, under the proof in inline.c), 9 borrowed
+   dynamic splice exit. A borrowed site also records
+   borrow_decl, the concrete structure declaration the
+   guard checks the self value against; NULL elsewhere. */
 typedef struct {
     int32_t candidate;
     uint32_t captures;
@@ -64,6 +71,7 @@ typedef struct {
     uint32_t aux;
     uint32_t nested;
     uint32_t miss_offset;
+    const FreyaIrStructDecl *borrow_decl;
 } FreyaJitInlineSite;
 
 typedef struct {
