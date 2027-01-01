@@ -773,33 +773,43 @@ static void test_heap_closures_cells(void) {
 }
 
 static void test_heap_methods_writeback(void) {
-    /* bump calls step, so it is not a leaf and compiles as
-       its own function instead of splicing into main; the
-       writeback then runs through the general call path. */
-    expect_heap_differential(
-        "PRIVATE FUNCTION step(IMMUTABLE VALUE by: integer) RETURNS IMMUTABLE VALUE integer:\n"
-        "\tRETURN by\n"
-        "END FUNCTION step\n"
-        "PRIVATE STRUCTURE Counter:\n"
-        "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
-        "END STRUCTURE Counter\n"
-        "IMPLEMENT Counter:\n"
-        "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Counter, IMMUTABLE VALUE by: integer) RETURNS IMMUTABLE VALUE integer:\n"
-        "\t\tBIND SELF.value + step(by) TO SELF.value\n"
-        "\t\tRETURN SELF.value\n"
-        "\tEND FUNCTION bump\n"
-        "END IMPLEMENT Counter\n"
-        "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
-        "\tMUTABLE VALUE VARIABLE counter: Counter = NEW Counter(value: 10)\n"
-        "\tprint(counter.bump(5))\n"
-        "\tprint(counter.value)\n"
-        "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 3, 1, 2 END\n"
-        "\txs.push(4)\n"
-        "\txs.sort()\n"
-        "\tprint(xs AT 0 + xs AT 3)\n"
-        "\tprint(xs.pop().value_or(-1))\n"
-        "\tprint(len(xs))\n"
-        "END FUNCTION main\n");
+    /* bump calls step, so it is not a leaf; it splices into
+       main as a nested transform with step spliced inside
+       it, so only main compiles and the writeback runs in
+       the spliced body. */
+    {
+        const char *source =
+            "PRIVATE FUNCTION step(IMMUTABLE VALUE by: integer) RETURNS IMMUTABLE VALUE integer:\n"
+            "\tRETURN by\n"
+            "END FUNCTION step\n"
+            "PRIVATE STRUCTURE Counter:\n"
+            "\tPUBLIC MUTABLE VALUE FIELD value: integer\n"
+            "END STRUCTURE Counter\n"
+            "IMPLEMENT Counter:\n"
+            "\tPUBLIC FUNCTION bump(MUTABLE VALUE SELF: Counter, IMMUTABLE VALUE by: integer) RETURNS IMMUTABLE VALUE integer:\n"
+            "\t\tBIND SELF.value + step(by) TO SELF.value\n"
+            "\t\tRETURN SELF.value\n"
+            "\tEND FUNCTION bump\n"
+            "END IMPLEMENT Counter\n"
+            "PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:\n"
+            "\tMUTABLE VALUE VARIABLE counter: Counter = NEW Counter(value: 10)\n"
+            "\tprint(counter.bump(5))\n"
+            "\tprint(counter.value)\n"
+            "\tMUTABLE VALUE VARIABLE xs: ARRAY OF integer = ARRAY 3, 1, 2 END\n"
+            "\txs.push(4)\n"
+            "\txs.sort()\n"
+            "\tprint(xs AT 0 + xs AT 3)\n"
+            "\tprint(xs.pop().value_or(-1))\n"
+            "\tprint(len(xs))\n"
+            "END FUNCTION main\n";
+        RunResult jit = run_source_options(source, 1, 1);
+        TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status,
+                                      jit.diagnostics);
+#if FREYA_JIT_SUPPORTED
+        TEST_ASSERT_EQUAL_INT(1, jit.stats.jit_compiled);
+#endif
+        expect_differential(source);
+    }
 }
 
 static void test_heap_adapters_core_methods(void) {

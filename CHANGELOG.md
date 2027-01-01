@@ -37,6 +37,20 @@ in the superseded 0.2.0 section.
   copy-on-write and SHARED behavior, insertion order, and
   diagnostics are unchanged.
 
+- A closure that calls a captured closure now inlines
+  into its caller on the general JIT path, with the inner
+  closure call inlined inside it, instead of paying a
+  native frame for the outer call on every iteration; a
+  wrapper closure wrapping a wrapper inlines level by
+  level to a nesting bound. A parameter, capture, or
+  factory filled with two different closures, and a
+  dynamic value filled with two concrete types, splice
+  both candidates behind chained run-time guards, so
+  neither filling takes the shared call path. Semantics
+  are unchanged, including the recursion limit: a spliced
+  frame whose body contains a call counts in the shared
+  call depth while its body runs.
+
 - Removing a map or set entry no longer shifts every
   later entry and rebuilds the bucket region. A remove
   tombstones the entry in place, survivors keep exact
