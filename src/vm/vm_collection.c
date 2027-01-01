@@ -13,16 +13,31 @@
          regions once growth outruns the shell allocation
      [1] shape: the entries capacity in the high word and the
          bucket count in the low word, as one integer
-     [2] count: the live entry count as an integer
+     [2] count: the live entry count in the low word and
+         the used entry count (live plus tombstones, below)
+         in the high word, as one integer
 
    The regions, inline from slot 3 or in the backing from
    slot 0, are:
-     entries: entries_capacity slots, the live entries in
+     entries: entries_capacity slots holding used entries in
          insertion order (map: interleaved key/value pairs;
-         set: elements), with capacity at least the live count
+         set: elements). A removed entry leaves a tombstone
+         in its key slot (the error kind with an all-ones
+         aux word, a shape no hashable key has) and a void
+         value slot, so survivors never shift and insertion
+         order is the order live entries appear in. A
+         compaction moves the live entries down over the
+         tombstones in place and rebuilds the buckets; it
+         runs when tombstones outnumber live entries past a
+         small floor, and at the dense-entries boundary
+         below, so used stays within twice live plus the
+         floor after any remove and iteration is O(live).
      buckets: a power-of-two count of packed 64-bit slots
          (low 32 hash bits in the high word, entry position + 1
-         in the low word), or 0 for an empty bucket, packed
+         in the low word), 0 for an empty bucket, or the
+         all-ones high word over a zero low word for a bucket
+         tombstone a probe steps over and an insert may
+         reuse, packed
          four to a value slot after the entries region;
          triangular probing (steps 1, 2, 3, ... from the home
          bucket, visiting every slot of a power-of-two table)
@@ -41,22 +56,34 @@
    collection is therefore one heap object from construction
    until it outgrows its first allocation - a JSON object map
    is one heap object, not two - and two only after such a
-   growth. The live length tracks the entries so reference
-   counting and the cycle collector walk exactly the live
-   entries: inline, the shell length is 3 plus the live entry
-   slots; backed, the shell length is 3 and the backing length
-   is the live entry slot count. The bucket region always sits
-   past the live length and holds only packed integers, so
-   the collector never needs to visit it. Remove and clear
-   rebuild or zero the bucket region in place and allocate
-   nothing. Because the shell and the backing are ordinary
-   heap values, reference counting and the cycle collector
-   cover cycles through map values and set elements with no
-   special cases.
+   growth. The live length tracks the used entries so
+   reference counting and the cycle collector walk exactly
+   the used entry slots, tombstones included as the no-ops
+   they are: inline, the shell length is 3 plus the used
+   entry slots; backed, the shell length is 3 and the
+   backing length is the used entry slot count. The bucket
+   region always sits past the live length and holds only
+   packed integers, so the collector never needs to visit
+   it. Remove, compaction, and clear work in place and
+   allocate nothing. Because the shell and the backing are
+   ordinary heap values, reference counting and the cycle
+   collector cover cycles through map values and set
+   elements with no special cases.
 
-   Complexity: get, contains, and insert are average O(1) (insert
-   amortized; the table grows at load factor 0.7). remove is O(n):
-   entries shift to preserve insertion order and buckets rebuild.
+   The entries accessors outside this file are a dense
+   boundary: they compact first, so a caller reading count
+   entries from the returned pointer sees exactly the live
+   entries in insertion order, as before tombstones.
+   Compaction is idempotent until the next remove and moves
+   entries only within their own region, so a reader that
+   re-enters the same collection through a shared cycle
+   fetches the same base and the same dense order.
+
+   Complexity: get, contains, insert, and remove are average
+   O(1) (insert and remove amortized; the table grows at
+   load factor 0.7 over used entries, and a compaction's
+   O(used) work is charged to the tombstones it clears,
+   which outnumber the live entries it keeps).
    keys, values, entries, and elements are O(n) snapshots.
 
    Hashing is deterministic and word-at-a-time: string bytes load
@@ -367,7 +394,46 @@ uint64_t freya_vm_map_string_hash(const char *data, size_t length) {
 }
 
 static size_t collection_count(const FreyaValue *collection) {
-    return (size_t)collection->array->items[COLLECTION_COUNT].integer_value;
+    return (size_t)(uint32_t)collection->array
+        ->items[COLLECTION_COUNT]
+        .integer_value;
+}
+
+/* Used entries: live plus tombstones. Appends land at the
+   used end, growth sizes for used, and the live length
+   covers used slots; semantics read the live count. */
+static size_t collection_used(const FreyaValue *collection) {
+    return (size_t)((uint64_t)collection->array
+                        ->items[COLLECTION_COUNT]
+                        .integer_value >>
+                    32);
+}
+
+static void collection_set_counts(FreyaValue *collection,
+                                  size_t live, size_t used) {
+    collection->array->items[COLLECTION_COUNT] = freya_value_integer(
+        (int64_t)(((uint64_t)used << 32) | (uint32_t)live));
+}
+
+/* The entry tombstone a remove leaves in the key slot. The
+   error kind is no hashable key's kind and the all-ones aux
+   word is no constructor's, so a live entry never reads as
+   a tombstone; reference counting and the collector treat
+   the kind as the scalar no-op it is. The bucket tombstone
+   is the packed slot no live entry packs to: position + 1
+   is never zero for a live entry, and 0 alone is empty. */
+#define COLLECTION_BUCKET_TOMBSTONE UINT64_C(0xFFFFFFFF00000000)
+
+static int entry_is_tombstone(const FreyaValue *entry) {
+    return entry->kind == FREYA_TYPE_ERROR &&
+           entry->value_aux == UINT32_MAX;
+}
+
+static FreyaValue entry_tombstone(void) {
+    FreyaValue value = freya_value_void();
+    value.kind = FREYA_TYPE_ERROR;
+    value.value_aux = UINT32_MAX;
+    return value;
 }
 
 /* Inline while slot 0 is void: the regions live in the shell
@@ -386,8 +452,11 @@ static FreyaValue *collection_entries(const FreyaValue *collection) {
     return collection->array->items[COLLECTION_BACKING].array->items;
 }
 
+static void collection_compact(FreyaValue *collection);
+
 FreyaValue *freya_vm_collection_entries(FreyaValue *collection,
                                         size_t *count_out) {
+    collection_compact(collection);
     *count_out = collection_count(collection);
     return collection_entries(collection);
 }
@@ -399,18 +468,18 @@ static size_t collection_bucket_slots(size_t bucket_count) {
     return slots == 0 ? 1 : slots;
 }
 
-/* Records the live entry count in the length reference
+/* Records the used entry count in the length reference
    counting and the collector walk: the shell length inline
    (past the three header slots), the backing length backed
    (the shell length stays at the header). */
 static void collection_set_live_length(FreyaValue *collection,
-                                       size_t count, size_t stride) {
+                                       size_t used, size_t stride) {
     if (collection_is_inline(collection)) {
         collection->array->length =
-            COLLECTION_INLINE_ENTRIES + count * stride;
+            COLLECTION_INLINE_ENTRIES + used * stride;
     } else {
         collection->array->items[COLLECTION_BACKING].array->length =
-            count * stride;
+            used * stride;
     }
 }
 
@@ -516,12 +585,16 @@ static int collection_key_equal(const FreyaValue *entry,
     }
 }
 
-/* Position of key in entries, or (size_t)-1. The hash-taking
-   form lets insert probe and then place with one hash of the
-   key instead of two. */
+/* Position of key in entries, or (size_t)-1; bucket_out,
+   when given, receives the bucket holding the entry, which
+   remove tombstones. A bucket tombstone is stepped over:
+   the chain beyond it may still hold the key. The
+   hash-taking form lets insert and remove probe with one
+   hash of the key instead of two. */
 static size_t collection_find_hash(const FreyaValue *collection,
                                    const FreyaValue *key,
-                                   uint64_t hash) {
+                                   uint64_t hash,
+                                   size_t *bucket_out) {
     const uint64_t *buckets = collection_buckets(collection);
     const FreyaValue *entries = collection_entries(collection);
     size_t mask = collection_bucket_count(collection) - 1;
@@ -533,11 +606,14 @@ static size_t collection_find_hash(const FreyaValue *collection,
         size_t position;
         collection_probes++;
         if (slot == 0) return (size_t)-1;
-        position = (size_t)(uint32_t)slot - 1;
-        if ((uint32_t)(slot >> 32) == (uint32_t)hash &&
-            collection_key_equal(&entries[position * stride],
-                                 key)) {
-            return position;
+        if ((uint32_t)slot != 0) {
+            position = (size_t)(uint32_t)slot - 1;
+            if ((uint32_t)(slot >> 32) == (uint32_t)hash &&
+                collection_key_equal(
+                    &entries[position * stride], key)) {
+                if (bucket_out != NULL) *bucket_out = at;
+                return position;
+            }
         }
         at = (at + step) & mask;
         step++;
@@ -546,7 +622,8 @@ static size_t collection_find_hash(const FreyaValue *collection,
 
 static size_t collection_find(const FreyaValue *collection,
                               const FreyaValue *key) {
-    return collection_find_hash(collection, key, freya_vm_hash_value(key));
+    return collection_find_hash(collection, key,
+                                freya_vm_hash_value(key), NULL);
 }
 
 static void buckets_insert_hash(uint64_t *buckets,
@@ -586,11 +663,14 @@ static void buckets_insert_hash(uint64_t *buckets,
    walked or released, so transferred keys and values are
    not released a second time. The allocation happens while
    the old shape is still fully consistent, so a collection
-   it triggers walks live entries only. */
+   it triggers walks used entries only. Tombstones copy
+   across with the live entries and positions never change
+   in a growth, so a verbatim bucket copy stays exact and a
+   bucket rebuild skips the tombstone slots. */
 static void collection_grow(FreyaValue *collection,
                             size_t entries_capacity,
                             size_t bucket_count) {
-    size_t count = collection_count(collection);
+    size_t used = collection_used(collection);
     size_t stride = entry_stride(collection);
     size_t old_bucket_count = collection_bucket_count(collection);
     uint64_t *old_buckets = collection_buckets(collection);
@@ -609,7 +689,11 @@ static void collection_grow(FreyaValue *collection,
         }
         memset(collection_buckets(collection), 0,
                bucket_count * sizeof(uint64_t));
-        for (i = 0; i < count; i++) {
+        for (i = 0; i < used; i++) {
+            if (entry_is_tombstone(
+                    &collection_entries(collection)[i * stride])) {
+                continue;
+            }
             buckets_insert_hash(
                 collection_buckets(collection), bucket_count, i,
                 freya_vm_hash_value(
@@ -618,10 +702,10 @@ static void collection_grow(FreyaValue *collection,
         return;
     }
     grown = freya_value_array_with_capacity(
-        count * stride,
+        used * stride,
         entries_capacity + collection_bucket_slots(bucket_count));
     memcpy(grown.array->items, collection_entries(collection),
-           count * stride * sizeof *grown.array->items);
+           used * stride * sizeof *grown.array->items);
     if (bucket_count == old_bucket_count) {
         memcpy(grown.array->items + entries_capacity, old_buckets,
                bucket_count * sizeof(uint64_t));
@@ -630,7 +714,7 @@ static void collection_grow(FreyaValue *collection,
                bucket_count * sizeof(uint64_t));
         for (i = 0; i < old_bucket_count; i++) {
             uint64_t slot = old_buckets[i];
-            if (slot == 0) continue;
+            if ((uint32_t)slot == 0) continue;
             buckets_insert_hash(
                 (uint64_t *)(grown.array->items + entries_capacity),
                 bucket_count, (size_t)(uint32_t)slot - 1,
@@ -638,7 +722,7 @@ static void collection_grow(FreyaValue *collection,
         }
     }
     memset(collection_entries(collection), 0,
-           count * stride * sizeof *grown.array->items);
+           used * stride * sizeof *grown.array->items);
     {
         FreyaValue old =
             collection->array->items[COLLECTION_BACKING];
@@ -650,21 +734,61 @@ static void collection_grow(FreyaValue *collection,
     }
 }
 
-/* Rebuilds the bucket region in place after a remove shifted
-   the entries: zero it and reinsert every live key. Remove is
-   already O(n) for the shift, so this allocates nothing where
-   the separate buckets array used to be replaced wholesale. */
-static void collection_rebuild_buckets(FreyaValue *collection) {
-    size_t count = collection_count(collection);
+/* Compacts in place: live entries move down over the
+   tombstones in insertion order, the tail voids, used
+   becomes the live count, and the bucket region rebuilds
+   from the dense entries. Nothing allocates and nothing
+   releases, so no collection can observe a half-moved
+   entry; the rehash reads the string header cache. A
+   collection with no tombstones is already dense and
+   returns at once, which is what makes the dense-entries
+   boundary idempotent between removes. */
+static void collection_compact(FreyaValue *collection) {
+    size_t live = collection_count(collection);
+    size_t used = collection_used(collection);
     size_t stride = entry_stride(collection);
-    size_t bucket_count = collection_bucket_count(collection);
-    uint64_t *buckets = collection_buckets(collection);
-    size_t i;
+    FreyaValue *entries;
+    uint64_t *buckets;
+    size_t bucket_count;
+    size_t from;
+    size_t to = 0;
+    if (used == live) return;
+    entries = collection_entries(collection);
+    for (from = 0; from < used; from++) {
+        if (entry_is_tombstone(&entries[from * stride])) {
+            continue;
+        }
+        if (to != from) {
+            memcpy(&entries[to * stride],
+                   &entries[from * stride],
+                   stride * sizeof *entries);
+        }
+        to++;
+    }
+    memset(&entries[live * stride], 0,
+           (used - live) * stride * sizeof *entries);
+    collection_set_counts(collection, live, live);
+    collection_set_live_length(collection, live, stride);
+    bucket_count = collection_bucket_count(collection);
+    buckets = collection_buckets(collection);
     memset(buckets, 0, bucket_count * sizeof *buckets);
-    for (i = 0; i < count; i++) {
+    for (to = 0; to < live; to++) {
         buckets_insert_hash(
-            buckets, bucket_count, i,
-            freya_vm_hash_value(&collection_entries(collection)[i * stride]));
+            buckets, bucket_count, to,
+            freya_vm_hash_value(&entries[to * stride]));
+    }
+}
+
+/* The remove-side compaction trigger: past a small floor,
+   tombstones outnumbering live entries compact, so the
+   O(used) compaction is charged to more tombstones than
+   the live entries it keeps and used stays within twice
+   live plus the floor after any remove. */
+static void collection_maybe_compact(FreyaValue *collection) {
+    size_t live = collection_count(collection);
+    size_t used = collection_used(collection);
+    if (used >= 64 && used - live > live) {
+        collection_compact(collection);
     }
 }
 
@@ -725,12 +849,17 @@ static FreyaValue collection_insert(FreyaValue *collection,
    mutation. */
 static FreyaValue collection_clone_spine(const FreyaValue *collection) {
     size_t count = collection_count(collection);
+    size_t used = collection_used(collection);
     size_t stride = entry_stride(collection);
     FreyaValue clone =
         collection_new_sized(collection->kind, count, 1);
     size_t i;
-    for (i = 0; i < count; i++) {
+    for (i = 0; i < used; i++) {
         int existed;
+        if (entry_is_tombstone(
+                &collection_entries(collection)[i * stride])) {
+            continue;
+        }
         FreyaValue previous = collection_insert(
             &clone,
             freya_value_retain(
@@ -804,7 +933,9 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
     size_t at = (size_t)hash & mask;
     size_t step = 1;
     size_t count = collection_count(collection);
+    size_t used = collection_used(collection);
     size_t stride = entry_stride(collection);
+    size_t reuse = (size_t)-1;
     FreyaValue previous = freya_value_void();
     int rehashed = 0;
     /* Land the caller's hash in the key's header cache, so a
@@ -821,6 +952,15 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
         collection_probes++;
         if (slot == 0) {
             break;
+        }
+        if ((uint32_t)slot == 0) {
+            /* A bucket tombstone: the chain beyond it may
+               still hold the key, so the probe continues and
+               remembers the slot for placement. */
+            if (reuse == (size_t)-1) reuse = at;
+            at = (at + step) & mask;
+            step++;
+            continue;
         }
         position = (size_t)(uint32_t)slot - 1;
         if ((uint32_t)(slot >> 32) == (uint32_t)hash &&
@@ -843,10 +983,10 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
             collection_entries_capacity(collection);
         size_t grown_entries = entries_capacity;
         size_t grown_buckets = bucket_count;
-        if ((count + 1) * 10 > bucket_count * 7) {
+        if ((used + 1) * 10 > bucket_count * 7) {
             grown_buckets = bucket_count * 2;
         }
-        if (count * stride >= entries_capacity) {
+        if (used * stride >= entries_capacity) {
             /* An exactly sized empty backing has no entry
                slots to double. */
             grown_entries = entries_capacity == 0
@@ -863,20 +1003,23 @@ static FreyaValue collection_insert_hashed(FreyaValue *collection,
             rehashed = 1;
         }
     }
-    collection_entries(collection)[count * stride] = key;
+    /* The new entry appends at the used end, past every
+       tombstone: insertion order is append order, and entry
+       tombstone slots are reclaimed by compaction alone. */
+    collection_entries(collection)[used * stride] = key;
     if (collection->kind == FREYA_TYPE_MAP) {
-        collection_entries(collection)[count * stride + 1] = value;
+        collection_entries(collection)[used * stride + 1] = value;
     }
-    collection_set_live_length(collection, count + 1, stride);
-    collection->array->items[COLLECTION_COUNT].integer_value =
-        (int64_t)count + 1;
+    collection_set_live_length(collection, used + 1, stride);
+    collection_set_counts(collection, count + 1, used + 1);
     if (rehashed) {
         buckets_insert_hash(collection_buckets(collection),
                             collection_bucket_count(collection),
-                            count, hash);
+                            used, hash);
     } else {
-        buckets[at] = ((uint64_t)(uint32_t)hash << 32) |
-                      (uint32_t)(count + 1);
+        buckets[reuse == (size_t)-1 ? at : reuse] =
+            ((uint64_t)(uint32_t)hash << 32) |
+            (uint32_t)(used + 1);
     }
     return previous;
 }
@@ -888,42 +1031,47 @@ static FreyaValue collection_insert(FreyaValue *collection,
                                     freya_vm_hash_value(&key));
 }
 
-/* Removes key; returns the previous value (owned) or void with
-   *existed clear. Remaining entries keep insertion order. */
+/* Removes key; returns the previous value (owned) or void
+   with *existed clear. Remaining entries keep insertion
+   order without shifting: the entry and its bucket become
+   tombstones, and a compaction runs only when tombstones
+   outnumber live entries past the floor. */
 static FreyaValue collection_remove(FreyaValue *collection,
                                     const FreyaValue *key,
                                     int *existed) {
-    size_t position = collection_find(collection, key);
+    size_t bucket = 0;
+    size_t position = collection_find_hash(
+        collection, key, freya_vm_hash_value(key), &bucket);
     size_t count = collection_count(collection);
+    size_t used = collection_used(collection);
     size_t stride = entry_stride(collection);
     FreyaValue previous = freya_value_void();
     *existed = position != (size_t)-1;
     if (!*existed) return previous;
-    /* Save the removed entry, shift the survivors over it, and
-       void the tail before releasing the key: release can collect
-       synchronously, and a stale entry slot inside a cycle through
-       this collection would make trial deletion subtract the edge
-       twice. The previous value is returned owned, not released. */
+    /* Save the removed entry and tombstone its slots before
+       releasing the key: release can collect synchronously,
+       and a stale entry slot inside a cycle through this
+       collection would make trial deletion subtract the edge
+       twice. The previous value is returned owned, not
+       released. The shell is fully consistent - tombstoned,
+       or compacted when the trigger fires - before the
+       release, so a collection it triggers walks live
+       entries and tombstone no-ops only. */
     {
         FreyaValue removed_key =
             collection_entries(collection)[position * stride];
         if (collection->kind == FREYA_TYPE_MAP) {
             previous =
                 collection_entries(collection)[position * stride + 1];
+            collection_entries(collection)[position * stride + 1] =
+                freya_value_void();
         }
-        memmove(collection_entries(collection) + position * stride,
-                collection_entries(collection) +
-                    (position + 1) * stride,
-                (count - position - 1) * stride *
-                    sizeof *collection_entries(collection));
-        memset(collection_entries(collection) + (count - 1) * stride,
-               0, stride * sizeof *collection_entries(collection));
-        collection_set_live_length(collection, count - 1, stride);
-        collection->array->items[COLLECTION_COUNT].integer_value =
-            (int64_t)count - 1;
-        /* Rebuild before releasing the key, so the shell is
-           fully consistent if that release collects. */
-        collection_rebuild_buckets(collection);
+        collection_entries(collection)[position * stride] =
+            entry_tombstone();
+        collection_buckets(collection)[bucket] =
+            COLLECTION_BUCKET_TOMBSTONE;
+        collection_set_counts(collection, count - 1, used);
+        collection_maybe_compact(collection);
         freya_value_release(removed_key);
     }
     return previous;
@@ -960,15 +1108,17 @@ int freya_vm_collection_contains(const FreyaValue *collection,
 int freya_vm_collection_equal(const FreyaValue *left,
                               const FreyaValue *right) {
     size_t count = collection_count(left);
+    size_t used = collection_used(left);
     size_t stride = entry_stride(left);
     size_t i;
     if (left->kind != right->kind ||
         count != collection_count(right)) {
         return 0;
     }
-    for (i = 0; i < count; i++) {
+    for (i = 0; i < used; i++) {
         const FreyaValue *key =
             &collection_entries(left)[i * stride];
+        if (entry_is_tombstone(key)) continue;
         size_t position = collection_find(right, key);
         if (position == (size_t)-1) return 0;
         if (left->kind == FREYA_TYPE_MAP &&
@@ -1160,6 +1310,13 @@ size_t freya_vm_map_count(const FreyaValue *map) {
 }
 
 const FreyaValue *freya_vm_map_entries(const FreyaValue *map) {
+    /* The dense boundary: compaction preserves contents and
+       insertion order and moves entries only within their
+       own region, so the borrowed pointer and the live
+       count a caller pairs with it name exactly the live
+       entries. The shell is a mutable heap object behind
+       the borrowed value; no alias observes a difference. */
+    collection_compact((FreyaValue *)map);
     return collection_entries(map);
 }
 
@@ -1201,6 +1358,7 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
                                FreyaValue *result_out,
                                FreyaValue *updated_out) {
     size_t count;
+    size_t used;
     size_t stride;
     size_t i;
     int mutating = method == FREYA_CORE_MAP_INSERT ||
@@ -1220,6 +1378,7 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
         receiver = clone;
     }
     count = collection_count(&receiver);
+    used = collection_used(&receiver);
     stride = entry_stride(&receiver);
     switch (method) {
     case FREYA_CORE_MAP_GET: {
@@ -1272,24 +1431,36 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
     case FREYA_CORE_MAP_VALUES:
     case FREYA_CORE_SET_ELEMENTS: {
         size_t offset = method == FREYA_CORE_MAP_VALUES ? 1 : 0;
+        size_t at = 0;
         *result_out = freya_value_array(count);
-        for (i = 0; i < count; i++) {
-            result_out->array->items[i] = freya_value_retain(
+        for (i = 0; i < used; i++) {
+            if (entry_is_tombstone(
+                    &collection_entries(&receiver)[i * stride])) {
+                continue;
+            }
+            result_out->array->items[at++] = freya_value_retain(
                 collection_entries(&receiver)[i * stride + offset]);
         }
         break;
     }
-    case FREYA_CORE_MAP_ENTRIES:
+    case FREYA_CORE_MAP_ENTRIES: {
+        size_t at = 0;
         *result_out = freya_value_array(count);
-        for (i = 0; i < count; i++) {
-            FreyaValue pair = freya_value_tuple(2);
+        for (i = 0; i < used; i++) {
+            FreyaValue pair;
+            if (entry_is_tombstone(
+                    &collection_entries(&receiver)[i * 2])) {
+                continue;
+            }
+            pair = freya_value_tuple(2);
             pair.tuple_fields[0] = freya_value_retain(
                 collection_entries(&receiver)[i * 2]);
             pair.tuple_fields[1] = freya_value_retain(
                 collection_entries(&receiver)[i * 2 + 1]);
-            result_out->array->items[i] = pair;
+            result_out->array->items[at++] = pair;
         }
         break;
+    }
     case FREYA_CORE_SET_ADD: {
         int existed;
         FreyaValue previous = collection_insert(
@@ -1315,9 +1486,9 @@ int freya_vm_collection_method(FreyaVm *vm, FreyaCoreMethod method,
            stale-edge reason as collection_remove: a cycle through
            this collection must not lose a live member to a slot
            that no longer owns it. */
-        receiver.array->items[COLLECTION_COUNT].integer_value = 0;
+        collection_set_counts(&receiver, 0, 0);
         collection_set_live_length(&receiver, 0, stride);
-        for (i = 0; i < count * stride; i++) {
+        for (i = 0; i < used * stride; i++) {
             FreyaValue old = collection_entries(&receiver)[i];
             collection_entries(&receiver)[i] = freya_value_void();
             freya_value_release(old);
