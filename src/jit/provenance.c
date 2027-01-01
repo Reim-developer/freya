@@ -1131,8 +1131,10 @@ static void provenance_scan(Provenance *provenance,
                             .count) {
                     size_t count =
                         provenance->places[resolved.place].count;
+                    /* Clone at full size so the shift reads
+                       inside the allocation, then shrink. */
                     int32_t place = prov_place_clone(
-                        provenance, resolved.place, count - 1);
+                        provenance, resolved.place, count);
                     pushed = provenance->places[resolved.place]
                                  .elems[arg.const_int];
                     if (place >= 0) {
@@ -1144,6 +1146,7 @@ static void provenance_scan(Provenance *provenance,
                                 (count -
                                  (size_t)arg.const_int - 1) *
                                     sizeof *descriptor->elems);
+                        descriptor->count = count - 1;
                         written.place = place;
                     }
                 }

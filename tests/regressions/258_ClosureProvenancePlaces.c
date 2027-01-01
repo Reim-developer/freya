@@ -343,6 +343,14 @@ void test_regression_258_closure_provenance_places(void) {
         "\tBIND make_counter(100) TO counters AT 0\n"
         "\tprint((counters AT 0)())\n"
         "\tprint((counters AT 0)())\n"
+        "\tcounters.push(make_counter(300))\n"
+        "\tprint((counters AT 1)())\n"
+        "\tcounters.insert(0, make_counter(400))\n"
+        "\tprint((counters AT 0)())\n"
+        "\tprint((counters AT 1)())\n"
+        "\tprint((counters.remove(0).value_or("
+        "make_counter(0)))())\n"
+        "\tprint((counters AT 0)())\n"
         "\tMUTABLE VALUE VARIABLE holder: Holder = NEW "
         "Holder(bump: make_counter(10))\n"
         "\tprint(holder.bump())\n"
@@ -360,7 +368,8 @@ void test_regression_258_closure_provenance_places(void) {
         "\tprint((table AT \"a\")())\n"
         "\tprint((table AT \"a\")())\n"
         "END FUNCTION main\n",
-        "1\n101\n102\n11\n201\n21\n22\n31\n32\n");
+        "1\n101\n102\n301\n401\n103\n402\n104\n11\n201\n"
+        "21\n22\n31\n32\n");
 
     /* Dynamic values through every place: a parameter, an
        array element, a structure field, a factory return,
