@@ -261,6 +261,7 @@ void test_regression_276_heap_snapshot_bound(void);
 void test_regression_277_bulk_teardown_struct_enum(void);
 void test_regression_278_bulk_teardown_nested_container(void);
 void test_regression_279_nested_inner_dynamic(void);
+void test_regression_280_bulk_retain_wide_payload(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -524,5 +525,6 @@ int main(void) {
     RUN_TEST(test_regression_277_bulk_teardown_struct_enum);
     RUN_TEST(test_regression_278_bulk_teardown_nested_container);
     RUN_TEST(test_regression_279_nested_inner_dynamic);
+    RUN_TEST(test_regression_280_bulk_retain_wide_payload);
     return UNITY_END();
 }
