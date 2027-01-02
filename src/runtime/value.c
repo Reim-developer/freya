@@ -583,22 +583,62 @@ FreyaValue freya_value_array_raw(size_t length) {
 
 void freya_value_array_reserve(FreyaValue *value, size_t min_capacity) {
     FreyaArray *array = value->array;
+    size_t tail = freya_value_array_tail_count(value);
+    size_t usable = array->capacity - tail;
     size_t capacity;
+    size_t total;
+    uintptr_t old_tail;
     FreyaArray *grown;
-    if (array->capacity >= min_capacity) {
+    if (usable >= min_capacity) {
         return;
     }
-    capacity = grown_capacity(array->capacity, min_capacity);
-    charge_bytes((capacity - array->capacity) * sizeof(FreyaValue));
+    capacity = grown_capacity(usable, min_capacity);
+    total = capacity + tail;
+    old_tail = (uintptr_t)(array->items + usable);
+    charge_bytes((total - array->capacity) * sizeof(FreyaValue));
     {
         uintptr_t from_address = (uintptr_t)array;
         grown = (FreyaArray *)runtime_xrealloc(
-            array, sizeof *grown + capacity * sizeof(FreyaValue));
+            array, sizeof *grown + total * sizeof(FreyaValue));
         /* Slots past length stay unspecified; see
            freya_value_array_with_capacity. */
         freya_gc_on_array_move(from_address, grown);
     }
-    grown->capacity = capacity;
+    if (tail > 0) {
+        /* The fused payload tail moves past the new usable
+           capacity, and every fused element naming a slot
+           in the old tail is repointed at the moved slot.
+           The old tail range is named by address from
+           before the reallocation, which may have moved
+           the whole allocation: an element payload pointer
+           still holds its old address until it is
+           repointed here. Only a direct element can name
+           a tail slot: an element moved out or promoted
+           to a reference place materialized a private
+           slot before it escaped the items, and a
+           copy-on-write spine copy carries no tail. */
+        size_t i;
+        memmove(grown->items + capacity,
+                grown->items + usable,
+                tail * sizeof *grown->items);
+        for (i = 0; i < grown->length; i++) {
+            FreyaValue *item = &grown->items[i];
+            uintptr_t payload;
+            if (!freya_value_enum_is_fused(item)) {
+                continue;
+            }
+            payload = (uintptr_t)item->enum_payload;
+            if (payload >= old_tail &&
+                payload <
+                    old_tail + tail * sizeof *grown->items) {
+                item->enum_payload =
+                    grown->items + capacity +
+                    (payload - old_tail) /
+                        sizeof *grown->items;
+            }
+        }
+    }
+    grown->capacity = total;
     value->array = grown;
 }
 
@@ -918,6 +958,33 @@ FreyaValue freya_value_tuple_fused(
                 storage + 1 + count, NULL);
     freya_gc_on_allocation();
     return tuple;
+}
+
+FreyaValue freya_value_array_fused(
+    const FreyaIrEnumDecl *const *enums, size_t enum_count,
+    const FreyaValue *values, const uint8_t *operands,
+    uint16_t count) {
+    uint16_t fused = fused_count_clamped(operands);
+    /* Capacity counts the usable slots and the fused tail
+       together, so the pool class and the byte accounting
+       name the whole allocation; the tail sits in the last
+       fused slots, past the usable capacity growth and
+       the inline push spare check would otherwise write
+       into. The value records the tail count under its
+       tag, and every copy of the value carries it. */
+    FreyaValue result = freya_value_array_with_capacity(
+        count, (size_t)count + fused);
+    memcpy(result.array->items, values,
+           (size_t)count * sizeof *result.array->items);
+    fused_apply(operands, fused, enums, enum_count, count,
+                values, result.array->items, count,
+                result.array->items +
+                    (result.array->capacity - fused),
+                NULL);
+    if (fused > 0) {
+        result.value_aux = FREYA_ARRAY_TAIL_TAG | fused;
+    }
+    return result;
 }
 
 FreyaValue freya_value_enum_fused(
@@ -1872,7 +1939,8 @@ static inline int release_bulk_bare_container(
     return (value.kind == FREYA_TYPE_ARRAY ||
             value.kind == FREYA_TYPE_MAP ||
             value.kind == FREYA_TYPE_SET) &&
-           value.value_aux == 0 &&
+           (value.value_aux == 0 ||
+            freya_value_array_tail_count(&value) > 0) &&
            value.array->refcount == 1 &&
            (value.array->gc_color == FREYA_GC_BLACK ||
             value.array->gc_color == FREYA_GC_PURPLE) &&

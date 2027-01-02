@@ -285,8 +285,9 @@ static size_t map_index(const size_t *map, size_t count, size_t index) {
    domains are the ones the compiler emits: CALL, CALL_METHOD,
    and MAKE_CLOSURE carry a function index; BUILD_STRUCT a struct
    index; BUILD_STRUCT_FUSED a struct index and an enum index
-   per fused field; BUILD_TUPLE_FUSED an enum index per fused
-   element; BUILD_ENUM_FUSED an enum index, a payload struct
+   per fused field; BUILD_TUPLE_FUSED and
+   BUILD_ARRAY_FUSED an enum index per fused element;
+   BUILD_ENUM_FUSED an enum index, a payload struct
    index unless the payload is a tuple, and an enum index per
    fused field or element; BUILD_ENUM and ITER_NEXT an enum
    index; MAKE_ITERATOR
@@ -343,7 +344,8 @@ static void remap_range(uint8_t *code, const FreyaChunk *chunk,
             }
             break;
         }
-        case FREYA_OPCODE_BUILD_TUPLE_FUSED: {
+        case FREYA_OPCODE_BUILD_TUPLE_FUSED:
+        case FREYA_OPCODE_BUILD_ARRAY_FUSED: {
             uint16_t fused = read_u16_at(code, offset + 3);
             uint16_t i;
             for (i = 0; i < fused; i++) {

@@ -2589,9 +2589,10 @@ static int emit_core_method_push_inline(Gen *gen,
     EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xc0, FREYA_TYPE_ARRAY);
     /* cmp dword [r12-64], array (receiver) */
     helper[helper_count++] = emit_jcc(gen, 0x85);
-    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xc4, 0x01);
-    /* cmp dword [r12-60], SHARED (shell, not spine) */
-    helper[helper_count++] = emit_jcc(gen, 0x84);
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xc4, 0x00);
+    /* cmp dword [r12-60], 0 (SHARED shell or fused tail:
+       the spare slots are not all usable, helper) */
+    helper[helper_count++] = emit_jcc(gen, 0x85);
     EMIT(gen, 0x49, 0x8b, 0x44, 0x24, 0xc8);
     /* mov rax, [r12-56] (array object) */
     EMIT(gen, 0x48, 0x83, 0x38, 0x02);
@@ -5507,8 +5508,9 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         case FREYA_OPCODE_BUILD_TUPLE_FUSED:
+        case FREYA_OPCODE_BUILD_ARRAY_FUSED:
         case FREYA_OPCODE_BUILD_ENUM_FUSED: {
-            int tuple = opcode == FREYA_OPCODE_BUILD_TUPLE_FUSED;
+            int tuple = opcode != FREYA_OPCODE_BUILD_ENUM_FUSED;
             uint16_t count = freya_jit_read_u16(
                 chunk, offset + (tuple ? 1 : 7));
             if (inlined != NULL) {
@@ -5535,7 +5537,10 @@ FreyaJitCode *freya_jit_compile_general(
                    list. */
                 emit_sp_call_struct(
                     &gen,
-                    (uintptr_t)(tuple
+                    (uintptr_t)(opcode ==
+                                        FREYA_OPCODE_BUILD_ARRAY_FUSED
+                                    ? &freya_jit_build_array_fused
+                                : tuple
                                     ? &freya_jit_build_tuple_fused
                                     : &freya_jit_build_enum_fused),
                     (uintptr_t)program,

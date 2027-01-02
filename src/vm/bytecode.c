@@ -142,6 +142,7 @@ size_t freya_bytecode_instruction_length(const FreyaChunk *chunk,
         break;
     }
     case FREYA_OPCODE_BUILD_TUPLE_FUSED:
+    case FREYA_OPCODE_BUILD_ARRAY_FUSED:
         if (offset + 5 > chunk->count) {
             return 0;
         }

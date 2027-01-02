@@ -614,7 +614,8 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         delta = 1 - (long)count;
         break;
     }
-    case FREYA_OPCODE_BUILD_TUPLE_FUSED: {
+    case FREYA_OPCODE_BUILD_TUPLE_FUSED:
+    case FREYA_OPCODE_BUILD_ARRAY_FUSED: {
         uint16_t count = freya_jit_read_u16(chunk, offset + 1);
         if (!fused_descriptors_ok(program, chunk, offset + 3,
                                   count, 0)) {

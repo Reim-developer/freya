@@ -145,7 +145,8 @@
     X(ENUM_TAG_PATH, PATH)                                                \
     X(BUILD_STRUCT_FUSED, STRUCT_FUSED)                                   \
     X(BUILD_TUPLE_FUSED, TUPLE_FUSED)                                     \
-    X(BUILD_ENUM_FUSED, ENUM_FUSED)
+    X(BUILD_ENUM_FUSED, ENUM_FUSED)                                       \
+    X(BUILD_ARRAY_FUSED, ARRAY_FUSED)
 
 typedef enum {
 #define FREYA_OPCODE_ENUM(name, operand) FREYA_OPCODE_##name,

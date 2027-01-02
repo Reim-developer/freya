@@ -123,6 +123,24 @@
  *   count in its padding word, the enumeration slot
  *   leading the tail, so the structure release pools
  *   fields, slot, and fused tails together.
+ * - An array built directly with wider-payload
+ *   enumeration elements fuses at most sixteen of
+ *   their payload slots into the tail of its own
+ *   allocation, past the usable capacity: the array
+ *   value records the tail count under
+ *   FREYA_ARRAY_TAIL_TAG in value_aux, capacity counts
+ *   usable and tail slots together so pooling and
+ *   byte accounting stay exact, and growth moves the
+ *   tail past the new usable capacity and repoints
+ *   every fused element at its moved slot. A retained
+ *   copy of the array shares the spine and its tail
+ *   exactly as it shares the items; a copy-on-write
+ *   spine copy retains each element into its own
+ *   storage and carries no tail. An element moved out
+ *   of the array, or promoted to a reference place,
+ *   materializes a private payload slot before it
+ *   escapes, so no tail slot is ever pooled or moved
+ *   under a live enumeration outside the items.
  * - A tuple built by freya_value_tuple_array shares one
  *   slab allocation with its sibling tuples: the slab
  *   header slot carries a reference count of the tuples
@@ -220,6 +238,14 @@ typedef struct FreyaArray FreyaArray;
    instead of decoding a kind no payload can have. */
 #define FREYA_ENUM_FUSED_PAYLOAD UINT32_MAX
 
+/* The value_aux tag of a bare array whose allocation
+   carries fused enumeration payload slots in its tail,
+   past the usable capacity; the low five bits are the
+   tail count, at most sixteen. The bare form carries
+   zero and the SHARED form FREYA_VALUE_SHARED, so the
+   tag never collides with either. */
+#define FREYA_ARRAY_TAIL_TAG 0xA0000000u
+
 /* Tagged value: scalars are stored inline, strings and arrays are
    heap objects, and a struct value owns its field array. The union
    keeps stack copies small; kind says which member is active. */
@@ -240,7 +266,9 @@ typedef struct FreyaValue {
        field slots past it. For
        a tuple it is the slot distance from the fields
        back to a shared slab header, zero for an ordinary
-       tuple. Native code that synthesizes a scalar
+       tuple. For a bare array it is zero, or
+       FREYA_ARRAY_TAIL_TAG with the fused tail count in
+       the low bits. Native code that synthesizes a scalar
        writes kind and the payload word and may leave
        this field stale, which is why every reader
        checks kind first. Constructors zero it through
@@ -358,6 +386,20 @@ static inline const FreyaValue *freya_array_items(
     return freya_array_backing(value)->array->items;
 }
 
+/* The fused payload tail count of a bare array value,
+   zero for an ordinary or SHARED array. The tail slots
+   are the last slots of the allocation, past the usable
+   capacity capacity minus this count. */
+static inline size_t freya_value_array_tail_count(
+    const FreyaValue *value) {
+    if (value->kind != FREYA_TYPE_ARRAY ||
+        (value->value_aux & 0xFFFFFFE0u) !=
+            FREYA_ARRAY_TAIL_TAG) {
+        return 0;
+    }
+    return value->value_aux & 0x1Fu;
+}
+
 
 /* Scalar constructors are inline: they run per bytecode
    instruction in the VM hot loop. */
@@ -459,8 +501,10 @@ FreyaValue freya_value_array_with_capacity(size_t length,
    move: every other copy of the value must already be accounted
    for by the caller (the copy-on-write uniqueness proof in the
    VM), and the collector's root buffer is updated here. Slots
-   past length are unspecified. A no-op when capacity already
-   suffices. */
+   past length are unspecified. A fused payload tail moves
+   past the new usable capacity and every fused element is
+   repointed at its moved tail slot. A no-op when the usable
+   capacity already suffices. */
 void freya_value_array_reserve(FreyaValue *value, size_t min_capacity);
 /* Consumes both operands. When left is uniquely owned
    (refcount 1) the bytes are appended in place, growing capacity
@@ -507,6 +551,27 @@ FreyaValue freya_value_struct_fused(
    cannot build a fused enum that points outside the
    allocation. */
 FreyaValue freya_value_tuple_fused(
+    const FreyaIrEnumDecl *const *enums, size_t enum_count,
+    const FreyaValue *values, const uint8_t *operands,
+    uint16_t count);
+/* Builds an array from count stack values in order,
+   fusing wider-payload enum elements into the tail of
+   the array allocation, past the usable capacity.
+   Operands is the BUILD_ARRAY_FUSED operand list after
+   the count: a u16 fused count (at most 16), then per
+   fused element a u16 stack position, a u16 enum index
+   into enums, and a u16 variant, exactly as
+   freya_value_tuple_fused reads them. The value at a
+   fused position is the enum payload itself; it moves
+   into the tail slot and the element receives the
+   fused enum. Every other value moves into its element
+   exactly as BUILD_ARRAY moves it. A descriptor naming
+   a position, enum, or variant out of range, or a
+   repeated position, is ignored and its value moves as
+   an ordinary element, so hostile bytecode cannot
+   build a fused enum that points outside the
+   allocation. */
+FreyaValue freya_value_array_fused(
     const FreyaIrEnumDecl *const *enums, size_t enum_count,
     const FreyaValue *values, const uint8_t *operands,
     uint16_t count);

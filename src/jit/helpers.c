@@ -396,6 +396,10 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
         freya_vm_op_build_tuple_fused(vm, chunk,
                                       (size_t)offset + 3, first);
         break;
+    case FREYA_OPCODE_BUILD_ARRAY_FUSED:
+        freya_vm_op_build_array_fused(vm, chunk,
+                                      (size_t)offset + 3, first);
+        break;
     case FREYA_OPCODE_BUILD_ENUM_FUSED:
         freya_vm_op_build_enum_fused(vm, chunk,
                                      (size_t)offset + 5, first,
@@ -936,6 +940,15 @@ void freya_jit_build_tuple_fused(FreyaValue *sp,
                                  const uint8_t *operands,
                                  uint16_t count) {
     sp[-(int)count] = freya_value_tuple_fused(
+        (const FreyaIrEnumDecl *const *)program->enums,
+        program->enum_count, sp - count, operands + 2, count);
+}
+
+void freya_jit_build_array_fused(FreyaValue *sp,
+                                 const FreyaCompiledProgram *program,
+                                 const uint8_t *operands,
+                                 uint16_t count) {
+    sp[-(int)count] = freya_value_array_fused(
         (const FreyaIrEnumDecl *const *)program->enums,
         program->enum_count, sp - count, operands + 2, count);
 }

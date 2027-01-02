@@ -250,7 +250,8 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                         program->functions[index].name, argc, slot);
                 break;
             }
-            case FREYA_OPCODE_BUILD_TUPLE_FUSED: {
+            case FREYA_OPCODE_BUILD_TUPLE_FUSED:
+            case FREYA_OPCODE_BUILD_ARRAY_FUSED: {
                 uint16_t count = peek_u16(chunk, offset);
                 uint16_t fused = peek_u16(chunk, offset + 2);
                 size_t i;

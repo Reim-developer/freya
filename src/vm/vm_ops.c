@@ -437,6 +437,16 @@ void freya_vm_op_load_reference_path(FreyaVm *vm, size_t base,
         if (slot->kind == FREYA_TYPE_CELL) {
             slot = &slot->array->items[0];
         }
+        /* A fused enumeration promoted to a reference
+           place escapes the allocation its payload slot
+           is fused into - an array tail above all, which
+           growth moves and release pools - so it
+           materializes a private slot before the cell
+           wraps it, exactly as a take materializes it
+           before it escapes. */
+        if (freya_value_enum_is_fused(slot)) {
+            freya_value_enum_materialize_payload(slot);
+        }
         if (slot->kind != FREYA_TYPE_REFERENCE) {
             FreyaValue cell =
                 freya_value_heap(FREYA_TYPE_REFERENCE, 1);
@@ -1657,6 +1667,19 @@ void freya_vm_op_build_tuple(FreyaVm *vm, uint16_t count) {
            count * sizeof *tuple.tuple_fields);
     vm->stack_count -= count;
     freya_vm_push(vm, tuple);
+}
+
+void freya_vm_op_build_array_fused(FreyaVm *vm,
+                                   const FreyaChunk *chunk,
+                                   size_t operands_offset,
+                                   uint16_t count) {
+    FreyaValue array = freya_value_array_fused(
+        (const FreyaIrEnumDecl *const *)vm->program->enums,
+        vm->program->enum_count,
+        vm->stack + vm->stack_count - count,
+        chunk->code + operands_offset, count);
+    vm->stack_count -= count;
+    freya_vm_push(vm, array);
 }
 
 void freya_vm_op_build_tuple_fused(FreyaVm *vm,
