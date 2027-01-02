@@ -318,6 +318,19 @@ the current forms.
   lands in the copy alone, and a value moved out
   keeps every slab it names alive through its own
   release.
+- The fused payload tail holds thirty-one slots, the
+  whole count its five-bit record names, instead of
+  sixteen: a wide enumeration array, tuple, or
+  structure construction, its retained copy, a
+  copy-on-write spine copy, and a `keys()`,
+  `values()`, or `entries()` snapshot fuse every
+  wider-payload enumeration slot up to the
+  thirty-first into the containing allocation
+  instead of paying a private slot past the
+  sixteenth. Values, evaluation order, and ownership
+  are unchanged: growth moves the tail and repoints
+  every fused element, and a value moved out
+  materializes a private slot before it escapes.
 - A `map` or `and_then` callback reached through a
   variable, a factory, a parameter, or a container read
   names its payload candidate however many such callers

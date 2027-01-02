@@ -273,7 +273,7 @@ typedef struct {
 } Analyze;
 
 /* The fused descriptor list of a fused construction,
-   at the fused count operand: between one and sixteen
+   at the fused count operand: between one and thirty-one
    descriptors, each naming a stack position below
    count, an enum, and a variant of it, with no
    repeated position. The tuple form of BUILD_ENUM_FUSED
@@ -286,7 +286,7 @@ static int fused_descriptors_ok(
     uint16_t fused = freya_jit_read_u16(chunk, offset);
     size_t i;
     size_t j;
-    if (fused > 16 || fused > count ||
+    if (fused > 31 || fused > count ||
         (fused == 0 && !allow_empty)) {
         return 0;
     }

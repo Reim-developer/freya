@@ -726,7 +726,7 @@ FreyaValue freya_value_struct_fused(
     const FreyaIrEnumDecl *const *enums, size_t enum_count,
     const FreyaValue *values, const uint8_t *operands,
     uint16_t count) {
-    /* The compiler fuses at most 16 fields; a larger fused
+    /* The compiler fuses at most 31 fields; a larger fused
        count in hostile bytecode is clamped so the tail
        allocation stays bounded, and descriptors past the
        clamp move as ordinary fields. */
@@ -735,8 +735,8 @@ FreyaValue freya_value_struct_fused(
     size_t fields = decl->fields.count;
     size_t i;
     size_t j;
-    if (fused > 16) {
-        fused = 16;
+    if (fused > 31) {
+        fused = 31;
     }
     value.kind = FREYA_TYPE_STRUCT;
     value.value_aux = fused;
@@ -988,13 +988,13 @@ int freya_runtime_pool_struct_storage(FreyaValue value) {
 }
 
 /* The fused count of a fused construction operand
-   list, clamped to the sixteen the compiler fuses at
+   list, clamped to the thirty-one the compiler fuses at
    most, so a larger count in hostile bytecode keeps
    the tail allocation bounded and descriptors past
    the clamp move as ordinary values. */
 static uint16_t fused_count_clamped(const uint8_t *operands) {
     uint16_t fused = fused_read_u16(operands, 0);
-    return fused > 16 ? 16 : fused;
+    return fused > 31 ? 31 : fused;
 }
 
 /* Lands every fused descriptor of one construction in
@@ -1592,7 +1592,7 @@ retain_enum_tuple_slab(FreyaValue value, FreyaValue payload,
        enumeration level spending one level as
        before. A range or nested-enumeration field
        fuses its payload slot into the slab tail
-       past the fields, at most sixteen, exactly
+       past the fields, at most thirty-one, exactly
        as a retained tuple copy fuses it below:
        the slab pools whole at the tuple release,
        tail included, and the fused marker keeps
@@ -1604,7 +1604,7 @@ retain_enum_tuple_slab(FreyaValue value, FreyaValue payload,
     TupleSlab *slab;
     FreyaValue tuple = freya_value_void();
     FreyaValue fused_enum = freya_value_void();
-    for (i = 0; i < fields && fused < 16; i++) {
+    for (i = 0; i < fields && fused < 31; i++) {
         if (freya_value_enum_tail_candidate(
                 &payload.tuple_fields[i])) {
             fused++;
@@ -1782,7 +1782,7 @@ static FreyaValue retain_bulk(FreyaValue value, int depth) {
     fields = value.kind == FREYA_TYPE_TUPLE
                  ? value.tuple_fields
                  : value.struct_fields;
-    /* The fused tail holds at most the sixteen slots
+    /* The fused tail holds at most the thirty-one slots
        fused construction fuses; a candidate field past
        the cap retains into its slab or private slot at
        its turn. A structure fuses every wider-payload
@@ -1790,7 +1790,7 @@ static FreyaValue retain_bulk(FreyaValue value, int depth) {
        and nested-enumeration fields, whose payloads
        have no field allocation for a slab to absorb
        the slot into. */
-    for (i = 0; i < count && fused < 16; i++) {
+    for (i = 0; i < count && fused < 31; i++) {
         if (value.kind == FREYA_TYPE_STRUCT
                 ? retain_fused_candidate(fields[i])
                 : freya_value_enum_tail_candidate(

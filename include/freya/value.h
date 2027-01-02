@@ -69,11 +69,11 @@
  *   materializes a private slot before the enum
  *   escapes, so no tail slot is ever pooled under a
  *   live enum. A retained structure copy fuses at most
- *   sixteen such fields into its tail, as construction
+ *   thirty-one such fields into its tail, as construction
  *   does; a wider field past the cap retains into the
  *   slab below or a private slot, and a copy past the
  *   bulk depth bound keeps the worklist private slots.
- *   A retained tuple copy fuses at most sixteen
+ *   A retained tuple copy fuses at most thirty-one
  *   range or nested-enumeration fields the same way,
  *   into the tail of a slab allocation whose header
  *   the tuple names in value_aux, so the tuple
@@ -82,7 +82,7 @@
  *   its own slab, one allocation either way. A tuple
  *   built directly with wider-payload enumeration
  *   elements fuses every such element, at most
- *   sixteen, into the same slab tail at construction,
+ *   thirty-one, into the same slab tail at construction,
  *   a structure or tuple payload included: the
  *   payload construction still allocates its fields,
  *   and only the enumeration slot joins the tuple
@@ -118,13 +118,13 @@
  *   construction takes the same slab at construction,
  *   and a wider-payload enumeration element or field
  *   of that payload construction fuses into the slab
- *   tail past the payload fields, at most sixteen:
+ *   tail past the payload fields, at most thirty-one:
  *   a structure slab then records one plus the fused
  *   count in its padding word, the enumeration slot
  *   leading the tail, so the structure release pools
  *   fields, slot, and fused tails together.
  * - An array built directly with wider-payload
- *   enumeration elements fuses at most sixteen of
+ *   enumeration elements fuses at most thirty-one of
  *   their payload slots into the tail of its own
  *   allocation, past the usable capacity: the array
  *   value records the tail count under
@@ -137,7 +137,7 @@
  *   exactly as it shares the items; a copy-on-write
  *   spine copy, and a keys, values, or elements
  *   snapshot, carries the same tail into the fresh
- *   allocation, fusing at most sixteen range or
+ *   allocation, fusing at most thirty-one range or
  *   nested-enumeration elements in destination order
  *   whether the source held them fused or behind
  *   private slots, and retaining every other element
@@ -281,21 +281,21 @@ typedef struct FreyaArray FreyaArray;
 /* The value_aux tag of a bare array whose allocation
    carries fused enumeration payload slots in its tail,
    past the usable capacity; the low five bits are the
-   tail count, at most sixteen. The bare form carries
+   tail count, at most thirty-one. The bare form carries
    zero and the SHARED form FREYA_VALUE_SHARED, so the
    tag never collides with either. */
 #define FREYA_ARRAY_TAIL_TAG 0xA0000000u
 
 /* The fused payload tail bound of a bare array, the
    construction bound every tail-fusing copy shares. */
-#define FREYA_ARRAY_TAIL_MAX 16u
+#define FREYA_ARRAY_TAIL_MAX 31u
 
 /* The value_aux tag of a structure whose fields live in
    a slab shared with its sibling structures (see the
    ownership note above); the low thirty-one bits are
    the slot distance from the fields back to the slab
    header. An ordinary structure records a fused tail
-   count there instead, at most seventeen, so the tag
+   count there instead, at most thirty-two, so the tag
    never collides with it. */
 #define FREYA_STRUCT_SLAB_TAG 0x80000000u
 
@@ -586,7 +586,7 @@ FreyaValue freya_value_struct(const FreyaIrStructDecl *decl);
    of the field array allocation. Operands is the
    BUILD_STRUCT_FUSED operand list after the structure
    index and count: count u16 destination field indexes,
-   a u16 fused count (at most 16), then per fused field a
+   a u16 fused count (at most 31), then per fused field a
    u16 stack position, a u16 enum index into enums, and
    a u16 variant. The value at a fused position is the
    enum payload itself; it moves into the tail slot and
@@ -607,7 +607,7 @@ FreyaValue freya_value_struct_fused(
    the tuple slab allocation - header, fields, tail -
    the slab a retained tuple copy builds. Operands is
    the BUILD_TUPLE_FUSED operand list after the count:
-   a u16 fused count (at most 16), then per fused
+   a u16 fused count (at most 31), then per fused
    element a u16 stack position, a u16 enum index into
    enums, and a u16 variant. The value at a fused
    position is the enum payload itself; it moves into
@@ -627,7 +627,7 @@ FreyaValue freya_value_tuple_fused(
    fusing wider-payload enum elements into the tail of
    the array allocation, past the usable capacity.
    Operands is the BUILD_ARRAY_FUSED operand list after
-   the count: a u16 fused count (at most 16), then per
+   the count: a u16 fused count (at most 31), then per
    fused element a u16 stack position, a u16 enum index
    into enums, and a u16 variant, exactly as
    freya_value_tuple_fused reads them. The value at a
@@ -652,7 +652,7 @@ FreyaValue freya_value_array_fused(
    for a structure - the slab a retained enumeration
    copy builds. A NULL struct_decl is the tuple form:
    values are the tuple elements in order and operands
-   is a u16 fused count (at most 16) and its triples,
+   is a u16 fused count (at most 31) and its triples,
    exactly as freya_value_tuple_fused reads them, the
    fused element payloads landing in the slab tail.
    Otherwise values are structure field values in
