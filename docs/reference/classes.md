@@ -8,7 +8,7 @@ copies by value on assignment, argument passing, and return, its
 fields are retained and released with the ordinary structure rules,
 and cycles through it are collected by the ordinary cycle
 collector. The shared, dynamically dispatched form is `SHARED DYNAMIC Trait`,
-whose values alias like arrays.
+whose copies alias the same concrete value.
 
 ```freya run
 PRIVATE CLASS Counter:
@@ -100,8 +100,8 @@ value.
 ## Visibility
 
 Every field, method, property, static method, and constructor
-declares its visibility explicitly: `PUBLIC` or `PRIVATE`, with
-no default. A private class member is accessible only from
+declares its visibility tier explicitly, with no default; see
+[Declarations](declarations.md#visibility). A private class member is accessible only from
 inside the same class body, including its constructor, static
 methods, properties, and closures written there. A trait implement
 for the class and a separate inherent implement do not gain private

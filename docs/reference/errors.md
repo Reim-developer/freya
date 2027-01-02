@@ -164,9 +164,6 @@ expected integer, found string
 
 Exhaustiveness failures name a witness pattern, bound violations
 name the type and the bound, and import cycles name the cycle.
-Generic instantiation is bounded (512 distinct instantiations,
-type nesting depth 32) so recursive expansion is a compile-time
-error, never a hang.
 
 Warnings use the same rendering with a `warning[CODE]`
 header and do not prevent building or running: `W2002` for a

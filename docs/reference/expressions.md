@@ -260,17 +260,13 @@ be passed by name.
 
 ## Match expressions
 
-`MATCH` as an expression takes `CASE IMMUTABLE VALUE pattern THEN value` arms over a
-scrutinee of any type. Patterns nest: variant patterns, tuple
-patterns, structure patterns, literal patterns, integer range
-patterns, binding patterns, at-patterns (`name @ pattern`), and
-`_`. An arm may carry a guard, `CASE IMMUTABLE VALUE pattern IF condition THEN
-value`, checked with the pattern bindings in scope. Matching is
-exhaustive and unreachable arms are type errors. All arms must
-have the same type. The statement form takes `CASE IMMUTABLE VALUE pattern THEN
-expression` inline arms and `CASE pattern:` block arms ending in
-`END`. The full pattern rules are in
-[Declarations](declarations.md#patterns).
+`MATCH` as an expression takes `CASE pattern THEN value` arms
+over a scrutinee of any type. An arm may carry a guard,
+`CASE pattern IF condition THEN value`. Matching is exhaustive,
+unreachable arms are type errors, and all arms must have the
+same type. The full pattern rules are in
+[Declarations](declarations.md#patterns), and the statement
+form in [Statements](statements.md#match-statements).
 
 ## Propagation
 
@@ -326,16 +322,17 @@ See [Asynchronous and await](../guide/asynchronous.md) and
 
 ## Deliberately absent operators
 
-- Identity `is`: there is no separate identity operator.
-  `EQUAL` and `NOT EQUAL` compare place identity when at least one
-  operand is a reference place; see
+- A separate identity operator: `EQUAL` and `NOT EQUAL`
+  compare place identity when at least one operand is a
+  reference place; see
   [Memory and sharing](memory.md#reference-binding).
 - Chained comparisons: write `1 LESS THAN x AND x LESS THAN 10`.
-- Elvis and null-coalescing (`?:`, `??`): there is no null;
-  `Maybe` with `MATCH` is the explicit form.
-- Spaceship comparison (`LESS THAN OR EQUAL GREATER THAN`): no ordering type exists to return.
-- Unsigned or logical right shift (`>>>`) for `integer`: the arithmetic
-  shift is the one shift. Unsigned types shift logically with `>>`.
+- A null-coalescing operator: there is no null; `Maybe` with
+  `MATCH` is the explicit form.
+- A three-way comparison operator: no ordering type exists to
+  return.
+- A logical right shift for `integer`: the arithmetic shift is
+  the one shift. Unsigned types shift logically with `>>`.
 - Compound assignment as an expression: assignment is a statement,
   keeping side effects explicit. Operator overloading exists only
   through the builtin traits; there are no user-defined operators.

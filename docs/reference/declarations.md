@@ -252,17 +252,15 @@ trees. It may be `PUBLIC` and imported. The declared name is the
 registration name and is global across modules, so the same
 native name declared in two modules is an error. A native function
 must not be generic, and its parameters must not be variadic,
-defaulted, or `VARIABLE`. Calling one nobody registered is the
-runtime error `NATIVE FUNCTION is NOT registered` at the call
-site. The registration contract is specified
+defaulted, or mutable. Calling one nobody registered is a
+runtime error naming the function at the call site. The registration contract is specified
 in [FFI and embedding](../guide/ffi-and-embedding.md).
 
 A generator function is declared `GENERATOR FUNCTION` (with
 `PUBLIC` or `PRIVATE`, and generic, with default, named, and variadic parameters
 like any function). It must return `Iterator OF T` and the `YIELD`
-operand must have type `T`. Calling one runs no body code. A
-generator used as a value has the ordinary function type
-`ANONYMOUS FUNCTION (params) RETURNS IMMUTABLE VALUE Iterator OF T`.
+operand must have type `T`. Calling one runs no body code. A generator used as a value has the ordinary function type
+`Function(params) RETURNS IMMUTABLE VALUE Iterator OF T`.
 
 ### Overloading
 
@@ -272,7 +270,7 @@ and one module, each declared with the `OVERLOAD` marker
 after the visibility (and after `STATIC` for a static
 method) and before the optional `ASYNCHRONOUS` or `GENERATOR`
 prefix: `PUBLIC OVERLOAD FUNCTION render(IMMUTABLE VALUE value: integer) RETURNS IMMUTABLE VALUE string:`, `PUBLIC OVERLOAD ASYNCHRONOUS FUNCTION fetch(IMMUTABLE VALUE value: integer)
-RETURNS Future OF integer:`, `PUBLIC STATIC OVERLOAD FUNCTION make(IMMUTABLE VALUE value:
+RETURNS IMMUTABLE VALUE Future OF integer:`, `PUBLIC STATIC OVERLOAD FUNCTION make(IMMUTABLE VALUE value:
 integer) RETURNS IMMUTABLE VALUE integer:`. A multi-file module is one module for this
 rule. No other module can extend the set, and a plain
 function or method sharing the set name is an error
@@ -495,6 +493,8 @@ still dispatch the `Iterator` implement. A private inherent
 container method is accessible only from its declaring module,
 as for a structure receiver.
 
+## Capture rules
+
 An anonymous function captures only the bindings its capture
 list names, each with the exact mode of its outer binding:
 `CAPTURE IMMUTABLE VALUE total, MUTABLE VALUE count` before
@@ -552,11 +552,12 @@ scrutinee of any type. Patterns nest:
   variant, must declare the shadow with `SHADOW`, as in
   `CASE Circle(IMMUTABLE VALUE SHADOW Circle):`. Bindings are
   immutable, each name binds at most once per pattern, and bindings
-  may be captured by lambdas in the guard and arm. There are no
+  may be captured by anonymous functions in the guard and arm. There are no
   or-patterns, array patterns, or constant patterns.
 
-An arm may carry a guard: `pattern IF condition THEN value` or
-`pattern if condition:` in statement form. The guard is checked
+An arm may carry a guard: `CASE pattern IF condition THEN value`
+in expression form, `CASE pattern IF condition:` in statement
+form. The guard is checked
 with the pattern bindings in scope and must be `boolean`; it runs only
 after the pattern matches, and a false guard falls through to the
 next arm. A guarded arm contributes no coverage to exhaustiveness.

@@ -79,18 +79,7 @@ parameters first: `heap.push OF integer(3)`,
 type arguments are stated once in
 [Types](types.md#inference-exceptions).
 
-Generic overload members follow the same rule. A call without
-type arguments selects only non-generic members of the set,
-and a call with type arguments only generic members of that
-arity; matching uses the substituted parameter types. Method
-sets match a generic receiver pattern against the concrete
-receiver and take combined implement-first type arguments,
-and a static set on a generic class takes the class type
-arguments. A generic member used as a value is written with
-its type arguments and selected by its substituted expected
-`Function` type. Members whose parameter types agree after
-renaming type parameters by position are duplicates regardless
-of bounds, return type, or asynchronous form. See
+Generic overload members follow the same rule; see
 [Declarations](declarations.md#overloading).
 
 ## Checking generic declarations
@@ -114,13 +103,13 @@ generic implement blocks follow the same rules:
 `GENERIC IMPLEMENT Repeat OF T WHERE T: typing::AnyType:`.
 
 A bound is written `T: Show` in the `WHERE` clause. Bounds combine
-with `AND` (`T: Show and Add`) and with `OR` for a closed set of
-concrete types (`T: integer or string`) or alternative bounds.
+with `AND` (`T: Show AND Add`) and with `OR` for a closed set of
+concrete types (`T: integer OR string`) or alternative bounds.
 Mixing `AND` and `OR` requires explicit parentheses:
-`T: (Show and Eq) or Clone`. A bound may name a module trait
+`T: (Show AND Eq) OR Clone`. A bound may name a module trait
 (`T: show::Show`) or a generic trait (`I: Iterator OF integer`).
 Inside the declaration, only the bounds every alternative
-guarantees grant capability: `T: (Show and Eq) or Clone` grants
+guarantees grant capability: `T: (Show AND Eq) OR Clone` grants
 none of the three. A bound is checked at every instantiation site:
 a generic call, a construction, an enumeration variant, a method call,
 and a type annotation naming a bounded structure or enumeration. An abstract
