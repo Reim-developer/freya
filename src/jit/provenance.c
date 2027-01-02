@@ -84,16 +84,31 @@ typedef struct {
    weight without bound. */
 #define FREYA_JIT_PROVENANCE_MAX_WEIGHT 255
 /* Wildcard map or and_then callers one parameter search
-   scans: a callback the bytecode does not name - one
+   scans when the wildcard hash index below cannot be
+   built, or when the search is nested too deep to build
+   it: a callback the bytecode does not name - one
    reached through a variable, a factory, a parameter,
    or a container read - can fill the searched
    parameter only when the scan resolves the callback
    operand to the searched function, so the search
    scans callers it cannot rule out first. The bound
-   keeps that at a compile-time profile instead of a
-   program scan per parameter slot; a caller past it
-   names no candidate and guard-misses exactly. */
+   keeps that fallback at a compile-time profile
+   instead of a program scan per parameter slot; a
+   caller past it names no candidate and guard-misses
+   exactly. With the index built there is no bound: each
+   wildcard caller is scanned once per provenance, its
+   sites are hashed by the callback they resolve to, and
+   a search collects only the sites naming its function,
+   however many wildcard callers precede them. */
 #define FREYA_JIT_PROVENANCE_MAX_CALLBACK_CALLERS 64
+/* Deepest nesting at which a search builds the wildcard
+   index: the index records the entries one scan of each
+   wildcard caller produced and reuses them for every
+   later search in the provenance, so it is built only
+   where resolution still has most of its nesting budget
+   left. A deeper search keeps the bounded scan above
+   and leaves the index for a shallower search. */
+#define FREYA_JIT_PROVENANCE_WILDCARD_BUILD_NESTING 32
 
 typedef struct {
     ProvEntry *elems;
@@ -144,6 +159,64 @@ typedef struct {
     int capture;
 } ProvFillSite;
 
+/* One site in a wildcard caller that can fill the first
+   parameter of a one-argument function: a Maybe or
+   Result map or and_then, whose callback entry must
+   resolve to the searched function and whose value entry
+   is the receiver the payload is read from, or a
+   CALL_VALUE, whose callee entry must resolve to the
+   searched function and whose value entry is the first
+   argument. The CALL_VALUE site is the filling a scan of
+   the caller for a map callback collected incidentally;
+   recording it keeps that filling when the caller is
+   indexed instead of rescanned. Sites are recorded once,
+   in the scan of their caller, and hashed by every
+   callback function they resolve to, so a parameter
+   search collects its sites without rescanning callers
+   it cannot rule out and without a bound on how many
+   wildcard callers precede the site. Order and ordinal
+   name the site in program order - the wildcard caller
+   order, then the site order inside that caller - even
+   when a nested search records a later caller first. */
+typedef struct {
+    int32_t caller;
+    int32_t order;
+    int32_t ordinal;
+    ProvEntry callback;
+    ProvEntry value;
+    /* Next site recorded in the same caller, or -1. */
+    int32_t next_caller;
+    uint8_t kind;  /* 0 map or and_then, 1 CALL_VALUE */
+    uint8_t state; /* 0 unresolved, 1 resolving, 2 hashed */
+} ProvWildcardSite;
+
+/* One hashed callback of one wildcard site. A site whose
+   callback resolves to several functions carries one
+   link per function, each in its bucket chain in program
+   order. */
+typedef struct {
+    int32_t site;
+    int32_t callback;
+    int32_t next;
+} ProvWildcardLink;
+
+/* One wildcard caller: a function holding a map or
+   and_then site whose callback the bytecode does not
+   name. It is scanned once to record its sites; a search
+   that reaches it while that scan is still running - a
+   cycle through the callback it is resolving - scans it
+   fresh for its own filling instead of reading the
+   partial site list. */
+typedef struct {
+    int32_t caller;
+    int32_t site_head;
+    int32_t site_tail;
+    int32_t site_count;
+    int32_t ordinal;
+    int32_t unresolved;
+    uint8_t state; /* 0 pending, 1 scanning, 2 scanned */
+} ProvWildcardCaller;
+
 typedef struct {
     const FreyaCompiledProgram *program;
     /* Per function: the candidates its RETURN carries. */
@@ -181,6 +254,37 @@ typedef struct {
     size_t fill_count;
     size_t fill_capacity;
     int fill_indexed;
+    /* The wildcard hash index: wildcard callers in
+       program order, the order of each function among
+       them or -1, their recorded sites, and the links
+       hashing each resolved site by callback function.
+       Built once on the first wildcard-eligible search
+       shallow enough to build it; a nested search
+       continues the build from where the outer search
+       left it, so each caller is scanned once however
+       the searches nest. Allocation failure drops the
+       index to the bounded scan; a bucket allocation
+       failure alone keeps the sites and resolves them
+       per search. */
+    ProvWildcardCaller *wildcard_callers;
+    size_t wildcard_caller_count;
+    size_t wildcard_next;
+    int32_t *wildcard_order;
+    ProvWildcardSite *wildcard_sites;
+    size_t wildcard_site_count;
+    size_t wildcard_site_capacity;
+    ProvWildcardLink *wildcard_links;
+    size_t wildcard_link_count;
+    size_t wildcard_link_capacity;
+    int32_t *wildcard_buckets;
+    size_t wildcard_bucket_count;
+    size_t wildcard_resolve_next;
+    int wildcard_indexed;
+    int wildcard_failed;
+    /* Wildcard caller order whose scan records sites,
+       or -1. Saved and restored around every scan that
+       is not that recording scan. */
+    int32_t wildcard_record;
 } Provenance;
 
 /* A search for the entries call or MAKE_CLOSURE sites
@@ -1023,41 +1127,18 @@ static void prov_collect(Provenance *provenance,
                          ProvEntry entry);
 
 /* Collects the receiver payload as a filling of the
-   searched callback parameter when this map or and_then
-   site names the searched function as its callback: the
-   VM calls the callback with the payload a present
-   receiver carries, or with the element a map get or
-   array pop named directly, and never calls it for an
-   absent receiver, so a callback returning its
-   parameter - or a Some or Success wrapping it - names
-   the payload candidate. A site whose callback resolves
-   to another function collects nothing, however the
-   filling-site index reached this caller. */
-static void prov_collect_callback_payload(
+   searched callback parameter: the VM calls the
+   callback with the payload a present receiver carries,
+   or with the element a map get or array pop named
+   directly, and never calls it for an absent receiver,
+   so a callback returning its parameter - or a Some or
+   Success wrapping it - names the payload candidate. */
+static void prov_collect_receiver_payload(
     Provenance *provenance, ProvCollect *collect,
-    ProvEntry receiver, ProvEntry callback, unsigned nesting) {
-    ProvSet callbacks;
-    ProvSet bases;
-    size_t at;
-    int named = 0;
-    if (collect == NULL || collect->capture ||
-        collect->slot != 0) {
-        return;
-    }
-    callbacks =
-        provenance_resolve_set(provenance, callback, nesting);
-    for (at = 0; at < callbacks.count; at++) {
-        if (!callbacks.entries[at].dynamic &&
-            callbacks.entries[at].prov == collect->function) {
-            named = 1;
-            break;
-        }
-    }
-    if (!named) {
-        return;
-    }
-    bases =
+    ProvEntry receiver, unsigned nesting) {
+    ProvSet bases =
         provenance_resolve_set(provenance, receiver, nesting);
+    size_t at;
     for (at = 0; at < bases.count; at++) {
         ProvEntry base = bases.entries[at];
         ProvEntry payload;
@@ -1077,6 +1158,98 @@ static void prov_collect_callback_payload(
         prov_collect(provenance, collect, collect->function, 0,
                      0, payload);
     }
+}
+
+/* Collects the receiver payload when this map or
+   and_then site names the searched function as its
+   callback. A site whose callback resolves to another
+   function collects nothing, however the filling-site
+   index reached this caller. */
+static void prov_collect_callback_payload(
+    Provenance *provenance, ProvCollect *collect,
+    ProvEntry receiver, ProvEntry callback, unsigned nesting) {
+    ProvSet callbacks;
+    size_t at;
+    if (collect == NULL || collect->capture ||
+        collect->slot != 0) {
+        return;
+    }
+    callbacks =
+        provenance_resolve_set(provenance, callback, nesting);
+    for (at = 0; at < callbacks.count; at++) {
+        if (!callbacks.entries[at].dynamic &&
+            callbacks.entries[at].prov == collect->function) {
+            prov_collect_receiver_payload(provenance, collect,
+                                          receiver, nesting);
+            return;
+        }
+    }
+}
+
+/* Records one site of the wildcard caller being scanned
+   for the hash index. A callback entry naming nothing
+   can never resolve to a searched function and is not
+   recorded. Allocation failure drops the whole index to
+   the bounded scan, as a filling-site allocation
+   failure drops the slot search. */
+static void prov_wildcard_record(Provenance *provenance,
+                                 size_t function_index,
+                                 uint8_t kind,
+                                 ProvEntry callback,
+                                 ProvEntry value) {
+    ProvWildcardCaller *caller;
+    ProvWildcardSite *site;
+    if (provenance->wildcard_record < 0 ||
+        provenance->wildcard_failed ||
+        !prov_informative(callback) ||
+        (size_t)provenance->wildcard_record >=
+            provenance->wildcard_caller_count) {
+        return;
+    }
+    caller = &provenance
+                  ->wildcard_callers[provenance->wildcard_record];
+    if (caller->caller != (int32_t)function_index) {
+        return;
+    }
+    if (provenance->wildcard_site_count ==
+        provenance->wildcard_site_capacity) {
+        size_t capacity = provenance->wildcard_site_capacity == 0
+                              ? 64
+                              : provenance->wildcard_site_capacity *
+                                    2;
+        ProvWildcardSite *grown = (ProvWildcardSite *)realloc(
+            provenance->wildcard_sites,
+            capacity * sizeof *grown);
+        if (grown == NULL) {
+            provenance->wildcard_failed = 1;
+            return;
+        }
+        provenance->wildcard_sites = grown;
+        provenance->wildcard_site_capacity = capacity;
+    }
+    site = &provenance
+                ->wildcard_sites[provenance->wildcard_site_count];
+    memset(site, 0, sizeof *site);
+    site->caller = caller->caller;
+    site->order = provenance->wildcard_record;
+    site->ordinal = caller->ordinal++;
+    site->callback = callback;
+    site->value = value;
+    site->next_caller = -1;
+    site->kind = kind;
+    if (caller->site_tail >= 0) {
+        provenance->wildcard_sites[caller->site_tail]
+            .next_caller =
+            (int32_t)provenance->wildcard_site_count;
+    } else {
+        caller->site_head =
+            (int32_t)provenance->wildcard_site_count;
+    }
+    caller->site_tail =
+        (int32_t)provenance->wildcard_site_count;
+    caller->site_count++;
+    caller->unresolved++;
+    provenance->wildcard_site_count++;
 }
 
 /* Stores value into a place path below entry, cloning each
@@ -1551,12 +1724,12 @@ static int prov_fill_site_add(Provenance *provenance,
    callback as the site target; any other callback -
    a variable, a factory result, a parameter, a
    container read - is a wildcard site with target
-   -1, which a parameter search scans and verifies
-   against the callback the site actually names.
-   Decoded, not analyzed, so a slot search only
-   analyzes functions that can actually fill the
-   slot, apart from the bounded wildcard callers. An
-   upcast names source slots and an iterator build
+   -1, whose caller the wildcard hash index scans once
+   and verifies against the callback the site actually
+   names. Decoded, not analyzed, so a slot search only
+   analyzes functions that can actually fill the slot,
+   apart from the wildcard callers the index scans once.
+   An upcast names source slots and an iterator build
    names an enumeration, never a trait method, so
    neither fills a self slot. */
 static void provenance_fill_index(Provenance *provenance) {
@@ -1636,6 +1809,487 @@ static void provenance_fill_index(Provenance *provenance) {
                     ? (int32_t)freya_jit_read_u16(chunk, ip + 1)
                     : -1;
             ip += length;
+        }
+    }
+}
+
+/* The bucket a callback function hashes to. Function
+   indexes are dense and often consecutive, so the index
+   is mixed before the bucket mask is applied. */
+static size_t prov_wildcard_bucket(int32_t callback,
+                                   size_t bucket_count) {
+    uint64_t hash = (uint64_t)(uint32_t)(callback + 1) *
+                    UINT64_C(0x9e3779b97f4a7c15);
+    hash ^= hash >> 32;
+    return (size_t)hash & (bucket_count - 1);
+}
+
+/* Whether one recorded site stands before another in
+   program order. */
+static int prov_wildcard_site_before(Provenance *provenance,
+                                     int32_t left, int32_t right) {
+    ProvWildcardSite *a = &provenance->wildcard_sites[left];
+    ProvWildcardSite *b = &provenance->wildcard_sites[right];
+    return a->order < b->order ||
+           (a->order == b->order && a->ordinal < b->ordinal);
+}
+
+/* Inserts one link into its bucket chain in program
+   order, so a search collecting from the chain reaches
+   its sites in the order a scan of every wildcard
+   caller would have collected them. */
+static void prov_wildcard_link_insert(Provenance *provenance,
+                                      int32_t *buckets,
+                                      size_t bucket_count,
+                                      int32_t link_index) {
+    ProvWildcardLink *link =
+        &provenance->wildcard_links[link_index];
+    size_t bucket =
+        prov_wildcard_bucket(link->callback, bucket_count);
+    int32_t *at = &buckets[bucket];
+    while (*at >= 0 &&
+           prov_wildcard_site_before(
+               provenance,
+               provenance->wildcard_links[*at].site,
+               link->site)) {
+        at = &provenance->wildcard_links[*at].next;
+    }
+    link->next = *at;
+    *at = link_index;
+}
+
+/* Grows the wildcard buckets to twice their count and
+   reinserts every link in program order. On allocation
+   failure the old buckets stay and chains lengthen, so
+   a failed allocation costs compile time, never a
+   candidate. */
+static void prov_wildcard_grow_buckets(Provenance *provenance) {
+    size_t capacity = provenance->wildcard_bucket_count == 0
+                          ? 64
+                          : provenance->wildcard_bucket_count * 2;
+    int32_t *buckets =
+        (int32_t *)malloc(capacity * sizeof *buckets);
+    size_t i;
+    if (buckets == NULL) {
+        return;
+    }
+    for (i = 0; i < capacity; i++) {
+        buckets[i] = -1;
+    }
+    for (i = 0; i < provenance->wildcard_link_count; i++) {
+        prov_wildcard_link_insert(provenance, buckets, capacity,
+                                  (int32_t)i);
+    }
+    free(provenance->wildcard_buckets);
+    provenance->wildcard_buckets = buckets;
+    provenance->wildcard_bucket_count = capacity;
+}
+
+/* Resolves one recorded site's callback entry and, when
+   the resolution completed without the nesting cap or a
+   cycle cutting it short, hashes the site by every
+   distinct function it names. A site cut short stays
+   unresolved and is resolved again by a later search,
+   outside the cap or cycle that cut it; the set it
+   resolved to this time is still returned, so a search
+   the site names collects it exactly as a fresh scan of
+   its caller would. Returns 0 only for a site another
+   resolution is already resolving, which a fresh scan
+   likewise could not name through the cycle. */
+static int prov_wildcard_resolve_site(Provenance *provenance,
+                                      size_t site_index,
+                                      unsigned nesting,
+                                      ProvSet *out) {
+    ProvEntry callback;
+    ProvSet set;
+    size_t cap_hits;
+    size_t i;
+    int32_t named[FREYA_JIT_INLINE_MAX_CANDIDATES];
+    size_t named_count = 0;
+    *out = prov_set_empty();
+    if (site_index >= provenance->wildcard_site_count ||
+        provenance->wildcard_sites[site_index].state == 1) {
+        return 0;
+    }
+    callback = provenance->wildcard_sites[site_index].callback;
+    if (provenance->wildcard_sites[site_index].state == 2) {
+        *out = provenance_resolve_set(provenance, callback,
+                                      nesting);
+        return 1;
+    }
+    provenance->wildcard_sites[site_index].state = 1;
+    cap_hits = provenance->cap_hits;
+    set = provenance_resolve_set(provenance, callback, nesting);
+    *out = set;
+    if (provenance->cap_hits != cap_hits ||
+        provenance->wildcard_buckets == NULL) {
+        provenance->wildcard_sites[site_index].state = 0;
+        return 1;
+    }
+    for (i = 0; i < set.count; i++) {
+        size_t at;
+        if (set.entries[i].dynamic || set.entries[i].prov < 0) {
+            continue;
+        }
+        for (at = 0; at < named_count; at++) {
+            if (named[at] == set.entries[i].prov) {
+                break;
+            }
+        }
+        if (at == named_count) {
+            named[named_count++] = set.entries[i].prov;
+        }
+    }
+    if (provenance->wildcard_link_count + named_count >
+        provenance->wildcard_link_capacity) {
+        size_t capacity = provenance->wildcard_link_capacity == 0
+                              ? 64
+                              : provenance->wildcard_link_capacity;
+        ProvWildcardLink *grown;
+        while (capacity <
+               provenance->wildcard_link_count + named_count) {
+            capacity *= 2;
+        }
+        grown = (ProvWildcardLink *)realloc(
+            provenance->wildcard_links,
+            capacity * sizeof *grown);
+        if (grown == NULL) {
+            provenance->wildcard_sites[site_index].state = 0;
+            return 1;
+        }
+        provenance->wildcard_links = grown;
+        provenance->wildcard_link_capacity = capacity;
+    }
+    for (i = 0; i < named_count; i++) {
+        int32_t link_index;
+        if ((provenance->wildcard_link_count + 1) * 2 >
+            provenance->wildcard_bucket_count) {
+            prov_wildcard_grow_buckets(provenance);
+        }
+        link_index =
+            (int32_t)provenance->wildcard_link_count++;
+        provenance->wildcard_links[link_index].site =
+            (int32_t)site_index;
+        provenance->wildcard_links[link_index].callback =
+            named[i];
+        provenance->wildcard_links[link_index].next = -1;
+        prov_wildcard_link_insert(
+            provenance, provenance->wildcard_buckets,
+            provenance->wildcard_bucket_count, link_index);
+    }
+    provenance->wildcard_sites[site_index].state = 2;
+    if (provenance->wildcard_sites[site_index].order >= 0 &&
+        (size_t)provenance->wildcard_sites[site_index].order <
+            provenance->wildcard_caller_count &&
+        provenance
+                ->wildcard_callers[provenance
+                                       ->wildcard_sites[site_index]
+                                       .order]
+                .unresolved > 0) {
+        provenance
+            ->wildcard_callers[provenance
+                                   ->wildcard_sites[site_index]
+                                   .order]
+            .unresolved--;
+    }
+    return 1;
+}
+
+/* Collects one recorded site the searched function
+   names: the receiver payload of a map or and_then, or
+   the first argument of a CALL_VALUE. The site is copied
+   first, because collecting can grow the site arena. */
+static void prov_wildcard_collect_site(Provenance *provenance,
+                                       ProvCollect *collect,
+                                       ProvWildcardSite site,
+                                       unsigned nesting) {
+    if (site.kind == 0) {
+        prov_collect_receiver_payload(provenance, collect,
+                                      site.value, nesting);
+    } else {
+        prov_collect(provenance, collect, collect->function, 0,
+                     0, site.value);
+    }
+}
+
+/* Whether a resolved callback set names the searched
+   function. */
+static int prov_wildcard_set_names(ProvSet set,
+                                   int32_t function) {
+    size_t i;
+    for (i = 0; i < set.count; i++) {
+        if (!set.entries[i].dynamic &&
+            set.entries[i].prov == function) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Scans one caller fresh for the searched filling, with
+   site recording off: the caller a named site names, a
+   wildcard caller whose recording scan is still running,
+   or a wildcard caller the bounded fallback reaches. */
+static void prov_wildcard_scan_caller(Provenance *provenance,
+                                      int32_t caller,
+                                      ProvCollect *collect,
+                                      unsigned nesting) {
+    int32_t saved = provenance->wildcard_record;
+    provenance->wildcard_record = -1;
+    provenance_scan_function(provenance, (size_t)caller, NULL,
+                             collect, NULL, 0, NULL, nesting);
+    provenance->wildcard_record = saved;
+}
+
+static int32_t prov_wildcard_skip_caller(Provenance *provenance,
+                                         int32_t match_link,
+                                         int32_t order);
+
+/* Collects the sites of one wildcard caller that name
+   the searched function, in program order, advancing the
+   hash chain past this caller. Hashed sites come from
+   the chain; sites no resolution has hashed yet - cut
+   short by the nesting cap or a cycle, or left unhashed
+   by a bucket allocation failure - are resolved here
+   and collected when they name the function, merged with
+   the hashed sites by site order. The matched and
+   unresolved site indexes are snapshotted before any
+   collecting, so a nested search collecting from the
+   same caller cannot disturb this search's order or
+   collect a site twice for it. */
+static int32_t prov_wildcard_collect_caller(
+    Provenance *provenance, ProvCollect *collect,
+    int32_t order, int32_t match_link, unsigned nesting) {
+    ProvWildcardCaller caller =
+        provenance->wildcard_callers[order];
+    int32_t *matched;
+    int32_t *unresolved;
+    size_t matched_count = 0;
+    size_t unresolved_count = 0;
+    size_t matched_at = 0;
+    size_t unresolved_at = 0;
+    int32_t site_index;
+    if (caller.unresolved == 0) {
+        while (match_link >= 0) {
+            ProvWildcardLink link =
+                provenance->wildcard_links[match_link];
+            ProvWildcardSite site =
+                provenance->wildcard_sites[link.site];
+            if (site.order < order) {
+                match_link = link.next;
+                continue;
+            }
+            if (site.order > order) {
+                break;
+            }
+            match_link = link.next;
+            prov_wildcard_collect_site(provenance, collect, site,
+                                       nesting);
+        }
+        return match_link;
+    }
+    matched = (int32_t *)malloc(
+        (size_t)(caller.site_count == 0 ? 1 : caller.site_count) *
+        2 * sizeof *matched);
+    if (matched == NULL) {
+        match_link =
+            prov_wildcard_skip_caller(provenance, match_link,
+                                      order);
+        prov_wildcard_scan_caller(provenance, caller.caller,
+                                  collect, nesting);
+        return match_link;
+    }
+    unresolved = matched + caller.site_count;
+    while (match_link >= 0) {
+        ProvWildcardLink link =
+            provenance->wildcard_links[match_link];
+        ProvWildcardSite site =
+            provenance->wildcard_sites[link.site];
+        if (site.order < order) {
+            match_link = link.next;
+            continue;
+        }
+        if (site.order > order) {
+            break;
+        }
+        matched[matched_count++] = link.site;
+        match_link = link.next;
+    }
+    for (site_index = caller.site_head; site_index >= 0;
+         site_index = provenance->wildcard_sites[site_index]
+                          .next_caller) {
+        if (provenance->wildcard_sites[site_index].state != 2) {
+            unresolved[unresolved_count++] = site_index;
+        }
+    }
+    while (matched_at < matched_count ||
+           unresolved_at < unresolved_count) {
+        int take_matched;
+        if (unresolved_at >= unresolved_count) {
+            take_matched = 1;
+        } else if (matched_at >= matched_count) {
+            take_matched = 0;
+        } else {
+            take_matched = prov_wildcard_site_before(
+                provenance, matched[matched_at],
+                unresolved[unresolved_at]);
+        }
+        if (take_matched) {
+            ProvWildcardSite site = provenance->wildcard_sites
+                [matched[matched_at++]];
+            prov_wildcard_collect_site(provenance, collect, site,
+                                       nesting);
+        } else {
+            ProvSet set;
+            size_t at = (size_t)unresolved[unresolved_at++];
+            ProvWildcardSite site =
+                provenance->wildcard_sites[at];
+            if (prov_wildcard_resolve_site(provenance, at,
+                                           nesting, &set) &&
+                prov_wildcard_set_names(set,
+                                        collect->function)) {
+                prov_wildcard_collect_site(provenance, collect,
+                                           site, nesting);
+            }
+        }
+    }
+    free(matched);
+    return match_link;
+}
+
+/* Advances a hash chain past one wildcard caller whose
+   sites a fresh scan of the caller collects instead, so
+   no site is collected twice for one search. */
+static int32_t prov_wildcard_skip_caller(Provenance *provenance,
+                                         int32_t match_link,
+                                         int32_t order) {
+    while (match_link >= 0 &&
+           provenance
+                   ->wildcard_sites[provenance->wildcard_links
+                                        [match_link]
+                                        .site]
+                   .order <= order) {
+        match_link = provenance->wildcard_links[match_link].next;
+    }
+    return match_link;
+}
+
+/* Builds the wildcard hash index: every wildcard caller
+   in program order is scanned once to record its sites,
+   then every recorded site is resolved and hashed by
+   the callback it names. A nested search continues both
+   phases from where the outer search left them - the
+   caller and site pointers are shared, and a caller or
+   site already in progress is skipped, never rescanned -
+   so the build costs one scan per wildcard caller per
+   provenance however the searches nest, instead of a
+   bounded rescan of the same callers per parameter slot.
+   Sites recorded after a nested build resolved the
+   earlier ones are resolved by the outer build, and a
+   site a resolution cut short stays for a later search
+   to resolve. */
+static void provenance_wildcard_index(Provenance *provenance,
+                                      unsigned nesting) {
+    size_t i;
+    if (provenance->wildcard_failed) {
+        return;
+    }
+    if (!provenance->wildcard_indexed) {
+        size_t count = 0;
+        int32_t last = -1;
+        provenance->wildcard_indexed = 1;
+        for (i = 0; i < provenance->fill_count; i++) {
+            ProvFillSite *site = &provenance->fill_sites[i];
+            if (site->target < 0 && site->capture == 3 &&
+                site->caller != last) {
+                count++;
+                last = site->caller;
+            }
+        }
+        provenance->wildcard_callers =
+            (ProvWildcardCaller *)calloc(
+                count == 0 ? 1 : count,
+                sizeof *provenance->wildcard_callers);
+        provenance->wildcard_order = (int32_t *)malloc(
+            (provenance->program->function_count == 0
+                 ? 1
+                 : provenance->program->function_count) *
+            sizeof *provenance->wildcard_order);
+        if (provenance->wildcard_callers == NULL ||
+            provenance->wildcard_order == NULL) {
+            provenance->wildcard_failed = 1;
+            return;
+        }
+        for (i = 0; i < provenance->program->function_count;
+             i++) {
+            provenance->wildcard_order[i] = -1;
+        }
+        last = -1;
+        for (i = 0; i < provenance->fill_count; i++) {
+            ProvFillSite *site = &provenance->fill_sites[i];
+            ProvWildcardCaller *caller;
+            if (site->target >= 0 || site->capture != 3 ||
+                site->caller == last) {
+                continue;
+            }
+            last = site->caller;
+            caller = &provenance->wildcard_callers
+                          [provenance->wildcard_caller_count];
+            caller->caller = site->caller;
+            caller->site_head = -1;
+            caller->site_tail = -1;
+            if (site->caller >= 0 &&
+                (size_t)site->caller <
+                    provenance->program->function_count) {
+                provenance->wildcard_order[site->caller] =
+                    (int32_t)provenance->wildcard_caller_count;
+            }
+            provenance->wildcard_caller_count++;
+        }
+    }
+    while (provenance->wildcard_next <
+           provenance->wildcard_caller_count) {
+        size_t order = provenance->wildcard_next++;
+        ProvWildcardCaller *caller =
+            &provenance->wildcard_callers[order];
+        int32_t saved;
+        if (caller->state != 0) {
+            continue;
+        }
+        caller->state = 1;
+        saved = provenance->wildcard_record;
+        provenance->wildcard_record = (int32_t)order;
+        provenance_scan_function(provenance,
+                                 (size_t)caller->caller, NULL,
+                                 NULL, NULL, 0, NULL,
+                                 nesting + 1);
+        provenance->wildcard_record = saved;
+        provenance->wildcard_callers[order].state = 2;
+    }
+    if (provenance->wildcard_buckets == NULL &&
+        provenance->wildcard_site_count > 0) {
+        size_t capacity = 64;
+        while (capacity < provenance->wildcard_site_count * 2) {
+            capacity *= 2;
+        }
+        provenance->wildcard_buckets =
+            (int32_t *)malloc(capacity *
+                              sizeof *provenance
+                                  ->wildcard_buckets);
+        if (provenance->wildcard_buckets != NULL) {
+            provenance->wildcard_bucket_count = capacity;
+            for (i = 0; i < capacity; i++) {
+                provenance->wildcard_buckets[i] = -1;
+            }
+        }
+    }
+    while (provenance->wildcard_resolve_next <
+           provenance->wildcard_site_count) {
+        size_t site_index = provenance->wildcard_resolve_next++;
+        ProvSet set;
+        if (provenance->wildcard_sites[site_index].state == 0) {
+            prov_wildcard_resolve_site(provenance, site_index,
+                                       nesting + 1, &set);
         }
     }
 }
@@ -1767,8 +2421,7 @@ static ProvSet provenance_slot_set(Provenance *provenance,
             collect.capture = slot_record->capture;
             provenance_fill_index(provenance);
             {
-                int32_t last_caller = -1;
-                size_t wildcard_callers = 0;
+                size_t bounded_callers = 0;
                 /* A map or and_then callback takes one
                    argument, so a wildcard site can fill
                    only the first parameter of a one
@@ -1783,38 +2436,108 @@ static ProvSet provenance_slot_set(Provenance *provenance,
                     provenance->program
                             ->functions[collect.function]
                             .arity == 1;
-                for (i = 0; i < provenance->fill_count &&
-                            collect.count <
-                                FREYA_JIT_PROVENANCE_MAX_FILLINGS;
-                     i++) {
-                    ProvFillSite *site =
-                        &provenance->fill_sites[i];
-                    int named_site =
-                        site->target == collect.function;
-                    int wildcard_site =
-                        site->target < 0 && site->capture == 3 &&
-                        wildcard;
-                    if ((!named_site && !wildcard_site) ||
-                        site->caller == last_caller ||
-                        !(site->capture == collect.capture ||
-                          ((site->capture == 2 ||
-                            site->capture == 3) &&
-                           !collect.capture &&
-                           collect.slot == 0))) {
-                        continue;
+                int indexed = 0;
+                int32_t match_link = -1;
+                if (wildcard &&
+                    (provenance->wildcard_indexed ||
+                     nesting <=
+                         FREYA_JIT_PROVENANCE_WILDCARD_BUILD_NESTING)) {
+                    provenance_wildcard_index(provenance,
+                                              nesting);
+                }
+                if (wildcard && provenance->wildcard_indexed &&
+                    !provenance->wildcard_failed) {
+                    indexed = 1;
+                    if (provenance->wildcard_buckets != NULL) {
+                        match_link = provenance->wildcard_buckets
+                            [prov_wildcard_bucket(
+                                collect.function,
+                                provenance
+                                    ->wildcard_bucket_count)];
                     }
-                    if (!named_site &&
-                        wildcard_callers >=
-                            FREYA_JIT_PROVENANCE_MAX_CALLBACK_CALLERS) {
-                        continue;
+                }
+                /* Filling sites stand grouped by caller in
+                   program order. A caller holding a site
+                   that names the searched slot is scanned
+                   fresh once, collecting every filling it
+                   holds; a wildcard caller holding no such
+                   site collects from the hash index, in the
+                   same program order, however many wildcard
+                   callers precede it. A wildcard caller
+                   whose recording scan is still running, and
+                   every wildcard caller when the index could
+                   not be built, is scanned fresh under the
+                   bounded fallback. */
+                i = 0;
+                while (i < provenance->fill_count &&
+                       collect.count <
+                           FREYA_JIT_PROVENANCE_MAX_FILLINGS) {
+                    size_t j = i;
+                    int32_t caller =
+                        provenance->fill_sites[i].caller;
+                    int named = 0;
+                    int wild = 0;
+                    int32_t order = -1;
+                    while (j < provenance->fill_count &&
+                           provenance->fill_sites[j].caller ==
+                               caller) {
+                        ProvFillSite *site =
+                            &provenance->fill_sites[j];
+                        if (site->target == collect.function &&
+                            (site->capture == collect.capture ||
+                             ((site->capture == 2 ||
+                               site->capture == 3) &&
+                              !collect.capture &&
+                              collect.slot == 0))) {
+                            named = 1;
+                        }
+                        if (site->target < 0 &&
+                            site->capture == 3 && wildcard) {
+                            wild = 1;
+                        }
+                        j++;
                     }
-                    if (!named_site) {
-                        wildcard_callers++;
+                    if (indexed && caller >= 0 &&
+                        (size_t)caller <
+                            provenance->program->function_count) {
+                        order =
+                            provenance->wildcard_order[caller];
                     }
-                    last_caller = site->caller;
-                    provenance_scan_function(
-                        provenance, (size_t)site->caller, NULL,
-                        &collect, NULL, 0, NULL, nesting + 1);
+                    if (named) {
+                        if (order >= 0) {
+                            match_link =
+                                prov_wildcard_skip_caller(
+                                    provenance, match_link,
+                                    order);
+                        }
+                        prov_wildcard_scan_caller(
+                            provenance, caller, &collect,
+                            nesting + 1);
+                    } else if (wild && order >= 0 &&
+                               provenance
+                                       ->wildcard_callers[order]
+                                       .state == 2) {
+                        match_link =
+                            prov_wildcard_collect_caller(
+                                provenance, &collect, order,
+                                match_link, nesting + 1);
+                    } else if (wild &&
+                               (order >= 0 ||
+                                bounded_callers <
+                                    FREYA_JIT_PROVENANCE_MAX_CALLBACK_CALLERS)) {
+                        if (order >= 0) {
+                            match_link =
+                                prov_wildcard_skip_caller(
+                                    provenance, match_link,
+                                    order);
+                        } else {
+                            bounded_callers++;
+                        }
+                        prov_wildcard_scan_caller(
+                            provenance, caller, &collect,
+                            nesting + 1);
+                    }
+                    i = j;
                 }
             }
             frame = &stack[stack_count - 1];
@@ -2391,6 +3114,11 @@ static void provenance_scan(Provenance *provenance,
                                       collect->slot]);
                 }
             }
+            if (argc >= 1 && depth > argc) {
+                prov_wildcard_record(provenance, function_index,
+                                     1, entry,
+                                     prov[depth - argc]);
+            }
             pops = (long)argc + 1;
             pushes = 1;
             pushed = prov_entry_from_set(provenance, results);
@@ -2670,6 +3398,9 @@ static void provenance_scan(Provenance *provenance,
                     prov_collect_callback_payload(
                         provenance, collect, receiver, arg,
                         nesting + 1);
+                    prov_wildcard_record(provenance,
+                                         function_index, 0, arg,
+                                         receiver);
                 }
                 pushed = prov_map_and_then_entry(
                     provenance, receiver, arg, and_then,
@@ -3358,6 +4089,7 @@ int freya_jit_closure_candidates(
     }
     memset(&provenance, 0, sizeof provenance);
     provenance.program = program;
+    provenance.wildcard_record = -1;
     provenance.return_set = (ProvSet *)malloc(
         (program->function_count == 0 ? 1
                                       : program->function_count) *
@@ -3387,6 +4119,11 @@ int freya_jit_closure_candidates(
     free(provenance.sets);
     free(provenance.slots);
     free(provenance.fill_sites);
+    free(provenance.wildcard_callers);
+    free(provenance.wildcard_order);
+    free(provenance.wildcard_sites);
+    free(provenance.wildcard_links);
+    free(provenance.wildcard_buckets);
     free(provenance.return_set);
     free(provenance.resolved);
     return 1;

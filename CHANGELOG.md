@@ -235,6 +235,14 @@ the current forms.
   retains each element into its own storage, and an
   element moved out of the array materializes a
   private slot before it escapes.
+- A `map` or `and_then` callback reached through a
+  variable, a factory, a parameter, or a container read
+  names its payload candidate however many such callers
+  precede it in the program: wildcard callers are
+  scanned once and hashed by the callback they resolve
+  to, instead of a bounded rescan per parameter search
+  that left a later hot caller guard-missing on every
+  call.
 
 ## 0.1.1
 
